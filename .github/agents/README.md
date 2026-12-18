@@ -317,6 +317,7 @@ the canonical sources still remain under `neqsim-paperlab/`.
 
 | Agent | Command | Purpose |
 |-------|---------|---------|
+| **well-sand-erosion** | `@well-sand-erosion <well and route>` | Sand balance and limiting erosion location from wellhead to separator inlet |
 | **sand-management** | `@sand-management <description>` | DNV-RP-O501 sand erosion in pipe, bends, tees, welds, reducers, flexible pipe and choke gallery, tolerable sand rate, erosion-probe and acoustic sand detector interpretation, sand deposition screening |
 | **choke-valve** | `@choke-valve <description>` | Choke Cv and discharge coefficient to orifice, multiphase model choice, operating-range, clean-up, sand and collapse-capacity screening, bean-up, Cv-based erosion and plugging monitoring |
 | **control-system** | `@control-system <description>` | PID controller design and tuning, control loop architecture, measurement device selection, alarm/trip configuration, control narratives |
@@ -477,11 +478,6 @@ They contain verified patterns, rules, and domain knowledge.
 | `neqsim-process-safety` | HAZOP, LOPA, SIL, bow-tie, risk matrix | IEC 61508/61511, NORSOK Z-013, quantitative risk evaluation |
 | `neqsim-relief-flare-network` | PSV sizing, flare loads, radiation | API 520/521/537, fire case, header back-pressure & Mach |
 | `neqsim-utilities-specification` | Steam, cooling water, instrument air, fuel gas | Project-adopted requirements, ISA-7.0.01 / ISO 8573-1 as applicable, utility level selection |
-
-### API Changelog
-
-See `CHANGELOG_AGENT_NOTES.md` in the repo root for recent API changes,
-new classes, deprecated methods, and migration guidance.
 
 ---
 

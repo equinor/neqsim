@@ -582,6 +582,22 @@ double[] moles = {0.85, 0.10, 0.05};
 fluid.addComponents(names, moles);
 ```
 
+For a withdrawal from one active phase, pass a negative amount and the logical
+phase number to `addComponent(name, moles, phaseNumber)`. Use the phase order
+returned by `getPhase(phaseNumber)` after the latest flash. NeqSim limits the
+withdrawal to the component available in that phase and reduces the overall
+component and system totals by the amount removed. The component-index and
+unit-based overloads follow the same rule. When transferring material between
+phases, limit both changes to the same available amount before calling either
+overload. A withdrawal alone never draws from another phase. Invalid phase
+numbers, withdrawals from inactive phases and non-finite changes raise
+`IllegalArgumentException` before the inventory changes. The two convenience
+methods `addGasToLiquid` and `addLiquidToGas` do nothing for a single phase.
+
+When numerical derivatives are enabled, mole perturbations now stay within
+active phases. At zero or trace amounts that cannot support a centered step,
+NeqSim uses a forward difference and restores the original inventory.
+
 ### 9.2 Supported Units
 
 For `addComponent(name, value, unit)`:

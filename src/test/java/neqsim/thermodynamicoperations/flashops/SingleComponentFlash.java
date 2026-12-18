@@ -259,8 +259,8 @@ public class SingleComponentFlash {
     }
 
     // liquidValve.getOutletStream().getFluid().prettyPrint();
-    double finalOut = gasValve.getOutletStream().getFlowRate("kg/hr")
-        + liquidValve.getOutletStream().getFlowRate("kg/hr");
+    gasValve.getOutletStream().getFlowRate("kg/hr");
+    liquidValve.getOutletStream().getFlowRate("kg/hr");
     // assertTrue(finalOut < initialOut);
     // assertTrue(finalOut > 0.0);
   }

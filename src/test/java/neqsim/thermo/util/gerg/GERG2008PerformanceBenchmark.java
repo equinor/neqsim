@@ -159,7 +159,7 @@ public class GERG2008PerformanceBenchmark {
     for (int i = 0; i < iterations; i++) {
       // This uses the cached model
       NeqSimGERG2008 gerg = new NeqSimGERG2008(fluid.getPhase(0));
-      double density = gerg.getDensity(fluid.getPhase(0));
+      gerg.getDensity(fluid.getPhase(0));
     }
     long newEnd = System.nanoTime();
     double newTimeMs = (newEnd - newStart) / 1_000_000.0;

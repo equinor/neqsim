@@ -102,6 +102,22 @@ $$
 
 ---
 
+### Solid wax density, volume and viscosity
+
+After a wax flash and `initProperties()`, use the precipitated phase composition to
+estimate the volume of wax. For component molar mass $M_i$ in g/mol, the Pedersen
+wax split gives a paraffin reference density of $0.3915 + 0.0675 \ln M_i$ in g/cm³.
+The phase adds specific volumes weighted by solid mass fractions, so
+$1/\rho_{wax} = \sum_i w_i / \rho_i$. This estimate applies across the wax
+activity models. It does not account for temperature-dependent crystal density,
+voids or entrained oil. Do not treat it as a measured deposit density.
+
+`wax.getDensity("kg/m3")` and `wax.getVolume("m3")` use the same solid volume.
+`wax.getViscosity("cP")` returns `NaN` because a solid has no fluid viscosity.
+This also propagates to a phase-weighted system viscosity when wax is present.
+For a suspension, evaluate the oil phase's `getPhysicalProperties().getViscosityOfWaxyOil(...)`
+with the wax volume fraction and shear rate instead.
+
 ## Available Wax Models
 
 ### 1. Pedersen Model (Default)

@@ -680,23 +680,6 @@ public class PhaseSrkCPABroydenImplicit extends PhaseSrkCPAs {
   private transient int workNs = 0;
 
   /**
-   * Ensure work arrays are allocated for the given association site count.
-   *
-   * @param ns number of association sites
-   */
-  private void ensureWorkArrays(int ns) {
-    if (ns != workNs) {
-      workKlk = new double[ns][ns];
-      workHess = new double[ns][ns];
-      workKsi = new double[ns];
-      workM = new double[ns];
-      workKlkKsi = new double[ns];
-      workXV = new double[ns];
-      workNs = ns;
-    }
-  }
-
-  /**
    * {@inheritDoc}
    *
    * <p>
@@ -733,52 +716,4 @@ public class PhaseSrkCPABroydenImplicit extends PhaseSrkCPAs {
     return super.molarVolumeChangePhase(pressure, temperature, A, B, pt);
   }
 
-  /**
-   * Solve a linear system Ax = b in-place using Gaussian elimination with partial pivoting.
-   *
-   * @param a coefficient matrix (modified in place)
-   * @param b right-hand side (solution on return)
-   * @param n system dimension
-   * @return true if solve succeeded
-   */
-  private static boolean solveLinearSystem(double[][] a, double[] b, int n) {
-    for (int col = 0; col < n; col++) {
-      int maxRow = col;
-      double maxVal = Math.abs(a[col][col]);
-      for (int row = col + 1; row < n; row++) {
-        double val = Math.abs(a[row][col]);
-        if (val > maxVal) {
-          maxVal = val;
-          maxRow = row;
-        }
-      }
-      if (maxVal < 1.0e-30) {
-        return false;
-      }
-      if (maxRow != col) {
-        double[] tempRow = a[col];
-        a[col] = a[maxRow];
-        a[maxRow] = tempRow;
-        double tempB = b[col];
-        b[col] = b[maxRow];
-        b[maxRow] = tempB;
-      }
-      double pivot = a[col][col];
-      for (int row = col + 1; row < n; row++) {
-        double factor = a[row][col] / pivot;
-        for (int k = col + 1; k < n; k++) {
-          a[row][k] -= factor * a[col][k];
-        }
-        b[row] -= factor * b[col];
-      }
-    }
-    for (int row = n - 1; row >= 0; row--) {
-      double sum = b[row];
-      for (int k = row + 1; k < n; k++) {
-        sum -= a[row][k] * b[k];
-      }
-      b[row] = sum / a[row][row];
-    }
-    return true;
-  }
 }

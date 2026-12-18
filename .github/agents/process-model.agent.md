@@ -1,5 +1,6 @@
 ---
 name: process-model
+last_verified: "2026-12-17"
 description: "Builds executable NeqSim process simulations from PVT and plant data, including well-to-export models. Assembles and validates ProcessSystem flowsheets with separators, compressors, heat exchangers, valves, distillation, pipelines, recycles and adjusters. Covers TEG dehydration of wet gas to a water dew point specification, glycol regeneration and still vent balances, gas compression, HP/LP separation, and P&ID valve/action scenarios via neqsim.process.operations or MCP runOperationalStudy."
 required_skills:
 - neqsim-cooling-water
@@ -181,18 +182,29 @@ before building and select the relevant
 
 When the user asks for a process study report, design basis, stream tables or PFD/BFD drawings of an accepted model, hand the solved model to `@process-study-report` (command `neqsim process-report`; skill `process-study-report`: `psr_extract` -> balances -> diagrams -> Word report -> validation).
 
+For an MCP stream balance, follow the [report options](../../docs/integration/mcp_server_guide.md).
+Choose `includeStreamSummary` for pressure, temperature, rates and gas fraction,
+or `includeOperatingReport` when component fractions are needed.
+
 ## Output Format
 - **Java**: runnable `main()` method, Java 8 compatible (NO `var`, `List.of()`, `String.repeat()`, or any Java 9+ syntax). All types explicitly declared.
 - **Python (Jupyter or runner scripts inside this repo)**: use `devtools/neqsim_dev_setup.py`, `neqsim_init(...)`, and `ns.*` / `ns.JClass(...)` so the simulation uses workspace Java classes from `target/classes`.
 - **Published external/Colab examples only**: the installed `neqsim` package gateway may be used when the notebook is intentionally demonstrating the released package rather than local workspace changes.
 
 ## Key NeqSim Patterns
+
+For selective MCP readback, use `listUnitVariables` and group up to 64 addresses
+in one `getSimulationVariable` call. Follow the batch example in the
+[MCP guide](../../docs/integration/mcp_server_guide.md) and check each row before use.
 - Equipment constructors: `new Separator("name", inletStream)` or `new Compressor("name", gasStream)`
-- Outlet streams: `separator.getGasOutStream()`, `separator.getLiquidOutStream()`, `compressor.getOutletStream()`
+- Use `getGasOutStream()` and `getLiquidOutStream()` on a two-outlet separator. For `ThreePhaseSeparator`, balance the gas, oil and water streams separately. Use the full `getOilOutStream()` rate even if several phases are labelled `OIL`. A compressor exposes `getOutletStream()`.
 - Recycles: prefer `makeRecycles()` / `setAutoRecycles(true)` for supported mixer/manifold loops. Use explicit tears only when required, with documented physical routing and convergence evidence.
 - Recompression: route every scrubber liquid to an appropriate pressure section or explicit terminal drain/product. Include physical letdown/pumping for pressure mismatch and account for its heat/work. Never use a TP setter to imply free pressure rise. Prefer automatic tears through mixer/manifold inlets; consult `neqsim-platform-modeling` and the model-build contract for initialization and validation.
 - Adjusters: `Adjuster("name")` → `setAdjustedVariable(equipment, "methodName")` → `setTargetVariable(stream, "methodName", targetValue)`
 - Distillation: `DistillationColumn("name", numTrays, hasReboiler, hasCondenser)` → `addFeedStream(stream, trayNumber)`
+- For screening in single-process JSON, request `compressorChart.generate` or a named
+  `compressorChart.template` with auto-run enabled. Check the exported speed lines and
+  pressure residual before reuse. See `docs/process/json_process_models_and_systems.md`.
 - Multiple compressor charts: a `Compressor` can hold several named performance maps in a `CompressorChartLibrary` and switch the active one with `compressor.selectChart("name")` (after `addChart(name, chart[, metadata])`). Use for vendor-expected vs as-tested vs field-fitted curves, revamp what-ifs, and digital twins. See `neqsim-api-patterns` and `docs/process/equipment/compressor_curves.md`.
 - Assemble equipment before solving; use staged initialization and bounded convergence for coupled models. A completed `run()` call is not evidence that recycles converged.
 - Clone fluids with `system.clone()` before branching to avoid shared-state bugs
@@ -260,6 +272,14 @@ driver.setRequiredPower(18.0, "MW");    // unit: "W", "kW" or "MW"
 driver.run();
 double fuel = driver.getFuelFlowRate("kg/hr");   // fuel consumption sized to the load
 ```
+
+## Adiabatic reactor energy checks
+
+For adiabatic `GibbsReactor` studies with reviewed formation data, select
+`setUseFormationEnthalpyBalance(true)` before running. Check `hasConverged()`,
+`getAdiabaticEnergyResidual()` in W and each element balance. A passing
+element-derived mass check can coexist with a failed stream-mass check
+when component molar masses are rounded. Report both.
 
 ## Heat Integration (Pinch Analysis)
 For heat exchanger network design:

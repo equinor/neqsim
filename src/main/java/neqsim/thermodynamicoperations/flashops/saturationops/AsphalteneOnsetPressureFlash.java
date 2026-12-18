@@ -45,8 +45,11 @@ public class AsphalteneOnsetPressureFlash extends ConstantDutyFlash {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(AsphalteneOnsetPressureFlash.class);
 
-  /** Maximum number of iterations for pressure search. */
-  private static final int MAX_ITERATIONS = 100;
+  /** Allow a 5000 bar interval at the default 5 bar spacing without coarsening the grid. */
+  private static final int DEFAULT_MAXIMUM_PRESSURE_STEPS = 1000;
+
+  /** Zero selects the default, including for instances serialized before the limit was configurable. */
+  private volatile int maximumPressureSteps;
 
   /** Pressure tolerance for convergence (bara). */
   private volatile double pressureTolerance = 0.1;
@@ -126,35 +129,52 @@ public class AsphalteneOnsetPressureFlash extends ConstantDutyFlash {
           + "choose an undersaturated start to bracket onset");
     }
     for (int iteration = 0; previousPressure > minPressure; iteration++) {
-      if (iteration >= MAX_ITERATIONS) {
-        throw new IllegalStateException("Asphaltene pressure search exhausted before reaching the minimum pressure");
-      }
-      double currentPressure = Math.max(minPressure, previousPressure - pressureStep);
-      if (currentPressure == previousPressure) {
-        throw new IllegalArgumentException("Pressure step is too small to advance the search");
-      }
+      double currentPressure = nextPressure(previousPressure, iteration, "upper");
       system.setPressure(currentPressure);
       AsphalteneOnsetFlashSupport.flash(system, ops);
       if (AsphalteneOnsetFlashSupport.hasPrecipitate(system)) {
         double result = refinePressure(previousPressure, currentPressure, ops);
-        onsetPressure = result;
-        onsetFound = true;
-        if (searchLowerOnset) {
-          lowerOnsetPressure = searchLowerOnset(currentPressure, ops);
-        }
+        double lower = searchLowerOnset ? searchLowerOnset(currentPressure, ops) : Double.NaN;
         system.setPressure(result);
         AsphalteneOnsetFlashSupport.flash(system, ops);
         // Report the amount just below the onset, where the precipitate is present.
         system.setPressure(Math.max(minPressure, result - pressureTolerance));
         AsphalteneOnsetFlashSupport.flash(system, ops);
-        precipitatedFraction = calculatePrecipitatedFraction();
+        double fraction = calculatePrecipitatedFraction();
         system.setPressure(result);
         AsphalteneOnsetFlashSupport.flash(system, ops);
+        // Publish only after both requested scans and the final state restoration succeed.
+        onsetPressure = result;
+        lowerOnsetPressure = lower;
+        precipitatedFraction = fraction;
+        onsetFound = true;
         return;
       }
       previousPressure = currentPressure;
     }
     logger.info("No asphaltene onset found in pressure range {} to {} bara", startPressure, minPressure);
+  }
+
+  /**
+   * Advance one coarse sample without skipping a narrow precipitation interval by silently increasing the step.
+   *
+   * @param previous last sampled pressure in bara
+   * @param steps number of steps already taken in this scan
+   * @param crossing upper or lower onset
+   * @return next pressure in bara, including the endpoint
+   */
+  private double nextPressure(double previous, int steps, String crossing) {
+    if (steps >= getMaximumPressureSteps()) {
+      throw new IllegalStateException("Asphaltene " + crossing + " onset search exhausted " + steps
+          + " pressure steps at " + previous + " bara before reaching " + minPressure + " bara (step " + pressureStep
+          + " bar). Increase the limit with setMaximumPressureSteps or review setPressureStep."
+          + " A coarser grid can miss a narrow precipitation interval.");
+    }
+    double current = Math.max(minPressure, previous - pressureStep);
+    if (current == previous) {
+      throw new IllegalArgumentException("Pressure step is too small to advance the search");
+    }
+    return current;
   }
 
   /**
@@ -213,11 +233,8 @@ public class AsphalteneOnsetPressureFlash extends ConstantDutyFlash {
    */
   private double searchLowerOnset(double unstablePressure, ThermodynamicOperations ops) {
     double previous = unstablePressure;
-    for (int iteration = 0; previous > minPressure && iteration < MAX_ITERATIONS; iteration++) {
-      double current = Math.max(minPressure, previous - pressureStep);
-      if (current == previous) {
-        break;
-      }
+    for (int iteration = 0; previous > minPressure; iteration++) {
+      double current = nextPressure(previous, iteration, "lower");
       system.setPressure(current);
       AsphalteneOnsetFlashSupport.flash(system, ops);
       if (!AsphalteneOnsetFlashSupport.hasPrecipitate(system)) {
@@ -232,6 +249,9 @@ public class AsphalteneOnsetPressureFlash extends ConstantDutyFlash {
           } else {
             stable = mid;
           }
+        }
+        if (unstable - stable > pressureTolerance) {
+          throw new IllegalStateException("Lower asphaltene pressure bracket did not converge");
         }
         return 0.5 * (unstable + stable);
       }
@@ -330,7 +350,26 @@ public class AsphalteneOnsetPressureFlash extends ConstantDutyFlash {
   }
 
   /**
-   * Sets the pressure step for coarse search.
+   * Limit coarse pressure steps independently for the upper and lower crossings. Increasing this budget preserves the
+   * selected sampling resolution. Bisection iterations are counted separately.
+   *
+   * @param steps positive maximum per crossing
+   */
+  public void setMaximumPressureSteps(int steps) {
+    if (steps <= 0) {
+      throw new IllegalArgumentException("Maximum pressure steps must be positive");
+    }
+    maximumPressureSteps = steps;
+  }
+
+  /** @return maximum coarse pressure steps per crossing, default 1000 */
+  public int getMaximumPressureSteps() {
+    int limit = maximumPressureSteps;
+    return limit == 0 ? DEFAULT_MAXIMUM_PRESSURE_STEPS : limit;
+  }
+
+  /**
+   * Sets the pressure step for coarse search. The default is 5 bar.
    *
    * @param step pressure step in bara
    */

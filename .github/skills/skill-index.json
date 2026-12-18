@@ -11,6 +11,10 @@
  "process model multi sheet pfd off-page connectors": ["neqsim-drawio-pfd"],
  "p&id safety studies": ["neqsim-pid-process-operations", "neqsim-process-safety"],
  "safeguard sizing from simulation": ["neqsim-pid-process-operations", "neqsim-process-safety"],
+ "sand fra brønn": ["neqsim-well-sand-erosion"],
+ "sandproduksjon": ["neqsim-well-sand-erosion"],
+ "erosjonsvurdering fra brønn": ["neqsim-well-sand-erosion"],
+ "well sand erosion": ["neqsim-well-sand-erosion"],
  "sand management": ["neqsim-sand-management", "neqsim-flow-assurance"],
  "sand erosion": ["neqsim-sand-management", "neqsim-flow-assurance"],
  "dnv rp o501": ["neqsim-sand-management"],
@@ -2770,6 +2774,15 @@
   "neqsim-utilities-design-report",
   "neqsim-utility-design",
   "process-study-report"
+ ],
+ "labyrinth seal leakage": [
+  "neqsim-rotating-equipment-design"
+ ],
+ "balance piston clearance": [
+  "neqsim-rotating-equipment-design"
+ ],
+ "LabyrinthSealFlowCalculator": [
+  "neqsim-rotating-equipment-design"
  ],
  "dry gas seal": [
   "neqsim-rotating-equipment-design"

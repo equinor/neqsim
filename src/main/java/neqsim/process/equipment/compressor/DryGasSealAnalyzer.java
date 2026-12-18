@@ -781,7 +781,6 @@ public class DryGasSealAnalyzer {
     double ro = ri + standpipeWallThicknessM;
     double rIns = ro + insulationThicknessM;
     double pipeLength = standpipeLengthM;
-    double innerArea = Math.PI * standpipeIDM * pipeLength;
     double outerArea = Math.PI * 2.0 * rIns * pipeLength;
     double volume = Math.PI * ri * ri * pipeLength;
 
@@ -1125,7 +1124,6 @@ public class DryGasSealAnalyzer {
 
     // Calculate liquid volume in standpipe
     double standpipeVolumeM3 = Math.PI * Math.pow(standpipeIDM / 2.0, 2) * standpipeLengthM;
-    double standpipeVolumeL = standpipeVolumeM3 * 1000.0;
 
     // Assume standpipe is partially filled with condensate
     // Conservative: use 50% liquid fill as representative
@@ -1153,10 +1151,9 @@ public class DryGasSealAnalyzer {
 
       // Get condensate properties
       double condensateDensity = 550.0;
-      double condensateMW = 0.080;
       if (ventFluid.hasPhaseType("oil")) {
         condensateDensity = ventFluid.getPhase("oil").getDensity("kg/m3");
-        condensateMW = ventFluid.getPhase("oil").getMolarMass("kg/mol");
+        ventFluid.getPhase("oil").getMolarMass("kg/mol");
       }
 
       double condensateMass = condensateDensity * liquidVolumeM3;

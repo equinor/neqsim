@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.thermo.system.SystemPrEos;
+import neqsim.thermo.system.SystemSrkEos;
 
 /**
  * Static-enthalpy and gravitational-potential balance in adiabatic risers and downcomers.
@@ -73,5 +74,59 @@ class PipeBeggsAndBrillsGravityEnergyTest {
     pipe.setNumberOfIncrements(increments);
     pipe.setHeatTransferMode(PipeBeggsAndBrills.HeatTransferMode.ADIABATIC);
     return pipe;
+  }
+
+  @Test
+  void horizontalExpansionConservesEnthalpyWithEitherLegacyJtSetting() {
+    for (boolean flag : new boolean[] {false, true}) {
+      PipeBeggsAndBrills line = horizontalGasLine(8.0, flag);
+      line.setRunIsothermal(false);
+      line.run();
+      assertEquals(flag, line.isIncludeJouleThomsonEffect());
+      assertEquals(27.19, line.getOutletStream().getTemperature("C"), 0.05);
+      assertEquals(line.getInletStream().getFluid().getEnthalpy("J/kg"),
+          line.getOutletStream().getFluid().getEnthalpy("J/kg"), 0.02);
+    }
+  }
+
+  @Test
+  void heatLossMatchesIntegratedWallFluxWithEitherLegacyJtSetting() {
+    for (boolean flag : new boolean[] {false, true}) {
+      PipeBeggsAndBrills line = horizontalGasLine(5.0, flag);
+      line.setConstantSurfaceTemperature(5.0, "C");
+      line.setHeatTransferCoefficient(8.0);
+      line.run();
+      double[] temperatures = line.getTemperatureProfile();
+      assertEquals(41, temperatures.length);
+      // Independent trapezoidal integration of U pi D (T - T_wall) dx in W.
+      double loss = 0.0;
+      for (int i = 1; i < temperatures.length; i++) {
+        loss += 8.0 * Math.PI * 0.5 * 1250.0 * ((temperatures[i - 1] + temperatures[i]) / 2.0 - 278.15);
+      }
+      assertEquals(loss,
+          line.getInletStream().getFluid().getEnthalpy() - line.getOutletStream().getFluid().getEnthalpy(),
+          0.002 * loss);
+    }
+  }
+
+  private PipeBeggsAndBrills horizontalGasLine(double rate, boolean flag) {
+    SystemSrkEos gas = new SystemSrkEos(303.15, 100.0);
+    gas.addComponent("nitrogen", 0.01);
+    gas.addComponent("CO2", 0.01);
+    gas.addComponent("methane", 0.90);
+    gas.addComponent("ethane", 0.05);
+    gas.addComponent("propane", 0.03);
+    gas.setMixingRule("classic");
+    gas.setTotalFlowRate(rate, "MSm3/day");
+    Stream feed = new Stream("feed", gas);
+    feed.run();
+    PipeBeggsAndBrills line = new PipeBeggsAndBrills("export", feed);
+    line.setLength(50000.0);
+    line.setDiameter(0.5);
+    line.setElevation(0.0);
+    line.setPipeWallRoughness(15.0e-6);
+    line.setNumberOfIncrements(40);
+    line.setIncludeJouleThomsonEffect(flag);
+    return line;
   }
 }

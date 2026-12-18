@@ -1079,8 +1079,11 @@ public class PhaseElectrolyteCPA extends PhaseModifiedFurstElectrolyteEos implem
       double BonV2 = BonV * BonV;
       BonVold = BonV;
       h = BonV - Btemp / numberOfMolesInPhase * dFdV() - pressure * Btemp / (numberOfMolesInPhase * R * temperature);
-      dh = 1.0 + Btemp / (BonV2) * (Btemp / numberOfMolesInPhase * dFdVdV());
-      dhh = -2.0 * Btemp / (BonV2 * BonV) * (Btemp / numberOfMolesInPhase * dFdVdV())
+      // For b = B/V, the chain rule gives the same (B/n) F_VV term in h'(b) and h''(b).
+      // Reuse it only at this volume, after updating the association state.
+      double scaledFvv = Btemp / numberOfMolesInPhase * dFdVdV();
+      dh = 1.0 + Btemp / BonV2 * scaledFvv;
+      dhh = -2.0 * Btemp / (BonV2 * BonV) * scaledFvv
           - (Btemp * Btemp) / (BonV2 * BonV2) * (Btemp / numberOfMolesInPhase * dFdVdVdV());
 
       d1 = -h / dh;
@@ -1228,8 +1231,11 @@ public class PhaseElectrolyteCPA extends PhaseModifiedFurstElectrolyteEos implem
       double BonV2 = BonV * BonV;
       BonVold = BonV;
       h = BonV - Btemp / numberOfMolesInPhase * dFdV() - pressure * Btemp / (numberOfMolesInPhase * R * temperature);
-      dh = 1.0 + Btemp / (BonV2) * (Btemp / numberOfMolesInPhase * dFdVdV());
-      dhh = -2.0 * Btemp / (BonV2 * BonV) * (Btemp / numberOfMolesInPhase * dFdVdV())
+      // For b = B/V, the chain rule gives the same (B/n) F_VV term in h'(b) and h''(b).
+      // Reuse it only at this volume, after updating the association state.
+      double scaledFvv = Btemp / numberOfMolesInPhase * dFdVdV();
+      dh = 1.0 + Btemp / BonV2 * scaledFvv;
+      dhh = -2.0 * Btemp / (BonV2 * BonV) * scaledFvv
           - (Btemp * Btemp) / (BonV2 * BonV2) * (Btemp / numberOfMolesInPhase * dFdVdVdV());
 
       d1 = -h / dh;
@@ -1380,8 +1386,11 @@ public class PhaseElectrolyteCPA extends PhaseModifiedFurstElectrolyteEos implem
       double BonV2 = BonV * BonV;
       BonVold = BonV;
       h = BonV - Btemp / numberOfMolesInPhase * dFdV() - pressure * Btemp / (numberOfMolesInPhase * R * temperature);
-      dh = 1.0 + Btemp / (BonV2) * (Btemp / numberOfMolesInPhase * dFdVdV());
-      dhh = -2.0 * Btemp / (BonV2 * BonV) * (Btemp / numberOfMolesInPhase * dFdVdV())
+      // For b = B/V, the chain rule gives the same (B/n) F_VV term in h'(b) and h''(b).
+      // Reuse it only at this volume, after updating the association state.
+      double scaledFvv = Btemp / numberOfMolesInPhase * dFdVdV();
+      dh = 1.0 + Btemp / BonV2 * scaledFvv;
+      dhh = -2.0 * Btemp / (BonV2 * BonV) * scaledFvv
           - (Btemp * Btemp) / (BonV2 * BonV2) * (Btemp / numberOfMolesInPhase * dFdVdVdV());
 
       d1 = -h / dh;
@@ -1461,22 +1470,12 @@ public class PhaseElectrolyteCPA extends PhaseModifiedFurstElectrolyteEos implem
       // BonVold) / BonV)));
     } while ((Math.abs((BonV - BonVold) / BonV) > 1.0e-10 || Double.isNaN(BonV)) && iterations < 100);
 
-    /*
-     * if (Math.abs(h) > 1e-8) { if (pt == 0) { molarVolume(pressure, temperature, A, B, 1); } else {
-     * molarVolume(pressure, temperature, A, B, 0); } return getMolarVolume(); }
-     */
-    // System.out.println("Z" + Z + " iterations " + iterations + " BonV " + BonV);
-    // System.out.println("pressure " + Z*R*temperature/getMolarVolume());
-    // System.out.println("volume " + getTotalVolume() + " molar volume " +
-    // getMolarVolume());
-    // if(iterations>=100) throw new util.exception.TooManyIterationsException();
-    // System.out.println("error in volume " +
-    // (-pressure+R*temperature/getMolarVolume()-R*temperature*dFdV())); // + "
-    // firstterm " + (R*temperature/molarVolume) + " second " +
-    // R*temperature*dFdV());
-    // System.out.println("BonV: " + BonV + " "+" itert: " + iterations +" " +h + "
-    // " +dh + " B
-    // " + Btemp + " gv" + gV() + " fv " + fv() + " fvv" + fVV());
+    // A dense trial can stall where no liquid root exists. Never rank that
+    // unconverged volume against a gas root. The gas retry is bounded because
+    // its own fallback cannot enter this non-gas branch.
+    if (pt != PhaseType.GAS && iterations >= 100 && (!Double.isFinite(h) || Math.abs(h) > 1.0e-9)) {
+      return molarVolume(pressure, temperature, A, B, PhaseType.GAS);
+    }
     if (Double.isNaN(getMolarVolume())) {
       throw new neqsim.util.exception.IsNaNException(this, "molarVolumeChangePhase", "Molar volume");
     }

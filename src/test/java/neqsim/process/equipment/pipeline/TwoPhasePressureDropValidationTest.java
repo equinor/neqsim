@@ -348,7 +348,6 @@ class TwoPhasePressureDropValidationTest {
     double liquidFlowRate = 5000.0; // kg/hr constant
 
     double prevDp = 0;
-    boolean monotonicWithGas = true;
 
     logger.info("Gas Flow (kg/hr) | Liquid Flow (kg/hr) | GLR | ΔP (bar) | Trend");
     logger.info(StringUtils.repeat("-", 70));

@@ -29,7 +29,7 @@ public class PipeFlowSystemTest extends neqsim.NeqSimTest {
    */
   @Test
   void solutionColumnsPreserveEjmlStorageSemantics() throws IOException, ClassNotFoundException {
-    testInit();
+    initializePipe();
     MatrixStorageProbe solver = new MatrixStorageProbe((PipeFlowSystem) pipe);
     solver.initMatrix();
     DMatrixRMaj[] vectors = solver.solutionColumns();
@@ -140,20 +140,15 @@ public class PipeFlowSystemTest extends neqsim.NeqSimTest {
     pipe.setLegOuterHeatTransferCoefficients(Arrays.copyOfRange(outHeatCoef, 0, height.length));
   }
 
-  @Test
-  void testCreateSystem() {
+  /** Creates and initializes the configured pipe fixture. */
+  private void initializePipe() {
     pipe.createSystem();
-  }
-
-  @Test
-  void testInit() {
-    testCreateSystem();
     pipe.init();
   }
 
   @Test
   void testSolveSteadyStateConstantFrictionFactor() {
-    testInit();
+    initializePipe();
     for (int i = 0; i < pipe.getFlowNodes().length; i++) {
       pipe.getNode(i).setWallFrictionFactor(0, 0.00725);
     }
@@ -163,7 +158,7 @@ public class PipeFlowSystemTest extends neqsim.NeqSimTest {
 
   @Test
   void testSolveSteadyState() {
-    testInit();
+    initializePipe();
     pipe.solveSteadyState(10);
     for (int i = 0; i < pipe.getFlowNodes().length; i++) {
       // logger.info("wall friction " + pipe.getNode(i).getWallFrictionFactor(0));
@@ -177,7 +172,7 @@ public class PipeFlowSystemTest extends neqsim.NeqSimTest {
 
   @Test
   void testSolveTransient() {
-    testInit();
+    initializePipe();
     // transient solver
     double[] times = {0, 10000, 20000}; // , 30000, 40000, 50000}; //, 60000, 70000, 80000,
     // 90000};

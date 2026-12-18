@@ -93,7 +93,7 @@ public class ProcessValidatorTest {
     validator.validate();
 
     // The feed at 30C should be within limits
-    int totalIssues = validator.getIssueCount();
+    validator.getIssueCount();
     assertNotNull(validator.toJson());
   }
 

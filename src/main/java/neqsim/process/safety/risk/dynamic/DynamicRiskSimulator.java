@@ -478,8 +478,7 @@ public class DynamicRiskSimulator extends OperationalRiskSimulator {
    */
   private Map<String, Double> calculateDegradedRates(Iterable<String> equipmentNames) {
     Map<String, Double> rates = new HashMap<>();
-    ProductionImpactAnalyzer analyzer = new ProductionImpactAnalyzer(getProcessSystem(), getFeedStreamName(),
-        getProductStreamName());
+    new ProductionImpactAnalyzer(getProcessSystem(), getFeedStreamName(), getProductStreamName());
 
     for (String name : equipmentNames) {
       try {

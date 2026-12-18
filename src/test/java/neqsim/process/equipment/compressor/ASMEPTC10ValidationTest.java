@@ -501,7 +501,6 @@ public class ASMEPTC10ValidationTest extends neqsim.NeqSimTest {
     // Validate results
     double head1 = stage1.getPolytropicHead("kJ/kg");
     double head2 = stage2.getPolytropicHead("kJ/kg");
-    double totalHead = head1 + head2;
 
     double power1 = stage1.getPower("MW");
     double power2 = stage2.getPower("MW");

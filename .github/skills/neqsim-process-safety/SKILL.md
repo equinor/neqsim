@@ -2,7 +2,7 @@
 name: neqsim-process-safety
 version: "1.7.0"
 description: "Process safety methodology - barriers, PSFs/SCEs, HAZOP, LOPA, SIL per IEC 61511, integrated safety response, change revalidation, bow-tie, risk matrix, TR3001 overpressure studies, trapped-liquid rupture. USE WHEN: a task needs barrier registers, hazard identification, LOPA, SIF SIL assignment, ESD/blowdown/relief/flare evidence, safety revalidation, overpressure governing cases, PFP demand or risk evaluation. Anchors on neqsim.process.safety.barrier, .risk, .overpressure, .rupture."
-last_verified: "2026-11-25"
+last_verified: "2026-12-15"
 requires:
   java_packages: [neqsim.process.safety.barrier, neqsim.process.safety.risk, neqsim.process.safety.overpressure, neqsim.process.safety.rupture, neqsim.process.safety.risk.sis.nog070, neqsim.process.safety.esd, neqsim.process.safety.api14c, neqsim.process.safety.compliance]
 ---
@@ -319,7 +319,7 @@ double margin = res.getMarginS();             // 5.0
 boolean within = res.isWithinBudget();        // true
 ```
 
-Verified by `EsdResponseTimeSimulatorTest`.
+Verified by `DocSafetyComplianceExamplesTest#testEsdResponseTimeExample`.
 
 ### Method 3d — Closed-loop SIF transient verification
 
@@ -618,7 +618,7 @@ disposal.getGoverningContributor();
 ## Verification Tests
 
 ```bash
-./mvnw test -Dtest=Nog070SilCatalogueTest,Sts0131GateTest,Api14cSafeChartBuilderTest,NorsokP002ComplianceCheckerTest,EsdResponseTimeSimulatorTest,OverpressureProtectionStudyTest,OverpressureExtensionsTest
+./mvnw test '-Dtest=Nog070SilCatalogueTest,Sts0131GateTest,Api14cSafeChartBuilderTest,NorsokP002ComplianceCheckerTest,EsdResponseTimeSimulatorTest,DocSafetyComplianceExamplesTest#testEsdResponseTimeExample,OverpressureProtectionStudyTest,OverpressureExtensionsTest'
 ```
 
 ## Related Skills

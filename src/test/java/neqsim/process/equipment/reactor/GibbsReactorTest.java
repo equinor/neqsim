@@ -55,7 +55,10 @@ public class GibbsReactorTest {
     double exp_methane = 1.81814E-6;
     double exp_oxygen = 7.27224E-1;
     double exp_co2 = 9.09176E-2;
-    double exp_co = 7.92303E-6;
+    // Temperature-dependent regression for the default adiabatic iteration. The Shomate Cp
+    // above 800 K changes its temperature steps and hence the equilibrium trace CO.
+    // Cross-checked using dH_ideal/dT by central differences (0.01 K half step).
+    double exp_co = 1.16715E-5;
     double exp_water = 1.81849E-1;
 
     // Assert within reasonable absolute tolerances
@@ -245,7 +248,9 @@ public class GibbsReactorTest {
 
     // Assert temperature (Celsius)
     double tempC = outletSystem.getTemperature() - 273.15;
-    Assertions.assertEquals(1977.1221536959, tempC, 10);
+    // Numerical regression, not a measured flame temperature. With the high-temperature
+    // Shomate fits, using dH_ideal/dT in place of analytic Cp also gives 2021.91 C.
+    Assertions.assertEquals(2021.91, tempC, 10);
 
     // Assert outlet mole fractions (rounded to 5 significant digits)
     double methane = outletSystem.getComponent("methane").getz();

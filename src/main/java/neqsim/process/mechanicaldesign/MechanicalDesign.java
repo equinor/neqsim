@@ -92,8 +92,10 @@ public class MechanicalDesign implements java.io.Serializable {
 
   private boolean hasSetCompanySpecificDesignStandards = false;
   private double maxOperationPressure = 100.0;
+  private boolean maxOperationPressureSet;
   private double minOperationPressure = 1.0;
   private double maxOperationTemperature = 100.0;
+  private boolean maxOperationTemperatureSet;
   private double minOperationTemperature = 1.0;
   public double maxDesignVolumeFlow = 0.0;
   public double minDesignVolumeFLow = 0.0;
@@ -1003,12 +1005,23 @@ public class MechanicalDesign implements java.io.Serializable {
   }
 
   /**
+   * Distinguishes a supplied maximum (including 100 bara) from the constructor placeholder. Older serialized designs
+   * lack the flag, so only non-default values can be identified there.
+   *
+   * @return true if the maximum operating pressure has a supplied value
+   */
+  public boolean hasMaxOperationPressure() {
+    return maxOperationPressureSet || maxOperationPressure != 100.0;
+  }
+
+  /**
    * Setter for the field <code>maxOperationPressure</code>.
    *
    * @param maxPressure maximum operating pressure in bara
    */
   public void setMaxOperationPressure(double maxPressure) {
     this.maxOperationPressure = maxPressure;
+    this.maxOperationPressureSet = true;
   }
 
   /**
@@ -1018,7 +1031,7 @@ public class MechanicalDesign implements java.io.Serializable {
    * @param unit pressure unit supported by {@link PressureUnit}
    */
   public void setMaxOperationPressure(double maxPressure, String unit) {
-    this.maxOperationPressure = new PressureUnit(maxPressure, unit).getValue("bara");
+    setMaxOperationPressure(new PressureUnit(maxPressure, unit).getValue("bara"));
   }
 
   /**
@@ -1079,12 +1092,23 @@ public class MechanicalDesign implements java.io.Serializable {
   }
 
   /**
+   * Distinguishes a supplied maximum (including 100 K) from the constructor placeholder. Older serialized designs lack
+   * the flag, so only non-default values can be identified there.
+   *
+   * @return true if the maximum operating temperature has a supplied value
+   */
+  public boolean hasMaxOperationTemperature() {
+    return maxOperationTemperatureSet || maxOperationTemperature != 100.0;
+  }
+
+  /**
    * Setter for the field <code>maxOperationTemperature</code>.
    *
    * @param maxTemperature maximum operating temperature in kelvin
    */
   public void setMaxOperationTemperature(double maxTemperature) {
     this.maxOperationTemperature = maxTemperature;
+    this.maxOperationTemperatureSet = true;
   }
 
   /**
@@ -1094,7 +1118,7 @@ public class MechanicalDesign implements java.io.Serializable {
    * @param unit temperature unit supported by {@link TemperatureUnit}
    */
   public void setMaxOperationTemperature(double maxTemperature, String unit) {
-    this.maxOperationTemperature = new TemperatureUnit(maxTemperature, unit).getValue("K");
+    setMaxOperationTemperature(new TemperatureUnit(maxTemperature, unit).getValue("K"));
   }
 
   /**

@@ -215,6 +215,26 @@ class SchemaCatalogTest {
     assertNotNull(output);
   }
 
+  /** A client inspecting either schema should be able to find the stream table without opening a ZIP. */
+  @Test
+  void processSchemasExplainInlineStreamTables() {
+    for (String direction : new String[] {"input", "output"}) {
+      JsonObject properties = JsonParser.parseString(SchemaCatalog.getSchema("run_process", direction))
+          .getAsJsonObject().getAsJsonObject("properties");
+      String field = "input".equals(direction) ? "includeOperatingReport" : "operatingReport";
+      String description = properties.getAsJsonObject(field).get("description").getAsString();
+      assertTrue(description.contains("includeOperatingReport"), description);
+      assertTrue(description.contains("includeStreamSummary"), description);
+      if ("input".equals(direction)) {
+        assertTrue(properties.has("includeDesignReport"));
+        assertTrue(properties.has("includeStreamSummary"));
+      }
+      assertTrue(description.contains("operatingReport.streams"), description);
+      assertTrue(description.contains("operatingReport[area].streams"), description);
+      assertTrue(description.contains("truncation.omitted"), description);
+    }
+  }
+
   @Test
   void testGetSchema_unknown() {
     String result = SchemaCatalog.getSchema("unknown_tool", "input");

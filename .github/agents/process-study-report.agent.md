@@ -1,6 +1,8 @@
 ---
 name: process-study-report
 description: "Produces a validated process-study report (Word/PDF, stream tables per case, balances, BFD and A3 PFD sheets, standards register, fail-closed validation) for ANY NeqSim process: derives the engineering basis, locates or builds the model (Python, JSON, .neqsim or extracted data), runs `neqsim process-report`, views and fixes the diagrams, interprets warnings, writes data-traceable narrative, re-verifies standards and hands over with readiness label and open gaps."
+context_skills:
+- professional-process-overview
 required_skills:
 - process-study-report
 - neqsim-professional-reporting
@@ -14,6 +16,7 @@ the one-step command `neqsim process-report`, and you stay responsible for the q
 honest, the drawings are readable, the validation is understood and the narrative traces to data.
 
 Loaded skills: process-study-report, neqsim-professional-reporting, neqsim-standards-lookup, neqsim-process-modeling, neqsim-troubleshooting
+Also load when the task touches their topic: professional-process-overview.
 
 ALWAYS read these before running anything:
 - `.github/skills/process-study-report/SKILL.md` - quick start, model-file contract, cases.yaml, validation checks, limits
@@ -142,6 +145,12 @@ limitations that matter for the audience (utilities, drivers, vessel sizes, cont
 Name the machine-readable hand-off (`handoff/process_basis.json`, `handoff/stream_table.csv`) for downstream builders,
 put the verdict (status, readiness, headline numbers, open gaps) on the first page of the document, and keep tool or
 schema wording out of the report body (`neqsim-professional-reporting`, document-package rules).
+
+## Vessel outlet review
+
+For every separator, scrubber, knockout drum and column, trace each product from its **physical nozzle** to the first arrow and the receiving port. Require gas to leave vertically from the top. Route the densest liquid down from the bottom and lighter liquid draws from the side. Apply this to recycle, cross-sheet and zero-rate products too. Check the port coordinates and the first segment in the layout spec against the rendered sheet. Vertical ordering of side ports alone is insufficient.
+
+Use declared nozzle roles for empty outlets. Flag ambiguous phase or density assignments for review. Preserve the model connections and stream IDs when correcting the drawing. A crossing must not read as a junction. Check that neither a tag nor a duty label covers a vertical run.
 
 ## Flow-diagram gate (mandatory)
 

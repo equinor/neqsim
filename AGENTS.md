@@ -32,8 +32,8 @@
   convenience overloads, enum locations or getter arguments.
 - **Java builds use Maven:** the ordinary Java build and test goals do not require `uv`.
   Python package and devtools work uses its Python-specific setup. Repository-wide quality gates,
-  including code-health comparisons and engineering coverage regeneration, still use the locked
-  devtools runner where specified. If it is unavailable locally, record validation as pending;
+  including engineering coverage regeneration, still use the locked devtools runner where
+  specified. If it is unavailable locally, record validation as pending;
   do not bypass the corresponding CI gates.
 - **Discover across all functionality:** in a source checkout use
   `uv run --project devtools --locked devtools/capability_search.py "<task or API>" --json`.
@@ -43,11 +43,11 @@
   functionality absent. Routing coverage and test references do not establish qualification.
 - **Code health is a default Java coding gate:** before publishing Java source/test or Maven changes,
   run the current source, PMD and SpotBugs checks in `docs/development/CODE_HEALTH.md` locally
-  with Java 17 or newer and the reviewed base-branch baseline. Generate fresh reports;
-  missing input or new findings are not a pass. A different analysis runtime is preliminary;
+  with the workflow-pinned JDKs. Generate fresh reports and inspect findings outside the
+  blocking rules as well. A different analysis runtime is preliminary;
   the workflow-pinned GitHub Actions check remains authoritative. Keep `pom.xml` and
-  `pomJava8.xml` coordinated and test dependency changes on actual Java 8. Never refresh the
-  baseline merely to make a PR green. Record commands and exact-head results.
+  `pomJava8.xml` coordinated and test dependency changes on actual Java 8. Do not loosen a
+  blocking rule merely to make a PR green. Record commands and exact-head results.
 - **Ruff is a required pre-push gate for Python changes:** run
   `uvx --from ruff==0.17.6 ruff check <changed .py/.ipynb files>` from the repository root.
   This pinned, isolated tool invocation does not require a globally installed Ruff or modify the
@@ -114,7 +114,7 @@
 ## Maintaining source code
 
 Use `@code-health` for measured debt triage, `@refactor` for bounded source changes,
-and `@code-review` for independent code review. Commands and baseline policy live in
+and `@code-review` for independent code review. Commands and blocking rules live in
 [docs/development/CODE_HEALTH.md](docs/development/CODE_HEALTH.md).
 
 ## Running calculations
@@ -168,8 +168,8 @@ and `@code-review` for independent code review. Commands and baseline policy liv
   `neqsim-thermodynamic-initialization` skill.
 - **Initialise before reading, once, and only what is needed** (enforced by SpotBugs rules
   `NEQSIM_CALORIC_WITHOUT_INIT`, `NEQSIM_PHYSICAL_WITHOUT_INIT`, `NEQSIM_REDUNDANT_INIT`,
-  `NEQSIM_STALE_PROPERTY_READ`, `NEQSIM_SHARED_FLUID_MUTATION`, `NEQSIM_MISSING_MIXING_RULE`, baseline
-  `.config/neqsim-rules-baseline.json`; see `docs/development/CODE_HEALTH.md`): call `init(2)` or
+  `NEQSIM_STALE_PROPERTY_READ`, `NEQSIM_SHARED_FLUID_MUTATION`, `NEQSIM_MISSING_MIXING_RULE`; see the
+  full SpotBugs report and `docs/development/CODE_HEALTH.md`): call `init(2)` or
   higher (or `initProperties()`/`initThermoProperties()`) before enthalpy/entropy/Cp/Cv; for a single
   physical property use `initPhysicalProperties("density"|"viscosity"|"conductivity")`, the fastest
   option; never repeat an identical init on an unchanged fluid.

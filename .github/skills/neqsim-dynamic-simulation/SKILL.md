@@ -1347,8 +1347,34 @@ controllers and their transmitters for identity-coalesced transaction preflight 
 exact rollback/replay and serialized continuation. Require distinct non-null controllers,
 finite responses, a positive finite timestep, and a new UUID for each accepted scan. This
 contract qualifies orchestration and state recovery, not tuning or safety integrity.
-Feed-forward, override, split-range, and minimum-speed/recycle structures remain
-legacy/non-transactional until separately qualified.
+
+For physical-step override control, create
+`OverrideControllerStructure(name, primaryController, overrideController, selectionType)` and
+register it with `ProcessSystem`. Both controllers execute once with the same UUID before strict
+HIGH-select or LOW-select logic publishes their common normalized output. Equal demands retain the
+primary. The structure exposes both controllers and their non-null transmitters for
+identity-coalesced transaction preflight and supports exact rollback/replay and serialized
+continuation. Require distinct non-null controllers, a non-null selection type, finite outputs, a
+positive finite timestep, and a new UUID for each accepted scan. This contract qualifies selector
+orchestration and state recovery, not tuning, actuator physics, fail action, or safety integrity.
+For physical-step feed-forward control, create
+`FeedForwardControllerStructure(name, controller, disturbanceMeasurement)` and register the
+controller and measurements with `ProcessSystem`. The structure advances the controller once on
+the shared UUID and adds `gain * heldDisturbance` to its response. Declare the gain unit explicitly
+as controller-output unit per disturbance-measurement unit. No unit conversion or clamping is
+performed. Finite-value checks, identity-coalesced dependencies, rollback/replay, and serialized
+continuation are covered.
+
+For physical-step split-range control, create
+`SplitRangeControllerStructure(name, controller, numberOfElements)` for equal ranges or pass
+explicit lower and upper arrays. Every range must satisfy finite `0 <= low < high <= 100`.
+Overlaps and gaps are preserved as declared. The UUID-aware path advances the controller once,
+maps its normalized output deterministically, and supports exact rollback/replay and serialized
+continuation. This qualifies signal mapping, not actuator lag, stiction, valve fail action, or flow.
+
+The minimum-speed/recycle structure remains legacy/non-transactional pending compressor-owned
+qualification. Feed-forward and split-range results do not establish tuning quality, alarm or trip
+margins, SIL, voting, independence, or safety integrity.
 
 
 ### Use one physical pressure-, temperature- or flow-transmitter sample per control scan

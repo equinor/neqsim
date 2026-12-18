@@ -139,7 +139,7 @@ class RatioControllerStructurePhysicalStepTest extends neqsim.NeqSimTest {
   @Test
   void unqualifiedStructureReportsIncompleteCoverage() {
     Study study = createStudy("coverage", FlowBasis.MASS, "kg/hr", 40.0, 10.0, false);
-    FeedForwardControllerStructure unqualified = new FeedForwardControllerStructure(study.controller, study.meter);
+    LegacyControlStructure unqualified = new LegacyControlStructure();
     study.process.add(unqualified);
 
     TransientTransactionCoverage coverage = study.process.getTransientTransactionCoverage();
@@ -230,6 +230,37 @@ class RatioControllerStructurePhysicalStepTest extends neqsim.NeqSimTest {
     }
     try (ObjectInputStream input = new ObjectInputStream(new ByteArrayInputStream(serialized))) {
       return (ProcessSystem) input.readObject();
+    }
+  }
+
+  /** Legacy control structure without physical-step transaction participation. */
+  private static final class LegacyControlStructure extends ControlStructureBaseClass {
+    /** Serialization version UID. */
+    private static final long serialVersionUID = 1000L;
+
+    private boolean active = true;
+
+    /** {@inheritDoc} */
+    @Override
+    public void runTransient(double dt) {
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public double getOutput() {
+      return 0.0;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void setActive(boolean isActive) {
+      active = isActive;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public boolean isActive() {
+      return active;
     }
   }
 

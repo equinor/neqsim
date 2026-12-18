@@ -626,6 +626,19 @@ def run(args):
         if not os.path.isfile(args.basis):
             raise ReportError("basis file not found: %s" % args.basis)
         basis = psr_basis.load_structured(args.basis)
+        # Stop early with a readable message when structural items the report builder needs are missing
+        # (previously a missing 'conventions' block crashed the Word builder with a KeyError).
+        structural = [
+            f
+            for f in psr_basis.check_basis(basis)
+            if f.get("code") in ("BASIS-TYPE", "BASIS-CONVENTION")
+            or (f.get("code") == "BASIS-MISSING" and f.get("where") in ("conventions", "model", "document"))
+        ]
+        if structural:
+            raise ReportError(
+                "the basis %s lacks items the report needs: %s (copy them from the draft basis written by --init)"
+                % (args.basis, "; ".join(f.get("message", "") for f in structural))
+            )
         basis_cases = basis.get("operating_cases") or []
         if not cases_given and source_type != "data":
             if len(basis_cases) > 1:

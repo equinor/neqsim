@@ -353,7 +353,7 @@ class EclipseFluidReadWriteTest extends neqsim.NeqSimTest {
   @Test
   void testReadFluid1() throws IOException {
     testSystem = EclipseFluidReadWrite.read(fileFluid1);
-    ThermodynamicOperations testOps = new ThermodynamicOperations(testSystem);
+    new ThermodynamicOperations(testSystem);
     testSystem.setPressure(50.0, "bara");
 
     // neqsim.thermo.util.readwrite.TablePrinter.printTable(
@@ -849,7 +849,6 @@ class EclipseFluidReadWriteTest extends neqsim.NeqSimTest {
         9006.93, 9248.64, 9397.9, 9578.11, 9758.49};
     double[] SURGE_HEAD_KJKG = new double[] {150.0, 149.54, 148.83, 148.05, 146.14, 144.76, 142.98, 140.73, 137.29,
         132.13, 127.56, 121.13, 112.65};
-    double SURGE_CONTROL_FACTOR = 0.15;
     double LP_GAS_SPLIT_FACTOR = 0.25;
 
     testSystem = EclipseFluidReadWrite.read(gow);

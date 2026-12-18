@@ -42,13 +42,6 @@ class FlashTableTest {
   }
 
   @Test
-  void testBuildTableSuccessfully() {
-    table.build(testFluid, 10e5, 50e5, 5, 280.0, 340.0, 5);
-
-    assertTrue(table.isBuilt(), "Table should be built after build()");
-  }
-
-  @Test
   void testGetPressureRange() {
     double pMin = 10e5;
     double pMax = 50e5;

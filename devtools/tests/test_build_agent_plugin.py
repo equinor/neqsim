@@ -131,6 +131,33 @@ def _args(**overrides):
     return SimpleNamespace(**base)
 
 
+class SkillLoadingBlockTest(unittest.TestCase):
+    def test_frontmatter_only_skills_become_visible_in_body(self):
+        text = (
+            "---\nname: a\nrequired_skills:\n- neqsim-alpha\n"
+            "context_skills:\n- neqsim-beta\n---\n# Purpose\nUse neqsim-alpha.\n"
+        )
+        out = bap.add_skill_loading_block(text)
+        _, body = bap.af.split_frontmatter(out)
+        self.assertTrue(body.startswith(bap.SKILL_BLOCK_HEADING))
+        self.assertIn("Load before starting: `neqsim-alpha`.", body)
+        self.assertIn("their topic: `neqsim-beta`.", body)
+        self.assertTrue(body.rstrip().endswith("Use neqsim-alpha."))
+        # context skills must not be promoted to required by the shared reader
+        self.assertEqual(bap.af.extract_required_skills(out), ["neqsim-alpha"])
+        self.assertEqual(bap.add_skill_loading_block(out), out)
+
+    def test_body_that_names_every_skill_is_unchanged(self):
+        text = (
+            "---\nname: a\nrequired_skills:\n- neqsim-alpha\n---\n"
+            "Loaded skills: neqsim-alpha\n"
+        )
+        self.assertEqual(bap.add_skill_loading_block(text), text)
+        # a longer skill id must not count as a mention of a shorter one
+        prefix = "---\nname: a\nrequired_skills:\n- neqsim-alpha\n---\nneqsim-alpha-x\n"
+        self.assertIn(bap.SKILL_BLOCK_HEADING, bap.add_skill_loading_block(prefix))
+
+
 class BuildPluginTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

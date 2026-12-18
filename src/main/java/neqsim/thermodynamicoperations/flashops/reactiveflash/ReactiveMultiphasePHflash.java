@@ -136,7 +136,7 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
   public ReactiveMultiphasePHflash(SystemInterface system, double enthalpySpec) {
     this.system = system;
     this.enthalpySpec = enthalpySpec;
-    this.thermochemicalEnthalpySpec = enthalpySpec + getFormationEnthalpyInventory();
+    this.thermochemicalEnthalpySpec = enthalpySpec + getFormationEnthalpyInventory(true);
     this.converged = false;
     this.outerIterations = 0;
     this.totalInnerIterations = 0;
@@ -541,17 +541,23 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
   /**
    * Calculate the current species formation-enthalpy inventory.
    *
+   * @param feed true for the overall feed before the first TP solve, false for resolved phase amounts
    * @return sum of n_i times the ideal-gas formation enthalpy of species i, in J
    */
-  private double getFormationEnthalpyInventory() {
+  private double getFormationEnthalpyInventory(boolean feed) {
     if (system.isUsingIdealGasEnthalpyOfFormation()) {
       return 0.0; // Already included in the selected 298.15 K stream reference.
     }
+    // Before a TP solve, a tray can have two trial phases each holding a copy of the feed.
+    // The feed reference is sum_i N_i Hf_i, with each species counted once. After the TP
+    // solve use the materialized phase amounts to evaluate the reacting inventory.
     double formationEnthalpy = 0.0;
-    for (int phaseIndex = 0; phaseIndex < system.getNumberOfPhases(); phaseIndex++) {
+    int phaseCount = feed ? 1 : system.getNumberOfPhases();
+    for (int phaseIndex = 0; phaseIndex < phaseCount; phaseIndex++) {
       for (int componentIndex = 0; componentIndex < system.getPhase(phaseIndex)
           .getNumberOfComponents(); componentIndex++) {
-        double numberOfMoles = system.getPhase(phaseIndex).getComponent(componentIndex).getNumberOfMolesInPhase();
+        double numberOfMoles = feed ? system.getComponent(componentIndex).getNumberOfmoles()
+            : system.getPhase(phaseIndex).getComponent(componentIndex).getNumberOfMolesInPhase();
         double formationEnthalpyPerMole = system.getPhase(phaseIndex).getComponent(componentIndex)
             .getIdealGasEnthalpyOfFormation();
         formationEnthalpy += numberOfMoles * formationEnthalpyPerMole;
@@ -566,28 +572,7 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
    * @return thermochemical enthalpy in J
    */
   private double getThermochemicalEnthalpy() {
-    return system.getEnthalpy() + getFormationEnthalpyInventory();
-  }
-
-  /**
-   * Compute the derivative of the enthalpy residual with respect to 1/T.
-   *
-   * <p>
-   * Uses the chain rule: dQ/d(1/T) = dQ/dT * dT/d(1/T) = (Cp/|H_spec|) * (-T^2) = -T^2 * Cp/|H_spec|.
-   * </p>
-   *
-   * <p>
-   * The system Cp supplies only the initial sensible-enthalpy slope. Subsequent secant steps use complete
-   * thermochemical residuals and therefore capture equilibrium-composition shifts and reaction heat.
-   * </p>
-   *
-   * @param absHspec absolute value of H_spec for normalization
-   * @return dQ/d(1/T)
-   */
-  private double computeEnthalpyDerivative(double absHspec) {
-    double T = system.getTemperature();
-    double Cp = system.getCp();
-    return -T * T * Cp / absHspec;
+    return system.getEnthalpy() + getFormationEnthalpyInventory(false);
   }
 
   /**

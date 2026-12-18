@@ -206,7 +206,6 @@ public class Standard_ASTM_D445 extends neqsim.standards.Standard {
     }
 
     // Simplified ASTM D2270 procedure
-    double logY = Math.log10(y);
     double h = 0.7 + 14.534 * y - 48.44 * Math.pow(y, 0.5) + 0.544 * y * y;
     double l = 1.0 + 18.17 * y - 55.57 * Math.pow(y, 0.5) + 0.585 * y * y;
 

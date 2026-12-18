@@ -74,3 +74,4 @@ loaded with `read_file` at the start of an agent invocation.
 | `unisim-reader.agent.md` | unisim-reader | `neqsim-unisim-reader`, `neqsim-api-patterns`, `neqsim-process-extraction`, `neqsim-process-modeling`, `neqsim-notebook-patterns`, `neqsim-troubleshooting` |
 | `utilities-design-report.agent.md` | utilities-design-report | `neqsim-utilities-design-report`, `neqsim-utility-design`, `neqsim-utilities-specification`, `process-study-report`, `neqsim-professional-reporting`, `neqsim-standards-lookup` |
 | `utility-design.agent.md` | utility-design | `neqsim-cooling-water`, `neqsim-utility-design`, `neqsim-utilities-specification`, `neqsim-heat-integration`, `neqsim-api-patterns`, `neqsim-java8-rules`, `neqsim-professional-reporting`, `neqsim-energy-systems-and-electrification` |
+| `well-sand-erosion.agent.md` | well-sand-erosion | `neqsim-well-sand-erosion`, `neqsim-sand-management` |

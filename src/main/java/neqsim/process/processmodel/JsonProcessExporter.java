@@ -1175,13 +1175,14 @@ public class JsonProcessExporter {
       if (targetSpeed > 0.0) {
         props.addProperty("targetSpeed", targetSpeed);
       }
-      double polyEff = comp.getPolytropicEfficiency();
-      if (polyEff > 0 && polyEff <= 1.0) {
-        props.addProperty("polytropicEfficiency", polyEff);
+      // A solved compressor can report a derived efficiency for the other calculation mode.
+      // Export the specified basis explicitly: a lone polytropicEfficiency selects polytropic work on import.
+      boolean polytropic = comp.usePolytropicCalc();
+      double efficiency = polytropic ? comp.getPolytropicEfficiency() : comp.getIsentropicEfficiency();
+      if (efficiency > 0.0 && efficiency <= 1.0) {
+        props.addProperty(polytropic ? "polytropicEfficiency" : "isentropicEfficiency", efficiency);
       }
-      if (comp.usePolytropicCalc()) {
-        props.addProperty("usePolytropicCalc", true);
-      }
+      props.addProperty("usePolytropicCalc", polytropic);
       JsonObject compressorChart = exportCompressorChart(comp);
       if (compressorChart != null && compressorChart.size() > 0) {
         props.add("compressorChart", compressorChart);

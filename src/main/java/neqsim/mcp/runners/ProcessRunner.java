@@ -368,8 +368,10 @@ public class ProcessRunner {
       }
       attachProcessDesignData(simObj, process);
       if (request.has("includeDrawio") && request.get("includeDrawio").getAsBoolean()) {
-        simObj.add("drawio", ProcessDrawing.export(new DrawioPfdExporter(process),
-            process.solved() && process.getRunStatus().isCompleted() && process.getRunStatus().isSuccess()));
+        simObj.add("drawio",
+            ProcessDrawing.export(new DrawioPfdExporter(process),
+                process.solved() && process.getRunStatus().isCompleted() && process.getRunStatus().isSuccess(),
+                readBoolean(request, "allowDrawioWarnings", false)));
       }
       JsonProcessExporter exporter = new JsonProcessExporter();
       responseProcessJson = exportCanonicalProcess(exporter, process, normalizedJson);
@@ -481,7 +483,7 @@ public class ProcessRunner {
       exported.add("antiSurgeSystems", request.get("antiSurgeSystems"));
     }
     for (String key : new String[] {"controlPhilosophy", "highPressureTrip", "includeOperatingReport",
-        "maxDischargeTemperature_C", "reliefCases"}) {
+        "includeStreamSummary", "includeDesignReport", "maxDischargeTemperature_C", "reliefCases"}) {
       if (request.has(key)) {
         exported.add(key, request.get(key));
       }
@@ -1183,8 +1185,8 @@ public class ProcessRunner {
     }
     attachProcessModelDesignData(result, buildResult.model);
     if (request.has("includeDrawio") && request.get("includeDrawio").getAsBoolean()) {
-      result.add("drawio",
-          ProcessDrawing.export(new DrawioPfdExporter(buildResult.model), buildResult.model.isModelConverged()));
+      result.add("drawio", ProcessDrawing.export(new DrawioPfdExporter(buildResult.model),
+          buildResult.model.isModelConverged(), readBoolean(request, "allowDrawioWarnings", false)));
     }
 
     ResultProvenance provenance = ResultProvenance.forProcess(extractModel(normalizedJson),

@@ -394,8 +394,6 @@ public class LumpingModel implements java.io.Serializable {
     public void generateLumpedComposition(Characterise charac) {
       numberOfPseudocomponents = charac.getPlusFractionModel().getLastPlusFractionNumber();
 
-      double weightFrac = 0.0;
-      double weightTot = 0.0;
       double molFracTot = 0.0;
 
       int firstPlusFractionNumber = system.getCharacterization().getPlusFractionModel().getFirstPlusFractionNumber();
@@ -422,32 +420,25 @@ public class LumpingModel implements java.io.Serializable {
         if ((system.getPhase(0).getComponent(i).isIsTBPfraction()
             || system.getPhase(0).getComponent(i).isIsPlusFraction())
             && (i >= compNumberOfFirstComponentInPlusFraction)) {
-          weightTot += system.getPhase(0).getComponent(i).getz() * system.getPhase(0).getComponent(i).getMolarMass();
           molFracTot += system.getPhase(0).getComponent(i).getz();
         }
       }
 
-      double meanWeightFrac = weightTot / (numberOfLumpedComponents + 1e-10);
       int k = 0;
       double Maverage = 0.0;
       double denstemp1 = 0.0;
       double denstemp2 = 0.0;
       double totalNumberOfMoles = system.getNumberOfMoles();
       int i = 0;
-      int pseudoNumber = 1;
-      double accumulatedWeigthFrac = 0.0;
 
       int starti = charac.getPlusFractionModel().getFirstPlusFractionNumber();
       for (i = charac.getPlusFractionModel().getFirstPlusFractionNumber(); i < charac.getPlusFractionModel()
           .getLastPlusFractionNumber(); i++) {
         Maverage = charac.getPlusFractionModel().getZ()[i] * charac.getPlusFractionModel().getM()[i];
-        weightFrac = charac.getPlusFractionModel().getZ()[i] * charac.getPlusFractionModel().getM()[i];
-        accumulatedWeigthFrac = charac.getPlusFractionModel().getZ()[i] * charac.getPlusFractionModel().getM()[i];
         zPlus[k] = charac.getPlusFractionModel().getZ()[i];
         denstemp1 = charac.getPlusFractionModel().getZ()[i] * charac.getPlusFractionModel().getM()[i];
         denstemp2 = charac.getPlusFractionModel().getZ()[i] * charac.getPlusFractionModel().getM()[i]
             / charac.getPlusFractionModel().getDens()[i];
-        pseudoNumber++;
         String addName = "C" + Integer.toString(starti) + "-" + Integer.toString(i);
         getLumpedComponentNames()[k] = addName;
         // System.out.println("adding " + addName);

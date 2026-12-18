@@ -538,50 +538,6 @@ public class PFDLayoutPolicy implements Serializable {
   }
 
   /**
-   * Classifies a liquid-dominated stream as OIL, AQUEOUS, or LIQUID.
-   *
-   * <p>
-   * This method uses phase type information when available, and falls back to stream name hints when phase type cannot
-   * be determined.
-   * </p>
-   *
-   * @param fluid the fluid to check
-   * @param stream the stream (for name hints)
-   * @return OIL, AQUEOUS, or generic LIQUID
-   */
-  private StreamPhase classifyLiquidPhase(SystemInterface fluid, StreamInterface stream) {
-    // Try to determine phase type from the fluid
-    try {
-      // Check if the fluid has only one liquid phase by type
-      boolean hasOil = fluid.hasPhaseType("oil");
-      boolean hasAqueous = fluid.hasPhaseType("aqueous");
-
-      // If only oil phase present
-      if (hasOil && !hasAqueous) {
-        return StreamPhase.OIL;
-      }
-      // If only aqueous phase present
-      if (hasAqueous && !hasOil) {
-        return StreamPhase.AQUEOUS;
-      }
-    } catch (Exception e) {
-      // Fall through to name-based classification
-    }
-
-    // Fall back to stream name hints
-    String streamName = stream.getName().toLowerCase();
-    if (streamName.contains("oil")) {
-      return StreamPhase.OIL;
-    }
-    if (streamName.contains("water") || streamName.contains("aqueous")) {
-      return StreamPhase.AQUEOUS;
-    }
-
-    // Default to generic liquid
-    return StreamPhase.LIQUID;
-  }
-
-  /**
    * Classifies the phase of an edge (stream connection).
    *
    * @param edge the process edge

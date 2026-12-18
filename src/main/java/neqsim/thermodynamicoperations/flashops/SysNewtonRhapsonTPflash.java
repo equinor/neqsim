@@ -49,6 +49,9 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
   private boolean scaleTraceAmounts;
 
   // Pre-allocated EJML matrices for zero-allocation Newton steps
+  /** True when the current Jacobian constrains one or more zero-inventory components. */
+  private transient boolean hasAbsentComponent;
+
   /** Jacobian matrix (Hessian of Q). */
   private DMatrixRMaj jacMatrix;
 
@@ -70,7 +73,7 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
   /** Pre-allocated EJML LU solver. */
   private transient LinearSolverDense<DMatrixRMaj> linearSolver;
 
-  /** True when the last Newton step was discarded because it was longer than the feasible composition interval. */
+  /** True when the last step was discarded and the caller must supply a new iterate. */
   private boolean lastStepDiscarded = false;
 
   /**
@@ -94,7 +97,6 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
     uTrialVector = new double[neq];
     linearSolver = LinearSolverFactory_DDRM.lu(neq);
 
-    setu();
     z = new double[numberOfComponents];
     refreshFeed();
   }
@@ -128,9 +130,16 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
    */
   private void refreshFeed() {
     boolean hasTrace = false;
+    boolean changed = false;
     for (int i = 0; i < numberOfComponents; i++) {
-      z[i] = system.getPhase(0).getComponent(i).getz();
+      double feed = system.getPhase(0).getComponent(i).getz();
+      changed |= z[i] != feed;
+      z[i] = feed;
       hasTrace |= z[i] > 0.0 && z[i] <= 1e-6;
+    }
+    if (changed) {
+      // Rebuild amounts when a component enters or leaves the feed of a reused solver.
+      setu();
     }
     boolean cubic = system.getClass() == neqsim.thermo.system.SystemSrkEos.class
         || system.getClass() == neqsim.thermo.system.SystemPrEos.class;
@@ -142,6 +151,10 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
    */
   public void setfvec() {
     for (int i = 0; i < numberOfComponents; i++) {
+      if (z[i] == 0.0) {
+        fvecVector.set(i, 0, 0.0);
+        continue;
+      }
       fvecVector.set(i, 0, Math
           .log(system.getPhase(0).getComponent(i).getFugacityCoefficient() * system.getPhase(0).getComponent(i).getx())
           - Math.log(
@@ -155,9 +168,14 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
   public void setJac() {
     double dij;
     double tempJ;
+    hasAbsentComponent = false;
     double invBeta = 1.0 / system.getBeta();
     double invOneMinusBeta = 1.0 / (1.0 - system.getBeta());
     for (int i = 0; i < numberOfComponents; i++) {
+      if (z[i] == 0.0) {
+        hasAbsentComponent = true;
+        continue;
+      }
       double invYi = 1.0 / system.getPhase(0).getComponent(i).getx();
       double invXi = 1.0 / system.getPhase(1).getComponent(i).getx();
       for (int j = 0; j < numberOfComponents; j++) {
@@ -167,6 +185,19 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
         jacMatrix.set(i, j, tempJ);
       }
     }
+    if (hasAbsentComponent) {
+      // z_i = 0 implies u_i = 0. The unit equation fixes its increment at zero and
+      // decouples the active block without resizing the linear solver.
+      for (int i = 0; i < numberOfComponents; i++) {
+        if (z[i] == 0.0) {
+          for (int j = 0; j < numberOfComponents; j++) {
+            jacMatrix.set(i, j, 0.0);
+            jacMatrix.set(j, i, 0.0);
+          }
+          jacMatrix.set(i, i, 1.0);
+        }
+      }
+    }
   }
 
   /**
@@ -174,12 +205,14 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
    */
   public void setu() {
     for (int i = 0; i < numberOfComponents; i++) {
-      uVector[i] = system.getBeta() * system.getPhase(0).getComponent(i).getx();
+      uVector[i] = z[i] == 0.0 ? 0.0 : system.getBeta() * system.getPhase(0).getComponent(i).getx();
     }
   }
 
   /**
-   * init.
+   * Initialize both phase compositions and their fugacity derivatives from the current Newton amounts.
+   *
+   * @throws IllegalStateException if the feed has no positive inventory
    */
   public void init() {
     initWithLevel(3);
@@ -193,22 +226,55 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
   }
 
   /**
+   * Computes the denominator for the second phase from the same component amounts used in its numerators.
+   *
+   * <p>
+   * In Michelsen's formulation, beta = sum(u_i) and the second phase contains z_i - u_i per mole of feed. When beta
+   * approaches one, rounding in its sum produces a relative error of order nComponents * machineEpsilon / (1 - beta) in
+   * the complement. Below a second-phase fraction of 0.0001 the amplification exceeds ten thousand. There we sum the
+   * small differences directly for both Newton and line-search compositions. Ordinary splits keep the constant-cost
+   * subtraction. This switch does not discard a phase or change the convergence tolerance.
+   * </p>
+   *
+   * @param beta first-phase mole fraction
+   * @param amounts first-phase component amounts per mole of feed
+   * @return second-phase mole fraction for composition normalization
+   */
+  private double secondPhaseFraction(double beta, double[] amounts) {
+    if (beta < 1.0 - 1.0e-4 || beta >= 1.0) {
+      return 1.0 - beta;
+    }
+    double second = 0.0;
+    for (int i = 0; i < numberOfComponents; i++) {
+      second += z[i] - amounts[i];
+    }
+    return second;
+  }
+
+  /**
    * Synchronizes the phase compositions and K-values with the current Newton iterate before initializing the system.
    *
    * @param initLevel thermodynamic system initialization level
+   * @throws IllegalStateException if the feed has no positive inventory
    */
   private void initWithLevel(int initLevel) {
     double betaSum = 0;
     for (int i = 0; i < numberOfComponents; i++) {
       betaSum += uVector[i];
     }
+    // An intermediate Newton trial can cross a phase boundary. Its signed phase
+    // amount is not a measure of feed inventory. Check the conserved amount instead.
+    if (!(system.getTotalNumberOfMoles() > 0.0)) {
+      throw new IllegalStateException("Two-phase Newton iteration requires a positive feed inventory");
+    }
     system.setBeta(betaSum);
+    double secondBeta = secondPhaseFraction(betaSum, uVector);
 
     for (int i = 0; i < numberOfComponents; i++) {
       system.getPhase(0).getComponent(i).setx(uVector[i] / betaSum);
-      system.getPhase(1).getComponent(i).setx((z[i] - uVector[i]) / (1.0 - betaSum));
-      system.getPhase(0).getComponent(i)
-          .setK(system.getPhase(0).getComponent(i).getx() / system.getPhase(1).getComponent(i).getx());
+      system.getPhase(1).getComponent(i).setx((z[i] - uVector[i]) / secondBeta);
+      system.getPhase(0).getComponent(i).setK(
+          z[i] == 0.0 ? 1.0 : system.getPhase(0).getComponent(i).getx() / system.getPhase(1).getComponent(i).getx());
       system.getPhase(1).getComponent(i).setK(system.getPhase(0).getComponent(i).getK());
     }
 
@@ -219,16 +285,21 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
    * Compute Michelsen's reduced Gibbs energy Q(u). Q = sum[u_i * ln(y_i * phi_gas_i) + (z_i - u_i) * ln(x_i *
    * phi_liq_i)]. Gradient of Q equals fvec; Hessian of Q equals Jac.
    *
+   * @param amounts first-phase component amounts used to weight the chemical potentials
    * @return Q value
    */
-  private double computeQ() {
+  private double computeQ(double[] amounts) {
     double q = 0.0;
     for (int i = 0; i < numberOfComponents; i++) {
+      // The limiting contribution of an absent component to n ln(x) is zero.
+      if (z[i] == 0.0) {
+        continue;
+      }
       double yi = system.getPhase(0).getComponent(i).getx();
       double xi = system.getPhase(1).getComponent(i).getx();
       double lnFugGas = Math.log(yi * system.getPhase(0).getComponent(i).getFugacityCoefficient());
       double lnFugLiq = Math.log(xi * system.getPhase(1).getComponent(i).getFugacityCoefficient());
-      q += uVector[i] * lnFugGas + (z[i] - uVector[i]) * lnFugLiq;
+      q += amounts[i] * lnFugGas + (z[i] - amounts[i]) * lnFugLiq;
     }
     return q;
   }
@@ -242,6 +313,12 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
   private boolean isFeasible(double[] uTrial) {
     double betaTrial = 0.0;
     for (int i = 0; i < numberOfComponents; i++) {
+      if (z[i] == 0.0) {
+        if (uTrial[i] != 0.0) {
+          return false;
+        }
+        continue;
+      }
       // A fixed absolute margin can exclude every feasible split of a trace component.
       double margin = scaleTraceAmounts ? 1e-15 * z[i] : 1e-15;
       if (uTrial[i] < margin || uTrial[i] > z[i] - margin) {
@@ -273,10 +350,9 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
   }
 
   /**
-   * Tells whether the last call to {@link #solve()} discarded its Newton step. A step is discarded when no trial point
-   * passed the line search and the shortest step is still longer than the feasible composition interval. The system is
-   * then restored to the iterate from before the step, and the caller should take a successive substitution step
-   * instead.
+   * Reports whether the line search restored the previous iterate. Direct VLE seeds and constrained active sets require
+   * an accepted trial. The ordinary path discards an unaccepted step if it is longer than the feasible composition
+   * interval. After a discard the caller should take a successive substitution step.
    *
    * @return true if the last Newton step was discarded
    */
@@ -296,9 +372,10 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
       betaTrial += uTrial[i];
     }
     system.setBeta(betaTrial);
+    double secondBeta = secondPhaseFraction(betaTrial, uTrial);
     for (int i = 0; i < numberOfComponents; i++) {
       system.getPhase(0).getComponent(i).setx(uTrial[i] / betaTrial);
-      system.getPhase(1).getComponent(i).setx((z[i] - uTrial[i]) / (1.0 - betaTrial));
+      system.getPhase(1).getComponent(i).setx((z[i] - uTrial[i]) / secondBeta);
     }
     system.init(1, 0);
     system.init(1, 1);
@@ -317,12 +394,12 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
   }
 
   /**
-   * solve.
+   * Advances the Newton iteration, requiring a feasible descent step for a constrained active set.
    *
-   * @return a double
+   * @return relative change in phase amounts, or one on rejection
    */
   public double solve() {
-    return solve(false);
+    return solve(false, false);
   }
 
   /**
@@ -332,16 +409,27 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
    * @return relative change in phase amounts, or zero if no step is accepted
    */
   double solveWithResidualFallback() {
-    return solve(true);
+    return solve(true, false);
+  }
+
+  /**
+   * Advances a split established by negative normalized tangent-plane distance and an interior Rachford-Rice root.
+   * Require a feasible descent step, retaining the last physical split on rejection.
+   *
+   * @return relative change in phase amounts, bounded below by the residual near convergence
+   */
+  double solveDirectVleStep() {
+    return solve(false, true);
   }
 
   /**
    * Takes one Newton step with a feasibility-preserving line search.
    *
    * @param useResidualFallback whether to resolve indistinguishable Gibbs changes using the fugacity residual
+   * @param directVle true for a split initialized by the direct tangent-plane trial
    * @return relative change in phase amounts
    */
-  private double solve(boolean useResidualFallback) {
+  private double solve(boolean useResidualFallback, boolean directVle) {
     ensureSolverInitialized();
     iter++;
     if (lastStepDiscarded) {
@@ -351,9 +439,10 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
     }
     init();
 
-    double qCurrent = computeQ();
+    double qCurrent = computeQ(uVector);
     setfvec();
-    double currentResidual = useResidualFallback ? CommonOps_DDRM.elementMaxAbs(fvecVector) : 0.0;
+    boolean compareResidualAtRoundoff = useResidualFallback || directVle;
+    double currentResidual = compareResidualAtRoundoff ? CommonOps_DDRM.elementMaxAbs(fvecVector) : 0.0;
     setJac();
 
     if (scaleTraceAmounts) {
@@ -363,12 +452,23 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
         jacMatrix.set(i, i, diagonal + 1e-8 * Math.max(1.0, Math.abs(diagonal)));
       }
     } else {
-      // Levenberg-Marquardt regularization for stability
+      // Scale the regularization by the active Hessian alone. Adding an absent
+      // component must not alter the damping of the original mixture.
       double jacTrace = 0.0;
+      int activeComponents = 0;
       for (int i = 0; i < neq; i++) {
-        jacTrace += Math.abs(jacMatrix.get(i, i));
+        if (z[i] != 0.0) {
+          jacTrace += Math.abs(jacMatrix.get(i, i));
+          activeComponents++;
+        }
       }
-      double lambda = 1e-8 * jacTrace / neq;
+      // At the edge of a phase envelope the trace is dominated by the vanishing phase. Its
+      // stiff modes must not suppress the soft phase-fraction correction near convergence.
+      // NeqSim adaptation: scale with the squared log-fugacity residual, like the local Gibbs
+      // error, between the original 1e-8 and a 1e-12 floor for nearly singular systems. The
+      // line search still checks the direction and the trial, including when the damping falls.
+      double damping = directVle ? Math.max(1.0e-12, Math.min(1.0e-8, currentResidual * currentResidual)) : 1.0e-8;
+      double lambda = damping * jacTrace / activeComponents;
       for (int i = 0; i < neq; i++) {
         jacMatrix.set(i, i, jacMatrix.get(i, i) + lambda);
       }
@@ -379,17 +479,25 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
     linearSolver.setA(jacWork);
     linearSolver.solve(fvecVector, dxVector);
 
-    // Directional derivative: slope = fvec^T * dx = grad(Q)^T * (Jac^-1 * grad(Q)) > 0
+    // The directional derivative of Q along the proposed step -dx is -grad(Q)^T dx.
     double slope = 0.0;
     for (int i = 0; i < neq; i++) {
       slope += fvecVector.get(i, 0) * dxVector.get(i, 0);
+    }
+
+    // Near a critical point the Hessian can be indefinite. Reverse an uphill direction
+    // before backtracking so that the Armijo bound still demands a decrease in Q.
+    boolean requireDescent = directVle || (hasAbsentComponent && !useResidualFallback);
+    if (requireDescent && slope < 0.0) {
+      slope = -slope;
+      CommonOps_DDRM.changeSign(dxVector);
     }
 
     // Armijo backtracking line search on Michelsen Q function
     double alpha = 1.0;
     double c1 = 1e-4;
     int maxBacktrack = 8;
-    double gibbsRoundoff = useResidualFallback ? 8.0 * Math.ulp(qCurrent) : 0.0;
+    double gibbsRoundoff = compareResidualAtRoundoff ? 8.0 * Math.ulp(qCurrent) : 0.0;
     boolean accepted = false;
     for (int bt = 0; bt < maxBacktrack; bt++) {
       for (int i = 0; i < numberOfComponents; i++) {
@@ -399,11 +507,16 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
       if (isFeasible(uTrialVector)) {
         try {
           setTrialAndComputeFugacities(uTrialVector);
-          double qTrial = computeQ();
+          // Evaluate Q on the trial amounts for an interior TPD seed or a constrained active set.
+          // A fixed weight on the old split can hide a change in the active species near equilibrium.
+          // Other iterations retain the fixed-weight comparison used by their endpoint recovery.
+          double qTrial = computeQ(requireDescent ? uTrialVector : uVector);
           double requiredDecrease = c1 * alpha * slope;
           accepted = qTrial <= qCurrent - requiredDecrease;
           // Near equilibrium Q changes quadratically, while fugacity residuals change linearly.
-          if (useResidualFallback && slope > 0.0 && requiredDecrease <= gibbsRoundoff
+          // For direct seeds, break an eight-ulp Gibbs tie using the same residual test as the
+          // endpoint solver. A rejected step still returns to substitution, never convergence.
+          if (compareResidualAtRoundoff && slope > 0.0 && requiredDecrease <= gibbsRoundoff
               && Math.abs(qTrial - qCurrent) <= gibbsRoundoff) {
             setfvec();
             accepted = CommonOps_DDRM.elementMaxAbs(fvecVector) < currentResidual;
@@ -422,9 +535,9 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
       init();
       return 0.0;
     }
-    if (!accepted && exceedsFeasibleInterval(alpha)) {
-      // An indefinite Hessian can give a direction that no backtracking shortens enough. Taking it would
-      // leave a negative phase fraction that the next iteration reads as a converged single phase.
+    if (!accepted && (requireDescent || exceedsFeasibleInterval(alpha))) {
+      // Preserve the feasible split instead of taking the untested next half-step.
+      // Restore its K-values and fugacities before the caller continues by successive substitution.
       lastStepDiscarded = true;
       initWithLevel(1);
       return 1.0;
@@ -439,6 +552,13 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
       stepNormSq += step * step;
       uNormSq += uVector[i] * uVector[i];
     }
-    return Math.sqrt(stepNormSq) / Math.max(Math.sqrt(uNormSq), 1e-10);
+    double change = Math.sqrt(stepNormSq) / Math.max(Math.sqrt(uNormSq), 1e-10);
+    if (requireDescent && change <= 1.0e-10) {
+      // A small damped step alone cannot certify equilibrium. The accepted trial already
+      // has fresh fugacities, so this check needs no additional EOS initialization.
+      setfvec();
+      return Math.max(change, CommonOps_DDRM.elementMaxAbs(fvecVector));
+    }
+    return change;
   }
 }

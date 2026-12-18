@@ -361,6 +361,15 @@ For robust three-phase detection in complex systems (sour gas, CO₂-rich stream
 - **Pure-component stability trials** — catch LLE instability at temperatures well below the lightest component's critical temperature, where Wilson K-values are ineffective
 - **Cosine-similarity trivial-solution filtering** — rejects spurious two-phase results where both phases have nearly identical composition
 
+For dry vapor–liquid flashes, standard SRK can retain a small phase using a
+[direct tangent-plane test](../thermodynamicoperations/TPflash_algorithm.md#23-stationary-points-and-stability-criterion).
+For example, 67.321748 mol% methane in propane at 188.98 K and 29.533 bara
+with classic mixing yields about 0.265 kg/h of vapor per 1000 kg/h of feed.
+Above the bubble pressure the vapor disappears. The SRK model identifies
+[compressed liquid roots](mathematical_models.md#dense-roots-in-standard-srk)
+even if the gas and liquid trials reach the same volume. The stability tolerance
+sets the resolution of phase appearance. There is no universal vapor mass cutoff.
+
 Wilson stability trials reject failed EOS initializations and nonfinite log-fugacity coefficients instead of interpreting skipped updates as convergence. Rejected trials leave the current phase set intact so the remaining stability trials can still test phase appearance.
 
 ```java
@@ -473,6 +482,18 @@ rechecks whether a pure fluid can reach the specified enthalpy between its satur
 liquid and vapor endpoints at that pressure. A recovered split must close the
 enthalpy balance to within 1e-8 times the larger of 1 J and the absolute target.
 Mixture convergence failures continue to propagate.
+
+**Produced-water letdown.** Entrained oil and dissolved gas can separate from
+water as pressure falls. For a gas, oil and water feed, enable
+`fluid.setMultiPhaseCheck(true)` before the inlet TP flash, calculate the inlet
+enthalpy on that basis, then set the outlet pressure and run the PH flash.
+
+After a two-phase convergence failure with multiphase checking off, the
+standard solver can check a copy at the last trial temperature and pressure.
+If the TP flash finds gas, oil and aqueous phases, the exception includes
+the setting above. The original residual and phase policy are preserved.
+This diagnostic does not establish a converged PH result. Successful PH
+flashes incur no extra equilibrium calculation.
 
 Given pressure and total enthalpy, find temperature and phase split. Essential for:
 - Valve/throttling calculations (isenthalpic expansion)
@@ -1153,6 +1174,28 @@ void bubblePointPressureFlash(boolean derivatives)
 The derivative pressure solver retries with successive substitution if its pressure step is
 invalid or its final composition fails the bubble-point closure check.
 
+All three pressure calls (no argument, false or true) first ask the model for a direct solution.
+For a pure component in standard GERG-2008, the Wilson estimate initializes a pressure
+iteration. Equality of the liquid and vapor fugacities determines saturation. Both density
+roots must be distinct and mechanically stable. The pressure iteration uses
+$d\ln(\phi_l/\phi_v)/d\ln P=Z_l-Z_v$ at fixed temperature. If both density requests
+reach the same root, its confirmed type guides bisection.
+
+For pure CO2 in `SystemSpanWagnerEos`, the pressure comes from the Span–Wagner
+vapor-pressure ancillary used by the phase selector. Its range is 216.592 K up to,
+but excluding, 304.1282 K. The reported pressure follows the correlation, so the
+two EOS fugacities agree to the accuracy of that correlation. At saturation both
+roots are retained, with an incipient gas mole fraction of 1e-10. Very near the
+critical point, a reference model can raise `IsNaNException` when it cannot resolve
+separate roots. Temperature flashes and mixture pressure flashes keep their existing routes.
+
+For pure CO2 in `SystemEOSCGEos`, the same ancillary supplies the initial pressure.
+The solver then corrects the pressure with EOS-CG fugacities using the log-pressure
+derivative above. It requires distinct, mechanically stable vapor and liquid roots.
+For example, at 28 °C the result is about 68.908 bara. A single liquid root returned
+for both phase requests cannot establish coexistence. Other EOS-CG components and
+mixtures use the general pressure solver.
+
 **Example:**
 ```java
 SystemInterface fluid = new SystemSrkEos(298.15, 10.0);
@@ -1190,23 +1233,94 @@ void dewPointTemperatureFlash(boolean derivatives)
 void dewPointPressureFlash()
 ```
 
-**Example:**
-```java
-// Natural gas dew point
-SystemInterface gas = new SystemSrkEos(298.15, 50.0);
-gas.addComponent("methane", 0.85);
-gas.addComponent("ethane", 0.08);
-gas.addComponent("propane", 0.04);
-gas.addComponent("n-butane", 0.02);
-gas.addComponent("n-pentane", 0.01);
-gas.setMixingRule("classic");
+#### Selecting the upper dew pressure of a dry gas condensate
 
-ThermodynamicOperations ops = new ThermodynamicOperations(gas);
+An isotherm can cross the dew curve twice. During depletion from high pressure,
+the first liquid appears at the **upper** crossing. The initial pressure passed
+to `dewPointPressureFlash()` does not select the nearest crossing. For the
+[80 °C SRK example](https://github.com/EvenSol/NeqSim-Colab/issues/417), a start
+at 119 bara returns the lower crossing near 25.004 bara. On NeqSim 3.31.0 a
+start at 140 bara raises an exception even though two crossings exist.
 
-// Find dew point at 50 bar
-ops.dewPointTemperatureFlash();
-System.out.println("Hydrocarbon dew point: " + gas.getTemperature("C") + " °C");
+For the upper crossing, set the temperature on the fluid itself and use the
+checked saturation search below. It works on a clone and requires no depletion
+schedule or gas withdrawal. The pressure is in bara and the temperature in K.
+
+<!-- flash-guide-upper-dew-python:start -->
+```python
+from neqsim import jneqsim
+
+gas = jneqsim.thermo.system.SystemSrkEos(353.15, 140.0)
+fractions = {
+    "nitrogen": 0.010, "CO2": 0.020, "methane": 0.760, "ethane": 0.080,
+    "propane": 0.050, "i-butane": 0.015, "n-butane": 0.020, "i-pentane": 0.010,
+    "n-pentane": 0.010, "n-hexane": 0.010, "n-heptane": 0.008, "n-octane": 0.007,
+}
+for name, fraction in fractions.items():
+    gas.addComponent(name, fraction)
+gas.setMixingRule("classic")
+gas.init(0)
+
+cell = jneqsim.pvtsimulation.simulation.ConstantVolumeDepletion(gas.clone())
+cell.setRefineSaturationConditions(True)
+cell.calcSaturationConditions()
+upper_bara = cell.getSaturationPressure()
+assert abs(upper_bara - 120.292) < 0.01
+
+# Independent phase checks for this mixture, just inside and outside the envelope.
+for pressure, expected in [(120.29, {"gas", "oil"}), (120.30, {"gas"})]:
+    sample = gas.clone()
+    sample.setPressure(pressure, "bara")
+    jneqsim.thermodynamicoperations.ThermodynamicOperations(sample).TPflash()
+    phases = {str(sample.getPhase(i).getType()).lower()
+              for i in range(sample.getNumberOfPhases())}
+    assert phases == expected
 ```
+<!-- flash-guide-upper-dew-python:end -->
+
+The [CVD refinement](../pvtsimulation/depletion_pvt_generation.md) checks a
+gas/oil-to-gas bracket and the incipient phase equilibrium. Its 10 bar scan can
+miss a narrow two-phase interval. Use only for dry mixtures with a distinct
+upper gas boundary below 1000 bara. If refinement fails, inspect the phase
+envelope and phase identities before assigning a dew pressure. A failed scan
+alone cannot rule out a dew point.
+
+
+**Example:**
+
+<!-- flash-guide-direct-dew-java:start -->
+```java
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.util.exception.IsNaNException;
+
+public final class HydrocarbonDewPointExample {
+  private HydrocarbonDewPointExample() {}
+
+  public static void main(String[] args) throws IsNaNException {
+    SystemInterface gas = new SystemSrkEos(298.15, 50.0);
+    gas.addComponent("methane", 0.85);
+    gas.addComponent("ethane", 0.08);
+    gas.addComponent("propane", 0.04);
+    gas.addComponent("n-butane", 0.02);
+    gas.addComponent("n-pentane", 0.01);
+    gas.setMixingRule("classic");
+
+    ThermodynamicOperations operations = new ThermodynamicOperations(gas);
+    operations.dewPointTemperatureFlash();
+    double dewPointCelsius = gas.getTemperature("C");
+    if (!Double.isFinite(dewPointCelsius)) {
+      throw new IllegalStateException("Hydrocarbon dew-point flash did not converge");
+    }
+  }
+}
+```
+<!-- flash-guide-direct-dew-java:end -->
+
+The example propagates `IsNaNException` and rejects a non-finite temperature. The same API calls and the
+upper-dew pressure checks are exercised by
+`DocExamplesCompilationTest.testFlashCalculationsGuideDewPointExamples()`.
 
 ---
 

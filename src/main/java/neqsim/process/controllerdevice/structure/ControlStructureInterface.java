@@ -13,6 +13,9 @@ import neqsim.process.ProcessElementInterface;
  * @author esol
  */
 public interface ControlStructureInterface extends java.io.Serializable {
+  /** Preserves class tokens serialized by NeqSim 3.31.0. */
+  long serialVersionUID = 6981673121753418356L;
+
   /**
    * Execute one transient calculation step.
    *

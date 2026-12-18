@@ -245,6 +245,52 @@ class ModelRegistryTest {
     assertNotEquals(first, second);
   }
 
+  @Test
+  void batchResolvesOneSnapshotForAllReadings() {
+    String modelId = registerStandardModel();
+    ProcessSystem snapshot = ModelRegistry.solvedProcess(modelId);
+    double feedPressure = ((neqsim.process.equipment.stream.StreamInterface) snapshot.getUnit("feed"))
+        .getPressure("bara");
+    assertTrue(feedPressure > 0.0);
+    String row = "{\"address\":\"feed.pressure\"}";
+    String batch = "[" + String.join(",", java.util.Collections.nCopies(64, row)) + "]";
+    JsonObject response = JsonParser.parseString(AutomationRunner.getVariable(modelId, batch, "bara"))
+        .getAsJsonObject();
+    assertEquals("success", response.get("status").getAsString());
+    assertEquals(1, ModelRegistry.solvedHits(modelId));
+    assertEquals(64, response.getAsJsonObject("data").getAsJsonArray("readings").size());
+    for (com.google.gson.JsonElement reading : response.getAsJsonObject("data").getAsJsonArray("readings")) {
+      assertEquals(feedPressure, reading.getAsJsonObject().get("value").getAsDouble(), 1e-8);
+    }
+  }
+
+  /** Discovery and exact reads should share a solve, while a revision must discard the old port inventory. */
+  @Test
+  void discoverThenReadRegisteredSeparator() {
+    String modelId = registerStandardModel();
+    AutomationRunner.listUnits(modelId);
+    String response = AutomationRunner.listVariables(modelId, "sep");
+    assertTrue(response.contains("sep.gasOutStream.pressure"), response);
+    assertTrue(response.contains("sep.liquidOutStream.flowRate"), response);
+    assertEquals(1, ModelRegistry.solvedHits(modelId));
+
+    String batch = "[{\"address\":\"sep.gasOutStream.pressure\"}]";
+    JsonObject result = JsonParser.parseString(AutomationRunner.getVariable(modelId, batch, "bara")).getAsJsonObject();
+    assertEquals("success", result.get("status").getAsString());
+    assertEquals(2, ModelRegistry.solvedHits(modelId));
+
+    JsonObject revise = new JsonObject();
+    revise.addProperty("action", "revise");
+    revise.addProperty("modelId", modelId);
+    revise.add("processJson", JsonParser.parseString(PROCESS_JSON.replace("\"sep\"", "\"new drum\"")));
+    ModelRegistry.run(revise.toString());
+    String revised = AutomationRunner.listVariables(modelId, "new drum");
+    assertTrue(revised.contains("new drum.gasOutStream.pressure"), revised);
+    assertEquals(0, ModelRegistry.solvedHits(modelId));
+    assertTrue(AutomationRunner.listUnits(modelId).contains("new drum"));
+    assertEquals(1, ModelRegistry.solvedHits(modelId));
+  }
+
   /**
    * Reads through a handle must reuse a single solve. Rebuilding and re-solving on every read costs seconds to minutes
    * on a plant-sized model, which is what makes an interactive session unusable.
@@ -1089,7 +1135,8 @@ class ModelRegistryTest {
    */
   @Test
   void projectRevisionsSurviveRestart(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) {
-    try (ProjectSettings settings = new ProjectSettings(directory)) {
+    try (ProjectSettings settings = new ProjectSettings()) {
+      settings.enableProjectStorage(directory);
       McpRequestContext.set(McpRequestContext.Principal.ofApiKey("shared01-first"));
       String id = editableModel();
       String original = ModelRegistry.resolve(id);
@@ -1129,18 +1176,18 @@ class ModelRegistryTest {
   /** Temporary operator settings for tests. Always restore the original environment. */
   private static final class ProjectSettings implements AutoCloseable {
     /** Prior directory. */
-    private final String directory;
+    private final String directory = System.getProperty("neqsim.mcp.projectDirectory");
     /** Prior desktop opt-in. */
-    private final String anonymous;
+    private final String anonymous = System.getProperty("neqsim.mcp.allowAnonymousProjects");
 
     /**
      * Enables isolated project storage for authenticated callers only.
      *
      * @param path test directory
      */
-    private ProjectSettings(java.nio.file.Path path) {
-      directory = System.setProperty("neqsim.mcp.projectDirectory", path.toString());
-      anonymous = System.setProperty("neqsim.mcp.allowAnonymousProjects", "false");
+    private void enableProjectStorage(java.nio.file.Path path) {
+      System.setProperty("neqsim.mcp.projectDirectory", path.toString());
+      System.setProperty("neqsim.mcp.allowAnonymousProjects", "false");
     }
 
     /** Restores both properties after the test. */
@@ -1172,7 +1219,8 @@ class ModelRegistryTest {
    */
   @Test
   void projectOptInAndAssets(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) {
-    try (ProjectSettings settings = new ProjectSettings(directory)) {
+    try (ProjectSettings settings = new ProjectSettings()) {
+      settings.enableProjectStorage(directory);
       JsonObject list = new JsonObject();
       list.addProperty("action", "listProjects");
       assertEquals("PROJECTS_DISABLED", execute(list).get("code").getAsString());
@@ -1210,7 +1258,8 @@ class ModelRegistryTest {
    */
   @Test
   void multiAreaProjectAndTrustedArchive(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) {
-    try (ProjectSettings settings = new ProjectSettings(directory)) {
+    try (ProjectSettings settings = new ProjectSettings()) {
+      settings.enableProjectStorage(directory);
       McpRequestContext.set(McpRequestContext.Principal.ofApiKey("multi-area"));
       String area = ModelRegistry.resolve(editableModel());
       String model = registerEditable(
@@ -1241,7 +1290,8 @@ class ModelRegistryTest {
    */
   @Test
   void projectAppendRace(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
-    try (ProjectSettings settings = new ProjectSettings(directory)) {
+    try (ProjectSettings settings = new ProjectSettings()) {
+      settings.enableProjectStorage(directory);
       System.setProperty("neqsim.mcp.allowAnonymousProjects", "true");
       String id = editableModel();
       JsonObject request = projectSave(id, 1, execute(projectSave(id, 1, null)));
@@ -1269,7 +1319,8 @@ class ModelRegistryTest {
   @Test
   void projectQuotaAndCorruption(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory)
       throws java.sql.SQLException {
-    try (ProjectSettings settings = new ProjectSettings(directory)) {
+    try (ProjectSettings settings = new ProjectSettings()) {
+      settings.enableProjectStorage(directory);
       McpRequestContext.set(McpRequestContext.Principal.ofApiKey("private-test"));
       JsonObject request = projectSave(editableModel(), 1, null);
       JsonObject first = execute(request);

@@ -208,13 +208,15 @@ public class PipeSection implements Cloneable, Serializable {
   /**
    * Get conservative variables for numerical integration.
    *
-   * @return Array [ρ_g * α_g, ρ_L * α_L, ρ_m * v_m, ρ_m * e]
+   * @return Array [ρ_g * α_g, ρ_L * α_L, ρ_g * α_g * v_g + ρ_L * α_L * v_L, ρ_m * e]
    */
   public double[] getConservativeVariables() {
     double[] U = new double[4];
     U[0] = gasDensity * gasHoldup; // Gas mass concentration
     U[1] = liquidDensity * liquidHoldup; // Liquid mass concentration
-    U[2] = mixtureDensity * mixtureVelocity; // Mixture momentum
+    // Mixture velocity is the volume flux. The conservative momentum instead
+    // weights each phase velocity by its mass per unit mixture volume.
+    U[2] = U[0] * gasVelocity + U[1] * liquidVelocity;
     U[3] = mixtureDensity * (gasHoldup * gasEnthalpy + liquidHoldup * liquidEnthalpy); // Energy
     return U;
   }

@@ -214,6 +214,27 @@ each depletion step and the test temperature converted to kelvin from the unit p
 step and the raw temperature value, so a temperature set in °C gave densities several times
 too high.
 
+### CCE temperature and compressibility
+
+Use `setTemperature(90.0, "C")` and `setPressures(pressuresBara)`, or pass the same
+363.15 K once per pressure to `setTemperaturesAndPressures`. Both routes set the cell
+temperature before the saturation search and pressure sweep, regardless of the feed
+temperature. Run separate expansions for different temperatures. Each needs its own
+saturation volume. Empty, mismatched or mixed-temperature arrays are rejected.
+
+For a single phase, `getIsoThermalCompressibility()` and the saturation result use the
+same volume basis as relative volume. At fixed temperature and composition the Peneloux
+shift is independent of pressure, so the translated compressibility in 1/bar equals
+the EOS compressibility times the ratio of EOS to translated volume. A central
+difference of log density versus pressure checks this independently. Multiphase rows
+return NaN. See [the CCE regressions](../../src/test/java/neqsim/pvtsimulation/simulation/ConstantMassExpansionTest.java).
+
+After initializing physical properties, use `phase.getCorrectedIsothermalCompressibility()`
+for this translated value. The original `phase.getIsothermalCompressibility()` remains
+on the EOS basis for thermodynamic derivatives. The two agree with volume translation off.
+The conversion assumes a pressure-independent shift and does not differentiate arbitrary
+density correlations.
+
 ### Saturation state in CCE and DL
 
 `ConstantMassExpansion` and `DifferentialLiberation` locate the saturation pressure by

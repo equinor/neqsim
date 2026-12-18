@@ -95,7 +95,6 @@ public class FlowPatternDetector {
 
     // Calculate superficial Reynolds numbers
     double resl = rhoL * usl * diameter / muL;
-    double resg = rhoG * usg * diameter / muG;
 
     // Calculate Froude number
     double frm = um / Math.sqrt(G * diameter);
@@ -106,7 +105,6 @@ public class FlowPatternDetector {
     // Dimensionless groups for Taitel-Dukler
     double F = Math.sqrt(rhoG / (rhoL - rhoG)) * usg / Math.sqrt(G * diameter * Math.cos(inclination + 1e-10));
     double K = F * Math.sqrt(resl);
-    double T = Math.pow(Math.abs(Math.sin(inclination)) / Math.cos(inclination + 1e-10), 0.5) * Math.pow(resl, 0.5);
 
     // Flow pattern determination based on Taitel-Dukler criteria
 
@@ -234,7 +232,6 @@ public class FlowPatternDetector {
     double voidFraction = usg / um;
 
     // Drift velocity for bubble rise
-    double vd = 1.53 * Math.pow(G * sigma * (rhoL - rhoG) / (rhoL * rhoL), 0.25);
 
     if (inclination > 0) {
       // Upward flow

@@ -7,6 +7,9 @@ information.
 
 > **Rule:** Do not rewrite, summarise, or "clean up" the user's wording.
 > Paste it as-is. Add new entries chronologically; never delete previous ones.
+> This file is an **append-only audit log**: never delete, recreate or
+> overwrite it, and never edit the prompt in section 1 once it is recorded.
+> If an earlier entry is wrong, add an entry to section 6 (Corrections).
 
 ---
 
@@ -103,3 +106,21 @@ neqsim new-task "[exact title used]" --type [X] --author "[name]" \
 Then feed the questions in section 2 to the agent in the same order with
 the recorded answers. Apply the assumptions in section 4 if the user does
 not override them.
+
+---
+
+## 6. Corrections
+
+Corrections to earlier entries. The original entry stays unchanged above;
+each correction is appended here so the chronology and the original record
+are preserved (for example when the section 1 prompt was an agent paraphrase
+rather than the user's verbatim words).
+
+### YYYY-MM-DD HH:MM — corrects [section / entry]
+
+**Corrected by:** [user / agent name]
+**What was wrong:** [quote the earlier text]
+
+```text
+[verbatim correct text, e.g. the user's actual message]
+```

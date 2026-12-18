@@ -17,7 +17,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.ProcessElementInterface;
 import neqsim.process.controllerdevice.structure.CascadeControllerStructure;
+import neqsim.process.controllerdevice.structure.FeedForwardControllerStructure;
+import neqsim.process.controllerdevice.structure.OverrideControllerStructure;
 import neqsim.process.controllerdevice.structure.RatioControllerStructure;
+import neqsim.process.controllerdevice.structure.SplitRangeControllerStructure;
 import neqsim.process.equipment.adsorber.AdsorptionBed;
 import neqsim.process.equipment.adsorber.MercuryRemovalBed;
 import neqsim.process.equipment.distillation.DistillationColumn;
@@ -102,7 +105,8 @@ public class DynamicCapabilityBuiltInInventoryTest extends neqsim.NeqSimTest {
   @Test
   public void ws6BuiltInDeclarationsHaveExpectedStateOwnership() {
     assertCapability(DynamicCapability.CONTROL_DYNAMIC, RatioControllerStructure.class,
-        CascadeControllerStructure.class);
+        CascadeControllerStructure.class, OverrideControllerStructure.class, FeedForwardControllerStructure.class,
+        SplitRangeControllerStructure.class);
     assertCapability(DynamicCapability.ALGEBRAIC, Heater.class, Mixer.class, Splitter.class, MembraneSeparator.class,
         AdiabaticPipe.class, FlareHeaderNetwork.class);
     assertCapability(DynamicCapability.DYNAMIC_LUMPED, Filter.class, CommittedEnergyGenerator.class,

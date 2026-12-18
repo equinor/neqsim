@@ -282,9 +282,9 @@ public class SeparatorMassBalanceTest {
     procSys.run();
 
     assertDoesNotThrow(() -> {
-      double mb = sep.getMassBalance("kg/hr");
-      double ep = sep.getEntropyProduction("kg/hr");
-      double ec = sep.getExergyChange("kg/hr", 288.15);
+      sep.getMassBalance("kg/hr");
+      sep.getEntropyProduction("kg/hr");
+      sep.getExergyChange("kg/hr", 288.15);
     }, "Methods should handle any phase configuration without throwing");
   }
 }

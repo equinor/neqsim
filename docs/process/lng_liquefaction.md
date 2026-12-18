@@ -300,6 +300,16 @@ provided by the selected pipeline and mechanical-design models. Compressors,
 exchangers, separators, valves, pumps, and other constrained equipment are
 ranked on the same basis.
 
+For each `LNGHeatExchanger`, this step sets the duty limit in watts to the
+larger absolute hot or cold load from the first run times the specified factor.
+Run the flowsheet again before sizing if any conditions change. For example,
+a factor of 1.20 gives 83.33% duty utilization at unchanged load. The final
+ranking uses the new load after the plant rerun and can differ. The exchanger
+must meet its active solver specifications and have a finite positive duty.
+This is a thermal capacity screen. Use `sizeCore()` with the required fin
+data to estimate physical dimensions. Check stream energy balances, pinch
+and pressure losses separately before using the result for design.
+
 For an existing design, set the actual mechanical design limits and call
 `model.evaluateCapacity()` after running instead of auto-sizing from the
 current operating point. The capacity snapshot is a constraint-utilization

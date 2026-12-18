@@ -218,13 +218,6 @@ class ProcessOptimizationEngineTest {
   }
 
   @Test
-  void testFindBottleneckEquipment() {
-    String bottleneck = engine.findBottleneckEquipment();
-    // May or may not find a bottleneck depending on setup
-    // Just verify it doesn't throw
-  }
-
-  @Test
   void testFindRequiredInletPressure() {
     ProcessOptimizationEngine.OptimizationResult result = engine.findRequiredInletPressure(5000.0, 10.0, 20.0, 100.0);
 

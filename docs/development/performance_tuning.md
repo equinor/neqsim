@@ -295,4 +295,3 @@ measure the speedup on your specific fluid and flash type.
 
 - [Flash Calculations Guide](../thermo/flash_calculations_guide.md)
 - [Reading Fluid Properties](../thermo/reading_fluid_properties.md)
-- [`CHANGELOG_AGENT_NOTES.md`](../../CHANGELOG_AGENT_NOTES.md) — API changelog

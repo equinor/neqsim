@@ -1284,6 +1284,17 @@ and the [dynamic compressor good maps notebook](https://github.com/equinor/neqsi
 
 ### Surge Control Factor
 
+For a fixed-speed chart, the built-in steady-state recycle assumes the returned
+gas has the suction composition, pressure and temperature. When the point crosses
+the surge line, the compressor looks up head and efficiency again at the
+protected flow. Supply the surge curve in the same head units as the map.
+
+If `r = getAntiSurge().getCurrentSurgeFraction()`, the impeller handles
+`(1 + r)` times the feed rate. The external outlet carries only the feed rate.
+The shaft supplies `(1 + r)` times the external enthalpy rise. The head in
+kJ/kg is per kg through the impeller. For a hot return or a recycle cooler
+with finite duty, model the return stream and mixing explicitly.
+
 The anti-surge system adds a safety margin to the surge limit:
 
 ```java

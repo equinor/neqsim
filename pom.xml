@@ -19,7 +19,7 @@
 	</scm>
 
 	<properties>
-		<revision>3.31.0</revision>
+		<revision>3.32.0</revision>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 		<checkstyle.config.location>.config/checkstyle_neqsim.xml</checkstyle.config.location>
@@ -31,6 +31,11 @@
 		     "benchmark" marks assertion-free profiling classes that only emit reports; they are never run in CI. -->
 		<excludedTestGroups>slow,benchmark</excludedTestGroups>
 		<surefire.forkCount>1</surefire.forkCount>
+		<!-- Keep Maven PMD's default rules and report locations for full Code Health runs. -->
+		<pmd.ruleset>/rulesets/java/maven-pmd-plugin-default.xml</pmd.ruleset>
+		<pmd.failOnViolation>false</pmd.failOnViolation>
+		<pmd.reportDirectory>${project.build.directory}</pmd.reportDirectory>
+		<pmd.rulesetsTargetDirectory>${pmd.reportDirectory}/pmd/rulesets</pmd.rulesetsTargetDirectory>
 	</properties>
 	<licenses>
 		<license>
@@ -145,6 +150,41 @@
 	</dependencies>
 	<profiles>
 		<profile>
+			<id>code-health-source</id>
+			<properties>
+				<checkstyle.config.location>.config/checkstyle-code-health-checks.xml</checkstyle.config.location>
+				<checkstyle.failOnViolation>true</checkstyle.failOnViolation>
+				<checkstyle.violationSeverity>warning</checkstyle.violationSeverity>
+				<pmd.ruleset>.config/pmd-unused-locals.xml</pmd.ruleset>
+				<pmd.failOnViolation>true</pmd.failOnViolation>
+				<pmd.typeResolution>false</pmd.typeResolution>
+				<pmd.printFailingErrors>true</pmd.printFailingErrors>
+				<pmd.reportDirectory>${project.build.directory}/pmd-unused-locals</pmd.reportDirectory>
+				<format>none</format>
+				<linkXRef>false</linkXRef>
+			</properties>
+		</profile>
+		<profile>
+			<id>code-health-blocking</id>
+			<properties>
+				<spotbugs.includeFilterFile>.config/spotbugs-code-health-checks.xml</spotbugs.includeFilterFile>
+				<spotbugs.threshold>Low</spotbugs.threshold>
+			</properties>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>com.github.spotbugs</groupId>
+						<artifactId>spotbugs-maven-plugin</artifactId>
+						<configuration>
+							<failOnError>true</failOnError>
+							<maxHeap>2048</maxHeap>
+							<jvmArgs>-XX:ActiveProcessorCount=2</jvmArgs>
+						</configuration>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+		<profile>
 			<id>code-health</id>
 			<build>
 				<plugins>
@@ -152,7 +192,7 @@
 						<groupId>com.github.spotbugs</groupId>
 						<artifactId>spotbugs-maven-plugin</artifactId>
 						<configuration>
-							<!-- Fail on analyzer failure; findings are gated by the reviewed baseline. -->
+							<!-- This reporting profile analyzes the canonical archive, including NeqSim rules. -->
 							<failOnError>true</failOnError>
 							<maxHeap>2048</maxHeap>
 							<jvmArgs>-XX:ActiveProcessorCount=2</jvmArgs>
@@ -486,7 +526,13 @@
 				<artifactId>maven-pmd-plugin</artifactId>
 				<version>3.28.0</version>
 				<configuration>
-					<failOnViolation>false</failOnViolation>
+					<rulesets>
+						<ruleset>${pmd.ruleset}</ruleset>
+					</rulesets>
+					<includeTests>true</includeTests>
+					<skipPmdError>false</skipPmdError>
+					<targetDirectory>${pmd.reportDirectory}</targetDirectory>
+					<outputDirectory>${pmd.reportDirectory}/reports</outputDirectory>
 				</configuration>
 			</plugin>
 			<plugin>

@@ -9,6 +9,7 @@ This guide documents the thermal conductivity calculation methods available in N
 
 - [Overview](#overview)
 - [Available Models](#available-models)
+  - [Pure methanol vapour](#pure-methanol-vapour)
   - [PFCT (Pedersen)](#pfct-pedersen)
   - [Chung Method](#chung-method)
   - [Chung Dense Method](#chung-dense-method)
@@ -45,6 +46,17 @@ use one of the documented keys and cover model selection in tests.
 ---
 
 ## Available Models
+
+### Pure methanol vapour
+
+The default gas method for pure methanol uses the dilute term and residual
+polynomial of [Sykioti et al. (2013)](https://doi.org/10.1063/1.4829449),
+Eqs. (8) and (9). It omits the critical enhancement. Use a reference model
+for near-critical work. The [vapour viscosity guide](viscosity_models#pure-methanol-vapour)
+describes the common temperature and density transition to PFCT. During that
+transition the residual polynomial uses at most 660 K, the upper limit of the
+published correlation. Select `PFCT` explicitly to recover the previous gas
+method. Liquid and mixture model selection is unchanged.
 
 ### PFCT (Pedersen)
 
@@ -312,9 +324,16 @@ liquid n-heptane at 300 K and 10 bara with SRK, the two conductivity models give
 0.0392 and 0.7382 W/(m·K), respectively. PFCT gives 0.1121 W/(m·K), compared
 with the 0.1232 W/(m·K) saturated-liquid benchmark used by the conductivity tests.
 This benchmark is an approximate comparison at 10 bara. These differences
-concern conductivity only. Neither alternative model warns at runtime for this case.
-They are specialized models and should be selected only with a composition and phase appropriate
-to the underlying correlation.
+concern conductivity only. They motivate a warning for NeqSim's implementations.
+The comparison does not establish a universal temperature or pressure cutoff.
+
+Selecting either method on an oil or liquid phase with positive hydrocarbon mole
+fraction emits a Log4j warning if WARN is enabled. After a flash, read
+`phase.getPhysicalProperties().getConductivityModelWarning()` to check the
+current selection even with logging disabled. The check uses the phase label and
+composition. It does not infer phase from density, change the requested method,
+or repeat the log message during property initialization. An empty string
+means no specific warning applies. It does not certify the result.
 
 ---
 

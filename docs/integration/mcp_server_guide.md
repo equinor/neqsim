@@ -222,7 +222,37 @@ thermal conductivities, heat capacities, compressibility factors, and compositio
 | `eos` | string | Yes | Equation of state model |
 | `flashType` | string | Yes | Flash type algorithm |
 
-**Supported EOS models:** `SRK`, `PR`, `CPA`, `GERG2008`, `PCSAFT`, `UMRPRU`
+**Supported EOS models:** `SRK`, `PR`, `CPA`, `GERG2008`, `PCSAFT`, `UMRPRU`, `ECPA`
+
+Use `eos: "ECPA"` (`model: "ECPA"` in the runner JSON) for nonreactive `TP` and
+`hydrateTP` flashes with water. This selects `SystemElectrolyteCPAstatoil`, rule 10
+and multiphase checking. Supply explicit, charge-balanced ions on the same molar
+basis as water and gas. For example, these tool arguments add about 1 mol NaCl
+per kilogram of feed water.
+
+```json
+{
+  "components": {"methane": 0.9, "water": 0.1, "Na+": 0.0018015, "Cl-": 0.0018015},
+  "temperature": 20, "temperatureUnit": "C", "pressure": 100, "pressureUnit": "bara",
+  "eos": "ECPA", "flashType": "TP"
+}
+```
+
+Read the following literal keys in `data.fluid.properties.aqueous`. Each entry
+has a `value` and a `unit`. For multiple aqueous phases use `aqueous[i]` with the
+zero-based phase index in `data.flash.phases`.
+
+| Property | Meaning |
+|---|---|
+| `waterActivity` | Water mole fraction times `activityCoefficient.water`, relative to pure water |
+| `activityCoefficient.Na+`, `activityCoefficient.Cl-` | Single-ion mole-fraction coefficients at infinite-dilution reference in water, convention dependent |
+| `meanMolalActivityCoefficient.Na+.Cl-` | Mean molal coefficient for the ion pair |
+| `molality.Na+`, `molality.Cl-` | Moles per kg of water remaining in the aqueous phase |
+
+For the hydrate boundary, change `flashType` to `hydrateTP` and read
+`data.fluid.conditions.temperature_K`. The calculation requires a hydrate guest.
+The result describes the model boundary. It does not establish salt precipitation,
+reactive speciation, or experimental accuracy for a particular brine.
 
 **Supported flash types:** `TP`, `PH`, `PS`, `TV`, `dewPointT`, `dewPointP`, `bubblePointT`, `bubblePointP`, `hydrateTP`
 
@@ -468,15 +498,73 @@ Accepting tools: `runProcess`, `validateInput`, `listSimulationUnits`,
 `saveSimulationState`, `diagnoseAutomation`, `getAutomationLearningReport`,
 `getAdjustableParameters`, `runProcessLoop`.
 
-For a single read, `getSimulationVariable` also accepts an absolute path to a readable
+For scalar and batch reads, `getSimulationVariable` also accepts an absolute path to a readable
 UTF-8 `.json` process file on the server (up to 25 MB). A local client path is only
 usable when the server has access to that file. Prefer a registered model for reuse.
 
+`getSimulationVariable` accepts a single dot-notation address or a JSON array encoded
+as a string in `address`. Each of the 1–64 objects has an `address` and an optional
+`unit` overriding the call’s default. All rows use one solved model. Check `status`
+and `data.failedCount` before consuming `data.readings`. Failed rows have a code
+and no value. Successful rows retain their order even if another lookup fails.
+
+For example, use `unit` = `C` and pass this text as the `address` argument
+with the simple-separation example.
+
+```json
+[
+  {"address": "HP Sep.gasOutStream.temperature"},
+  {"address": "HP Sep.gasOutStream.pressure", "unit": "bara"},
+  {"address": "HP Sep.gasOutStream.temperature", "unit": "K"}
+]
+```
+
+Use the same registered `modelId` as `processJson` for `listSimulationUnits`,
+`listUnitVariables` and `getSimulationVariable`. Sequential calls reuse the solved
+flowsheet while it remains cached for the same caller and revision. A revision
+invalidates the solve. Discover the addresses again if equipment or outlets change.
+Inline definitions still run independently on each call.
+
+Use the exact `address` and `defaultUnit` returned by `listUnitVariables`. For
+example, a two-phase separator exposes `HP Sep.liquidOutStream.flowRate`.
+A three-phase separator exposes `HP Sep.oilOutStream.flowRate` and
+`HP Sep.waterOutStream.flowRate`. The oil row can be named `HP Sep.liquidOut`
+in the compact report. A report label or JSON connection such as `HP Sep.oil`
+is not a variable address.
+
+Batch reads skip fuzzy correction and
+keep repeated addresses. `requestedUnit` records the supplied unit. Use the
+documented basis for fixed-unit properties. Invalid request shapes fail before
+solving. Limit the array text to 32,768 characters, each address to 256 and
+each unit to 32. Split larger requests and reuse a registered model ID.
+
 To request a stream table without a ZIP, set `includeOperatingReport` to `true` inside
-the `runProcess` definition. Read `operatingReport.streams` by stream name. Check
+the `runProcess` definition. Read `operatingReport.streams` by stream name for a single
+system. For a `ProcessModel`, select the area first, for example
+`operatingReport["separation"].streams["feed"]`.
+When trimming, the server prefers this requested table to the automatic `report`.
+Both the top-level table and its copy under `data` count toward the byte limit.
+Requested drawing and ZIP downloads retain priority over the table. Check
 `truncation.omitted` since large tables can also exceed the response budget. For
 selected values use `manageSession` with `create` followed by `getValues` on the
 same session and close the session afterwards.
+
+For a compact MCP table set `includeStreamSummary` to `true` **instead of**
+`includeOperatingReport`. Use the same stream and area keys. Each material
+port with fluid reports pressure (bara), temperature (K), mass flow (kg/h)
+and molar flow (mol/s). For a flowing stream, `vaporMoleFraction` is the sum
+of the gas phase mole fractions of the total stream. It is unavailable for an
+empty outlet. Read `operatingReport.equipment` for compressor and pump
+`power_kW` and heater or cooler `duty_kW`. Cooling duty is negative.
+
+Successful compact responses omit composition and phase arrays, the bulk
+`report`, `processDefinition` and `pythonScript`. Add `includeDesignReport: true`
+to retain the inline design report. Outside compact mode this report remains on
+by default and `includeDesignReport: false` hides it. This selection happens at
+the MCP transport boundary after validation and requested download generation.
+A direct Java runner call still has the untrimmed fields. Leave both
+`includeFullReport` and `includeEquipmentList` off for a table without a ZIP.
+Check `truncation.omitted` even in compact mode.
 
 Registration is content-addressed, so registering the same definition twice
 returns the same handle while the content matches. Handles expire on server

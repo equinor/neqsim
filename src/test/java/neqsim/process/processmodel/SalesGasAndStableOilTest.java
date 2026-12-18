@@ -2,7 +2,6 @@ package neqsim.process.processmodel;
 
 import java.io.File;
 import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.expander.Expander;
@@ -20,26 +19,6 @@ import neqsim.thermo.system.SystemInterface;
 public class SalesGasAndStableOilTest extends neqsim.NeqSimTest {
   File file = new File("src/test/java/neqsim/process/processmodel");
   String fileFluid1 = file.getAbsolutePath() + "/feedfluid.e300";
-
-  @Disabled("No assertions")
-  @Test
-  public void testProcess() {
-    SystemInterface wellFluid = neqsim.thermo.util.readwrite.EclipseFluidReadWrite.read(fileFluid1);
-    // wellFluid.setMultiPhaseCheck(true);
-    SystemInterface LPwellFLuid = wellFluid.clone();
-
-    Stream wellStreamHP = new neqsim.process.equipment.stream.Stream("HP well stream", wellFluid);
-    wellStreamHP.setFlowRate(10.0, "MSm3/day");
-    wellStreamHP.run();
-
-    Stream LPwellStream = new neqsim.process.equipment.stream.Stream("LP well stream", LPwellFLuid);
-    LPwellStream.setFlowRate(15.0, "MSm3/day");
-    LPwellStream.run();
-
-    ThreePhaseSeparator firstStageSeparator = new neqsim.process.equipment.separator.ThreePhaseSeparator(
-        "1st stage separator", wellStreamHP);
-    firstStageSeparator.run();
-  }
 
   @Test
   public void testProcess2() {

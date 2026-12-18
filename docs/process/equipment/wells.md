@@ -259,6 +259,14 @@ standard-volume and mass PI. Use only the supported unit strings below:
 An unsupported unit throws `IllegalArgumentException`. In particular, do not attach a squared
 pressure unit to a linear liquid or mass PI.
 
+The default `SIMPLIFIED` solver estimates tubing midpoint pressure and evaluates gas
+compressibility and rough-pipe friction at tubing conditions. `DRIFT_FLUX` adds slip only
+when liquid and gas coexist. Both are estimates. For lift tables, check each returned
+bottom-hole pressure by running the specified correlation back to the wellhead.
+The reservoir-package `TubingPerformance.generateVLPCurve` returns NaN for unresolved
+bottom-hole pressures. See [gas-well pressure and rate checks](../../simulation/well_simulation_guide.md#gas-well-pressure-and-rate-checks)
+for input units, limits and a numerical example.
+
 For `HAGEDORN_BROWN` and `BEGGS_BRILL`, `WellSystem` closes the operating point by forwarding
 each candidate rate and bottom-hole pressure through `TubingPerformance` and comparing the
 calculated wellhead pressure with the requested wellhead pressure. The signed mismatch is

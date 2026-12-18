@@ -326,7 +326,6 @@ public class VesselFillingSimulator implements Serializable {
         return wallHeatTransferCoeff;
       }
       double cpMass = cpMolar / mw; // J/(kg.K)
-      double prandtl = cpMass * mu / k;
       double alpha = k / (density * cpMass); // thermal diffusivity
       double nu = mu / density; // kinematic viscosity
       double beta = 1.0 / tempK; // ideal-gas expansion coefficient

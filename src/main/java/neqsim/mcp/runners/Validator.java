@@ -157,11 +157,16 @@ public class Validator {
    * @param issues validation findings
    */
   private static void validateReportOptions(JsonObject root, List<Issue> issues) {
-    for (String key : Arrays.asList("includeFullReport", "includeEquipmentList", "includeDrawio",
-        "includeOperatingReport")) {
+    for (String key : Arrays.asList("includeFullReport", "includeEquipmentList", "includeDrawio", "allowDrawioWarnings",
+        "includeOperatingReport", "includeStreamSummary", "includeDesignReport")) {
       if (root.has(key) && !(root.get(key).isJsonPrimitive() && root.getAsJsonPrimitive(key).isBoolean())) {
         issues.add(Issue.error("INVALID_REPORT_OPTION", key + " must be boolean", "Use true or false."));
       }
+    }
+    if (OperatingReport.enabled(root, "includeOperatingReport")
+        && OperatingReport.enabled(root, "includeStreamSummary")) {
+      issues.add(Issue.error("INVALID_REPORT_OPTION", "Two stream table formats requested",
+          "Choose either includeStreamSummary or includeOperatingReport."));
     }
     if (root.has("maxDischargeTemperature_C")) {
       JsonElement limit = root.get("maxDischargeTemperature_C");
@@ -409,9 +414,16 @@ public class Validator {
     // Model
     if (root.has("model")) {
       String model = root.get("model").getAsString().toUpperCase();
-      if (!KNOWN_MODELS.contains(model)) {
+      if (!FlashRunner.getSupportedModels().contains(model)) {
         issues.add(Issue.error("UNKNOWN_MODEL", "Unknown thermodynamic model: " + root.get("model").getAsString(),
-            "Use one of: " + KNOWN_MODELS));
+            "Use one of: " + FlashRunner.getSupportedModels()));
+      } else if ("ECPA".equals(model)) {
+        String operation = root.has("flashType") ? root.get("flashType").getAsString() : "TP";
+        try {
+          ElectrolyteFlash.validateOptions(operation, FluidDefaults.resolveMixingRule(root, model));
+        } catch (IllegalArgumentException e) {
+          issues.add(Issue.error("INVALID_ECPA_OPTIONS", e.getMessage(), "Use TP or hydrateTP and mixing rule 10"));
+        }
       }
     }
 

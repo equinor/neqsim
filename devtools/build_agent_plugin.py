@@ -391,6 +391,57 @@ def copy_skill(name: str, source: Path, dest_root: Path, errors: list[str]) -> N
     localize_markdown_tree(dest)
 
 
+SKILL_BLOCK_HEADING = "## Skills for this agent"
+
+
+def _context_skills(content: str) -> list[str]:
+    value = af.parse_frontmatter(content).get("context_skills")
+    if isinstance(value, str):
+        value = [value] if value else []
+    return [s for s in (af.strip_yaml_scalar(v) for v in value or []) if s]
+
+
+def _mentions(body: str, skill: str) -> bool:
+    return re.search(r"(?<![\w-])" + re.escape(skill) + r"(?![\w-])", body) is not None
+
+
+def add_skill_loading_block(content: str) -> str:
+    """Make front-matter-only skill declarations visible to the running agent.
+
+    VS Code ignores ``required_skills`` and ``context_skills`` in agent front
+    matter, so a skill named only there is never opened. When any declared
+    skill is missing from the body, insert one generated section after the
+    front matter that lists every declared skill. The wording avoids the
+    ``Loaded skills`` forms that ``agent_frontmatter`` parses as required.
+    """
+    front, body = af.split_frontmatter(content)
+    if front is None or SKILL_BLOCK_HEADING in body:
+        return content
+    required = af.extract_required_skills(content)
+    context = [s for s in _context_skills(content) if s not in required]
+    if all(_mentions(body, s) for s in required + context):
+        return content
+    lines = [
+        SKILL_BLOCK_HEADING,
+        "",
+        "Generated from this agent's front matter. Open each skill by name"
+        " with the skill tool.",
+        "",
+    ]
+    if required:
+        lines.append(
+            "- Load before starting: " + ", ".join(f"`{s}`" for s in required) + "."
+        )
+    if context:
+        lines.append(
+            "- Also load when the task touches their topic: "
+            + ", ".join(f"`{s}`" for s in context)
+            + "."
+        )
+    head = content[: len(content) - len(body)]
+    return head + "\n".join(lines) + "\n\n" + body.lstrip("\r\n")
+
+
 def write_agent(
     agent_id: str,
     source: Path,
@@ -412,6 +463,12 @@ def write_agent(
             warnings.append(
                 f"{agent_id}: required skill '{skill}' not in any bundled plugin"
             )
+    for skill in _context_skills(content):
+        if skill not in known_skills:
+            warnings.append(
+                f"{agent_id}: context skill '{skill}' not in any bundled plugin"
+            )
+    content = add_skill_loading_block(content)
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(content, encoding="utf-8")
 

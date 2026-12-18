@@ -141,7 +141,6 @@ public class Standard_ASTM_D4294 extends neqsim.standards.Standard {
         for (int j = 0; j < fluid.getPhase(oilPhase).getNumberOfComponents(); j++) {
           String compName = fluid.getPhase(oilPhase).getComponent(j).getName().toLowerCase();
           double moleFraction = fluid.getPhase(oilPhase).getComponent(j).getx();
-          double compMolarMass = fluid.getPhase(oilPhase).getComponent(j).getMolarMass() * 1000.0; // g/mol
 
           int sulfurAtoms = getSulfurAtoms(compName);
           if (sulfurAtoms > 0) {

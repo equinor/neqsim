@@ -6,6 +6,7 @@
 
 package neqsim.fluidmechanics.util.fluidmechanicsvisualization.flowsystemvisualization.onephaseflowvisualization.pipeflowvisualization;
 
+import java.util.Objects;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 
 /**
@@ -78,21 +79,8 @@ public class PipeFlowVisualization extends
    * @param name a {@link java.lang.String} object
    */
   public void calcPoints(String name) {
-    double[][] points = new double[1][1];
     setPoints();
-
-    if (name.equals("pressure")) {
-      points = pressurePoint;
-    }
-    if (name.equals("temperature")) {
-      points = temperaturePoint;
-    }
-    if (name.equals("velocity")) {
-      points = velocityPoint;
-    }
-    if (name.equals("composition")) {
-      points = bulkComposition[0];
-    }
+    Objects.requireNonNull(name, "name");
     /*
      * try { System.out.println("points: " + points.length);
      *
@@ -111,21 +99,8 @@ public class PipeFlowVisualization extends
   @Override
   @ExcludeFromJacocoGeneratedReport
   public void displayResult(String name) {
-    double[][] points = new double[1][1];
     setPoints();
-
-    if (name.equals("pressure")) {
-      points = pressurePoint;
-    }
-    if (name.equals("temperature")) {
-      points = temperaturePoint;
-    }
-    if (name.equals("velocity")) {
-      points = velocityPoint;
-    }
-    if (name.equals("composition")) {
-      points = bulkComposition[0];
-    }
+    Objects.requireNonNull(name, "name");
     /*
      * try { System.out.println("points: " + points.length);
      *

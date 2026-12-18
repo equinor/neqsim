@@ -297,7 +297,6 @@ public class MassTransferCoefficientCalculator {
   private static double calculateBubbleKL(double diameter, double liquidHoldup, double usg, double usl, double rhoL,
       double muL, double diffL, double scL) {
     // For bubble flow, use Ranz-Marshall with bubble slip velocity
-    double voidFraction = 1.0 - liquidHoldup;
 
     // Estimate bubble diameter using Hinze
     double dBubble = 0.01 * diameter; // Simplified estimate

@@ -20,7 +20,9 @@ import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.capacity.EquipmentDesignData;
 import neqsim.process.equipment.compressor.AntiSurge;
 import neqsim.process.equipment.compressor.Compressor;
+import neqsim.process.equipment.compressor.CompressorChartGenerator;
 import neqsim.process.equipment.compressor.CompressorChartInterface;
+import neqsim.process.equipment.compressor.CompressorCurveTemplate;
 import neqsim.process.equipment.compressor.CompressorDriver;
 import neqsim.process.equipment.compressor.DriverType;
 import neqsim.process.equipment.compressor.SafeSplineStoneWallCurve;
@@ -120,6 +122,8 @@ public class JsonProcessBuilder {
 
   /** Warnings accumulated during build. */
   private final List<String> warnings = new ArrayList<>();
+  private final Map<String, JsonObject> pendingCharts = new LinkedHashMap<>();
+  private boolean autoRun;
 
   /**
    * Constructs a new JsonProcessBuilder.
@@ -172,6 +176,8 @@ public class JsonProcessBuilder {
   public SimulationResult buildFromJsonObject(JsonObject root, SystemInterface preBuiltFluid) {
     errors.clear();
     warnings.clear();
+    pendingCharts.clear();
+    autoRun = root.has("autoRun") && root.get("autoRun").getAsBoolean();
     transitions.clear();
     namedFluids.clear();
     namedEquipment.clear();
@@ -423,42 +429,10 @@ public class JsonProcessBuilder {
     }
 
     // Step 4: Optionally run
-    boolean autoRun = root.has("autoRun") && root.get("autoRun").getAsBoolean();
     if (autoRun) {
-      // A single process.run() iterates the internal recycle controller once.
-      // For flowsheets whose recycle tear streams are forward references
-      // (a recycle inlet produced by a downstream unit, wired in Pass 2),
-      // nested loops seeded at ~zero flow need several outer passes before
-      // they propagate real flow and converge — the same reason the reference
-      // notebooks loop run() when composing multi-area plants. Iterate a
-      // bounded number of outer passes and stop as soon as the process
-      // reports solved(). Each pass is guarded independently: a single unit
-      // that throws on an early pass (e.g. a loop-fed branch still seeded at
-      // zero flow) must not abort the whole run, otherwise later passes never
-      // get the chance to propagate flow into that branch and converge.
-      if (process.hasRecycles()) {
-        String lastRunError = null;
-        for (int pass = 0; pass < MAX_AUTORUN_PASSES; pass++) {
-          try {
-            process.run();
-            lastRunError = null;
-          } catch (Exception e) {
-            lastRunError = e.getMessage();
-          }
-          if (process.solved()) {
-            break;
-          }
-        }
-        if (lastRunError != null) {
-          warnings.add(
-              "process.run() threw on the final pass: " + lastRunError + " — partial results may still be available");
-        }
-      } else {
-        try {
-          process.run();
-        } catch (Exception e) {
-          warnings.add("process.run() threw: " + e.getMessage() + " — partial results may still be available");
-        }
+      boolean ran = runProcessPasses(process);
+      if (!pendingCharts.isEmpty()) {
+        generateScreeningCharts(process, root, ran);
       }
       for (StreamTransition transition : transitions) {
         String problem = transition.getMappingError();
@@ -481,6 +455,183 @@ public class JsonProcessBuilder {
     }
 
     return SimulationResult.success(process, null, warnings, metadata);
+  }
+
+  /**
+   * Run the bounded recycle loop for either the design duty or the mapped process. Forward references can start near
+   * zero. A later pass can recover once downstream units supply their recycle streams.
+   *
+   * @param process configured process
+   * @return true when the final pass returned without throwing
+   */
+  private boolean runProcessPasses(ProcessSystem process) {
+    if (!process.hasRecycles()) {
+      try {
+        process.run();
+        return true;
+      } catch (Exception e) {
+        warnings.add("process.run() threw: " + e.getMessage() + " — partial results may still be available");
+        return false;
+      }
+    }
+    String lastRunError = null;
+    for (int pass = 0; pass < MAX_AUTORUN_PASSES; pass++) {
+      try {
+        process.run();
+        lastRunError = null;
+      } catch (Exception e) {
+        lastRunError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+      }
+      if (process.solved()) {
+        break;
+      }
+    }
+    if (lastRunError != null) {
+      warnings
+          .add("process.run() threw on the final pass: " + lastRunError + " — partial results may still be available");
+    }
+    return lastRunError == null;
+  }
+
+  /**
+   * The chart generator scales its reference curves using actual inlet volume and polytropic head. Obtain these from a
+   * solved duty before changing any map. All requested machines share one design run, including compressors downstream
+   * of other machines or recycle joins.
+   *
+   * @param process initialized equipment and connections
+   * @param root request containing execution options
+   * @param ran whether the final design pass returned without throwing
+   */
+  private void generateScreeningCharts(ProcessSystem process, JsonObject root, boolean ran) {
+    String unit = null;
+    try {
+      if (root.has("autoSizing") && root.get("autoSizing").isJsonObject()
+          && root.getAsJsonObject("autoSizing").has("enabled")
+          && root.getAsJsonObject("autoSizing").get("enabled").getAsBoolean()) {
+        throw new IllegalArgumentException("Disable global autoSizing when generating individual charts.");
+      }
+      if (!ran || !completedDuty(process)) {
+        throw new IllegalArgumentException("The design run did not converge.");
+      }
+      for (Map.Entry<String, JsonObject> request : pendingCharts.entrySet()) {
+        unit = request.getKey();
+        Compressor compressor = (Compressor) process.getUnit(unit);
+        generateScreeningChart(compressor, request.getValue());
+        warnings.add("Generated a screening compressor chart for " + unit + " from the operating point. "
+            + "Check map coverage and replace it with measured curves for equipment qualification.");
+      }
+      unit = null;
+      if (!runProcessPasses(process) || !completedDuty(process)) {
+        throw new IllegalArgumentException("The process did not converge with the generated compressor charts.");
+      }
+      for (String name : pendingCharts.keySet()) {
+        Compressor mapped = (Compressor) process.getUnit(name);
+        if (!mapped.isSpeedWithinRange()) {
+          warnings.add("Compressor " + name + " operates outside the generated speed lines. Check extrapolation.");
+        }
+      }
+    } catch (RuntimeException ex) {
+      errors.add(new SimulationResult.ErrorDetail("INVALID_COMPRESSOR_CHART",
+          "Cannot generate compressor chart" + (unit == null ? "" : " on " + unit) + ": " + ex.getMessage(), unit,
+          "Check the design duty, speed range and chart specification, or supply measured curves."));
+    }
+  }
+
+  /**
+   * Check both equipment convergence and the execution status before trusting a design point.
+   *
+   * @param process process after a run
+   * @return true only for a successful, completed and solved process
+   */
+  private boolean completedDuty(ProcessSystem process) {
+    return process.solved() && process.getRunStatus().isCompleted() && process.getRunStatus().isSuccess();
+  }
+
+  /**
+   * Anchor the map at the actual operating duty. Keep a separate requested shaft speed for off-design runs.
+   *
+   * @param compressor solved compressor before map attachment
+   * @param properties compressor properties including the generation request
+   */
+  private void generateScreeningChart(Compressor compressor, JsonObject properties) {
+    JsonObject chart = properties.getAsJsonObject("compressorChart");
+    double flow = compressor.getInletStream().getFlowRate("m3/hr");
+    double head = compressor.getPolytropicFluidHead();
+    double speed = compressor.getSpeed();
+    int count = 5;
+    String option = "normal curves";
+    String template = null;
+    if (chart.size() != 1) {
+      throw new IllegalArgumentException("Supply generate, template or explicit curves separately.");
+    }
+    if (chart.has("template")) {
+      if (!chart.get("template").isJsonPrimitive() || !chart.getAsJsonPrimitive("template").isString()) {
+        throw new IllegalArgumentException("The template must be a name.");
+      }
+      template = chart.get("template").getAsString().toUpperCase(java.util.Locale.ROOT);
+      if (!java.util.Arrays.asList(CompressorCurveTemplate.getAvailableTemplates()).contains(template)) {
+        throw new IllegalArgumentException("Unknown compressor chart template " + template);
+      }
+    } else {
+      if (!chart.get("generate").isJsonObject()) {
+        throw new IllegalArgumentException("Expected compressorChart.generate to be an object.");
+      }
+      JsonObject spec = chart.getAsJsonObject("generate");
+      for (String key : spec.keySet()) {
+        if (!spec.get(key).isJsonPrimitive()
+            || !java.util.Arrays.asList("designPoint", "ratedSpeed", "numberOfSpeeds", "option").contains(key)) {
+          throw new IllegalArgumentException("Unsupported key or value for compressorChart.generate." + key);
+        }
+      }
+      if (spec.has("designPoint") && !"operating".equals(spec.get("designPoint").getAsString())) {
+        throw new IllegalArgumentException("Only the operating designPoint is supported.");
+      }
+      if (spec.has("ratedSpeed")) {
+        if (!spec.getAsJsonPrimitive("ratedSpeed").isNumber()) {
+          throw new IllegalArgumentException("ratedSpeed must be numeric.");
+        }
+        speed = spec.get("ratedSpeed").getAsDouble();
+      }
+      if (spec.has("numberOfSpeeds")) {
+        if (!spec.getAsJsonPrimitive("numberOfSpeeds").isNumber()) {
+          throw new IllegalArgumentException("numberOfSpeeds must be an integer.");
+        }
+        try {
+          count = spec.get("numberOfSpeeds").getAsBigDecimal().intValueExact();
+        } catch (ArithmeticException invalidCount) {
+          throw new IllegalArgumentException("numberOfSpeeds must be an integer from 1 to 100.", invalidCount);
+        }
+      }
+      if (spec.has("option")) {
+        option = spec.get("option").getAsString();
+      }
+      if (!"normal curves".equals(option) && !"mid range".equals(option)) {
+        throw new IllegalArgumentException("Use normal curves or mid range.");
+      }
+    }
+    // Bound synthetic map allocation independently of the length of the JSON number.
+    if (count < 1 || count > 100 || !(speed > 0.0) || !Double.isFinite(speed)) {
+      throw new IllegalArgumentException("Provide positive ratedSpeed in rpm and 1 to 100 speed lines.");
+    }
+    if (speed < compressor.getMinimumSpeed() || speed > compressor.getMaximumSpeed()) {
+      throw new IllegalArgumentException("Rated speed is outside the configured compressor speed limits.");
+    }
+    if (!(flow > 0.0) || !Double.isFinite(flow) || !(head > 0.0) || !Double.isFinite(head)) {
+      throw new IllegalArgumentException("A positive inlet flow and polytropic head are required.");
+    }
+    CompressorChartGenerator generator = new CompressorChartGenerator(compressor)
+        .setChartType("interpolate and extrapolate");
+    if (template != null) {
+      compressor.setCompressorChart(generator.generateFromTemplate(template, count));
+    } else {
+      // The explicit design-point generator inserts the rated line even when uniform spacing
+      // would miss it. This avoids interpolation bias at the known duty.
+      compressor.setCompressorChart(generator.generateChartFromDesignPoint(speed, flow, head,
+          compressor.getPolytropicEfficiency(), option, count));
+      if (!properties.has("speed")) {
+        compressor.setSpeed(speed);
+      }
+    }
   }
 
   /**
@@ -1433,7 +1584,9 @@ public class JsonProcessBuilder {
         // a near-zero flow so recycle loops build up from ~0 and converge on the
         // outer auto-run passes instead of starting at the full default-fluid
         // flow, which can make cross-connected loops diverge (runaway flow).
-        if (equipment instanceof Recycle && defaultFluid != null) {
+        // With an explicit outlet, wait for the named stream. A consumer wired to a temporary
+        // guess would retain that object even after the recycle starts updating the real stream.
+        if (equipment instanceof Recycle && defaultFluid != null && !unitDef.has("outlet")) {
           SystemInterface guessFluid = defaultFluid.clone();
           StreamInterface guessStream = new Stream(name + "_guess", guessFluid);
           try {
@@ -1565,6 +1718,12 @@ public class JsonProcessBuilder {
    * @param unitDef the JSON definition
    */
   private void reportUnwiredUnit(String name, JsonObject unitDef) {
+    ProcessEquipmentInterface unit = namedEquipment.get(name);
+    if (unit instanceof Recycle && unitDef.has("outlet") && ((Recycle) unit).getOutletStream() == null) {
+      errors.add(new SimulationResult.ErrorDetail("INVALID_RECYCLE_OUTLET",
+          "Cannot resolve recycle outlet '" + unitDef.get("outlet").getAsString() + "' for '" + name + "'", name,
+          "Name an existing tear stream or omit outlet to use the default fluid guess"));
+    }
     if (unitDef.has("inlets")) {
       JsonArray inletsArr = unitDef.getAsJsonArray("inlets");
       for (JsonElement inletElem : inletsArr) {
@@ -1581,46 +1740,6 @@ public class JsonProcessBuilder {
       if (stream == null) {
         warnings.add("Unresolved inlet '" + inletRef + "' for unit '" + name
             + "' (source may be in sub-flowsheet or skipped operation)");
-      }
-    }
-  }
-
-  /**
-   * Pass 2: Wires inlet connections for a unit (all units now exist).
-   *
-   * @param name the unit name
-   * @param unitDef the JSON definition
-   */
-  private void wireUnit(String name, JsonObject unitDef) {
-    ProcessEquipmentInterface equipment = namedEquipment.get(name);
-    if (equipment == null || equipment instanceof StreamInterface) {
-      return; // Streams don't need wiring
-    }
-
-    // Handle multiple inlets (e.g., Mixer)
-    if (unitDef.has("inlets")) {
-      JsonArray inletsArr = unitDef.getAsJsonArray("inlets");
-      for (JsonElement inletElem : inletsArr) {
-        String inletRef = inletElem.getAsString();
-        StreamInterface stream = resolveStreamReference(inletRef);
-        if (stream == null) {
-          errors.add(new SimulationResult.ErrorDetail("STREAM_NOT_FOUND",
-              "Inlet reference '" + inletRef + "' not found for unit '" + name + "'", name,
-              "Ensure the referenced unit exists and was defined before this unit"));
-        } else {
-          wireInletStream(equipment, stream);
-        }
-      }
-    } else if (unitDef.has("inlet")) {
-      // Single inlet
-      String inletRef = unitDef.get("inlet").getAsString();
-      StreamInterface inletStream = resolveStreamReference(inletRef);
-      if (inletStream == null) {
-        errors.add(new SimulationResult.ErrorDetail("STREAM_NOT_FOUND",
-            "Inlet reference '" + inletRef + "' not found for unit '" + name + "'", name,
-            "Ensure the referenced unit exists"));
-      } else {
-        wireInletStream(equipment, inletStream);
       }
     }
   }
@@ -1654,22 +1773,8 @@ public class JsonProcessBuilder {
   }
 
   /**
-   * Attempts to wire all inlet references for a unit. Returns true only if ALL references resolve successfully,
-   * allowing downstream units to use this unit's outlets. Does not add error details on failure (those are added by the
-   * fallback wireUnit call).
-   *
-   * @param name the unit name
-   * @param unitDef the JSON definition
-   * @return true if all inlet references resolved and were wired
-   */
-  private boolean tryWireUnit(String name, JsonObject unitDef) {
-    return tryWireUnit(name, unitDef, false);
-  }
-
-  /**
-   * Attempts to wire all inlet references for a unit. Returns true only if the unit's inlets could be wired, allowing
-   * downstream units to use this unit's outlets. Does not add error details on failure (those are added by the fallback
-   * wireUnit call).
+   * Attempts to wire inlet references so downstream units can use this unit's outlets. The caller reports any units
+   * that remain unwired after the final attempt.
    *
    * <p>
    * During the iterative wiring pass {@code allowPartial} is {@code false}, so a Mixer/Manifold with a not-yet-resolved
@@ -1691,6 +1796,16 @@ public class JsonProcessBuilder {
     ProcessEquipmentInterface equipment = namedEquipment.get(name);
     if (equipment == null) {
       return false;
+    }
+
+    // Resolve the tear before the inlet. The inlet may depend on a mixer that needs this very
+    // outlet to close the loop. Do not reattach inlets or reset the tear on later wiring passes.
+    if (equipment instanceof Recycle && unitDef.has("outlet") && ((Recycle) equipment).getOutletStream() == null) {
+      StreamInterface tearStream = resolveStreamReference(unitDef.get("outlet").getAsString());
+      if (tearStream == null) {
+        return false;
+      }
+      ((Recycle) equipment).setOutletStream(tearStream);
     }
 
     if (unitDef.has("inlets")) {
@@ -1790,13 +1905,6 @@ public class JsonProcessBuilder {
     }
 
     // Apply all properties AFTER wiring (outlet stream now exists)
-    if (equipment instanceof Recycle && unitDef.has("outlet")) {
-      StreamInterface tearStream = resolveStreamReference(unitDef.get("outlet").getAsString());
-      if (tearStream == null) {
-        return false;
-      }
-      ((Recycle) equipment).setOutletStream(tearStream);
-    }
     if (unitDef.has("properties")) {
       JsonObject props = unitDef.getAsJsonObject("properties");
       // Handle split factors specially (Splitter needs inlet stream first)
@@ -1894,74 +2002,6 @@ public class JsonProcessBuilder {
     }
 
     return true;
-  }
-
-  /**
-   * Builds a single process unit from its JSON definition and adds it to the process.
-   *
-   * @param process the process system to add the unit to
-   * @param unitDef the JSON object defining the unit
-   * @param defaultFluid the default fluid to use for streams
-   * @param index the unit index (for error reporting)
-   * @deprecated Use createUnit + wireUnit two-pass approach instead
-   */
-  @Deprecated
-  private void buildUnit(ProcessSystem process, JsonObject unitDef, SystemInterface defaultFluid, int index) {
-    createUnit(process, unitDef, defaultFluid, index);
-    String type = unitDef.has("type") ? unitDef.get("type").getAsString() : "";
-    String name = unitDef.has("name") ? unitDef.get("name").getAsString() : type + "_" + (index + 1);
-    wireUnit(name, unitDef);
-  }
-
-  /**
-   * Creates a unit and wires its inlet stream based on the JSON definition.
-   *
-   * @param process the process system
-   * @param type the equipment type
-   * @param name the equipment name
-   * @param unitDef the JSON definition
-   * @param defaultFluid the default fluid
-   * @return the created equipment, or null if creation failed
-   */
-  private ProcessEquipmentInterface createAndWireUnit(ProcessSystem process, String type, String name,
-      JsonObject unitDef, SystemInterface defaultFluid) {
-
-    // Handle Stream type specially - it needs a fluid
-    if ("Stream".equalsIgnoreCase(type)) {
-      return createStream(name, unitDef, defaultFluid);
-    }
-
-    // Create equipment via factory
-    ProcessEquipmentInterface equipment = EquipmentFactory.createEquipment(name, type);
-
-    // Handle multiple inlets (e.g., Mixer with "inlets" array)
-    if (unitDef.has("inlets")) {
-      JsonArray inletsArr = unitDef.getAsJsonArray("inlets");
-      for (JsonElement inletElem : inletsArr) {
-        String inletRef = inletElem.getAsString();
-        StreamInterface stream = resolveStreamReference(inletRef);
-        if (stream == null) {
-          errors.add(new SimulationResult.ErrorDetail("STREAM_NOT_FOUND",
-              "Inlet reference '" + inletRef + "' not found for unit '" + name + "'", name,
-              "Ensure the referenced unit exists and was defined before this unit"));
-        } else {
-          wireInletStream(equipment, stream);
-        }
-      }
-    } else if (unitDef.has("inlet")) {
-      // Single inlet
-      String inletRef = unitDef.get("inlet").getAsString();
-      StreamInterface inletStream = resolveStreamReference(inletRef);
-      if (inletStream == null) {
-        errors.add(new SimulationResult.ErrorDetail("STREAM_NOT_FOUND",
-            "Inlet reference '" + inletRef + "' not found for unit '" + name + "'", name,
-            "Ensure the referenced unit exists and was defined before this unit"));
-        return null;
-      }
-      wireInletStream(equipment, inletStream);
-    }
-
-    return equipment;
   }
 
   /**
@@ -2422,7 +2462,12 @@ public class JsonProcessBuilder {
     }
     if (properties.has("compressorChart")) {
       if (equipment instanceof Compressor && properties.get("compressorChart").isJsonObject()) {
-        applyCompressorChart((Compressor) equipment, properties.getAsJsonObject("compressorChart"));
+        JsonObject chart = properties.getAsJsonObject("compressorChart");
+        if (autoRun && (chart.has("generate") || chart.has("template"))) {
+          pendingCharts.put(equipment.getName(), properties);
+        } else {
+          applyCompressorChart((Compressor) equipment, chart);
+        }
       } else {
         warnings
             .add("Property 'compressorChart' on " + equipment.getName() + " requires a Compressor and a chart object.");

@@ -116,6 +116,17 @@ public class SystemWaterIF97 extends SystemEos {
     super.addComponent(inComponent);
   }
 
+  /**
+   * A fresh pure-water system already has a known molar mass before init(0) populates overall fractions. The PH and PS
+   * mass-specific overloads need it to convert their targets to J and J/K.
+   *
+   * @return molar mass in kg/mol
+   */
+  @Override
+  public double getMolarMass() {
+    return getNumberOfComponents() == 1 ? getComponent(0).getMolarMass() : super.getMolarMass();
+  }
+
   /** {@inheritDoc} */
   @Override
   public boolean tryDirectBubblePoint(boolean fixedTemperature) throws IsNaNException {

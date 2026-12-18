@@ -225,6 +225,24 @@ System.out.println("Power output: " + turbine.getPower("MW") + " MW");
 
 ---
 
+### Checking combined-cycle balances
+
+- For complete oxidation, `CombustionEmissionsCalculator.getMeasuredValue("kg/hr")` reports total flue-gas CO2.
+  Each mole of feed carbon contributes one mole of CO2, including CO2 already present.
+  The result is NaN if a component with nonzero abundance lacks elemental data.
+- When modelling a steam generator with a two-stream `HeatExchanger`, call
+  `setThermalEffectiveness(0.8)` to transfer 80% of the limiting duty in the steady
+  effectiveness-NTU calculation. Calling `setUAvalue(...)` restores UA-based calculation.
+  The entropy generation rate is the sum of both outlet entropy rates minus both inlet rates.
+  Heat passes between streams inside this boundary, so adding a separate duty term counts it twice.
+- For an adiabatic `SteamTurbine`, check that positive shaft power equals the enthalpy rate drop.
+  The entropy rate increase gives entropy generation, and the stream exergy change is
+  minus shaft power minus ambient temperature in kelvin times entropy generation.
+  Read the calculated outlet directly. At saturation, temperature and pressure alone cannot determine quality.
+- `GibbsReactor` lacks a common reference for reacting entropy and chemical exergy.
+  Its entropy production, exergy change and exergy destruction return NaN, which propagates
+  through summed plant balances. Check for finite totals before reporting plant efficiency.
+
 ## HRSG
 
 The `HRSG` (Heat Recovery Steam Generator) class models counter-current heat exchange between hot gas turbine exhaust and a water/steam loop. It calculates the heat transferred and the steam production rate for given steam conditions.
@@ -316,6 +334,12 @@ The pinch, energy-balance and no-steam cases are verified in `HRSGTest`.
 ---
 
 ## Combined Cycle System
+
+The combined cycle uses the fuel power already calculated by its gas turbine. The detailed
+combustor multiplies the ISO 6976 molar lower heating value at the 0 °C combustion reference
+by 1000 J/kJ and the fuel flow in mol/s. For 1 kg/s of methane this gives about 50.04 MW.
+`getOverallEfficiency()` divides total net power by this input. The volumetric `Stream.LCV()`
+requires a matching reference volume flow and cannot be multiplied by a molar rate.
 
 The `CombinedCycleSystem` class integrates a `GasTurbine`, `HRSG`, and `SteamTurbine` into a single equipment unit. It models the full gas turbine combined cycle (GTCC) workflow:
 

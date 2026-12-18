@@ -34,6 +34,34 @@ Without an explicit retention-time setter, sizing enforces the loaded oil retent
 and the water minimum when an aqueous phase is present. These are preliminary cylindrical-volume
 checks; detailed level geometry and separation performance still require their dedicated methods.
 
+### Calculate a wall and weight at specified separator dimensions
+
+For a standard two- or three-phase separator, `calcDesign()` selects new dimensions.
+For a single calculation at supplied dimensions, set the diameter and tangent length
+on the separator and call `calcDesignForSpecifiedGeometry()`. Both objects share the
+same dimensions, so set them again if a sizing pass has already replaced them.
+
+```java
+separator.setInternalDiameter(2.8); // m
+separator.setSeparatorLength(11.2); // m
+separator.run();
+SeparatorMechanicalDesign design = separator.getMechanicalDesign();
+design.setMaxOperationPressure(60.0, "bara");
+design.setMaxOperationTemperature(70.0, "C");
+design.calcDesignForSpecifiedGeometry();
+```
+
+Supply the project operating envelope explicitly. The example values are illustrative.
+Check `wallThicknessBasis` in `design.toJson()` for the pressure, material stress, joint
+efficiency and allowance used by the standard calculation. The method recalculates the
+wall even if one was imported. It uses the horizontal design liquid area fraction for
+gas capacity and the full cross-section for vertical gas capacity. It skips liquid
+retention sizing, so verify retention, operating levels and separation separately.
+
+The option applies to this call only. Running `calcDesign()`, automatic sizing or a
+system design and cost pass afterwards can replace the dimensions. Specialised equipment
+such as gas scrubbers uses its own design routines.
+
 ## Table of Contents
 
 - [Overview](#overview)
@@ -70,6 +98,14 @@ checks; detailed level geometry and separation performance still require their d
 ## Separator Types
 
 ### Two-Phase Separator
+
+`Separator` has one gas outlet and one combined liquid outlet. A flash can
+produce two distinct liquids with the same phase type, for example a
+hydrocarbon-rich liquid and a CO₂-rich liquid both labelled `oil`. Both
+contribute to the liquid outlet, even with multiphase checking disabled.
+If no gas forms, the liquid outlet carries the entire feed. Use the outlet's
+total flow for the liquid balance. Looking up a phase by name returns only
+the first matching phase.
 
 ```java
 import neqsim.process.equipment.separator.Separator;
@@ -142,7 +178,14 @@ StreamInterface condensate = scrubber.getLiquidOutStream();
 
 The `ThreePhaseSeparator` extends `Separator` and separates a multiphase feed into three outlet streams: gas, oil, and water (aqueous). During `run()`, it temporarily enables the thermodynamic multiphase check for its internal flash and restores the cloned fluid setting afterward. Calling `setMultiPhaseCheck(true)` on the feed is therefore not a separator prerequisite; use it when the upstream feed itself must be initialized or inspected as multiphase. Distinct oil and aqueous phases still depend on the selected thermodynamic model, composition, temperature, and pressure.
 
-The steady three-phase separator initializes the separated oil outlet directly when it receives neither gas nor aqueous entrainment. For a hybrid EOS–GE fluid, the extracted oil retains its EOS oil role during initialization. It reflashes the oil outlet when either phase enters it, so any entrained inventory can equilibrate at the outlet conditions.
+A dry feed can separate into two liquids that both have phase type `OIL`, for example
+a hydrocarbon-rich liquid and a CO₂-rich liquid. The steady-state oil product retains
+both phases, with their individual compositions and amounts. Use the flow of
+`getOilOutStream()` for the total oil rate. For a phase breakdown, iterate over
+the active phases by index. A lookup by the name `oil` returns only the first match.
+Free aqueous liquid goes to the water outlet.
+
+The steady three-phase separator initializes the separated oil outlet directly when it receives neither gas nor aqueous entrainment. For a hybrid EOS–GE fluid, the extracted oil retains its EOS oil role during initialization. It reflashes the oil outlet when either phase enters it, so any entrained inventory can equilibrate at the outlet conditions. Changing an entrainment specification forces the next run to update the products even at unchanged inlet conditions.
 
 With entrainment, an outlet's name identifies its destination rather than a guaranteed single thermodynamic phase. For example, water entrained into the oil outlet can form a separate aqueous phase when that outlet is flashed. Retaining this split conserves the entrained component inventory and determines the outlet enthalpy used by downstream valves and other equipment.
 

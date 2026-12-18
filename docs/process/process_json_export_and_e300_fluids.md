@@ -250,7 +250,7 @@ with `ProcessModel`. JSON export preserves:
 | Cross-area streams | `interAreaLinks` plus materialized boundary streams for area-level rebuilds |
 | Execution controls | `runStep`, `maxIterations`, and tolerances |
 | Recycle settings | Flow, composition, temperature and pressure tolerances, priority, max iterations, acceleration method, Wegstein settings, downstream properties |
-| Compressor behavior | Outlet pressure, speed controls, compressor chart, surge curve, stonewall curve, anti-surge settings |
+| Compressor behavior | Outlet pressure, efficiency basis and active efficiency, speed controls, compressor chart, surge curve, stonewall curve, anti-surge settings |
 | Calculator equipment | Calculator input and output equipment references |
 | Pipelines | Length, diameter, elevation, wall roughness, and number of increments |
 | Heaters/coolers | Outlet temperature, pressure drop, explicit outlet pressure |
@@ -258,6 +258,17 @@ with `ProcessModel`. JSON export preserves:
 
 The MCP runner now applies top-level `ProcessModel` execution settings before running the model.
 Use `runStep: false` when the JSON should converge the same way as the original plant model.
+
+For a fixed-efficiency compressor, export stores `usePolytropicCalc` and the
+efficiency for that mode. An isentropic input of 0.78 is saved as
+`"isentropicEfficiency": 0.78` with `"usePolytropicCalc": false`. Legacy
+JSON with only `polytropicEfficiency` still selects polytropic calculation.
+Re-export from the original model when an older file omitted the intended basis.
+
+After reloading an inter-area compressor feed, verify both shaft power and
+the pressure at the next unit. For example, a cooler immediately after a
+compressor discharging at 125 bara must see that same discharge stream,
+even if the imported boundary feed started at 100 bara.
 
 ## Verification Checklist
 

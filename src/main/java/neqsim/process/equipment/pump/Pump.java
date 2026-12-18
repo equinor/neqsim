@@ -1515,11 +1515,10 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
 
     // Get flow rate and conditions
     double volumeFlow = inStream.getFlowRate("m3/hr");
-    double massFlow = inStream.getFlowRate("kg/hr");
+    inStream.getFlowRate("kg/hr");
 
     // Calculate design flow with safety factor
     double designVolumeFlow = volumeFlow * safetyFactor;
-    double designMassFlow = massFlow * safetyFactor;
 
     // Set mechanical design parameters
     if (mechanicalDesign != null) {

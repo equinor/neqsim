@@ -284,7 +284,6 @@ public class ShellAndTubeDesignCalculator {
    */
   private void calculateTubeBundle() {
     double tubeOD = tubeSize.getOuterDiameterMm();
-    double tubeID = tubeOD - 2.0 * tubeWallThickness;
 
     // Tube pitch
     tubePitch = tubeOD * tubePitchRatio;

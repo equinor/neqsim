@@ -26,7 +26,9 @@ public class CombustionEmissionsCalculatorTest {
     stream1.setFlowRate(1.0, "kg/hr");
     stream1.run();
     CombustionEmissionsCalculator comp = new CombustionEmissionsCalculator("name1", stream1);
-    assertEquals(2.8122348711867, comp.getMeasuredValue("kg/hr"), 0.0001);
+    // Account for C1-C4 and the CO2 in the feed, including nitrogen in the total mole count.
+    double carbonFraction = (1.0 + 2 * 0.05 + 3 * 0.01 + 4 * 0.002 + 0.01) / 1.082;
+    assertEquals(0.0440095 * carbonFraction / fluid.getMolarMass(), comp.getMeasuredValue("kg/hr"), 0.0001);
   }
 
   @Test

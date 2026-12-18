@@ -158,9 +158,9 @@ public class OffshoreProcessMpcIntegrationTest extends neqsim.NeqSimTest {
     process.system.run();
 
     double baselineEnergy = totalCompressionEnergy(process);
-    double baselineGas = salesGasRate(process.salesGas);
-    double baselineWobbe = wobbeIndex(process.salesGas);
-    double baselineRvp = process.stableOil.getRVP(OIL_RVP_TEMPERATURE, "C", "bara");
+    salesGasRate(process.salesGas);
+    wobbeIndex(process.salesGas);
+    process.stableOil.getRVP(OIL_RVP_TEMPERATURE, "C", "bara");
 
     GasProductionMeasurement gasMeasurement = new GasProductionMeasurement("sales gas production", process.salesGas);
     WobbeQualityMeasurement wobbeMeasurement = new WobbeQualityMeasurement("sales gas wobbe", process.salesGas);

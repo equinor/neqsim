@@ -126,6 +126,8 @@ class SurfaceTensionMultiphaseTest {
     }
     assertEquals(sigma, fluid.getInterphaseProperties().getSurfaceTension(first, second), 1e-10, label);
     assertEquals(sigma, fluid.getInterfacialTension(first, second), 1e-10, label);
+    assertEquals(sigma, fluid.getInterphaseProperties().getSurfaceTension(second, first), 1e-10, label);
+    assertEquals(sigma, fluid.getInterfacialTension(second, first), 1e-10, label);
     assertEquals(firstVolume, fluid.getPhase(first).getMolarVolume(), 0.0, label);
     assertEquals(secondVolume, fluid.getPhase(second).getMolarVolume(), 0.0, label);
     assertEquals(phases, fluid.getNumberOfPhases());

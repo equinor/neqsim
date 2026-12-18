@@ -13,6 +13,8 @@ For declarative flowsheets, `ProcessSystem.fromYamlFile(path)` and `fromYaml(tex
 Use progressive disclosure: search headings and read only the task-relevant section.
 For property-model selection, diffusion or gas-oil-water interfacial tension, read
 [references/physical-properties.md](references/physical-properties.md) and its tested guides.
+For liquid hydrocarbon conductivity, inspect `getConductivityModelWarning()` on
+the phase physical properties after flashing and report any limitation.
 For black-oil tables, conversion and reservoir export, use `docs/blackoil/README.md` and
 the `pvt-simulation` agent. For APIs absent from this recipe list, follow
 [source/runtime discovery](../../../docs/development/AGENT_CAPABILITY_DISCOVERY.md).
@@ -504,6 +506,11 @@ Physical dimensions, internals, and design parameters are configured through
 `SeparatorMechanicalDesign` — NOT directly on `Separator`. The `Separator`
 class handles process simulation (flash, entrainment); `SeparatorMechanicalDesign`
 owns the physical vessel design.
+
+Set the operating envelope before sizing. `calcDesign()` can resize the vessel.
+Read `wallThicknessBasis` in `design.toJson()` for the pressure and plate inputs used
+at the final diameter. A null value means the calculation basis is unavailable.
+See [Auditing separator wall thickness](../../../docs/process/mechanical_design.md#auditing-separator-wall-thickness).
 
 ```java
 // After process.run():

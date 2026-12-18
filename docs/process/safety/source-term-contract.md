@@ -94,9 +94,13 @@ major versions, wrong units, missing successful payloads, and numeric payloads o
 The writer additionally rejects nonfinite values, invalid unit direction vectors and malformed
 identity/time fields. Phase/composition normalization is enforced by station construction.
 
-Run `SourceTermFrameTest`, then `uv run --project devtools --locked devtools/validate_source_term_contract.py` in an
-environment with `jsonschema` installed. The validator checks actual Java-emitted success,
+Run `SourceTermFrameTest`, `IdealGasFannoPipeReleaseModelTest` and `ReleaseQualificationDecisionTest`,
+then `uv run --project devtools --locked --group test devtools/validate_source_term_contract.py`.
+The validator checks actual Java-emitted success,
 located, invalid, unsupported, stale and disabled frames, plus deliberate schema corruptions.
+It also verifies the schema and digest of three synthetic decisions under
+`target/source-term-benchmarks/qualification/`. These are test data, not approvals.
+For manifest-bound checks see [qualification decisions](release-flow-models.md#accountable-qualification-decisions).
 The Python package is a validation dependency only; the Java producer uses existing core dependencies.
 
 ## Coordinates and live use

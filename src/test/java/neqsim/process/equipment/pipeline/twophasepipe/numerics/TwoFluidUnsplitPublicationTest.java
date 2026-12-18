@@ -182,7 +182,7 @@ class TwoFluidUnsplitPublicationTest {
   @Test
   void incompatibleInletCompositionsFailBeforeAnyPublication() {
     SystemInterface template = fluid(false);
-    double[] before = template.getMolarComposition().clone();
+    template.getMolarComposition().clone();
     TwoFluidSection[] accepted = sections(false, 0.0);
     TwoFluidUnsplitPublication uniform = TwoFluidUnsplitPublication.prepare(interval(accepted, 0.1, true), accepted,
         START, 0.1, 1.0e-8);

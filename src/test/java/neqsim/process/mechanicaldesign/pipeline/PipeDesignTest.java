@@ -5,19 +5,10 @@ import org.junit.jupiter.api.Test;
 
 public class PipeDesignTest {
   @Test
-  void testErosionalVelocity() {
-  }
-
-  @Test
-  void testGaugeFromThickness() {
-  }
-
-  @Test
   void testNearestPipe() {
     PipeDesign pipedesing = new PipeDesign();
     Double Do = Double.valueOf(0.25);
     Double Di = null;// 0.25 - 2 * 0.00635;
-    Double thickness = null;// 0.00635;
     String schedule = "40"; // "40";
     Double NPS = null;// 0.5;
     double[] nearestPipe = pipedesing.nearestPipe(Do, Di, NPS, schedule);
@@ -40,7 +31,6 @@ public class PipeDesignTest {
     PipeDesign pipedesing = new PipeDesign();
     Double Do = Double.valueOf(0.5);
     Double Di = null;
-    Double thickness = null;
     String schedule = "40";
     Double NPS = null;
     double[] nearestPipe = pipedesing.nearestPipe(Do, Di, NPS, schedule);
@@ -58,7 +48,4 @@ public class PipeDesignTest {
     Assertions.assertEquals(nearestPipe[3], 0.01509, 0.0000001);
   }
 
-  @Test
-  void testThicknessFromGauge() {
-  }
 }

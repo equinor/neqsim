@@ -453,6 +453,7 @@ public class LabyrinthSealNeumannTest extends neqsim.NeqSimTest {
     ops.PHflash(inletEnthalpy);
     reference.initProperties();
     assertEquals(2, reference.getNumberOfPhases(), "test premise: the expanded state is two-phase");
+    assertEquals(2.0, state[3], 0.0, "the PH state reports the recovered phase count");
     assertEquals(reference.getTemperature(), state[0], 1.0e-3, "isenthalpic temperature");
     assertEquals(reference.getPhase("gas").getDensity("kg/m3"), state[1], 1.0e-6 * state[1], "gas density");
     assertTrue(state[0] < inletTemperatureK - 2.0, "expansion into the two-phase region cools the gas");

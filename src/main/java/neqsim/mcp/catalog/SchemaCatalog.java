@@ -29,6 +29,12 @@ import com.google.gson.GsonBuilder;
  */
 public final class SchemaCatalog {
 
+  /** Keep the request and response schemas consistent for clients that discover only one direction. */
+  private static final String OPERATING_REPORT_GUIDE = "Set includeOperatingReport=true in processJson for a stream table without a ZIP. "
+      + "Alternatively, set includeStreamSummary=true for compact rows with vaporMoleFraction and no composition arrays. "
+      + "Read operatingReport.streams by stream name for a single system or operatingReport[area].streams for each named area. "
+      + "Check truncation.omitted if the response exceeds the byte limit.";
+
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
   /**
@@ -56,8 +62,8 @@ public final class SchemaCatalog {
     // model
     Map<String, Object> model = new LinkedHashMap<String, Object>();
     model.put("type", "string");
-    model.put("description", "Thermodynamic model to use");
-    model.put("enum", Arrays.asList("SRK", "PR", "CPA", "GERG2008", "PCSAFT", "UMRPRU"));
+    model.put("description", "ECPA supports nonreactive TP and hydrateTP with water and charge-balanced ions.");
+    model.put("enum", Arrays.asList("SRK", "PR", "CPA", "ECPA", "GERG2008", "PCSAFT", "UMRPRU"));
     model.put("default", "SRK");
     properties.put("model", model);
 
@@ -91,8 +97,7 @@ public final class SchemaCatalog {
     // mixingRule
     Map<String, Object> mixingRule = new LinkedHashMap<String, Object>();
     mixingRule.put("type", "string");
-    mixingRule.put("description", "Mixing rule. Use 'classic' for SRK/PR, '10' for CPA.");
-    mixingRule.put("default", "classic");
+    mixingRule.put("description", "Model-specific default. Use 'classic' for SRK/PR and '10' for CPA or ECPA.");
     properties.put("mixingRule", mixingRule);
 
     // enthalpy, entropy, volume (optional for PH/PS/TV flashes)
@@ -152,7 +157,9 @@ public final class SchemaCatalog {
     Map<String, Object> fluid = new LinkedHashMap<String, Object>();
     fluid.put("type", "object");
     fluid.put("description", "Fluid properties, conditions, and compositions per phase. "
-        + "Contains 'properties', 'conditions', and 'composition' sub-objects.");
+        + "Contains 'properties', 'conditions', and 'composition' sub-objects. For ECPA, properties.aqueous includes "
+        + "waterActivity, activityCoefficient.<species>, molality.<ion> in mol/kg water and "
+        + "meanMolalActivityCoefficient.<cation>.<anion>.");
     properties.put("fluid", fluid);
 
     // errors
@@ -309,14 +316,22 @@ public final class SchemaCatalog {
         "Process-linked runRelief cases. fireHeatInput requires vessel. gas requires a single-phase loadStream, relieving temperature_K, and either setPressure_bara or a SafetyReliefValve named in psv. For multi-area models specify area."));
     properties.put("maxDischargeTemperature_C",
         numberProp("Compressor warning threshold in the operating report, default 150 C"));
+    properties.put("includeStreamSummary", boolProp(
+        "Compact alternative to includeOperatingReport with flow, pressure, temperature, vapor mole fraction, shaft power and heater duty. Omits inline report, processDefinition and pythonScript."));
+    properties.put("includeDesignReport",
+        boolProp("Include the inline design report. Defaults to false for compact summaries and true otherwise."));
     properties.put("includeOperatingReport",
-        boolProp("Return all material stream ports, phase and composition data, and equipment operating conditions."));
+        boolProp("Return all material stream ports, phase and composition data, and equipment operating conditions. "
+            + OPERATING_REPORT_GUIDE));
     properties.put("includeEquipmentList",
         boolProp("Add the mechanical size, weight, cost and holds register to the downloadable report"));
     properties.put("equipmentListOptions", objectProp(
         "Optional projectName, costBasis (cepci, year, locationFactor, location, currency, perUSD, status), tags (model name to PFD tag), excludeUnits (model name to estimating reason), and packedColumns (physical tower name, tag, stages bottom to top, packingPreset, hetpM, designFloodFraction, endAllowanceM, designFlowFactor)"));
     properties.put("includeFullReport", boolProp("Return a ZIP with offline HTML and full process results JSON"));
-    properties.put("includeDrawio", boolProp("Return the editable process drawing only after strict layout review."));
+    properties.put("includeDrawio",
+        boolProp("Request an editable process drawing. Strict layout review is the default."));
+    properties.put("allowDrawioWarnings", boolProp("With includeDrawio, allow a review-only copy for warning-only "
+        + "layouts. Defaults to false. Blocking defects still withhold XML."));
     properties.put("name", stringProp("Optional ProcessSystem or ProcessModel name"));
     Map<String, Object> maxIterations = new LinkedHashMap<String, Object>();
     maxIterations.put("type", "integer");
@@ -398,10 +413,12 @@ public final class SchemaCatalog {
     report.put("description", "Per-equipment simulation results with stream properties");
     properties.put("report", report);
     properties.put("operatingReport",
-        objectProp("Final stream and equipment operating conditions, grouped by area for a ProcessModel"));
+        objectProp("Final stream and equipment operating conditions, grouped by area for a ProcessModel. "
+            + OPERATING_REPORT_GUIDE));
     properties.put("reliefCases", typedArraySchema("Process-bound relief screening results in request order"));
-    properties.put("drawio", objectProp("Optional strict drawing review: status PASS, FAIL or UNAVAILABLE, "
-        + "per-sheet results, and gzip+base64 XML content only on PASS."));
+    properties.put("drawio",
+        objectProp("Optional drawing review with per-sheet results. PASS includes gzip+base64 XML. "
+            + "Opt-in WARN includes reviewOnly=true and draft XML. FAIL and UNAVAILABLE withhold XML."));
     properties.put("fullReport", objectProp(
         "Optional base64 ZIP artifact with status, fileName, mediaType, encoding and content. Inspect status before decoding."));
 
@@ -1105,7 +1122,13 @@ public final class SchemaCatalog {
             Arrays.asList("hydrateRiskMap", "hydrateDose", "waxAppearance", "asphalteneStability", "CO2Corrosion",
                 "scalePrediction", "erosion", "shutInRestart", "pipelineCooldown", "emulsionViscosity",
                 "demulsifierDoseOptimization", "waterPhaseBoundaries")));
-    properties.put("inhibitor", stringProp("MEG, methanol or ethanol"));
+    properties.put("inhibitor",
+        stringProp("hydrateDose only. For hydrateRiskMap include inhibitor moles in components."));
+    properties.put("profilePoints", typedArraySchema(
+        "For hydrateRiskMap use a single pressure_bara and temperature_C pair or a nonempty profilePoints array, "
+            + "never both. Each station requires exactly km, positive pressure_bara and temperature_C above -273.15. "
+            + "Use finite numbers. Include inhibitors in components on a mole basis, not in analysisConfig. "
+            + "The response includes the resolved model, mixing rule and feed mole fractions."));
     properties.put("waterBasis", stringProp("hydrateDose requires freeWater"));
     properties.put("shutIn_s", numberProp("Closed inlet duration in seconds for shutInRestart"));
     properties.put("restart_s", numberProp("Restart duration in seconds"));

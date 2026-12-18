@@ -2638,7 +2638,6 @@ public class CoolingDutyProductionAnalysisTest {
     double originalFlow = baselineInletStream.getFlowRate("kg/hr");
 
     // Get baseline inlet pressure
-    Heater baselineCooler = (Heater) baselineProcess.getUnit("Gas Cooler");
     double baselineInletPressure = 37.16; // Initial inlet pressure
 
     ProductionOptimizer baselineOptimizer = new ProductionOptimizer();
@@ -4124,8 +4123,8 @@ public class CoolingDutyProductionAnalysisTest {
       // Get additional compressor details
       double polytropicHead = comp1.getPolytropicHead(); // kJ/kg
       double actualInletFlow = comp1.getInletStream().getFlowRate("m3/hr"); // actual m3/hr
-      double inletPressure = comp1.getInletStream().getPressure("bara");
-      double outletPressure = comp1.getOutletStream().getPressure("bara");
+      comp1.getInletStream().getPressure("bara");
+      comp1.getOutletStream().getPressure("bara");
 
       // Check if compressor has a chart and determine operating point status
       boolean hasChart = comp1.getCompressorChart() != null;
@@ -4264,7 +4263,6 @@ public class CoolingDutyProductionAnalysisTest {
       double pIn = row[8];
       double pr = row[4];
       double speed = row[6];
-      double efficiency = row[7];
 
       String status;
       String recommendation;

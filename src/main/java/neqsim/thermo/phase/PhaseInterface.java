@@ -24,6 +24,9 @@ import neqsim.thermo.system.SystemInterface;
  * @version $Id: $Id
  */
 public interface PhaseInterface extends ThermodynamicConstantsInterface, Cloneable {
+  /** Preserves class tokens serialized by NeqSim 3.31.0. */
+  long serialVersionUID = -4434263771344612125L;
+
   /**
    * Calculates half the sum of species molalities times squared ionic charges on a water-only reporting basis. The
    * model's own solvent convention for activity calculations is unchanged.
@@ -205,11 +208,29 @@ public interface PhaseInterface extends ThermodynamicConstantsInterface, Cloneab
   public double getCompressibilityY();
 
   /**
-   * getIsothermalCompressibility.
+   * Returns the isothermal compressibility on the thermodynamic model's own volume basis.
    *
-   * @return a double
+   * @return compressibility in 1/bar before any physical-property volume translation
+   * @see #getCorrectedIsothermalCompressibility()
    */
   public double getIsothermalCompressibility();
+
+  /**
+   * Returns the isothermal compressibility for a pressure-independent volume translation at fixed composition.
+   * Initialize physical properties at the current state before calling this method. For the Peneloux shift, the
+   * pressure derivative of volume is unchanged at fixed temperature and composition. Only the normalizing volume in
+   * -dV/dP divided by V changes. This conversion does not apply to an independent density correlation.
+   *
+   * @return compressibility in 1/bar on the translated volume basis
+   */
+  default double getCorrectedIsothermalCompressibility() {
+    double eosCompressibility = getIsothermalCompressibility();
+    if (!useVolumeCorrection()) {
+      return eosCompressibility;
+    }
+    // getTotalVolume() uses m3 times 1e5, whereas getCorrectedVolume() uses m3.
+    return eosCompressibility * getTotalVolume() / (getCorrectedVolume() * 1.0e5);
+  }
 
   /**
    * getIsobaricThermalExpansivity.

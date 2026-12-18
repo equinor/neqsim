@@ -14,11 +14,11 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * </p>
  * <ul>
  * <li>Undersaturation pressure: ΔP = P_reservoir - P_saturation (bubble point)</li>
- * <li>In-situ oil density (or API gravity)</li>
+ * <li>In-situ oil density at reservoir conditions</li>
  * </ul>
  *
  * <p>
- * The plot divides the P-density space into regions of varying asphaltene precipitation risk. Light oils (high API, low
+ * The plot divides the P-density space into regions of varying asphaltene precipitation risk. Light oils (low in-situ
  * density) with high undersaturation are most prone to asphaltene problems.
  * </p>
  *
@@ -169,11 +169,22 @@ public class DeBoerAsphalteneScreening {
   }
 
   /**
-   * Calculates the API gravity from in-situ density.
+   * Compatibility alias for {@link #getInSituAPIEquivalent()}. This is not stock-tank API gravity.
    *
-   * @return API gravity
+   * @return API equivalent based on live-oil density
    */
   public double getAPIGravity() {
+    return getInSituAPIEquivalent();
+  }
+
+  /**
+   * Express the in-situ density on the API scale using a nominal water density of 1000 kg/m3. This does not flash or
+   * stabilize the oil. Stock-tank API gravity requires the specific gravity of the stabilized oil at 60/60 degrees F.
+   * The De Boer risk calculation uses in-situ density directly.
+   *
+   * @return in-situ API equivalent, or NaN for nonpositive density
+   */
+  public double getInSituAPIEquivalent() {
     // API = 141.5 / SG - 131.5
     // SG = density / 1000 (assuming water = 1000 kg/m3)
     double sg = inSituDensity / 1000.0;
@@ -367,7 +378,8 @@ public class DeBoerAsphalteneScreening {
     result.append(String.format("  Saturation Pressure: %.1f bara%n", saturationPressure));
     result.append(String.format("  Undersaturation: %.1f bar%n", getUndersaturationPressure()));
     result.append(String.format("  In-situ Density: %.1f kg/m3%n", inSituDensity));
-    result.append(String.format("  API Gravity: %.1f%n", getAPIGravity()));
+    result.append(
+        String.format("  In-situ API equivalent: %.1f (not stock-tank API gravity)%n", getInSituAPIEquivalent()));
     if (asphalteneContent > 0) {
       result.append(String.format("  Asphaltene Content: %.1f wt%%%n", asphalteneContent * 100));
     }

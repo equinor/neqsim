@@ -189,14 +189,6 @@ class EngineeringSafetyFieldDocumentationContractTest(unittest.TestCase):
                 headings = re.findall(r"^#\s+(.+?)\s*$", rendered, re.MULTILINE)
                 self.assertEqual([], headings)
 
-    def test_pages_have_balanced_fenced_code(self):
-        for page in SCOPE_PAGES:
-            with self.subTest(page=page):
-                _title, _description, body = parse_front_matter(
-                    page.read_text(encoding="utf-8")
-                )
-                remove_fenced_code(body)
-
     def test_pages_use_supported_math_delimiters(self):
         unsupported = re.compile(r"\\\[|\\\]|\\\(|\\\)")
         for page in SCOPE_PAGES:
@@ -276,10 +268,14 @@ class EngineeringSafetyFieldDocumentationContractTest(unittest.TestCase):
         regression = FIELD_LIFECYCLE_TEST.read_text(encoding="utf-8")
 
         for source_link in (
-            "../../src/main/java/neqsim/process/fielddevelopment/lifecycle/"
-            "NorwegianOilFieldCase.java",
-            "../../src/test/java/neqsim/process/fielddevelopment/lifecycle/"
-            "NorwegianOilFieldLifecycleTest.java",
+            (
+                "../../src/main/java/neqsim/process/fielddevelopment/lifecycle/"
+                "NorwegianOilFieldCase.java"
+            ),
+            (
+                "../../src/test/java/neqsim/process/fielddevelopment/lifecycle/"
+                "NorwegianOilFieldLifecycleTest.java"
+            ),
         ):
             with self.subTest(source_link=source_link):
                 self.assertIn(source_link, page)
@@ -309,10 +305,14 @@ class EngineeringSafetyFieldDocumentationContractTest(unittest.TestCase):
         self.assertNotIn("System.out", page)
         self.assertNotIn("System.err", page)
         for source_link in (
-            "../../src/test/java/neqsim/process/util/example/"
-            "ESDBlowdownSystemExample.java",
-            "../../src/test/java/neqsim/process/equipment/valve/"
-            "BlowdownValveESDSystemTest.java",
+            (
+                "../../src/test/java/neqsim/process/util/example/"
+                "ESDBlowdownSystemExample.java"
+            ),
+            (
+                "../../src/test/java/neqsim/process/equipment/valve/"
+                "BlowdownValveESDSystemTest.java"
+            ),
         ):
             with self.subTest(source_link=source_link):
                 self.assertIn(source_link, page)

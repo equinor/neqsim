@@ -509,6 +509,11 @@ class _Sym:
                 return [-0.25 * self.h if ranks[0] == 0 else 0.25 * self.h]
             top = self.h / 2.0 - 2.5
             return [-top + i * (2 * top) / (m - 1) for i in range(m)]
+        if self.key == "exchanger" and m > 1:
+            # two-stream exchanger: spread the hot and cold side ports over the shell height so that they do not
+            # crowd (pfd-check PORT_CROWDED needs > 5.1 units; PORT_PITCH alone gives 4.5)
+            top = max(self.h / 2.0 - 2.5, (m - 1) * PORT_PITCH / 2.0 + 0.8)
+            return [-top + i * (2 * top) / (m - 1) for i in range(m)]
         if m == 1:
             return [0.0]
         return [(i - (m - 1) / 2.0) * PORT_PITCH for i in range(m)]
@@ -764,7 +769,11 @@ def make_symbol(category, java_class="", scale=1.0, n_in=1, n_out=1):
     if cat == "cooler":
         return _Sym("cooler", 14 * s, 14 * s, "circle", "cooling utility")
     if cat == "exchanger":
-        return _Sym("exchanger", 18 * s, max(12 * s, need), "rect", "utility side")
+        # Both sides connected (two process streams in): no generic utility interface is drawn, the second side is
+        # a real stream on the sheet.
+        two_stream = n_in >= 2
+        h = max(12 * s, need + (2.0 if two_stream else 0.0))
+        return _Sym("exchanger", 18 * s, h, "rect", None if two_stream else "utility side")
     if cat == "valve":
         return _Sym("valve", 10 * s, max(7 * s, need if nmax > 1 else 0), "valve")
     if cat == "mixer":
@@ -807,6 +816,11 @@ class _Node:
         self.cy = 0.0
         self.fixed_out = False
         self.out_rank = {}
+        # Signed vertical nozzle direction. The layout routes from the elbow,
+        # while the drawing and layout spec start at the physical nozzle.
+        self.vertical_out = {}
+        self.nozzle_dx = {}
+        self.top_clearance = self.bottom_clearance = 0.0
         self.port_dy = {}
         self.order = {"in": [], "out": []}
 
@@ -830,6 +844,13 @@ class _Node:
     def pxy(self, side, key):
         """Absolute (x, y) of the port used by stream ``key``."""
         dy = self.port_dy.get((side, key), 0.0)
+        if side == "out" and key in self.vertical_out:
+            dx = self.nozzle_dx.get(key, 0.0)
+            height = self.sym.h / 2
+            if self.sym.key == "scrubber":
+                radius = self.sym.w / 2
+                height -= radius - math.sqrt(max(0.0, radius**2 - dx**2))
+            return self.cx + dx, self.cy + self.vertical_out[key] * height
         return self.port_x(side, dy), self.cy + dy
 
 
@@ -1328,6 +1349,10 @@ def _assign_ports(layout, final=False):
             else:
                 offs = [0.0]
             for k, o in zip(order, offs):
+                if side == "out" and k in n.vertical_out:
+                    o = n.vertical_out[k] * (n.sym.h / 2 + NOZZLE_STUB)
+                    if n.vertical_out[k] < 0:
+                        o -= order.index(k) * PORT_PITCH
                 n.port_dy[(side, k)] = o
 
 
@@ -1722,7 +1747,7 @@ def _route(layout):
             xd_ = chx.get((e.eid, "bd"))
             p0 = s.pxy("out", e.key)
             p1 = d.pxy("in", e.key)
-            pts = [p0, (xs_, p0[1]), (xs_, e.lane_y), (xd_, e.lane_y), (xd_, p1[1]), p1]
+            pts = [p0, (xs_, s.port_y("out", e.key)), (xs_, e.lane_y), (xd_, e.lane_y), (xd_, p1[1]), p1]
         else:
             x0, y0 = s.pxy("out", e.key)
             pts = [(x0, y0)]
@@ -1737,6 +1762,8 @@ def _route(layout):
                     pts.append((b.cx - b.w / 2, yb))
             xe, ye = d.pxy("in", e.key)
             pts.append((xe, ye))
+        if e.key in s.vertical_out:
+            pts.insert(1, (pts[0][0], s.port_y("out", e.key)))
         e.pts = _simplify(pts)
 
 
@@ -2066,6 +2093,7 @@ class _Unit:
         self.category = e.get("category") or "other"
         self.ins = list(e.get("inlet_streams") or [])
         self.outs = list(e.get("outlet_streams") or [])
+        self.outlet_phases = e.get("outlet_phases") or {}
 
 
 class _Stream:
@@ -2169,32 +2197,34 @@ class _Model:
                 if st.id not in self.unit_in[c]:
                     self.unit_in[c].append(st.id)
 
-    def phase_rank(self, sid):
-        """Dominant phase rank of a stream: 0 gas, 1 oil/other, 2 aqueous."""
+    def outlet_phase(self, unit, sid):
+        """Use outlet metadata for empty streams and same-case densities for liquids."""
         st = self.stream[sid]
-        res = (
-            (st.results or {}).get(self.case0)
-            or next(iter((st.results or {}).values()), None)
-            or {}
-        )
-        phases = res.get("phases") or []
-        best = None
-        for ph in phases:
-            v = ph.get("mass_fraction")
-            if v is None:
-                v = ph.get("mole_fraction")
-            if v is None:
+        declared = unit.outlet_phases.get(sid)
+        results = st.results or {}
+        for case in dict.fromkeys([self.case0, *results]):
+            res = results.get(case)
+            if not res or not res.get("available", True):
                 continue
-            if best is None or v > best[0]:
-                best = (v, ph.get("type"))
-        if best is not None:
-            return {"gas": 0, "oil": 1, "aqueous": 2}.get(best[1], 1)
-        state = str(res.get("state") or "")
-        if state == "gas":
-            return 0
-        if state in ("aqueous", "water"):
-            return 2
-        return 1
+            mass = res.get("mass_kg_h")
+            if mass is not None and abs(mass) < 1e-9:
+                continue
+            phases = res.get("phases") or []
+            # Prefer a nominal outlet over a flashed mixture at the report state.
+            if len(phases) > 1 and declared:
+                return declared, None
+            phase = max(
+                phases,
+                key=lambda ph: ph.get("mass_fraction") if ph.get("mass_fraction") is not None
+                else ph.get("mole_fraction") or 0,
+                default={},
+            )
+            kind = str(phase.get("type") or res.get("state") or "").lower()
+            kind = {"water": "aqueous", "vapour": "gas", "vapor": "gas"}.get(kind, kind)
+            if kind in ("gas", "oil", "aqueous", "liquid"):
+                density = phase.get("density_kg_m3") or res.get("density_kg_m3")
+                return kind, density if case == self.case0 else None
+        return declared, None
 
 
 class _Plan:
@@ -2259,6 +2289,52 @@ def _clean_equipment_data(equipment_data):
     return out
 
 
+NOZZLE_STUB = 3.0
+
+
+def _vessel_ports(model, u, n):
+    """Draw the overhead vertically and the densest liquid as bottoms.
+
+    This is a PFD convention, not a mechanical nozzle location. Use density
+    only when comparable values exist for all liquids. Otherwise use the
+    aqueous outlet as the conventional heavy phase. Keep unknowns lateral.
+    """
+    products = {sid: model.outlet_phase(u, sid) for sid in model.unit_out[u.tag]}
+    gas = [sid for sid, (kind, _) in products.items() if kind == "gas"]
+    liquids = [sid for sid, (kind, _) in products.items() if kind in ("oil", "liquid", "aqueous")]
+    if gas:
+        # The leftmost riser clears the other gas elbows from above.
+        width = n.sym.w
+        if n.sym.key in ("sep2", "sep3"):
+            width = max(0.0, width - n.sym.h)
+        span = min(width * 0.65, (len(gas) - 1) * PORT_PITCH)
+        for i, sid in enumerate(gas):
+            n.vertical_out[sid] = -1
+            n.nozzle_dx[sid] = span * (i / max(len(gas) - 1, 1) - 0.5)
+        n.top_clearance = NOZZLE_STUB + 1.5 + (len(gas) - 1) * PORT_PITCH
+        n.above += n.top_clearance
+    bottom = None
+    if liquids:
+        if all(products[k][1] is not None and products[k][1] > 0 for k in liquids):
+            bottom = max(liquids, key=lambda k: products[k][1])
+        else:
+            bottom = next((k for k in liquids if products[k][0] == "aqueous"), None)
+            if len(liquids) == 1:
+                bottom = liquids[0]
+        if bottom:
+            n.vertical_out[bottom] = 1
+            n.bottom_clearance = NOZZLE_STUB + 1.5
+            n.below += n.bottom_clearance
+    for sid, (phase, _) in products.items():
+        if phase is None or (sid in liquids and len(liquids) > 1 and not bottom):
+            warning = f"{u.tag}: verify outlet phase or liquid density for {sid}"
+            if warning not in model.warnings:
+                model.warnings.append(warning)
+    n.fixed_out = True
+    for sid in products:
+        n.out_rank[sid] = 1 + n.vertical_out.get(sid, 0)
+
+
 def _unit_node(model, u, scale):
     sym = make_symbol(
         u.category,
@@ -2297,10 +2373,8 @@ def _unit_node(model, u, scale):
             "data_lines": data_lines,
         },
     )
-    if u.category == "separator":
-        n.fixed_out = True
-        for sid in model.unit_out[u.tag]:
-            n.out_rank[sid] = model.phase_rank(sid)
+    if u.category in ("separator", "column"):
+        _vessel_ports(model, u, n)
     return n
 
 
@@ -2885,7 +2959,7 @@ def _render_unit(n):
     els = sym.draw(cx, cy)
     rects = [(cx - sym.w / 2, cy - sym.h / 2, cx + sym.w / 2, cy + sym.h / 2)]
     lines = n.payload["lines"]
-    y_last = cy - sym.h / 2.0 - 0.9
+    y_last = cy - sym.h / 2.0 - 0.9 - n.top_clearance
     y0 = y_last - (len(lines) - 1) * 3.1
     els.append(_text_lines(cx, y0, lines, TAG_FS, 3.1, "middle", bold=True))
     tw = n.payload["tag_w"]
@@ -2894,7 +2968,7 @@ def _render_unit(n):
     els.extend(ex)
     if er:
         rects.append(er)
-    dy = cy + sym.h / 2.0 + sym.extra_below() + 3.0
+    dy = cy + sym.h / 2.0 + sym.extra_below() + 3.0 + n.bottom_clearance
     els.append(_text(cx, dy, n.payload["desc"], DESC_FS, "middle", fill=GREY))
     dw = text_w(n.payload["desc"], DESC_FS)
     rects.append((cx - dw / 2, dy - 1.8, cx + dw / 2, dy + 0.6))

@@ -28,6 +28,8 @@ import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.component.attractiveeosterm.AttractiveTermInterface;
 import neqsim.thermo.mixingrule.EosMixingRulesInterface;
 import neqsim.thermo.phase.PhaseEosInterface;
+import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.StateOfMatter;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
@@ -463,13 +465,24 @@ public class Stream extends ProcessEquipmentBaseClass
   @Override
   public void setThermoSystemFromPhase(SystemInterface thermoSystem, String phaseTypeName) {
     if (phaseTypeName.equals("liquid")) {
-      if (thermoSystem.hasPhaseType("oil") && thermoSystem.hasPhaseType("aqueous")) {
+      // A CO2-rich liquid and a hydrocarbon liquid can both be OIL. Identify each active
+      // liquid by its logical index so that repeated phase types contribute independently.
+      int liquidCount = 0;
+      int liquidIndex = -1;
+      for (int i = 0; i < thermoSystem.getNumberOfPhases(); i++) {
+        if (StateOfMatter.isLiquid(thermoSystem.getPhase(i).getType())) {
+          liquidIndex = i;
+          liquidCount++;
+        }
+      }
+      if (liquidCount == 1) {
+        this.thermoSystem = thermoSystem.phaseToSystem(liquidIndex);
+      } else if (liquidCount == 2 && thermoSystem.hasPhaseType("oil") && thermoSystem.hasPhaseType("aqueous")) {
         this.thermoSystem = thermoSystem.phaseToSystem(thermoSystem.getPhaseNumberOfPhase("oil"),
             thermoSystem.getPhaseNumberOfPhase("aqueous"));
-      } else if (thermoSystem.hasPhaseType("oil")) {
-        this.thermoSystem = thermoSystem.phaseToSystem(thermoSystem.getPhaseNumberOfPhase("oil"));
-      } else if (thermoSystem.hasPhaseType("aqueous")) {
-        this.thermoSystem = thermoSystem.phaseToSystem(thermoSystem.getPhaseNumberOfPhase("aqueous"));
+      } else if (liquidCount > 1) {
+        this.thermoSystem = liquidCount == thermoSystem.getNumberOfPhases() ? thermoSystem.clone()
+            : extractLiquidPhases(thermoSystem);
       } else {
         logger.warn("no phase of type " + phaseTypeName);
         logger.warn("...returning empty system ");
@@ -484,6 +497,56 @@ public class Stream extends ProcessEquipmentBaseClass
       logger.warn("...returning empty system ");
       setEmptyThermoSystem(thermoSystem);
     }
+  }
+
+  /**
+   * Retains the equilibrium split on an independent outlet when the liquids cannot be identified by unique names.
+   *
+   * @param source flashed fluid with at least two liquid phases
+   * @return liquid inventory at the source temperature and pressure
+   */
+  private static SystemInterface extractLiquidPhases(SystemInterface source) {
+    SystemInterface liquid = source.clone();
+    // Removing a phase shifts the logical indices above it. Retain the liquid phase compositions.
+    for (int i = source.getNumberOfPhases() - 1; i >= 0; i--) {
+      if (!StateOfMatter.isLiquid(source.getPhase(i).getType())) {
+        liquid.getPhase(i).setEmptyFluid();
+        liquid.getPhase(i).setBeta(0.0);
+        liquid.setBeta(i, 0.0);
+        liquid.removePhaseKeepTotalComposition(i);
+      }
+    }
+    // Sum liquid amounts directly to avoid subtracting nearly equal feed and gas inventories.
+    // Keep every storage slot in sync. Molar mass uses slot zero even when the gas was removed,
+    // and a downstream init(0) can reactivate other slots.
+    double[] moles = new double[source.getNumberOfComponents()];
+    double total = 0.0;
+    for (int j = 0; j < liquid.getNumberOfPhases(); j++) {
+      PhaseInterface phase = liquid.getPhase(j);
+      total += phase.getNumberOfMolesInPhase();
+      for (int i = 0; i < moles.length; i++) {
+        moles[i] += phase.getComponent(i).getNumberOfMolesInPhase();
+      }
+    }
+    if (total == 0.0) {
+      return source.getEmptySystemClone();
+    }
+    liquid.setTotalNumberOfMolesRaw(total);
+    for (PhaseInterface slot : liquid.getPhases()) {
+      if (slot == null) {
+        continue;
+      }
+      for (int i = 0; i < Math.min(moles.length, slot.getNumberOfComponents()); i++) {
+        slot.getComponent(i).setNumberOfmoles(moles[i]);
+        slot.getComponent(i).setz(moles[i] / total);
+      }
+    }
+    // Phase amounts, x, T and P are unchanged. Only the phase fractions need renormalizing.
+    liquid.initBeta();
+    for (int j = 0; j < liquid.getNumberOfPhases(); j++) {
+      liquid.getPhase(j).setBeta(liquid.getBeta(j));
+    }
+    return liquid;
   }
 
   /** {@inheritDoc} */

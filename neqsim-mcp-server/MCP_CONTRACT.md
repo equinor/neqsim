@@ -47,7 +47,7 @@ benchmark trust metadata.
 | `manageIndustrialProfile` | ADVISORY | v1.2 | Deployment profiles, tool access, validation enforcement |
 | `listSimulationUnits` | ADVISORY | v1.0 | List addressable equipment in a process |
 | `listUnitVariables` | ADVISORY | v1.0 | List variables for a specific unit |
-| `getSimulationVariable` | ADVISORY | v1.0 | Read a variable by dot-notation address |
+| `getSimulationVariable` | ADVISORY | v1.0 | Read one variable or an ordered batch on one solved model |
 | `getAdjustableParameters` | ADVISORY | v1.7 | Enumerate the bounded optimization decision space (adjustable INPUT variables) for a process |
 | `compareSimulationStates` | ADVISORY | v1.0 | Diff two state snapshots |
 | `diagnoseAutomation` | ADVISORY | v1.0 | Self-healing diagnostics for failed operations |
@@ -136,7 +136,7 @@ domain-specific runners with limited qualification evidence.
 | `manageSession` | EXECUTION | v1.1 | Persistent simulation sessions (create, modify, run, snapshot, restore). Since v1.7 also supports closed-loop automation on the cached live process without rebuilding: `evaluate` (apply setpoints, run to convergence, read back objectives), `getValues`, `setValues`, `adjustables` |
 | `runReservoir` | CALCULATION | v1.1 | Material balance reservoir simulation |
 | `runFieldEconomics` | CALCULATION | v1.1 | NPV/IRR/cash flow with fiscal regimes + decline curves |
-| `runDynamic` | CALCULATION | v1.1 | Dynamic transient simulation with auto-instrumented controllers |
+| `runDynamic` | CALCULATION | v1.1 | Dynamic transient simulation from inline process JSON or a principal-scoped registered `modelId`, with auto-instrumented controllers |
 | `runBioprocess` | CALCULATION | v1.1 | Bioprocessing reactors (AD, fermentation, gasification, pyrolysis) |
 | `streamSimulation` | PLATFORM | v1.2 | Async simulation with incremental polling |
 | `composeMultiServerWorkflow` | PLATFORM | v1.2 | Bounded metadata-only planning across MCP servers |
@@ -618,6 +618,18 @@ Tools accepting a handle: `runProcess`, `validateInput`, `listSimulationUnits`,
 `listUnitVariables`, `getSimulationVariable`, `setSimulationVariable`,
 `saveSimulationState`, `diagnoseAutomation`, `getAutomationLearningReport`,
 `getAdjustableParameters`, `runProcessLoop`.
+
+`getSimulationVariable` accepts a single dot-notation address or a JSON array encoded
+as a string in `address`. Each of the 1–64 objects has an `address` and an optional
+`unit` overriding the call’s default. All rows use one solved model. Check `status`
+and `data.failedCount` before consuming `data.readings`. Failed rows have a code
+and no value. Successful rows retain their order even if another lookup fails.
+
+Use the same registered `modelId` as `processJson` for `listSimulationUnits`,
+`listUnitVariables` and `getSimulationVariable`. Sequential calls reuse the solved
+flowsheet while it remains cached for the same caller and revision. A revision
+invalidates the solve. Discover the addresses again if equipment or outlets change.
+Inline definitions still run independently on each call.
 
 ### Caller Identity and State Scoping (v1.8)
 

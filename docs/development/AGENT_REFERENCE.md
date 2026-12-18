@@ -1464,7 +1464,6 @@ ImpurityMonitor = ns.JClass("neqsim.process.measurementdevice.ImpurityMonitor")
 | `src/main/java/neqsim/process/fielddevelopment/` | Field development workflows, economics, screening |
 | `src/main/java/neqsim/process/util/fielddevelopment/` | Production profiles, scheduling, DCF calculator |
 | `docs/fielddevelopment/` | Field development documentation |
-| `CHANGELOG_AGENT_NOTES.md` | API changes agents need to know about |
 | `src/main/java/neqsim/process/equipment/heatexchanger/heatintegration/` | Pinch analysis (PinchAnalysis, HeatStream) for heat integration |
 | `src/main/java/neqsim/process/equipment/powergeneration/` | Power generation (GasTurbine, SteamTurbine, HRSG, CombinedCycleSystem) |
 | `src/main/java/neqsim/util/agentic/` | Agentic infrastructure (TaskResultValidator, SimulationQualityGate, AgentSession). `AgentBenchmarkSuite` declares reference problems and `AgentBenchmarkRunner` executes them against NeqSim; `AgentBenchmarkRunnerTest` is the CI accuracy gate (`agent_benchmark` job in `core-run-build-test-and-javadoc.yml`) and writes `target/agent_benchmark_summary.txt` for the job summary. Reference values are sourced from CoolProp HEOS via `devtools/source_benchmark_references.py` — regenerate them there rather than editing numbers by hand. Only problems whose reference source is **not** prefixed `UNVERIFIED` are asserted on; the two still unverified are underdetermined (no declared flow rate / vessel volume) and stay visible in the summary. |
@@ -1704,7 +1703,7 @@ git add <the reformatted files>
 - **Package and Update Python**: When the user says "package and update python" or similar, run these commands:
   ```powershell
   .\mvnw.cmd package -DskipTests
-   Copy-Item -Path "C:\Users\ESOL\Documents\GitHub\neqsim\target\neqsim-3.31.0.jar" -Destination "C:\Users\ESOL\AppData\Roaming\Python\Python312\site-packages\neqsim\lib\" -Force
+   Copy-Item -Path "C:\Users\ESOL\Documents\GitHub\neqsim\target\neqsim-3.32.0.jar" -Destination "C:\Users\ESOL\AppData\Roaming\Python\Python312\site-packages\neqsim\lib\" -Force
   ```
   This builds the NeqSim JAR and copies it to the Python neqsim package for immediate use. Note: the runtime loads `lib/*` (flat), so copy the JAR directly into `neqsim\lib\`, not a `java11`/`java8` subfolder.
 
@@ -1945,7 +1944,6 @@ Before committing, run `./mvnw javadoc:javadoc` to catch JavaDoc errors early. A
 - **Standards Lookup**: For any engineering task, identify applicable industry standards using the `neqsim-standards-lookup` skill. It maps equipment types to standards (API, NORSOK, DNV, ISO, ASME), provides CSV database query patterns, and defines the `standards_applied` schema for results.json. Standards compliance is mandatory for all task scales.
 - **Plant Data Integration**: When connecting NeqSim models to plant historian data (OSIsoft PI, Aspen IP.21), use the `neqsim-plant-data` skill for tagreader API patterns, tag mapping, digital twin loops, and data quality handling. See also the `@plant-data` agent.
 - **Model Calibration and Data Reconciliation**: When reducing model-vs-plant mismatch, tuning parameters with bounded optimization, reconciling noisy measurements, or producing train/validation fit reports, use the `neqsim-model-calibration-and-data-reconciliation` skill.
-- **API Changelog**: Check `CHANGELOG_AGENT_NOTES.md` in the repo root for recent API changes, new classes, deprecated methods, and known method name corrections.
 - **Capability Assessment**: Before starting complex engineering tasks, use the `@capability-scout` agent or the `neqsim-capability-map` skill to identify what NeqSim can do, find gaps, and plan implementations. The result MUST be saved to `step1_scope_and_research/capability_assessment.md` (mandatory artifact for Standard/Comprehensive tasks).
 - **Skill Discovery**: Run `uv run --project devtools --locked devtools/skill_search.py "<task title>" --top 5` at the start of any task to surface the most relevant skills via TF-IDF over the SKILL.md `description` fields. Prefer this over manual lookup in `skill-index.json` (which is now a curated short-list, not exhaustive).
 - **Agent Discovery**: Run `uv run --project devtools --locked devtools/agent_search.py "<task title>" --top 8 --json --out step1_scope_and_research/agent_plan.json` to rank the best specialist agents across all repos (neqsim + community + enterprise) — the search output lists the skills each agent loads. Record the chosen agents and the composition/workflow in `capability_assessment.md` §4b/§4c and mirror it into `results.json` `agent_workflow_plan`. Prefer delegating to a specialist agent (so its governance and internal workflow are reused) over re-loading its skills manually. For tasks spanning ≥3 disciplines, compose a declarative workflow via MCP `composeWorkflow`/`composeMultiServerWorkflow` or an `engineering-harness` study instead of a single agent.

@@ -168,4 +168,99 @@ public class SystemWaterIF97Test {
     assertFalse(seawater.tryDirectBubblePoint(false));
     assertEquals(1.01325, seawater.getPressure(), 0.0);
   }
+
+  /**
+   * Independent IAPWS97 1.5.4 Python reference, P in MPa. Use the entropy and enthalpy of IAPWS97(P=5, T=723.15) in
+   * IAPWS97(P=2, s=...) and IAPWS97(P=2, h=...).
+   */
+  @Test
+  void freshSuperheatedSteamUsesMassBasisBeforeFirstInit() {
+    SystemWaterIF97 water = new SystemWaterIF97(600.0, 20.0);
+    water.addComponent("water", 1.0);
+    ThermodynamicOperations ops = new ThermodynamicOperations(water);
+    ops.PSflash(6.820751887205006, "kJ/kgK");
+    water.initProperties();
+    assertEquals(586.2982153, water.getTemperature(), 1e-5);
+    assertEquals(3054.532557, water.getEnthalpy("kJ/kg"), 1e-5);
+    assertEquals(PhaseType.GAS, water.getPhase(0).getType());
+    SystemWaterIF97 throttled = new SystemWaterIF97(600.0, 20.0);
+    new ThermodynamicOperations(throttled).PHflash(3317.031975369388, "kJ/kg");
+    throttled.initProperties();
+    assertEquals(704.4687687, throttled.getTemperature(), 1e-5);
+    assertEquals(3317.0319754, throttled.getEnthalpy("kJ/kg"), 1e-5);
+  }
+
+  /**
+   * Expansion from 5 MPa and 723.15 K, compared with iapws 1.5.4 IAPWS97(P=p, s=6.820751887205006).
+   *
+   * @param pressure discharge pressure in bara
+   */
+  @ParameterizedTest
+  @ValueSource(doubles = {1.0, 0.1})
+  void wetSteamSurvivesReinitialization(double pressure) {
+    SystemWaterIF97 water = new SystemWaterIF97(600.0, pressure);
+    water.addComponent("water", 1.0);
+    ThermodynamicOperations ops = new ThermodynamicOperations(water);
+    ops.PSflash(6.820751887205006, "kJ/kgK");
+    double quality = pressure == 1.0 ? 0.911157058 : 0.822906811;
+    double h = pressure == 1.0 ? 2474.385530 : 2160.266811;
+    water.initProperties();
+    assertEquals(2, water.getNumberOfPhases());
+    assertEquals(PhaseType.GAS, water.getPhase(0).getType());
+    assertEquals(PhaseType.AQUEOUS, water.getPhase(1).getType());
+    assertEquals(quality, water.getBeta(0), 1e-7);
+    assertEquals(2.0 * quality, water.getPhase(0).getNumberOfMolesInPhase(), 1e-7);
+    assertEquals(2.0 * (1 - quality), water.getPhase(1).getNumberOfMolesInPhase(), 1e-7);
+    assertEquals(h, water.getEnthalpy("kJ/kg"), 1e-4);
+    assertEquals(6.8207518872, water.getEntropy("kJ/kgK"), 1e-8);
+    ops.PHflash(h, "kJ/kg");
+    water.initProperties();
+    assertEquals(quality, water.getBeta(0), 1e-7);
+    assertEquals(Iapws_if97.tsat_p(pressure / 10), water.getTemperature(), 1e-7);
+    assertEquals(water.getTemperature(), water.getPhase(1).getTemperature(), 1e-9);
+    assertEquals(h, water.getEnthalpy("kJ/kg"), 1e-6);
+    water.setTemperature(300);
+    ops.TPflash();
+    assertLiquid(water);
+  }
+
+  /** Saturated liquid and vapor enthalpies from iapws 1.5.4 IAPWS97(P=2, x=0 or 1). */
+  @Test
+  void saturationEndpointsRemainDistinct() throws IsNaNException {
+    SystemWaterIF97 water = new SystemWaterIF97(400, 20);
+    ThermodynamicOperations ops = new ThermodynamicOperations(water);
+    ops.PHflash(2798.384140241516, "kJ/kg");
+    water.initProperties();
+    assertEquals(1, water.getNumberOfPhases());
+    assertEquals(PhaseType.GAS, water.getPhase(0).getType());
+    assertEquals(6.339164377, water.getEntropy("kJ/kgK"), 1e-7);
+    assertEquals(20, ((neqsim.thermo.phase.PhaseWaterIAPWS) water.getPhase(0)).calcPressure(), 1e-7);
+    ops.PHflash(908.6218511364568, "kJ/kg");
+    assertEquals(PhaseType.AQUEOUS, water.getPhase(0).getType());
+    assertEquals(2.447023908, water.getEntropy("kJ/kgK"), 1e-7);
+    ops.PHflash(2798.384140241516, "kJ/kg");
+    ops.bubblePointTemperatureFlash();
+    assertEquals(PhaseType.AQUEOUS, water.getPhase(0).getType());
+    water.setPressure(180);
+    assertThrows(IllegalArgumentException.class, () -> ops.PHflash(1600, "kJ/kg"));
+  }
+
+  /** Check subcooled round trips using extensive and molar units, and reject invalid inputs without state changes. */
+  @Test
+  void liquidAndInvalidSpecifications() {
+    SystemWaterIF97 water = new SystemWaterIF97(320, 50);
+    ThermodynamicOperations ops = new ThermodynamicOperations(water);
+    ops.TPflash();
+    double h = water.getEnthalpy();
+    double s = water.getEntropy("J/molK");
+    water.setTemperature(700);
+    ops.PHflash(h, 0, 1e-9);
+    assertEquals(320, water.getTemperature(), 1e-6);
+    water.setTemperature(700);
+    ops.PSflash(s, "J/molK");
+    assertEquals(320, water.getTemperature(), 1e-6);
+    assertThrows(IllegalArgumentException.class, () -> ops.PSflash(Double.NaN));
+    assertThrows(IllegalArgumentException.class, () -> ops.PHflash(-1e6, "kJ/kg"));
+    assertEquals(320, water.getTemperature(), 1e-6);
+  }
 }

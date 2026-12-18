@@ -719,9 +719,6 @@ public class NonEquilibriumPipeFlowTest {
           pressureProfile[i], liquidHoldupProfile[i], gasVelStr);
     }
 
-    double nodeLength = 1000.0 / numNodes; // Node length for 1000m pipe
-    double evaporationDistance = -1.0; // Distance where liquid fraction becomes negligible
-
     // Calculate based on mass transfer rate instead of holdup profile
     // Mass transfer rate shows actual evaporation happening
 

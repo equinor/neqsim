@@ -84,6 +84,7 @@ and point the tool at `<user-home>/.neqsim/export/generic/manifest.json` or the 
 | `neqsim-api-patterns`                              | Core NeqSim API patterns — EOS selection, fluid creation, flash, property access, equipment setup                                             | All agents                                  |
 | `neqsim-capability-map`                            | Structured inventory of NeqSim capabilities by engineering discipline, gap identification                                                     | capability.scout, solve.task                |
 | `neqsim-ccs-hydrogen`                              | CO2 capture/transport/storage and hydrogen systems — phase behavior, impurity management, injection wells                                     | ccs.hydrogen                                |
+| `neqsim-well-sand-erosion` | Well-to-separator sand balance, cumulative erosion and well-equivalent limits | well-sand-erosion |
 | `neqsim-sand-management`                           | DNV-RP-O501 sand erosion models, tolerable sand rate, erosion probe and acoustic sand detector quantification, sand transport screening       | sand-management, flow.assurance, solve.task |
 | `neqsim-choke-valve-practice`                      | Choke Cv/orifice/Cd conversion, operating-range, clean-up, sand and collapse-capacity screening, bean-up, Cv condition monitoring             | choke-valve, process.model, solve.task      |
 | `neqsim-controllability-operability`               | Operability — operating envelope mapping, turndown, control-valve sizing (ISA-75), startup/shutdown sequencing, recycle stability             | control.system, process.model, solve.task   |
@@ -203,7 +204,7 @@ Every code example must work against NeqSim's actual API. Test by:
 
 ### When to contribute to core vs. keep personal
 
-See `VISION_AGENTS.md` for the full policy. Quick rule:
+See [Contributing skills and agents](../../CONTRIBUTING.md#contributing-skills-and-agents) for the full policy. Quick rule:
 
 - **Core skill** — references NeqSim Java classes, useful to multiple users, verified
 - **Community skill** — public, reusable workflow guidance that does not need to live in core

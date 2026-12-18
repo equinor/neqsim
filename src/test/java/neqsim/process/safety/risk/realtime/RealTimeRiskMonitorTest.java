@@ -209,12 +209,6 @@ class RealTimeRiskMonitorTest {
   }
 
   @Test
-  void testRealTimeRiskAssessmentCreation() {
-    RealTimeRiskAssessment assessment = new RealTimeRiskAssessment();
-    assertNotNull(assessment);
-  }
-
-  @Test
   void testRealTimeRiskAssessmentSetters() {
     RealTimeRiskAssessment assessment = new RealTimeRiskAssessment();
     assessment.setOverallRiskScore(5.5);

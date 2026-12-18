@@ -171,9 +171,34 @@ steps, and non-finite responses fail before structure completion. The analytical
 $T_i=10\ \mathrm{s}$ at 0.5 s: the first accepted scan has output -0.2 and dimensionless IAE 1.0, while the next has
 output -0.4 and IAE 2.0. Duplicate-UUID execution is idempotent, and rejected-step replay is bit-identical.
 
-Subclasses and other control-structure families remain fail-closed until they provide complete snapshots and dependency
-declarations. Passing this gate proves scan, rollback, replay, and restart mechanics only; it does not qualify loop
-tuning or safety integrity.
+The concrete `OverrideControllerStructure` is covered on the same transaction boundary. It executes distinct non-null
+primary and override controllers once on the shared UUID, then applies strict HIGH-select or LOW-select comparison to
+their common normalized output basis. Its managed dependencies include both controllers and non-null transmitters,
+coalesced once by Java identity. The snapshot preserves stable transaction identity, name/tag, exact controller bindings,
+selection type, output, override-active flag, active state, and accepted UUID; controller and sampled-measurement state
+comes from those dependencies. The selector regression requires 40%/70% HIGH-select to return 70%, 70%/40% LOW-select
+to return 40%, and 50%/50% to return 50% with the primary retained. Duplicate UUIDs do not advance events, output, or
+controller state. Rollback replay is bit-identical and serialization preserves next-step continuation. Null or aliased
+bindings, a null selection type, invalid time steps, and non-finite responses fail before structure completion.
+
+The concrete `FeedForwardControllerStructure` is covered for a declared signal transform
+`u = u_fb + K_ff d`. It advances the feedback controller once on the shared UUID and consumes a held disturbance sample
+when available. The gain unit is controller-output unit per declared disturbance-measurement unit; no conversion or
+clamping is inferred. The analytical regression requires 40% feedback plus gain 2%/unit times disturbance 5 to return
+exactly 50%. Managed dependencies preserve the controller, its transmitter, and the separate disturbance measurement
+once by identity. Snapshot, rollback, replay, and serialization preserve exact bindings, gain, output, activity, and
+accepted UUID. Non-finite gain, input, controller response, or combined output fails before completion.
+
+The concrete `SplitRangeControllerStructure` is covered for normalized 0-100% controller output. Each element has
+finite bounds `0 <= low < high <= 100`; its demand is zero below the lower bound, 100 above the upper bound, and linear
+between them. Overlaps and gaps remain caller-declared. Equal [0,50]/[50,100] ranges map 75% to 100%/50%, while a
+[0,40]/[60,100] gap maps 50% to 100%/0%. The structure advances its controller once per UUID, exposes the controller and
+transmitter for transaction coverage, and snapshots exact bindings, copied ranges, raw and element outputs, activity,
+and accepted UUID. Invalid ranges, timing, or non-finite controller responses fail before completion.
+
+Subclasses and the minimum-speed/recycle control structure remain fail-closed until they provide complete snapshots and
+dependency declarations. Passing these gates proves scan, transform, rollback, replay, and restart mechanics only; it
+does not qualify loop tuning, actuator physics, final-element flow, or safety integrity.
 
 This is an additive compatibility boundary. Legacy `runTransient(...)`, `reset()`, and the two-argument
 `runTransientAdaptive(dt, id)` retain their current behavior. Built-in equipment must adopt the participant contract

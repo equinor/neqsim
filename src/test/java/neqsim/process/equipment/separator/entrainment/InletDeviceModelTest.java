@@ -97,7 +97,7 @@ class InletDeviceModelTest {
 
     // Normal momentum
     model.calculate(dsd, GAS_DENSITY, LIQUID_DENSITY, GAS_VOLUME_FLOW, LIQUID_VOLUME_FLOW, SURFACE_TENSION);
-    double normalEff = model.getBulkSeparationEfficiency();
+    model.getBulkSeparationEfficiency();
 
     // Very high momentum (small nozzle, very high flows)
     model.setInletNozzleDiameter(0.05);
@@ -121,7 +121,7 @@ class InletDeviceModelTest {
     DropletSizeDistribution downstreamDsd = model.getDownstreamDSD();
     assertNotNull(downstreamDsd);
 
-    double originalD50 = originalDsd.getD50();
+    originalDsd.getD50();
     double downstreamD50 = downstreamDsd.getD50();
 
     assertTrue(downstreamD50 > 0, "Downstream D50 should be positive");

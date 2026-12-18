@@ -53,6 +53,7 @@ public class AsphalteneMethodComparisonTest {
     assertNotNull(report);
     assertTrue(report.length() > 0);
     assertTrue(report.contains("DE BOER"));
+    assertTrue(report.contains("In-situ API equivalent"));
     assertTrue(report.contains("CPA"));
     assertTrue(report.contains("SARA"));
     assertTrue(report.contains("COMPARISON"));

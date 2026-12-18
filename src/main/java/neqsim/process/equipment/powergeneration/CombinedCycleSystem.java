@@ -119,8 +119,9 @@ public class CombinedCycleSystem extends TwoPortEquipment implements CapacityCon
     gasTurbine.run(id);
     gasTurbinePower = gasTurbine.getPower();
 
-    // Fuel energy input (LHV)
-    fuelEnergyInput = inStream.LCV() * inStream.getThermoSystem().getFlowRate("mole/sec");
+    // Reuse the ISO 6976 molar LHV rate from the combustor. Stream.LCV() is volumetric (J/Sm3)
+    // and multiplying that value by mol/s gives neither the right dimensions nor the right reference state.
+    fuelEnergyInput = gasTurbine.getFuelEnergyInput();
 
     // Step 2: HRSG on gas turbine exhaust
     // The GasTurbine doesn't expose its exhaust stream directly,
@@ -145,8 +146,6 @@ public class CombinedCycleSystem extends TwoPortEquipment implements CapacityCon
     hrsg.setApproachTemperature(hrsgApproachTemperature);
     hrsg.setEffectiveness(hrsgEffectiveness);
     hrsg.run(id);
-
-    double steamFlow = hrsg.getSteamFlowRate(); // kg/sec
 
     // Step 3: Steam turbine
     // Estimate steam turbine power from steam flow and enthalpy drop

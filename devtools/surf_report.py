@@ -42,8 +42,7 @@ def make_figures(ds, fig_dir):
     sty = _style(ds)
     ref = ds["reference_concept"]
     out = {}
-    paths = surf_sheets_a._paths(ds, ref, "production", ("production_well",), "host")
-    total, path = paths[0]
+    path, profile_label = surf_sheets_a.profile_route(ds, ref, "production")
     lines = {r["id"]: r for r in ds["registers"][ref]["lines"]}
     offs, cur = {}, 0.0
     for eid in path:
@@ -53,6 +52,8 @@ def make_figures(ds, fig_dir):
     for c in ds["cases"]:
         xs, ps, ts = [], [], []
         for eid in path:
+            if eid not in lines:  # Pumps have no physical chainage or pipe profile.
+                continue
             prof = ds["results"][ref][c["id"]]["production"]["edges"][eid]["profile"]
             for pos, p, t in zip(
                 prof["position_m"], prof["pressure_bara"], prof["temperature_c"]
@@ -73,9 +74,9 @@ def make_figures(ds, fig_dir):
     plt.close(fig)
     out["profiles"] = (
         p,
-        "Pressure and temperature along the longest production path for every case",
-        "Pressure and temperature along the longest production path (reference concept %s)"
-        % ref,
+        "Pressure and temperature along the %s for every case" % profile_label,
+        "Pressure and temperature along the %s (reference concept %s)"
+        % (profile_label, ref),
     )
     fig, ax = plt.subplots(figsize=(7.2, 3.2))
     names = list(ds["concepts"])
@@ -136,10 +137,16 @@ def make_figures(ds, fig_dir):
     um = ds["umbilical"]["results"]
     ids = list(um)
     for i, c in enumerate(cases):
+        # Leave a gap if a failed solve has no consumer pressure.
+        derived = ds["results"][ref][c]["derived"]
         req = [
-            ds["results"][ref][c]["derived"]["umbilical"][s]["production_pressure_bara"]
-            + ds["umbilical"]["spec"]["required_margin_bar"]
-            for s in ids
+            (
+                derived["umbilical"][sid]["production_pressure_bara"]
+                + ds["umbilical"]["spec"]["required_margin_bar"]
+                if derived["converged"] and sid in derived["umbilical"]
+                else None
+            )
+            for sid in ids
         ]
         ax.plot(
             range(len(ids)),
@@ -170,6 +177,18 @@ def make_figures(ds, fig_dir):
         "Chemical delivery pressure against the requirement",
     )
     return out
+
+
+def _control_requirements(services):
+    """Power and signal services are optional and can occur more than once."""
+    power = [s["demand_kw"] for s in services if s["kind"] == "power"]
+    signals = [s["channels"] for s in services if s["kind"] == "signal"]
+    parts = []
+    if power:
+        parts.append("%g kW demand" % sum(power))
+    if signals:
+        parts.append("%d channels" % sum(signals))
+    return ", ".join(parts) or "no power or signal service"
 
 
 def status_word(s):
@@ -217,6 +236,33 @@ class SurfReportBuilder(psr_report.ReportBuilder):
 
     def R(self, case, dom, tail):
         return "results.%s.%s.%s.%s" % (self.ref, case, dom, tail)
+
+    def criteria_for(self, quantity):
+        """Identify requirements by physical quantity, independent of project IDs."""
+        return [c for c in self.ds["criteria"][self.ref] if c["quantity"] == quantity]
+
+    def criterion_ids(self, quantity):
+        return (
+            ", ".join(c["id"] for c in self.criteria_for(quantity)) or "None specified"
+        )
+
+    def criterion_results(self, quantity):
+        """Show the governing case only when every case has usable evidence."""
+        results = []
+        for criterion in self.criteria_for(quantity):
+            summary = "%s %s" % (criterion["id"], criterion["overall"])
+            cases = criterion["by_case"]
+            # evaluate_criteria signs the margin so the smallest is limiting
+            # for both minimum and maximum requirements.
+            if cases and all("limit_margin" in result for result in cases.values()):
+                case = min(cases, key=lambda key: cases[key]["limit_margin"])
+                summary += " (%.3g %s in %s)" % (
+                    cases[case]["value"],
+                    criterion["unit"],
+                    case,
+                )
+            results.append(summary)
+        return ", ".join(results) or "no specified criterion"
 
     def landscape(self):
         self.section(landscape=True)
@@ -356,25 +402,35 @@ class SurfReportBuilder(psr_report.ReportBuilder):
         )
         trk.append(" ".join(" ".join(r) for r in rows))
         d = self.design
+        injection = ds["results"][self.ref][d]["injection"]
+        supply = "No water injection service is specified."
+        if not injection.get("empty_service"):
+            rates = [w.get("applied_rate_kg_s") for w in injection["wells"]]
+            if not injection["coupling"]["converged"] or None in rates:
+                supply = "The injection rate is unconfirmed. See the coupling evidence in Chapter 6."
+            else:
+                supply = "The injectors take %.1f kg/s." % sum(rates)
+                if injection.get("pump_power_kw") is not None:
+                    supply += " Pump power is %s kW." % self.tok(
+                        self.R(d, "injection", "pump_power_kw"), ".0f"
+                    )
         self.P(
-            "For the reference concept %s the design case %s solves with a host inlet rate of %s kg/s at %s bara and %s degC; the four producers deliver %s kg/s in total and the two "
-            "injectors take %s kg/s with a pump power of %s kW (all steady NeqSim network solves, screening grade)."
+            "For reference concept %s the design case %s gives a host inlet rate of %s kg/s at %s bara and %s degC. %s"
             % (
                 self.ref,
                 d,
                 self.tok(self.R(d, "production", "host.mass_rate_kg_s"), ".1f"),
                 self.tok(self.R(d, "production", "host.pressure_bara"), ".0f"),
                 self.tok(self.R(d, "production", "host.temperature_c"), ".1f"),
-                self.tok(self.R(d, "production", "host.mass_rate_kg_s"), ".1f"),
-                "%.1f"
-                % sum(
-                    w["applied_rate_kg_s"]
-                    for w in ds["results"][self.ref][d]["injection"]["wells"]
-                ),
-                self.tok(self.R(d, "injection", "pump_power_kw"), ".0f"),
+                supply,
             ),
             track=trk,
         )
+        if not ds["results"][self.ref][d]["derived"]["converged"]:
+            self.P(
+                "The design case did not converge. Its values are for diagnostics only.",
+                track=trk,
+            )
         header = ["Criterion"] + [
             "%s/%s" % (c, k) for c in ds["concepts"] for k in self.cases
         ]
@@ -430,9 +486,9 @@ class SurfReportBuilder(psr_report.ReportBuilder):
             )
         )
         self.P(
-            "Battery limits: (1) the host water-supply and chemical-supply boundaries, where pressure is specified; (2) the host inlet, where the inlet pressure of each case is specified. "
-            "Wells are modelled as live NeqSim WellFlow inflow at the tree (productivity index for producers, explicit mass injectivity for injectors); the tubing performance is not "
-            "modelled unless a producer carries a well.tubing block, in which case a WellSystem (squared-pressure IPR plus tubing VLP) is bound and the node is the wellhead."
+            "The host inlet pressure is specified for each case. Supply pressures apply to the services in the interface register. "
+            "WellFlow couples producer productivity and injector mass injectivity to the network. A producer with a well.tubing block "
+            "uses a WellSystem with a squared-pressure inflow relation and tubing pressure losses."
         )
         rows = [
             (
@@ -548,7 +604,7 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                 "A Hydraulics",
                 "Pressure and rate balance",
                 "NeqSim LoopedPipeNetwork + WellFlow coupling",
-                "CR-HOST",
+                self.criterion_ids("host_inlet_rate_kg_s"),
                 "solved",
                 "screening",
                 "process",
@@ -557,7 +613,7 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                 "A Flow assurance",
                 "Hydrate margin",
                 "CPA hydrate curve, uninhibited",
-                "CR-HYD",
+                self.criterion_ids("hydrate_margin_min_k"),
                 "solved",
                 "screening",
                 "flow assurance",
@@ -566,7 +622,7 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                 "A Flow assurance",
                 "Cooldown to hydrate temperature",
                 "lumped cooldown with RK4 check",
-                "CR-COOL",
+                self.criterion_ids("cooldown_time_h"),
                 "solved (time to temperature, not plug)",
                 "screening",
                 "flow assurance",
@@ -575,7 +631,7 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                 "A Flow assurance",
                 "Erosional velocity ratio",
                 "API 14E-style ratio with the basis C-factor",
-                "CR-EROS",
+                self.criterion_ids("erosional_ratio_max"),
                 "solved",
                 "screening",
                 "flow assurance",
@@ -620,7 +676,7 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                 "D Umbilicals",
                 "Chemical delivery pressure",
                 "NeqSim Darcy-Weisbach tube network",
-                "CR-UMB",
+                self.criterion_ids("umbilical_margin_bar"),
                 "solved",
                 "screening",
                 "umbilical",
@@ -701,6 +757,7 @@ class SurfReportBuilder(psr_report.ReportBuilder):
     def interfaces(self):
         ds = self.ds
         self.H("4 Field, reservoir, well and host interfaces and lifecycle cases", 1)
+        has_injection = any(e["service"] == "injection" for e in self.spec["edges"])
         rows = []
         for c in ds["cases"]:
             rows.append(
@@ -712,8 +769,16 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                         "%g" % c["host_pressure_bara"],
                         "%g" % c["production_reservoir_pressure_bara"],
                         "%g" % c["productivity_scale"],
-                        "%g" % c["injection_pump_discharge_bara"],
-                        "%g" % c["injection_reservoir_pressure_bara"],
+                        (
+                            "%g" % c["injection_pump_discharge_bara"]
+                            if has_injection
+                            else "N/A"
+                        ),
+                        (
+                            "%g" % c["injection_reservoir_pressure_bara"]
+                            if has_injection
+                            else "N/A"
+                        ),
                     ]
                 )
             )
@@ -735,9 +800,8 @@ class SurfReportBuilder(psr_report.ReportBuilder):
             align=["left"] * 8,
         )
         self.P(
-            "The three cases span plateau (plateau fluid, full productivity), turndown (a back-pressured host and half productivity as a surrogate for choking back) and late life (higher water cut, depleted "
-            "reservoir, lower productivity). Case-specific line-ups, isolation, maintenance and future tie-ins are represented only through the two concepts; cases are executed for every concept "
-            "with the same canonical geometry and identities."
+            "Each concept uses the case boundaries above. Production rates follow from the well inflow "
+            "and network back-pressure at those conditions."
         )
         rows = []
         for n in ds["registers"][self.ref]["equipment"]:
@@ -778,7 +842,6 @@ class SurfReportBuilder(psr_report.ReportBuilder):
             widths=[14, 20, 28, 52, 24, 32],
             align=["left"] * 6,
         )
-        d = self.design
         rows = [
             self.row(
                 [
@@ -812,22 +875,14 @@ class SurfReportBuilder(psr_report.ReportBuilder):
             align=["left"] + ["right"] * 6,
         )
         self.P(
-            "The host inlet limit of %.0f kg/s is respected in every case; the plateau case uses %s of it. Producers are solved, not prescribed: each rate follows from its inflow and the network back-pressure, "
-            "so the turndown and late-life rates are results of the specified host pressure and productivity, not inputs."
+            "The specified host inlet limit is %g kg/s. For reference concept %s the host rate criteria give %s."
             % (
                 self.spec["host"]["max_inlet_mass_rate_kg_s"],
-                "%.0f %%"
-                % (
-                    100.0
-                    * ds["results"][self.ref][d]["production"]["host"]["mass_rate_kg_s"]
-                    / self.spec["host"]["max_inlet_mass_rate_kg_s"]
-                ),
+                self.ref,
+                self.criterion_results("host_inlet_rate_kg_s"),
             )
         )
         self.picture(*self._fig("wells", 150))
-        self.P(
-            "The well-rate figure shows how the productivity ordering (P1 highest, P4 lowest) persists in all cases while the absolute rates fall with back-pressure and depletion."
-        )
 
     # --- 5 alternatives ---
     def alternatives(self):
@@ -916,8 +971,8 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                 "No concept is feasible, so none is ranked. The failing criteria are listed in the table above."
             )
         self.P(
-            "Design drivers: the plateau mixture velocity in the riser and trunk (erosional ratio), the host back-pressure in the late-life case (arrival conditions) and the injection fracture margin; "
-            "hydrate margin and cooldown are not drivers in this synthetic example because the wellhead temperature is high."
+            "Review the limiting cases against each acceptance criterion before selecting a design. "
+            "An unassessed criterion leaves the corresponding design margin unknown."
         )
 
     # --- 6 model ---
@@ -927,9 +982,9 @@ class SurfReportBuilder(psr_report.ReportBuilder):
             "6 Generated SURF process/network architecture and model verification", 1
         )
         self.P(
-            "The model is generated from the study specification: the production and the injection service are each a FieldNetworkTopology over a LoopedPipeNetwork, with live WellFlow wells coupled "
+            "The model is generated from the study specification: each specified service is a FieldNetworkTopology over a LoopedPipeNetwork, with live WellFlow wells coupled "
             "by FieldWellNetworkCoupler and exposed as FieldWellNetworkProcessUnit equipment in a ProcessSystem of the SURF area that is composed with the host separator in a ProcessModel. "
-            "Each production edge uses the Beggs and Brill multiphase element with route elevation profiles; injection edges use single-phase Darcy-Weisbach. No pressure-flow solver was added. "
+            "The generated plans record the hydraulic method and route elevation profile for each pipe. "
             "Pressure, mass, component and enthalpy mixing and the signed-flow convention (rate positive from the from-node to the to-node) belong to the network."
         )
         self.P(
@@ -966,11 +1021,22 @@ class SurfReportBuilder(psr_report.ReportBuilder):
         rows = []
         for cid in ds["concepts"]:
             r = ds["results"][cid][d]
+            injection_status = injection_residual = "N/A"
+            if not r["injection"].get("empty_service"):
+                injection_status = (
+                    "yes" if r["injection"]["coupling"]["converged"] else "NO"
+                )
+                injection_residual = self.tok(
+                    "results.%s.%s.injection.coupling.mass_balance_residual_kg_s"
+                    % (cid, d),
+                    ".2e",
+                )
             rows.append(
                 self.row(
                     [
                         cid,
                         "yes" if r["production"]["coupling"]["converged"] else "NO",
+                        injection_status,
                         self.tok(
                             "results.%s.%s.production.coupling.iterations" % (cid, d)
                         ),
@@ -979,34 +1045,31 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                             % (cid, d),
                             ".2e",
                         ),
-                        self.tok(
-                            "results.%s.%s.injection.coupling.mass_balance_residual_kg_s"
-                            % (cid, d),
-                            ".2e",
-                        ),
+                        injection_residual,
                     ]
                 )
             )
         self.table(
             [
                 "Concept",
-                "Production coupling converged",
-                "Outer iterations",
+                "Production converged",
+                "Injection converged",
+                "Production iterations",
                 "Production mass residual (kg/s)",
                 "Injection mass residual (kg/s)",
             ],
             rows,
             caption="Coupling evidence of the design case",
             font=8,
-            widths=[22, 38, 28, 40, 40],
-            align=["left"] + ["right"] * 4,
+            widths=[19, 26, 26, 25, 36, 36],
+            align=["left"] + ["right"] * 5,
         )
         rows = [
             (
                 h["id"],
                 h["description"][:96],
-                "%.3f" % h["model"],
-                "%.3f" % h["hand"],
+                "%.3f" % h["model"] if h["model"] is not None else "N/A",
+                "%.3f" % h["hand"] if h["hand"] is not None else "N/A",
                 h["unit"],
                 h["status"],
             )
@@ -1021,26 +1084,31 @@ class SurfReportBuilder(psr_report.ReportBuilder):
             widths=[28, 80, 16, 16, 12, 14],
             align=["left"] * 6,
         )
+        checks = ds["hand_checks"][self.ref]
+        failed = [h["id"] for h in checks if h["status"] != "PASS"]
         self.P(
-            "Mass closes below the stated tolerance at every network node and between wells and host. The single-phase hydrostatic, friction and thermal hand checks agree with the solved values; they check the "
-            "implementation of the hydraulics and the thermal solution, not the multiphase correlation, which carries no general experimental qualification."
+            "For the design case, %d of %d recorded hand checks passed. "
+            "Hydraulic and thermal checks require forward water flow and a positive density. "
+            "These checks do not qualify the multiphase correlation."
+            % (len(checks) - len(failed), len(checks))
         )
-        fc = ds.get("fluid_checks", [])
-        if fc:
+        if failed:
             self.P(
-                "Finding: %s"
-                % "; ".join(
-                    "%s deviates %.1f %% from tabulated water"
-                    % (c["description"].split(" against")[0], 100 * c["deviation"])
-                    for c in fc
-                    if c["status"] != "PASS"
-                )
-                + (
-                    ". Use a CPA or IAPWS water description for any qualified injection thermal study."
-                    if any(c["status"] != "PASS" for c in fc)
-                    else "No deviation exceeds the 5 % tolerance."
-                )
+                "Review the following failed hand checks before using the results. "
+                + ", ".join(failed)
             )
+        for check in ds.get("fluid_checks", []):
+            if check["status"] != "PASS":
+                value = check["deviation"]
+                finding = (
+                    "unavailable"
+                    if value is None
+                    else "%.1f %% deviation" % (100 * value)
+                )
+                self.P(
+                    "%s shows %s. Verify the fluid properties independently before using the thermal results."
+                    % (check["description"], finding)
+                )
 
     # --- 7 fluids/hydraulics ---
     def hydraulics(self):
@@ -1048,41 +1116,28 @@ class SurfReportBuilder(psr_report.ReportBuilder):
         self.H("7 Fluids, hydraulics, thermal design and flow assurance", 1)
         self.picture(*self._fig("profiles", 150))
         d = self.design
-        pe = ds["results"][self.ref][d]["derived"]["per_edge"]
-        trunk = next(
-            r["id"]
-            for r in ds["registers"][self.ref]["lines"]
-            if r["kind"] == "trunkline"
+        # A parallel or ring layout has no unique trunk path. Report a named
+        # physical segment rather than summing pressure losses on parallel legs.
+        longest = max(
+            (
+                r
+                for r in ds["registers"][self.ref]["lines"]
+                if r["service"] == "production"
+            ),
+            key=lambda line: line["installed_length_m"],
         )
+        segment = longest["id"]
         self.P(
-            "The longest production path loses %s bar between the manifold and the host in the design case and arrives at %s degC; the trunk %s alone drops %s bar over %s km."
+            "The design case arrives at the host at %s degC. The longest individual production line, %s, "
+            "has a signed pressure drop of %s bar over %.1f km."
             % (
-                "%.1f"
-                % sum(
-                    pe[e]["dp_bar"]
-                    for e in pe
-                    if ds["registers"][self.ref]["lines"]
-                    and any(
-                        r["id"] == e and r["service"] == "production"
-                        for r in ds["registers"][self.ref]["lines"]
-                    )
-                    and e in ("FL-TRUNK", "RI-1", "FL-T2", "FL-T2D")
-                ),
                 self.tok(self.R(d, "production", "host.temperature_c"), ".1f"),
-                trunk,
+                segment,
                 self.tok(
-                    "results.%s.%s.derived.per_edge.%s.dp_bar" % (self.ref, d, trunk),
+                    "results.%s.%s.derived.per_edge.%s.dp_bar" % (self.ref, d, segment),
                     ".1f",
                 ),
-                "%.1f"
-                % (
-                    next(
-                        r["installed_length_m"]
-                        for r in ds["registers"][self.ref]["lines"]
-                        if r["id"] == trunk
-                    )
-                    / 1000.0
-                ),
+                longest["installed_length_m"] / 1000.0,
             )
         )
         rows = []
@@ -1123,38 +1178,21 @@ class SurfReportBuilder(psr_report.ReportBuilder):
         )
         self.portrait()
         self.P(
-            "Hydrate: the equilibrium margin (uninhibited, CPA, 5 mol%% water basis) never falls below the %.0f K criterion and the lumped cooldown time to the hydrate temperature exceeds %.0f h; both are "
-            "equilibrium/lumped screening values, not a time to plug, and neither includes the heat of hydrate formation, convection or fluid redistribution. The aqueous inhibitor mass fraction is kept "
-            "separate from any overall mole fraction; no inhibitor is credited in these results."
+            "For reference concept %s, the hydrate margin criteria give %s. The cooldown criteria give %s. "
+            "The uninhibited CPA curve estimates equilibrium onset. The lumped cooldown model estimates the time to "
+            "that temperature and excludes heat of hydrate formation, convection and fluid redistribution. "
+            "Neither calculation predicts time to plugging."
             % (
-                next(c["value"] for c in ds["criteria_spec"] if c["id"] == "CR-HYD"),
-                next(c["value"] for c in ds["criteria_spec"] if c["id"] == "CR-COOL"),
+                self.ref,
+                self.criterion_results("hydrate_margin_min_k"),
+                self.criterion_results("cooldown_time_h"),
             )
         )
         self.P(
-            "Erosion: the mixture velocity relative to the erosional velocity (basis C-factor %.0f in SI units) is the design driver: %s."
+            "The erosion screen uses a C-factor of %g in SI units. The reference concept criteria give %s."
             % (
                 ds["solver"]["erosional_c_factor_si"],
-                "; ".join(
-                    "%s %s"
-                    % (
-                        cid,
-                        "max %.2f at %s in %s"
-                        % max(
-                            (
-                                ds["results"][cid][c]["derived"]["quantities"][
-                                    "erosional_ratio_max"
-                                ]["value"],
-                                ds["results"][cid][c]["derived"]["quantities"][
-                                    "erosional_ratio_max"
-                                ]["where"],
-                                c,
-                            )
-                            for c in self.cases
-                        ),
-                    )
-                    for cid in ds["concepts"]
-                ),
+                self.criterion_results("erosional_ratio_max"),
             )
         )
         self.P(
@@ -1300,6 +1338,9 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                         ]
                     )
                 )
+        if not rows:
+            self.P("The reference concept contains no riser.")
+            return
         self.table(
             [
                 "Riser",
@@ -1368,19 +1409,15 @@ class SurfReportBuilder(psr_report.ReportBuilder):
             align=["left"] * 3 + ["right"] * 7,
         )
         self.picture(*self._fig("umbilical", 150))
-        worst = min(
-            (
-                ds["criteria"][self.ref][
-                    [c["id"] for c in ds["criteria"][self.ref]].index("CR-UMB")
-                ]["by_case"][c]["value"],
-                c,
-            )
-            for c in self.cases
-        )
         self.P(
-            "The delivered pressure exceeds the pressure required at the injection point (production pressure plus %.0f bar) in every case; the smallest margin is %.1f bar in case %s. The long MEG "
-            "tube is laminar at the stated rate, so its drop is large and sensitive to the viscosity from the equation of state: treat that margin as a screening value (SRK is not a viscosity model for MEG)."
-            % (ds["umbilical"]["spec"]["required_margin_bar"], worst[0], worst[1])
+            "The required chemical delivery pressure is the consumer pressure plus %g bar. "
+            "For reference concept %s the delivery margin criteria give %s. "
+            "Check the fluid viscosity independently before using the tube pressure drop for design."
+            % (
+                ds["umbilical"]["spec"]["required_margin_bar"],
+                self.ref,
+                self.criterion_results("umbilical_margin_bar"),
+            )
         )
         rows = [
             (
@@ -1402,9 +1439,9 @@ class SurfReportBuilder(psr_report.ReportBuilder):
             align=["left"] * 5,
         )
         self.P(
-            "This chapter is a functional service sizing with a conceptual cross-section (%s). Tube, armour and cable construction, packing, dynamic response and manufacturer qualification are separate (hand-off HO-03). "
-            "Electrical power demand (%s kW) and channel counts are retained; voltage drop, ampacity and protection need the electrical specialist (HO-04). Object counts are not proof of these analyses."
-            % (self.sheet("DWG-10"), self.tok("umbilical.services.4.demand_kw", ".0f"))
+            "The functional cross-section is shown on %s. The service register lists %s. "
+            "Cable construction, voltage drop, ampacity and protection require specialist assessment (HO-03 and HO-04)."
+            % (self.sheet("DWG-10"), _control_requirements(ds["umbilical"]["services"]))
         )
 
     # --- 11 equipment ---
@@ -1458,12 +1495,16 @@ class SurfReportBuilder(psr_report.ReportBuilder):
         self.P(
             "Datasheets are functional: they carry tags, services, counts, duties from the solved cases, interfaces and the design conditions inherited from the connected lines. Trees, manifolds, templates, PLEMs, PLETs "
             "and jumpers have no vendor dimensions, weights or ratings in the specification; these remain open (HO-08) and no ROV envelope or hub orientation is invented (%s)."
-            % self.sheet("DWG-08")
+            % self.sheet("DWG-08" if ds["structures"] else "DWG-01")
         )
         self.P(
             "Safety functions, valve closure times, shutdown sequences and cause-and-effect are not defined and are not invented here (HO-06). The isolation and depressurisation philosophy, chemical injection points and "
-            "instrumentation are listed as omitted systems on the functional sheets (%s, %s)."
-            % (self.sheet("DWG-03"), self.sheet("DWG-04"))
+            "instrumentation are listed as omitted systems on the functional sheets (%s)."
+            % ", ".join(
+                self.sheet(s["code"])
+                for s in ds["drawings_plan"]
+                if s["code"] in ("DWG-03", "DWG-04")
+            )
         )
 
     # --- 12-16 ---
@@ -1489,27 +1530,11 @@ class SurfReportBuilder(psr_report.ReportBuilder):
         ds = self.ds
         self.H("13 Safety, operability, reliability and maintainability", 1)
         self.P(
-            "Operability is screened through three operating cases and two concepts. No reliability, availability or maintainability study was performed and no safety integrity level, valve closure time or "
-            "shutdown sequence is defined. The two concepts differ in maintainability: concept A shares one trunk line (single point of failure for all wells but a single line to inspect), concept B gives each template "
-            "an independent path at the cost of about %.0f km additional line. Isolation, depressurisation and pigging are not assessed (HO-06, HO-07)."
-            % (
-                (
-                    ds["registers"].get("B", {"lines": []})
-                    and sum(
-                        r["installed_length_m"]
-                        for r in ds["registers"]["B"]["lines"]
-                        if r["service"] == "production"
-                    )
-                    - sum(
-                        r["installed_length_m"]
-                        for r in ds["registers"][self.ref]["lines"]
-                        if r["service"] == "production"
-                    )
-                )
-                / 1000.0
-            )
-            if "B" in ds["registers"]
-            else "the stated"
+            "Operability is screened across %d operating case(s) and %d concepts. "
+            "Reliability, availability and maintainability require a separate study. "
+            "No safety integrity level, valve closure time or shutdown sequence is defined. "
+            "Isolation, depressurisation and pigging are not assessed (HO-06, HO-07)."
+            % (len(self.cases), len(ds["concepts"]))
         )
 
     def installation(self):
@@ -1527,7 +1552,7 @@ class SurfReportBuilder(psr_report.ReportBuilder):
             align=["left"] * 4,
         )
         self.P(
-            "Routing and installability constraints are limited to what the specification states (surface-laid lines, trenching on the last 2 km of the trunk). Lay approach, lifting, transport, sea fastening, "
+            "The specification defines the scope of routing and installation constraints. Lay approach, lifting, transport, sea fastening, "
             "tie-in sequence, hydrotest, cleaning, drying and commissioning are scoped as inputs for the marine-operation and commissioning specialists (HO-05); the sequence sheet %s is conceptual and implies no vessel or weather window."
             % self.sheet("DWG-12")
         )
@@ -1535,7 +1560,7 @@ class SurfReportBuilder(psr_report.ReportBuilder):
     def operations(self):
         self.H("15 Operations, IMR, intervention and decommissioning", 1)
         self.P(
-            "Operating line-ups are the three cases of Chapter 4 on each concept. Inspection, maintenance and repair, retrievability and intervention requirements and decommissioning interfaces are listed for scope only: "
+            "Chapter 4 lists the operating cases for each concept. Inspection, maintenance and repair, retrievability and intervention requirements and decommissioning interfaces are listed for scope only: "
             "no IMR philosophy, intervention vessel or decommissioning method is assessed. The riser, umbilical termination assemblies and jumpers are the principal retrievable or replaceable interfaces to be defined by the supplier."
         )
 
@@ -1557,17 +1582,6 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                 "host process",
             ),
             (
-                "Host water injection supply",
-                "pump discharge per case (%.0f to %.0f bara)"
-                % (
-                    min(c["injection_pump_discharge_bara"] for c in ds["cases"]),
-                    max(c["injection_pump_discharge_bara"] for c in ds["cases"]),
-                ),
-                "pump power %.0f kW (design case)"
-                % ds["results"][self.ref][d]["injection"]["pump_power_kw"],
-                "host utilities",
-            ),
-            (
                 "Chemical supply",
                 "%.0f bara supply at the host"
                 % ds["umbilical"]["spec"]["chemical_supply_pressure_bara"],
@@ -1579,11 +1593,7 @@ class SurfReportBuilder(psr_report.ReportBuilder):
             ),
             (
                 "Power and control",
-                "%.0f kW demand; %d channels"
-                % (
-                    ds["umbilical"]["services"][4]["demand_kw"],
-                    ds["umbilical"]["services"][5]["channels"],
-                ),
+                _control_requirements(ds["umbilical"]["services"]),
                 "not assessed",
                 "host electrical / control",
             ),
@@ -1594,6 +1604,23 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                 "host structure",
             ),
         ]
+        injection = ds["results"][self.ref][d]["injection"]
+        if not injection.get("empty_service"):
+            pressures = [c["injection_pump_discharge_bara"] for c in ds["cases"]]
+            rows.insert(
+                1,
+                (
+                    "Host water injection supply",
+                    "pump discharge per case (%.0f to %.0f bara)"
+                    % (min(pressures), max(pressures)),
+                    (
+                        "pump power %.0f kW (design case)" % injection["pump_power_kw"]
+                        if injection.get("pump_power_kw") is not None
+                        else "Pump power unavailable"
+                    ),
+                    "host utilities",
+                ),
+            )
         self.table(
             ["Interface", "Requirement / boundary", "Study value", "Owner"],
             rows,
