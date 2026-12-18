@@ -41,6 +41,10 @@ The `fluidmechanics` package provides models for pipeline flow, pressure drop ca
 
 **Location:** `neqsim.fluidmechanics`
 
+The empty root-package marker `neqsim.fluidmechanics.FluidMech` is deprecated and has no
+replacement. Remove imports of that marker and use the specific fluid mechanics types from their
+subpackages.
+
 **Purpose:**
 - Single-phase and two-phase pipe flow modeling
 - Pressure drop calculations
