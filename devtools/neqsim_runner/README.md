@@ -322,9 +322,9 @@ reused so that queued jobs stay visible. `--db` and `--output` override both.
 
 | Example | Description |
 |---------|-------------|
-| `examples/example_simple.py` | Single flash calculation |
-| `examples/example_monte_carlo.py` | Monte Carlo with checkpointing |
-| `examples/example_pipeline.py` | Parametric sweep (multiple jobs) |
+| `../examples/neqsim_runner/example_simple.py` | Single flash calculation |
+| `../examples/neqsim_runner/example_monte_carlo.py` | Monte Carlo with checkpointing |
+| `../examples/neqsim_runner/example_pipeline.py` | Parametric sweep (multiple jobs) |
 
 ## Tests
 

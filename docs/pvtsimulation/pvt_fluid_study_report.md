@@ -55,7 +55,7 @@ correlation. The generator fixes the methane/heavy interaction parameter at
 0.04 for oil and 0.025 for condensate. The demos start their fits at 0.03 and
 0.0248 respectively and check the held-out temperature, depletion and viscosity
 results against the frozen observations. The two `*_reference.json` files in
-`devtools/pvt_examples/` record the generating revision and acceptance limits.
+Examples in `devtools/examples/pvt_examples/` record the generating revision and acceptance limits.
 
 <!-- parse -->
 ```powershell
@@ -85,8 +85,8 @@ and label it the new final model.
 
 ## Input and evidence contract
 
-Use the generated definition and `devtools/pvt_examples/oil.yaml` or
-`devtools/pvt_examples/condensate.yaml` as executable schema examples. Preserve
+Use the generated definition and `devtools/examples/pvt_examples/oil.yaml` or
+`devtools/examples/pvt_examples/condensate.yaml` as executable schema examples. Preserve
 the source laboratory documents outside the public code repository.
 
 | Record | Required meaning |

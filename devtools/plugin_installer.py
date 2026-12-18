@@ -1121,6 +1121,31 @@ def requirement_distribution_keys(requirements):
     return keys
 
 
+def bundled_skill_distribution_keys(plugin_root=None):
+    """Return normalized distribution names for skills bundled in this plugin."""
+    if plugin_root is None:
+        plugin_root = root
+    keys = set()
+    skills_root = Path(windows_long_path(Path(plugin_root) / "skills"))
+    for manifest in skills_root.rglob("SKILL.md"):
+        pyproject = manifest.with_name("pyproject.toml")
+        if not pyproject.is_file():
+            continue
+        text = pyproject.read_text(encoding="utf-8")
+        project = re.search(
+            r"^\[project\]\s*$(.*?)(?=^\[|\Z)", text, re.DOTALL | re.MULTILINE
+        )
+        if project:
+            name = re.search(
+                r"^\s*name\s*=\s*[\"']([^\"']+)[\"']",
+                project.group(1),
+                re.MULTILINE,
+            )
+            if name:
+                keys.update(requirement_distribution_keys([name.group(1)]))
+    return keys
+
+
 def write_skill_registry(python, status, failed_packages=()):
     """Atomically publish this plugin's local, interpreter-specific skill status."""
     failed = set(failed_packages)
@@ -1379,6 +1404,9 @@ def lookup_skill_python(query):
 def import_check(python, out):
     """Verify skill imports and mandatory distribution requirements, logging failures.
 
+    Bundled skill distributions are installed through the plugin's editable project,
+    not as separate distributions, so their distribution requirements are not checked.
+
     VERIFY_IMPORTS covers a plugin (the core one) that ships no skill packages but
     still pip-installs a real Python API, such as ``neqsim``, so the same after-
     install confirmation applies to it.
@@ -1396,6 +1424,7 @@ def import_check(python, out):
         requirements.update(entry["requirements"])
         missing_skills.update(entry["missing_skills"])
     imports = sorted(packages | set(skill_packages()))
+    bundled_distributions = bundled_skill_distribution_keys()
     requirements = sorted(requirements, key=str.lower)
     if not imports and not requirements and not missing_skills:
         return True, set()
@@ -1404,6 +1433,7 @@ def import_check(python, out):
         "packages = json.loads(sys.argv[1])\n"
         "requirements = json.loads(sys.argv[2])\n"
         "missing_skills = json.loads(sys.argv[3])\n"
+        "bundled_distributions = set(json.loads(sys.argv[4]))\n"
         "bad = []\n"
         "for name in packages:\n"
         "    try:\n"
@@ -1425,6 +1455,9 @@ def import_check(python, out):
         "            req = Requirement(spec)\n"
         "        except InvalidRequirement:\n"
         "            print('  WARNING invalid requirement %r; not checked' % spec)\n"
+        "            continue\n"
+        "        name = __import__('re').sub(r'[-_.]+', '-', req.name).lower()\n"
+        "        if 'distribution:' + name in bundled_distributions:\n"
         "            continue\n"
         "        if req.marker and not req.marker.evaluate():\n"
         "            continue\n"
@@ -1466,6 +1499,7 @@ def import_check(python, out):
             json.dumps(imports),
             json.dumps(requirements),
             json.dumps(sorted(missing_skills)),
+            json.dumps(sorted(bundled_distributions)),
         ],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,

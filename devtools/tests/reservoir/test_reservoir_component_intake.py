@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 def example():
     """Read the source fixture afresh."""
-    path = ROOT / "devtools/pvt_examples/reservoir_component_intake.json"
+    path = ROOT / "devtools/examples/pvt_examples/reservoir_component_intake.json"
     return json.loads(path.read_text(encoding="utf-8"))
 
 

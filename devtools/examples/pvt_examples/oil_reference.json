@@ -2,13 +2,13 @@
   "schema": "synthetic_pvt_reference.v1",
   "provenance": {
     "kind": "synthetic_reference",
-    "reference_generator": "pvt_examples/generate_reference.py",
-    "engine_source_revision": "e79a7f1fb5bc45ce841d1737cc6b68a1439e6277",
-    "engine_and_workflow_identity": "1c1ff83996d42e6a76cba4c88ab99ee919f2feb568cae34b86e8f69791f12dd9",
+    "reference_generator": "examples/pvt_examples/generate_reference.py",
+    "engine_source_revision": "336b12e6189d38600eb86c791d40e78569822ff5",
+    "engine_and_workflow_identity": "ceb55df5ea44d6a03970333085d3258674c4e0d1d858ce6cc4a586094ac9c38e",
     "reference_eos": "PR, classic mixing rule 2, declared LBC transport",
-    "reference_grouped_methane_heavy_bip": 0.025,
+    "reference_grouped_methane_heavy_bip": 0.04,
     "initial_candidate": "Same composition and characterization, original database BIPs before fitting",
-    "reference_parameter_identity": "3ec56b0018b85c3b7b6b7fa695e27d9392428c8cf910da1e56ea52fbb1a04cf7",
+    "reference_parameter_identity": "ce14abb6ab5708b99a3988ba8058f49c7a6787fd5a371a5c2053bfbfcb3e4743",
     "added_noise": "none",
     "noise_seed": null,
     "independence": "Temperature and experiment hold-outs test numerical recovery; all share the same synthetic EOS and do not establish independent physical accuracy",
@@ -19,9 +19,9 @@
     "systemClass": "neqsim.thermo.system.SystemPrEos",
     "model": "PR-EOS",
     "mixingRule": "CLASSIC",
-    "temperatureK": 383.15,
-    "pressureBara": 400.0,
-    "totalMoles": 1.0000000000000093,
+    "temperatureK": 373.15,
+    "pressureBara": 300.0,
+    "totalMoles": 1.0000000000000655,
     "exactRestoreFormat": "NeqSim native Java serialization; same software version required",
     "inventoryScope": "Active cubic EOS, composition, volume translation, BIPs and viscosity settings",
     "hydrateCheck": false,
@@ -31,7 +31,7 @@
       {
         "index": 0,
         "name": "methane",
-        "moleFraction": 0.7999999999999926,
+        "moleFraction": 0.49999999999996725,
         "molarMassKgPerMol": 0.016042999999999998,
         "criticalTemperatureK": 190.55999999999997,
         "criticalPressureBara": 45.99,
@@ -67,7 +67,7 @@
       {
         "index": 1,
         "name": "ethane",
-        "moleFraction": 0.059999999999999436,
+        "moleFraction": 0.07999999999999476,
         "molarMassKgPerMol": 0.03007,
         "criticalTemperatureK": 305.32,
         "criticalPressureBara": 48.72,
@@ -103,7 +103,7 @@
       {
         "index": 2,
         "name": "propane",
-        "moleFraction": 0.039999999999999626,
+        "moleFraction": 0.05999999999999607,
         "molarMassKgPerMol": 0.044097000000000004,
         "criticalTemperatureK": 369.83,
         "criticalPressureBara": 42.48,
@@ -139,7 +139,7 @@
       {
         "index": 3,
         "name": "n-butane",
-        "moleFraction": 0.019999999999999813,
+        "moleFraction": 0.03999999999999738,
         "molarMassKgPerMol": 0.058122999999999994,
         "criticalTemperatureK": 425.12,
         "criticalPressureBara": 37.96,
@@ -175,7 +175,7 @@
       {
         "index": 4,
         "name": "n-pentane",
-        "moleFraction": 0.009999999999999907,
+        "moleFraction": 0.029999999999998035,
         "molarMassKgPerMol": 0.07215,
         "criticalTemperatureK": 469.7,
         "criticalPressureBara": 33.7,
@@ -211,7 +211,7 @@
       {
         "index": 5,
         "name": "n-hexane",
-        "moleFraction": 0.009999999999999907,
+        "moleFraction": 0.01999999999999869,
         "molarMassKgPerMol": 0.086177,
         "criticalTemperatureK": 507.59999999999997,
         "criticalPressureBara": 30.25,
@@ -247,7 +247,7 @@
       {
         "index": 6,
         "name": "C7_PC",
-        "moleFraction": 0.009999999999999907,
+        "moleFraction": 0.04999999999999673,
         "molarMassKgPerMol": 0.092,
         "criticalTemperatureK": 528.1296141214235,
         "criticalPressureBara": 30.280409249798545,
@@ -283,7 +283,7 @@
       {
         "index": 7,
         "name": "C8_PC",
-        "moleFraction": 0.009999999999999907,
+        "moleFraction": 0.03999999999999738,
         "molarMassKgPerMol": 0.104,
         "criticalTemperatureK": 551.6882921088335,
         "criticalPressureBara": 27.76902675117312,
@@ -318,32 +318,32 @@
       },
       {
         "index": 8,
-        "name": "C10-11_PC",
-        "moleFraction": 0.016585028893396525,
-        "molarMassKgPerMol": 0.1396349680189618,
-        "criticalTemperatureK": 611.0978538447602,
-        "criticalPressureBara": 22.666590995962814,
-        "criticalVolumeCm3PerMol": 542.1154937514449,
-        "acentricFactor": 0.48099952861146544,
-        "normalBoilingPointK": 444.1082627784781,
-        "normalLiquidDensityGPerCm3": 0.7983467482658189,
+        "name": "C9_PC",
+        "moleFraction": 0.029999999999998035,
+        "molarMassKgPerMol": 0.119,
+        "criticalTemperatureK": 577.977130936031,
+        "criticalPressureBara": 25.187489657218013,
+        "criticalVolumeCm3PerMol": 472.7476541569328,
+        "acentricFactor": 0.4138175185453612,
+        "normalBoilingPointK": 411.18251799999996,
+        "normalLiquidDensityGPerCm3": 0.768,
         "isTBPFraction": true,
         "isPlusFraction": false,
-        "rackettZ": 0.24282158890342526,
+        "rackettZ": 0.2462084179417184,
         "volumeCorrectionConst": 0.0,
-        "appliedVolumeCorrection": 1.8918618912821827,
+        "appliedVolumeCorrection": 1.2869371306908337,
         "volumeCorrectionT": 0.0,
-        "parachor": 386.0458251643706,
+        "parachor": 337.76,
         "attractiveTermNumber": 1,
         "attractiveTermClass": "neqsim.thermo.component.attractiveeosterm.AttractiveTermPr",
-        "attractiveM": 1.0540174942784386,
+        "attractiveM": 0.9666317723100002,
         "attractiveParameters": [
           0.0,
           0.0,
           0.0
         ],
-        "a": 520776.0545007811,
-        "b": 17.44041883545088,
+        "a": 419229.77755971585,
+        "b": 14.844245549944182,
         "deltaEosParameters": [
           2.414213562373095,
           -0.41421356237309515
@@ -354,32 +354,32 @@
       },
       {
         "index": 9,
-        "name": "C12-13_PC",
-        "moleFraction": 0.009708449358364851,
-        "molarMassKgPerMol": 0.16706842709734346,
-        "criticalTemperatureK": 648.5055866533718,
-        "criticalPressureBara": 19.99488331429326,
-        "criticalVolumeCm3PerMol": 627.1454515170974,
-        "acentricFactor": 0.5677922791029784,
-        "normalBoilingPointK": 484.3892187692021,
-        "normalLiquidDensityGPerCm3": 0.8058232915945412,
+        "name": "C10-12_PC",
+        "moleFraction": 0.06628831408037693,
+        "molarMassKgPerMol": 0.14559657998200273,
+        "criticalTemperatureK": 619.9902642631482,
+        "criticalPressureBara": 22.067779715840533,
+        "criticalVolumeCm3PerMol": 560.646840185316,
+        "acentricFactor": 0.5001366503365099,
+        "normalBoilingPointK": 453.1940152012678,
+        "normalLiquidDensityGPerCm3": 0.8055610740773689,
         "isTBPFraction": true,
         "isPlusFraction": false,
-        "rackettZ": 0.2433186785751353,
+        "rackettZ": 0.24222336435084005,
         "volumeCorrectionConst": 0.0,
-        "appliedVolumeCorrection": 2.208865566422127,
+        "appliedVolumeCorrection": 2.0413909865504953,
         "volumeCorrectionT": 0.0,
-        "parachor": 450.2401194077837,
+        "parachor": 399.9959971578864,
         "attractiveTermNumber": 1,
         "attractiveTermClass": "neqsim.thermo.component.attractiveeosterm.AttractiveTermPr",
-        "attractiveM": 1.1633043319187184,
+        "attractiveM": 1.078463860648854,
         "attractiveParameters": [
           0.0,
           0.0,
           0.0
         ],
-        "a": 664850.9100512184,
-        "b": 20.98104946851591,
+        "a": 550588.0708115074,
+        "b": 18.1743375430003,
         "deltaEosParameters": [
           2.414213562373095,
           -0.41421356237309515
@@ -390,32 +390,32 @@
       },
       {
         "index": 10,
-        "name": "C14-15_PC",
-        "moleFraction": 0.005683076559574937,
-        "molarMassKgPerMol": 0.19693534525410678,
-        "criticalTemperatureK": 685.3343766793146,
-        "criticalPressureBara": 18.018001013606998,
-        "criticalVolumeCm3PerMol": 705.7534916987487,
-        "acentricFactor": 0.6590490679555909,
-        "normalBoilingPointK": 523.977249301491,
-        "normalLiquidDensityGPerCm3": 0.8121862710865075,
+        "name": "C13-15_PC",
+        "moleFraction": 0.03699407952591993,
+        "molarMassKgPerMol": 0.18833897500383262,
+        "criticalTemperatureK": 675.9732300481334,
+        "criticalPressureBara": 18.660146651900302,
+        "criticalVolumeCm3PerMol": 681.2503987703248,
+        "acentricFactor": 0.6332728801385836,
+        "normalBoilingPointK": 513.0209065173535,
+        "normalLiquidDensityGPerCm3": 0.8228164065492695,
         "isTBPFraction": true,
         "isPlusFraction": false,
-        "rackettZ": 0.24511001433970517,
+        "rackettZ": 0.24322060985202676,
         "volumeCorrectionConst": 0.0,
-        "appliedVolumeCorrection": 2.306979358602523,
+        "appliedVolumeCorrection": 2.481890774169434,
         "volumeCorrectionT": 0.0,
-        "parachor": 520.1287078946098,
+        "parachor": 500.01320150896834,
         "attractiveTermNumber": 1,
         "attractiveTermClass": "neqsim.thermo.component.attractiveeosterm.AttractiveTermPr",
-        "attractiveM": 1.2738264312263616,
+        "attractiveM": 1.243064188891655,
         "attractiveParameters": [
           0.0,
           0.0,
           0.0
         ],
-        "a": 823975.1699135578,
-        "b": 24.605277635296634,
+        "a": 774033.2912951852,
+        "b": 23.434020459780427,
         "deltaEosParameters": [
           2.414213562373095,
           -0.41421356237309515
@@ -426,32 +426,32 @@
       },
       {
         "index": 11,
-        "name": "C16-19_PC",
-        "moleFraction": 0.005274107191646871,
-        "molarMassKgPerMol": 0.23872953206888076,
-        "criticalTemperatureK": 732.3091336403565,
-        "criticalPressureBara": 16.17909136195226,
-        "criticalVolumeCm3PerMol": 802.2059821803105,
-        "acentricFactor": 0.780283453364929,
-        "normalBoilingPointK": 572.5024791080701,
-        "normalLiquidDensityGPerCm3": 0.8196439144061092,
+        "name": "C16-20_PC",
+        "moleFraction": 0.029044894926842646,
+        "molarMassKgPerMol": 0.24451976005196988,
+        "criticalTemperatureK": 739.909134156126,
+        "criticalPressureBara": 16.17501744170931,
+        "criticalVolumeCm3PerMol": 809.8033299148489,
+        "acentricFactor": 0.7966234415455493,
+        "normalBoilingPointK": 578.6357147450885,
+        "normalLiquidDensityGPerCm3": 0.8398053314802245,
         "isTBPFraction": true,
         "isPlusFraction": false,
-        "rackettZ": 0.24876901400323487,
+        "rackettZ": 0.24737475945277831,
         "volumeCorrectionConst": 0.0,
-        "appliedVolumeCorrection": 2.056330304329658,
+        "appliedVolumeCorrection": 2.343512273249197,
         "volumeCorrectionT": 0.0,
-        "parachor": 617.9271050411809,
+        "parachor": 631.4762385216094,
         "attractiveTermNumber": 1,
         "attractiveTermClass": "neqsim.thermo.component.attractiveeosterm.AttractiveTermPr",
-        "attractiveM": 1.4137012539173262,
+        "attractiveM": 1.4319468326132818,
         "attractiveParameters": [
           0.0,
           0.0,
           0.0
         ],
-        "a": 1047732.636874559,
-        "b": 29.28010861776862,
+        "a": 1069861.8906868477,
+        "b": 29.591432604989844,
         "deltaEosParameters": [
           2.414213562373095,
           -0.41421356237309515
@@ -462,32 +462,32 @@
       },
       {
         "index": 12,
-        "name": "C20-79_PC",
-        "moleFraction": 0.002749337997025586,
-        "molarMassKgPerMol": 0.32149225437912965,
-        "criticalTemperatureK": 815.6944332467551,
-        "criticalPressureBara": 14.114549313218653,
-        "criticalVolumeCm3PerMol": 1002.4657155547941,
-        "acentricFactor": 0.9928947080989927,
-        "normalBoilingPointK": 648.1245377329362,
-        "normalLiquidDensityGPerCm3": 0.8329726750709633,
+        "name": "C21-79_PC",
+        "moleFraction": 0.017672711466916034,
+        "molarMassKgPerMol": 0.35530317073992723,
+        "criticalTemperatureK": 849.4862339737618,
+        "criticalPressureBara": 13.832870349489546,
+        "criticalVolumeCm3PerMol": 1088.1924766734294,
+        "acentricFactor": 1.0672147135545595,
+        "normalBoilingPointK": 672.440188128933,
+        "normalLiquidDensityGPerCm3": 0.8673919606802186,
         "isTBPFraction": true,
         "isPlusFraction": false,
-        "rackettZ": 0.2573436709270994,
+        "rackettZ": 0.25790787129428716,
         "volumeCorrectionConst": 0.0,
-        "appliedVolumeCorrection": 0.5640792277426047,
+        "appliedVolumeCorrection": 0.45527500395304743,
         "volumeCorrectionT": 0.0,
-        "parachor": 811.5918752471633,
+        "parachor": 890.7094195314296,
         "attractiveTermNumber": 1,
         "attractiveTermClass": "neqsim.thermo.component.attractiveeosterm.AttractiveTermPr",
-        "attractiveM": 1.6398438863346967,
+        "attractiveM": 1.7131379238028592,
         "attractiveParameters": [
           0.0,
           0.0,
           0.0
         ],
-        "a": 1490059.736472095,
-        "b": 37.38460902575845,
+        "a": 1648982.636343588,
+        "b": 39.72614276719927,
         "deltaEosParameters": [
           2.414213562373095,
           -0.41421356237309515
@@ -521,11 +521,11 @@
           370.0,
           473.28669504945367,
           495.1767083783184,
-          591.6572035910823,
-          706.7026040504886,
-          835.5341791695097,
-          1019.6021271559806,
-          1392.655758186542
+          536.0286939079966,
+          610.4412876823386,
+          787.1132516729785,
+          1032.9137401667704,
+          1543.2151465748154
         ],
         "eosComponentParameters": [
           {
@@ -762,27 +762,27 @@
           },
           {
             "componentClass": "neqsim.thermo.component.ComponentPR",
-            "TcK": 611.0978538447602,
-            "PcBara": 22.666590995962814,
-            "acentricFactor": 0.48099952861146544,
-            "molarMassKgPerMol": 0.1396349680189618,
-            "criticalVolumeCm3PerMol": 542.1154937514449,
-            "normalBoilingPointK": 444.1082627784781,
-            "rackettZ": 0.24282158890342526,
+            "TcK": 577.977130936031,
+            "PcBara": 25.187489657218013,
+            "acentricFactor": 0.4138175185453612,
+            "molarMassKgPerMol": 0.119,
+            "criticalVolumeCm3PerMol": 472.7476541569328,
+            "normalBoilingPointK": 411.18251799999996,
+            "rackettZ": 0.2462084179417184,
             "volumeCorrectionConst": 0.0,
             "volumeCorrectionT": 0.0,
-            "appliedVolumeCorrection": 1.8918618912821827,
-            "parachor": 386.0458251643706,
+            "appliedVolumeCorrection": 1.2869371306908337,
+            "parachor": 337.76,
             "attractiveTermNumber": 1,
             "attractiveClass": "neqsim.thermo.component.attractiveeosterm.AttractiveTermPr",
-            "m": 1.0540174942784386,
+            "m": 0.9666317723100002,
             "alphaCoefficients": [
               0.0,
               0.0,
               0.0
             ],
-            "a": 520776.0545007811,
-            "b": 17.44041883545088,
+            "a": 419229.77755971585,
+            "b": 14.844245549944182,
             "deltaEosParameters": [
               2.414213562373095,
               -0.41421356237309515
@@ -791,27 +791,27 @@
           },
           {
             "componentClass": "neqsim.thermo.component.ComponentPR",
-            "TcK": 648.5055866533718,
-            "PcBara": 19.99488331429326,
-            "acentricFactor": 0.5677922791029784,
-            "molarMassKgPerMol": 0.16706842709734346,
-            "criticalVolumeCm3PerMol": 627.1454515170974,
-            "normalBoilingPointK": 484.3892187692021,
-            "rackettZ": 0.2433186785751353,
+            "TcK": 619.9902642631482,
+            "PcBara": 22.067779715840533,
+            "acentricFactor": 0.5001366503365099,
+            "molarMassKgPerMol": 0.14559657998200273,
+            "criticalVolumeCm3PerMol": 560.646840185316,
+            "normalBoilingPointK": 453.1940152012678,
+            "rackettZ": 0.24222336435084005,
             "volumeCorrectionConst": 0.0,
             "volumeCorrectionT": 0.0,
-            "appliedVolumeCorrection": 2.208865566422127,
-            "parachor": 450.2401194077837,
+            "appliedVolumeCorrection": 2.0413909865504953,
+            "parachor": 399.9959971578864,
             "attractiveTermNumber": 1,
             "attractiveClass": "neqsim.thermo.component.attractiveeosterm.AttractiveTermPr",
-            "m": 1.1633043319187184,
+            "m": 1.078463860648854,
             "alphaCoefficients": [
               0.0,
               0.0,
               0.0
             ],
-            "a": 664850.9100512184,
-            "b": 20.98104946851591,
+            "a": 550588.0708115074,
+            "b": 18.1743375430003,
             "deltaEosParameters": [
               2.414213562373095,
               -0.41421356237309515
@@ -820,27 +820,27 @@
           },
           {
             "componentClass": "neqsim.thermo.component.ComponentPR",
-            "TcK": 685.3343766793146,
-            "PcBara": 18.018001013606998,
-            "acentricFactor": 0.6590490679555909,
-            "molarMassKgPerMol": 0.19693534525410678,
-            "criticalVolumeCm3PerMol": 705.7534916987487,
-            "normalBoilingPointK": 523.977249301491,
-            "rackettZ": 0.24511001433970517,
+            "TcK": 675.9732300481334,
+            "PcBara": 18.660146651900302,
+            "acentricFactor": 0.6332728801385836,
+            "molarMassKgPerMol": 0.18833897500383262,
+            "criticalVolumeCm3PerMol": 681.2503987703248,
+            "normalBoilingPointK": 513.0209065173535,
+            "rackettZ": 0.24322060985202676,
             "volumeCorrectionConst": 0.0,
             "volumeCorrectionT": 0.0,
-            "appliedVolumeCorrection": 2.306979358602523,
-            "parachor": 520.1287078946098,
+            "appliedVolumeCorrection": 2.481890774169434,
+            "parachor": 500.01320150896834,
             "attractiveTermNumber": 1,
             "attractiveClass": "neqsim.thermo.component.attractiveeosterm.AttractiveTermPr",
-            "m": 1.2738264312263616,
+            "m": 1.243064188891655,
             "alphaCoefficients": [
               0.0,
               0.0,
               0.0
             ],
-            "a": 823975.1699135578,
-            "b": 24.605277635296634,
+            "a": 774033.2912951852,
+            "b": 23.434020459780427,
             "deltaEosParameters": [
               2.414213562373095,
               -0.41421356237309515
@@ -849,27 +849,27 @@
           },
           {
             "componentClass": "neqsim.thermo.component.ComponentPR",
-            "TcK": 732.3091336403565,
-            "PcBara": 16.17909136195226,
-            "acentricFactor": 0.780283453364929,
-            "molarMassKgPerMol": 0.23872953206888076,
-            "criticalVolumeCm3PerMol": 802.2059821803105,
-            "normalBoilingPointK": 572.5024791080701,
-            "rackettZ": 0.24876901400323487,
+            "TcK": 739.909134156126,
+            "PcBara": 16.17501744170931,
+            "acentricFactor": 0.7966234415455493,
+            "molarMassKgPerMol": 0.24451976005196988,
+            "criticalVolumeCm3PerMol": 809.8033299148489,
+            "normalBoilingPointK": 578.6357147450885,
+            "rackettZ": 0.24737475945277831,
             "volumeCorrectionConst": 0.0,
             "volumeCorrectionT": 0.0,
-            "appliedVolumeCorrection": 2.056330304329658,
-            "parachor": 617.9271050411809,
+            "appliedVolumeCorrection": 2.343512273249197,
+            "parachor": 631.4762385216094,
             "attractiveTermNumber": 1,
             "attractiveClass": "neqsim.thermo.component.attractiveeosterm.AttractiveTermPr",
-            "m": 1.4137012539173262,
+            "m": 1.4319468326132818,
             "alphaCoefficients": [
               0.0,
               0.0,
               0.0
             ],
-            "a": 1047732.636874559,
-            "b": 29.28010861776862,
+            "a": 1069861.8906868477,
+            "b": 29.591432604989844,
             "deltaEosParameters": [
               2.414213562373095,
               -0.41421356237309515
@@ -878,27 +878,27 @@
           },
           {
             "componentClass": "neqsim.thermo.component.ComponentPR",
-            "TcK": 815.6944332467551,
-            "PcBara": 14.114549313218653,
-            "acentricFactor": 0.9928947080989927,
-            "molarMassKgPerMol": 0.32149225437912965,
-            "criticalVolumeCm3PerMol": 1002.4657155547941,
-            "normalBoilingPointK": 648.1245377329362,
-            "rackettZ": 0.2573436709270994,
+            "TcK": 849.4862339737618,
+            "PcBara": 13.832870349489546,
+            "acentricFactor": 1.0672147135545595,
+            "molarMassKgPerMol": 0.35530317073992723,
+            "criticalVolumeCm3PerMol": 1088.1924766734294,
+            "normalBoilingPointK": 672.440188128933,
+            "rackettZ": 0.25790787129428716,
             "volumeCorrectionConst": 0.0,
             "volumeCorrectionT": 0.0,
-            "appliedVolumeCorrection": 0.5640792277426047,
-            "parachor": 811.5918752471633,
+            "appliedVolumeCorrection": 0.45527500395304743,
+            "parachor": 890.7094195314296,
             "attractiveTermNumber": 1,
             "attractiveClass": "neqsim.thermo.component.attractiveeosterm.AttractiveTermPr",
-            "m": 1.6398438863346967,
+            "m": 1.7131379238028592,
             "alphaCoefficients": [
               0.0,
               0.0,
               0.0
             ],
-            "a": 1490059.736472095,
-            "b": 37.38460902575845,
+            "a": 1648982.636343588,
+            "b": 39.72614276719927,
             "deltaEosParameters": [
               2.414213562373095,
               -0.41421356237309515
@@ -947,43 +947,43 @@
           {
             "i": 0,
             "j": 6,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
             "i": 0,
             "j": 7,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
             "i": 0,
             "j": 8,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
             "i": 0,
             "j": 9,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
             "i": 0,
             "j": 10,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
             "i": 0,
             "j": 11,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
             "i": 0,
             "j": 12,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
@@ -1379,7 +1379,7 @@
           {
             "i": 6,
             "j": 0,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
@@ -1457,7 +1457,7 @@
           {
             "i": 7,
             "j": 0,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
@@ -1535,7 +1535,7 @@
           {
             "i": 8,
             "j": 0,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
@@ -1613,7 +1613,7 @@
           {
             "i": 9,
             "j": 0,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
@@ -1691,7 +1691,7 @@
           {
             "i": 10,
             "j": 0,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
@@ -1769,7 +1769,7 @@
           {
             "i": 11,
             "j": 0,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
@@ -1847,7 +1847,7 @@
           {
             "i": 12,
             "j": 0,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
@@ -1947,11 +1947,11 @@
           370.0,
           473.28669504945367,
           495.1767083783184,
-          591.6572035910823,
-          706.7026040504886,
-          835.5341791695097,
-          1019.6021271559806,
-          1392.655758186542
+          536.0286939079966,
+          610.4412876823386,
+          787.1132516729785,
+          1032.9137401667704,
+          1543.2151465748154
         ],
         "eosComponentParameters": [
           {
@@ -2188,27 +2188,27 @@
           },
           {
             "componentClass": "neqsim.thermo.component.ComponentPR",
-            "TcK": 611.0978538447602,
-            "PcBara": 22.666590995962814,
-            "acentricFactor": 0.48099952861146544,
-            "molarMassKgPerMol": 0.1396349680189618,
-            "criticalVolumeCm3PerMol": 542.1154937514449,
-            "normalBoilingPointK": 444.1082627784781,
-            "rackettZ": 0.24282158890342526,
+            "TcK": 577.977130936031,
+            "PcBara": 25.187489657218013,
+            "acentricFactor": 0.4138175185453612,
+            "molarMassKgPerMol": 0.119,
+            "criticalVolumeCm3PerMol": 472.7476541569328,
+            "normalBoilingPointK": 411.18251799999996,
+            "rackettZ": 0.2462084179417184,
             "volumeCorrectionConst": 0.0,
             "volumeCorrectionT": 0.0,
-            "appliedVolumeCorrection": 1.8918618912821827,
-            "parachor": 386.0458251643706,
+            "appliedVolumeCorrection": 1.2869371306908337,
+            "parachor": 337.76,
             "attractiveTermNumber": 1,
             "attractiveClass": "neqsim.thermo.component.attractiveeosterm.AttractiveTermPr",
-            "m": 1.0540174942784386,
+            "m": 0.9666317723100002,
             "alphaCoefficients": [
               0.0,
               0.0,
               0.0
             ],
-            "a": 520776.0545007811,
-            "b": 17.44041883545088,
+            "a": 419229.77755971585,
+            "b": 14.844245549944182,
             "deltaEosParameters": [
               2.414213562373095,
               -0.41421356237309515
@@ -2217,27 +2217,27 @@
           },
           {
             "componentClass": "neqsim.thermo.component.ComponentPR",
-            "TcK": 648.5055866533718,
-            "PcBara": 19.99488331429326,
-            "acentricFactor": 0.5677922791029784,
-            "molarMassKgPerMol": 0.16706842709734346,
-            "criticalVolumeCm3PerMol": 627.1454515170974,
-            "normalBoilingPointK": 484.3892187692021,
-            "rackettZ": 0.2433186785751353,
+            "TcK": 619.9902642631482,
+            "PcBara": 22.067779715840533,
+            "acentricFactor": 0.5001366503365099,
+            "molarMassKgPerMol": 0.14559657998200273,
+            "criticalVolumeCm3PerMol": 560.646840185316,
+            "normalBoilingPointK": 453.1940152012678,
+            "rackettZ": 0.24222336435084005,
             "volumeCorrectionConst": 0.0,
             "volumeCorrectionT": 0.0,
-            "appliedVolumeCorrection": 2.208865566422127,
-            "parachor": 450.2401194077837,
+            "appliedVolumeCorrection": 2.0413909865504953,
+            "parachor": 399.9959971578864,
             "attractiveTermNumber": 1,
             "attractiveClass": "neqsim.thermo.component.attractiveeosterm.AttractiveTermPr",
-            "m": 1.1633043319187184,
+            "m": 1.078463860648854,
             "alphaCoefficients": [
               0.0,
               0.0,
               0.0
             ],
-            "a": 664850.9100512184,
-            "b": 20.98104946851591,
+            "a": 550588.0708115074,
+            "b": 18.1743375430003,
             "deltaEosParameters": [
               2.414213562373095,
               -0.41421356237309515
@@ -2246,27 +2246,27 @@
           },
           {
             "componentClass": "neqsim.thermo.component.ComponentPR",
-            "TcK": 685.3343766793146,
-            "PcBara": 18.018001013606998,
-            "acentricFactor": 0.6590490679555909,
-            "molarMassKgPerMol": 0.19693534525410678,
-            "criticalVolumeCm3PerMol": 705.7534916987487,
-            "normalBoilingPointK": 523.977249301491,
-            "rackettZ": 0.24511001433970517,
+            "TcK": 675.9732300481334,
+            "PcBara": 18.660146651900302,
+            "acentricFactor": 0.6332728801385836,
+            "molarMassKgPerMol": 0.18833897500383262,
+            "criticalVolumeCm3PerMol": 681.2503987703248,
+            "normalBoilingPointK": 513.0209065173535,
+            "rackettZ": 0.24322060985202676,
             "volumeCorrectionConst": 0.0,
             "volumeCorrectionT": 0.0,
-            "appliedVolumeCorrection": 2.306979358602523,
-            "parachor": 520.1287078946098,
+            "appliedVolumeCorrection": 2.481890774169434,
+            "parachor": 500.01320150896834,
             "attractiveTermNumber": 1,
             "attractiveClass": "neqsim.thermo.component.attractiveeosterm.AttractiveTermPr",
-            "m": 1.2738264312263616,
+            "m": 1.243064188891655,
             "alphaCoefficients": [
               0.0,
               0.0,
               0.0
             ],
-            "a": 823975.1699135578,
-            "b": 24.605277635296634,
+            "a": 774033.2912951852,
+            "b": 23.434020459780427,
             "deltaEosParameters": [
               2.414213562373095,
               -0.41421356237309515
@@ -2275,27 +2275,27 @@
           },
           {
             "componentClass": "neqsim.thermo.component.ComponentPR",
-            "TcK": 732.3091336403565,
-            "PcBara": 16.17909136195226,
-            "acentricFactor": 0.780283453364929,
-            "molarMassKgPerMol": 0.23872953206888076,
-            "criticalVolumeCm3PerMol": 802.2059821803105,
-            "normalBoilingPointK": 572.5024791080701,
-            "rackettZ": 0.24876901400323487,
+            "TcK": 739.909134156126,
+            "PcBara": 16.17501744170931,
+            "acentricFactor": 0.7966234415455493,
+            "molarMassKgPerMol": 0.24451976005196988,
+            "criticalVolumeCm3PerMol": 809.8033299148489,
+            "normalBoilingPointK": 578.6357147450885,
+            "rackettZ": 0.24737475945277831,
             "volumeCorrectionConst": 0.0,
             "volumeCorrectionT": 0.0,
-            "appliedVolumeCorrection": 2.056330304329658,
-            "parachor": 617.9271050411809,
+            "appliedVolumeCorrection": 2.343512273249197,
+            "parachor": 631.4762385216094,
             "attractiveTermNumber": 1,
             "attractiveClass": "neqsim.thermo.component.attractiveeosterm.AttractiveTermPr",
-            "m": 1.4137012539173262,
+            "m": 1.4319468326132818,
             "alphaCoefficients": [
               0.0,
               0.0,
               0.0
             ],
-            "a": 1047732.636874559,
-            "b": 29.28010861776862,
+            "a": 1069861.8906868477,
+            "b": 29.591432604989844,
             "deltaEosParameters": [
               2.414213562373095,
               -0.41421356237309515
@@ -2304,27 +2304,27 @@
           },
           {
             "componentClass": "neqsim.thermo.component.ComponentPR",
-            "TcK": 815.6944332467551,
-            "PcBara": 14.114549313218653,
-            "acentricFactor": 0.9928947080989927,
-            "molarMassKgPerMol": 0.32149225437912965,
-            "criticalVolumeCm3PerMol": 1002.4657155547941,
-            "normalBoilingPointK": 648.1245377329362,
-            "rackettZ": 0.2573436709270994,
+            "TcK": 849.4862339737618,
+            "PcBara": 13.832870349489546,
+            "acentricFactor": 1.0672147135545595,
+            "molarMassKgPerMol": 0.35530317073992723,
+            "criticalVolumeCm3PerMol": 1088.1924766734294,
+            "normalBoilingPointK": 672.440188128933,
+            "rackettZ": 0.25790787129428716,
             "volumeCorrectionConst": 0.0,
             "volumeCorrectionT": 0.0,
-            "appliedVolumeCorrection": 0.5640792277426047,
-            "parachor": 811.5918752471633,
+            "appliedVolumeCorrection": 0.45527500395304743,
+            "parachor": 890.7094195314296,
             "attractiveTermNumber": 1,
             "attractiveClass": "neqsim.thermo.component.attractiveeosterm.AttractiveTermPr",
-            "m": 1.6398438863346967,
+            "m": 1.7131379238028592,
             "alphaCoefficients": [
               0.0,
               0.0,
               0.0
             ],
-            "a": 1490059.736472095,
-            "b": 37.38460902575845,
+            "a": 1648982.636343588,
+            "b": 39.72614276719927,
             "deltaEosParameters": [
               2.414213562373095,
               -0.41421356237309515
@@ -2373,43 +2373,43 @@
           {
             "i": 0,
             "j": 6,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
             "i": 0,
             "j": 7,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
             "i": 0,
             "j": 8,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
             "i": 0,
             "j": 9,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
             "i": 0,
             "j": 10,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
             "i": 0,
             "j": 11,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
             "i": 0,
             "j": 12,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
@@ -2805,7 +2805,7 @@
           {
             "i": 6,
             "j": 0,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
@@ -2883,7 +2883,7 @@
           {
             "i": 7,
             "j": 0,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
@@ -2961,7 +2961,7 @@
           {
             "i": 8,
             "j": 0,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
@@ -3039,7 +3039,7 @@
           {
             "i": 9,
             "j": 0,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
@@ -3117,7 +3117,7 @@
           {
             "i": 10,
             "j": 0,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
@@ -3195,7 +3195,7 @@
           {
             "i": 11,
             "j": 0,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
@@ -3273,7 +3273,7 @@
           {
             "i": 12,
             "j": 0,
-            "kij": 0.025,
+            "kij": 0.04,
             "kijT1": 0.0
           },
           {
@@ -3355,11 +3355,11 @@
       "format": "neqsim-fluid",
       "version": "1.0",
       "generatedBy": "NeqSim",
-      "generatedAt": "2026-12-08 11:28:26",
+      "generatedAt": "2026-12-08 11:17:46",
       "eos": "PR",
       "prcorr": false,
       "reservoirTemperature": {
-        "value": 110.0,
+        "value": 100.0,
         "unit": "C"
       },
       "standardConditions": {
@@ -3369,7 +3369,7 @@
       "components": [
         {
           "name": "methane",
-          "moleFraction": 0.7999999999999926,
+          "moleFraction": 0.49999999999996725,
           "criticalTemperature": 190.55999999999997,
           "criticalPressure": 45.99,
           "acentricFactor": 0.0115,
@@ -3383,7 +3383,7 @@
         },
         {
           "name": "ethane",
-          "moleFraction": 0.059999999999999436,
+          "moleFraction": 0.07999999999999476,
           "criticalTemperature": 305.32,
           "criticalPressure": 48.72,
           "acentricFactor": 0.0995,
@@ -3397,7 +3397,7 @@
         },
         {
           "name": "propane",
-          "moleFraction": 0.039999999999999626,
+          "moleFraction": 0.05999999999999607,
           "criticalTemperature": 369.83,
           "criticalPressure": 42.48,
           "acentricFactor": 0.1523,
@@ -3411,7 +3411,7 @@
         },
         {
           "name": "n-butane",
-          "moleFraction": 0.019999999999999813,
+          "moleFraction": 0.03999999999999738,
           "criticalTemperature": 425.12,
           "criticalPressure": 37.96,
           "acentricFactor": 0.2002,
@@ -3425,7 +3425,7 @@
         },
         {
           "name": "n-pentane",
-          "moleFraction": 0.009999999999999907,
+          "moleFraction": 0.029999999999998035,
           "criticalTemperature": 469.7,
           "criticalPressure": 33.7,
           "acentricFactor": 0.2515,
@@ -3439,7 +3439,7 @@
         },
         {
           "name": "n-hexane",
-          "moleFraction": 0.009999999999999907,
+          "moleFraction": 0.01999999999999869,
           "criticalTemperature": 507.59999999999997,
           "criticalPressure": 30.25,
           "acentricFactor": 0.3013,
@@ -3453,7 +3453,7 @@
         },
         {
           "name": "C7_PC",
-          "moleFraction": 0.009999999999999907,
+          "moleFraction": 0.04999999999999673,
           "criticalTemperature": 528.1296141214235,
           "criticalPressure": 30.280409249798545,
           "acentricFactor": 0.3239542889590128,
@@ -3468,7 +3468,7 @@
         },
         {
           "name": "C8_PC",
-          "moleFraction": 0.009999999999999907,
+          "moleFraction": 0.03999999999999738,
           "criticalTemperature": 551.6882921088335,
           "criticalPressure": 27.76902675117312,
           "acentricFactor": 0.3641861600596492,
@@ -3482,79 +3482,79 @@
           "density": 0.749
         },
         {
-          "name": "C10-11_PC",
-          "moleFraction": 0.016585028893396525,
-          "criticalTemperature": 611.0978538447602,
-          "criticalPressure": 22.666590995962814,
-          "acentricFactor": 0.48099952861146544,
-          "molarMass": 139.6349680189618,
-          "normalBoilingPoint": 444.1082627784781,
-          "criticalVolume": 542.1154937514449,
+          "name": "C9_PC",
+          "moleFraction": 0.029999999999998035,
+          "criticalTemperature": 577.977130936031,
+          "criticalPressure": 25.187489657218013,
+          "acentricFactor": 0.4138175185453612,
+          "molarMass": 119.0,
+          "normalBoilingPoint": 411.18251799999996,
+          "criticalVolume": 472.7476541569328,
           "volumeShift": 0.0,
-          "rackettZ": 0.24282158890342526,
-          "parachor": 386.0458251643706,
+          "rackettZ": 0.2462084179417184,
+          "parachor": 337.76,
           "isPseudo": true,
-          "density": 0.7983467482658189
+          "density": 0.768
         },
         {
-          "name": "C12-13_PC",
-          "moleFraction": 0.009708449358364851,
-          "criticalTemperature": 648.5055866533718,
-          "criticalPressure": 19.99488331429326,
-          "acentricFactor": 0.5677922791029784,
-          "molarMass": 167.06842709734346,
-          "normalBoilingPoint": 484.3892187692021,
-          "criticalVolume": 627.1454515170974,
+          "name": "C10-12_PC",
+          "moleFraction": 0.06628831408037693,
+          "criticalTemperature": 619.9902642631482,
+          "criticalPressure": 22.067779715840533,
+          "acentricFactor": 0.5001366503365099,
+          "molarMass": 145.59657998200274,
+          "normalBoilingPoint": 453.1940152012678,
+          "criticalVolume": 560.646840185316,
           "volumeShift": 0.0,
-          "rackettZ": 0.2433186785751353,
-          "parachor": 450.2401194077837,
+          "rackettZ": 0.24222336435084005,
+          "parachor": 399.9959971578864,
           "isPseudo": true,
-          "density": 0.8058232915945412
+          "density": 0.8055610740773689
         },
         {
-          "name": "C14-15_PC",
-          "moleFraction": 0.005683076559574937,
-          "criticalTemperature": 685.3343766793146,
-          "criticalPressure": 18.018001013606998,
-          "acentricFactor": 0.6590490679555909,
-          "molarMass": 196.93534525410678,
-          "normalBoilingPoint": 523.977249301491,
-          "criticalVolume": 705.7534916987487,
+          "name": "C13-15_PC",
+          "moleFraction": 0.03699407952591993,
+          "criticalTemperature": 675.9732300481334,
+          "criticalPressure": 18.660146651900302,
+          "acentricFactor": 0.6332728801385836,
+          "molarMass": 188.33897500383262,
+          "normalBoilingPoint": 513.0209065173535,
+          "criticalVolume": 681.2503987703248,
           "volumeShift": 0.0,
-          "rackettZ": 0.24511001433970517,
-          "parachor": 520.1287078946098,
+          "rackettZ": 0.24322060985202676,
+          "parachor": 500.01320150896834,
           "isPseudo": true,
-          "density": 0.8121862710865075
+          "density": 0.8228164065492695
         },
         {
-          "name": "C16-19_PC",
-          "moleFraction": 0.005274107191646871,
-          "criticalTemperature": 732.3091336403565,
-          "criticalPressure": 16.17909136195226,
-          "acentricFactor": 0.780283453364929,
-          "molarMass": 238.72953206888076,
-          "normalBoilingPoint": 572.5024791080701,
-          "criticalVolume": 802.2059821803105,
+          "name": "C16-20_PC",
+          "moleFraction": 0.029044894926842646,
+          "criticalTemperature": 739.909134156126,
+          "criticalPressure": 16.17501744170931,
+          "acentricFactor": 0.7966234415455493,
+          "molarMass": 244.51976005196988,
+          "normalBoilingPoint": 578.6357147450885,
+          "criticalVolume": 809.8033299148489,
           "volumeShift": 0.0,
-          "rackettZ": 0.24876901400323487,
-          "parachor": 617.9271050411809,
+          "rackettZ": 0.24737475945277831,
+          "parachor": 631.4762385216094,
           "isPseudo": true,
-          "density": 0.8196439144061092
+          "density": 0.8398053314802245
         },
         {
-          "name": "C20-79_PC",
-          "moleFraction": 0.002749337997025586,
-          "criticalTemperature": 815.6944332467551,
-          "criticalPressure": 14.114549313218653,
-          "acentricFactor": 0.9928947080989927,
-          "molarMass": 321.49225437912963,
-          "normalBoilingPoint": 648.1245377329362,
-          "criticalVolume": 1002.4657155547941,
+          "name": "C21-79_PC",
+          "moleFraction": 0.017672711466916034,
+          "criticalTemperature": 849.4862339737618,
+          "criticalPressure": 13.832870349489546,
+          "acentricFactor": 1.0672147135545595,
+          "molarMass": 355.3031707399272,
+          "normalBoilingPoint": 672.440188128933,
+          "criticalVolume": 1088.1924766734294,
           "volumeShift": 0.0,
-          "rackettZ": 0.2573436709270994,
-          "parachor": 811.5918752471633,
+          "rackettZ": 0.25790787129428716,
+          "parachor": 890.7094195314296,
           "isPseudo": true,
-          "density": 0.8329726750709633
+          "density": 0.8673919606802186
         }
       ],
       "binaryInteractionCoefficients": [
@@ -3586,37 +3586,37 @@
         {
           "i": "methane",
           "j": "C7_PC",
-          "kij": 0.025
+          "kij": 0.04
         },
         {
           "i": "methane",
           "j": "C8_PC",
-          "kij": 0.025
+          "kij": 0.04
         },
         {
           "i": "methane",
-          "j": "C10-11_PC",
-          "kij": 0.025
+          "j": "C9_PC",
+          "kij": 0.04
         },
         {
           "i": "methane",
-          "j": "C12-13_PC",
-          "kij": 0.025
+          "j": "C10-12_PC",
+          "kij": 0.04
         },
         {
           "i": "methane",
-          "j": "C14-15_PC",
-          "kij": 0.025
+          "j": "C13-15_PC",
+          "kij": 0.04
         },
         {
           "i": "methane",
-          "j": "C16-19_PC",
-          "kij": 0.025
+          "j": "C16-20_PC",
+          "kij": 0.04
         },
         {
           "i": "methane",
-          "j": "C20-79_PC",
-          "kij": 0.025
+          "j": "C21-79_PC",
+          "kij": 0.04
         },
         {
           "i": "ethane",
@@ -3667,11 +3667,11 @@
           370.0,
           473.28669504945367,
           495.1767083783184,
-          591.6572035910823,
-          706.7026040504886,
-          835.5341791695097,
-          1019.6021271559806,
-          1392.655758186542
+          536.0286939079966,
+          610.4412876823386,
+          787.1132516729785,
+          1032.9137401667704,
+          1543.2151465748154
         ]
       }
     },
@@ -3679,183 +3679,231 @@
   },
   "experiments": [
     {
-      "experiment_id": "CONDENSATE-CCE",
+      "experiment_id": "OIL-CCE",
       "kind": "CCE",
-      "temperature_k": 383.15,
+      "temperature_k": 373.15,
       "pressures_bara": [
-        450.0,
-        350.0,
-        250.0,
-        150.0,
+        400.0,
+        300.0,
+        200.0,
         100.0,
         50.0
       ],
       "reference_predictions": {
         "kind": "CCE",
-        "temperatureK": 383.15,
+        "temperatureK": 373.15,
         "pressuresBara": [
-          450.0,
-          350.0,
-          250.0,
-          150.0,
+          400.0,
+          300.0,
+          200.0,
           100.0,
           50.0
         ],
-        "saturationPressureBara": 342.8356704711914,
+        "saturationPressureBara": 221.13240814208984,
         "values": {
           "relativeVolume": [
-            0.8869350556111226,
-            0.9900451161927425,
-            1.2415579353315134,
-            1.9518745771654613,
-            2.9367362877339165,
-            6.067840120259794
+            0.9281961409942682,
+            0.9620300254166431,
+            1.0530134512554141,
+            1.754794517546558,
+            3.4436990838409827
           ],
           "liquidRelativeVolume": [
             null,
             null,
-            14.861547175483153,
-            16.439336526699634,
-            15.569706586181645,
-            13.689453505786087
+            92.78663993628672,
+            71.60508662496756,
+            62.965773634999856
           ],
           "phaseZeroDensityKgPerM3": [
-            341.56834269805756,
-            305.99508251795913,
-            204.5791845791215,
-            114.06938736663028,
-            73.05091198954327,
-            35.236140820449734
+            582.3343399912129,
+            561.8540719809606,
+            177.28741531370392,
+            80.56230628903646,
+            39.67212817480705
           ],
           "oilDensityKgPerM3": [
-            null,
-            null,
-            533.9663367377971,
-            602.5307049004537,
-            640.9336299119506,
-            686.4065329385465
+            582.3343399912129,
+            561.8540719809606,
+            558.629442924166,
+            637.9950426558755,
+            681.1342946527749
           ],
           "gasZ": [
-            1.1706965056567167,
-            1.0163961654560687,
-            0.9100892666013435,
-            0.8841941326684681,
-            0.9002009099999261,
-            0.9367622703554788
+            1.3641516160183167,
+            1.0604074579736593,
+            0.8526524365166941,
+            0.8725144121646213,
+            0.9146153575369806
           ],
           "yFactor": [
             null,
             null,
-            1.5372820659985191,
-            1.3505677820525956,
-            1.2538396270527978,
-            1.1556626236116527
+            1.993117561831217,
+            1.6048395334908887,
+            1.400601320135584
           ]
         }
       }
     },
     {
-      "experiment_id": "CONDENSATE-CVD",
-      "kind": "CVD",
-      "temperature_k": 383.15,
+      "experiment_id": "OIL-DLE",
+      "kind": "DLE",
+      "temperature_k": 373.15,
       "pressures_bara": [
-        450.0,
-        350.0,
-        250.0,
-        150.0,
+        300.0,
+        200.0,
+        100.0,
+        50.0,
+        10.0
+      ],
+      "reference_predictions": {
+        "kind": "DLE",
+        "temperatureK": 373.15,
+        "pressuresBara": [
+          300.0,
+          200.0,
+          100.0,
+          50.0,
+          10.0
+        ],
+        "saturationPressureBara": 221.13240814208984,
+        "values": {
+          "boM3PerSm3": [
+            1.8967035195995945,
+            1.829347753078255,
+            1.4053827538270651,
+            1.2566838136969272,
+            1.1013226579503568
+          ],
+          "rsSm3PerSm3": [
+            276.4601171277506,
+            232.35307134527062,
+            96.56450661709425,
+            49.39191820546375,
+            6.528823322627611
+          ],
+          "bgM3PerSm3": [
+            0.0,
+            0.005594013063288157,
+            0.0114407728929113,
+            0.02384165333570793,
+            0.12525391549276138
+          ],
+          "oilDensityKgPerM3": [
+            561.8540719809606,
+            558.629442924166,
+            637.9018655207932,
+            676.7231165796353,
+            717.8461487947106
+          ],
+          "gasZ": [
+            0.0,
+            0.8526524365166941,
+            0.8719145604784285,
+            0.908500014984259,
+            0.9545746052064387
+          ]
+        }
+      }
+    },
+    {
+      "experiment_id": "OIL-CCE-HOLDOUT",
+      "kind": "CCE",
+      "temperature_k": 363.15,
+      "pressures_bara": [
+        400.0,
+        300.0,
+        200.0,
         100.0,
         50.0
       ],
       "reference_predictions": {
-        "kind": "CVD",
-        "temperatureK": 383.15,
+        "kind": "CCE",
+        "temperatureK": 363.15,
         "pressuresBara": [
-          450.0,
-          350.0,
-          250.0,
-          150.0,
+          400.0,
+          300.0,
+          200.0,
           100.0,
           50.0
         ],
-        "saturationPressureBara": 342.83566093444824,
+        "saturationPressureBara": 217.13529205322266,
         "values": {
           "relativeVolume": [
-            0.8869316821349574,
-            0.9900413505352897,
-            1.0000000000000007,
-            1.0000000000001608,
-            1.0000000000045868,
-            1.0000000000000386
+            0.9324297577272266,
+            0.9635778082889361,
+            1.04144527391792,
+            1.7151155239316336,
+            3.3558212399416627
           ],
           "liquidRelativeVolume": [
-            0.0,
-            0.0,
-            14.861490649437654,
-            15.322078265806471,
-            14.068625829606876,
-            12.413128699509898
+            null,
+            null,
+            94.37038125745026,
+            73.20419983499758,
+            64.608722649007
+          ],
+          "phaseZeroDensityKgPerM3": [
+            590.3007122015246,
+            571.2189979153516,
+            179.0869288191115,
+            81.1192319801515,
+            39.66619099442521
+          ],
+          "oilDensityKgPerM3": [
+            590.3007122015246,
+            571.2189979153516,
+            564.7002002462724,
+            642.9518822007138,
+            685.5562298435618
           ],
           "gasZ": [
-            1.1706965056567167,
-            1.0163961654560685,
-            0.9100892666015581,
-            0.8844816943839925,
-            0.9000573315841998,
-            0.9349845686345056
+            1.382799242939234,
+            1.0717439995663283,
+            0.8440192511907937,
+            0.8660247571108114,
+            0.9114625437252184
           ],
-          "mixtureZ": [
-            1.1706965056567167,
-            1.0163961654560687,
-            0.9105134539562499,
-            0.8398864583483099,
-            0.8051967419120181,
-            0.725828719179768
-          ],
-          "cumulativeMolePercentDepleted": [
-            3.999929276687908e-10,
-            3.999929276687908e-10,
-            19.463031008859517,
-            47.614352098370105,
-            63.57163908363669,
-            79.79413272867984
+          "yFactor": [
+            null,
+            null,
+            2.0672190618353845,
+            1.6379911795121513,
+            1.4189131944269373
           ]
         }
       }
     },
     {
-      "experiment_id": "CONDENSATE-VISCOSITY",
+      "experiment_id": "OIL-VISCOSITY",
       "kind": "VISCOSITY",
-      "temperature_k": 383.15,
+      "temperature_k": 373.15,
       "pressures_bara": [
-        400.0,
-        250.0,
         100.0,
-        50.0
+        50.0,
+        10.0
       ],
       "reference_predictions": {
         "kind": "VISCOSITY",
-        "temperatureK": 383.15,
+        "temperatureK": 373.15,
         "pressuresBara": [
-          400.0,
-          250.0,
           100.0,
-          50.0
+          50.0,
+          10.0
         ],
         "phaseAvailability": {
           "gas": [
             true,
             true,
-            true,
             true
           ],
           "oil": [
-            false,
             true,
             true,
             true
           ],
           "aqueous": [
-            false,
             false,
             false,
             false
@@ -3864,98 +3912,19 @@
         "absentPhaseConvention": "JSON null when the corresponding flashed phase is absent; phaseAvailability records each point",
         "values": {
           "gasViscosityPaS": [
-            4.2987490571325126e-05,
-            2.5663579219427363e-05,
-            1.5035219202171145e-05,
-            1.3575748581017802e-05
+            1.5024899219171835e-05,
+            1.3253915561897008e-05,
+            1.1986038828716543e-05
           ],
           "oilViscosityPaS": [
-            null,
-            0.00013962887822724756,
-            0.00036148474638993144,
-            0.0005855361783641975
+            0.00037760859646550045,
+            0.0006097357777216979,
+            0.0011485995177323172
           ],
           "aqueousViscosityPaS": [
             null,
             null,
-            null,
             null
-          ]
-        }
-      }
-    },
-    {
-      "experiment_id": "CONDENSATE-CCE-HOLDOUT",
-      "kind": "CCE",
-      "temperature_k": 373.15,
-      "pressures_bara": [
-        450.0,
-        350.0,
-        250.0,
-        150.0,
-        100.0,
-        50.0
-      ],
-      "reference_predictions": {
-        "kind": "CCE",
-        "temperatureK": 373.15,
-        "pressuresBara": [
-          450.0,
-          350.0,
-          250.0,
-          150.0,
-          100.0,
-          50.0
-        ],
-        "saturationPressureBara": 345.77819442749023,
-        "values": {
-          "relativeVolume": [
-            0.8964961166301694,
-            0.9944995972130278,
-            1.2402781774130711,
-            1.9427422512016996,
-            2.926354823794075,
-            6.067873199045318
-          ],
-          "liquidRelativeVolume": [
-            null,
-            null,
-            16.773376993236656,
-            17.977192784706244,
-            16.937139507043344,
-            14.899703241795573
-          ],
-          "phaseZeroDensityKgPerM3": [
-            350.35913740352805,
-            315.8328137973873,
-            209.25208507893436,
-            116.61453863889369,
-            74.48030915046516,
-            35.7527428761408
-          ],
-          "oilDensityKgPerM3": [
-            null,
-            null,
-            534.5581425805027,
-            603.584978564579,
-            642.10741116519,
-            687.795902669689
-          ],
-          "gasZ": [
-            1.1719089474669542,
-            1.0111267488127416,
-            0.899727116643544,
-            0.8735239713511741,
-            0.8916957607951845,
-            0.9319954716591884
-          ],
-          "yFactor": [
-            null,
-            null,
-            1.5944551512530312,
-            1.384458966579923,
-            1.2758718767262973,
-            1.1672675412763236
           ]
         }
       }
@@ -3963,20 +3932,18 @@
   ],
   "observations": [
     {
-      "id": "CONDENSATE-CCE-relative_volume",
-      "experiment_id": "CONDENSATE-CCE",
+      "id": "OIL-CCE-relative_volume",
+      "experiment_id": "OIL-CCE",
       "property": "relative_volume",
       "unit": "1",
       "values": [
-        0.8869350556111226,
-        0.9900451161927425,
-        1.2415579353315134,
-        1.9518745771654613,
-        2.9367362877339165,
-        6.067840120259794
+        0.9281961409942682,
+        0.9620300254166431,
+        1.0530134512554141,
+        1.754794517546558,
+        3.4436990838409827
       ],
       "uncertainty": [
-        0.001,
         0.001,
         0.001,
         0.001,
@@ -3986,114 +3953,109 @@
       "uncertainty_basis": "Assumed synthetic standard uncertainty for a software fixture; not an instrument measurement",
       "source_kind": "synthetic_reference",
       "source": {
-        "fixture": "condensate_reference.json",
-        "table": "CONDENSATE-CCE/relative_volume",
-        "reference_parameter_identity": "3ec56b0018b85c3b7b6b7fa695e27d9392428c8cf910da1e56ea52fbb1a04cf7"
+        "fixture": "oil_reference.json",
+        "table": "OIL-CCE/relative_volume",
+        "reference_parameter_identity": "ce14abb6ab5708b99a3988ba8058f49c7a6787fd5a371a5c2053bfbfcb3e4743"
       },
       "acceptance_max_absolute_error": 0.0005
     },
     {
-      "id": "CONDENSATE-CVD-liquid_dropout_percent",
-      "experiment_id": "CONDENSATE-CVD",
-      "property": "liquid_dropout_percent",
-      "unit": "% saturation volume",
+      "id": "OIL-DLE-rs_sm3_sm3",
+      "experiment_id": "OIL-DLE",
+      "property": "rs_sm3_sm3",
+      "unit": "Sm3/Sm3",
       "values": [
-        0.0,
-        0.0,
-        14.861490649437654,
-        15.322078265806471,
-        14.068625829606876,
-        12.413128699509898
+        276.4601171277506,
+        232.35307134527062,
+        96.56450661709425,
+        49.39191820546375,
+        6.528823322627611
       ],
       "uncertainty": [
-        0.05,
-        0.05,
-        0.05,
-        0.05,
-        0.05,
-        0.05
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5
       ],
       "uncertainty_basis": "Assumed synthetic standard uncertainty for a software fixture; not an instrument measurement",
       "source_kind": "synthetic_reference",
       "source": {
-        "fixture": "condensate_reference.json",
-        "table": "CONDENSATE-CVD/liquid_dropout_percent",
-        "reference_parameter_identity": "3ec56b0018b85c3b7b6b7fa695e27d9392428c8cf910da1e56ea52fbb1a04cf7"
+        "fixture": "oil_reference.json",
+        "table": "OIL-DLE/rs_sm3_sm3",
+        "reference_parameter_identity": "ce14abb6ab5708b99a3988ba8058f49c7a6787fd5a371a5c2053bfbfcb3e4743"
       },
-      "acceptance_max_absolute_error": 0.01
+      "acceptance_max_absolute_error": 0.05
     },
     {
-      "id": "CONDENSATE-CVD-gas_z_factor",
-      "experiment_id": "CONDENSATE-CVD",
-      "property": "gas_z_factor",
-      "unit": "1",
+      "id": "OIL-DLE-bo_m3_sm3",
+      "experiment_id": "OIL-DLE",
+      "property": "bo_m3_sm3",
+      "unit": "m3/Sm3",
       "values": [
-        1.1706965056567167,
-        1.0163961654560685,
-        0.9100892666015581,
-        0.8844816943839925,
-        0.9000573315841998,
-        0.9349845686345056
+        1.8967035195995945,
+        1.829347753078255,
+        1.4053827538270651,
+        1.2566838136969272,
+        1.1013226579503568
       ],
       "uncertainty": [
-        0.002,
-        0.002,
-        0.002,
-        0.002,
-        0.002,
-        0.002
+        0.005,
+        0.005,
+        0.005,
+        0.005,
+        0.005
       ],
       "uncertainty_basis": "Assumed synthetic standard uncertainty for a software fixture; not an instrument measurement",
       "source_kind": "synthetic_reference",
       "source": {
-        "fixture": "condensate_reference.json",
-        "table": "CONDENSATE-CVD/gas_z_factor",
-        "reference_parameter_identity": "3ec56b0018b85c3b7b6b7fa695e27d9392428c8cf910da1e56ea52fbb1a04cf7"
+        "fixture": "oil_reference.json",
+        "table": "OIL-DLE/bo_m3_sm3",
+        "reference_parameter_identity": "ce14abb6ab5708b99a3988ba8058f49c7a6787fd5a371a5c2053bfbfcb3e4743"
       },
       "acceptance_max_absolute_error": 0.001
     },
     {
-      "id": "CONDENSATE-VISCOSITY-viscosity_pa_s",
-      "experiment_id": "CONDENSATE-VISCOSITY",
-      "property": "viscosity_pa_s",
-      "unit": "Pa s",
+      "id": "OIL-DLE-oil_density_kg_m3",
+      "experiment_id": "OIL-DLE",
+      "property": "oil_density_kg_m3",
+      "unit": "kg/m3",
       "values": [
-        4.2987490571325126e-05,
-        2.5663579219427363e-05,
-        1.5035219202171145e-05,
-        1.3575748581017802e-05
+        561.8540719809606,
+        558.629442924166,
+        637.9018655207932,
+        676.7231165796353,
+        717.8461487947106
       ],
       "uncertainty": [
-        1e-06,
-        1e-06,
-        1e-06,
-        1e-06
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
       ],
       "uncertainty_basis": "Assumed synthetic standard uncertainty for a software fixture; not an instrument measurement",
       "source_kind": "synthetic_reference",
       "source": {
-        "fixture": "condensate_reference.json",
-        "table": "CONDENSATE-VISCOSITY/viscosity_pa_s",
-        "reference_parameter_identity": "3ec56b0018b85c3b7b6b7fa695e27d9392428c8cf910da1e56ea52fbb1a04cf7"
+        "fixture": "oil_reference.json",
+        "table": "OIL-DLE/oil_density_kg_m3",
+        "reference_parameter_identity": "ce14abb6ab5708b99a3988ba8058f49c7a6787fd5a371a5c2053bfbfcb3e4743"
       },
-      "acceptance_max_absolute_error": 1e-06,
-      "phase": "gas"
+      "acceptance_max_absolute_error": 0.1
     },
     {
-      "id": "CONDENSATE-CCE-HOLDOUT-relative_volume",
-      "experiment_id": "CONDENSATE-CCE-HOLDOUT",
+      "id": "OIL-CCE-HOLDOUT-relative_volume",
+      "experiment_id": "OIL-CCE-HOLDOUT",
       "property": "relative_volume",
       "unit": "1",
       "values": [
-        0.8964961166301694,
-        0.9944995972130278,
-        1.2402781774130711,
-        1.9427422512016996,
-        2.926354823794075,
-        6.067873199045318
+        0.9324297577272266,
+        0.9635778082889361,
+        1.04144527391792,
+        1.7151155239316336,
+        3.3558212399416627
       ],
       "uncertainty": [
-        0.001,
         0.001,
         0.001,
         0.001,
@@ -4103,11 +4065,36 @@
       "uncertainty_basis": "Assumed synthetic standard uncertainty for a software fixture; not an instrument measurement",
       "source_kind": "synthetic_reference",
       "source": {
-        "fixture": "condensate_reference.json",
-        "table": "CONDENSATE-CCE-HOLDOUT/relative_volume",
-        "reference_parameter_identity": "3ec56b0018b85c3b7b6b7fa695e27d9392428c8cf910da1e56ea52fbb1a04cf7"
+        "fixture": "oil_reference.json",
+        "table": "OIL-CCE-HOLDOUT/relative_volume",
+        "reference_parameter_identity": "ce14abb6ab5708b99a3988ba8058f49c7a6787fd5a371a5c2053bfbfcb3e4743"
       },
       "acceptance_max_absolute_error": 0.0005
+    },
+    {
+      "id": "OIL-VISCOSITY-viscosity_pa_s",
+      "experiment_id": "OIL-VISCOSITY",
+      "property": "viscosity_pa_s",
+      "unit": "Pa s",
+      "values": [
+        0.00037760859646550045,
+        0.0006097357777216979,
+        0.0011485995177323172
+      ],
+      "uncertainty": [
+        1e-05,
+        1e-05,
+        1e-05
+      ],
+      "uncertainty_basis": "Assumed synthetic standard uncertainty for a software fixture; not an instrument measurement",
+      "source_kind": "synthetic_reference",
+      "source": {
+        "fixture": "oil_reference.json",
+        "table": "OIL-VISCOSITY/viscosity_pa_s",
+        "reference_parameter_identity": "ce14abb6ab5708b99a3988ba8058f49c7a6787fd5a371a5c2053bfbfcb3e4743"
+      },
+      "acceptance_max_absolute_error": 1e-05,
+      "phase": "oil"
     }
   ]
 }

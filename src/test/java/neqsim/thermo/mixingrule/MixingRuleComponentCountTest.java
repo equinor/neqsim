@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.sql.SQLException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -17,6 +18,7 @@ import neqsim.thermo.system.SystemFurstElectrolyteEos;
 import neqsim.thermo.system.SystemFurstElectrolyteEosMod2004;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
+import neqsim.util.database.NeqSimDataBase;
 
 /**
  * Regression coverage for mixing rules configured before reaction species are added (#4343).
@@ -102,6 +104,28 @@ class MixingRuleComponentCountTest extends neqsim.NeqSimTest {
     fluid.init(0);
     fluid.init(1);
     assertTrue(Double.isFinite(fluid.getZ()));
+  }
+
+  /**
+   * Uses the first stored interaction row when both component orientations are present.
+   *
+   * @throws SQLException if the database resources cannot be closed
+   */
+  @Test
+  void interactionLookupUsesFirstStoredOrientation() throws SQLException {
+    try (NeqSimDataBase database = new NeqSimDataBase()) {
+      database.execute("INSERT INTO INTER (COMP1, COMP2, KIJSRK) VALUES ('methane', 'water', '0.123')");
+      try {
+        SystemInterface fluid = new SystemSrkEos(298.15, 10.0);
+        fluid.addComponent("methane", 0.9);
+        fluid.addComponent("water", 0.1);
+        fluid.setMixingRule(2);
+        EosMixingRulesInterface rule = ((PhaseEosInterface) fluid.getPhase(0)).getEosMixingRule();
+        assertEquals(0.45, rule.getBinaryInteractionParameter(0, 1), 0.0);
+      } finally {
+        database.execute("DELETE FROM INTER WHERE COMP1='methane' AND COMP2='water' AND KIJSRK='0.123'");
+      }
+    }
   }
 
   /**

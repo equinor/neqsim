@@ -205,7 +205,12 @@ def test_documented_example():
     import json
     from pathlib import Path
 
-    path = Path(__file__).resolve().parents[2] / "pvt_examples" / "dle_mass_audit.json"
+    path = (
+        Path(__file__).resolve().parents[2]
+        / "examples"
+        / "pvt_examples"
+        / "dle_mass_audit.json"
+    )
     report = audit_dle_mass(json.loads(path.read_text(encoding="utf-8")))
     assert [row["status"] for row in report["transitions"]] == ["compatible"]
 

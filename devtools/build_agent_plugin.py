@@ -957,10 +957,12 @@ def skill_runtime_checks(
                 match = _REQ_NAME_RE.match(spec.strip())
                 if not match:
                     continue
-                requirements.add(spec.strip())
                 dependency = skill_by_distribution.get(_norm_name(match.group(1)))
-                if dependency and dependency not in visited:
-                    pending.append(dependency)
+                if dependency:
+                    if dependency not in visited:
+                        pending.append(dependency)
+                    continue
+                requirements.add(spec.strip())
             for dependency in required_skills_by_skill.get(name, []):
                 if dependency not in skill_by_name:
                     missing_skills.add(dependency)

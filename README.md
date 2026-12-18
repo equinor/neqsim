@@ -79,10 +79,9 @@ The [3.31.0 migration notes](docs/development/release-notes-3.31.0.md),
 [3.27.0 migration notes](docs/development/release-notes-3.27.0.md) and
 [3.26.0 migration notes](docs/development/release-notes-3.26.0.md) remain relevant
 when upgrading from an older version.
-Release publishing retains the Maven 3.9.16 wrapper qualified for 3.25.0: the
-Java 8 release profile still uses Sonatype publishing plugin 0.11.0, whose
-bundles included local metadata with Maven 3.10.0. The standard release profile
-uses plugin 0.12.0. Both profiles wait for Sonatype to report `PUBLISHED`;
+Both release profiles use Sonatype publishing plugin 0.12.0, which removes
+the local Maven repository metadata that caused plugin 0.11.0 bundles to fail
+with Maven 3.10. Both profiles wait for Sonatype to report `PUBLISHED`;
 a successful build alone does not establish publication.
 
 The program below is complete Java 8-compatible source. Run it with assertions enabled

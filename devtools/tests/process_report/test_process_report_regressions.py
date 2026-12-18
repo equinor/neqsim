@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 import pfd_layout_check as chk
-import ppo_examples
+from examples import ppo_examples
 import ppo_graph
 import ppo_layout
 import ppo_render

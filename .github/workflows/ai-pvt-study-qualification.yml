@@ -9,7 +9,7 @@ on:
     paths:
       - ".github/workflows/ai-pvt-study-qualification.yml"
       - "devtools/pvt_*.py"
-      - "devtools/pvt_examples/**"
+      - "devtools/examples/pvt_examples/**"
       - "devtools/pvt_proxy/**"
       - "devtools/tests/pvt/**"
       - "devtools/neqsim_dev_setup.py"
@@ -21,7 +21,7 @@ on:
     paths:
       - ".github/workflows/ai-pvt-study-qualification.yml"
       - "devtools/pvt_*.py"
-      - "devtools/pvt_examples/**"
+      - "devtools/examples/pvt_examples/**"
       - "devtools/pvt_proxy/**"
       - "devtools/tests/pvt/**"
       - "devtools/neqsim_dev_setup.py"
