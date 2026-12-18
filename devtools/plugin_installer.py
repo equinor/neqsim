@@ -1122,27 +1122,43 @@ def requirement_distribution_keys(requirements):
 
 
 def bundled_skill_distribution_keys(plugin_root=None):
-    """Return normalized distribution names for skills bundled in this plugin."""
-    if plugin_root is None:
-        plugin_root = root
+    """Return distributions bundled by this or sibling marketplace plugins."""
+    plugin_root = Path(windows_long_path(Path(plugin_root or root)))
+    marketplace_root = Path(windows_long_path(plugin_root.parent))
     keys = set()
-    skills_root = Path(windows_long_path(Path(plugin_root) / "skills"))
-    for manifest in skills_root.rglob("SKILL.md"):
-        pyproject = manifest.with_name("pyproject.toml")
-        if not pyproject.is_file():
-            continue
-        text = pyproject.read_text(encoding="utf-8")
-        project = re.search(
-            r"^\[project\]\s*$(.*?)(?=^\[|\Z)", text, re.DOTALL | re.MULTILINE
+    try:
+        plugin_roots = [plugin_root]
+        plugin_roots.extend(
+            candidate
+            for candidate in marketplace_root.iterdir()
+            if candidate != plugin_root
+            and candidate.is_dir()
+            and (candidate / "plugin.json").is_file()
         )
-        if project:
-            name = re.search(
-                r"^\s*name\s*=\s*[\"']([^\"']+)[\"']",
-                project.group(1),
-                re.MULTILINE,
+    except OSError as exc:
+        raise OSError(
+            "Unable to inspect sibling marketplace plugins for bundled skill "
+            "distributions: {}".format(exc)
+        ) from exc
+
+    for bundled_root in plugin_roots:
+        skills_root = Path(windows_long_path(bundled_root / "skills"))
+        for manifest in skills_root.rglob("SKILL.md"):
+            pyproject = manifest.with_name("pyproject.toml")
+            if not pyproject.is_file():
+                continue
+            text = pyproject.read_text(encoding="utf-8")
+            project = re.search(
+                r"^\[project\]\s*$(.*?)(?=^\[|\Z)", text, re.DOTALL | re.MULTILINE
             )
-            if name:
-                keys.update(requirement_distribution_keys([name.group(1)]))
+            if project:
+                name = re.search(
+                    r"^\s*name\s*=\s*[\"']([^\"']+)[\"']",
+                    project.group(1),
+                    re.MULTILINE,
+                )
+                if name:
+                    keys.update(requirement_distribution_keys([name.group(1)]))
     return keys
 
 
@@ -1404,8 +1420,8 @@ def lookup_skill_python(query):
 def import_check(python, out):
     """Verify skill imports and mandatory distribution requirements, logging failures.
 
-    Bundled skill distributions are installed through the plugin's editable project,
-    not as separate distributions, so their distribution requirements are not checked.
+    Skill distributions bundled by this or a sibling marketplace plugin are installed
+    through aggregate editable projects, not as separate distributions.
 
     VERIFY_IMPORTS covers a plugin (the core one) that ships no skill packages but
     still pip-installs a real Python API, such as ``neqsim``, so the same after-
