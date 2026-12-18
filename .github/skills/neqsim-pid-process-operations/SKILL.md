@@ -1,8 +1,8 @@
 ---
 name: neqsim-pid-process-operations
-version: "1.10.0"
+version: "1.10.1"
 description: "Prepare professional P&ID drawing packages with native DEXPI 2.0.1 from a NeqSim process model, add traceable instrumentation and safeguards, and bind final P&ID tags to steady-state simulations and dynamic tests. Also interpret P&ID symbols, import process topology, link historian tags, evaluate valve/equipment changes and prepare water-hammer or blowdown/flare handoffs."
-last_verified: "2026-11-23"
+last_verified: "2026-12-03"
 requires:
   python_packages: [pandas]
 ---
@@ -242,6 +242,11 @@ blowdown, vent and drain routes on the pooled auxiliary sheets. Simple `Heater` 
 `Cooler` units (one inlet, one outlet, no instrument-detail sheet) are drawn as
 bands on shared "Heat exchangers" sheets, up to three per sheet; find a unit's
 sheet from `drawingIndex[].subjectTag`, which lists every tag on a shared sheet.
+Dense groups of actual bound vessel or outlet instruments paginate to reciprocal
+detail sheets. Verify that each detail names the real owner and vessel tap or
+stream port, that the main sheet carries the matching detail reference, and that
+connected functions retain paired signal continuations; do not accept a detail
+that invents duplicate process equipment or material piping.
 To size the safeguards from the simulation, call
 `PidSafetyStudies.run(pid, process, PidSafetyStudies.Policy.screening())` after the
 standard connections and before binding. It sets PSV set pressure and orifice

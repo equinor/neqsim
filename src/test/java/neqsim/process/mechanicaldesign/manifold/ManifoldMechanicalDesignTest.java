@@ -230,7 +230,7 @@ public class ManifoldMechanicalDesignTest {
       calculator.calculateBranchWallThickness();
 
       // Then calculate reinforcement
-      double padThickness = calculator.calculateBranchReinforcement();
+      calculator.calculateBranchReinforcement();
 
       // Pad thickness should be calculated
       assertNotNull(calculator.isReinforcementRequired());

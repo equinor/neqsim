@@ -438,7 +438,6 @@ public class ComponentSAFTVRMie extends ComponentSrk {
 
     // Numerical dT derivative of dFdN
     double dT = temperature * 1.0e-5;
-    double totalVolume = v * n;
 
     PhaseSAFTVRMie pPlus = sp.clone();
     pPlus.setTemperature(temperature + dT);
@@ -516,8 +515,9 @@ public class ComponentSAFTVRMie extends ComponentSrk {
     // Ensure h is small relative to total phase moles
     h = Math.min(h, Math.max(totalMoles * 0.4, 1.0e-20));
 
+    // Component.setNumberOfMolesInPhase takes the moles of the whole phase, so the field is set here.
     PhaseSAFTVRMie plus = ((PhaseSAFTVRMie) phase).clone();
-    plus.getComponent(j).setNumberOfMolesInPhase(nj + h);
+    ((Component) plus.getComponent(j)).numberOfMolesInPhase = nj + h;
     double newTotalPlus = totalMoles + h;
     plus.numberOfMolesInPhase = newTotalPlus;
     plus.setMolarVolume(totalVolume / newTotalPlus);
@@ -528,7 +528,7 @@ public class ComponentSAFTVRMie extends ComponentSrk {
     if (nj > h * 1.5) {
       // Central difference
       PhaseSAFTVRMie minus = ((PhaseSAFTVRMie) phase).clone();
-      minus.getComponent(j).setNumberOfMolesInPhase(nj - h);
+      ((Component) minus.getComponent(j)).numberOfMolesInPhase = nj - h;
       double newTotalMinus = totalMoles - h;
       minus.numberOfMolesInPhase = newTotalMinus;
       minus.setMolarVolume(totalVolume / newTotalMinus);
@@ -732,13 +732,6 @@ public class ComponentSAFTVRMie extends ComponentSrk {
         / Math.pow((1.0 - n) * (2.0 - n), 3.0);
 
     double F = m * g1 + (1.0 - m) * (g2 + g3);
-    double Fp = m * (60.0 + 72.0 * n - 12.0 * n * n) / Math.pow(1.0 - n, 6.0)
-        + (1.0 - m) * (2.0 * (-36.0 * Math.pow(n, 3.0) + 81.0 * n * n - 49.0 * n + 6.0)
-            / (Math.pow(1.0 - n, 4.0) * Math.pow(2.0 - n, 4.0))
-            + 2.0
-                * (4.0 * Math.pow(n, 6.0) - 36.0 * Math.pow(n, 5.0) + 140.0 * Math.pow(n, 4.0)
-                    - 244.0 * Math.pow(n, 3.0) + 123.0 * n * n + 124.0 * n - 120.0)
-                / (Math.pow(1.0 - n, 4.0) * Math.pow(2.0 - n, 4.0)));
 
     double ZHC = sp.getF2dispZHC();
     return -Math.pow(ZHC, 2.0) * (F * dnSAFTdi + (g1 - g2 - g3) * dmSAFTdi);

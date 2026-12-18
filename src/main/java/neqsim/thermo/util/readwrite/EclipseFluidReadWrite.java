@@ -2,9 +2,11 @@ package neqsim.thermo.util.readwrite;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.io.ByteArrayInputStream;
 import java.io.File;
-import java.io.FileReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -68,6 +70,12 @@ public class EclipseFluidReadWrite {
 
   /** Default number of parsed E300 fluids retained by the cache. */
   public static final int DEFAULT_MAX_CACHE_SIZE = 64;
+
+  /** Maximum size of an in-memory process E300 deck, in bytes. */
+  public static final int MAX_PROCESS_DECK_BYTES = 2 * 1024 * 1024;
+
+  /** Maximum component count accepted by the strict process E300 reader. */
+  public static final int MAX_PROCESS_COMPONENTS = 256;
 
   /** Conversion between NeqSim critical volume (cm3/mol) and the E300 VCRIT unit (m3/kmol). */
   private static final double CM3_PER_MOL_PER_M3_PER_KMOL = 1000.0;
@@ -341,28 +349,20 @@ public class EclipseFluidReadWrite {
    * @param inputFile a {@link java.lang.String} object
    */
   public static void setComposition(SystemInterface fluid, String inputFile) {
-    try (BufferedReader br = new BufferedReader(new FileReader(new File(inputFile)))) {
+    try (BufferedReader br = Files.newBufferedReader(Paths.get(inputFile), StandardCharsets.UTF_8)) {
       String st;
       ArrayList<String> names = new ArrayList<String>();
       ArrayList<Double> ZI = new ArrayList<Double>();
       while ((st = br.readLine()) != null) {
         st = st.trim();
         if (st.equals("CNAMES")) {
-          while ((st = br.readLine().trim().replace("/", "")) != null) {
-            if (st.startsWith("--")) {
-              break;
-            }
-            names.add(st);
-          }
+          names.addAll(readNames(br));
+        } else if (st.equals("ZI")) {
+          readNumericRecord(br, st, ZI);
         }
-        if (st.equals("ZI")) {
-          while ((st = br.readLine().trim().replace("/", "")) != null) {
-            if (st.startsWith("--")) {
-              break;
-            }
-            ZI.add(Double.parseDouble(st));
-          }
-        }
+      }
+      if (!names.isEmpty()) {
+        checkCount("ZI", names.size(), ZI);
       }
       double[] composition = ZI.stream().mapToDouble(Double::doubleValue).toArray();
       String nameDef = pseudoName.startsWith("_") ? pseudoName.substring(1) : pseudoName;
@@ -406,7 +406,7 @@ public class EclipseFluidReadWrite {
    * @throws java.lang.IllegalArgumentException if the input file cannot be read
    */
   public static SystemInterface read(String inputFile, SystemInterface targetFluid) {
-    return readImpl(inputFile, targetFluid, false);
+    return readImpl(inputFile, targetFluid, false, false);
   }
 
   /**
@@ -417,7 +417,7 @@ public class EclipseFluidReadWrite {
    * @throws java.lang.IllegalArgumentException if the input file does not exist or cannot be read
    */
   public static SystemInterface read(String inputFile) {
-    return readImpl(inputFile, null, false);
+    return readImpl(inputFile, null, false, false);
   }
 
   /**
@@ -430,20 +430,216 @@ public class EclipseFluidReadWrite {
    * @throws IllegalArgumentException if the file or supplied PR coefficients are invalid
    */
   public static SystemInterface readWithPrOmegaB(String inputFile) {
-    return readImpl(inputFile, null, true);
+    return readImpl(inputFile, null, true, false);
   }
 
   /**
-   * Reads a line from the given reader and strips '/' delimiter characters. Returns null if end-of-stream is reached,
-   * preventing NPE from calling replace on a null readLine() result.
+   * Reads a process input deck with ZI expressed as mole fractions. Legacy Java reads also accept relative amounts.
    *
-   * @param br the BufferedReader to read from
-   * @return the line with '/' characters removed, or null at end of stream
-   * @throws IOException if an I/O error occurs
+   * @param inputFile path to the E300 file
+   * @return imported fluid
    */
-  private static String readLineClean(BufferedReader br) throws IOException {
-    String line = br.readLine();
-    return line != null ? line.replace("/", "") : null;
+  public static SystemInterface readForProcess(String inputFile) {
+    return readImpl(inputFile, null, null, false, true);
+  }
+
+  /**
+   * Reads a self-contained process E300 deck directly from immutable bytes. The strict process rules are identical to
+   * {@link #readForProcess(String)}. Input must be valid UTF-8, no larger than {@link #MAX_PROCESS_DECK_BYTES}, and no
+   * host file is created or opened. Parsed byte decks are deliberately not added to the path cache.
+   *
+   * @param deckBytes complete E300 deck encoded as UTF-8
+   * @return imported fluid independent of the supplied byte array
+   * @throws IllegalArgumentException if the bytes are empty, oversized, malformed, or do not define a valid process
+   * fluid
+   */
+  public static SystemInterface readForProcess(byte[] deckBytes) {
+    if (deckBytes == null || deckBytes.length == 0) {
+      throw new IllegalArgumentException("Embedded E300 deck must not be empty");
+    }
+    if (deckBytes.length > MAX_PROCESS_DECK_BYTES) {
+      throw new IllegalArgumentException(
+          "Embedded E300 deck contains " + deckBytes.length + " bytes, maximum is " + MAX_PROCESS_DECK_BYTES);
+    }
+    return readImpl(null, deckBytes.clone(), null, false, true);
+  }
+
+  /**
+   * Reads quoted or bare names independently of record wrapping.
+   *
+   * @param reader input after CNAMES
+   * @return component names in file order
+   * @throws IOException on read failure
+   */
+  private static List<String> readNames(BufferedReader reader) throws IOException {
+    List<String> names = new ArrayList<>();
+    java.util.regex.Pattern token = java.util.regex.Pattern.compile("'([^']*)'|\"([^\"]*)\"|[^\\s'\"]+");
+    for (String line : readKeywordRecord(reader)) {
+      java.util.regex.Matcher match = token.matcher(line);
+      int end = 0;
+      while (match.find()) {
+        if (!line.substring(end, match.start()).trim().isEmpty()) {
+          throw new IllegalArgumentException("Malformed CNAMES entry: " + line);
+        }
+        String name = match.group(1) != null ? match.group(1) : match.group(2);
+        if (name != null && name.trim().isEmpty()) {
+          throw new IllegalArgumentException("Empty CNAMES entry");
+        }
+        names.add(name == null ? match.group() : name.trim());
+        end = match.end();
+      }
+      if (end != line.length()) {
+        throw new IllegalArgumentException("Malformed CNAMES entry: " + line);
+      }
+    }
+    return names;
+  }
+
+  /**
+   * Checks a required component array before constructing any phases.
+   *
+   * @param keyword array keyword
+   * @param count expected component count
+   * @param values parsed values
+   */
+  private static void checkCount(String keyword, int count, List<?> values) {
+    if (values.size() != count) {
+      throw new IllegalArgumentException(keyword + " contains " + values.size() + " entries, expected " + count);
+    }
+  }
+
+  /**
+   * Applies the component bound only to strict process imports. Legacy file APIs retain their historical range.
+   *
+   * @param count declared or parsed component count
+   * @param requireFractions true for strict process input
+   * @throws IllegalArgumentException if a strict process deck exceeds the supported bound
+   */
+  private static void checkProcessComponentLimit(int count, boolean requireFractions) {
+    if (requireFractions && (count < 1 || count > MAX_PROCESS_COMPONENTS)) {
+      throw new IllegalArgumentException(
+          "Process E300 deck component count " + count + " must be between 1 and " + MAX_PROCESS_COMPONENTS);
+    }
+  }
+
+  /**
+   * Reads data lines in a keyword record. A slash after the last value terminates the record even when the next keyword
+   * follows immediately. Blank lines and comment separators also end legacy records without a slash.
+   *
+   * @param reader reader positioned after the keyword
+   * @return nonempty data lines with the delimiter and trailing comments removed
+   * @throws IOException if the input cannot be read
+   */
+  private static List<String> readKeywordRecord(BufferedReader reader) throws IOException {
+    List<String> values = new ArrayList<>();
+    String line;
+    while ((line = reader.readLine()) != null) {
+      int comment = line.indexOf("--");
+      String data = comment < 0 ? line : line.substring(0, comment);
+      int slash = data.indexOf('/');
+      String value = (slash < 0 ? data : data.substring(0, slash)).trim();
+      if (value.isEmpty()) {
+        break;
+      }
+      values.add(value);
+      if (slash >= 0) {
+        break;
+      }
+    }
+    return values;
+  }
+
+  /**
+   * Reads a numeric keyword array, preserving the component order.
+   *
+   * @param reader reader positioned after the keyword
+   * @param keyword keyword name for parse diagnostics
+   * @param values destination for the parsed numbers
+   * @throws IOException if the input cannot be read
+   */
+  private static void readNumericRecord(BufferedReader reader, String keyword, List<Double> values) throws IOException {
+    for (String line : readKeywordRecord(reader)) {
+      for (String token : line.split("\\s+")) {
+        try {
+          values.add(Double.parseDouble(token));
+        } catch (NumberFormatException ex) {
+          throw new IllegalArgumentException("Invalid " + keyword + " value: " + token, ex);
+        }
+      }
+    }
+  }
+
+  /**
+   * Reads the lower triangular BIC record in row order, independent of line wrapping.
+   *
+   * @param reader reader positioned after BIC
+   * @param count number of source components
+   * @return symmetric matrix of binary interaction coefficients
+   * @throws IOException if the input cannot be read
+   */
+  private static Double[][] readBicRecord(BufferedReader reader, int count) throws IOException {
+    List<Double> values = new ArrayList<>();
+    readNumericRecord(reader, "BIC", values);
+    if (values.size() > (long) count * (count - 1) / 2) {
+      throw new IllegalArgumentException("BIC requires the lower triangle for " + count + " components");
+    }
+    Double[][] matrix = new Double[count][count];
+    int index = 0;
+    for (int row = 0; row < count; row++) {
+      matrix[row][row] = 0.0;
+      for (int col = 0; col < row; col++) {
+        matrix[row][col] = index < values.size() ? values.get(index++) : 0.0;
+        matrix[col][row] = matrix[row][col];
+      }
+    }
+    return matrix;
+  }
+
+  /**
+   * Chooses the dimensionless shifts for the imported components. The existing surface-shift precedence applies equally
+   * to positive, negative and zero entries.
+   *
+   * @param reservoir values supplied by SSHIFT (null for an absent keyword)
+   * @param surface values supplied by SSHIFTS (null for an absent keyword)
+   * @param count number of components in the source slate
+   * @return selected shifts or null to retain the component defaults
+   */
+  private static List<Double> selectVolumeShifts(List<Double> reservoir, List<Double> surface, int count) {
+    if (reservoir == null && surface == null) {
+      logger.info("No SSHIFT or SSHIFTS in E300 input; using component volume-correction defaults");
+      return null;
+    }
+    validateVolumeShifts("SSHIFT", reservoir, count);
+    validateVolumeShifts("SSHIFTS", surface, count);
+    return surface != null ? surface : reservoir;
+  }
+
+  /**
+   * Checks that an explicit shift array is complete before any component is modified.
+   *
+   * @param keyword source keyword
+   * @param values dimensionless shifts or null for an absent keyword
+   * @param count source component count
+   */
+  private static void validateVolumeShifts(String keyword, List<Double> values, int count) {
+    if (values != null && (values.size() != count || !values.stream().allMatch(Double::isFinite))) {
+      throw new IllegalArgumentException(
+          keyword + " requires one finite value for each of the " + count + " source components");
+    }
+  }
+
+  /**
+   * Applies an explicit E300 translation, including the exact unshifted case. For zero, the existing absolute override
+   * distinguishes it from the legacy unset dimensionless coefficient in the cubic EOS models.
+   *
+   * @param component phase component to configure
+   * @param shift source coefficient multiplying the EOS covolume
+   */
+  private static void applyVolumeShift(ComponentInterface component, double shift) {
+    component.setVolumeCorrectionConst(shift);
+    if (shift == 0.0) {
+      component.setVolumeCorrection(0.0);
+    }
   }
 
   /**
@@ -474,15 +670,32 @@ public class EclipseFluidReadWrite {
    * @param inputFile path to the Eclipse E300 fluid file
    * @param forcedFluid optional pre-created fluid to populate (null to auto-create from EOS keyword)
    * @param applyPrOmegaB whether to apply the OMEGAB section to PR components
+   * @param requireFractions require normalized mole fractions for JSON process input
    * @return the populated fluid system
    */
-  private static SystemInterface readImpl(String inputFile, SystemInterface forcedFluid, boolean applyPrOmegaB) {
-    File file = new File(inputFile);
-    if (!file.exists()) {
+  private static SystemInterface readImpl(String inputFile, SystemInterface forcedFluid, boolean applyPrOmegaB,
+      boolean requireFractions) {
+    return readImpl(inputFile, null, forcedFluid, applyPrOmegaB, requireFractions);
+  }
+
+  /**
+   * Internal implementation for file-backed and in-memory process decks.
+   *
+   * @param inputFile source path, or null for an in-memory deck
+   * @param deckBytes immutable deck bytes, or null for a file-backed read
+   * @param forcedFluid optional pre-created fluid to populate
+   * @param applyPrOmegaB whether to apply the OMEGAB section to PR components
+   * @param requireFractions require normalized mole fractions and bounded component count
+   * @return populated fluid system
+   */
+  private static SystemInterface readImpl(String inputFile, byte[] deckBytes, SystemInterface forcedFluid,
+      boolean applyPrOmegaB, boolean requireFractions) {
+    File file = deckBytes == null ? new File(inputFile) : null;
+    if (file != null && !file.exists()) {
       throw new IllegalArgumentException(
           "Eclipse fluid file does not exist: " + inputFile + ". Provide a valid file path.");
     }
-    if (!file.canRead()) {
+    if (file != null && !file.canRead()) {
       throw new IllegalArgumentException(
           "Eclipse fluid file cannot be read: " + inputFile + ". Check file permissions.");
     }
@@ -492,8 +705,11 @@ public class EclipseFluidReadWrite {
     // to that exact instance. The pseudo-name prefix is snapshotted here so a concurrent change
     // of the static field cannot mismatch a cached entry with the prefix it was parsed under.
     String activePseudoName = pseudoName;
-    boolean cacheable = forcedFluid == null && useCache;
-    String key = cacheable ? cacheKey(file, activePseudoName) + (applyPrOmegaB ? ":with-pr-omegab" : "") : null;
+    boolean cacheable = file != null && forcedFluid == null && useCache;
+    String key = cacheable
+        ? cacheKey(file, activePseudoName) + (requireFractions ? ":fractions" : "")
+            + (applyPrOmegaB ? ":with-pr-omegab" : "")
+        : null;
     if (cacheable) {
       SystemInterface cached = fluidCache.get(key);
       if (cached != null) {
@@ -505,7 +721,12 @@ public class EclipseFluidReadWrite {
         : new neqsim.thermo.system.SystemSrkEos(288.15, ThermodynamicConstantsInterface.referencePressure);
 
     Double[][] kij = null;
-    try (BufferedReader br = new BufferedReader(new FileReader(file))) {
+    String source = file == null ? "embedded E300 deck" : "Eclipse fluid file " + inputFile;
+    try (BufferedReader br = file == null
+        ? new BufferedReader(new InputStreamReader(new ByteArrayInputStream(deckBytes),
+            StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)))
+        : Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
       String st;
 
       ArrayList<String> names = new ArrayList<String>();
@@ -513,21 +734,20 @@ public class EclipseFluidReadWrite {
       ArrayList<Double> PC = new ArrayList<Double>();
       ArrayList<Double> ACF = new ArrayList<Double>();
       ArrayList<Double> MW = new ArrayList<Double>();
-      ArrayList<Double> SSHIFT = new ArrayList<Double>();
-      ArrayList<Double> SSHIFTS = new ArrayList<Double>();
+      List<Double> SSHIFT = null;
+      List<Double> SSHIFTS = null;
       ArrayList<Double> TBOIL = new ArrayList<Double>();
       ArrayList<Double> VCRIT = new ArrayList<Double>();
       ArrayList<Double> VCRITVIS = new ArrayList<Double>();
       ArrayList<Double> PARACHOR = new ArrayList<Double>();
       ArrayList<Double> ZI = new ArrayList<Double>();
-      ArrayList<Double> BIC = new ArrayList<Double>();
-      ArrayList<Double> BICS = new ArrayList<Double>();
       ArrayList<Double> LBCCOEF = new ArrayList<Double>();
       ArrayList<Double> OMEGAA_list = new ArrayList<Double>();
       ArrayList<Double> OMEGAB_list = new ArrayList<Double>();
       boolean usePedersen = false;
       String unitSystem = "METRIC";
       String EOS;
+      Integer declaredCount = null;
       while ((st = br.readLine()) != null) {
         st = st.trim();
         if ("METRIC".equals(st) || "FIELD".equals(st) || "LAB".equals(st) || "PVT-M".equals(st)) {
@@ -565,255 +785,98 @@ public class EclipseFluidReadWrite {
             readCorrectionKeyword(br);
           }
         }
-        if (st.trim().equals("CNAMES")) {
-          while ((st = readLineClean(br)) != null) {
-            st = st.trim();
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-            names.add(st);
-          }
-          if (st == null) {
-            break;
-          }
-        }
-        if (st.trim().equals("TCRIT")) {
-          while ((st = readLineClean(br)) != null) {
-            st = st.trim();
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-            TC.add(Double.parseDouble(st));
-          }
-          if (st == null) {
-            break;
-          }
-        }
-        if (st.equals("PCRIT")) {
-          while ((st = readLineClean(br)) != null) {
-            st = st.trim();
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-            PC.add(Double.parseDouble(st));
-          }
-          if (st == null) {
-            break;
-          }
-        }
-        if (st.equals("ACF")) {
-          while ((st = readLineClean(br)) != null) {
-            st = st.trim();
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-            ACF.add(Double.parseDouble(st));
-          }
-          if (st == null) {
-            break;
-          }
-        }
-        if (st.equals("MW")) {
-          while ((st = readLineClean(br)) != null) {
-            st = st.trim();
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-            MW.add(Double.parseDouble(st));
-          }
-          if (st == null) {
-            break;
-          }
-        }
-        if (st.equals("TBOIL")) {
-          while ((st = readLineClean(br)) != null) {
-            st = st.trim();
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-            TBOIL.add(Double.parseDouble(st));
-          }
-          if (st == null) {
-            break;
-          }
-        }
-        if (st.equals("VCRIT")) {
-          while ((st = readLineClean(br)) != null) {
-            st = st.trim();
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-            VCRIT.add(Double.parseDouble(st));
-          }
-          if (st == null) {
-            break;
-          }
-        }
-        if (st.equals("VCRITVIS")) {
+        switch (st) {
+        case "NCOMPS":
+          List<String> count = readKeywordRecord(br);
+          checkCount("NCOMPS", 1, count);
+          declaredCount = Integer.valueOf(count.get(0));
+          checkProcessComponentLimit(declaredCount, requireFractions);
+          break;
+        case "CNAMES":
+          names.addAll(readNames(br));
+          checkProcessComponentLimit(names.size(), requireFractions);
+          break;
+        case "TCRIT":
+          readNumericRecord(br, st, TC);
+          break;
+        case "PCRIT":
+          readNumericRecord(br, st, PC);
+          break;
+        case "ACF":
+          readNumericRecord(br, st, ACF);
+          break;
+        case "MW":
+          readNumericRecord(br, st, MW);
+          break;
+        case "TBOIL":
+          readNumericRecord(br, st, TBOIL);
+          break;
+        case "VCRIT":
+          readNumericRecord(br, st, VCRIT);
+          break;
+        case "PARACHOR":
+          readNumericRecord(br, st, PARACHOR);
+          break;
+        case "ZI":
+          readNumericRecord(br, st, ZI);
+          break;
+        case "OMEGAA":
+          readNumericRecord(br, st, OMEGAA_list);
+          break;
+        case "OMEGAB":
+          readNumericRecord(br, st, OMEGAB_list);
+          break;
+        case "LBCCOEF":
+          readNumericRecord(br, st, LBCCOEF);
+          break;
+        case "SSHIFT":
+          SSHIFT = new ArrayList<>();
+          readNumericRecord(br, st, SSHIFT);
+          break;
+        case "SSHIFTS":
+          SSHIFTS = new ArrayList<>();
+          readNumericRecord(br, st, SSHIFTS);
+          break;
+        case "VCRITVIS":
           VCRITVIS.addAll(readViscosityCriticalVolumes(br));
-        }
-        if (st.equals("SSHIFT")) {
-          while ((st = readLineClean(br)) != null) {
-            st = st.trim();
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-            SSHIFT.add(Double.parseDouble(st));
-          }
-          if (st == null) {
-            break;
-          }
-        }
-        if (st.equals("PARACHOR")) {
-          while ((st = readLineClean(br)) != null) {
-            st = st.trim();
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-            PARACHOR.add(Double.parseDouble(st));
-          }
-          if (st == null) {
-            break;
-          }
-        }
-        if (st.equals("ZI")) {
-          while ((st = readLineClean(br)) != null) {
-            st = st.trim();
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-            ZI.add(Double.parseDouble(st));
-          }
-          if (st == null) {
-            break;
-          }
-        }
-        if (st.equals("BIC")) {
-          int addedComps = 0;
-          kij = new Double[names.size()][names.size()];
-          for (Double[] row : kij) {
-            Arrays.fill(row, 0.0);
-          }
-          int lengthLastLine = 0;
-          List<String> list = new ArrayList<String>();
-          while (addedComps < names.size() - 1 && (st = readLineClean(br)) != null) {
-            st = st.trim();
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-
-            String[] arr = st.trim().split("\\s+");
-            List<String> templist = new ArrayList<String>(Arrays.asList(arr));
-            list.addAll(templist);
-            list.removeAll(Arrays.asList("", null));
-            if (lengthLastLine >= list.size()) {
-              continue;
-            }
-            lengthLastLine = list.size();
-            for (int i = 0; i < list.size(); i++) {
-              BIC.add(Double.parseDouble(list.get(i)));
-              kij[i][addedComps + 1] = Double.parseDouble(list.get(i));
-              kij[addedComps + 1][i] = kij[i][addedComps + 1];
-            }
-            addedComps++;
-            list.clear();
-          }
-          if (st == null) {
-            break;
-          }
-        }
-        if (st.trim().equals("PEDERSEN")) {
+          break;
+        case "BIC":
+          kij = readBicRecord(br, names.size());
+          break;
+        case "PEDERSEN":
           usePedersen = true;
-        }
-        if (st.trim().equals("BICS")) {
-          // Skip BICS section (surface-condition BIPs) - not needed for standard fluid
-          while ((st = readLineClean(br)) != null) {
-            st = st.trim();
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-          }
-          if (st == null) {
-            break;
-          }
-        }
-        if (st.trim().equals("ZCRIT")) {
-          // Skip ZCRIT section (critical Z-factors) - informational only
-          while ((st = readLineClean(br)) != null) {
-            st = st.trim();
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-          }
-          if (st == null) {
-            break;
-          }
-        }
-        if (st.trim().equals("SSHIFTS")) {
-          while ((st = readLineClean(br)) != null) {
-            st = st.trim();
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-            try {
-              SSHIFTS.add(Double.parseDouble(st));
-            } catch (NumberFormatException e) {
-              logger.debug("Error parsing SSHIFTS value: " + e.getMessage());
-            }
-          }
-          if (st == null) {
-            break;
-          }
-        }
-        if (st.trim().equals("OMEGAA")) {
-          String line2;
-          while ((line2 = br.readLine()) != null) {
-            line2 = line2.trim().replace("/", "").trim();
-            if (line2.startsWith("--") || line2.isEmpty()) {
-              break;
-            }
-            try {
-              OMEGAA_list.add(Double.parseDouble(line2));
-            } catch (NumberFormatException e) {
-              logger.debug("Error parsing OMEGAA value: " + e.getMessage());
-            }
-          }
-        }
-        if (st.trim().equals("OMEGAB")) {
-          String line2;
-          while ((line2 = br.readLine()) != null) {
-            line2 = line2.trim().replace("/", "").trim();
-            if (line2.startsWith("--") || line2.isEmpty()) {
-              break;
-            }
-            try {
-              OMEGAB_list.add(Double.parseDouble(line2));
-            } catch (NumberFormatException e) {
-              logger.debug("Error parsing OMEGAB value: " + e.getMessage());
-            }
-          }
-        }
-        if (st.trim().equals("LBCCOEF")) {
-          String line;
-          while ((line = br.readLine()) != null) {
-            line = line.trim().replace("/", "").trim();
-            if (line.startsWith("--") || line.isEmpty()) {
-              break;
-            }
-            try {
-              // LBCCOEF may be on a single line with 5 values
-              String[] values = line.split("\\s+");
-              for (String val : values) {
-                if (!val.isEmpty()) {
-                  LBCCOEF.add(Double.parseDouble(val));
-                }
-              }
-            } catch (NumberFormatException e) {
-              logger.debug("Error parsing LBCCOEF value: " + e.getMessage());
-            }
-          }
+          break;
+        case "BICS":
+        case "ZCRIT":
+          readKeywordRecord(br);
+          break;
+        default:
+          break;
         }
       }
+      int n = names.size();
+      if (declaredCount != null && declaredCount != n) {
+        throw new IllegalArgumentException("NCOMPS " + declaredCount + " does not match CNAMES count " + n);
+      }
+      if (n == 0) {
+        throw new IllegalArgumentException("Missing or empty CNAMES record");
+      }
+      checkCount("TCRIT", n, TC);
+      checkCount("PCRIT", n, PC);
+      checkCount("ACF", n, ACF);
+      checkCount("MW", n, MW);
+      checkCount("ZI", n, ZI);
+      double total = 0.0;
+      for (double fraction : ZI) {
+        if (!Double.isFinite(fraction) || fraction < 0.0) {
+          throw new IllegalArgumentException("Invalid ZI value: " + fraction);
+        }
+        total += fraction;
+      }
+      if (!Double.isFinite(total) || total <= 0.0 || (requireFractions && Math.abs(total - 1.0) > 1.0e-5)) {
+        throw new IllegalArgumentException("Invalid ZI sum " + total + (requireFractions ? ", expected 1" : ""));
+      }
+      List<Double> shifts = selectVolumeShifts(SSHIFT, SSHIFTS, n);
       VCRIT = vcritToCm3PerMol(VCRIT);
       for (int counter = 0; counter < names.size(); counter++) {
         String name = mapE300ComponentName(names.get(counter));
@@ -827,19 +890,9 @@ public class EclipseFluidReadWrite {
         }
         // fluid.addComponent(name, ZI.get(counter));
         for (int i = 0; i < fluid.getMaxNumberOfPhases(); i++) {
-          // Keep NeqSim's database parameters for water when the source file
-          // provides no meaningful Peneloux volume shift for it (SSHIFT ~ 0). The
-          // generic E300 water entry (hydrocarbon Racket-Z estimate, zero shift)
-          // otherwise overrides the tuned database values and drops the
-          // volume-corrected liquid-water density to ~850 kg/m3; the database
-          // water gives the physical ~1000 kg/m3. When the file DOES carry a real
-          // water shift (e.g. a PVTsim characterization), honour the file values.
-          if ("water".equals(name)) {
-            double waterShift = SSHIFTS.size() > counter ? SSHIFTS.get(counter)
-                : (SSHIFT.size() > counter ? SSHIFT.get(counter) : 0.0);
-            if (Math.abs(waterShift) < 1.0e-10) {
-              continue;
-            }
+          // Preserve database water parameters only when the file omits both shift keywords.
+          if ("water".equals(name) && shifts == null) {
+            continue;
           }
           fluid.getPhase(i).getComponent(name).setTC(TC.get(counter));
           fluid.getPhase(i).getComponent(name).setPC(PC.get(counter));
@@ -854,10 +907,8 @@ public class EclipseFluidReadWrite {
           if (PARACHOR.size() > counter) {
             fluid.getPhase(i).getComponent(name).setParachorParameter(PARACHOR.get(counter));
           }
-          if (SSHIFTS.size() > counter) {
-            fluid.getPhase(i).getComponent(name).setVolumeCorrectionConst(SSHIFTS.get(counter));
-          } else if (SSHIFT.size() > counter) {
-            fluid.getPhase(i).getComponent(name).setVolumeCorrectionConst(SSHIFT.get(counter));
+          if (shifts != null) {
+            applyVolumeShift(fluid.getPhase(i).getComponent(name), shifts.get(counter));
           }
           fluid.getPhase(i).getComponent(name).setRacketZ(0.29056 - 0.08775 * ACF.get(counter));
         }
@@ -949,10 +1000,9 @@ public class EclipseFluidReadWrite {
         fluid.setMultiPhaseCheck(true);
       }
     } catch (IOException ex) {
-      throw new IllegalArgumentException("Failed to read Eclipse fluid file: " + inputFile + ". " + ex.getMessage(),
-          ex);
+      throw new IllegalArgumentException("Failed to read " + source + ". " + ex.getMessage(), ex);
     } catch (Exception ex) {
-      throw new IllegalArgumentException("Error parsing Eclipse fluid file: " + inputFile + ". " + ex.getMessage(), ex);
+      throw new IllegalArgumentException("Error parsing " + source + ". " + ex.getMessage(), ex);
     }
     if (cacheable) {
       fluidCache.put(key, fluid.clone());
@@ -1157,7 +1207,7 @@ public class EclipseFluidReadWrite {
         ThermodynamicConstantsInterface.referencePressure);
 
     Double[][] kij = null;
-    try (BufferedReader br = new BufferedReader(new FileReader(file))) {
+    try (BufferedReader br = Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
       String st;
 
       ArrayList<String> names = new ArrayList<String>();
@@ -1165,15 +1215,13 @@ public class EclipseFluidReadWrite {
       ArrayList<Double> PC = new ArrayList<Double>();
       ArrayList<Double> ACF = new ArrayList<Double>();
       ArrayList<Double> MW = new ArrayList<Double>();
-      ArrayList<Double> SSHIFT = new ArrayList<Double>();
-      ArrayList<Double> SSHIFTS = new ArrayList<Double>();
+      List<Double> SSHIFT = null;
+      List<Double> SSHIFTS = null;
       ArrayList<Double> TBOIL = new ArrayList<Double>();
       ArrayList<Double> VCRIT = new ArrayList<Double>();
       ArrayList<Double> VCRITVIS = new ArrayList<Double>();
       ArrayList<Double> PARACHOR = new ArrayList<Double>();
       ArrayList<Double> ZI = new ArrayList<Double>();
-      ArrayList<Double> BIC = new ArrayList<Double>();
-      ArrayList<Double> BICS = new ArrayList<Double>();
       ArrayList<Double> LBCCOEF = new ArrayList<Double>();
       ArrayList<Double> OMEGAA_list = new ArrayList<Double>();
       ArrayList<Double> OMEGAB_list = new ArrayList<Double>();
@@ -1206,213 +1254,70 @@ public class EclipseFluidReadWrite {
             fluid = new neqsim.thermo.system.SystemPrEos(288.15, ThermodynamicConstantsInterface.referencePressure);
           }
         }
-        if (st.trim().equals("CNAMES")) {
-          while ((st = br.readLine().trim().replace("/", "")) != null) {
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-            names.add(st);
-          }
-        }
-        if (st.trim().equals("TCRIT")) {
-          while ((st = br.readLine().trim().replace("/", "")) != null) {
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-            TC.add(Double.parseDouble(st));
-          }
-        }
-        if (st.trim().equals("PCRIT")) {
-          while ((st = br.readLine().trim().replace("/", "")) != null) {
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-            PC.add(Double.parseDouble(st));
-          }
-        }
-        if (st.trim().equals("ACF")) {
-          while ((st = br.readLine().trim().replace("/", "")) != null) {
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-            ACF.add(Double.parseDouble(st));
-          }
-        }
-        if (st.trim().equals("MW")) {
-          while ((st = br.readLine().trim().replace("/", "")) != null) {
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-            MW.add(Double.parseDouble(st));
-          }
-        }
-        if (st.trim().equals("TBOIL")) {
-          while ((st = br.readLine().trim().replace("/", "")) != null) {
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-            TBOIL.add(Double.parseDouble(st));
-          }
-        }
-        if (st.trim().equals("VCRIT")) {
-          while ((st = br.readLine().trim().replace("/", "")) != null) {
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-            VCRIT.add(Double.parseDouble(st));
-          }
-        }
-        if (st.equals("VCRITVIS")) {
+        switch (st) {
+        case "CNAMES":
+          names.addAll(readNames(br));
+          break;
+        case "TCRIT":
+          readNumericRecord(br, st, TC);
+          break;
+        case "PCRIT":
+          readNumericRecord(br, st, PC);
+          break;
+        case "ACF":
+          readNumericRecord(br, st, ACF);
+          break;
+        case "MW":
+          readNumericRecord(br, st, MW);
+          break;
+        case "TBOIL":
+          readNumericRecord(br, st, TBOIL);
+          break;
+        case "VCRIT":
+          readNumericRecord(br, st, VCRIT);
+          break;
+        case "PARACHOR":
+          readNumericRecord(br, st, PARACHOR);
+          break;
+        case "ZI":
+          readNumericRecord(br, st, ZI);
+          break;
+        case "OMEGAA":
+          readNumericRecord(br, st, OMEGAA_list);
+          break;
+        case "OMEGAB":
+          readNumericRecord(br, st, OMEGAB_list);
+          break;
+        case "LBCCOEF":
+          readNumericRecord(br, st, LBCCOEF);
+          break;
+        case "SSHIFT":
+          SSHIFT = new ArrayList<>();
+          readNumericRecord(br, st, SSHIFT);
+          break;
+        case "SSHIFTS":
+          SSHIFTS = new ArrayList<>();
+          readNumericRecord(br, st, SSHIFTS);
+          break;
+        case "VCRITVIS":
           VCRITVIS.addAll(readViscosityCriticalVolumes(br));
-        }
-        if (st.trim().equals("SSHIFT")) {
-          while ((st = br.readLine().trim().replace("/", "")) != null) {
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-            SSHIFT.add(Double.parseDouble(st));
-          }
-        }
-        if (st.trim().equals("PARACHOR")) {
-          while ((st = br.readLine().trim().replace("/", "")) != null) {
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-            PARACHOR.add(Double.parseDouble(st));
-          }
-        }
-        if (st.trim().equals("ZI")) {
-          while ((st = br.readLine().trim().replace("/", "")) != null) {
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-            ZI.add(Double.parseDouble(st));
-          }
-        }
-        if (st.trim().equals("BIC")) {
-          int addedComps = 0;
-          kij = new Double[names.size()][names.size()];
-          for (Double[] row : kij) {
-            Arrays.fill(row, 0.0);
-          }
-          int lengthLastLine = 0;
-          List<String> list = new ArrayList<String>();
-          while ((st = br.readLine().trim().replace("/", "")) != null && addedComps < names.size() - 1) {
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-            String[] arr = st.split("  ");
-            List<String> templist = new ArrayList<String>(Arrays.asList(arr));
-            list.addAll(templist);
-            list.removeAll(Arrays.asList("", null));
-            if (lengthLastLine >= list.size()) {
-              continue;
-            }
-            lengthLastLine = list.size();
-            for (int i = 0; i < list.size(); i++) {
-              BIC.add(Double.parseDouble(list.get(i)));
-              kij[i][addedComps + 1] = Double.parseDouble(list.get(i));
-              kij[addedComps + 1][i] = kij[i][addedComps + 1];
-            }
-            addedComps++;
-            list.clear();
-          }
-        }
-        if (st.trim().equals("SSHIFTS")) {
-          while ((st = readLineClean(br)) != null) {
-            st = st.trim();
-            if (st.startsWith("--") || st.isEmpty()) {
-              break;
-            }
-            try {
-              SSHIFTS.add(Double.parseDouble(st));
-            } catch (NumberFormatException e) {
-              logger.debug("Error parsing SSHIFTS value: " + e.getMessage());
-            }
-          }
-          if (st == null) {
-            break;
-          }
-        }
-        if (st.trim().equals("OMEGAA")) {
-          String line2;
-          while ((line2 = br.readLine()) != null) {
-            line2 = line2.trim().replace("/", "").trim();
-            if (line2.startsWith("--") || line2.isEmpty()) {
-              break;
-            }
-            try {
-              OMEGAA_list.add(Double.parseDouble(line2));
-            } catch (NumberFormatException e) {
-              logger.debug("Error parsing OMEGAA value: " + e.getMessage());
-            }
-          }
-        }
-        if (st.trim().equals("OMEGAB")) {
-          String line2;
-          while ((line2 = br.readLine()) != null) {
-            line2 = line2.trim().replace("/", "").trim();
-            if (line2.startsWith("--") || line2.isEmpty()) {
-              break;
-            }
-            try {
-              OMEGAB_list.add(Double.parseDouble(line2));
-            } catch (NumberFormatException e) {
-              logger.debug("Error parsing OMEGAB value: " + e.getMessage());
-            }
-          }
-        }
-        if (st.trim().equals("BICS")) {
-          // Parse BICS the same way as BIC - lower triangular matrix
-          st = st.trim();
-          int addedComps2 = 0;
-          int lengthLastLine2 = 0;
-          List<String> list2 = new ArrayList<String>();
-          while ((st = br.readLine().replace("/", "")) != null && addedComps2 < names.size() - 1) {
-            st = st.trim();
-            if (st.startsWith("--") || st.isEmpty() || st.trim().startsWith("/") || st.trim().startsWith(" ")) {
-              break;
-            }
-            String[] arr2 = st.trim().split("\\s+");
-            List<String> templist2 = new ArrayList<String>(Arrays.asList(arr2));
-            list2.addAll(templist2);
-            list2.removeAll(Arrays.asList("", null));
-            if (lengthLastLine2 >= list2.size()) {
-              continue;
-            }
-            lengthLastLine2 = list2.size();
-            for (int i = 0; i < list2.size(); i++) {
-              BICS.add(Double.parseDouble(list2.get(i)));
-            }
-            addedComps2++;
-            list2.clear();
-          }
-        }
-        if (st.trim().equals("PEDERSEN")) {
+          break;
+        case "BIC":
+          kij = readBicRecord(br, names.size());
+          break;
+        case "PEDERSEN":
           usePedersen = true;
-        }
-        if (st.trim().equals("LBCCOEF")) {
-          String line;
-          while ((line = br.readLine()) != null) {
-            line = line.trim().replace("/", "").trim();
-            if (line.startsWith("--") || line.isEmpty()) {
-              break;
-            }
-            try {
-              // LBCCOEF may be on a single line with 5 values
-              String[] values = line.split("\\s+");
-              for (String val : values) {
-                if (!val.isEmpty()) {
-                  LBCCOEF.add(Double.parseDouble(val));
-                }
-              }
-            } catch (NumberFormatException e) {
-              logger.debug("Error parsing LBCCOEF value: " + e.getMessage());
-            }
-          }
+          break;
+        case "BICS":
+        case "ZCRIT":
+          readKeywordRecord(br);
+          break;
+        default:
+          break;
         }
       }
 
+      List<Double> shifts = selectVolumeShifts(SSHIFT, SSHIFTS, names.size());
       VCRIT = vcritToCm3PerMol(VCRIT);
       for (String fluidName : fluidNames) {
         for (int counter = 0; counter < names.size(); counter++) {
@@ -1427,17 +1332,9 @@ public class EclipseFluidReadWrite {
           }
           // fluid.addComponent(name, ZI.get(counter));
           for (int i = 0; i < fluid.getMaxNumberOfPhases(); i++) {
-            // Keep NeqSim's database parameters for water when the file provides no
-            // meaningful volume shift (see main read loop): the generic E300 water
-            // entry drops the volume-corrected density to ~850 kg/m3 while the
-            // database water gives the physical ~1000 kg/m3. Honour a real file
-            // water shift when present.
-            if ("water".equals(name)) {
-              double waterShift = SSHIFTS.size() > 0 ? SSHIFTS.get(counter)
-                  : (SSHIFT.size() > counter ? SSHIFT.get(counter) : 0.0);
-              if (Math.abs(waterShift) < 1.0e-10) {
-                continue;
-              }
+            // Preserve database water parameters only when the file omits both shift keywords.
+            if ("water".equals(name) && shifts == null) {
+              continue;
             }
             fluid.getPhase(i).getComponent(name).setTC(TC.get(counter));
             fluid.getPhase(i).getComponent(name).setPC(PC.get(counter));
@@ -1446,10 +1343,8 @@ public class EclipseFluidReadWrite {
             fluid.getPhase(i).getComponent(name).setNormalBoilingPoint(TBOIL.get(counter));
             fluid.getPhase(i).getComponent(name).setCriticalVolume(VCRIT.get(counter));
             fluid.getPhase(i).getComponent(name).setParachorParameter(PARACHOR.get(counter));
-            if (SSHIFTS.size() > 0) {
-              fluid.getPhase(i).getComponent(name).setVolumeCorrectionConst(SSHIFTS.get(counter));
-            } else {
-              fluid.getPhase(i).getComponent(name).setVolumeCorrectionConst(SSHIFT.get(counter));
+            if (shifts != null) {
+              applyVolumeShift(fluid.getPhase(i).getComponent(name), shifts.get(counter));
             }
             fluid.getPhase(i).getComponent(name).setRacketZ(0.29056 - 0.08775 * ACF.get(counter));
           }
@@ -1492,13 +1387,10 @@ public class EclipseFluidReadWrite {
         }
       }
       for (int i = 0; i < nCompsPerFluid * nFluids; i++) {
-        // figure out which base component i corresponds to
-        // and which fluid-block it belongs to
-        int fluidIndexI = i / nCompsPerFluid;
+        // Map each replicated component back to its base component index.
         int baseIndexI = i % nCompsPerFluid;
 
         for (int j = 0; j < nCompsPerFluid * nFluids; j++) {
-          int fluidIndexJ = j / nCompsPerFluid;
           int baseIndexJ = j % nCompsPerFluid;
 
           // Then, to replicate the original kij,
@@ -1573,7 +1465,7 @@ public class EclipseFluidReadWrite {
     neqsim.thermo.system.SystemInterface fluid = new neqsim.thermo.system.SystemSrkEos(288.15,
         ThermodynamicConstantsInterface.referencePressure);
 
-    try (BufferedReader br = new BufferedReader(new FileReader(file))) {
+    try (BufferedReader br = Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
       String line;
       ArrayList<String> names = new ArrayList<>();
       ArrayList<Double> TC = new ArrayList<>();
@@ -1581,66 +1473,42 @@ public class EclipseFluidReadWrite {
       ArrayList<Double> ACF = new ArrayList<>();
       ArrayList<Double> MW = new ArrayList<>();
       ArrayList<Double> ZI = new ArrayList<>();
-
+      List<Double> reservoirShifts = null;
+      List<Double> surfaceShifts = null;
       while ((line = br.readLine()) != null) {
-        line = line.trim(); // Ensure trimming of whitespace
-
-        if (line.equals("CNAMES")) {
-          while ((line = br.readLine()) != null) {
-            line = line.trim();
-            if (line.endsWith("/")) {
-              names.add(line.substring(0, line.length() - 1).trim());
-              break;
-            }
-            names.add(line);
-          }
-        } else if (line.equals("TCRIT")) {
-          while ((line = br.readLine()) != null) {
-            line = line.trim();
-            if (line.endsWith("/")) {
-              TC.add(Double.parseDouble(line.substring(0, line.length() - 1).trim()));
-              break;
-            }
-            TC.add(Double.parseDouble(line));
-          }
-        } else if (line.equals("PCRIT")) {
-          while ((line = br.readLine()) != null) {
-            line = line.trim();
-            if (line.endsWith("/")) {
-              PC.add(Double.parseDouble(line.substring(0, line.length() - 1).trim()));
-              break;
-            }
-            PC.add(Double.parseDouble(line));
-          }
-        } else if (line.equals("ACF")) {
-          while ((line = br.readLine()) != null) {
-            line = line.trim();
-            if (line.endsWith("/")) {
-              ACF.add(Double.parseDouble(line.substring(0, line.length() - 1).trim()));
-              break;
-            }
-            ACF.add(Double.parseDouble(line));
-          }
-        } else if (line.equals("MW")) {
-          while ((line = br.readLine()) != null) {
-            line = line.trim();
-            if (line.endsWith("/")) {
-              MW.add(Double.parseDouble(line.substring(0, line.length() - 1).trim()));
-              break;
-            }
-            MW.add(Double.parseDouble(line));
-          }
-        } else if (line.equals("ZI")) {
-          while ((line = br.readLine()) != null) {
-            line = line.trim();
-            if (line.endsWith("/")) {
-              ZI.add(Double.parseDouble(line.substring(0, line.length() - 1).trim()));
-              break;
-            }
-            ZI.add(Double.parseDouble(line));
-          }
+        String keyword = line.trim();
+        switch (keyword) {
+        case "CNAMES":
+          names.addAll(readNames(br));
+          break;
+        case "TCRIT":
+          readNumericRecord(br, keyword, TC);
+          break;
+        case "PCRIT":
+          readNumericRecord(br, keyword, PC);
+          break;
+        case "ACF":
+          readNumericRecord(br, keyword, ACF);
+          break;
+        case "MW":
+          readNumericRecord(br, keyword, MW);
+          break;
+        case "ZI":
+          readNumericRecord(br, keyword, ZI);
+          break;
+        case "SSHIFT":
+          reservoirShifts = new ArrayList<>();
+          readNumericRecord(br, keyword, reservoirShifts);
+          break;
+        case "SSHIFTS":
+          surfaceShifts = new ArrayList<>();
+          readNumericRecord(br, keyword, surfaceShifts);
+          break;
+        default:
+          break;
         }
       }
+      List<Double> shifts = selectVolumeShifts(reservoirShifts, surfaceShifts, names.size());
 
       // Add components to the fluid
       for (int i = 0; i < names.size(); i++) {
@@ -1653,6 +1521,9 @@ public class EclipseFluidReadWrite {
           fluid.getPhase(phase).getComponent(name).setPC(PC.get(i));
           fluid.getPhase(phase).getComponent(name).setAcentricFactor(ACF.get(i));
           fluid.getPhase(phase).getComponent(name).setMolarMass(MW.get(i) / 1000.0);
+          if (shifts != null) {
+            applyVolumeShift(fluid.getPhase(phase).getComponent(name), shifts.get(i));
+          }
         }
       }
 
@@ -1706,8 +1577,9 @@ public class EclipseFluidReadWrite {
    * @throws IOException if writing fails
    */
   public static void write(SystemInterface fluid, Path outputPath, double reservoirTempC) throws IOException {
+    double[] shifts = exportVolumeShifts(fluid);
     try (BufferedWriter writer = Files.newBufferedWriter(outputPath, StandardCharsets.UTF_8)) {
-      writeToWriter(fluid, writer, reservoirTempC);
+      writeToWriter(fluid, writer, reservoirTempC, shifts);
     }
   }
 
@@ -1724,9 +1596,12 @@ public class EclipseFluidReadWrite {
   /**
    * Convert a NeqSim fluid to Eclipse E300 format string.
    *
+   * Fresh TBP fluids with non-finite shifts are initialized on a copy before export.
+   *
    * @param fluid the fluid to export
    * @param reservoirTempC reservoir temperature in Celsius
    * @return E300 format content as string
+   * @throws IllegalArgumentException if an SSHIFT remains non-finite after initialization
    */
   public static String toE300String(SystemInterface fluid, double reservoirTempC) {
     StringBuilder sb = new StringBuilder();
@@ -1741,7 +1616,7 @@ public class EclipseFluidReadWrite {
         public void write(String str, int off, int len) {
           sb.append(str, off, off + len);
         }
-      }, reservoirTempC);
+      }, reservoirTempC, exportVolumeShifts(fluid));
     } catch (IOException e) {
       logger.error("Error converting fluid to E300 string: " + e.getMessage(), e);
     }
@@ -1754,10 +1629,11 @@ public class EclipseFluidReadWrite {
    * @param fluid the fluid to export
    * @param writer output writer
    * @param reservoirTempC reservoir temperature in Celsius
+   * @param shifts finite dimensionless component translations for both shift records
    * @throws IOException if writing fails
    */
-  private static void writeToWriter(SystemInterface fluid, java.io.Writer writer, double reservoirTempC)
-      throws IOException {
+  private static void writeToWriter(SystemInterface fluid, java.io.Writer writer, double reservoirTempC,
+      double[] shifts) throws IOException {
     int nComps = fluid.getNumberOfComponents();
     String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
 
@@ -1795,7 +1671,7 @@ public class EclipseFluidReadWrite {
     // Reservoir temperature
     writer.write("-- Reservoir temperature (C)\n");
     writer.write("RTEMP\n");
-    writer.write(String.format(java.util.Locale.US, "    %.2f /\n", reservoirTempC));
+    writer.write(String.format(java.util.Locale.US, "    %.2f /", reservoirTempC) + "\n");
 
     // Standard conditions
     writer.write("-- Standard Conditions (C and bara)\n");
@@ -1815,7 +1691,7 @@ public class EclipseFluidReadWrite {
     writer.write("-- Tc (K)\n");
     writer.write("TCRIT\n");
     for (int i = 0; i < nComps; i++) {
-      writer.write(String.format(java.util.Locale.US, "   %.3f\n", fluid.getComponent(i).getTC()));
+      writer.write(String.format(java.util.Locale.US, "   %.3f", fluid.getComponent(i).getTC()) + "\n");
     }
     writer.write("/\n");
 
@@ -1823,7 +1699,7 @@ public class EclipseFluidReadWrite {
     writer.write("-- Pc (Bar)\n");
     writer.write("PCRIT\n");
     for (int i = 0; i < nComps; i++) {
-      writer.write(String.format(java.util.Locale.US, "   %.4f\n", fluid.getComponent(i).getPC()));
+      writer.write(String.format(java.util.Locale.US, "   %.4f", fluid.getComponent(i).getPC()) + "\n");
     }
     writer.write("/\n");
 
@@ -1831,7 +1707,7 @@ public class EclipseFluidReadWrite {
     writer.write("-- Omega\n");
     writer.write("ACF\n");
     for (int i = 0; i < nComps; i++) {
-      writer.write(String.format(java.util.Locale.US, "   %.5f\n", fluid.getComponent(i).getAcentricFactor()));
+      writer.write(String.format(java.util.Locale.US, "   %.5f", fluid.getComponent(i).getAcentricFactor()) + "\n");
     }
     writer.write("/\n");
 
@@ -1847,7 +1723,7 @@ public class EclipseFluidReadWrite {
           omegaAVal = ce.getOmegaAOverride();
         }
       }
-      writer.write(String.format(java.util.Locale.US, "     %.8f\n", omegaAVal));
+      writer.write(String.format(java.util.Locale.US, "     %.8f", omegaAVal) + "\n");
     }
     writer.write("/\n");
 
@@ -1868,7 +1744,7 @@ public class EclipseFluidReadWrite {
       if (hasPrOmegaBOverrides && fluid.getComponent(i) instanceof ComponentPR) {
         writer.write("     " + Double.toString(((ComponentPR) fluid.getComponent(i)).getOmegaB()) + "\n");
       } else {
-        writer.write(String.format(java.util.Locale.US, "     %.5f\n", omegaBDefault));
+        writer.write(String.format(java.util.Locale.US, "     %.5f", omegaBDefault) + "\n");
       }
     }
     writer.write("/\n");
@@ -1877,7 +1753,7 @@ public class EclipseFluidReadWrite {
     writer.write("-- Molecular Weight (g/mol)\n");
     writer.write("MW\n");
     for (int i = 0; i < nComps; i++) {
-      writer.write(String.format(java.util.Locale.US, "   %.4f\n", fluid.getComponent(i).getMolarMass() * 1000.0));
+      writer.write(String.format(java.util.Locale.US, "   %.4f", fluid.getComponent(i).getMolarMass() * 1000.0) + "\n");
     }
     writer.write("/\n");
 
@@ -1885,7 +1761,7 @@ public class EclipseFluidReadWrite {
     writer.write("-- Normal Boiling Point (K)\n");
     writer.write("TBOIL\n");
     for (int i = 0; i < nComps; i++) {
-      writer.write(String.format(java.util.Locale.US, "   %.3f\n", fluid.getComponent(i).getNormalBoilingPoint()));
+      writer.write(String.format(java.util.Locale.US, "   %.3f", fluid.getComponent(i).getNormalBoilingPoint()) + "\n");
     }
     writer.write("/\n");
 
@@ -1893,8 +1769,8 @@ public class EclipseFluidReadWrite {
     writer.write("-- Critical Volume (m3/kmol)\n");
     writer.write("VCRIT\n");
     for (int i = 0; i < nComps; i++) {
-      writer.write(String.format(java.util.Locale.US, "   %.6f\n",
-          fluid.getComponent(i).getCriticalVolume() / CM3_PER_MOL_PER_M3_PER_KMOL));
+      writer.write(String.format(java.util.Locale.US, "   %.6f",
+          fluid.getComponent(i).getCriticalVolume() / CM3_PER_MOL_PER_M3_PER_KMOL) + "\n");
     }
     writer.write("/\n");
 
@@ -1917,7 +1793,7 @@ public class EclipseFluidReadWrite {
       double vc = fluid.getComponent(i).getCriticalVolume() * 1.0e-6; // cm3/mol to m3/mol
       double tc = fluid.getComponent(i).getTC();
       double zcrit = pc * vc / (8.314 * tc);
-      writer.write(String.format(java.util.Locale.US, "   %.5f\n", zcrit));
+      writer.write(String.format(java.util.Locale.US, "   %.5f", zcrit) + "\n");
     }
     writer.write("/\n");
 
@@ -1925,7 +1801,7 @@ public class EclipseFluidReadWrite {
     writer.write("-- Volume Translation\n");
     writer.write("SSHIFT\n");
     for (int i = 0; i < nComps; i++) {
-      writer.write(String.format(java.util.Locale.US, "   %.6f\n", getDimensionlessVolumeShift(fluid, i)));
+      writer.write(String.format(java.util.Locale.US, "   %.6f", shifts[i]) + "\n");
     }
     writer.write("/\n");
 
@@ -1933,15 +1809,19 @@ public class EclipseFluidReadWrite {
     writer.write("-- Parachor\n");
     writer.write("PARACHOR\n");
     for (int i = 0; i < nComps; i++) {
-      writer.write(String.format(java.util.Locale.US, "   %.4f\n", fluid.getComponent(i).getParachorParameter()));
+      writer.write(String.format(java.util.Locale.US, "   %.4f", fluid.getComponent(i).getParachorParameter()) + "\n");
     }
     writer.write("/\n");
 
     // Molar compositions (mole fractions)
     writer.write("-- Mole Fractions\n");
+    // Before the first init(), cached z values can still be zero even for a populated fluid.
+    double totalMoles = fluid.getTotalNumberOfMoles();
     writer.write("ZI\n");
     for (int i = 0; i < nComps; i++) {
-      writer.write(String.format(java.util.Locale.US, "   %.10f\n", fluid.getComponent(i).getz()));
+      double fraction = totalMoles > 0.0 ? fluid.getComponent(i).getNumberOfmoles() / totalMoles
+          : fluid.getComponent(i).getz();
+      writer.write(String.format(java.util.Locale.US, "   %.10f", fraction) + "\n");
     }
     writer.write("/\n");
 
@@ -1980,7 +1860,7 @@ public class EclipseFluidReadWrite {
     writer.write("-- Volume translation at surface conditions\n");
     writer.write("SSHIFTS\n");
     for (int i = 0; i < nComps; i++) {
-      writer.write(String.format(java.util.Locale.US, "   %.6f\n", getDimensionlessVolumeShift(fluid, i)));
+      writer.write(String.format(java.util.Locale.US, "   %.6f", shifts[i]) + "\n");
     }
     writer.write("/\n");
 
@@ -1995,6 +1875,31 @@ public class EclipseFluidReadWrite {
       }
       writer.write(lbcLine.toString().trim() + " /\n");
     }
+  }
+
+  /**
+   * Resolve both shift records before opening the output file. Fresh TBP fractions may lack initialized cubic EOS
+   * parameters. Retry once on a copy so the export does not reset a caller's phase state.
+   *
+   * @param fluid source fluid
+   * @return one finite dimensionless shift per component
+   */
+  private static double[] exportVolumeShifts(SystemInterface fluid) {
+    double[] shifts = new double[fluid.getNumberOfComponents()];
+    SystemInterface source = fluid;
+    for (int i = 0; i < shifts.length; i++) {
+      shifts[i] = getDimensionlessVolumeShift(source, i);
+      if (!Double.isFinite(shifts[i]) && source == fluid) {
+        source = fluid.clone();
+        source.init(0);
+        shifts[i] = getDimensionlessVolumeShift(source, i);
+      }
+      if (!Double.isFinite(shifts[i])) {
+        throw new IllegalArgumentException(
+            "Non-finite SSHIFT for component " + fluid.getComponent(i).getComponentName());
+      }
+    }
+    return shifts;
   }
 
   /**

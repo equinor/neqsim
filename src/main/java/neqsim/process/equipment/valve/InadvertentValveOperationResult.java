@@ -72,20 +72,35 @@ public class InadvertentValveOperationResult implements Serializable {
     SAFETY_CRITICAL
   }
 
+  /** Valve name or tag. */
   private String valveName = "";
+  /** Functional role used in the analysis. */
   private ValveRole role = ValveRole.BLOCK;
+  /** Inadvertent operation mode considered. */
   private IvoMode mode = IvoMode.SPURIOUS_CLOSE;
+  /** Diagnosed consequence severity. */
   private ConsequenceSeverity severity = ConsequenceSeverity.NONE;
+  /** Initiating-event frequency in events per year. */
   private double frequencyPerYear = Double.NaN;
+  /** Upstream pressure in bara. */
   private double upstreamPressureBara = Double.NaN;
+  /** Downstream pressure in bara. */
   private double downstreamPressureBara = Double.NaN;
+  /** Protected-segment design pressure in bara. */
   private double designPressureBara = Double.NaN;
+  /** Ratio of credible peak pressure to design pressure. */
   private double overpressureFactor = Double.NaN;
+  /** Whether the scenario produces a blocked outlet. */
   private boolean blockedOutlet = false;
+  /** Whether the scenario presents a reverse-flow risk. */
   private boolean reverseFlowRisk = false;
+  /** Whether the scenario disables a relief path. */
   private boolean lossOfReliefPath = false;
+  /** Whether the scenario defeats isolation on demand. */
   private boolean failureToIsolateOnDemand = false;
+  /** Human-readable scenario description. */
   private String description = "";
+  /** Recommended barriers and safeguards. */
   private final List<String> recommendations = new ArrayList<>();
 
   /** Default constructor. */
@@ -93,6 +108,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Returns the valve name.
+   *
    * @return valve tag / name
    */
   public String getValveName() {
@@ -100,6 +117,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Sets the valve name.
+   *
    * @param name valve tag / name
    */
   public void setValveName(String name) {
@@ -107,6 +126,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Returns the assumed valve role.
+   *
    * @return functional role assumed for the valve
    */
   public ValveRole getRole() {
@@ -114,6 +135,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Sets the valve role.
+   *
    * @param role valve role
    */
   public void setRole(ValveRole role) {
@@ -121,6 +144,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Returns the operation mode considered.
+   *
    * @return inadvertent operation mode considered
    */
   public IvoMode getMode() {
@@ -128,6 +153,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Sets the operation mode considered.
+   *
    * @param mode inadvertent operation mode
    */
   public void setMode(IvoMode mode) {
@@ -135,6 +162,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Returns the consequence severity.
+   *
    * @return diagnosed consequence severity
    */
   public ConsequenceSeverity getSeverity() {
@@ -142,6 +171,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Sets the consequence severity.
+   *
    * @param severity consequence severity
    */
   public void setSeverity(ConsequenceSeverity severity) {
@@ -149,6 +180,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Returns the initiating-event frequency.
+   *
    * @return initiating-event frequency in events per year
    */
   public double getFrequencyPerYear() {
@@ -156,6 +189,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Sets the initiating-event frequency.
+   *
    * @param f initiating-event frequency in events per year
    */
   public void setFrequencyPerYear(double f) {
@@ -163,6 +198,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Returns the upstream pressure.
+   *
    * @return upstream pressure in bara at the time of analysis
    */
   public double getUpstreamPressureBara() {
@@ -170,6 +207,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Sets the upstream pressure.
+   *
    * @param p upstream pressure in bara
    */
   public void setUpstreamPressureBara(double p) {
@@ -177,6 +216,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Returns the downstream pressure.
+   *
    * @return downstream pressure in bara at the time of analysis
    */
   public double getDownstreamPressureBara() {
@@ -184,6 +225,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Sets the downstream pressure.
+   *
    * @param p downstream pressure in bara
    */
   public void setDownstreamPressureBara(double p) {
@@ -191,6 +234,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Returns the protected-segment design pressure.
+   *
    * @return design pressure (MAWP) of the protected segment in bara
    */
   public double getDesignPressureBara() {
@@ -198,6 +243,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Sets the design pressure.
+   *
    * @param p design pressure (MAWP) in bara
    */
   public void setDesignPressureBara(double p) {
@@ -205,6 +252,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Returns the overpressure factor.
+   *
    * @return ratio of credible peak pressure to design pressure (1.0 = at MAWP)
    */
   public double getOverpressureFactor() {
@@ -212,6 +261,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Sets the overpressure factor.
+   *
    * @param f overpressure factor
    */
   public void setOverpressureFactor(double f) {
@@ -219,6 +270,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Reports whether the scenario produces a blocked outlet.
+   *
    * @return true if the IVO leaves the protected segment with no flow outlet
    */
   public boolean isBlockedOutlet() {
@@ -226,6 +279,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Sets the blocked-outlet flag.
+   *
    * @param b blocked-outlet flag
    */
   public void setBlockedOutlet(boolean b) {
@@ -233,6 +288,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Reports whether the scenario presents a reverse-flow risk.
+   *
    * @return true if the IVO can drive reverse flow into the upstream segment
    */
   public boolean isReverseFlowRisk() {
@@ -240,6 +297,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Sets the reverse-flow risk flag.
+   *
    * @param b reverse-flow risk flag
    */
   public void setReverseFlowRisk(boolean b) {
@@ -247,6 +306,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Reports whether the scenario disables a relief path.
+   *
    * @return true if the IVO disables a relief path (e.g. PSV isolation valve closed)
    */
   public boolean isLossOfReliefPath() {
@@ -254,6 +315,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Sets the loss-of-relief-path flag.
+   *
    * @param b loss-of-relief-path flag
    */
   public void setLossOfReliefPath(boolean b) {
@@ -261,6 +324,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Reports whether the scenario defeats isolation on demand.
+   *
    * @return true if the IVO defeats a required isolation function on demand
    */
   public boolean isFailureToIsolateOnDemand() {
@@ -268,6 +333,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Sets the failure-to-isolate flag.
+   *
    * @param b failure-to-isolate-on-demand flag
    */
   public void setFailureToIsolateOnDemand(boolean b) {
@@ -275,6 +342,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Returns the scenario description.
+   *
    * @return human-readable scenario description
    */
   public String getDescription() {
@@ -282,6 +351,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Sets the scenario description.
+   *
    * @param d scenario description
    */
   public void setDescription(String d) {
@@ -289,6 +360,8 @@ public class InadvertentValveOperationResult implements Serializable {
   }
 
   /**
+   * Returns the recommendations.
+   *
    * @return mutable list of recommended barriers / safeguards
    */
   public List<String> getRecommendations() {

@@ -12,6 +12,7 @@ import neqsim.thermo.phase.PhaseInterface;
  * @author esol
  */
 public class ComponentAmmoniaEos extends ComponentEos {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
 
   /**
@@ -136,7 +137,10 @@ public class ComponentAmmoniaEos extends ComponentEos {
   public double fugcoef(PhaseInterface phase) {
     double logFugacityCoefficient = dFdN(phase, phase.getNumberOfComponents(), phase.getTemperature(),
         phase.getPressure()) - Math.log(phase.getZ());
-    return Math.exp(logFugacityCoefficient);
+    // SystemThermo.init(1) calls fugcoef for its side effect. Saturation iterations then
+    // read the stored coefficient to form K = phiLiquid / phiVapor at the current trial.
+    fugacityCoefficient = Math.exp(logFugacityCoefficient);
+    return fugacityCoefficient;
   }
 
   /** {@inheritDoc} */

@@ -84,7 +84,14 @@ def test_relative_links_and_index_entries_resolve():
     for target in re.findall(r"\]\(([^):#]+\.md)(?:#[^)]*)?\)", text):
         assert (PAGE.parent / target).resolve().is_file(), target
     for index in (REPO / "docs/REFERENCE_MANUAL_INDEX.md", PAGE.parent / "index.md"):
-        assert "pvt_fluid_study_report.md" in index.read_text(encoding="utf-8")
+        navigation = index.read_text(encoding="utf-8")
+        include = "{% include_relative README.md %}"
+        if include in navigation:
+            landing = index.with_name("README.md").read_text(encoding="utf-8")
+            navigation = navigation.replace(include, landing)
+        relative_page = PAGE.relative_to(index.parent)
+        targets = re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)", navigation)
+        assert relative_page.as_posix() in targets or relative_page.with_suffix("").as_posix() in targets
 
 
 @pytest.mark.parametrize("name", ["oil", "condensate"])

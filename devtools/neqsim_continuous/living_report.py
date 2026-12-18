@@ -1076,9 +1076,7 @@ def update(task_dir, event="cycle"):
         if formal == "every_cycle" or (formal == "on_promote" and event == "promote"):
             regenerate_formal(task_dir)
         return path
-    except (
-        Exception
-    ) as error:
+    except Exception as error:
         logger.warning("living report not updated: %s", error)
         return None
 
@@ -1110,9 +1108,7 @@ def prepare_results(task_dir):
             module_spec.loader.exec_module(module)
             getattr(module, func)(str(task_dir))
             return {"ok": True, "message": f"{path}:{func} ran"}
-        except (
-            Exception
-        ) as error:
+        except Exception as error:
             return {
                 "ok": False,
                 "message": f"{type(error).__name__}: {error}",

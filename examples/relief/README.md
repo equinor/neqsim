@@ -18,11 +18,99 @@ The synthetic dry-gas tip is characterized from 1.2 bara at zero flow to 3.2 bar
 | Common header/KO volume → vapor tip and liquid drain | Accumulation, phase equilibrium, drainage and separate tip-load history |
 
 BDV-only immobilizes the PSV. Wet relief transfers 0.20 of the feed mole fraction from
-methane to n-hexane and opens the V-100 liquid BDV. Both physical valves see the same
-pressure because the model assumes negligible lateral and common-pipe loss.
+methane to n-hexane and opens the V-100 liquid BDV. The legacy path applies the same
+opening disposal-volume pressure at both physical valve flanges. The optional dry-gas
+network path instead solves local tailpipe and common-header pressure losses and iterates
+those pressures against the actual connected valves within the same physical-step identity.
 The source model contains the isolation valves. These five disposal cases give no credit
-for instrumented trips. Distributed header travel time, distinct local line losses, droplet
-entrainment, metal temperatures and measured equipment characteristics remain outside this case.
+for instrumented trips. Distributed header linepack/travel time, two-phase pipe hydraulics,
+droplet entrainment, metal temperatures and measured equipment characteristics remain outside this case.
+
+## Same-step dry flare-network coupling
+
+Pass `--network-profile reference` to `v101_disposal.py` for the public synthetic
+dry-gas geometry below. The disposal-volume pressure at the opening of each physical
+step is the common-header outlet boundary. `FlareHeaderNetwork` works backward to
+the local valve flanges, applies those pressures to the native PSV/BDV and recalculates
+the valves with zero elapsed time and the same UUID until both flow and pressure meet
+the declared fixed-point tolerances. Only the accepted valve flows advance the 8 m³
+inventory.
+
+| Segment | ID (m) | Length (m) | Basis |
+| --- | ---: | ---: | --- |
+| 20-PSV-001 tailpipe | 0.20 | 25 | Public synthetic assumption |
+| 20-BDV-001 tailpipe | 0.15 | 20 | Public synthetic assumption |
+| Common header | 0.30 | 60 | Public synthetic assumption |
+
+The bound is 25 network solutions. Absolute tolerances are 1e-7 bara and 1e-8 kg/s,
+with a 1e-7 relative tolerance. Every receipt records local PSV/BDV backpressure,
+common-header inlet/outlet pressure, maximum Mach number, iterations and final
+pressure/flow residuals. The verifier requires convergence, exact accepted flange
+feedback, nonnegative pressure loss, a measurable loss for the reference geometry,
+mass/component/energy/volume closure and the two timestep receipts. A
+`vanishing-loss` control uses 5 m ID, 0.01 m long segments and must reproduce the
+legacy direct-boundary PSV peaks within 1e-4 bara and 1e-4 kg/s.
+
+The wet case deliberately stays on the finite-volume path and records
+`HOLD: single-phase dry-gas hydraulics only`. The network is quasi-steady and dry:
+it does not qualify liquid carryover, wet KO-drum losses, linepack, flare radiation,
+vendor sizing or a project disposal system.
+
+## Native KO-drum inventory qualification
+
+Pass `--disposal-model native-separator` together with
+`--network-profile reference` to replace the Python VU inventory with an actual
+NeqSim `Separator` tagged `90-V-001`. The synthetic geometry is a horizontal,
+rigid and adiabatic 8.0 m³ drum with 2.0 m internal diameter and 2.546479 m
+tangent length. It is initialized at 1.2 bara with the V-101 gas composition.
+The native `90-FV-001` tip valve is calibrated once with the NeqSim gas-valve
+law to pass 10.0 kg/s from 3.2 bara to the declared 1.2-bara boundary for the
+opening reference composition and temperature.
+
+Calibration uses the valve's calculated molar capacity multiplied by the gas
+molar mass. A second capacity query checks the fitted Kv at the rating point.
+The physical step proceeds as follows.
+
+1. Advance the source vessels and solve the dry header and valves at the
+   opening KO pressure.
+2. Save the separator state. Each trial restores it and copies the header
+   discharge into the separator inlet. This keeps mixer pressure updates
+   isolated from the network. The dry liquid outlet remains closed.
+3. Scale the opening gas to the trial withdrawal rate and equilibrate that
+   stream before integrating its enthalpy. Solve for a rate that matches
+   valve capacity at the closing KO state, using interpolation with periodic
+   bisection. Limit withdrawal to the opening gas inventory and the tip rating.
+4. Keep the converged full step. Set the closing gas stream to the accepted
+   mass rate, check capacity again and run the tip valve with the same UUID.
+   A failed trial or valve solve restores the separator snapshot and aborts
+   the run. No substeps are used.
+
+The existing explicit VU inventory remains the independent benchmark. For PSV,
+BDV, simultaneous and delayed dry cases, the verifier runs both models at 0.1
+and 0.05 s. The frozen native acceptance limits are:
+
+| Check | Limit |
+| --- | ---: |
+| Native KO cumulative relative energy residual | 1e-5 |
+| Relative KO volume residual | 1e-5 |
+| Native tip fixed-point flow residual | 1e-8 kg/s |
+| 0.1/0.05 s peak KO-pressure change | 0.25 bar |
+| 0.1/0.05 s peak tip-flow change | 0.10 kg/s |
+| Peak pressure difference from explicit VU reference | 0.50 bar |
+| Peak tip-flow difference from explicit VU reference | 0.20 kg/s |
+| Integrated tip-mass difference from explicit VU reference | 2% |
+
+The same simultaneous 0.1 s case is reconstructed twice and must produce an
+exactly equal JSON receipt. Each row checks the calculated outlet mass flow,
+both equipment UUIDs, the accepted step count and elapsed time. The independent
+ledger uses opening gas composition and enthalpy for the integrated withdrawal.
+The tip reports the instantaneous closing state. These checks apply to the
+synthetic benchmark only.
+
+The native path is intentionally dry. It does not qualify wet tailpipes, liquid
+drainage, carryover, distributed header linepack, metal thermal inertia or a
+project flare system. The wet case stays on the independent finite-volume path
+and remains an explicit engineering `HOLD`.
 
 ## Reproduce
 
@@ -34,6 +122,11 @@ export NEQSIM_CLASSPATH="$PWD/target/test-classes:$PWD/target/classes:$(cat targ
 rev=$(git rev-parse HEAD)
 python examples/relief/verify_v101_disposal.py v101-results --revision "$rev" --run
 python examples/relief/steady_disposal_limit.py
+
+# One coupled receipt (the verifier above runs the full dry matrix automatically)
+python examples/relief/v101_disposal.py \
+  --case simultaneous --dt 0.1 --network-profile reference \
+  --revision "$rev" --output v101-network-simultaneous.json
 ```
 
 The matrix uses the native conservative energy integration policy on both vessels,

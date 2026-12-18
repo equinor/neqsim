@@ -153,9 +153,7 @@ def validate_entry(entry):
                 and field in hyp
                 and not isinstance(hyp[field], (int, float))
             ):
-                problems.append(
-                    f"hypotheses[{index}].{field} must be a number"
-                )
+                problems.append(f"hypotheses[{index}].{field} must be a number")
     hyps = [
         h
         for h in entry.get("hypotheses") or []

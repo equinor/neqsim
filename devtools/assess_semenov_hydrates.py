@@ -143,7 +143,22 @@ def main():
     args = parser.parse_args()
     jpype.startJVM("-Xmx1g", classpath=args.classpath.split(os.pathsep))
     operations = jpype.JClass("neqsim.thermodynamicoperations.ThermodynamicOperations")
-    fields = ["methane_factor", "methane_mol", "status", "calculated_K", "residual_K", "structure", "fluid_phases", "aqueous_x", "fraction_of_species_in_vapor", "hydrate_residual", "balance_residual", "fixed_sI_K", "fixed_sII_K", "lattice_check"]
+    fields = [
+        "methane_factor",
+        "methane_mol",
+        "status",
+        "calculated_K",
+        "residual_K",
+        "structure",
+        "fluid_phases",
+        "aqueous_x",
+        "fraction_of_species_in_vapor",
+        "hydrate_residual",
+        "balance_residual",
+        "fixed_sI_K",
+        "fixed_sII_K",
+        "lattice_check",
+    ]
     baseline = {}
     failures = 0
     with args.output.open("w", newline="") as dest:

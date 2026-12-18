@@ -96,7 +96,7 @@ public class SaturationTemperature extends BasePVTsimulation {
           false);
       if (Double.isNaN(result)) {
         getThermoSystem().setTemperature(MAXIMUM_SEARCH_TEMPERATURE_K);
-        thermoOps.TPflash();
+        thermoOps.TPflashForModel();
         return getThermoSystem().getTemperature();
       }
       return result;
@@ -149,7 +149,7 @@ public class SaturationTemperature extends BasePVTsimulation {
    */
   private boolean isTwoPhaseAtTemperature(double trialTemperature) {
     getThermoSystem().setTemperature(trialTemperature);
-    thermoOps.TPflash();
+    thermoOps.TPflashForModel();
     return getThermoSystem().getNumberOfPhases() > 1;
   }
 
@@ -174,7 +174,7 @@ public class SaturationTemperature extends BasePVTsimulation {
       }
     } while (Math.abs(maxTemp - minTemp) > TEMPERATURE_TOLERANCE_K && iteration < MAXIMUM_BISECTION_ITERATIONS);
     getThermoSystem().setTemperature(maxTemp);
-    thermoOps.TPflash();
+    thermoOps.TPflashForModel();
     return getThermoSystem().getTemperature();
   }
 

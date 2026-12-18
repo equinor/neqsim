@@ -75,6 +75,27 @@ for case in read("matched-v101"):
     assert 0 < case["frozen_trip_after_block_s"] < 60
 flare = read("flare")
 assert flare["peak_total_kg_s"] > 0 and flare["peak_header_mach"] > 0
+cold_start = read("cold-start")
+for name in ("healthy_dt_0_50", "healthy_dt_0_25"):
+    case = cold_start[name]
+    assert case["state"] == "COMPLETED"
+    assert case["nativeEnergyReportComplete"]
+    assert case["nativeMaximumRelativeEnergyResidual"] <= 1.0e-5
+    assert case["relativeIndependentEnergyResidual"] <= 1.0e-5
+    assert case["relativeVolumeResidual"] <= 1.0e-5
+    assert case["maxAbsMassResidualKg"] <= 1.0e-8
+    assert case["maxComponentResidualMol"] <= 1.0e-8
+    assert 0.10 <= case["finalLiquidLevelFraction"] < 1.0
+    assert case["peakPressureBara"] <= 26.0 + 1.0e-9
+assert cold_start["completionTimeSensitivitySeconds"] <= 0.50
+assert cold_start["peakPressureSensitivityBar"] <= 0.25
+assert cold_start["finalLevelSensitivityFraction"] <= 0.01
+assert cold_start["deterministicReplayMatches"]
+assert cold_start["stuck_actuator"]["state"] == "FAILED"
+assert cold_start["stuck_actuator"]["firstOutStepId"] == "CRACK-CHV-100"
+assert cold_start["stuck_actuator"]["finalValveOpeningPercent"] == 0.0
+assert cold_start["inhibited_start"]["state"] == "FAILED"
+assert cold_start["inhibited_start"]["admittedMassKg"] == 0.0
 procedures = read("procedures")
 for name in (
     "turndown_dt_0_50",
@@ -155,6 +176,6 @@ assert all(
 )
 print(
     "PASS: steady and dynamic reference cases, physical procedures, deterministic replay, "
-    "actuator faults, native V-101 replay, SAS/emulator equivalence, exact DEXPI/I/O traceability "
+    "actuator faults, native V-101 cold start and replay, SAS/emulator equivalence, exact DEXPI/I/O traceability "
     "and timestep refinement."
 )

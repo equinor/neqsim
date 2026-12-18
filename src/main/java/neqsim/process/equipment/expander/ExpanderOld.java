@@ -25,11 +25,15 @@ public class ExpanderOld extends TwoPortEquipment implements ExpanderInterface {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Thermodynamic system used in the expansion calculation. */
   SystemInterface thermoSystem;
+  /** Thermodynamic operations for the working system. */
   ThermodynamicOperations thermoOps;
 
   // TODO: neither subclass of Compressor nor TwoPortEquipment, nor used. remove class?
+  /** Outlet minus inlet enthalpy from the last run. */
   double dH = 0.0;
+  /** Specified outlet pressure in bara. */
   double pressure = 0.0;
 
   /**

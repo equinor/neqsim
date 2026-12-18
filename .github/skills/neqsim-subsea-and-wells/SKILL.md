@@ -1,7 +1,7 @@
 ---
 name: neqsim-subsea-and-wells
 description: "Subsea systems, DNV-RP-F109 on-bottom stability, DNV-RP-F105 free span, DNV-RP-F101 corroded pipe, well design, SURF cost and tieback analysis with NeqSim. USE WHEN: designing subsea fields, screening pipeline/cable/umbilical stability or metal loss, sizing flowlines and umbilicals, estimating well cost, casing design, comparing tiebacks, or configuring trees, manifolds, boosters and risers."
-last_verified: "2026-08-02"
+last_verified: "2026-12-09"
 ---
 
 # NeqSim Subsea & Wells Skill
@@ -26,6 +26,15 @@ Keep mechanical/design equipment as geometry and cost owners; use the existing
 LoopedPipeNetwork for detailed steady hydraulics and TwoFluidPipeNetwork for its
 bounded storage-node transient scope. Architecture builders and PLEM/template
 labels alone do not establish pressure-flow or conservation qualification.
+
+For the pressure balance of wells through templates, flowlines and risers to a host, including dead and shut-in
+wells, the reservoir-to-host temperature profile and the JSON entry point `WellNetworkJsonSolver.solve`, see the
+"Well networks" section of that skill.
+
+`LineDesign.designCode(...)` selects a legacy screening code and accepts the constant or its written form
+(`"DNV-OS-F101"`, `"ASME B31.8"`). `"DNV-ST-F101"` is rejected with a message: attach the current limit states with
+`dnvStF101Input(...)`. A mechanical design, its cost estimate and its design standards can now be hashed and
+printed; `hashCode()` used to recurse without end.
 
 ## Subsea Development Architecture
 
@@ -482,13 +491,20 @@ equipment types, geometry, engineering-basis reference, and one or more explicit
 context)` and retain its readiness findings and full input provenance. See
 `docs/process/dnv_rp_f109_on_bottom_stability.md` for the complete Java pattern.
 
-The absolute-static route calculates normal Morison drag/inertia and lift, then
-checks vertical equilibrium and horizontal demand against friction plus explicit
+The absolute-static route separately checks static flotation from specific gravity,
+normal Morison drag/inertia and hydrodynamic lift, then checks horizontal demand against friction plus explicit
 passive soil resistance. External-response routes check supplied displacement at
 0.5D, 10D, or a project limit, and require affirmative response-model validity plus
-a traceable basis. NeqSim does not reproduce generalized design tables, generate
+a traceable basis. `EXTERNAL_REQUIRED_WEIGHT` instead checks a qualified external
+required submerged weight against the actual weight and retains that requirement in
+the case result. NeqSim does not reproduce generalized design tables, generate
 dynamic response, qualify pipe-soil inputs, or claim DNV conformity. Treat every
 result, including a pass, as `CALCULATED_REVIEW_REQUIRED`.
+
+The public StableLines v1.7 Appendix A regressions check the 2017-era static-flotation
+equation and its rounded 284 N/m minimum submerged weight, then import the KP 0 empty
+and operating required weights as external evidence. They do not qualify the
+supported edition, environmental transformations, generalized tables, soils, or response methods.
 
 ---
 

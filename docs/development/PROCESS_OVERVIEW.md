@@ -122,6 +122,13 @@ ISO 7200, the content level ISO 10628-1 and the symbols ISO 10628-2 / ISO 14617 
 text and conformance is not claimed (the drawing note says so). Colour is a project convention (Okabe-Ito
 palette) defined in the legend; the monochrome variant encodes the service by dash pattern.
 
+The one-sheet overview and the detail-sheet PFDs use separate renderers. Detail sheets created through
+`psr_diagrams.build_pfd` use `PfdDiagram`: a stream's `dash` pattern covers every routed leg, including the arrow segment,
+and the legend repeats a pattern only when all streams assigned to that fluid use it. If one fluid mixes solid
+and dashed streams, the legend stays solid. For colour-independent delivery, keep one pattern per fluid,
+preserve stream numbers and labels, and inspect both the overview's monochrome export and the detail sheets;
+a dash pattern is drawing evidence, not a replacement for topology or fluid classification.
+
 ## Validation record
 
 | Id | Check |
@@ -145,10 +152,10 @@ Status `FAIL` blocks delivery; `WARN` (typically the crossing count) needs the r
 
 ## Tests
 
-`devtools/test_process_overview.py` runs the complete pipeline on the synthetic plant (`ppo_examples`) without a
+`devtools/tests/test_process_overview.py` runs the complete pipeline on the synthetic plant (`ppo_examples`) without a
 JVM: reductions and mapping, train grouping, layout determinism and orthogonality, symbol library, exports
 (page size, embedded fonts, editable SVG), validation record and CLI.
-`devtools/test_process_report_regressions.py` adds signed small/trace/unavailable flow cases, table
+`devtools/tests/process_report/test_process_report_regressions.py` adds signed small/trace/unavailable flow cases, table
 precision, external driver-label review, an oversized single-section slide and the main-overview-only option.
 
 Related: [process-study report](PROCESS_STUDY_REPORT.md), skill `professional-process-overview`, skill

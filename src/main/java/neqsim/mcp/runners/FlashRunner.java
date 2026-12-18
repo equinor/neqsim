@@ -69,7 +69,7 @@ public class FlashRunner {
           "hydrateTP", "dewPointTemperature", "dewPointPressure", "bubblePointTemperature", "bubblePointPressure"));
 
   private static final List<String> SUPPORTED_MODELS = Collections
-      .unmodifiableList(Arrays.asList("SRK", "PR", "CPA", "GERG2008", "PCSAFT", "UMRPRU"));
+      .unmodifiableList(Arrays.asList("SRK", "PR", "CPA", "ECPA", "GERG2008", "PCSAFT", "UMRPRU"));
 
   /**
    * Private constructor — all methods are static.
@@ -212,11 +212,7 @@ public class FlashRunner {
     // --- Create fluid ---
     SystemInterface fluid;
     try {
-      fluid = createFluid(model, temperatureK, pressureBara);
-      for (Map.Entry<String, Double> comp : components.entrySet()) {
-        fluid.addComponent(comp.getKey(), comp.getValue());
-      }
-      fluid.setMixingRule(mixingRule);
+      fluid = prepareFlash(model, temperatureK, pressureBara, flashType, mixingRule, components);
     } catch (Exception e) {
       return errorJson("FLUID_ERROR", "Failed to create fluid: " + e.getMessage(),
           "Check component names and fluid parameters");
@@ -273,6 +269,9 @@ public class FlashRunner {
       }
 
       // Initialize all properties (thermo + transport)
+      if ("ECPA".equals(model)) {
+        ElectrolyteFlash.checkPhase(fluid);
+      }
       fluid.initProperties();
     } catch (Exception e) {
       return errorJson("FLASH_ERROR", "Flash calculation failed (" + flashType + "): " + e.getMessage(),
@@ -283,6 +282,9 @@ public class FlashRunner {
     // --- Build response ---
     try {
       FluidResponse fluidResponse = new FluidResponse("flash-result", fluid);
+      if ("ECPA".equals(model)) {
+        ElectrolyteFlash.report(fluid, fluidResponse);
+      }
       String fluidJson = GSON.toJson(fluidResponse);
 
       JsonObject result = new JsonObject();
@@ -547,6 +549,30 @@ public class FlashRunner {
   }
 
   /**
+   * Prepare the two runFlash entry points without enabling electrolyte requests in unrelated fluid consumers.
+   *
+   * @param model requested EOS
+   * @param temperatureK absolute temperature in K
+   * @param pressureBara absolute pressure in bar
+   * @param type flash operation
+   * @param rule mixing rule
+   * @param components relative molar amounts
+   * @return configured system before equilibrium
+   */
+  private static SystemInterface prepareFlash(String model, double temperatureK, double pressureBara, String type,
+      String rule, Map<String, Double> components) {
+    if ("ECPA".equals(model)) {
+      return ElectrolyteFlash.create(temperatureK, pressureBara, type, rule, components);
+    }
+    SystemInterface fluid = createFluid(model, temperatureK, pressureBara);
+    for (Map.Entry<String, Double> comp : components.entrySet()) {
+      fluid.addComponent(comp.getKey(), comp.getValue());
+    }
+    fluid.setMixingRule(rule);
+    return fluid;
+  }
+
+  /**
    * Creates a SystemInterface based on the model type string.
    *
    * @param model the model name (e.g., "SRK", "PR", "CPA")
@@ -649,11 +675,7 @@ public class FlashRunner {
     // --- Create fluid ---
     SystemInterface fluid;
     try {
-      fluid = createFluid(model, temperatureK, pressureBara);
-      for (Map.Entry<String, Double> comp : components.entrySet()) {
-        fluid.addComponent(comp.getKey(), comp.getValue());
-      }
-      fluid.setMixingRule(mixingRule);
+      fluid = prepareFlash(model, temperatureK, pressureBara, flashType, mixingRule, components);
     } catch (Exception e) {
       return typedError("FLUID_ERROR", "Failed to create fluid: " + e.getMessage(),
           "Check component names and fluid parameters");
@@ -707,6 +729,9 @@ public class FlashRunner {
             "Use one of: " + SUPPORTED_FLASH_TYPES);
       }
 
+      if ("ECPA".equals(model)) {
+        ElectrolyteFlash.checkPhase(fluid);
+      }
       fluid.initProperties();
     } catch (Exception e) {
       return typedError("FLASH_ERROR", "Flash calculation failed (" + flashType + "): " + e.getMessage(),
@@ -716,6 +741,9 @@ public class FlashRunner {
     // --- Build typed result ---
     try {
       FluidResponse fluidResponse = new FluidResponse("flash-result", fluid);
+      if ("ECPA".equals(model)) {
+        ElectrolyteFlash.report(fluid, fluidResponse);
+      }
 
       List<String> phaseNames = new ArrayList<>();
       for (int i = 0; i < fluid.getNumberOfPhases(); i++) {

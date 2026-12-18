@@ -230,31 +230,35 @@ public interface StreamInterface extends ProcessEquipmentInterface {
   public double GCV();
 
   /**
-   * getGCV.
+   * Gross calorific value of the stream using real-gas ISO 6976:1995.
    *
-   * @param unit a String
-   * @param refTVolume a double in Celcius
-   * @param refTCombustion a double in Celcius
-   * @return a double
+   * @param unit J, kJ, MJ or kWh per m3, Sm3 (15 C), Nm3 (0 C), kg or mol, for example MJ/Sm3. Legacy volume, mass and
+   * molar select J/m3, J/kg and J/mol respectively.
+   * @param refTVolume metering reference temperature in degrees Celsius
+   * @param refTCombustion combustion reference temperature in degrees Celsius
+   * @return gross calorific value in the requested unit
+   * @throws IllegalArgumentException for unsupported units or incompatible reference conditions
    */
   public double getGCV(String unit, double refTVolume, double refTCombustion);
 
   /**
-   * getWI.
+   * Superior Wobbe index using real-gas ISO 6976:1995.
    *
-   * @param unit a String
-   * @param refTVolume a double in Celcius
-   * @param refTCombustion a double in Celcius
-   * @return a double
+   * @param unit output unit as for {@link #getGCV(String, double, double)}. Use a volume basis for gas
+   * interchangeability.
+   * @param refTVolume metering reference temperature in degrees Celsius
+   * @param refTCombustion combustion reference temperature in degrees Celsius
+   * @return superior Wobbe index in the requested unit
+   * @throws IllegalArgumentException for unsupported units or incompatible reference conditions
    */
   public double getWI(String unit, double refTVolume, double refTCombustion);
 
   /**
-   * getWI.
+   * Create a real-gas ISO 6976:1995 calculation on a copy of the fluid.
    *
-   * @param unit a String
-   * @param refTVolume a double in Celcius
-   * @param refTCombustion a double in Celcius
+   * @param unit calculation basis (volume, mass or molar)
+   * @param refTVolume metering reference temperature in degrees Celsius
+   * @param refTCombustion combustion reference temperature in degrees Celsius
    * @return a Standard_ISO6976
    */
   public Standard_ISO6976 getISO6976(String unit, double refTVolume, double refTCombustion);
@@ -269,12 +273,14 @@ public interface StreamInterface extends ProcessEquipmentInterface {
   public double LCV();
 
   /**
-   * Calculates the hydrocarbon dew point of the stream.
+   * Calculates the onset of hydrocarbon condensation on cooling at the specified pressure.
    *
    * @param temperatureUnit the unit of the temperature to be used (e.g., "C" for Celsius, "K" for Kelvin)
    * @param refpressure the reference pressure at which the dew point is to be calculated
    * @param refPressureUnit the unit of the reference pressure (e.g., "bar", "Pa")
    * @return the hydrocarbon dew point temperature in the specified temperature unit
+   * @throws IllegalStateException if a cooling boundary cannot be verified
+   * @throws IllegalArgumentException for an invalid pressure or unit
    */
   public double getHydrocarbonDewPoint(String temperatureUnit, double refpressure, String refPressureUnit);
 }

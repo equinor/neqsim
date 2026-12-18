@@ -87,6 +87,8 @@ public class EquipmentListItem implements java.io.Serializable {
   }
 
   String tag = "";
+  String tagSource = "";
+  String typeCode = "";
   String name = "";
   String service = "";
   String area = "";
@@ -99,6 +101,10 @@ public class EquipmentListItem implements java.io.Serializable {
   int installed = 1;
   String sparing = "1 x 100%";
   String orientation = "";
+  double moduleLengthM = Double.NaN;
+  double moduleWidthM = Double.NaN;
+  double moduleHeightM = Double.NaN;
+  boolean reviewGeometry;
   String fluid = "";
   double massFlowKgPerHour = Double.NaN;
   double operatingPressureBarg = Double.NaN;
@@ -125,6 +131,7 @@ public class EquipmentListItem implements java.io.Serializable {
   DriverType compressorDriverType;
   String capacity = "";
   String keyData = "";
+  final Map<String, Object> packedColumnDesign = new LinkedHashMap<String, Object>();
   double dryWeightTonnes = Double.NaN;
   double operatingWeightTonnes = Double.NaN;
   double testWeightTonnes = Double.NaN;
@@ -158,6 +165,27 @@ public class EquipmentListItem implements java.io.Serializable {
    */
   public String getTag() {
     return tag;
+  }
+
+  /**
+   * Returns where the tag came from.
+   *
+   * @return "user" (set with {@link EquipmentList#setTag}), "unit name" (a plant tag found in the NeqSim unit name) or
+   * "generated"
+   */
+  public String getTagSource() {
+    return tagSource;
+  }
+
+  /**
+   * Returns the NORSOK Z-DP-002 style equipment type code, for example VA (separator), VG (scrubber), HA (shell and
+   * tube), HB (plate), HC (air cooled), KA (centrifugal compressor) or PA (centrifugal pump). When the tag is a plant
+   * tag the code is taken from the tag.
+   *
+   * @return type code, empty for valves
+   */
+  public String getTypeCode() {
+    return typeCode;
   }
 
   /**
@@ -665,6 +693,8 @@ public class EquipmentListItem implements java.io.Serializable {
   public Map<String, Object> toMap() {
     Map<String, Object> map = new LinkedHashMap<String, Object>();
     map.put("tag", tag);
+    map.put("tagSource", tagSource);
+    map.put("typeCode", typeCode);
     map.put("service", service);
     map.put("neqsimName", name);
     map.put("neqsimClass", neqsimClass);
@@ -676,6 +706,11 @@ public class EquipmentListItem implements java.io.Serializable {
     map.put("installed", installed);
     map.put("sparing", sparing);
     map.put("orientation", orientation);
+    put(map, "moduleLength_m", moduleLengthM);
+    put(map, "moduleWidth_m", moduleWidthM);
+    put(map, "moduleHeight_m", moduleHeightM);
+    if (innerDiameterMm > 0 && wallThicknessMm > 0)
+      put(map, "outsideDiameter_mm", innerDiameterMm + 2 * wallThicknessMm);
     map.put("fluid", fluid);
     put(map, "massFlow_kg_per_h", massFlowKgPerHour);
     put(map, "operatingPressure_barg", operatingPressureBarg);
@@ -700,6 +735,9 @@ public class EquipmentListItem implements java.io.Serializable {
     map.put("driver", driver);
     map.put("capacity", capacity);
     map.put("keyData", keyData);
+    if (packedColumnDesign != null && !packedColumnDesign.isEmpty()) {
+      map.put("packedColumnDesign", new LinkedHashMap<String, Object>(packedColumnDesign));
+    }
     put(map, "dryWeight_t", dryWeightTonnes);
     put(map, "operatingWeight_t", operatingWeightTonnes);
     put(map, "testWeight_t", testWeightTonnes);

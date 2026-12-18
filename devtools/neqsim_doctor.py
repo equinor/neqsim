@@ -8,19 +8,29 @@ Usage:
     neqsim doctor          # run all checks
     neqsim doctor --fix    # attempt auto-fixes where possible
     neqsim doctor --skip-jar  # check a CLI installation before the Java build
+    neqsim doctor --verbose  # include setup settings and runtime details
 
 Inspired by OpenClaw's `openclaw doctor` pattern.
 """
 
+import argparse
 import glob
+import hashlib
+import json
 import os
 import re
+import shlex
 import shutil
+import site
 import subprocess
 import sys
 import sysconfig
 import time
+import tomllib
 from datetime import datetime
+from importlib import metadata
+from importlib.metadata import entry_points
+from pathlib import Path
 
 try:
     import quiet_subprocess
@@ -35,9 +45,37 @@ PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 # Toolkit mode: installed via pip / the agent plugin, no source checkout beside us.
 TOOLKIT_MODE = not os.path.isfile(os.path.join(PROJECT_ROOT, "pom.xml"))
 MCP_MIN_JAVA = 21
+MARKETPLACE_API_ENDPOINT = (
+    "repos/equinor/neqsim-copilot-plugin/contents/marketplace.json"
+)
 
 # ── Result tracking ──────────────────────────────────────
 _results = []
+_VERBOSE_ENVIRONMENT_VARIABLES = (
+    "NEQSIM_PYTHON",
+    "NEQSIM_AGENTIC_AI_ROOT",
+    "NEQSIM_TASK_ROOT",
+    "NEQSIM_DOCUMENT_ROOT",
+    "NEQSIM_REPORT_TEMPLATE",
+    "NEQSIM_PROJECT_ROOT",
+    "NEQSIM_NO_VSCODE",
+    "NEQSIM_NO_EXPLORER",
+    "NEQSIM_JAR",
+    "NEQSIM_MCP_JAVA",
+    "NEQSIM_VSCODE_FLAVOR",
+    "NEQSIM_VSCODE_SKILLS_DIR",
+    "NEQSIM_VSCODE_AGENTS_DIR",
+    "NEQSIM_SKILL_NO_PIP",
+    "NEQSIM_SKILLS_HOME",
+    "NEQSIM_AGENTS_HOME",
+    "NEQSIM_AGENT_PLUGINS_HOME",
+    "JAVA_HOME",
+    "VIRTUAL_ENV",
+    "PLUGIN_DATA",
+    "PLUGIN_ROOT",
+    "APPDATA",
+    "XDG_CONFIG_HOME",
+)
 
 
 def _check(name, passed, message, fix_hint=None):
@@ -71,6 +109,520 @@ def _warn(name, message, fix_hint=None):
         print(f"       Hint: {fix_hint}")
 
 
+def _verbose_value(value):
+    """Return a single-line representation of a setup value."""
+    if value is None or value == "":
+        return "(unset)"
+    return repr(value)
+
+
+def _plugin_snapshot_manifests():
+    """Find installed NeqSim plugin manifests and their installation roots."""
+    import json
+
+    from pathlib import Path
+
+    import discovery_registry
+
+    override = os.environ.get("NEQSIM_AGENT_PLUGINS_HOME")
+    manifests = []
+    seen = set()
+    for base in discovery_registry.plugin_bases():
+        if override and os.path.normcase(
+            os.path.abspath(str(base))
+        ) == os.path.normcase(os.path.abspath(override)):
+            install_type = "custom plugin root (NEQSIM_AGENT_PLUGINS_HOME)"
+        elif str(base).endswith(os.path.join(".copilot", "installed-plugins")):
+            install_type = "Copilot CLI plugin snapshot"
+        elif str(base).endswith(os.path.join(".vscode", "agent-plugins")):
+            install_type = "VS Code marketplace plugin snapshot"
+        elif str(base).endswith(os.path.join("Code", "agentPlugins")):
+            install_type = "VS Code user-data plugin snapshot"
+        else:
+            install_type = "plugin snapshot"
+
+        for depth in range(1, 5):
+            pattern = "/".join(["*"] * depth + ["plugin.json"])
+            for manifest in sorted(base.glob(pattern)):
+                manifest = Path(manifest)
+                normalized = os.path.normcase(os.path.abspath(str(manifest)))
+                if normalized in seen or not manifest.is_file():
+                    continue
+                seen.add(normalized)
+                try:
+                    with manifest.open(encoding="utf-8") as handle:
+                        data = json.load(handle)
+                except (OSError, ValueError, UnicodeDecodeError):
+                    data = {}
+                if not isinstance(data, dict):
+                    data = {}
+                name = str(data.get("name") or manifest.parent.name)
+                if name in ("neqsim", "neqsim-community", "neqsim-enterprise"):
+                    manifests.append(
+                        {
+                            "name": name,
+                            "version": str(data.get("version") or ""),
+                            "manifest": manifest,
+                            "install_type": install_type,
+                        }
+                    )
+    return manifests
+
+
+def _plugin_toolkit_root(plugin_root=None):
+    """Resolve and validate one plugin toolkit, without guessing between snapshots."""
+    root = plugin_root or os.environ.get("PLUGIN_ROOT")
+    if not root:
+        roots = {
+            Path(item["manifest"]).parent.resolve()
+            for item in _plugin_snapshot_manifests()
+            if item["name"] == "neqsim"
+            and (Path(item["manifest"]).parent / "toolkit" / "pyproject.toml").is_file()
+        }
+        if len(roots) != 1:
+            print(
+                "Cannot select a NeqSim plugin toolkit: found "
+                f"{len(roots)} candidates. Specify --plugin-root PATH."
+            )
+            for candidate in sorted(roots):
+                print(f"  {candidate}")
+            return None
+        root = roots.pop()
+    root = Path(root).expanduser().resolve()
+    toolkit = root / "toolkit"
+    try:
+        manifest = json.loads((root / "plugin.json").read_text(encoding="utf-8"))
+        project = tomllib.loads(
+            (toolkit / "pyproject.toml").read_text(encoding="utf-8")
+        )
+    except (OSError, UnicodeError, ValueError) as error:
+        print(f"Cannot read plugin toolkit at {root}: {error}")
+        return None
+    if (
+        not isinstance(manifest, dict)
+        or manifest.get("name") != "neqsim"
+        or not isinstance(project.get("project"), dict)
+        or project["project"].get("name") != "neqsim-dev-setup"
+    ):
+        print(f"Not a NeqSim plugin with a neqsim-dev-setup toolkit: {root}")
+        return None
+    return root
+
+
+def _toolkit_files(toolkit, project):
+    """Return the files declared for installation by the bundled setuptools project."""
+    config = project.get("tool", {}).get("setuptools", {})
+    modules = config.get("py-modules")
+    packages = config.get("packages")
+    data = config.get("package-data", {})
+    if (
+        not isinstance(modules, list)
+        or not isinstance(packages, list)
+        or not isinstance(data, dict)
+    ):
+        raise ValueError(
+            "toolkit must declare setuptools py-modules, packages and package-data"
+        )
+    files = {}
+    for module in modules:
+        if not isinstance(module, str) or not module.isidentifier():
+            raise ValueError(f"invalid toolkit module: {module!r}")
+        path = toolkit / f"{module}.py"
+        if not path.is_file():
+            raise ValueError(f"bundled module is missing: {path}")
+        files[path.relative_to(toolkit).as_posix()] = path
+    for package in packages:
+        if not isinstance(package, str) or not all(
+            p.isidentifier() for p in package.split(".")
+        ):
+            raise ValueError(f"invalid toolkit package: {package!r}")
+        directory = toolkit.joinpath(*package.split("."))
+        if not directory.is_dir():
+            raise ValueError(f"bundled package is missing: {directory}")
+        patterns = ["*.py", *data.get("*", []), *data.get(package, [])]
+        for pattern in patterns:
+            if (
+                not isinstance(pattern, str)
+                or Path(pattern).is_absolute()
+                or ".." in Path(pattern).parts
+            ):
+                raise ValueError(f"invalid package-data pattern: {pattern!r}")
+            # Match setuptools' recursive glob semantics, including hidden files
+            # only when the pattern explicitly requests them.
+            for match in glob.glob(pattern, root_dir=directory, recursive=True):
+                path = directory / match
+                if (
+                    path.is_file()
+                    and "__pycache__" not in path.parts
+                    and path.suffix != ".pyc"
+                ):
+                    files[path.relative_to(toolkit).as_posix()] = path
+    if not files:
+        raise ValueError("toolkit declares no installable files")
+    return files
+
+
+def _fingerprint(files):
+    digest = hashlib.sha256()
+    for name, path in sorted(files.items()):
+        digest.update(name.encode("utf-8") + b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def _toolkit_comparison(root):
+    """Compare declared bundle files with installed distribution RECORD files."""
+    toolkit = root / "toolkit"
+    project = tomllib.loads((toolkit / "pyproject.toml").read_text(encoding="utf-8"))
+    source_version = project["project"]["version"]
+    source = _toolkit_files(toolkit, project)
+    source_hash = _fingerprint(source)
+    locations = {sysconfig.get_path("purelib"), sysconfig.get_path("platlib")}
+    user_site = site.getusersitepackages()
+    if site.ENABLE_USER_SITE and user_site in sys.path:
+        locations.add(user_site)
+    distributions = list(
+        metadata.distributions(name="neqsim-dev-setup", path=locations)
+    )
+    if not distributions:
+        return source_version, source_hash, None, None, False
+    if len(distributions) != 1:
+        raise ValueError("multiple toolkit distributions found for this interpreter")
+    dist = distributions[0]
+    direct_url = dist.read_text("direct_url.json")
+    if direct_url and json.loads(direct_url).get("dir_info", {}).get("editable"):
+        raise ValueError("editable toolkit installs cannot be compared")
+    if dist.files is None:
+        raise ValueError(
+            "installed toolkit has no RECORD file; cannot verify its contents"
+        )
+    installed = {}
+    for record in dist.files:
+        parts = record.parts
+        if (
+            ".." in parts
+            or "__pycache__" in parts
+            or any(part.endswith((".dist-info", ".data")) for part in parts)
+            or record.suffix == ".pyc"
+        ):
+            continue
+        installed[record.as_posix()] = Path(dist.locate_file(record))
+    if not installed:
+        raise ValueError(
+            "installed toolkit RECORD has no installed files; "
+            "editable installs cannot be compared"
+        )
+    if any(not path.is_file() for path in installed.values()):
+        return source_version, source_hash, dist.version, None, False
+    installed_hash = _fingerprint(installed)
+    dependencies = list(project["project"].get("dependencies", []))
+    for extra, requirements in (
+        project["project"].get("optional-dependencies", {}).items()
+    ):
+        extra = re.sub(r"[-_.]+", "-", extra).lower()
+        for requirement in requirements:
+            separator = " and " if ";" in requirement else "; "
+            dependencies.append(f'{requirement}{separator}extra == "{extra}"')
+    requires = dist.requires or []
+    normalize = lambda value: re.sub(r"\s+", "", value).lower().replace("'", '"')
+    metadata_matches = {normalize(value) for value in dependencies} == {
+        normalize(value) for value in requires
+    } and project["project"].get("requires-python") == dist.metadata.get(
+        "Requires-Python"
+    )
+    metadata_matches = metadata_matches and project["project"].get("scripts", {}) == {
+        entry.name: entry.value
+        for entry in dist.entry_points
+        if entry.group == "console_scripts"
+    }
+    return (
+        source_version,
+        source_hash,
+        dist.version,
+        installed_hash,
+        (
+            source_version == dist.version
+            and source_hash == installed_hash
+            and metadata_matches
+        ),
+    )
+
+
+def _report_toolkit_sync(root):
+    try:
+        plugin = json.loads((root / "plugin.json").read_text(encoding="utf-8"))
+        source_version, source_hash, version, installed_hash, synced = (
+            _toolkit_comparison(root)
+        )
+    except (OSError, UnicodeError, ValueError, KeyError, TypeError) as error:
+        print(f"Toolkit comparison unavailable: {error}")
+        return None
+    print(
+        f"Plugin: {root} (version {plugin.get('version') or 'unavailable'})\n"
+        f"Target Python: {sys.executable}"
+    )
+    print(f"Bundled toolkit: {source_version}, SHA-256 {source_hash}")
+    print(
+        f"Installed toolkit: {version or '(not installed)'}, "
+        f"SHA-256 {installed_hash or '(unavailable)'}"
+    )
+    print(f"Toolkit status: {'in sync' if synced else 'out of sync'}")
+    return synced
+
+
+def _check_toolkit_dependencies():
+    command = [sys.executable, "-m", "pip", "check"]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"Could not check dependencies: {error}. Run {shlex.join(command)}.")
+        return 1
+    if result.returncode:
+        print(
+            "Dependency check failed (possibly including other packages):\n"
+            f"{result.stdout}{result.stderr}\n"
+            f"Review and repair the reported requirements for {sys.executable}; "
+            f"retry {shlex.join(command)}."
+        )
+        return 1
+    print("Dependency check passed.")
+    return 0
+
+
+def update_plugin_toolkit(plugin_root=None):
+    """Reinstall the bundled toolkit into the Python running this command."""
+    root = _plugin_toolkit_root(plugin_root)
+    if root is None:
+        return 1
+    synced = _report_toolkit_sync(root)
+    if synced is None:
+        return 1
+    if synced:
+        print("Toolkit already synchronized.")
+        return _check_toolkit_dependencies()
+
+    toolkit = root / "toolkit"
+    sys.stdout.flush()
+    try:
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "install",
+                "--no-deps",
+                "--force-reinstall",
+                str(toolkit),
+            ],
+            timeout=300,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"Toolkit installation failed: {error}")
+        return 1
+    if result.returncode:
+        print(
+            f"Toolkit installation failed (pip exit {result.returncode}); "
+            "resolve the pip error above and retry."
+        )
+        return 1
+    if _report_toolkit_sync(root) is not True:
+        print(
+            "Toolkit installation could not be verified; "
+            "inspect the target Python and retry."
+        )
+        return 1
+    print("Toolkit refreshed. Dependencies were not changed.")
+    return _check_toolkit_dependencies()
+
+
+def _marketplace_plugin_versions():
+    """Return Marketplace plugin versions, or a diagnostic-safe error string."""
+    import base64
+    import json
+
+    try:
+        result = subprocess.run(
+            ["gh", "api", MARKETPLACE_API_ENDPOINT, "--jq", ".content"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            env={**os.environ, "GH_PROMPT_DISABLED": "1"},
+        )
+    except FileNotFoundError:
+        return None, "GitHub CLI (gh) is not installed"
+    except subprocess.TimeoutExpired:
+        return None, "GitHub CLI Marketplace lookup timed out after 10 seconds"
+    except OSError as error:
+        return None, str(error) or error.__class__.__name__
+    if result.returncode != 0:
+        detail = result.stderr.strip().splitlines()
+        return (
+            None,
+            detail[-1] if detail else f"gh api exited with status {result.returncode}",
+        )
+    try:
+        encoded = "".join(result.stdout.split())
+        if len(encoded) > 1400000:
+            return None, "marketplace metadata exceeded the 1 MB safety limit"
+        content = base64.b64decode(encoded, validate=True)
+        if len(content) > 1000000:
+            return None, "marketplace metadata exceeded the 1 MB safety limit"
+        marketplace = json.loads(content.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError) as error:
+        return None, str(error) or error.__class__.__name__
+
+    entries = marketplace.get("plugins") if isinstance(marketplace, dict) else None
+    if not isinstance(entries, list):
+        return None, "marketplace metadata has no valid plugins list"
+    versions = {
+        entry["name"]: str(entry.get("version") or "")
+        for entry in entries
+        if isinstance(entry, dict) and isinstance(entry.get("name"), str)
+    }
+    return versions, None
+
+
+def _plugin_version_key(version):
+    """Return a sortable version tuple for the Marketplace's numeric releases."""
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version or ""):
+        return None
+    return tuple(int(part) for part in version.split("."))
+
+
+def check_plugin_snapshots():
+    """Report installed NeqSim plugin versions and their Marketplace status."""
+    print("\n--- NeqSim plugin snapshots (--verbose) ---")
+    installed = _plugin_snapshot_manifests()
+    if not installed:
+        print("  No installed NeqSim plugin manifests detected.")
+        return
+
+    print("  Installed version source: plugin.json manifest")
+    print(f"  Marketplace version source: gh api {MARKETPLACE_API_ENDPOINT}")
+    marketplace_versions, error = _marketplace_plugin_versions()
+    if error:
+        print(f"  Marketplace comparison unavailable: {error}")
+
+    previous_name = None
+    for plugin in sorted(
+        installed,
+        key=lambda item: (item["name"], item["install_type"], str(item["manifest"])),
+    ):
+        name = plugin["name"]
+        installed_version = plugin["version"]
+        marketplace_version = marketplace_versions.get(name) if not error else None
+        if name != previous_name:
+            print(f"  {name} (Marketplace: {marketplace_version or 'unavailable'})")
+            previous_name = name
+        if error:
+            status = "comparison unavailable"
+        elif marketplace_version is None:
+            status = "comparison unavailable (plugin is not listed in Marketplace)"
+        elif not marketplace_version:
+            status = "comparison unavailable (Marketplace manifest has no version)"
+        elif not installed_version:
+            status = "comparison unavailable (installed manifest has no version)"
+        else:
+            installed_key = _plugin_version_key(installed_version)
+            marketplace_key = _plugin_version_key(marketplace_version)
+            if installed_key is None or marketplace_key is None:
+                status = "comparison unavailable (unsupported version format)"
+            elif installed_key == marketplace_key:
+                status = "up-to-date"
+            elif installed_key < marketplace_key:
+                status = "update available"
+            else:
+                status = "installed version is newer than Marketplace"
+        print(
+            "    {install_type}: {version} - {status}\n      {manifest}".format(
+                install_type=plugin["install_type"],
+                version=installed_version or "(version unavailable)",
+                status=status,
+                manifest=plugin["manifest"],
+            )
+        )
+
+
+def _print_verbose_diagnostics(plugin_root=None):
+    """Print allowlisted setup settings and runtime context without dumping env."""
+    print("\n--- Diagnostic details (--verbose) ---")
+    print(f"Python executable: {sys.executable!r}")
+    print(f"Python version: {sys.version.split()[0]}")
+    print(f"Python prefix: {sys.prefix!r}")
+    print(f"Python base prefix: {sys.base_prefix!r}")
+    print(f"Working directory: {os.getcwd()!r}")
+    print(f"'neqsim' on PATH: {shutil.which('neqsim')!r}")
+    print(f"'java' on PATH: {shutil.which('java')!r}")
+    root = _plugin_toolkit_root(plugin_root)
+    if root is None:
+        _warn("Plugin toolkit synchronization", "No unambiguous plugin selected.")
+    else:
+        synced = _report_toolkit_sync(root)
+        if synced is None:
+            _warn("Plugin toolkit synchronization", "Comparison unavailable.")
+        elif not synced:
+            _warn(
+                "Plugin toolkit synchronization",
+                "Installed toolkit differs from the selected bundle.",
+                fix_hint="Run `neqsim doctor --update --plugin-root PATH`.",
+            )
+
+    if SCRIPT_DIR not in sys.path:
+        sys.path.insert(0, SCRIPT_DIR)
+    try:
+        import new_task
+
+        settings_path = new_task.task_defaults_path()
+        settings = new_task.read_task_defaults()
+    except (ImportError, OSError, ValueError) as error:
+        print(f"Saved setup settings: unavailable ({error})")
+    else:
+        state = "present" if os.path.isfile(settings_path) else "not created"
+        print(f"Settings file: {settings_path!r} ({state})")
+        for key in (
+            "base_folder",
+            "task_root",
+            "task_roots",
+            "document_root",
+            "report_template",
+        ):
+            value = settings.get(key)
+            if key == "task_roots" and value is None:
+                continue
+            purpose = {
+                "task_root": " (preferred new-task destination)",
+                "task_roots": " (search roots; first is fallback destination)",
+            }.get(key, "")
+            print(f"  saved {key}: {_verbose_value(value)}{purpose}")
+        try:
+            from configure_folders import folder_status
+
+            status = folder_status()
+            for key, choice in status["current"].items():
+                print(f"  effective {key}: {choice['path']} ({choice['source']})")
+            print(
+                "  Existing task search/index roots: "
+                + (", ".join(status["search_roots"]) or "(none)")
+            )
+        except (ValueError, OSError) as error:
+            print(f"  Effective folders unavailable: {error}")
+
+    profiles = sorted(
+        {profile.name for profile in entry_points(group="neqsim.setup_profiles")}
+    )
+    print(
+        "Installed setup profiles: " + (", ".join(profiles) if profiles else "(none)")
+    )
+    check_plugin_snapshots()
+    print("NeqSim setup/plugin environment variables:")
+    for name in _VERBOSE_ENVIRONMENT_VARIABLES:
+        print(f"  {name}={_verbose_value(os.environ.get(name))}")
+    print(
+        "The full process environment is not shown. Values may contain local "
+        "paths; review them before sharing this output."
+    )
+
+
 # ══════════════════════════════════════════════════════════
 # Checks
 # ══════════════════════════════════════════════════════════
@@ -85,32 +637,38 @@ def _portable_jdk_hint():
 
     @return a multi-line remediation string tailored to the current platform
     """
+    jdk_home = os.path.join(os.path.expanduser("~"), "jdk-21")
     if sys.platform.startswith("win"):
         return (
-            "No admin? Use a portable JDK (no installer needed):\n"
+            "First run `neqsim java`; it searches standard install locations, "
+            "including Program Files. If no JDK is found, use an approved installer "
+            "or a portable JDK (no installer needed):\n"
             "         1. Download a Temurin JDK 21 .zip from "
             "https://adoptium.net/temurin/releases/?package=jdk\n"
-            "         2. Extract into your profile, e.g. C:\\Users\\<id>\\jdk-21\n"
-            "         3. Set user-scope env vars (no admin, new terminal to apply):\n"
-            "            [Environment]::SetEnvironmentVariable('JAVA_HOME','C:\\Users\\<id>\\jdk-21','User')\n"
-            "            [Environment]::SetEnvironmentVariable('PATH',"
-            "$env:PATH+';C:\\Users\\<id>\\jdk-21\\bin','User')\n"
+            "         2. Extract into a writable folder in your profile, e.g. {}\n"
+            "         3. Review it with `neqsim java`. After you explicitly consent, "
+            "save JAVA_HOME for your user with:\n"
+            '            neqsim java --set-user-home "{}"\n'
+            "            (This does not change PATH or machine-level settings.)\n"
             "         mvnw.cmd needs java on PATH or a valid JAVA_HOME to build."
-        )
+        ).format(jdk_home, jdk_home)
     return (
-        "No admin? Use a portable JDK (no installer needed):\n"
+        "First run `neqsim java`; it searches standard install locations. If no JDK "
+        "is found, use your OS or organization-approved installer, or a portable JDK "
+        "(no installer needed):\n"
         "         1. Download a Temurin JDK 21 .tar.gz from "
         "https://adoptium.net/temurin/releases/?package=jdk\n"
-        "         2. Extract into your home dir, e.g. $HOME/jdk-21\n"
-        "         3. Add to your shell rc file:\n"
-        "            export JAVA_HOME=$HOME/jdk-21\n"
-        "            export PATH=$JAVA_HOME/bin:$PATH\n"
+        "         2. Extract into a writable folder in your home directory, e.g. {}\n"
+        "         3. Review it with `neqsim java`. After you explicitly consent, "
+        "save JAVA_HOME for your user with:\n"
+        '            neqsim java --set-user-home "{}"\n'
+        "            (This does not change PATH or machine-level settings.)\n"
         "         ./mvnw needs java on PATH or a valid JAVA_HOME to build."
-    )
+    ).format(jdk_home, jdk_home)
 
 
 def _discovered_java_hint():
-    """Return a hint naming an installed Java that is simply not on PATH.
+    """Return a hint listing suitable standalone JDKs and the selected candidate.
 
     Java is frequently installed on managed corporate machines without being
     exported, so point at what is already there before asking for a download.
@@ -119,27 +677,36 @@ def _discovered_java_hint():
     """
     sys.path.insert(0, SCRIPT_DIR)
     try:
-        from java_locator import find_java_installs
+        from java_locator import find_jdk_installs
     except ImportError:
         return None
-    installs = find_java_installs()
+    installs = find_jdk_installs()
     if not installs:
         return None
     best = installs[0]
-    if sys.platform.startswith("win"):
-        persist = (
-            "         Make it permanent (user scope, no admin, new terminal to apply):\n"
-            f"            [Environment]::SetEnvironmentVariable('JAVA_HOME','{best.home}','User')"
+    candidates = "; ".join(
+        f"JDK {install.major} at {install.home} [{install.source}]"
+        for install in installs
+    )
+    java_home_is_set = bool(os.environ.get("JAVA_HOME", "").strip())
+    configure = (
+        "Existing JAVA_HOME is set but invalid and will not be overwritten."
+        if java_home_is_set
+        else (
+            "After you explicitly consent, save the selected user-level value with "
+            f'`neqsim java --set-user-home "{best.home}"`.'
         )
-    else:
-        persist = (
-            "         Make it permanent by adding to your shell rc file:\n"
-            f"            export JAVA_HOME={best.home}"
-        )
+    )
     return (
-        "Java {v} is already installed here (found via {s}):\n"
-        "            {h}\n{persist}"
-    ).format(v=best.major or "?", s=best.source, h=best.home, persist=persist)
+        "Standalone JDK candidates (newest first): {candidates}.\n"
+        "Selected JDK {version} at {home}. {configure} The hook changes no persistent "
+        "setting; fully restart VS Code/Copilot after saving."
+    ).format(
+        candidates=candidates,
+        version=best.major,
+        home=best.home,
+        configure=configure,
+    )
 
 
 def _java_missing_hint():
@@ -172,15 +739,22 @@ def _parse_java_major(version_output):
 
 
 def _java_home_is_valid():
-    """Return whether JAVA_HOME points at a usable JDK.
+    """Return whether JAVA_HOME points at a working JDK 8 or newer.
 
     @return a (is_valid, java_home) tuple; java_home is "" when unset
     """
     java_home = os.environ.get("JAVA_HOME", "").strip()
     if not java_home:
         return False, ""
-    java_bin = "java.exe" if sys.platform.startswith("win") else "java"
-    return os.path.isfile(os.path.join(java_home, "bin", java_bin)), java_home
+    sys.path.insert(0, SCRIPT_DIR)
+    try:
+        from java_locator import inspect_jdk
+    except ImportError:
+        return False, java_home
+    return (
+        inspect_jdk(java_home, source="JAVA_HOME", min_major=8) is not None,
+        java_home,
+    )
 
 
 def check_java():
@@ -234,12 +808,21 @@ def check_java():
             fix_hint=f"Add {java_home}{os.sep}bin to PATH (user-scope, no admin)",
         )
     else:
-        _check(
-            "Java installed",
-            False,
-            "No java on PATH and JAVA_HOME is not set/valid",
-            fix_hint=_java_missing_hint(),
-        )
+        discovered_hint = _discovered_java_hint()
+        if discovered_hint:
+            _warn(
+                "Java installed",
+                "No java on PATH or valid JAVA_HOME; a standalone JDK was found. "
+                "Configure PATH or JAVA_HOME before using mvnw.",
+                fix_hint=discovered_hint,
+            )
+        else:
+            _check(
+                "Java installed",
+                False,
+                "No java on PATH and JAVA_HOME is not set/valid",
+                fix_hint=_portable_jdk_hint(),
+            )
 
     # JAVA_HOME status (mvnw prefers it; a stale value silently breaks builds).
     if os.environ.get("JAVA_HOME", "").strip():
@@ -276,23 +859,37 @@ def check_java():
                 else "NeqSim requires JDK 8 or newer. " + _portable_jdk_hint()
             ),
         )
-        # The installed plugin needs Java 21 for its MCP server. In a source
-        # workspace, older supported JDKs may still run CLI-only checks, so report
-        # the MCP limitation without failing unrelated workspace health checks.
-        mcp_name = f"Java version >= {MCP_MIN_JAVA} (MCP server)"
-        mcp_message = f"Detected Java {major}"
-        mcp_hint = (
-            f"The NeqSim MCP server needs a JDK {MCP_MIN_JAVA}+ (winget install "
-            f"EclipseAdoptium.Temurin.{MCP_MIN_JAVA}.JDK). "
-        ) + _portable_jdk_hint()
-        if major >= MCP_MIN_JAVA:
-            _check(mcp_name, True, mcp_message)
-        elif TOOLKIT_MODE:
-            _check(mcp_name, False, mcp_message, fix_hint=mcp_hint)
-        else:
-            _warn(mcp_name, mcp_message, fix_hint=mcp_hint)
         if major < MCP_MIN_JAVA and java_on_path:
             _check_shadowed_jdk(major, java_home_valid, java_home)
+
+    sys.path.insert(0, SCRIPT_DIR)
+    try:
+        from java_locator import find_jdk_installs
+
+        mcp_jdks = find_jdk_installs(min_major=MCP_MIN_JAVA)
+    except ImportError:
+        mcp_jdks = []
+    mcp_name = f"Standalone JDK version >= {MCP_MIN_JAVA} (MCP server)"
+    if mcp_jdks:
+        selected = mcp_jdks[0]
+        _check(
+            mcp_name,
+            True,
+            f"Validated JDK {selected.major} at {selected.home}",
+        )
+    else:
+        mcp_hint = f"No working standalone JDK {MCP_MIN_JAVA}+ was found. " + (
+            _discovered_java_hint() or _portable_jdk_hint()
+        )
+        if TOOLKIT_MODE:
+            _check(
+                mcp_name,
+                False,
+                "No validated standalone JDK 21+ found",
+                fix_hint=mcp_hint,
+            )
+        else:
+            _warn(mcp_name, "No validated standalone JDK 21+ found", fix_hint=mcp_hint)
     return major
 
 
@@ -342,6 +939,33 @@ def _check_shadowed_jdk(path_major, java_home_valid, java_home):
     )
 
 
+def check_uv():
+    """Report whether uv can be used to create Python virtual environments."""
+    print("\n--- Python environment tooling ---")
+    executable = shutil.which("uv")
+    if not executable:
+        _warn("uv", "Not found on PATH (optional)")
+        return
+    try:
+        result = subprocess.run(
+            [executable, "--version"], capture_output=True, text=True, timeout=5
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        _warn("uv", f"Found at {executable}, but could not run: {exc}")
+        return
+    if result.returncode != 0:
+        detail = result.stderr.strip() or f"exit code {result.returncode}"
+        _warn("uv", f"Found at {executable}, but --version failed: {detail}")
+        return
+    version = result.stdout.strip()
+    _check(
+        "uv",
+        True,
+        f"{version or 'Available'} ({executable}); can create CLI and skill "
+        "virtual environments with uv venv",
+    )
+
+
 def check_maven():
     """Check Maven wrapper is available."""
     print("\n--- Maven ---")
@@ -353,11 +977,7 @@ def check_maven():
     _check(
         "Maven wrapper",
         os.path.isfile(mvnw),
-        (
-            f"Found: {os.path.basename(mvnw)}"
-            if os.path.isfile(mvnw)
-            else "Not found"
-        ),
+        (f"Found: {os.path.basename(mvnw)}" if os.path.isfile(mvnw) else "Not found"),
         fix_hint="mvnw / mvnw.cmd should be in the repo root",
     )
 
@@ -428,6 +1048,87 @@ def check_neqsim_jar():
         )
 
 
+_NEQSIM_JAR_VERSION = re.compile(r"^neqsim-(\d+(?:\.\d+){1,3})\.jar$", re.IGNORECASE)
+_MCP_JAR_VERSION = re.compile(
+    r"^neqsim-mcp-server-(\d+(?:\.\d+){1,3})-runner\.jar$", re.IGNORECASE
+)
+
+
+def _version_tuple(text):
+    """Return a dotted numeric version as a comparable 3-tuple, or None."""
+    match = re.match(r"^v?(\d+(?:\.\d+){0,3})$", str(text).strip())
+    if not match:
+        return None
+    parts = [int(part) for part in match.group(1).split(".")]
+    return tuple((parts + [0, 0, 0])[:3])
+
+
+def _latest_known_neqsim_version():
+    """Newest NeqSim release recorded on this machine, as ``(version, source)``.
+
+    Uses only local evidence so the check stays offline: the release the MCP
+    launcher resolved (``latest-release.txt``, refreshed daily) and the versions
+    of cached MCP server jars, which are built from NeqSim releases.
+    """
+    cache = os.path.join(os.path.expanduser("~"), ".neqsim", "mcp-server")
+    folders = [cache]
+    if os.environ.get("PLUGIN_DATA"):
+        folders.insert(0, os.environ["PLUGIN_DATA"])
+    candidates = []
+    for folder in folders:
+        marker = os.path.join(folder, "latest-release.txt")
+        try:
+            with open(marker, encoding="utf-8") as handle:
+                parts = handle.read().split()
+            if parts and _version_tuple(parts[0]):
+                candidates.append((parts[0].lstrip("v"), "latest release"))
+        except OSError:
+            pass
+        for jar in glob.glob(os.path.join(folder, "neqsim-mcp-server-*-runner.jar")):
+            match = _MCP_JAR_VERSION.match(os.path.basename(jar))
+            if match:
+                candidates.append((match.group(1), "MCP server jar"))
+    if not candidates:
+        return None
+    return max(candidates, key=lambda item: _version_tuple(item[0]))
+
+
+def _check_jar_is_current(jar_name, upgrade_hint):
+    """Report a NeqSim JAR older than the newest release known on this machine.
+
+    A JAR a minor or major version behind fails the check, because classes and
+    fixes added since then are missing and scripts fail late or return old
+    results. A patch-only difference is a warning, since the pip package can
+    trail a fresh patch release.
+    """
+    match = _NEQSIM_JAR_VERSION.match(os.path.basename(jar_name))
+    latest = _latest_known_neqsim_version()
+    if not match or not latest:
+        return
+    jar_version = _version_tuple(match.group(1))
+    latest_version, source = latest
+    latest_tuple = _version_tuple(latest_version)
+    name = "NeqSim JAR up to date"
+    if jar_version >= latest_tuple:
+        _check(name, True, f"{jar_name} (newest known: {latest_version}, {source})")
+        return
+    message = (
+        f"{jar_name} is older than NeqSim {latest_version} ({source}); "
+        "classes and fixes released since then are missing"
+    )
+    if jar_version[:2] < latest_tuple[:2]:
+        _check(name, False, message, fix_hint=upgrade_hint)
+    else:
+        _warn(name, message, fix_hint=upgrade_hint)
+
+
+def _jar_upgrade_hint():
+    """Command that replaces the packaged NeqSim JAR with the current release."""
+    if os.environ.get("NEQSIM_JAR"):
+        return "Point NEQSIM_JAR at a current neqsim-<version>.jar, or unset it"
+    return f'"{sys.executable}" -m pip install -U neqsim'
+
+
 def check_packaged_jar():
     """Toolkit mode: the NeqSim engine is the JAR inside the pip `neqsim` package."""
     print("\n--- NeqSim engine (packaged JAR) ---")
@@ -455,6 +1156,7 @@ def check_packaged_jar():
         return
     jar = jars[-1]
     _check("Packaged NeqSim JAR", True, os.path.basename(jar))
+    _check_jar_is_current(os.path.basename(jar), _jar_upgrade_hint())
     try:
         flash_script = "".join(
             [
@@ -472,7 +1174,12 @@ def check_packaged_jar():
             timeout=120,
         )
         line = next(
-            (line for line in result.stdout.splitlines() if line.startswith("FLASH_OK")), None
+            (
+                line
+                for line in result.stdout.splitlines()
+                if line.startswith("FLASH_OK")
+            ),
+            None,
         )
         if line:
             _, rho, missing = line.split()
@@ -499,78 +1206,187 @@ def check_packaged_jar():
         _check("JVM starts and flashes", False, str(error))
 
 
-def _vscode_user_mcp_files():
-    """VS Code user ``mcp.json`` paths that exist on this machine."""
-    if sys.platform.startswith("win"):
-        base = os.environ.get(
-            "APPDATA", os.path.join(os.path.expanduser("~"), "AppData", "Roaming")
-        )
-        dirs = [
-            os.path.join(base, "Code", "User"),
-            os.path.join(base, "Code - Insiders", "User"),
-        ]
-    elif sys.platform == "darwin":
-        base = os.path.join(os.path.expanduser("~"), "Library", "Application Support")
-        dirs = [
-            os.path.join(base, "Code", "User"),
-            os.path.join(base, "Code - Insiders", "User"),
-        ]
-    else:
-        base = os.environ.get(
-            "XDG_CONFIG_HOME", os.path.join(os.path.expanduser("~"), ".config")
-        )
-        dirs = [
-            os.path.join(base, "Code", "User"),
-            os.path.join(base, "Code - Insiders", "User"),
-        ]
-    return [
-        os.path.join(d, "mcp.json")
-        for d in dirs
-        if os.path.isfile(os.path.join(d, "mcp.json"))
-    ]
+MCP_HOSTS = ("auto", "copilot-cli", "vscode", "vscode-legacy")
 
 
-def _registered_mcp_entry():
-    """``(mcp_json_path, command, launcher)`` of the plugin's ``neqsim`` server, or None.
-
-    The plugin installer / session hook register the launcher by absolute path in the
-    VS Code user mcp.json (VS Code does not expand ``${PLUGIN_ROOT}``); that entry -
-    not the plugin's own mcp.json - decides which ``java`` starts the server.
-    """
-    import json
-
-    for path in _vscode_user_mcp_files():
-        try:
-            with open(path, encoding="utf-8") as handle:
-                cfg = json.load(handle)
-        except (OSError, ValueError):
-            continue
-        servers = cfg.get("servers") if isinstance(cfg, dict) else None
-        entry = servers.get("neqsim") if isinstance(servers, dict) else None
-        if not isinstance(entry, dict):
-            continue
-        args = [str(a) for a in entry.get("args", [])]
-        launcher = next((a for a in args if a.endswith("NeqsimMcpLauncher.java")), None)
-        if launcher:
-            return path, str(entry.get("command", "java")), launcher
+def _active_mcp_host():
+    """Use active-session evidence. Installed editors alone say nothing about the host."""
+    root = os.environ.get("COPILOT_PLUGIN_ROOT") or os.environ.get("PLUGIN_ROOT", "")
+    if ".copilot" in Path(root).parts and "installed-plugins" in Path(root).parts:
+        return "copilot-cli"
+    vscode_root = any(
+        part.lower() in (".vscode", ".vscode-insiders", "agentplugins")
+        for part in Path(root).parts
+    )
+    if vscode_root and os.environ.get("TERM_PROGRAM", "").lower() == "vscode":
+        version = re.match(r"(\d+)\.(\d+)", os.environ.get("TERM_PROGRAM_VERSION", ""))
+        if version:
+            return (
+                "vscode"
+                if tuple(map(int, version.groups())) >= (1, 141)
+                else "vscode-legacy"
+            )
     return None
 
 
-def check_mcp_launcher(java_major):
-    """Toolkit mode: the plugin's MCP server launcher and its cached jar.
+def _legacy_mcp_file():
+    if sys.platform.startswith("win"):
+        base = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+    insiders = os.environ.get("NEQSIM_VSCODE_FLAVOR", "").lower() == "insiders"
+    return base / ("Code - Insiders" if insiders else "Code") / "User" / "mcp.json"
 
-    Checks the ``java`` the *registered* server entry will run, because a Java 8
-    first on PATH cannot source-launch ``NeqsimMcpLauncher.java`` and fails before
-    the launcher's own version message - the server then never starts and leaves
-    no jar cache behind, which is the tell-tale this check reports.
-    """
+
+def _host_mcp_file(host):
+    if host == "vscode-legacy":
+        return _legacy_mcp_file()
+    for variable in ("PLUGIN_ROOT", "COPILOT_PLUGIN_ROOT"):
+        root = os.environ.get(variable)
+        if root:
+            plugin = Path(root)
+            if host == "vscode" and ".copilot" in plugin.parts:
+                continue
+            if host == "copilot-cli" and any(
+                p in (".vscode", ".vscode-insiders") for p in plugin.parts
+            ):
+                continue
+            try:
+                manifest = json.loads(
+                    (plugin / "plugin.json").read_text(encoding="utf-8-sig")
+                )
+            except (OSError, ValueError):
+                continue
+            if isinstance(manifest, dict) and manifest.get("name") == "neqsim":
+                return plugin / "mcp.json"
+    prefix = "Copilot CLI" if host == "copilot-cli" else "VS Code"
+    candidates = [
+        item["manifest"].parent / "mcp.json"
+        for item in _plugin_snapshot_manifests()
+        if item["name"] == "neqsim" and item["install_type"].startswith(prefix)
+    ]
+    if len(candidates) == 1:
+        return candidates[0]
+    return None
+
+
+def _read_mcp_config(path, legacy):
+    """VS Code user configuration permits JSON comments and trailing commas."""
+    raw = path.read_text(encoding="utf-8-sig")
+    if legacy:
+        string = r'"(?:\\.|[^"\\])*"'
+        raw = re.sub(
+            string + r"|//[^\n\r]*|/\*[\s\S]*?\*/",
+            lambda m: m[0] if m[0].startswith('"') else " ",
+            raw,
+        )
+        raw = re.sub(
+            string + r"|,(?=\s*[}\]])",
+            lambda m: m[0] if m[0].startswith('"') else "",
+            raw,
+        )
+    return json.loads(raw)
+
+
+def mcp_registration(host, config=None):
+    """Inspect one host configuration. The result does not assert live server activation."""
+    if host == "auto":
+        host = _active_mcp_host()
+    if not host:
+        return (
+            "not checked",
+            "active host unknown; specify --host and optionally --mcp-config",
+            None,
+        )
+    path = Path(config).absolute() if config is not None else _host_mcp_file(host)
+    if path is None:
+        return (
+            "not checked",
+            f"{host}: identify the active plugin's mcp.json with --mcp-config",
+            None,
+        )
+    location = f"{host} configuration {path}"
+    hint = (
+        "check this VS Code user/profile registration"
+        if host == "vscode-legacy"
+        else f"check the enabled NeqSim plugin in {host} or specify its active --mcp-config"
+    )
+    try:
+        cfg = _read_mcp_config(path, host == "vscode-legacy")
+    except FileNotFoundError:
+        return "missing", f"{location}: file absent; {hint}", None
+    except (OSError, ValueError) as error:
+        return (
+            "not checked",
+            f"{location}: {error}; inspect the configuration in the host",
+            None,
+        )
+    key = "servers" if host == "vscode-legacy" else "mcpServers"
+    servers = cfg.get(key, {}) if isinstance(cfg, dict) else None
+    if not isinstance(servers, dict):
+        return "not checked", f"{location}: invalid {key} mapping", None
+    if "neqsim" not in servers:
+        return "missing", f"{location}: no neqsim entry in {key}; {hint}", None
+    entry = servers["neqsim"]
+    if not isinstance(entry, dict):
+        return "not checked", f"{location}: invalid neqsim entry", None
+    command, args = entry.get("command"), entry.get("args", [])
+    if (
+        not isinstance(command, str)
+        or not command.strip()
+        or not isinstance(args, list)
+    ):
+        return (
+            "not checked",
+            f"{location}: nonstandard entry; inspect transport in the host",
+            None,
+        )
+    if entry.get("type", "stdio") != "stdio":
+        return "not checked", f"{location}: inspect transport in the host", None
+    launcher = next(
+        (
+            a
+            for a in args
+            if isinstance(a, str) and Path(a).name == "NeqsimMcpLauncher.java"
+        ),
+        None,
+    )
+    if host != "vscode-legacy" and launcher:
+        launcher = launcher.replace("${PLUGIN_ROOT}", str(path.parent))
+    if not launcher or not os.path.isabs(launcher):
+        return (
+            "not checked",
+            f"{location}: inspect the custom or unresolved launcher in the host",
+            None,
+        )
+    if Path(command).name.lower() not in ("java", "java.exe"):
+        return (
+            "not checked",
+            f"{location}: inspect the custom launcher command in the host",
+            None,
+        )
+    return (
+        "verified",
+        f"{location}: neqsim stdio declaration; live activation untested",
+        (str(path), command, os.path.normpath(launcher)),
+    )
+
+
+def check_mcp_launcher(java_major, host="auto", config=None):
+    """Report the host configuration separately from launcher and runtime evidence."""
     print("\n--- NeqSim MCP server ---")
     cache = os.path.join(os.path.expanduser("~"), ".neqsim", "mcp-server")
     jars = glob.glob(os.path.join(cache, "neqsim-mcp-server-*-runner.jar"))
     data = os.environ.get("PLUGIN_DATA")
     if data:
         jars += glob.glob(os.path.join(data, "neqsim-mcp-server-*-runner.jar"))
-    entry = _registered_mcp_entry()
+    status, detail, entry = mcp_registration(host, config)
+    if status == "not checked":
+        _warn("Host MCP registration", f"{status}: {detail}")
+    else:
+        _check("Host MCP registration", status == "verified", f"{status}: {detail}")
     launcher_java = None
     launcher_major = None
     if entry:
@@ -578,7 +1394,25 @@ def check_mcp_launcher(java_major):
         launcher_java = (
             command if (os.sep in command or "/" in command) else shutil.which(command)
         )
-        if launcher_java and os.path.isfile(launcher_java):
+        # An explicitly supplied configuration can be a shared or downloaded file.
+        # Only probe a command from that file if it matches a locally selected Java.
+        local_java = [shutil.which("java"), os.environ.get("NEQSIM_MCP_JAVA")]
+        if os.environ.get("JAVA_HOME"):
+            local_java.append(
+                os.path.join(
+                    os.environ["JAVA_HOME"],
+                    "bin",
+                    "java.exe" if os.name == "nt" else "java",
+                )
+            )
+        probe_allowed = not config or (
+            launcher_java
+            and any(
+                candidate and Path(candidate).resolve() == Path(launcher_java).resolve()
+                for candidate in local_java
+            )
+        )
+        if probe_allowed and launcher_java and os.path.isfile(launcher_java):
             try:
                 result = subprocess.run(
                     [launcher_java, "-version"],
@@ -589,18 +1423,18 @@ def check_mcp_launcher(java_major):
                 launcher_major = _parse_java_major(result.stderr or result.stdout or "")
             except Exception:  # noqa: BLE001 - reported as unknown below
                 launcher_major = None
-        pinned = (
-            "pinned"
-            if launcher_java == command
-            else f"bare `{command}` -> PATH"
-        )
-        if launcher_major is None:
+        pinned = "pinned" if launcher_java == command else f"bare `{command}` -> PATH"
+        if not probe_allowed:
+            _warn(
+                "Registered server java",
+                f"version not checked for custom command in {mcp_path}",
+            )
+        elif launcher_major is None:
             _check(
                 "Registered server java",
                 False,
                 f"{command} ({pinned}) cannot be run",
-                fix_hint=f"Fix the 'neqsim' server command in {mcp_path} (re-run the plugin install script, "
-                "or set NEQSIM_MCP_JAVA and start a new chat so the session hook re-pins it)",
+                fix_hint=f"Check Java resolution in this host for the command declared in {mcp_path}.",
             )
         else:
             _check(
@@ -620,14 +1454,6 @@ def check_mcp_launcher(java_major):
             os.path.isfile(launcher),
             launcher,
             fix_hint="The plugin folder moved or was uninstalled; re-run the plugin install script",
-        )
-    else:
-        _warn(
-            "Registered server entry",
-            "no 'neqsim' server pointing at NeqsimMcpLauncher.java in the VS Code user mcp.json",
-            fix_hint="Expected when the plugin's own mcp.json is used (Copilot CLI, VS Code 1.141+); on "
-            "older VS Code run the plugin install script, which registers the launcher by "
-            "absolute path",
         )
     if jars:
         _check("Server jar cached", True, os.path.basename(sorted(jars)[-1]))
@@ -656,10 +1482,9 @@ def check_mcp_launcher(java_major):
         except (IndexError, ValueError, OSError):
             _warn(
                 "Tracking latest release",
-                "latest-release.txt unreadable; the launcher "
-                "re-resolves on next start",
+                "latest-release.txt unreadable; the launcher re-resolves on next start",
             )
-    effective = launcher_major if launcher_major is not None else java_major
+    effective = launcher_major if entry else java_major
     if effective is not None and effective < MCP_MIN_JAVA:
         _check(
             "Server can start",
@@ -792,6 +1617,12 @@ def _check_duplicate_runtime_jars(neqsim_init_path):
         )
     elif jars:
         _check("Single NeqSim JAR on runtime classpath", True, jars[0])
+    if jars:
+        _check_jar_is_current(
+            max(jars, key=lambda n: _version_tuple(n[7:-4]) or (0, 0, 0)),
+            _jar_upgrade_hint()
+            + " (source-checkout scripts can instead start through neqsim_init)",
+        )
 
 
 def check_agent_files():
@@ -802,11 +1633,6 @@ def check_agent_files():
     for name, path in [
         ("AGENTS.md", os.path.join(PROJECT_ROOT, "AGENTS.md")),
         ("CONTEXT.md", os.path.join(PROJECT_ROOT, "CONTEXT.md")),
-        (
-            "copilot-instructions.md",
-            os.path.join(PROJECT_ROOT, ".github", "copilot-instructions.md"),
-        ),
-        ("CLAUDE.md", os.path.join(PROJECT_ROOT, "CLAUDE.md")),
     ]:
         _check(
             name,
@@ -877,7 +1703,10 @@ def check_agent_files():
             if os.path.isfile(skill_file):
                 with open(skill_file, "r", encoding="utf-8") as f:
                     content = f.read(500)
-                    if not content.startswith("---") or "description:" not in content[:500]:
+                    if (
+                        not content.startswith("---")
+                        or "description:" not in content[:500]
+                    ):
                         bad_skills.append(s)
         if bad_skills:
             _warn(
@@ -893,26 +1722,17 @@ def check_agent_files():
 def check_cross_tool_files():
     """Check that cross-tool agent config files exist."""
     print("\n--- Cross-Tool Config ---")
-    files = {
-        "CLAUDE.md": "Claude Code",
-        ".cursorrules": "Cursor",
-        ".windsurfrules": "Windsurf",
-    }
-    for filename, tool in files.items():
-        path = os.path.join(PROJECT_ROOT, filename)
+    files = (
+        ("AGENTS.md", "Cursor", "Restore AGENTS.md from the repository"),
+        (".windsurfrules", "Windsurf", "Create .windsurfrules pointing to AGENTS.md"),
+    )
+    for filename, tool, fix_hint in files:
+        present = os.path.isfile(os.path.join(PROJECT_ROOT, filename))
         _check(
             f"{tool} config",
-            os.path.isfile(path),
-            (
-                f"Found: {filename}"
-                if os.path.isfile(path)
-                else f"Missing: {filename}"
-            ),
-            fix_hint=(
-                f"Create {filename} pointing to AGENTS.md"
-                if not os.path.isfile(path)
-                else None
-            ),
+            present,
+            f"Found: {filename}" if present else f"Missing: {filename}",
+            fix_hint=fix_hint if not present else None,
         )
 
 
@@ -928,7 +1748,12 @@ def check_cli_on_path():
     @return ``None``
     """
     print("\n--- CLI command ---")
-    interpreter = os.path.splitext(os.path.basename(sys.executable))[0]
+    executable = os.path.abspath(sys.executable)
+    interpreter = (
+        "& '" + executable.replace("'", "''") + "'"
+        if sys.platform == "win32"
+        else shlex.quote(executable)
+    )
     module_form = f"{interpreter} -m neqsim_cli"
     resolved = shutil.which("neqsim")
 
@@ -944,7 +1769,7 @@ def check_cli_on_path():
                 f"the command on PATH comes from {os.path.dirname(resolved)}, not from the "
                 f"interpreter running this check ({own_scripts})",
                 fix_hint="These are different installs and can disagree. Use "
-                f"'{module_form}' to be certain which one you "
+                f"`{module_form}` to be certain which one you "
                 "run.",
             )
         return
@@ -971,21 +1796,21 @@ def check_cli_on_path():
             fix = (
                 f"activate the virtualenv in this terminal ({venv}); it is "
                 "not activated, only VIRTUAL_ENV is set. A new terminal or "
-                f"a reboot will not help. '{module_form}' works "
+                f"a reboot will not help. `{module_form}` works "
                 "meanwhile."
             )
         else:
             fix = (
-                f"run '{interpreter} devtools/ensure_on_path.py', then open a NEW "
+                f"run `{interpreter} -m ensure_on_path`, then open a NEW "
                 "terminal -- in VS Code quit and reopen the window, a new "
-                f"integrated terminal is not enough. '{module_form}' works "
+                f"integrated terminal is not enough. `{module_form}` works "
                 "meanwhile."
             )
     else:
         message = "not on PATH, and no installed script was found"
         fix = (
             "reinstall with 'install.cmd' (Windows) or './install.sh', then "
-            f"open a new terminal. '{module_form}' works "
+            f"open a new terminal. `{module_form}` works "
             "meanwhile."
         )
     _check("'neqsim' command", False, message, fix_hint=fix)
@@ -1022,6 +1847,16 @@ def check_devtools():
         )
 
 
+def _root_source_description(source):
+    import new_task
+
+    if source == "unsaved default":
+        return "default base folder (not saved)"
+    if "saved" in source:
+        return f"{source.replace('_', ' ')} in {new_task.task_defaults_path()}"
+    return source
+
+
 def check_task_root():
     """Report the folder new task folders are created in."""
     print("\n--- Task destination ---")
@@ -1030,7 +1865,9 @@ def check_task_root():
     try:
         import new_task
 
-        resolved = new_task.resolve_task_root()
+        resolved, source = new_task.root_choice(
+            "task_root", new_task.read_task_defaults()
+        )
     except Exception as error:
         _check(
             "Task root",
@@ -1039,16 +1876,10 @@ def check_task_root():
             fix_hint='Set a valid folder: neqsim --set-task-root "PATH"',
         )
         return
-    if os.environ.get("NEQSIM_TASK_ROOT"):
-        source = "from NEQSIM_TASK_ROOT"
-    elif os.path.exists(new_task.task_defaults_path()):
-        source = "saved in ~/.neqsim/task_defaults.json"
-    else:
-        source = 'default - change with: neqsim --set-task-root "PATH"'
     _check(
         "New tasks are created in",
         True,
-        f"{resolved} ({source})",
+        f"{resolved} ({_root_source_description(source)})",
     )
 
 
@@ -1080,7 +1911,7 @@ def check_report_template():
     source = (
         "from NEQSIM_REPORT_TEMPLATE"
         if os.environ.get("NEQSIM_REPORT_TEMPLATE")
-        else "saved in ~/.neqsim/task_defaults.json"
+        else f"saved in {new_task.task_defaults_path()}"
     )
     _check(
         "Word reports are built from",
@@ -1097,7 +1928,14 @@ def check_document_root():
     try:
         import new_task
 
-        root = new_task.resolve_document_root()
+        root, source = new_task.root_choice(
+            "document_root", new_task.read_task_defaults()
+        )
+        if source in (
+            "NEQSIM_DOCUMENT_ROOT",
+            "saved document_root",
+        ) and not os.path.isdir(root):
+            raise ValueError(f"Document root folder not found: {root}")
     except Exception as error:
         _check(
             "Document root",
@@ -1107,22 +1945,10 @@ def check_document_root():
             "(or neqsim --reset-document-root)",
         )
         return
-    if not root:
-        _check(
-            "Documents are read from",
-            True,
-            'not configured - set one with: neqsim --set-document-root "PATH"',
-        )
-        return
-    source = (
-        "from NEQSIM_DOCUMENT_ROOT"
-        if os.environ.get("NEQSIM_DOCUMENT_ROOT")
-        else "saved in ~/.neqsim/task_defaults.json"
-    )
     _check(
         "Documents are read from",
         True,
-        f"{root} and all subfolders ({source})",
+        f"{root} and all subfolders ({_root_source_description(source)})",
     )
 
 
@@ -1154,8 +1980,27 @@ def check_git():
 
 
 def main(argv=None):
-    """Run health checks, optionally skipping the build artifact for CLI setup."""
+    """Run health checks, optionally skipping JAR checks or printing details."""
     argv = sys.argv[1:] if argv is None else argv
+    parser = argparse.ArgumentParser(description="Check your NeqSim environment.")
+    parser.add_argument("--verbose", action="store_true")
+    parser.add_argument(
+        "--update", action="store_true", help="reinstall the plugin toolkit"
+    )
+    parser.add_argument(
+        "--plugin-root", metavar="PATH", help="select the NeqSim plugin root"
+    )
+    parser.add_argument("--skip-jar", action="store_true")
+    parser.add_argument("--fix", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--host", choices=MCP_HOSTS, default="auto")
+    parser.add_argument(
+        "--mcp-config", metavar="FILE", help="Active host configuration to inspect"
+    )
+    args = parser.parse_args(argv)
+    if args.plugin_root and not (args.update or args.verbose):
+        parser.error("--plugin-root requires --update or --verbose")
+    if args.update:
+        return update_plugin_toolkit(args.plugin_root)
     _results.clear()
     print("=" * 60)
     print("  NeqSim Doctor - Environment Diagnostic")
@@ -1170,17 +2015,23 @@ def main(argv=None):
     )
     print("=" * 60)
 
+    if "--verbose" in argv:
+        _print_verbose_diagnostics(args.plugin_root)
+
     java_major = check_java()
+    check_uv()
     if TOOLKIT_MODE:
         # Build tooling is irrelevant here; what matters is that the packaged
         # engine, the MCP launcher, the CLI and the task/document folders work.
         check_packaged_jar()
-        check_mcp_launcher(java_major)
+        check_mcp_launcher(java_major, args.host, args.mcp_config)
         check_cli_on_path()
         check_task_root()
         check_report_template()
         check_document_root()
     else:
+        if args.host != "auto" or args.mcp_config or _active_mcp_host():
+            check_mcp_launcher(java_major, args.host, args.mcp_config)
         check_maven()
         if "--skip-jar" in argv:
             _warn(
@@ -1205,9 +2056,7 @@ def main(argv=None):
     total = len(_results)
 
     print("\n" + "=" * 60)
-    print(
-        f"  Summary: {passed}/{total} checks passed"
-    )
+    print(f"  Summary: {passed}/{total} checks passed")
     if failed > 0:
         print(f"  {failed} issue(s) found — see [!!] items above")
         print()

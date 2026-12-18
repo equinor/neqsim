@@ -27,6 +27,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * @author esol
  */
 public class TurboExpanderCompressor extends Expander {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1001;
 
   /** Logger object for class. */
@@ -44,13 +45,19 @@ public class TurboExpanderCompressor extends Expander {
   private double bearingLossPower = 10.0;
   /** Matched expander speed [rpm]. */
   private double expanderSpeed = 1000.0;
+  /** Compressor speed [rpm]. */
   private double compressorSpeed = 1000.0;
+  /** Gear ratio between the compressor and expander. */
   private double gearRatio = 1.0;
 
   // --- Process Streams ---
+  /** Compressor feed stream. */
   StreamInterface compressorFeedStream = null;
+  /** Compressor outlet stream. */
   StreamInterface compressorOutletStream = null;
+  /** Expander feed stream. */
   StreamInterface expanderFeedStream = null;
+  /** Expander outlet stream. */
   StreamInterface expanderOutletStream = null;
 
   // --- Design and Performance Parameters ---
@@ -88,6 +95,7 @@ public class TurboExpanderCompressor extends Expander {
   private double lastStageEnthalpyDrop = 0.0;
   /** Compressor polytropic efficiency (design/actual). */
   private double compressorDesignPolytropicEfficiency = 0.81;
+  /** Actual compressor polytropic efficiency. */
   private double compressorPolytropicEfficiency = 0.81;
   /** Compressor design polytropic head [kJ/kg]. */
   private double compressorDesignPolytropicHead = 20.47;
@@ -95,6 +103,7 @@ public class TurboExpanderCompressor extends Expander {
   private double compressorPolytropicHead = 20.47;
   /** Expander isentropic efficiency (actual, result). */
   private double expanderIsentropicEfficiency = 1.0;
+  /** Design expander isentropic efficiency. */
   private double expanderDesignIsentropicEfficiency = 1.0;
   /**
    * Flag indicating that the expander outlet temperature is specified. When {@code true} the base (design) isentropic
@@ -110,23 +119,33 @@ public class TurboExpanderCompressor extends Expander {
   // --- Polynomial Curve Fit Parameters ---
   /** UC/efficiency curve fit parameter. */
   private double ucCurveA = 0.0;
+  /** UC/efficiency curve horizontal offset. */
   private double ucCurveH = 1.0;
+  /** UC/efficiency curve vertical offset. */
   private double ucCurveK = 1.0;
   /** QN/efficiency curve fit parameter. */
   private double qnCurveA = 0.0;
+  /** QN/efficiency curve horizontal offset. */
   private double qnCurveH = 1.0;
+  /** QN/efficiency curve vertical offset. */
   private double qnCurveK = 1.0;
   /** QN/head curve fit parameter. */
   private double qnHeadCurveA = 0.0;
+  /** QN/head curve horizontal offset. */
   private double qnHeadCurveH = 1.0;
+  /** QN/head curve vertical offset. */
   private double qnHeadCurveK = 1.0;
 
   // --- Spline data for QN/head curve ---
+  /** Q/N coordinates for the head curve. */
   private double[] qnHeadCurveQnValues = null;
+  /** Head values for the Q/N curve. */
   private double[] qnHeadCurveHeadValues = null;
 
   // --- Spline data for QN/efficiency curve ---
+  /** Q/N coordinates for the efficiency curve. */
   private double[] qnEffCurveQnValues = null;
+  /** Efficiency values for the Q/N curve. */
   private double[] qnEffCurveEffValues = null;
 
   // --- P1: composition-aware 2-D expander performance map (optional) ---
@@ -196,16 +215,23 @@ public class TurboExpanderCompressor extends Expander {
   private double expanderWheelOutletTemperature = 0.0;
   /** When {@code true} the expander efficiency is eta = max(floor, etaMax - a (x - xOpt)^2) with x = U/C0. */
   private boolean expanderParabolaEnabled = false;
+  /** Peak efficiency of the optional expander parabola. */
   private double expanderParabolaEtaMax = 0.0;
+  /** Optimum U/C0 of the optional expander parabola. */
   private double expanderParabolaXopt = 0.0;
+  /** Curvature of the optional expander parabola. */
   private double expanderParabolaCurvature = 0.0;
+  /** Minimum efficiency of the optional expander parabola. */
   private double expanderParabolaFloor = 0.0;
   /** Compressor head polynomial H/(N/Nd)^2 = c2 phi^2 + c1 phi + c0 [kJ/kg], phi = Q * 60 / N (null = Q/N curve). */
   private double[] compressorHeadPolynomial = null;
   /** Compressor polytropic efficiency polynomial e2 phi^2 + e1 phi + e0 (null = Q/N curve). */
   private double[] compressorEfficiencyPolynomial = null;
+  /** Scale applied to polynomial compressor efficiency. */
   private double compressorEfficiencyScale = 1.0;
+  /** Lower bound for polynomial compressor efficiency. */
   private double compressorEfficiencyMin = 0.0;
+  /** Upper bound for polynomial compressor efficiency. */
   private double compressorEfficiencyMax = 1.0;
 
   /**
@@ -1638,11 +1664,22 @@ public class TurboExpanderCompressor extends Expander {
     return res.opening;
   }
 
+  /** Result of an inlet-guide-vane area calculation. */
   private static final class IGVModelResult {
+    /** Opening as a fraction of available area. */
     private final double opening;
+    /** Effective area in mm2. */
     private final double areaMm2;
+    /** Whether the enlarged area was selected. */
     private final boolean expanded;
 
+    /**
+     * Creates an IGV calculation result.
+     *
+     * @param opening opening as a fraction of available area
+     * @param areaMm2 effective area in mm2
+     * @param expanded whether the enlarged area was selected
+     */
     private IGVModelResult(double opening, double areaMm2, boolean expanded) {
       this.opening = opening;
       this.areaMm2 = areaMm2;
@@ -1650,6 +1687,14 @@ public class TurboExpanderCompressor extends Expander {
     }
   }
 
+  /**
+   * Estimates IGV opening and area from stage drop and feed flow.
+   *
+   * @param stageDrop stage enthalpy drop in J/kg
+   * @param massFlow feed mass flow in kg/s
+   * @param volumetricFlow feed volumetric flow in m3/s
+   * @return calculated IGV opening and area
+   */
   private IGVModelResult evaluateIGV(double stageDrop, double massFlow, double volumetricFlow) {
     double opening = 0.0;
     double areaMm2 = 0.0;
@@ -1694,6 +1739,13 @@ public class TurboExpanderCompressor extends Expander {
     return new IGVModelResult(opening, areaMm2, expanded);
   }
 
+  /**
+   * Updates the stored IGV state from stage drop and feed flow.
+   *
+   * @param stageDrop stage enthalpy drop in J/kg
+   * @param massFlow feed mass flow in kg/s
+   * @param volumetricFlow feed volumetric flow in m3/s
+   */
   private void updateIGVState(double stageDrop, double massFlow, double volumetricFlow) {
     IGVModelResult res = evaluateIGV(stageDrop, massFlow, volumetricFlow);
     IGVopening = res.opening;
@@ -1739,10 +1791,20 @@ public class TurboExpanderCompressor extends Expander {
     this.designQn = designQn;
   }
 
+  /**
+   * Returns the expander design flow-to-speed ratio.
+   *
+   * @return design Q/N ratio
+   */
   public double getDesignExpanderQn() {
     return designExpanderQn;
   }
 
+  /**
+   * Sets the expander design flow-to-speed ratio.
+   *
+   * @param designExpanderQn design Q/N ratio; nonpositive values clear the setting
+   */
   public void setDesignExpanderQn(double designExpanderQn) {
     if (designExpanderQn <= 0.0) {
       this.designExpanderQn = 0.0;
@@ -1762,10 +1824,20 @@ public class TurboExpanderCompressor extends Expander {
     currentIGVArea = IGVopening * activeArea;
   }
 
+  /**
+   * Returns the allowable IGV area increase factor.
+   *
+   * @return area increase factor
+   */
   public double getIgvAreaIncreaseFactor() {
     return igvAreaIncreaseFactor;
   }
 
+  /**
+   * Sets the allowable IGV area increase factor.
+   *
+   * @param igvAreaIncreaseFactor area increase factor, clamped to at least 1
+   */
   public void setIgvAreaIncreaseFactor(double igvAreaIncreaseFactor) {
     double factor = igvAreaIncreaseFactor < 1.0 ? 1.0 : igvAreaIncreaseFactor;
     this.igvAreaIncreaseFactor = factor;
@@ -1857,10 +1929,20 @@ public class TurboExpanderCompressor extends Expander {
     currentIGVArea = IGVopening * maximumIGVArea;
   }
 
+  /**
+   * Reports whether the enlarged IGV area is active.
+   *
+   * @return true when the enlarged area is active
+   */
   public boolean isUsingExpandedIGVArea() {
     return usingExpandedIGVArea;
   }
 
+  /**
+   * Returns the current effective IGV area.
+   *
+   * @return effective area in mm2
+   */
   public double getCurrentIGVArea() {
     return currentIGVArea;
   }

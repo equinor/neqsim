@@ -92,6 +92,7 @@ public final class NeqSimQuickStart {
 | JSON builder input | [process/json_process_models_and_systems.md](process/json_process_models_and_systems.md) | Build hand-written ProcessSystem and ProcessModel JSON with validation, stream wiring, and supported ports |
 | JSON model export | [process/process_json_export_and_e300_fluids.md](process/process_json_export_and_e300_fluids.md) | Export live models to portable JSON, including named and E300-equivalent fluids |
 | `neqsim.fluidmechanics` | [fluidmechanics/](fluidmechanics/) | Pipeline flow, pressure drop, two-phase flow, flow nodes |
+| Safety source terms | [process/safety/source-term-platform-status](process/safety/source-term-platform-status) | Select explicit release models, inspect evidence boundaries, and retain accountable qualification decisions |
 
 ### Engineering
 
@@ -374,9 +375,12 @@ Specialized guides for advanced features and use cases:
 
 ## Version Compatibility
 
-- **Java:** 8+ (builds on 8, 11, 17, 21)
-- **Python:** Via jpype (`neqsim-python` package)
-- **MATLAB:** Via Java interface
+| Interface | Supported runtime | Boundary |
+| --- | --- | --- |
+| Default Java artifact | Java 17+ | The `neqsim` artifact targets Java 17 bytecode. |
+| Java 8 compatibility artifact | Java 8+ | Use the separate `-Java8` artifact built from `pomJava8.xml`. |
+| Python | Python 3.9+ with a JVM bridge | Use the `neqsim` package through JPype. |
+| MATLAB | Compatible JVM | Use the Java interface. |
 
 ---
 

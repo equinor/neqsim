@@ -9,6 +9,7 @@ import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.google.gson.GsonBuilder;
+import neqsim.process.mechanicaldesign.reactor.SolidsReactorMechanicalDesign;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -75,6 +76,32 @@ import neqsim.thermo.system.SystemSrkEos;
 public class PyrolysisReactor extends ProcessEquipmentBaseClass {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1001L;
+
+  /**
+   * Returns the dry feed rate supplied to the conversion model.
+   *
+   * @return dry feed in kg/h
+   */
+  public double getDryBiomassFeedKgH() {
+    return biomassFeedRateKgPerHr;
+  }
+
+  /** Mechanical design basis and latest result. */
+  private SolidsReactorMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public SolidsReactorMechanicalDesign getMechanicalDesign() {
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new SolidsReactorMechanicalDesign(this));
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    getMechanicalDesign();
+  }
+
   /** Logger instance. */
   private static final Logger logger = LogManager.getLogger(PyrolysisReactor.class);
 
@@ -428,7 +455,6 @@ public class PyrolysisReactor extends ProcessEquipmentBaseClass {
     double dryFeedKg = biomassFeedRateKgPerHr;
     double charMassKg = dryFeedKg * actualCharYield;
     double bioOilMassKg = dryFeedKg * actualBioOilYield;
-    double gasMassKg = dryFeedKg * actualGasYield;
 
     // ── Step 2: Elemental analysis of biomass ──
     double dafFraction = (100.0 - biomass.getAsh()) / 100.0;
@@ -437,7 +463,6 @@ public class PyrolysisReactor extends ProcessEquipmentBaseClass {
     double oWt = biomass.getOxygenWt() / 100.0;
     double nWt = biomass.getNitrogenWt() / 100.0;
     double sWt = biomass.getSulfurWt() / 100.0;
-    double ashFrac = biomass.getAsh() / 100.0;
 
     // ── Step 3: Build gas-phase fluid for Gibbs equilibrium ──
     // The gas fraction elemental composition is estimated by subtracting char and bio-oil

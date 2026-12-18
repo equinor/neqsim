@@ -1774,9 +1774,7 @@ def _md_to_html(md_text):
                         break
                     i += 1
             math_src = "\n".join(block_lines)
-            html_parts.append(
-                f'<div class="math-display">{_esc(math_src)}</div>'
-            )
+            html_parts.append(f'<div class="math-display">{_esc(math_src)}</div>')
             continue
 
         # Blockquotes
@@ -2000,9 +1998,7 @@ def _inline_fmt(text):
     # Markdown links and autolinks.
     text = re.sub(
         r"\[([^\]]+)\]\((https?://[^)\s]+)\)",
-        lambda m: stash(
-            f'<a href="{_esc(m.group(2))}">{_esc(m.group(1))}</a>'
-        ),
+        lambda m: stash(f'<a href="{_esc(m.group(2))}">{_esc(m.group(1))}</a>'),
         text,
     )
     text = re.sub(
@@ -2145,9 +2141,8 @@ def render_book_html(book_dir, chapter_filter=None):
             import json as _json
 
             mf = _json.loads(lecture_manifest_path.read_text(encoding="utf-8"))
-            # Build chapter -> [entry,...] using the entry list (so we keep
-            # source/page info, not just the file path).
-            id_to_entry = {e["id"]: e for e in mf.get("entries", [])}
+            # Validate entry IDs before matching files to chapters.
+            {e["id"]: e for e in mf.get("entries", [])}
             for slug, files in mf.get("by_chapter", {}).items():
                 entries = []
                 for fp in files:

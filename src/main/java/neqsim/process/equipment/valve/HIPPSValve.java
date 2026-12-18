@@ -140,12 +140,23 @@ public class HIPPSValve extends ThrottlingValve {
     /** 2 out of 4: Any two trip (higher availability). */
     TWO_OUT_OF_FOUR("2oo4");
 
+    /** Compact voting notation. */
     private final String notation;
 
+    /**
+     * Creates a voting-logic option.
+     *
+     * @param notation compact voting notation
+     */
     VotingLogic(String notation) {
       this.notation = notation;
     }
 
+    /**
+     * Returns the compact voting notation.
+     *
+     * @return voting notation
+     */
     public String getNotation() {
       return notation;
     }

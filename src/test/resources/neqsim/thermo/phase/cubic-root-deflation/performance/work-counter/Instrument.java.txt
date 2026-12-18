@@ -7,7 +7,13 @@ public class Instrument {
    @Override public MethodVisitor visitMethod(int access,String name,String descriptor,String signature,String[] exceptions){
     MethodVisitor delegate=super.visitMethod(access,name,descriptor,signature,exceptions);int chosen=-1;
     switch(args[2]+"."+name){
-     case "PhaseEos.molarVolume":chosen=1;break;case "PhaseEos.molarVolumeAnalytical":chosen=2;break;case "PhaseEos.solveCubic":chosen=3;break;case "PhaseEos.dFdV":chosen=4;break;case "PhaseEos.init":chosen=5;break;
+     case "PhaseEos.molarVolume":chosen=1;break;case "PhaseEos.molarVolumeAnalytical":chosen=2;break;
+     // Both entry points use the same kernel. A phase request skips the diagnostic root array.
+     case "PhaseEos.selectCubicZ":
+     case "PhaseEos.solveMonicCubic":
+       chosen = 3;
+       break;
+     case "PhaseEos.dFdV":chosen=4;break;case "PhaseEos.init":chosen=5;break;
      case "ComponentGENRTLmodifiedHV.getGamma":chosen=0;break;case "TPflash.runInternal":chosen=6;break;case "TPmultiflash.run":chosen=7;break;case "PhaseGENRTLmodifiedHV.getExcessGibbsEnergy":chosen=8;break;
     }
     final int id=chosen;if(id<0)return delegate;

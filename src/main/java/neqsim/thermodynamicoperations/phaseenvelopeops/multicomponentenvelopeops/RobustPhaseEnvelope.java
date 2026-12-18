@@ -175,7 +175,7 @@ public class RobustPhaseEnvelope implements Serializable {
     try {
       system.setTemperature(temperatureK);
       system.setPressure(pressureBara);
-      ops.TPflash();
+      ops.TPflashForModel();
       return system.getNumberOfPhases() > 1;
     } catch (Exception ex) {
       logger.debug("flash failed at T={} K, P={} bara: {}", temperatureK, pressureBara, ex.getMessage());

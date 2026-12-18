@@ -770,15 +770,10 @@ public class TBPfractionModel implements java.io.Serializable {
     public double calcTC(double molarMass, double density) {
       double sg = density;
       double TB = calcTB(molarMass, density);
-      double MW = solveMW(TB);
       double Tcnalkane = TB * 1.0 / (0.533272 + 0.343831e-3 * TB + 2.526167e-7 * TB * TB - 1.65848e-10 * TB * TB * TB
           + 4.60774e24 * Math.pow(TB, -13));
       double phi = 1.0 - TB / Tcnalkane;
       double SGalkane = 0.843593 - 0.128624 * phi - 3.36159 * Math.pow(phi, 3) - 13749 * Math.pow(phi, 12);
-      double PCnalkane = Math.pow(
-          0.318317 + 0.099334 * Math.sqrt(phi) + 2.89698 * phi + 3.0054 * phi * phi + 8.65163 * Math.pow(phi, 4), 2);
-      double VCnalkane = Math.pow((0.82055 + 0.715468 * phi + 2.21266 * phi * phi * phi + 13411.1 * Math.pow(phi, 14)),
-          -8);
       double deltaST = Math.exp(5.0 * (SGalkane - sg)) - 1.0;
       double fT = deltaST * (-0.270159 * Math.pow(TB, -0.5) + (0.0398285 - 0.706691 * Math.pow(TB, -0.5)) * deltaST);
       double TC = Tcnalkane * Math.pow(((1 + 2 * fT) / (1 - 2 * fT)), 2);
@@ -821,7 +816,6 @@ public class TBPfractionModel implements java.io.Serializable {
     public double calcPC(double molarMass, double density) {
       double sg = density;
       double TB = calcTB(molarMass, density);
-      double MW = solveMW(TB);
       double Tcnalkane = TB * 1.0 / (0.533272 + 0.343831e-3 * TB + 2.526167e-7 * TB * TB - 1.65848e-10 * TB * TB * TB
           + 4.60774e24 * Math.pow(TB, -13));
       double phi = 1.0 - TB / Tcnalkane;
@@ -848,25 +842,15 @@ public class TBPfractionModel implements java.io.Serializable {
     public double calcCriticalVolume(double molarMass, double density) {
       double sg = density;
       double TB = calcTB(molarMass, density);
-      double MW = solveMW(TB);
       double Tcnalkane = TB * 1.0 / (0.533272 + 0.343831e-3 * TB + 2.526167e-7 * TB * TB - 1.65848e-10 * TB * TB * TB
           + 4.60774e24 * Math.pow(TB, -13));
       double phi = 1.0 - TB / Tcnalkane;
       double SGalkane = 0.843593 - 0.128624 * phi - 3.36159 * Math.pow(phi, 3) - 13749 * Math.pow(phi, 12);
-      double PCnalkane = Math.pow(
-          0.318317 + 0.099334 * Math.sqrt(phi) + 2.89698 * phi + 3.0054 * phi * phi + 8.65163 * Math.pow(phi, 4), 2);
       double VCnalkane = Math.pow((0.82055 + 0.715468 * phi + 2.21266 * phi * phi * phi + 13411.1 * Math.pow(phi, 14)),
           -8);
-      double deltaST = Math.exp(5.0 * (SGalkane - sg)) - 1.0;
-      double fT = deltaST * (-0.270159 * Math.pow(TB, -0.5) + (0.0398285 - 0.706691 * Math.pow(TB, -0.5)) * deltaST);
-      double TC = Tcnalkane * Math.pow(((1 + 2 * fT) / (1 - 2 * fT)), 2);
-      double deltaSP = Math.exp(0.5 * (SGalkane - sg)) - 1.0;
       double deltaSV = Math.exp(4.0 * (SGalkane * SGalkane - sg * sg)) - 1.0;
       double fV = deltaSV * (0.347776 * Math.pow(TB, -0.5) + (-0.182421 + 2.24890 * Math.pow(TB, -0.5)) * deltaSV);
       double VC = VCnalkane * Math.pow(((1 + 2 * fV) / (1 - 2 * fV)), 2);
-      double fP = deltaSP * ((2.53262 - 34.4321 * Math.pow(TB, -0.5) - 0.00230193 * TB)
-          + (-11.4277 + 187.934 * Math.pow(TB, -0.5) + 0.00414963 * TB) * deltaSP);
-      double PC = PCnalkane * (TC / Tcnalkane) * (VCnalkane / VC) * Math.pow(((1 + 2 * fP) / (1 - 2 * fP)), 2);
       return VC * 1e3; // m3/mol
     }
 

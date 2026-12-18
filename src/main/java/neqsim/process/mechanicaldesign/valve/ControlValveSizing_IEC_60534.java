@@ -5,6 +5,7 @@ import java.util.Map;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.equipment.valve.ValveInterface;
+import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 
@@ -206,21 +207,87 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
     this.d = d;
   }
 
+  /** Absolute liquid pressures passed to the IEC scalar methods, in Pa. */
+  static final class LiquidPressures {
+    final double saturationPa;
+    final double criticalPa;
+
+    LiquidPressures(double saturationPa, double criticalPa) {
+      this.saturationPa = saturationPa;
+      this.criticalPa = criticalPa;
+    }
+  }
+
+  /**
+   * IEC 60534-2-1 uses the vapour pressure at inlet temperature in both FF and the limiting pressure drop. Component
+   * correlations and critical pressures are in bara. Reading them requires no flash or inlet mutation.
+   *
+   * @param fluid solved inlet liquid
+   * @return pure-component pressures, or null for mixtures and multi-phase states
+   */
+  private LiquidPressures pureLiquidPressures(SystemInterface fluid) {
+    if (fluid.getNumberOfPhases() != 1 || fluid.getNumberOfComponents() != 1) {
+      return null;
+    }
+    ComponentInterface component = fluid.getPhase(0).getComponent(0);
+    double saturation = component.getAntoineVaporPressure(fluid.getTemperature());
+    double critical = component.getPC();
+    if (isAllowChoked() && (!Double.isFinite(saturation) || saturation <= 0.0 || !Double.isFinite(critical)
+        || critical <= 0.0 || saturation > critical)) {
+      throw new IllegalArgumentException("IEC liquid choking requires valid vapour and critical pressures for "
+          + component.getComponentName() + " at " + fluid.getTemperature() + " K");
+    }
+    return new LiquidPressures(saturation * 1e5, critical * 1e5);
+  }
+
+  /**
+   * Use the sizing pressure basis for flow, travel and pressure inversion on pure liquids.
+   *
+   * @param fluid inlet fluid
+   * @return pressure pair for the inverse calculations in Pa
+   */
+  final LiquidPressures liquidFlowPressures(SystemInterface fluid) {
+    LiquidPressures pure = pureLiquidPressures(fluid);
+    if (pure != null) {
+      return pure;
+    }
+    // Preserve the legacy mixture path. A single component's vapour pressure cannot represent a mixture.
+    return new LiquidPressures(fluid.getPhase(0).getPressure("Pa"),
+        fluid.getPhase(0).getPseudoCriticalPressure() * 1e5);
+  }
+
   // === Main API ===
   /** {@inheritDoc} */
   @Override
   public Map<String, Object> calcValveSize(double percentOpening) {
     SystemInterface fluid = ((ThrottlingValve) valveMechanicalDesign.getProcessEquipment()).getInletStream().getFluid();
-    // Map<String, Object> result;
     if (fluid.hasPhaseType(PhaseType.GAS)) {
       return sizeControlValveGas(fluid.getTemperature(), fluid.getMolarMass("gr/mol"), fluid.getGamma2(), fluid.getZ(),
           getValve().getInletPressure() * 1e5, getValve().getOutletPressure() * 1e5, fluid.getFlowRate("m3/sec"),
           percentOpening);
-    } else {
-      return sizeControlValveLiquid(fluid.getDensity("kg/m3"), fluid.getZ(), fluid.getPC() * 1e5,
-          getValve().getInletPressure() * 1e5, getValve().getOutletPressure() * 1e5, fluid.getFlowRate("m3/sec"),
-          percentOpening);
     }
+    LiquidPressures pure = pureLiquidPressures(fluid);
+    // Leave the existing mixture sizing inputs unchanged pending a separate mixture pressure model.
+    double saturationPa = pure == null ? fluid.getZ() : pure.saturationPa;
+    double criticalPa = pure == null ? fluid.getPC() * 1e5 : pure.criticalPa;
+    return sizeControlValveLiquid(fluid.getDensity("kg/m3"), saturationPa, criticalPa,
+        getValve().getInletPressure() * 1e5, getValve().getOutletPressure() * 1e5, fluid.getFlowRate("m3/sec"),
+        percentOpening);
+  }
+
+  /**
+   * Converts the required effective coefficient to a rated coefficient for equipment sizing. At full travel these
+   * coefficients are identical, including for a standalone sizing model.
+   *
+   * @param effectiveKv required hydraulic coefficient
+   * @param percentOpening valve travel in percent
+   * @return rated Kv at full travel
+   */
+  protected double ratedKv(double effectiveKv, double percentOpening) {
+    if (percentOpening == 100.0 || valveMechanicalDesign == null) {
+      return effectiveKv;
+    }
+    return effectiveKv / valveMechanicalDesign.getValveCharacterizationMethod().getOpeningFactor(percentOpening);
   }
 
   /**
@@ -305,9 +372,7 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
       // Formula for non-choked flow
       Kv = Qloc / (N1 * Math.sqrt(dP * rho0 / rho));
     }
-    if (valveMechanicalDesign != null) {
-      Kv = Kv / valveMechanicalDesign.getValveCharacterizationMethod().getOpeningFactor(percentOpening);
-    }
+    Kv = ratedKv(Kv, percentOpening);
 
     ans.put("FF", FF);
     ans.put("choked", choked);
@@ -395,10 +460,9 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
    */
   public double calculateFlowRateFromValveOpeningLiquid(double adjustedKv, StreamInterface inletStream,
       StreamInterface outletStream) {
+    LiquidPressures pressures = liquidFlowPressures(inletStream.getThermoSystem());
     return calculateFlowRateFromValveOpeningLiquid(adjustedKv, inletStream.getThermoSystem().getDensity("kg/m3"),
-        inletStream.getThermoSystem().getPhase(0).getPressure("Pa"),
-        inletStream.getThermoSystem().getPhase(0).getPseudoCriticalPressure() * 1e5, inletStream.getPressure("Pa"),
-        outletStream.getPressure("Pa"));
+        pressures.saturationPa, pressures.criticalPa, inletStream.getPressure("Pa"), outletStream.getPressure("Pa"));
   }
 
   /**
@@ -449,10 +513,9 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
    */
   public double calculateValveOpeningFromFlowRateLiquid(double Q, double Kv, StreamInterface inletStream,
       StreamInterface outletStream) {
+    LiquidPressures pressures = liquidFlowPressures(inletStream.getThermoSystem());
     return calculateValveOpeningFromFlowRateLiquid(Q, Kv, inletStream.getThermoSystem().getDensity("kg/m3"),
-        inletStream.getThermoSystem().getPhase(0).getPressure("Pa"),
-        inletStream.getThermoSystem().getPhase(0).getPseudoCriticalPressure() * 1e5, inletStream.getPressure("Pa"),
-        outletStream.getPressure("Pa"));
+        pressures.saturationPa, pressures.criticalPa, inletStream.getPressure("Pa"), outletStream.getPressure("Pa"));
   }
 
   /**
@@ -465,10 +528,10 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
    * @param mu Dynamic viscosity [Pa.s] - Note: Not used in this turbulent model
    * @param P1 Upstream pressure [Pa]
    * @param Q Flow rate [m^3/s]
-   * @param actualKv The actual installed valve's Kv
+   * @param actualKv Effective Kv at the operating opening
    * @param FL Liquid pressure recovery factor
    * @param Fd Valve style modifier
-   * @param allowChoked Whether to allow choked flowfindOutletPressureForFixedKvLiquid
+   * @param allowChoked Whether to allow choked flow
    * @param allowLaminar Whether to allow laminar flow
    * @return Outlet pressure P2 [Pa]
    */
@@ -489,8 +552,8 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
       // Convert the midpoint guess from kPa back to Pa for the sizing function call.
       double guessP2_pa = P2_mid_kPa * 1000.0;
 
-      Map<String, Object> result = sizeControlValveLiquid(rho, Psat, Pc, P1, guessP2_pa, Q,
-          ((ValveInterface) getValveMechanicalDesign().getProcessEquipment()).getPercentValveOpening());
+      // actualKv already includes the travel characteristic. Compare on an effective-Kv basis.
+      Map<String, Object> result = sizeControlValveLiquid(rho, Psat, Pc, P1, guessP2_pa, Q, 100.0);
       double requiredKv = (double) result.get("Kv");
 
       // Bisection logic
@@ -525,10 +588,9 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
    * @return a double
    */
   public double findOutletPressureForFixedKvLiquid(double actualKv, StreamInterface inletStream) {
-    return findOutletPressureForFixedKvLiquid(inletStream.getThermoSystem().getDensity("kg/m3"),
-        inletStream.getThermoSystem().getPhase(0).getPressure("Pa"),
-        inletStream.getThermoSystem().getPhase(0).getPseudoCriticalPressure() * 1e5,
-        inletStream.getThermoSystem().getViscosity("kg/msec"), inletStream.getPressure("Pa"),
+    LiquidPressures pressures = liquidFlowPressures(inletStream.getThermoSystem());
+    return findOutletPressureForFixedKvLiquid(inletStream.getThermoSystem().getDensity("kg/m3"), pressures.saturationPa,
+        pressures.criticalPa, inletStream.getThermoSystem().getViscosity("kg/msec"), inletStream.getPressure("Pa"),
         inletStream.getFlowRate("m3/sec"), actualKv, FL, FD, allowChoked, allowLaminar);
   }
 
@@ -576,9 +638,7 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
       Kv = Qloc_std / (N9 * locP1 * Y) * Math.sqrt(MW * T * Z / x);
     }
 
-    if (valveMechanicalDesign != null) {
-      Kv = Kv / valveMechanicalDesign.getValveCharacterizationMethod().getOpeningFactor(percentOpening);
-    }
+    Kv = ratedKv(Kv, percentOpening);
 
     ans.put("choked", choked);
     ans.put("Y", Y);
@@ -614,8 +674,6 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
     // Calculate effective Kv based on valve opening percentage
     double effectiveKv = adjustedKv;
     // Gas properties
-    double Vm = Z * R * T / (locP1 * 1000.0); // Molar volume (m^3/kmol)
-    double rho = MW * 1e-3 / Vm; // Gas density (kg/m^3)
     double dP = locP1 - locP2; // Pressure difference (bar)
 
     // Choked flow check
@@ -685,8 +743,6 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
     double Qloc_std = Qloc * (locP1 / P_STD_KPA) * (T_STD / T) / Z;
 
     // Gas properties
-    double Vm = Z * R * T / (locP1 * 1000.0); // Molar volume (m^3/kmol)
-    double rho = MW * 1e-3 / Vm; // Gas density (kg/m^3)
     double dP = locP1 - locP2; // Pressure difference (bar)
 
     // Choked flow check
@@ -743,7 +799,7 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
    * @param Z Compressibility Factor
    * @param P1 Upstream pressure [Pa]
    * @param Q Volumetric flow rate [m^3/s]
-   * @param actualKv The actual installed valve's Kv
+   * @param actualKv Effective Kv at the operating opening
    * @return The calculated outlet pressure P2 [Pa] that satisfies the conditions.
    */
   public double findOutletPressureForFixedKvGas(double T, double MW, double gamma, double Z, double P1, double Q,

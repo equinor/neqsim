@@ -1,7 +1,7 @@
 ---
 name: neqsim-troubleshooting
 description: "Troubleshoot oil and gas process operating problems and NeqSim simulation failures. Route measured plant disturbances to the root-cause agent. USE WHEN: a simulation fails to converge, produces unexpected results, throws exceptions, or gives zero/NaN values. Covers flash non-convergence, recycle divergence, equipment errors, phase identification issues, and numerical problems."
-last_verified: "2026-11-26"
+last_verified: "2026-12-12"
 ---
 
 # NeqSim Troubleshooting Playbook
@@ -38,6 +38,20 @@ plant symptom, record which independent measurement could test its proposed caus
 | 5 | Slightly perturb T or P (1 K or 0.1 bar) and re-flash | Exact phase boundary conditions can trap the solver |
 | 6 | For mixtures with water + hydrocarbons, use CPA: `SystemSrkCPAstatoil` with mixing rule `10` | SRK/PR cannot model hydrogen bonding — water phase behavior is wrong |
 | 7 | Check component names against `src/main/resources/data/COMP.csv` | Misspelled component names silently fail or load wrong parameters |
+
+### A small update leaves a non-equilibrium two-phase split
+
+Check the returned interphase log-fugacity residual and component balances;
+the ordinary `TPflash()` stopping measure is an update size. For a synchronous,
+neutral, exact `SystemSrkEos` or `SystemPrEos` model, request a residual bound with
+`ThermodynamicOperations.TPflash(double tolerance)`. Supply a positive finite
+tolerance; treat `IllegalStateException` as an unconfirmed result even though a
+rejected refinement restores the ordinary split. This check does not prove global
+stability and does not support reactions, ions, solids, hydrates, wax or more than
+two phases. Direct `TPflash.refineToFugacityTolerance(double)` calls have the same
+model and phase-option restrictions. See the
+[returned-split checks](../../../docs/thermodynamicoperations/TPflash_algorithm.md#15-second-order-newton-raphson-method)
+and `TPflashTraceComponentTest` for trace-component, flow-restoration and rollback coverage.
 
 ### A reused flash gives a different answer from a fresh one
 
@@ -478,7 +492,7 @@ machines Java is routinely installed with no `java` on PATH and no `JAVA_HOME`,
 and it lands in places a naive scan of `C:\Program Files\Java` misses: the user
 profile, `LOCALAPPDATA\Programs`, the Windows registry, a JetBrains `jbr`, or
 the JRE shipped inside the VS Code Java extension
-(`~/.vscode/extensions/redhat.java-*/jre/*`).
+(`<user-home>/.vscode/extensions/redhat.java-*/jre/*`).
 
 Recovery, in order:
 
@@ -539,6 +553,12 @@ for a class that exists under `src/main/java/` means the released JAR predates
 `<revision>` in `pom.xml`. Point the run at workspace classes instead:
 `NEQSIM_TEST_CLASSPATH=target/classes` plus dependencies, or use the
 `devtools/neqsim_dev_setup.py` bootstrap.
+
+`neqsim doctor` reports an old packaged JAR as "NeqSim JAR up to date": it
+compares the JAR with the newest release recorded on the machine (the MCP
+launcher's `latest-release.txt` or a cached MCP server jar). A minor or major
+version behind fails with `<python> -m pip install -U neqsim` as the fix; a
+patch-only gap is a warning. Without a recorded release the check is skipped.
 
 Replacing a JAR under a **live** JVM (notebook kernel) is a third variant: the
 copy succeeds but any class not already loaded fails to resolve. Restart the

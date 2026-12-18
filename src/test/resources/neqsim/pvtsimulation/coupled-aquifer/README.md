@@ -56,7 +56,7 @@ reference, native outputs and numerical acceptance bounds are unchanged.
 The final pore-volume residual remains a finite, bounded **native diagnostic**;
 these row fields do not independently expose the final native phase volume. The
 audit does not relabel that diagnostic as an independent volume measurement.
-`devtools/test_coupled_aquifer_audit.py` checks the valid retained matrix and 71
+`devtools/tests/test_coupled_aquifer_audit.py` checks the valid retained matrix and 71
 corruption controls. `audit-integrity-validation.json` records the reproduced
 baseline false acceptances, corrected audit, commands, runtime and documentation
 impact. No production API, EOS parameter or simulation-path behavior changes.

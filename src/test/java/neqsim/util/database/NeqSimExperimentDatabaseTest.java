@@ -1,6 +1,7 @@
 package neqsim.util.database;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -29,7 +30,8 @@ class NeqSimExperimentDatabaseTest {
 
     NeqSimExperimentDatabase database = new NeqSimExperimentDatabase();
     try (Connection connection = database.getConnection(); Statement statement = database.getStatement()) {
-      assertTrue(database.getConnection().isValid(1));
+      assertTrue(connection.isValid(1));
+      assertSame(connection, statement.getConnection());
       database.execute("CREATE TABLE experiment_test (measurement DOUBLE)");
       database.execute("INSERT INTO experiment_test VALUES (12.5)");
       try (ResultSet result = database.getResultSet("SELECT measurement FROM experiment_test")) {

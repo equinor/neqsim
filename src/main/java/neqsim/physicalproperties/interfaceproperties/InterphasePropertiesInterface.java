@@ -61,7 +61,7 @@ public interface InterphasePropertiesInterface extends Cloneable {
   public InterphasePropertiesInterface clone();
 
   /**
-   * Get Surface tension between two phases.
+   * Get surface tension between two phases. Gas, oil and aqueous phase pairs can be supplied in either order.
    *
    * @param i First phase number.
    * @param j Second phase number.

@@ -34,13 +34,17 @@ import neqsim.process.processmodel.ProcessSystem;
  * @version 1.2
  */
 public final class DynamicCapabilityReport implements Serializable {
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1000L;
 
   /** Schema version for serialized/JSON reports. */
   private static final String SCHEMA_VERSION = "1.2";
 
+  /** Schema version included in this report. */
   private final String schemaVersion = SCHEMA_VERSION;
+  /** Audited process elements. */
   private final List<Entry> entries;
+  /** Process-level execution issues. */
   private final List<String> executionIssues;
 
   /**
@@ -50,18 +54,35 @@ public final class DynamicCapabilityReport implements Serializable {
    * @version 1.1
    */
   public static final class Entry implements Serializable {
+    /** Serialization version identifier. */
     private static final long serialVersionUID = 1000L;
 
+    /** Process-area name. */
     private final String areaName;
+    /** Nested module path. */
     private final String containerPath;
+    /** Element category. */
     private final String category;
+    /** Element name. */
     private final String name;
+    /** Fully qualified runtime class name. */
     private final String className;
+    /** Declared transient capability. */
     private final DynamicCapability capability;
+    /** Steady-state calculation flag when available. */
     private final Boolean calculateSteadyState;
+    /** Resolved runtime activation status. */
     private final DynamicActivationStatus activationStatus;
+    /** Explanation of the activation status. */
     private final String activationDiagnostic;
 
+    /**
+     * Captures the capability and activation information for an element.
+     *
+     * @param areaName process-area name
+     * @param containerPath nested module path
+     * @param element process element to audit
+     */
     private Entry(String areaName, String containerPath, ProcessElementInterface element) {
       this.areaName = areaName == null ? "" : areaName;
       this.containerPath = containerPath == null ? "" : containerPath;
@@ -242,6 +263,12 @@ public final class DynamicCapabilityReport implements Serializable {
     }
   }
 
+  /**
+   * Creates a report from collected entries and execution issues.
+   *
+   * @param entries audited process elements
+   * @param executionIssues process-level execution issues
+   */
   private DynamicCapabilityReport(List<Entry> entries, List<String> executionIssues) {
     this.entries = Collections.unmodifiableList(new ArrayList<Entry>(entries));
     this.executionIssues = Collections.unmodifiableList(new ArrayList<String>(executionIssues));
@@ -534,6 +561,14 @@ public final class DynamicCapabilityReport implements Serializable {
     return new GsonBuilder().setPrettyPrinting().create().toJson(this);
   }
 
+  /**
+   * Collects an area and its nested process elements.
+   *
+   * @param areaName process-area name
+   * @param process process system to inspect
+   * @param target destination for audit entries
+   * @param executionIssues destination for execution issues
+   */
   private static void collectArea(String areaName, ProcessSystem process, List<Entry> target,
       List<String> executionIssues) {
     Set<ProcessElementInterface> seenElements = Collections
@@ -542,6 +577,17 @@ public final class DynamicCapabilityReport implements Serializable {
     collectProcess(areaName, "", process, target, executionIssues, seenElements, seenProcesses);
   }
 
+  /**
+   * Recursively collects elements, controllers, and nested process systems without duplicate visits.
+   *
+   * @param areaName process-area name
+   * @param containerPath nested module path
+   * @param process process system to inspect
+   * @param target destination for audit entries
+   * @param executionIssues destination for execution issues
+   * @param seenElements identities of elements already inspected
+   * @param seenProcesses identities of process systems already inspected
+   */
   private static void collectProcess(String areaName, String containerPath, ProcessSystem process, List<Entry> target,
       List<String> executionIssues, Set<ProcessElementInterface> seenElements, Set<ProcessSystem> seenProcesses) {
     if (process == null || !seenProcesses.add(process)) {
@@ -577,6 +623,14 @@ public final class DynamicCapabilityReport implements Serializable {
     }
   }
 
+  /**
+   * Records known process-level transient execution limitations.
+   *
+   * @param areaName process-area name
+   * @param containerPath nested module path
+   * @param process process system to inspect
+   * @param executionIssues destination for execution issues
+   */
   private static void addExecutionIssues(String areaName, String containerPath, ProcessSystem process,
       List<String> executionIssues) {
     String processName = qualifiedProcessName(areaName, containerPath, process);
@@ -586,6 +640,14 @@ public final class DynamicCapabilityReport implements Serializable {
     }
   }
 
+  /**
+   * Selects a descriptive name for a process or nested container.
+   *
+   * @param areaName process-area name
+   * @param containerPath nested module path
+   * @param process process system to identify
+   * @return qualified process name
+   */
   private static String qualifiedProcessName(String areaName, String containerPath, ProcessSystem process) {
     if (containerPath != null && !containerPath.isEmpty()) {
       return areaName == null || areaName.isEmpty() ? containerPath : areaName + "::" + containerPath;
@@ -597,6 +659,16 @@ public final class DynamicCapabilityReport implements Serializable {
     return name == null || name.trim().isEmpty() ? "process" : name;
   }
 
+  /**
+   * Adds an element once by identity.
+   *
+   * @param areaName process-area name
+   * @param containerPath nested module path
+   * @param element element to add, possibly null
+   * @param target destination for audit entries
+   * @param seenElements identities of elements already inspected
+   * @return true if an entry was added
+   */
   private static boolean addEntry(String areaName, String containerPath, ProcessElementInterface element,
       List<Entry> target, Set<ProcessElementInterface> seenElements) {
     if (element == null || !seenElements.add(element)) {
@@ -606,6 +678,13 @@ public final class DynamicCapabilityReport implements Serializable {
     return true;
   }
 
+  /**
+   * Appends an element name to a nested container path.
+   *
+   * @param containerPath current nested path
+   * @param element module element
+   * @return extended container path
+   */
   private static String appendContainerPath(String containerPath, ProcessElementInterface element) {
     String name = element.getName();
     if (name == null || name.trim().isEmpty()) {
@@ -614,6 +693,12 @@ public final class DynamicCapabilityReport implements Serializable {
     return containerPath == null || containerPath.isEmpty() ? name : containerPath + "::" + name;
   }
 
+  /**
+   * Determines the diagnostic category of an element.
+   *
+   * @param element process element to classify
+   * @return element category
+   */
   private static String categoryOf(ProcessElementInterface element) {
     if (element instanceof ControllerDeviceInterface) {
       return "controller";

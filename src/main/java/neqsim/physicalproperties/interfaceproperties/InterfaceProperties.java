@@ -191,10 +191,17 @@ public class InterfaceProperties implements InterphasePropertiesInterface, java.
       throw new IllegalArgumentException("Surface tension requires two distinct active phase indices");
     }
     double tension;
-    if (system.getPhase(numb1).getType() == PhaseType.GAS && system.getPhase(numb2).getType() == PhaseType.OIL) {
+    // Model selection and some implementations (e.g. density differences) require a
+    // consistent direction. Phase numbers themselves can change after a flash.
+    PhaseType first = system.getPhase(numb1).getType();
+    PhaseType second = system.getPhase(numb2).getType();
+    if ((second == PhaseType.GAS && (first == PhaseType.OIL || first == PhaseType.AQUEOUS))
+        || (second == PhaseType.OIL && first == PhaseType.AQUEOUS) || (first == second && numb1 > numb2)) {
+      return getSurfaceTension(numb2, numb1);
+    }
+    if (first == PhaseType.GAS && second == PhaseType.OIL) {
       tension = gasLiquidSurfaceTensionCalc.calcSurfaceTension(numb1, numb2);
-    } else if (system.getPhase(numb1).getType() == PhaseType.GAS
-        && system.getPhase(numb2).getType() == PhaseType.AQUEOUS) {
+    } else if (first == PhaseType.GAS && second == PhaseType.AQUEOUS) {
       tension = gasAqueousSurfaceTensionCalc.calcSurfaceTension(numb1, numb2);
     } else {
       tension = liquidLiquidSurfaceTensionCalc.calcSurfaceTension(numb1, numb2);

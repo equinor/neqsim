@@ -48,22 +48,34 @@ public class Heater extends TwoPortEquipment
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(Heater.class);
 
+  /** Whether an outlet temperature is specified. */
   boolean setTemperature = false;
 
+  /** Whether an outlet pressure is specified. */
   boolean setOutPressure = false;
 
+  /** Working fluid for the heater calculation. */
   SystemInterface system;
+  /** Specified outlet temperature. */
   protected double temperatureOut = 0;
 
+  /** Specified temperature difference. */
   protected double dT = 0.0;
 
+  /** Specified outlet pressure. */
   protected double pressureOut = 0;
 
+  /** Whether a heat duty is specified. */
   private boolean setEnergyInput = false;
+  /** Heat duty in W. */
   private double energyInput = 0.0;
+  /** Specified pressure drop. */
   private double pressureDrop = 0.0;
+  /** Unit for the temperature specification. */
   private String temperatureUnit = "K";
+  /** Unit for the pressure specification. */
   private String pressureUnit = "bara";
+  /** Cooling-medium temperature in K. */
   double coolingMediumTemperature = 278.15;
 
   // Design temperature limits for capacity constraint checking
@@ -77,13 +89,21 @@ public class Heater extends TwoPortEquipment
   private String temperatureLimitUnit = "K";
 
   // Results from previous calculation
+  /** Inlet temperature recorded after the last calculation. */
   protected double lastTemperature = 0.0;
+  /** Inlet pressure recorded after the last calculation. */
   protected double lastPressure = 0.0;
+  /** Inlet mass flow recorded after the last calculation in kg/h. */
   protected double lastFlowRate = 0.0;
+  /** Outlet-pressure specification recorded after the last calculation. */
   protected double lastOutPressure = 0.0;
+  /** Outlet-temperature specification recorded after the last calculation. */
   protected double lastOutTemperature = 0.0;
+  /** Duty recorded after the last calculation. */
   protected double lastDuty = 0.0;
+  /** Pressure-drop specification recorded after the last calculation. */
   protected double lastPressureDrop = 0.0;
+  /** Inlet composition recorded after the last calculation. */
   protected double[] lastComposition = null;
 
   /** Whether the local specification snapshot belongs to a completed run in this instance. */
@@ -105,8 +125,11 @@ public class Heater extends TwoPortEquipment
   /** Accepted specification selector. */
   private transient String acceptedSpecification;
 
+  /** Lazy mechanical-design object. */
   protected transient HeatExchangerMechanicalDesign mechanicalDesign;
+  /** Lazy electrical-design object. */
   HeatExchangerElectricalDesign electricalDesign;
+  /** Lazy instrument-design object. */
   HeatExchangerInstrumentDesign instrumentDesign;
   private UtilityStreamSpecification utilitySpecification = new UtilityStreamSpecification();
 
@@ -514,13 +537,13 @@ public class Heater extends TwoPortEquipment
       system = getOutletStream().getThermoSystem().clone();
     } else if (setTemperature) {
       system.setTemperature(temperatureOut, temperatureUnit);
-      testOps.TPflash();
+      testOps.TPflashForModel();
     } else if (setEnergyInput || isSetEnergyStream()) {
       testOps.PHflash(newEnthalpy, 0);
     } else {
       // System.out.println("temperaturee out " + inStream.getTemperature());
       system.setTemperature(inStream.getTemperature() + dT, temperatureUnit);
-      testOps.TPflash();
+      testOps.TPflashForModel();
     }
 
     // Physical properties initialize thermodynamic properties at level 2, which is sufficient
@@ -910,7 +933,19 @@ public class Heater extends TwoPortEquipment
   // ============================================================================
 
   /** Flag indicating if heater has been auto-sized. */
-  private boolean autoSized = false;
+  private volatile boolean autoSized = false;
+
+  /**
+   * Records a thermal capacity in watts for exchangers that do not have the single utility side used by the heater
+   * mechanical design. Refresh the duty constraint without dropping other configured constraints.
+   *
+   * @param designDuty positive, finite design heat load in W
+   */
+  protected final void recordAutoSizedDuty(double designDuty) {
+    getMechanicalDesign().setMaxDesignDuty(designDuty);
+    initializeDutyConstraint();
+    autoSized = true;
+  }
 
   /** Minimum default design duty in Watts when current duty is zero. */
   private static final double MIN_DEFAULT_DESIGN_DUTY = 100000.0; // 100 kW
@@ -1076,10 +1111,8 @@ public class Heater extends TwoPortEquipment
   /** Storage for capacity constraints. */
   private final java.util.Map<String, neqsim.process.equipment.capacity.CapacityConstraint> capacityConstraints = new java.util.LinkedHashMap<>();
 
-  /**
-   * Initializes default capacity constraints for the heater.
-   */
-  protected void initializeCapacityConstraints() {
+  /** Refreshes the heat load limit using the current design duty. */
+  private void initializeDutyConstraint() {
     // Duty constraint (HARD limit) - only add if maxDesignDuty is set
     double maxDuty = getMechanicalDesign().maxDesignDuty;
     if (maxDuty > 0.0) {
@@ -1087,6 +1120,13 @@ public class Heater extends TwoPortEquipment
           neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.HARD).setDesignValue(maxDuty)
           .setWarningThreshold(0.9).setValueSupplier(() -> Math.abs(getDuty())));
     }
+  }
+
+  /**
+   * Initializes default capacity constraints for the heater.
+   */
+  protected void initializeCapacityConstraints() {
+    initializeDutyConstraint();
 
     // Pressure drop constraint (DESIGN limit) - only add if maxDesignPressureDrop
     // is set
@@ -1232,40 +1272,75 @@ public class Heater extends TwoPortEquipment
    * @version 1.0
    */
   protected static final class HeaterSpecificationState implements java.io.Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
+    /** Captured outlet-temperature selection. */
     private final boolean setTemperature;
+    /** Captured outlet-pressure selection. */
     private final boolean setOutPressure;
+    /** Captured duty selection. */
     private final boolean setEnergyInput;
+    /** Whether the accepted specification was valid. */
     private final boolean acceptedSpecificationValid;
+    /** Accepted outlet-temperature selection. */
     private final boolean acceptedSetTemperature;
+    /** Accepted outlet-pressure selection. */
     private final boolean acceptedSetOutPressure;
+    /** Accepted duty selection. */
     private final boolean acceptedSetEnergyInput;
+    /** Accepted external-energy selection. */
     private final boolean acceptedExternalEnergy;
+    /** Captured autosizing status. */
     private final boolean autoSized;
+    /** Captured outlet-temperature specification. */
     private final double temperatureOut;
+    /** Captured temperature-difference specification. */
     private final double dT;
+    /** Captured outlet-pressure specification. */
     private final double pressureOut;
+    /** Captured heat duty. */
     private final double energyInput;
+    /** Captured pressure-drop specification. */
     private final double pressureDrop;
+    /** Captured cooling-medium temperature. */
     private final double coolingMediumTemperature;
+    /** Captured maximum outlet-temperature limit. */
     private final double maxOutletTemperatureLimit;
+    /** Captured minimum outlet-temperature limit. */
     private final double minOutletTemperatureLimit;
+    /** Cached inlet temperature. */
     private final double lastTemperature;
+    /** Cached inlet pressure. */
     private final double lastPressure;
+    /** Cached inlet mass flow. */
     private final double lastFlowRate;
+    /** Cached outlet-pressure specification. */
     private final double lastOutPressure;
+    /** Cached outlet-temperature specification. */
     private final double lastOutTemperature;
+    /** Cached duty. */
     private final double lastDuty;
+    /** Cached pressure-drop specification. */
     private final double lastPressureDrop;
+    /** Accepted temperature-difference specification. */
     private final double acceptedDeltaTemperature;
+    /** Captured temperature unit. */
     private final String temperatureUnit;
+    /** Captured pressure unit. */
     private final String pressureUnit;
+    /** Captured temperature-limit display unit. */
     private final String temperatureLimitUnit;
+    /** Accepted temperature unit. */
     private final String acceptedTemperatureUnit;
+    /** Accepted pressure unit. */
     private final String acceptedPressureUnit;
+    /** Accepted specification selector. */
     private final String acceptedSpecification;
+    /** Cached inlet composition. */
     private final double[] lastComposition;
+    /** Original utility specification reference. */
     private final UtilityStreamSpecification utility;
+    /** Captured utility specification values. */
     private final double[] utilityValues;
 
     /**

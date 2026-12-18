@@ -100,9 +100,7 @@ def _replicate_experiments(
             continue
         try:
             entries.append(_run_command(experiment, paper_dir))
-        except (
-            Exception
-        ) as error:
+        except Exception as error:
             entries.append(
                 {
                     "id": experiment.get("id", "command"),

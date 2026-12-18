@@ -258,6 +258,30 @@ public class LiquidLiquidExtractor extends ProcessEquipmentBaseClass {
   }
 
   /**
+   * Calculates gross contact-stage volume for a mixer-settler train using additive inlet liquid volumes and the
+   * specified residence time per stage. Separate dispersed-phase settling and emulsion checks are required.
+   *
+   * @param workingFill operating liquid volume divided by gross vessel volume
+   * @return required gross volume per identical contact stage, m3
+   */
+  public double sizeContactStageVolume(double workingFill) {
+    if (!(workingFill > 0.0 && workingFill <= 1.0) || !Double.isFinite(residenceTimePerStage)
+        || residenceTimePerStage <= 0.0) {
+      throw new IllegalArgumentException("Positive contact time and working fill in (0,1] are required");
+    }
+    double combinedRate = 0.0;
+    for (StreamInterface stream : new StreamInterface[] {feedStream, solventStream}) {
+      if (stream == null || stream.getFluid().getNumberOfPhases() != 1 || stream.getFluid().hasPhaseType("gas")
+          || !(stream.getFlowRate("m3/hr") > 0.0)) {
+        throw new IllegalStateException(
+            "Connected feed and solvent with positive single-liquid-phase flow are required");
+      }
+      combinedRate += stream.getFlowRate("m3/hr");
+    }
+    return combinedRate * residenceTimePerStage / (60.0 * workingFill);
+  }
+
+  /**
    * Get residence time per stage.
    *
    * @return residence time in minutes

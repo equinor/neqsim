@@ -30,7 +30,7 @@ import random
 from pathlib import Path
 
 try:
-    from PIL import Image, ImageDraw, ImageFilter, ImageFont
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont  # noqa: F401
 
     _HAS_PIL = True
 except ImportError:
@@ -637,7 +637,7 @@ def generate_all_styles(
             authors=authors,
             style=style,
             output_path=output_dir / f"cover_{style}.png",
-            **kwargs
+            **kwargs,
         )
         results[style] = path
     return results
@@ -684,5 +684,5 @@ def generate_cover_from_book_yaml(
         edition=edition,
         publisher=publisher,
         output_path=Path(output_dir) / f"cover_{style}.png",
-        **kwargs
+        **kwargs,
     )

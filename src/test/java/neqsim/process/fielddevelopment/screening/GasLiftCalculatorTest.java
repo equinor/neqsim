@@ -2,6 +2,7 @@ package neqsim.process.fielddevelopment.screening;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -115,12 +116,20 @@ class GasLiftCalculatorTest {
 
     GasLiftResult result = calculator.calculate();
 
-    // Should need some compression power (can be 0 if no gas needed)
-    assertTrue(result.compressionPower >= 0, "Compression power should be non-negative");
-    // If there is injection gas, there should be power
-    if (result.injectionRateAtOptimal > 0) {
-      assertTrue(result.compressionPower >= 0, "Should have compression power when injecting");
-    }
+    assertTrue(result.getInjectionRate() > 0.0);
+    // Independently convert standard flow to suction volume at equal temperature.
+    double standardRate = result.getInjectionRate() * 1e6 / 86400.0;
+    double inletRate = standardRate * 1.01325 / 5.0;
+    double expectedKw = 1.3 / 0.3 * 500000.0 * inletRate * (Math.pow(100.0 / 5.0, 0.3 / 1.3) - 1.0) / 750.0;
+    assertEquals(expectedKw, result.getCompressionPower(), 1e-8);
+    calculator.setCompressorSuctionPressure(500.0, "kPa");
+    assertEquals(expectedKw, calculator.calculate().getCompressionPower(), 1e-8);
+    calculator.setCompressorSuctionPressure(100.0, "bara");
+    assertEquals(0.0, calculator.calculate().getCompressionPower());
+    calculator.setCompressorSuctionPressure(101.0, "bara");
+    assertEquals(0.0, calculator.calculate().getCompressionPower());
+    assertThrows(IllegalArgumentException.class, () -> calculator.setCompressorSuctionPressure(0, "bara"));
+    assertThrows(IllegalArgumentException.class, () -> calculator.setCompressorSuctionPressure(Double.NaN, "bara"));
   }
 
   @Test
@@ -138,6 +147,26 @@ class GasLiftCalculatorTest {
     // Should still produce valid result
     assertNotNull(result);
     assertTrue(result.oilRateAtOptimal > 0, "Should calculate positive production");
+
+    GasLiftCalculator equivalentMetricInputs = new GasLiftCalculator();
+    equivalentMetricInputs.setReservoirPressure(3625.0 * 0.0689475729317831, "bara");
+    equivalentMetricInputs.setReservoirTemperature(85.0, "C");
+    equivalentMetricInputs.setWellDepth(9843.0 * 0.3048, "m");
+    equivalentMetricInputs.setTubingID(4.0 * 0.0254, "m");
+    equivalentMetricInputs.setOilGravity(35.0, "API");
+
+    assertEquals(equivalentMetricInputs.calculate().oilRateAtOptimal, result.oilRateAtOptimal, 1.0e-8);
+  }
+
+  @Test
+  void supportsAdditionalUnitsAndRejectsUnsupportedUnits() {
+    GasLiftCalculator metric = new GasLiftCalculator();
+    metric.setReservoirPressure(250.0, "bara").setWellDepth(3000.0, "m");
+    calculator.setReservoirPressure(249.0, "barg").setWellDepth(3.0, "km");
+    metric.setReservoirPressure(250.01325, "bara");
+    assertEquals(metric.calculate().oilRateAtOptimal, calculator.calculate().oilRateAtOptimal, 1.0e-8);
+    assertThrows(IllegalArgumentException.class, () -> calculator.setWellDepth(1.0, "invalid"));
+    assertThrows(IllegalArgumentException.class, () -> calculator.setReservoirPressure(1.0, "invalid"));
   }
 
   @Test

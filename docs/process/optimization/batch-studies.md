@@ -339,7 +339,7 @@ BatchStudy is fully accessible from Python using neqsim-python.
 ### Basic Setup
 
 ```python
-from neqsim.neqsimpython import jneqsim
+from neqsim import jneqsim
 import jpype
 from jpype import JImplements, JOverride
 import pandas as pd

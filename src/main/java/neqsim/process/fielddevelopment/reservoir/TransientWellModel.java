@@ -347,9 +347,6 @@ public class TransientWellModel implements Serializable {
     // Convert time to seconds
     double timeSec = timeHours * 3600.0;
 
-    // Calculate dimensionless time
-    double tD = dimensionlessTime(timeSec);
-
     // Calculate radius of investigation
     result.radiusOfInvestigation = calculateRadiusOfInvestigation(timeSec);
 

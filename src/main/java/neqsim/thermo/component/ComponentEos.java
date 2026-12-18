@@ -427,12 +427,21 @@ public abstract class ComponentEos extends Component implements ComponentEosInte
   /** {@inheritDoc} */
   @Override
   public double fugcoef(PhaseInterface phase) {
+    fugacityCoefficient = Math.exp(calculateLogFugacityCoefficient(phase));
+    return fugacityCoefficient;
+  }
+
+  /**
+   * Evaluates the EOS log fugacity coefficient before conversion to a coefficient.
+   *
+   * @param phase phase at the evaluation state
+   * @return natural logarithm of the fugacity coefficient
+   */
+  final double calculateLogFugacityCoefficient(PhaseInterface phase) {
     double temperature = phase.getTemperature();
     double pressure = phase.getPressure();
-    double logFugacityCoefficient = dFdN(phase, phase.getNumberOfComponents(), temperature, pressure)
+    return dFdN(phase, phase.getNumberOfComponents(), temperature, pressure)
         - Math.log(pressure * phase.getMolarVolume() / (R * temperature));
-    fugacityCoefficient = Math.exp(logFugacityCoefficient);
-    return fugacityCoefficient;
   }
 
   /** {@inheritDoc} */

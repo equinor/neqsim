@@ -6,6 +6,7 @@
 
 package neqsim.util.unit;
 
+import java.util.Locale;
 import neqsim.util.exception.InvalidInputException;
 
 /**
@@ -27,13 +28,19 @@ public class TimeUnit extends neqsim.util.unit.BaseUnit implements LinearScaleUn
    * @param unit Name of unit
    */
   public TimeUnit(double value, String unit) {
-    super(value, unit);
+    super(value, normalizeUnit(unit));
   }
 
   /** {@inheritDoc} */
   @Override
   public String[] getAllowedUnits() {
     return ALLOWED_UNITS.clone();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void validateAllowedUnit(String unit) {
+    super.validateAllowedUnit(normalizeUnit(unit));
   }
 
   /** {@inheritDoc} */
@@ -45,7 +52,7 @@ public class TimeUnit extends neqsim.util.unit.BaseUnit implements LinearScaleUn
   /** {@inheritDoc} */
   @Override
   public double getConversionFactor(String unit) {
-    Unit.validateUnitInput(unit, "unit");
+    unit = normalizeUnit(unit);
     if ("s".equals(unit) || "sec".equals(unit) || "second".equals(unit)) {
       return 1.0;
     } else if ("min".equals(unit) || "minute".equals(unit)) {
@@ -94,5 +101,16 @@ public class TimeUnit extends neqsim.util.unit.BaseUnit implements LinearScaleUn
    */
   public static double convert(double value, String unit, String toUnit) {
     return new TimeUnit(value, unit).getValue(toUnit);
+  }
+
+  /**
+   * Normalize the case of time-unit names.
+   *
+   * @param unit time unit
+   * @return canonical time unit
+   */
+  private static String normalizeUnit(String unit) {
+    Unit.validateUnitInput(unit, "unit");
+    return unit.toLowerCase(Locale.ROOT);
   }
 }

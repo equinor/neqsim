@@ -9,12 +9,18 @@ repos:
         pass_filenames: false
         stages: [pre-commit]
         verbose: false
-      - id: engineering-capability-coverage
-        name: Build Engineering Capability Coverage
-        entry: uv run --project devtools --locked devtools/build_engineering_coverage.py
+      - id: pmd-unused-locals
+        name: PMD Unused Java Locals
+        entry: bash ./mvnw -B -ntp -Pcode-health-source pmd:check
         language: system
-        files: ^(src/(main|test)/java/|src/main/resources/neqsim/mcp/|\.github/(skills|agents)/|devtools/(engineering_capabilities\.json|build_engineering_coverage\.py))
+        files: ^src/(main|test)/java/.*\.java$
         pass_filenames: false
+        stages: [pre-commit]
+      - id: ruff-devtools
+        name: Ruff (Python devtools)
+        entry: uv run --project devtools --locked --group lint ruff check
+        language: system
+        files: ^devtools/.*\.(py|ipynb)$
         stages: [pre-commit]
         verbose: true
 
@@ -30,7 +36,7 @@ repos:
         verbose: false
       - id: windows-path-length-check
         name: Windows Path Length Guard
-        entry: uv run --project devtools --locked devtools/check_path_lengths.py
+        entry: bash .github/hooks/run_uv.sh run --project devtools --locked devtools/check_path_lengths.py
         language: system
         always_run: true
         pass_filenames: false
@@ -41,7 +47,7 @@ repos:
     hooks:
       - id: documentation-search-check
         name: Documentation Search Coverage
-        entry: uv run --project devtools --locked devtools/check_documentation_search.py
+        entry: bash .github/hooks/run_uv.sh run --project devtools --locked devtools/check_documentation_search.py
         language: system
         files: ^(docs/|devtools/(check_documentation_search|generate_equipment_documentation_catalog)\.py|src/main/java/neqsim/process/equipment/|\.github/workflows/docs-documentation-search-coverage\.yml|\.pre-commit-config\.yaml)
         pass_filenames: false

@@ -80,7 +80,7 @@ public class ComponentSrk extends ComponentEos {
     if (ionicCharge != 0) {
       return 0.0;
     }
-    if (Math.abs(getVolumeCorrectionConst()) > 1.0e-10) {
+    if (getVolumeCorrectionConst() != 0.0) {
       return getVolumeCorrectionConst() * b;
     }
     if (Math.abs(this.getRacketZ()) < 1e-10) {

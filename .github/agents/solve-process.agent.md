@@ -17,6 +17,26 @@ put sanitized public examples in `examples/notebooks/` when publication is reque
 
 Loaded skills: neqsim-process-modeling, neqsim-notebook-patterns, neqsim-api-patterns, neqsim-input-validation, neqsim-troubleshooting
 
+## Bind Python before running a Python model
+
+For a Python task, take the absolute executable from the parent/session or the
+host's **read-only** selected-interpreter query. Otherwise use `NEQSIM_PYTHON`
+or the existing toolkit interpreter. Run `neqsim solve-python --python "PATH"
+--require neqsim_cli` with each additional task import as a separate `--require`.
+When the console command is unavailable or shadowed, run the same check as
+`<session-python> -m neqsim_cli solve-python ...`. The standalone probe is also
+shipped at `<plugin>/toolkit/solve_python.py` and in a checkout at
+`devtools/solve_python.py`. Use a working bootstrap Python to probe a different
+selected executable. Treat `ready` as the handoff: use the returned absolute
+`python` for every child command and pass it explicitly to delegated agents
+and notebook runners. Use `<python> -m neqsim_cli` for CLI examples below.
+For a new dependency preflight the same executable with the extra import.
+Never route discovery to `configurePythonEnvironment`, an interpreter picker,
+`venv` or a package installer. On failure, report the status and detail.
+A 1260 policy block ends that attempt; request an IT-approved environment.
+Reconfiguration requires an explicit request or an evidenced failure and
+consent to the proposed change. Never fall back to a global install.
+
 ## Model-building workflow
 
 1. Load `neqsim-process-modeling` and its

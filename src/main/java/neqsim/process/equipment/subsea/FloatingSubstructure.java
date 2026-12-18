@@ -278,14 +278,12 @@ public class FloatingSubstructure extends ProcessEquipmentBaseClass {
     // Column geometry
     double colRadius = columnDiameter / 2.0;
     double colArea = Math.PI * colRadius * colRadius;
-    double colVolume = colArea * columnHeight;
 
     // Pontoon geometry (connecting columns at base)
     double pontoonLength = columnSpacing;
     double pontoonVolume = pontoonWidth * pontoonHeight * pontoonLength * numberOfColumns;
 
     // Total enclosed volume
-    double totalVolume = numberOfColumns * colVolume + pontoonVolume;
 
     // Steel weight estimation (shell thickness method)
     // Column shell: ~30-40mm plate, 1.15 factor for stiffeners/internals
@@ -378,7 +376,6 @@ public class FloatingSubstructure extends ProcessEquipmentBaseClass {
   private void calculateSpar() {
     double radius = columnDiameter / 2.0;
     double colArea = Math.PI * radius * radius;
-    double totalVolume = colArea * sparHeight;
 
     // Steel weight — cylindrical shell with ring stiffeners
     double shellThickness = 0.040; // 40mm for spar
@@ -437,7 +434,6 @@ public class FloatingSubstructure extends ProcessEquipmentBaseClass {
    * Calculate barge hydrostatics.
    */
   private void calculateBarge() {
-    double bargeVolume = bargeLength * bargeWidth * bargeDepth;
 
     // Steel weight
     // Bottom + sides + deck plates + internal structure
@@ -493,7 +489,6 @@ public class FloatingSubstructure extends ProcessEquipmentBaseClass {
     // For TLP: intentionally over-buoyant
     double overBuoyancyFactor = 1.20; // 20% excess buoyancy
     double requiredBuoyancy = totalMass * overBuoyancyFactor;
-    double additionalBallastRemoval = requiredBuoyancy - displacement;
 
     // Excess buoyancy provides tendon pretension
     excessBuoyancy = (requiredBuoyancy - totalMass) * 9.81; // kN

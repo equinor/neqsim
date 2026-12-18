@@ -39,6 +39,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 class CO2WaterBaselineReferenceAssessmentTest {
   private static final Logger logger = LogManager.getLogger(CO2WaterBaselineReferenceAssessmentTest.class);
   private static final String RESOURCE = "/data/chemistry_benchmarks/co2_water_carroll1991_evaluation.csv";
+  private static final double PARTIAL_PRESSURE_TOLERANCE_BAR = 1.0e-10;
   private static final double WATER_MOLAR_MASS = 0.01801528;
 
   /**
@@ -60,6 +61,23 @@ class CO2WaterBaselineReferenceAssessmentTest {
   }
 
   /**
+   * A single-phase pressure hint must fall back to the gas-aqueous pressure bracket.
+   *
+   * @throws Exception if the reference table cannot be read
+   */
+  @Test
+  @Tag("slow")
+  void singlePhaseHintFallsBackToIndependentBracket() throws Exception {
+    List<Reference> references = loadReferences();
+    Reference hot = references.get(references.size() - 1);
+    double lowPressure = 0.2;
+    assertEquals(1, flashTrial(hot, 2, lowPressure).getNumberOfPhases());
+    SystemInterface matched = matchPartialPressure(hot, 2, lowPressure);
+    assertTrue(hasRequiredPhases(matched));
+    assertEquals(hot.partialPressure, co2PartialPressure(matched), PARTIAL_PRESSURE_TOLERANCE_BAR);
+  }
+
+  /**
    * Retains all 57 setup variants before asserting numerical gates, without an accuracy pass band.
    *
    * @throws Exception if references, calculations or output cannot be processed
@@ -78,8 +96,13 @@ class CO2WaterBaselineReferenceAssessmentTest {
     List<Boolean> dispositions = new ArrayList<Boolean>();
     try {
       for (Reference reference : loadReferences()) {
+        double pressureHint = Double.NaN;
         for (int construction = 0; construction < 3; construction++) {
-          dispositions.add(calculate(reference, construction, rows));
+          SystemInterface fluid = matchPartialPressure(reference, construction, pressureHint);
+          if (construction == 0) {
+            pressureHint = fluid.getPressure();
+          }
+          dispositions.add(calculate(reference, construction, fluid, rows));
         }
       }
     } finally {
@@ -99,11 +122,11 @@ class CO2WaterBaselineReferenceAssessmentTest {
    *
    * @param reference evaluated state on the CO2 partial-pressure basis
    * @param construction zero for baseline, one for database reset, two for reversed insertion
+   * @param fluid independent fluid flashed at the matched pressure
    * @param rows output records retained before the final assertion
    * @return whether the numerical gates pass, independently of the reference residual
    */
-  private static boolean calculate(Reference reference, int construction, List<String> rows) {
-    SystemInterface fluid = matchPartialPressure(reference, construction);
+  private static boolean calculate(Reference reference, int construction, SystemInterface fluid, List<String> rows) {
     ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
     fluid.init(3);
     PhaseInterface gas = fluid.getPhase("gas");
@@ -192,9 +215,22 @@ class CO2WaterBaselineReferenceAssessmentTest {
    *
    * @param reference evaluated state
    * @param construction fluid construction variant
+   * @param pressureHint previously matched total pressure in bara, or NaN for an independent bracket search
    * @return converged two-phase fluid
    */
-  private static SystemInterface matchPartialPressure(Reference reference, int construction) {
+  private static SystemInterface matchPartialPressure(Reference reference, int construction, double pressureHint) {
+    if (Double.isFinite(pressureHint)) {
+      try {
+        SystemInterface candidate = flashTrial(reference, construction, pressureHint);
+        if (hasRequiredPhases(candidate)
+            && Math.abs(co2PartialPressure(candidate) - reference.partialPressure) < PARTIAL_PRESSURE_TOLERANCE_BAR) {
+          return candidate;
+        }
+      } catch (RuntimeException ex) {
+        logger.debug("Pressure hint failed for {} at {} bara; retrying the independent bracket", reference.id,
+            pressureHint, ex);
+      }
+    }
     SystemInterface lower = flashAtTotalPressure(reference, construction, reference.partialPressure);
     SystemInterface upper = flashAtTotalPressure(reference, construction, reference.partialPressure + 1.0);
     for (int expansion = 0; expansion < 10 && co2PartialPressure(upper) < reference.partialPressure; expansion++) {
@@ -206,7 +242,7 @@ class CO2WaterBaselineReferenceAssessmentTest {
         reference.id + " pressure root is not bracketed");
     SystemInterface selected = lower;
     for (int iteration = 0; iteration < 40; iteration++) {
-      if (Math.abs(co2PartialPressure(selected) - reference.partialPressure) < 1.0e-10) {
+      if (Math.abs(co2PartialPressure(selected) - reference.partialPressure) < PARTIAL_PRESSURE_TOLERANCE_BAR) {
         break;
       }
       double lowerResidual = co2PartialPressure(lower) - reference.partialPressure;
@@ -224,7 +260,7 @@ class CO2WaterBaselineReferenceAssessmentTest {
         upper = selected;
       }
     }
-    assertEquals(reference.partialPressure, co2PartialPressure(selected), 1.0e-10,
+    assertEquals(reference.partialPressure, co2PartialPressure(selected), PARTIAL_PRESSURE_TOLERANCE_BAR,
         reference.id + " pressure root exhausted its iteration limit");
     return selected;
   }
@@ -238,6 +274,33 @@ class CO2WaterBaselineReferenceAssessmentTest {
    * @return independently flashed gas and aqueous system
    */
   private static SystemInterface flashAtTotalPressure(Reference reference, int construction, double totalPressure) {
+    SystemInterface fluid = flashTrial(reference, construction, totalPressure);
+    assertTrue(hasRequiredPhases(fluid), reference.id + " construction " + construction
+        + " requires gas and aqueous phases at " + totalPressure + " bara");
+    assertTrue(Double.isFinite(co2PartialPressure(fluid)) && co2PartialPressure(fluid) > 0.0,
+        reference.id + " requires a finite positive CO2 partial pressure");
+    return fluid;
+  }
+
+  /**
+   * Checks the topology required by the source comparison before reading the gas composition.
+   *
+   * @param fluid flashed trial
+   * @return whether exactly the gas and aqueous phases are present
+   */
+  private static boolean hasRequiredPhases(SystemInterface fluid) {
+    return fluid.getNumberOfPhases() == 2 && fluid.hasPhaseType("gas") && fluid.hasPhaseType("aqueous");
+  }
+
+  /**
+   * Constructs and flashes an independent feed at a trial total pressure.
+   *
+   * @param reference evaluated state
+   * @param construction fluid construction variant
+   * @param totalPressure total pressure in bara
+   * @return flashed system
+   */
+  private static SystemInterface flashTrial(Reference reference, int construction, double totalPressure) {
     SystemInterface fluid = new SystemElectrolyteCPAstatoil(reference.temperature, totalPressure);
     if (construction == 2) {
       fluid.addComponent("water", 1.0 / WATER_MOLAR_MASS);
@@ -255,11 +318,6 @@ class CO2WaterBaselineReferenceAssessmentTest {
     fluid.setMultiPhaseCheck(true);
     new ThermodynamicOperations(fluid).TPflash();
     fluid.init(1);
-    assertTrue(fluid.getNumberOfPhases() == 2 && fluid.hasPhaseType("gas") && fluid.hasPhaseType("aqueous"),
-        reference.id + " construction " + construction + " requires gas and aqueous phases at " + totalPressure
-            + " bara");
-    assertTrue(Double.isFinite(co2PartialPressure(fluid)) && co2PartialPressure(fluid) > 0.0,
-        reference.id + " requires a finite positive CO2 partial pressure");
     return fluid;
   }
 

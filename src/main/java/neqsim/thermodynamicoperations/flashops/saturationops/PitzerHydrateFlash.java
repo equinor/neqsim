@@ -113,6 +113,7 @@ public class PitzerHydrateFlash extends ConstantDutyTemperatureFlash {
   @Override
   public void run() {
     refinementEvaluations = 0;
+    diagnostics = null;
     converged = false;
     residual = Double.NaN;
     waterActivity = Double.NaN;
@@ -260,8 +261,23 @@ public class PitzerHydrateFlash extends ConstantDutyTemperatureFlash {
    */
   private boolean accept(double value) {
     converged = Math.abs(value) <= RESIDUAL_TOLERANCE;
+    if (converged) {
+      diagnostics = new HydrateEquilibriumDiagnostics(system, true, -Math.expm1(value), Double.NaN);
+    }
     return converged;
   }
+
+  /**
+   * Returns the latest verified boundary for the supported Pitzer liquid-water domain.
+   *
+   * @return immutable result or null if no successful boundary is available
+   */
+  public HydrateEquilibriumDiagnostics getDiagnostics() {
+    return diagnostics;
+  }
+
+  /** Latest verified equilibrium. */
+  private HydrateEquilibriumDiagnostics diagnostics;
 
   /**
    * Flashes fluid phases and updates incipient hydrate fugacities at a trial state.

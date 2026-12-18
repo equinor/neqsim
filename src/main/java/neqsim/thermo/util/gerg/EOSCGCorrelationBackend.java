@@ -63,6 +63,16 @@ public class EOSCGCorrelationBackend {
     model.AlpharEOSCG(itau, idelta, temperature, density, composition, ar);
   }
 
+  /**
+   * View of the model for the analytical composition derivatives.
+   *
+   * @return the reducing parameters and the residual function of EOS-CG
+   */
+  MultiFluidKernel multiFluidKernel() {
+    validateSetup();
+    return model.multiFluidKernel();
+  }
+
   private void validateSetup() {
     if (!initialized) {
       setup();

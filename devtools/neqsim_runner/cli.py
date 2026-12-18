@@ -35,19 +35,15 @@ def _detect_project_root():
 
 
 def _default_db():
-    root = _detect_project_root()
-    if root:
-        db_dir = Path(root) / "task_solve"
-        db_dir.mkdir(exist_ok=True)
-        return str(db_dir / "neqsim_runner.db")
-    return "neqsim_runner.db"
+    from neqsim_runner.paths import default_db_path
+
+    return default_db_path()
 
 
 def _default_output():
-    root = _detect_project_root()
-    if root:
-        return str(Path(root) / "task_solve" / "runner_output")
-    return "runner_output"
+    from neqsim_runner.paths import default_output_base
+
+    return default_output_base()
 
 
 def cmd_submit(args):
@@ -177,7 +173,8 @@ def main():
     parser.add_argument(
         "--db",
         default=_default_db(),
-        help="Path to SQLite database (default: task_solve/neqsim_runner.db)",
+        help="Path to SQLite database (default: <task root>/neqsim_runner.db; "
+        "an existing legacy task_solve/ or ~/neqsim_tasks/ database is reused)",
     )
 
     sub = parser.add_subparsers(dest="command")

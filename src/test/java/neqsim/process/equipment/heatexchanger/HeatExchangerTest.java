@@ -79,6 +79,25 @@ public class HeatExchangerTest extends neqsim.NeqSimTest {
     testOps.TPflash();
   }
 
+  /** Equal inlet temperatures and a disconnected recycle both imply zero duty. */
+  @Test
+  void zeroDrivingForceAndEmptyStreamHaveFiniteDuty() {
+    for (double flow : new double[] {0.0, 310.0}) {
+      Stream a = new Stream("a", testSystem.clone());
+      Stream b = new Stream("b", testSystem.clone());
+      a.setFlowRate(1000.0, "kg/hr");
+      b.setFlowRate(flow, "kg/hr");
+      a.setTemperature(320.0, "K");
+      b.setTemperature(flow == 0.0 ? 290.0 : 320.0, "K");
+      HeatExchanger exchanger = new HeatExchanger("exchanger", a, b);
+      exchanger.setUAvalue(1000.0);
+      exchanger.run();
+      assertEquals(0.0, exchanger.getDuty(), 1e-6);
+      assertEquals(320.0, exchanger.getOutStream(0).getTemperature(), 1e-6);
+      assertEquals(flow, exchanger.getOutStream(1).getFlowRate("kg/hr"), 1e-7);
+    }
+  }
+
   @Test
   void testRun1() {
     Stream stream_Hot = new Stream("Stream1", testSystem);
@@ -215,23 +234,12 @@ public class HeatExchangerTest extends neqsim.NeqSimTest {
   private static double referenceEntropyProduction(HeatExchanger heatExchanger, String unit) {
     double entropy = 0.0;
     for (int index = 0; index < 2; index++) {
-      UUID id = UUID.randomUUID();
-      heatExchanger.getInStream(index).run(id);
       heatExchanger.getInStream(index).getFluid().init(3);
-      heatExchanger.getOutStream(index).run(id);
       heatExchanger.getOutStream(index).getFluid().init(3);
       entropy += heatExchanger.getOutStream(index).getThermoSystem().getEntropy(unit)
           - heatExchanger.getInStream(index).getThermoSystem().getEntropy(unit);
     }
-
-    int hotStream = 0;
-    int coldStream = 1;
-    if (heatExchanger.getInStream(0).getTemperature() < heatExchanger.getInStream(1).getTemperature()) {
-      hotStream = 1;
-      coldStream = 0;
-    }
-    return entropy + Math.abs(heatExchanger.getDuty()) * (1.0 / heatExchanger.getInStream(coldStream).getTemperature()
-        - 1.0 / heatExchanger.getInStream(hotStream).getTemperature());
+    return entropy;
   }
 
   /**

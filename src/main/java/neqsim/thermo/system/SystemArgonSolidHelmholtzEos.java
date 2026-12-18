@@ -17,8 +17,11 @@ import neqsim.thermo.util.solid.SolidHelmholtzState;
  * @version 1.0
  */
 public class SystemArgonSolidHelmholtzEos extends SystemSolidHelmholtzEos {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+  /** Published liquid Gibbs energy at the triple-point reference. */
   private static final double PUBLISHED_REFERENCE_LIQUID_GIBBS_ENERGY = -9503.637837073084;
+  /** Published liquid entropy at the triple-point reference. */
   private static final double PUBLISHED_REFERENCE_LIQUID_ENTROPY = 53.165638529275164;
 
   /** Construct a solid-argon system at 70 K and 1 MPa. */
@@ -47,7 +50,11 @@ public class SystemArgonSolidHelmholtzEos extends SystemSolidHelmholtzEos {
     return (ArgonSolidHelmholtzEquation) phase.getSolidEquation();
   }
 
-  /** Apply the published absolute energy and entropy reference at the triple point. */
+  /**
+   * Apply the published absolute energy and entropy reference at the triple point.
+   *
+   * @return calibrated solid-argon Helmholtz equation
+   */
   private static ArgonSolidHelmholtzEquation createCalibratedSolidEquation() {
     ArgonSolidHelmholtzEquation rawEquation = new ArgonSolidHelmholtzEquation();
     SolidHelmholtzState rawSolidState = rawEquation.evaluate(ArgonSolidHelmholtzEquation.TRIPLE_POINT_TEMPERATURE,

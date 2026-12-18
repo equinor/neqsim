@@ -381,8 +381,9 @@ class SaltSaturationTest {
         waterComponentNumber);
     double carbonateActivityCoefficient = aqueousPhase.getActivityCoefficient(carbonateComponentNumber,
         waterComponentNumber);
-    double ionActivityProduct = calciumActivityCoefficient * calciumMolality * carbonateActivityCoefficient
-        * carbonateMolality;
+    double xWater = aqueousPhase.getComponent("water").getx();
+    double ionActivityProduct = xWater * xWater * calciumActivityCoefficient * calciumMolality
+        * carbonateActivityCoefficient * carbonateMolality;
     return ionActivityProduct / caco3ScalePotential;
   }
 

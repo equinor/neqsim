@@ -269,4 +269,46 @@ public class TBPfractionModelTest {
       assertTrue(omega > 0.3 && omega < 1.0, modelName + " omega out of range: " + omega);
     }
   }
+
+  /** Generated tails must report the selected split and correlation applicability. */
+  @Test
+  void heavyTailDiagnostic() {
+    for (String model : new String[] {"Whitson Gamma Model", "Pedersen"}) {
+      SystemInterface fluid = new SystemPrEos(379.15, 275);
+      fluid.addComponent("methane", 50);
+      fluid.getCharacterization().setTBPModel("PedersenPR");
+      for (int n = 6; n <= 9; n++)
+        fluid.addTBPfraction("C" + n, 2, 0.014 * n, 0.5 + 0.03 * n);
+      fluid.addPlusFraction("C10", 22.9, 0.7, 0.916);
+      fluid.getCharacterization().setPlusFractionModel(model);
+      fluid.getCharacterization().configureLumping().model("PVTlumpingModel").plusFractionGroups(6).build();
+      UnsupportedOperationException failure = assertThrows(UnsupportedOperationException.class,
+          () -> fluid.getCharacterization().characterisePlusFraction());
+      assertTrue(failure.getMessage().contains("1120 g/mol"));
+      assertTrue(failure.getMessage().contains("Plus split"));
+    }
+  }
+
+  /** Retained C6-C9 cuts must not be duplicated in the first generated C10+ interval. */
+  @Test
+  void prCutsKeepTheirStart() {
+    for (String model : new String[] {"Whitson Gamma Model", "Pedersen"}) {
+      SystemInterface fluid = new SystemPrEos(379.15, 275);
+      fluid.addComponent("methane", 50);
+      fluid.getCharacterization().setTBPModel("PedersenPR");
+      for (int n = 6; n <= 9; n++)
+        fluid.addTBPfraction("C" + n, 2, 0.014 * n, 0.5 + 0.03 * n);
+      fluid.addPlusFraction("C10", 22.9, 0.300, 0.916);
+      fluid.getCharacterization().setPlusFractionModel(model);
+      fluid.getCharacterization().configureLumping().model("PVTlumpingModel").plusFractionGroups(6).build();
+      fluid.init(0);
+      double mass = fluid.getFlowRate("kg/hr");
+      fluid.getCharacterization().characterisePlusFraction();
+      fluid.init(0);
+      assertTrue(fluid.getComponent(5).getComponentName().startsWith("C10-"));
+      assertEquals(11, fluid.getNumberOfComponents());
+      assertEquals(80.9, fluid.getTotalNumberOfMoles(), 1e-6);
+      assertEquals(mass, fluid.getFlowRate("kg/hr"), mass * 1e-5);
+    }
+  }
 }

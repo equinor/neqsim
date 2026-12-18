@@ -80,6 +80,13 @@ The outlet temperature is calculated by an isenthalpic flash. The sign and
 magnitude of the Joule–Thomson temperature change depend on the fluid,
 temperature, pressure, and thermodynamic model.
 
+When a liquid begins to boil, latent heat can make the equilibrium enthalpy
+rise steeply over a small temperature interval. The [mixture PH solver](../../thermodynamicoperations/README.md#fixed-temperature-entropy-and-fixed-pressure-enthalpy)
+uses the temperatures already evaluated on each side of the target to limit
+overshoot. For wet feeds that can split into gas, oil and water, enable the
+multiphase check before running the inlet stream so the inlet enthalpy and
+valve outlet use the same phase policy.
+
 ## Requested outlet pressure above the inlet
 
 A throttling valve is a pressure-letdown device: it does not add shaft work or
@@ -134,6 +141,13 @@ double opening = valve.getPercentValveOpening();
 Setting an outlet pressure and calling `run()` performs a specified-pressure
 letdown. To solve outlet pressure from the inlet flow, coefficient, and opening,
 set the Cv/Kv and call `setIsCalcOutPressure(true)` before running the valve.
+Specify the **full-open** coefficient. The valve applies the travel characteristic
+to obtain the effective Kv used for the pressure calculation. For unchoked,
+turbulent liquid flow without reducers, the IEC pressure drop in bar is
+$(\rho/999.103)(Q/K_{v,\mathrm{eff}})^2$, with density in kg/m³ and actual inlet
+flow in m³/h. At half travel a linear valve therefore has four times its
+full-open pressure drop at the same flow and density.
+
 The result depends on the selected gas/liquid sizing behavior and valid inlet
 physical properties. The legacy `default` sizing strategy leaves choked-flow
 capacity limiting disabled, which keeps the forward flow and reverse pressure
@@ -168,6 +182,11 @@ to read the resulting stream pressure in another unit. The one-argument
 use the two-argument setter when supplying a value in a different unit.
 
 ## Valve characteristic and mechanical design
+
+For a tabulated Cv or Kv characteristic the default interpolation between vendor points
+is monotone cubic Hermite. Select `TabulatedValveCharacteristic.Interpolation.LINEAR`
+in the constructor or the network edge's three-argument `setChokeOpeningCurve` to
+interpolate linearly. Both modes normalize to the coefficient at the final point.
 
 The inherent characteristic belongs to `ValveMechanicalDesign`, not directly to
 `ThrottlingValve`. Supported strings include `linear`, `equal percentage`, and
@@ -240,6 +259,21 @@ double targetOpening = valve.getTargetPercentValveOpening();
 
 For an on/off emergency function with a prescribed stroke time, use `ESDValve`.
 For blowdown activation logic, use `BlowdownValve`.
+
+## Transient safety valve lift
+
+With steady-state calculation disabled, `SafetyValve` opens linearly from
+the set pressure to full lift. When pressure falls, the model interpolates
+from the highest lift attained in this cycle to zero at the reseat pressure.
+A partial pressure recovery follows that same line until the previous peak.
+At reseat, the next cycle starts closed. Touching the set pressure without
+lifting does not start a closing cycle.
+
+For a simulated valve set at 60 bara, fully open at 66 bara with 7% blowdown,
+the reseat pressure is 55.8 bara. After full lift, the predicted openings at
+61 and 58 bara are 50.98% and 21.57%. These are values of the idealized
+characteristic. Actual lift, capacity and dynamic response require independent
+validation against the equipment data.
 
 ## Passive check-valve dispatch
 

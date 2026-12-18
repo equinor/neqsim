@@ -2,7 +2,7 @@
 name: neqsim-code-hygiene
 version: "1.0.0"
 description: "Fix formatting, Checkstyle, Spotless, and JavaDoc build failures in NeqSim Java code. USE WHEN: the build fails on spotless:check, checkstyle:check, or javadoc:javadoc; a PR shows formatting/import-order/JavaDoc violations; or you edited any .java file and need to make it CI-clean. Covers the exact recurring errors (JavadocParagraph <p>, orphan </p> after lists, single-line @param/@return, import ordering, HTML5 tables, unused variables) and the fix-and-verify loop."
-last_verified: "2026-09-18"
+last_verified: "2026-12-16"
 ---
 
 # NeqSim Code Hygiene: Formatting, Checkstyle, Spotless & JavaDoc Fixes
@@ -182,9 +182,14 @@ public void setPumpSpeed(double speed) { ... }
 
 ## Unused Variables / Fields (compiler warnings, not Checkstyle failures)
 
-`get_errors` may report unused locals/fields after cleanup. They do NOT fail the CI gates
-but are worth clearing:
-- Unused **local** with a side-effect-free initializer (e.g. `double viscosity = ...;`) → delete it.
+PMD's `UnusedLocalVariable` fails pre-commit and the Code Health source job on
+any reported unused local in production or test Java. Run
+`pre-commit run pmd-unused-locals --all-files` to run the Maven check on both
+source sets without compiling or running tests. The same check runs automatically
+when Java files are staged.
+- Unused **local** with a side-effect-free initializer → delete it. If the
+  initializer performs required work, keep that expression as a statement or
+  preserve its evaluation explicitly.
 - Unused **field** that is part of a data model (has no getter/setter yet) → leave it unless
   the owner confirms; deleting model state can break serialization or future use.
 
@@ -286,4 +291,4 @@ platform cannot reproduce or certify a Windows-specific native failure.
 - `.config/checkstyle_neqsim.xml` — Checkstyle rules (Google style + overrides)
 - `.config/neqsim_formatter.xml` — Eclipse formatter profile used by Spotless
 - `neqsim-java8-rules` skill — forbidden Java 9+ features and JavaDoc requirements
-- `AGENTS.md` / `.github/copilot-instructions.md` — Spotless and JavaDoc mandates
+- `AGENTS.md` — Spotless and JavaDoc mandates

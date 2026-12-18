@@ -5,7 +5,7 @@ description: "Guide to NeqSim's GERG-2008 and EOS-CG Helmholtz-energy implementa
 
 NeqSim exposes implementations of the **GERG-2008** and **EOS-CG** equations of state, which are model families explicit in Helmholtz free energy. The published formulations target natural-gas and CCS (Carbon Capture and Storage) property calculations.
 
-The current `SystemGERG2008Eos` and `SystemEOSCGEos` implementations do not advertise analytical composition, pressure, or temperature fugacity derivatives. Positive finite results from the examples below prove API execution and model selection only; they do not establish custody-transfer accuracy, published-range reproduction, or fitness for a particular engineering decision. Validate the selected mixture and operating envelope against controlled reference data before use.
+`SystemGERG2008Eos` and `SystemEOSCGEos` compute fugacity coefficients and their temperature, pressure and composition derivatives analytically (`MultiFluidResidualDerivatives`; see "Fugacity derivatives" below). The systems still report `isImplementedCompositionDeriativesofFugacity() == false`, so the flash algorithms keep their derivative-free paths. Positive finite results from the examples below prove API execution and model selection only; they do not establish custody-transfer accuracy, published-range reproduction, or fitness for a particular engineering decision. Validate the selected mixture and operating envelope against controlled reference data before use.
 
 ## 1. Mathematical Framework
 
@@ -49,6 +49,24 @@ Published reference-EOS formulations can represent density, speed of sound, and 
 ### Application
 GERG-2008 is the standard reference equation for **natural gas** transport, processing, and custody transfer. It covers 21 components typical of natural gas.
 
+### Checking impurity coverage
+
+When you add a new database component, `SystemGERG2008Eos` and `SystemEOSCGEos`
+warn if the selected model has no explicit slot for it. For example, NO and
+methanol can be omitted during normalization, while standard GERG can treat
+SO2 and MEA as hydrocarbons. Select a model with suitable fluid and binary
+parameters before interpreting density or compressibility.
+
+For GERG with ammonia, call `useAmmoniaExtendedModel()` before adding ammonia
+to avoid the warning. Selecting the extension after adding ammonia still works.
+EOS-CG has named slots for ammonia, SO2 and MEA. A named slot alone does not
+establish the accuracy of a particular mixture.
+
+The compatibility mapping below still applies. The default Log4j2 configuration
+sends warnings to standard error once per new component per system. If your
+application supplies its own logging configuration, enable WARN for
+`neqsim.thermo.util.gerg.ReferenceFluidMapping`.
+
 ### Supported Components (21)
 Methane, Nitrogen, Carbon Dioxide, Ethane, Propane, Butanes, Pentanes, Hexane, Heptane, Octane, Nonane, Decane, Hydrogen, Oxygen, Carbon Monoxide, Water, Helium, Argon.
 
@@ -58,7 +76,12 @@ GERG-2008 checks that a density root reproduces the specified pressure on a
 positive-slope branch. If the iterative vapor trial cannot provide such a root,
 NeqSim tries the bracketed dense branch at the same pressure and still runs
 the flash stability calculation. A single-phase subcritical result is labelled
-liquid when the gas and liquid requests identify the same dense root.
+liquid when the gas and liquid requests identify the same dense root. With
+multiphase checking enabled, each subcritical GERG fluid phase is screened
+against its pseudo-critical density. An inconsistent label changes only if
+the opposite request reproduces the solved density. See the
+[multiphase examples](../thermodynamicoperations/TPflash_algorithm.md#gerg-2008-phase-labels-after-multiphase-discovery)
+for phase fractions, label lookup and limitations.
 See the [cryogenic EOS regression cases](cryogenic_eos_validation.md) for the
 tested LNG composition, phase transition and measured density comparisons.
 
@@ -76,10 +99,80 @@ of [Bell and Alpert (2018)](https://doi.org/10.1016/j.fluid.2018.04.026).
 The scope is the requested liquid branch. Certification of all density roots
 and global phase stability require additional calculations.
 
-Phase-envelope tracing uses bisection for its nested finite differences and
-reuses density results at identical states. The cache is isolated by model,
-thread and phase branch. Fugacity perturbations evaluate the residual Helmholtz
-energy directly at the trial composition, leaving the original phase intact.
+Density results are reused at identical states. The cache is isolated by model,
+thread and phase branch.
+
+#### Pure CO₂ on an SRK phase
+
+Calling `phase.getDensity_GERG2008()` on an SRK phase evaluates the GERG density
+at the current temperature, pressure and composition. The phase type selects the
+density branch. For example, pure CO₂ at 20 °C gives the following values after
+`TPflash()` and `initProperties()`:
+
+| Pressure (bara) | SRK type | SRK density (kg/m³) | GERG density (kg/m³) |
+| ---: | --- | ---: | ---: |
+| 55 | GAS | 170.43 | 172.93 |
+| 58 | OIL | 663.09 | 775.83 |
+| 60 | OIL | 673.70 | 782.51 |
+
+Here `OIL` denotes the nonaqueous liquid phase. Below the critical temperature,
+standard SRK classifies the solved pure CO₂ root using its unshifted critical
+molar volume $RT_c/(3P_c)$. The generic volume-to-covolume threshold can label
+this dense root as gas and send the GERG lookup to the low-density branch.
+
+Use a GERG flash when the equilibrium itself must follow GERG. The phase-level
+lookup inherits the SRK phase choice even where the two saturation curves differ.
+
+### Fugacity derivatives
+
+The multi-fluid models have the form
+
+$$
+\alpha^r(\delta, \tau, \mathbf{x}) = \sum_i x_i\, \alpha^r_{oi}(\delta, \tau)
+  + \sum_{i<j} x_i x_j F_{ij}\, \alpha^r_{ij}(\delta, \tau), \qquad
+\delta = \rho / \rho_r(\mathbf{x}), \quad \tau = T_r(\mathbf{x}) / T
+$$
+
+so at fixed $\delta$ and $\tau$ the residual Helmholtz energy is linear in each mole fraction. The pure-fluid
+functions are the model evaluated at a pure fluid and the departure functions follow from the model at an equimolar
+binary, both at the reduced state of the mixture; the kernels return them with their analytical derivatives in
+$\delta$ and $\tau$. The reducing functions $T_r$ and $1/\rho_r$ are sums of rational pair terms and are
+differentiated in closed form. The chain rule then gives, for $F = n\alpha^r$ at constant temperature and volume,
+$\partial F/\partial n_i$, $\partial^2 F/\partial n_i \partial n_j$, $\partial^2 F/\partial n_i \partial T$ and
+$\partial^2 F/\partial n_i \partial V$ without a finite difference. From these,
+
+$$
+\ln \varphi_i = \frac{\partial F}{\partial n_i} - \ln Z, \qquad
+\bar v_i = -\frac{(\partial P/\partial n_i)_{T,V}}{(\partial P/\partial V)_{T,n}}
+$$
+
+and the temperature, pressure and mole-number derivatives of $\ln \varphi_i$ follow from the standard relations.
+This covers GERG-2008, the hydrogen and ammonia variants and EOS-CG. A component that the model has no fluid for adds
+to the mole number and the density only. The derivatives were checked against differences of the residual Helmholtz
+energy for all four kernels, and the phase-envelope Jacobian built from them agrees with finite differences to
+$10^{-9}$ in the composition block. The pressure derivative uses the gas constant of NeqSim, which differs from that
+of GERG-2008 by $1.2\times10^{-6}$.
+
+At fixed temperature, pressure, composition and density root, multiplying the phase amount by a factor
+leaves the fugacity coefficients unchanged and divides their mole-number derivatives by that factor.
+The phase rescales its cached Helmholtz Hessian when the amount changes. Each cloned phase keeps
+its own composition for determining when to refresh the cache.
+
+After a TP flash, compare each component's log fugacity coefficient with a fresh calculation
+at that phase's temperature, pressure, composition and density root. For example, an equimolar
+hydrogen/methane feed at 169.09 K and 204.51 bara gives one phase with GERG-2008
+(log coefficients 0.542043 and −1.418744, in feed order). EOS-CG predicts two phases at the same
+conditions, with hydrogen mole fractions of about 0.527 and 0.361. Use the local mole fraction
+in each reference calculation.
+
+If you read a derivative at a trial state and then restore the initial state, `init(3)` refreshes
+the component coefficients without an explicit `invalidateCache()`. The phase methods
+`getAlpha0()` and `getAlphaRes()` return snapshots of the Helmholtz derivatives from the last
+property initialization. Editing these arrays leaves both the phase and its clones unchanged.
+
+Phase envelopes use these derivatives directly. Before, the tracer differentiated fugacity coefficients numerically
+at system level, which cost $4 + 4 n_c$ re-initialisations per Newton iteration and gave a Jacobian that was off by
+up to 1 %; a natural gas envelope took seconds and could stall. It now takes a few hundredths of a second.
 
 ### Thread safety
 
@@ -262,35 +355,20 @@ unlumped 130 g/mol fraction and the molar-mass match after lumping.
 
 ## 3. GERG-2008-H2 (Hydrogen Enhanced)
 
-**Full Name:** Extension of the equation of state for natural gases GERG-2008 with improved hydrogen parameters.
-**Authors:** R. Beckmüller, M. Thol, I. Sampson, E.W. Lemmon, R. Span (Ruhr-Universität Bochum, NIST).
+This option uses Tables 1–3 of [Beckmüller et al. (2021)](https://doi.org/10.1063/5.0040533).
+It combines the GERG pure-fluid equations for methane, nitrogen, carbon monoxide and carbon dioxide
+with Leachman normal hydrogen (33.145 K, 15.508 mol/L). Each of the four hydrogen binaries has
+its own reducing parameters and departure function. The supplementary parameter set requires
+different pure-fluid equations and is incompatible with this combination.
 
-### Application
-GERG-2008-H2 is an extension of GERG-2008 with **improved hydrogen binary interaction parameters**. This extension is particularly important for:
-- Hydrogen-rich natural gas blends (power-to-gas applications)
-- Hydrogen transport in existing natural gas pipelines
-- CO₂-H₂ mixtures in CCS with hydrogen
+Other pairs, including ethane and propane with hydrogen, retain their GERG binary parameters.
+Their calculated properties can still change because the hydrogen equation and critical point change.
+The hydrogen energy and entropy reference also changes, so use the same model on both sides of an energy balance.
 
-### Key Improvements
-The GERG-2008-H2 model includes:
-- Updated binary reducing parameters for hydrogen with methane, nitrogen, CO₂, and other hydrocarbons
-- **New departure function** for N₂-H₂ (Model 8)
-- **New departure function** for CO₂-H₂ (Model 9)
-- Extended validation range for hydrogen-containing mixtures
-
-### Expected Differences from GERG-2008
-
-| Binary System | Typical Density Difference |
-|---------------|---------------------------|
-| CH₄-H₂        | ~0.1-0.25%               |
-| N₂-H₂         | ~0.05-0.5%               |
-| CO₂-H₂        | ~1-1.5% (largest)        |
-| C₂H₆-H₂       | ~0.5-0.8%                |
-
-Differences increase with:
-- Higher hydrogen content
-- Higher pressure
-- Lower temperature
+The regression test checks pressure, heat capacity, speed of sound, enthalpy, entropy and Helmholtz
+energy at all 16 states in Table 12 (40 mol% hydrogen). For example, 60 mol% CO₂ and 40 mol% H₂
+at 400 K and 2000 mol/m³ give 6.489091224 MPa. Agreement with the paper verifies the implementation.
+Accuracy relative to standard GERG depends on composition, conditions and property.
 
 ### Usage in NeqSim
 
@@ -423,17 +501,13 @@ The EOS-CG-2021 publication defines a 16-component CCS model: CO₂, water, N₂
 
 Recent updates refreshed the EOS-CG component tables with the EOS-CG-2021 gas constant, MDEA pure-fluid parameters, and binary reducing parameters, improving consistency with the current CCS-mixture model.
 
-The [CO2/SO2 mixture example and numerical validation boundary](eoscg_co2_so2)
-document the initialization-order repair for issue #3702. With that repair, the
-95 mol% CO2 / 5 mol% SO2 flash at 298.15 K and 50 bara converges to gas and liquid;
-the earlier density-root limitation applies to versions without this repair.
-The linked example checks each phase's pressure and the component inventories.
+The [CO2/SO2 mixture example](eoscg_co2_so2) shows how to check phase pressure
+and component inventories in a two-phase flash.
 
 For a requested liquid density, EOS-CG uses the same Chebyshev refinement as
 GERG-2008, with pressure and slope evaluated by the EOS-CG kernel. A positive-
 slope crossing is a candidate density for the requested branch. The TP flash
 still determines the phase split through the fugacity and stability equations.
-The phase-envelope finite differences retain their original root refinement.
 
 For pure-component EOS-CG volume–energy flashes, the saturation-volume stability
 check requires distinct, physically ordered roots: vapor molar volume must exceed
@@ -454,10 +528,6 @@ To use EOS-CG in NeqSim, use the `SystemEOSCGEos` class. This introductory examp
 uses pure CO2 gas at 298.15 K and 10 bara, also covered by the repository's CO2
 density regression. Mixture flashes require separate convergence and accuracy
 validation for the intended composition and operating range.
-
-The previously shown 95 mol% CO2 / 5 mol% SO2 flash at 298.15 K and 50 bara
-fails density-root convergence in the current implementation. The reproducible
-limitation is tracked in [issue #3702](https://github.com/equinor/neqsim/issues/3702).
 
 ```java
 import org.apache.logging.log4j.LogManager;
@@ -492,7 +562,7 @@ public final class EosCgExample {
 ## 6. Literature References
 
 1.  **GERG-2008:** Kunz, O., & Wagner, W. (2012). *The GERG-2008 Wide-Range Equation of State for Natural Gases and Other Mixtures: An Expansion of GERG-2004*. Journal of Chemical & Engineering Data, 57(11), 3032–3091.
-2.  **GERG-2008-H2:** Beckmüller, R., Thol, M., Sampson, I., Lemmon, E.W., & Span, R. (2022). *Extension of the equation of state for natural gases GERG-2008 with improved hydrogen parameters*. Fluid Phase Equilibria, 557, 113411.
+2.  **GERG-2008-H2:** Beckmüller, R., Thol, M., Bell, I.H., Lemmon, E.W., & Span, R. (2021). [New Equations of State for Binary Hydrogen Mixtures Containing Methane, Nitrogen, Carbon Monoxide, and Carbon Dioxide](https://doi.org/10.1063/5.0040533). J. Phys. Chem. Ref. Data, 50, 013102.
 3.  **EOS-CG:** Gernert, J., & Span, R. (2016). *EOS-CG: A Helmholtz energy equation of state for combustion gases and CCS mixtures*. The Journal of Chemical Thermodynamics, 93, 274–293.
 4.  **EOS-CG-2021:** Neumann, T., Herrig, S., Bell, I.H., Beckmüller, R., Lemmon, E.W., Thol, M., & Span, R. (2023). *EOS-CG-2021: A Mixture Model for the Calculation of Thermodynamic Properties of CCS Mixtures*. International Journal of Thermophysics, 44, 178.
 5.  **MDEA Pure-Fluid EOS:** Neumann, T., Baumhögger, E., Span, R., Vrabec, J., & Thol, M. (2022). *Thermodynamic Properties of Methyl Diethanolamine*. International Journal of Thermophysics, 43, 10.

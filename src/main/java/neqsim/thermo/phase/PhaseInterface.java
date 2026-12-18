@@ -24,6 +24,32 @@ import neqsim.thermo.system.SystemInterface;
  * @version $Id: $Id
  */
 public interface PhaseInterface extends ThermodynamicConstantsInterface, Cloneable {
+  /** Preserves class tokens serialized by NeqSim 3.31.0. */
+  long serialVersionUID = -4434263771344612125L;
+
+  /**
+   * Calculates half the sum of species molalities times squared ionic charges on a water-only reporting basis. The
+   * model's own solvent convention for activity calculations is unchanged.
+   *
+   * @return ionic strength in mol/kg water
+   * @throws IllegalArgumentException if water is missing
+   * @throws IllegalStateException if water mass or ionic inventories are invalid
+   */
+  default double getIonicStrengthPerKgWater() {
+    return AqueousIonBalance.calculate(this, true);
+  }
+
+  /**
+   * Calculates the signed excess of positive over negative charge using current phase inventories.
+   *
+   * @return net charge in mol of elementary charges per kg water
+   * @throws IllegalArgumentException if water is missing
+   * @throws IllegalStateException if water mass or ionic inventories are invalid
+   */
+  default double getChargeResidualPerKgWater() {
+    return AqueousIonBalance.calculate(this, false);
+  }
+
   /**
    * Add component to component array and update moles variables.
    *
@@ -122,7 +148,13 @@ public interface PhaseInterface extends ThermodynamicConstantsInterface, Cloneab
   public double getVolume();
 
   /**
-   * method to return fluid volume.
+   * method to return phase volume in a given unit, without the Peneloux volume correction.
+   *
+   * <p>
+   * This is the raw EOS volume, like {@link #getVolume()}. With volume correction enabled it is not consistent with
+   * {@code getDensity("kg/m3")}; use {@link #getCorrectedVolume()} (m3) for stock-tank volumes, GOR and formation
+   * volume factors.
+   * </p>
    *
    * @param unit Supported units are m3, litre
    * @return volume in specified unit
@@ -176,11 +208,29 @@ public interface PhaseInterface extends ThermodynamicConstantsInterface, Cloneab
   public double getCompressibilityY();
 
   /**
-   * getIsothermalCompressibility.
+   * Returns the isothermal compressibility on the thermodynamic model's own volume basis.
    *
-   * @return a double
+   * @return compressibility in 1/bar before any physical-property volume translation
+   * @see #getCorrectedIsothermalCompressibility()
    */
   public double getIsothermalCompressibility();
+
+  /**
+   * Returns the isothermal compressibility for a pressure-independent volume translation at fixed composition.
+   * Initialize physical properties at the current state before calling this method. For the Peneloux shift, the
+   * pressure derivative of volume is unchanged at fixed temperature and composition. Only the normalizing volume in
+   * -dV/dP divided by V changes. This conversion does not apply to an independent density correlation.
+   *
+   * @return compressibility in 1/bar on the translated volume basis
+   */
+  default double getCorrectedIsothermalCompressibility() {
+    double eosCompressibility = getIsothermalCompressibility();
+    if (!useVolumeCorrection()) {
+      return eosCompressibility;
+    }
+    // getTotalVolume() uses m3 times 1e5, whereas getCorrectedVolume() uses m3.
+    return eosCompressibility * getTotalVolume() / (getCorrectedVolume() * 1.0e5);
+  }
 
   /**
    * getIsobaricThermalExpansivity.

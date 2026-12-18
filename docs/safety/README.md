@@ -76,6 +76,9 @@ accountable review remain mandatory.
 | --- | --- |
 | [Relief-Valve Sizing Screening](relief_valve_sizing_api) | Static gas, liquid, two-phase, and wetted-fire sizing APIs with explicit SI units |
 | [PSV dynamic sizing example](psv_dynamic_sizing_example) | Pressure-safety-valve dynamic sizing workflow |
+| [Passive PSV simulation and canonical P&ID feedback](../process/safety/psv-pid-verification) | Native opening, reseat, flow, configuration-readback, and DEXPI evidence workflow |
+| [PSV flare rate limit](psv_flare_rate_limit) | AIV, Mach-number, and back-pressure limits for a PSV group routed into a flare network |
+| [Flare header network](../process/equipment/flare_header_network) | Relief-header back pressure, Mach number, and rho v2 in steady and transient process models |
 | [Rupture-disk dynamic behavior](rupture_disk_dynamic_behavior) | Burst, opening, flow, and reset-state behavior |
 | [Trapped inventory calculator](trapped_inventory_calculator) | Evidence-linked isolation inventory for blowdown, flare-load, and MDMT screening |
 | [Blocked-in liquid thermal expansion](blocked_in_liquid_thermal_expansion) | Isochoric pressure-rise and thermal-relief screening |

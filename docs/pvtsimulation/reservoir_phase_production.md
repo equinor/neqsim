@@ -213,7 +213,7 @@ final product volumes; GOR is gas m3/oil m3 on that named basis.
 
 The first three pressures calibrate only bounded initial volume [80,120] m3.
 The fourth pressure, produced composition and GOR are held out. The native
-[workspace test](../../devtools/test_binary_reservoir_java.py) checks those outputs
+[workspace test](../../devtools/tests/reservoir/test_binary_reservoir_java.py) checks those outputs
 at the fitted volume, independent reference inventories, held-out exclusion,
 failed-trial restart and byte-identical EOS checkpoints. It also compares matched
 finite protocols at 1/2/4/8/16 substeps. No finite subdivision count is silently
@@ -228,7 +228,7 @@ and frozen tolerances make the numerical benchmark reproducible.
 | 4 (held out) | 71.875450588 | 0.849514763 | 1207.082864 |
 
 Run the oracle's `test_*.py` modules with unittest discovery. Compile the workspace
-and dependency classpath, then run `devtools/test_binary_reservoir_java.py` through
+and dependency classpath, then run `devtools/tests/reservoir/test_binary_reservoir_java.py` through
 pytest in its own process with `NEQSIM_TEST_RESERVOIR_JAVA=1`. The test owns its JVM
 and validates that history classes come from workspace `target/classes`. CI performs
 both commands explicitly and retains numerical diagnostics in its log.

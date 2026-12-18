@@ -107,6 +107,10 @@ public class RateBasedAbsorberTest {
     // Stage results should be populated
     Assertions.assertNotNull(absorber.getStageResults());
     Assertions.assertTrue(absorber.getStageResults().size() > 0, "Stage results should be populated");
+    absorber.getMechanicalDesign().calcDesign();
+    Assertions.assertEquals(absorber.getPackedHeight(), absorber.getMechanicalDesign().getPackingHeight(), 1.e-9);
+    Assertions.assertTrue(absorber.getMechanicalDesign().getFloodingPercent() > 0);
+
   }
 
   @Test

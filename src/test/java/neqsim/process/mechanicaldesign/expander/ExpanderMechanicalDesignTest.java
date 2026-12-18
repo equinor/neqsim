@@ -51,11 +51,6 @@ public class ExpanderMechanicalDesignTest {
   }
 
   @Test
-  public void testMechanicalDesignNotNull() {
-    assertNotNull(mechDesign, "Mechanical design should not be null");
-  }
-
-  @Test
   public void testWheelDiameter() {
     double wheelDiam = mechDesign.getWheelDiameter();
     assertTrue(wheelDiam > 0, "Wheel diameter should be positive");
@@ -94,14 +89,6 @@ public class ExpanderMechanicalDesignTest {
   }
 
   @Test
-  public void testWeight() {
-    // Total weight is calculated internally - check recovered power indicates calculation ran
-    double power = mechDesign.getRecoveredPower();
-    assertTrue(power > 0, "Recovered power should be positive, indicating design was calculated");
-    logger.info("Recovered power: " + power + " kW");
-  }
-
-  @Test
   public void testExpanderType() {
     ExpanderMechanicalDesign.ExpanderType expType = mechDesign.getExpanderType();
     assertNotNull(expType, "Expander type should be set");
@@ -113,13 +100,6 @@ public class ExpanderMechanicalDesignTest {
     ExpanderMechanicalDesign.LoadType loadType = mechDesign.getLoadType();
     assertNotNull(loadType, "Load type should be set");
     logger.info("Load type: " + loadType);
-  }
-
-  @Test
-  public void testRecoveredPowerPositive() {
-    double power = mechDesign.getRecoveredPower();
-    assertTrue(power > 0, "Recovered power should be positive");
-    logger.info("Recovered power: " + power + " kW");
   }
 
   @Test

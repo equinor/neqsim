@@ -4,6 +4,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.thermo.phase.PhaseElectrolyteCPAstatoil;
 import neqsim.thermo.phase.PhaseInterface;
 
 /**
@@ -109,6 +110,26 @@ final class ScaleSaltEquilibrium {
     return computeSRLogSpace(phase, m1, m2, i, j, water, firstPower, secondPower, waterPower, ksp);
   }
 
+  private static boolean usesStatoilStandardStates(PhaseInterface phase) {
+    // CPA-Advanced subclasses the Statoil phase; retain its existing scale convention.
+    return phase.getClass() == PhaseElectrolyteCPAstatoil.class;
+  }
+
+  static double ionCoefficient(PhaseInterface phase, int ion, int water) {
+    double gamma = phase.getActivityCoefficient(ion, water);
+    // The Statoil reference is phi_i at infinite dilution in water, on the mole-fraction scale.
+    // Since x_i = m_i M_water x_water, gamma_i(m) = x_water gamma_i(x).
+    return usesStatoilStandardStates(phase) ? phase.getComponent(water).getx() * gamma : gamma;
+  }
+
+  static double crystallizationWaterActivity(PhaseInterface phase, int water) {
+    double activity = phase.getComponent(water).getx();
+    if (usesStatoilStandardStates(phase) || phase.getComponent(water).calcActivity()) {
+      activity *= phase.getActivityCoefficient(water, water);
+    }
+    return activity;
+  }
+
   /**
    * Compute the saturation ratio (SR = IAP/Ksp) in log-space to avoid numerical underflow/overflow when ion molalities
    * or activity coefficients are very small or large.
@@ -131,8 +152,8 @@ final class ScaleSaltEquilibrium {
       return 0.0;
     }
 
-    double gamma1 = phase.getActivityCoefficient(compNumb1, waterCompNumb);
-    double gamma2 = phase.getActivityCoefficient(compNumb2, waterCompNumb);
+    double gamma1 = ionCoefficient(phase, compNumb1, waterCompNumb);
+    double gamma2 = ionCoefficient(phase, compNumb2, waterCompNumb);
 
     if (gamma1 <= 0.0 || gamma2 <= 0.0 || Double.isNaN(gamma1) || Double.isNaN(gamma2) || Double.isInfinite(gamma1)
         || Double.isInfinite(gamma2)) {
@@ -143,10 +164,7 @@ final class ScaleSaltEquilibrium {
     // Compute ln(IAP) = stoc1*ln(gamma1*m1) + stoc2*ln(gamma2*m2)
     double lnIAP = stoc1 * Math.log(gamma1 * m1) + stoc2 * Math.log(gamma2 * m2);
     if (waterstoc > 0.0) {
-      double waterActivity = phase.getComponent(waterCompNumb).getx();
-      if (phase.getComponent(waterCompNumb).calcActivity()) {
-        waterActivity *= phase.getActivityCoefficient(waterCompNumb, waterCompNumb);
-      }
+      double waterActivity = crystallizationWaterActivity(phase, waterCompNumb);
       if (!(waterActivity > 0.0) || !Double.isFinite(waterActivity)) {
         return 0.0;
       }
@@ -186,28 +204,30 @@ final class ScaleSaltEquilibrium {
       return 0.0;
     }
 
-    // Water molality (always ~55.5 mol/kg)
-    double m3 = phase.getComponent(waterCompNumb).getx() / waterDenom;
+    // Crystallization water uses a pure-liquid reference in Statoil, not a solute molality.
+    double waterFactor = phase.getComponent(waterCompNumb).getx();
+    if (!usesStatoilStandardStates(phase)) {
+      waterFactor /= waterDenom;
+    }
     if (!phase.hasComponent("OH-")) {
       return 0.0;
     }
     double m4 = phase.getComponent("OH-").getx() / waterDenom;
-    if (m3 < MIN_MOLALITY || m4 < MIN_MOLALITY) {
+    if (waterFactor < MIN_MOLALITY || m4 < MIN_MOLALITY) {
       return 0.0;
     }
 
-    double gamma1 = phase.getActivityCoefficient(compNumb1, waterCompNumb);
-    double gamma2 = phase.getActivityCoefficient(compNumb2, waterCompNumb);
+    double gamma1 = ionCoefficient(phase, compNumb1, waterCompNumb);
+    double gamma2 = ionCoefficient(phase, compNumb2, waterCompNumb);
     double gamma3 = phase.getActivityCoefficient(waterCompNumb, waterCompNumb);
     int ohCompNumb = phase.getComponent("OH-").getComponentNumber();
-    double gamma4 = phase.getActivityCoefficient(ohCompNumb, waterCompNumb);
+    double gamma4 = ionCoefficient(phase, ohCompNumb, waterCompNumb);
 
     if (gamma1 <= 0.0 || gamma2 <= 0.0 || gamma3 <= 0.0 || gamma4 <= 0.0) {
       return 0.0;
     }
 
-    // ln(IAP) = stoc1*ln(g1*m1) + stoc2*ln(g2*m2) + 3*ln(g3*m3) + 2*ln(g4*m4)
-    double lnIAP = stoc1 * Math.log(gamma1 * m1) + stoc2 * Math.log(gamma2 * m2) + 3.0 * Math.log(gamma3 * m3)
+    double lnIAP = stoc1 * Math.log(gamma1 * m1) + stoc2 * Math.log(gamma2 * m2) + 3.0 * Math.log(gamma3 * waterFactor)
         + 2.0 * Math.log(gamma4 * m4);
     double lnKsp = Math.log(ksp);
     double lnSR = lnIAP - lnKsp;

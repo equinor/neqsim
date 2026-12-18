@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.process.mechanicaldesign.reactor.ReactorMechanicalDesign;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.EnergyPort;
 import neqsim.process.equipment.stream.EnergyPortDirection;
@@ -43,6 +44,22 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 public class StirredTankReactor extends TwoPortEquipment {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+  /** Mechanical design basis and latest result. */
+  private ReactorMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public ReactorMechanicalDesign getMechanicalDesign() {
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new ReactorMechanicalDesign(this));
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    getMechanicalDesign();
+  }
+
   /** Logger object for class. */
   private static final Logger logger = LogManager.getLogger(StirredTankReactor.class);
 
@@ -57,6 +74,12 @@ public class StirredTankReactor extends TwoPortEquipment {
 
   /** Vessel volume in m3. */
   private double vesselVolume = 10.0;
+
+  /** Whether the vessel capacity was explicitly supplied by the process designer. */
+  private volatile boolean vesselVolumeSpecified;
+
+  /** Whether the residence-time target was explicitly supplied. */
+  private volatile boolean residenceTimeSpecified;
 
   /** Residence time in hours. */
   private double residenceTime = 1.0;
@@ -206,6 +229,25 @@ public class StirredTankReactor extends TwoPortEquipment {
    */
   public void setVesselVolume(double volumeM3) {
     this.vesselVolume = volumeM3;
+    vesselVolumeSpecified = true;
+  }
+
+  /**
+   * Indicates whether mechanical sizing can use a specified vessel capacity.
+   *
+   * @return true if the vessel-volume setter was called
+   */
+  public boolean hasSpecifiedVesselVolume() {
+    return vesselVolumeSpecified;
+  }
+
+  /**
+   * Indicates whether mechanical sizing can use a specified inlet space time.
+   *
+   * @return true if the residence-time setter was called
+   */
+  public boolean hasSpecifiedResidenceTime() {
+    return residenceTimeSpecified;
   }
 
   /**
@@ -224,6 +266,7 @@ public class StirredTankReactor extends TwoPortEquipment {
    * @param unit time unit ("hr", "min", "s")
    */
   public void setResidenceTime(double time, String unit) {
+    residenceTimeSpecified = true;
     if ("min".equalsIgnoreCase(unit)) {
       this.residenceTime = time / 60.0;
     } else if ("s".equalsIgnoreCase(unit)) {

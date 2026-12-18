@@ -37,13 +37,13 @@ public final class RealGasFannoPipeReleaseModel implements ReleaseFlowModel {
   /** @return numerical model version */
   @Override
   public String getModelVersion() {
-    return "1.0.0";
+    return "1.0.1";
   }
 
   /** {@inheritDoc} */
   @Override
   public ReleaseModelEvidence getEvidence() {
-    return new ReleaseModelEvidence("real-gas-fanno-pipe:1.0.0",
+    return new ReleaseModelEvidence(getModelId() + ":" + getModelVersion(),
         Arrays.asList("ONE_SIDED_FULL_BORE", "CONSTANT_AREA_PIPE", "SINGLE_EQUILIBRIUM_GAS", "EOS_PROPERTIES",
             "SPECIFIED_DARCY_FRICTION"),
         Arrays.asList("NO_TRANSIENT_DECOMPRESSION_WAVES", "NO_LINE_PACKING", "NO_HEAT_TRANSFER", "NO_PHASE_TRANSFER",
@@ -258,9 +258,32 @@ public final class RealGasFannoPipeReleaseModel implements ReleaseFlowModel {
     if (!(pressurePa > 0.0) || pressurePa > upstream.getPressure("Pa") * 1.0001) {
       throw new IllegalStateException("Pressure is outside the one-sided expansion domain");
     }
+    try {
+      return solveEnergyState(upstream, enthalpy0Jkg, massFlux, pressurePa, true);
+    } catch (RuntimeException ex) {
+      // A secant trial can leave the gas domain. Replay from the original fluid so the established damped
+      // iteration determines whether this station can be accepted.
+      return solveEnergyState(upstream, enthalpy0Jkg, massFlux, pressurePa, false);
+    }
+  }
+
+  /**
+   * Solves density at the station pressure while conserving stagnation enthalpy.
+   *
+   * @param upstream stagnation fluid
+   * @param enthalpy0Jkg stagnation enthalpy in J/kg
+   * @param massFlux mass flux in kg/(m2 s)
+   * @param pressurePa station pressure in Pa
+   * @param accelerate whether to use the slope from two completed EOS evaluations
+   * @return converged gas state
+   */
+  private static FlowState solveEnergyState(SystemInterface upstream, double enthalpy0Jkg, double massFlux,
+      double pressurePa, boolean accelerate) {
     SystemInterface state = upstream.clone();
     state.setPressure(pressurePa, "Pa");
     double density = upstream.getMass("kg") / upstream.getVolume("m3");
+    double previousDensity = Double.NaN;
+    double previousResidual = Double.NaN;
     for (int i = 0; i < PROPERTY_ITERATIONS; i++) {
       double velocity = massFlux / density;
       double staticEnthalpy = enthalpy0Jkg - 0.5 * velocity * velocity;
@@ -273,7 +296,18 @@ public final class RealGasFannoPipeReleaseModel implements ReleaseFlowModel {
         double finalVelocity = massFlux / density;
         return new FlowState(state, finalVelocity, finalVelocity / soundSpeed(state));
       }
-      density = 0.2 * density + 0.8 * updatedDensity;
+      double residual = updatedDensity - density;
+      double nextDensity = 0.2 * density + 0.8 * updatedDensity;
+      if (accelerate && Math.abs(residual) < Math.abs(previousResidual)) {
+        double scale = (density - previousDensity) / (previousResidual - residual);
+        double trialDensity = density + scale * residual;
+        if (scale > 0.0 && scale <= 2.0 && trialDensity > 0.0 && Double.isFinite(trialDensity)) {
+          nextDensity = trialDensity;
+        }
+      }
+      previousDensity = density;
+      previousResidual = residual;
+      density = nextDensity;
     }
     throw new IllegalStateException("EOS stagnation-energy iteration did not converge");
   }

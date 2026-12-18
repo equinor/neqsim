@@ -1,5 +1,6 @@
 package neqsim.process.equipment.powergeneration;
 
+import neqsim.process.mechanicaldesign.powergeneration.ElectricalSupplyMechanicalDesign;
 import java.util.UUID;
 import neqsim.process.equipment.stream.EnergyPortDirection;
 import neqsim.process.equipment.stream.EnergyPortMode;
@@ -17,6 +18,22 @@ import neqsim.process.equipment.ProcessEquipmentBaseClass;
  * @author esol
  */
 public class WindTurbine extends ProcessEquipmentBaseClass {
+  /** Persistent mechanical design basis for this unit. */
+  private ElectricalSupplyMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public ElectricalSupplyMechanicalDesign getMechanicalDesign() {
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new ElectricalSupplyMechanicalDesign(this));
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    getMechanicalDesign();
+  }
+
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 

@@ -183,7 +183,6 @@ public class TwoFluidPipeCondensationTest {
 
     // Calculate and print no-slip holdup (lambdaL) at each position
     logger.info("\nNo-slip holdup calculation:");
-    double pipeArea = Math.PI * pipeDiameter * pipeDiameter / 4.0;
     for (int idx : new int[] {0, 50, last}) {
       // Calculate superficial velocities from actual velocities and holdup
       double alphaL = liquidHoldupTF[idx];
@@ -237,7 +236,7 @@ public class TwoFluidPipeCondensationTest {
     }
 
     // Get profiles
-    double[] pressureBB = pipeBB.getPressureProfile();
+    pipeBB.getPressureProfile();
     double[] temperatureBB = pipeBB.getTemperatureProfile();
     double[] liquidHoldupBB = pipeBB.getLiquidHoldupProfile();
 
@@ -317,7 +316,7 @@ public class TwoFluidPipeCondensationTest {
     for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
       String phaseType = fluid.getPhase(i).getType().toString();
       double phaseFrac = fluid.getBeta(i);
-      double density = fluid.getPhase(i).getDensity("kg/m3");
+      fluid.getPhase(i).getDensity("kg/m3");
       double molarMass = fluid.getPhase(i).getMolarMass();
       double massContrib = phaseFrac * molarMass;
 

@@ -8,6 +8,7 @@ import java.util.UUID;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.process.mechanicaldesign.reactor.ReactionChamberMechanicalDesign;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.util.combustion.CombustionKineticsBackend;
@@ -41,6 +42,22 @@ public class FiniteRateCombustionReactor extends TwoPortEquipment {
   private boolean outletProjectionValid;
   private double projectionMassFraction;
   private double projectedEosMassResidual;
+  /** Mechanical design basis and latest result. */
+  private ReactionChamberMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public ReactionChamberMechanicalDesign getMechanicalDesign() {
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new ReactionChamberMechanicalDesign(this));
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    getMechanicalDesign();
+  }
+
   /** Whether execution has been attempted, to prevent reuse of a stale outlet after failure. */
   private boolean executionAttempted;
   /** Maximum accepted relative mechanism energy residual. */

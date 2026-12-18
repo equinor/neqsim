@@ -113,6 +113,12 @@ public class ThermodynamicCoupling implements Serializable {
     /** Liquid sound speed (m/s). */
     public double liquidSoundSpeed;
 
+    // A zero density means the flash did not supply this liquid.
+    double oilDensity;
+    double aqueousDensity;
+    double oilSoundSpeed;
+    double aqueousSoundSpeed;
+
     // Surface tension
     /** Gas-liquid surface tension (N/m). */
     public double surfaceTension;
@@ -283,7 +289,8 @@ public class ThermodynamicCoupling implements Serializable {
     double gasCompressibilityMoleSum = 0.0;
     double liquidViscosityMassSum = 0.0;
     double liquidEnthalpyMassSum = 0.0;
-    double liquidSoundSpeedMassSum = 0.0;
+    double oilComplianceVolumeSum = 0.0;
+    double aqueousComplianceVolumeSum = 0.0;
     double liquidCpMassSum = 0.0;
     double liquidConductivityMassSum = 0.0;
     double liquidCompressibilityMoleSum = 0.0;
@@ -311,18 +318,24 @@ public class ThermodynamicCoupling implements Serializable {
         gasConductivityMassSum += massContribution * phase.getThermalConductivity("W/mK");
         gasCompressibilityMoleSum += beta * phase.getZ();
       } else if (isHydrocarbonLiquid(phaseType) || phaseType == PhaseType.AQUEOUS) {
+        double complianceVolume = 0.0;
+        if (volumeContribution > 0.0) {
+          double soundSpeed = phase.getSoundSpeed("m/s");
+          complianceVolume = volumeContribution / (density * soundSpeed * soundSpeed);
+        }
         if (phaseType == PhaseType.AQUEOUS) {
+          aqueousComplianceVolumeSum += complianceVolume;
           aqueousMoles += beta;
           aqueousMass += massContribution;
           aqueousVolume += volumeContribution;
         } else {
+          oilComplianceVolumeSum += complianceVolume;
           oilMoles += beta;
           oilMass += massContribution;
           oilVolume += volumeContribution;
         }
         liquidViscosityMassSum += massContribution * phase.getViscosity("kg/msec");
         liquidEnthalpyMassSum += massContribution * phase.getEnthalpy("J/kg");
-        liquidSoundSpeedMassSum += massContribution * phase.getSoundSpeed("m/s");
         liquidCpMassSum += massContribution * phase.getCp("J/kgK");
         liquidConductivityMassSum += massContribution * phase.getThermalConductivity("W/mK");
         liquidCompressibilityMoleSum += beta * phase.getZ();
@@ -339,7 +352,16 @@ public class ThermodynamicCoupling implements Serializable {
     }
     if (liquidMass > 0.0) {
       props.oilMassFractionOfLiquid = oilMass / liquidMass;
-      props.aqueousMassFractionOfLiquid = 1.0 - props.oilMassFractionOfLiquid;
+      props.aqueousMassFractionOfLiquid = aqueousMass / liquidMass;
+    }
+
+    if (oilVolume > 0.0) {
+      props.oilDensity = oilMass / oilVolume;
+      props.oilSoundSpeed = Math.sqrt(oilVolume / (props.oilDensity * oilComplianceVolumeSum));
+    }
+    if (aqueousVolume > 0.0) {
+      props.aqueousDensity = aqueousMass / aqueousVolume;
+      props.aqueousSoundSpeed = Math.sqrt(aqueousVolume / (props.aqueousDensity * aqueousComplianceVolumeSum));
     }
 
     if (gasMass > 0.0 && gasMoles > 0.0 && gasVolume > 0.0) {
@@ -360,7 +382,8 @@ public class ThermodynamicCoupling implements Serializable {
       props.liquidMolarMass = liquidMass / liquidMoles;
       props.liquidViscosity = liquidViscosityMassSum / liquidMass;
       props.liquidEnthalpy = liquidEnthalpyMassSum / liquidMass;
-      props.liquidSoundSpeed = liquidSoundSpeedMassSum / liquidMass;
+      props.liquidSoundSpeed = Math
+          .sqrt(liquidVolume / (props.liquidDensity * (oilComplianceVolumeSum + aqueousComplianceVolumeSum)));
       props.liquidCp = liquidCpMassSum / liquidMass;
       props.liquidThermalConductivity = liquidConductivityMassSum / liquidMass;
       props.liquidCompressibility = liquidCompressibilityMoleSum / liquidMoles;
@@ -463,7 +486,8 @@ public class ThermodynamicCoupling implements Serializable {
   }
 
   /**
-   * Update a TwoFluidSection with thermodynamic properties at its P-T conditions.
+   * Update a TwoFluidSection with thermodynamic properties at its P-T conditions. When both liquids are available,
+   * their densities and frozen sound speeds are installed at the transported water cut.
    *
    * @param section Pipe section to update
    */
@@ -472,11 +496,23 @@ public class ThermodynamicCoupling implements Serializable {
 
     if (props.converged) {
       section.setGasDensity(props.gasDensity);
-      section.setLiquidDensity(props.liquidDensity);
       section.setGasViscosity(props.gasViscosity);
       section.setLiquidViscosity(props.liquidViscosity);
       section.setGasSoundSpeed(props.gasSoundSpeed);
-      section.setLiquidSoundSpeed(props.liquidSoundSpeed);
+      if (props.oilDensity > 0.0) {
+        section.setOilDensity(props.oilDensity);
+      }
+      if (props.aqueousDensity > 0.0) {
+        section.setWaterDensity(props.aqueousDensity);
+      }
+      if (props.oilDensity > 0.0 && props.aqueousDensity > 0.0) {
+        double cut = section.getWaterCut();
+        section.setLiquidDensity((1.0 - cut) * props.oilDensity + cut * props.aqueousDensity);
+        section.setLiquidPhaseSoundSpeeds(props.oilSoundSpeed, props.aqueousSoundSpeed);
+      } else {
+        section.setLiquidDensity(props.liquidDensity);
+        section.setLiquidSoundSpeed(props.liquidSoundSpeed);
+      }
       section.setSurfaceTension(props.surfaceTension);
       section.setGasEnthalpy(props.gasEnthalpy);
       section.setLiquidEnthalpy(props.liquidEnthalpy);
@@ -731,29 +767,40 @@ public class ThermodynamicCoupling implements Serializable {
    * @return Mixture sound speed (m/s)
    */
   public double calcMixtureSoundSpeed(TwoFluidSection section) {
-    double alphaG = section.getGasHoldup();
-    double alphaL = section.getLiquidHoldup();
-    double rhoG = section.getGasDensity();
-    double rhoL = section.getLiquidDensity();
-    double cG = section.getGasSoundSpeed();
-    double cL = section.getLiquidSoundSpeed();
-
-    if (cG < 1e-10 || cL < 1e-10) {
-      return 300.0; // Default
+    double liquidFraction = section.getLiquidHoldup();
+    double gasSoundSpeed = section.getGasSoundSpeed();
+    double liquidSoundSpeed = section.getLiquidSoundSpeed();
+    // Preserve the legacy fallback for unavailable sound speeds of present phases only.
+    if ((liquidFraction < 1.0 && (!Double.isFinite(gasSoundSpeed) || gasSoundSpeed < 1.0e-10))
+        || (liquidFraction > 0.0 && (!Double.isFinite(liquidSoundSpeed) || liquidSoundSpeed < 1.0e-10))) {
+      return 300.0;
     }
+    return homogeneousSoundSpeed(liquidFraction, section.getGasDensity(), gasSoundSpeed, section.getLiquidDensity(),
+        liquidSoundSpeed);
+  }
 
-    // Wood's equation for mixture sound speed
-    // 1/(ρm*cm²) = αG/(ρG*cG²) + αL/(ρL*cL²)
-    double rhoM = alphaG * rhoG + alphaL * rhoL;
-
-    double term1 = alphaG / (rhoG * cG * cG);
-    double term2 = alphaL / (rhoL * cL * cL);
-
-    if (term1 + term2 < 1e-20) {
-      return cG; // Single phase gas
+  /**
+   * Frozen homogeneous sound speed from volume-additive isentropic compliance (Wood's equation). At a pure-phase limit
+   * no properties of the absent phase enter the result.
+   *
+   * @param secondFraction in-situ volume fraction of the second phase
+   * @param rho1 first phase density (kg/m3)
+   * @param c1 first phase sound speed (m/s)
+   * @param rho2 second phase density (kg/m3)
+   * @param c2 second phase sound speed (m/s)
+   * @return homogeneous mixture sound speed (m/s)
+   */
+  public static double homogeneousSoundSpeed(double secondFraction, double rho1, double c1, double rho2, double c2) {
+    if (secondFraction == 0.0) {
+      return c1;
     }
-
-    return Math.sqrt(1.0 / (rhoM * (term1 + term2)));
+    if (secondFraction == 1.0) {
+      return c2;
+    }
+    double firstFraction = 1.0 - secondFraction;
+    double density = firstFraction * rho1 + secondFraction * rho2;
+    double compliance = firstFraction / (rho1 * c1 * c1) + secondFraction / (rho2 * c2 * c2);
+    return Math.sqrt(1.0 / (density * compliance));
   }
 
   /**

@@ -16,6 +16,12 @@ import com.google.gson.JsonParser;
 import neqsim.mcp.catalog.SchemaCatalog;
 import neqsim.mcp.catalog.SchemaChecker;
 import neqsim.process.equipment.EquipmentFactory;
+import neqsim.process.equipment.util.StreamTransition;
+import neqsim.process.processmodel.JsonProcessBuilder;
+import neqsim.process.processmodel.ProcessJsonValidator;
+import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.processmodel.SimulationResult;
+import neqsim.process.util.report.ProcessValidator;
 
 /**
  * Pre-flight validator for NeqSim JSON inputs (flash or process definitions).
@@ -115,11 +121,20 @@ public class Validator {
     }
     boolean isProcessModel = root.has("areas");
     boolean isProcess = root.has("process");
-
+    if (isProcess || isProcessModel) {
+      validateReportOptions(root, issues);
+    }
     if (isProcessModel) {
       validateProcessModelDefinition(root, issues);
     } else if (isProcess) {
       validateProcessDefinition(root, issues);
+    } else if (root.has("nodes") || root.has("elements") && root.has("fluid")) {
+      try {
+        neqsim.process.equipment.network.WellNetworkJsonSolver.validateDefinition(root);
+      } catch (RuntimeException ex) {
+        issues.add(Issue.error("INVALID_WELL_NETWORK", String.valueOf(ex.getMessage()),
+            "Use getSchema(well_network,input) and getExample(well-network,two-wells)"));
+      }
     } else if (!root.has("components") && looksLikeProcessAttempt(root)) {
       issues.add(Issue.error("UNRECOGNIZED_INPUT_SHAPE",
           "Input has " + describeKeys(root) + " but neither a 'process' array (ProcessSystem), an 'areas' object "
@@ -133,6 +148,151 @@ public class Validator {
     }
 
     return buildResponse(issues);
+  }
+
+  /**
+   * Validates the optional process artifacts before starting the simulation.
+   *
+   * @param root process request
+   * @param issues validation findings
+   */
+  private static void validateReportOptions(JsonObject root, List<Issue> issues) {
+    for (String key : Arrays.asList("includeFullReport", "includeEquipmentList", "includeDrawio", "allowDrawioWarnings",
+        "includeOperatingReport", "includeStreamSummary", "includeDesignReport")) {
+      if (root.has(key) && !(root.get(key).isJsonPrimitive() && root.getAsJsonPrimitive(key).isBoolean())) {
+        issues.add(Issue.error("INVALID_REPORT_OPTION", key + " must be boolean", "Use true or false."));
+      }
+    }
+    if (OperatingReport.enabled(root, "includeOperatingReport")
+        && OperatingReport.enabled(root, "includeStreamSummary")) {
+      issues.add(Issue.error("INVALID_REPORT_OPTION", "Two stream table formats requested",
+          "Choose either includeStreamSummary or includeOperatingReport."));
+    }
+    if (root.has("maxDischargeTemperature_C")) {
+      JsonElement limit = root.get("maxDischargeTemperature_C");
+      if (!limit.isJsonPrimitive() || !limit.getAsJsonPrimitive().isNumber() || !Double.isFinite(limit.getAsDouble())
+          || limit.getAsDouble() <= -273.15) {
+        issues.add(Issue.error("INVALID_REPORT_OPTION", "Invalid maxDischargeTemperature_C",
+            "Use a finite Celsius limit above absolute zero"));
+      }
+    }
+    if (!root.has("equipmentListOptions")) {
+      return;
+    }
+    if (!root.get("equipmentListOptions").isJsonObject()) {
+      issues
+          .add(Issue.error("INVALID_REPORT_OPTION", "equipmentListOptions must be an object", "Provide named options"));
+      return;
+    }
+    JsonElement enabled = root.get("includeEquipmentList");
+    if (enabled == null || !enabled.isJsonPrimitive() || !enabled.getAsJsonPrimitive().isBoolean()
+        || !enabled.getAsBoolean()) {
+      issues.add(Issue.error("INVALID_REPORT_OPTION", "equipmentListOptions requires includeEquipmentList",
+          "Set includeEquipmentList to true when configuring the physical register"));
+      return;
+    }
+    Set<String> unitNames = new HashSet<String>();
+    Set<String> columnUtilities = new HashSet<String>();
+    if (root.has("process") && root.get("process").isJsonArray()) {
+      unitNames.addAll(collectUnitNames(root.getAsJsonArray("process")));
+      collectRegisterUtilities(root.getAsJsonArray("process"), columnUtilities);
+    }
+    if (root.has("areas") && root.get("areas").isJsonObject()) {
+      for (Map.Entry<String, JsonElement> area : root.getAsJsonObject("areas").entrySet()) {
+        if (area.getValue().isJsonObject() && area.getValue().getAsJsonObject().has("process")
+            && area.getValue().getAsJsonObject().get("process").isJsonArray()) {
+          JsonArray units = area.getValue().getAsJsonObject().getAsJsonArray("process");
+          unitNames.addAll(collectUnitNames(units));
+          collectRegisterUtilities(units, columnUtilities);
+        }
+      }
+    }
+    JsonObject options = root.getAsJsonObject("equipmentListOptions");
+    for (Map.Entry<String, JsonElement> field : options.entrySet()) {
+      String key = field.getKey();
+      JsonElement value = field.getValue();
+      if ("costBasis".equals(key)) {
+        try {
+          JsonObject basis = value.getAsJsonObject();
+          for (String label : new String[] {"cepci", "year", "locationFactor", "perUSD"}) {
+            if (!(basis.getAsJsonPrimitive(label).isNumber() && basis.get(label).getAsDouble() > 0
+                && Double.isFinite(basis.get(label).getAsDouble())))
+              throw new IllegalArgumentException(label);
+          }
+          if (basis.get("year").getAsDouble() != basis.get("year").getAsInt()
+              || !basis.get("currency").getAsString().matches("[A-Z]{3}")
+              || !basis.getAsJsonPrimitive("location").isString()
+              || basis.get("location").getAsString().trim().isEmpty()
+              || !basis.get("status").getAsString().matches("assumed|confirmed"))
+            throw new IllegalArgumentException("Invalid cost basis");
+        } catch (RuntimeException ex) {
+          issues.add(Issue.error("INVALID_REPORT_OPTION", "Invalid costBasis",
+              "Supply positive cepci, year, locationFactor, perUSD, location name, three-letter currency and assumed or confirmed status"));
+        }
+        continue;
+      }
+      if ("packedColumns".equals(key)) {
+        try {
+          PackedColumnOptions.read(root);
+        } catch (IllegalArgumentException error) {
+          issues.add(Issue.error("INVALID_PACKED_COLUMN", error.getMessage(),
+              "Use one physical column with ordered stages and an explicit, positive hydraulic design basis"));
+        }
+        continue;
+      }
+      if ("projectName".equals(key) && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
+        continue;
+      }
+      if (("tags".equals(key) || "excludeUnits".equals(key)) && value.isJsonObject()) {
+        for (Map.Entry<String, JsonElement> entry : value.getAsJsonObject().entrySet()) {
+          JsonElement text = entry.getValue();
+          if (entry.getKey().trim().isEmpty() || !text.isJsonPrimitive() || !text.getAsJsonPrimitive().isString()
+              || text.getAsString().trim().isEmpty()) {
+            issues.add(Issue.error("INVALID_REPORT_OPTION", key + " requires nonempty names and text values",
+                "Map each model name to its project tag or exclusion reason"));
+          } else if (!unitNames.contains(entry.getKey())
+              && !("tags".equals(key) && columnUtilities.contains(entry.getKey()))) {
+            issues.add(Issue.error("UNKNOWN_EQUIPMENT_NAME", "Unknown unit in " + key + ": " + entry.getKey(),
+                "Use the exact name of an equipment item in the process definition"));
+          }
+        }
+      } else {
+        issues.add(Issue.error("INVALID_REPORT_OPTION", "Invalid equipment list option: " + key,
+            "Use projectName, costBasis, tags, excludeUnits or packedColumns"));
+      }
+    }
+  }
+
+  /**
+   * Adds the names available for tagging the separately estimated integral condensers and reboilers.
+   *
+   * @param units units in one process area
+   * @param names names of physical column utility items available in the equipment list
+   */
+  private static void collectRegisterUtilities(JsonArray units, Set<String> names) {
+    for (JsonElement element : units) {
+      if (!element.isJsonObject()) {
+        continue;
+      }
+      JsonObject unit = element.getAsJsonObject();
+      if (!unit.has("type") || !unit.get("type").isJsonPrimitive() || !unit.has("name")
+          || !unit.get("name").isJsonPrimitive()) {
+        continue;
+      }
+      String type = unit.get("type").getAsString();
+      if (!"DistillationColumn".equalsIgnoreCase(type) && !"Column".equalsIgnoreCase(type)) {
+        continue;
+      }
+      JsonObject props = unit.has("properties") && unit.get("properties").isJsonObject()
+          ? unit.getAsJsonObject("properties")
+          : new JsonObject();
+      for (String role : Arrays.asList("Reboiler", "Condenser")) {
+        JsonElement enabled = props.get("has" + role);
+        if (enabled == null || (enabled.isJsonPrimitive() && enabled.getAsBoolean())) {
+          names.add(unit.get("name").getAsString() + " " + role.toLowerCase(java.util.Locale.ROOT));
+        }
+      }
+    }
   }
 
   /**
@@ -254,9 +414,16 @@ public class Validator {
     // Model
     if (root.has("model")) {
       String model = root.get("model").getAsString().toUpperCase();
-      if (!KNOWN_MODELS.contains(model)) {
+      if (!FlashRunner.getSupportedModels().contains(model)) {
         issues.add(Issue.error("UNKNOWN_MODEL", "Unknown thermodynamic model: " + root.get("model").getAsString(),
-            "Use one of: " + KNOWN_MODELS));
+            "Use one of: " + FlashRunner.getSupportedModels()));
+      } else if ("ECPA".equals(model)) {
+        String operation = root.has("flashType") ? root.get("flashType").getAsString() : "TP";
+        try {
+          ElectrolyteFlash.validateOptions(operation, FluidDefaults.resolveMixingRule(root, model));
+        } catch (IllegalArgumentException e) {
+          issues.add(Issue.error("INVALID_ECPA_OPTIONS", e.getMessage(), "Use TP or hydrateTP and mixing rule 10"));
+        }
       }
     }
 
@@ -316,7 +483,15 @@ public class Validator {
    * @param externallyFedUnits unit names whose inlets are wired by interAreaLinks and may be unresolved locally
    */
   private static void validateProcessDefinition(JsonObject root, List<Issue> issues, Set<String> externallyFedUnits) {
-    // Fluid definition
+    // Use the same source checks as the process builder before probing any stream transitions.
+    ProcessJsonValidator.ValidationReport sources = ProcessJsonValidator.validateFluidSources(root);
+    if (!sources.isValid()) {
+      for (String error : sources.getErrors()) {
+        issues.add(Issue.error("INVALID_FLUID_SOURCE", error,
+            "Use a fluid object and only one E300 source. Check the digest against the exact UTF-8 deck text."));
+      }
+      return;
+    }
     if (root.has("fluid")) {
       validateFluidBlock(root.getAsJsonObject("fluid"), issues);
     } else if (!root.has("fluids")) {
@@ -350,7 +525,123 @@ public class Validator {
     for (int i = 0; i < processArray.size(); i++) {
       JsonObject unit = processArray.get(i).getAsJsonObject();
       validateProcessUnit(unit, i, definedNames, issues);
+      if (unit.has("type") && "StreamTransition".equalsIgnoreCase(unit.get("type").getAsString())) {
+        String ref = unit.has("fluidRef") && unit.get("fluidRef").isJsonPrimitive() ? unit.get("fluidRef").getAsString()
+            : "";
+        JsonObject target = transitionFluid(root, ref);
+        if (target == null) {
+          issues.add(Issue.error("UNKNOWN_TRANSITION_FLUID", "Unknown destination fluid '" + ref + "'",
+              "Set fluidRef to the name of the receiving fluid, including all flowing components"));
+        } else if (!target.has("e300FilePath")) {
+          List<Issue> fluidIssues = new ArrayList<Issue>();
+          if (target.has("components") && !target.get("components").isJsonObject()) {
+            fluidIssues.add(Issue.error("INVALID_COMPONENTS", "Expected an object of component amounts",
+                "Supply a component-to-amount map for the receiving fluid"));
+          } else {
+            validateFluidBlock(target, fluidIssues);
+          }
+          for (Issue issue : fluidIssues) {
+            issues.add(issue.withPrefix("Destination fluid '" + ref + "': "));
+          }
+          if (fluidIssues.stream().noneMatch(issue -> "error".equals(issue.severity))) {
+            validateDirectTransition(root, unit, ref, target, externallyFedUnits, issues);
+          }
+        }
+        if ((!unit.has("inlet") && !externallyFedUnits.contains(unit.has("name") ? unit.get("name").getAsString() : ""))
+            || unit.has("inlets")) {
+          issues.add(Issue.error("INVALID_TRANSITION_INLET", "StreamTransition needs exactly one feed",
+              "Use a single inlet reference or an inter-area link"));
+        }
+      }
       validateInletReferences(unit, i, allNames, externallyFedUnits, issues);
+    }
+  }
+
+  /**
+   * Resolves the explicitly named receiving or source template using the builder's precedence.
+   *
+   * @param root process definition
+   * @param ref fluid name
+   * @return the template, or null when it is unavailable
+   */
+  private static JsonObject transitionFluid(JsonObject root, String ref) {
+    JsonElement named = root.get("fluids");
+    JsonElement fluid = named != null && named.isJsonObject() ? named.getAsJsonObject().get(ref) : null;
+    if (fluid == null && "default".equals(ref)) {
+      fluid = root.get("fluid");
+    }
+    return fluid != null && fluid.isJsonObject() ? fluid.getAsJsonObject() : null;
+  }
+
+  /**
+   * Checks a direct, independent feed using the same fluid, stream-property and mapping logic as execution. A process
+   * outlet or recycle stream gets its actual inventory during execution.
+   *
+   * @param root process definition
+   * @param transition transition declaration
+   * @param ref receiving template name
+   * @param target receiving template
+   * @param externallyFedUnits inter-area inlet names
+   * @param issues validation issues
+   */
+  private static void validateDirectTransition(JsonObject root, JsonObject transition, String ref, JsonObject target,
+      Set<String> externallyFedUnits, List<Issue> issues) {
+    if (!transition.has("name") || !transition.has("inlet") || transition.has("inlets")) {
+      return;
+    }
+    String inlet = transition.get("inlet").getAsString();
+    String sourceName = inlet.endsWith(".out") ? inlet.substring(0, inlet.length() - 4) : inlet;
+    if (externallyFedUnits.contains(sourceName)) {
+      return;
+    }
+    JsonObject source = null;
+    for (JsonElement element : root.getAsJsonArray("process")) {
+      JsonObject unit = element.getAsJsonObject();
+      if (unit.has("outlet") && unit.get("outlet").isJsonPrimitive()
+          && sourceName.equals(unit.get("outlet").getAsString())) {
+        return;
+      }
+      if (unit.has("name") && sourceName.equals(unit.get("name").getAsString()) && unit.has("type")
+          && "Stream".equalsIgnoreCase(unit.get("type").getAsString()) && !unit.has("inlet") && !unit.has("outletOf")
+          && !unit.has("inlets")) {
+        source = unit;
+      }
+    }
+    if (source == null) {
+      return;
+    }
+    JsonObject templates = new JsonObject();
+    JsonObject probe = new JsonObject();
+    JsonObject feed = source.has("fluidRef") ? transitionFluid(root, source.get("fluidRef").getAsString())
+        : root.getAsJsonObject("fluid");
+    if (feed == null || feed.has("e300FilePath")) {
+      return;
+    }
+    if (source.has("fluidRef")) {
+      templates.add(source.get("fluidRef").getAsString(), feed);
+    } else {
+      probe.add("fluid", feed);
+    }
+    templates.add(ref, target);
+    probe.add("fluids", templates);
+    JsonArray units = new JsonArray();
+    units.add(source);
+    units.add(transition);
+    probe.add("process", units);
+    // The builder defaults to build-only. No process run or transition flash is needed.
+    SimulationResult built = new JsonProcessBuilder().build(probe.toString());
+    if (built.isError()) {
+      for (SimulationResult.ErrorDetail error : built.getErrors()) {
+        issues.add(Issue.error(error.getCode(), error.getMessage(), error.getRemediation()));
+      }
+      return;
+    }
+    StreamTransition boundary = (StreamTransition) built.getProcessSystem()
+        .getUnit(transition.get("name").getAsString());
+    String error = boundary.getMappingError();
+    if (error != null) {
+      issues.add(Issue.error("INVALID_TRANSITION_MAPPING", error,
+          "Include every flowing inlet component in the receiving fluid"));
     }
   }
 
@@ -493,23 +784,72 @@ public class Validator {
   private static void validateFluidBlock(JsonObject fluidDef, List<Issue> issues) {
     if (fluidDef.has("model")) {
       String model = fluidDef.get("model").getAsString().toUpperCase();
-      if (!KNOWN_MODELS.contains(model)) {
+      if (!KNOWN_MODELS.contains(model) && !Arrays.asList("PRLK", "PR-LK", "PR_LK").contains(model)) {
         issues.add(
             Issue.error("UNKNOWN_MODEL", "Unknown thermodynamic model in fluid: " + fluidDef.get("model").getAsString(),
-                "Use one of: " + KNOWN_MODELS));
+                "Use PR_LK or one of: " + KNOWN_MODELS));
       }
     }
 
-    // A fluid may be defined by an inline components map, characterized
-    // (TBP/plus) pseudo-components, or a reference to an Eclipse E300 fluid
-    // file. JsonProcessBuilder resolves any of these, so accept them all here.
-    if (fluidDef.has("components")) {
-      validateComponents(fluidDef.getAsJsonObject("components"), issues);
-    } else if (!fluidDef.has("characterizedComponents") && !fluidDef.has("e300FilePath")) {
+    boolean characterized = fluidDef.has("characterizedComponents");
+    if (fluidDef.has("components") || characterized) {
+      double cuts;
+      try {
+        cuts = petroleumMoleFraction(fluidDef, characterized);
+      } catch (RuntimeException ex) {
+        issues.add(Issue.error("INVALID_CUT", "Invalid petroleum fraction definition",
+            "Use either characterizedComponents or inline cuts, with finite non-negative moleFraction values"));
+        return;
+      }
+      JsonObject components = fluidDef.has("components") ? fluidDef.getAsJsonObject("components") : new JsonObject();
+      validateComponents(components, issues, cuts);
+    } else if (!fluidDef.has("e300FilePath") && !fluidDef.has("e300")) {
       issues.add(Issue.error("MISSING_COMPONENTS",
-          "Fluid block has no 'components', 'characterizedComponents' or 'e300FilePath'",
-          "Add a components map, characterizedComponents array, or an e300FilePath " + "to the fluid definition"));
+          "Fluid block has no 'components', 'characterizedComponents', 'e300FilePath' or 'e300'",
+          "Supply components, characterized components, an E300 path or a checksum-verified e300 object"));
     }
+  }
+
+  /**
+   * Counts either the exported pseudo-components or the original cuts. Component properties only describe existing
+   * components and do not contribute additional moles.
+   *
+   * @param fluid process fluid definition
+   * @param characterized whether the fluid contains already characterized fractions
+   * @return total mole fraction outside the database component map
+   */
+  private static double petroleumMoleFraction(JsonObject fluid, boolean characterized) {
+    if (characterized && (fluid.has("tbpFractions") || fluid.has("plusFraction"))) {
+      throw new IllegalArgumentException("Conflicting petroleum bases");
+    }
+    String key = characterized ? "characterizedComponents" : "tbpFractions";
+    double total = 0;
+    if (fluid.has(key)) {
+      for (JsonElement item : fluid.getAsJsonArray(key)) {
+        total += cutFraction(item);
+      }
+    }
+    if (fluid.has("plusFraction")) {
+      total += cutFraction(fluid.get("plusFraction"));
+    }
+    if (!Double.isFinite(total)) {
+      throw new IllegalArgumentException("Non-finite petroleum fraction sum");
+    }
+    return total;
+  }
+
+  /**
+   * Reads a mole fraction from an individual petroleum record.
+   *
+   * @param cut petroleum record
+   * @return finite non-negative mole fraction
+   */
+  private static double cutFraction(JsonElement cut) {
+    double value = cut.getAsJsonObject().get("moleFraction").getAsDouble();
+    if (!Double.isFinite(value) || value < 0) {
+      throw new IllegalArgumentException("Invalid petroleum mole fraction");
+    }
+    return value;
   }
 
   /**
@@ -557,7 +897,8 @@ public class Validator {
     List<String> misplaced = new ArrayList<String>();
     for (Map.Entry<String, JsonElement> entry : unit.entrySet()) {
       String key = entry.getKey();
-      if (!UNIT_LEVEL_KEYS.contains(key) && !key.startsWith("_")) {
+      boolean recycleOutlet = "outlet".equals(key) && "Recycle".equalsIgnoreCase(type);
+      if (!UNIT_LEVEL_KEYS.contains(key) && !key.startsWith("_") && !recycleOutlet) {
         misplaced.add(key);
       }
     }
@@ -579,22 +920,31 @@ public class Validator {
    * @param issues the issue list to populate
    */
   private static void validateComponents(JsonObject components, List<Issue> issues) {
-    if (components.entrySet().isEmpty()) {
+    validateComponents(components, issues, 0.0);
+  }
+
+  /**
+   * Check a composition including any independently characterized petroleum fractions.
+   *
+   * @param components named database components
+   * @param issues accumulated findings
+   * @param cuts sum of petroleum mole fractions
+   */
+  private static void validateComponents(JsonObject components, List<Issue> issues, double cuts) {
+    if (components.entrySet().isEmpty() && cuts == 0.0) {
       issues.add(Issue.error("EMPTY_COMPONENTS", "Components map is empty", "Provide at least one component"));
       return;
     }
 
-    double sum = 0.0;
+    double sum = cuts;
     for (Map.Entry<String, JsonElement> entry : components.entrySet()) {
       String name = entry.getKey();
 
       // Validate component name
       if (!ComponentQuery.isValid(name)) {
         String suggestion = ComponentQuery.closestMatch(name);
-        String msg = "Unknown component: '" + name + "'";
-        if (suggestion != null) {
-          msg += ". Did you mean '" + suggestion + "'?";
-        }
+        String hint = suggestion == null ? "" : ". Did you mean '" + suggestion + "'?";
+        String msg = "Unknown component: '" + name + "'" + hint;
         issues.add(Issue.error("UNKNOWN_COMPONENT", msg, "Use ComponentQuery.search() to find valid component names"));
       }
 
@@ -692,6 +1042,21 @@ public class Validator {
     result.add("issues", issueArray);
 
     return GSON.toJson(result);
+  }
+
+  /**
+   * Checks valve pressure direction after solving the upstream equipment.
+   *
+   * @param process solved process
+   * @return errors for the public validation envelope
+   */
+  static List<Issue> valvePressureIssues(ProcessSystem process) {
+    List<Issue> issues = new ArrayList<>();
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.valvePressureIssues(process)) {
+      issues.add(Issue.error("VALVE_PRESSURE_RISE", issue.message,
+          "Lower the outlet pressure or use a pump or compressor for pressure gain"));
+    }
+    return issues;
   }
 
   /**

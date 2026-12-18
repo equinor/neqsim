@@ -155,9 +155,7 @@ def _run(command, cwd=None):
         command, cwd=cwd or DEVTOOLS, capture_output=True, text=True
     )
     return {
-        "command": " ".join(
-            f'"{part}"' if " " in part else part for part in command
-        ),
+        "command": " ".join(f'"{part}"' if " " in part else part for part in command),
         "returncode": completed.returncode,
         "stdout_tail": (completed.stdout or "")[-2000:],
         "stderr_tail": (completed.stderr or "")[-2000:],
@@ -246,7 +244,7 @@ def ensure(task_dir, generate=True, run_consistency=True, retrieve_documents=Tru
             actions.append(
                 dict(
                     kind="consistency",
-                    **_run([sys.executable, CONSISTENCY_CHECKER, task_dir])
+                    **_run([sys.executable, CONSISTENCY_CHECKER, task_dir]),
                 )
             )
         if not before["checks"].get("formal_report") and os.path.isfile(CLI):
@@ -258,7 +256,7 @@ def ensure(task_dir, generate=True, run_consistency=True, retrieve_documents=Tru
             actions.append(
                 dict(
                     kind="work_record",
-                    **_run([sys.executable, CLI, "work-record", task_dir])
+                    **_run([sys.executable, CLI, "work-record", task_dir]),
                 )
             )
     after = assess(task_dir)

@@ -102,37 +102,70 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
   /** Electrical design for the pump. */
   private PumpElectricalDesign electricalDesign;
 
+  /** Working fluid for the pump calculation. */
   SystemInterface thermoSystem;
+  /** Calculated or specified pump power in W. */
   double dH = 0.0;
+  /** Outlet pressure in the configured pressure unit. */
   double pressure = 0.0;
+  /** Configured molar flow value. */
   private double molarFlow = 10.0;
+  /** Pump speed in rpm. */
   private double speed = 1000.0;
+  private volatile boolean speedSpecified;
+  /** Minimum inlet mass flow in kg/hr for a pump calculation. */
   private double minimumFlow = 1e-20;
 
+  /** Specified outlet temperature in K. */
   private double outTemperature = 298.15;
+  /** Whether to use the specified outlet temperature. */
   private boolean useOutTemperature = false;
+  /** Whether the pump is calculated using the compressor-style approach. */
   private boolean calculateAsCompressor = true;
+  /** Isentropic efficiency used in the pump calculation. */
   public double isentropicEfficiency = 1.0;
+  /** Whether pump power is specified. */
   public boolean powerSet = false;
+  /** Unit used for the outlet pressure. */
   private String pressureUnit = "bara";
+  /** Pump performance chart. */
   private PumpChartInterface pumpChart = new PumpChart();
+  /** Whether NPSH is checked. */
   private boolean checkNPSH = false;
+  /** Safety factor applied to required NPSH in the cavitation check. */
   private double npshMargin = 1.3; // Safety margin for NPSH (NPSHa should be > npshMargin *
   // NPSHr)
+  /** Inlet temperature recorded after the previous run. */
   private double lastInletTemperature = Double.NaN;
+  /** Inlet pressure recorded after the previous run. */
   private double lastInletPressure = Double.NaN;
+  /** Inlet mass flow recorded after the previous run, in kg/hr. */
   private double lastInletFlowRate = Double.NaN;
+  /** Inlet molar composition recorded after the previous run. */
   private double[] lastInletComposition = null;
+  /** Outlet pressure setpoint recorded after the previous run. */
   private double lastOutletPressure = Double.NaN;
+  /** Outlet temperature setpoint recorded after the previous run. */
   private double lastOutTemperature = Double.NaN;
+  /** Speed recorded after the previous run. */
   private double lastSpeed = Double.NaN;
+  /** Minimum flow setting recorded after the previous run. */
   private double lastMinimumFlow = Double.NaN;
+  /** Efficiency recorded after the previous run. */
   private double lastIsentropicEfficiency = Double.NaN;
+  /** Power recorded after the previous run. */
   private double lastPower = Double.NaN;
+  /** Outlet-temperature mode recorded after the previous run. */
   private boolean lastUseOutTemperature = false;
+  /** Compressor calculation mode recorded after the previous run. */
   private boolean lastCalculateAsCompressor = false;
+  /** Power specification mode recorded after the previous run. */
   private boolean lastPowerSet = false;
+  /** Pump-chart mode recorded after the previous run. */
   private boolean lastUsePumpChart = false;
+  /** Performance data revision at the last calculation. */
+  private volatile long lastCurveRevision;
+  /** NPSH-check mode recorded after the previous run. */
   private boolean lastCheckNPSH = false;
 
   /** Dynamic shaft speed used by transient calculations, in rpm. */
@@ -339,6 +372,7 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
         || minimumFlow != lastMinimumFlow || isentropicEfficiency != lastIsentropicEfficiency || dH != lastPower
         || useOutTemperature != lastUseOutTemperature || calculateAsCompressor != lastCalculateAsCompressor
         || powerSet != lastPowerSet || pumpChart.isUsePumpChart() != lastUsePumpChart || checkNPSH != lastCheckNPSH
+        || pumpChart.getCurveRevision() != lastCurveRevision
         || (isSetEnergyStream() && getEnergyStream().getDuty() != dH)) {
       return true;
     }
@@ -359,6 +393,7 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
     return false;
   }
 
+  /** Save the current inlet and settings for subsequent recalculation checks. */
   private void updateRecalculationState() {
     if (inStream == null || inStream.getThermoSystem() == null) {
       lastInletComposition = null;
@@ -379,9 +414,15 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
     lastCalculateAsCompressor = calculateAsCompressor;
     lastPowerSet = powerSet;
     lastUsePumpChart = pumpChart.isUsePumpChart();
+    lastCurveRevision = pumpChart.getCurveRevision();
     lastCheckNPSH = checkNPSH;
   }
 
+  /**
+   * Record the completed run and its calculation identifier.
+   *
+   * @param id calculation identifier
+   */
   private void finishRun(UUID id) {
     updateRecalculationState();
     outStream.setCalculationIdentifier(id);
@@ -517,7 +558,8 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
     // ProcessEquipmentBaseClass.checkAndHandleLowFlow and with
     // ProcessSystem.setSectionLowFlowThreshold, so that a plant-wide low-flow
     // threshold does not silently mean something different for pumps.
-    if (inStream.getFlowRate("kg/hr") < minimumFlow) {
+    double inletMassFlow = inStream.getFlowRate("kg/hr");
+    if (inletMassFlow <= 0.0 || inletMassFlow < minimumFlow) {
       thermoSystem = inStream.getThermoSystem().clone();
       thermoSystem.setPressure(pressure, pressureUnit);
       thermoSystem.init(3);
@@ -546,13 +588,14 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
       return;
     }
 
+    boolean passiveResistance = false;
     if (useOutTemperature) {
       thermoSystem = inStream.getThermoSystem().clone();
       ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
       // thermoSystem.setTotalNumberOfMoles(molarFlow);
       thermoSystem.setTemperature(outTemperature);
       thermoSystem.setPressure(pressure, pressureUnit);
-      thermoOps.TPflash();
+      thermoOps.TPflashForModel();
       thermoSystem.init(3);
     } else {
       if (!pumpChart.isUsePumpChart() && calculateAsCompressor) {
@@ -563,10 +606,12 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
         thermoOps.PSflash(entropy);
         // double densOutIdeal = getThermoSystem().getDensity();
         if (!powerSet) {
+          // Keep the specified efficiency: recomputing it from zero ideal and shaft work gives NaN.
           dH = (getThermoSystem().getEnthalpy() - hinn) / isentropicEfficiency;
+        } else {
+          isentropicEfficiency = (getThermoSystem().getEnthalpy() - hinn) / dH;
         }
         double hout = hinn + dH;
-        isentropicEfficiency = (getThermoSystem().getEnthalpy() - hinn) / dH;
         dH = hout - hinn;
         thermoOps = new ThermodynamicOperations(getThermoSystem());
         thermoOps.PHflash(hout, 0);
@@ -610,6 +655,10 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
           efficiencyPercent = getPumpChart().getEfficiency(flowRate_m3hr, getSpeed());
         }
 
+        if (!Double.isFinite(pumpHead) || !Double.isFinite(efficiencyPercent) || efficiencyPercent <= 0.0) {
+          throw new IllegalArgumentException("Pump " + getName()
+              + " requires finite chart head and positive efficiency at operating flow " + flowRate_m3hr + " m3/h");
+        }
         double efficiencyDecimal = efficiencyPercent / 100.0;
         isentropicEfficiency = efficiencyPercent; // Store as percentage for consistency
 
@@ -634,8 +683,18 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
         // Calculate shaft power and enthalpy rise
         double volumetricFlow = thermoSystem.getFlowRate("kg/sec") / densityInlet; // m³/s
         double hydraulicPower = volumetricFlow * deltaP_Pa; // W
-        double shaftPower = hydraulicPower / efficiencyDecimal; // W (accounts for losses)
-        dH = shaftPower; // J/s = W
+        passiveResistance = pumpHead < 0.0 && pumpChart.isHeadExtrapolated(flowRate_m3hr, getSpeed());
+        double ratedPower = Double.NaN;
+        if (!passiveResistance && !pumpChart.hasDensityCorrection()
+            && !(pumpChart.isUseViscosityCorrection() && viscosity_cSt > 4.0)) {
+          ratedPower = pumpChart.getShaftPower(flowRate_m3hr, getSpeed(), densityInlet);
+        }
+        double shaftPower = Double.isNaN(ratedPower) ? hydraulicPower / efficiencyDecimal : ratedPower;
+        if (!Double.isNaN(ratedPower)) {
+          isentropicEfficiency = 100.0 * hydraulicPower / shaftPower;
+        }
+        // Beyond runout a negative extrapolated head represents a dissipative restriction.
+        dH = passiveResistance ? 0.0 : shaftPower; // J/s = W
 
         // Flash to find outlet temperature
         ThermodynamicOperations thermoOps = new ThermodynamicOperations(getThermoSystem());
@@ -668,7 +727,7 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
     // thermoSystem.setPressure(pressure);
     // System.out.println("entropy inn.." + entropy);
     // thermoOps.PSflash(entropy);
-    dH = thermoSystem.getEnthalpy() - hinn;
+    dH = passiveResistance ? 0.0 : thermoSystem.getEnthalpy() - hinn;
     getEnergyPort("shaftPower").setDuty(dH);
     outStream.setThermoSystem(thermoSystem);
     finishRun(id);
@@ -973,6 +1032,16 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
    */
   public void setSpeed(double speed) {
     this.speed = speed;
+    speedSpecified = true;
+  }
+
+  /**
+   * Checks for a speed provided by the process model.
+   *
+   * @return true for a specified, controlled or chart-based speed
+   */
+  public boolean hasDesignSpeedBasis() {
+    return speedSpecified || speed != 1000.0 || hasController || (pumpChart != null && pumpChart.isUsePumpChart());
   }
 
   /**
@@ -1209,6 +1278,15 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
   }
 
   /**
+   * Check whether the active run specification takes the pressure rise from the pump chart.
+   *
+   * @return true for chart operation without an overriding temperature or connected shaft-power specification
+   */
+  public boolean usesChartForPressureRise() {
+    return pumpChart.isUsePumpChart() && !useOutTemperature && !isSetEnergyStream();
+  }
+
+  /**
    * Getter for the field <code>pumpChart</code>.
    *
    * @return a {@link neqsim.process.equipment.pump.PumpChart} object
@@ -1237,6 +1315,7 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
   /** {@inheritDoc} */
   @Override
   public void setPumpChartType(String type) {
+    lastInletComposition = null;
     if (type.equals("simple") || type.equals("fan law")) {
       pumpChart = new PumpChart();
     } else if (type.equals("interpolate and extrapolate")) {
@@ -1260,6 +1339,23 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
   }
 
   /**
+   * Calculates the bubble pressure on an isolated copy of the inlet at its current temperature.
+   *
+   * @return inlet vapour pressure in bara, or NaN when unavailable
+   */
+  public double calculateInletVaporPressureBara() {
+    try {
+      SystemInterface liquid = inStream.getThermoSystem().clone();
+      new ThermodynamicOperations(liquid).bubblePointPressureFlash(false);
+      double bubblePressure = liquid.getPressure("bara");
+      return Double.isFinite(bubblePressure) && bubblePressure > 0.0 ? bubblePressure : Double.NaN;
+    } catch (Exception e) {
+      logger.warn("Could not calculate vapor pressure for NPSH calculation: {}", e.getMessage());
+      return Double.NaN;
+    }
+  }
+
+  /**
    * Calculate the Net Positive Suction Head Available (NPSHa) at the pump inlet.
    *
    * <p>
@@ -1278,21 +1374,7 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
     try {
       inStream.getThermoSystem().init(3);
       double pressureSuction = inStream.getPressure("Pa");
-      double temperature = inStream.getTemperature("K");
-
-      // Calculate vapor pressure at inlet temperature
-      SystemInterface tempSystem = inStream.getThermoSystem().clone();
-      tempSystem.setTemperature(temperature);
-      ThermodynamicOperations thermoOps = new ThermodynamicOperations(tempSystem);
-      try {
-        thermoOps.bubblePointPressureFlash(false);
-      } catch (Exception e) {
-        // Missing vapour-pressure evidence must not be interpreted as a safe NPSH margin.
-        logger.warn("Could not calculate vapor pressure for NPSH calculation: {}", e.getMessage());
-        return Double.NaN;
-      }
-      double pressureVapor = tempSystem.getPressure("Pa");
-
+      double pressureVapor = calculateInletVaporPressureBara() * 1.0e5;
       double density = inStream.getThermoSystem().getDensity("kg/m3");
 
       // Calculate velocity from flow rate and pipe diameter if available
@@ -1433,11 +1515,10 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
 
     // Get flow rate and conditions
     double volumeFlow = inStream.getFlowRate("m3/hr");
-    double massFlow = inStream.getFlowRate("kg/hr");
+    inStream.getFlowRate("kg/hr");
 
     // Calculate design flow with safety factor
     double designVolumeFlow = volumeFlow * safetyFactor;
-    double designMassFlow = massFlow * safetyFactor;
 
     // Set mechanical design parameters
     if (mechanicalDesign != null) {
@@ -1507,6 +1588,10 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
 
     if (mechanicalDesign != null) {
       sb.append("\n--- Design Limits ---\n");
+      if (mechanicalDesign.isRatedSpeedEstimated()) {
+        sb.append("Estimated rated speed: ").append(String.format("%.0f RPM", mechanicalDesign.getRatedSpeed()))
+            .append("\n");
+      }
       sb.append("Max Design Power: ").append(String.format("%.2f kW", mechanicalDesign.maxDesignPower / 1000.0))
           .append("\n");
       sb.append("Max Design Flow: ").append(String.format("%.2f m3/hr", mechanicalDesign.getMaxDesignVolumeFlow()))
@@ -1549,6 +1634,9 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
 
     if (mechanicalDesign != null) {
       java.util.Map<String, Object> limits = new java.util.LinkedHashMap<>();
+      if (mechanicalDesign.isRatedSpeedEstimated()) {
+        limits.put("estimatedRatedSpeed_rpm", mechanicalDesign.getRatedSpeed());
+      }
       limits.put("maxDesignPower_kW", mechanicalDesign.maxDesignPower / 1000.0);
       limits.put("maxDesignFlow_m3hr", mechanicalDesign.getMaxDesignVolumeFlow());
       report.put("designLimits", limits);

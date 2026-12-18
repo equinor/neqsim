@@ -1211,6 +1211,9 @@ public class NaphtaliSandholmSolver {
       }
       internalVaporFraction[j] = 1.0 - tray.getGasSideDrawFraction();
       internalLiquidFraction[j] = 1.0 - tray.getLiquidSideDrawFraction() - tray.getLiquidPumparoundDrawFraction();
+      if (!(tray instanceof Reboiler) && !(tray instanceof Condenser)) {
+        Q[j] = tray.getSpecifiedHeatInput() * 3600.0; // W to J/hr on the solver flow basis
+      }
     }
 
     // Process every external feed in the same deterministic tray/stream order used
@@ -1255,7 +1258,7 @@ public class NaphtaliSandholmSolver {
           // Use the correct flow rate from the ORIGINAL stream (mol/hr)
           feedMoles = originalFeedFlowRates.get(trayIdx).get(fi);
         } else {
-          feedMoles = feedSys.getTotalNumberOfMoles();
+          feedMoles = feedSys.getFlowRate("mol/hr");
         }
         double beta = feedSys.getBeta(); // vapor fraction (only meaningful when 2 phases
                                          // present)
@@ -2122,13 +2125,9 @@ public class NaphtaliSandholmSolver {
    * @return true if converged
    */
   private boolean solveBubblePointMethod() {
-    int maxBPIter = 200;
-    double tTol = 0.05; // K convergence on temperature
     double dampT = 0.5; // damping factor for T updates
 
     logger.info("BP: starting Bubble Point method (N={} C={})", N, C);
-    long bpStart = System.nanoTime();
-    long maxBpTimeNs = 60L * 1_000_000_000L; // 60 second time limit for BP
 
     // Precompute Wilson K-value parameters from referenceSystem
     double[] Tc = new double[C];
@@ -2448,7 +2447,6 @@ public class NaphtaliSandholmSolver {
           }
         } else {
           // Fall back to Wilson dK/dT
-          double Pbar = P[j] / 1e5;
           double dsumKxdT = 0;
           for (int i = 0; i < C; i++) {
             double dKidT = K[j][i] * 5.37 * (1.0 + omega[i]) * Tc[i] / (T[j] * T[j]);
@@ -2592,149 +2590,7 @@ public class NaphtaliSandholmSolver {
 
     logger.info("BP-EOS complete: bestMassBalErr={}%", String.format("%.4f", bestEosMassBalErr * 100));
 
-    // Phase 3: Energy balance temperature correction (Option B)
-    // DISABLED: Sequential BP→energy correction is unconditionally unstable for
-    // wide-boiling systems. The BP solution (Phase 1+2) gives material balance
-    // within 1e-14 relative error, but temperatures may differ due to
-    // K-value differences for pseudo-components (different Tc/Pc/omega
-    // correlations).
-    // A simultaneous MESH Newton solver would be needed for energy-balanced T.
-    // phaseThreePHflashCorrection();
-
     return true;
-  }
-
-  /**
-   * Phase 3: PH-flash temperature correction for energy balance.
-   *
-   * <p>
-   * After the BP method converges on material balance/equilibrium, tray temperatures may be off because the BP method
-   * only solves MESH equations without the E (energy balance). This method computes the enthalpy of all streams
-   * entering each tray, mixes them, then PH-flashes to find the energy-consistent temperature. The resulting K-values
-   * and flows are fed back to the tridiagonal solver, and the process iterates until the temperature profile
-   * stabilizes.
-   * </p>
-   */
-  private void phaseThreePHflashCorrection() {
-    logger.debug("NS Phase 3: Newton-E temperature correction; bottom={} C, top={} C", T[0] - 273.15,
-        T[N - 1] - 273.15);
-
-    int maxIter = 40;
-    double dampE = 0.3;
-    double maxClamp = 10.0; // K per iteration
-    int innerBP = 5;
-    double pertDT = 0.5; // K perturbation for numerical dE/dT
-
-    // Save BP solution as fallback
-    double[][] bpLiq = new double[N][C];
-    double[] bpT = new double[N];
-    double[] bpV = new double[N];
-    saveTrayState(bpLiq, bpT, bpV);
-    double bpMbErr = computeMassBalanceError();
-
-    double[][] bestLiq = new double[N][C];
-    double[] bestT = new double[N];
-    double[] bestV = new double[N];
-    saveTrayState(bestLiq, bestT, bestV);
-    double bestMbErr = bpMbErr;
-
-    for (int iter = 0; iter < maxIter; iter++) {
-      // Compute energy balance error for each tray
-      double[] energyErr = computeEnergyErrors();
-      double maxDeltaT = 0;
-      double maxEErr = 0;
-
-      for (int j = 0; j < N; j++) {
-        maxEErr = Math.max(maxEErr, Math.abs(energyErr[j]));
-        if (!Double.isNaN(fixedTemperature[j])) {
-          continue;
-        }
-
-        // Numerical dE/dT: perturb T[j], recompute, get derivative
-        double t0 = T[j];
-        T[j] = t0 + pertDT;
-        evaluateThermoForTray(j);
-        double[] energyErrP = computeEnergyErrors();
-        double dEdT = (energyErrP[j] - energyErr[j]) / pertDT;
-        T[j] = t0; // restore
-        evaluateThermoForTray(j);
-
-        if (Math.abs(dEdT) < 1e-10) {
-          continue;
-        }
-
-        double deltaT = -energyErr[j] / dEdT;
-        deltaT = Math.max(-maxClamp, Math.min(maxClamp, deltaT));
-        deltaT *= dampE;
-        maxDeltaT = Math.max(maxDeltaT, Math.abs(deltaT));
-
-        if (iter == 0 && logger.isDebugEnabled()) {
-          logger.debug("NS Phase 3 tray {}: temperature={} C, energy={}, dE/dT={}, delta T={}", j, T[j] - 273.15,
-              energyErr[j], dEdT, deltaT);
-        }
-
-        T[j] += deltaT;
-        T[j] = Math.max(T[j], 200.0);
-        T[j] = Math.min(T[j], 800.0);
-      }
-
-      // Inner BP loop: reconverge material balance at new temperatures
-      evaluateThermo();
-      for (int inner = 0; inner < innerBP; inner++) {
-        for (int comp = 0; comp < C; comp++) {
-          solveTridiagonalForComponent(comp);
-        }
-        for (int j = 0; j < N; j++) {
-          double sumL = 0;
-          for (int i = 0; i < C; i++) {
-            sumL += liq[j][i];
-          }
-          L[j] = Math.max(sumL, 1e-20);
-        }
-        for (int j = 0; j < N; j++) {
-          double sumKx = 0;
-          for (int i = 0; i < C; i++) {
-            double xi = liq[j][i] / Math.max(L[j], 1e-20);
-            sumKx += K[j][i] * xi;
-          }
-          V[j] = Math.max(V[j] * sumKx, 1e-10);
-        }
-        if (hasReboiler && useOverallMBClosure) {
-          L[0] = Math.max(totalFeedMolesField - V[N - 1], totalFeedMolesField * 0.001);
-        } else if (hasReboiler && boilupRatio > 0 && Double.isNaN(fixedTemperature[0])) {
-          V[0] = boilupRatio * L[0];
-        }
-        evaluateThermo();
-      }
-
-      double mbErr = computeMassBalanceError();
-      logger.debug("NS Phase 3 iteration {}: max delta T={}, max energy={}, mass balance={}%, bottom={} C, top={} C",
-          iter, maxDeltaT, maxEErr, mbErr * 100, T[0] - 273.15, T[N - 1] - 273.15);
-
-      if (mbErr < bestMbErr || (mbErr < 0.005 && maxDeltaT < 1.0)) {
-        bestMbErr = mbErr;
-        saveTrayState(bestLiq, bestT, bestV);
-      }
-
-      if (maxDeltaT < 0.1 && mbErr < 0.005) {
-        logger.debug("NS Phase 3 converged at iteration {}", iter);
-        break;
-      }
-
-      if (mbErr > 1.0) {
-        logger.debug("NS Phase 3 is diverging with mass balance={}%; reducing damping", mbErr * 100);
-        restoreTrayState(bestLiq, bestT, bestV);
-        evaluateThermo();
-        dampE *= 0.5;
-        maxClamp = Math.max(maxClamp * 0.5, 2.0);
-      }
-    }
-
-    restoreTrayState(bestLiq, bestT, bestV);
-    evaluateThermo();
-
-    logger.debug("NS Phase 3 complete: bottom={} C, top={} C, mass balance={} %", T[0] - 273.15, T[N - 1] - 273.15,
-        bestMbErr * 100);
   }
 
   /**
@@ -2808,7 +2664,6 @@ public class NaphtaliSandholmSolver {
     double[] bestHV = new double[N];
     saveDerivedThermodynamicState(bestK, bestVap, bestL, bestHL, bestHV);
     SystemInterface[] bestVaporSystems = lastVaporSystems.clone();
-    double bestMbErr = bpMbErr;
     double bestEnergyErr = bpEnergyErr;
 
     int maxIter = 500;
@@ -2840,7 +2695,6 @@ public class NaphtaliSandholmSolver {
     maxTrayTemp = maxTrayTemp + 20.0;
     // Use the BP top tray temperature as a reasonable floor
     double bpTopT = bpT[N - 1];
-    double bpBotT = bpT[0];
     minTrayTemp = Math.max(bpTopT - 30.0, 200.0);
     logger.info("SR: T bounds: min={}C max={}C", String.format("%.1f", minTrayTemp - 273.15),
         String.format("%.1f", maxTrayTemp - 273.15));
@@ -2995,7 +2849,6 @@ public class NaphtaliSandholmSolver {
       // Track best solution (minimize energy error while keeping mass OK)
       if (eErr < bestEnergyErr || (mbErr < 0.01 && eErr < bestEnergyErr * 1.05)) {
         bestEnergyErr = eErr;
-        bestMbErr = mbErr;
         saveTrayState(bestLiq, bestT, bestV);
         saveDerivedThermodynamicState(bestK, bestVap, bestL, bestHL, bestHV);
         System.arraycopy(lastVaporSystems, 0, bestVaporSystems, 0, N);
@@ -3112,7 +2965,7 @@ public class NaphtaliSandholmSolver {
       if (feedMolesJ > 1e-10) {
         hIn += feedLTotal[j] * feedHL[j] + feedVTotal[j] * feedHV[j];
       }
-      eErr[j] = hOut - hIn;
+      eErr[j] = hOut - hIn - Q[j];
     }
     return eErr;
   }
@@ -3160,77 +3013,6 @@ public class NaphtaliSandholmSolver {
     for (int j = N - 2; j >= 0; j--) {
       liq[j][comp] = Math.max(dp[j] - cp[j] * liq[j + 1][comp], 1e-20);
     }
-  }
-
-  /**
-   * Find the bubble point temperature for a tray by bisection.
-   *
-   * <p>
-   * Finds T such that sum(K_i(T, P, x) * x_i) = 1. Uses Wilson K-values for speed in the BP method.
-   * </p>
-   *
-   * @param j tray index
-   * @return bubble point temperature in K, or NaN if not found
-   */
-  private double solveBubblePointTemperature(int j) {
-    double[] x = new double[C];
-    for (int i = 0; i < C; i++) {
-      x[i] = liq[j][i] / Math.max(L[j], 1e-20);
-    }
-
-    // Use Wilson K-values for BP calculation (fast and stable)
-    double Tlow = 100.0;
-    double Thigh = 600.0;
-
-    // Evaluate sum(K*x) at bounds
-    double fLow = sumKxWilson(x, Tlow, P[j]) - 1.0;
-    double fHigh = sumKxWilson(x, Thigh, P[j]) - 1.0;
-
-    if (fLow * fHigh > 0) {
-      return T[j]; // keep current
-    }
-
-    // Bisection
-    for (int bi = 0; bi < 50; bi++) {
-      double Tmid = 0.5 * (Tlow + Thigh);
-      double fMid = sumKxWilson(x, Tmid, P[j]) - 1.0;
-
-      if (Math.abs(fMid) < 1e-8 || (Thigh - Tlow) < 0.001) {
-        return Tmid;
-      }
-
-      if (fMid * fLow < 0) {
-        Thigh = Tmid;
-        fHigh = fMid;
-      } else {
-        Tlow = Tmid;
-        fLow = fMid;
-      }
-    }
-
-    return 0.5 * (Tlow + Thigh);
-  }
-
-  /**
-   * Compute sum(K_i * x_i) using Wilson K-values at given T and P.
-   *
-   * @param x liquid composition
-   * @param temp temperature in K
-   * @param press pressure in Pa
-   * @return sum of K*x
-   */
-  private double sumKxWilson(double[] x, double temp, double press) {
-    double sum = 0;
-    double Pbar = press / 1e5;
-    for (int i = 0; i < C; i++) {
-      ComponentInterface comp = referenceSystem.getPhase(0).getComponent(i);
-      double Tc = comp.getTC();
-      double Pc = comp.getPC();
-      double omega = comp.getAcentricFactor();
-      double Ki = (Pc / Pbar) * Math.exp(5.37 * (1.0 + omega) * (1.0 - Tc / temp));
-      sum += Ki * x[i];
-    }
-    return sum;
   }
 
   /**

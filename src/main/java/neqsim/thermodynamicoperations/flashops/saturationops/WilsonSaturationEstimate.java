@@ -73,6 +73,16 @@ final class WilsonSaturationEstimate {
   }
 
   /**
+   * Estimate the dew pressure from the reciprocal Wilson liquid sum at fixed temperature.
+   *
+   * @param system fluid to estimate
+   * @return pressure in bara, or NaN when the estimate cannot be used
+   */
+  static double dewPressure(SystemInterface system) {
+    return system.getPressure() * phaseSum(system, system.getTemperature(), false);
+  }
+
+  /**
    * Estimate bubble pressure using Wilson K values.
    *
    * @param system fluid to estimate

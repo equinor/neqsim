@@ -83,6 +83,8 @@ public final class StreamingRunner {
       String action = input.has("action") ? input.get("action").getAsString() : "";
 
       switch (action) {
+      case "startWellNetwork":
+        return startWellNetwork(input);
       case "startSweep":
       case "startParametricSweep":
         return startParametricSweep(input);
@@ -102,12 +104,89 @@ public final class StreamingRunner {
         return listOperations();
       default:
         return errorJson("UNKNOWN_ACTION", "Unknown streaming action: " + action,
-            "Use: startSweep/startParametricSweep, startDynamic/startDynamicStreaming, "
+            "Use: startWellNetwork, startSweep/startParametricSweep, startDynamic/startDynamicStreaming, "
                 + "startMonteCarlo, poll/pollResults, cancel/cancelOperation, " + "list/listOperations");
       }
     } catch (Exception e) {
       return errorJson("STREAMING_ERROR", "Streaming operation failed: " + e.getMessage(), "Check JSON format");
     }
+  }
+
+  /**
+   * Run one bounded well network on the existing caller-scoped worker pool.
+   *
+   * @param input streaming request containing a network object
+   * @return operation reference or validation error
+   */
+  private static String startWellNetwork(JsonObject input) {
+    if (!input.has("network") || !input.get("network").isJsonObject()) {
+      return errorJson("INVALID_NETWORK", "Missing network object", "Provide fluid, nodes and elements under network");
+    }
+    JsonObject definition = input.getAsJsonObject("network");
+    if (!definition.has("nodes") || !definition.get("nodes").isJsonArray() || !definition.has("elements")
+        || !definition.get("elements").isJsonArray()) {
+      return errorJson("INVALID_NETWORK", "Missing nodes or elements", "Use network arrays");
+    }
+    for (com.google.gson.JsonElement element : definition.getAsJsonArray("elements")) {
+      if (element.getAsJsonObject().has("segments") && element.getAsJsonObject().get("segments").getAsDouble() > 1000) {
+        return errorJson("NETWORK_LIMIT", "Segment limit exceeded", "Use at most 1000 segments per element");
+      }
+    }
+    String json = definition.toString();
+    if (json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_PROCESS_JSON_BYTES
+        || definition.getAsJsonArray("nodes").size() > 256 || definition.getAsJsonArray("elements").size() > 512
+        || (definition.has("settings") && definition.getAsJsonObject("settings").has("maxIterations")
+            && definition.getAsJsonObject("settings").get("maxIterations").getAsDouble() > 1000)) {
+      return errorJson("NETWORK_LIMIT", "Network exceeds streaming limits",
+          "Use at most 256 KiB, 256 nodes, 512 elements and 1000 iterations");
+    }
+    cleanupOperations();
+    StreamingOperation op = new StreamingOperation(newOperationId("network"), "well_network");
+    op.totalSteps = 1;
+    String limited = registerOperation(op);
+    if (limited != null) {
+      return limited;
+    }
+    try {
+      EXECUTOR.submit(() -> {
+        synchronized (op) {
+          if (op.cancelled || op.isTerminal()) {
+            op.markFinished("cancelled");
+            return;
+          }
+          op.status = "running";
+        }
+        try {
+          String result = neqsim.process.equipment.network.WellNetworkJsonSolver.solveWithProgress(json, () -> {
+            op.iterationChecks.incrementAndGet();
+            return op.cancelled;
+          });
+          JsonObject row = JsonParser.parseString(result).getAsJsonObject();
+          synchronized (op) {
+            if (op.cancelled || op.isTerminal()) {
+              op.markFinished("cancelled");
+              return;
+            }
+            op.addResult(row);
+            op.completedSteps = 1;
+            op.markFinished("success".equals(row.get("status").getAsString()) ? "completed" : "failed");
+          }
+        } catch (RuntimeException failure) {
+          if (!op.isTerminal()) {
+            op.errorMessage = failure.getMessage();
+            op.markFinished(op.cancelled ? "cancelled" : "failed");
+          }
+        }
+      });
+    } catch (java.util.concurrent.RejectedExecutionException rejected) {
+      op.markFinished("failed");
+      return errorJson("LIMIT_REACHED", "No network worker available", "Retry after another job finishes");
+    }
+    JsonObject response = new JsonObject();
+    response.addProperty("status", "success");
+    response.addProperty("operationStatus", "started");
+    response.addProperty("operationId", op.operationId);
+    return GSON.toJson(response);
   }
 
   /**
@@ -482,6 +561,9 @@ public final class StreamingRunner {
     response.addProperty("type", op.type);
     response.addProperty("status", "success");
     response.addProperty("operationStatus", op.status);
+    if ("well_network".equals(op.type)) {
+      response.addProperty("iterationChecks", op.iterationChecks.get());
+    }
     response.addProperty("completedSteps", op.completedSteps);
     response.addProperty("totalSteps", op.totalSteps);
     response.addProperty("progressPercent", op.totalSteps > 0 ? (100.0 * op.completedSteps / op.totalSteps) : 0);
@@ -884,6 +966,9 @@ public final class StreamingRunner {
 
     /** Whether cancellation was requested. */
     volatile boolean cancelled = false;
+
+    /** Hydraulic and composition iteration boundaries visited by the network worker. */
+    final java.util.concurrent.atomic.AtomicInteger iterationChecks = new java.util.concurrent.atomic.AtomicInteger();
 
     /** Error message if failed. */
     volatile String errorMessage;

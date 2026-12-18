@@ -1284,11 +1284,10 @@ public class SensitivityAnalysis implements Serializable {
     }
 
     // Get base case output
-    double baseOutput = 0;
     try {
       OptimizationResult baseResult = optimizer.optimize(baseProcess, feedStream, optConfig, Collections.emptyList(),
           Collections.emptyList());
-      baseOutput = outputMetric.applyAsDouble(baseResult);
+      outputMetric.applyAsDouble(baseResult);
     } catch (Exception e) {
       // Use 0 if base case fails
     }

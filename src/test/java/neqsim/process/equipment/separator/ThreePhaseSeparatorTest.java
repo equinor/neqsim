@@ -171,35 +171,6 @@ class ThreePhaseSeparatorTest {
     return -1; // Component not found
   }
 
-  /**
-   * Test method for run method.
-   */
-  @Disabled
-  void testRun2() {
-    /*
-     * XStream xstream = new XStream(); xstream.addPermission(AnyTypePermission.ANY); // Specify the file path to read
-     * Path filePath = Paths.get(
-     * "/workspaces/neqsim/src/test/java/neqsim/thermodynamicOperations/flashOps/my_process.xml" ); String xmlContents =
-     * ""; try { xmlContents = new String(Files.readAllBytes(filePath), StandardCharsets.UTF_8); } catch (IOException e)
-     * { logger.error(e.getMessage()); }
-     *
-     * // Deserialize from xml neqsim.processSimulation.processSystem.ProcessSystem operationsCopy =
-     * (neqsim.processSimulation.processSystem.ProcessSystem) xstream.fromXML(xmlContents); operationsCopy.run();
-     * neqsim.processSimulation.processEquipment.separator.Separator VD02Separator =
-     * (neqsim.processSimulation.processEquipment.separator.Separator) operationsCopy
-     * .getUnit("Separator after CFU gas"); neqsim.processSimulation.processEquipment.separator.Separator VD01Separator
-     * = (neqsim.processSimulation.processEquipment.separator.Separator) operationsCopy
-     * .getUnit("Separator after degasser gas"); neqsim.processSimulation.processEquipment.separator.Separator Degasser
-     * = (neqsim.processSimulation.processEquipment.separator.Separator) operationsCopy .getUnit("Degasser");
-     * System.out. println("The gas flow rate should be < 200 kg/hr, the actual value is " +
-     * Degasser.getGasOutStream().getFlowRate("kg/hr")); System.out.
-     * println("The gas flow rate should be < 200 kg/hr, the actual value is " +
-     * VD01Separator.getGasOutStream().getFlowRate("kg/hr")); VD02Separator.getGasOutStream().run(); System.out.
-     * println("The gas flow rate should be < 200 kg/hr, the actual value is " +
-     * VD02Separator.getGasOutStream().getFlowRate("kg/hr"));
-     */
-  }
-
   @ParameterizedTest
   @ValueSource(strings = {"volume", "mass", "mole"})
   void testEntrainmentSep(String specification) {
@@ -329,7 +300,7 @@ class ThreePhaseSeparatorTest {
     entrainSep2.run();
 
     // Gas outlet should have oil-origin components entrained
-    double gasOutMoles2 = entrainSep2.getGasOutStream().getFluid().getPhase("gas").getNumberOfMolesInPhase();
+    entrainSep2.getGasOutStream().getFluid().getPhase("gas").getNumberOfMolesInPhase();
     // Oil outlet should still have flow
     double oilOutMass2 = entrainSep2.getOilOutStream().getFlowRate("kg/hr");
     Assertions.assertTrue(oilOutMass2 > 0.0, "Oil outlet should have flow when gas is entrained into oil");

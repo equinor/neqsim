@@ -46,9 +46,15 @@ public class FlowAssuranceRunner {
   /** Strict JSON for boundary results: unavailable numerical fields remain explicit nulls. */
   private static final Gson BOUNDARY_GSON = new GsonBuilder().setPrettyPrinting().serializeNulls().create();
 
-  private static final List<String> SUPPORTED_ANALYSES = Collections.unmodifiableList(
-      Arrays.asList("hydrateRiskMap", "waxAppearance", "asphalteneStability", "CO2Corrosion", "scalePrediction",
-          "erosion", "pipelineCooldown", "emulsionViscosity", "demulsifierDoseOptimization", "waterPhaseBoundaries"));
+  // These are the fields consumed by the map, not the union of options for every flow assurance analysis.
+  private static final List<String> HYDRATE_MAP_FIELDS = Collections.unmodifiableList(Arrays.asList("analysis",
+      "analysisConfig", "model", "mixingRule", "components", "pressure_bara", "temperature_C", "profilePoints"));
+  private static final List<String> HYDRATE_STATION_FIELDS = Collections
+      .unmodifiableList(Arrays.asList("km", "pressure_bara", "temperature_C"));
+
+  private static final List<String> SUPPORTED_ANALYSES = Collections.unmodifiableList(Arrays.asList("hydrateRiskMap",
+      "hydrateDose", "waxAppearance", "asphalteneStability", "CO2Corrosion", "scalePrediction", "erosion",
+      "pipelineCooldown", "shutInRestart", "emulsionViscosity", "demulsifierDoseOptimization", "waterPhaseBoundaries"));
 
   /**
    * Private constructor — all methods are static.
@@ -102,11 +108,14 @@ public class FlowAssuranceRunner {
 
       JsonObject data;
       switch (analysis) {
+      case "hydrateDose":
+        data = hydrateDose(input);
+        break;
       case "hydrateRiskMap":
         data = runHydrateRiskMap(input);
         break;
       case "waxAppearance":
-        data = runWaxAppearance(input);
+        data = input.has("waxCalibration") ? calibrateWax(input) : runWaxAppearance(input);
         break;
       case "asphalteneStability":
         data = runAsphalteneStability(input);
@@ -119,6 +128,9 @@ public class FlowAssuranceRunner {
         break;
       case "erosion":
         data = runErosion(input);
+        break;
+      case "shutInRestart":
+        data = PipeShutdownStudy.run(input, createFluidFromInput(input));
         break;
       case "pipelineCooldown":
         data = runPipelineCooldown(input);
@@ -155,9 +167,11 @@ public class FlowAssuranceRunner {
       provenance.setCalculationType("flow assurance: " + analysis);
       boolean converged = !"waterPhaseBoundaries".equals(analysis) || data.get("complete").getAsBoolean();
       provenance.setConverged(converged);
-      if ("waterPhaseBoundaries".equals(analysis)) {
+      if ("waterPhaseBoundaries".equals(analysis) || "hydrateRiskMap".equals(analysis)) {
         provenance.setThermodynamicModel(data.get("model").getAsString());
         provenance.setMixingRule(data.get("mixingRule").getAsString());
+      }
+      if ("waterPhaseBoundaries".equals(analysis)) {
         provenance.addLimitation(data.get("explanation").getAsString());
       }
       provenance.setComputationTimeMs(System.currentTimeMillis() - startTime);
@@ -299,21 +313,98 @@ public class FlowAssuranceRunner {
    * @return JSON object with hydrate risk results
    */
   private static JsonObject runHydrateRiskMap(JsonObject input) {
-    SystemInterface fluid = createFluidFromInput(input);
-    neqsim.pvtsimulation.flowassurance.HydrateRiskMapper mapper = new neqsim.pvtsimulation.flowassurance.HydrateRiskMapper(
-        fluid);
-    if (input.has("profilePoints")) {
-      JsonArray points = input.getAsJsonArray("profilePoints");
-      for (int i = 0; i < points.size(); i++) {
-        JsonObject pt = points.get(i).getAsJsonObject();
-        mapper.addProfilePoint(pt.get("km").getAsDouble(), pt.get("pressure_bara").getAsDouble(),
-            pt.get("temperature_C").getAsDouble());
-      }
-    } else if (input.has("pressure_bara") && input.has("temperature_C")) {
-      mapper.addProfilePoint(0.0, input.get("pressure_bara").getAsDouble(), input.get("temperature_C").getAsDouble());
+    if (input.has("analysisConfig")
+        && (!input.get("analysisConfig").isJsonObject() || input.getAsJsonObject("analysisConfig").size() != 0)) {
+      throw new IllegalArgumentException("hydrateRiskMap does not apply analysisConfig. Include inhibitors in "
+          + "components on the same mole basis as the wet feed.");
     }
+    for (String field : input.keySet()) {
+      if (!HYDRATE_MAP_FIELDS.contains(field)) {
+        throw new IllegalArgumentException("Unsupported hydrateRiskMap field '" + field
+            + "'. Include inhibitors in components on the same mole basis as the wet feed.");
+      }
+    }
+    SystemInterface fluid = createFluidFromInput(input);
+    HydrateRiskMapper mapper = new HydrateRiskMapper(fluid);
+    addHydrateStations(mapper, input);
     HydrateRiskMapper.RiskProfile riskProfile = mapper.calculate();
-    return JsonParser.parseString(riskProfile.toJson()).getAsJsonObject();
+    JsonObject data = JsonParser.parseString(riskProfile.toJson()).getAsJsonObject();
+    // The mapper flashes clones. Record its actual base system, including canonical names and trace inhibitors.
+    data.addProperty("model", fluid.getModelName());
+    data.addProperty("mixingRule", fluid.getMixingRule().getValue());
+    data.addProperty("mixingRuleName", fluid.getMixingRule().toString());
+    JsonObject fractions = new JsonObject();
+    for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
+      fractions.addProperty(fluid.getComponent(i).getName(),
+          fluid.getComponent(i).getNumberOfmoles() / fluid.getTotalNumberOfMoles());
+    }
+    JsonObject feed = new JsonObject();
+    feed.addProperty("basis", "mole_fraction");
+    feed.add("components", fractions);
+    data.add("feed", feed);
+    return data;
+  }
+
+  /**
+   * Checks all requested locations before any hydrate flash. Silently preferring a profile over a supplied operating
+   * point can change the sign of the minimum margin. Preserve input order, including repeated distances.
+   *
+   * @param mapper destination for the operating points
+   * @param input single station or profile request
+   */
+  private static void addHydrateStations(HydrateRiskMapper mapper, JsonObject input) {
+    if (!input.has("profilePoints")) {
+      addHydrateStation(mapper, input, 0.0);
+      return;
+    }
+    if (input.has("pressure_bara") || input.has("temperature_C")) {
+      throw new IllegalArgumentException("Use either profilePoints or a single pressure_bara and temperature_C pair.");
+    }
+    JsonElement points = input.get("profilePoints");
+    if (!points.isJsonArray() || points.getAsJsonArray().size() == 0) {
+      throw new IllegalArgumentException("Expected a nonempty profilePoints array.");
+    }
+    for (JsonElement element : points.getAsJsonArray()) {
+      if (!element.isJsonObject() || !element.getAsJsonObject().keySet().containsAll(HYDRATE_STATION_FIELDS)
+          || element.getAsJsonObject().size() != HYDRATE_STATION_FIELDS.size()) {
+        throw new IllegalArgumentException(
+            "Each profilePoints entry must contain only km, pressure_bara and temperature_C.");
+      }
+      JsonObject station = element.getAsJsonObject();
+      addHydrateStation(mapper, station, stationNumber(station, "km"));
+    }
+  }
+
+  /**
+   * Adds one physical operating point using absolute pressure and Celsius temperature.
+   *
+   * @param mapper destination for the station
+   * @param station object containing the operating conditions
+   * @param distanceKm position along the profile in kilometres
+   */
+  private static void addHydrateStation(HydrateRiskMapper mapper, JsonObject station, double distanceKm) {
+    double pressure = stationNumber(station, "pressure_bara");
+    double temperature = stationNumber(station, "temperature_C");
+    if (pressure <= 0.0 || temperature <= -273.15) {
+      throw new IllegalArgumentException("Expected positive pressure_bara and temperature_C above absolute zero.");
+    }
+    mapper.addProfilePoint(distanceKm, pressure, temperature);
+  }
+
+  /**
+   * Reads a finite station coordinate without coercing text or a one-element array to a number.
+   *
+   * @param station station or single-point request
+   * @param field required coordinate including its unit
+   * @return coordinate in the declared unit
+   */
+  private static double stationNumber(JsonObject station, String field) {
+    JsonElement value = station.get(field);
+    if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()
+        || !Double.isFinite(value.getAsDouble())) {
+      throw new IllegalArgumentException("Expected a finite number for " + field + ".");
+    }
+    return value.getAsDouble();
   }
 
   /**
@@ -324,6 +415,39 @@ public class FlowAssuranceRunner {
    */
   private static JsonObject runWaxAppearance(JsonObject input) {
     SystemInterface fluid = createFluidFromInput(input);
+    if (input.has("tbpFractions"))
+      for (JsonElement cut : input.getAsJsonArray("tbpFractions"))
+        addWaterBoundaryFraction(fluid, cut.getAsJsonObject(), false);
+    if (input.has("plusFraction"))
+      addWaterBoundaryFraction(fluid, input.getAsJsonObject("plusFraction"), true);
+    String rule = FluidDefaults.resolveMixingRule(input,
+        input.has("model") ? input.get("model").getAsString().toUpperCase(java.util.Locale.ROOT) : "SRK");
+    if (fluid.hasPlusFraction())
+      fluid.getCharacterization().characterisePlusFraction();
+    fluid.setMixingRule(rule);
+    String basis = input.has("waxBasis") ? input.get("waxBasis").getAsString() : "live";
+    if ("stockOil".equals(basis)) {
+      fluid.setTemperature(288.15);
+      fluid.setPressure(1.01325);
+      new ThermodynamicOperations(fluid).TPflash();
+      if (!fluid.hasPhaseType("oil"))
+        throw new IllegalArgumentException("No stock oil");
+      fluid = fluid.phaseToSystem("oil");
+    } else if (!"live".equals(basis))
+      throw new IllegalArgumentException("Specify live or stockOil");
+    String model = input.has("waxModel") ? input.get("waxModel").getAsString() : "Pedersen";
+    if (input.has("waxParameters")) {
+      JsonObject params = input.getAsJsonObject("waxParameters");
+      double fusion = getDouble(params, "fusionFactor", 1);
+      double triple = getDouble(params, "tripleFactor", 1);
+      double paraffin = getDouble(params, "paraffinA", 1.074);
+      if (!(fusion > 0 && triple > 0 && paraffin > 0 && Double.isFinite(fusion + triple + paraffin)))
+        throw new IllegalArgumentException("Invalid wax parameters");
+      fluid.getWaxModel().setParameterWaxHeatOfFusion(0, fusion);
+      fluid.getWaxModel().setParameterWaxTriplePointTemperature(0, triple);
+      fluid.getWaxModel().setWaxParameter(0, paraffin);
+    }
+    fluid.enableWaxModel(model);
     neqsim.pvtsimulation.flowassurance.WaxCurveCalculator wax = new neqsim.pvtsimulation.flowassurance.WaxCurveCalculator(
         fluid);
     if (input.has("pressure_bara")) {
@@ -334,10 +458,88 @@ public class FlowAssuranceRunner {
       wax.setTemperatureRange(range.get("startC").getAsDouble(), range.get("endC").getAsDouble(),
           range.has("stepC") ? range.get("stepC").getAsDouble() : 5.0);
     }
+    if (input.has("temperatureRange")) {
+      JsonObject r = input.getAsJsonObject("temperatureRange");
+      if ((r.get("endC").getAsDouble() - r.get("startC").getAsDouble()) / getDouble(r, "stepC", 5) > 500)
+        throw new IllegalArgumentException("Maximum 501 wax grid points");
+    }
     wax.calculate();
     JsonObject data = new JsonObject();
+    data.addProperty("waxBasis", basis);
+    data.addProperty("waxModel", model);
+    data.addProperty("warning",
+        "Wax former inventory inferred from characterization. Screening only without measured WAT and wax fraction data.");
     data.addProperty("waxAppearanceTemperature_C", wax.getWaxAppearanceTemperatureC());
+    data.add("rawWaxWeightFractions", toJsonArray(wax.getRawWaxFractions()));
+    if (input.has("profilePoints")) {
+      JsonArray points = input.getAsJsonArray("profilePoints");
+      if (points.size() > 100)
+        throw new IllegalArgumentException("Maximum 100 stations");
+      JsonArray rows = new JsonArray();
+      java.util.Map<Double, Double> onset = new java.util.HashMap<Double, Double>();
+      onset.put(wax.getPressureBara(), wax.getWaxAppearanceTemperatureC());
+      for (JsonElement point : points) {
+        JsonObject row = point.getAsJsonObject().deepCopy();
+        double pressure = row.get("pressure_bara").getAsDouble();
+        double temperature = row.get("temperature_C").getAsDouble();
+        if (!onset.containsKey(pressure)) {
+          neqsim.pvtsimulation.flowassurance.WaxCurveCalculator local = new neqsim.pvtsimulation.flowassurance.WaxCurveCalculator(
+              fluid);
+          local.setPressure(pressure);
+          if (input.has("temperatureRange")) {
+            JsonObject range = input.getAsJsonObject("temperatureRange");
+            local.setTemperatureRange(range.get("startC").getAsDouble(), range.get("endC").getAsDouble(),
+                getDouble(range, "stepC", 5));
+          }
+          local.calculate();
+          onset.put(pressure, local.getWaxAppearanceTemperatureC());
+        }
+        double wat = onset.get(pressure);
+        if (!Double.isFinite(wat))
+          throw new IllegalArgumentException("Unresolved WAT at " + pressure + " bara");
+        row.addProperty("wat_C", wat);
+        row.addProperty("waxMargin_C", temperature - wat);
+        row.addProperty("waxMassFraction", wax.fractionAt(temperature, pressure));
+        if (input.has("hydrateFluid")) {
+          JsonObject h = input.getAsJsonObject("hydrateFluid").deepCopy();
+          h.remove("profilePoints");
+          h.addProperty("pressure_bara", pressure);
+          h.addProperty("temperature_C", temperature);
+          SystemInterface water = createFluidFromInput(h);
+          double ht = new HydrateRiskMapper(water).addProfilePoint(0, pressure, temperature).calculate().getPoints()
+              .get(0).hydrateTemperatureC;
+          if (!Double.isFinite(ht))
+            throw new IllegalArgumentException("Unresolved hydrate boundary");
+          row.addProperty("hydrate_C", ht);
+          row.addProperty("hydrateMargin_C", temperature - ht);
+        }
+        rows.add(row);
+      }
+      data.add("profile", rows);
+    }
     data.addProperty("pressure_bara", wax.getPressureBara());
+    if (input.has("sensitivityFraction")) {
+      if (!input.has("plusFraction") || input.has("waxCalibration"))
+        throw new IllegalArgumentException("Sensitivity requires a plus fraction");
+      double span = input.get("sensitivityFraction").getAsDouble();
+      if (!(span > 0 && span < 1))
+        throw new IllegalArgumentException("Specify relative sensitivity between zero and one");
+      JsonArray sensitivity = new JsonArray();
+      for (double factor : new double[] {1 - span, 1 + span}) {
+        JsonObject trial = input.deepCopy();
+        trial.remove("sensitivityFraction");
+        trial.remove("profilePoints");
+        JsonObject plus = trial.getAsJsonObject("plusFraction");
+        double mass = plus.get("molarMass_kg_mol").getAsDouble() * factor;
+        plus.addProperty("molarMass_kg_mol", mass);
+        double t = runWaxAppearance(trial).get("waxAppearanceTemperature_C").getAsDouble();
+        JsonObject row = new JsonObject();
+        row.addProperty("molarMass_kg_mol", mass);
+        addFiniteProperty(row, "wat_C", t);
+        sensitivity.add(row);
+      }
+      data.add("sensitivityFixedKij", sensitivity);
+    }
     data.add("temperatures_C", toJsonArray(wax.getTemperaturesC()));
     data.add("waxWeightFractions", toJsonArray(wax.getWaxWeightFractions()));
     return data;
@@ -714,7 +916,7 @@ public class FlowAssuranceRunner {
    * @return the configured fluid system
    */
   private static SystemInterface createFluidFromInput(JsonObject input) {
-    String model = input.has("model") ? input.get("model").getAsString().toUpperCase() : "SRK";
+    String model = input.has("model") ? input.get("model").getAsString().toUpperCase(java.util.Locale.ROOT) : "SRK";
     double tempK = 288.15;
     if (input.has("temperature")) {
       tempK = parseTemperature(input.get("temperature"));
@@ -723,12 +925,20 @@ public class FlowAssuranceRunner {
     if (input.has("pressure")) {
       pBara = parsePressure(input.get("pressure"));
     }
-    SystemInterface fluid = createFluid(model, tempK, pBara);
+    boolean hydrateMap = input.has("analysis") && "hydrateRiskMap".equals(input.get("analysis").getAsString());
+    SystemInterface fluid = createFluid(model, tempK, pBara, hydrateMap);
     if (input.has("components")) {
       JsonObject comps = input.getAsJsonObject("components");
       for (Map.Entry<String, JsonElement> entry : comps.entrySet()) {
-        fluid.addComponent(entry.getKey(), entry.getValue().getAsDouble());
+        double amount = entry.getValue().getAsDouble();
+        if (hydrateMap && (!Double.isFinite(amount) || amount < 0.0)) {
+          throw new IllegalArgumentException("hydrateRiskMap requires finite, nonnegative component amounts.");
+        }
+        fluid.addComponent(entry.getKey(), amount);
       }
+    }
+    if (hydrateMap && (!Double.isFinite(fluid.getTotalNumberOfMoles()) || fluid.getTotalNumberOfMoles() <= 0.0)) {
+      throw new IllegalArgumentException("hydrateRiskMap requires a finite, positive total number of moles.");
     }
     String mixingRule = FluidDefaults.resolveMixingRule(input, model);
     fluid.setMixingRule(mixingRule);
@@ -742,10 +952,11 @@ public class FlowAssuranceRunner {
    * @param model EOS model name
    * @param tempK temperature in Kelvin
    * @param pBara pressure in bara
+   * @param requireKnownModel reject unsupported models instead of applying the legacy SRK default
    * @return the fluid system
    */
-  private static SystemInterface createFluid(String model, double tempK, double pBara) {
-    switch (model.toUpperCase()) {
+  private static SystemInterface createFluid(String model, double tempK, double pBara, boolean requireKnownModel) {
+    switch (model) {
     case "PR":
       return new SystemPrEos(tempK, pBara);
     case "CPA":
@@ -756,7 +967,13 @@ public class FlowAssuranceRunner {
       return new SystemPCSAFT(tempK, pBara);
     case "UMRPRU":
       return new SystemUMRPRUMCEos(tempK, pBara);
+    case "SRK":
+      return new SystemSrkEos(tempK, pBara);
     default:
+      if (requireKnownModel) {
+        throw new IllegalArgumentException(
+            "Unsupported hydrateRiskMap model. Use SRK, PR, CPA, GERG2008, PCSAFT or UMRPRU.");
+      }
       return new SystemSrkEos(tempK, pBara);
     }
   }
@@ -914,4 +1131,186 @@ public class FlowAssuranceRunner {
     }
     return GSON.toJson(error);
   }
+
+  /**
+   * Searches on added inhibitor mass per unit of feed water. The partition is evaluated at operating conditions.
+   *
+   * @param input wet feed at one minimum-temperature station
+   * @return bounded dose and phase partition
+   */
+  private static JsonObject hydrateDose(JsonObject input) {
+    String inhibitor = input.get("inhibitor").getAsString();
+    if (!Arrays.asList("MEG", "methanol", "ethanol").contains(inhibitor))
+      throw new IllegalArgumentException("Use MEG, methanol or ethanol");
+    if (!"freeWater".equals(input.get("waterBasis").getAsString()))
+      throw new IllegalArgumentException("Supply explicit feed water and waterBasis=freeWater");
+    double pressure = input.get("pressure_bara").getAsDouble();
+    double temperature = input.get("temperature_C").getAsDouble();
+    double margin = input.get("requiredMargin_C").getAsDouble();
+    double flow = input.get("waterKgPerHour").getAsDouble();
+    double upper = input.get("maxKgPerKgWater").getAsDouble();
+    if (!(pressure > 0 && temperature > -273.15 && margin >= 0 && flow > 0 && upper > 0 && upper <= 2
+        && Double.isFinite(pressure + temperature + margin + flow)))
+      throw new IllegalArgumentException("Invalid pressure, temperature, margin, water rate or upper dose");
+    JsonObject config = input.deepCopy();
+    if (!config.has("model"))
+      config.addProperty("model", "CPA");
+    SystemInterface feed = createFluidFromInput(config);
+    if (!"CPA".equalsIgnoreCase(config.get("model").getAsString()) || feed.getMixingRule().getValue() != 10
+        || !feed.hasComponent("water") || feed.hasComponent(inhibitor))
+      throw new IllegalArgumentException("Use wet CPA feed with mixing rule 10 and no initial dose");
+    double waterMass = feed.getComponent("water").getNumberOfmoles() * feed.getComponent("water").getMolarMass();
+    if (!(waterMass > 0))
+      throw new IllegalArgumentException("Positive water inventory required");
+    double lower = 0;
+    double target = temperature - margin;
+    double zero = hydrateAt(feed, pressure, temperature);
+    double achieved = zero;
+    if (zero <= target)
+      upper = 0;
+    else {
+      achieved = hydrateAt(dosed(feed, inhibitor, upper * waterMass), pressure, temperature);
+      if (achieved > target)
+        throw new IllegalArgumentException("Requested margin not bracketed by dose bound");
+      for (int step = 0; step < 16; step++) {
+        double mid = (lower + upper) * 0.5;
+        double t = hydrateAt(dosed(feed, inhibitor, mid * waterMass), pressure, temperature);
+        if (t <= target) {
+          upper = mid;
+          achieved = t;
+        } else
+          lower = mid;
+      }
+    }
+    SystemInterface finalFluid = upper == 0 ? feed.clone() : dosed(feed, inhibitor, upper * waterMass);
+    finalFluid.setTemperature(temperature + 273.15);
+    finalFluid.setPressure(pressure);
+    new ThermodynamicOperations(finalFluid).TPflash();
+    if (!finalFluid.hasPhaseType("aqueous"))
+      throw new IllegalArgumentException("No aqueous phase at operating point");
+    neqsim.thermo.phase.PhaseInterface aqueous = finalFluid.getPhase("aqueous");
+    double wt = upper == 0 ? 0 : aqueous.getWtFrac(inhibitor);
+    double retained = upper == 0 ? 0
+        : aqueous.getComponent(inhibitor).getNumberOfMolesInPhase() * aqueous.getComponent(inhibitor).getMolarMass()
+            / waterMass;
+    if (!(wt >= 0 && wt <= 1 && retained >= 0 && retained <= upper + 1e-7))
+      throw new IllegalStateException("Unresolved inhibitor partition");
+    JsonObject result = new JsonObject();
+    result.addProperty("inhibitor", inhibitor);
+    result.addProperty("basis",
+        "Pure inhibitor per total feed water, CPA rule 10. Free water required. Screening only, no measured validation or ice check.");
+    result.addProperty("uninhibited_C", zero);
+    result.addProperty("inhibited_C", achieved);
+    result.addProperty("margin_C", temperature - achieved);
+    result.addProperty("kgPerKgWater", upper);
+    result.addProperty("injectionKgPerHour", upper * flow);
+    result.addProperty("aqueousWtPct", 100 * wt);
+    result.addProperty("nonAqueousKgPerHour", Math.max(0, upper - retained) * flow);
+    return result;
+  }
+
+  /**
+   * Adds a pure inhibitor to an independent feed copy.
+   *
+   * @param feed wet gas
+   * @param name component name
+   * @param kg inhibitor mass on the feed molar basis
+   * @return treated copy
+   */
+  private static SystemInterface dosed(SystemInterface feed, String name, double kg) {
+    SystemInterface copy = feed.clone();
+    copy.addComponent(name, 0.0);
+    copy.addComponent(name, kg / copy.getComponent(name).getMolarMass());
+    copy.setMixingRule(10);
+    copy.init(0);
+    return copy;
+  }
+
+  /**
+   * Calculates one verified finite hydrate boundary.
+   *
+   * @param fluid wet gas
+   * @param pressure absolute pressure in bar
+   * @param temperature local temperature in Celsius
+   * @return formation temperature in Celsius
+   */
+  private static double hydrateAt(SystemInterface fluid, double pressure, double temperature) {
+    double t = new HydrateRiskMapper(fluid).addProfilePoint(0, pressure, temperature).calculate().getPoints()
+        .get(0).hydrateTemperatureC;
+    if (!Double.isFinite(t))
+      throw new IllegalArgumentException("Hydrate boundary unavailable");
+    return t;
+  }
+
+  /**
+   * Scores caller-selected wax parameter sets against measured WAT and DSC mass fractions.
+   *
+   * @param input wax specification and calibration grid
+   * @return selected raw curve with baseline and candidate diagnostics
+   */
+  private static JsonObject calibrateWax(JsonObject input) {
+    JsonObject lab = input.getAsJsonObject("waxCalibration");
+    JsonArray candidates = lab.getAsJsonArray("candidates");
+    if (candidates.size() == 0 || candidates.size() > 24 || input.has("profilePoints"))
+      throw new IllegalArgumentException("Use 1 to 24 calibration sets before a separate profile run");
+    JsonArray history = new JsonArray();
+    JsonObject best = null;
+    double lowest = Double.POSITIVE_INFINITY;
+    for (int i = -1; i < candidates.size(); i++) {
+      JsonObject spec = input.deepCopy();
+      spec.remove("waxCalibration");
+      if (i >= 0)
+        spec.add("waxParameters", candidates.get(i));
+      JsonObject curve = runWaxAppearance(spec);
+      double prediction = curve.get("waxAppearanceTemperature_C").getAsDouble();
+      if (!Double.isFinite(prediction))
+        throw new IllegalArgumentException("Unbracketed WAT during calibration");
+      JsonObject row = new JsonObject();
+      row.addProperty("index", i);
+      row.addProperty("wat_C", prediction);
+      if (spec.has("waxParameters"))
+        row.add("waxParameters", spec.get("waxParameters"));
+      double score = 0;
+      int terms = 0;
+      if (lab.has("wat_C")) {
+        double sigma = lab.get("watSigma_C").getAsDouble();
+        if (!(sigma > 0 && Double.isFinite(sigma)))
+          throw new IllegalArgumentException("Invalid WAT uncertainty");
+        score += Math.pow((prediction - lab.get("wat_C").getAsDouble()) / sigma, 2);
+        terms++;
+      }
+      if (lab.has("fractions")) {
+        for (JsonElement point : lab.getAsJsonArray("fractions")) {
+          JsonObject obs = point.getAsJsonObject();
+          double sigma = obs.get("sigma").getAsDouble();
+          double measured = obs.get("massFraction").getAsDouble();
+          if (!(sigma > 0 && Double.isFinite(sigma) && measured >= 0 && measured <= 1))
+            throw new IllegalArgumentException("Invalid wax mass fraction or uncertainty");
+          JsonArray temperatures = curve.getAsJsonArray("temperatures_C");
+          int matched = -1;
+          for (int k = 0; k < temperatures.size(); k++) {
+            if (Math.abs(temperatures.get(k).getAsDouble() - obs.get("temperature_C").getAsDouble()) < 1e-7)
+              matched = k;
+          }
+          if (matched < 0)
+            throw new IllegalArgumentException("Use DSC temperatures on the curve grid");
+          score += Math
+              .pow((curve.getAsJsonArray("rawWaxWeightFractions").get(matched).getAsDouble() - measured) / sigma, 2);
+          terms++;
+        }
+      }
+      if (terms == 0 || !Double.isFinite(score))
+        throw new IllegalArgumentException("Supply valid WAT or DSC observations");
+      row.addProperty("weightedSquaredError", score);
+      history.add(row);
+      if (score < lowest) {
+        best = curve;
+        lowest = score;
+        best.add("selected", row);
+      }
+    }
+    best.add("calibrationHistory", history);
+    return best;
+  }
+
 }

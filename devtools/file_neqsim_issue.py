@@ -277,9 +277,7 @@ def create_github_issue(repo, title, body, labels, dry_run):
         return None
     code, out, err = run_command(cmd)
     if code != 0:
-        print(
-            f"  Could not create the issue with 'gh': {err.strip() or out.strip()}"
-        )
+        print(f"  Could not create the issue with 'gh': {err.strip() or out.strip()}")
         return None
     url = out.strip().splitlines()[-1] if out.strip() else ""
     print(f"  Created issue: {url}")
@@ -471,9 +469,7 @@ def run_quality_checks(project_root, dry_run):
         if code != 0:
             print(out[-4000:])
             print(err[-4000:])
-            print(
-                f"  {goal} failed -- fix the reported issues before opening a PR."
-            )
+            print(f"  {goal} failed -- fix the reported issues before opening a PR.")
             return False
     return True
 
@@ -519,9 +515,7 @@ def create_pull_request(project_root, repo, branch, base, title, body, files, dr
     )
     if code != 0:
         print(f"  ERROR pushing branch {branch}: {err.strip()}")
-        print(
-            f"  If you do not have push access to {repo}, fork the repo first."
-        )
+        print(f"  If you do not have push access to {repo}, fork the repo first.")
         return None
 
     cmd = [
@@ -736,9 +730,7 @@ def _maybe_offer_pr(item, args, task_slug):
     title = "{}: {}".format(task_slug, item["title"])
     body = item["body"] + "\n\nImplements the gap filed as the companion issue above."
     print()
-    print(
-        f"  Found {len(files)} NeqSim Java file(s) changed in {args.project_root}:"
-    )
+    print(f"  Found {len(files)} NeqSim Java file(s) changed in {args.project_root}:")
     for path in files:
         print(f"    {path}")
     if not confirm(

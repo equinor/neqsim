@@ -68,7 +68,7 @@ From the repository root:
 
 ```
 python3 devtools/audit_huron_vidal_natural_gas.py
-python3 -m unittest discover -s devtools -p test_audit_huron_vidal_natural_gas.py -v
+python3 -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_natural_gas.py -v
 ```
 
 The read-only, standard-library audit checks pinned bytes and source identities,

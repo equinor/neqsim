@@ -11,10 +11,14 @@ public final class DnvRpF109StabilityCheck implements Serializable {
 
   /** Screening limit states exposed by the transparent calculation. */
   public enum LimitState {
+    /** Static flotation safety factor versus pipe specific gravity. */
+    STATIC_VERTICAL_STABILITY,
     /** Factored upward hydrodynamic load versus submerged weight. */
     VERTICAL_STABILITY,
     /** Factored horizontal hydrodynamic load versus friction and passive resistance. */
     ABSOLUTE_LATERAL_STABILITY,
+    /** Externally calculated required submerged weight versus the actual submerged weight. */
+    EXTERNAL_REQUIRED_WEIGHT,
     /** Externally predicted displacement versus the selected displacement limit. */
     LATERAL_DISPLACEMENT
   }

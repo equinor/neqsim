@@ -289,7 +289,7 @@ public class HydrogenMaterialAssessmentTest {
     baseAssessment.setCyclicService(false);
     baseAssessment.setPwhtApplied(true);
     baseAssessment.evaluate();
-    String baseRisk = baseAssessment.getHydrogenEmbrittlementRisk();
+    baseAssessment.getHydrogenEmbrittlementRisk();
 
     // With cyclic service
     HydrogenMaterialAssessment cyclicAssessment = new HydrogenMaterialAssessment();
@@ -299,7 +299,7 @@ public class HydrogenMaterialAssessmentTest {
     cyclicAssessment.setCyclicService(true);
     cyclicAssessment.setPwhtApplied(true);
     cyclicAssessment.evaluate();
-    String cyclicRisk = cyclicAssessment.getHydrogenEmbrittlementRisk();
+    cyclicAssessment.getHydrogenEmbrittlementRisk();
 
     // Cyclic should elevate the risk or produce warnings
     boolean cyclicHasWarnings = false;

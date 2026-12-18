@@ -57,25 +57,6 @@ public class DistillationSolverBenchmarkTest {
   }
 
   /**
-   * Run a 5-tray deethanizer with a given solver and return the column.
-   */
-  private DistillationColumn runDeethanizer(DistillationColumn.SolverType solverType) {
-    Stream feed = new Stream("feed_" + solverType.name(), createDeethanizerFeed().clone());
-    feed.setFlowRate(100.0, "kg/hr");
-    feed.run();
-
-    DistillationColumn column = new DistillationColumn("deethanizer_" + solverType.name(), 5, true, false);
-    column.addFeedStream(feed, 5);
-    column.getReboiler().setOutletTemperature(105.0 + 273.15);
-    column.setTopPressure(30.0);
-    column.setBottomPressure(32.0);
-    column.setMaxNumberOfIterations(50);
-    column.setSolverType(solverType);
-    column.run();
-    return column;
-  }
-
-  /**
    * Apply a bounded deethanizer temperature profile to avoid expensive PH flashes.
    *
    * @param column column receiving the tray temperature profile
@@ -1072,12 +1053,19 @@ public class DistillationSolverBenchmarkTest {
     column.setSolverType(DistillationColumn.SolverType.WEGSTEIN);
     column.run();
 
-    // CPA systems are harder for Wegstein; check mass balance rather than strict convergence
+    // A guarded fallback is valid, but cannot be counted as a native Wegstein result.
+    assertEquals(DistillationColumn.SolveStatus.RIGOROUS_CONVERGED, column.getLastSolveStatus());
+    assertFalse(column.wasFeedFlashFallbackApplied());
+    DistillationColumn.SolverType used = column.getLastSolverTypeUsed();
+    assertTrue(
+        used == DistillationColumn.SolverType.WEGSTEIN || used == DistillationColumn.SolverType.DIRECT_SUBSTITUTION
+            || used == DistillationColumn.SolverType.DAMPED_SUBSTITUTION,
+        "Unexpected solver: " + used);
     double massIn = richTEGStream.getFlowRate("kg/hr");
     double massOut = column.getGasOutStream().getFlowRate("kg/hr") + column.getLiquidOutStream().getFlowRate("kg/hr");
     double massBalance = Math.abs(massIn - massOut) / massIn;
-    assertTrue(massBalance < 0.05,
-        "Wegstein mass balance on TEG should be within 5%, got " + (massBalance * 100) + "%");
+    assertTrue(massBalance < 1.0e-4, "External TEG column mass imbalance: " + massBalance);
+    assertTrue(column.getEnergyBalanceError() < 0.02, "TEG column energy balance");
   }
 
   /**

@@ -70,47 +70,6 @@ class SystemUMRPRUMCEosNewTest extends neqsim.NeqSimTest {
   }
 
   /**
-   * testCompressibility.
-   */
-  @Disabled("No assertions")
-  @Test
-  @DisplayName("test compressibility of gas phase")
-  public void testCompressibility() {
-    // testSystem = new neqsim.thermo.system.SystemPr(298.0, 10.0);
-    // testSystem = new SystemSrkEos(298.0, 10.0);
-    // testSystem = new neqsim.thermo.system.SystemUMRPRUMCEos(298.0, 10.0);
-    testSystem = new neqsim.thermo.system.SystemUMRPRUMCEosNew(298, 10);
-    testSystem.addComponent("nitrogen", 0.7);
-    // testSystem.addComponent("CO2", 0.01);
-    // testSystem.addComponent("methane", 0.68);
-    testSystem.addComponent("ethane", 0.3);
-    // testSystem.addComponent("n-heptane", 0.2);
-    // testSystem.setMixingRule("HV", "UNIFAC_UMRPRU");
-    testSystem.setMixingRule(1);
-    testSystem.init(0);
-    // testSystem.init(1);
-    testSystem.init(3);
-    logger.info("molar volume gas+oil is " + testSystem.getMolarVolume());
-    logger.info("molar volume gas is " + testSystem.getPhase(0).getMolarVolume());
-    logger.info("molar volume liquid is " + testSystem.getPhase(1).getMolarVolume());
-    // ThermodynamicOperations testOps = new ThermodynamicOperations(testSystem);
-    // testOps.TPflash();
-
-    // testSystem.initProperties();
-    // assertEquals(0.9711401538454589, testSystem.getPhase(0).getZ(), 0.001);
-  }
-
-  /**
-   * testTPflash2.
-   */
-  @Disabled
-  @Test
-  @DisplayName("test a TPflash2")
-  public void testTPflash2() {
-    assertEquals(2, testSystem.getNumberOfPhases());
-  }
-
-  /**
    * testTPflash.
    */
   @Disabled
@@ -247,14 +206,16 @@ class SystemUMRPRUMCEosNewTest extends neqsim.NeqSimTest {
     // assigned plain CH2, so two of the three rings were modelled as linear chains and drew on the
     // wrong row of the interaction matrix. Re-based again for the Equinor UMR-PRU parameter set
     // (n-heptane Mathias-Copeman alpha, ring CH and C interactions).
-    assertEquals((testOps.get("cricondenbar")[0] - 273.15), -11.460219520180146, 0.02);
-    assertEquals(testOps.get("cricondenbar")[1], 104.73833690739148, 0.02);
+    // The cricondenbar is now a converged point of the curve instead of the highest traced point, which lay
+    // 0.07 bar low and 1.7 K off along the flat maximum; a trace with 0.1 K steps gives 104.811 bara near -13.2 C.
+    assertEquals((testOps.get("cricondenbar")[0] - 273.15), -13.206, 0.1);
+    assertEquals(testOps.get("cricondenbar")[1], 104.8107, 0.002);
 
-    testSystem.setTemperature(-11.460219520180146, "C");
+    testSystem.setTemperature(-13.206, "C");
     testSystem.setPressure(10);
     SaturationPressure satPresSim = new SaturationPressure(testSystem);
     satPresSim.run();
-    assertEquals(104.73833656311035, satPresSim.getThermoSystem().getPressure(), 0.1);
+    assertEquals(104.8107, satPresSim.getThermoSystem().getPressure(), 0.02);
   }
 
   /**

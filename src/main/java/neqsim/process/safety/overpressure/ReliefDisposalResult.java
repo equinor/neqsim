@@ -18,13 +18,20 @@ import com.google.gson.GsonBuilder;
  * @version 1.0
  */
 public final class ReliefDisposalResult implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1L;
 
+  /** Name of the disposal network. */
   private final String networkName;
+  /** Sum of concurrent relief loads in kg/s. */
   private final double totalSimultaneousKgPerS;
+  /** Largest single relief load in kg/s. */
   private final double peakSingleKgPerS;
+  /** Name of the largest single contributor. */
   private final String governingContributor;
+  /** Contributions included in the aggregation. */
   private final List<ReliefLoadContribution> contributions;
+  /** Warnings raised during aggregation. */
   private final List<String> warnings;
 
   /**

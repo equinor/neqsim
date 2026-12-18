@@ -14,7 +14,7 @@ import neqsim.thermo.system.SystemSrkEos;
  * @version 1.0
  */
 class LoopedPipeNetworkEnergyBalanceTest {
-  private static final double GRAVITY_M_S2 = 9.81;
+  private static final double GRAVITY_M_S2 = 9.80665;
 
   /**
    * An uphill Darcy edge must exchange enthalpy for gravitational potential energy.

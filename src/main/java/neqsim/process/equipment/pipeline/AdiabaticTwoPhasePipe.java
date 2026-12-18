@@ -17,7 +17,7 @@ public class AdiabaticTwoPhasePipe extends Pipeline {
   private static final long serialVersionUID = 1000;
 
   double inletPressure = 0;
-  boolean setTemperature = false;
+  volatile boolean setTemperature = false;
 
   boolean setPressureOut = false;
 
@@ -83,8 +83,13 @@ public class AdiabaticTwoPhasePipe extends Pipeline {
    */
   @Override
   public void setOutletTemperature(double temperature) {
-    setTemperature = true;
     this.temperatureOut = temperature;
+    setTemperature = true;
+  }
+
+  /** Return to the default pipe energy treatment after a specified outlet temperature. */
+  public void clearOutletTemperature() {
+    setTemperature = false;
   }
 
   /**

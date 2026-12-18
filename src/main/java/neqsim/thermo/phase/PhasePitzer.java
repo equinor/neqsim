@@ -71,6 +71,8 @@ public class PhasePitzer extends PhaseGE {
   private Map<Long, PitzerTemperatureFunction> temperatureFunctions = new HashMap<Long, PitzerTemperatureFunction>();
   /** Fast gate that avoids map lookup for legacy parameter datasets. */
   private boolean hasTemperatureFunctions;
+  /** Log pressure correction used only inside a fixed-state experimental gas solubility calculation. */
+  private double gasLogPressureFactor;
   /** Sparse opt-in neutral-solute interaction families, keyed without tuple allocation. */
   private Map<Long, PitzerNeutralInteraction> neutralInteractions = new HashMap<Long, PitzerNeutralInteraction>();
   /** Fast gate keeping legacy Pitzer and every non-Pitzer path out of neutral interaction loops. */
@@ -225,12 +227,32 @@ public class PhasePitzer extends PhaseGE {
 
   /** {@inheritDoc} */
   @Override
-  public double getExcessGibbsEnergy(PhaseInterface phase, int numberOfComponents, double temperature, double pressure,
-      PhaseType pt) {
+  public double getActivityCoefficientInfDilWater(int solute, int solvent) {
+    if (getClass() != PhasePitzer.class) {
+      return super.getActivityCoefficientInfDilWater(solute, solvent);
+    }
+    // Pitzer evaluates each species directly from the composition and parameters of the reference.
+    PhasePitzer reference = clone();
+    reference.initWaterReferenceComponents(solute, solvent);
+    reference.prepareActivityParameters();
+    reference.validateNeutralParameterCoverageOncePerState();
+    return ((ComponentGePitzer) reference.getComponent(solute)).getGamma(reference, numberOfComponents, temperature,
+        pressure, reference.getType());
+  }
+
+  /** Loads and validates ionic parameters for the composition being evaluated. */
+  private void prepareActivityParameters() {
     if (!parametersLoaded) {
       loadParametersFromDatabase();
     }
     validateParameterCoverageOncePerState();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getExcessGibbsEnergy(PhaseInterface phase, int numberOfComponents, double temperature, double pressure,
+      PhaseType pt) {
+    prepareActivityParameters();
     double GE = 0.0;
     for (int i = 0; i < numberOfComponents; i++) {
       GE += phase.getComponent(i).getx() * Math
@@ -654,7 +676,7 @@ public class PhasePitzer extends PhaseGE {
       if (PitzerParameterDatasets.tryApplyAutomaticReactiveCarbonate(this)) {
         return;
       }
-      if (PitzerParameterDatasets.PHREEQC_AUTOMATIC_REACTIVE_CARBONATE_ID.equals(parameterDatasetId)) {
+      if (isParameterBase(PitzerParameterDatasets.PHREEQC_AUTOMATIC_REACTIVE_CARBONATE_ID)) {
         throw new IllegalStateException("The automatically selected carbonate dataset no longer covers the component "
             + "topology; select a complete supported parameter dataset before evaluating properties");
       }
@@ -815,9 +837,9 @@ public class PhasePitzer extends PhaseGE {
     if (!usePhreeqcCatalogByDefault) {
       return;
     }
-    boolean automaticIdentity = DEFAULT_PARAMETER_DATASET_ID.equals(parameterDatasetId)
-        || PitzerParameterDatasets.PHREEQC_PITZER_CATALOG_ID.equals(parameterDatasetId)
-        || PitzerParameterDatasets.PHREEQC_AUTOMATIC_REACTIVE_CARBONATE_ID.equals(parameterDatasetId);
+    boolean automaticIdentity = isParameterBase(DEFAULT_PARAMETER_DATASET_ID)
+        || isParameterBase(PitzerParameterDatasets.PHREEQC_PITZER_CATALOG_ID)
+        || isParameterBase(PitzerParameterDatasets.PHREEQC_AUTOMATIC_REACTIVE_CARBONATE_ID);
     if (!automaticIdentity || (!parametersLoaded && definedBinaryPairs != null && !definedBinaryPairs.isEmpty())) {
       return;
     }
@@ -825,6 +847,16 @@ public class PhasePitzer extends PhaseGE {
     parametersLoaded = false;
     reactiveCarbonateSourceZeros = Collections.emptyList();
     invalidateCoverageCache();
+  }
+
+  /**
+   * Matches a named base dataset with its optional fitted MEG overlay.
+   *
+   * @param base base dataset identifier
+   * @return whether this base owns the current ion parameters
+   */
+  private boolean isParameterBase(String base) {
+    return base.equals(parameterDatasetId) || (base + "+" + PitzerMegParameters.DATASET_ID).equals(parameterDatasetId);
   }
 
   /**
@@ -899,7 +931,7 @@ public class PhasePitzer extends PhaseGE {
       throw new IllegalArgumentException("Pitzer parameter dataset identity must not be empty");
     }
     parameterDatasetId = datasetId.trim();
-    if (!PitzerParameterDatasets.PHREEQC_AUTOMATIC_REACTIVE_CARBONATE_ID.equals(parameterDatasetId)) {
+    if (!isParameterBase(PitzerParameterDatasets.PHREEQC_AUTOMATIC_REACTIVE_CARBONATE_ID)) {
       reactiveCarbonateSourceZeros = Collections.emptyList();
     }
     invalidateCoverageCache();
@@ -1225,9 +1257,17 @@ public class PhasePitzer extends PhaseGE {
    * @return ionic strength
    */
   public double getIonicStrength() {
+    // Resolve the native solvent basis once per evaluation, including mixed solvents where applicable.
+    double solventMass = getSolventWeight();
+    if (!(solventMass > 0.0)) {
+      return 0.0;
+    }
     double ionStrength = 0.0;
     for (int i = 0; i < numberOfComponents; i++) {
-      ionStrength += getComponent(i).getMolality(this) * Math.pow(getComponent(i).getIonicCharge(), 2.0);
+      double charge = getComponent(i).getIonicCharge();
+      if (charge != 0.0) {
+        ionStrength += (getComponent(i).getNumberOfMolesInPhase() / solventMass) * (charge * charge);
+      }
     }
     return 0.5 * ionStrength;
   }
@@ -1870,8 +1910,14 @@ public class PhasePitzer extends PhaseGE {
     List<Integer> anions = new ArrayList<Integer>();
     List<String> neutralNames = new ArrayList<String>();
     double activeMoles = ACTIVE_ION_MOLALITY * getSolventWeight();
+    // A reactive mixed-solvent flash can redistribute the same alkalinity between OH-, HCO3- and CO3--.
+    // Audit this reaction basis even when an individual iterate contains only a trace of a reaction product.
+    boolean reactiveMeg = (PitzerParameterDatasets.PHREEQC_AUTOMATIC_REACTIVE_CARBONATE_ID + "+"
+        + PitzerMegParameters.DATASET_ID).equals(parameterDatasetId);
     for (int index = 0; index < numberOfComponents; index++) {
-      if (getComponent(index).getNumberOfMolesInPhase() <= activeMoles) {
+      boolean required = reactiveMeg
+          && (getComponent(index).getNumberOfmoles() > 0.0 || !isPrimarySaltCoverageSpecies(componentName(index)));
+      if (!required && getComponent(index).getNumberOfMolesInPhase() <= activeMoles) {
         continue;
       }
       double charge = getComponent(index).getIonicCharge();
@@ -2099,6 +2145,48 @@ public class PhasePitzer extends PhaseGE {
     parametersLoaded = true;
     parameterCoverageValidated = false;
     neutralParameterCoverageValidated = false;
+  }
+
+  /**
+   * Installs the reduced salt model on the private fixed-state phase owned by the gas solubility solver.
+   *
+   * @param gas component zero, the sole neutral solute
+   * @param salt formula units of NaCl in mol per kg water
+   */
+  void configureGasSolubility(String gas, double salt) {
+    if (!getPitzerParameterCoverage().isComplete() || hasNeutralInteractions) {
+      throw new IllegalStateException("Expected complete ionic coverage without existing neutral parameters");
+    }
+    setExcludeHydrocarbonsFromNeutralPitzerTopology(false);
+    // The dilute-neutral approximation omits gas self interactions in both formulations.
+    setLambda(0, 0, 0.0);
+    if ("methane".equals(gas)) {
+      if (salt > 0.0) {
+        setLambda(0, 2, PitzerGasBrineFlash.methaneSodiumLambda(temperature, pressure));
+        setLambda(0, 3, 0.0);
+        setZeta(0, 2, 3, -0.0029903571);
+      }
+      gasLogPressureFactor = PitzerGasBrineFlash.methaneLogPressureFactor(temperature, pressure);
+    } else {
+      if (salt > 0.0) {
+        // Symmetric split of a single NaCl slope with no curvature in this reduced hydrogen model.
+        double lambda = PitzerGasSolubilityDiagnostic.saltSlope(gas, temperature) / 4.0;
+        setLambda(0, 2, lambda);
+        setLambda(0, 3, lambda);
+        setZeta(0, 2, 3, 0.0);
+      }
+      gasLogPressureFactor = PitzerGasSolubilityDiagnostic.logPressureFactor(gas, temperature, pressure);
+    }
+    setParameterDatasetId(getParameterDatasetId() + "+experimental-gas-nacl-v1");
+  }
+
+  /**
+   * Returns the isothermal pressure correction used only by the single-gas NaCl solver.
+   *
+   * @return natural logarithm of the Henry reference multiplier, zero by default
+   */
+  public double getGasLogPressureFactor() {
+    return gasLogPressureFactor;
   }
 
   /**

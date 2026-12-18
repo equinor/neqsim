@@ -26,6 +26,24 @@ public final class BubbleSizeClosure implements Serializable {
   private double surfaceTension = DEFAULT_SURFACE_TENSION;
   private double maximumPipeDiameterFraction = DEFAULT_PIPE_DIAMETER_FRACTION;
   private boolean useLocalSurfaceTension;
+  private double prescribedDiameter;
+
+  /**
+   * Use a measured equivalent bubble diameter instead of the capillary scale, still subject to the pipe cap.
+   *
+   * @param diameter diameter in m, or zero to restore the capillary estimate
+   */
+  public void setPrescribedDiameter(double diameter) {
+    if (!Double.isFinite(diameter) || diameter < 0.0) {
+      throw new IllegalArgumentException("Bubble diameter must be finite and nonnegative");
+    }
+    prescribedDiameter = diameter;
+  }
+
+  /** @return prescribed diameter before capping in m, or zero for the capillary estimate */
+  public double getPrescribedDiameter() {
+    return prescribedDiameter;
+  }
 
   /** Creates a closure with the historical TwoFluidPipe assumptions. */
   public BubbleSizeClosure() {
@@ -138,6 +156,9 @@ public final class BubbleSizeClosure implements Serializable {
     requirePositiveFinite(dispersedPhaseDensity, "dispersedPhaseDensity");
     requirePositiveFinite(gravity, "gravity");
     double geometryBound = maximumPipeDiameterFraction * pipeDiameter;
+    if (prescribedDiameter > 0.0) {
+      return Math.min(prescribedDiameter, geometryBound);
+    }
     double densityDifference = Math.abs(continuousPhaseDensity - dispersedPhaseDensity);
     if (densityDifference == 0.0) {
       return geometryBound;

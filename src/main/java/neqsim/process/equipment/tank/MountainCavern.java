@@ -236,6 +236,35 @@ public class MountainCavern extends ProcessEquipmentBaseClass {
   }
 
   /**
+   * Sizes the liquid-storage cavity from working inventory, the design liquid density and the permitted level swing.
+   * The resulting volume is also used by subsequent inventory simulations. Geotechnical stability, cavern shape,
+   * cushion gas, hydrocarbon phase behaviour and water ingress require separate site engineering.
+   *
+   * @param workingMassKg required change in liquid inventory in kg
+   * @param designDensityKgM3 design liquid density in kg/m3 at storage conditions
+   * @param lowLevel minimum operating liquid volume fraction
+   * @param highLevel maximum operating liquid volume fraction
+   * @return required gross volume in m3
+   */
+  public double sizeForWorkingLiquidInventory(double workingMassKg, double designDensityKgM3, double lowLevel,
+      double highLevel) {
+    if (!Double.isFinite(workingMassKg) || !Double.isFinite(designDensityKgM3) || !Double.isFinite(lowLevel)
+        || !Double.isFinite(highLevel) || workingMassKg <= 0.0 || designDensityKgM3 <= 0.0 || lowLevel < 0.0
+        || lowLevel >= highLevel || highLevel > 1.0) {
+      throw new IllegalArgumentException("Supply positive mass and density and a level range between zero and one");
+    }
+    double volumeM3 = workingMassKg / (designDensityKgM3 * (highLevel - lowLevel));
+    if (!Double.isFinite(volumeM3) || volumeM3 <= 0.0) {
+      throw new IllegalArgumentException("Calculated cavity volume is outside the supported range");
+    }
+    if (accumulatedSystem != null) {
+      throw new IllegalStateException("Configure the cavity before initializing its stored inventory");
+    }
+    setTotalVolume(volumeM3);
+    return volumeM3;
+  }
+
+  /**
    * Configure the fixed total cavern volume.
    *
    * @param totalVolume total volume in cubic meter

@@ -54,6 +54,7 @@ public class SAFTVRMieExample {
       fluid.setMixingRule("classic");
       fluid.init(0);
       fluid.init(1);
+      fluid.initPhysicalProperties("density");
 
       double rho = fluid.getPhase(0).getDensity("kg/m3");
       double z = fluid.getPhase(0).getZ();

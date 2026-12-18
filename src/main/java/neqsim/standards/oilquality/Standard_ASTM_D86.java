@@ -8,6 +8,7 @@ import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.util.unit.TemperatureUnit;
 
 /**
  * ASTM D86 - Standard Test Method for Distillation of Petroleum Products and Liquid Fuels at Atmospheric Pressure.
@@ -300,15 +301,7 @@ public class Standard_ASTM_D86 extends neqsim.standards.Standard {
         || "loss".equalsIgnoreCase(returnParameter) || "slope".equalsIgnoreCase(returnParameter)) {
       return valueC;
     }
-    if ("K".equalsIgnoreCase(returnUnit)) {
-      return valueC + 273.15;
-    } else if ("F".equalsIgnoreCase(returnUnit)) {
-      return valueC * 9.0 / 5.0 + 32.0;
-    } else if ("R".equalsIgnoreCase(returnUnit)) {
-      return (valueC + 273.15) * 9.0 / 5.0;
-    }
-    // Default: Celsius
-    return valueC;
+    return TemperatureUnit.convert(valueC, "C", returnUnit);
   }
 
   /** {@inheritDoc} */
@@ -491,22 +484,6 @@ public class Standard_ASTM_D86 extends neqsim.standards.Standard {
   }
 
   /**
-   * Converts an ASTM D86 temperature to the equivalent TBP temperature using the Riazi-Daubert relation T_TBP = a
-   * (T_D86)^b (temperatures in Kelvin).
-   *
-   * @param d86K ASTM D86 temperature in Kelvin
-   * @param percent the volume percent distilled (0 to 100)
-   * @return TBP temperature in Kelvin
-   */
-  private double d86ToTbpK(double d86K, double percent) {
-    if (Double.isNaN(d86K) || d86K <= 0.0) {
-      return d86K;
-    }
-    double[] ab = conversionCoefficients(percent);
-    return ab[0] * Math.pow(d86K, ab[1]);
-  }
-
-  /**
    * Computes the cumulative recovered liquid-volume fraction for the vapour formed at a flash point.
    *
    * @param fluid the flashed fluid holding gas and liquid phases
@@ -613,27 +590,6 @@ public class Standard_ASTM_D86 extends neqsim.standards.Standard {
   }
 
   /**
-   * Converts a temperature in Celsius to the requested unit.
-   *
-   * @param valueC the temperature in Celsius
-   * @param unit the target unit ("C", "K", "F" or "R")
-   * @return the converted temperature
-   */
-  private double convertTempFromC(double valueC, String unit) {
-    if (Double.isNaN(valueC)) {
-      return Double.NaN;
-    }
-    if ("K".equalsIgnoreCase(unit)) {
-      return valueC + 273.15;
-    } else if ("F".equalsIgnoreCase(unit)) {
-      return valueC * 9.0 / 5.0 + 32.0;
-    } else if ("R".equalsIgnoreCase(unit)) {
-      return (valueC + 273.15) * 9.0 / 5.0;
-    }
-    return valueC;
-  }
-
-  /**
    * Returns the full distillation curve data on the active reporting basis.
    *
    * @return a two-dimensional array where [i][0] is volume percent and [i][1] is temperature in Celsius
@@ -658,7 +614,7 @@ public class Standard_ASTM_D86 extends neqsim.standards.Standard {
     for (int i = 0; i < numberOfPoints; i++) {
       curve[i][0] = volumeFractions[i] * 100.0;
       double tc = reportedTemperatureAtFractionK(volumeFractions[i]) - 273.15;
-      curve[i][1] = convertTempFromC(tc, tempUnit);
+      curve[i][1] = TemperatureUnit.convert(tc, "C", tempUnit);
     }
     return curve;
   }
@@ -734,7 +690,7 @@ public class Standard_ASTM_D86 extends neqsim.standards.Standard {
 
     double d86C = RiaziDaubertDistillationConversion.convertTbpToD86C(tbpK - 273.15, recoveryVolumePercent);
     double correctedC = applyBarometricCorrectionK(d86C + 273.15) - 273.15;
-    return convertTempFromC(correctedC, tempUnit);
+    return TemperatureUnit.convert(correctedC, "C", tempUnit);
   }
 
   /**
@@ -899,7 +855,7 @@ public class Standard_ASTM_D86 extends neqsim.standards.Standard {
    * @return VABP in the requested unit
    */
   public double getVABP(String unit) {
-    return convertTempFromC(getVABP(), unit);
+    return TemperatureUnit.convert(getVABP(), "C", unit);
   }
 
   /**
@@ -929,7 +885,7 @@ public class Standard_ASTM_D86 extends neqsim.standards.Standard {
    * @return MABP in the requested unit
    */
   public double getMABP(String unit) {
-    return convertTempFromC(getMABP(), unit);
+    return TemperatureUnit.convert(getMABP(), "C", unit);
   }
 
   /**
@@ -948,7 +904,7 @@ public class Standard_ASTM_D86 extends neqsim.standards.Standard {
    * @return WABP in the requested unit
    */
   public double getWABP(String unit) {
-    return convertTempFromC(getWABP(), unit);
+    return TemperatureUnit.convert(getWABP(), "C", unit);
   }
 
   /**
@@ -967,7 +923,7 @@ public class Standard_ASTM_D86 extends neqsim.standards.Standard {
    * @return CABP in the requested unit
    */
   public double getCABP(String unit) {
-    return convertTempFromC(getCABP(), unit);
+    return TemperatureUnit.convert(getCABP(), "C", unit);
   }
 
   /**
@@ -987,7 +943,7 @@ public class Standard_ASTM_D86 extends neqsim.standards.Standard {
    * @return MeABP in the requested unit
    */
   public double getMeABP(String unit) {
-    return convertTempFromC(getMeABP(), unit);
+    return TemperatureUnit.convert(getMeABP(), "C", unit);
   }
 
   /**

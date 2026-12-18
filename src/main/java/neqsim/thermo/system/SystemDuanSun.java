@@ -15,6 +15,7 @@ public class SystemDuanSun extends SystemEos {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** CAPE-OPEN 1.1 property names exposed by this system. */
   protected String[] CapeOpenProperties11 = {"molecularWeight", "fugacityCoefficient", "logFugacityCoefficient"};
 
   /**

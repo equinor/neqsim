@@ -24,11 +24,17 @@ import neqsim.process.logic.LogicAction;
  * @version 1.0
  */
 public final class TripCompressorAction implements LogicAction, Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1L;
+  /** Compressor commanded by this action. */
   private final Compressor compressor;
+  /** Native shutdown profile type. */
   private final ShutdownProfile.ShutdownType shutdownType;
+  /** Observed stop threshold in rpm. */
   private final double stoppedSpeedRpm;
+  /** Whether the command path is available. */
   private boolean commandAvailable = true;
+  /** Whether the shutdown command has been issued. */
   private boolean executed;
 
   /**
@@ -105,23 +111,39 @@ public final class TripCompressorAction implements LogicAction, Serializable {
     return true;
   }
 
-  /** @return actual native target, never a tag-resolved replacement */
+  /**
+   * Gets the connected compressor.
+   *
+   * @return actual native target, never a tag-resolved replacement
+   */
   @SuppressFBWarnings(value = "EI_EXPOSE_REP", justification = "Shutdown and completion must act on the same connected native compressor; a copy would detach the action")
   public Compressor getCompressor() {
     return compressor;
   }
 
-  /** @return the configured native shutdown profile type */
+  /**
+   * Gets the shutdown profile type.
+   *
+   * @return the configured native shutdown profile type
+   */
   public ShutdownProfile.ShutdownType getShutdownType() {
     return shutdownType;
   }
 
-  /** @return actual speed completion threshold in rpm */
+  /**
+   * Gets the stop threshold.
+   *
+   * @return actual speed completion threshold in rpm
+   */
   public double getStoppedSpeedRpm() {
     return stoppedSpeedRpm;
   }
 
-  /** @return whether the simulated trip command path is available */
+  /**
+   * Checks command-path availability.
+   *
+   * @return whether the simulated trip command path is available
+   */
   public boolean isCommandAvailable() {
     return commandAvailable;
   }

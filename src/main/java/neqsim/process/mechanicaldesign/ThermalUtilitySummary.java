@@ -76,15 +76,23 @@ public class ThermalUtilitySummary implements Serializable {
   /** HP steam temperature threshold in Celsius. */
   private static final double HP_STEAM_THRESHOLD = 260.0;
 
-  // Calculated values
+  /** Total cooling duty in kW. */
   private double totalCoolingDutyKW = 0.0;
+  /** Total heating duty in kW. */
   private double totalHeatingDutyKW = 0.0;
+  /** Estimated cooling water flow in m3/hr. */
   private double coolingWaterFlowM3hr = 0.0;
+  /** Estimated low-pressure steam flow in kg/hr. */
   private double lpSteamFlowKghr = 0.0;
+  /** Estimated medium-pressure steam flow in kg/hr. */
   private double mpSteamFlowKghr = 0.0;
+  /** Estimated high-pressure steam flow in kg/hr. */
   private double hpSteamFlowKghr = 0.0;
+  /** Estimated instrument air flow in Nm3/hr. */
   private double instrumentAirNm3hr = 0.0;
+  /** Number of equipment items counted. */
   private int equipmentCount = 0;
+  /** Individual cooling water and steam consumers. */
   private List<UtilityConsumer> consumers = new ArrayList<UtilityConsumer>();
 
   /**
@@ -309,12 +317,18 @@ public class ThermalUtilitySummary implements Serializable {
    * Represents a single utility consumer (equipment with its utility type and flow).
    */
   public static class UtilityConsumer implements Serializable {
+    /** Serialization version identifier. */
     private static final long serialVersionUID = 1000L;
 
+    /** Consumer equipment name. */
     private String equipmentName;
+    /** Type of utility consumed. */
     private String utilityType;
+    /** Associated duty in kW. */
     private double dutyKW;
+    /** Estimated utility flow rate. */
     private double flow;
+    /** Unit of the flow rate. */
     private String flowUnit;
 
     /**

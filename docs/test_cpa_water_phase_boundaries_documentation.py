@@ -68,7 +68,9 @@ class CpaWaterPhaseBoundariesDocumentationTest(unittest.TestCase):
             ROOT / "src/test/java/neqsim/mcp/runners/FlowAssuranceRunnerTest.java"
         ).read_text()
         fixture = re.search(
-            r"private JsonObject waterBoundaryInput\(\)\s*\{(.*?)\n\s*\}", source, re.DOTALL
+            r"private JsonObject waterBoundaryInput\(\)\s*\{(.*?)\n\s*\}",
+            source,
+            re.DOTALL,
         ).group(1)
         literals = re.findall(r'"(?:[^"\\]|\\.)*"', fixture)
         expected = json.loads("".join(json.loads(value) for value in literals))

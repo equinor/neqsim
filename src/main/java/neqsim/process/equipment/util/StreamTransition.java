@@ -1,6 +1,11 @@
 package neqsim.process.equipment.util;
 
+import java.util.Objects;
 import java.util.UUID;
+import com.google.gson.JsonObject;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import neqsim.thermo.component.ComponentInterface;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.processmodel.ProcessSystem;
@@ -32,6 +37,38 @@ public class StreamTransition extends TwoPortEquipment {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  private static final Logger logger = LogManager.getLogger(StreamTransition.class);
+  private volatile boolean requireAllComponents;
+
+  /**
+   * Creates a conservative TP transition. Configure the destination with setOutletStream before running.
+   *
+   * @param name equipment name
+   */
+  public StreamTransition(String name) {
+    this(name, null, null);
+    requireAllComponents = true;
+  }
+
+  /**
+   * Selects whether a positive unmapped inlet flow fails the transition. The three-argument constructor retains the
+   * historical matching-components projection.
+   *
+   * @param required true to require every flowing component in the destination fluid
+   */
+  public void setRequireAllComponents(boolean required) {
+    requireAllComponents = required;
+  }
+
+  /**
+   * Returns the mapping policy for JSON export.
+   *
+   * @return true for a component-conserving model transition
+   */
+  public boolean isRequireAllComponents() {
+    return requireAllComponents;
+  }
+
   /**
    * Constructor for StreamTransition.
    *
@@ -46,43 +83,72 @@ public class StreamTransition extends TwoPortEquipment {
   }
 
   /** {@inheritDoc} */
-  /**
-   * {@inheritDoc}
-   *
-   * <p>
-   * Performs the stream transition by transferring properties from the inlet stream to the outlet stream. Only
-   * components that exist in both systems will be transferred.
-   * </p>
-   *
-   * <p>
-   * <b>Note:</b> Currently operates on TP (temperature-pressure) basis only.
-   * </p>
-   *
-   * <p>
-   * TODO: Add support for PH (pressure-enthalpy) based transitions in the future.
-   * </p>
-   */
   @Override
-  public void run(UUID id) {
-    SystemInterface outThermoSystem = null;
-    if (outStream != null) {
-      outThermoSystem = outStream.getFluid().clone();
-    } else {
-      outThermoSystem = inStream.getFluid().clone();
-    }
-    outThermoSystem.setEmptyFluid();
-    outThermoSystem.setTemperature(inStream.getTemperature());
-    outThermoSystem.setPressure(inStream.getPressure());
+  public void setInletStream(StreamInterface stream) {
+    // The destination owns the receiving EOS even when the feed is rewired.
+    this.inStream = Objects.requireNonNull(stream, "Transition inlet is required");
+  }
 
-    for (int i = 0; i < inStream.getFluid().getNumberOfComponents(); i++) {
-      if (outThermoSystem.getPhase(0).hasComponent(inStream.getFluid().getComponent(i).getName())) {
-        outThermoSystem.addComponent(inStream.getFluid().getComponent(i).getName(),
-            inStream.getFluid().getComponent(i).getNumberOfmoles());
+  /**
+   * Checks a configured TP handoff without modifying either stream.
+   *
+   * @return the first mapping error, or null when the mapping is valid
+   */
+  public String getMappingError() {
+    if (inStream == null || outStream == null || inStream.getFluid() == null || outStream.getFluid() == null) {
+      return "Transition '" + getName() + "' requires an inlet and an outlet with a destination fluid";
+    }
+    if (requireAllComponents) {
+      for (int i = 0; i < inStream.getFluid().getNumberOfComponents(); i++) {
+        ComponentInterface c = inStream.getFluid().getComponent(i);
+        if (c.getNumberOfmoles() != 0.0 && !outStream.getFluid().getPhase(0).hasComponent(c.getName())) {
+          return "Transition '" + getName() + "' destination fluid has no " + c.getName() + " for inlet flow "
+              + c.getNumberOfmoles() + " mol/s";
+        }
       }
     }
-    outStream.setThermoSystem(outThermoSystem);
+    return null;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void run(UUID id) {
+    String error = getMappingError();
+    if (error != null) {
+      throw new IllegalStateException(error);
+    }
+    SystemInterface target = outStream.getFluid().clone();
+    target.setEmptyFluid();
+    target.setTemperature(inStream.getTemperature());
+    target.setPressure(inStream.getPressure());
+    for (int i = 0; i < inStream.getFluid().getNumberOfComponents(); i++) {
+      ComponentInterface c = inStream.getFluid().getComponent(i);
+      if (target.getPhase(0).hasComponent(c.getName())) {
+        target.addComponent(c.getName(), c.getNumberOfmoles());
+      } else if (c.getNumberOfmoles() != 0.0) {
+        logger.warn("Transition '{}' projected out {} mol/s of {}", getName(), c.getNumberOfmoles(), c.getName());
+      }
+    }
+    outStream.setThermoSystem(target);
     outStream.run(id);
     setCalculationIdentifier(id);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public String toJson() {
+    if (inStream == null || outStream == null || inStream.getFluid() == null || outStream.getFluid() == null) {
+      return null;
+    }
+    JsonObject result = new JsonObject();
+    result.addProperty("name", getName());
+    result.addProperty("basis", "TP");
+    result.addProperty("inletModel", inStream.getFluid().getModelName());
+    result.addProperty("outletModel", outStream.getFluid().getModelName());
+    result.addProperty("inletPhases", inStream.getFluid().getNumberOfPhases());
+    result.addProperty("outletPhases", outStream.getFluid().getNumberOfPhases());
+    result.addProperty("massFlowDifferenceKgPerHour", outStream.getFlowRate("kg/hr") - inStream.getFlowRate("kg/hr"));
+    return result.toString();
   }
 
   /** {@inheritDoc} */

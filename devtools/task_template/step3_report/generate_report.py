@@ -35,7 +35,9 @@ else the Objective/Task Description section of task_spec.md, else study.title.
 Report.docx is built from a Word template when one is configured, so company
 fonts, colours, styles, headers, and footers apply. Resolution order:
 --template PATH, NEQSIM_REPORT_TEMPLATE, then the saved `report_template` in
-~/.neqsim/task_defaults.json (set once with `neqsim --set-report-template PATH`).
+the user settings file (Windows: `%USERPROFILE%\\.neqsim\\task_defaults.json`;
+macOS/Linux: `$HOME/.neqsim/task_defaults.json`; set with
+`neqsim --set-report-template PATH`).
 The template's own body text is dropped unless --keep-template-content is given;
 page setup, headers, footers, and styles are always inherited. Paper.docx keeps
 journal formatting and ignores the template.
@@ -70,6 +72,7 @@ import hashlib
 import json
 import math
 import os
+import copy
 import re
 import shutil
 import sqlite3
@@ -85,6 +88,7 @@ try:
     from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT, WD_TABLE_ALIGNMENT
     from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK, WD_TAB_ALIGNMENT
     from docx.oxml import OxmlElement, parse_xml
+    from docx.text.run import Run
     from docx.oxml.ns import nsdecls, qn
     from docx.shared import Inches, Pt, RGBColor
     from docx.text.paragraph import Paragraph
@@ -312,6 +316,7 @@ REPORT_STRINGS = {
         "Figure": "Figur",
         "Table": "Tabell",
         "Equation": "Ligning",
+        "Section": "kapittel",
         # Sub-headings
         "Key results": "Hovedresultater",
         "Validation checks": "Valideringskontroller",
@@ -645,9 +650,7 @@ def convert_docx_to_pdf(docx_path, pdf_path, label="Report"):
     docx_path = os.path.abspath(docx_path)
     pdf_path = os.path.abspath(pdf_path)
     if not os.path.isfile(docx_path):
-        print(
-            f"NOTE: {label} PDF skipped, source document is missing: {docx_path}"
-        )
+        print(f"NOTE: {label} PDF skipped, source document is missing: {docx_path}")
         return False
     reasons = []
     for backend in (_docx_to_pdf_word, _docx_to_pdf_libreoffice):
@@ -806,10 +809,12 @@ def prune_superseded_outputs(current_files):
 
 # ── Word template (corporate branding) ───────────────────
 # Resolution order: --template PATH, NEQSIM_REPORT_TEMPLATE, the saved
-# `report_template` in ~/.neqsim/task_defaults.json (neqsim --set-report-template),
+# `report_template` in the user settings file (neqsim --set-report-template),
 # then built-in styling. Word documents are then built on the template so the
 # company fonts, colours, styles, headers, and footers apply.
-TASK_DEFAULTS_FILE = os.path.expanduser("~/.neqsim/task_defaults.json")
+TASK_DEFAULTS_FILE = os.path.join(
+    os.path.expanduser("~"), ".neqsim", "task_defaults.json"
+)
 REPORT_TEMPLATE_EXTENSIONS = (".docx", ".dotx")
 REPORT_TEMPLATE = None  # set in __main__ from CLI/env/settings
 KEEP_TEMPLATE_CONTENT = False  # --keep-template-content keeps the template body
@@ -860,9 +865,7 @@ def resolve_report_template(explicit=None, allow_saved=True, configured=None):
         raise ValueError("Report template must be a path to a .docx or .dotx file")
     path = os.path.abspath(os.path.expandvars(os.path.expanduser(selected)))
     if os.path.splitext(path)[1].lower() not in REPORT_TEMPLATE_EXTENSIONS:
-        raise ValueError(
-            f"Report template must be a .docx or .dotx file: {path}"
-        )
+        raise ValueError(f"Report template must be a .docx or .dotx file: {path}")
     if not os.path.isfile(path):
         raise ValueError(f"Report template not found: {path}")
     return path
@@ -1152,9 +1155,7 @@ def _heading_numbering_active(doc, level):
     """Cache the numbering check per document and heading level."""
     key = (id(doc), level)
     if key not in _HEADING_NUMBERING_CACHE:
-        _HEADING_NUMBERING_CACHE[key] = _style_numbering_active(
-            doc, f"Heading {level}"
-        )
+        _HEADING_NUMBERING_CACHE[key] = _style_numbering_active(doc, f"Heading {level}")
     return _HEADING_NUMBERING_CACHE[key]
 
 
@@ -1212,6 +1213,10 @@ def _add_heading(doc, text, level=1, numbered=True):
     # in an otherwise clean report.
     heading.paragraph_format.keep_with_next = True
     heading.paragraph_format.page_break_before = False
+    if numbered:
+        _add_xref_heading_bookmark(
+            heading, text, level, _heading_numbering_active(doc, level)
+        )
     return heading
 
 
@@ -1294,8 +1299,7 @@ CLASSIFICATION = "Open"  # <-- "Open", "Internal", "Confidential"
 # If results.json exists, sections 5-6 are auto-populated.
 MANUAL_SECTIONS = {
     "executive_summary": (
-        "[Replace with a 3-5 sentence summary of the task, approach, "
-        "and key findings.]"
+        "[Replace with a 3-5 sentence summary of the task, approach, and key findings.]"
     ),
     "problem_description": (
         "[Describe the engineering question or task that was solved.]"
@@ -2340,8 +2344,7 @@ def format_information_sources_text(config, results):
                     gap.get("description")
                     or gap.get("gap")
                     or "; ".join(
-                        f"{key}: {value}"
-                        for key, value in sorted(gap.items())
+                        f"{key}: {value}" for key, value in sorted(gap.items())
                     )
                 )
             else:
@@ -3921,9 +3924,14 @@ def _migration_coverage_report_rows(coverage, qualified_name):
         ):
             continue
         scope_parts = equipment_id.split("/")
-        if len(scope_parts) != 3 or unquote(scope_parts[0]) != f"equipment:{model_name}":
+        if (
+            len(scope_parts) != 3
+            or unquote(scope_parts[0]) != f"equipment:{model_name}"
+        ):
             continue
-        display_name = f"{unquote(scope_parts[1])}::{unquote(scope_parts[2])}/{constraint_name}"
+        display_name = (
+            f"{unquote(scope_parts[1])}::{unquote(scope_parts[2])}/{constraint_name}"
+        )
         if qualified_name == display_name:
             matches.append(row)
     return matches
@@ -4242,8 +4250,7 @@ def format_lifecycle_envelope_text(results, expected_cycle_id=None):
                     "| {} | {} | {} | {} / {} | {} / {} | {} |".format(
                         _md_cell(period["period_name"]),
                         ", ".join(
-                            f"`{_md_cell(axis)}`"
-                            for axis in pair["axis_action_ids"]
+                            f"`{_md_cell(axis)}`" for axis in pair["axis_action_ids"]
                         ),
                         len(pair["sampled_point_identity_changes"]),
                         sum(cell.get("changed") is True for cell in cell_comparisons),
@@ -4660,8 +4667,7 @@ def auto_executive_summary(results, task_spec):
             "Evidence basis: {} document(s) from {}.".format(
                 sum(row[1] for row in evidence_rows),
                 ", ".join(
-                    f"{name} ({count})"
-                    for name, count, _desc in evidence_rows[:6]
+                    f"{name} ({count})" for name, count, _desc in evidence_rows[:6]
                 ),
             )
         )
@@ -4678,9 +4684,7 @@ def auto_executive_summary(results, task_spec):
         p50 = uncertainty.get("p50")
         output = uncertainty.get("output_parameter", "output")
         if p50 is not None:
-            parts.append(
-                f"Uncertainty analysis gives P50 {output} = {p50:.4g}."
-            )
+            parts.append(f"Uncertainty analysis gives P50 {output} = {p50:.4g}.")
     if results and results.get("validation"):
         failures = _validation_failures(results)
         failures.extend(
@@ -4697,9 +4701,7 @@ def auto_executive_summary(results, task_spec):
     benchmarks = _benchmark_tests(results)
     if benchmarks and not has_conclusions:
         passed = sum(test.get("pass") is True for test in benchmarks)
-        parts.append(
-            f"{passed} of {len(benchmarks)} benchmark comparisons passed."
-        )
+        parts.append(f"{passed} of {len(benchmarks)} benchmark comparisons passed.")
     if results and results.get("risk_evaluation", {}).get("overall_risk_level"):
         parts.append(
             "Overall project risk: {}.".format(
@@ -5145,7 +5147,9 @@ def print_consistency_report(issues):
             tag = (
                 " [CALC-FIX]"
                 if i.get("fix_type") == "calculation"
-                else " [TEXT-FIX]" if i.get("fix_type") == "text" else ""
+                else " [TEXT-FIX]"
+                if i.get("fix_type") == "text"
+                else ""
             )
             print("  [ERROR{}] {}".format(tag, i["message"]))
     if warnings:
@@ -5153,7 +5157,9 @@ def print_consistency_report(issues):
             tag = (
                 " [CALC-FIX]"
                 if i.get("fix_type") == "calculation"
-                else " [TEXT-FIX]" if i.get("fix_type") == "text" else ""
+                else " [TEXT-FIX]"
+                if i.get("fix_type") == "text"
+                else ""
             )
             print("  [WARNING{}] {}".format(tag, i["message"]))
     if infos and not errors and not warnings:
@@ -5173,9 +5179,7 @@ def print_consistency_report(issues):
         print("  Report is internally consistent.")
 
     if text_fixes:
-        print(
-            f"  {len(text_fixes)} text fix(es) require review before distribution."
-        )
+        print(f"  {len(text_fixes)} text fix(es) require review before distribution.")
     if calc_fixes:
         print(
             f"  {len(calc_fixes)} calculation fix(es) need agent re-run (see fixes_needed.json)."
@@ -5309,9 +5313,7 @@ def _runner_status_summary(job_rows):
     for job_row in job_rows:
         status = str(job_row.get("status") or "unknown")
         counts[status] = counts.get(status, 0) + 1
-    return ", ".join(
-        [f"{status}={counts[status]}" for status in sorted(counts)]
-    )
+    return ", ".join([f"{status}={counts[status]}" for status in sorted(counts)])
 
 
 def _validate_runner_execution(notebooks, planned_notebooks, existing_notebooks):
@@ -5665,9 +5667,7 @@ def _validate_assumption_register(inputs, results):
     if format_assumptions_text(results):
         return []
     detail = (
-        ", ".join(unobtained)
-        if unobtained
-        else f"{len(manifest_gaps)} document gap(s)"
+        ", ".join(unobtained) if unobtained else f"{len(manifest_gaps)} document gap(s)"
     )
     return [
         f"Information was not obtained ({detail}), but results.json registers no "
@@ -5705,9 +5705,7 @@ def validate_study_config(config, results, task_spec):
         else:
             resolved_path = os.path.join(TASK_DIR, str(document_path))
         if not os.path.exists(resolved_path):
-            warnings.append(
-                f"Required input document path is missing: {document_path}"
-            )
+            warnings.append(f"Required input document path is missing: {document_path}")
         elif os.path.isdir(resolved_path):
             files = [
                 name
@@ -5814,9 +5812,7 @@ def validate_study_config(config, results, task_spec):
 
     for section in report.get("required_sections", []):
         if not _required_section_available(section, results, task_spec):
-            warnings.append(
-                f"Required report section lacks source data: {section}"
-            )
+            warnings.append(f"Required report section lacks source data: {section}")
 
     return warnings
 
@@ -5994,7 +5990,7 @@ def _md_table_to_word(doc, table_lines):
 # maths, which is a separate results.json-driven code path) in one pass, so
 # the two kinds of markup can be interleaved in a single sentence.
 _INLINE_TOKEN_RE = re.compile(
-    r"(\*\*.+?\*\*|`[^`\n]+`|\{fig:[^}\s]+\}|\$(?!\$)[^$\n]+?\$(?!\$))"
+    r"(\*\*.+?\*\*|`[^`\n]+`|\{(?:fig|tab|eq|sec|cite):[^}\s]+\}|\[[A-Za-z0-9][\w.:/+-]*\]|\$(?!\$)[^$\n]+?\$(?!\$))"
 )
 _INLINE_MATH_CACHE = {}
 
@@ -6067,6 +6063,267 @@ def _add_figure_reference(paragraph, token):
     )
 
 
+# Live cross-references beyond figures.
+# Targets (table captions, equation numbers, numbered headings, reference list
+# entries) get a bookmark; prose markers become REF fields. Numbers are filled
+# in after the whole document is built, so a reference may precede its target.
+_XREF_PREFIX = {
+    "tab": "_RefTab_",
+    "eq": "_RefEq_",
+    "sec": "_RefSec_",
+    "cite": "_RefCite_",
+}
+_XREF_TOKEN_RE = re.compile(r"\{(tab|eq|sec|cite):([^}\s]+)\}")
+_XREF_CITE_RE = re.compile(r"\[([A-Za-z0-9][\w.:/+-]*)\]")
+_XREF_STATE = {
+    "targets": {},
+    "pending": [],
+    "bookmarks": set(),
+    "refs": set(),
+    "sec": [0, 0],
+    "eq_id": None,
+}
+_XREF_HTML = {"targets": {}}
+_XREF_TRANSLIT = str.maketrans({"\u00e6": "ae", "\u00f8": "o", "\u00e5": "a"})
+
+
+def _xref_slug(text):
+    """Normalised key for a target: no leading number, lower case, a-z0-9_."""
+    text = _MANUAL_HEADING_NUMBER.sub("", str(text or "")).lower()
+    return re.sub(r"[^a-z0-9]+", "_", text.translate(_XREF_TRANSLIT)).strip("_")
+
+
+def _xref_bookmark(kind, key):
+    """Hidden Word bookmark name (max 40 characters) for a target."""
+    name = _XREF_PREFIX[kind] + (_xref_slug(key) or "x")
+    if len(name) > 40:
+        digest = hashlib.md5(name.encode("utf-8")).hexdigest()[:6]
+        name = name[:33] + "_" + digest
+    return name
+
+
+def _xref_reset(results=None):
+    """Start a new document: forget targets and pending references."""
+    _XREF_STATE.update(targets={}, pending=[], bookmarks=set(), sec=[0, 0], eq_id=None)
+    if results is not None:
+        _XREF_STATE["refs"] = {
+            _xref_slug(ref.get("id"))
+            for ref in (results.get("references") or [])
+            if isinstance(ref, dict) and ref.get("id")
+        }
+
+
+def _xref_register(kind, keys, shown, switches="\\h"):
+    """Record a target; returns its bookmark name, or None when already taken."""
+    keys = [key for key in keys if key not in (None, "")]
+    if not keys:
+        return None
+    bookmark = _xref_bookmark(kind, keys[0])
+    if bookmark in _XREF_STATE["bookmarks"]:
+        return None
+    _XREF_STATE["bookmarks"].add(bookmark)
+    for key in keys:
+        _XREF_STATE["targets"].setdefault(
+            (kind, _xref_slug(key)), (bookmark, shown, switches)
+        )
+    return bookmark
+
+
+def _xref_find(targets, kind, key):
+    """Exact key match; a section also matches on the start of its title."""
+    slug = _xref_slug(key)
+    if (kind, slug) in targets:
+        return targets[(kind, slug)]
+    if kind == "sec" and slug:
+        for (other_kind, other), value in targets.items():
+            if other_kind == "sec" and other.startswith(slug):
+                return value
+    return None
+
+
+def _bookmark_start(paragraph, name):
+    bookmark_id = _BOOKMARK_IDS["next"]
+    _BOOKMARK_IDS["next"] += 1
+    paragraph._p.append(
+        parse_xml(
+            '<w:bookmarkStart {} w:id="{}" w:name="{}"/>'.format(
+                nsdecls("w"), bookmark_id, name
+            )
+        )
+    )
+    return bookmark_id
+
+
+def _bookmark_end(paragraph, bookmark_id):
+    paragraph._p.append(
+        parse_xml('<w:bookmarkEnd {} w:id="{}"/>'.format(nsdecls("w"), bookmark_id))
+    )
+
+
+def _add_deferred_ref(paragraph, kind, key):
+    """Insert a REF field whose bookmark and shown number are set at save time."""
+    if kind == "eq":
+        paragraph.add_run(_t("Equation") + " ")
+    elif kind == "sec":
+        paragraph.add_run(_t("Section") + " ")
+    begin = paragraph.add_run()
+    begin._r.append(
+        parse_xml('<w:fldChar {} w:fldCharType="begin"/>'.format(nsdecls("w")))
+    )
+    code = paragraph.add_run()
+    instr = parse_xml(
+        '<w:instrText {} xml:space="preserve"> REF {} \\h </w:instrText>'.format(
+            nsdecls("w"), _xref_bookmark(kind, key)
+        )
+    )
+    code._r.append(instr)
+    sep = paragraph.add_run()
+    sep._r.append(
+        parse_xml('<w:fldChar {} w:fldCharType="separate"/>'.format(nsdecls("w")))
+    )
+    shown = paragraph.add_run("?")
+    end = paragraph.add_run()
+    end._r.append(parse_xml('<w:fldChar {} w:fldCharType="end"/>'.format(nsdecls("w"))))
+    _XREF_STATE["pending"].append((instr, shown, kind, key))
+
+
+def _add_xref_token(paragraph, kind, keys):
+    """One or more comma-separated targets of one kind, e.g. {cite:a,b}."""
+    for index, key in enumerate(str(keys).split(",")):
+        if index:
+            paragraph.add_run(", ")
+        _add_deferred_ref(paragraph, kind, key.strip())
+
+
+def _finalize_word_xrefs():
+    """Point every pending REF at its bookmark and show the current number."""
+    missing = []
+    for instr, shown, kind, key in _XREF_STATE["pending"]:
+        hit = _xref_find(_XREF_STATE["targets"], kind, key)
+        if not hit:
+            shown.text = "{{{}:{}}}?".format(kind, key)
+            missing.append("{}:{}".format(kind, key))
+            continue
+        bookmark, text, switches = hit
+        instr.text = " REF {} {} ".format(bookmark, switches)
+        shown.text = text
+    if missing:
+        print(
+            "  Warning: unresolved cross-references: {}".format(
+                ", ".join(sorted(set(missing)))
+            )
+        )
+    _XREF_STATE.update(pending=[])
+
+
+def _add_xref_heading_bookmark(heading, text, level, template_numbered):
+    """Bookmark a numbered heading so {sec:...} can reference its number."""
+    if level not in (1, 2):
+        return
+    counter = _XREF_STATE["sec"]
+    if level == 1:
+        counter[0], counter[1] = counter[0] + 1, 0
+        number = str(counter[0])
+    else:
+        counter[1] += 1
+        number = "{}.{}".format(counter[0], counter[1])
+    match = _MANUAL_HEADING_NUMBER.match(text)
+    if template_numbered or not match or not heading.runs:
+        # Word owns the number: REF \r returns the paragraph number.
+        bookmark = _xref_register("sec", [text], number, "\\r \\h")
+        if not bookmark:
+            return
+        bookmark_id = _BOOKMARK_IDS["next"]
+        _BOOKMARK_IDS["next"] += 1
+        start = parse_xml(
+            '<w:bookmarkStart {} w:id="{}" w:name="{}"/>'.format(
+                nsdecls("w"), bookmark_id, bookmark
+            )
+        )
+        p_pr = heading._p.pPr
+        if p_pr is not None:
+            p_pr.addnext(start)
+        else:
+            heading._p.insert(0, start)
+        _bookmark_end(heading, bookmark_id)
+        return
+    # Manual number in the text: bookmark exactly the number, e.g. "3.2".
+    core = re.match(r"\d+(?:\.\d+)*", match.group(0)).group(0)
+    first = heading.runs[0]
+    if not first.text.lstrip().startswith(core):
+        return
+    bookmark = _xref_register("sec", [text], core)
+    if not bookmark:
+        return
+    rest = first.text.lstrip()[len(core) :]
+    number_run = copy.deepcopy(first._r)
+    first._r.addprevious(number_run)
+    Run(number_run, heading).text = core
+    first.text = rest
+    bookmark_id = _BOOKMARK_IDS["next"]
+    _BOOKMARK_IDS["next"] += 1
+    number_run.addprevious(
+        parse_xml(
+            '<w:bookmarkStart {} w:id="{}" w:name="{}"/>'.format(
+                nsdecls("w"), bookmark_id, bookmark
+            )
+        )
+    )
+    number_run.addnext(
+        parse_xml('<w:bookmarkEnd {} w:id="{}"/>'.format(nsdecls("w"), bookmark_id))
+    )
+
+
+def _add_equation_number(paragraph, label):
+    """Right-aligned "(n)" of a display equation, bookmarked for {eq:...}."""
+    paragraph.add_run("\t")
+    number = _SEQ_COUNTERS.get(_t("Equation"), 0) + 1
+    keys = [_XREF_STATE.get("eq_id"), label, "eq{}".format(number)]
+    _XREF_STATE["eq_id"] = None
+    bookmark = _xref_register("eq", keys, "({})".format(number))
+    bookmark_id = _bookmark_start(paragraph, bookmark) if bookmark else None
+    paragraph.add_run("(")
+    _add_seq_field(paragraph, _t("Equation"))
+    paragraph.add_run(")")
+    if bookmark_id is not None:
+        _bookmark_end(paragraph, bookmark_id)
+
+
+def _html_xref_register(kind, keys, anchor, shown):
+    for key in keys:
+        if key not in (None, ""):
+            _XREF_HTML["targets"].setdefault((kind, _xref_slug(key)), (anchor, shown))
+
+
+def _html_xref_placeholder(kind, keys):
+    links = []
+    prefix = {"eq": _t("Equation") + " ", "sec": _t("Section") + " "}.get(kind, "")
+    for key in str(keys).split(","):
+        links.append(
+            '{}<a class="xref" data-xref="{}:{}" href="#">?</a>'.format(
+                prefix, kind, _html_escape(key.strip())
+            )
+        )
+    return ", ".join(links)
+
+
+_HTML_XREF_PLACEHOLDER_RE = re.compile(
+    r'<a class="xref" data-xref="(tab|eq|sec|cite):([^"]*)" href="#">\?</a>'
+)
+
+
+def _finalize_html_xrefs(html):
+    """Turn placeholders into links once every HTML target is numbered."""
+
+    def link(match):
+        hit = _xref_find(_XREF_HTML["targets"], match.group(1), match.group(2))
+        if not hit:
+            return "{{{}:{}}}?".format(match.group(1), match.group(2))
+        return '<a class="xref" href="#{}">{}</a>'.format(hit[0], hit[1])
+
+    return _HTML_XREF_PLACEHOLDER_RE.sub(link, html)
+
+
 def _html_xrefs(text):
     """Replace {fig:name} markers with links to the figure anchors."""
     plan = _active_figure_plan()
@@ -6080,7 +6337,18 @@ def _html_xrefs(text):
             number, _t("Figure"), number
         )
 
-    return KIT.FIG_REF_RE.sub(link, str(text))
+    text = KIT.FIG_REF_RE.sub(link, str(text))
+    text = _XREF_TOKEN_RE.sub(
+        lambda m: _html_xref_placeholder(m.group(1), m.group(2)), text
+    )
+    return _XREF_CITE_RE.sub(
+        lambda m: (
+            _html_xref_placeholder("cite", m.group(1))
+            if _xref_slug(m.group(1)) in _XREF_STATE["refs"]
+            else m.group(0)
+        ),
+        text,
+    )
 
 
 def _append_omml(paragraph, latex_str):
@@ -6153,6 +6421,15 @@ def _add_bold_runs(paragraph, text):
             run.bold = True
         elif part.startswith("{fig:") and part.endswith("}"):
             _add_figure_reference(paragraph, part[5:-1])
+        elif _XREF_TOKEN_RE.fullmatch(part):
+            match = _XREF_TOKEN_RE.fullmatch(part)
+            _add_xref_token(paragraph, match.group(1), match.group(2))
+        elif (
+            part.startswith("[")
+            and part.endswith("]")
+            and _xref_slug(part[1:-1]) in _XREF_STATE["refs"]
+        ):
+            _add_xref_token(paragraph, "cite", part[1:-1])
         elif part.startswith("`") and part.endswith("`") and len(part) > 2:
             run = paragraph.add_run(part[1:-1])
             run.font.name = "Consolas"
@@ -6310,6 +6587,8 @@ def get_equations(results):
         return []
     cleaned = []
     for eq in results.get("equations", []):
+        if isinstance(eq, str):
+            eq = {"label": "", "latex": eq}
         if isinstance(eq, dict) and eq.get("latex"):
             eq = dict(eq, latex=_sanitize_equation_latex(eq["latex"]))
         cleaned.append(eq)
@@ -6464,9 +6743,7 @@ def _add_display_equation(doc, image_path, label, max_width_in):
     paragraph.add_run("\t")
     paragraph.add_run().add_picture(image_path, width=Inches(width_in))
     first_number_run = len(paragraph.runs)
-    paragraph.add_run("\t(")
-    _add_seq_field(paragraph, _t("Equation"))
-    paragraph.add_run(")")
+    _add_equation_number(paragraph, label)
     # Word re-formats an updated field result from its field-code run, so every
     # run of the number (codes included) must carry the raise, not just the text.
     for run in paragraph.runs[first_number_run:]:
@@ -6573,7 +6850,7 @@ def _add_seq_field(paragraph, label):
 _SEQ_COUNTERS = {}
 
 
-def _add_caption(doc, label, text, keep_with_next=False, bookmark=None):
+def _add_caption(doc, label, text, keep_with_next=False, bookmark=None, xref_keys=None):
     """Add a numbered, styled caption that a list of figures/tables can collect.
 
     The number comes from a Word SEQ field, so inserting a figure renumbers the
@@ -6581,6 +6858,12 @@ def _add_caption(doc, label, text, keep_with_next=False, bookmark=None):
     A ``bookmark`` wraps "Figure N" so REF fields can cross-reference it.
     """
     text = _strip_caption_prefix(text)
+    if bookmark is None and label == _t("Table"):
+        bookmark = _xref_register(
+            "tab",
+            list(xref_keys or []) + [text],
+            "{} {}".format(label, _SEQ_COUNTERS.get(label, 0) + 1),
+        )
     try:
         paragraph = doc.add_paragraph(style="Caption")
     except KeyError:
@@ -7058,11 +7341,7 @@ def format_results_table(results):
     lines = []
     for label, value, unit, note in _flatten_key_results(key_results):
         val_str = _fmt_cell(value)
-        line = (
-            f"{label}: {val_str} {unit}"
-            if unit
-            else f"{label}: {val_str}"
-        )
+        line = f"{label}: {val_str} {unit}" if unit else f"{label}: {val_str}"
         if note:
             line += f" ({note})"
         lines.append(line)
@@ -7118,10 +7397,12 @@ def format_validation_html(results):
                 status.strip().upper(), ""
             )
         rows += f"<tr><td>{label}</td><td{css_class}>{status}</td></tr>\n"
-    return _html_table_caption(
-        _t("Validation checks")
-    ) + '<table class="validation-table"><thead><tr><th>{}</th>' "<th>{}</th></tr></thead><tbody>\n{}</tbody></table>".format(
-        _t("Check"), _t("Result"), rows
+    return (
+        _html_table_caption(_t("Validation checks"))
+        + '<table class="validation-table"><thead><tr><th>{}</th>'
+        "<th>{}</th></tr></thead><tbody>\n{}</tbody></table>".format(
+            _t("Check"), _t("Result"), rows
+        )
     )
 
 
@@ -7136,7 +7417,8 @@ def _results_table_html(rows, caption):
         body += "</tr>\n"
     extra_header = "<th>{}</th>".format(_t("Source")) if has_notes else ""
     return (
-        _html_table_caption(caption) + '<table class="results-table"><thead>'
+        _html_table_caption(caption)
+        + '<table class="results-table"><thead>'
         "<tr><th>{}</th><th>{}</th><th>{}</th>{}</tr>"
         "</thead><tbody>\n{}</tbody></table>".format(
             _t("Parameter"), _t("Value"), _t("Unit"), extra_header, body
@@ -7164,14 +7446,18 @@ def format_results_html(results, full=False):
 _HTML_TABLE_COUNTER = {"n": 0}
 
 
-def _html_table_caption(title):
+def _html_table_caption(title, xref_id=None):
     """Return a numbered table caption so HTML and Word agree on the numbering."""
     _HTML_TABLE_COUNTER["n"] += 1
     text = _strip_caption_prefix(title)
     label = "{} {}".format(_t("Table"), _HTML_TABLE_COUNTER["n"])
+    anchor = "tab-{}".format(_HTML_TABLE_COUNTER["n"])
+    _html_xref_register("tab", [xref_id, text], anchor, label)
     if text:
-        label = f"{label}: {text}"
-    return f'<p class="table-caption">{_html_escape(label)}</p>\n'
+        label = "{}: {}".format(label, text)
+    return '<p class="table-caption" id="{}">{}</p>\n'.format(
+        anchor, _html_escape(label)
+    )
 
 
 def format_custom_tables_html(results):
@@ -7186,7 +7472,7 @@ def format_custom_tables_html(results):
         data_rows = tbl.get("rows", [])
         if not headers or not data_rows:
             continue
-        h = _html_table_caption(title)
+        h = _html_table_caption(title, tbl.get("id"))
         h += '<table class="custom-table"><thead><tr>'
         for col in headers:
             h += f"<th>{col}</th>"
@@ -7215,13 +7501,14 @@ def format_references_html(results):
     if not refs:
         return ""
     h = '<ol class="reference-list">\n'
-    for ref in refs:
+    for index, ref in enumerate(refs, 1):
         ref_id = ref.get("id", "") if isinstance(ref, dict) else ""
         ref_text = _reference_text(ref)
-        if ref_id:
-            h += f'  <li id="ref-{ref_id}"><strong>[{ref_id}]</strong> {ref_text}</li>\n'
-        else:
-            h += f"  <li>{ref_text}</li>\n"
+        anchor = "ref-{}".format(index)
+        _html_xref_register("cite", [ref_id, str(index)], anchor, "[{}]".format(index))
+        h += '  <li id="{}"><strong>[{}]</strong> {}</li>\n'.format(
+            anchor, index, ref_text
+        )
     h += "</ol>"
     return h
 
@@ -7247,22 +7534,20 @@ def format_risk_html(results):
     low_count = sum(1 for r in risks if r.get("risk_level") == "Low")
 
     h = '<div class="risk-summary-card">\n'
-    h += f"<p>Risk assessment performed using <strong>{matrix}</strong> framework.</p>\n"
+    h += (
+        f"<p>Risk assessment performed using <strong>{matrix}</strong> framework.</p>\n"
+    )
     h += f'<p>Overall risk level: <span class="risk-badge risk-{overall.lower()}">{overall}</span>'
     h += "&nbsp;&mdash;&nbsp;"
     parts = []
     if high_count:
-        parts.append(
-            f'<span class="risk-badge risk-high">{high_count} High</span>'
-        )
+        parts.append(f'<span class="risk-badge risk-high">{high_count} High</span>')
     if medium_count:
         parts.append(
             f'<span class="risk-badge risk-medium">{medium_count} Medium</span>'
         )
     if low_count:
-        parts.append(
-            f'<span class="risk-badge risk-low">{low_count} Low</span>'
-        )
+        parts.append(f'<span class="risk-badge risk-low">{low_count} Low</span>')
     h += ", ".join(parts) if parts else ""
     h += "</p>\n</div>\n"
 
@@ -7453,7 +7738,7 @@ def format_uncertainty_html(results):
             )
             h += '<td class="num">{}</td></tr>\n'.format(_fmt_num(unc.get("p90", "")))
         for key, val in out_params.items():
-            label = key.replace("_", " ").title()
+            label = key if " " in key else key.replace("_", " ").title()
             h += f"<tr><td>{label}</td>"
             h += '<td class="num">{}</td>'.format(_fmt_num(val.get("p10", "")))
             h += '<td class="num"><strong>{}</strong></td>'.format(
@@ -7558,9 +7843,7 @@ def add_risk_word_table(doc, results):
         r2.font.color.rgb = RGBColor(0xE6, 0x7E, 0x22)
     elif overall == "Low":
         r2.font.color.rgb = RGBColor(0x28, 0xA7, 0x45)
-    p.add_run(f". ({high_count} High, {medium_count} Medium)").font.size = Pt(
-        BODY_PT
-    )
+    p.add_run(f". ({high_count} High, {medium_count} Medium)").font.size = Pt(BODY_PT)
 
     if not risks:
         return
@@ -7655,7 +7938,7 @@ def add_uncertainty_word_tables(doc, results):
                 ]
             )
         for key, val in out_params.items():
-            label = key.replace("_", " ").title()
+            label = key if " " in key else key.replace("_", " ").title()
             data_rows.append(
                 [
                     label,
@@ -7828,7 +8111,9 @@ def add_benchmark_word_table(doc, results):
                     run.font.color.rgb = RGBColor(0xDC, 0x35, 0x45)
 
 
-def add_word_table(doc, headers, data_rows, col_widths=None, caption=None):
+def add_word_table(
+    doc, headers, data_rows, col_widths=None, caption=None, xref_id=None
+):
     """Add a professionally styled table to a Word document.
 
     Args:
@@ -7851,7 +8136,9 @@ def add_word_table(doc, headers, data_rows, col_widths=None, caption=None):
     if landscape:
         _set_body_orientation(doc, landscape=True)
     if caption:
-        _add_caption(doc, _t("Table"), caption, keep_with_next=True)
+        _add_caption(
+            doc, _t("Table"), caption, keep_with_next=True, xref_keys=[xref_id]
+        )
     table = doc.add_table(rows=1, cols=ncols)
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
     _set_table_style(table)
@@ -8239,7 +8526,9 @@ def add_custom_word_tables(doc, results):
             continue
         # A data table titled with Heading 2 lands in the table of contents as
         # if it were a chapter; a numbered caption is what it actually is.
-        add_word_table(doc, headers, data_rows, caption=title or None)
+        add_word_table(
+            doc, headers, data_rows, caption=title or None, xref_id=tbl.get("id")
+        )
 
 
 # ── Analytical depth (the nine depth moves) ──────────────
@@ -8378,7 +8667,15 @@ def add_references_word(doc, results):
         fmt.left_indent = Inches(0.4)
         fmt.first_line_indent = Inches(-0.4)
         fmt.space_after = Pt(3)
-        para.add_run(f"[{index}]\t")
+        keys = [ref.get("id") if isinstance(ref, dict) else None, str(index)]
+        bookmark = _xref_register("cite", keys, "[{}]".format(index))
+        bookmark_id = _bookmark_start(para, bookmark) if bookmark else None
+        para.add_run("[")
+        _add_seq_field(para, "Ref")
+        para.add_run("]")
+        if bookmark_id is not None:
+            _bookmark_end(para, bookmark_id)
+        para.add_run("\t")
         _add_bold_runs(para, text)
 
 
@@ -8746,6 +9043,31 @@ def build_sections(
         next_section_num += 1
 
     # Results (auto-populated from results.json)
+    def _authored_body(position):
+        """Hand-written body chapters for one position ("before_results", "after_results" or "end")."""
+        chapters = []
+        for _authored in REPORT_SECTIONS.get("body_sections") or []:
+            if not (
+                isinstance(_authored, dict)
+                and str(_authored.get("title", "")).strip()
+                and str(_authored.get("content", "")).strip()
+            ):
+                continue
+            if str(_authored.get("position") or "end").strip().lower() != position:
+                continue
+            chapters.append(
+                {
+                    "heading": "0. {}".format(str(_authored["title"]).strip()),
+                    "content": str(_authored["content"]),
+                    "has_markdown": True,
+                }
+            )
+        return chapters
+
+    for _chapter in _authored_body("before_results"):
+        sections.append(_chapter)
+        next_section_num += 1
+
     if results and results.get("key_results"):
         results_text = format_results_table(results)
     else:
@@ -8761,6 +9083,10 @@ def build_sections(
         }
     )
     next_section_num += 1
+
+    for _chapter in _authored_body("after_results"):
+        sections.append(_chapter)
+        next_section_num += 1
 
     lifecycle_text = format_lifecycle_envelope_text(results, _promoted_cycle_id())
     if lifecycle_text:
@@ -8874,24 +9200,12 @@ def build_sections(
         )
         next_section_num += 1
 
-    # Hand-written body chapters (report_sections.json "body_sections": [{"title", "content"}]) are placed after the
-    # results chapters and before the assumptions/gaps chapter, e.g. a dedicated chapter for an added study scope.
-    for _authored in REPORT_SECTIONS.get("body_sections") or []:
-        if (
-            isinstance(_authored, dict)
-            and str(_authored.get("title", "")).strip()
-            and str(_authored.get("content", "")).strip()
-        ):
-            sections.append(
-                {
-                    "heading": "{}. {}".format(
-                        next_section_num, str(_authored["title"]).strip()
-                    ),
-                    "content": str(_authored["content"]),
-                    "has_markdown": True,
-                }
-            )
-            next_section_num += 1
+    # Hand-written body chapters (report_sections.json "body_sections": [{"title", "content", "position"}]) are placed
+    # after the results chapters and before the assumptions/gaps chapter, e.g. a dedicated chapter for an added study
+    # scope. "position": "before_results" or "after_results" places a chapter next to the Results chapter instead.
+    for _chapter in _authored_body("end"):
+        sections.append(_chapter)
+        next_section_num += 1
 
     assumptions_text = format_assumptions_text(results)
     if assumptions_text:
@@ -9383,6 +9697,7 @@ def _prefill_toc_fields(doc):
 
             def style_for_level(level):
                 return "Table of Figures"
+
         else:
             outline = re.search(r'\\o\s+"(\d)-(\d)"', instr)
             deepest = int(outline.group(2)) if outline else 3
@@ -9390,6 +9705,7 @@ def _prefill_toc_fields(doc):
 
             def style_for_level(level):
                 return f"TOC {level}"
+
         if entries:
             _write_field_result(doc, p, entries, style_for_level)
 
@@ -9430,9 +9746,10 @@ def _clear_update_fields_flag(docx_path):
     import zipfile
 
     tmp_path = docx_path + ".tmp"
-    with zipfile.ZipFile(docx_path) as src, zipfile.ZipFile(
-        tmp_path, "w", zipfile.ZIP_DEFLATED
-    ) as dst:
+    with (
+        zipfile.ZipFile(docx_path) as src,
+        zipfile.ZipFile(tmp_path, "w", zipfile.ZIP_DEFLATED) as dst,
+    ):
         for item in src.infolist():
             data = src.read(item.filename)
             if item.filename == "word/settings.xml":
@@ -9484,11 +9801,15 @@ def update_word_fields(docx_path, timeout=240):
             return f"Word did not finish within {timeout} s"
         if completed.returncode != 0:
             tail = completed.stdout.decode("utf-8", "replace").strip().splitlines()[-1:]
-            return f"Word automation failed ({tail[0] if tail else completed.returncode})"
+            return (
+                f"Word automation failed ({tail[0] if tail else completed.returncode})"
+            )
         try:
             shutil.copy2(work, docx_path)
         except PermissionError:
-            return f"{os.path.basename(docx_path)} is open in Word or locked by OneDrive"
+            return (
+                f"{os.path.basename(docx_path)} is open in Word or locked by OneDrive"
+            )
         return None
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
@@ -9616,9 +9937,7 @@ def _add_figure_block(doc, fig_path, results, plan, alt_extra=""):
     """Picture, alt text and numbered caption (with a bookmark for cross-references)."""
     number = plan.number_of(fig_path)
     caption_text = get_figure_caption(fig_path, results, number)
-    alt = KIT.plain_alt_text(
-        f"{_strip_caption_prefix(caption_text)} {alt_extra}"
-    )
+    alt = KIT.plain_alt_text(f"{_strip_caption_prefix(caption_text)} {alt_extra}")
     _add_figure_picture(doc, fig_path, alt=alt)
     _add_caption(doc, _t("Figure"), caption_text, bookmark=_figure_bookmark(fig_path))
 
@@ -9653,15 +9972,14 @@ def _add_display_omml(doc, label, latex):
     except Exception:
         doc.element.body.remove(paragraph._p)
         return False
-    paragraph.add_run("\t(")
-    _add_seq_field(paragraph, _t("Equation"))
-    paragraph.add_run(")")
+    _add_equation_number(paragraph, label)
     return True
 
 
 def build_word_report(sections, results=None):
     """Build the Word document with cover page, TOC, numbered figures, and equations."""
     doc = _new_document()
+    _xref_reset(results)
     plan = get_figure_plan(results)
     _set_document_properties(doc, results)
 
@@ -9755,6 +10073,7 @@ def build_word_report(sections, results=None):
                     latex = eq.get("latex", "")
                     if not latex:
                         continue
+                    _XREF_STATE["eq_id"] = eq.get("id")
                     if _add_display_omml(doc, label, latex):
                         continue
                     eq_img_path = os.path.join(eq_img_dir, f"eq_{eq_idx}.png")
@@ -9777,6 +10096,7 @@ def build_word_report(sections, results=None):
 
 def _save_docx(doc, path):
     """Save a Word document, exiting with a clear message when it is open in Word."""
+    _finalize_word_xrefs()
     try:
         doc.save(path)
     except PermissionError:
@@ -9835,10 +10155,9 @@ def _build_task_block_html():
     if not TASK_STATEMENT:
         return ""
     return (
-        '<div class="task-statement">\n'
-        "    <h2>{}</h2>\n"
-        "    <p>{}</p>\n"
-        "</div>".format(_html_escape(_t("Task")), _html_escape(TASK_STATEMENT))
+        '<div class="task-statement">\n    <h2>{}</h2>\n    <p>{}</p>\n</div>'.format(
+            _html_escape(_t("Task")), _html_escape(TASK_STATEMENT)
+        )
     )
 
 
@@ -9850,9 +10169,7 @@ def _figure_html(fig_path, results, plan, alt_extra=""):
     with open(fig_path, "rb") as handle:
         img_data = base64.b64encode(handle.read()).decode("utf-8")
     alt = _html_escape(
-        KIT.plain_alt_text(
-            f"{_strip_caption_prefix(caption_text)} {alt_extra}"
-        )
+        KIT.plain_alt_text(f"{_strip_caption_prefix(caption_text)} {alt_extra}")
     )
     return (
         f'<figure class="figure" id="fig-{number}">\n'
@@ -9865,6 +10182,10 @@ def _figure_html(fig_path, results, plan, alt_extra=""):
 def build_html_report(sections, results=None):
     """Build an HTML report with embedded figures, KaTeX equations, and navigation."""
     plan = get_figure_plan(results)
+    _XREF_HTML["targets"] = {}
+    _HTML_TABLE_COUNTER["n"] = 0
+    if results is not None:
+        _xref_reset(results)
 
     # Figures without a discussion stay in Results; discussed ones sit in Discussion
     figure_html = ""
@@ -9900,6 +10221,13 @@ def build_html_report(sections, results=None):
                     f'src="data:image/png;base64,{img_b64}" '
                     f'alt="{label}" style="display:none; max-width:90%;">'
                 )
+            _html_xref_register(
+                "eq",
+                [eq.get("id"), label, "eq{}".format(eq_idx)],
+                "eq-{}".format(eq_idx),
+                "({})".format(eq_idx),
+            )
+            equation_html += '<a id="eq-{}"></a>'.format(eq_idx)
             equation_html += f"""
             <div class="equation-block">
                 <div class="equation katex-eq">$${latex}$$</div>
@@ -9928,6 +10256,14 @@ def build_html_report(sections, results=None):
     section_html = ""
     for section in sections:
         section_id = section["heading"].lower().replace(" ", "-").replace(".", "")
+        _sec_number = _MANUAL_HEADING_NUMBER.match(section["heading"])
+        if _sec_number and not section.get("appendix"):
+            _html_xref_register(
+                "sec",
+                [section["heading"]],
+                section_id,
+                re.match(r"\d+(?:\.\d+)*", _sec_number.group(0)).group(0),
+            )
         nav_items += '    <li><a href="#{}">{}</a></li>\n'.format(
             section_id, section["heading"]
         )
@@ -10236,6 +10572,7 @@ def build_html_report(sections, results=None):
         katex_body_script=katex_body_script,
     )
 
+    html = _finalize_html_xrefs(html)
     with open(HTML_FILE, "w", encoding="utf-8") as f:
         f.write(html)
     print(f"HTML report saved: {HTML_FILE}")
@@ -10267,9 +10604,7 @@ def build_paper_sections(results, task_spec):
             for key, value in list(kr.items())[:5]:
                 label, unit = _parse_key_name(key)
                 if isinstance(value, float):
-                    highlights.append(
-                        f"{label}: {value:.4g} {unit}".strip()
-                    )
+                    highlights.append(f"{label}: {value:.4g} {unit}".strip())
                 else:
                     highlights.append(f"{label}: {value} {unit}".strip())
             parts.append("Key results: " + "; ".join(highlights) + ".")
@@ -10715,9 +11050,7 @@ def build_paper_docx(sections, results=None):
                     latex = eq.get("latex", "")
                     if not latex:
                         continue
-                    eq_img_path = os.path.join(
-                        eq_img_dir, f"eq_{eq_counter[0]}.png"
-                    )
+                    eq_img_path = os.path.join(eq_img_dir, f"eq_{eq_counter[0]}.png")
                     if render_equation_to_image(latex, eq_img_path):
                         _add_display_equation(doc, eq_img_path, label, 5.0)
                     else:
@@ -10787,8 +11120,9 @@ def build_paper_html(sections, results=None):
     keywords_html = ""
     if PAPER_KEYWORDS:
         keywords_html = (
-            '<p class="keywords"><strong>Keywords:</strong> '
-            "<em>{}</em></p>\n".format(", ".join(PAPER_KEYWORDS))
+            '<p class="keywords"><strong>Keywords:</strong> <em>{}</em></p>\n'.format(
+                ", ".join(PAPER_KEYWORDS)
+            )
         )
 
     # Build figure HTML (reuse base64 embedding)
@@ -11158,14 +11492,10 @@ if __name__ == "__main__":
             report_pdf_written = convert_docx_to_pdf(DOCX_FILE, PDF_FILE, "Report")
         print()
         print("Technical reports generated.")
-        print(
-            f"  Open {os.path.basename(HTML_FILE)} in a browser for navigable view."
-        )
+        print(f"  Open {os.path.basename(HTML_FILE)} in a browser for navigable view.")
         print(f"  Open {os.path.basename(DOCX_FILE)} for formal distribution.")
         if report_pdf_written:
-            print(
-                f"  Open {os.path.basename(PDF_FILE)} for read-only distribution."
-            )
+            print(f"  Open {os.path.basename(PDF_FILE)} for read-only distribution.")
 
     if generate_paper:
         # Build paper sections and generate scientific paper

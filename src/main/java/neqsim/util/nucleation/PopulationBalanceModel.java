@@ -595,16 +595,6 @@ public class PopulationBalanceModel {
     return numberOfBins;
   }
 
-  /**
-   * Returns the condensed phase density from the underlying CNT model.
-   *
-   * @return condensed phase density in kg/m3
-   */
-  private double getCondensedPhaseDensity() {
-    // Access through CNT public getter
-    return cnt.getCondensedPhaseDensity();
-  }
-
   // ============================================================================
   // Reporting
   // ============================================================================

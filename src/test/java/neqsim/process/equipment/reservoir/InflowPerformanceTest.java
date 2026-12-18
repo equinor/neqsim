@@ -31,6 +31,29 @@ public class InflowPerformanceTest {
     assertEquals(PRODUCTIVITY_INDEX * RESERVOIR_PRESSURE, ipr.absoluteOpenFlow(), 1.0e-9);
   }
 
+  /** A reservoir pressure reset from a flowing point must reproduce that point for every model. */
+  @Test
+  void testReservoirPressureCanBeResetFromAMeasuredFlowingPoint() {
+    InflowPerformance[] models = new InflowPerformance[] {
+        InflowPerformance.linear(PRODUCTIVITY_INDEX, RESERVOIR_PRESSURE),
+        InflowPerformance.vogel(PRODUCTIVITY_INDEX, RESERVOIR_PRESSURE),
+        InflowPerformance.composite(PRODUCTIVITY_INDEX, RESERVOIR_PRESSURE, BUBBLE_POINT)};
+    for (InflowPerformance ipr : models) {
+      double pwf = 40.0;
+      double rate = ipr.rate(pwf);
+      double original = ipr.getReservoirPressure();
+      InflowPerformance changed = new InflowPerformance(ipr.getModel(), PRODUCTIVITY_INDEX, original - 5.0,
+          BUBBLE_POINT);
+      assertEquals(original, changed.reservoirPressureFor(pwf, rate), 1.0e-6, "model " + ipr.getModel());
+      assertEquals(original - 5.0, changed.getReservoirPressure(), 0.0);
+      assertEquals(original, changed.calibrateReservoirPressure(pwf, rate), 1.0e-6);
+      assertEquals(rate, changed.rate(pwf), 1.0e-5);
+    }
+    InflowPerformance linear = InflowPerformance.linear(PRODUCTIVITY_INDEX, RESERVOIR_PRESSURE);
+    assertEquals(30.0, linear.reservoirPressureFor(30.0, 0.0), 0.0);
+    assertThrows(IllegalArgumentException.class, () -> linear.reservoirPressureFor(0.0, 10.0));
+  }
+
   /** Rate and pressure must be exact inverses of each other for every model. */
   @Test
   void testRateAndPressureAreInverses() {

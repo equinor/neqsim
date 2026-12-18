@@ -194,3 +194,35 @@ fugacity model, or hydrate parameter. Freezing and salt precipitation are not
 modelled; synthetic seawater and commercial drilling-fluid qualification are
 outside scope. No empirical temperature offset, paper-specific parameter,
 relaxed tolerance, or model qualification is introduced here.
+
+
+## Pitzer low-pressure domain diagnostic
+
+`PitzerKClHydrateDomainAssessmentTest` reuses the four preselected K10/K15
+low/high-pressure endpoints and adds a salt-free calculation at each identical
+pressure. These salt-free rows are model controls, not experimental pure-water
+data. The generated eight-row
+`target/pitzer-kcl-hydrate-domain-assessment.csv` retains the measured
+temperature, its explicit IAPWS Henry qualification status, the calculated
+temperature when a root is available, the terminal logarithmic water-fugacity
+residual, and the solver disposition.
+
+The Pitzer hydrate calculation uses the IAPWS G7-04 limiting
+`f(CO2)/x(CO2)` correlation. Its liquid-water equation is defined from
+273.15 K, while the published CO2 fitted range starts at 274.19 K.
+`PitzerHydrateFlash` therefore scans 274.19-323.15 K for these feeds. The
+11.30 bara K10 point at 269.02 K and the 14.15 bara K15 point at 269.03 K are
+outside the equation domain as well as the fitted range. A no-bracket result
+for either point is consequently retained as
+`NO_BRACKET_IN_FITTED_RANGE`: it does not prove a numerical root defect, and
+it cannot establish whether an equilibrium crossing exists in the unsupported
+supercooled-water region. The high-pressure K10/K15 endpoints remain in-domain
+controls and must converge.
+
+A defensible low-pressure extension requires an independently sourced
+supercooled-liquid water/CO2 standard state and a consistent hydrate
+chemical-potential treatment below 273.15 K. The existing liquid-water
+correlation is not extrapolated, no hydrate-temperature offset is introduced,
+and no parameter, tolerance, or production validity range changes. Matching
+pressure without salt checks whether the pure-water calculation is itself
+domain-limited before attributing an unavailable KCl root to salt terms.

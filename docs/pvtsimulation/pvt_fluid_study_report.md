@@ -49,6 +49,14 @@ The shipped examples exercise the software with visibly synthetic oil and
 gas-condensate definitions. They have no independent laboratory observations;
 their result is numerical workflow/replay evidence, not experimental accuracy.
 
+The synthetic tables use corrected cell volumes for CCE, ideal gas at
+standard conditions for oil DLE solution GOR, and the LBC mixture viscosity
+correlation. The generator fixes the methane/heavy interaction parameter at
+0.04 for oil and 0.025 for condensate. The demos start their fits at 0.03 and
+0.0248 respectively and check the held-out temperature, depletion and viscosity
+results against the frozen observations. The two `*_reference.json` files in
+`devtools/pvt_examples/` record the generating revision and acceptance limits.
+
 <!-- parse -->
 ```powershell
 neqsim pvt-study --demo oil --out pvt_oil_demo
@@ -99,6 +107,39 @@ The study retains its raw input and transformation findings. An accepted fluid
 still needs a stated validity envelope; successful parsing does not establish
 reservoir-wide representativeness.
 
+### Plus-fraction method
+
+Under `fluid.characterization`, `plus_fraction_model` defaults to `Pedersen`.
+For a shifted gamma distribution use the exact selector and supply both inputs:
+
+<!-- parse -->
+```yaml
+fluid:
+  characterization:
+    plus_fraction_model: Whitson Gamma Model
+    gamma_alpha: 1.5
+    gamma_eta_g_mol: 126.0
+    lumps: 3
+```
+
+This fragment illustrates the synthetic oil example's C10+ (0.200 kg/mol);
+it does not establish appropriate parameters for another sample. `gamma_alpha`
+is dimensionless, positive and capped at 170 for numerical safety.
+`gamma_eta_g_mol` is a positive lower bound in **g/mol**, strictly below the
+single positive plus cut's mean. Java computes the scale
+$\beta=(1000 M_{+}-\eta)/\alpha$ in g/mol for $M_{+}$ in kg/mol.
+Gamma inputs are invalid for Pedersen. Neither method fits these inputs.
+
+The report's Characterization audit and dataset `characterization.method`
+show the requested and effective split, the Java gamma parameters and density
+correlation where applicable, and the requested, effective and generated lump
+counts. `PVTlumpingModel` may increase the count above `lumps` (default 3,
+range 1–30) to meet its total pseudo-component count. An unexpected split
+model, an unsplit cut, or failed mole or mass closure stops the study.
+The mixture and generated plus cuts are audited separately against
+`mass_relative_tolerance` (default $10^{-6}$). Additive liquid volume is
+reported, not imposed as a density fit.
+
 ## Execution and scientific boundaries
 
 The Java adapter is
@@ -106,6 +147,13 @@ The Java adapter is
 PVT simulation, explicit consistency checks, native snapshots and E300 auditing
 to Java callers and to the Python workflow through JPype. Its exact supported
 model guards are part of the export contract.
+
+Before characterization, the workflow verifies that this adapter comes from the
+same JAR or class directory as the NeqSim thermodynamic classes. The dataset's
+`software` record includes `requested_runtime_source`, `loaded_runtime_source`
+and `loaded_runtime_sha256`. The digest is `null` for a class directory or a JVM
+started outside `neqsim_init()`. The [Jupyter development guide](../development/jupyter_development_workflow.md#the-namespace-object)
+describes how to obtain a verified startup digest.
 
 | Capability | Contract and limit |
 | --- | --- |

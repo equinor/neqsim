@@ -11,6 +11,9 @@ The high-level helpers are screening tools. They do not by themselves provide a 
 
 See [Well and SURF Network Integration](SURF_NETWORK_INTEGRATION) for the current capability audit, edge-local Beggs-Brill/two-fluid selection and remaining campaign qualification.
 
+Completion-to-facility sand screening now has one canonical handoff:
+[Sand from well screens to plant piping](../process/pipeline-sand-transport). It maps measured screen retention into size-binned downstream mass rates, then advances one opt-in study per grain class and pipe over solved hydraulics. Completed-pig receiver mass remains a separate ledger. This is a separate sensitivity and ledger workflow, not a screen-design or resolved-pigging qualification; keep it outside thermodynamic fluid composition and field-network pressure/flow closure.
+
 ## Overview Documents
 
 | Document | Description |
@@ -369,6 +372,8 @@ See [SURF Subsea Equipment Guide](../process/SURF_SUBSEA_EQUIPMENT) for detailed
 |-------|----------|
 | Integrated Field Lifecycle Simulation | [FIELD_LIFECYCLE_SIMULATION.md](FIELD_LIFECYCLE_SIMULATION) — detailed wells/SURF/process lifetime, multi-host area routing, product specifications, bottlenecks, NPV and break-even |
 | SURF Subsea Equipment | [SURF_SUBSEA_EQUIPMENT.md](../process/SURF_SUBSEA_EQUIPMENT) |
+| SURF Line-Design Optimization | [SURF_LINE_DESIGN_OPTIMIZATION.md](SURF_LINE_DESIGN_OPTIMIZATION) — uniform and route-profiled thermal alternatives on the canonical network edge |
+| Published Arrival-Temperature Acceptance | [PUBLISHED_ARRIVAL_TEMPERATURE_ACCEPTANCE.md](PUBLISHED_ARRIVAL_TEMPERATURE_ACCEPTANCE) — open buried-pipeline comparator for steady thermal length scaling |
 | Late-Life Operations | [LATE_LIFE_OPERATIONS.md](LATE_LIFE_OPERATIONS) |
 | Field Development Strategy | [FIELD_DEVELOPMENT_STRATEGY.md](FIELD_DEVELOPMENT_STRATEGY) |
 | Integrated Framework | [INTEGRATED_FIELD_DEVELOPMENT_FRAMEWORK.md](INTEGRATED_FIELD_DEVELOPMENT_FRAMEWORK) |

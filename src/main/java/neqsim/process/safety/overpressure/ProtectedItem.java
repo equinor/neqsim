@@ -16,12 +16,18 @@ import java.io.Serializable;
  * @version 1.0
  */
 public final class ProtectedItem implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1L;
 
+  /** Protected equipment name. */
   private final String name;
+  /** Maximum allowable working pressure in bara. */
   private double maximumAllowableWorkingPressureBara;
+  /** Relief device set pressure in bara. */
   private double reliefSetPressureBara;
+  /** Design temperature in degrees Celsius. */
   private double designTemperatureC = Double.NaN;
+  /** Relief back pressure in bara. */
   private double backPressureBara = 1.01325;
 
   /**

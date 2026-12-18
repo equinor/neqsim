@@ -55,6 +55,22 @@ public class TransientWallHeatTransfer {
   private final double[] thermalDiffusivity;
 
   /**
+   * Copies an evolving wall, retaining temperature gradients and any liner at the start of a new trial.
+   *
+   * @param source wall state to copy
+   */
+  public TransientWallHeatTransfer(TransientWallHeatTransfer source) {
+    numNodes = source.numNodes;
+    dx = source.dx;
+    totalThickness = source.totalThickness;
+    temperatureProfile = source.temperatureProfile.clone();
+    thermalConductivity = source.thermalConductivity.clone();
+    density = source.density.clone();
+    heatCapacity = source.heatCapacity.clone();
+    thermalDiffusivity = source.thermalDiffusivity.clone();
+  }
+
+  /**
    * Creates a transient wall heat transfer model for a single-layer wall.
    *
    * @param thickness Wall thickness [m]

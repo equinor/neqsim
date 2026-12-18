@@ -1,6 +1,9 @@
 ---
 name: solve-task
+last_verified: "2026-12-15"
 description: "Solves process-engineering problems using the NeqSim Java API with proportional depth: quick answer-first calculations, notebook-backed studies, or full reports. Delivers auditable task folders with validation evidence, runner-executed notebooks/scripts, and reports when needed. When NeqSim lacks a needed capability, extends it with Java classes and tests."
+context_skills:
+- neqsim-physics-explanations
 required_skills:
 - neqsim-task-workflow
 - neqsim-setup
@@ -23,8 +26,25 @@ argument-hint: "Describe the engineering task — e.g., 'JT cooling for rich gas
 ---
 ## ⚠️ MANDATORY FIRST ACTION — DETECT ENVIRONMENT, THEN CREATE TASK FOLDER (DO NOT SKIP)
 
-**Step 0 - which environment am I in?** Run `neqsim --show-task-root` (fall back to
-`<python-executable> -m neqsim_cli --show-task-root`). Then:
+**Step 0 — bind Python for this solve.** For a Python task, take the absolute executable from the parent/session or the
+host's **read-only** selected-interpreter query. Otherwise use `NEQSIM_PYTHON`
+or the existing toolkit interpreter. Run `neqsim solve-python --python "PATH"
+--require neqsim_cli` with each additional task import as a separate `--require`.
+When the console command is unavailable or shadowed, run the same check as
+`<session-python> -m neqsim_cli solve-python ...`. The standalone probe is also
+shipped at `<plugin>/toolkit/solve_python.py` and in a checkout at
+`devtools/solve_python.py`. Use a working bootstrap Python to probe a different
+selected executable. Treat `ready` as the handoff: use the returned absolute
+`python` for every child command and pass it explicitly to delegated agents
+and notebook runners. Use `<python> -m neqsim_cli` for CLI examples below.
+For a new dependency preflight the same executable with the extra import.
+Never route discovery to `configurePythonEnvironment`, an interpreter picker,
+`venv` or a package installer. On failure, report the status and detail.
+A 1260 policy block ends that attempt; request an IT-approved environment.
+Reconfiguration requires an explicit request or an evidenced failure and
+consent to the proposed change. Never fall back to a global install.
+
+Then run `<python> -m neqsim_cli --show-task-root` if the toolkit is available.
 
 | Result | Environment | What is available |
 |---|---|---|
@@ -32,11 +52,21 @@ argument-hint: "Describe the engineering task — e.g., 'JT cooling for rich gas
 | Works, but no checkout (installed via the agent plugin / `pip install neqsim-dev-setup`) | **Toolkit** | Same task workflow; `neqsim_dev_setup` runs on the packaged `neqsim` JAR (it prints *plugin mode*; `ns.MISSING_CLASSES` lists classes newer than the JAR). No Java extension - record NIPs instead. |
 | `neqsim` CLI unavailable in every form | **Chat-only** | Compute through the NeqSim MCP tools (`runFlash`, `runProcess`, `runPVT`, ...). Create the task folder by hand from the layout below, keep `results.json` + assumptions, skip runner/report steps and say so. Offer the one-line fix: `pip install "neqsim-dev-setup @ git+https://github.com/equinor/neqsim.git#subdirectory=devtools"`. |
 
+For large `runProcess` cases set `includeOperatingReport` in the process definition.
+Check `truncation.omitted` before using `operatingReport.streams` for a single system
+or `operatingReport[area].streams` for each named area in a `ProcessModel`. If the table was
+omitted, use batched `manageSession` reads or request downloads separately.
+
+If `runProcess` reports a failed pipe increment, keep the run marked failed. Use the
+[last valid pressure](../../docs/integration/mcp_server_guide.md#diagnosing-a-failed-pipe-pressure-calculation)
+to diagnose the failure and withhold outlet and downstream results until a successful rerun.
+
 State the environment in your first reply. Never attempt Maven, `target/classes` or
 Java edits outside **Workspace**; never let a missing tool silently downgrade a
-Design/Development deliverable - name what was skipped. If the task root, document
-root or report template is unset or invalid, run the `neqsim-setup` skill
-(`/neqsim-setup`) before continuing rather than guessing a folder.
+Design/Development deliverable - name what was skipped. Defaults are derived from
+`<user-home>/neqsim-agentic-ai/` (`tasks/` and `docs/`) and are not saved. If a root is invalid,
+or the user wants a custom location, run the `neqsim-setup` skill (`/neqsim-setup`);
+never guess or persist a path the user did not select.
 
 **Before writing ANY files, notes, notebooks, or analysis, you MUST do one of these:**
 
@@ -45,10 +75,11 @@ root or report template is unset or invalid, run the `neqsim-setup` skill
   do not create a duplicate folder.
 - **New task:** Otherwise create a task folder immediately.
 
-**Destination:** the configured task root (`neqsim --show-task-root`; precedence
-`--task-root` > `NEQSIM_TASK_ROOT` > `~/.neqsim/task_defaults.json` > repository
-`task_solve/`). Use the absolute path returned by creation for every artifact and
-pass it explicitly to every delegated agent, runner, validator and MCP tool; report a
+**Destination:** the resolved task root (`neqsim --show-task-root`; precedence
+`--task-root` > `NEQSIM_TASK_ROOT` > saved task-root override > saved base folder
+`tasks/` > setup-profile task root > unsaved `<user-home>/neqsim-agentic-ai/tasks/`
+default). Use the absolute path returned by creation for every artifact and pass
+it and the selected Python executable explicitly to every delegated agent, runner, validator and MCP tool; report a
 tool that cannot accept it rather than letting it create a second task elsewhere.
 
 For new tasks, make only the minimal mental classification needed to choose the
@@ -58,14 +89,10 @@ before the folder exists.
 1. **Run** `neqsim new-task "TASK TITLE" --type X --author "Agent" --prompt "<verbatim user request>"` in the terminal
    - Pass the user's original chat message verbatim via `--prompt` (or use `--prompt-file path.txt` for long inputs).
    - This populates `user_input.md` so the task can be reproduced later.
-   - If the terminal reports `neqsim` is not recognized, the console script is
-     not on PATH in that shell. Re-run the identical command as
-     `<python-executable> -m neqsim_cli new-task ...` — same entry point, same
-     arguments. Never skip the step or create the folder by hand, and use the
-     same form for every later `neqsim ...` command.
-2. **Confirm** the folder `task_solve/YYYY-MM-DD_task_slug/` was created
-3. **Read** the generated `task_solve/YYYY-MM-DD_task_slug/README.md`
-4. **Open `user_input.md`** and verify section 1 contains the original prompt. If it is empty (e.g. you forgot `--prompt`), paste the verbatim user message there now.
+   - Invoke this command through the selected Python as described in Step 0.
+2. **Confirm** the folder returned by `neqsim new-task` was created
+3. **Read** the generated `<task-folder>/README.md`
+4. **Open `user_input.md`** and verify section 1 contains the original prompt. If it is empty (e.g. you forgot `--prompt`), paste the verbatim user message there now, then lock it with `<python> -m validate_task_results --record-prompt <task-folder>`. If it already holds a prompt, do not change it.
 5. **Search earlier tasks** in the configured task root: `neqsim tasks search <keywords> --exclude <this task>`; review the top hits and record them in `step1_scope_and_research/notes.md` (workflow step 6).
 
 **ALL deliverables go inside this task folder** (layout is in its generated `README.md`: `step1_scope_and_research/`, `step2_analysis/`, `step3_report/`, `figures/`, `results.json`, `user_input.md`).
@@ -76,7 +103,16 @@ before the folder exists.
 
 - **`user_input.md` is the reproducibility log.** Append every user answer,
   correction and inferred assumption verbatim, as it arrives; never paraphrase
-  or delete.
+  or delete. It is append-only: never delete, recreate or overwrite it, and
+  never edit the seeded original prompt - append to its section 6 (Corrections).
+- **Quality gates are protections.** Never loosen `study_config.yaml`
+  `quality_gates` to make a task pass or fit a smaller workflow; waive a gate
+  only on the user's explicit approval, asked for first, and record it in
+  `results.json` `gate_waivers`. A gate that cannot be met is a reported
+  limitation.
+- **Denied means not applied.** Do not retry a denied edit by another route;
+  after a failed or partial patch re-read the files, and report applied versus
+  attempted changes separately, naming destructive actions literally.
 - **Every retrieved document lives in `step1_scope_and_research/references/`**
   (per-source subfolders); converted figures in the task's `figures/`. Never
   write task files outside the task folder.
@@ -261,6 +297,16 @@ data would fundamentally change the method or decision. Record each key assumpti
 - Confidence level (high/medium/low)
 - How to replace it with project data
 
+### Source Citation Rule
+
+Every value, limit or statement taken from a document (standard, action record or attachment, ticket,
+meeting notes, spreadsheet, drawing) is cited with the document identity **and** the place in it:
+number or id, attachment or file name, revision or date, and table, item, section, page or sheet, plus
+how it was read (text, table, screenshot, digitised) and whether it is verified. When the user asks
+where something comes from, answer with the document and location, and record the same reference in
+the source table or constraint register of the task so it is not asked again. See
+`neqsim-professional-reporting` Principle 4.
+
 ### Task Intent Rule
 
 Before starting, determine and state:
@@ -400,6 +446,7 @@ lean:
 ## 1-10 ── DETAILED WORKFLOW (loaded from the `neqsim-task-workflow` skill)
 
 Loaded skills: neqsim-task-workflow, neqsim-setup, neqsim-document-intelligence-extraction, neqsim-api-patterns, neqsim-notebook-patterns, neqsim-professional-reporting, neqsim-troubleshooting, neqsim-input-validation, neqsim-capability-map, neqsim-platform-modeling, neqsim-technical-document-reading, neqsim-trapped-liquid-fire-rupture, neqsim-pid-process-operations, neqsim-water-hammer, neqsim-autonomous-investigation, neqsim-root-cause-analysis
+Also load when the task touches their topic: neqsim-physics-explanations.
 
 On demand (Phase 3, report): the `process-study-report` skill (one-step command `neqsim process-report`, agent `@process-study-report`, how-to `docs/development/PROCESS_STUDY_REPORT.md`) builds the complete process-study package (basis, all-stream tables per case, balances, BFD/PFD, standards register, validation report) from a solved model; load it when the task asks for a process study, stream tables or PFDs.
 

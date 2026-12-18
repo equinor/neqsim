@@ -460,8 +460,11 @@ public class FluidBuilder implements Serializable {
    * Internal holder for component name and mole fraction.
    */
   private static class ComponentEntry implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
+    /** Component name. */
     final String name;
+    /** Component mole fraction. */
     final double moleFraction;
 
     /**
@@ -480,10 +483,15 @@ public class FluidBuilder implements Serializable {
    * Internal holder for TBP fraction data.
    */
   private static class TBPEntry implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
+    /** Fraction name. */
     final String name;
+    /** Fraction mole fraction. */
     final double moleFraction;
+    /** Fraction molar mass in kg/mol. */
     final double molarMass;
+    /** Fraction density in g/cm3. */
     final double density;
 
     /**

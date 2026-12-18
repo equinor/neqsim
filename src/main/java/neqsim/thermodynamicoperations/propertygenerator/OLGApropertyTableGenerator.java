@@ -135,7 +135,7 @@ public class OLGApropertyTableGenerator extends neqsim.thermodynamicoperations.B
       for (int j = 0; j < temperatures.length; j++) {
         thermoSystem.setTemperature(temperatures[j]);
         try {
-          thermoOps.TPflash();
+          thermoOps.TPflashForModel();
         } catch (Exception ex) {
           logger.error(ex.getMessage(), ex);
         }

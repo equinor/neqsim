@@ -341,7 +341,7 @@ public class SolutionGasWaterRatio extends BasePVTsimulation {
     // Run flash calculation
     ThermodynamicOperations ops = new ThermodynamicOperations(system);
     try {
-      ops.TPflash();
+      ops.TPflashSoreideWhitson();
     } catch (Exception e) {
       // Log the exception and return 0 for now
       System.err.println("Søreide-Whitson flash failed: " + e.getMessage());

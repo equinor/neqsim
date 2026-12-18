@@ -29,6 +29,8 @@ public class FlashRequest {
   private String flashType;
   private Map<String, Double> components;
   private String mixingRule;
+  /** An explicit override, including null to request the model default, survives changes to the EOS. */
+  private transient boolean mixingRuleSpecified;
   private ValueWithUnit enthalpy;
   private ValueWithUnit entropy;
   private ValueWithUnit volume;
@@ -55,7 +57,7 @@ public class FlashRequest {
     FlashRequest req = new FlashRequest();
 
     if (root.has("model")) {
-      req.model = root.get("model").getAsString().toUpperCase();
+      req.setModel(root.get("model").getAsString().toUpperCase());
     }
 
     if (root.has("temperature")) {
@@ -77,7 +79,7 @@ public class FlashRequest {
     }
 
     if (root.has("mixingRule")) {
-      req.mixingRule = root.get("mixingRule").getAsString();
+      req.setMixingRule(root.get("mixingRule").getAsString());
     }
 
     if (root.has("components")) {
@@ -117,6 +119,9 @@ public class FlashRequest {
    */
   public FlashRequest setModel(String model) {
     this.model = model;
+    if (!mixingRuleSpecified) {
+      this.mixingRule = "ECPA".equalsIgnoreCase(model) ? "CLASSIC_TX_CPA" : "classic";
+    }
     return this;
   }
 
@@ -228,6 +233,7 @@ public class FlashRequest {
    * @return this request for chaining
    */
   public FlashRequest setMixingRule(String mixingRule) {
+    this.mixingRuleSpecified = true;
     this.mixingRule = mixingRule;
     return this;
   }

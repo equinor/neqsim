@@ -41,13 +41,18 @@ public class PumpChartAlternativeMapLookupExtrapolate extends CompressorChartAlt
 
   /** Cached HI correction factors. */
   private double cQ = 1.0;
+  /** Cached head correction factor. */
   private double cH = 1.0;
+  /** Cached efficiency correction factor. */
   private double cEta = 1.0;
+  /** Viscosity used for the cached correction factors. */
   private double lastViscosity = -1.0;
 
   /** NPSH curve data. */
   private double[][] npshData = null;
+  /** Polynomial fitted to reduced NPSH data. */
   private transient PolynomialFunction npshFunc = null;
+  /** Whether NPSH curve data are available. */
   private boolean npshCurveAvailable = false;
 
   /** {@inheritDoc} */
@@ -123,6 +128,12 @@ public class PumpChartAlternativeMapLookupExtrapolate extends CompressorChartAlt
       }
     }
     return bestFlow;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getRepresentativeFlowRate(double speed) {
+    return 0.5 * (getMinimumFlow() + getMaximumFlow());
   }
 
   /** {@inheritDoc} */

@@ -22,10 +22,11 @@ import com.google.gson.JsonObject;
  * </p>
  *
  * <p>
- * When a response exceeds the configured limit, the bulky payload members are dropped in descending size order until
- * the response fits. The envelope (status, tool, validation, quality gate, provenance) is never dropped, and a
- * {@code truncation} block records what was omitted and how to retrieve it selectively — normally by registering the
- * model with {@code manageModel} and drilling in through {@code listSimulationUnits} and {@code getSimulationVariable}.
+ * When a response exceeds the configured limit, the bulky payload members are dropped in descending size order within
+ * priority groups until the response fits. The envelope (status, tool, validation, quality gate, provenance) is never
+ * dropped, and a {@code truncation} block records what was omitted and how to retrieve it selectively — normally by
+ * registering the model with {@code manageModel} and drilling in through {@code listSimulationUnits} and
+ * {@code getSimulationVariable}.
  * </p>
  *
  * <p>
@@ -79,13 +80,16 @@ public final class ResponseSizeGuard {
   }
 
   /**
-   * Trims a response in place when it exceeds the configured limit.
+   * Selects the requested inline process fields, then trims a response in place when it exceeds the configured limit.
    *
    * @param response the response object to inspect and possibly trim
    * @param toolName the MCP tool that produced the response
-   * @return true when the response was trimmed
+   * @return true when the byte limit required trimming after field selection
    */
   public static boolean enforce(JsonObject response, String toolName) {
+    if (response != null && "runProcess".equals(toolName)) {
+      OperatingReport.selectInlineFields(response);
+    }
     if (response == null || MAX_BYTES <= 0) {
       return false;
     }
@@ -200,20 +204,28 @@ public final class ResponseSizeGuard {
   }
 
   /**
-   * Lists trimmable members in descending serialized size.
+   * Lists trimmable members by removal priority, using descending serialized size within each group.
    *
    * @param response the response object
    * @param toolName the MCP tool that produced the response
-   * @return field names eligible for removal, largest first
+   * @return field names in removal order
    */
   private static List<String> trimCandidates(JsonObject response, String toolName) {
+    boolean preferStreamTable = false;
     List<Map.Entry<String, Integer>> sized = new ArrayList<Map.Entry<String, Integer>>();
     for (Map.Entry<String, JsonElement> entry : response.entrySet()) {
       if (isProtected(entry.getKey(), toolName) || "data".equals(entry.getKey())) {
         continue;
       }
-      sized.add(new java.util.AbstractMap.SimpleEntry<String, Integer>(entry.getKey(),
-          Integer.valueOf(serializedSize(entry.getValue()))));
+      int bytes = serializedSize(entry.getValue());
+      if ("runProcess".equals(toolName) && "operatingReport".equals(entry.getKey())) {
+        // ProcessRunner.ensureProcessDataBlock mirrors the table under data. If the copies alone exceed the
+        // limit, keep the usual ordering so a smaller default report can still be returned.
+        boolean mirrored = response.has("data") && response.get("data").isJsonObject()
+            && response.getAsJsonObject("data").has("operatingReport");
+        preferStreamTable = bytes <= MAX_BYTES / (mirrored ? 2 : 1);
+      }
+      sized.add(new java.util.AbstractMap.SimpleEntry<String, Integer>(entry.getKey(), Integer.valueOf(bytes)));
     }
     Collections.sort(sized, new Comparator<Map.Entry<String, Integer>>() {
       @Override
@@ -222,9 +234,29 @@ public final class ResponseSizeGuard {
       }
     });
     List<String> names = new ArrayList<String>();
+    List<String> requestedArtifacts = new ArrayList<String>();
     for (Map.Entry<String, Integer> entry : sized) {
-      names.add(entry.getKey());
+      if (preferStreamTable && "operatingReport".equals(entry.getKey())) {
+        continue;
+      }
+      if ("runProcess".equals(toolName) && "report".equals(entry.getKey()) && entry.getValue() > MAX_BYTES) {
+        names.add(0, entry.getKey());
+      } else if ("runProcess".equals(toolName)
+          && ("pythonScript".equals(entry.getKey()) || "processDefinition".equals(entry.getKey()))) {
+        names.add(0, entry.getKey());
+      } else if ("runProcess".equals(toolName) && ("drawio".equals(entry.getKey())
+          || "fullReport".equals(entry.getKey()) || (!preferStreamTable && "report".equals(entry.getKey())))) {
+        requestedArtifacts.add(entry.getKey());
+      } else {
+        names.add(entry.getKey());
+      }
     }
+    // The caller opted into the operating table. Prefer it to the automatic report, while retaining the
+    // existing priority for explicitly requested drawing and ZIP downloads.
+    if (preferStreamTable) {
+      names.add("operatingReport");
+    }
+    names.addAll(requestedArtifacts);
     return names;
   }
 
@@ -251,6 +283,11 @@ public final class ResponseSizeGuard {
       return "Use getSchema and getExample for focused tool contracts, getBenchmarkTrust for "
           + "tool-specific trust evidence, and MCP catalog resources for selective discovery. "
           + "The implementation and Phase 0 evidence inventories are retained in this response.";
+    }
+    if ("runProcess".equals(toolName)) {
+      return "Check truncation.omitted. Set includeOperatingReport=true inside processJson for operatingReport.streams. "
+          + "Use manageSession getValues for batches or manageModel and getSimulationVariable for individual reads. "
+          + "Request includeFullReport=true separately for an offline ZIP, also subject to the budget.";
     }
     return "Register the model with manageModel(action='register'), then read only what you need via "
         + "listSimulationUnits, listUnitVariables and getSimulationVariable on the returned modelId.";
@@ -293,7 +330,17 @@ public final class ResponseSizeGuard {
    * @return size in bytes
    */
   private static int serializedSize(JsonElement element) {
-    return GSON.toJson(element).getBytes(StandardCharsets.UTF_8).length;
+    return compactJson(element).getBytes(StandardCharsets.UTF_8).length;
+  }
+
+  /**
+   * Encodes a payload using the same representation as the transport size check.
+   *
+   * @param element JSON payload
+   * @return compact JSON as measured by the guard
+   */
+  public static String compactJson(JsonElement element) {
+    return GSON.toJson(element);
   }
 
   /**

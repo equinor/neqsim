@@ -140,12 +140,12 @@ observations:
   property: relative_volume
   unit: '1'
   values:
-  - 0.8818646539990737
-  - 0.9895841502339903
-  - 1.2523406069893022
-  - 1.9944112681257402
-  - 3.023300270092615
-  - 6.294377074774111
+  - 0.8869350556111226
+  - 0.9900451161927425
+  - 1.2415579353315134
+  - 1.9518745771654613
+  - 2.9367362877339165
+  - 6.067840120259794
   uncertainty:
   - 0.001
   - 0.001
@@ -159,7 +159,7 @@ observations:
   source:
     fixture: condensate_reference.json
     table: CONDENSATE-CCE/relative_volume
-    reference_parameter_identity: fb23c405dbe939c97e9aa3c2a6f080ee7387bc9dbc325f18e6288b185c02913f
+    reference_parameter_identity: 3ec56b0018b85c3b7b6b7fa695e27d9392428c8cf910da1e56ea52fbb1a04cf7
   acceptance_max_absolute_error: 0.0005
 - id: CONDENSATE-CVD-liquid_dropout_percent
   experiment_id: CONDENSATE-CVD
@@ -168,10 +168,10 @@ observations:
   values:
   - 0.0
   - 0.0
-  - 14.861320387457303
-  - 15.321956065944756
-  - 14.068517428604132
-  - 12.413031631938717
+  - 14.861490649437654
+  - 15.322078265806471
+  - 14.068625829606876
+  - 12.413128699509898
   uncertainty:
   - 0.05
   - 0.05
@@ -185,19 +185,19 @@ observations:
   source:
     fixture: condensate_reference.json
     table: CONDENSATE-CVD/liquid_dropout_percent
-    reference_parameter_identity: fb23c405dbe939c97e9aa3c2a6f080ee7387bc9dbc325f18e6288b185c02913f
+    reference_parameter_identity: 3ec56b0018b85c3b7b6b7fa695e27d9392428c8cf910da1e56ea52fbb1a04cf7
   acceptance_max_absolute_error: 0.01
 - id: CONDENSATE-CVD-gas_z_factor
   experiment_id: CONDENSATE-CVD
   property: gas_z_factor
   unit: '1'
   values:
-  - 1.1706965056567171
-  - 1.0163961654560687
-  - 0.9100892666015727
-  - 0.884481679704377
-  - 0.9000573295031484
-  - 0.9349845845651049
+  - 1.1706965056567167
+  - 1.0163961654560685
+  - 0.9100892666015581
+  - 0.8844816943839925
+  - 0.9000573315841998
+  - 0.9349845686345056
   uncertainty:
   - 0.002
   - 0.002
@@ -211,17 +211,17 @@ observations:
   source:
     fixture: condensate_reference.json
     table: CONDENSATE-CVD/gas_z_factor
-    reference_parameter_identity: fb23c405dbe939c97e9aa3c2a6f080ee7387bc9dbc325f18e6288b185c02913f
+    reference_parameter_identity: 3ec56b0018b85c3b7b6b7fa695e27d9392428c8cf910da1e56ea52fbb1a04cf7
   acceptance_max_absolute_error: 0.001
 - id: CONDENSATE-VISCOSITY-viscosity_pa_s
   experiment_id: CONDENSATE-VISCOSITY
   property: viscosity_pa_s
   unit: Pa s
   values:
-  - 3.76956205816474e-05
-  - 2.409754815567089e-05
-  - 1.484878814538768e-05
-  - 1.3500840764646012e-05
+  - 4.2987490571325126e-05
+  - 2.5663579219427363e-05
+  - 1.5035219202171145e-05
+  - 1.3575748581017802e-05
   uncertainty:
   - 1.0e-06
   - 1.0e-06
@@ -233,7 +233,7 @@ observations:
   source:
     fixture: condensate_reference.json
     table: CONDENSATE-VISCOSITY/viscosity_pa_s
-    reference_parameter_identity: fb23c405dbe939c97e9aa3c2a6f080ee7387bc9dbc325f18e6288b185c02913f
+    reference_parameter_identity: 3ec56b0018b85c3b7b6b7fa695e27d9392428c8cf910da1e56ea52fbb1a04cf7
   acceptance_max_absolute_error: 1.0e-06
   phase: gas
 - id: CONDENSATE-CCE-HOLDOUT-relative_volume
@@ -241,12 +241,12 @@ observations:
   property: relative_volume
   unit: '1'
   values:
-  - 0.8916875589523995
-  - 0.9942423908118496
-  - 1.2514351029192456
-  - 1.9865221074444466
-  - 3.0158143468335075
-  - 6.303227067699835
+  - 0.8964961166301694
+  - 0.9944995972130278
+  - 1.2402781774130711
+  - 1.9427422512016996
+  - 2.926354823794075
+  - 6.067873199045318
   uncertainty:
   - 0.001
   - 0.001
@@ -260,7 +260,7 @@ observations:
   source:
     fixture: condensate_reference.json
     table: CONDENSATE-CCE-HOLDOUT/relative_volume
-    reference_parameter_identity: fb23c405dbe939c97e9aa3c2a6f080ee7387bc9dbc325f18e6288b185c02913f
+    reference_parameter_identity: 3ec56b0018b85c3b7b6b7fa695e27d9392428c8cf910da1e56ea52fbb1a04cf7
   acceptance_max_absolute_error: 0.0005
 calibration:
   parameters:
@@ -302,13 +302,13 @@ data_gaps:
 synthetic_reference:
   kind: synthetic_reference
   reference_generator: pvt_examples/generate_reference.py
-  engine_source_revision: 9f1c667aeed816a3fa0ce78f5981fcbfc3eb4e3e
-  engine_and_workflow_identity: 4c7fcf0ec4659cb0b9275825de28d696c03145421e6776a13bed91a12884a7de
+  engine_source_revision: e79a7f1fb5bc45ce841d1737cc6b68a1439e6277
+  engine_and_workflow_identity: 1c1ff83996d42e6a76cba4c88ab99ee919f2feb568cae34b86e8f69791f12dd9
   reference_eos: PR, classic mixing rule 2, declared LBC transport
   reference_grouped_methane_heavy_bip: 0.025
   initial_candidate: Same composition and characterization, original database BIPs
     before fitting
-  reference_parameter_identity: fb23c405dbe939c97e9aa3c2a6f080ee7387bc9dbc325f18e6288b185c02913f
+  reference_parameter_identity: 3ec56b0018b85c3b7b6b7fa695e27d9392428c8cf910da1e56ea52fbb1a04cf7
   added_noise: none
   noise_seed: null
   independence: Temperature and experiment hold-outs test numerical recovery; all

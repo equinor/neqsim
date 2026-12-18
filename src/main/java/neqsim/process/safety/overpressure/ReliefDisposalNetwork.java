@@ -20,10 +20,14 @@ import org.apache.logging.log4j.Logger;
  * @version 1.0
  */
 public final class ReliefDisposalNetwork {
+  /** Logger for network calculations. */
   private static final Logger logger = LogManager.getLogger(ReliefDisposalNetwork.class);
 
+  /** Network name. */
   private final String name;
+  /** Relief loads included in the network. */
   private final List<ReliefLoadContribution> contributions = new ArrayList<ReliefLoadContribution>();
+  /** Warnings recorded when a contribution cannot be added. */
   private final List<String> warnings = new ArrayList<String>();
 
   /**

@@ -69,4 +69,3 @@ runtime live in [the notebook workflow](docs/development/jupyter_development_wor
 - [Full agent reference](docs/development/AGENT_REFERENCE.md): search the needed section
 - [Engineering capability coverage](docs/development/ENGINEERING_CAPABILITY_COVERAGE.md)
 - [Community and enterprise integration](docs/integration/enterprise_agent_skill_repos.md)
-- [API change history](CHANGELOG_AGENT_NOTES.md): search rather than loading the whole file

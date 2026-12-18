@@ -36,7 +36,7 @@ This evidence reuses #2875 rather than adding a competing model/session layer.
 
 Merged PR #3325 added `test_model_registry_protocol.py`, which starts the exact
 packaged server over STDIO and obtains the canonical
-`process/simple-separation` fixture through MCP. It qualifies seven bounded
+`process/simple-separation` fixture through MCP. The original test covers seven bounded
 protocol scenarios:
 
 1. registration plus idempotent repeated registration;
@@ -59,6 +59,60 @@ comprehensive MCP protocol regression. The primary protocol accounting also
 includes `manageModel`, so machine-readable inventory and protocol expectations
 move together.
 
+## Incremental operating-point edits
+
+The eighth STDIO scenario previews a feed change from 1000 to 1250 kg/hr,
+checks the before/after receipt, commits once, rejects a stale retry and checks
+the flow reported by runProcess. It then compares with revision 1, solves a
+clone at 1000 kg/hr and checks that the original still reports the committed
+change. The Java tests additionally exercise
+concurrent writers, failed batches, scoped area selection, unit preservation,
+solved-state invalidation, owner isolation, clone quotas and whole-batch
+history eviction by edit count, byte size and revision count. These are registry checks. Run the focused
+protocol harness against the newly built server before claiming packaged
+qualification for this extension.
+
+Use `tests/protocol/benchmark_model_patch.py` after packaging to measure warm
+editing time and compact JSON request bytes for 1000 and 10000 independent
+streams. It times comparison with the preceding revision separately.
+It also records one complete paged export, including client verification,
+with byte and page counts. These timings exclude the process solve. It does not establish full facility simulation performance.
+
+## Reopening a saved definition
+
+The ninth STDIO scenario exports a definition too large for a normal
+response, compares UTF-8 SHA-256 independently in Python, stops the source
+JVM and starts an empty destination. It checks that the original handle
+is unknown there and that removing trailing whitespace fails verification.
+It sends the original in pages of 4096 Python characters with each serialized
+`modelJson` under 16 KiB for this fixture. It verifies the re-exported text,
+repeats verified registration to check idempotence and checks the feed against
+1250 kg/hr with absolute tolerance 1e-6 kg/hr. The Java tests cover page
+boundaries, invalid Unicode, stale revisions, foreign owners and multi-area
+E300 references. They also exercise simultaneous last pages, fixed expiry,
+three levels of quotas, cancellation, corruption and reimport after a
+revision restores the exact original text. The benchmark records the
+largest serialized import argument and complete import time, excluding
+JSON-RPC framing from the byte count. This exercises explicit client transfer. It does not
+qualify an external asset bundle, durable service, dynamic restart or
+specific chat host.
+
+## Opt-in project revisions
+
+The tenth STDIO scenario runs two sequential servers on a temporary private
+directory. The first saves a 1000 kg/hr feed and appends an edit to 1250 kg/hr.
+The second must reject the old handle, list revision 2, reopen both saved
+definitions, match their digests and solve each feed within 1e-6 kg/hr.
+Java tests additionally cover credential prefixes, identity issuers, stale
+writes, concurrent appends, quotas, altered checksums and external E300
+references. Trusted native archive tests round-trip the reconstituted
+single system and a two-area model through the Java .neqsim APIs.
+
+Run `python tests/protocol/benchmark_model_projects.py` from the packaged
+server module for first and warm save/open timings at 1000 and 10000 streams.
+The harness checks both revision endpoints byte for byte after restart.
+Timings include transport and storage and exclude startup and solving.
+
 ## Qualification boundary
 
 Inventory 1.19 promotes only the bounded software-contract classification of
@@ -73,7 +127,7 @@ does **not** establish:
 - thermodynamic or process-model numerical accuracy;
 - convergence adequacy, mass/energy closure, or facility fidelity;
 - validity of engineering conclusions obtained from a registered model;
-- persistence or durability across MCP server restarts;
+- survival of working handles, crash recovery or distributed storage guarantees;
 - correctness of an external identity provider or authorization policy;
 - multi-process or distributed cache coherence;
 - protection against every deployment-specific memory-pressure condition;

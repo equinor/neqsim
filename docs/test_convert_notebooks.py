@@ -35,6 +35,28 @@ def write_notebook(path: Path, title: str, documentation_metadata=None) -> None:
 
 
 class ConvertNotebooksTest(unittest.TestCase):
+    def test_partial_execution_notice_tracks_saved_counts(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "Example.ipynb"
+            write_notebook(path, "Example")
+            notebook = json.loads(path.read_text(encoding="utf-8"))
+            notebook["cells"].extend(
+                {"cell_type": "code", "source": [], "outputs": []} for _ in range(2)
+            )
+            for counts, expected_partial in [
+                ((None, None), False),
+                ((0, None), True),
+                ((1, 2), False),
+            ]:
+                with self.subTest(counts=counts):
+                    for cell, count in zip(notebook["cells"][1:], counts):
+                        cell["execution_count"] = count
+                    path.write_text(json.dumps(notebook), encoding="utf-8")
+                    page = notebook_to_markdown(path)
+                    self.assertEqual(expected_partial, "**Execution status:** Partial" in page)
+                    if expected_partial:
+                        self.assertIn("1 of 2 code cells retain execution counts", page)
+
     def test_conversion_preserves_hand_maintained_risk_guide(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             examples = Path(temp_dir)
@@ -43,7 +65,9 @@ class ConvertNotebooksTest(unittest.TestCase):
             guide.write_text("Hand-maintained Java example", encoding="utf-8")
             write_notebook(examples / "Generated.ipynb", "Generated")
             convert_all_notebooks(examples)
-            self.assertEqual(guide.read_text(encoding="utf-8"), "Hand-maintained Java example")
+            self.assertEqual(
+                guide.read_text(encoding="utf-8"), "Hand-maintained Java example"
+            )
             self.assertTrue((examples / "Generated.md").is_file())
 
     def test_converter_preserves_stored_png_results_without_duplicate_text(self):
@@ -229,7 +253,15 @@ class ConvertNotebooksTest(unittest.TestCase):
                 generated_content,
             )
             self.assertIn(
-                "field-life depletion, well and flowline hydraulics",
+                "Partially executed reservoir-to-market process-equipment",
+                generated_content,
+            )
+            self.assertIn(
+                "rerun all cells against current master before relying",
+                generated_content,
+            )
+            self.assertNotIn(
+                "Executed reservoir-to-market process-equipment",
                 generated_content,
             )
             self.assertNotIn(f"# {title}", generated_content)
@@ -445,6 +477,46 @@ class ConvertNotebooksTest(unittest.TestCase):
                     "energy_networks/" + notebook_number,
                     generated_content,
                 )
+
+    def test_index_preserves_each_curated_workflow_guide(self):
+        expected_guides = {
+            "Complete Offshore Process Engineering Study": (
+                "../integration/complete-offshore-process-engineering-study.md"
+            ),
+            "Full DEXPI Engineering ProcessSystem": (
+                "../integration/process-to-engineering-workflow.md"
+            ),
+            "DEXPI Engineering ProcessModel": (
+                "../integration/process-to-engineering-workflow.md"
+            ),
+            "DEXPI P&ID Visualization": (
+                "../integration/process-to-engineering-workflow.md"
+            ),
+            "Energy Network Dispatch and Reporting": (
+                "../process/energy_dispatch.md"
+            ),
+            "Rotating Equipment and Converter Maps": (
+                "../process/equipment/energy_conversion.md"
+            ),
+            "Thermal Utilities and Hydraulics": (
+                "../process/thermal_utility_quality.md"
+            ),
+            "Chronological Offshore Energy Benchmark": (
+                "../process/offshore_energy_reference_case.md"
+            ),
+        }
+        with tempfile.TemporaryDirectory() as temp_dir:
+            create_examples_index(temp_dir)
+            rows = (Path(temp_dir) / "index.md").read_text(
+                encoding="utf-8"
+            ).splitlines()
+            for title, guide in expected_guides.items():
+                with self.subTest(notebook=title):
+                    matching_rows = [
+                        row for row in rows if row.startswith(f"| **{title}** |")
+                    ]
+                    self.assertEqual(len(matching_rows), 1)
+                    self.assertIn(f"[Guide]({guide})", matching_rows[0])
 
     def test_index_uses_metadata_and_encodes_space_in_links(self):
         with tempfile.TemporaryDirectory() as temp_dir:

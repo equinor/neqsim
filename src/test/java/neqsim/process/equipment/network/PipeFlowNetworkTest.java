@@ -141,6 +141,13 @@ class PipeFlowNetworkTest {
     // Verify network structure
     assertEquals(3, network.getManifolds().size());
     assertEquals(5, network.getPipelines().size());
+    // The rich third feed separates at inlet conditions. Assigning the total rate to phase
+    // zero here repeatedly counted the liquid inventory in the thermal momentum loop.
+    neqsim.fluidmechanics.flownode.FlowNodeInterface inlet = network.getPipelines().get(2).getPipeline().getPipe()
+        .getNode(0);
+    assertTrue(inlet.getBulkSystem().getNumberOfPhases() > 1);
+    assertTrue(inlet.getMassFlowRate(0) > 0.0);
+    assertTrue(inlet.getMassFlowRate(0) < feed3.getFlowRate("kg/sec"));
 
     // Verify outlet exists
     assertNotNull(network.getOutletStream());

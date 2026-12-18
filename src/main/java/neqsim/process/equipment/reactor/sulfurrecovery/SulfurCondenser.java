@@ -3,7 +3,6 @@ package neqsim.process.equipment.reactor.sulfurrecovery;
 import java.util.Collections;
 import java.util.Map;
 import java.util.UUID;
-import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.util.sulfur.SulfurThermodynamics;
@@ -11,7 +10,7 @@ import neqsim.thermo.util.sulfur.SulfurThermodynamics;
 /**
  * Sulfur condenser with mixed-allotrope vapour equilibrium and a liquid-sulfur product stream.
  */
-public class SulfurCondenser extends TwoPortEquipment {
+public class SulfurCondenser extends SulfurHeatRecoveryEquipment {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
@@ -120,7 +119,8 @@ public class SulfurCondenser extends TwoPortEquipment {
     return "kg/hr".equalsIgnoreCase(unit) ? massKg * 3600.0 : massKg;
   }
 
-  /** Return latest process-side heat duty. */
+  /** {@inheritDoc} */
+  @Override
   public double getHeatDuty(String unit) {
     if ("kW".equalsIgnoreCase(unit)) {
       return heatDutyW / 1000.0;

@@ -229,10 +229,8 @@ class LagrangianSlugTrackerTest {
 
     // Check for wake effects
     List<SlugBubbleUnit> slugs = tracker.getSlugs();
-    boolean foundWakeSlug = false;
     for (SlugBubbleUnit slug : slugs) {
       if (slug.inWakeRegion) {
-        foundWakeSlug = true;
         assertTrue(slug.wakeCoefficient >= 1.0, "Wake coefficient should be >= 1.0");
       }
     }

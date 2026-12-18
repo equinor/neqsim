@@ -63,7 +63,8 @@ def _instructions(element):
 def _is_caption(element):
     """Recognize a numbered table caption, including localized labels."""
     return any(
-        re.search(r"\bSEQ\s+Table\b", text, re.IGNORECASE) for text in _instructions(element)
+        re.search(r"\bSEQ\s+Table\b", text, re.IGNORECASE)
+        for text in _instructions(element)
     )
 
 

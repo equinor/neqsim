@@ -7,6 +7,8 @@ import java.util.List;
 import javax.swing.JFrame;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import neqsim.process.costestimation.compressor.CompressorCostEstimate;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.compressor.Compressor;
@@ -44,6 +46,10 @@ import neqsim.util.ExcludeFromJacocoGeneratedReport;
 public class CompressorMechanicalDesign extends MechanicalDesign {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1001L;
+  private static final Logger logger = LogManager.getLogger(CompressorMechanicalDesign.class);
+
+  /** Suppress repeated log entries when equipment, system and cost passes size the same duty. */
+  private transient String lastSizingWarning;
 
   // ============================================================================
   // Design Constants (API 617 / Industry Practice)
@@ -300,9 +306,9 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
     super.calcDesign();
 
     // Get operating conditions
-    double suctionPressure = compressor.getInletStream().getPressure("bara");
+    compressor.getInletStream().getPressure("bara");
     double dischargePressure = compressor.getOutletStream().getPressure("bara");
-    double suctionTemperature = compressor.getInletStream().getTemperature("C");
+    compressor.getInletStream().getTemperature("C");
     double dischargeTemperature = compressor.getOutletStream().getTemperature("C");
     double massFlowRate = compressor.getInletStream().getFlowRate("kg/hr");
     double volumeFlowRate = compressor.getInletStream().getFlowRate("m3/hr");
@@ -321,6 +327,11 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
 
     // Calculate impeller sizing
     calculateImpellerSizing(volumeFlowRate, polytropicHead, compressor.getSpeed());
+    String warning = getImpellerSizingWarning();
+    if (!warning.isEmpty() && !warning.equals(lastSizingWarning)) {
+      logger.warn("{}", warning);
+    }
+    lastSizingWarning = warning;
     if (!Double.isFinite(impellerDiameter)) {
       return;
     }
@@ -944,6 +955,23 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
    */
   public boolean isImpellerSizingFeasible() {
     return getImpellerSizingIssues().isEmpty();
+  }
+
+  /**
+   * Qualify weights derived from the fixed-speed impeller candidate. Preserve the shaft speed because changing it
+   * independently of the compressor would invalidate the common basis for diameter, torque and rotor dynamics.
+   *
+   * @return equipment, sizing speed and violated limits, or an empty string when the inlet screen passes
+   */
+  public String getImpellerSizingWarning() {
+    List<String> issues = getImpellerSizingIssues();
+    if (issues.isEmpty()) {
+      return "";
+    }
+    String name = getProcessEquipment() == null ? "Compressor" : getProcessEquipment().getName();
+    return name + ": impeller sizing failed at " + impellerSizingSpeedRPM
+        + " rpm. Verify shaft speed before using the skid weight or weight-based estimates. "
+        + String.join(" ", issues);
   }
 
   /**

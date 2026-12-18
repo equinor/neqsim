@@ -97,9 +97,22 @@ public abstract class AbstractAdsorptionModel implements AdsorptionInterface {
    */
   protected abstract void loadParameters(int phaseNum);
 
+  /** Per-component generic fallback flags from the most recent parameter lookup. */
+  protected boolean[] genericParameters;
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean usedGenericParameters(int component) {
+    if (!calculated || genericParameters == null) {
+      throw new IllegalStateException("Calculate adsorption with database parameters before checking fallback");
+    }
+    return genericParameters[component];
+  }
+
   /** {@inheritDoc} */
   @Override
   public void setSolidMaterial(String solidM) {
+    genericParameters = null;
     this.solidMaterial = solidM;
     this.calculated = false;
   }
@@ -287,6 +300,7 @@ public abstract class AbstractAdsorptionModel implements AdsorptionInterface {
    * @param system the thermodynamic system
    */
   public void setSystem(SystemInterface system) {
+    genericParameters = null;
     this.system = system;
     initializeArrays();
     this.calculated = false;

@@ -8,7 +8,10 @@ import java.lang.reflect.Method;
 import java.util.Arrays;
 import org.ejml.data.DMatrixRMaj;
 import org.junit.jupiter.api.Test;
+import neqsim.chemicalreactions.ChemicalReactionOperations;
+import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * Regression coverage for finite chemical-equilibrium steps after the EJML migration.
@@ -17,6 +20,38 @@ import neqsim.thermo.system.SystemSrkEos;
  * @version 1.0
  */
 class ChemicalEquilibriumLinearSolveTest {
+  /** Checks the iterated Statoil CPA activities against full reference evaluations after changes in T and P. */
+  @Test
+  void fixedConditionSoluteReferencesMatchFreshEvaluationsAfterSpeciation() {
+    SystemElectrolyteCPAstatoil fluid = new SystemElectrolyteCPAstatoil(303.15, 14.0);
+    fluid.addComponent("water", 55.508);
+    fluid.addComponent("CO2", 0.1);
+    fluid.addComponent("Na+", 0.1);
+    fluid.addComponent("Cl-", 0.1);
+    fluid.chemicalReactionInit();
+    fluid.createDatabase(true);
+    fluid.setMixingRule(10);
+    fluid.setMultiPhaseCheck(true);
+    new ThermodynamicOperations(fluid).TPflash();
+
+    int aqueous = fluid.getPhaseNumberOfPhase("aqueous");
+    ChemicalReactionOperations reactions = fluid.getChemicalReactionOperations();
+    ChemicalEquilibrium equilibrium = new ChemicalEquilibrium(reactions.getAmatrix(), reactions.calcBVector(), fluid,
+        reactions.getComponents(), aqueous);
+    for (double[] state : new double[][] {{310.0, 12.0}, {330.0, 30.0}}) {
+      fluid.setTemperature(state[0]);
+      fluid.setPressure(state[1]);
+      fluid.init(1, aqueous);
+      reactions.calcChemRefPot(aqueous);
+      equilibrium.calcRefPot();
+      assertTrue(equilibrium.solve());
+      assertTrue(equilibrium.getLastIterationCount() >= 2);
+      double[] iterated = equilibrium.logactivityVec.clone();
+      equilibrium.calcRefPot();
+      assertArrayEquals(equilibrium.logactivityVec, iterated, 1.0e-10);
+    }
+  }
+
   /**
    * Exercises the existing SVD fallback through the full-M-matrix chemical solve.
    */

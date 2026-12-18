@@ -6,12 +6,24 @@ import neqsim.util.unit.LengthUnit;
 import neqsim.util.unit.PressureUnit;
 import neqsim.util.unit.TemperatureUnit;
 
-/** Immutable, typed engineering value for one declared equipment design condition. */
+/**
+ * Immutable, typed engineering value for one declared equipment design condition.
+ *
+ * @author NeqSim Development Team
+ * @version 1.0
+ */
 public final class DesignConditionValue implements Serializable {
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1000L;
 
+  /** Dimensions supported by the unit conversion. */
   private enum Dimension {
-    PRESSURE, TEMPERATURE, LENGTH
+    /** Pressure. */
+    PRESSURE,
+    /** Temperature. */
+    TEMPERATURE,
+    /** Length. */
+    LENGTH
   }
 
   /** Supported declared design-condition quantities and their canonical storage units. */
@@ -27,23 +39,43 @@ public final class DesignConditionValue implements Serializable {
     /** Corrosion allowance, stored in millimetres. */
     CORROSION_ALLOWANCE(Dimension.LENGTH, "mm");
 
+    /** Physical dimension used for conversion. */
     private final Dimension dimension;
+    /** Canonical unit used for storage. */
     private final String canonicalUnit;
 
+    /**
+     * Defines the dimension and canonical unit of a condition.
+     *
+     * @param dimension physical dimension
+     * @param canonicalUnit canonical storage unit
+     */
     Type(Dimension dimension, String canonicalUnit) {
       this.dimension = dimension;
       this.canonicalUnit = canonicalUnit;
     }
 
-    /** @return canonical storage unit */
+    /**
+     * Returns the canonical storage unit.
+     *
+     * @return canonical storage unit
+     */
     public String getCanonicalUnit() {
       return canonicalUnit;
     }
   }
 
+  /** Declared condition type. */
   private final Type type;
+  /** Value converted to the condition's canonical unit. */
   private final double canonicalValue;
 
+  /**
+   * Creates a condition from a validated canonical value.
+   *
+   * @param type declared condition type
+   * @param canonicalValue value in the canonical unit
+   */
   private DesignConditionValue(Type type, double canonicalValue) {
     this.type = type;
     this.canonicalValue = canonicalValue;
@@ -73,17 +105,29 @@ public final class DesignConditionValue implements Serializable {
     return new DesignConditionValue(type, converted);
   }
 
-  /** @return declared condition type */
+  /**
+   * Returns the declared condition type.
+   *
+   * @return declared condition type
+   */
   public Type getType() {
     return type;
   }
 
-  /** @return value in the canonical unit returned by {@link Type#getCanonicalUnit()} */
+  /**
+   * Returns the stored value.
+   *
+   * @return value in the canonical unit returned by {@link Type#getCanonicalUnit()}
+   */
   public double getCanonicalValue() {
     return canonicalValue;
   }
 
-  /** @return canonical storage unit */
+  /**
+   * Returns the canonical storage unit.
+   *
+   * @return canonical storage unit
+   */
   public String getCanonicalUnit() {
     return type.getCanonicalUnit();
   }
@@ -101,6 +145,15 @@ public final class DesignConditionValue implements Serializable {
     return convert(canonicalValue, type.getCanonicalUnit(), unit.trim(), type.dimension);
   }
 
+  /**
+   * Converts a value between units of the given dimension.
+   *
+   * @param value value to convert
+   * @param fromUnit source unit
+   * @param toUnit destination unit
+   * @param dimension physical dimension
+   * @return converted value
+   */
   private static double convert(double value, String fromUnit, String toUnit, Dimension dimension) {
     switch (dimension) {
     case PRESSURE:
@@ -114,6 +167,13 @@ public final class DesignConditionValue implements Serializable {
     }
   }
 
+  /**
+   * Checks the physical bounds of a canonical condition value.
+   *
+   * @param type declared condition type
+   * @param canonicalValue value in the canonical unit
+   * @throws IllegalArgumentException if the value is outside its physical range
+   */
   private static void validatePhysicalRange(Type type, double canonicalValue) {
     if ((type == Type.DESIGN_PRESSURE || type == Type.RELIEF_SET_PRESSURE) && canonicalValue < 0.0) {
       throw new IllegalArgumentException(type + " cannot be below absolute vacuum");

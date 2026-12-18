@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE import-control PUBLIC "-//Checkstyle//DTD ImportControl Configuration 1.4//EN"
+    "https://checkstyle.org/dtds/import_control_1_4.dtd">
+<import-control pkg="neqsim" strategyOnMismatch="allowed">
+  <subpackage name="thermo|thermodynamicoperations" regex="true" strategyOnMismatch="allowed">
+    <disallow pkg="neqsim.process" />
+    <disallow pkg="neqsim.mcp" />
+    <disallow pkg="neqsim.util.agentic" />
+  </subpackage>
+</import-control>

@@ -4,7 +4,7 @@ on:
   pull_request:
     paths:
       - "examples/notebooks/complete_offshore_process_engineering_study.ipynb"
-      - "devtools/test_complete_offshore_engineering_study.py"
+      - "devtools/tests/test_complete_offshore_engineering_study.py"
       - "src/main/java/neqsim/process/engineering/**"
       - "src/test/java/neqsim/process/engineering/**"
       - ".github/workflows/examples-execute-complete-offshore-engineering-notebook.yml"

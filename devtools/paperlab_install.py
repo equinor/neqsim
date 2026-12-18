@@ -179,9 +179,7 @@ def _export_agents(args):
         else:
             install_agent.export_agent_to_vscode(name, source_file, target_dir)
         count += 1
-    print(
-        f"[OK] PaperLab agents exported: {count} -> {target_dir}"
-    )
+    print(f"[OK] PaperLab agents exported: {count} -> {target_dir}")
     return count
 
 
@@ -203,16 +201,12 @@ def _export_skills(args):
     count = 0
     for name, source_dir in iter_paperlab_skills(args.include_internal):
         if args.dry_run:
-            print(
-                f"[DRY] skill {name} -> {target_dir / name}"
-            )
+            print(f"[DRY] skill {name} -> {target_dir / name}")
         else:
             dest = install_skill.export_skill_to_vscode(name, source_dir, target_dir)
             _ensure_skill_frontmatter(dest, name)
         count += 1
-    print(
-        f"[OK] PaperLab skills exported: {count} -> {target_dir}"
-    )
+    print(f"[OK] PaperLab skills exported: {count} -> {target_dir}")
     return count
 
 

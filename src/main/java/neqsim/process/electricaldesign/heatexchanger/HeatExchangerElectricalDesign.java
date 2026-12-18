@@ -137,7 +137,6 @@ public class HeatExchangerElectricalDesign extends ElectricalDesign {
     }
     calculateAuxiliaryLoads();
 
-    double totalKW = getElectricalInputKW() + totalAuxiliaryKW;
     if (heatExchangerType == HeatExchangerType.SHELL_AND_TUBE) {
       setElectricalInputKW(totalAuxiliaryKW);
       if (totalAuxiliaryKW > 0 && getPowerFactor() > 0) {

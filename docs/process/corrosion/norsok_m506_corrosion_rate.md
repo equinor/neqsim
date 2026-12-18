@@ -19,6 +19,14 @@ Choose the calculation that matches the basis of the study.
   CO2-saturated water is known to be high (about 4.8 at 25 C and 1 bar CO2, against about 3.9 from the
   literature and the "acidgas" method), so compare with the correlation pH before relying on it.
 
+The optional FeCO3 saturation calculation in `NorsokM506ElectrolyteBridge` uses
+the [Sun, Nesic and Woollam (2009) correlation](https://doi.org/10.1016/j.corsci.2009.03.009),
+Eq. (15), with Fe2+, CO3-- and ionic strength in **mol/L** and Ksp in
+**mol²/L²**. These units are defined in the source's Eqs. (2)–(3). The adapter
+therefore uses `getMolarity(aqueous)` after the flash. Neither legacy
+`getMolality()` (mol/kg solution for eCPA) nor the explicit
+`getMolalityPerKgWater()` matches this correlation's concentration basis.
+
 The kernel accepts only the unamended `NORSOK-M-506 2017` edition identifier. It evaluates the legacy de Waard-Milliams screening equations. Standards Norway identified
 that edition as current and under systematic review in May 2026; the catalog record was checked on
 2026-08-02 against the [publisher notice](https://standard.no/en/news/norsok-m-5062017-co2-corrosion-rate-calculation-model-is-on-systematic-review/).

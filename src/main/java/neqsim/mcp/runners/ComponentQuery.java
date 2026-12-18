@@ -13,6 +13,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import neqsim.thermo.component.ComponentNameResolver;
 
 /**
  * Queries the NeqSim component database for MCP and API integration.
@@ -23,7 +24,8 @@ import com.google.gson.JsonObject;
  * </p>
  *
  * <p>
- * Component names are loaded once from the resource file {@code neqsim_component_names.txt} and cached in memory. For
+ * Component names are loaded once from the resource file {@code neqsim_component_names.txt} and cached in memory.
+ * Explicit aliases are resolved through the same {@link ComponentNameResolver} used by the thermodynamic engine. For
  * richer property queries, the H2 database (COMP table) is used.
  * </p>
  *
@@ -58,21 +60,59 @@ public final class ComponentQuery {
   }
 
   /**
-   * Checks whether a component name exists in the database.
+   * Checks whether a database component name or an explicit engine alias is known.
    *
    * @param name the component name to check (case-insensitive)
    * @return true if the component is known
    */
   public static boolean isValid(String name) {
-    if (name == null || name.trim().isEmpty()) {
-      return false;
-    }
-    ensureLoaded();
-    return cachedNamesLower.contains(name.trim().toLowerCase(Locale.ENGLISH));
+    return resolveKnownName(name) != null;
   }
 
   /**
-   * Searches for components whose name contains the query string (case-insensitive).
+   * Resolves an exact engine alias and verifies its canonical identity against the component catalog.
+   *
+   * @param name component name or alias, possibly null or blank
+   * @return the canonical component name, or null for an unknown name
+   */
+  private static String resolveKnownName(String name) {
+    if (name == null || name.trim().isEmpty()) {
+      return null;
+    }
+    ensureLoaded();
+    String resolved = ComponentNameResolver.resolve(name.trim());
+    int index = findCatalogIndex(resolved);
+    if (index < 0) {
+      return null;
+    }
+    String catalogName = cachedNames.get(index);
+    return catalogName.equalsIgnoreCase(resolved) ? catalogName : resolved;
+  }
+
+  /**
+   * Finds a catalog entry for a resolved engine name, including legacy catalog locant separators.
+   *
+   * @param resolved the resolved component name
+   * @return catalog index, or -1 when the component is not in the catalog
+   */
+  private static int findCatalogIndex(String resolved) {
+    int index = cachedNamesLower.indexOf(resolved.toLowerCase(Locale.ENGLISH));
+    if (index >= 0 || !ComponentNameResolver.isKnownName(resolved)) {
+      return index;
+    }
+    // The legacy catalog uses commas where some canonical database names use dots between digits.
+    String key = ComponentNameResolver.normalize(resolved);
+    for (int i = 0; i < cachedNames.size(); i++) {
+      if (key.equals(ComponentNameResolver.normalize(cachedNames.get(i)))) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * Searches for components whose name contains the query string (case-insensitive), including the canonical name of an
+   * exact engine alias without duplicating an existing substring match.
    *
    * @param query the search term (substring match)
    * @return JSON string with an array of matching component names
@@ -90,8 +130,12 @@ public final class ComponentQuery {
       }
     } else {
       String queryLower = query.trim().toLowerCase(Locale.ENGLISH);
+      String resolved = resolveKnownName(query);
+      int resolvedIndex = resolved == null ? -1 : findCatalogIndex(resolved);
       for (int i = 0; i < cachedNames.size(); i++) {
-        if (cachedNamesLower.get(i).contains(queryLower)) {
+        if (i == resolvedIndex) {
+          matches.add(resolved);
+        } else if (cachedNamesLower.get(i).contains(queryLower)) {
           matches.add(cachedNames.get(i));
         }
       }
@@ -120,10 +164,10 @@ public final class ComponentQuery {
 
     String inputLower = name.trim().toLowerCase(Locale.ENGLISH);
 
-    // Exact match
-    if (cachedNamesLower.contains(inputLower)) {
-      int idx = cachedNamesLower.indexOf(inputLower);
-      return cachedNames.get(idx);
+    // Resolve explicit aliases before offering a fuzzy spelling suggestion.
+    String resolved = resolveKnownName(name);
+    if (resolved != null) {
+      return resolved;
     }
 
     // Find closest by Levenshtein distance
@@ -153,7 +197,7 @@ public final class ComponentQuery {
    * acentric factor.
    * </p>
    *
-   * @param name the exact component name
+   * @param name the component name or explicit engine alias (case-insensitive)
    * @return JSON string with component properties, or error if not found
    */
   public static String getInfo(String name) {
@@ -162,7 +206,8 @@ public final class ComponentQuery {
     }
 
     String trimmed = name.trim();
-    if (!isValid(trimmed)) {
+    String resolved = resolveKnownName(trimmed);
+    if (resolved == null) {
       String suggestion = closestMatch(trimmed);
       String fix = suggestion != null ? "Did you mean '" + suggestion + "'?"
           : "Use search() to find valid component names";
@@ -173,7 +218,7 @@ public final class ComponentQuery {
     try (neqsim.util.database.NeqSimDataBase database = new neqsim.util.database.NeqSimDataBase()) {
       java.sql.ResultSet dataSet = database
           .getResultSet("SELECT NAME, FORMULA, MOLARMASS, TC, PC, ACSFACT, NORMBOIL FROM comp " + "WHERE NAME='"
-              + trimmed.replace("'", "''") + "'");
+              + resolved.replace("'", "''") + "'");
 
       if (dataSet.next()) {
         JsonObject result = new JsonObject();
@@ -242,8 +287,8 @@ public final class ComponentQuery {
         loadFromDatabase(names, namesLower);
       }
 
-      cachedNames = names;
       cachedNamesLower = namesLower;
+      cachedNames = names;
     }
   }
 

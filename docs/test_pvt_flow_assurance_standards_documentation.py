@@ -48,6 +48,8 @@ SCOPE_PAGES = (
 )
 
 PVT_LANDING_PAGE = DOCS / "pvtsimulation/README.md"
+PVT_INDEX_PAGE = DOCS / "pvtsimulation/index.md"
+REFERENCE_MANUAL_INDEX = DOCS / "REFERENCE_MANUAL_INDEX.md"
 STANDARDS_LANDING_PAGE = DOCS / "standards/README.md"
 PVT_SEPARATOR_TEST = (
     DOCS.parent
@@ -217,6 +219,30 @@ class PvtFlowAssuranceStandardsDocumentationContractTest(unittest.TestCase):
             with self.subTest(regression_marker=marker):
                 self.assertIn(marker, java_test)
 
+    def test_pvt_landing_page_owns_reservoir_navigation(self):
+        landing = PVT_LANDING_PAGE.read_text(encoding="utf-8")
+        index = PVT_INDEX_PAGE.read_text(encoding="utf-8")
+        _title, _description, index_body = parse_front_matter(index)
+
+        self.assertEqual("{% include_relative README.md %}", index_body.strip())
+        expected_targets = (
+            "pedersen_method_qualification",
+            "pvt_fluid_study_report",
+            "dle_mass_audit",
+            "separator_mass_audit",
+            "reservoir_history_intake",
+            "pvt_forward_proxy",
+            "reservoir_material_balance",
+            "reservoir_aquifer_uncertainty",
+            "depletion_pvt_generation",
+            "reservoir_phase_production",
+            "laboratory_gas_density_consistency",
+            "laboratory_cvd_material_balance",
+        )
+        for target in expected_targets:
+            with self.subTest(target=target):
+                self.assertIn(f"]({target})", landing)
+
     def test_e300_component_name_resolution_matches_implementation(self):
         guide = E300_IMPORT_PAGE.read_text(encoding="utf-8")
         reader = E300_READER.read_text(encoding="utf-8")
@@ -240,8 +266,10 @@ class PvtFlowAssuranceStandardsDocumentationContractTest(unittest.TestCase):
             'if (!normalized.matches("C\\\\d+")',
             "ComponentNameResolver.isKnownName(trimmedName)",
             "ComponentNameResolver.resolve(trimmedName)",
-            "fluid.addTBPfraction("
-            "name, ZI.get(counter), MW.get(counter) / 1000.0, stddensity)",
+            (
+                "fluid.addTBPfraction("
+                "name, ZI.get(counter), MW.get(counter) / 1000.0, stddensity)"
+            ),
         )
         for marker in source_markers:
             with self.subTest(source_marker=marker):
@@ -256,6 +284,33 @@ class PvtFlowAssuranceStandardsDocumentationContractTest(unittest.TestCase):
         for marker in regression_markers:
             with self.subTest(regression_marker=marker):
                 self.assertIn(marker, java_test)
+
+    def test_mineral_scale_and_corrosion_guides_are_indexed(self):
+        landing_page = PVT_LANDING_PAGE.read_text(encoding="utf-8")
+        reference_index = REFERENCE_MANUAL_INDEX.read_text(encoding="utf-8")
+        routes = (
+            (
+                "mineral_scale_formation",
+                "pvtsimulation/mineral_scale_formation.md",
+            ),
+            (
+                "scale_prediction_api",
+                "pvtsimulation/scale_prediction_api.md",
+            ),
+            (
+                "mineral_scale_chemical_treatment_validation",
+                "pvtsimulation/mineral_scale_chemical_treatment_validation.md",
+            ),
+            (
+                "ph_stabilization_corrosion",
+                "pvtsimulation/ph_stabilization_corrosion.md",
+            ),
+        )
+
+        for landing_route, reference_route in routes:
+            with self.subTest(landing_route=landing_route):
+                self.assertEqual(landing_page.count(f"]({landing_route})"), 1)
+                self.assertEqual(reference_index.count(f"]({reference_route})"), 1)
 
     def test_erosion_prediction_guide_matches_source_and_regression(self):
         guide = EROSION_GUIDE.read_text(encoding="utf-8")
@@ -292,10 +347,14 @@ class PvtFlowAssuranceStandardsDocumentationContractTest(unittest.TestCase):
             'case "straight":',
             "public static SandLoadDefaults getSandLoadDefaults(String completionType)",
             "public void applySandLoadDefaults(String completionType",
-            "public double calcMaxVelocityForCorrosionProtection("
-            "boolean corrosionInhibited, boolean sandPresent)",
-            'return new String[] {"natural", "natural_failure", "sas", '
-            '"ohgp_incomplete", "ohgp_complete"}',
+            (
+                "public double calcMaxVelocityForCorrosionProtection("
+                "boolean corrosionInhibited, boolean sandPresent)"
+            ),
+            (
+                'return new String[] {"natural", "natural_failure", "sas", '
+                '"ohgp_incomplete", "ohgp_complete"}'
+            ),
             'inputs.put("sandRate_kgday", sandRate)',
             'result.put("riskLevel", riskLevel)',
         )
@@ -338,14 +397,6 @@ class PvtFlowAssuranceStandardsDocumentationContractTest(unittest.TestCase):
                 rendered = remove_fenced_code(body)
                 headings = re.findall(r"^#\s+(.+?)\s*$", rendered, re.MULTILINE)
                 self.assertEqual([], headings)
-
-    def test_pages_have_balanced_fenced_code(self):
-        for page in SCOPE_PAGES:
-            with self.subTest(page=page):
-                _title, _description, body = parse_front_matter(
-                    page.read_text(encoding="utf-8")
-                )
-                remove_fenced_code(body)
 
     def test_pages_use_supported_math_delimiters(self):
         unsupported = re.compile(r"\\\[|\\\]|\\\(|\\\)")

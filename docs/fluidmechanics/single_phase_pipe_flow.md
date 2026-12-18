@@ -5,6 +5,16 @@ description: "Architecture and usage of PipeFlowSystem for single-phase gas pipe
 
 ## Overview
 
+For a steady, source-free thermal `OnePhasePipeLine`, check the inlet and outlet
+mass rates and each cell's density times velocity times local area under mesh
+refinement. Cell velocities use the physical density at the local pressure and
+temperature. Staggered face velocities serve the finite-volume equations.
+During transients, include inventory change in the mass balance.
+The steady continuity reconstruction requires a single-phase inlet. A multiphase
+inlet retains the previous staggered velocity calculation to avoid assigning
+the total stream rate to phase zero. Use a multiphase model to quantify slip
+or liquid holdup.
+
 NeqSim provides single-phase gas pipeline simulation capabilities through the `PipeFlowSystem` class, implementing a staggered grid finite volume method with TDMA (Tri-Diagonal Matrix Algorithm) solver.
 
 ## Architecture
@@ -450,6 +460,20 @@ profile/range, cell Peclet numbers, full-step physical dispersion numbers, and b
 conditions. Its array getters return defensive copies and `toJson()` is suitable for
 Python-side result capture.
 
+Each independent component residual is scaled by the largest of its absolute initial inventory,
+absolute net boundary mass and 1 kg. The last component is the dependent species, closed as one
+minus the others. Its residual equals the total-mass closure residual minus the sum of the
+independent component residuals. Its denominator is additionally bounded below by the total
+initial linepack mass. The numerical tolerance is unchanged, but the dependent species now
+has a different normalization: a small hydraulic closure error need not trigger
+`COMPONENT_BALANCE_FAILED` when the last species is present only in trace amounts (for example
+$10^{-11}$ of an 8,500 t export line). Composition boundedness and independent-component
+checks remain in force. Absolute component residuals are unchanged and remain available
+through the report. A passing dependent-species residual does not establish relative accuracy
+of a trace concentration against that species' own inventory; use the absolute residual and
+application-specific concentration accuracy requirements when assessing trace contaminants. Measured 7 December 2026 on a 200 km gas line with n-decane last: the dependent residual
+was $7\times10^{-8}$ of the trace inventory and $\approx10^{-11}$ of the linepack.
+
 For constant velocity and cell length, modified-equation analysis of the compatibility method
 gives
 
@@ -541,10 +565,8 @@ The active coupled refinement regression advances the same physical pulse and re
 6 nodes/120 s, 12 nodes/60 s, and 24 nodes/30 s. At common 120 s sample times, it requires the
 mean absolute outlet-composition difference between the two finer solutions to be smaller than
 the difference between the two coarser solutions while every resolution retains the same EOS,
-boundedness, and conservation gates. Exact-head Java 21 CI executes all three resolutions and
-the independent 30-minute pulse repeatability test together. The comparison is a Cauchy-
-convergence check and does not define an exact analytical solution for the coupled compressible
-case.
+boundedness, and conservation gates. This comparison tests convergence between refinements;
+it does not define an exact analytical solution for the coupled compressible case.
 
 Zero or reversed face flow still fails explicitly because an external upwind composition is not
 yet defined. `OnePhasePipeLine` also performs an independent multiphase TP flash on cloned schedule

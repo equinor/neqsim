@@ -142,7 +142,7 @@ public final class ProfessionalPidDiagramRenderer {
   private static final double FRAME_BOTTOM = 584.0;
   private static final double EXCHANGER_SHEET_BOTTOM = 478.0;
   private static final double EXCHANGER_ROW = 25.0;
-  /** Actual valve-port instrument details assigned to their existing primary sheet. */
+  /** Actual vessel-tap or stream-port instrument details assigned to their existing primary sheet. */
   private final Map<String, List<PidElement>> instrumentDetails = new LinkedHashMap<String, List<PidElement>>();
   /** Planned reciprocal detail sheet for each actual instrument. */
   private final Map<String, String> instrumentDetailSheetNumbers = new LinkedHashMap<String, String>();
@@ -914,7 +914,20 @@ public final class ProfessionalPidDiagramRenderer {
       Node measurement = scene.instrument(sensor, 520, y);
       if (vessel) {
         double py = body.y - body.height / 2 + body.height * (vesselIndex + 1) / (vesselSensors.size() + 1);
-        double channel = Math.min(415, 425 - Math.max(0, outletSensorCount - 1) * 9 - 12) - vesselIndex * 11;
+        double firstChannel;
+        double lastChannel;
+        double laneSpacing;
+        if (outletSensorCount > 0) {
+          lastChannel = 425 - (outletSensorCount - 1) * 9 - 12;
+          laneSpacing = Math.min(8,
+              Math.max(0, lastChannel - body.right().x - 6) / Math.max(1, vesselSensors.size() - 1));
+          firstChannel = lastChannel - laneSpacing * (vesselSensors.size() - 1);
+        } else {
+          firstChannel = 438;
+          lastChannel = 493;
+          laneSpacing = 11;
+        }
+        double channel = y <= py ? firstChannel + vesselIndex * laneSpacing : lastChannel - vesselIndex * laneSpacing;
         Point tap = ProfessionalPidSymbolLibrary.vesselSensingTap(body.x, body.y, body.width, body.height, py);
         scene.sensing(body, tap, measurement, "l",
             points(tap, new Point(channel, py), new Point(channel, y), measurement.left()), sensor.getTag());
@@ -993,7 +1006,7 @@ public final class ProfessionalPidDiagramRenderer {
       for (PidElement detail : details) {
         references.add(detail.getTag() + " / PID-" + instrumentDetailSheetNumbers.get(detail.getTag()));
       }
-      scene.text(25, 518, "Actual valve-port instrumentation details: " + join(references), 3, null);
+      scene.text(25, 518, "Actual bound instrumentation details: " + join(references), 3, null);
     }
     scene.finish();
   }
@@ -1012,7 +1025,7 @@ public final class ProfessionalPidDiagramRenderer {
   }
 
   /**
-   * Assigns actual valve-port measurements to the primary sheet that represents that exact valve.
+   * Assigns actual vessel-tap and stream-port measurements to the primary sheet that represents their owner.
    *
    * @param primary actual primary equipment in drawing order
    */
@@ -1021,22 +1034,35 @@ public final class ProfessionalPidDiagramRenderer {
       if (unit instanceof HeatExchanger) {
         continue; // The four-port template owns each exact exchanger and adjacent valve sensing segment.
       }
-      List<PidElement> rows = new ArrayList<PidElement>();
+      List<PidElement> outletRows = new ArrayList<PidElement>();
+      List<PidElement> vesselRows = new ArrayList<PidElement>();
       for (PidElement element : model.getElementsForEquipment(unit.getName())) {
         Attachment attachment = projection.getAttachments().get(element.getTag());
-        if (attachment.getKind() == PidPhysicalProjection.Kind.SENSING
-            && ("VESSEL".equals(attachment.getDirection()) || "OUTLET".equals(attachment.getDirection()))) {
-          rows.add(element);
+        if (attachment.getKind() != PidPhysicalProjection.Kind.SENSING) {
+          continue;
+        }
+        if ("VESSEL".equals(attachment.getDirection())) {
+          vesselRows.add(element);
+        } else if ("OUTLET".equals(attachment.getDirection())
+            && !(unit instanceof Separator && attachment.getStreamIndex() > 0)) {
+          outletRows.add(element);
         }
       }
-      int overflow = rows.size() - 6;
+      List<PidElement> rows = new ArrayList<PidElement>(outletRows);
+      rows.addAll(vesselRows);
+      int overflow = Math.max(rows.size() - 6, vesselRows.size() - 4);
+      Set<String> detailTags = new LinkedHashSet<String>();
       for (int index = rows.size() - 1; index >= 0 && overflow > 0; index--) {
         PidElement element = rows.get(index);
         Attachment attachment = projection.getAttachments().get(element.getTag());
-        if (element.getConnectedElementIds().isEmpty() && "OUTLET".equals(attachment.getDirection())
-            && !attachment.getBoundSimulationName().isEmpty()) {
-          addInstrumentDetail(unit.getName(), element);
+        if (!attachment.getBoundSimulationName().isEmpty()) {
+          detailTags.add(element.getTag());
           overflow--;
+        }
+      }
+      for (PidElement element : rows) {
+        if (detailTags.contains(element.getTag())) {
+          addInstrumentDetail(unit.getName(), element);
         }
       }
     }
@@ -1289,9 +1315,9 @@ public final class ProfessionalPidDiagramRenderer {
   }
 
   /**
-   * Draws actual existing stream-segment instrument contexts with reciprocal main-sheet references.
+   * Draws actual existing vessel-tap or stream-segment contexts with reciprocal main-sheet references.
    *
-   * @param primary actual primary equipment whose valve ports supply the measured segments
+   * @param primary actual primary equipment owning the measured locations
    */
   private void renderInstrumentDetails(ProcessEquipmentInterface primary) {
     List<PidElement> details = instrumentDetails.get(primary.getName());
@@ -1311,16 +1337,30 @@ public final class ProfessionalPidDiagramRenderer {
           signalEnds(scene, element.getTag(), function);
           continue;
         }
-        ProcessEquipmentInterface valve = equipment.get(attachment.getEquipmentTag());
-        List<StreamInterface> ports = "INLET".equals(attachment.getDirection()) ? valve.getInletStreams()
-            : valve.getOutletStreams();
+        ProcessEquipmentInterface owner = equipment.get(attachment.getEquipmentTag());
+        if ("VESSEL".equals(attachment.getDirection())) {
+          scene.text(25, y - 60, "DETAIL " + element.getTag() + " | actual " + owner.getName() + " VESSEL tap | main "
+              + sheetLabel(primary.getName()), 3, null);
+          Family family = ProfessionalPidSymbolLibrary.family(owner);
+          double width = family == Family.HORIZONTAL_VESSEL ? 70 : 42;
+          double height = family == Family.VERTICAL_VESSEL ? 64 : 42;
+          Node vessel = scene.node("detail-owner:" + element.getTag(), family, 250, y, width, height, owner.getName());
+          Node measurement = scene.instrument(element, 500, y);
+          Point tap = ProfessionalPidSymbolLibrary.vesselSensingTap(vessel.x, vessel.y, vessel.width, vessel.height,
+              vessel.y);
+          scene.sensing(vessel, tap, measurement, "l", points(tap, measurement.left()), element.getTag());
+          signalEnds(scene, element.getTag(), measurement);
+          continue;
+        }
+        List<StreamInterface> ports = "INLET".equals(attachment.getDirection()) ? owner.getInletStreams()
+            : owner.getOutletStreams();
         StreamInterface stream = ports.get(attachment.getStreamIndex());
-        scene.text(25, y - 60, "DETAIL " + element.getTag() + " | actual " + valve.getName() + " "
+        scene.text(25, y - 60, "DETAIL " + element.getTag() + " | actual " + owner.getName() + " "
             + attachment.getDirection() + " port | main " + sheetLabel(primary.getName()), 3, null);
-        String source = valve.getName() + " " + attachment.getDirection() + " / PID-"
+        String source = owner.getName() + " " + attachment.getDirection() + " / PID-"
             + mainSheetNumbers.get(primary.getName());
         String destination = "B/L " + lineNumber(stream);
-        if (materialPathTags.contains(valve.getName())) {
+        if (materialPathTags.contains(owner.getName())) {
           source = upstreamLabel(stream);
           ProcessEquipmentInterface target = soleConsumer(stream);
           if (target != null) {
@@ -1328,7 +1368,7 @@ public final class ProfessionalPidDiagramRenderer {
           }
         } else {
           for (ProcessEquipmentInterface consumer : process.getUnitOperations()) {
-            if (consumer != valve && !(consumer instanceof StreamInterface)
+            if (consumer != owner && !(consumer instanceof StreamInterface)
                 && consumer.getInletStreams().contains(stream)) {
               destination = consumer.getName() + " INLET / PID-" + mainSheetNumbers.get(primary.getName());
               break;
@@ -1342,12 +1382,12 @@ public final class ProfessionalPidDiagramRenderer {
         Point tap = new Point(300, y);
         scene.sensing(null, tap, measurement, "b",
             points(tap, new Point(300, y - 18), new Point(400, y - 18), measurement.bottom()), element.getTag());
-        scene.lineLabel(stream.getName(), 420, y + 15, valve.getName());
+        scene.lineLabel(stream.getName(), 420, y + 15, owner.getName());
         signalEnds(scene, element.getTag(), measurement);
       }
       scene.text(25, 505,
-          "Detail views repeat the identified existing segment only; no additional valve or pipeline is implied.", 3,
-          null);
+          "Detail views repeat the identified existing tap or segment only; no additional vessel or pipeline is implied.",
+          3, null);
       scene.finish();
     }
   }

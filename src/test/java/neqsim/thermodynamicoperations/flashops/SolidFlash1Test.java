@@ -17,6 +17,44 @@ import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 public class SolidFlash1Test extends neqsim.NeqSimTest {
+  /**
+   * Check trace CO2 precipitation against the independent solid-enabled TP flash across the LNG freezing onset.
+   *
+   * @param temperature temperature in kelvin
+   */
+  @ParameterizedTest
+  @ValueSource(doubles = {90.0, 100.0, 106.0, 110.0, 111.0, 112.0})
+  void traceCarbonDioxideInLiquidCarrier(double temperature) {
+    SystemInterface fluid = new SystemSrkEos(temperature, 5.0);
+    double co2 = 200.0e-6;
+    fluid.addComponent("nitrogen", 0.02 * (1.0 - co2));
+    fluid.addComponent("methane", 0.91 * (1.0 - co2));
+    fluid.addComponent("ethane", 0.055 * (1.0 - co2));
+    fluid.addComponent("propane", 0.015 * (1.0 - co2));
+    fluid.addComponent("CO2", co2);
+    fluid.setMixingRule(2);
+    fluid.setSolidPhaseCheck("CO2");
+    SystemInterface reference = fluid.clone();
+    new ThermodynamicOperations(reference).TPflash();
+    ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
+    for (int repeat = 0; repeat < 2; repeat++) {
+      ops.TPSolidflash();
+      assertConserved(fluid);
+      assertEquals(temperature < 112.0, fluid.hasPhaseType(PhaseType.SOLID));
+      assertEquals(reference.getNumberOfPhases(), fluid.getNumberOfPhases());
+      if (temperature < 112.0) {
+        PhaseInterface solid = fluid.getPhase(PhaseType.SOLID);
+        PhaseInterface liquid = fluid.getPhase(0);
+        assertEquals(PhaseType.OIL, liquid.getType());
+        assertTrue(solid.getBeta() > 0.0 && solid.getBeta() < co2);
+        assertEquals(reference.getPhase(PhaseType.SOLID).getBeta(), solid.getBeta(), 1.0e-9);
+        double ratio = liquid.getComponent("CO2").getx() * liquid.getComponent("CO2").getFugacityCoefficient()
+            / solid.getComponent("CO2").getFugacityCoefficient();
+        assertEquals(0.0, Math.log(ratio), 1.0e-10);
+      }
+    }
+  }
+
   @ParameterizedTest
   @ValueSource(doubles = {308.15, 318.15})
   void selectedSulfurConservesTraceTbpInventories(double temperature) {

@@ -173,7 +173,7 @@ def test_current_phase0_boundary(client):
     limitations = inventory.get("knownLimitations", {})
     require(
         limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 1,
+        and limitations.get("confirmedGapToolCount") == 4,
         "promoted trust accounting drifted",
         limitations,
     )

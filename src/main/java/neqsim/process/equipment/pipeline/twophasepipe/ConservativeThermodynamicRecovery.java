@@ -197,9 +197,8 @@ public final class ConservativeThermodynamicRecovery {
       fluid.init(3);
       fluid.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
       PhaseInterface eosPhase = fluid.getPhase(0);
-      // PhaseEos labels a root GAS when V/B exceeds 1.75, including a continuous dense root
-      // selected with the forced liquid branch near a supercritical transition. The conservative
-      // slot owns the requested root; the diagnostic label must not redefine that ownership.
+      // A continuous dense root can change its diagnostic label near a supercritical transition.
+      // The conservative slot owns the requested root even when the EOS classifies it as gas.
       if (!(eosPhase instanceof PhaseIdealGas)) {
         double compressibility = eosPhase.getIsothermalCompressibility();
         if (!(compressibility > 0.0) || !Double.isFinite(compressibility)) {
@@ -410,7 +409,8 @@ public final class ConservativeThermodynamicRecovery {
       double liquidMass = state[1] + state[2];
       double liquidEnthalpy = 0.0;
       double liquidViscosity = 0.0;
-      double liquidSoundSpeed = 0.0;
+      double oilSoundSpeed = 0.0;
+      double waterSoundSpeed = 0.0;
       double liquidArea = 0.0;
       double oilEnthalpy = 0.0;
       double waterEnthalpy = 0.0;
@@ -448,22 +448,27 @@ public final class ConservativeThermodynamicRecovery {
             section.setOilDensity(density);
             section.setOilViscosity(viscosity);
             oilEnthalpy = enthalpy;
+            oilSoundSpeed = soundSpeed;
           } else {
             section.setWaterDensity(density);
             section.setWaterViscosity(viscosity);
             waterEnthalpy = enthalpy;
+            waterSoundSpeed = soundSpeed;
           }
           liquidEnthalpy += state[phase] * enthalpy;
           double phaseArea = state[phase] / density;
           liquidArea += phaseArea;
           liquidViscosity += phaseArea * viscosity;
-          liquidSoundSpeed += phaseArea * soundSpeed;
         }
       }
       if (liquidMass > 0.0) {
         section.setLiquidEnthalpy(liquidEnthalpy / liquidMass);
         section.setLiquidViscosity(liquidViscosity / liquidArea);
-        section.setLiquidSoundSpeed(liquidSoundSpeed / liquidArea);
+        if (state[1] > 0.0 && state[2] > 0.0) {
+          section.setLiquidPhaseSoundSpeeds(oilSoundSpeed, waterSoundSpeed);
+        } else {
+          section.setLiquidSoundSpeed(state[1] > 0.0 ? oilSoundSpeed : waterSoundSpeed);
+        }
       }
       section.setPhaseEnthalpies(oilEnthalpy, waterEnthalpy);
       section.setMixtureHeatCapacity(cv / totalMass);

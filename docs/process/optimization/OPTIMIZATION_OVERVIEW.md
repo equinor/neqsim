@@ -1083,7 +1083,7 @@ ledger, both cycle receipts, `continuous/LIVING_REPORT.md`, the canonical HTML r
 `field_to_facility_acceptance_summary.json`. Use
 `--initial-shared-power-multiplier` and `--revised-shared-power-multiplier` only for finite values greater than 1.0.
 The complete regression remains
-`devtools.test_field_to_facility_living_workflow.FieldToFacilityLivingWorkflowTest`; it exercises the same reusable
+`devtools.tests.test_field_to_facility_living_workflow.FieldToFacilityLivingWorkflowTest`; it exercises the same reusable
 Python orchestration helpers and adds tamper-rejection assertions.
 
 The workflow asserts finite evaluation counts and runtime, full convergence/feasibility/restoration receipts, exact

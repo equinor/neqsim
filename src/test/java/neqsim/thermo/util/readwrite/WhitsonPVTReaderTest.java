@@ -106,6 +106,11 @@ public class WhitsonPVTReaderTest {
     return sb.toString();
   }
 
+  /**
+   * Verifies that the basic usage example returns density and viscosity at the flashed conditions.
+   *
+   * @throws IOException if the test parameter file cannot be written or read
+   */
   @Test
   void testReadSimpleFile() throws IOException {
     // Create temp file
@@ -125,6 +130,14 @@ public class WhitsonPVTReaderTest {
 
     // Verify EOS type (PR should create SystemPrEos)
     assertTrue(fluid.getClass().getName().contains("Pr"), "Should be PR EOS");
+
+    fluid.setTemperature(373.15);
+    fluid.setPressure(200.0);
+    new ThermodynamicOperations(fluid).TPflash();
+    fluid.initProperties();
+
+    assertEquals(538.8, fluid.getDensity("kg/m3"), 0.1);
+    assertEquals(0.1024, fluid.getViscosity("cP"), 0.001);
   }
 
   @Test

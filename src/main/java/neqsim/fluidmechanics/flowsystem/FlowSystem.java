@@ -110,6 +110,34 @@ public abstract class FlowSystem implements FlowSystemInterface, java.io.Seriali
   }
 
   /**
+   * Supply a zero heat duty when a pipe has no thermal boundary data. Reject partial data before building nodes.
+   *
+   * @return true when all leg wall coefficients are zero
+   */
+  protected boolean preparePipeThermalBoundaries() {
+    int size = numberOfFlowLegs + 1;
+    if (legOuterTemperatures == null && legOuterHeatTransferCoefficients == null
+        && legWallHeatTransferCoefficients == null) {
+      legOuterTemperatures = new double[size];
+      java.util.Arrays.fill(legOuterTemperatures, inletTemperature);
+      legOuterHeatTransferCoefficients = new double[size];
+      legWallHeatTransferCoefficients = new double[size];
+    }
+    if (legOuterTemperatures == null || legOuterTemperatures.length < size || legOuterHeatTransferCoefficients == null
+        || legOuterHeatTransferCoefficients.length < size || legWallHeatTransferCoefficients == null
+        || legWallHeatTransferCoefficients.length < size) {
+      throw new IllegalArgumentException("Provide leg outer temperatures, outer and wall heat transfer coefficients"
+          + " at all " + size + " endpoints, or omit all three arrays for adiabatic flow");
+    }
+    for (double coefficient : legWallHeatTransferCoefficients) {
+      if (coefficient != 0.0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
    * flowLegInit.
    */
   public void flowLegInit() {

@@ -786,6 +786,7 @@ public final class ComponentNameResolver {
     put(m, "nc7", "n-heptane");
     put(m, "nc8", "n-octane");
     put(m, "nc9", "n-nonane");
+    put(m, "neohexane", "22-dim-C4");
     put(m, "neopentane", "22-dim-C3");
     put(m, "nitricoxide", "NO");
     put(m, "nitrogendioxide", "NO2");

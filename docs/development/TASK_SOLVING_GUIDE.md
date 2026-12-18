@@ -29,8 +29,8 @@ Part 2 builds on Part 1: a living task is an ordinary task folder with a
 ## AI-Supported Task Solving While Developing
 
 Every engineering task follows a **3-step workflow** that combines AI research
-tools with NeqSim's physics-based API. Each task gets its own folder in
-`task_solve/` (gitignored — local working area only).
+tools with NeqSim's physics-based API. Each task gets its own folder under the
+resolved task root (by default `<user-home>/neqsim-agentic-ai/tasks/`).
 
 ```
  STEP 1                    STEP 2                    STEP 3
@@ -58,7 +58,7 @@ HTML reports — all in one session.
 
 **Alternative — manual step-by-step:**
 
-1. **Run the setup script** (auto-creates `task_solve/` on first use):
+1. **Run the setup script** (creates the task under the resolved task root):
    ```powershell
    neqsim new-task "JT cooling for rich gas"
    neqsim new-task "TEG dehydration sizing" --type B --author "Your Name"
@@ -75,24 +75,39 @@ HTML reports — all in one session.
      (wrong API signatures, missing docs, better examples, new warnings)
 
 > **New user?** The script is in `devtools/` (tracked in git), so it's available
-> immediately after `git clone`. It creates `task_solve/` automatically on first run.
+> immediately after `git clone`. By default it uses `<user-home>/neqsim-agentic-ai/tasks`,
+> outside the source repository.
 
-### Default Task Destination
+### Default Task and Document Folders
 
-Set a user-wide parent folder once, shared by future sessions and NeqSim clones:
+The conventional shared base is `<user-home>/neqsim-agentic-ai`, with `tasks/` for dated
+task folders and `docs/` for the recursive source-document library. This default
+is derived from the home folder and is not saved. To select a different base,
+which creates both children and saves only the path you chose:
 
 ```powershell
-neqsim --set-task-root "D:/Engineering Tasks"
+neqsim --set-base-folder "PATH"
+neqsim --show-base-folder
 neqsim --show-task-root
+neqsim --show-document-root
 neqsim new-task "My study"
 ```
 
-Each new task gets its own dated subfolder. The destination precedence is:
+Setting a base clears saved task-root/document-root overrides. Reset with
+`neqsim --reset-base-folder` to clear the saved base and both overrides while
+preserving report-template settings and existing folders. Individual roots can
+still be overridden using `--set-task-root "PATH"` and
+`--set-document-root "PATH"`. Each new task gets its own dated subfolder.
+Task destination precedence is:
 
 1. `--task-root PATH` on a command (also works with `--setup` and `--list`).
 2. The `NEQSIM_TASK_ROOT` environment variable.
-3. The saved user default in `~/.neqsim/task_defaults.json`.
-4. `<NeqSim repository>/task_solve` when no override exists.
+3. The saved task-root override or first saved `task_roots` entry.
+4. `tasks/` under the saved base folder.
+5. An installed setup profile's `task_root` or `base_folder/tasks/`.
+6. `<user-home>/neqsim-agentic-ai/tasks` as an unsaved conventional default.
+
+A profile's `task_root` takes precedence over its `base_folder`.
 
 Relative paths are resolved against the current working directory; saved defaults
 are stored as absolute paths. Spaces, `~`, and environment-variable expansion are
@@ -123,7 +138,7 @@ setup, headers, and footers. The template precedence is:
 
 1. `python step3_report/generate_report.py --template "PATH"` for a single run.
 2. The `NEQSIM_REPORT_TEMPLATE` environment variable.
-3. The saved user default in `~/.neqsim/task_defaults.json`.
+3. The saved report-template setting in `<user-home>/.neqsim/task_defaults.json`.
 4. Built-in styling when nothing is configured.
 
 The template's own body text is dropped so the report starts on a clean page; pass
@@ -295,6 +310,17 @@ figures, benchmark validation, uncertainty analysis, risk register, or
 consistency checks are missing, `python step3_report/generate_report.py` prints
 warnings and includes them in the generated report. Treat required warnings as
 blockers unless the task owner explicitly accepts the limitation.
+
+Quality gates are protections, not settings an agent tunes to make a task pass.
+A gate is weakened (`skip`, `optional` for a required gate, `minimum_figures:
+0`) only with the task owner's explicit approval, recorded in `results.json` as
+`gate_waivers: [{"gate", "reason", "approved_by"}]`; `validate_task_results`
+warns about any weakened gate without one. It also warns when a script-backed
+study (`notebooks.required: false`) keeps `notebook_execution: required` without
+declared `analysis.scripts`, and when the original prompt that `neqsim new-task`
+seeded into the append-only `user_input.md` has been edited or the log deleted
+(fingerprint in `.user_input_fingerprint.json`). Corrections to the log go to
+its section 6 (Corrections).
 
 By default, task notebooks use **NeqSim Runner** (`execution_engine:
 neqsim_runner`) instead of a shared VS Code/Jupyter kernel. Each notebook run is
@@ -671,7 +697,7 @@ Key patterns:
 
 | Aspect | Detail |
 |--------|--------|
-| Pattern | Mechanical Design section in `.github/copilot-instructions.md` |
+| Pattern | [Mechanical Design & Well Design](AGENT_REFERENCE.md#mechanical-design--well-design-mandatory) |
 | Design data | `src/main/resources/designdata/` |
 | AI agent | `@mechanical-design` |
 
@@ -795,7 +821,7 @@ The AI reads actual Java source files, so it:
 - Verifies method signatures before calling them (no hallucinated APIs)
 - Reads existing tests to match coding style
 - Checks `TASK_LOG.md` for prior solutions
-- Follows `copilot-instructions.md` rules (Java 8, JavaDoc, checkstyle)
+- Uses the rules in `AGENTS.md` (Java 8, JavaDoc, Checkstyle)
 - Can run `mvnw.cmd test` and read the output
 
 ### What the AI Cannot Do (Limitations)
@@ -1819,4 +1845,4 @@ gh pr create --title "Add [description]" --body "From task-solving workflow"
 | `docs/development/extending_thermodynamic_models.md` | Adding new EOS |
 | `docs/development/extending_physical_properties.md` | Adding property models |
 | `docs/development/jupyter_development_workflow.md` | Jupyter + Java dev loop |
-| `.github/copilot-instructions.md` | Full AI coding rules |
+| [AGENTS.md](../../AGENTS.md) | Shared agent instructions |

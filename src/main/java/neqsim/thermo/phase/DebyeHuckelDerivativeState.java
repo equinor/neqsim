@@ -251,37 +251,65 @@ final class DebyeHuckelDerivativeState {
     }
   }
 
-  /** @return scalar extended Debye-Huckel contribution */
+  /**
+   * Gets the scalar extended Debye-Huckel contribution.
+   *
+   * @return scalar contribution
+   */
   double getValue() {
     return value;
   }
 
-  /** @return first temperature derivative */
+  /**
+   * Gets the first temperature derivative.
+   *
+   * @return first temperature derivative
+   */
   double getDT() {
     return dT;
   }
 
-  /** @return second temperature derivative */
+  /**
+   * Gets the second temperature derivative.
+   *
+   * @return second temperature derivative
+   */
   double getDTT() {
     return dTT;
   }
 
-  /** @return first SI-volume derivative */
+  /**
+   * Gets the first SI-volume derivative.
+   *
+   * @return first SI-volume derivative
+   */
   double getDV() {
     return dV;
   }
 
-  /** @return second SI-volume derivative */
+  /**
+   * Gets the second SI-volume derivative.
+   *
+   * @return second SI-volume derivative
+   */
   double getDVV() {
     return dVV;
   }
 
-  /** @return third SI-volume derivative */
+  /**
+   * Gets the third SI-volume derivative.
+   *
+   * @return third SI-volume derivative
+   */
   double getDVVV() {
     return dVVV;
   }
 
-  /** @return mixed temperature/SI-volume derivative */
+  /**
+   * Gets the mixed temperature and SI-volume derivative.
+   *
+   * @return mixed temperature/SI-volume derivative
+   */
   double getDTV() {
     return dTV;
   }
@@ -487,7 +515,11 @@ final class DebyeHuckelDerivativeState {
       }
     }
 
-    /** @return true when the state has a finite ionic screening parameter */
+    /**
+     * Checks whether ionic screening is active.
+     *
+     * @return true when the screening parameter is finite and positive
+     */
     private boolean isActive() {
       return kappa > 0.0 && Double.isFinite(kappa);
     }

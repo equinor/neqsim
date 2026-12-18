@@ -92,7 +92,9 @@ public class BETAdsorption extends AbstractAdsorptionModel {
   /** {@inheritDoc} */
   @Override
   protected void loadParameters(int phaseNum) {
+    calculated = false;
     int numComp = system.getPhase(phaseNum).getNumberOfComponents();
+    genericParameters = new boolean[numComp];
 
     // Calculate saturation pressures using thermodynamics
     calculateSaturationPressures(phaseNum);
@@ -149,6 +151,7 @@ public class BETAdsorption extends AbstractAdsorptionModel {
    * @param phaseNum the phase number
    */
   private void setDefaultParameters(int comp, int phaseNum) {
+    genericParameters[comp] = true;
     double molarMass = system.getPhase(phaseNum).getComponent(comp).getMolarMass();
     qMonolayer[comp] = betSurfaceArea * 1e-3 / (molarMass * 0.162);
     cBET[comp] = 100.0;

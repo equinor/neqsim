@@ -3,7 +3,6 @@ package neqsim.process.equipment.reactor.sulfurrecovery;
 import java.util.Collections;
 import java.util.Map;
 import java.util.UUID;
-import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.util.sulfur.SulfurThermodynamics;
@@ -18,7 +17,7 @@ import neqsim.thermo.util.sulfur.SulfurThermodynamics;
  * temperature before the next kinetic step.
  * </p>
  */
-public class ReactiveWasteHeatBoiler extends TwoPortEquipment {
+public class ReactiveWasteHeatBoiler extends SulfurHeatRecoveryEquipment {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
@@ -145,7 +144,8 @@ public class ReactiveWasteHeatBoiler extends TwoPortEquipment {
     pressureDropBar = "Pa".equalsIgnoreCase(unit) ? value / 1.0e5 : value;
   }
 
-  /** Return latest process-side heat duty in the requested unit. */
+  /** {@inheritDoc} */
+  @Override
   public double getHeatDuty(String unit) {
     if ("kW".equalsIgnoreCase(unit)) {
       return heatDutyW / 1000.0;

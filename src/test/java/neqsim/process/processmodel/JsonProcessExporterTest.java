@@ -28,6 +28,7 @@ import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
 import neqsim.process.equipment.pipeline.TwoFluidPipe;
 import neqsim.process.equipment.separator.Separator;
+import neqsim.process.equipment.separator.ThreePhaseSeparator;
 import neqsim.process.equipment.splitter.ComponentSplitter;
 import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.stream.Stream;
@@ -972,6 +973,103 @@ class JsonProcessExporterTest {
     Cooler rebuiltCooler = (Cooler) rebuilt.get("downstream").getUnit("Downstream Cooler");
     assertTrue(rebuiltCooler.getInletStreams().get(0) == rebuiltSeparator.getGasOutStream(),
         "Whole-model import should restore the live shared stream, not only the boundary copy");
+  }
+
+  /** Colab issue 441: a linked compressor and its cooler must share the same live discharge after import. */
+  @Test
+  void linkedCompressorPreservesDischargeAndCoolerDuty() {
+    SystemInterface fluid = new SystemSrkEos(318.15, 100.0);
+    String[] names = {"methane", "ethane", "propane", "n-butane", "n-pentane", "n-hexane", "water"};
+    double[] fractions = {0.82, 0.08, 0.04, 0.02, 0.015, 0.015, 0.01};
+    for (int i = 0; i < names.length; i++) {
+      fluid.addComponent(names[i], fractions[i]);
+    }
+    fluid.setMixingRule("classic");
+    fluid.setMultiPhaseCheck(true);
+    Stream feed = new Stream("Feed", fluid);
+    feed.setFlowRate(100000.0, "kg/hr");
+    ThreePhaseSeparator separator = new ThreePhaseSeparator("V-101", feed);
+    ProcessSystem source = new ProcessSystem("A1");
+    source.add(feed);
+    source.add(separator);
+    Compressor compressor = new Compressor("K-201", separator.getGasOutStream());
+    compressor.setOutletPressure(125.0);
+    compressor.setIsentropicEfficiency(0.78);
+    Cooler cooler = new Cooler("E-202", compressor.getOutletStream());
+    cooler.setOutTemperature(35.0, "C");
+    ProcessSystem target = new ProcessSystem("A2");
+    target.add(compressor);
+    target.add(cooler);
+    ProcessModel plant = new ProcessModel();
+    plant.add("A1", source);
+    plant.add("A2", target);
+    plant.run();
+    ProcessModel copy = ProcessModel.fromJsonAndRun(plant.toJson());
+    Compressor restored = (Compressor) copy.get("A2").getUnit("K-201");
+    Cooler downstream = (Cooler) copy.get("A2").getUnit("E-202");
+    ThreePhaseSeparator upstream = (ThreePhaseSeparator) copy.get("A1").getUnit("V-101");
+    assertSame(upstream.getGasOutStream(), restored.getInletStream());
+    assertSame(restored.getOutletStream(), downstream.getInletStream());
+    assertEquals(125.0, downstream.getInletStream().getPressure("bara"), 1e-6);
+    assertEquals(compressor.getPower("kW"), restored.getPower("kW"), 0.01);
+    assertEquals(cooler.getDuty(), downstream.getDuty(), 10.0);
+  }
+
+  /**
+   * A solved compressor can report a derived efficiency for the other mode. Only the active input should drive reload.
+   */
+  @Test
+  void singleAreaCompressorPreservesEfficiencyBasis() {
+    for (boolean polytropic : new boolean[] {false, true}) {
+      SystemInterface gas = new SystemSrkEos(305.15, 30.0);
+      gas.addComponent("methane", 0.9);
+      gas.addComponent("ethane", 0.1);
+      gas.setMixingRule("classic");
+      Stream feed = new Stream("feed", gas);
+      feed.setFlowRate(5000.0, "kg/hr");
+      Compressor compressor = new Compressor("compressor", feed);
+      compressor.setOutletPressure(75.0);
+      compressor.setIsentropicEfficiency(0.78);
+      compressor.setPolytropicEfficiency(0.82);
+      compressor.setUsePolytropicCalc(polytropic);
+      ProcessSystem process = new ProcessSystem();
+      process.add(feed);
+      process.add(compressor);
+      process.run();
+      String json = new JsonProcessExporter().toJson(process);
+      SimulationResult result = new JsonProcessBuilder().build(json);
+      assertTrue(result.isSuccess(), result.getErrors().toString());
+      ProcessSystem rebuilt = result.getProcessSystem();
+      rebuilt.run();
+      Compressor restored = (Compressor) rebuilt.getUnit("compressor");
+      assertEquals(polytropic, restored.usePolytropicCalc());
+      assertEquals(polytropic ? 0.82 : 0.78,
+          polytropic ? restored.getPolytropicEfficiency() : restored.getIsentropicEfficiency(), 1e-10);
+      assertEquals(compressor.getPower("kW"), restored.getPower("kW"), 0.001);
+    }
+  }
+
+  /** Rebinding a thermodynamically identical feed still refreshes the existing discharge object. */
+  @Test
+  void compressorRecalculatesAfterEquivalentFeedReplacement() {
+    SystemInterface gas = new SystemSrkEos(305.15, 30.0);
+    gas.addComponent("methane", 1.0);
+    gas.setMixingRule("classic");
+    Stream feed = new Stream("source", gas);
+    feed.setFlowRate(5000.0, "kg/hr");
+    feed.run();
+    Compressor compressor = new Compressor("train", feed);
+    compressor.setOutletPressure(75.0);
+    compressor.setIsentropicEfficiency(0.78);
+    compressor.run();
+    StreamInterface discharge = compressor.getOutletStream();
+    StreamInterface replacement = feed.clone("replacement");
+    compressor.setInletStream(replacement);
+    assertSame(discharge, compressor.getOutletStream());
+    assertTrue(compressor.needRecalculation());
+    compressor.run();
+    assertEquals(75.0, discharge.getPressure("bara"), 1e-6);
+    assertEquals(30.0, replacement.getPressure("bara"), 1e-6);
   }
 
   @Test

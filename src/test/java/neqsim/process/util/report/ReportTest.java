@@ -53,15 +53,15 @@ public class ReportTest {
     processOps.run();
 
     Report report = new Report(processOps);
-    String obj = report.generateJsonReport();
+    report.generateJsonReport();
     neqsim.util.unit.Units.activateFieldUnits();
-    String obj2 = report.generateJsonReport();
+    report.generateJsonReport();
     // logger.info(obj2);
     neqsim.util.unit.Units.activateSIUnits();
     // reporting from process Object
-    String processreportasjson = processOps.getReport_json();
+    processOps.getReport_json();
     // logger.info(processreportasjson);
     // report stream
-    String streamreportasjson = inletStream.getReport_json();
+    inletStream.getReport_json();
   }
 }

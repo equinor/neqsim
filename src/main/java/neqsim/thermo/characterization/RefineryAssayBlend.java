@@ -9,18 +9,36 @@ import java.util.Arrays;
  * <p>
  * Blend specific gravity uses ideal additive liquid volumes. Sulfur and nitrogen, when supplied, use linear mass-basis
  * mixing. This class does not create pseudo-components or mutate an assay or thermodynamic system.
- * </p>
+ *
+ * @author NeqSim team
+ * @version 1.0
  */
 public final class RefineryAssayBlend implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
+  /** Water density at 60 degrees Fahrenheit in kg/m3. */
   private static final double WATER_DENSITY_60F_KG_M3 = 999.016;
 
+  /** Normalized source mass fractions. */
   private final double[] massFractions;
+  /** Ideal-additive-volume blend specific gravity. */
   private final double specificGravity;
+  /** Blend sulfur mass fraction when quality data are available. */
   private final double sulfurMassFraction;
+  /** Blend nitrogen mass fraction when quality data are available. */
   private final double nitrogenMassFraction;
+  /** Whether sulfur and nitrogen data were supplied. */
   private final boolean qualitiesAvailable;
 
+  /**
+   * Calculates screening properties from resolved source data.
+   *
+   * @param sourceMasses non-negative source masses in a common unit
+   * @param sourceSpecificGravities source specific gravities
+   * @param sourceSulfurMassFractions optional sulfur mass fractions
+   * @param sourceNitrogenMassFractions optional nitrogen mass fractions
+   * @throws IllegalArgumentException if arrays or contributing source values are invalid
+   */
   private RefineryAssayBlend(double[] sourceMasses, double[] sourceSpecificGravities,
       double[] sourceSulfurMassFractions, double[] sourceNitrogenMassFractions) {
     validateEqualLength(sourceMasses, sourceSpecificGravities, "specific-gravity");
@@ -149,59 +167,112 @@ public final class RefineryAssayBlend implements Serializable {
         sourceNitrogenMassFractions);
   }
 
-  /** @return a defensive copy of normalized source mass fractions */
+  /**
+   * Returns normalized source mass fractions.
+   *
+   * @return defensive copy of the source fractions
+   */
   public double[] getMassFractions() {
     return Arrays.copyOf(massFractions, massFractions.length);
   }
 
-  /** @return ideal-additive-volume blend specific gravity */
+  /**
+   * Returns the ideal-additive-volume blend specific gravity.
+   *
+   * @return blend specific gravity
+   */
   public double getSpecificGravity() {
     return specificGravity;
   }
 
-  /** @return blend API gravity */
+  /**
+   * Returns the blend API gravity.
+   *
+   * @return API gravity
+   */
   public double getApiGravity() {
     return 141.5 / specificGravity - 131.5;
   }
 
-  /** @return blend density at 60 degrees Fahrenheit in kg/m3 */
+  /**
+   * Returns the blend density at 60 degrees Fahrenheit.
+   *
+   * @return density in kg/m3
+   */
   public double getDensityKgPerCubicMetreAt60F() {
     return specificGravity * WATER_DENSITY_60F_KG_M3;
   }
 
-  /** @return whether complete sulfur and nitrogen screening results are available */
+  /**
+   * Checks whether sulfur and nitrogen results are available.
+   *
+   * @return true when complete quality inputs were supplied
+   */
   public boolean hasAssayQualities() {
     return qualitiesAvailable;
   }
 
-  /** @return blend total-sulfur mass fraction on a 0-1 basis */
+  /**
+   * Returns the blend sulfur mass fraction.
+   *
+   * @return total-sulfur mass fraction
+   * @throws IllegalStateException if quality inputs were not supplied
+   */
   public double getSulfurMassFraction() {
     requireQualities();
     return sulfurMassFraction;
   }
 
-  /** @return blend total sulfur in mass percent */
+  /**
+   * Returns blend sulfur in mass percent.
+   *
+   * @return total sulfur in mass percent
+   * @throws IllegalStateException if quality inputs were not supplied
+   */
   public double getSulfurMassPercent() {
     return 100.0 * getSulfurMassFraction();
   }
 
-  /** @return blend total-nitrogen mass fraction on a 0-1 basis */
+  /**
+   * Returns the blend nitrogen mass fraction.
+   *
+   * @return total-nitrogen mass fraction
+   * @throws IllegalStateException if quality inputs were not supplied
+   */
   public double getNitrogenMassFraction() {
     requireQualities();
     return nitrogenMassFraction;
   }
 
-  /** @return blend total nitrogen in mass percent */
+  /**
+   * Returns blend nitrogen in mass percent.
+   *
+   * @return total nitrogen in mass percent
+   * @throws IllegalStateException if quality inputs were not supplied
+   */
   public double getNitrogenMassPercent() {
     return 100.0 * getNitrogenMassFraction();
   }
 
+  /**
+   * Requires complete sulfur and nitrogen inputs.
+   *
+   * @throws IllegalStateException if quality inputs were not supplied
+   */
   private void requireQualities() {
     if (!qualitiesAvailable) {
       throw new IllegalStateException("Complete sulfur and nitrogen inputs were not supplied");
     }
   }
 
+  /**
+   * Checks that mass and property arrays are nonempty and have equal length.
+   *
+   * @param sourceMasses source masses
+   * @param values source property values
+   * @param propertyName property name for the error
+   * @throws IllegalArgumentException if either array is missing, empty or unequal in length
+   */
   private static void validateEqualLength(double[] sourceMasses, double[] values, String propertyName) {
     if (sourceMasses == null || values == null || sourceMasses.length == 0 || sourceMasses.length != values.length) {
       throw new IllegalArgumentException(
@@ -209,12 +280,26 @@ public final class RefineryAssayBlend implements Serializable {
     }
   }
 
+  /**
+   * Requires a finite positive property.
+   *
+   * @param value value to validate
+   * @param propertyName property name for the error
+   * @throws IllegalArgumentException if the value is not finite and positive
+   */
   private static void requirePositiveFinite(double value, String propertyName) {
     if (!Double.isFinite(value) || !(value > 0.0)) {
       throw new IllegalArgumentException(propertyName + " must be finite and positive");
     }
   }
 
+  /**
+   * Requires a finite mass fraction between zero and one.
+   *
+   * @param value fraction to validate
+   * @param propertyName property name for the error
+   * @throws IllegalArgumentException if the fraction is outside the permitted range
+   */
   private static void requireMassFraction(double value, String propertyName) {
     if (!Double.isFinite(value) || value < 0.0 || value > 1.0) {
       throw new IllegalArgumentException(propertyName + " must be finite and between 0 and 1");

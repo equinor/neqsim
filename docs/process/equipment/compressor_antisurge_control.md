@@ -186,7 +186,7 @@ process.add(margin);
 antiSurgeController.setSurgeMarginMeasurement(margin);
 ```
 
-One physical UUID must cover the held FT, calculated function, controller and valve scan. The calculation retains the exact FT value, native surge reference, head, speed, map-domain result and UUID consumed at that sample; later live state changes do not rewrite that evidence. A configured held input that has no current sample fails closed instead of reverting to a live compressor value. Leaving the optional binding unset retains the legacy direct `getDistanceToSurge()` source, which has no implied field-transmitter fault coverage.
+One physical UUID must cover the held FT, calculated function, controller and valve scan. The calculation retains the exact FT value, native surge reference, head, speed, map-domain result and UUID consumed at that sample; later live state changes do not rewrite that evidence. A missing or mistimed configured scan raises an error. The synthetic automation train can explicitly mark a scan as having no forward flow. On that UUID, the active controller requests its configured emergency opening, freezes the integral and clears its margin-rate history. The measurement and prediction remain unavailable until a fresh numeric scan. Valve travel and safety ownership apply to this demand. Leaving the optional binding unset retains the legacy direct `getDistanceToSurge()` source, which has no implied field-transmitter fault coverage.
 
 `PidNativeControlSystem.fromProcess(project)` imports registered native instruments, actual controllers and actual final-element identities into the existing canonical P&ID graph. `applyCanonicalConfiguration(...)` applies supported settings to an isolated process copy; `validateConfigured(...)` checks actual configuration and causal wiring and returns a fingerprinted receipt. These receipts establish consumed configuration only. Dynamic response remains a separate native scenario result, and energy/component closure remains separate from the response verdict.
 
@@ -210,7 +210,30 @@ The class includes:
 | Advanced control policies | `setAlgorithm(...)` with `PI`, `PREDICTIVE_PI`, `FUZZY_SCREENING`, or `MPC_SCREENING` | Compare classical PI, predicted-margin PI, rule-based fuzzy screening, and one-step screening MPC valve demand. |
 | Surge oscillation screening | `stepSurgeOscillation(...)` | Run a lumped two-state oscillation indicator for educational controller tests. |
 
-Example supervisory calculation:
+### Low-flow screening from Python
+
+The normalized oscillator uses `dP/dt = compressorFlow - throttleDemand - recycleFlow`.
+Positive recycle leaves the discharge plenum. Remove any previous workaround that negated the valve flow.
+Explicit Euler updates pressure first, so compressor flow responds on the following step.
+
+The following synthetic example uses the conventions in [NeqSim-Colab #212](https://github.com/EvenSol/NeqSim-Colab/pull/212).
+With a running NeqSim JVM, use suction flow in m³/s and head in kJ/kg at one speed.
+
+```python
+from jpype import JClass
+
+model = JClass("neqsim.process.equipment.compressor.AdvancedAntiSurgeControlSystem")
+head = model.lowFlowHead(1.0, 2.0, 40.0, 60.0, -4.0, 2.0)  # 51 kJ/kg
+b = model.greitzerParameter(170.0, 340.0, 1.0, 2.0, 0.125)  # 0.5
+```
+
+Above surge flow, switch to the normal chart. Convert chart slopes to the same flow basis before
+joining the curves. A negative tangent at surge gives a local maximum before the join.
+The reverse coefficient and shutoff head require independent calibration.
+The parameter B is a separate diagnostic and does not modify the normalized oscillator.
+The notebook integrates its own dimensional equations with head lag and rotor dynamics.
+
+### Supervisory calculation
 
 ```java
 AdvancedAntiSurgeControlSystem supervisor = new AdvancedAntiSurgeControlSystem();

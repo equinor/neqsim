@@ -92,9 +92,7 @@ def main(argv: Sequence[str] = None) -> int:
         print("AGENT.md frontmatter already matches agent.yaml")
         return 0
     if args.check:
-        print(
-            f"{stale} stale key(s); run devtools/sync_agent_relationships.py --apply"
-        )
+        print(f"{stale} stale key(s); run devtools/sync_agent_relationships.py --apply")
         return 1
     print(
         f"updated {stale} key(s)"

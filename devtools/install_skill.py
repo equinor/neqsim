@@ -1088,8 +1088,7 @@ def _vscode_user_dir():
         return stable
     if insiders.exists():
         print(
-            "  [??] VS Code stable User dir not found; using Insiders: "
-            f"{insiders}"
+            "  [??] VS Code stable User dir not found; using Insiders: " f"{insiders}"
         )
         print(
             "       Set NEQSIM_VSCODE_FLAVOR=stable (or NEQSIM_VSCODE_SKILLS_DIR) "
@@ -2005,13 +2004,9 @@ def _install_all_skills(skills, args):
 
     total = len(unique)
     if total == 0:
-        print(
-            f"\n  No skill(s) matched source '{source_filter}'.\n"
-        )
+        print(f"\n  No skill(s) matched source '{source_filter}'.\n")
         return
-    print(
-        f"\n  Installing {total} {source_filter} skill(s) from the catalog...\n"
-    )
+    print(f"\n  Installing {total} {source_filter} skill(s) from the catalog...\n")
     manifest = load_manifest()
     installed = []
     failed = []
@@ -2021,9 +2016,7 @@ def _install_all_skills(skills, args):
     try:
         for index, skill in enumerate(unique, start=1):
             name = skill.get("name", "")
-            print(
-                f"  [{index}/{total}] {name}"
-            )
+            print(f"  [{index}/{total}] {name}")
             if _install_skill_record(skill, args, manifest):
                 installed.append(name)
             else:

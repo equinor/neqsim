@@ -29,6 +29,24 @@ public class PhaseHydrate extends Phase {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
   String hydrateModel = "PVTsimHydrateModel";
+  /** Immutable candidate at the last fluid evaluation. */
+  private StructureHHydrate structureH;
+
+  /**
+   * Updates the optional structure-H state after a fluid flash.
+   *
+   * @param fluid flashed fluid
+   * @param gas reference gas phase index
+   * @param compare whether the lattice selection includes sH
+   */
+  public void updateStructureH(SystemInterface fluid, int gas, boolean compare) {
+    structureH = compare ? StructureHHydrate.from(fluid, gas) : null;
+  }
+
+  /** @return structure-H candidate at the last fluid evaluation, or null for unsupported feeds */
+  public StructureHHydrate getStructureH() {
+    return structureH;
+  }
 
   /**
    * Constructor for PhaseHydrate.
@@ -166,7 +184,16 @@ public class PhaseHydrate extends Phase {
     ComponentHydrate host = (ComponentHydrate) getComponent("water");
     int structure = host.getHydrateStructure();
     double amount = massBasis ? host.getMolarMass() : 1.0;
-    if (structure >= 0) {
+    if (structure == 2 && structureH != null) {
+      for (int i = 0; i < numberOfComponents; i++) {
+        ComponentHydrate guest = (ComponentHydrate) getComponent(i);
+        double loading = 0.0;
+        for (int cage = 0; cage < 3; cage++) {
+          loading += host.getCavprwat(2, cage) * structureH.occupancy(guest.getName(), cage);
+        }
+        amount += massBasis ? loading * guest.getMolarMass() : loading;
+      }
+    } else if (structure >= 0) {
       for (int i = 0; i < numberOfComponents; i++) {
         ComponentHydrate guest = (ComponentHydrate) getComponent(i);
         if (guest != host && guest.isHydrateFormer()) {
@@ -254,15 +281,9 @@ public class PhaseHydrate extends Phase {
   }
 
   /**
-   * Get the stable hydrate structure type.
+   * Returns the lattice selected at the current guest fugacities.
    *
-   * <p>
-   * Returns the hydrate structure (1 for Structure I, 2 for Structure II) that is thermodynamically stable at the
-   * current conditions. Structure I has small (5^12) and large (5^12 6^2) cavities, while Structure II has small (5^12)
-   * and large (5^12 6^4) cavities.
-   * </p>
-   *
-   * @return 1 for Structure I, 2 for Structure II
+   * @return 1 for Structure I, 2 for Structure II or 3 for Structure H
    */
   public int getStableHydrateStructure() {
     if (hasComponent("water")) {
@@ -281,8 +302,8 @@ public class PhaseHydrate extends Phase {
    * </p>
    *
    * @param componentName the name of the guest component
-   * @param structure the hydrate structure (1 for Structure I, 2 for Structure II)
-   * @param cavityType the cavity type (0 for small cavity, 1 for large cavity)
+   * @param structure 1 for sI, 2 for sII, 3 for sH
+   * @param cavityType zero-based small/large for sI and sII, small/medium/large for sH
    * @return the cavity occupancy fraction (0 to 1), or 0 if component not found
    */
   public double getCavityOccupancy(String componentName, int structure, int cavityType) {
@@ -296,10 +317,13 @@ public class PhaseHydrate extends Phase {
   /**
    * Get the total cavity occupancy for small cavities.
    *
-   * @param structure the hydrate structure (1 for Structure I, 2 for Structure II)
+   * @param structure 1 for sI, 2 for sII or 3 for sH
    * @return the total small cavity occupancy (sum of all guest occupancies)
    */
   public double getSmallCavityOccupancy(int structure) {
+    if (structure == 3) {
+      return structureH == null ? 0.0 : structureH.occupancy("methane", 0);
+    }
     double totalOccupancy = 0.0;
     for (int i = 0; i < numberOfComponents; i++) {
       if (componentArray[i].isHydrateFormer()) {
@@ -312,10 +336,17 @@ public class PhaseHydrate extends Phase {
   /**
    * Get the total cavity occupancy for large cavities.
    *
-   * @param structure the hydrate structure (1 for Structure I, 2 for Structure II)
+   * @param structure 1 for sI, 2 for sII or 3 for sH
    * @return the total large cavity occupancy (sum of all guest occupancies)
    */
   public double getLargeCavityOccupancy(int structure) {
+    if (structure == 3) {
+      double total = 0.0;
+      for (int i = 0; structureH != null && i < numberOfComponents; i++) {
+        total += structureH.occupancy(componentArray[i].getName(), 2);
+      }
+      return total;
+    }
     double totalOccupancy = 0.0;
     for (int i = 0; i < numberOfComponents; i++) {
       if (componentArray[i].isHydrateFormer()) {
@@ -340,6 +371,10 @@ public class PhaseHydrate extends Phase {
     double smallOcc = getSmallCavityOccupancy(structure);
     double largeOcc = getLargeCavityOccupancy(structure);
 
+    if (structure == 3 && structureH != null) {
+      double guests = 3.0 * smallOcc + 2.0 * structureH.occupancy("methane", 1) + largeOcc;
+      return guests > 0.0 ? 34.0 / guests : Double.POSITIVE_INFINITY;
+    }
     if (structure == 1) {
       // Structure I: 46 water, 2 small cavities, 6 large cavities per unit cell
       double totalGuests = 2.0 * smallOcc + 6.0 * largeOcc;

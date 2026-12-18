@@ -51,7 +51,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     double[] cricondenbar = ops.get("cricondenbar");
     double[] cricondentherm = ops.get("cricondentherm");
     double[] dewT = ops.get("dewT");
-    double[] dewP = ops.get("dewP");
+    ops.get("dewP");
 
     assertNotNull(cricondenbar, "Pure methane should produce cricondenbar");
     assertNotNull(dewT, "Pure methane should produce dew points");
@@ -164,7 +164,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     ops.calcPTphaseEnvelope();
 
     double[] cricondenbar = ops.get("cricondenbar");
-    double[] cricondentherm = ops.get("cricondentherm");
+    ops.get("cricondentherm");
     double[] dewT = ops.get("dewT");
 
     assertNotNull(dewT, "Binary CH4/CO2 should have dew curve");
@@ -188,10 +188,10 @@ public class PTPhaseEnvelopeRobustnessTest {
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
     ops.calcPTphaseEnvelope();
 
-    double[] cricondenbar = ops.get("cricondenbar");
+    ops.get("cricondenbar");
     double[] cricondentherm = ops.get("cricondentherm");
     double[] dewT = ops.get("dewT");
-    double[] bubT = ops.get("bubT");
+    ops.get("bubT");
 
     assertNotNull(dewT, "Binary CH4/C3 should have dew curve");
     assertTrue(dewT.length >= 3, "Dew curve should have enough points");
@@ -264,7 +264,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     ops.calcPTphaseEnvelope();
 
     double[] cricondenbar = ops.get("cricondenbar");
-    double[] cricondentherm = ops.get("cricondentherm");
+    ops.get("cricondentherm");
     double[] dewT = ops.get("dewT");
 
     assertNotNull(dewT, "CH4/nC6 should have dew curve");
@@ -337,7 +337,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     ops.calcPTphaseEnvelope();
 
     double[] dewT = ops.get("dewT");
-    double[] bubT = ops.get("bubT");
+    ops.get("bubT");
     double[] cricondenbar = ops.get("cricondenbar");
     double[] cricondentherm = ops.get("cricondentherm");
 
@@ -681,7 +681,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     ops.calcPTphaseEnvelopeWithQualityLines(betas);
 
     double[] cricondenbar = ops.get("cricondenbar");
-    double[] cricondentherm = ops.get("cricondentherm");
+    ops.get("cricondentherm");
 
     for (double beta : betas) {
       String key = String.valueOf(beta);
@@ -719,7 +719,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     ops.calcPTphaseEnvelope();
 
     double[] cricondenbar = ops.get("cricondenbar");
-    double[] cricondentherm = ops.get("cricondentherm");
+    ops.get("cricondentherm");
     double[] critPt = ops.get("criticalPoint1");
 
     // Literature: CH4/C2H6 90/10 cricondenbar is ~55-62 bar for SRK
@@ -818,7 +818,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     ops.calcPTphaseEnvelope();
 
     double[] dewT = ops.get("dewT");
-    double[] bubT = ops.get("bubT");
+    ops.get("bubT");
     double[] cricondenbar = ops.get("cricondenbar");
     double[] critPt = ops.get("criticalPoint1");
 
@@ -851,7 +851,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     ops.calcPTphaseEnvelope();
 
     double[] dewT = ops.get("dewT");
-    double[] cricondenbar = ops.get("cricondenbar");
+    ops.get("cricondenbar");
     double[] cricondentherm = ops.get("cricondentherm");
 
     assertNotNull(dewT, "Very lean gas should have dew curve");
@@ -952,7 +952,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     ops.calcPTphaseEnvelope();
 
     double[] dewT = ops.get("dewT");
-    double[] bubT = ops.get("bubT");
+    ops.get("bubT");
     double[] cricondenbar = ops.get("cricondenbar");
     double[] cricondentherm = ops.get("cricondentherm");
 
@@ -1001,9 +1001,9 @@ public class PTPhaseEnvelopeRobustnessTest {
     double[] cct = ops.get("cricondentherm");
     double[] crit = ops.get("criticalPoint1");
     double[] dewT = ops.get("dewT");
-    double[] dewP = ops.get("dewP");
+    ops.get("dewP");
     double[] bubT = ops.get("bubT");
-    double[] bubP = ops.get("bubP");
+    ops.get("bubP");
 
     logger.info("=== Phase Envelope Reference Values (SRK EOS) ===");
     logger.info("Composition: N2=0.5%, CO2=2%, CH4=85%, C2=6%, C3=3%, " + "iC4=1%, nC4=1.5%, iC5=0.5%, nC5=0.5%");
@@ -1028,8 +1028,10 @@ public class PTPhaseEnvelopeRobustnessTest {
   // ========================== MULTIPLE CRITICAL POINT SYSTEMS ==========================
 
   /**
-   * Methane + n-heptane (80/20): A moderately asymmetric binary system. With SRK, this typically has one critical
-   * point. Verifies the algorithm correctly reports one CP and doesn't falsely trigger multiple CP detection.
+   * Methane + n-heptane (80/20) with SRK has one critical point, and below about 140 K its bubble curve continues as a
+   * liquid-liquid boundary that rises with falling temperature. The trace follows that boundary to the pressure limit,
+   * so the envelope is open and is reported as such. A flash, which does not use the tracer, confirms two liquids below
+   * the boundary and one above.
    */
   @Test
   void testOneCP_MethaneHeptane() {
@@ -1039,34 +1041,33 @@ public class PTPhaseEnvelopeRobustnessTest {
     fluid.setMixingRule("classic");
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-    ops.calcPTphaseEnvelope();
+    IllegalStateException open = assertThrows(IllegalStateException.class, ops::calcPTphaseEnvelope);
+    assertTrue(open.getMessage().contains("limit"));
 
     PTPhaseEnvelopeMichelsen env = (PTPhaseEnvelopeMichelsen) ops.getOperation();
+    assertEquals(1, env.getNumberOfCriticalPoints());
+    assertEquals(396.90, ops.get("criticalPoint1")[0], 0.05);
+    assertEquals(240.15, ops.get("criticalPoint1")[1], 0.05);
 
-    double[] crit1 = ops.get("criticalPoint1");
-    double[] crit2 = ops.get("criticalPoint2");
-    int numCPs = env.getNumberOfCriticalPoints();
-
-    assertNotNull(crit1, "Should have at least one critical point");
-    assertTrue(numCPs >= 1, "Should detect at least 1 critical point, got " + numCPs);
-
-    if (numCPs >= 1) {
-      assertTrue(crit1[0] > 0 && crit1[1] > 0,
-          "Critical point 1 should have positive T and P, got T=" + crit1[0] + " P=" + crit1[1]);
+    double[] temperatures = ops.get("bubT");
+    double[] pressures = ops.get("bubP");
+    double boundaryAt120 = Double.NaN;
+    for (int i = 1; i < temperatures.length; i++) {
+      if (temperatures[i - 1] > 120.0 && temperatures[i] <= 120.0 && pressures[i] > 20.0) {
+        boundaryAt120 = pressures[i - 1] + (pressures[i] - pressures[i - 1]) * (120.0 - temperatures[i - 1])
+            / (temperatures[i] - temperatures[i - 1]);
+      }
     }
-
-    // For a normal mixture, should typically detect exactly 1 CP
-    // A second CP at {0,0} signals none found
-    if (numCPs == 1) {
-      assertEquals(0.0, crit2[0], 1e-10, "With 1 CP, criticalPoint2 T should be 0");
-      assertEquals(0.0, crit2[1], 1e-10, "With 1 CP, criticalPoint2 P should be 0");
+    assertTrue(boundaryAt120 > 30.0 && boundaryAt120 < 100.0, "liquid-liquid boundary at 120 K: " + boundaryAt120);
+    for (double pressure : new double[] {30.0, 100.0}) {
+      SystemInterface state = new SystemSrkEos(120.0, pressure);
+      state.addComponent("methane", 0.80);
+      state.addComponent("n-heptane", 0.20);
+      state.setMixingRule("classic");
+      state.setMultiPhaseCheck(true);
+      new ThermodynamicOperations(state).TPflash();
+      assertEquals(pressure < boundaryAt120 ? 2 : 1, state.getNumberOfPhases(), "phases at 120 K and " + pressure);
     }
-
-    // Verify envelope properties are physically correct
-    double[] dewT = ops.get("dewT");
-    double[] cricondenbar = ops.get("cricondenbar");
-    assertNotNull(dewT, "Should have dew points");
-    assertTrue(dewT.length >= 3, "Should have enough dew points, got " + dewT.length);
   }
 
   /**

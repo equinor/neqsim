@@ -268,6 +268,14 @@ public class DriftFluxModel implements Serializable {
     // For stratified flow, C0 and drift velocity concept doesn't apply directly
     // Instead, calculate holdup from momentum balance
 
+    if (theta == 0.0 && U_SL > 0.0 && U_SG > 0.0 && rho_L > 0.0 && rho_G > 0.0) {
+      // Horizontal limit of the momentum balance in estimateStratifiedLevel:
+      // rho_G v_G^2 = rho_L v_L^2. With alpha_G + alpha_L = 1, this
+      // gives v_G = U_SG + U_SL sqrt(rho_L / rho_G) without level iteration.
+      params.C0 = (U_SG + U_SL * Math.sqrt(rho_L / rho_G)) / (U_SL + U_SG);
+      params.driftVelocity = 0.0;
+      return;
+    }
     double h_L = estimateStratifiedLevel(U_SL, U_SG, D, theta, rho_L, rho_G, mu_L);
     double alpha_L = calculateHoldupFromLevel(h_L, D);
 
@@ -359,14 +367,11 @@ public class DriftFluxModel implements Serializable {
    * @return Total pressure gradient (Pa/m), negative means pressure decreases in flow direction
    */
   public double calculatePressureGradient(PipeSection section, DriftFluxParameters params) {
-    double D = section.getDiameter();
     double theta = section.getInclination();
     double roughness = section.getRoughness();
 
     double rho_L = section.getLiquidDensity();
     double rho_G = section.getGasDensity();
-    double mu_L = section.getLiquidViscosity();
-    double mu_G = section.getGasViscosity();
 
     double alpha_L = params.liquidHoldup;
     double alpha_G = params.voidFraction;
@@ -398,16 +403,6 @@ public class DriftFluxModel implements Serializable {
    * @return friction pressure gradient (Pa/m)
    */
   private double calculateFrictionGradient(PipeSection section, DriftFluxParameters params, double roughness) {
-    double D = section.getDiameter();
-    double rho_L = section.getLiquidDensity();
-    double rho_G = section.getGasDensity();
-    double mu_L = section.getLiquidViscosity();
-    double mu_G = section.getGasViscosity();
-
-    double U_SL = section.getSuperficialLiquidVelocity();
-    double U_SG = section.getSuperficialGasVelocity();
-    double U_M = U_SL + U_SG;
-
     FlowRegime regime = section.getFlowRegime();
 
     switch (regime) {

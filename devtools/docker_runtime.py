@@ -93,9 +93,7 @@ def _run(args: list[str], deadline: float) -> subprocess.CompletedProcess:
     except subprocess.TimeoutExpired as exc:
         raise DockerRuntimeError("Docker command timed out: " + " ".join(args)) from exc
     except OSError as exc:
-        raise DockerRuntimeError(
-            f"Could not execute {args[0]}: {exc}"
-        ) from exc
+        raise DockerRuntimeError(f"Could not execute {args[0]}: {exc}") from exc
 
 
 def _local_endpoint(docker: str, deadline: float) -> None:
@@ -132,9 +130,7 @@ def _start_local(deadline: float) -> None:
                 [str(desktop)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
             )
         except OSError as exc:
-            raise DockerRuntimeError(
-                f"Could not start Docker Desktop: {exc}"
-            ) from exc
+            raise DockerRuntimeError(f"Could not start Docker Desktop: {exc}") from exc
         return
     if sys.platform == "darwin":
         command = ["open", "-a", "Docker"]

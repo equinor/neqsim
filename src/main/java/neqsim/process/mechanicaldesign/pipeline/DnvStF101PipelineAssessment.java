@@ -12,6 +12,8 @@ public final class DnvStF101PipelineAssessment implements Serializable {
   private static final long serialVersionUID = 1000L;
   private final String standardBasis;
   private final double characteristicWallThicknessM;
+  private final double collapseWallThicknessM;
+  private final double propagationWallThicknessM;
   private final double deratedSmysMPa;
   private final double deratedSmtsMPa;
   private final double burstResistanceMPa;
@@ -21,11 +23,14 @@ public final class DnvStF101PipelineAssessment implements Serializable {
   private final double installationStrainFraction;
   private final List<DnvStF101LimitStateCheck> checks;
 
-  DnvStF101PipelineAssessment(String standardBasis, double characteristicWallThicknessM, double deratedSmysMPa,
-      double deratedSmtsMPa, double burstResistanceMPa, double collapseResistanceMPa, double propagationResistanceMPa,
-      double fatigueDamage, double installationStrainFraction, List<DnvStF101LimitStateCheck> checks) {
+  DnvStF101PipelineAssessment(String standardBasis, double characteristicWallThicknessM, double collapseWallThicknessM,
+      double propagationWallThicknessM, double deratedSmysMPa, double deratedSmtsMPa, double burstResistanceMPa,
+      double collapseResistanceMPa, double propagationResistanceMPa, double fatigueDamage,
+      double installationStrainFraction, List<DnvStF101LimitStateCheck> checks) {
     this.standardBasis = standardBasis;
     this.characteristicWallThicknessM = characteristicWallThicknessM;
+    this.collapseWallThicknessM = collapseWallThicknessM;
+    this.propagationWallThicknessM = propagationWallThicknessM;
     this.deratedSmysMPa = deratedSmysMPa;
     this.deratedSmtsMPa = deratedSmtsMPa;
     this.burstResistanceMPa = burstResistanceMPa;
@@ -44,6 +49,16 @@ public final class DnvStF101PipelineAssessment implements Serializable {
   /** @return characteristic corroded wall thickness in metres */
   public double getCharacteristicWallThicknessM() {
     return characteristicWallThicknessM;
+  }
+
+  /** @return wall thickness used for the collapse calculation in metres */
+  public double getCollapseWallThicknessM() {
+    return collapseWallThicknessM;
+  }
+
+  /** @return wall thickness used for the propagation-buckling calculation in metres */
+  public double getPropagationWallThicknessM() {
+    return propagationWallThicknessM;
   }
 
   /** @return de-rated SMYS in MPa */
@@ -112,6 +127,8 @@ public final class DnvStF101PipelineAssessment implements Serializable {
     Map<String, Object> result = new LinkedHashMap<String, Object>();
     result.put("standardBasis", standardBasis);
     result.put("characteristicWallThicknessM", Double.valueOf(characteristicWallThicknessM));
+    result.put("collapseWallThicknessM", Double.valueOf(collapseWallThicknessM));
+    result.put("propagationWallThicknessM", Double.valueOf(propagationWallThicknessM));
     result.put("deratedSmysMPa", Double.valueOf(deratedSmysMPa));
     result.put("deratedSmtsMPa", Double.valueOf(deratedSmtsMPa));
     result.put("burstResistanceMPa", Double.valueOf(burstResistanceMPa));

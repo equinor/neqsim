@@ -13,11 +13,17 @@ public class PhaseCSPsrkEos extends PhaseSrkEos {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Mixture energy scaling factor for the corresponding-states reference. */
   double f_scale_mix = 0;
+  /** Mixture volume scaling factor for the corresponding-states reference. */
   double h_scale_mix = 0;
+  /** Methane BWRS reference phase. */
   PhaseSrkEos refBWRSPhase = null;
+  /** Reference-component SRK covolume parameter. */
   double brefBWRSPhase = 0;
+  /** Reference-component SRK attraction parameter at the critical temperature. */
   double acrefBWRSPhase = 0;
+  /** Reference-component SRK alpha coefficient. */
   double mrefBWRSPhase = 0;
 
   /**

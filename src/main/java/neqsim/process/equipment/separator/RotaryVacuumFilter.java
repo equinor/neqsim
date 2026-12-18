@@ -23,7 +23,7 @@ import neqsim.process.equipment.stream.StreamInterface;
  * @author NeqSim team
  * @version 1.0
  */
-public class RotaryVacuumFilter extends SolidsSeparator {
+public class RotaryVacuumFilter extends SolidsSeparator implements CakeFilterSizing {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 

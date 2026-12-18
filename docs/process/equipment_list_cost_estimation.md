@@ -91,11 +91,13 @@ Tags are `area-code-number`, for example `20-V-001`:
 | Item | Rule | Setter |
 |---|---|---|
 | Operating conditions | Max. and min. over all inlet and outlet streams of the unit in the simulated case | - |
-| Design pressure | Larger of MOP + 10% and MOP + 2.0 bar, rounded up to 0.5 bar; minimum 3.5 barg; FV below atmospheric; ATM for atmospheric tanks | `setDesignPressureRule` |
+| Design pressure | `GENERIC` (default): larger of MOP + 10% and MOP + 2.0 bar, rounded up to 0.5 bar; minimum 3.5 barg. `NORSOK_P002`: NORSOK P-002:2023 clause 5.2.1 Table 1 (up to 35 barg +3.5 bar; 35-70 barg +10%; 70-200 barg +8.5%, 7-10 bar; above 200 barg +5%) with compressor shut-in = suction + 1.3 x rise and pump shut-in = suction + 1.25 x dP. FV below atmospheric; ATM for atmospheric tanks | `setDesignPressureRule(...)` |
 | Design temperature | Max. operating + 30 C, rounded up to 5 C | `setDesignTemperatureRule` |
 | MDMT | Lower of min. operating - 5 C and minimum ambient (default -10 C), rounded down to 5 C | `setDesignTemperatureRule` |
 | Material (screening) | CS (1 mm CA dry, 3 mm wet); LTCS below -29 C; SS316L below -46 C; 22Cr duplex with free water and pCO2 above 0.5 bara; sour service flagged above 0.003 bara H2S with water (ISO 15156). Rotating equipment: CS casing, API material class to be confirmed | `setMaterialSelectionLimits`, `setMaterial` |
 | Insulation | PP at 60 C and above, CC below 0 C | - |
+| Vessel size | `AUTO` (default): per dimension the ID / T/T set on the separator in the model (as-built), else the NeqSim sizing; `MODELLED`; `SIZED`. The model geometry is never changed by the list | `setVesselSizeBasis` |
+| Tags | Plant tag in the unit name when its type code fits the unit (`setAdoptPlantTags`); else generated, `GENERIC` 20-V-001 or `NORSOK` 20-VA001 (`setTagStyle`); units named `setter`/`set point`/`dummy` are calculation blocks (`setNonEquipmentNamePattern`) | `setTag`, `setAreaNumber` |
 | Heat exchanger type | NeqSim sizing selection; shell and tube when design pressure > 25 barg or design temperature > 150 C (gasketed plate limit) | - |
 | Column height | From the column mechanical design (actual trays from the NeqSim tray efficiency); else trays x 0.61 m + 3.0 m | `setColumnHeightRule` |
 | Column reboiler and condenser | Listed as separate exchangers (E). Area = duty / (U x MTD), default reboiler 800 W/m2K and 25 K, condenser 600 W/m2K and 15 K, with a hold on the heating or cooling medium. The column cost covers shell and trays only | `setColumnExchangerBasis` |
@@ -222,6 +224,62 @@ Remaining differences, documented rather than corrected:
 This benchmark compares methods with each other, not with actual project costs. The spread between methods is a
 measure of the estimate uncertainty. Calibration to company data is still needed for class 3 accuracy.
 
+## Master equipment list of an existing plant
+
+For an existing plant the list should carry the plant tags and the as-built sizes, and it should be checked against
+the plant register. Every item has a NORSOK Z-DP-002 style type code (`getTypeCode()`: VA separator, VG scrubber,
+VB/VE column, HA/HB/HC/HJ exchangers, KA compressor, PA pump) and the source of its tag (`getTagSource()`).
+
+```java
+EquipmentList mel = new EquipmentList(plantModel)
+    .setDesignPressureRule(EquipmentList.DesignPressureRule.NORSOK_P002)
+    .setTagStyle(EquipmentList.TagStyle.NORSOK);
+EquipmentListComparison cmp = new EquipmentListComparison(EquipmentListComparison.fromEquipmentList(mel),
+    EquipmentListComparison.readCsv(Paths.get("register_mel.csv")));
+cmp.compare();
+double precision = cmp.getPrecision();   // listed items found in the register
+double recall = cmp.getRecall();         // register items (in scope) found in the list
+String report = cmp.toJson();            // metrics, counts per category, matches with deviations, unmatched items
+```
+
+`EquipmentTag` normalises the tag styles of different registers and simulators to one key: `20-VA01A`, `20VA001A`,
+`VA20001`, `HA-21-009A`, `C-VA-20-007`, grouped `20-VA01A/B` and `20-HB05A/D` (range A to D) and sub-units
+`30-VG101A(1)`. The comparison matches exact tags, a train modelled once against its parallel units ("parallel
+unit"), and one registered machine modelled as parallel machines ("suffix variant").
+
+### Qualification against five plants (2026-12)
+
+The list was generated from five operations models of producing offshore plants. It was compared with the
+main-equipment tags of each plant register and with the unit operations of the UniSim model of the same plant. Findings and fixes:
+
+| Finding | Evidence | Fix |
+|---|---|---|
+| Plant tags in unit names were replaced by generic tags, so 0% of the list matched the register | 0 of 190 listed items matched | Plant tags adopted; precision 35-86% (median 61%) |
+| Temperature/pressure "setter" heaters listed as exchangers | 12-22 extra items per plant (4 of 5 plants) | Name-pattern exclusion |
+| The list re-sized vessels and overwrote the model's as-built geometry | 50 dimensions vs datasheets: -63% to +236% before; 37 within 3% after (13 lengths not modelled) | Geometry restored; as-modelled size used |
+| Generic design-pressure margin below NORSOK for MOP up to 35 barg | 40 items (e.g. MOP 10 barg: 12.0 vs 13.5 barg) | `NORSOK_P002` rule |
+| Register tag styles and simulator grouped names not comparable | 5 tag styles across the plants | `EquipmentTag`, `EquipmentListComparison` |
+
+Not changed, with reason:
+- Operating pressures differ from UniSim by up to 34 bar. This is a basis difference: the NeqSim models use one
+  plant-data window, the UniSim case is a design or as-built study case.
+- Installed driver ratings are larger than the listed ratings. The list gives the minimum standard rating for the
+  simulated duty. It already uses `CompressorDriver.getRatedPower()` when the model attaches a driver.
+- Vertical scrubbers sized by NeqSim (when only the diameter is modelled) are up to 3.4 times longer than the datasheets (median 2.0x for 13 scrubber lengths).
+  This is a `SeparatorMechanicalDesign` sizing weakness, recorded as an improvement proposal.
+- Recall of the register was 5-12% (UniSim 9-31%). It measures how much of the plant the operations model represents
+  (pumps, utilities and parallel trains are left out), not the list.
+
+## Early-phase design (no datasheets)
+
+For concept and FEED-screening work, use `setVesselSizeBasis(VesselSizeBasis.SIZED)`, the NORSOK P-002 design pressure
+rule and `setDesignFlowFactor(1.10)` (NORSOK P-002 9.3.5.1 requires at least 10 % on scrubber flows; TR1965 Table 2-1
+10-25 % gas, 20 % liquid). The factor scales the vessel gas and liquid sizing flows, the driver rating basis and the
+exchanger duty and area, and it is written to the basis sheet. Vertical scrubbers get their height from the TR1965 /
+NORSOK P-002 levels and internal distances, and horizontal separators may raise the liquid level up to half the
+cross-section before the diameter grows. See [Early-phase process and equipment design](early_phase_equipment_design.md)
+for the workflow (UniSim H&MB to NeqSim) and the accuracy against built plants.
+
 ## Scope of the costs
 
 - Purchased equipment cost is FOB.
@@ -247,3 +305,77 @@ cost correlations. A reciprocating engine uses the gas-engine proxy with a fuel-
 A variable-frequency motor package requires a vendor quote for the drive and motor. A directly
 expander-driven compressor lists the compressor body, with the expander costed separately.
 A turboexpander uses its own mechanical design and the expander correlation for its configured shaft load.
+
+### Packed absorbers from equilibrium stages
+
+Use `EquipmentList.addPackedColumn(PackedColumnSpecification)` to combine solved
+equilibrium separators into one physical packed tower. Supply a unique equipment
+name and tag, unambiguous bottom-to-top stage names in the same process area,
+the registered metal packing, the project HETP in m/stage, the allowable fraction
+of flood, the combined end allowance in m, and the design-to-operating flow
+ratio. The equivalent hydraulic calculation rates every stage, selects one
+shell diameter at the governing load, and reports packing height, shell tangent
+length, wall, calculated pressure drop and a minimum wetting check. Each member
+is recorded in the scope reconciliation. The report calculates boundary mass
+flow from top gas and bottom liquid products.
+
+For the median-of-methods estimate the three methods benchmark the carbon-steel
+shell. Each carries the same absorber-estimator allowance for packing, liquid
+distributor and mist eliminator before material and installation factors. The
+purchase estimate excludes a separate condenser or reboiler. Confirm HETP,
+liquid distribution and turndown against project or supplier data.
+
+### Packed absorbers, strippers and equivalent equilibrium stages
+
+The packed-tower mechanical design sizes one physical shell from the simultaneous vapour and liquid loads. With a
+`SimpleTEGAbsorber` or `WaterStripperColumn`, configure the persistent `getMechanicalDesign()` and call
+`calcDesign()`, or call `autoSize()` to apply the result. The legacy `SimpleAbsorber` uses its configured stage count
+only as a mechanical design input. For a tower built from distinct solved `Separator` stages, pass the ordered list to
+`AbsorberMechanicalDesign.forEquilibriumStages(stages)`. This creates a separate physical design object and preserves
+the stage vessels' geometry. Sizing each equilibrium stage as a vessel would count the same tower several times.
+
+`configurePacking(preset, hetpM, designFloodFraction, endAllowanceM)` sets the physical packing and height basis.
+The preliminary defaults are metal Mellapak-250Y, 0.60 m per theoretical stage, a 0.70 flooding fraction,
+2.0 m total tangent-to-tangent end allowance and a simultaneous flow factor of 1.10. These are screening assumptions.
+Specify a service-specific HETP, end clearances for feed distribution, disengagement and sump volume, material and
+weld efficiency at design temperature, corrosion allowance and project design pressure before refining the estimate.
+`setMinimumDesignPressureBarg` accepts a design-pressure floor, and `setShellMaterialBasis` accepts allowable stress
+in MPa and weld joint efficiency.
+
+For `SimpleAmineAbsorber`, specify HTU and NTU with `calcPackingHeight(htuM, ntu)`. Sizing compares the two terminal
+vapour and solvent loads and retains the required bed height from that mass-transfer calculation. The legacy
+`RateBasedAbsorber` uses the solved mass rates and properties of its individual segments and its physical bed height,
+specific surface and void fraction. Select a mechanical packing preset with a hydraulic factor representative of the
+process packing.
+
+For `RateBasedPackedColumn`, the mechanical design uses the process model's own packing, active bed height and
+converged segment loads. Changing its discretization does not multiply the packing height. Re-run the process after
+applying a new diameter and assess the resulting profile. For `SimpleAmineRegenerator`, its lumped overhead after
+condensation cannot establish internal steam traffic. Supply `configureRegeneratorLoads(vapor, liquid, bedHeightM)`
+with internal operating streams including stripping steam and reflux, and the project's mass-transfer height. Sizing
+rejects absent phase flow, invalid properties and an incomplete operating basis.
+
+The existing NeqSim packing hydraulics calculate each section's GPDC flooding capacity. The largest rounded-up
+diameter is rated across all sections. `getFloodingPercent()`, `getGoverningStage()`,
+`isWettingAdequate()` and `getPackedBedPressureDropPa()` describe the design throughput. The pressure drop covers
+packing only. The gas/liquid distribution, operating/turndown wetting, foaming, outlet demisting and high-pressure
+vendor hydraulic and mass-transfer performance need separate confirmation. GPDC is a preliminary screening method
+for structured packing. Product data and vendor rating requirements are available in the
+[Sulzer structured packing brochure](https://www.sulzer.com/en/-/media/files/products/separation-technology/brochures/english/structured_packings_e10686_en_web.pdf).
+
+The pressure-vessel standard calculates the shell at the selected inside diameter and positive internal differential
+design pressure, including corrosion allowance. A practical minimum wall is applied before rounding up to a millimetre.
+Dry weight uses the cylindrical shell, two 2:1 ellipsoidal heads at screening shell thickness, metal packing solid
+fraction and a 10% allowance on shell and heads for supports and attachments. The native absorber cost estimate
+receives the actual vessel dimensions, active packing volume and internal type. External pressure, supports, wind,
+seismic loads, local stresses, nozzle reinforcement, actual head thickness, shipping and framing require further
+mechanical design. The results are conceptual sizing and estimating outputs.
+
+### Preliminary process sizes and referenced packages
+
+A reactor model that sizes only a chamber, process tube, solids inventory or
+utility reports that scope and its native engineering quantity. Complete package
+weight and purchase cost remain open. A configured vendor-module bank reports
+the project reference, installed net envelope, duty and standby counts, and
+dry mass per unit. The dry-weight total includes every installed unit once.
+A project quote is required for the purchase cost.

@@ -766,6 +766,15 @@ Requirements and checks:
 Reference: Nghiem, L.X., Coombe, D.A. (1997). Modeling asphaltene precipitation during primary depletion.
 SPE Journal 2(2), 170-176.
 
+### 10. PC-SAFT with Additives and Polymers
+
+`PCSAFTPseudoComponent` and `PCSAFTAsphalteneTitration` describe saturates, aromatics plus
+resins, asphaltenes, dispersants and polymers by PC-SAFT segment parameters and calculate the
+precipitant titration onset as liquid-liquid equilibrium, with or without an additive. Use
+this route when the question is how a chemical additive or a polymer shifts asphaltene
+stability. Asphaltene and additive parameters have to be fitted to measured onsets of the
+actual materials. See [PC-SAFT for Asphaltenes, Additives and Polymers](pcsaft_complex_molecules.md).
+
 ## Best Practices
 
 ### For Field Development

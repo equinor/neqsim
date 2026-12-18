@@ -574,8 +574,6 @@ public class ValveMechanicalDesign extends MechanicalDesign {
    * Calculate actuator sizing requirements.
    */
   private void calculateActuatorSizing() {
-    ThrottlingValve valve1 = (ThrottlingValve) getProcessEquipment();
-
     // Seat area calculation
     double seatDiameterMm = nominalSizeInches * 25.4 * 0.85; // 85% of nominal
     double seatAreaMm2 = Math.PI * Math.pow(seatDiameterMm / 2.0, 2);
@@ -1027,19 +1025,54 @@ public class ValveMechanicalDesign extends MechanicalDesign {
   /**
    * Get the pressure recovery factor (FL).
    *
-   * @return FL factor
+   * @return active IEC liquid recovery factor, or the legacy reporting value for other strategies
    */
   public double getFL() {
+    if (valveSizingMethod instanceof ControlValveSizing_IEC_60534) {
+      return ((ControlValveSizing_IEC_60534) valveSizingMethod).getFL();
+    }
     return FL;
+  }
+
+  /**
+   * Set the liquid pressure recovery factor on the current IEC sizing method. Select the standard first because
+   * switching standards creates a new sizing method.
+   *
+   * @param factor dimensionless liquid recovery factor from the valve data sheet
+   * @throws IllegalArgumentException if the factor is outside (0, 1] or non-finite
+   * @throws IllegalStateException if the selected method does not support this factor
+   */
+  public void setFL(double factor) {
+    if (!Double.isFinite(factor) || factor <= 0.0 || factor > 1.0) {
+      throw new IllegalArgumentException("FL must be finite and in (0, 1]");
+    }
+    if (!(valveSizingMethod instanceof ControlValveSizing_IEC_60534)) {
+      throw new IllegalStateException("Select IEC 60534 or IEC 60534 full before setting FL");
+    }
+    ((ControlValveSizing_IEC_60534) valveSizingMethod).setFL(factor);
   }
 
   /**
    * Get the pressure ratio factor (xT).
    *
-   * @return xT factor
+   * @return pressure ratio factor of the active sizing method
    */
   public double getxT() {
-    return xT;
+    return valveSizingMethod == null ? xT : valveSizingMethod.getxT();
+  }
+
+  /**
+   * Set the terminal pressure drop ratio factor on the current sizing method. This controls the gas expansion factor
+   * and the pressure drop at which the choked flow limit applies. Select the sizing standard first.
+   *
+   * @param factor dimensionless xT from the valve data sheet
+   * @throws IllegalArgumentException if the factor is outside (0, 1] or non-finite
+   */
+  public void setxT(double factor) {
+    if (!Double.isFinite(factor) || factor <= 0.0 || factor > 1.0) {
+      throw new IllegalArgumentException("xT must be finite and in (0, 1]");
+    }
+    valveSizingMethod.setxT(factor);
   }
 
   /** {@inheritDoc} */

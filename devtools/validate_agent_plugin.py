@@ -63,13 +63,13 @@ def check_strict_yaml(path: Path, label: str, problems: list) -> None:
         )
         return
     if not isinstance(data, dict):
-        problems.append(
-            f"{label}: {path.name} frontmatter is not a YAML mapping"
-        )
+        problems.append(f"{label}: {path.name} frontmatter is not a YAML mapping")
 
 
 def main(root: Path) -> int:
     problems = []
+    skill_owner: dict[str, str] = {}
+    declared: set[str] = set()
     marketplace = json.loads((root / "marketplace.json").read_text(encoding="utf-8"))
     for entry in marketplace["plugins"]:
         plugin_dir = root / entry["source"]
@@ -99,6 +99,7 @@ def main(root: Path) -> int:
                 (skill_dir / "SKILL.md").read_text(encoding="utf-8")
             )
             check_strict_yaml(skill_dir / "SKILL.md", entry["name"], problems)
+            skill_owner[skill_dir.name] = entry["name"]
             if fm.get("name") != skill_dir.name:
                 problems.append(
                     "{}: skill dir '{}' != name '{}'".format(
@@ -114,7 +115,11 @@ def main(root: Path) -> int:
         for agent in sorted(
             (plugin_dir / "com.github.copilot" / "agents").glob("*.agent.md")
         ):
-            fm = af.parse_frontmatter(agent.read_text(encoding="utf-8"))
+            text = agent.read_text(encoding="utf-8")
+            fm = af.parse_frontmatter(text)
+            declared.update(af.extract_required_skills(text))
+            context = fm.get("context_skills") or []
+            declared.update([context] if isinstance(context, str) else context)
             check_strict_yaml(agent, entry["name"], problems)
             if not fm.get("name") or not fm.get("description"):
                 problems.append(
@@ -150,11 +155,17 @@ def main(root: Path) -> int:
                                 )
                             )
     check_path_lengths(root, problems)
+    # Informational: a skill no agent declares is reachable only by name search.
+    unlinked = sorted(
+        (owner, name) for name, owner in skill_owner.items() if name not in declared
+    )
+    for owner, name in unlinked:
+        print("WARN {}: skill '{}' is not declared by any agent".format(owner, name))
     for p in problems:
         print("ERROR " + p)
     print(
-        "{}: {} plugin(s), {} problem(s)".format(
-            root, len(marketplace["plugins"]), len(problems)
+        "{}: {} plugin(s), {} problem(s), {} skill(s) not declared by any agent".format(
+            root, len(marketplace["plugins"]), len(problems), len(unlinked)
         )
     )
     return 1 if problems else 0

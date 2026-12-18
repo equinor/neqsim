@@ -54,15 +54,9 @@ def _get_store(db_path=None):
     if db_path:
         return JobStore(db_path)
     if _DEFAULT_DB is None:
-        from pathlib import Path
+        from neqsim_runner.paths import default_db_path
 
-        repo_root = Path(__file__).resolve().parent.parent.parent
-        if (repo_root / "pom.xml").is_file():
-            default_dir = repo_root / "task_solve"
-        else:
-            default_dir = Path.home() / "neqsim_tasks"
-        default_dir.mkdir(parents=True, exist_ok=True)
-        _DEFAULT_DB = str(default_dir / "neqsim_runner.db")
+        _DEFAULT_DB = default_db_path()
     return JobStore(_DEFAULT_DB)
 
 

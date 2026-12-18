@@ -1,5 +1,6 @@
 package neqsim.process.equipment.absorber;
 
+import neqsim.process.mechanicaldesign.absorber.AbsorberMechanicalDesign;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -64,6 +65,16 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
 
   /** Rich amine inlet stream (acid-gas loaded solvent from the absorber). */
   private StreamInterface richAmineInStream;
+
+  /** Cached project packing and mechanical sizing basis. */
+  private AbsorberMechanicalDesign packedMechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public AbsorberMechanicalDesign getMechanicalDesign() {
+    return getOrCreateMechanicalDesign(() -> packedMechanicalDesign,
+        () -> packedMechanicalDesign = new AbsorberMechanicalDesign(this));
+  }
 
   /** Lean amine outlet stream (regenerated solvent returned to the absorber). */
   private StreamInterface leanAmineOutStream;

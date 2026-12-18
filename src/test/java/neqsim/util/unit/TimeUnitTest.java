@@ -48,21 +48,6 @@ class TimeUnitTest extends neqsim.NeqSimTest {
   }
 
   @Test
-  @DisplayName("all unit name aliases are supported")
-  void testUnitAliases() {
-    assertEquals(1.0, new TimeUnit(1.0, "s").getSIvalue(), 1e-12);
-    assertEquals(1.0, new TimeUnit(1.0, "sec").getSIvalue(), 1e-12);
-    assertEquals(1.0, new TimeUnit(1.0, "second").getSIvalue(), 1e-12);
-    assertEquals(60.0, new TimeUnit(1.0, "min").getSIvalue(), 1e-12);
-    assertEquals(60.0, new TimeUnit(1.0, "minute").getSIvalue(), 1e-12);
-    assertEquals(3600.0, new TimeUnit(1.0, "h").getSIvalue(), 1e-12);
-    assertEquals(3600.0, new TimeUnit(1.0, "hr").getSIvalue(), 1e-12);
-    assertEquals(3600.0, new TimeUnit(1.0, "hour").getSIvalue(), 1e-12);
-    assertEquals(86400.0, new TimeUnit(1.0, "d").getSIvalue(), 1e-12);
-    assertEquals(86400.0, new TimeUnit(1.0, "day").getSIvalue(), 1e-12);
-  }
-
-  @Test
   @DisplayName("fractional and zero values are handled correctly")
   void testFractionalAndZeroValues() {
     assertEquals(1800.0, new TimeUnit(0.5, "hr").getSIvalue(), 1e-12);

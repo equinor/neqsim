@@ -363,8 +363,8 @@ activate an HV fit.
 
 The database supports separate complete `_SRK` and `_PR` HV coefficient
 families, as described in the [interaction-table guide](inter_table_guide.md#huron-vidal-parameters).
-The optional bundled families are initially empty, so existing fluids retain
-their shared legacy coefficients. A malformed selected family raises an error
+The bundled water–MEG pair supplies PR-specific coefficients. SRK uses the
+shared water–MEG coefficients. A malformed selected family raises an error
 instead of changing to classical mixing. The correct EoS constant alone does
 not establish that shared fitted coefficients are accurate for both EoS.
 Parameter provenance, pure-component alpha/properties, fit ranges and EoS
@@ -673,6 +673,82 @@ fluid.addComponent("CO2", 0.05);
 fluid.setMixingRule(10);  // Recommended for CPA
 ```
 
+#### Composition-dependent pairs: four parameters
+
+A pair with two limits uses the sub-type `classic-CPA_Tx`. Each limit has its own temperature
+coefficient (from December 2026), so a pair has up to four parameters:
+
+$$k_{ij} = \frac{n_i\,\bigl(k_{ij}^{x} + k_{ij}^{xT} f(T)\bigr) + n_j\,\bigl(k_{ji}^{x} + k_{ji}^{xT} f(T)\bigr)}{n_i + n_j}$$
+
+Here $n_i$ and $n_j$ are the moles of the two components in the phase, $k_{ij}^{x}$ is the limit when
+component $i$ is in excess and $k_{ji}^{x}$ the limit when component $j$ is in excess. $f(T) = T$ in
+kelvin, or $1/T$ when `KIJTType` is 1, so a coefficient has units of 1/K or K.
+
+| Parameter | INTER column | Setter on the mixing rule |
+|-----------|--------------|---------------------------|
+| $k_{ij}^{x}$ | `cpakijx_SRK` | `setBinaryInteractionParameterij(i, j, value)` |
+| $k_{ji}^{x}$ | `cpakjix_SRK` | `setBinaryInteractionParameterji(i, j, value)` |
+| $k_{ij}^{xT}$ | `cpakijxT_SRK` | `setBinaryInteractionParameterijT1(i, j, value)` |
+| $k_{ji}^{xT}$ | `cpakjixT_SRK` | `setBinaryInteractionParameterjiT1(i, j, value)` |
+
+**Defaults.** A blank `cpakijxT_SRK` or `cpakjixT_SRK`, or a table without these columns, gives that
+limit the pair's `cpakijT_SRK`: zero when the pair has no temperature dependence, otherwise the same
+coefficient for both limits. The bundled table leaves both columns blank, so every bundled pair gives
+the results it gave before. `setBinaryInteractionParameterT1(i, j, value)` still sets one coefficient
+for both limits.
+
+Custom implementations of `EosMixingRulesInterface` inherit directional getters that return the
+shared pair parameter or temperature coefficient. Implementations that store separate limits should
+override the corresponding getters so the stream envelope cache sees changes. The default
+directional temperature setters throw `UnsupportedOperationException`. Override them to support
+independent coefficients.
+
+**Setting the four parameters.** Set them on every phase object and then reselect rule 10, because a
+fluid whose pairs were all symmetric holds the simpler `classic-CPA` or `classic-CPA_T` rule, which
+ignores the limits. `setMixingRule(10)` reloads the table and discards the values, so call it first.
+
+```java
+SystemInterface fluid = new SystemSrkCPAstatoil(323.15, 60.0);
+fluid.addComponent("water", 0.5);
+fluid.addComponent("methane", 0.5);
+fluid.setMixingRule(10);
+
+int water = 0;
+int methane = 1;
+for (PhaseInterface phase : fluid.getPhases()) {
+  if (phase == null) {
+    continue;
+  }
+  EosMixingRulesInterface rule = ((PhaseEosInterface) phase).getEosMixingRule();
+  rule.setBinaryInteractionParameterij(water, methane, -0.80);     // water-rich limit
+  rule.setBinaryInteractionParameterji(water, methane, -0.70);     // methane-rich limit
+  rule.setBinaryInteractionParameterijT1(water, methane, 0.0026);  // its temperature coefficient, 1/K
+  rule.setBinaryInteractionParameterjiT1(water, methane, 0.0021);
+  phase.resetMixingRule(EosMixingRuleType.CLASSIC_TX_CPA);         // now classic-CPA_Tx
+}
+```
+
+The values in this example are synthetic. `ClassicTxDirectionalTemperatureTest` runs it and checks the
+mixed $k_{ij}$, the temperature and mole derivatives of the attraction against finite differences, the
+fugacity identities of the flashed fluid, and the database columns.
+
+**Cost.** Measured on 6 December 2026 on the aqueous phase of a 12-component SRK-CPA gas–water–TEG–MEG
+fluid at 303 K and 60 bara, timing every attraction term and derivative one property initialization
+needs (best of 12 to 15 rounds, JDK 21):
+
+| Version | Time per evaluation |
+|---------|---------------------|
+| Before the four-parameter rule | 10.6 µs |
+| Now, bundled pairs (one coefficient per pair) | 9.1 µs |
+| Now, two pairs given two different coefficients | 10.9 µs |
+
+A full `init(3)` of that fluid takes about 195 µs, so the difference is 1 % of it or less. With one
+coefficient per pair all 955 compared values (attraction terms, fugacity coefficients and their
+derivatives, enthalpy, entropy, heat capacity) on four SRK-CPA and electrolyte-CPA fluids were
+bit-identical to the previous code. Pairs without composition dependence skip the mole derivatives of
+$k_{ij}$, and the two coefficient matrices are only allocated when a pair has two different
+coefficients.
+
 ### 6.4 Cross-Association Parameters
 
 CPA mixing rules also handle association site interactions between different molecules:
@@ -848,6 +924,11 @@ mixRule.setBinaryInteractionParameterij(0, 1, 0.08);  // kij
 mixRule.setBinaryInteractionParameterji(0, 1, 0.12);  // kji
 ```
 
+Each limit can also have its own temperature coefficient. See
+[composition-dependent pairs](#composition-dependent-pairs-four-parameters) for the equation, the
+`setBinaryInteractionParameterijT1`/`setBinaryInteractionParameterjiT1` setters and the reselection of
+rule 10 that makes the values take effect.
+
 ### 8.4 Setting Temperature-Dependent kij
 
 Select the temperature-dependent rule before obtaining its mixing-rule interface. The coefficient
@@ -963,21 +1044,8 @@ ops.TPflash();
 
 ### 10.5 Sour Gas with Brine
 
-```java
-SystemSoreideWhitson fluid = new SystemSoreideWhitson(380.0, 250.0);
-fluid.addComponent("methane", 0.65);
-fluid.addComponent("CO2", 0.20);
-fluid.addComponent("H2S", 0.05);
-fluid.addComponent("water", 0.10);
-fluid.addSalinity("NaCl", 3.0, "mole/sec");  // Add NaCl salinity
-fluid.setMixingRule(11);  // Søreide-Whitson
-
-ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-ops.TPflash();
-
-System.out.println("Number of phases: " + fluid.getNumberOfPhases());
-fluid.prettyPrint();
-```
+Use mixing rule `11` with `SystemSoreideWhitson`. The [brine example](SoreideWhitsonModel.md#java-example-basic-usage)
+shows how to specify the NaCl-equivalent salt flow and calculate equilibrium.
 
 ### 10.6 Pharmaceutical/Chemical (UNIFAC Predictive)
 
@@ -1059,33 +1127,126 @@ Remaining stability, process and strict-gradient compatibility is tracked in
 
 ### Cubic fallback precision and cost
 
-The cubic fallback obtains the largest root with Cardano's formula and recovers
-the other roots by stable quadratic deflation. For largest root $r$, the remaining
-quadratic has constant coefficient $v=-c_0/r$ and linear coefficient
-$u=(v-c_1)/r$. Computing $u$ this way avoids subtracting two numbers near unity
-at dilute pressures. A stable quadratic formula then retains the small liquid
-roots. Roots inside the excluded volume are rejected. The trigonometric branch
-needs only the largest root, saving two redundant cosine evaluations.
+At fixed temperature, pressure and composition, the gas request needs the
+**largest** finite compressibility factor above $B=bP/(RT)$. The liquid
+request needs the **smallest** one above $B$. Positive roots below $B$
+would put the molar volume inside the covolume. With just one admissible
+root both requests give the same volume. The root choice alone does not
+determine phase equilibrium. Fugacity and stability calculations remain
+responsible for that decision.
+
+The normal volume iteration uses $b/v$. If it needs the analytical cubic
+fallback, `PhaseEos` forms the monic cubic and solves for the requested
+endpoint. Well-separated states use scalar arithmetic. In the three-root
+case the gas branch stops after the first cosine, using the angular ordering
+in [Monroy-Loperena (2026), Appendix C.4](https://doi.org/10.1016/j.nxcen.2026.100054).
+The liquid branch uses backward deflation to avoid cancellation at low
+pressure. The package-level diagnostic method still returns all real roots,
+including the middle root, to check the numerical solver independently.
+
+The fallback uses Cardano's real cube-root formula for one root and Viète's
+trigonometric solution for three distinct real roots
+([Nickalls, 1993, sections 2.1, 2.2 and 2.4](https://www.nickalls.org/dick/papers/maths/cubic1993.pdf)).
+For a positive radicand, the two real cube-root terms have product $-p/3$,
+where $p$ is the linear coefficient after shifting to the inflection point.
+For like signs the solver calculates one cube root and obtains the other
+by division. For opposite signs it keeps the direct sum to preserve the
+rounding behaviour of incipient-vapour calculations.
+If the constant term is zero, the solver factors out zero and solves the
+remaining quadratic. For a sole nonzero root, it evaluates the original
+cubic $F(z)$ at the Cardano estimate $z$ using nested multiplication
+(Horner's rule). It compares the size of the residual $|F(z)|$ with the sizes of
+the individual terms before they cancel:
+
+$$S(z) = |z|^3 + |c_2| |z|^2 + |c_1| |z| + |c_0|.$$
+
+This sum sets the scale for roundoff in [Higham's analysis of Horner's rule, section 5.1, equation (5.3)](https://epubs.siam.org/doi/10.1137/1.9780898718027).
+The ratio $|F(z)|/S(z)$ measures the smallest relative change allowed in the
+coefficients that would make $z$ an exact root
+([Tisseur and Van Barel, equation (2.4)](https://arxiv.org/html/2001.05281v1#S2.E4)).
+NeqSim returns the Cardano estimate directly when the finite scale gives
+$|F(z)| \le 8\,\mathrm{ulp}(1.0)\, S(z)$. This avoids refinement when the
+estimate already satisfies the equation to within the roundoff allowance.
+Otherwise the solver uses $-c_0/c_1$ if the higher-order terms are negligible
+([Kahan, sections 8 and 9](https://people.eecs.berkeley.edu/~wkahan/Math128/Cubic.pdf#page=16)),
+or accepts [Newton steps](https://people.eecs.berkeley.edu/~wkahan/Math128/Cubic.pdf#page=4)
+that reduce the residual. The other two entries in the root array are `NaN`.
+
+For a clearly negative radicand, the liquid request recovers the other
+roots using backward deflation and a
+cancellation-avoiding quadratic formula ([Kahan, 1986, sections 3 and 4](https://people.eecs.berkeley.edu/~wkahan/Math128/Cubic.pdf#page=6)).
+For a finite, nonzero first root $r$, the quadratic has constant coefficient
+$v=-c_0/r$ and linear coefficient $u=(v-c_1)/r$. Computing $u$ this way avoids
+subtracting two numbers near unity at dilute pressures. The quadratic solve
+recovers the smaller-magnitude root from the product $v$. Roots inside the
+excluded volume are rejected. Evaluating only the largest root in the
+trigonometric branch saves two cosine evaluations.
+
+#### Close roots and spinodals
+
+For $F(Z)=Z^3+c_2Z^2+c_1Z+c_0$, write the shifted polynomial as
+$y^3+py+q$. Forming either $p$ or $q$ can lose digits before the addition
+in $D=q^2/4+p^3/27$. NeqSim scales its uncertainty test with the original
+coefficients. With $L=c_2^2+|c_1|$, the scale is $L^3+2c_0^2$. This is a
+roundoff screen. It avoids assuming that a small computed $p$ or $q$ also
+has a small absolute error.
+
+Inside the uncertainty band, the two stationary points $Z_-$ and $Z_+$
+give a second way to evaluate the radicand. Substitution in the shifted
+cubic yields $4D=F(Z_-)F(Z_+)$. When these values involve strong
+cancellation, [compensated Horner evaluation, Algorithms 5 and 6](https://arxiv.org/abs/cs/0610122)
+retains the low parts of products and sums using
+[Ogita, Rump and Oishi (2005), Algorithms 3.1–3.3](https://doi.org/10.1137/030601818).
+An unresolved sign calls for the exact polynomial discriminant of the
+stored binary64 coefficients. This certifies the sign for those inputs.
+It cannot recover information lost when the EOS coefficients were formed.
+
+A small residual at two copies of the same root gives no evidence that
+the two volumes should coincide. For a close pair the solver uses the
+trigonometric half-gap and checks distinctness and Viète's three coefficient
+identities. A failed check triggers a single higher-precision reconstruction.
+[Monroy-Loperena (2024), section 5](https://doi.org/10.1016/j.fluid.2024.114123)
+and [Ganti, Annamareddi and Gopinathan (online 2026)](https://doi.org/10.1016/j.fluid.2026.114854)
+describe selective refinement using symmetric functions. NeqSim uses this
+detection principle with a real-root reconstruction specific to the EOS.
+It does not solve the full coupled Lagrange system for complex roots.
+
+#### Validation and scope
+
+The test suite compares both requested endpoints with the admissible
+extrema across 2,340 points near positive-volume SRK and PR spinodals.
+A separate 5,110-point panel checks algebraic root counts, including
+roots outside the volume domain. The
+[worked propane example and numerical laboratory](https://github.com/EvenSol/NeqSim-Colab/blob/master/notebooks/thermodynamics/CubicEOSVolumeRoots.ipynb)
+compare pinned historical solver versions. The
+[volume benchmark](../../src/test/resources/neqsim/thermo/phase/cubic-root-deflation/performance/endpoint-selection/README.md)
+measures root selection, full TP flashes and a small flowsheet separately.
 
 `CubicAnalyticalRootPressureTest` checks SRK/PR water, CO2, methane and hexadecane
 from $10^{-10}$ to 200 bara at three molar inventory scales. It checks pressure,
 excluded volume, mechanical stability and root order through both direct fallback
-and public forced-root initialization. Low-pressure liquid branches may be
-metastable; this is EOS root qualification, not saturation or measurement accuracy.
-The previous fallback failed pressure closure in 25 of 128 direct checks; the
-repaired roots agree with independent 80-digit Decimal calculations to about
-$3.5\times10^{-15}$ relative volume error for the saved scalar inputs. Full
-baseline/input/reference data and the standalone reproduction script are under
+and public forced-root initialization. It also checks a sole real root near zero
+and an exact double root whose computed Cardano radicand rounds slightly positive.
+Low-pressure liquid branches may be metastable; this is EOS root qualification,
+not saturation or measurement accuracy.
+In the earlier dilute-pressure qualification, the original fallback failed
+pressure closure in 25 of 128 direct checks. Backward deflation brought those
+roots into agreement with independent 80-digit Decimal calculations to about
+$3.5\times10^{-15}$ relative volume error for the saved scalar inputs. The
+baseline, inputs, reference data and standalone reproduction script are under
 `src/test/resources/neqsim/thermo/phase/cubic-root-deflation/`.
 
-The change uses local primitive arithmetic and the existing three-root array;
-it adds no shared cache or per-call allocation. Complete-flash cost must still
+The ordinary branch request needs no root array or shared cache. Ambiguous
+cubics can allocate a three-root workspace and, when necessary, exact
+arithmetic objects. Complete-flash cost must still
 be distinguished from isolated root evaluation and from changed phase equilibria.
 Matched classical-rule/HV timing evidence and remaining compatibility failures
 are tracked in [issue #4579](https://github.com/equinor/neqsim/issues/4579).
 
 
 ### Public MEG measured-data assessment
+
+For methane hydrate onset with aqueous MEG, see the [PR-HV water–MEG database calibration and its partitioning checks](hydrate_models.md#peng-robinson-huron-vidal-calibration-for-methane-hydrate-with-meg).
 
 The source-transcribed MEG/water/methane and pure-MEG measurements in
 [src/test/resources/neqsim/thermo/mixingrule/hv-meg-qualification/README.md](../../src/test/resources/neqsim/thermo/mixingrule/hv-meg-qualification/README.md)

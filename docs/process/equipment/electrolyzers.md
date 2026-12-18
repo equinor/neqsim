@@ -538,3 +538,26 @@ System.out.println("H2 output: " + h2Output + " kg/hr");
 
 - [Compressors](compressors) - H₂ compression
 - [Process Package](../) - Package overview
+
+### Stack and package sizing from the process unit
+
+The water electrolyzer's `getMechanicalDesign()` retains its
+`ElectrolyzerMechanicalDesign` and technology-specific cost estimator. A
+configured `sizeStack` nameplate determines DC rating, required active area
+and hydrogen production at design current. Without a sized nameplate, run the
+process at the intended duty; the mechanical calculation uses the solved stack
+current, loaded cell voltage and Faradaic efficiency. Stack power uses the actual
+current. Integer cell and stack counts provide mechanical selection information.
+
+The established PEM and alkaline preliminary package factors estimate weight
+and footprint. For SOEC and AEM the electrical sizing and technology-specific
+cost correlation remain available. Supply project package factors through
+`setPackageBasis(stackKgPerKW, totalToStackMassRatio, footprintM2PerKW, heightM)`
+to include mass and envelope. The mechanical response records the package basis.
+The cost correlation concerns the installed electrolyzer system with its
+specified balance-of-plant scope and reference cost index.
+
+For CO₂ electrolysis, the unit's mechanical design uses its own loaded cell
+voltage, the specified DC power or solved electrical duty, and a project design
+current density in A/m² to size summed active electrode area. See
+[Power equipment sizing](power_generation.md#preliminary-power-equipment-sizing).

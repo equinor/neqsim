@@ -113,6 +113,7 @@ public class CompressorSurgeMarginMeasurement extends MeasurementDeviceBaseClass
     if (!enabled) {
       sampleIdentifier = null;
       sampleValue = Double.NaN;
+      lastReferenceEvidence.clear();
     }
   }
 
@@ -125,6 +126,18 @@ public class CompressorSurgeMarginMeasurement extends MeasurementDeviceBaseClass
   /** {@inheritDoc} */
   @Override
   public void sampleTransient(double dt, UUID id) {
+    sampleTransient(dt, id, true);
+  }
+
+  /**
+   * Scans the held flow input with the physical flow status from the preceding hydraulic solution. A no-forward-flow
+   * scan records the step and leaves the calculated margin unavailable.
+   *
+   * @param dt physical scan interval in seconds
+   * @param id physical-step identifier shared with the inlet FT
+   * @param forwardFlow whether the hydraulic solution had forward compressor flow
+   */
+  public void sampleTransient(double dt, UUID id, boolean forwardFlow) {
     if (!samplingEnabled) {
       return;
     }
@@ -139,6 +152,17 @@ public class CompressorSurgeMarginMeasurement extends MeasurementDeviceBaseClass
       throw new IllegalStateException("Calculated margin requires the actual inlet FT sample for this physical step");
     }
     double flow = flowTransmitter.getTransientSample("m^3/hr");
+    if (!forwardFlow) {
+      lastReferenceEvidence.clear();
+      lastReferenceEvidence.put("physicalStepIdentifier", id.toString());
+      lastReferenceEvidence.put("causalFlowInputTag", flowTransmitter.getName());
+      lastReferenceEvidence.put("actualInletFlowIndicationM3PerHour", flow);
+      lastReferenceEvidence.put("withinMap", false);
+      lastReferenceEvidence.put("unavailableReason", "NO_FORWARD_FLOW");
+      sampleValue = Double.NaN;
+      sampleIdentifier = id;
+      return;
+    }
     double headAtSample = compressor.getPolytropicFluidHead();
     double speedAtSample = compressor.getSpeed();
     double reference = getReferenceSurgeFlowM3PerHour();
@@ -150,7 +174,18 @@ public class CompressorSurgeMarginMeasurement extends MeasurementDeviceBaseClass
   /** {@inheritDoc} */
   @Override
   public boolean hasTransientSample(UUID id) {
-    return samplingEnabled && id != null && id.equals(sampleIdentifier);
+    return samplingEnabled && id != null && id.equals(sampleIdentifier) && Double.isFinite(sampleValue);
+  }
+
+  /**
+   * Distinguishes a confirmed loss of forward flow from a missing or mistimed scan.
+   *
+   * @param id requested physical-step identifier
+   * @return true only for the scan that explicitly recorded zero forward flow
+   */
+  public boolean hasNoForwardFlowScan(UUID id) {
+    return Double.isNaN(sampleValue) && samplingEnabled && id != null && id.equals(sampleIdentifier)
+        && "NO_FORWARD_FLOW".equals(lastReferenceEvidence.get("unavailableReason"));
   }
 
   /** {@inheritDoc} */

@@ -43,6 +43,7 @@ import neqsim.process.equipment.stream.StreamInterface;
  * @version 1.0
  */
 public class FiredHeater extends Heater {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
   /** Logger object for class. */
@@ -64,11 +65,17 @@ public class FiredHeater extends Heater {
   private double stackTemperature = 423.15;
 
   // Computed results
+  /** Magnitude of heat transferred to the process stream in W. */
   private double absorbedDuty = 0.0; // W
+  /** Fuel energy input in W. */
   private double firedDuty = 0.0; // W
+  /** Fuel consumption in kg/s. */
   private double fuelConsumptionKgPerSec = 0.0;
+  /** CO2 emissions in kg/s. */
   private double co2EmissionsKgPerSec = 0.0;
+  /** NOx emissions in kg/s. */
   private double noxEmissionsKgPerSec = 0.0;
+  /** Difference between fired and absorbed duty in W. */
   private double stackLoss = 0.0; // W
 
   /**

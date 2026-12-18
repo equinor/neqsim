@@ -48,8 +48,7 @@ def test_maven_command_is_shell_and_uses_the_test_classpath() -> None:
     assert "./mvnw -q -DskipTests test-compile exec:java" in command.group(1)
     assert "-Dexec.classpathScope=test" in command.group(1)
     assert (
-        "-Dexec.mainClass=neqsim.process.util.example."
-        "IntegratedSafetySystemExample"
+        "-Dexec.mainClass=neqsim.process.util.example." "IntegratedSafetySystemExample"
     ) in command.group(1)
 
 

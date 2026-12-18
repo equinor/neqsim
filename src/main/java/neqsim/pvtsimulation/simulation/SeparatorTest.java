@@ -2,14 +2,16 @@ package neqsim.pvtsimulation.simulation;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.physicalproperties.PhysicalPropertyType;
 import neqsim.thermo.ThermodynamicConstantsInterface;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 
 /**
- * SeparatorTest class.
+ * Sequential separator flashes with standard gas and density-based oil volumes.
  *
  * @author esol
  * @version $Id: $Id
@@ -64,18 +66,17 @@ public class SeparatorTest extends BasePVTsimulation {
       thermoOps.setSystem(getThermoSystem());
       getThermoSystem().setPressure(pressure[i]);
       getThermoSystem().setTemperature(temperature[i]);
-      thermoOps.TPflash();
-      if (getThermoSystem().getNumberOfPhases() > 1) {
-        m3oil[i] = getThermoSystem().getPhase(1).getVolume();
-      } else {
-        m3oil[i] = getThermoSystem().getVolume();
+      thermoOps.TPflashForModel();
+      if (getThermoSystem().hasPhaseType(PhaseType.OIL)) {
+        PhaseInterface oil = getThermoSystem().getPhase(PhaseType.OIL);
+        oil.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
+        m3oil[i] = oil.getCorrectedVolume();
       }
       if (getThermoSystem().getNumberOfPhases() > 1 && getThermoSystem().getPhase(0).getType() == PhaseType.GAS) {
-        gasGravity[i] = relativeGasDensity(getThermoSystem().getPhase(0));
-        getThermoSystem().getPhase(0).setPressure(ThermodynamicConstantsInterface.referencePressure);
-        getThermoSystem().getPhase(0).setTemperature(288.15);
-        getThermoSystem().init(1);
-        Sm3gas[i] = getThermoSystem().getPhase(0).getVolume();
+        PhaseInterface gas = getThermoSystem().getPhase(0);
+        gasGravity[i] = relativeGasDensity(gas);
+        // Use the standard stream convention without changing the equilibrium stage state.
+        Sm3gas[i] = gas.getFlowRate("Sm3/sec");
         setThermoSystem(getThermoSystem().phaseToSystem(1));
       }
     }
@@ -83,19 +84,17 @@ public class SeparatorTest extends BasePVTsimulation {
     getThermoSystem().setTemperature(288.15);
     // The last stage may have replaced the working fluid with its isolated liquid phase.
     thermoOps.setSystem(getThermoSystem());
-    thermoOps.TPflash();
-    oilVolumeStdCond = getThermoSystem().getPhase("oil").getVolume();
+    thermoOps.TPflashForModel();
     getThermoSystem().initPhysicalProperties();
+    oilVolumeStdCond = getThermoSystem().getPhase("oil").getCorrectedVolume();
     stockTankOilDensity = getThermoSystem().getPhase("oil").getDensity("kg/m3");
     if (getThermoSystem().hasPhaseType(PhaseType.GAS)) {
       stockTankGasGravity = relativeGasDensity(getThermoSystem().getPhase(PhaseType.GAS));
     }
 
     for (int i = 0; i < pressure.length; i++) {
-      if (Sm3gas[i] > 1e-10) {
-        GOR[i] = Sm3gas[i] / oilVolumeStdCond;
-        Bofactor[i] = m3oil[i] / oilVolumeStdCond;
-      }
+      GOR[i] = Sm3gas[i] / oilVolumeStdCond;
+      Bofactor[i] = m3oil[i] / oilVolumeStdCond;
       logger.info("GOR " + getGOR()[i] + " Bo " + Bofactor[i]);
     }
   }
@@ -144,18 +143,20 @@ public class SeparatorTest extends BasePVTsimulation {
   }
 
   /**
-   * getGOR.
+   * Gas liberated at each specified stage per unit volume of final stock-tank oil. Gas uses 288.15 K, 1.01325 bara and
+   * Z = 1. Oil volume follows the configured density correction.
    *
-   * @return the GOR
+   * @return stage GOR in Sm3/m3, zero where no gas is separated
    */
   public double[] getGOR() {
     return GOR;
   }
 
   /**
-   * getBofactor.
+   * Stage oil volume divided by final stock-tank oil volume, including stages without gas release. Both volumes use
+   * mass divided by density at the respective conditions.
    *
-   * @return the Bofactor
+   * @return oil formation volume factors in m3/m3
    */
   public double[] getBofactor() {
     return Bofactor;

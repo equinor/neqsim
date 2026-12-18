@@ -150,7 +150,7 @@ Each tool has documented accuracy bounds and clear error behavior.
 | `manageIndustrialProfile`     | ADVISORY    | Deployment profile management                                   |
 | `listSimulationUnits`         | ADVISORY    | List addressable units in a process                             |
 | `listUnitVariables`           | ADVISORY    | List INPUT/OUTPUT variables for a unit                          |
-| `getSimulationVariable`       | ADVISORY    | Read a variable by string address                               |
+| `getSimulationVariable`       | ADVISORY    | Read one address or a batch on one solved model                |
 | `compareSimulationStates`     | ADVISORY    | Diff two process state snapshots                                |
 | `diagnoseAutomation`          | ADVISORY    | Self-healing diagnostics for automation addresses               |
 | `getAutomationLearningReport` | ADVISORY    | Automation correction and failure history                       |
@@ -174,11 +174,92 @@ listSimulationUnits("model_a1b2c3d4e5f6a7b8")
 getAdjustableParameters("model_a1b2c3d4e5f6a7b8")
 ```
 
+Use the same registered `modelId` as `processJson` for `listSimulationUnits`,
+`listUnitVariables` and `getSimulationVariable`. Sequential calls reuse the solved
+flowsheet while it remains cached for the same caller and revision. A revision
+invalidates the solve. Discover the addresses again if equipment or outlets change.
+Inline definitions still run independently on each call.
+
 This avoids re-sending and re-parsing a multi-kilobyte flowsheet on every question,
 keeps a chat session anchored to one model, and gives results a revision to cite.
 `manageModel(action='revise')` keeps the handle stable and increments the revision.
-Models are scoped to the authenticated caller's tenant. Inline JSON keeps working
+To edit existing operating conditions, call `manageModel` with this `modelJson`
+after registering a model whose Stream named `feed` has
+`properties.flowRate: [1000, "kg/hr"]`. Use the actual modelId and revision.
+
+```json
+{
+  "action": "patch",
+  "modelId": "model_a1b2c3d4e5f6a7b8",
+  "baseRevision": 1,
+  "preview": true,
+  "changes": [
+    {"unit": "feed", "property": "flowRate", "value": [1250, "kg/hr"]}
+  ]
+}
+```
+
+Review `changes[].before` and `changes[].after`. Send the same request with
+`preview: false` to commit. The revision advances once for the batch. A stale
+revision fails with `REVISION_CONFLICT`. Inspect the latest definition before
+retrying. Call `runProcess` with the same handle to solve the changed model.
+After committing the edit, compare with the original feed and run that
+baseline again under its own handle. Use the actual ID from registration.
+
+```jsonc
+manageModel({"action":"compare","modelId":"model_a1b2c3d4e5f6a7b8","fromRevision":1})
+// changes contains the feed flow before and after the edit.
+manageModel({"action":"clone","modelId":"model_a1b2c3d4e5f6a7b8","fromRevision":1})
+// Pass the NEW modelId to runProcess. The source stays at 1250 kg/hr.
+```
+
+Use `inspect` to find `earliestRevision` and `revision`. Comparison covers
+retained operating changes only. Full model replacement clears that history.
+Cloning copies a definition and its external references. It does not copy
+reservoir files, simulation results or transient state. Delete the temporary
+handle when finished.
+
+### Reopen after restarting a server
+
+On a server with [project storage](MCP_CONTRACT.md#saved-projects) enabled,
+save the current working revision and keep the two identifiers in the reply.
+
+```json
+{"action":"saveProject","modelId":"model_a1b2c3d4e5f6a7b8","baseRevision":2}
+```
+
+After restarting on the same private volume, call `listProjects` to find the
+latest revisions. Pass `projectId` and the desired `projectRevision` to
+`openProject`. Run the returned `modelId` to calculate results. For an
+append, include the latest project ID and revision in the save command.
+External deck references require the portable E300 workflow.
+
+### Transfer between servers
+
+For a small model you can keep your original JSON and register it again.
+To save the current revision, including edits, use `export` before the
+session ends. A large `get` response may omit the definition.
+
+```json
+{"action":"export","modelId":"model_a1b2c3d4e5f6a7b8","baseRevision":2}
+```
+
+Join the returned `chunk` strings without changing whitespace. Until
+`complete`, repeat with `offset` set to `nextOffset` and the same
+`definitionSha256`. Verify the UTF-8 checksum and save both text and digest
+in approved storage. On a fresh server call `register` with the exact
+`processJson` string and `definitionSha256`. When one request is too large,
+send `import` pages with `chunk`, `totalChars`, `definitionSha256` and
+`offset` starting at zero. Continue with the returned `uploadId` and
+`nextOffset` until the server issues a `modelId`. See the
+[transfer contract](MCP_CONTRACT.md#saving-a-definition-for-another-server)
+for limits. This transfers a definition only. Handles expire on restart.
+External E300 files need a separate authorized transfer.
+
+Models are scoped to the owner within the authenticated caller's tenant. Inline JSON keeps working
 unchanged — a value is treated as a handle only when it starts with `model_`.
+
+Run `python tests/protocol/benchmark_model_patch.py` from `neqsim-mcp-server` after packaging to measure warm registry edits and comparisons on 1,000 and 10,000 synthetic streams. It reports compact request size and elapsed STDIO time, excluding simulation.
 
 ### Auto-Validation
 
@@ -249,7 +330,11 @@ code-level `enforceAccess()` — returns structured error JSON, not a silent ski
 
 ---
 
-## Tier 3 — Experimental (15 tools)
+## Tier 3 — Experimental (18 tools)
+
+Use characterizeFluid with reportJson for the [Volve PVT example](docs/API_REFERENCE.md#experimental-oil-characterization).
+
+The desktop flowsheet tools runOptimization and checkProductSpecs share a single-area evaluator. See the [screening guide](../devtools/process_capacity_basis.md) for definitions, units, limits and examples. Both are experimental and lack a qualified plant benchmark.
 
 Functional but limited validation or high-autonomy tools. `DESKTOP_ENGINEER`
 only. Blocked in all other modes by code-level `enforceAccess()`.
@@ -349,10 +434,10 @@ Verify: `java -version` should show 21 or higher.
 
 ## Capabilities Overview
 
-The server exposes 71 tools organized as 24 trusted-core, 32 engineering-advanced,
-and 15 experimental tools, plus 9 guided-workflow prompts and 13 browsable resources.
+The server exposes 74 tools organized as 24 trusted-core, 32 engineering-advanced,
+and 18 experimental tools, plus 9 guided-workflow prompts and 13 browsable resources.
 
-Discovery is intentionally machine-readable. `getCapabilities` describes all 71 tools with schema
+Discovery is intentionally machine-readable. `getCapabilities` describes all 74 tools with schema
 links, examples, setup templates, unit guidance, process JSON contracts, benchmark trust, lifecycle
 metadata, and safety-review policy. High-use tools have detailed schemas and runnable examples; the
 remaining tools have generic contract-level schemas and starter examples so agents can still detect
@@ -397,7 +482,7 @@ Write operations (`setSimulationVariable`, `saveSimulationState`) are
 | ------------------------------- | ---------------------------------------------------------- |
 | `listSimulationUnits`         | List all addressable equipment in a process                |
 | `listUnitVariables`           | List all variables (INPUT/OUTPUT) for a unit               |
-| `getSimulationVariable`       | Read a variable by dot-notation address                    |
+| `getSimulationVariable`       | Read one address or a batch on one solved model           |
 | `setSimulationVariable`       | Set an INPUT variable and re-run the process               |
 | `saveSimulationState`         | Save a complete process state as a JSON snapshot           |
 | `compareSimulationStates`     | Diff two state snapshots to find what changed              |
@@ -663,7 +748,7 @@ The `manageState` tool saves and restores simulation states across server restar
 | `delete`  | Remove a saved state file                             |
 | `export`  | Export state in a portable format                     |
 
-States are stored in `~/.neqsim/saved_simulations/` by default. File names are
+States are stored in `<user-home>/.neqsim/saved_simulations/` by default. File names are
 validated and legacy `filePath` loads are accepted only when the target remains
 inside the configured storage directory. External storage directories are blocked
 unless `NEQSIM_MCP_ALLOW_EXTERNAL_STATE_DIR=true` or
@@ -747,8 +832,8 @@ reported by `getCapabilities` under `modelLifecycle.executionPolicy` and by
 | `neqsim.mcp.operationTimeoutSeconds` | `NEQSIM_MCP_OPERATION_TIMEOUT_SECONDS`   | 900 s                |
 | `neqsim.mcp.maxOperationsPerPrincipal` | `NEQSIM_MCP_MAX_OPERATIONS_PER_PRINCIPAL` | 5                    |
 
-State is in-process and does not survive a restart. For durable multi-instance
-execution, run one server instance per tenant behind the platform ingress.
+Working sessions and operations are in-process. Saved project definitions
+require the configured private volume and one server process per store.
 
 ### Hosting for remote MCP clients
 
@@ -818,8 +903,8 @@ cd neqsim-mcp-server
 ..\mvnw.cmd package -DskipTests "-Dmaven.javadoc.skip=true" -Plocal-dev
 ```
 
-> **Tip:** The `-Plocal-dev` profile resolves NeqSim from your local Maven repo
-> (`~/.m2/`) using the SNAPSHOT version, so you can test MCP server changes
+> **Tip:** The `-Plocal-dev` profile resolves NeqSim from Maven's configured local
+> repository using the SNAPSHOT version, so you can test MCP server changes
 > against unreleased NeqSim core changes without publishing a release.
 
 This produces: `target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar` (~55 MB).
@@ -877,7 +962,7 @@ known-limit/trust gaps, see
 
 ## How the LLM Uses the Server (Typical Flow)
 
-1. **Discovery** — The LLM calls `tools/list` and finds the 71 available tools. It reads
+1. **Discovery** — The LLM calls `tools/list` and finds the 74 available tools. It reads
    the descriptions to understand what each tool does. Or it calls `getCapabilities`
    for a structured manifest of all NeqSim capabilities. It can also browse
    `neqsim://components`, `neqsim://models`, and `neqsim://setup-templates` to
@@ -925,7 +1010,7 @@ neqsim-mcp-server/                        # Separate Maven project (Java 21+)
 ├── pom.xml                                # Quarkus 3.33.1 + quarkus-mcp-server 1.12.0
 ├── tests/protocol/test_mcp_server.py                     # Comprehensive integration test suite
 └── src/main/java/neqsim/mcp/server/
-  ├── NeqSimTools.java                   # 71 @Tool-annotated MCP tools
+  ├── NeqSimTools.java                   # 74 @Tool-annotated MCP tools
     ├── NeqSimResources.java               # 7 @Resource + 6 @ResourceTemplate (13 endpoints)
     └── NeqSimPrompts.java                 # 9 @Prompt guided workflows
 
@@ -979,7 +1064,7 @@ Delegates to runner layer in neqsim core (src/main/java/neqsim/mcp/):
 │   └── ResultProvenance.java              # Trust metadata (EOS, assumptions, limitations)
 └── catalog/
     ├── ExampleCatalog.java                # Examples for base categories and all MCP tools
-    └── SchemaCatalog.java                 # JSON Schema definitions for all 71 MCP tools
+    └── SchemaCatalog.java                 # JSON Schema definitions for all 74 MCP tools
 ```
 
 The MCP server is a **thin Quarkus wrapper** around the framework-agnostic
@@ -1015,11 +1100,11 @@ Keep Python tests under this hierarchy; the accounting check rejects root-level
 `test_*.py` files.
 
 The `tests/protocol/test_mcp_server.py` script launches the server, communicates over STDIO,
-and validates all 71 tools across all three tiers:
+and validates all 74 tools across all three tiers:
 
 | Category           | Checks | Description                                                                                                                        |
 | ------------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Protocol           | 9      | Tool/resource/template registration (71 tools, 7 resources, 7 templates)                                                           |
+| Protocol           | 9      | Tool/resource/template registration (74 tools, 7 resources, 7 templates)                                                           |
 | Component search   | 9      | Exact, partial, empty, no-match                                                                                                    |
 | Examples & schemas | 10     | Catalog retrieval                                                                                                                  |
 | Flash calculations | 30     | SRK, PR, CPA; single/two-phase; density, Z, viscosity                                                                              |

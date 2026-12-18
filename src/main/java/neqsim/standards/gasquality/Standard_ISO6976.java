@@ -32,7 +32,6 @@ public class Standard_ISO6976 extends neqsim.standards.Standard
   double energyRefT = 25;
   double energyRefP = ThermodynamicConstantsInterface.referencePressure;
   String referenceType = "volume"; // mass volume molar
-  String energyUnit = "KJ/Nm3";
   double energy = 1.0;
   double Zmix0 = 1.0;
   double Zmix15 = 1.0;
@@ -419,11 +418,31 @@ public class Standard_ISO6976 extends neqsim.standards.Standard
   /** {@inheritDoc} */
   @Override
   public String getUnit(String returnParameter) {
-    if (returnParameter.equals("CompressionFactor")) {
+    if ("CompressionFactor".equals(returnParameter) || "RelativeDensity".equals(returnParameter)) {
       return "-";
-    } else {
-      return energyUnit;
     }
+    if ("MolarMass".equals(returnParameter)) {
+      return "g/mol";
+    }
+    if ("DensityIdeal".equals(returnParameter) || "DensityReal".equals(returnParameter)) {
+      return "kg/m3";
+    }
+    return "kJ/" + energyBasisUnit();
+  }
+
+  /** Returns the denominator of the default calorific value and Wobbe index for this reference. */
+  private String energyBasisUnit() {
+    if ("mass".equals(getReferenceType())) {
+      return "kg";
+    }
+    if ("molar".equals(getReferenceType())) {
+      return "mol";
+    }
+    double temperature = referenceTableTemperature(getVolRefT(), "volume");
+    if (temperature == 0.0) {
+      return "Nm3";
+    }
+    return temperature == 15.0 ? "Sm3" : "m3";
   }
 
   /** {@inheritDoc} */
@@ -465,14 +484,7 @@ public class Standard_ISO6976 extends neqsim.standards.Standard
     StringBuffer buf = new StringBuffer();
     FieldPosition test = new FieldPosition(0);
 
-    String referenceTypeUnit = "";
-    if (getReferenceType().equals("volume")) {
-      referenceTypeUnit = "m^3";
-    } else if (getReferenceType().equals("mass")) {
-      referenceTypeUnit = "kg";
-    } else if (getReferenceType().equals("molar")) {
-      referenceTypeUnit = "mol";
-    }
+    String referenceTypeUnit = energyBasisUnit();
     for (int i = 0; i < thermoSystem.getNumberOfPhases(); i++) {
       for (int j = 0; j < thermoSystem.getPhases()[0].getNumberOfComponents(); j++) {
         table[j + 1][0] = thermoSystem.getPhases()[0].getComponent(j).getName();

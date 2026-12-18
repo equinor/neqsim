@@ -33,7 +33,9 @@ agents and skills, the diagram package `neqsim.process.processmodel.diagram`, an
    From a DEXPI P&ID: `DrawioPfdExporter.fromDexpi(file)` for the topology-only PFD, or `DexpiSimulationBuilder`
    + run + route A when stream data is needed (see the skill).
 2. **Decide the drawing set.** One system function per sheet. A `ProcessModel` gives one sheet group per area plus
-   an overview block flow sheet. For a large single system, choose `setMaxEquipmentPerSheet` (A3: about 8-14
+   an overview block flow sheet; for a plant of several platforms add `setAreaGroup(area, platform)` for every area
+   and `addAreaConnection(from, to, label)` for each hand-off through copied boundary streams (read them from the
+   model's boundary registry). For a large single system, choose `setMaxEquipmentPerSheet` (A3: about 8-14
    symbols) instead of shrinking text. Ask for or keep project tags, drawing number prefix, revision and title.
    **Name units after the plant**: `VA20300 crude flash drum`, `HB20300 A-M crude / stabilised crude exchanger`:
    the exporter draws the tag in bold and the service under it. Reboilers and condensers of columns are
@@ -58,7 +60,8 @@ agents and skills, the diagram package `neqsim.process.processmodel.diagram`, an
    `neqsim pfd-check` must show no ERROR; render with the preview
    script (or `drawio_render.mjs` / the render workflow for real draw.io) and look at the PNGs: nozzle sides (gas top, oil
    side, water bottom), recycles, overlaps, reciprocal off-page connectors with equal stream numbers, legend,
-   title block, and stream tables against the simulation. `getWarnings()` must be empty or explained. Fix by
+   title block, and stream tables against the simulation. `getWarnings()` must be empty or explained. If no controllers were drawn, verify the model attachments or
+   use PROCESS for an intentionally uncontrolled drawing. Fix by
    changing the export settings or the model naming and re-export; do not hand-edit numbers. Loop until the
    quality report and pfd-check are clean or the defects left are explained (at most three re-exports).
    When the same defect would hit any model (a label clipped by its neighbour, a line routed through a symbol,
@@ -78,3 +81,10 @@ agents and skills, the diagram package `neqsim.process.processmodel.diagram`, an
   `DrawioSymbolClassifier` and a test, then update the skill and docs in the same change.
 - When you change symbols, layout rules or options, update `docs/process/processmodel/drawio_pfd_export.md` and the
   skill in the same change.
+
+For a solved MCP process, `runProcess` can return strict-checked process sheets when the definition includes `includeDrawio: true`. Inspect the returned verdict and review the rendered drawing before issue.
+
+For a working copy, explicitly set both `includeDrawio` and `allowDrawioWarnings`
+to true. A WARN result is an editable review copy only. Keep the findings with
+the file. Correct them, repeat strict checking and inspect the rendered sheets
+before issue. FAIL and UNAVAILABLE still withhold the drawing.

@@ -137,8 +137,10 @@ Have a useful example? Share it with the community:
 - **Java/API Setup**: [Java getting-started guide](../docs/java-getting-started.md) - Build and run against the selected NeqSim version
 - **API Source**: [Current checkout's Java packages](../src/main/java/neqsim/) - Signatures and Javadoc comments matching this repository revision
 
-`task_solve/` is the default local output directory for engineering tasks, not a
-tracked examples catalog. The workflow guide explains how to configure its location.
+Engineering task output is created in a local output directory under the resolved
+task root (by default `<user-home>/neqsim-agentic-ai/tasks/`), not in this tracked
+examples catalog.
+The workflow guide explains how to select a different location.
 
 ## Getting Help
 

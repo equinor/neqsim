@@ -143,6 +143,9 @@ public final class PitzerParameterDatasets {
     List<Integer> neutrals = new ArrayList<Integer>();
     for (int index = 0; index < phase.getNumberOfComponents(); index++) {
       String name = phase.getComponent(index).getComponentName();
+      if (PitzerMegParameters.isMeg(phase.getComponent(index))) {
+        continue;
+      }
       if (!supported.contains(name) && !isHydrocarbonForAutomaticCatalog(phase.getComponent(index))) {
         return false;
       }

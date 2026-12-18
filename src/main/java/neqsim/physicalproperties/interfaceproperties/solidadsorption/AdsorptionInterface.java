@@ -12,6 +12,8 @@ package neqsim.physicalproperties.interfaceproperties.solidadsorption;
  * @version 2.0
  */
 public interface AdsorptionInterface extends neqsim.thermo.ThermodynamicConstantsInterface {
+  /** Preserves class tokens serialized by NeqSim 3.31.0. */
+  long serialVersionUID = -6072742722361497457L;
 
   /**
    * Calculate adsorption for the specified phase.
@@ -19,6 +21,19 @@ public interface AdsorptionInterface extends neqsim.thermo.ThermodynamicConstant
    * @param phaseNum the phase number (0-based)
    */
   public void calcAdsorption(int phaseNum);
+
+  /**
+   * Check whether the database lookup for the current calculation used generic fallback parameters for a gas-solid
+   * pair. A pair-specific estimate from DRA data is not a generic fallback.
+   *
+   * @param component zero-based component index
+   * @return true if the model substituted its generic defaults during parameter loading
+   * @throws IllegalStateException if no parameter lookup information is available for the calculation
+   * @throws IndexOutOfBoundsException if the component index is out of range
+   */
+  default boolean usedGenericParameters(int component) {
+    throw new IllegalStateException("No adsorption parameter lookup information available");
+  }
 
   /**
    * Get the surface excess (amount adsorbed) for a component by index.

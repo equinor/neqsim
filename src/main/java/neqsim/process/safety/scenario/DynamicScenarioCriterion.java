@@ -49,6 +49,7 @@ public final class DynamicScenarioCriterion implements Serializable {
   private final Double upperLimit;
   private final double deadlineSeconds;
   private final boolean required;
+  private final boolean allowUnavailableSamples;
   private final EvaluationMode evaluationMode;
 
   /**
@@ -68,6 +69,7 @@ public final class DynamicScenarioCriterion implements Serializable {
     upperLimit = builder.upperLimit;
     deadlineSeconds = builder.deadlineSeconds;
     required = builder.required;
+    allowUnavailableSamples = builder.allowUnavailableSamples;
     evaluationMode = builder.evaluationMode;
   }
 
@@ -122,19 +124,24 @@ public final class DynamicScenarioCriterion implements Serializable {
     if (getExecutionTarget() != DynamicSafetyScenario.ExecutionTarget.PROCESS_SYSTEM) {
       throw new IllegalStateException("Criterion " + id + " requires a ProcessModel");
     }
-    double value = extractor.extract(process);
-    if (!Double.isFinite(value)) {
-      throw new IllegalStateException("Criterion " + id + " returned a non-finite value");
-    }
-    return value;
+    return checkedObservation(extractor.extract(process));
   }
 
   double extract(ProcessModel model) {
     if (getExecutionTarget() != DynamicSafetyScenario.ExecutionTarget.PROCESS_MODEL) {
       throw new IllegalStateException("Criterion " + id + " requires a ProcessSystem");
     }
-    double value = processModelExtractor.extract(model);
-    if (!Double.isFinite(value)) {
+    return checkedObservation(processModelExtractor.extract(model));
+  }
+
+  /**
+   * Checks the extractor contract before recording a scalar observation.
+   *
+   * @param value extracted value
+   * @return finite value or explicitly permitted unavailable sample
+   */
+  private double checkedObservation(double value) {
+    if (!Double.isFinite(value) && !(allowUnavailableSamples && Double.isNaN(value))) {
       throw new IllegalStateException("Criterion " + id + " returned a non-finite value");
     }
     return value;
@@ -196,6 +203,9 @@ public final class DynamicScenarioCriterion implements Serializable {
     result.put("deadlineSeconds", Double.valueOf(deadlineSeconds));
     result.put("required", Boolean.valueOf(required));
     result.put("evaluationMode", getEvaluationMode().name());
+    if (allowUnavailableSamples) {
+      result.put("unavailableSamplePolicy", "NO_CREDIT");
+    }
     return result;
   }
 
@@ -217,6 +227,7 @@ public final class DynamicScenarioCriterion implements Serializable {
     private Double upperLimit;
     private double deadlineSeconds;
     private boolean required = true;
+    private boolean allowUnavailableSamples;
     private EvaluationMode evaluationMode = EvaluationMode.REACH_BY_DEADLINE;
 
     private Builder(String id, String name, String unit, String extractorDefinitionId, Extractor extractor) {
@@ -244,6 +255,17 @@ public final class DynamicScenarioCriterion implements Serializable {
       this.extractor = null;
       this.processModelExtractor = extractor;
       this.executionTarget = DynamicSafetyScenario.ExecutionTarget.PROCESS_MODEL;
+    }
+
+    /**
+     * Lets an extractor report an unavailable observation as NaN. Its timestamp is retained with a null value. It
+     * cannot satisfy a reach criterion and fails a maintained bound inside the monitored window.
+     *
+     * @return this builder
+     */
+    public Builder allowUnavailableSamples() {
+      allowUnavailableSamples = true;
+      return this;
     }
 
     public Builder acceptanceRange(Double lower, Double upper) {

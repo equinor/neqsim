@@ -88,20 +88,24 @@ process. Once classes are loaded, they cannot be reloaded. This means:
 
 - **Fresh kernel**: `neqsim_init()` compiles (if `recompile=True`), starts
   the JVM, and returns a namespace object.
-- **JVM already running** (re-run the cell): `neqsim_init()` detects this,
-  compiles (if requested), then **restarts the Jupyter kernel** via
-  `IPython.Application.instance().kernel.do_shutdown(restart=True)`.
-  After restart, the cell runs again on a fresh kernel with updated classes.
-
-This is why Cell 1 is self-contained — it always does the right thing
-regardless of kernel state.
+- **JVM already running**: with `recompile=False`, initialization checks the
+  source of the loaded NeqSim classes and reuses the JVM. With `recompile=True`
+  in a source checkout, it compiles and requests a kernel restart.
 
 ### The namespace object
 
-`neqsim_init()` returns a `types.SimpleNamespace` with two attributes:
+| Attribute | Value returned by `neqsim_init()` |
+|-----------|-----------------------------------|
+| `ns.PROJECT_ROOT` | Path to the checkout, or `None` in packaged-JAR mode |
+| `ns.JClass` | JPype shortcut for looking up Java classes |
+| `ns.REQUESTED_SOURCE` | Resolved path to the requested JAR or checkout's `target/classes` |
+| `ns.LOADED_SOURCE` | Path obtained from the loaded NeqSim class and verified against the request |
+| `ns.LOADED_SHA256` | SHA-256 captured at managed JAR startup and checked on reuse. Class directories and JVMs started outside this module return `None`. |
 
-- `ns.PROJECT_ROOT` — `Path` to the project root
-- `ns.JClass` — shortcut for `jpype.JClass()` to import any Java class
+Packaged-JAR mode also sets `ns.JAR_MODE = True`. To record a JAR digest,
+call `neqsim_init()` in a fresh Python process before importing the pip package.
+When the wheel has already started the JVM, the loader can still establish the
+JAR location. Its startup contents cannot be reconstructed from that path.
 
 `neqsim_classes(ns)` then populates this namespace with commonly used classes:
 
@@ -249,6 +253,9 @@ ns = neqsim_init(project_root="/path/to/other/neqsim")
 | `FileNotFoundError: No NeqSim JAR found` | Never built the full project | Run `mvnw.cmd package -DskipTests` |
 | `RuntimeError: Maven compile failed` | Java compilation error | Check the error output; fix the Java code |
 | Kernel shows "crashed" after re-run | Expected — `do_shutdown(restart=True)` triggers this | Normal behavior; kernel restarts and re-runs |
+| `NeqSimSourceMismatchError` naming two distinct NeqSim JARs on the classpath | Either JAR could supply NeqSim | Keep one provider in `NEQSIM_JAR` and `extra_classpath`. Repeated entries and filesystem aliases are accepted. |
+| `NeqSimSourceMismatchError` for a missing class, different source or changed JAR | The running JVM cannot supply the requested build | Check the reported class or paths. Start a fresh kernel with the intended build and call `neqsim_init()` first. |
+| `NeqSimSourceMismatchError` saying the source cannot be determined | The class loader exposes no local code source or usable class-resource URL | Use a loader that exposes a local JAR or class directory. |
 | `JVMNotFoundException` | No JDK found | Install JDK and set `JAVA_HOME` |
 
 ## File locations

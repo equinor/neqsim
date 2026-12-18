@@ -23,8 +23,11 @@ public class Element implements ThermodynamicConstantsInterface {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(Element.class);
 
+  /** Component name used to retrieve the elemental composition. */
   private String name;
+  /** Element names for the component, in database order. */
   private String[] nameArray;
+  /** Element counts corresponding to the names in {@link #nameArray}. */
   private double[] coefArray;
 
   /**

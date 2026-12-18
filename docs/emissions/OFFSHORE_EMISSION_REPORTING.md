@@ -5,9 +5,10 @@ description: This document provides guidance for calculating and reporting green
 
 # Offshore Platform Emission Reporting with NeqSim
 
-**Produced-water builder limitation:** `ProducedWaterDegassingSystem` uses the
-current database parameters. Optional tuning (`true`) is explicitly rejected;
-`setSalinity` stores metadata without a thermodynamic salt correction. Field-model
+**Produced-water builder limitation:** `ProducedWaterDegassingSystem` defaults to
+fixed SRK-CPA loading with metadata-only salinity. For gas/brine screening,
+`setEquilibriumGasContact` uses the specified gas supply and NaCl salinity in
+a separate Søreide–Whitson model. Optional tuning (`true`) is rejected. Field-model
 uncertainty figures in this background material do not qualify that screening
 builder. Use the [supported-model guide](../process/equipment/util/produced_water_degassing.md)
 and its executable example for the current API.
@@ -477,9 +478,10 @@ produced_water.addComponent("methane", 0.05)
 produced_water.addComponent("CO2", 0.02)
 produced_water.addComponent("ethane", 0.01)
 
-# Set formation water salinity (~80,000 ppm TDS)
-produced_water.addSalinity("NaCl", 1.2, "mole/sec")  # Dominant salt
-produced_water.addSalinity("CaCl2", 0.08, "mole/sec")
+# Add 0.03 mol/s NaCl on a 1 mol/s feed basis
+produced_water.setTotalFlowRate(1.0, "mole/sec")
+produced_water.addSalinity("NaCl", 0.03, "mole/sec")
+produced_water.setMixingRule(11)
 
 # The Søreide-Whitson model modifies the water alpha function:
 # alpha = A² where A(Tr,cs) = 1 + 0.453[1-Tr(1-0.0103·cs^1.1)] + 0.0034(Tr^-3 - 1)

@@ -3,9 +3,12 @@ package neqsim.util.database;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
+import java.sql.SQLException;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -20,7 +23,7 @@ import neqsim.thermo.system.SystemSrkEos;
  */
 class DeaIdentityDataTest {
   /**
-   * Both database modes must supply the sourced neutral identity and consistent mass conversion.
+   * Both database modes and the raw extended table must supply consistent DEA species identities and masses.
    *
    * @throws Exception if the bundled database cannot be queried
    */
@@ -29,23 +32,64 @@ class DeaIdentityDataTest {
     try {
       for (boolean extended : new boolean[] {false, true}) {
         NeqSimDataBase.useExtendedComponentDatabase(extended);
-        try (NeqSimDataBase database = new NeqSimDataBase();
-            ResultSet row = database.getResultSet("SELECT * FROM comp WHERE name='DEA'")) {
-          row.next();
-          assertEquals("111-42-2", row.getString("CASnumber"));
-          assertEquals("C4H11NO2", row.getString("FORMULA"));
-          assertEquals("ZBCBWPMODOFKDW-UHFFFAOYSA-N", row.getString("InChIKey"));
-          assertEquals(105.1356, row.getDouble("MOLARMASS"), 1.0e-8);
-        }
+        assertSpeciesIdentity("DEA", "111-42-2", "C4H11NO2", 105.1356);
+        assertSpeciesIdentity("DEA+", "0-0-0-0", "C4H12NO2", 106.145);
+        assertSpeciesIdentity("DEACOO-", "0-0-0-0", "C5H10NO4", 148.138);
+        assertSpeciesIdentity("MDEA+", "0-0-0-0", "C5H14NO2", 120.172);
         SystemSrkEos fluid = new SystemSrkEos(298.15, 1.01325);
         fluid.addComponent("DEA", 2.0);
         fluid.init(0);
         assertEquals(0.1051356, fluid.getComponent("DEA").getMolarMass(), 1.0e-10);
         assertEquals(0.2102712, fluid.getMass("kg"), 1.0e-10);
       }
+      NeqSimDataBase.updateTable("COMP", "data/COMP_EXT.csv");
+      assertSpeciesIdentity("DEA", "111-42-2", "C4H11NO2", 105.1356);
+      assertSpeciesIdentity("DEA+", "0-0-0-0", "C4H12NO2", 106.145);
+      assertSpeciesIdentity("DEACOO-", "0-0-0-0", "C5H10NO4", 148.138);
+      assertSpeciesIdentity("MDEA+", "0-0-0-0", "C5H14NO2", 120.172);
     } finally {
       NeqSimDataBase.useExtendedComponentDatabase(false);
     }
+  }
+
+  /**
+   * Verify the registered identity fields and molar mass for one component row.
+   *
+   * @param name component name
+   * @param cas expected CAS number
+   * @param formula expected molecular formula
+   * @param molarMass expected molar mass in g/mol
+   * @throws Exception if the component database cannot be queried
+   */
+  private static void assertSpeciesIdentity(String name, String cas, String formula, double molarMass)
+      throws Exception {
+    try (NeqSimDataBase database = new NeqSimDataBase();
+        ResultSet row = database.getResultSet("SELECT * FROM comp WHERE name='" + name + "'")) {
+      assertTrue(row.next(), "Missing component row for " + name);
+      assertEquals(cas, row.getString("CASnumber"), name);
+      assertEquals(formula, row.getString("FORMULA"), name);
+      assertEquals(molarMass, row.getDouble("MOLARMASS"), 1.0e-8, name);
+      if ("DEA".equals(name) && hasColumn(row.getMetaData(), "InChIKey")) {
+        assertEquals("ZBCBWPMODOFKDW-UHFFFAOYSA-N", row.getString("InChIKey"));
+      }
+    }
+  }
+
+  /**
+   * Check whether a result set contains a column, including optional extended-database metadata.
+   *
+   * @param metadata result-set metadata
+   * @param column column label to find
+   * @return true if the column is present
+   * @throws SQLException if metadata cannot be read
+   */
+  private static boolean hasColumn(ResultSetMetaData metadata, String column) throws SQLException {
+    for (int i = 1; i <= metadata.getColumnCount(); i++) {
+      if (column.equalsIgnoreCase(metadata.getColumnLabel(i))) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**

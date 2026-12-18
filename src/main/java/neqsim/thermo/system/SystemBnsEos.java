@@ -12,6 +12,7 @@ import neqsim.thermo.phase.PhaseBNS;
  * @version 1.0
  */
 public class SystemBnsEos extends SystemEos {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
 
   /**
@@ -34,30 +35,49 @@ public class SystemBnsEos extends SystemEos {
     return psia * 0.06894757293168;
   }
 
-  // Conversion constants
+  /** Molecular weight of air in g/mol. */
   private static final double MW_AIR = 28.97; // Molecular weight of air [g/mol]
+  /** Molecular weight of methane in g/mol. */
   private static final double MW_CH4 = 16.0425; // Molecular weight of methane [g/mol]
+  /** Methane critical temperature in K. */
   private static final double TcCH4 = degRToK(343.008); // Critical temperature of methane [K]
+  /** Methane critical pressure in bar. */
   private static final double PcCH4 = psiaToBar(667.029); // Critical pressure of methane [bar]
+  /** Methane critical volume divided by its critical compressibility. */
   private static final double VcZcCH4 = ThermodynamicConstantsInterface.R * TcCH4 / (PcCH4 * 1.0e5);
 
   // Helium is appended to preserve the original five component indices.
+  /** Hydrocarbon pseudocomponent slot. */
   private static final int HYDROCARBON_INDEX = 4;
+  /** Helium component slot. */
   private static final int HELIUM_INDEX = 5;
+  /** Helium molar mass in g/mol. */
   private static final double HELIUM_MOLAR_MASS = 4.003; // g/mol
 
+  /** Critical temperatures of the BNS components. */
   private double[] tcs;
+  /** Critical pressures of the BNS components. */
   private double[] pcs;
+  /** Molar masses of the BNS components. */
   private double[] mws;
+  /** Acentric factors of the BNS components. */
   private final double[] acfs;
+  /** Attraction coefficients of the BNS components. */
   private final double[] omegaA;
+  /** Covolume coefficients of the BNS components. */
   private final double[] omegaB;
+  /** Volume-translation coefficients of the BNS components. */
   private final double[] vshift;
 
+  /** Mole fractions for the five original BNS component slots. */
   private double[] zfractions = new double[HELIUM_INDEX];
+  /** Helium mole fraction. */
   private double heliumMoleFraction;
+  /** Gas specific gravity relative to air. */
   private double relativeDensity = 0.65;
+  /** Whether to use the associated-gas pseudocomponent correlation. */
   private boolean associatedGas = false;
+  /** Whether the component inventory has been initialized. */
   private boolean componentsInitialized = false;
 
   /**

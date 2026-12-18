@@ -1,7 +1,7 @@
 ---
 name: neqsim-water-hammer
 description: "Water hammer and liquid hammer screening workflow for NeqSim. USE WHEN: evaluating fast valve closures, pump trips, check-valve slam, hydraulic surge, STID/P&ID route extraction, tagreader event windows, or MCP runWaterHammer studies. Covers WaterHammerPipe, WaterHammerStudy, STID route geometry, tagreader field-data overrides, pressure envelopes, Joukowsky checks, and screening limitations."
-last_verified: "2026-10-29"
+last_verified: "2026-12-14"
 ---
 
 # Water Hammer and Liquid Hammer Screening
@@ -68,6 +68,10 @@ and ESD handoff; this boundary adds no independent scheduler or solver.
    field-data overrides, and event schedule.
 5. Report wave speed, Courant time step, wave round-trip time, Joukowsky surge,
    max/min pressure envelope, design-pressure margin, assumptions, and evidence.
+   For direct `WaterHammerPipe` runs, check the [pure water pressure screen](../../../docs/wiki/water_hammer_implementation.md#pure-water-pressure-screen).
+   If `getWaterVaporPressurePa()` is finite, report the first accepted crossing time
+   and distance when `hasWaterVaporPressureCrossing()` is true. Other fluids need
+   a separate phase-limit check. A positive wave-speed override takes precedence.
 6. Recommend detailed surge analysis when peak pressure approaches design
    pressure, the route has varying diameters/branches, vapor cavities are likely,
    or support loads/stress checks are required.

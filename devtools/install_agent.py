@@ -263,9 +263,7 @@ def load_catalog(private_only=False):
     if not agents:
         if private_only:
             if not PRIVATE_CATALOG_FILE.exists():
-                print(
-                    f"  [!!] Private catalog not found: {PRIVATE_CATALOG_FILE}"
-                )
+                print(f"  [!!] Private catalog not found: {PRIVATE_CATALOG_FILE}")
                 print("  Run: neqsim agent private-init")
             else:
                 print("\n  Private catalog has no agents yet.")
@@ -467,24 +465,16 @@ def _validate_manifest_metadata(metadata, check_unknown_fields=False):
         for index, entry in enumerate(normalized.get(collection_name, []) or []):
             if isinstance(entry, dict):
                 if not entry.get("name"):
-                    warnings.append(
-                        f"{collection_name}[{index}] should include a name"
-                    )
+                    warnings.append(f"{collection_name}[{index}] should include a name")
                 if not entry.get("type"):
-                    warnings.append(
-                        f"{collection_name}[{index}] should include a type"
-                    )
+                    warnings.append(f"{collection_name}[{index}] should include a type")
             elif not isinstance(entry, str):
-                errors.append(
-                    f"{collection_name}[{index}] must be a string or mapping"
-                )
+                errors.append(f"{collection_name}[{index}] must be a string or mapping")
 
     if check_unknown_fields:
         for field in sorted(normalized):
             if field not in ALLOWED_MANIFEST_FIELDS and not field.startswith("_"):
-                warnings.append(
-                    f"unknown agent manifest field: {field}"
-                )
+                warnings.append(f"unknown agent manifest field: {field}")
 
     return errors, warnings, normalized
 
@@ -1040,8 +1030,7 @@ def _vscode_user_dir():
         return stable
     if insiders.exists():
         print(
-            "  [??] VS Code stable User dir not found; using Insiders: "
-            f"{insiders}"
+            "  [??] VS Code stable User dir not found; using Insiders: " f"{insiders}"
         )
         print(
             "       Set NEQSIM_VSCODE_FLAVOR=stable (or NEQSIM_VSCODE_AGENTS_DIR) "
@@ -1272,9 +1261,7 @@ def _export_installed_agent_to_vscode(name, main_file, args, manifest):
         return False
     _record_export(manifest, name, "vscode", dest)
     save_manifest(manifest)
-    print(
-        f"  [OK] Exported to VS Code agents ({scope}): {dest}"
-    )
+    print(f"  [OK] Exported to VS Code agents ({scope}): {dest}")
     print("       Reload VS Code (Developer: Reload Window) to pick it up.")
     return True
 
@@ -1604,9 +1591,7 @@ def _ensure_required_skill_exports(required_skills, install_args):
                     skill_name, set(catalog_by_name.keys())
                 )
                 if resolved_name:
-                    print(
-                        f"  Installing required skill for export: {resolved_name}"
-                    )
+                    print(f"  Installing required skill for export: {resolved_name}")
                     install_skill.cmd_install(
                         list(catalog_by_name.values()),
                         _skill_install_args(resolved_name, install_args),
@@ -1759,9 +1744,7 @@ def cmd_list(agents, args):
     ]
 
     label = "Private" if private_only else "All"
-    print(
-        f"\n  {label} Agent Catalog ({len(filtered)} agents)\n"
-    )
+    print(f"\n  {label} Agent Catalog ({len(filtered)} agents)\n")
     print(
         "  {name:<35} {source:<10} {tags:<24} {installed}".format(
             name="Name", source="Source", tags="Tags", installed="Installed"
@@ -1774,9 +1757,7 @@ def cmd_list(agents, args):
         tags = agent.get("tags", [])
         tag_text = ", ".join(tags) if isinstance(tags, list) else str(tags)
         installed = "yes" if name in manifest else ""
-        print(
-            f"  {name:<35} {source:<10} {tag_text[:24]:<24} {installed}"
-        )
+        print(f"  {name:<35} {source:<10} {tag_text[:24]:<24} {installed}")
     print()
 
 
@@ -1808,9 +1789,7 @@ def cmd_search(agents, args):
         print(f"\n  No agents matching '{args.query}'.\n")
         return
 
-    print(
-        f"\n  {len(matches)} agent(s) matching '{args.query}':\n"
-    )
+    print(f"\n  {len(matches)} agent(s) matching '{args.query}':\n")
     for agent in matches:
         print("  {name}".format(name=agent.get("name", "?")))
         if agent.get("display_name") and agent.get("display_name") != agent.get("name"):
@@ -1949,9 +1928,7 @@ def _install_github_folder(agent, dest_dir):
     auth = install_skill._github_entry_auth(agent)
     used_branch, paths = _github_paths_under_folder(repo, folder, branch, auth=auth)
     if not paths:
-        print(
-            f"  [!!] No files found under {repo}/{folder}"
-        )
+        print(f"  [!!] No files found under {repo}/{folder}")
         sys.exit(1)
     for path in paths:
         content, _branch, _url = install_skill._fetch_github_bytes(
@@ -2012,9 +1989,7 @@ def _install_from_git(agent, dest_dir):
         if folder:
             source_dir = repo_dir / folder
             if not source_dir.exists() or not source_dir.is_dir():
-                print(
-                    f"  [!!] No files found under git folder {folder}"
-                )
+                print(f"  [!!] No files found under git folder {folder}")
                 sys.exit(1)
             shutil.copytree(str(source_dir), str(dest_dir), dirs_exist_ok=True)
             agent["branch"] = used_branch
@@ -2084,13 +2059,9 @@ def _install_all_agents(agents, args):
 
     total = len(unique)
     if total == 0:
-        print(
-            f"\n  No agent(s) matched source '{source_filter}'.\n"
-        )
+        print(f"\n  No agent(s) matched source '{source_filter}'.\n")
         return
-    print(
-        f"\n  Installing {total} {source_filter} agent(s) from the catalog...\n"
-    )
+    print(f"\n  Installing {total} {source_filter} agent(s) from the catalog...\n")
     manifest = load_manifest()
     installed = []
     failed = []
@@ -2100,9 +2071,7 @@ def _install_all_agents(agents, args):
     try:
         for index, agent in enumerate(unique, start=1):
             name = agent.get("name", "")
-            print(
-                f"  [{index}/{total}] {name}"
-            )
+            print(f"  [{index}/{total}] {name}")
             try:
                 _validate_safe_name(name)
             except SystemExit:
@@ -2152,9 +2121,7 @@ def _install_agent_record(agent, args, manifest):
             source_dir = Path(manifest[name].get("path", ""))
             main_file = manifest[name].get("main_file", "")
             if not source_dir.exists():
-                print(
-                    f"  [!!] Installed agent folder is missing: {source_dir}\n"
-                )
+                print(f"  [!!] Installed agent folder is missing: {source_dir}\n")
                 return False
             unresolved = _ensure_required_skill_exports(
                 manifest[name].get("required_skills", []), args
@@ -2180,9 +2147,7 @@ def _install_agent_record(agent, args, manifest):
         source_path = Path(agent.get("path", "")).expanduser().resolve()
         dest_path = dest_dir.expanduser().resolve()
         if source_path == dest_path or dest_path in source_path.parents:
-            print(
-                f"\n  [!!] Local source is inside the install target: {source_path}"
-            )
+            print(f"\n  [!!] Local source is inside the install target: {source_path}")
             print("  Move the source package outside ~/.neqsim/agents/ and retry.\n")
             return False
     if dest_dir.exists():
@@ -2190,9 +2155,7 @@ def _install_agent_record(agent, args, manifest):
     dest_dir.mkdir(parents=True, exist_ok=True)
 
     try:
-        print(
-            f"\n  Installing '{name}' (source: {source_type})..."
-        )
+        print(f"\n  Installing '{name}' (source: {source_type})...")
         if source_type == "local":
             main_file = _install_from_local(agent, dest_dir)
         elif source_type == "url":
@@ -2275,9 +2238,7 @@ def _install_agent_record(agent, args, manifest):
         save_manifest(manifest)
 
         print(f"  [OK] Installed to: {dest_dir}")
-        print(
-            f"\n  Agent tools can read the installed package from: {dest_dir}\n"
-        )
+        print(f"\n  Agent tools can read the installed package from: {dest_dir}\n")
         if not _export_installed_agent(
             name, dest_dir, manifest[name].get("main_file", ""), args, manifest
         ):
@@ -2326,9 +2287,7 @@ def cmd_export(agents, args):
     name = args.name
     if name not in manifest:
         print(f"\n  Agent '{name}' is not installed.")
-        print(
-            f"  Install it first with: neqsim agent install {name}\n"
-        )
+        print(f"  Install it first with: neqsim agent install {name}\n")
         sys.exit(1)
     source_dir = Path(manifest[name].get("path", ""))
     main_file = manifest[name].get("main_file", "")
@@ -2398,15 +2357,11 @@ def cmd_remove(agents, args):
             )
             return
         label = "" if source == "all" else f" ({source})"
-        print(
-            f"\n  Installed agents to remove{label}: {len(names)}"
-        )
+        print(f"\n  Installed agents to remove{label}: {len(names)}")
         for n in names:
             print(f"    - {n}")
         if with_skills:
-            print(
-                f"  Installed skills to remove{label}: {len(skill_names)}"
-            )
+            print(f"  Installed skills to remove{label}: {len(skill_names)}")
             for n in skill_names:
                 print(f"    - {n}")
         kind = "agents and skills" if with_skills else "agents"
@@ -2418,9 +2373,7 @@ def cmd_remove(agents, args):
             removed_skills = install_skill.remove_installed_skills(
                 skill_names, dry_run=dry_run
             )
-            print(
-                f"  [OK] {verb} {len(removed_skills)} skill(s)."
-            )
+            print(f"  [OK] {verb} {len(removed_skills)} skill(s).")
         if not dry_run:
             print(
                 "       Reload VS Code (Developer: Reload Window) to drop them "
@@ -2448,9 +2401,7 @@ def cmd_validate(agents, args):
         if info:
             target = Path(info.get("path", ""))
         else:
-            print(
-                f"\n  Agent path/name not found: {args.target}\n"
-            )
+            print(f"\n  Agent path/name not found: {args.target}\n")
             sys.exit(1)
 
     report = validate_agent_dir(target)
@@ -2474,9 +2425,7 @@ def cmd_validate(agents, args):
 
 def _manifest_export_path(info, target):
     """Return the recorded export path for a manifest entry and target."""
-    return info.get("exports", {}).get(target) or info.get(
-        f"{target}_path", ""
-    )
+    return info.get("exports", {}).get(target) or info.get(f"{target}_path", "")
 
 
 def _read_json_file(path):
@@ -2583,9 +2532,7 @@ def _check_export_target(target, args):
                     f"Agent is installed but not exported to {target}: {name}"
                 )
             elif name in expected_agents:
-                failures.append(
-                    f"Expected agent is not exported to {target}: {name}"
-                )
+                failures.append(f"Expected agent is not exported to {target}: {name}")
             continue
         if expected_agents is not None and name not in expected_agents:
             warnings.append(
@@ -2594,13 +2541,9 @@ def _check_export_target(target, args):
         checked_agents.append(name)
         path = Path(export_path)
         if not path.exists():
-            failures.append(
-                f"Agent export is missing: {name} -> {path}"
-            )
+            failures.append(f"Agent export is missing: {name} -> {path}")
         if target == "generic" and not (path / "AGENT.md").exists():
-            failures.append(
-                f"Generic agent export lacks AGENT.md: {name} -> {path}"
-            )
+            failures.append(f"Generic agent export lacks AGENT.md: {name} -> {path}")
 
         for required in info.get("required_skills", []):
             resolved = _resolve_skill_name(required, available_skill_names)
@@ -2665,9 +2608,7 @@ def cmd_run(agents, args):
     info = manifest.get(args.name)
     if not info:
         print(f"\n  Agent '{args.name}' is not installed.")
-        print(
-            f"  Install it first with: neqsim agent install {args.name}\n"
-        )
+        print(f"  Install it first with: neqsim agent install {args.name}\n")
         sys.exit(1)
     print("\n  NeqSim does not execute installed agents directly.")
     print("  Installed package: {path}".format(path=info.get("path", "-")))
@@ -2763,9 +2704,7 @@ def cmd_add_repo(agents, args):
         PRIVATE_CATALOG_FILE, PRIVATE_CATALOG_TEMPLATE
     )
     if created:
-        print(
-            f"\n  [OK] Created private catalog: {PRIVATE_CATALOG_FILE}"
-        )
+        print(f"\n  [OK] Created private catalog: {PRIVATE_CATALOG_FILE}")
     _register_repo_from_args(args)
     _print_private_catalog_footer()
 
@@ -2785,13 +2724,9 @@ def cmd_private_init(agents, args):
         PRIVATE_CATALOG_FILE, PRIVATE_CATALOG_TEMPLATE
     )
     if created:
-        print(
-            f"\n  [OK] Created private catalog: {PRIVATE_CATALOG_FILE}"
-        )
+        print(f"\n  [OK] Created private catalog: {PRIVATE_CATALOG_FILE}")
     else:
-        print(
-            f"\n  Private catalog already exists: {PRIVATE_CATALOG_FILE}"
-        )
+        print(f"\n  Private catalog already exists: {PRIVATE_CATALOG_FILE}")
 
     _register_repo_from_args(args)
     _print_private_catalog_footer()

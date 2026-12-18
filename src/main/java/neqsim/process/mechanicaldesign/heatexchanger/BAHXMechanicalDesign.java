@@ -165,12 +165,10 @@ public class BAHXMechanicalDesign extends HeatExchangerMechanicalDesign {
     if (operatingPressureBara <= 0) {
       operatingPressureBara = 50.0; // default BAHX operating pressure
     }
-    double operatingTempC = getMaxOperationTemperature() - 273.15;
 
     // Design conditions (with margins)
     double designPressureBara = operatingPressureBara * 1.10;
     double designPressureMPa = designPressureBara * 0.1;
-    double designTempC = operatingTempC + 25.0;
 
     // ── Parting sheet thickness (ASME VIII Div.1 UG-27) ──
     // t = P * R / (S * E - 0.6 * P)

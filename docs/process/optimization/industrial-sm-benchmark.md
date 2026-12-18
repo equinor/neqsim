@@ -226,7 +226,9 @@ piping evidence have separate focused qualification; none changes the stored S/M
 
 An unmodified-master scale observation was added from
 `32600dc09e38ababc41c9dfb24da0752ddffba80` using
-`LargeProcessSteadyStateBenchmark multi-area cold 0 1 20 optimized`. The generated
+`LargeProcessSteadyStateBenchmark multi-area cold 0 1 20 optimized` (the reusable
+harness is now maintained in [neqsim-benchmark](https://github.com/equinor/neqsim-benchmark)).
+The generated
 `industrial-large-baseline-32600dc.json` records 162 units across 20 areas, one 1.368788351 s
 model solve, 466,032,584 main-thread allocated bytes, a 56,908-byte JSON result, two model
 iterations, and zero validation failures. Relative mass, maximum-component, and energy residuals

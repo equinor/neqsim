@@ -69,6 +69,9 @@ public class SeparatorMechanicalDesignResponse extends MechanicalDesignResponse 
   /** Head thickness [mm]. */
   private double headThickness = Double.NaN;
 
+  /** Inputs and thickness limits captured when sizing the reported shell. */
+  private SeparatorMechanicalDesign.WallThicknessBasis wallThicknessBasis;
+
   /** Shell course thickness [mm]. */
   private double shellThickness = Double.NaN;
 
@@ -339,6 +342,7 @@ public class SeparatorMechanicalDesignResponse extends MechanicalDesignResponse 
       this.separatorType = separator instanceof ThreePhaseSeparator ? "three-phase" : "two-phase";
       setOperatingWeight(estimateHorizontalOperatingWeight(mecDesign, separator));
     }
+    this.wallThicknessBasis = mecDesign.getWallThicknessBasis();
     this.shellThickness = mecDesign.getWallThickness() > 0.0 ? mecDesign.getWallThickness() * 1000.0 : Double.NaN;
     this.demisterType = mecDesign.getDemisterType();
     // Head geometry has no authoritative owner in this model and remains unavailable.

@@ -12,7 +12,10 @@ import neqsim.process.costestimation.heatexchanger.HeatExchangerCostEstimate;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.heatexchanger.Heater;
+import neqsim.process.equipment.heatexchanger.ReBoiler;
+import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.heatexchanger.UtilityStreamSpecification;
+import neqsim.process.equipment.reactor.sulfurrecovery.SulfurHeatRecoveryEquipment;
 import neqsim.process.mechanicaldesign.MechanicalDesign;
 import neqsim.process.mechanicaldesign.data.ProcessDesignParameters;
 import neqsim.process.mechanicaldesign.heatexchanger.TEMAStandard.TEMAClass;
@@ -213,12 +216,20 @@ public class HeatExchangerMechanicalDesign extends MechanicalDesign {
       handleTwoStreamThermalData(exchanger, duty);
       finalizeThermalEstimates(duty);
       buildSizingResults(exchanger, duty, true);
-    } else if (equipment instanceof Heater) {
-      Heater heater = (Heater) equipment;
-      UtilityStreamSpecification specification = heater.getUtilitySpecification();
-      handleSingleStreamThermalData(heater, specification, duty);
+    } else if (equipment instanceof Heater || equipment instanceof ReBoiler) {
+      UtilityStreamSpecification specification = equipment instanceof Heater
+          ? ((Heater) equipment).getUtilitySpecification()
+          : ((ReBoiler) equipment).getUtilitySpecification();
+      if (equipment instanceof ReBoiler && (specification == null || !specification.hasOverallHeatTransferCoefficient()
+          || !(specification.hasApproachTemperature() || specification.hasSupplyTemperature()))) {
+        throw new IllegalStateException(
+            "Reboiler sizing requires utility temperature or approach and an overall coefficient");
+      }
+      handleSingleStreamThermalData((TwoPortEquipment) equipment, specification, duty);
       finalizeThermalEstimates(duty);
       buildSizingResults(null, duty, false);
+    } else if (equipment instanceof SulfurHeatRecoveryEquipment) {
+      sizeHeatRecoverySurface((SulfurHeatRecoveryEquipment) equipment);
     } else {
       sizingResults = new ArrayList<>();
       selectedSizingResult = null;
@@ -241,6 +252,48 @@ public class HeatExchangerMechanicalDesign extends MechanicalDesign {
       return 0.0;
     }
     return selectedSizingResult.getRequiredArea();
+  }
+
+  /**
+   * Sizes a tubular recovery surface from signed counter-current approaches and a specified service coefficient. Both
+   * utility temperatures may be equal when raising saturated steam.
+   *
+   * @param unit solved boiler or sulfur condenser
+   * @throws IllegalStateException if the duty, thermal approach or project utility basis cannot support sizing
+   */
+  private void sizeHeatRecoverySurface(SulfurHeatRecoveryEquipment unit) {
+    sizingResults = new ArrayList<HeatExchangerSizingResult>();
+    selectedSizingResult = null;
+    shellAndTubeCalculator = null;
+    innerDiameter = 0.0;
+    outerDiameter = 0.0;
+    wallThickness = 0.0;
+    tantanLength = 0.0;
+    setModuleLength(0.0);
+    setModuleWidth(0.0);
+    setModuleHeight(0.0);
+    setWeightTotal(0.0);
+    UtilityStreamSpecification utility = unit.getUtilitySpecification();
+    double heatRemoved = -unit.getHeatDuty("W");
+    if (!(Double.isFinite(heatRemoved) && heatRemoved > 0.0) || unit.getInletStream() == null
+        || unit.getOutletStream() == null || !utility.hasOverallHeatTransferCoefficient()
+        || !utility.hasSupplyTemperature() || !utility.hasReturnTemperature()) {
+      throw new IllegalStateException("Provide a solved cooling duty, utility supply and return temperatures, and U");
+    }
+    double hotEnd = unit.getInletStream().getTemperature() - utility.getReturnTemperature();
+    double coldEnd = unit.getOutletStream().getTemperature() - utility.getSupplyTemperature();
+    usedOverallHeatTransferCoefficient = utility.getOverallHeatTransferCoefficient();
+    if (!(Double.isFinite(hotEnd) && hotEnd > 0.0 && Double.isFinite(coldEnd) && coldEnd > 0.0
+        && utility.getReturnTemperature() >= utility.getSupplyTemperature()
+        && Double.isFinite(usedOverallHeatTransferCoefficient) && usedOverallHeatTransferCoefficient > 0.0)) {
+      throw new IllegalStateException("Heat recovery requires positive terminal differences and a positive service U");
+    }
+    approachTemperature = Math.min(hotEnd, coldEnd);
+    logMeanTemperatureDifference = calculateLmtd(hotEnd, coldEnd);
+    calculatedUA = heatRemoved / logMeanTemperatureDifference;
+    double area = calculatedUA / usedOverallHeatTransferCoefficient;
+    sizingResults
+        .add(HeatExchangerType.SHELL_AND_TUBE.createSizingResult(null, area, calculatedUA, approachTemperature));
   }
 
   private void handleTwoStreamThermalData(HeatExchanger exchanger, double duty) {
@@ -273,7 +326,8 @@ public class HeatExchangerMechanicalDesign extends MechanicalDesign {
     }
   }
 
-  private void handleSingleStreamThermalData(Heater heater, UtilityStreamSpecification specification, double duty) {
+  private void handleSingleStreamThermalData(TwoPortEquipment heater, UtilityStreamSpecification specification,
+      double duty) {
     if (specification != null && specification.hasOverallHeatTransferCoefficient()) {
       usedOverallHeatTransferCoefficient = specification.getOverallHeatTransferCoefficient();
     }
@@ -477,6 +531,8 @@ public class HeatExchangerMechanicalDesign extends MechanicalDesign {
       return Math.abs(((HeatExchanger) equipment).getDuty());
     } else if (equipment instanceof Heater) {
       return Math.abs(((Heater) equipment).getDuty());
+    } else if (equipment instanceof ReBoiler) {
+      return Math.abs(((ReBoiler) equipment).getReboilerDuty());
     }
     return 0.0;
   }
@@ -500,7 +556,8 @@ public class HeatExchangerMechanicalDesign extends MechanicalDesign {
     return new double[] {in1, out1, in0, out0};
   }
 
-  private double[] determineSingleStreamTemperatures(Heater heater, UtilityStreamSpecification spec, double duty) {
+  private double[] determineSingleStreamTemperatures(TwoPortEquipment heater, UtilityStreamSpecification spec,
+      double duty) {
     if (heater.getInletStream() == null || heater.getOutletStream() == null) {
       return null;
     }

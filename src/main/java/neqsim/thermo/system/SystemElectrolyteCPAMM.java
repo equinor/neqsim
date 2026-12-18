@@ -6,6 +6,9 @@
 
 package neqsim.thermo.system;
 
+import java.util.ArrayList;
+import java.util.List;
+import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.mixingrule.HVMixingRulesInterface;
 import neqsim.thermo.phase.PhaseElectrolyteCPAMM;
 import neqsim.thermo.phase.PhaseEos;
@@ -60,6 +63,15 @@ import neqsim.thermo.util.constants.IonParametersMM;
 public class SystemElectrolyteCPAMM extends SystemSrkCPA {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /** Prevents repeated qualification warnings from internal reactive clones and reinitialization. */
+  private boolean reactiveQualificationWarningIssued;
+
+  /** Net charge added as reaction-species seeds per total mole, retained until a candidate is accepted. */
+  private double reactionInitializationChargeFraction;
+
+  /** Isolated reactive TP trial; its outer operation owns endpoint validation and commit. */
+  transient boolean reactiveFlashTrial;
 
   /**
    * Constructor for SystemElectrolyteCPAMM with default conditions (298.15 K, 1 bar).
@@ -119,6 +131,74 @@ public class SystemElectrolyteCPAMM extends SystemSrkCPA {
       throw new IllegalStateException("Unable to complete clone of SystemElectrolyteCPAMM", ex);
     }
     return clonedSystem;
+  }
+
+  /**
+   * Initializes the existing experimental reaction path and reports its scientific qualification boundary.
+   *
+   * <p>
+   * Reactive ions can change automatic ion-solvent selection from Huron-Vidal to the unqualified short-range form. No
+   * reaction constants, parameter values or equilibrium equations are changed by this diagnostic. A model pinned to
+   * Huron-Vidal retains its existing rejection of unsupported ions.
+   * </p>
+   */
+  @Override
+  public void chemicalReactionInit() {
+    List<String> originalComponents = new ArrayList<String>(java.util.Arrays.asList(getComponentNames()));
+    double seedCharge = reactionInitializationChargeFraction * getTotalNumberOfMoles();
+    super.chemicalReactionInit();
+    for (int index = 0; index < getNumberOfComponents(); index++) {
+      ComponentInterface component = getComponent(index);
+      if (!originalComponents.contains(component.getComponentName())) {
+        seedCharge += component.getNumberOfmoles() * component.getIonicCharge();
+      }
+    }
+    reactionInitializationChargeFraction = getTotalNumberOfMoles() > 0.0 ? seedCharge / getTotalNumberOfMoles() : 0.0;
+    if (isChemicalSystem() && !reactiveQualificationWarningIssued) {
+      logger.warn(getReactiveEquilibriumQualification().formatDiagnostic());
+      reactiveQualificationWarningIssued = true;
+    }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void clearAll() {
+    super.clearAll();
+    reactionInitializationChargeFraction = 0.0;
+    reactiveQualificationWarningIssued = false;
+  }
+
+  /**
+   * Returns the charge allowance attributable to identified numerical species seeds, scaled with total flow.
+   *
+   * @return absolute initialization charge in moles
+   */
+  double getReactionInitializationChargeAllowance() {
+    return Math.abs(reactionInitializationChargeFraction * getTotalNumberOfMoles());
+  }
+
+  /** Clears the pending seed allowance after an accepted electroneutral endpoint is committed. */
+  void clearReactionInitializationChargeAllowance() {
+    reactionInitializationChargeFraction = 0.0;
+  }
+
+  /**
+   * Inspects reactive support without initializing reactions or changing the ion-solvent model.
+   *
+   * @return immutable setup and qualification snapshot
+   * @throws IllegalStateException when the reaction state is stale after a component-identity change
+   */
+  public ElectrolyteCPAMMReactiveQualification getReactiveEquilibriumQualification() {
+    List<String> unqualifiedIons = new ArrayList<String>();
+    for (int index = 0; index < phaseArray[0].getNumberOfComponents(); index++) {
+      ComponentInterface component = phaseArray[0].getComponent(index);
+      if (component.getIonicCharge() != 0
+          && IonParametersMM.getHuronVidalIonData(component.getComponentName()) == null) {
+        unqualifiedIons.add(component.getComponentName());
+      }
+    }
+    return new ElectrolyteCPAMMReactiveQualification(isChemicalSystem(), getIonSolventModel(),
+        getChemicalReactionDataSource(), getChemicalReactionConcentrationBasis(), unqualifiedIons);
   }
 
   /**

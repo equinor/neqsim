@@ -38,7 +38,7 @@ public class VUflashSingleComp extends Flash {
 
     if (system.getPressure() < system.getPhase(0).getComponent(0).getPC()) {
       try {
-        bubOps.TPflash();
+        bubOps.TPflashForModel();
         if (system.getPhase(0).getType() == PhaseType.GAS) {
           try {
             bubOps.dewPointTemperatureFlash();
@@ -70,6 +70,19 @@ public class VUflashSingleComp extends Flash {
     double beta = (Uspec - liqU) / (gasU - liqU);
     system.setBeta(beta);
     system.init(2);
+
+    // At fixed pressure the energy lever rule fixes beta, but only one
+    // saturated pressure also satisfies V = n * ((1 - beta) * vL + beta * vG).
+    // The current pressure is often already correct for a steady inventory.
+    double tolerance = VUflashPureEOSCG.SPECIFICATION_RELATIVE_TOLERANCE;
+    if (Math.abs(system.getVolume() - Vspec) <= tolerance * Vspec
+        && Math.abs(system.getInternalEnergy() - Uspec) <= tolerance * Math.max(1.0, Math.abs(Uspec))) {
+      return;
+    }
+    EOSCGSaturationVUFlash saturation = new EOSCGSaturationVUFlash(system, Vspec, Uspec);
+    if (!saturation.solveFromCurrentPressure()) {
+      throw new IllegalStateException("Pure-component saturation VU flash could not close both volume and energy");
+    }
   }
 
   /** {@inheritDoc} */

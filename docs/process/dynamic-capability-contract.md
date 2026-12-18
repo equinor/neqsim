@@ -150,6 +150,56 @@ membership. Both blocks reject duplicate advancement for the same non-null physi
 continuation after rollback or Java serialization. Subclasses fail closed until they extend the snapshot for any
 additional mutable state.
 
+Registered process-level control structures execute after equipment and before standalone controllers. The process
+passes the same physical-step UUID to the structure and then suppresses a standalone controller scan when that
+controller reports the UUID as already accepted. Structure registration is opt-in; legacy direct structure calls and
+unregistered process behavior are unchanged. Managed dependencies exposed by the structure are included in transaction
+preflight once by Java object identity.
+
+The concrete `RatioControllerStructure` is a covered participant. Its snapshot includes stable transaction identity,
+name/tag, controller and reference-measurement bindings, ratio, output, activity, and accepted UUID. It consumes the
+current held `TransientMeasurementDevice` sample when present, rejects non-finite ratio/input/setpoint/output values,
+and advances its controller with the same UUID.
+
+The concrete `CascadeControllerStructure` is also covered. It executes the outer controller, transfers the finite outer
+response to the inner setpoint, and executes the inner controller with the same UUID. Its managed dependencies include
+both controllers and their non-null transmitters, coalesced once by Java identity. The snapshot preserves stable
+transaction identity, name/tag, exact controller bindings, output, activity, and accepted UUID; controller and sampled
+measurement snapshots are supplied by those managed dependencies. Null or aliased controller bindings, invalid time
+steps, and non-finite responses fail before structure completion. The analytical regression uses a held measurement of
+4.0, outer manual response 6.0, inner output initialized to 0.0, and inner PI parameters $K_p=2$,
+$T_i=10\ \mathrm{s}$ at 0.5 s: the first accepted scan has output -0.2 and dimensionless IAE 1.0, while the next has
+output -0.4 and IAE 2.0. Duplicate-UUID execution is idempotent, and rejected-step replay is bit-identical.
+
+The concrete `OverrideControllerStructure` is covered on the same transaction boundary. It executes distinct non-null
+primary and override controllers once on the shared UUID, then applies strict HIGH-select or LOW-select comparison to
+their common normalized output basis. Its managed dependencies include both controllers and non-null transmitters,
+coalesced once by Java identity. The snapshot preserves stable transaction identity, name/tag, exact controller bindings,
+selection type, output, override-active flag, active state, and accepted UUID; controller and sampled-measurement state
+comes from those dependencies. The selector regression requires 40%/70% HIGH-select to return 70%, 70%/40% LOW-select
+to return 40%, and 50%/50% to return 50% with the primary retained. Duplicate UUIDs do not advance events, output, or
+controller state. Rollback replay is bit-identical and serialization preserves next-step continuation. Null or aliased
+bindings, a null selection type, invalid time steps, and non-finite responses fail before structure completion.
+
+The concrete `FeedForwardControllerStructure` is covered for a declared signal transform
+`u = u_fb + K_ff d`. It advances the feedback controller once on the shared UUID and consumes a held disturbance sample
+when available. The gain unit is controller-output unit per declared disturbance-measurement unit; no conversion or
+clamping is inferred. The analytical regression requires 40% feedback plus gain 2%/unit times disturbance 5 to return
+exactly 50%. Managed dependencies preserve the controller, its transmitter, and the separate disturbance measurement
+once by identity. Snapshot, rollback, replay, and serialization preserve exact bindings, gain, output, activity, and
+accepted UUID. Non-finite gain, input, controller response, or combined output fails before completion.
+
+The concrete `SplitRangeControllerStructure` is covered for normalized 0-100% controller output. Each element has
+finite bounds `0 <= low < high <= 100`; its demand is zero below the lower bound, 100 above the upper bound, and linear
+between them. Overlaps and gaps remain caller-declared. Equal [0,50]/[50,100] ranges map 75% to 100%/50%, while a
+[0,40]/[60,100] gap maps 50% to 100%/0%. The structure advances its controller once per UUID, exposes the controller and
+transmitter for transaction coverage, and snapshots exact bindings, copied ranges, raw and element outputs, activity,
+and accepted UUID. Invalid ranges, timing, or non-finite controller responses fail before completion.
+
+Subclasses and the minimum-speed/recycle control structure remain fail-closed until they provide complete snapshots and
+dependency declarations. Passing these gates proves scan, transform, rollback, replay, and restart mechanics only; it
+does not qualify loop tuning, actuator physics, final-element flow, or safety integrity.
+
 This is an additive compatibility boundary. Legacy `runTransient(...)`, `reset()`, and the two-argument
 `runTransientAdaptive(dt, id)` retain their current behavior. Built-in equipment must adopt the participant contract
 family by family with inventory, controller, conservation, timestep, and replay evidence before transactional execution
@@ -590,7 +640,7 @@ event-editable configuration together with analyser-specific bindings and config
 one process system and coordinated multi-area process models, and restart evidence serializes both the participant and
 its closed snapshot. Concrete descendants and online-signal operation remain fail-closed.
 
-This tranche is limited to local instruments whose production measured-value path actually calls
+Transaction coverage applies to local instruments whose measured-value path calls
 `applySignalModifiers(...)`. `VolumeFlowTransmitter` is covered separately by the opt-in physical-scan contract below;
 its legacy direct-read path intentionally remains raw for compatibility. The total/oil/water level-transmitter families
 still return raw values without advancing inherited signal state, so they are intentionally not presented as
@@ -630,9 +680,11 @@ integrity, safety action, virtual commissioning or OTS use.
 Concrete local `GasDetector` and `FireDetector` instances participate when registered as
 measurement devices in a `ProcessSystem`. Their snapshots include stable transaction identity,
 all inherited measurement/alarm state, and every detector field that an event or operator action
-can change. Gas snapshots preserve detector type, concentration, species, location, LEL and
-configured response time. Fire snapshots preserve the fire latch, signal level, threshold,
-configured delay and location.
+can change. Gas snapshots preserve detector type, concentration, species, location, LEL,
+configured response time, opt-in physical-scan enablement, intrinsic response, held output/unit and
+physical-step provenance. Fire snapshots preserve the fire latch, signal level, threshold,
+configured delay, opt-in physical-scan enablement, consecutive confirmation duration, held
+output/unit and physical-step provenance.
 
 A `ProcessSystem` transaction already snapshots its `EventScheduler` pending/fired membership.
 Combining that bookkeeping snapshot with registered detector participants closes the in-memory
@@ -643,10 +695,20 @@ fail-closed subclass/online modes, foreign-snapshot rejection and Java-serializa
 
 Only registered, in-memory detector state is covered. Arbitrary event callbacks may mutate other
 objects or external systems and remain outside the transaction unless those objects participate
-independently. The detector response-time and detection-delay values are currently configuration
-metadata rather than integrated physical sensor dynamics. This gate does not qualify detector
-placement, fire/gas dispersion, voting, reliability, alarm/trip integrity, ESD action, external
-I/O, safety integrity, certification, virtual commissioning or OTS use.
+independently. When explicitly enabled, a concrete local `GasDetector` integrates its configured
+T90 as an exact first-order response once per physical-step UUID. An enabled concrete
+`FireDetector` instead executes a deterministic confirmation state machine: unique UUIDs
+accumulate consecutive above-threshold physical duration, a below-threshold interval before
+confirmation resets it, and reaching `detectionDelay` latches the binary state until explicit
+reset. Both detectors then apply the inherited signal chain once and share one held sample with
+controllers, history and alarm evaluation. Disabled direct reads retain legacy immediate
+behaviour.
+
+The supplied gas concentration and normalized fire signal remain local external or synthetic
+exposure inputs. This gate does not qualify fire growth, radiation/smoke/heat transport, detector
+placement or coverage, gas dispersion, cross-sensitivity, poisoning, obscuration, vendor response,
+voting, reliability, alarm/trip integrity, ESD action, external I/O, SIL/SRS, certification,
+virtual commissioning or OTS use.
 
 ## Local manual push-button transaction coverage
 
@@ -708,12 +770,11 @@ is deterministic, and commit retains accepted edits. Restart evidence serializes
 together with its closed snapshot. Concrete descendants, online-signal operation, null snapshots
 and snapshots belonging to another participant fail closed.
 
-This tranche covers transaction mechanics for state already mutated by production read paths. It
+The contract covers transaction mechanics for state mutated when readings are taken. It
 does not newly qualify aqueous reaction chemistry, soft-sensor estimate accuracy, FIV correlations
 or pipe physics, sampling, external I/O, alarm/trip integrity, safety action, virtual commissioning
 or OTS use. `VirtualFlowMeter` remains outside this gate because its wall-clock result timestamps
-need a separate deterministic time/provenance design. `SevereSlugAnalyser` remains owned by the
-multiphase physics scope in issue #2907.
+need a separate deterministic time/provenance design. `SevereSlugAnalyser` is outside this gate.
 
 ## Local model-predictive-controller transaction coverage
 
@@ -816,10 +877,10 @@ fail-closed in-memory orchestration and deterministic replay only; it does not q
 side-effect compensation, safety action, virtual commissioning, OTS behavior or adaptive timestep rejection.
 
 
-## Opt-in physical pressure-, temperature- and flow-transmitter scans
+## Opt-in physical transmitter and flow-ratio scans
 
-A registered concrete `PressureTransmitter`, `TemperatureTransmitter` or `VolumeFlowTransmitter` can opt into one
-sample-and-hold update per physical transient step. The devices are disabled by default for compatibility. When enabled,
+A registered concrete `PressureTransmitter`, `TemperatureTransmitter`, `VolumeFlowTransmitter` or `FlowRatioMeter` can
+opt into one sample-and-hold update per physical transient step. The devices are disabled by default for compatibility. When enabled,
 `ProcessSystem` samples them after due events and INPUT field values have been applied and before equipment and controller
 execution. An equipment-owned or standalone controller, the measurement-history row and alarm evaluation then consume
 the same held value for that physical-step UUID.
@@ -830,6 +891,12 @@ first-order coefficient is `1 - exp(-dt/tau)` using the actual finite positive p
 Repeated sampling with the same physical-step UUID is idempotent. Rejected transactional/adaptive trials restore the
 held value, engineering unit, UUID, delay/filter/fault state and random-generator continuation before replay.
 
+For flow-ratio sampling, the selected `MASS`, `MOLE` or `VOLUME` basis is evaluated from both bound streams at the scan
+boundary. The accepted value is dimensionless and can be requested only as the empty unit, `1` or `dimensionless`.
+Both basis flows must be finite and the denominator must be positive; rejection occurs before the previous held value or
+its physical-step provenance is replaced. Disabled direct reads retain the historical NaN result for an invalid
+denominator and the one-second-per-read signal-modifier convention.
+
 For flow sampling, the configured unit is held together with frozen sample-instant equivalents in `kg/hr`, `m^3/hr`,
 `Nm^3/day` and `Sm^3/day`; actual- and standard-volume readings retain the configured phase number. A modified nonzero
 signal cannot be converted from a zero raw-flow basis and therefore fails explicitly. The public synthetic inlet chain
@@ -839,9 +906,9 @@ with 1440.835 kg/hr peak, 123 s settling, 10836.375 kg/hr-s IAE and 22.298 perce
 mass, component and relative enthalpy-rate residuals are respectively 2.274e-13 kg/hr, 3.553e-15 mol/s and 1.054e-14.
 Changing the scan from 1.0 s to 0.5 s changes the 60 s flow by 0.653 kg/hr and opening by 0.023 percentage points.
 
-Legacy direct `getMeasuredValue(...)` calls retain their prior behavior: pressure and temperature use the historical
-one-second-per-read modifier path, while flow remains an unmodified raw reading. Other instrument families remain on
-their existing paths until separately audited. The device must be registered in the process measurement list to
+Legacy direct `getMeasuredValue(...)` calls retain their prior behavior: pressure, temperature and flow ratio use the
+historical one-second-per-read modifier path, while flow remains an unmodified raw reading. Other instrument families
+remain on their existing paths until separately audited. The device must be registered in the process measurement list to
 participate in the shared scan. Sample delay is a discrete scan delay, not a continuous transport delay. The synthetic
 stuck-FT case demonstrates that a frozen sensor can hide more than 300 kg/hr of actual error; it is a failed-control
 limitation, not safeguarding credit. Noise, fault, process and tuning parameters remain study inputs. This contract does

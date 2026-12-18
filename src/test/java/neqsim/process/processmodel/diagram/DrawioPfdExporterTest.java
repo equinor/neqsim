@@ -236,6 +236,88 @@ public class DrawioPfdExporterTest {
   }
 
   /**
+   * The overview puts areas in flow order, draws platform frames from the groups, routes the declared hand-offs between
+   * platforms and keeps every line inside the sheet.
+   *
+   * @throws Exception on failure
+   */
+  @Test
+  void overviewShowsGroupsFlowOrderAndDeclaredHandOffs() throws Exception {
+    ProcessSystem sep = separation();
+    sep.run();
+    ProcessSystem comp = compression(sep);
+    comp.run();
+    ProcessSystem sep2 = separation();
+    sep2.run();
+    ProcessModel model = new ProcessModel();
+    model.add("P1 Compression", comp);
+    model.add("P1 Separation", sep);
+    model.add("P2 Separation", sep2);
+    DrawioPfdExporter exporter = new DrawioPfdExporter(model).setDrawingNumber("M").setIncludeStreamTables(false)
+        .setAreaGroup("P1 Compression", "P1").setAreaGroup("P1 Separation", "P1").setAreaGroup("P2 Separation", "P2")
+        .addAreaConnection("P1", "P2", "Export gas B1").addAreaConnection("P2", "P1", "Return gas B2");
+    String xml = exporter.toXml();
+    Document document = parse(xml);
+    NodeList diagrams = document.getElementsByTagName("diagram");
+    Element overview = (Element) diagrams.item(0);
+    assertEquals("Overview", overview.getAttribute("name"));
+    double separationX = -1;
+    double compressionX = -1;
+    int frames = 0;
+    NodeList cells = overview.getElementsByTagName("mxCell");
+    for (int i = 0; i < cells.getLength(); i++) {
+      Element cell = (Element) cells.item(i);
+      String id = cell.getAttribute("id");
+      NodeList geo = cell.getElementsByTagName("mxGeometry");
+      if (geo.getLength() == 0 || !"1".equals(cell.getAttribute("vertex"))) {
+        continue;
+      }
+      Element g = (Element) geo.item(0);
+      if ("ov0".equals(id)) {
+        compressionX = Double.parseDouble(g.getAttribute("x"));
+      } else if ("ov1".equals(id)) {
+        separationX = Double.parseDouble(g.getAttribute("x"));
+      } else if (id.matches("ovg\\d+")) {
+        frames++;
+      }
+    }
+    assertEquals(2, frames, "one frame per platform");
+    assertTrue(separationX < compressionX, "separation feeds compression, so it is drawn to the left");
+    assertTrue(xml.contains("Export gas B1"));
+    assertTrue(xml.contains("Return gas B2"));
+    assertTrue(xml.contains("source=\"ovg0\" target=\"ovg1\""));
+    assertTrue(xml.contains("source=\"ovg1\" target=\"ovg0\""));
+  }
+
+  /**
+   * An area that holds only boundary streams without a line gets no sheet; the overview block names the streams and the
+   * other area sheets keep their drawing numbers.
+   *
+   * @throws Exception on failure
+   */
+  @Test
+  void areaWithOnlyUnconnectedStreamsGetsNoSheet() throws Exception {
+    ProcessSystem sep = separation();
+    sep.run();
+    ProcessSystem imports = new ProcessSystem("Imports");
+    Stream boundary = new Stream("B01 import", fluid());
+    boundary.setFlowRate(1000.0, "kg/hr");
+    imports.add(boundary);
+    imports.run();
+    ProcessModel model = new ProcessModel();
+    model.add("Imports", imports);
+    model.add("Separation", sep);
+    DrawioPfdExporter exporter = new DrawioPfdExporter(model).setDrawingNumber("M").setIncludeStreamTables(false);
+    String xml = exporter.toXml();
+    NodeList diagrams = parse(xml).getElementsByTagName("diagram");
+    for (int i = 0; i < diagrams.getLength(); i++) {
+      assertTrue(!((Element) diagrams.item(i)).getAttribute("name").startsWith("Imports"), "no sheet for Imports");
+    }
+    assertTrue(xml.contains("boundary streams only&lt;br&gt;B01 import"));
+    assertTrue(xml.contains("M-002"), "the separation sheet is the first process sheet");
+  }
+
+  /**
    * A long train is split into several sheets joined by off-page connectors.
    */
   @Test

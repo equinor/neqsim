@@ -24,28 +24,6 @@ public class TPHydrateFlashTest {
   private static final Logger logger = LogManager.getLogger(TPHydrateFlashTest.class);
 
   /**
-   * Test basic hydrate TPflash with methane and water using CPA EOS.
-   */
-  @Test
-  void testMethaneWaterHydrateFlash() {
-    // Create a fluid with methane and water at conditions where hydrate forms
-    // Methane hydrate forms below ~15°C at 50 bar
-    SystemInterface fluid = new SystemSrkCPAstatoil(273.15 + 5.0, 50.0);
-    fluid.addComponent("methane", 0.9);
-    fluid.addComponent("water", 0.1);
-    fluid.setMixingRule(10); // CPA mixing rule
-
-    ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-    ops.hydrateTPflash();
-
-    // Verify the flash ran without errors
-    assertNotNull(fluid);
-
-    // Check if system has proper phase types
-    assertTrue(fluid.getNumberOfPhases() >= 1);
-  }
-
-  /**
    * Test hydrate formation temperature calculation to verify hydrate check works.
    *
    * @throws Exception if calculation fails
@@ -190,7 +168,7 @@ public class TPHydrateFlashTest {
   }
 
   /**
-   * Test that hydrateTPflash enables hydrate check automatically.
+   * Tests that a methane-water flash returns an active phase and enables the hydrate check automatically.
    */
   @Test
   void testAutoEnableHydrateCheck() {
@@ -202,7 +180,7 @@ public class TPHydrateFlashTest {
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
     ops.hydrateTPflash();
 
-    // Hydrate check should now be enabled
+    assertTrue(fluid.getNumberOfPhases() >= 1);
     assertTrue(fluid.getHydrateCheck());
   }
 
@@ -930,7 +908,6 @@ public class TPHydrateFlashTest {
     boolean hasHydrate = false;
     boolean hasAqueous = false;
     double gasBeta = 0.0;
-    double hydrateBeta = 0.0;
     double aqueousBeta = 0.0;
 
     for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
@@ -941,7 +918,7 @@ public class TPHydrateFlashTest {
       }
       if (fluid.getPhase(i).getType() == PhaseType.HYDRATE) {
         hasHydrate = true;
-        hydrateBeta = fluid.getBeta(i);
+        fluid.getBeta(i);
       }
       if (fluid.getPhase(i).getType() == PhaseType.AQUEOUS) {
         hasAqueous = true;

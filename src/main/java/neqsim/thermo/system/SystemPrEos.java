@@ -58,6 +58,7 @@ public class SystemPrEos extends SystemEos {
   public SystemPrEos(final double T, final double P, final boolean checkForSolids) {
     super(T, P, checkForSolids);
     modelName = "PR-EOS";
+    setDirectTpdStabilitySeedSupported(getClass() == SystemPrEos.class);
     getCharacterization().setTBPModel("PedersenPR");
     attractiveTermNumber = 1;
 

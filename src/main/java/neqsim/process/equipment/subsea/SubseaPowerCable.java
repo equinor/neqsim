@@ -302,6 +302,53 @@ public class SubseaPowerCable extends ProcessEquipmentBaseClass {
   }
 
   /**
+   * Selects the smallest offered conductor area meeting the model's steady ampacity and voltage-drop criteria.
+   * Evaluates a copy so the operating cable, its calculated results and the input catalogue remain unchanged. The
+   * existing model uses a simplified seabed thermal resistance. Project rating studies must verify the route thermal
+   * model, cable construction, installation conditions and electrical limits.
+   *
+   * @param offeredAreasMm2 available conductor cross sections per core in mm2, in any order
+   * @param currentMargin ratio of design ampacity to operating current, at least one
+   * @param maxVoltageDropPercent maximum voltage drop as a percentage of rated voltage
+   * @return smallest qualifying conductor cross section per core in mm2
+   * @throws IllegalArgumentException when catalogue, design criteria or cable conditions are invalid
+   * @throws IllegalStateException when no candidate meets both criteria
+   */
+  public double selectConductorArea(double[] offeredAreasMm2, double currentMargin, double maxVoltageDropPercent) {
+    if (offeredAreasMm2 == null || offeredAreasMm2.length == 0 || !Double.isFinite(currentMargin) || currentMargin < 1.0
+        || !Double.isFinite(maxVoltageDropPercent) || maxVoltageDropPercent <= 0.0 || maxVoltageDropPercent > 100.0) {
+      throw new IllegalArgumentException("Specify conductor sizes, current margin >= 1 and allowed voltage drop in %");
+    }
+    if (!Double.isFinite(powerRating) || powerRating <= 0.0 || !Double.isFinite(voltage) || voltage <= 0.0
+        || !Double.isFinite(length) || length <= 0.0 || numberOfCables <= 0
+        || conductorTemperature <= seawaterTemperature || !Double.isFinite(conductorResistivity)
+        || conductorResistivity <= 0.0 || (cableType == CableType.XLPE_AC
+            && (!Double.isFinite(powerFactor) || powerFactor <= 0.0 || powerFactor > 1.0))) {
+      throw new IllegalArgumentException("Check cable loading, voltage, length, cables and thermal design basis");
+    }
+    double[] sizes = offeredAreasMm2.clone();
+    for (double area : sizes) {
+      if (!Double.isFinite(area) || area <= 0.0) {
+        throw new IllegalArgumentException("Each conductor area must be finite and positive in mm2");
+      }
+    }
+    java.util.Arrays.sort(sizes);
+    SubseaPowerCable candidate = (SubseaPowerCable) copy();
+    UUID designId = UUID.randomUUID();
+    for (double area : sizes) {
+      candidate.setConductorArea(area);
+      candidate.run(designId);
+      if (Double.isFinite(candidate.getAmpacity()) && Double.isFinite(candidate.getOperatingCurrent())
+          && Double.isFinite(candidate.getVoltageDrop())
+          && candidate.getAmpacity() >= currentMargin * candidate.getOperatingCurrent()
+          && candidate.getVoltageDrop() <= maxVoltageDropPercent) {
+        return area;
+      }
+    }
+    throw new IllegalStateException("No offered conductor area meets both current and voltage-drop criteria");
+  }
+
+  /**
    * Get cable ampacity [A].
    *
    * @return ampacity [A]

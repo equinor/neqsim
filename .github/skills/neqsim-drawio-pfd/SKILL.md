@@ -56,7 +56,27 @@ Options: `setDetail(Detail.PROCESS | CONTROL | INSTRUMENTED | SAFETY)` with `add
 `setColorMode(ColorMode.PHASE_COLOR)` (lines coloured by phase; only on request),
 `setPageFormat(PageFormat.A3|A2|A1)` (A3 landscape default; a larger sheet is chosen only if the content does not
 fit), `setMaxEquipmentPerSheet(n)` (default 14), `setIncludeStreamTables`, `setIncludeComposition`,
-`setIncludeOverview` (block-flow overview for a `ProcessModel`), `setStatus`, `setDate`.
+`setIncludeOverview` (block-flow overview for a `ProcessModel`), `setAreaGroup(area, platform)`,
+`addAreaConnection(from, to, label)`, `setStatus`, `setDate`.
+
+### Large plants (several platforms, tens of areas)
+
+Build one `ProcessModel` with one `ProcessSystem` per process area (name areas `<platform> <area>`), then:
+
+1. `setAreaGroup(areaName, platform)` for every area: the overview sheet draws one dashed frame per platform and
+   places the area blocks in flow order inside it; inter-area lines carry the stream numbers of the sheets.
+2. Platforms coupled through copied boundary streams (the usual case when each platform is its own simulation and a
+   registry hands streams over) share no stream object, so the topology gives no line between them. Declare each
+   hand-off once with `addAreaConnection("OSB", "OSA", "Wellstreams B04, B05")` (group names draw the line between
+   the frames; area names draw it between two blocks). Take the labels from the boundary registry of the model,
+   never from memory.
+3. A stream no line connects to is not drawn and an area holding only such streams gets no sheet; the overview
+   block names them. Do not pad the model with dummy equipment to get a sheet.
+4. Check the overview first (blocks in flow order, no line through a block, every hand-off present), then the area
+   sheets. Raise `setMaxEquipmentPerSheet` (16-20) when sheets are mostly empty because of the width limit, lower it
+   when a sheet is crowded; keep the quality report clean or explained.
+5. Known limit: a header that merges more than four lines (ten parallel valves into one header) still gets
+   overlapping lines at the junction; say so in the hand-off or draw the header as one typical branch.
 
 ### What the exporter does for you
 
@@ -83,6 +103,9 @@ Default is a clean PFD. Choose the detail the reader needs:
 | `CONTROL` | controllers attached with `unit.setController(...)` as BPCS bubbles (LIC, PIC, TIC, FIC) with dashed signal lines to the final element and to their transmitter |
 | `INSTRUMENTED` | also every measurement device added to the process (`process.add(transmitter)`): PT, PDT, TT, LT, FT, AT, gas/fire detectors, connected to the vessel or line measured |
 | `SAFETY` | also PSV set pressures, HIPPS closure times, ESD/PSD/HIPPS/blowdown valves as actuated valves, rupture discs, and the logic passed to `addSafetyLogic(...)` (ESDLogic, HIPPSLogic, SafetyInstrumentedFunction, ShutdownLogic) as SIS interlocks with signal lines to their final elements |
+
+When control loops are requested, check `getWarnings()` after export. A drawing with no controller bubbles
+raises one warning across all areas. Check controller attachments or use `PROCESS` when loops are out of scope.
 
 Standards: ISA 5.1 symbols and identification letters by default (field circle, BPCS circle-in-square, SIS
 diamond-in-square, loop number from the device tag); `IEC_62424` gives PCE-request ovals. Process systems do not store
@@ -189,7 +212,7 @@ reserve room for the label under each symbol.
    different symbols).
 3. Render and look at every page without draw.io:
    `<python> .github/skills/neqsim-drawio-pfd/scripts/drawio_preview.py case.drawio review/`
-   (PNG per page; `--library <symbols.xml>` renders the symbol catalogue). The preview approximates draw.io; for the
+   (SVG per page, plus PNG when cairosvg, rsvg-convert or PyMuPDF is installed; `--library <symbols.xml>` renders the symbol catalogue). The preview approximates draw.io; for the
    exact rendering use `node scripts/drawio_render.mjs case.drawio out/ --viewer <draw.io viewer-static.min.js>` or the
    `[Core] draw.io PFD render check` workflow.
 4. Check: each phase outlet leaves at the right nozzle; recycles are visible; no symbol overlaps; every off-page
@@ -212,3 +235,10 @@ reserve room for the label under each symbol.
   `drawio_preview.py --library` and look at it.
 - Related: `professional-process-overview` (one-sheet A3 PDF/SVG overview), `neqsim-pfd-layout-review` (layout gate),
   `neqsim-dexpi-conformance-validation` (DEXPI P&IDs). Docs: `docs/process/processmodel/drawio_pfd_export.md`.
+
+For MCP, set `includeDrawio` to true inside the `runProcess` definition. Read the per-sheet verdicts before using the compressed editable drawing. The server withholds XML on a failed or unavailable check.
+
+For a working copy, explicitly set both `includeDrawio` and `allowDrawioWarnings`
+to true. A WARN result is an editable review copy only. Keep the findings with
+the file. Correct them, repeat strict checking and inspect the rendered sheets
+before issue. FAIL and UNAVAILABLE still withhold the drawing.

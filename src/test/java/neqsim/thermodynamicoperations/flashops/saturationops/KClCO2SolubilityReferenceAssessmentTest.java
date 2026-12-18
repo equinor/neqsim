@@ -175,7 +175,7 @@ class KClCO2SolubilityReferenceAssessmentTest {
     assertEquals(reference.targetCo2PartialPressureBara, selected.actualCo2PartialPressureBara,
         PARTIAL_PRESSURE_CONVERGENCE_TOLERANCE_BAR, reference.pointId + " pressure root exhausted its iteration limit");
     SystemInterface fluid = selected.fluid;
-    PhaseInterface aqueous = findIonRichPhase(fluid);
+    PhaseInterface aqueous = fluid.getPhase(PhaseType.AQUEOUS);
     double aqueousWaterMassKg = aqueous.getComponent("water").getNumberOfMolesInPhase() * WATER_MOLAR_MASS_KG_PER_MOL;
     assertEquals(1.0, aqueousWaterMassKg, AQUEOUS_WATER_MASS_TOLERANCE_KG,
         reference.pointId + " must use the source kilogram-water basis");
@@ -249,26 +249,6 @@ class KClCO2SolubilityReferenceAssessmentTest {
       waterFeedMoles += waterCorrectionMoles;
     }
     throw new AssertionError(reference.pointId + " aqueous-water inventory iteration did not converge");
-  }
-
-  /**
-   * Selects the phase that contains the greatest potassium mole fraction.
-   *
-   * @param fluid flashed system
-   * @return ion-rich aqueous phase
-   */
-  private static PhaseInterface findIonRichPhase(SystemInterface fluid) {
-    PhaseInterface selected = null;
-    double largestPotassiumFraction = -1.0;
-    for (int phaseIndex = 0; phaseIndex < fluid.getNumberOfPhases(); phaseIndex++) {
-      PhaseInterface candidate = fluid.getPhase(phaseIndex);
-      if (candidate.hasComponent("K+") && candidate.getComponent("K+").getx() > largestPotassiumFraction) {
-        selected = candidate;
-        largestPotassiumFraction = candidate.getComponent("K+").getx();
-      }
-    }
-    assertNotNull(selected);
-    return selected;
   }
 
   /**

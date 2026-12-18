@@ -1,0 +1,316 @@
+package neqsim.mcp.runners;
+
+import java.util.Locale;
+import java.util.Map;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import neqsim.process.equipment.ProcessEquipmentInterface;
+import neqsim.process.equipment.compressor.Compressor;
+import neqsim.process.equipment.heatexchanger.Heater;
+import neqsim.process.equipment.pump.Pump;
+import neqsim.process.equipment.separator.Separator;
+import neqsim.process.equipment.separator.ThreePhaseSeparator;
+import neqsim.process.util.monitor.SeparatorResponse;
+import neqsim.process.equipment.splitter.Splitter;
+import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.equipment.util.AntiSurgeCalculator;
+import neqsim.process.equipment.util.Calculator;
+import neqsim.process.equipment.valve.ThrottlingValve;
+import neqsim.process.processmodel.JsonProcessExporter;
+import neqsim.process.processmodel.ProcessSystem;
+import neqsim.thermo.system.SystemInterface;
+
+/**
+ * Compact operating conditions at the final solved state, keyed by process JSON reference.
+ *
+ * @author Even Solbraa
+ * @version 1.0
+ */
+final class OperatingReport {
+  private OperatingReport() {
+  }
+
+  /**
+   * Checks the opt-in reporting flag.
+   *
+   * @param request process request
+   * @return whether to build the report
+   */
+  static boolean requested(JsonObject request) {
+    return enabled(request, "includeOperatingReport") || enabled(request, "includeStreamSummary");
+  }
+
+  /**
+   * Read a boolean without coercing strings or throwing on an invalid request.
+   *
+   * @param request process options
+   * @param key option name
+   * @return true for an explicit JSON true
+   */
+  static boolean enabled(JsonObject request, String key) {
+    return request.has(key) && request.get(key).isJsonPrimitive() && request.getAsJsonPrimitive(key).isBoolean()
+        && request.get(key).getAsBoolean();
+  }
+
+  /**
+   * Select the inline fields only after validation and any requested archive have used the complete result. Preserve
+   * diagnostics for failed runs. Existing requests still include the design report by default.
+   *
+   * @param response standard runProcess envelope
+   */
+  static void selectInlineFields(JsonObject response) {
+    if (!response.has("processDefinition") || !response.get("processDefinition").isJsonObject()
+        || !new com.google.gson.JsonPrimitive("success").equals(response.get("status"))) {
+      return;
+    }
+    if (response.has("qualityGate") && response.get("qualityGate").isJsonObject()
+        && new com.google.gson.JsonPrimitive("failed").equals(response.getAsJsonObject("qualityGate").get("verdict"))) {
+      return;
+    }
+    JsonObject request = response.getAsJsonObject("processDefinition");
+    boolean compact = enabled(request, "includeStreamSummary") && response.has("operatingReport");
+    boolean design = request.has("includeDesignReport") ? enabled(request, "includeDesignReport") : !compact;
+    if (compact) {
+      removeInlineField(response, "report");
+      removeInlineField(response, "processDefinition");
+      removeInlineField(response, "pythonScript");
+    }
+    if (!design) {
+      removeInlineField(response, "designReport");
+    }
+  }
+
+  /**
+   * Remove a field from the legacy and canonical views together.
+   *
+   * @param response process envelope
+   * @param field payload key to remove
+   */
+  private static void removeInlineField(JsonObject response, String field) {
+    response.remove(field);
+    if (response.has("data") && response.get("data").isJsonObject()) {
+      response.getAsJsonObject("data").remove(field);
+    }
+  }
+
+  /**
+   * Collects port and equipment results without rerunning equipment.
+   *
+   * @param request original report options
+   * @param process solved flowsheet
+   * @param exporter exporter used on this final flowsheet
+   * @return named stream and equipment results
+   */
+  static JsonObject build(ProcessSystem process, JsonProcessExporter exporter, JsonObject request) {
+    JsonObject report = new JsonObject();
+    boolean compact = enabled(request, "includeStreamSummary");
+    JsonObject streams = new JsonObject();
+    double limit = request.has("maxDischargeTemperature_C") ? request.get("maxDischargeTemperature_C").getAsDouble()
+        : 150.0;
+    Map<StreamInterface, JsonObject> ports = new java.util.IdentityHashMap<>();
+    JsonArray warnings = new JsonArray();
+    report.add("warnings", warnings);
+    for (Map.Entry<String, StreamInterface> entry : exporter.getReferencedStreams().entrySet()) {
+      JsonObject row = streamState(entry.getValue(), compact);
+      streams.add(entry.getKey(), row);
+      ports.put(entry.getValue(), row);
+    }
+    report.add("streams", streams);
+    JsonObject equipment = new JsonObject();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      JsonObject state = equipmentState(unit);
+      if (compact && (unit instanceof Compressor || unit instanceof Pump)) {
+        double power = unit instanceof Compressor ? ((Compressor) unit).getPower("kW") : ((Pump) unit).getPower("kW");
+        if (Double.isFinite(power)) {
+          state.addProperty("power_kW", power);
+        }
+      }
+      if (unit instanceof ThreePhaseSeparator) {
+        ThreePhaseSeparator sep = (ThreePhaseSeparator) unit;
+        SeparatorResponse.LiquidQuality quality = new SeparatorResponse.LiquidQuality(sep);
+        JsonObject liquid = new JsonObject();
+        liquid.addProperty("basis", quality.getBasis());
+        liquid.addProperty("oilInWaterPpmMass", quality.getOilInWaterPpmMass());
+        liquid.addProperty("waterInOilPpmMass", quality.getWaterInOilPpmMass());
+        liquid.addProperty("outletWaterCut", quality.getOutletWaterCut());
+        retention(liquid, "oil", sep.calcOilRetentionTime(), Separator.DEFAULT_MIN_OIL_RETENTION_TIME);
+        retention(liquid, "water", sep.calcWaterRetentionTime(), Separator.DEFAULT_MIN_WATER_RETENTION_TIME);
+        state.add("liquidQuality", liquid);
+        attach(ports, sep.getOilOutStream(), "separatorQuality", liquid);
+        attach(ports, sep.getWaterOutStream(), "separatorQuality", liquid);
+      } else if (unit instanceof Compressor) {
+        StreamInterface outlet = ((Compressor) unit).getOutletStream();
+        double temperature = outlet.getTemperature("C");
+        JsonObject check = new JsonObject();
+        check.addProperty("temperature_C", Double.isFinite(temperature) ? temperature : null);
+        check.addProperty("limit_C", limit);
+        if (!Double.isFinite(temperature) || temperature > limit) {
+          String reason = Double.isFinite(temperature) ? "High discharge temperature"
+              : "Discharge temperature unavailable";
+          check.addProperty("warning", reason);
+          warnings.add(unit.getName() + ": " + reason);
+        }
+        state.add("dischargeCheck", check);
+        attach(ports, outlet, "dischargeCheck", check);
+      } else if (unit instanceof Pump) {
+        Pump pump = (Pump) unit;
+        double available = pump.getNPSHAvailable();
+        double required = pump.getNPSHRequired();
+        double margin = available - pump.getNPSHMargin() * required;
+        boolean known = Double.isFinite(margin) && required > 0 && pump.getNPSHMargin() > 0;
+        JsonObject check = new JsonObject();
+        check.addProperty("available_m", Double.isFinite(available) ? available : null);
+        check.addProperty("required_m", Double.isFinite(required) ? required : null);
+        check.addProperty("factor", Double.isFinite(pump.getNPSHMargin()) ? pump.getNPSHMargin() : null);
+        check.addProperty("margin_m", known ? margin : null);
+        check.addProperty("basis", "Screening. Required NPSH may be estimated without a usable curve.");
+        if (!known || margin <= 0) {
+          String reason = known ? "Insufficient suction margin" : "Suction margin unavailable";
+          check.addProperty("warning", reason);
+          warnings.add(unit.getName() + ": " + reason);
+        }
+        state.add("suctionCheck", check);
+        attach(ports, pump.getInletStream(), "suctionCheck_" + unit.getName(), check);
+      }
+      if (state.size() > 0) {
+        equipment.add(unit.getName(), state);
+      }
+    }
+    report.add("equipment", equipment);
+    return report;
+  }
+
+  /**
+   * Reads conditions and composition at a material port, retaining full precision for balances.
+   *
+   * @param stream live port
+   * @param compact omit component lists and reduce phase data to the gas mole fraction
+   * @return stream result
+   */
+  private static JsonObject streamState(StreamInterface stream, boolean compact) {
+    JsonObject row = new JsonObject();
+    SystemInterface fluid = stream.getFluid();
+    if (fluid == null) {
+      row.addProperty("status", "NO_FLUID");
+      return row;
+    }
+    row.addProperty("molarFlow_mol_s", stream.getFlowRate("mol/sec"));
+    row.addProperty("massFlow_kg_h", stream.getFlowRate("kg/hr"));
+    row.addProperty("temperature_K", stream.getTemperature("K"));
+    row.addProperty("pressure_bara", stream.getPressure("bara"));
+    if (compact) {
+      // A liquid-only stream also has a first phase. Sum the molar phase fractions by type.
+      double vapor = 0.0;
+      for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+        if (fluid.getPhase(i).getType() == neqsim.thermo.phase.PhaseType.GAS) {
+          vapor += fluid.getBeta(i);
+        }
+      }
+      if (fluid.getNumberOfPhases() > 0 && fluid.getTotalNumberOfMoles() > 0.0 && Double.isFinite(vapor)) {
+        row.addProperty("vaporMoleFraction", vapor);
+      }
+      return row;
+    }
+    JsonObject composition = new JsonObject();
+    for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
+      composition.addProperty(fluid.getComponent(i).getComponentName(), fluid.getComponent(i).getz());
+    }
+    row.add("moleFractions", composition);
+    JsonArray phases = new JsonArray();
+    for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+      JsonObject phase = new JsonObject();
+      phase.addProperty("type", fluid.getPhase(i).getPhaseTypeName());
+      phase.addProperty("moleFraction", fluid.getBeta(i));
+      phases.add(phase);
+    }
+    row.add("phases", phases);
+    return row;
+  }
+
+  /**
+   * Reads quantities used to review the separation and recompression train.
+   *
+   * @param unit equipment in the final flowsheet
+   * @return operating quantities supported by the equipment
+   */
+  private static JsonObject equipmentState(ProcessEquipmentInterface unit) {
+    JsonObject row = new JsonObject();
+    if (unit instanceof Compressor) {
+      Compressor compressor = (Compressor) unit;
+      boolean active = compressor.getCompressorChart().isUseCompressorChart();
+      row.addProperty("chartActive", active);
+      row.addProperty("surgeCycleCount", compressor.getAntiSurge().getSurgeCycleCount());
+      if (active && compressor.getCompressorChart().getSurgeCurve() != null
+          && compressor.getCompressorChart().getSurgeCurve().isActive()) {
+        row.addProperty("chartExtrapolated", compressor.isChartExtrapolated());
+        double distance = compressor.getValidatedDistanceToSurge();
+        if (Double.isFinite(distance)) {
+          row.addProperty("distanceToSurge", distance);
+        }
+        row.addProperty("controlLineFlow_m3_h", compressor.getControlLineFlow());
+      }
+    } else if (unit instanceof Calculator) {
+      Calculator calculator = (Calculator) unit;
+      if (calculator.getOutputVariable() instanceof Splitter && (calculator instanceof AntiSurgeCalculator
+          || calculator.getName().toLowerCase(Locale.ROOT).startsWith("anti surge calculator"))) {
+        Splitter splitter = (Splitter) calculator.getOutputVariable();
+        double[] requested = splitter.getFlowRates();
+        if (requested != null && requested.length == 2 && requested[1] >= 0.0) {
+          row.addProperty("requestedRecycleFlow", requested[1]);
+          row.addProperty("flowUnit", splitter.getFlowUnit());
+        }
+      }
+    } else if (unit instanceof ThrottlingValve) {
+      ThrottlingValve valve = (ThrottlingValve) unit;
+      row.addProperty("cv", valve.getCv());
+      row.addProperty("kv", valve.getKv());
+      row.addProperty("opening_percent", valve.getPercentValveOpening());
+      if (valve.getMaximumValveOpening() > 0.0) {
+        row.addProperty("travelUtilization", valve.getPercentValveOpening() / valve.getMaximumValveOpening());
+      }
+    } else if (unit instanceof Heater) {
+      Heater heater = (Heater) unit;
+      row.addProperty("duty_kW", heater.getDuty("kW"));
+      row.addProperty("outletTemperature_K", heater.getOutletStream().getTemperature("K"));
+    } else if (unit instanceof Separator) {
+      Separator separator = (Separator) unit;
+      row.addProperty("diameter_m", separator.getInternalDiameter());
+      row.addProperty("length_m", separator.getSeparatorLength());
+      row.addProperty("levelFraction", separator.getLiquidLevel());
+      row.addProperty("liquidHoldup_m3", separator.calcLiquidVolume());
+      row.addProperty("wettedArea_m2", separator.getWettedArea());
+    }
+    return row;
+  }
+
+  /**
+   * Link equipment checks to their reported port.
+   *
+   * @param ports stream table
+   * @param stream material port
+   * @param key check identifier
+   * @param check compact operating result
+   */
+  private static void attach(Map<StreamInterface, JsonObject> ports, StreamInterface stream, String key,
+      JsonObject check) {
+    if (ports.containsKey(stream)) {
+      ports.get(stream).add(key, check);
+    }
+  }
+
+  /**
+   * Report minutes and compare only finite positive-flow results.
+   *
+   * @param result quality record
+   * @param phase oil or water
+   * @param actual calculated minutes
+   * @param minimum reference minutes
+   */
+  private static void retention(JsonObject result, String phase, double actual, double minimum) {
+    result.addProperty(phase + "Minimum_min", minimum);
+    if (Double.isFinite(actual) && actual >= 0) {
+      result.addProperty(phase + "Retention_min", actual);
+      result.addProperty(phase + "MeetsMinimum", actual >= minimum);
+    }
+  }
+}

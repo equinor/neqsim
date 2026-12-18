@@ -78,6 +78,12 @@ import com.google.gson.GsonBuilder;
  * }
  * </pre>
  *
+ * <p>
+ * The sand-erosion estimate of this class is a simplified screening correlation. For the DNV-RP-O501 component models
+ * (bend, blinded tee, reducer, weld, probe, flexible pipe, choke gallery) use
+ * {@link neqsim.process.sandmanagement.DnvO501ErosionModel}.
+ * </p>
+ *
  * @author ESOL
  * @version 1.0
  */
@@ -272,7 +278,6 @@ public class ErosionPredictionCalculator implements Serializable {
     double alpha = Math.toRadians(impactAngleDeg);
     // Ductile material model (Finnie/Bitter combined)
     double sinAlpha = Math.sin(alpha);
-    double cosAlpha = Math.cos(alpha);
 
     if (impactAngleDeg <= 0) {
       return 0.0;

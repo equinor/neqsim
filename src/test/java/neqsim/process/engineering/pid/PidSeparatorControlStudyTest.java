@@ -80,6 +80,8 @@ public class PidSeparatorControlStudyTest extends NeqSimTest {
     RefinementResult comparison = PidSeparatorControlStudy.compareRefinement(coarse, refined,
         new RefinementLimits(0.20, 0.20, 0.01, 0.01, 1.0));
 
+    assertTrue(coarse.getChecks().get("TRACKER_ORACLE_DIFFERENCE").isPassed(), coarse.toJson());
+    assertTrue(refined.getChecks().get("TRACKER_ORACLE_DIFFERENCE").isPassed(), refined.toJson());
     logger.info("DYN-C034 refinement {}", comparison.toMap());
     assertTrue(comparison.isPassed(), comparison.toMap().toString());
     assertTrue(
@@ -299,12 +301,6 @@ public class PidSeparatorControlStudyTest extends NeqSimTest {
   /** Reads one numeric map field. */
   private static double number(Map<String, Object> map, String key) {
     return ((Number) map.get(key)).doubleValue();
-  }
-
-  /** Reads one nested numeric map field. */
-  @SuppressWarnings("unchecked")
-  private static double number(Map<String, Object> map, String parent, String key) {
-    return number((Map<String, Object>) map.get(parent), key);
   }
 
   /** Controlled fixture identities. */

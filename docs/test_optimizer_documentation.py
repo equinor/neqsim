@@ -15,6 +15,11 @@ MODEL_EVALUATOR = (
     REPOSITORY_ROOT
     / "src/main/java/neqsim/process/util/optimizer/ProcessModelSimulationEvaluator.java"
 )
+GATEWAY_GUIDES = (
+    DOCS_DIR / "process" / "optimization" / "batch-studies.md",
+    DOCS_DIR / "process" / "optimization" / "flow-rate-optimization.md",
+    DOCS_DIR / "process" / "optimization" / "multi-objective-optimization.md",
+)
 
 
 class OptimizerDocumentationContractTest(unittest.TestCase):
@@ -23,6 +28,9 @@ class OptimizerDocumentationContractTest(unittest.TestCase):
         cls.documents = {
             EXTERNAL_GUIDE: EXTERNAL_GUIDE.read_text(encoding="utf-8"),
             OVERVIEW: OVERVIEW.read_text(encoding="utf-8"),
+        }
+        cls.gateway_guides = {
+            path: path.read_text(encoding="utf-8") for path in GATEWAY_GUIDES
         }
 
     def test_front_matter_links_and_fences_are_repository_safe(self):
@@ -88,12 +96,18 @@ class OptimizerDocumentationContractTest(unittest.TestCase):
                         self.assertIn(fragment, heading_slugs)
 
     def test_python_examples_use_the_public_neqsim_gateway(self):
-        combined = "\n".join(self.documents.values())
+        combined = "\n".join(
+            list(self.documents.values()) + list(self.gateway_guides.values())
+        )
         self.assertIn("from neqsim import jneqsim", combined)
         self.assertNotIn("neqsim.neqsimpython", combined)
         self.assertNotIn("jpype.startJVM", combined)
         self.assertNotIn("neqsim.jar", combined)
         self.assertNotIn("pip install jpype1", combined)
+
+        for path, content in self.gateway_guides.items():
+            with self.subTest(source=path.name):
+                self.assertEqual(1, content.count("from neqsim import jneqsim"))
 
     def test_framework_and_evaluator_boundaries_remain_truthful(self):
         external = self.documents[EXTERNAL_GUIDE]

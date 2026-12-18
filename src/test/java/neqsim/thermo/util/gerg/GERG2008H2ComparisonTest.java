@@ -13,8 +13,7 @@ import org.netlib.util.intW;
  * Comparison test between GERG-2008 and GERG-2008-H2 for hydrogen-containing mixtures.
  *
  * <p>
- * This test class compares the two models to verify that GERG-2008-H2 produces different (and presumably more accurate)
- * results for hydrogen-rich mixtures, as described in Beckmüller et al. (2022).
+ * These comparisons show sensitivity to model choice. GERG2008H2ReferenceTest checks the published values.
  * </p>
  */
 public class GERG2008H2ComparisonTest {
@@ -33,8 +32,7 @@ public class GERG2008H2ComparisonTest {
   }
 
   /**
-   * Compare density predictions for CH4-H2 binary mixtures at various compositions. The paper shows improved accuracy
-   * for hydrogen-methane mixtures.
+   * Compare density predictions for CH4-H2 binary mixtures at various compositions.
    */
   @Test
   public void compareCH4H2BinaryDensity() {
@@ -171,7 +169,7 @@ public class GERG2008H2ComparisonTest {
   }
 
   /**
-   * Compare speed of sound predictions - paper shows improvements here.
+   * Compare speed of sound predictions.
    */
   @Test
   public void compareSpeedOfSound() {
@@ -251,7 +249,7 @@ public class GERG2008H2ComparisonTest {
   }
 
   /**
-   * Compare at high pressures - paper shows larger differences at higher pressures.
+   * Compare at high pressures.
    */
   @Test
   public void comparePressureEffect() {
@@ -260,7 +258,6 @@ public class GERG2008H2ComparisonTest {
     logger.info(StringUtils.repeat("=", 80));
 
     double T = 300.0;
-    double xH2 = 0.50;
 
     double[] x = new double[22];
     x[1] = 0.50; // Methane
@@ -388,7 +385,6 @@ public class GERG2008H2ComparisonTest {
     logger.info("SUMMARY: Maximum Deviations Between GERG-2008 and GERG-2008-H2");
     logger.info(StringUtils.repeat("=", 80));
 
-    double T = 300.0;
     double P = 10000.0;
 
     // Different binary systems
@@ -426,11 +422,6 @@ public class GERG2008H2ComparisonTest {
       logger.printf(org.apache.logging.log4j.Level.INFO, "%-20s %-15.4f %-15.4f %-15.4f%n", systems[s], relDiffD,
           relDiffZ, relDiffW);
     }
-
-    logger.info("Key Observations:");
-    logger.info("1. Differences are most significant for CO2-H2 and N2-H2 due to new departure functions");
-    System.out.println("2. CH4-H2 shows smaller differences as it already had a departure function");
-    logger.info("3. Differences increase with hydrogen content and pressure");
 
   }
 

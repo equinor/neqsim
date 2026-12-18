@@ -23,6 +23,9 @@ import neqsim.process.equipment.expander.Expander;
 import neqsim.process.equipment.filter.Filter;
 import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
+import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchanger;
+import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchanger2;
+import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchangerInterface;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.manifold.Manifold;
 import neqsim.process.equipment.mixer.Mixer;
@@ -40,6 +43,14 @@ import neqsim.process.equipment.util.AccelerationMethod;
 import neqsim.process.equipment.util.Adjuster;
 import neqsim.process.equipment.util.Calculator;
 import neqsim.process.equipment.util.Recycle;
+import neqsim.process.equipment.util.StreamTransition;
+import neqsim.process.equipment.valve.BlowdownValve;
+import neqsim.process.equipment.valve.ESDValve;
+import neqsim.process.equipment.valve.HIPPSValve;
+import neqsim.process.equipment.valve.PSDValve;
+import neqsim.process.equipment.valve.RuptureDisk;
+import neqsim.process.equipment.valve.SafetyReliefValve;
+import neqsim.process.equipment.valve.SafetyValve;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.thermo.component.ComponentEos;
 import neqsim.thermo.component.ComponentInterface;
@@ -158,9 +169,6 @@ public class JsonProcessExporter {
     for (Map.Entry<String, com.google.gson.JsonElement> entry : boundaryFluids.entrySet()) {
       namedFluids.add(entry.getKey(), entry.getValue());
     }
-    if (namedFluids.size() > 0) {
-      root.add("fluids", namedFluids);
-    }
 
     // Process section — ordered array of units
     JsonArray processArray = new JsonArray();
@@ -173,8 +181,26 @@ public class JsonProcessExporter {
     for (ProcessEquipmentInterface unit : units) {
       JsonObject unitJson = exportUnit(unit);
       if (unitJson != null) {
+        if (unit instanceof StreamTransition) {
+          StreamTransition transition = (StreamTransition) unit;
+          String ref = sanitizeFluidReference(unit.getName()) + "_target";
+          while (namedFluids.has(ref)) {
+            ref += "_";
+          }
+          namedFluids.add(ref, exportFluid(transition.getOutletStream().getFluid()));
+          unitJson.addProperty("fluidRef", ref);
+          if (!transition.isRequireAllComponents()) {
+            if (!unitJson.has("properties")) {
+              unitJson.add("properties", new JsonObject());
+            }
+            unitJson.getAsJsonObject("properties").addProperty("requireAllComponents", false);
+          }
+        }
         processArray.add(unitJson);
       }
+    }
+    if (namedFluids.size() > 0) {
+      root.add("fluids", namedFluids);
     }
     root.add("process", processArray);
 
@@ -461,6 +487,30 @@ public class JsonProcessExporter {
   }
 
   /**
+   * Indexes material ports using the same reference strings as a process export.
+   *
+   * @param process live process system
+   * @return stream references and their live streams
+   */
+  public static Map<String, StreamInterface> indexStreams(ProcessSystem process) {
+    JsonProcessExporter exporter = new JsonProcessExporter();
+    exporter.buildStreamRefMap(process.getUnitOperations());
+    exporter.registerExternalInletStreams(process.getUnitOperations());
+    return exporter.getReferencedStreams();
+  }
+
+  /**
+   * Returns the material streams named by the most recent export in reference order.
+   *
+   * @return stream references and their live streams
+   */
+  public Map<String, StreamInterface> getReferencedStreams() {
+    Map<String, StreamInterface> streams = new java.util.TreeMap<>();
+    streamRefMap.forEach((stream, ref) -> streams.put(ref, stream));
+    return streams;
+  }
+
+  /**
    * Maps outlet streams of an equipment unit to their reference strings.
    *
    * @param unit the equipment unit
@@ -518,6 +568,11 @@ public class JsonProcessExporter {
             streamRefMap.put(outlets.get(i), name + ".split" + i);
           }
         }
+      }
+    } else if (unit instanceof MultiStreamHeatExchangerInterface) {
+      List<StreamInterface> sides = unit.getOutletStreams();
+      for (int i = 0; i < sides.size(); i++) {
+        streamRefMap.put(sides.get(i), name + ".hx" + i);
       }
     } else if (unit instanceof HeatExchanger) {
       HeatExchanger hx = (HeatExchanger) unit;
@@ -847,8 +902,8 @@ public class JsonProcessExporter {
       exportMixerInlets(json, (Mixer) unit);
     } else if (unit instanceof Manifold) {
       exportManifoldInlets(json, (Manifold) unit);
-    } else if (unit instanceof HeatExchanger) {
-      exportHeatExchangerInlets(json, (HeatExchanger) unit);
+    } else if (unit instanceof HeatExchanger || unit instanceof MultiStreamHeatExchangerInterface) {
+      exportHeatExchangerInlets(json, unit);
     } else {
       // Single-inlet equipment — resolve inlet stream reference. Columns and recycles accept several inlets
       // (feeds, tear streams) that the builder attaches one by one, so all of them are exported.
@@ -929,10 +984,15 @@ public class JsonProcessExporter {
       return "Compressor";
     }
     if (unit instanceof ThrottlingValve) {
-      return "ThrottlingValve";
+      return neqsim.process.equipment.EquipmentFactory.supportsEquipmentType(unit.getClass().getSimpleName())
+          ? unit.getClass().getSimpleName()
+          : "ThrottlingValve";
     }
     if (unit instanceof Cooler) {
       return "Cooler";
+    }
+    if (unit instanceof MultiStreamHeatExchangerInterface) {
+      return unit.getClass().getSimpleName();
     }
     if (unit instanceof HeatExchanger) {
       return "HeatExchanger";
@@ -1067,7 +1127,7 @@ public class JsonProcessExporter {
    * @param json the unit JSON object
    * @param hx the heat exchanger
    */
-  private void exportHeatExchangerInlets(JsonObject json, HeatExchanger hx) {
+  private void exportHeatExchangerInlets(JsonObject json, ProcessEquipmentInterface hx) {
     List<StreamInterface> inlets = hx.getInletStreams();
     if (inlets != null && !inlets.isEmpty()) {
       JsonArray inletsArr = new JsonArray();
@@ -1115,13 +1175,14 @@ public class JsonProcessExporter {
       if (targetSpeed > 0.0) {
         props.addProperty("targetSpeed", targetSpeed);
       }
-      double polyEff = comp.getPolytropicEfficiency();
-      if (polyEff > 0 && polyEff <= 1.0) {
-        props.addProperty("polytropicEfficiency", polyEff);
+      // A solved compressor can report a derived efficiency for the other calculation mode.
+      // Export the specified basis explicitly: a lone polytropicEfficiency selects polytropic work on import.
+      boolean polytropic = comp.usePolytropicCalc();
+      double efficiency = polytropic ? comp.getPolytropicEfficiency() : comp.getIsentropicEfficiency();
+      if (efficiency > 0.0 && efficiency <= 1.0) {
+        props.addProperty(polytropic ? "polytropicEfficiency" : "isentropicEfficiency", efficiency);
       }
-      if (comp.usePolytropicCalc()) {
-        props.addProperty("usePolytropicCalc", true);
-      }
+      props.addProperty("usePolytropicCalc", polytropic);
       JsonObject compressorChart = exportCompressorChart(comp);
       if (compressorChart != null && compressorChart.size() > 0) {
         props.add("compressorChart", compressorChart);
@@ -1130,12 +1191,19 @@ public class JsonProcessExporter {
       if (driver != null && driver.size() > 0) {
         props.add("driver", driver);
       }
+      if (comp.getTransientCalculationMode() != Compressor.TransientCalculationMode.MAP_FLOW_SOLVER) {
+        props.addProperty("transientCalculationMode", comp.getTransientCalculationMode().name());
+      }
+      if (comp.isSurgeControlMarginSet()) {
+        props.addProperty("surgeControlMargin", comp.getSurgeControlMargin());
+      }
       JsonObject antiSurge = exportAntiSurge(comp.getAntiSurge());
       if (antiSurge != null && antiSurge.size() > 0) {
         props.add("antiSurge", antiSurge);
       }
     } else if (unit instanceof ThrottlingValve) {
       ThrottlingValve valve = (ThrottlingValve) unit;
+      exportProtectionSettings(valve, props);
       double outP = valve.getOutletPressure();
       if (outP > 0) {
         props.addProperty("outletPressure", outP);
@@ -1153,6 +1221,29 @@ public class JsonProcessExporter {
       }
       if (separator.getSeparatorLength() > 0.0) {
         props.addProperty("separatorLength", separator.getSeparatorLength());
+      }
+    } else if (unit instanceof MultiStreamHeatExchanger2) {
+      MultiStreamHeatExchanger2 hx = (MultiStreamHeatExchanger2) unit;
+      props.addProperty("temperatureApproach", hx.getSpecifiedTemperatureApproach());
+      if (hx.getSpecifiedUA() != null) {
+        props.addProperty("UAvalue", hx.getSpecifiedUA());
+      }
+      JsonArray specs = new JsonArray();
+      for (int i = 0; i < hx.getInletStreams().size(); i++) {
+        JsonObject spec = new JsonObject();
+        spec.addProperty("role", hx.getStreamType(i));
+        Double target = hx.getSpecifiedOutletTemperatureC(i);
+        if (target != null) {
+          spec.addProperty("outletTemperatureC", target);
+        }
+        specs.add(spec);
+      }
+      props.add("streamSpecs", specs);
+    } else if (unit instanceof MultiStreamHeatExchanger) {
+      MultiStreamHeatExchanger hx = (MultiStreamHeatExchanger) unit;
+      props.addProperty("temperatureApproach", hx.getTemperatureApproach());
+      if (hx.hasSpecifiedUA()) {
+        props.addProperty("UAvalue", hx.getUAvalue());
       }
     } else if (unit instanceof HeatExchanger) {
       HeatExchanger hx = (HeatExchanger) unit;
@@ -1327,6 +1418,63 @@ public class JsonProcessExporter {
     }
 
     return props.size() > 0 ? props : null;
+  }
+
+  /**
+   * Retains the native final-element configuration when a JSON process is replayed.
+   *
+   * @param valve process valve
+   * @param props exported valve properties
+   */
+  private void exportProtectionSettings(ThrottlingValve valve, JsonObject props) {
+    if (valve instanceof ESDValve) {
+      ESDValve device = (ESDValve) valve;
+      props.addProperty("strokeTime", device.getStrokeTime());
+      props.addProperty("failSafePosition", device.getFailSafePosition());
+      props.addProperty("actuatorAvailable", device.isActuatorAvailable());
+    } else if (valve instanceof BlowdownValve) {
+      BlowdownValve device = (BlowdownValve) valve;
+      props.addProperty("openingTime", device.getOpeningTime());
+    } else if (valve instanceof HIPPSValve) {
+      HIPPSValve device = (HIPPSValve) valve;
+      props.addProperty("closureTime", device.getClosureTime());
+      props.addProperty("votingLogic", device.getVotingLogic().name());
+      props.addProperty("actuatorAvailable", device.isActuatorAvailable());
+      props.addProperty("proofTestInterval", device.getProofTestInterval());
+      props.addProperty("tripEnabled", device.isTripEnabled());
+    } else if (valve instanceof PSDValve) {
+      PSDValve device = (PSDValve) valve;
+      props.addProperty("closureTime", device.getClosureTime());
+      props.addProperty("tripEnabled", device.isTripEnabled());
+    } else if (valve instanceof RuptureDisk) {
+      RuptureDisk device = (RuptureDisk) valve;
+      props.addProperty("burstPressure", device.getBurstPressure());
+      props.addProperty("fullOpenPressure", device.getFullOpenPressure());
+    } else if (valve instanceof SafetyValve) {
+      SafetyValve device = (SafetyValve) valve;
+      props.addProperty("pressureSpec", device.getPressureSpec());
+      props.addProperty("fullOpenPressure", device.getFullOpenPressure());
+      props.addProperty("blowdownPressure", device.getBlowdownPressure());
+    } else if (valve instanceof SafetyReliefValve) {
+      SafetyReliefValve device = (SafetyReliefValve) valve;
+      props.addProperty("setPressureBar", device.getSetPressureBar());
+      props.addProperty("ratedCv", device.getRatedCv());
+      props.addProperty("valveType", device.getValveType().name());
+      props.addProperty("openingLaw", device.getOpeningLaw().name());
+      props.addProperty("overpressureFrac", device.getOverpressureFrac());
+      props.addProperty("blowdownFrac", device.getBlowdownFrac());
+      props.addProperty("kd", device.getKd());
+      props.addProperty("kbMax", device.getKbMax());
+      props.addProperty("backpressureSensitivity", device.getBackpressureSensitivity());
+      props.addProperty("minStableOpenFrac", device.getMinStableOpenFrac());
+      props.addProperty("tauOpenSec", device.getTauOpenSec());
+      props.addProperty("tauCloseSec", device.getTauCloseSec());
+      props.addProperty("minOpenTimeSec", device.getMinOpenTimeSec());
+      props.addProperty("minCloseTimeSec", device.getMinCloseTimeSec());
+      props.addProperty("seatToleranceFraction", device.getSeatToleranceFraction());
+      props.addProperty("maxLiftRatePerSec", device.getMaxLiftRatePerSec());
+      props.addProperty("liftMotionAvailable", device.isLiftMotionAvailable());
+    }
   }
 
   /**

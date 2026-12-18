@@ -40,10 +40,15 @@ release; do not assume that source-checkout scripts are installed toolkit module
    `neqsim-thermodynamic-initialization` before selecting narrower initialization.
 5. Report the phase, model, unit and validity range with each result. Distinguish
    dynamic viscosity (Pa s), kinematic viscosity (m²/s), conductivity (W/(m K)),
-   diffusion (m²/s), density (kg/m³) and interfacial tension (N/m).
+   diffusion (m²/s), density (kg/m³) and interfacial tension (N/m). For liquid Reynolds numbers,
+   use the phase physical-property density (including any selected volume correction)
+   when converting dynamic to kinematic viscosity.
 6. Distinguish Maxwell-Stefan binary coefficients from Fick and effective
    coefficients. Follow the guide's required effective-coefficient calculation
    step and component indexing; they are not interchangeable diffusivities.
+   For Wilke-Chang check the pure solvent viscosity in cP and any fallback to
+   bulk viscosity. The n-heptane solvent fit covers 250–360 K. Consult the
+   component database guide for its pressure limitations.
 7. For three phases, evaluate each physically present interface separately.
    Keep gas-oil, gas-aqueous and oil-aqueous pairs, model selection and units in
    the result. Density differences alone do not qualify the tension model.
@@ -55,6 +60,16 @@ independent data for the required fluid, property and range; a positive value
 or a successful flash is only a sanity check. Check repeat runs, changed state,
 nearby conditions, phase appearance/disappearance and two-/three-phase cases
 when applicable. Do not mask invalid values, silent fallbacks or missing phases.
+
+When checking pure SRK hydrocarbons near boiling, compare density, conductivity
+and viscosity on both sides of saturation. The phase label alone can be misleading.
+See `PFCTAccuracyTest` for propane at 20 bara. For liquid n-heptane at 300 K and
+10 bara, the 2026-12-15 comparison in the conductivity guide found that PFCT
+was closest to the saturated-liquid benchmark. Verify `Chung-dense` and
+`friction theory` conductivity independently before using them for liquids.
+Read `phase.getPhysicalProperties().getConductivityModelWarning()` after the flash.
+This works with logging disabled and uses the current phase label. An empty
+message does not establish accuracy.
 
 For PFCT compatibility changes, run `PFCTLegacySerializationTest` and
 `NeqSimXtreamLegacyCompatibilityTest`: saved models predating CSP tuning must

@@ -36,12 +36,19 @@ public class InadvertentValveOperationAnalyzer {
   /** API 521 maximum accumulation for fire-case / multiple jeopardy. */
   public static final double API521_FIRE_ACCUMULATION_FACTOR = 1.21;
 
+  /** Valve being analyzed. */
   private final ValveInterface valve;
+  /** Assumed functional role. */
   private ValveRole role = ValveRole.BLOCK;
+  /** Inadvertent operation mode. */
   private IvoMode mode = IvoMode.SPURIOUS_CLOSE;
+  /** Protected-segment design pressure in bara. */
   private double designPressureBara = Double.NaN;
+  /** Optional downstream design pressure in bara. */
   private double downstreamDesignPressureBara = Double.NaN;
+  /** Optional initiating-event frequency in events per year. */
   private double frequencyPerYear = Double.NaN;
+  /** Optional upstream pressure override in bara. */
   private double upstreamPressureOverrideBara = Double.NaN;
 
   /**
@@ -169,6 +176,11 @@ public class InadvertentValveOperationAnalyzer {
 
   // ── private helpers ──────────────────────────────────────────────────────
 
+  /**
+   * Reads the upstream pressure, using the configured override when present.
+   *
+   * @return upstream pressure in bara
+   */
   private double readUpstreamPressureBara() {
     if (!Double.isNaN(upstreamPressureOverrideBara)) {
       return upstreamPressureOverrideBara;
@@ -177,11 +189,21 @@ public class InadvertentValveOperationAnalyzer {
     return sys.getPressure("bara");
   }
 
+  /**
+   * Reads the valve outlet pressure.
+   *
+   * @return downstream pressure in bara
+   */
   private double readDownstreamPressureBara() {
     SystemInterface sys = valve.getOutletStream().getThermoSystem();
     return sys.getPressure("bara");
   }
 
+  /**
+   * Selects the configured or default initiating-event frequency.
+   *
+   * @return frequency in events per year
+   */
   private double resolveFrequency() {
     if (!Double.isNaN(frequencyPerYear)) {
       return frequencyPerYear;
@@ -198,6 +220,13 @@ public class InadvertentValveOperationAnalyzer {
     }
   }
 
+  /**
+   * Dispatches consequence classification for the configured operation mode.
+   *
+   * @param r result to populate
+   * @param p1 upstream pressure in bara
+   * @param p2 downstream pressure in bara
+   */
   private void classify(InadvertentValveOperationResult r, double p1, double p2) {
     double designP = Double.isNaN(downstreamDesignPressureBara) ? designPressureBara : downstreamDesignPressureBara;
 
@@ -219,6 +248,14 @@ public class InadvertentValveOperationAnalyzer {
     }
   }
 
+  /**
+   * Classifies an unexpected opening.
+   *
+   * @param r result to populate
+   * @param p1 upstream pressure in bara
+   * @param p2 downstream pressure in bara
+   * @param designP exposed-segment design pressure in bara
+   */
   private void classifySpuriousOpen(InadvertentValveOperationResult r, double p1, double p2, double designP) {
     if (role == ValveRole.PSV_ISOLATION) {
       // Spurious open of a PSV isolation valve does NOT defeat protection — the PSV can still
@@ -247,6 +284,13 @@ public class InadvertentValveOperationAnalyzer {
     r.setDescription("Spurious opening — process upset (off-spec / bypass) without overpressure.");
   }
 
+  /**
+   * Classifies an inadvertent or stuck closure.
+   *
+   * @param r result to populate
+   * @param p1 upstream pressure in bara
+   * @param designP upstream-segment design pressure in bara
+   */
   private void classifyClosure(InadvertentValveOperationResult r, double p1, double designP) {
     if (role == ValveRole.PSV_ISOLATION) {
       r.setLossOfReliefPath(true);
@@ -273,6 +317,13 @@ public class InadvertentValveOperationAnalyzer {
         + " unless a relief path or HIPPS is provided.");
   }
 
+  /**
+   * Classifies failure to close.
+   *
+   * @param r result to populate
+   * @param p1 upstream pressure in bara
+   * @param p2 downstream pressure in bara
+   */
   private void classifyStuckOpen(InadvertentValveOperationResult r, double p1, double p2) {
     if (role == ValveRole.CHECK) {
       r.setReverseFlowRisk(true);
@@ -291,12 +342,23 @@ public class InadvertentValveOperationAnalyzer {
     r.setDescription("Valve stuck open — loss of regulation / isolation, no immediate hazard.");
   }
 
+  /**
+   * Classifies a partial stroke.
+   *
+   * @param r result to populate
+   */
   private void classifyPartialStroke(InadvertentValveOperationResult r) {
     r.setSeverity(ConsequenceSeverity.MINOR);
     r.setDescription("Partial stroke detected — degraded control / isolation; investigate"
         + " mechanical condition (hydrate, debris, wear).");
   }
 
+  /**
+   * Maps an overpressure factor to a consequence severity.
+   *
+   * @param factor ratio of credible pressure to design pressure
+   * @return consequence severity
+   */
   private ConsequenceSeverity severityFromOverpressure(double factor) {
     if (factor > API521_FIRE_ACCUMULATION_FACTOR) {
       return ConsequenceSeverity.SAFETY_CRITICAL;
@@ -310,6 +372,11 @@ public class InadvertentValveOperationAnalyzer {
     return ConsequenceSeverity.NONE;
   }
 
+  /**
+   * Adds recommendations based on the classified scenario.
+   *
+   * @param r result to populate
+   */
   private void addBaselineRecommendations(InadvertentValveOperationResult r) {
     if (r.getSeverity() == ConsequenceSeverity.SAFETY_CRITICAL) {
       r.addRecommendation(

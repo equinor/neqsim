@@ -21,6 +21,17 @@ import com.google.gson.JsonParser;
  */
 class DynamicRunnerTest {
 
+  /** Malformed JSON and a valid non-object document both retain the public parse-error code. */
+  @Test
+  void invalidRequestsReturnParseErrors() {
+    for (String input : new String[] {"{", "[]", "null"}) {
+      JsonObject result = JsonParser.parseString(DynamicRunner.run(input)).getAsJsonObject();
+      assertEquals("error", result.get("status").getAsString());
+      assertEquals("JSON_PARSE_ERROR",
+          result.getAsJsonArray("errors").get(0).getAsJsonObject().get("code").getAsString());
+    }
+  }
+
   /**
    * Minimal methane / n-decane separator with continuous feed, dynamically time-stepped. This is the canonical happy
    * path \u2014 the MCP server's runDynamic tool must succeed end-to-end.
@@ -54,6 +65,40 @@ class DynamicRunnerTest {
     JsonObject transmitters = data.getAsJsonObject("transmitters");
     assertTrue(transmitters.has("PT-HP Sep"),
         "Pressure transmitter must be auto-instrumented on the separator gas outlet");
+  }
+
+  /**
+   * A registered process definition is reusable by the dynamic runner without resending the full JSON. This is the same
+   * principal-scoped model handle accepted by {@code runProcess}.
+   */
+  @Test
+  void testRun_registeredModelHandle() {
+    ModelRegistry.resetForTests();
+    try {
+      String processJson = "{" + "\"fluid\": {\"model\": \"SRK\", \"temperature\": 298.15, \"pressure\": 50.0,"
+          + "  \"mixingRule\": \"classic\"," + "  \"components\": {\"methane\": 0.9, \"nC10\": 0.1}},"
+          + "\"process\": [" + "  {\"type\": \"Stream\", \"name\": \"feed\","
+          + "   \"properties\": {\"flowRate\": [1000.0, \"kg/hr\"]}},"
+          + "  {\"type\": \"Separator\", \"name\": \"HP Sep\", \"inlet\": \"feed\"}" + "]}";
+
+      JsonObject registration = new JsonObject();
+      registration.addProperty("action", "register");
+      registration.add("processJson", JsonParser.parseString(processJson));
+      JsonObject registered = JsonParser.parseString(ModelRegistry.run(registration.toString())).getAsJsonObject();
+      assertEquals("success", registered.get("status").getAsString(), registered.toString());
+
+      JsonObject input = new JsonObject();
+      input.addProperty("processJson", registered.get("modelId").getAsString());
+      input.addProperty("duration_seconds", 2.0);
+      input.addProperty("timeStep_seconds", 1.0);
+
+      JsonObject result = JsonParser.parseString(DynamicRunner.run(input.toString())).getAsJsonObject();
+      assertEquals("success", result.get("status").getAsString(), result.toString());
+      assertEquals(2, result.getAsJsonObject("data").get("totalSteps").getAsInt());
+      assertTrue(result.getAsJsonObject("data").getAsJsonObject("transmitters").has("PT-HP Sep"));
+    } finally {
+      ModelRegistry.resetForTests();
+    }
   }
 
   /**

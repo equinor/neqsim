@@ -39,16 +39,30 @@ public class CharacterizationOptions {
     CARBON_NUMBER
   }
 
+  /** Whether to transfer reference binary interaction parameters. */
   private final boolean transferBinaryInteractionParameters;
+  /** Whether to normalize the characterized composition. */
   private final boolean normalizeComposition;
+  /** Naming scheme for the resulting pseudo-components. */
   private final NamingScheme namingScheme;
+  /** Whether to generate a validation report. */
   private final boolean generateValidationReport;
+  /** Tolerance for composition operations. */
   private final double compositionTolerance;
+  /** Whether to inherit reference pseudo-component properties. */
   private final boolean inheritReferenceProperties;
+  /** Whether to split source lumps before redistribution. */
   private final boolean delumpBeforeRecharacterization;
+  /** Number of sub-fractions used when delumping a lump. */
   private final int delumpResolution;
+  /** Whether to use constrained mass-quantile reference boundaries. */
   private final boolean sharedImaginaryBoundaries;
 
+  /**
+   * Copies the selected builder options.
+   *
+   * @param builder source of the configuration values
+   */
   private CharacterizationOptions(Builder builder) {
     this.transferBinaryInteractionParameters = builder.transferBinaryInteractionParameters;
     this.normalizeComposition = builder.normalizeComposition;
@@ -209,15 +223,30 @@ public class CharacterizationOptions {
    * Builder for CharacterizationOptions.
    */
   public static class Builder {
+    /** Whether to transfer reference binary interaction parameters. */
     private boolean transferBinaryInteractionParameters = false;
+    /** Whether to normalize the characterized composition. */
     private boolean normalizeComposition = false;
+    /** Naming scheme for the resulting pseudo-components. */
     private NamingScheme namingScheme = NamingScheme.REFERENCE;
+    /** Whether to generate a validation report. */
     private boolean generateValidationReport = false;
+    /** Tolerance for composition operations. */
     private double compositionTolerance = 1e-10;
+    /** Whether to inherit reference pseudo-component properties. */
     private boolean inheritReferenceProperties = true;
+    /** Whether to split source lumps before redistribution. */
     private boolean delumpBeforeRecharacterization = false;
+    /** Number of sub-fractions used when delumping a lump. */
     private int delumpResolution = 12;
+    /** Whether to use constrained mass-quantile reference boundaries. */
     private boolean sharedImaginaryBoundaries = false;
+
+    /**
+     * Creates a builder with default options.
+     */
+    public Builder() {
+    }
 
     /**
      * Set whether to transfer binary interaction parameters from the reference fluid.

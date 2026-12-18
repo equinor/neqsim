@@ -1,6 +1,8 @@
 package neqsim.process.equipment.flare.network;
 
 import java.io.Serializable;
+import java.util.UUID;
+import neqsim.process.SimulationInterface;
 import neqsim.process.equipment.TwoPortInterface;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.system.SystemInterface;
@@ -39,6 +41,7 @@ public final class FlareNetworkSource implements Serializable {
   private double allowableBackPressureBara = Double.NaN;
 
   private double backPressurePa = Double.NaN;
+  private double outletDynamicPressurePa = Double.NaN;
   private double outletTemperatureK = Double.NaN;
   private double molarMass = Double.NaN;
   private boolean choked;
@@ -134,13 +137,46 @@ public final class FlareNetworkSource implements Serializable {
   }
 
   /**
-   * Sets the outlet pressure of the connected valve to the solved back pressure. Does nothing for a source that is not
-   * connected to a valve or has no flow.
+   * Sets the outlet pressure of the connected valve to the solved back pressure.
+   *
+   * <p>
+   * A finite result is applied even at zero flow so a stopped source cannot retain the stale pressure of an earlier
+   * relieving step.
+   * </p>
    */
   void applyBackPressureToValve() {
-    if (connectedValve != null && massFlowKgPerS > 0.0 && !Double.isNaN(backPressurePa)) {
+    if (connectedValve != null && Double.isFinite(backPressurePa)) {
       connectedValve.setOutletPressure(backPressurePa / 1.0e5, "bara");
     }
+  }
+
+  /**
+   * Recalculates the connected valve hydraulics without advancing its physical response state.
+   *
+   * <p>
+   * A zero-duration transient call preserves the current lift or actuator position while updating flow for the latest
+   * outlet pressure. Dynamic valves use the supplied physical-step identity to retain their idempotency contract.
+   * </p>
+   *
+   * @param id physical-step calculation identity
+   * @return true when a connected simulation element was recalculated
+   */
+  boolean recalculateConnectedValve(UUID id) {
+    if (!(connectedValve instanceof SimulationInterface)) {
+      return false;
+    }
+    ((SimulationInterface) connectedValve).runTransient(0.0, id);
+    refresh();
+    return true;
+  }
+
+  /**
+   * Tells whether this source is connected to a valve.
+   *
+   * @return true for a valve-connected source
+   */
+  boolean hasConnectedValve() {
+    return connectedValve != null;
   }
 
   /**
@@ -215,6 +251,15 @@ public final class FlareNetworkSource implements Serializable {
     this.outletTemperatureK = outletK;
     this.molarMass = molarMassKgPerKmol;
     this.choked = isChoked;
+  }
+
+  /**
+   * Stores the dynamic pressure of the gas at the valve outlet.
+   *
+   * @param dynamicPa dynamic pressure, half the density times the velocity squared, Pa
+   */
+  void setOutletDynamicPressure(double dynamicPa) {
+    this.outletDynamicPressurePa = dynamicPa;
   }
 
   /**
@@ -309,6 +354,16 @@ public final class FlareNetworkSource implements Serializable {
   }
 
   /**
+   * Returns the solved total back pressure at the valve outlet: the static pressure plus the dynamic pressure of the
+   * gas in the outlet flange, or in the tail pipe if no outlet flange diameter is set.
+   *
+   * @return total back pressure, bara
+   */
+  public double getTotalBackPressure() {
+    return (backPressurePa + outletDynamicPressurePa) / 1.0e5;
+  }
+
+  /**
    * Returns the solved temperature at the valve outlet.
    *
    * @return temperature, K
@@ -341,8 +396,10 @@ public final class FlareNetworkSource implements Serializable {
    * @return checkpoint: fluid, numbers and choke flag
    */
   Object[] captureState() {
-    return new Object[] {fluid, new double[] {upstreamPressureBara, upstreamTemperatureK, massFlowKgPerS,
-        outletFlangeDiameterM, allowableBackPressureBara, backPressurePa, outletTemperatureK, molarMass}, choked};
+    return new Object[] {fluid,
+        new double[] {upstreamPressureBara, upstreamTemperatureK, massFlowKgPerS, outletFlangeDiameterM,
+            allowableBackPressureBara, backPressurePa, outletTemperatureK, molarMass, outletDynamicPressurePa},
+        choked};
   }
 
   /**
@@ -361,6 +418,7 @@ public final class FlareNetworkSource implements Serializable {
     backPressurePa = v[5];
     outletTemperatureK = v[6];
     molarMass = v[7];
+    outletDynamicPressurePa = v[8];
     choked = (Boolean) state[2];
   }
 }

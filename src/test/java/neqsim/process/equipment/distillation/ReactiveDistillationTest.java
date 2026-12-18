@@ -25,6 +25,16 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * @version 1.0
  */
 public class ReactiveDistillationTest {
+  private double thermochemicalRate(SystemInterface stream) {
+    SystemInterface copy = stream.clone();
+    copy.init(2);
+    double rate = copy.getEnthalpy();
+    for (int i = 0; i < copy.getNumberOfComponents(); i++) {
+      rate += copy.getComponent(i).getNumberOfmoles() * copy.getComponent(i).getIdealGasEnthalpyOfFormation();
+    }
+    return rate;
+  }
+
   private static final Logger logger = LogManager.getLogger(ReactiveDistillationTest.class);
 
   /**
@@ -201,6 +211,11 @@ public class ReactiveDistillationTest {
     SystemInterface result = tray.getThermoSystem();
     assertNotNull(result, "Tray should have a thermo system after run");
     assertTrue(result.getTemperature() > 273.15, "Tray temperature should be above freezing");
+
+    // Adiabatic WGS is exothermic here. The tray starts with two trial phases, but
+    // the feed's formation inventory must be counted only once in its energy balance.
+    assertTrue(result.getTemperature() > feed.getTemperature());
+    assertEquals(thermochemicalRate(feed.getThermoSystem()), thermochemicalRate(result), 0.1);
 
     // After reactive flash, CO2 and H2 mole fractions should have increased
     // (WGS: CO + H2O → CO2 + H2 is favored at intermediate temperatures)

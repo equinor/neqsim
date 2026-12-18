@@ -9,9 +9,13 @@ package neqsim.process.equipment.pump;
 public class PumpCurve implements java.io.Serializable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+  /** Flow points of the curve. */
   public double[] flow;
+  /** Head values corresponding to the flow points. */
   public double[] head;
+  /** Efficiency values corresponding to the flow points. */
   public double[] efficiency;
+  /** Rotational speed of the curve. */
   public double speed = 1000.0;
 
   /**

@@ -161,8 +161,7 @@ public class TestCurvesTr {
     splitter2.run();
     processSystem.add(splitter2);
 
-    StreamInterface upstreamCompressorTrain1 = createUpstreamCompressors("ups1", splitter2.getSplitStream(0),
-        processSystem);
+    createUpstreamCompressors("ups1", splitter2.getSplitStream(0), processSystem);
 
     // Run the process system
     processSystem.run();
@@ -217,7 +216,6 @@ public class TestCurvesTr {
         double vMax = Math.max(vIn, vOut);
         double diameter = pipe.getDiameter();
         double flowRate = pipe.getInletStream().getFlowRate("kg/hr");
-        String status = vMax > maxAllowedVelocity ? "HIGH!" : "OK";
         double utilization = (vMax / maxAllowedVelocity) * 100.0;
         logger.info(String.format("%-25s  %8.2f  %8.2f  %10.2f  %10.3f  %10.0f  %6.1f%%", pipe.getName(), vIn, vOut,
             maxAllowedVelocity, diameter, flowRate, utilization));
@@ -574,8 +572,7 @@ public class TestCurvesTr {
     splitter2.run();
     processSystem.add(splitter2);
 
-    StreamInterface upstreamCompressorTrain1 = createUpstreamCompressors("ups1", splitter2.getSplitStream(0),
-        processSystem);
+    createUpstreamCompressors("ups1", splitter2.getSplitStream(0), processSystem);
 
     // Run the process system
     processSystem.run();

@@ -20,12 +20,12 @@ from pathlib import Path
 
 try:
     from docx import Document
-    from docx.enum.section import WD_ORIENT
+    from docx.enum.section import WD_ORIENT  # noqa: F401
     from docx.enum.table import WD_TABLE_ALIGNMENT
     from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
     from docx.oxml import OxmlElement, parse_xml
-    from docx.oxml.ns import nsdecls, qn
-    from docx.shared import Cm, Emu, Inches, Pt, RGBColor, Twips
+    from docx.oxml.ns import nsdecls, qn  # noqa: F401
+    from docx.shared import Cm, Emu, Inches, Pt, RGBColor, Twips  # noqa: F401
 
     HAS_DOCX = True
 except ImportError:
@@ -388,9 +388,7 @@ def _insert_figure(doc, img_path, caption, chapter_num=None, fig_counter=None):
             if fig_counter and chapter_num:
                 fig_num = fig_counter[0]
                 fig_counter[0] += 1
-                run_label = cap_para.add_run(
-                    f"Figure {chapter_num}.{fig_num}: "
-                )
+                run_label = cap_para.add_run(f"Figure {chapter_num}.{fig_num}: ")
                 run_label.bold = True
                 run_label.font.size = Pt(9)
                 run_label.font.name = "Times New Roman"
@@ -1433,9 +1431,7 @@ def render_book_word(book_dir, chapter_filter=None):
         print(f"  NOTE: book.docx was locked, saved as {out_path.name}")
 
     size_kb = out_path.stat().st_size / 1024
-    print(
-        f"[book_render_word] Word document generated: {out_path}  ({size_kb:.0f} KB)"
-    )
+    print(f"[book_render_word] Word document generated: {out_path}  ({size_kb:.0f} KB)")
 
     # Equation rendering summary — make any degradation impossible to miss.
     total = _EQ_STATS["total"]

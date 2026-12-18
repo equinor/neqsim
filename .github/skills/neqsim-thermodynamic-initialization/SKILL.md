@@ -1,7 +1,7 @@
 ---
 name: neqsim-thermodynamic-initialization
 description: "Select and audit NeqSim thermodynamic initialization levels for correctness and performance. USE WHEN: implementing or reviewing flashes, phase stability, EOS root selection, process-equipment thermodynamics, property access, or performance changes involving init(...) or initProperties()."
-last_verified: "2026-11-26"
+last_verified: "2026-12-16"
 ---
 
 # NeqSim thermodynamic initialization
@@ -9,6 +9,11 @@ last_verified: "2026-11-26"
 Use this skill whenever implementing or reviewing flashes, phase stability, EOS root selection, process-equipment thermodynamics, property access, or performance changes involving `init(...)` or `initProperties()`.
 
 ## Core rule
+
+Ensure that first use of an explicit SRK-CPA phase initializes association
+sites without replacing its composition. For non-equilibrium gas dissolution,
+check phase inventories, water density and phase type after `init(3)`.
+Relabeling a vapor-like root as aqueous leaves its properties unchanged.
 
 Always use the lowest initialization level required by the quantities actually consumed:
 
@@ -116,6 +121,12 @@ one common overall component inventory in every slot and derive the scalar total
 from that inventory once; phase-specific amounts are a different quantity. The
 phase-removal regression for issue #4427 is `SystemThermoEmptySystemCloneTest`.
 
+For a phase-specific withdrawal, limit the decrement to the component available
+in the selected active phase before updating any totals. Apply the same change
+to each physical slot's overall component amount and once to the system total.
+For a transfer, bound both legs by that available amount. Avoid `init(0)` here
+because it can reset the phase mapping. See `SystemThermoPhaseWithdrawalTest`.
+
 After a homogeneous reaction updates component amounts, derive the scalar total from
 the exact amount vector and synchronize overall amounts and `z` across every stored
 phase before `init_x_y()` and `init(1)`. `init_x_y()` updates active slots; it cannot
@@ -130,17 +141,28 @@ For pure phases backed by independent fundamental EOS models, compare molar chem
 
 ## Review checklist
 
+- Treat a nonfinite `getIdealGasGibbsEnergyOfFormation()` as missing thermochemistry.
+  Increasing the initialization level cannot supply missing database values.
+- A reviewed enthalpy at 298.15 K alone cannot validate a temperature change. Check
+  `getCp0(T)` and the enthalpy increment in both reference modes. The
+  [acetic acid gas fit](../../../docs/thermo/component_database_guide.md#acetic-acid-gas-reference)
+  covers 273.15–1500 K. See [property retrieval](../../agents/thermo-fluid.agent.md#property-retrieval).
+
 1. Identify every property read after the initialization call.
 2. Map each property to the minimum required level from source code, not assumption.
 3. Reject automated suggestions that raise the level without a demonstrated dependency.
 4. For a proposed reduction, add focused tests proving unchanged requested quantities and convergence.
 5. For hot paths, report iterations, flash calls, allocations, or benchmark results; avoid flaky wall-clock CI assertions.
 6. Keep `initProperties()` separate from thermodynamic derivative levels.
-7. Run the NeqSim SpotBugs rules (`devtools/spotbugs-neqsim-rules`, see `docs/development/CODE_HEALTH.md`): `NEQSIM_CALORIC_WITHOUT_INIT` (read H/S/Cp/Cv without `init(2)`+ in the same method), `NEQSIM_PHYSICAL_WITHOUT_INIT` (read density/viscosity/conductivity/diffusion/interfacial tension without initialising it) and `NEQSIM_REDUNDANT_INIT` (identical init repeated on an unchanged fluid). Existing hits are baselined in `.config/neqsim-rules-baseline.json`; new ones fail CI.
+7. Review the NeqSim SpotBugs findings in the full report (`devtools/spotbugs-neqsim-rules`, see `docs/development/CODE_HEALTH.md`): `NEQSIM_CALORIC_WITHOUT_INIT` (read H/S/Cp/Cv without `init(2)`+ in the same method), `NEQSIM_PHYSICAL_WITHOUT_INIT` (read density/viscosity/conductivity/diffusion/interfacial tension without initialising it) and `NEQSIM_REDUNDANT_INIT` (identical init repeated on an unchanged fluid). These findings are reported separately from the blocking SpotBugs rules.
 8. For one physical property use the targeted call `initPhysicalProperties("density"|"viscosity"|"conductivity")`; it is faster than `initProperties()`. Diffusion coefficients and interfacial tension need the full `initPhysicalProperties()`, `initProperties()` or `calcInterfaceProperties()`.
 9. A phase left at init level 1 by a TP flash has its caloric derivatives refreshed lazily by `Phase.getEnthalpy/getEntropy/getCp/getCv`, but only as a safety net: call the proper init explicitly, which is cheaper and what the rule checks.
 
 ## Audit guidance
+
+For homogeneous reactive equilibrium, initialize with `init(0)` before setting
+both phase counts to one. Verify the active phase count after `reactiveTPflash()`
+and sum component amounts over the published phases for the element balance.
 
 Search production code for `init(2)` and `init(3)`. Prioritize calls inside iterative flashes, recycle loops, tray/column iteration, transient flow cells, and frequently executed unit operations. Do not bulk-replace them. Handle one bounded call path at a time, prove that downstream consumers need only a lower level, add regression coverage, and measure the benefit before opening a PR.
 

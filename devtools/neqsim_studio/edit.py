@@ -36,9 +36,7 @@ _PROPERTY_PHRASES = sorted(_PROPERTY_ALIASES, key=len, reverse=True)
 _NUMBER_RE = re.compile(r"[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?")
 
 
-def parse_edit_command(
-    text: str, known_units: list[str] | None = None
-) -> dict | None:
+def parse_edit_command(text: str, known_units: list[str] | None = None) -> dict | None:
     """Parse a natural-language edit instruction into a structured edit.
 
     Recognises patterns like::

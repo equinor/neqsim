@@ -223,8 +223,9 @@ public final class Dexpi20ProcessTopologyAssessment {
       }
       result.put("canonicalFingerprint", canonicalFingerprint);
       result.put("canonicalConnectionIds", new ArrayList<String>(canonicalConnectionIds));
-      result.put("sourceProvenance", "SIMULATION_MODEL");
-      result.put("engineeringState", "CALCULATED");
+      boolean fieldDefinition = "FIELD_NETWORK_BLOCK_FLOW_ENGINEERING_GRAPH".equals(exportTopologySource);
+      result.put("sourceProvenance", fieldDefinition ? "CANONICAL_FIELD_TOPOLOGY" : "SIMULATION_MODEL");
+      result.put("engineeringState", fieldDefinition ? "DEFINED" : "CALCULATED");
       result.put("approvalStatus", "REVIEW_REQUIRED");
       result.put("canonicalMaterialConnections", new ArrayList<String>(canonicalMaterialConnections));
       result.put("exportedMaterialConnections", new ArrayList<String>(exportedMaterialConnections));
@@ -289,6 +290,33 @@ public final class Dexpi20ProcessTopologyAssessment {
         "Native DEXPI 2.0 Process export contains semantic steps and streams but no governed drawing layout",
         processSystem.getName()));
     return new Report(conformanceReport, exportTopologySource, exportOperatingValueSource, canonical.getFingerprint(),
+        connectionIds, expected, actual, exported, diagnostics);
+  }
+
+  static Report assess(EngineeringGraph graph, Path file, Dexpi20ConformanceAssessment.Report conformanceReport,
+      String exportTopologySource) throws IOException {
+    if (graph == null || file == null || conformanceReport == null || exportTopologySource == null
+        || exportTopologySource.trim().isEmpty()) {
+      throw new IllegalArgumentException("graph, file, conformanceReport and exportTopologySource are required");
+    }
+    List<Diagnostic> diagnostics = new ArrayList<Diagnostic>();
+    List<String> connectionIds = canonicalConnectionIds(graph);
+    List<String> expected = canonicalMaterialConnections(graph, diagnostics);
+    List<ExportedConnection> exported = exportedConnections(file, expected, diagnostics);
+    List<String> actual = materialConnections(exported);
+    compareMaterialConnections(expected, actual, diagnostics);
+    diagnostics.add(new Diagnostic(Severity.WARNING, "DEXPI_PROCESS_BLOCK_METHOD_GENERIC",
+        "Field BFD blocks are exchanged as source, sink, or generic fluid-transport steps; physical equipment "
+            + "methods are not inferred",
+        graph.getProjectId()));
+    diagnostics.add(new Diagnostic(Severity.WARNING, "DEXPI_PROCESS_FIELD_RUNTIME_STATE_NOT_EXCHANGED",
+        "The field BFD exchange contains topology identity but no solved pressure, temperature, holdup, phase "
+            + "velocity, or transient state",
+        graph.getProjectId()));
+    diagnostics.add(new Diagnostic(Severity.WARNING, "DEXPI_PROCESS_GRAPHICS_UNSUPPORTED",
+        "Native DEXPI 2.0.1 Process exchange contains semantic blocks and streams but no governed drawing layout",
+        graph.getProjectId()));
+    return new Report(conformanceReport, exportTopologySource, null, String.valueOf(graph.toMap().get("fingerprint")),
         connectionIds, expected, actual, exported, diagnostics);
   }
 

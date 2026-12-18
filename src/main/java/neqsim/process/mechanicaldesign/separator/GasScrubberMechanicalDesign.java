@@ -162,7 +162,6 @@ public class GasScrubberMechanicalDesign extends SeparatorMechanicalDesign {
     double totalSkidWeight = 0.0;
 
     // double moduleWidth = 0.0, moduleHeight = 0.0, moduleLength = 0.0;
-    double materialsCost = 0.0;
     double gasDensity = ((SeparatorInterface) getProcessEquipment()).getThermoSystem().getPhase(0)
         .getPhysicalProperties().getDensity();
     double liqDensity = ((SeparatorInterface) getProcessEquipment()).getThermoSystem().getPhase(1)
@@ -180,7 +179,10 @@ public class GasScrubberMechanicalDesign extends SeparatorMechanicalDesign {
     double maxGasVelocity = gasLoadFactor * Math.sqrt((liqDensity - gasDensity) / gasDensity);
     innerDiameter = Math.sqrt(4.0 * (getMaxDesignVolumeFlow() / 3600.0)
         / (neqsim.thermo.ThermodynamicConstantsInterface.pi * maxGasVelocity * Fg));
-    tantanLength = innerDiameter * 5.0;
+    // TR1965 / NORSOK P-002 9.3 height build-up (levels, inlet and demisting distances) instead of a fixed 5D
+    double scrubberLiquidFlow = separator.getThermoSystem().getLiquidVolume() / 1.0e5 * volumeSafetyFactor;
+    tantanLength = SeparatorMechanicalDesign.verticalVesselTanTanLength(innerDiameter, scrubberLiquidFlow,
+        scrubberLiquidFlow * 60.0, calcInletNozzleID(), gasLoadFactor > 0.11);
     updateWallThicknessForSizedDiameter();
     // System.out.println("inner Diameter " + innerDiameter);
 
@@ -204,7 +206,6 @@ public class GasScrubberMechanicalDesign extends SeparatorMechanicalDesign {
     structualWeight = Wv * 0.1;
     electricalWeight = Wv * 0.08;
     totalSkidWeight = Wv + pipingWeight + structualWeight + electricalWeight;
-    materialsCost = totalSkidWeight / 1000.0 * (1000 * 6.0) / 1000.0; // kNOK
     moduleWidth = innerDiameter * 2;
     moduleLength = innerDiameter * 2.5;
     moduleLength = tantanLength * 1.5;
@@ -218,7 +219,6 @@ public class GasScrubberMechanicalDesign extends SeparatorMechanicalDesign {
      */
     setWeigthVesselShell(emptyVesselWeight);
 
-    tantanLength = innerDiameter * 5;
     setInnerDiameter(innerDiameter);
 
     // Vessel internal volume (m3) from the scrubber-sized geometry. super.calcDesign() set this

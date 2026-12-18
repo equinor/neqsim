@@ -3,7 +3,6 @@ package neqsim.process.mechanicaldesign.valve;
 import java.util.HashMap;
 import java.util.Map;
 import neqsim.process.equipment.stream.StreamInterface;
-import neqsim.process.equipment.valve.ValveInterface;
 import neqsim.thermo.phase.PhaseType;
 
 /**
@@ -108,8 +107,9 @@ public class ControlValveSizing_IEC_60534_full extends ControlValveSizing_IEC_60
 
     // If no diameters are provided, return the simplified turbulent calculation
     if (getD1() == 0.0 || getD() == 0.0) {
-      ans.put("Kv", initialKv);
-      ans.put("Cv", Kv_to_Cv(initialKv));
+      double rated = ratedKv(initialKv, percentOpening);
+      ans.put("Kv", rated);
+      ans.put("Cv", Kv_to_Cv(rated));
       ans.put("choked", initialChoked);
       ans.put("FF", FF);
       ans.put("Rev", Double.POSITIVE_INFINITY); // Assumed turbulent
@@ -179,7 +179,7 @@ public class ControlValveSizing_IEC_60534_full extends ControlValveSizing_IEC_60
       ans.put("FR", FR);
     }
 
-    kv = kv / valveMechanicalDesign.getValveCharacterizationMethod().getOpeningFactor(percentOpening);
+    kv = ratedKv(kv, percentOpening);
 
     ans.put("FF", FF);
     ans.put("choked", isChokedTurbulentL(dP, locP1, locPsat, FF, (Double) ans.get("FLP"), (Double) ans.get("FP")));
@@ -225,8 +225,9 @@ public class ControlValveSizing_IEC_60534_full extends ControlValveSizing_IEC_60
     }
 
     if (getD1() == 0.0 || getD() == 0.0) {
-      ans.put("Kv", initialKv);
-      ans.put("Cv", Kv_to_Cv(initialKv));
+      double rated = ratedKv(initialKv, percentOpening);
+      ans.put("Kv", rated);
+      ans.put("Cv", Kv_to_Cv(rated));
       ans.put("choked", initialChoked);
       ans.put("Y", Y);
       ans.put("Fgamma", Fgamma);
@@ -296,7 +297,7 @@ public class ControlValveSizing_IEC_60534_full extends ControlValveSizing_IEC_60
       ans.put("FR", FR);
     }
 
-    kv = kv / valveMechanicalDesign.getValveCharacterizationMethod().getOpeningFactor(percentOpening);
+    kv = ratedKv(kv, percentOpening);
 
     ans.put("choked", isChokedTurbulentG(x, Fgamma, (Double) ans.getOrDefault("xTP", getxT())));
     ans.put("Y", Y);
@@ -463,7 +464,7 @@ public class ControlValveSizing_IEC_60534_full extends ControlValveSizing_IEC_60
   // === PRIVATE HELPERS FOR CONSISTENT CALCULATIONS ===
 
   /**
-   * Numerically solves for liquid flow rate using a bisection search.
+   * Uses the direct turbulent inverse without fittings and bisection for the installed valve model.
    *
    * @param adjustedKv valve flow coefficient
    * @param inletStream inlet stream to the valve
@@ -475,10 +476,16 @@ public class ControlValveSizing_IEC_60534_full extends ControlValveSizing_IEC_60
     double effectiveKv = adjustedKv;
 
     double rho = inletStream.getThermoSystem().getDensity("kg/m3");
-    double Psat = inletStream.getThermoSystem().getPhase(0).getPressure("Pa");
-    double Pc = inletStream.getThermoSystem().getPhase(0).getPseudoCriticalPressure() * 1e5;
+    LiquidPressures pressures = liquidFlowPressures(inletStream.getThermoSystem());
     double P1 = inletStream.getPressure("Pa");
     double P2 = outletStream.getPressure("Pa");
+
+    // Match the no-fittings branch of sizeControlValveLiquid. The explicit inverse avoids
+    // bisection error at small flows and evaluates the limiting pressure drop only once.
+    if ((getD1() == 0.0 || getD() == 0.0) && P1 >= P2 && effectiveKv >= 0.0) {
+      return calculateFlowRateFromValveOpeningLiquid(effectiveKv, rho, pressures.saturationPa, pressures.criticalPa, P1,
+          P2);
+    }
 
     // Bisection search for the flow rate Q
     double Q_low = 0.0;
@@ -495,8 +502,8 @@ public class ControlValveSizing_IEC_60534_full extends ControlValveSizing_IEC_60
       }
 
       // For this guessed flow rate (Q_mid), what Kv would our full model require?
-      Map<String, Object> result = sizeControlValveLiquid(rho, Psat, Pc, P1, P2, Q_mid,
-          ((ValveInterface) getValveMechanicalDesign().getProcessEquipment()).getPercentValveOpening());
+      Map<String, Object> result = sizeControlValveLiquid(rho, pressures.saturationPa, pressures.criticalPa, P1, P2,
+          Q_mid, 100.0);
       double requiredKv = (double) result.get("Kv");
 
       if (requiredKv < effectiveKv) {
@@ -548,8 +555,7 @@ public class ControlValveSizing_IEC_60534_full extends ControlValveSizing_IEC_60
       }
 
       // For this guessed flow rate (Q_mid), what Kv would our full model require?
-      Map<String, Object> result = sizeControlValveGas(T, MW, gamma, Z, P1, P2, Q_mid,
-          ((ValveInterface) getValveMechanicalDesign().getProcessEquipment()).getPercentValveOpening());
+      Map<String, Object> result = sizeControlValveGas(T, MW, gamma, Z, P1, P2, Q_mid, 100.0);
       double requiredKv = (double) result.get("Kv");
 
       if (requiredKv < effectiveKv) {

@@ -74,9 +74,17 @@ def main():
                 "Use AgentBridge from inside the NeqSim repository or pass project_root."
             )
         else:
-            raise RuntimeError(
-                "NeqSim Runner pip mode is disabled for repository task workflows."
-            )
+            # No source checkout (plugin or pip toolkit install): neqsim_init still
+            # prefers any checkout it can locate, otherwise the packaged NeqSim JAR.
+            from neqsim_dev_setup import neqsim_classes, neqsim_init
+
+            ns = neqsim_init(recompile=False, verbose=True)
+            ns = neqsim_classes(ns)
+            if getattr(ns, "JAR_MODE", False):
+                os.environ["NEQSIM_MODE"] = "packaged"
+            else:
+                os.environ["NEQSIM_MODE"] = "devtools"
+                os.environ["NEQSIM_PROJECT_ROOT"] = str(ns.PROJECT_ROOT)
         print(f"NeqSim initialized (mode: {os.environ['NEQSIM_MODE']})")
     except Exception as e:
         print(f"ERROR: Failed to initialize NeqSim: {e}", file=sys.stderr)

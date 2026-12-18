@@ -436,11 +436,7 @@ def calibrate(ctx, spec):
         len(names),
         ident["rank"],
         steps,
-        (
-            f", {failed_members} failed member(s) replenished"
-            if failed_members
-            else ""
-        ),
+        (f", {failed_members} failed member(s) replenished" if failed_members else ""),
         "; prior re-initialised" if reinitialised else "",
     )
     status = (

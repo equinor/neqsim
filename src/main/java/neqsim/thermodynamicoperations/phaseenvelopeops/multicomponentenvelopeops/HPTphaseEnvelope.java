@@ -77,7 +77,7 @@ public class HPTphaseEnvelope extends BaseOperation {
         }
 
         system.setTemperature(startTemperature + j);
-        testOps.TPflash();
+        testOps.TPflashForModel();
         system.init(3);
         points[i][j] = system.getEnthalpy();
       }

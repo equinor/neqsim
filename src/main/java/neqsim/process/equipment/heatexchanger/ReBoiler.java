@@ -1,6 +1,8 @@
 package neqsim.process.equipment.heatexchanger;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.UUID;
+import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerMechanicalDesign;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.system.SystemInterface;
@@ -17,9 +19,45 @@ public class ReBoiler extends TwoPortEquipment {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Retains sizing inputs and results across plant reports and design runs. */
+  private HeatExchangerMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    getMechanicalDesign();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public HeatExchangerMechanicalDesign getMechanicalDesign() {
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new HeatExchangerMechanicalDesign(this));
+  }
+
   boolean setTemperature = false;
   SystemInterface system;
   private double reboilerDuty = 0.0;
+  private UtilityStreamSpecification utilitySpecification;
+
+  /**
+   * Copies the heating-medium temperatures and overall coefficient for area sizing.
+   *
+   * @param specification utility specification at the design condition
+   */
+  public void setUtilitySpecification(UtilityStreamSpecification specification) {
+    utilitySpecification = specification == null ? null : specification.copy();
+  }
+
+  /**
+   * Gets the live, unit-owned utility basis for thermal sizing.
+   *
+   * @return utility-side conditions or null if not specified
+   */
+  @SuppressFBWarnings(value = "EI_EXPOSE_REP", justification = "The returned unit-owned specification is the live basis for subsequent sizing. The setter copies incoming conditions.")
+  public UtilityStreamSpecification getUtilitySpecification() {
+    return utilitySpecification;
+  }
 
   /**
    * Constructor for ReBoiler.

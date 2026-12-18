@@ -74,7 +74,8 @@ public final class PidSeparatorControlStudy {
     Map<String, Object> configuration = configuration(project, model, bindings, definition, runtime);
     String configurationFingerprint = sha256(GSON.toJson(configuration));
     double initialEnergyJ = runtime.separator.getThermoSystem().getInternalEnergy();
-    double oracleEnergyJ = initialEnergyJ;
+    // Sum boundary transfers separately to avoid rounding every step at the inventory-energy scale.
+    double oracleNetEnergyJ = 0.0;
     double maximumComponentResidualMol = 0.0;
     double maximumRelativeVolumeResidual = 0.0;
     double minimumPressureBara = runtime.separator.getPressure("bara");
@@ -105,7 +106,7 @@ public final class PidSeparatorControlStudy {
             * (inlet.getComponent(component).getNumberOfmoles() - gasOutlet.getComponent(component).getNumberOfmoles()
                 - liquidOutlet.getComponent(component).getNumberOfmoles());
       }
-      oracleEnergyJ += definition.timeStepSeconds
+      oracleNetEnergyJ += definition.timeStepSeconds
           * (inlet.getEnthalpy() - gasOutlet.getEnthalpy() - liquidOutlet.getEnthalpy());
 
       process.runTransient(definition.timeStepSeconds, physicalStepId);
@@ -137,6 +138,7 @@ public final class PidSeparatorControlStudy {
     }
 
     SeparatorTransientEnergyBalanceReport energy = runtime.separator.getLastTransientEnergyBalanceReport();
+    double oracleEnergyJ = initialEnergyJ + oracleNetEnergyJ;
     double oracleDifferenceJ = energy.getExpectedEnergyJ() - oracleEnergyJ;
     double actualOracleResidual = Math.abs(runtime.separator.getThermoSystem().getInternalEnergy() - oracleEnergyJ)
         / Math.max(Math.abs(initialEnergyJ), 1.0);

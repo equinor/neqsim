@@ -207,7 +207,7 @@ fluid.addComponent("CO2", 0.02);
 fluid.addComponent("methane", 0.03);
 
 // Add 0.5 mol/s NaCl-equivalent salt to the system
-fluid.addSalinity("NaCl", 0.5, "mole/sec");
+fluid.addSalinity(0.5, "mole/sec");
 
 // Keep LEGACY (default), or explicitly select a newer parameterization
 fluid.setSoreideWhitsonParameterization("BURGOYNE_NIELSEN_2026");
@@ -217,13 +217,12 @@ fluid.setSoreideWhitsonParameterization("BURGOYNE_NIELSEN_2026");
 
 | Method | Description |
 |--------|-------------|
-| `setSalinity(value, unit)` | Set total salinity (mole/sec or mole/hr) |
-| `addSalinity(value, unit)` | Add to existing salinity |
-| `addSalinity(saltType, value, unit)` | Add specific salt type with conversion factor |
-| `getSalinity()` | Get current salinity in mole/sec |
+| `setSalinity(value, unit)` | Set the NaCl-equivalent salt flow |
+| `addSalinity(value, unit)` | Add to the NaCl-equivalent salt flow |
+| `getSalinity()` | Get the NaCl-equivalent salt flow in mol/s |
 
-`addSalinity` and `setSalinity` store a salt amount flow in mol/s (or mol/h after conversion),
-not a concentration. During a Søreide-Whitson TP flash, NeqSim divides this salt amount by the
+`addSalinity` and `setSalinity` store the salt flow in mol/s. During a
+Søreide-Whitson TP flash, NeqSim divides this salt flow by the
 total aqueous-phase mass flow, used as the model's water-mass basis, to obtain the working
 concentration in mol/kg H₂O. With exactly 1 kg/s water, 3.01 mol/s NaCl represents an initial
 3.01 mol/kg H₂O basis; the flashed concentration can differ slightly as CO₂ dissolves.
@@ -274,17 +273,20 @@ with the thermodynamic system. The historical `setAqueousCO2Parameterization(...
 
 ### Salt Type Conversions
 
-When adding specific salts, the model converts to equivalent NaCl molality using empirically-determined factors:
+The named-salt overload multiplies the input flow by the corresponding factor below. It matches
+formulas regardless of case and ignores surrounding whitespace. Formulas outside this list,
+including `CaCl2` and `MgCl2`, are rejected. For other brines, pass an independently determined
+NaCl-equivalent flow to `setSalinity(value, unit)` or `addSalinity(value, unit)`.
 
 | Salt | Formula | Conversion Factor | Notes |
 |------|---------|-------------------|-------|
-| Sodium chloride | NaCl | 1.0 | Reference salt |
-| Sodium sulfate | Na₂SO₄ | 3.0 | High salting-out effect |
-| Magnesium sulfate | MgSO₄ | 2.75 | Divalent ions |
-| Magnesium nitrate | Mg(NO₃)₂ | 1.3 | Moderate effect |
-| Sodium nitrate | NaNO₃ | 0.6 | Lower effect |
-| Potassium chloride | KCl | 0.5 | Larger cation |
-| Potassium nitrate | KNO₃ | 0.3 | Lowest effect |
+| Sodium chloride | `NaCl` | 1.0 | Reference salt |
+| Sodium sulfate | `Na2SO4` | 3.0 | High salting-out effect |
+| Magnesium sulfate | `MgSO4` | 2.75 | Divalent ions |
+| Magnesium nitrate | `Mg(NO3)2` | 1.3 | Moderate effect |
+| Sodium nitrate | `NaNO3` | 0.6 | Lower effect |
+| Potassium chloride | `KCl` | 0.5 | Larger cation |
+| Potassium nitrate | `KNO3` | 0.3 | Lowest effect |
 
 ---
 
@@ -344,7 +346,9 @@ Formation water salinity on the Norwegian Continental Shelf typically ranges fro
 
 ### Equivalent NaCl Approach
 
-The Søreide-Whitson model uses equivalent NaCl molality for simplicity. For mixed-salt brines, individual salt contributions are converted using the Sechenov (Setschenow) salting-out coefficients:
+The Søreide-Whitson model represents salinity as equivalent NaCl molality. The Sechenov
+(Setschenow) equation describes how salting-out varies with concentration for a given gas and
+salt. For the fixed factors used by `addSalinity`, see [Salt Type Conversions](#salt-type-conversions).
 
 $$
 \log \frac{S_0}{S} = K_s \cdot m
@@ -398,19 +402,17 @@ fluid.addComponent("methane", 0.03);
 fluid.addComponent("CO2", 0.015);
 fluid.addComponent("ethane", 0.005);
 
-// Set formation water salinity (100,000 ppm NaCl equivalent)
-fluid.setSalinity(100000.0 / 58440.0, "mole/sec");  // Convert ppm to molality
+// Specify feed component flow on a 1 mol/s basis and 0.03 mol/s NaCl-equivalent salt
+fluid.setTotalFlowRate(1.0, "mole/sec");
+fluid.setSalinity(0.03, "mole/sec");
 
-// Or add specific salts
-// fluid.addSalinity("NaCl", 1.5, "mole/sec");
-// fluid.addSalinity("CaCl2", 0.1, "mole/sec");
-
+fluid.createDatabase(true);
+fluid.setMixingRule(11);
 // Perform flash calculation
 ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-ops.TPflash();
+ops.TPflashSoreideWhitson();
 
-// Results
-System.out.println("Number of phases: " + fluid.getNumberOfPhases());
+// Dissolved methane in mole ppm
 double aqueousMethaneMolePpm =
     fluid.getPhase("aqueous").getComponent("methane").getx() * 1.0e6;
 ```
@@ -455,11 +457,12 @@ produced_water.addComponent("CO2", 0.02)
 produced_water.addComponent("ethane", 0.008)
 produced_water.addComponent("propane", 0.002)
 
-# Set North Sea formation water salinity (~80,000 ppm TDS)
-produced_water.addSalinity("NaCl", 1.2, "mole/sec")  # Dominant salt
-produced_water.addSalinity("CaCl2", 0.08, "mole/sec")
-produced_water.addSalinity("MgCl2", 0.03, "mole/sec")
+# Set NaCl-equivalent salt flow
+produced_water.setTotalFlowRate(1.0, "mole/sec")
+produced_water.addSalinity(0.03, "mole/sec")
 
+produced_water.createDatabase(True)
+produced_water.setMixingRule(11)
 # Initial flash at separator conditions
 ops = ThermodynamicOperations(produced_water)
 ops.TPflash()
@@ -496,15 +499,17 @@ pw_fluid.addComponent("CO2", 0.025)
 pw_fluid.addComponent("ethane", 0.01)
 pw_fluid.addComponent("propane", 0.005)
 
-# Formation water salinity
-pw_fluid.addSalinity("NaCl", 1.0, "mole/sec")
+# Set the feed rate and NaCl-equivalent salt flow before configuring the mixing rule
+pw_fluid.setTotalFlowRate(50000.0, "kg/hr")
+pw_fluid.addSalinity(1.0, "mole/sec")
+pw_fluid.createDatabase(True)
+pw_fluid.setMixingRule(11)
 
 # Build process
 process = ProcessSystem()
 
 # Inlet stream
 inlet = Stream("PW Inlet", pw_fluid)
-inlet.setFlowRate(50000.0, "kg/hr")
 process.add(inlet)
 
 # Stage 1: Degasser (35 → 4 bara)
@@ -515,7 +520,7 @@ process.add(valve1)
 degasser = Separator("Degasser", valve1.getOutletStream())
 process.add(degasser)
 
-# Stage 2: CFU (4 → 1.1 bara)  
+# Stage 2: CFU (4 → 1.1 bara)
 valve2 = ThrottlingValve("V-CFU", degasser.getLiquidOutStream())
 valve2.setOutletPressure(1.1, "bara")
 process.add(valve2)
@@ -537,7 +542,7 @@ total_co2 = 0.0
 for name, sep in stages:
     gas = sep.getGasOutStream()
     gas_rate = gas.getFlowRate("kg/hr")
-    
+
     # Get component mass fractions
     ch4_frac = gas.getFluid().getPhase(0).getComponent("methane").getx() * \
                gas.getFluid().getPhase(0).getComponent("methane").getMolarMass() / \
@@ -545,13 +550,13 @@ for name, sep in stages:
     co2_frac = gas.getFluid().getPhase(0).getComponent("CO2").getx() * \
                gas.getFluid().getPhase(0).getComponent("CO2").getMolarMass() / \
                gas.getFluid().getPhase(0).getMolarMass()
-    
+
     ch4_rate = gas_rate * ch4_frac
     co2_rate = gas_rate * co2_frac
-    
+
     total_ch4 += ch4_rate
     total_co2 += co2_rate
-    
+
     print(f"{name}:")
     print(f"  Flash gas rate: {gas_rate:.1f} kg/hr")
     print(f"  CH4: {ch4_rate:.2f} kg/hr ({ch4_rate * 8.76:.1f} tonnes/year)")
@@ -559,8 +564,8 @@ for name, sep in stages:
     print()
 
 # CO2 equivalents (GWP-100: CH4=28, CO2=1)
-co2eq_ch4 = total_ch4 * 28 * 8.76 / 1000  # tonnes CO2eq/year
-co2eq_co2 = total_co2 * 8.76 / 1000       # tonnes CO2eq/year
+co2eq_ch4 = total_ch4 * 28 * 8.76  # tonnes CO2eq/year
+co2eq_co2 = total_co2 * 8.76
 
 print(f"Total Annual Emissions:")
 print(f"  CH4: {total_ch4 * 8.76:.1f} tonnes/year")

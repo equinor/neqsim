@@ -244,6 +244,15 @@ public class MultiStreamHeatExchanger extends Heater implements MultiStreamHeatE
     }
   }
 
+  /**
+   * Returns whether the UA is an input specification.
+   *
+   * @return true if a UA was explicitly supplied
+   */
+  public boolean hasSpecifiedUA() {
+    return UAvalueIsSet;
+  }
+
   /** {@inheritDoc} */
   @Override
   public double getUAvalue() {

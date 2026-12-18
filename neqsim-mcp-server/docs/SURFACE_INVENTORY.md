@@ -6,31 +6,31 @@ running server's standards-conforming list operations; it does not infer publica
 manually maintained Java method list.
 
 All focused `tests/protocol/test_*_protocol.py` harnesses freeze the same current inventory
-as the primary harness: version `1.50`, 50 contract-tested tools and 1 confirmed
-gap. `tests/documentation/test_phase0_documentation.py` checks these executable expectations before
+as the primary harness: version `1.50`, 50 contract-tested tools and 4 confirmed
+gaps. `tests/documentation/test_phase0_documentation.py` checks these executable expectations before
 packaging, so a promotion cannot leave a later protocol step on an older baseline.
 Per-tool evidence counts and historical promotion records remain independent.
 
 | Surface | Count | Protocol evidence | Authoritative implementation |
 | --- | ---: | --- | --- |
-| Tools | 71 | `tools/list` | `NeqSimTools` MCP annotations |
+| Tools | 74 | `tools/list` | `NeqSimTools` MCP annotations |
 | Static resources | 7 | `resources/list` | `NeqSimResources` MCP annotations |
 | Resource templates | 7 | `resources/templates/list` | `NeqSimResources` MCP annotations |
 | Guided prompts | 9 | `prompts/list` | `NeqSimPrompts` MCP annotations |
-| Schema entries | 71 tools / 142 documents | `resources/read` | `SchemaCatalog` |
-| Example entries | 24 categories / 114 documents | `resources/read` | `ExampleCatalog` |
-| Tool implementations | 71 bindings / 60 classes | `getCapabilities.implementationInventory` | `McpImplementationInventory` |
+| Schema entries | 74 tools / 148 documents | `resources/read` | `SchemaCatalog` |
+| Example entries | 24 categories / 117 documents | `resources/read` | `ExampleCatalog` |
+| Tool implementations | 74 bindings / 62 classes | `getCapabilities.implementationInventory` | `McpImplementationInventory` |
 | Factory equipment | 207 types | `getCapabilities.implementationInventory` | `EquipmentFactory` |
 | Engineering report paths | 2 | `getCapabilities.implementationInventory` | `ReportRunner`, `TaskWorkflowBridge` |
-| MCP Java test classes | 76 | `getCapabilities.phase0EvidenceInventory` | `src/test/java/neqsim/mcp/**/*Test.java` |
+| MCP Java test classes | 86 | `getCapabilities.phase0EvidenceInventory` | `src/test/java/neqsim/mcp/**/*Test.java` |
 | MCP protocol scenarios | 102 | `getCapabilities.phase0EvidenceInventory` | `tests/protocol/test_mcp_server.py` |
 | Focused API protocol scenarios | 3 | `getCapabilities.phase0EvidenceInventory` | `tests/protocol/test_inspect_api_protocol.py` |
 | MCP guides | 8 | `getCapabilities.phase0EvidenceInventory` | Core guides, foundation traceability, fixtures, baseline harness, and campaign matrix |
-| Explicit benchmark-trust pages | 20 of 71 tools | `getBenchmarkTrust` and `getCapabilities.phase0EvidenceInventory` | `BenchmarkTrust` |
-| Trust coverage records | 71 = 20 explicit benchmark + 50 bounded contract-tested software contracts + 1 confirmed gap | `getCapabilities.phase0EvidenceInventory` | `BenchmarkTrust`, `McpImplementationInventory`, MCP contract tests |
+| Explicit benchmark-trust pages | 20 of 74 tools | `getBenchmarkTrust` and `getCapabilities.phase0EvidenceInventory` | `BenchmarkTrust` |
+| Trust coverage records | 74 = 20 explicit benchmark + 50 bounded contract-tested software contracts + 4 confirmed gaps | `getCapabilities.phase0EvidenceInventory` | `BenchmarkTrust`, `McpImplementationInventory`, MCP contract tests |
 | Contract-promotion candidates | 0 | `getCapabilities.phase0EvidenceInventory` | No candidate is queued in inventory 1.50; any future promotion must move machine-readable coverage and primary protocol accounting atomically |
 
-The tool regression asserts the exact 71-name set grouped by its current trust tier. It also calls
+The tool regression asserts the exact 74-name set grouped by its current trust tier. It also calls
 `getCapabilities` and requires `toolCatalogCoverage.complete`, equal published and described tool
 counts, and empty missing/undeclared descriptor lists. That reconciles transport publication with
 the governance and capability registries without introducing a second MCP-only simulator.
@@ -51,13 +51,13 @@ The two columns are independent inventories; rows do not imply a one-to-one rela
 
 ## Schemas and examples
 
-Every one of the 71 schema-backed tool names has an input and output document at the canonical
+Every one of the 74 schema-backed tool names has an input and output document at the canonical
 `neqsim://schemas/{tool}/input` and `neqsim://schemas/{tool}/output` resource URIs. The protocol
-regression reads all 142 documents and requires each to decode as a JSON Schema object with a
+regression reads all 148 documents and requires each to decode as a JSON Schema object with a
 top-level `properties` map. It also requires the schema catalog's URI fields to match the requested
 resource exactly, preventing stale or redirected catalog entries from passing silently.
 
-The example catalog contains 114 entries across 24 categories. Seventy-one are canonical
+The example catalog contains 117 entries across 24 categories. Seventy-four are canonical
 `tool/{schema_tool_name}` starters, and their names must exactly equal the schema catalog names.
 The regression reads every catalog entry through `neqsim://examples/{category}/{name}` and requires
 valid JSON objects. Domain examples remain representative inputs or contract-level starters; their
@@ -67,8 +67,8 @@ specific facility decision.
 ## Implementation, equipment, and reporting traceability
 
 `getCapabilities.implementationInventory` preserves a compact exact binding from every one of the
-71 public MCP tools to the Java class that performs its work. The 71 bindings currently resolve to
-60 implementation classes. Contract tests require the registry to have no missing or undeclared
+74 public MCP tools to the Java class that performs its work. The 74 bindings currently resolve to
+62 implementation classes. Contract tests require the registry to have no missing or undeclared
 tool and load every named class from the running NeqSim version. This supplements the existing
 `runnerClass` descriptor: server-facade tools retain that compatibility field while
 `implementationClass` identifies the actual catalog, runner, registry, validator, or policy class.
@@ -93,7 +93,7 @@ does not claim that an external Word/HTML artifact has been generated or enginee
 ## Tests, guides, and known limitations
 
 `getCapabilities.phase0EvidenceInventory` freezes the remaining source-evidence dimensions of the
-Phase 0 inventory. The exact current source contains 76 JUnit test classes under
+Phase 0 inventory. The exact current source contains 86 JUnit test classes under
 `src/test/java/neqsim/mcp`, 102 named scenarios in the primary real-STDIO JSON-RPC harness
 `neqsim-mcp-server/tests/protocol/test_mcp_server.py`, and three focused packaged-MCP API-inspection scenarios in
 `neqsim-mcp-server/tests/protocol/test_inspect_api_protocol.py`. The primary protocol regression independently
@@ -126,7 +126,7 @@ MCP catalog resources.
 
 `BenchmarkTrust` currently contains 20 tool-specific numerical/engineering trust pages with 64
 known-limit entries and 30 validation cases, of which 5 name a concrete `verifiedBy` test. The
-other 51 published tools still use the compatibility-level generic `TESTED` benchmark fallback
+other 54 published tools still use the compatibility-level generic `TESTED` benchmark fallback
 from `getBenchmarkTrust`.
 
 Phase 0 does not equate that generic benchmark fallback with an unresolved scientific gap when the
@@ -152,11 +152,11 @@ one deterministic record for every published tool and uses three bounded states:
   compatibility maturity, and explicitly states that generic `TESTED` is not benchmark, accuracy,
   applicability, or no-limitations evidence.
 
-Accordingly, `coverageComplete=true` means all 71 published tools have an explicit trust-coverage
-classification. It does **not** mean the MCP surface is scientifically validated: 1 record remains
+Accordingly, `coverageComplete=true` means all 74 published tools have an explicit trust-coverage
+classification. It does **not** mean the MCP surface is scientifically validated: 4 records remain
 `CONFIRMED_GAP`, fifty are `CONTRACT_TESTED`, `scientificValidationComplete=false`, and the
 overall Phase 0 `complete` flag remains false. The benchmark registry itself remains unchanged at
-20 explicit pages and 51 generic benchmark fallbacks, so existing benchmark-report accounting and
+20 explicit pages and 54 generic benchmark fallbacks, so existing benchmark-report accounting and
 protocol contracts are preserved.
 
 ### Promoted read-only catalog contracts
@@ -201,9 +201,9 @@ facade preserves normal access enforcement and the standard response envelope.
 `tests/protocol/test_inspect_api_protocol.py` starts the packaged STDIO server and calls `inspectApi` through
 `tools/call`, requiring `ProcessModel` to resolve to the exact runtime class with a filtered public
 `run` method and requiring `java.lang.Runtime` to fail closed. It also calls `getCapabilities` and
-now reconciles inventory 1.50 with 20/50/1 coverage accounting while retaining
+now reconciles inventory 1.50 with 20/50/4 coverage accounting while retaining
 `inspectApi=CONTRACT_TESTED`. The primary `tests/protocol/test_mcp_server.py` independently includes `inspectApi`
-among its fifty bounded software contracts and requires 1 confirmed gap. The read-only
+among its fifty bounded software contracts and requires 4 confirmed gaps. The read-only
 `MCP protocol qualification` workflow builds the exact NeqSim/MCP artifacts and executes the
 focused scenarios on pull requests and `master`.
 
@@ -485,7 +485,7 @@ every published tool. Thirty-eight bounded discovery, catalog, lookup, progress,
 governance, validation-profile, API-inspection, model-registry, session-lifecycle, security-management,
 persisted-state, adjustable-parameter discovery, pre-flight validation, result-validation, reporting handoff,
 process-local plugin execution, automation advisory, simulation-variable mutation, paired snapshot, and
-visualization-generation, bounded runtime-capability, composed-workflow, task-solver, streaming-simulation, multi-server-composition, risk-matrix-screening, LOPA-screening, and SIF-PFD-screening contracts are contract-tested, leaving 13 confirmed trust gaps and no queued promotion candidate.
+visualization-generation, bounded runtime-capability, composed-workflow, task-solver, streaming-simulation, multi-server-composition, risk-matrix-screening, LOPA-screening, and SIF-PFD-screening contracts are contract-tested, leaving 14 confirmed trust gaps and no queued promotion candidate.
 
 Follow-up work should continue auditing remaining confirmed gaps and promote only when concrete
 source/test/public-benchmark evidence or a clearly bounded software contract supports a precise

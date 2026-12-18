@@ -232,9 +232,9 @@ engineering approval.
 
 `phase0EvidenceInventory` adds source-counted Java and real-protocol test inventories, eight MCP
 guide paths, acceptance fixtures and their bounded baseline contract, the campaign matrix, and a
-runtime reconciliation of `getBenchmarkTrust`. Its `complete` flag remains false: all 71 tools
+runtime reconciliation of `getBenchmarkTrust`. Its `complete` flag remains false: all 74 tools
 have coverage records, but only 20 have tool-specific trust pages; 50 generic-fallback tools have
-bounded `CONTRACT_TESTED` evidence and 1 remains `CONFIRMED_GAP`. Test presence is not test
+bounded `CONTRACT_TESTED` evidence and 4 remain `CONFIRMED_GAP`. Test presence is not test
 execution, and generic `TESTED` maturity is not a benchmark, accuracy,
 applicability, or no-limitations claim. The default 280 KiB transport response-size guard retains both
 `implementationInventory` and `phase0EvidenceInventory` when larger capability-catalog sections
@@ -394,9 +394,17 @@ every question.
 
 | Action | Required fields | Optional fields | Returns |
 |---|---|---|---|
-| `register` | `processJson` | `name`, `version` | `modelId`, `revision` |
+| `register` | `processJson` | `name`, `version`, `definitionSha256` for exact strings | `modelId`, `revision` |
 | `revise` | `modelId`, `processJson` | `version` | same `modelId`, incremented `revision` |
-| `get` | `modelId` | — | stored `definition` |
+| `patch` | `modelId`, `baseRevision`, `changes` | `preview` | before/after operating values |
+| `compare`, `clone` | `modelId`, `fromRevision` | — | net changes or independent handle |
+| `export` | `modelId`, `baseRevision` | `maxChars`, then `offset` and `definitionSha256` | exact text page and digest |
+| `import` | `offset`, `totalChars`, `chunk`, `definitionSha256` | `uploadId` required after first page | acknowledgement, then handle |
+| `cancelImport` | `uploadId` | — | `cancelled` |
+| `saveProject` | `modelId`, `baseRevision` | `projectId` and `projectRevision` together for append | saved project metadata and digest |
+| `listProjects` | — | — | latest saved revision of each visible project |
+| `openProject` | `projectId`, `projectRevision` | — | new working handle at revision 1 |
+| `get` | `modelId` | — | parsed definition subject to response limits |
 | `inspect` | `modelId` | — | `equipment`, `areas`, `equipmentCount` |
 | `list` | — | — | `models` visible to the caller |
 | `delete` | `modelId` | — | `deleted` |
@@ -452,12 +460,17 @@ getAdjustableParameters("model_a1b2c3d4e5f6a7b8")
 **Behaviour notes:**
 
 - Registration is **content-addressed**: identical definitions return the same
-  handle, so re-registering is idempotent.
+  handle while its content still matches. If the handle was revised to
+  different content, registration fails with `MODEL_CONTENT_CONFLICT`.
+- Save the current definition with [export](../MCP_CONTRACT.md#saving-a-definition-for-another-server)
+  and use [paged import](../MCP_CONTRACT.md#paged-import) for a limited request
+  budget. Transfer E300 files separately. This does not restore solved state.
 - `revise` keeps the handle stable and increments `revision` — cite it in results.
 - A value is treated as a handle only when it starts with `model_`; inline JSON
   keeps working unchanged.
 - Handles resolve only within the calling principal's tenant, and do not survive
-  a server restart.
+  a server restart. With [project storage](../MCP_CONTRACT.md#saved-projects) enabled,
+  reopen a saved revision to obtain a new handle.
 - Invalid definitions are rejected at registration (`INVALID_DEFINITION`) rather
   than at first run.
 
@@ -465,6 +478,25 @@ Accepting tools: `runProcess`, `validateInput`, `listSimulationUnits`,
 `listUnitVariables`, `getSimulationVariable`, `setSimulationVariable`,
 `saveSimulationState`, `diagnoseAutomation`, `getAutomationLearningReport`,
 `getAdjustableParameters`, `runProcessLoop`.
+
+`getSimulationVariable` accepts a single dot-notation address or a JSON array encoded
+as a string in `address`. Each of the 1–64 objects has an `address` and an optional
+`unit` overriding the call’s default. All rows use one solved model. Check `status`
+and `data.failedCount` before consuming `data.readings`. Failed rows have a code
+and no value. Successful rows retain their order even if another lookup fails.
+
+Use the same registered `modelId` as `processJson` for `listSimulationUnits`,
+`listUnitVariables` and `getSimulationVariable`. Sequential calls reuse the solved
+flowsheet while it remains cached for the same caller and revision. A revision
+invalidates the solve. Discover the addresses again if equipment or outlets change.
+Inline definitions still run independently on each call.
+
+Use the exact `address` and `defaultUnit` returned by `listUnitVariables`. For
+example, a two-phase separator exposes `HP Sep.liquidOutStream.flowRate`.
+A three-phase separator exposes `HP Sep.oilOutStream.flowRate` and
+`HP Sep.waterOutStream.flowRate`. The oil row can be named `HP Sep.liquidOut`
+in the compact report. A report label or JSON connection such as `HP Sep.oil`
+is not a variable address.
 
 ---
 
@@ -777,3 +809,30 @@ provides a separate local MCP server for a moving outlet boundary, cross-grid
 comparison and blind scoring.
 
 In review mode the local server also exposes `restart_observation_evidence` when `NEQSIM_RESTART_OBSERVATIONS` identifies a predeclared event manifest. The response retains requested and paired sample counts, measurement origin, file hash, errors and numerical rejections for each matching policy run. Challenge mode exposes coarse model evidence only. The assessment groups receipts by event, steady-handoff protocol and compressor-chart hash as well as solver revision and equipment basis.
+
+## Experimental oil characterization
+
+Pass the [Volve input](../examples/volve-single-flash.json) as reportJson to
+characterizeFluid. The source is [PROLAB 93.104](https://manual.pvt.whitson.com/files/Volve-PVT-Data/01-PVT-data/1993-PROLAB-15-9-19SR-PL037.pdf),
+printed page 5, bottle TS-29-06. Use PR or SRK and Pedersen lumping.
+Light components and TBP and plus cuts must total 100 mol% within 0.05.
+Temperature is in °C, masses in g/mol and cut densities in g/cm³.
+The example assumes C6–C9 densities and eight groups. The report gives the
+C10+ mass of 320 g/mol. Omit fit to leave it fixed. Set massSource to
+measured only for a reported mass. Initial methane to plus-group kij
+defaults to zero.
+
+With fit present, a bounded two-variable Newton iteration rebuilds the fluid
+and recomputes the single flash for each perturbation. Acceptance requires
+absolute residuals below 0.01 bara and 0.01 standard m³/m³. Fitting this
+one bottle gives an effective mass of about 317.08 g/mol and kij 0.02851.
+The two matched targets do not establish predictive validity.
+
+At 15 °C and 1.01325 bara GOR uses corrected gas and oil volumes. Bo uses
+corrected bubble liquid volume over stock oil volume. Gas gravity uses a
+28.965 g/mol air basis. Holdouts include Bo (1.487 versus 1.505), bubble
+density (712 versus 701 kg/m³), stock oil density (887 versus 883 kg/m³)
+and gas gravity (0.882 versus 0.885). Flash composition errors are predicted
+minus observed mole percentage points after aggregating the plus groups.
+The result includes cut properties and an E300 deck with RTEMP. The regression
+test reimports that deck and compares bubble pressure and GOR.

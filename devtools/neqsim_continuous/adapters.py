@@ -44,9 +44,7 @@ class FileDropAdapter:
                         latest = stamp if latest is None or stamp > latest else latest
         if not rows:
             return SourceResult("ok", rows=0, message="no new rows")
-        target = os.path.join(
-            out_dir, self.name, f"{until:%Y}", f"{until:%m}"
-        )
+        target = os.path.join(out_dir, self.name, f"{until:%Y}", f"{until:%m}")
         os.makedirs(target, exist_ok=True)
         part = os.path.join(target, f"part_{until:%Y%m%dT%H%M%S}.csv")
         with open(part, "w", encoding="utf-8", newline="") as f:

@@ -136,12 +136,10 @@ public final class BarePipeSurfaceTemperature {
     double nuForced = 0.3
         + 0.62 * Math.sqrt(reynolds) * Math.cbrt(pr) / Math.pow(1.0 + Math.pow(0.4 / pr, 2.0 / 3.0), 0.25)
             * Math.pow(1.0 + Math.pow(reynolds / 282000.0, 5.0 / 8.0), 4.0 / 5.0);
-    double nu = viscosity / density;
-    double alpha = conductivity / (density * 1005.0);
-    double rayleigh = 9.80665 * Math.abs(surface - ambient) * Math.pow(diameter, 3) / (film * nu * alpha);
-    double nuNatural = Math.pow(
-        0.60 + 0.387 * Math.pow(rayleigh, 1.0 / 6.0) / Math.pow(1.0 + Math.pow(0.559 / pr, 9.0 / 16.0), 8.0 / 27.0),
-        2.0);
-    return Math.max(nuNatural, wind > 0.0 ? nuForced : 0.0) * conductivity / diameter;
+    HorizontalCylinderNaturalConvection.Result natural = HorizontalCylinderNaturalConvection
+        .fixedProperties(density, viscosity, conductivity, 1005.0, 1.0 / film, diameter, film)
+        .evaluate(surface, ambient);
+    double forcedCoefficient = nuForced * conductivity / diameter;
+    return Math.max(natural.getHeatTransferCoefficientWPerM2K(), wind > 0.0 ? forcedCoefficient : 0.0);
   }
 }

@@ -13,7 +13,7 @@ REM stub), bootstraps pip if needed, and installs the devtools package in
 REM editable mode -- exactly what install.ps1 does at its core.
 REM
 REM Usage (from the repo root, in cmd.exe or by double-clicking):
-REM     install.cmd                 :: install neqsim-dev-setup (editable)
+REM     install.cmd                 :: install devtools and choose the data folders
 REM     install.cmd pdf             :: also install the optional [pdf] extras
 REM     install.cmd ocr             :: also install the optional [ocr] extras
 REM     install.cmd uv              :: install with the fast 'uv' package manager
@@ -156,12 +156,9 @@ set "CLI=%PY% -m neqsim_cli"
 
 :cli_ready
 echo.
-echo Where solved tasks are saved:
-echo   Default (nothing set): ^<this repository^>\task_solve
-echo   Change it:  %CLI% --set-task-root "D:\Engineering Tasks"   (or 'cwd')
-echo   Check it:   %CLI% --show-task-root
-echo The setting is saved in %USERPROFILE%\.neqsim\task_defaults.json and is used
-echo by 'neqsim new-task' and the AI agents, so tasks can live outside the clone.
+echo Configure the shared base, tasks, and docs folders:
+%PY% "%DEVTOOLS%\configure_folders.py"
+if errorlevel 1 goto :err_folders
 echo.
 echo Word template for generated reports:
 echo   Default (nothing set): built-in NeqSim report styling
@@ -183,6 +180,9 @@ echo   https://docs.astral.sh/uv/getting-started/installation/
 exit /b 1
 :err_uv
 echo ERROR: 'uv pip install' failed. See the output above for details.
+exit /b 1
+:err_folders
+echo ERROR: folder configuration failed.
 exit /b 1
 
 REM ---- Helper: set PY only if the candidate prints a version ----

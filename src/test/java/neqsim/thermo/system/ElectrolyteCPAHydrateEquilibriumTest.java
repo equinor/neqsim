@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.thermodynamicoperations.flashops.saturationops.HydrateEquilibriumDiagnostics;
 
 /** Regression tests for hydrate equilibrium with non-reactive and reactive electrolyte CPA fluids. */
 @Tag("slow")
@@ -34,6 +35,38 @@ public class ElectrolyteCPAHydrateEquilibriumTest extends neqsim.NeqSimTest {
     assertTrue(brine.hasPhaseType(PhaseType.GAS));
     assertTrue(brine.hasPhaseType(PhaseType.AQUEOUS));
     assertElectrolytePhaseInventory(brine);
+  }
+
+  /**
+   * Reproduces the two-phase hydrate boundary for a butane-bearing natural gas at 100 bar with 10 wt% NaCl.
+   *
+   * @throws Exception if the hydrate calculation fails
+   */
+  @Test
+  void concentratedBrineHydrateRetainsIonAndComponentBalances() throws Exception {
+    SystemInterface fluid = new SystemElectrolyteCPAstatoil(283.15, 100.0);
+    fluid.addComponent("methane", 0.86);
+    fluid.addComponent("ethane", 0.06);
+    fluid.addComponent("propane", 0.035);
+    fluid.addComponent("i-butane", 0.01);
+    fluid.addComponent("n-butane", 0.01);
+    fluid.addComponent("nitrogen", 0.015);
+    fluid.addComponent("CO2", 0.01);
+    fluid.addComponent("water", 1.0);
+    double saltMoles = 0.01801528 * 0.10 / (0.90 * 0.0584428);
+    fluid.addComponent("Na+", saltMoles);
+    fluid.addComponent("Cl-", saltMoles);
+    fluid.setMixingRule(10);
+    fluid.setHydrateCheck(true);
+
+    HydrateEquilibriumDiagnostics onset = new ThermodynamicOperations(fluid)
+        .hydrateFormationTemperatureWithDiagnostics();
+    assertTrue(onset.isConverged());
+    assertEquals(289.57762, onset.getTemperature(), 0.001);
+    assertTrue(onset.getFluidFugacityResidual() < 1.0e-6);
+    assertTrue(fluid.hasPhaseType(PhaseType.GAS));
+    assertTrue(fluid.hasPhaseType(PhaseType.AQUEOUS));
+    assertElectrolytePhaseInventory(fluid);
   }
 
   /**

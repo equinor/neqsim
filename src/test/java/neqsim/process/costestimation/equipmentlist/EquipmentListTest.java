@@ -473,4 +473,19 @@ public class EquipmentListTest {
     assertEquals("Expander / turbine", turbine.getEquipmentType());
     assertEquals("API 617", turbine.getDesignCode());
   }
+
+  /** Extreme single stage and non-costed header must remain visible in the geometry export. */
+  @Test
+  void reviewGeometry() {
+    ProcessSystem process = separation();
+    Compressor compressor = (Compressor) process.getUnit("export compressor");
+    compressor.setOutletPressure(5.0 * compressor.getInletStream().getPressure("bara"));
+    process.run();
+    EquipmentList list = new EquipmentList(process);
+    assertEquals("Needs review", item(list, "export compressor").getDataStatus());
+    String json = list.toJson();
+    assertTrue(com.google.gson.JsonParser.parseString(json).getAsJsonObject().get("connections").toString()
+        .contains("oil header"));
+    assertTrue(json.contains("moduleWidth_m"));
+  }
 }

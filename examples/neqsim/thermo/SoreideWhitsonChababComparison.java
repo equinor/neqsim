@@ -48,7 +48,7 @@ public final class SoreideWhitsonChababComparison {
     SystemSoreideWhitson system = new SystemSoreideWhitson(benchmarkCase[1], benchmarkCase[2]);
     system.addComponent("CO2", 5.0);
     system.addComponent("water", waterMolesPerSecond);
-    system.addSalinity("NaCl", benchmarkCase[0], "mole/sec");
+    system.addSalinity(benchmarkCase[0], "mole/sec");
     system.setTotalFlowRate(waterMolesPerSecond + 5.0, "mole/sec");
     system.createDatabase(true);
     system.setMixingRule(11);

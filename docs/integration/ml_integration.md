@@ -66,7 +66,7 @@ env.setMaxEpisodeSteps(500);
 env.setLevelSetpoint(0.5);
 
 // Standard Gym API
-ResetResult reset = env.reset();
+ResetResult reset = env.reset(42L, null);
 double[] obs = reset.observation;  // 8-dimensional state
 
 while (!env.isDone()) {
@@ -80,6 +80,11 @@ while (!env.isDone()) {
     Map<String, Object> info = result.info;
 }
 ```
+
+For `SeparatorGymEnv`, passing the same seed and options restarts the initial level, valve position,
+feed rate, temperature and later random feed disturbances. Each environment has its own generator.
+An unseeded reset continues its sequence. Replay the same actions to compare trajectories, and seed
+any stochastic policy separately. Read observation and info from a single reset result.
 
 **Python Usage (via JPype):**
 
@@ -95,7 +100,7 @@ env = SeparatorGymEnv()
 env.setMaxEpisodeSteps(500)
 
 # Gymnasium-compatible API
-reset_result = env.reset()
+reset_result = env.reset(42, None)
 obs = np.array(reset_result.observation)
 
 done = False

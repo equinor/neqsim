@@ -1,7 +1,7 @@
 ---
 name: neqsim-pipeline-and-terminal-networks
 description: "Guides agents through NeqSim pipeline and terminal networks. USE WHEN: users ask to solve a looped gathering/export network, optimize well and choke settings, apply nominations or quality limits, track gas linepack or transient composition, blend crude, or schedule terminal tanks and cargoes. Anchors: LoopedPipeNetwork, NetworkOptimizer, TransientGasNetwork, TransientCompositionalPipeNetwork, NetworkQualityProfile, OilNetworkSchedule."
-last_verified: "2026-11-29"
+last_verified: "2026-12-09"
 ---
 
 # Pipeline and Terminal Networks
@@ -54,6 +54,32 @@ network back-pressure, then `new GasLiftPerformanceCurve(lift, oil)` for
 stand-alone `PipeHagedornBrown` within 0.5 bar; linear VFP table reproduced to 0.05 bar,
 2026-11-23). It is not benchmarked against GAP/PROSPER field cases.
 
+## Well networks: solver rules and the JSON entry point
+
+- Always `setSolverType(SolverType.NEWTON_RAPHSON)` for a network with `WELL_IPR`, `TUBING` or `CHOKE` elements or
+  a fixed-pressure sink. `HARDY_CROSS` is still the default and now throws an `IllegalStateException` for these;
+  before it returned a NaN flash or a "converged" result that broke mass balance.
+- Use `setTolerance(100.0)` with Beggs-Brill pipes or lift correlations. The default 1e-6 Pa cannot be reached by
+  those models. Check `isConverged()` after every run; `run()` only logs a failed convergence.
+- A negative rate on a `WELL_IPR` element is cross-flow into a reservoir that cannot lift against the back
+  pressure. It is a converged state, not a failure. Report it and shut the well in with `setChokeOpening(0.0)`:
+  the choke status becomes `CLOSED`, the well rate is zero and the rest of the network still converges.
+- Temperature from reservoir to host needs `setCompositionalHydraulicsEnabled(true)`,
+  `setThermalHydraulicsEnabled(true)` and `setNodeFluid(source, fluidAtReservoirTemperature)` on every source.
+  Thermal mode alone starts each edge from its upstream node's own temperature (15 C by default). Read solved
+  temperatures from `getNodeFluid(name)`. Expect the coupled solve to take minutes with correlation models.
+- Report the hydraulic model with every rate. On one 8 inch, 6 km wellstream line Beggs-Brill gave 46.5 bar and the
+  two-fluid model 26.2 bar; Darcy-Weisbach with the template density gave a 19 % higher field rate than Beggs-Brill.
+- `WellNetworkJsonSolver.solve(json)` builds and solves a network from one JSON definition (fluid, nodes,
+  elements with `wellIPR`, `tubing`, `choke`, `pipe`) and returns status, node pressures and temperatures, element
+  rates and well states (`FLOWING`, `NO_FLOW`, `CROSS_FLOW`). Through MCP call it with `runCapability`
+  `action: "invoke"`; that route has a 5 s limit, so keep to `SIMPLIFIED` tubing and `DARCY_WEISBACH` pipes there.
+  The schema is in `docs/process/equipment/production_well_networks.md`.
+- `toJson()`/`fromJson()` now keep inflow parameters and tubing inclination/model. A VFP table must be bound again.
+
+Evidence: `WellNetworkSolverRobustnessTest`, `WellNetworkJsonSolverTest` (synthetic two-well template, 2026-12-09).
+These are solver and contract checks, not field qualification.
+
 ## Well/SURF hydraulic fidelity
 
 For campaign #4228, extend the detailed `neqsim.process.equipment.network.LoopedPipeNetwork`
@@ -75,6 +101,16 @@ two-fluid pressure, temperature, holdup and superficial phase-velocity profiles.
 `MONOTONIC`, `NON_MONOTONIC` or `ROUND_OFF_LIMITED` and publishes order/GCI only for resolved
 monotonic evidence. For unresolved sequences, inspect the signed native-unit discrepancies,
 normalization scale and maximum-discrepancy route positions before changing a closure or mesh.
+For a reviewed screening envelope, supply one `HydraulicMeshTolerance` for every mandatory
+profile and call `assessObservedFineGridBounds`. It applies
+`abs(delta) <= absoluteTolerance + relativeTolerance * normalizationScale`, lists quantities
+outside the declared bound and separately retains all `NON_MONOTONIC` quantities. Never report
+an in-bound non-monotonic result as converged, accurate or independently qualified.
+Bind reusable screens to `HydraulicMeshToleranceBasis` case IDs and aggregate exactly one
+Beggs-Brill plus one two-fluid receipt per case with `HydraulicMeshEnvelopeAssessment`. Treat
+`isReadyForQualificationReview()` as a conservative triage result only: it fails on any
+out-of-bound quantity or retained non-monotonic sequence, and does not turn a named basis into
+engineering approval.
 Inspect every status and mass-balance residual. Continue a localized 4/6/9 receipt with
 8/12/18 cells before treating one non-monotonic coarse sequence as resolved. On the maintained
 20 km production route, the finer sequence leaves Beggs-Brill holdup non-monotonic and a roughly
@@ -142,6 +178,9 @@ stability screening is required. Evaluate them with
 material, fabrication, load, environmental and soil values remain explicit
 project inputs outside the hydraulic topology. Treat results as review-required
 screening, never conformity, independent verification or AFC approval.
+For DNV-ST-F101, provide reviewed collapse and propagation wall bases through
+`limitStateWallThicknesses(...)`; do not automatically reuse the pressure-containment characteristic
+wall. The compatibility fallback retains the original shared wall only with a review warning.
 For exact staged rigid-route studies, pass complete `LineDesign` alternatives to
 `createLineDesignDecisionVariable` and add `createLineDesignScreeningConstraints`
 to the existing `NetworkOptimizer`. One selection transaction updates canonical
@@ -188,6 +227,15 @@ failure must remain infeasible rather than falling through to simplified polytro
 Recheck chart availability and the equipment's `solved()` contract for every mapped
 calculation. Finite forward results from a failed pressure-target speed search are not
 accepted operating points; rejected results must invalidate power and clear stored thermal state.
+For fixed-suction single-liquid export trains, solve with Newton and preserve both
+the pump-side discharge pressure and the check-valve differential for shut-out
+branches. When a pressure tap lies between a pump and a downstream check valve,
+model the discharge pipe and call `setCheckValve(true)` on its terminating Kv valve.
+For a liquid transmitter use `getNodeStaticPressure(node, edge)` in the instrument's
+bore. The one-argument overload selects the unique incoming edge.
+Include hydrostatic head at zero flow. Use actual m3/h and liquid
+specific gravity for choke Kv comparisons. The [oil network guide](../../../docs/process/oil_network_operations.md)
+covers pump run modes, liquid choke tables and Darcy fitting inputs.
 For curve-backed pump edges, require the registered model and enabled chart on every
 positive-flow evaluation; a missing runtime binding must not create a fixed-pressure
 replacement. Invalid pump results must clear head, NPSH, limit residuals and thermal state
@@ -350,11 +398,16 @@ For transient gas, follow `TransientGasNetworkTest`: define nodes and pipe cells
 
 ## Gotchas
 
+For `PipeBeggsAndBrills`, choose the thermal boundary condition explicitly. Its PH
+flash includes Joule-Thomson cooling or warming. The legacy JT flag adds no heat.
+Check the enthalpy balance against elevation, wall duty and applied heating.
+
 - `PipeBeggsAndBrills` transient outlets require a TP flash after composition assignment and before `initProperties()`. Property initialization alone does not restore equilibrium phase fractions after `setMolarComposition(...)` resets phase information. `PipeBeggsAndBrillsTransientSystemTest` checks repeated gas/oil/water outlet updates against a separately flashed inlet template.
 - `LoopedPipeNetwork.run()` needs at least one edge and a fluid template; with no pipes it returns without solving. It throws if the template is missing.
 - The node helpers take bara, while `NetworkNode.setPressure` is an internal SI-Pa value. Pipe dimensions are m; network pipe rates are internally kg/s. Do not mix helper and internal-node units.
 - A fixed-pressure sink asks the solver to find deliverable flow. A rate sink has a prescribed demand. Do not specify both interpretations for one delivery point.
 - An IEC valve choke model requires `SolverType.NEWTON_RAPHSON`; the source throws an explicit `IllegalStateException` otherwise.
+- Well elements (`WELL_IPR`, `TUBING`, `CHOKE`) and fixed-pressure sinks also require `SolverType.NEWTON_RAPHSON`; the other solvers throw.
 - Transient gas/composition schedules use seconds and kg/s. Reverse flow and phase appearance are rejected in the prescribed-flow composition solver; the gas transient solver also rejects infeasible source pressure and edge capacity.
 - Quality profiles cannot calculate a measured property such as assay sulfur without supplying the measured attribute. Explicitly report `NOT_CALCULABLE` rather than treating it as a pass.
 - Oil terminal assays must use the same `commonSlateId` before blending; segregated tanks do not silently mix parcels to satisfy a cargo.

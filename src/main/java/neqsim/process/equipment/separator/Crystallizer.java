@@ -319,6 +319,29 @@ public class Crystallizer extends ProcessEquipmentBaseClass {
   }
 
   /**
+   * Sizes the continuous stirred vessel from the connected liquid feed rate, configured residence time and normal
+   * working fill. Residence time must be supported by crystallization kinetics for the service.
+   *
+   * @param workingFill normal slurry volume divided by total vessel volume
+   * @return required vessel volume in m3
+   */
+  public double sizeForResidenceTime(double workingFill) {
+    if (!(workingFill > 0.0 && workingFill <= 1.0) || !Double.isFinite(residenceTime) || residenceTime <= 0.0) {
+      throw new IllegalArgumentException("Residence time must be positive and working fill in (0,1]");
+    }
+    if (inletStream == null || inletStream.getFluid().getNumberOfPhases() != 1
+        || inletStream.getFluid().hasPhaseType("gas")) {
+      throw new IllegalStateException("Crystallizer residence sizing requires a single liquid feed");
+    }
+    double volume = inletStream.getFlowRate("m3/hr") * residenceTime / workingFill;
+    if (!Double.isFinite(volume) || volume <= 0.0) {
+      throw new IllegalStateException("Positive volumetric liquid feed is required");
+    }
+    setVesselVolume(volume);
+    return volume;
+  }
+
+  /**
    * Get the vessel volume.
    *
    * @return vessel volume in m3

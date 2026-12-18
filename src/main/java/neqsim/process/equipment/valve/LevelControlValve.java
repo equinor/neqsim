@@ -23,22 +23,35 @@ public class LevelControlValve extends ControlValve {
     REVERSE
   }
 
+  /** Level setpoint in percent. */
   private double levelSetpoint = 50.0;
+  /** Measured level in percent. */
   private double measuredLevel = 50.0;
+  /** Direction of control action. */
   private ControlAction controlAction = ControlAction.DIRECT;
+  /** Incremental proportional gain in percent opening per percent error. */
   private double controllerGain = 3.0;
+  /** Setpoint minus measured level in percent. */
   private double controlError = 0.0;
+  /** Whether embedded automatic control is enabled. */
   private boolean autoMode = true;
+  /** Configured fail-safe opening percentage. */
   private double failSafePosition = 0.0;
   /** Last physical-step identity that advanced the embedded control calculation. */
   private UUID lastControlStepId = null;
 
-  /** @param name name of the level control valve */
+  /**
+   * Creates a named level control valve.
+   *
+   * @param name name of the level control valve
+   */
   public LevelControlValve(String name) {
     super(name);
   }
 
   /**
+   * Creates a level control valve with an inlet stream.
+   *
    * @param name name of the level control valve
    * @param inStream inlet stream
    */
@@ -46,67 +59,119 @@ public class LevelControlValve extends ControlValve {
     super(name, inStream);
   }
 
-  /** @param setpoint level setpoint in percent */
+  /**
+   * Sets the level setpoint.
+   *
+   * @param setpoint level setpoint in percent
+   */
   public void setLevelSetpoint(double setpoint) {
     levelSetpoint = Math.max(0.0, Math.min(100.0, setpoint));
   }
 
-  /** @return level setpoint in percent */
+  /**
+   * Returns the level setpoint.
+   *
+   * @return level setpoint in percent
+   */
   public double getLevelSetpoint() {
     return levelSetpoint;
   }
 
-  /** @param level measured level in percent */
+  /**
+   * Sets the measured level.
+   *
+   * @param level measured level in percent
+   */
   public void setMeasuredLevel(double level) {
     measuredLevel = Math.max(0.0, Math.min(100.0, level));
   }
 
-  /** @return measured level in percent */
+  /**
+   * Returns the measured level.
+   *
+   * @return measured level in percent
+   */
   public double getMeasuredLevel() {
     return measuredLevel;
   }
 
-  /** @param action control action */
+  /**
+   * Sets the control action.
+   *
+   * @param action control action
+   */
   public void setControlAction(ControlAction action) {
     controlAction = action;
   }
 
-  /** @return current control action */
+  /**
+   * Returns the control action.
+   *
+   * @return current control action
+   */
   public ControlAction getControlAction() {
     return controlAction;
   }
 
-  /** @param gain incremental proportional gain in percent opening per percent error */
+  /**
+   * Sets the controller gain.
+   *
+   * @param gain incremental proportional gain in percent opening per percent error
+   */
   public void setControllerGain(double gain) {
     controllerGain = gain;
   }
 
-  /** @return controller gain */
+  /**
+   * Returns the controller gain.
+   *
+   * @return controller gain
+   */
   public double getControllerGain() {
     return controllerGain;
   }
 
-  /** @return control error (setpoint minus measured level) in percent */
+  /**
+   * Returns the control error.
+   *
+   * @return control error (setpoint minus measured level) in percent
+   */
   public double getControlError() {
     return controlError;
   }
 
-  /** @param auto true for automatic, false for manual */
+  /**
+   * Sets automatic or manual mode.
+   *
+   * @param auto true for automatic, false for manual
+   */
   public void setAutoMode(boolean auto) {
     autoMode = auto;
   }
 
-  /** @return true in automatic mode */
+  /**
+   * Reports whether automatic mode is enabled.
+   *
+   * @return true in automatic mode
+   */
   public boolean isAutoMode() {
     return autoMode;
   }
 
-  /** @param position fail-safe position in percent opening */
+  /**
+   * Sets the configured fail-safe position.
+   *
+   * @param position fail-safe position in percent opening
+   */
   public void setFailSafePosition(double position) {
     failSafePosition = Math.max(0.0, Math.min(100.0, position));
   }
 
-  /** @return fail-safe position in percent opening */
+  /**
+   * Returns the configured fail-safe position.
+   *
+   * @return fail-safe position in percent opening
+   */
   public double getFailSafePosition() {
     return failSafePosition;
   }
@@ -158,6 +223,12 @@ public class LevelControlValve extends ControlValve {
     }
   }
 
+  /**
+   * Determines whether the controller should advance for this step.
+   *
+   * @param id physical-step identity
+   * @return true when the control calculation should advance
+   */
   private boolean shouldAdvanceControl(UUID id) {
     boolean advance = !isPhysicalStepIdempotencyEnabled() || id == null || !id.equals(lastControlStepId);
     if (advance && isPhysicalStepIdempotencyEnabled()) {
@@ -166,6 +237,11 @@ public class LevelControlValve extends ControlValve {
     return advance;
   }
 
+  /**
+   * Applies an incremental level-control command.
+   *
+   * @param transientMode true to update the transient actuator target
+   */
   private void applyControlCommand(boolean transientMode) {
     controlError = levelSetpoint - measuredLevel;
     double currentCommand = transientMode ? getTargetPercentValveOpening() : getPercentValveOpening();
@@ -218,16 +294,30 @@ public class LevelControlValve extends ControlValve {
 
   /** Serializable checkpoint for embedded level-control state. */
   public static final class LevelControlTransientState extends TransientState {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
+    /** Level setpoint in percent. */
     private final double levelSetpoint;
+    /** Measured level in percent. */
     private final double measuredLevel;
+    /** Control action at capture. */
     private final ControlAction controlAction;
+    /** Controller gain at capture. */
     private final double controllerGain;
+    /** Level control error in percent. */
     private final double controlError;
+    /** Automatic-mode state at capture. */
     private final boolean autoMode;
+    /** Configured fail-safe opening percentage. */
     private final double failSafePosition;
+    /** Last physical step that advanced control. */
     private final UUID lastControlStepId;
 
+    /**
+     * Captures the level-control state.
+     *
+     * @param source valve to capture
+     */
     private LevelControlTransientState(LevelControlValve source) {
       super(source);
       levelSetpoint = source.levelSetpoint;

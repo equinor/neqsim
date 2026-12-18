@@ -1177,7 +1177,7 @@ class ProcessAutomationTest {
       boolean readOne = false;
       for (SimulationVariable v : vars) {
         try {
-          double val = auto.getVariableValue(v.getAddress(), null);
+          auto.getVariableValue(v.getAddress(), null);
           readOne = true;
           break;
         } catch (Exception e) {
@@ -1787,5 +1787,19 @@ class ProcessAutomationTest {
     assertEquals(2, o.get("count").getAsInt());
     assertFalse(o.get("parallel").getAsBoolean(), "ProcessModel batch has no copy(), so it must run sequentially");
     assertEquals(2, o.getAsJsonArray("results").size());
+  }
+
+  /** Check that a sized separator retains its mechanical basis and exposes it through both APIs. */
+  @Test
+  void designFlowIsPreferredForReporting() {
+    Separator separator = (Separator) process.getUnit("HP Sep");
+    String key = "design gas volume flow";
+    separator.addCapacityConstraint(new neqsim.process.equipment.capacity.CapacityConstraint(key).setDesignValue(100.0)
+        .setValueSupplier(() -> 89.0).setEnabled(true));
+    automation.enableCapacityConstraints(true);
+    assertFalse(separator.getCapacityConstraints().get("gasLoadFactor").isEnabled());
+    assertEquals(89.0, separator.getUtilizationSummary().get(key), 1e-8);
+    automation.enableCapacityConstraints();
+    assertTrue(separator.getCapacityConstraints().get("gasLoadFactor").isEnabled());
   }
 }

@@ -12,11 +12,29 @@ import neqsim.process.engineering.designcase.EngineeringCaseRunner;
 import neqsim.process.engineering.designcase.EngineeringCaseSet;
 import neqsim.process.processmodel.ProcessSystem;
 
-/** Iterates process cases and discipline modules until process values and physical design variables stabilize. */
+/**
+ * Iterates process cases and discipline modules until process values and physical design variables stabilize.
+ *
+ * @author NeqSim team
+ * @version 1.0
+ */
 public final class EngineeringDesignLoop {
+  /** Prevents construction of this utility class. */
   private EngineeringDesignLoop() {
   }
 
+  /**
+   * Runs the design loop on a copy of the base process.
+   *
+   * @param baseProcess process to copy and evaluate
+   * @param cases engineering case set
+   * @param configuredModules design modules
+   * @param configuredOptions loop options, or null to use defaults
+   * @return loop state, iteration evidence and resulting process
+   * @throws IllegalArgumentException if the base process or case set is null
+   * @throws EngineeringDesignDependencyException if a module returns an invalid result
+   * @throws EngineeringDesignConflictException if updates conflict
+   */
   public static EngineeringDesignLoopResult run(ProcessSystem baseProcess, EngineeringCaseSet cases,
       List<EngineeringDesignModule> configuredModules, EngineeringDesignLoopOptions configuredOptions) {
     if (baseProcess == null || cases == null) {
@@ -115,6 +133,14 @@ public final class EngineeringDesignLoop {
     return new EngineeringDesignLoopResult(false, "MAXIMUM_ITERATIONS_REACHED", state, iterations, working);
   }
 
+  /**
+   * Resolves proposals for one design-state key.
+   *
+   * @param key design-state key
+   * @param proposals proposed updates with their owners
+   * @return governing proposal
+   * @throws EngineeringDesignConflictException if proposals cannot be reconciled
+   */
   private static OwnedUpdate resolveUpdate(String key, List<OwnedUpdate> proposals) {
     if (proposals.size() == 1) {
       return proposals.get(0);
@@ -153,6 +179,12 @@ public final class EngineeringDesignLoop {
     return selected;
   }
 
+  /**
+   * Selects a deterministic owner when proposals are equivalent within tolerance.
+   *
+   * @param proposals proposed updates
+   * @return selected proposal, or null if they are not equivalent
+   */
   private static OwnedUpdate equivalentProposal(List<OwnedUpdate> proposals) {
     OwnedUpdate referenceProposal = proposals.get(0);
     OwnedUpdate selected = referenceProposal;
@@ -174,6 +206,14 @@ public final class EngineeringDesignLoop {
     return selected;
   }
 
+  /**
+   * Constructs a conflict diagnostic.
+   *
+   * @param key design-state key
+   * @param proposals conflicting updates
+   * @param reason reason for the conflict
+   * @return conflict exception with proposal details
+   */
   private static EngineeringDesignConflictException conflict(String key, List<OwnedUpdate> proposals, String reason) {
     StringBuilder diagnostic = new StringBuilder("Conflicting engineering design updates for ").append(key).append(": ")
         .append(reason).append("; proposals=");
@@ -188,16 +228,32 @@ public final class EngineeringDesignLoop {
     return new EngineeringDesignConflictException(key, diagnostic.toString());
   }
 
+  /** A proposed update and the identifier of its producing module. */
   private static final class OwnedUpdate {
+    /** Producing module identifier. */
     private final String moduleId;
+    /** Proposed update. */
     private final EngineeringDesignUpdate update;
 
+    /**
+     * Associates an update with its owner.
+     *
+     * @param moduleId producing module identifier
+     * @param update proposed update
+     */
     private OwnedUpdate(String moduleId, EngineeringDesignUpdate update) {
       this.moduleId = moduleId;
       this.update = update;
     }
   }
 
+  /**
+   * Evaluates all module constraints against the current state.
+   *
+   * @param moduleResults module results containing constraints
+   * @param state current design state
+   * @return evaluated constraints
+   */
   private static List<EngineeringConstraintResult> evaluateConstraints(
       List<EngineeringDesignModuleResult> moduleResults, EngineeringDesignState state) {
     List<EngineeringConstraintResult> results = new ArrayList<EngineeringConstraintResult>();
@@ -209,6 +265,13 @@ public final class EngineeringDesignLoop {
     return results;
   }
 
+  /**
+   * Computes relative change against the previous value.
+   *
+   * @param previous previous value, or null if absent
+   * @param selected selected value
+   * @return relative change, or positive infinity when no previous value exists
+   */
   private static double relativeChange(EngineeringDesignValue previous, double selected) {
     if (previous == null) {
       return Double.POSITIVE_INFINITY;
@@ -216,6 +279,12 @@ public final class EngineeringDesignLoop {
     return Math.abs(selected - previous.getValue()) / Math.max(Math.abs(previous.getValue()), 1.0e-12);
   }
 
+  /**
+   * Flattens case metrics into case-identifier and metric-name keys.
+   *
+   * @param report case-run report
+   * @return flattened metric values
+   */
   private static Map<String, Double> flattenProcessValues(EngineeringCaseRunReport report) {
     Map<String, Double> result = new java.util.LinkedHashMap<String, Double>();
     for (neqsim.process.engineering.designcase.DesignCaseResult designCase : report.getEnvelope().getCaseResults()) {
@@ -226,6 +295,13 @@ public final class EngineeringDesignLoop {
     return result;
   }
 
+  /**
+   * Computes the maximum relative change across matching process metrics.
+   *
+   * @param previous previous metrics, or null if unavailable
+   * @param current current metrics
+   * @return maximum relative change, or positive infinity for missing or different keys
+   */
   private static double relativeProcessChange(Map<String, Double> previous, Map<String, Double> current) {
     if (previous == null || !previous.keySet().equals(current.keySet())) {
       return Double.POSITIVE_INFINITY;
@@ -239,6 +315,12 @@ public final class EngineeringDesignLoop {
     return maximum;
   }
 
+  /**
+   * Counts satisfied constraints.
+   *
+   * @param results constraint results
+   * @return number of satisfied constraints
+   */
   private static int countSatisfied(List<EngineeringConstraintResult> results) {
     int count = 0;
     for (EngineeringConstraintResult result : results) {
@@ -249,6 +331,12 @@ public final class EngineeringDesignLoop {
     return count;
   }
 
+  /**
+   * Extracts scalar values from a design state.
+   *
+   * @param state design state
+   * @return values keyed by design variable
+   */
   private static Map<String, Double> designStateValues(EngineeringDesignState state) {
     Map<String, Double> result = new java.util.LinkedHashMap<String, Double>();
     for (Map.Entry<String, EngineeringDesignValue> entry : state.getValues().entrySet()) {
@@ -257,6 +345,13 @@ public final class EngineeringDesignLoop {
     return result;
   }
 
+  /**
+   * Compares design-state keys and exact double representations.
+   *
+   * @param first first state
+   * @param second second state
+   * @return true when both states have identical keys and values
+   */
   private static boolean sameState(Map<String, Double> first, Map<String, Double> second) {
     if (!first.keySet().equals(second.keySet())) {
       return false;

@@ -12,6 +12,7 @@ public class AttractiveTermPrDanesh extends AttractiveTermPr1978 {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Acentric-factor coefficient adjusted above the critical temperature. */
   double mMod = 0;
 
   /**

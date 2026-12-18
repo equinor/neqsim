@@ -137,13 +137,9 @@ public class SafetyInstrumentedFunction implements ProcessLogic {
 
     // Check bypass constraint
     int bypassedCount = 0;
-    int faultyCount = 0;
     for (Detector detector : detectors) {
       if (detector.isBypassed()) {
         bypassedCount++;
-      }
-      if (detector.isFaulty()) {
-        faultyCount++;
       }
     }
 

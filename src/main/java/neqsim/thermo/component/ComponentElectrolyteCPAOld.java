@@ -19,6 +19,7 @@ public class ComponentElectrolyteCPAOld extends ComponentModifiedFurstElectrolyt
 
   int cpaon = 1;
 
+  /** Association-site fraction derivatives with respect to component mole numbers. */
   private double[][] xsitedni = new double[0][0];
   double[] xsite = new double[0];
   double[] xsiteOld = new double[0];

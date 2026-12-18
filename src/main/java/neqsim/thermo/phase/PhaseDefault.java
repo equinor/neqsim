@@ -14,6 +14,7 @@ public class PhaseDefault extends Phase {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Prototype whose class is used to create phase components. */
   protected ComponentInterface defComponent = null;
 
   /**

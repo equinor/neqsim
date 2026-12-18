@@ -221,7 +221,7 @@ Six analytical/published benchmark cases verify solver accuracy:
 
 | # | Benchmark | Verification |
 |---|-----------|-------------|
-| 1 | Single Pipe (Darcy-Weisbach) | Swamee-Jain analytical pressure drop |
+| 1 | Single Pipe (Darcy-Weisbach) | Darcy-Weisbach pressure drop with the Haaland friction factor |
 | 2 | Two Parallel Pipes | Known flow split ratio $(D_1/D_2)^{5/2}$ |
 | 3 | Triangle Loop | Mass balance conservation at all nodes |
 | 4 | HC vs NR Cross-Verification | Both solvers converge to same solution |

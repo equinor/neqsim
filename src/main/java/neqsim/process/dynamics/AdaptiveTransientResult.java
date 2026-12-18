@@ -15,15 +15,25 @@ import java.util.UUID;
  * @version 1.0
  */
 public final class AdaptiveTransientResult implements Serializable {
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1000L;
+  /** Caller-provided parent step identity. */
   private final UUID physicalStepIdentifier;
+  /** Duration of the accepted step in seconds. */
   private final double acceptedStepSeconds;
+  /** Recommended next step duration in seconds. */
   private final double suggestedNextStepSeconds;
+  /** Maximum normalized difference between full and half-step states. */
   private final double normalizedError;
+  /** Variable responsible for the maximum normalized error. */
   private final String limitingVariable;
+  /** Number of trial attempts including the accepted attempt. */
   private final int attempts;
+  /** Number of attempts rejected before acceptance. */
   private final int rejectedAttempts;
+  /** Physical identity of the accepted first half step. */
   private final UUID firstHalfStepIdentifier;
+  /** Physical identity of the accepted second half step. */
   private final UUID secondHalfStepIdentifier;
 
   /**

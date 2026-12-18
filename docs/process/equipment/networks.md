@@ -9,6 +9,7 @@ Documentation for pipeline network modeling in NeqSim.
 - [Overview](#overview)
 - [PipeFlowNetwork](#pipeflownetwork)
 - [WellFlowlineNetwork](#wellflowlinenetwork)
+- [FlowlineWellGroup](#flowlinewellgroup)
 - [Network Architecture](#network-architecture)
 - [Usage Examples](#usage-examples)
 - [Advanced Features](#advanced-features)
@@ -260,6 +261,43 @@ A simplified network model using Beggs-Brill correlations instead of the full TD
 | Use Case | Detailed analysis | Quick screening |
 
 ---
+
+## FlowlineWellGroup
+
+`FlowlineWellGroup` solves the steady-state operating point of wells that commingle in one flowline, the way a GAP-style
+production network is set up and tuned to plant data. Each well is an inflow relationship on a stock-tank liquid basis, an
+equivalent tubing, a fixed-pressure-drop tree choke and a jumper; the wells share a flowline and riser with a fixed-pressure-drop
+topside choke, and the discharge pressure is fixed. Pipes are isothermal Beggs and Brill passes on a wellstream recombined
+from a characterized fluid with `WellstreamRecombiner`.
+
+```java
+WellstreamRecombiner recombiner = new WellstreamRecombiner(reservoirFluid);
+FlowlineWellGroup group = new FlowlineWellGroup("PA11");
+group.setFlowline(Arrays.asList(new FlowlineWellGroup.PipeSegment(3000.0, 0.0, 0.25, 4.5e-5),
+    new FlowlineWellGroup.PipeSegment(300.0, 120.0, 0.25, 4.5e-5)), 335.0, 1.0, 1.0);
+group.setTopsideChokePressureDrop(3.0);
+FlowlineWellGroup.Well well = group.addWell("A", recombiner.recombine(150.0, 0.1),
+    InflowPerformance.linear(40.0, 260.0));
+well.setTubing(2300.0, 2000.0, 0.1, 3.0e-5);
+well.setTreeChokePressureDrop(4.0);
+FlowlineWellGroup.Result result = group.solve(60.0);
+double rate = result.getWellResult("A").getRate();
+```
+
+Calibration controls: `Well.setActive(false)` masks a shut-in well; `setTreeChokePressureDrop` and
+`setTopsideChokePressureDrop` apply a measured choke drop; `setTubingMultipliers` and the flowline multipliers tune the
+friction and holdup of the Beggs and Brill pipes (`PipeBeggsAndBrills.calibrateFrictionMultiplier` fits a friction multiplier to a
+measured outlet pressure); `Well.calibrateReservoirPressure(pwf, rate)` (backed by
+`InflowPerformance.calibrateReservoirPressure`) resets the reservoir pressure from a
+downhole gauge and a measured rate; `Well.setReferenceRate` picks the lift-curve intersection nearest a measured rate when the
+curve is non-monotonic. A flowline whose wells only just fail to reach the discharge pressure is solved at the best attainable
+point and flagged by `Result.isMarginal()`.
+
+Validation: on a 2026 Njord A case (11 flowlines, 14 wells, rates, wellhead, flowing bottom-hole and manifold pressures tuned
+to plant data), the class reproduced the rates of an independent Python reference implementation of the same model to
+0.0 % for every well. This shows the Java port is faithful to the reference; it is not a validation of the model against GAP or
+plant data. `FlowlineWellGroup` is a standalone solver and is not yet coupled to `FieldNetworkTopology`, so it does not
+switch HP/LP/test routing.
 
 ## Advanced Features
 

@@ -209,7 +209,7 @@ through the project's selected interpreter/environment policy. Missing requested
 delivery status and nonzero strict exit, even when all supplied geometric criteria pass. Explicit `--no-cad` records CAD
 as not requested. DOCX is an optional editable companion; its absence does not substitute for the required PDF/HTML pair.
 
-`devtools/test_layout_study.py` exercises geometric failures, source gating, schema/frame rules, deterministic alternatives,
+`devtools/tests/test_layout_study.py` exercises geometric failures, source gating, schema/frame rules, deterministic alternatives,
 connection shortening, route estimates, stage-cache behavior and end-to-end examples where available. Test results establish the executed software scope only.
 
 On 22 November 2026 the suite ran 71 tests successfully with the connection-shortening and route-estimate cases added.

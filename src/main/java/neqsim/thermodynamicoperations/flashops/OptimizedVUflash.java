@@ -9,6 +9,7 @@ package neqsim.thermodynamicoperations.flashops;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -38,6 +39,8 @@ import neqsim.thermo.system.SystemInterface;
  * @author GitHub Copilot
  * @version $Id: $Id
  */
+@SuppressFBWarnings(value = {"CT_CONSTRUCTOR_THROW",
+    "EI_EXPOSE_REP2"}, justification = "Flash operations intentionally mutate the caller-owned thermodynamic system; constructor validation rejects invalid explicit policies before use.")
 public class OptimizedVUflash extends Flash {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
@@ -67,8 +70,8 @@ public class OptimizedVUflash extends Flash {
   private static final double MAX_DAMPING = 0.8;
   /** Relative volume residual accepted as a converged VU solution. */
   private static final double SOLUTION_VOLUME_TOL = 1.0e-3;
-  /** Relative energy residual accepted as a converged VU solution. */
-  private static final double SOLUTION_ENERGY_TOL = 1.0e-3;
+  /** Default relative energy residual accepted as a converged VU solution. */
+  public static final double DEFAULT_SOLUTION_ENERGY_TOLERANCE = 1.0e-3;
 
   // Performance tracking - instance-level to avoid cross-contamination between different systems
   private double lastPressure = Double.NaN;
@@ -76,6 +79,8 @@ public class OptimizedVUflash extends Flash {
   private boolean isWellBehaved = true;
   /** Whether the initialization TP flash may reuse the current system's K-values. */
   private final boolean warmStartInitialization;
+  /** Caller-owned relative internal-energy residual required for an accepted solution. */
+  private final double solutionEnergyTolerance;
   /** Number of Newton iterations used by the most recent solve. */
   private int lastIterationCount = 0;
   /** Whether the most recent solve met both V and U specifications. */
@@ -127,11 +132,34 @@ public class OptimizedVUflash extends Flash {
    * @param warmStartInitialization whether the initialization TP flash may reuse current K-values
    */
   public OptimizedVUflash(SystemInterface system, double Vspec, double Uspec, boolean warmStartInitialization) {
+    this(system, Vspec, Uspec, warmStartInitialization, DEFAULT_SOLUTION_ENERGY_TOLERANCE);
+  }
+
+  /**
+   * Constructor with an explicit relative internal-energy acceptance tolerance.
+   *
+   * <p>
+   * The tolerance controls whether the ordinary Newton result is accepted or the detached recovery and constant-volume
+   * polish stages continue. It never changes the specified volume or internal energy.
+   * </p>
+   *
+   * @param system thermodynamic system to flash
+   * @param Vspec specified total volume
+   * @param Uspec specified internal energy
+   * @param warmStartInitialization whether the initialization TP flash may reuse current K-values
+   * @param solutionEnergyTolerance finite positive relative residual required for acceptance
+   */
+  public OptimizedVUflash(SystemInterface system, double Vspec, double Uspec, boolean warmStartInitialization,
+      double solutionEnergyTolerance) {
+    if (!Double.isFinite(solutionEnergyTolerance) || solutionEnergyTolerance <= 0.0 || solutionEnergyTolerance > 1.0) {
+      throw new IllegalArgumentException("VU solution energy tolerance must be finite and in (0, 1]");
+    }
     this.system = system;
     this.tpFlash = createFixedInventoryFlash(system);
     this.Vspec = Vspec;
     this.Uspec = Uspec;
     this.warmStartInitialization = warmStartInitialization;
+    this.solutionEnergyTolerance = solutionEnergyTolerance;
   }
 
   /**
@@ -297,18 +325,17 @@ public class OptimizedVUflash extends Flash {
 
         // Also check actual volume and energy specification errors
         double volErr = Math.abs((system.getVolume() - Vspec) / Vspec);
-        double hTarget = Uspec + system.getPressure() * Vspec;
-        double hErr = Math.abs((system.getEnthalpy() - hTarget) / Math.max(Math.abs(hTarget), 1.0));
+        double uErr = Math.abs((system.getInternalEnergy() - Uspec) / Math.max(Math.abs(Uspec), 1.0));
 
         // Early termination only if BOTH iteration convergence AND specification errors are
         // small
-        if (totalError < tolerance && volErr < 1e-6 && hErr < 1e-5) {
+        if (totalError < tolerance && volErr < 1e-6 && uErr < Math.min(1.0e-5, solutionEnergyTolerance)) {
           isWellBehaved = true;
           lastRunConverged = true;
           break;
         }
 
-        double specificationResidual = Math.max(volErr, hErr);
+        double specificationResidual = Math.max(volErr, uErr);
         if (specificationResidual < bestResidual) {
           bestResidual = specificationResidual;
           bestPres = nyPres;
@@ -426,14 +453,13 @@ public class OptimizedVUflash extends Flash {
         return false;
       }
       double volume = state.getVolume();
-      double enthalpy = state.getEnthalpy();
-      if (!Double.isFinite(volume) || !Double.isFinite(enthalpy) || Vspec <= 0.0) {
+      double internalEnergy = state.getInternalEnergy();
+      if (!Double.isFinite(volume) || !Double.isFinite(internalEnergy) || Vspec <= 0.0) {
         return false;
       }
       double volumeError = Math.abs((volume - Vspec) / Vspec);
-      double enthalpyTarget = Uspec + pressure * Vspec;
-      double energyError = Math.abs((enthalpy - enthalpyTarget) / Math.max(Math.abs(enthalpyTarget), 1.0));
-      return volumeError < SOLUTION_VOLUME_TOL && energyError < SOLUTION_ENERGY_TOL;
+      double energyError = Math.abs((internalEnergy - Uspec) / Math.max(Math.abs(Uspec), 1.0));
+      return volumeError < SOLUTION_VOLUME_TOL && energyError < solutionEnergyTolerance;
     } catch (RuntimeException ex) {
       logger.warn("Could not evaluate VU flash residuals: " + ex.getMessage());
       return false;
@@ -526,6 +552,15 @@ public class OptimizedVUflash extends Flash {
   }
 
   /**
+   * Returns the caller-owned relative internal-energy residual required for acceptance.
+   *
+   * @return relative internal-energy tolerance
+   */
+  public double getSolutionEnergyTolerance() {
+    return solutionEnergyTolerance;
+  }
+
+  /**
    * Returns whether the most recent run needed the equilibrium polish stage after the Q-function Newton iteration (and
    * its cold retry) missed the specification.
    *
@@ -578,11 +613,16 @@ public class OptimizedVUflash extends Flash {
   /**
    * Returns the scaled internal-energy residual of the state currently held by the system.
    *
-   * @return {@code (U - Uspec)/max(|Uspec|, 1)} with {@code U = H - PV}
+   * <p>
+   * Use the same phase-summed internal-energy property that callers validate. Reconstructing U from separately
+   * aggregated H, P and V can select a different numerical residual at a phase boundary and falsely publish a VU
+   * iterate that the owning equipment must reject.
+   * </p>
+   *
+   * @return {@code (U - Uspec)/max(|Uspec|, 1)}
    */
   private double currentEnergyResidual() {
-    double energy = system.getEnthalpy() - system.getPressure() * system.getVolume();
-    return (energy - Uspec) / Math.max(Math.abs(Uspec), 1.0);
+    return (system.getInternalEnergy() - Uspec) / Math.max(Math.abs(Uspec), 1.0);
   }
 
   /**

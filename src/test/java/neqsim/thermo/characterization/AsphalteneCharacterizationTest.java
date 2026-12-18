@@ -13,12 +13,6 @@ import org.junit.jupiter.api.Test;
  */
 public class AsphalteneCharacterizationTest {
   @Test
-  void testDefaultConstructor() {
-    AsphalteneCharacterization characterization = new AsphalteneCharacterization();
-    assertNotNull(characterization);
-  }
-
-  @Test
   void testConstructorWithSARAFractions() {
     // SARA fractions that sum to 1.0
     AsphalteneCharacterization characterization = new AsphalteneCharacterization(0.5, 0.3, 0.15, 0.05);
@@ -46,17 +40,6 @@ public class AsphalteneCharacterizationTest {
 
     // CII = (0.4 + 0.1) / (0.35 + 0.15) = 0.5 / 0.5 = 1.0
     double expectedCII = (0.4 + 0.1) / (0.35 + 0.15);
-    assertEquals(expectedCII, characterization.getColloidalInstabilityIndex(), 0.001);
-  }
-
-  @Test
-  void testColloidalInstabilityIndex() {
-    // Create characterization with known SARA values
-    AsphalteneCharacterization characterization = new AsphalteneCharacterization(0.5, 0.3, 0.15, 0.05);
-
-    // CII = (Saturates + Asphaltenes) / (Aromatics + Resins)
-    // = (0.5 + 0.05) / (0.3 + 0.15) = 0.55 / 0.45 = 1.222
-    double expectedCII = (0.5 + 0.05) / (0.3 + 0.15);
     assertEquals(expectedCII, characterization.getColloidalInstabilityIndex(), 0.001);
   }
 

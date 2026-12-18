@@ -2,7 +2,7 @@
 name: neqsim-pvt-fluid-study-report
 version: "1.0.0"
 description: "Executes a professional PVT and fluid characterization study report from samples and laboratory analyses to final EOS model, ALL effective parameters and verified E300 file. USE WHEN: a complete PVT report, sample QC, recombination, heavy-end characterization, calibration/hold-out validation, full parameter/BIP documentation, E300 handover or neqsim pvt-study workflow is requested."
-last_verified: "2026-11-25"
+last_verified: "2026-12-13"
 requires:
   python_packages: [python-docx, matplotlib, pyyaml, jpype1]
 ---
@@ -73,6 +73,15 @@ Recombination cannot establish that a nonrepresentative sample was repaired.
 Keep absent phases unavailable rather than reading phase zero as oil.
 
 ## Supported physics and deliberate limits
+
+`fluid.characterization.plus_fraction_model` defaults to `Pedersen`. For
+`Whitson Gamma Model`, supply `gamma_alpha` (dimensionless, positive, at most
+170) and `gamma_eta_g_mol` (positive and below the plus mean in g/mol).
+Do not supply gamma parameters with Pedersen. Review the Java readback in
+`characterization.method` in the Characterization audit, including beta,
+density correlation and requested versus effective and generated lump counts.
+Do not relax closure tolerances to make a split pass. See the
+[plus-fraction contract](../../../docs/pvtsimulation/pvt_fluid_study_report.md#plus-fraction-method).
 
 The first workflow supports plain hydrocarbon SRK/PR-family models with classic
 mixing. Read `PVTFluidStudy` guards for the exact exportable model contract; a
@@ -190,7 +199,7 @@ Related: `neqsim-eos-regression`, `neqsim-phase-envelope`,
 
 Use the binary PR reference and frozen scope in
 `src/test/resources/neqsim/pvtsimulation/binary-tank/` with
-`devtools/test_binary_reservoir_java.py` when assessing predicted produced
+`devtools/tests/reservoir/test_binary_reservoir_java.py` when assessing predicted produced
 composition and surface GOR alongside bounded volume matching. See
 `docs/pvtsimulation/reservoir_phase_production.md` for the complete protocol,
 separate laboratory/reservoir holdouts, units and finite-substep limits.

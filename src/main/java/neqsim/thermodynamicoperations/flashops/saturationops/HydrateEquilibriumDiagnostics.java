@@ -4,17 +4,36 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import neqsim.thermo.phase.PhaseHydrate;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 
 /**
- * Immutable numerical and fluid-phase evidence from a hydrate-temperature calculation. Numerical convergence and CO2
+ * Immutable numerical and fluid-phase evidence from a hydrate boundary calculation. Numerical convergence and CO2
  * saturation describe the calculated state, not experimental qualification, drilling-fluid applicability, or the amount
  * of hydrate formed.
  */
 public final class HydrateEquilibriumDiagnostics implements Serializable {
   private static final long serialVersionUID = 1000L;
   private final boolean converged;
+
+  /** Competing water reference at a hydrate boundary. */
+  public enum WaterReference {
+    /** Ice Ih supplies the water chemical potential. */
+    ICE_IH,
+    /** The aqueous phase supplies the water chemical potential. */
+    AQUEOUS_WATER,
+    /** Water vapor in the gas phase supplies the chemical potential. */
+    GAS_WATER,
+    /** Another fluid phase supplies the water chemical potential, for example oil. */
+    FLUID_WATER,
+    /** No verified phase boundary. */
+    UNRESOLVED
+  }
+
+  private final WaterReference waterReference;
+  private final int hydrateStructure;
+  private final boolean structureHEvaluated;
   private final double temperature;
   private final double pressure;
   private final double hydrateResidual;
@@ -36,6 +55,38 @@ public final class HydrateEquilibriumDiagnostics implements Serializable {
    */
   HydrateEquilibriumDiagnostics(SystemInterface system, boolean converged, double hydrateResidual,
       double trialDistance) {
+    this(system, converged, hydrateResidual, trialDistance, false);
+  }
+
+  /**
+   * Captures independent values rather than retaining a mutable thermodynamic system.
+   *
+   * @param system calculated system
+   * @param converged whether the hydrate water-fugacity equation converged
+   * @param hydrateResidual dimensionless 1 - hydrate-water fugacity / reference-water fugacity
+   * @param trialDistance minimum vapour/liquid CO2 trial distance for the aqueous feed, or NaN if not assessed
+   * @param iceReference whether ice Ih supplies the reference water chemical potential
+   */
+  HydrateEquilibriumDiagnostics(SystemInterface system, boolean converged, double hydrateResidual, double trialDistance,
+      boolean iceReference) {
+    if (!converged) {
+      waterReference = WaterReference.UNRESOLVED;
+      hydrateStructure = 0;
+    } else {
+      int waterPhase = HydrateFormationTemperatureFlash.findWaterPhaseIndex(system);
+      PhaseType referenceType = system.getPhase(waterPhase).getType();
+      if (iceReference) {
+        waterReference = WaterReference.ICE_IH;
+      } else if (referenceType == PhaseType.AQUEOUS) {
+        waterReference = WaterReference.AQUEOUS_WATER;
+      } else if (referenceType == PhaseType.GAS) {
+        waterReference = WaterReference.GAS_WATER;
+      } else {
+        waterReference = WaterReference.FLUID_WATER;
+      }
+      hydrateStructure = ((PhaseHydrate) system.getPhases()[4]).getStableHydrateStructure();
+    }
+    structureHEvaluated = converged && ((PhaseHydrate) system.getPhases()[4]).getStructureH() != null;
     this.converged = converged;
     this.temperature = system.getTemperature();
     this.pressure = system.getPressure();
@@ -79,6 +130,44 @@ public final class HydrateEquilibriumDiagnostics implements Serializable {
     this.componentBalanceResidual = balance;
     this.chargeResidual = charge;
     this.fluidFugacityResidual = system.getNumberOfPhases() == 2 ? fugacity : Double.NaN;
+  }
+
+  /**
+   * Identifies the reference used at the verified boundary. This flag does not report a phase amount.
+   *
+   * @return true if converged on the ice Ih reference
+   */
+  public boolean isIceReference() {
+    return waterReference == WaterReference.ICE_IH;
+  }
+
+  /** @return selected water reference, or UNRESOLVED if the calculation did not converge */
+  public WaterReference getWaterReference() {
+    return waterReference == null ? WaterReference.UNRESOLVED : waterReference;
+  }
+
+  /** @return selected cage structure (1 for sI, 2 for sII, 3 for sH), or 0 if unresolved */
+  public int getHydrateStructure() {
+    return hydrateStructure;
+  }
+
+  /** @return true when an sH candidate with fitted guest parameters participated at the verified boundary */
+  public boolean wasStructureHEvaluated() {
+    return structureHEvaluated;
+  }
+
+  /** @return standard lattice label sI, sII or sH, or UNRESOLVED if no lattice was verified */
+  public String getHydrateStructureName() {
+    switch (hydrateStructure) {
+    case 1:
+      return "sI";
+    case 2:
+      return "sII";
+    case 3:
+      return "sH";
+    default:
+      return "UNRESOLVED";
+    }
   }
 
   /** @return true when the hydrate water-fugacity equation met its numerical tolerance */

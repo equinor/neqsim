@@ -19,6 +19,7 @@ import java.util.List;
  * @version 1.0
  */
 public final class EntrainmentApplicability implements Serializable {
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1L;
 
   /** True if every input is inside the provider's validity envelope. */

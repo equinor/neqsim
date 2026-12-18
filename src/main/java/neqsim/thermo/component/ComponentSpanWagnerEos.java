@@ -9,6 +9,7 @@ import neqsim.thermo.phase.PhaseInterface;
  * @author esol
  */
 public class ComponentSpanWagnerEos extends ComponentEos {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000;
 
   /**

@@ -39,7 +39,7 @@ summaries and the archive SHA256. The existing auditor reconstructs every raw
 hash, roster, work count, equilibrium gate and baseline/candidate/control
 comparison; its new retained-evidence test runs in the existing Python workflow.
 From the repository root, replay it with
-`python -m unittest discover -s devtools -p test_benchmark_huron_vidal_rows.py -v`
+`python -m unittest discover -s devtools/tests -t devtools -p test_benchmark_huron_vidal_rows.py -v`
 and repeat with `python -O`. This audits frozen data and executes the receipt
 failure controls; it does not launch JVM timing measurements.
 

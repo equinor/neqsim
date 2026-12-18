@@ -5,7 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import neqsim.process.engineering.calculation.EngineeringCalculationResult;
 import neqsim.process.equipment.network.FieldNetworkTopology;
@@ -20,11 +23,14 @@ import neqsim.process.mechanicaldesign.pipeline.DnvStF101PipelineAssessment;
 import neqsim.process.mechanicaldesign.pipeline.DnvStF101PipelineDesignInput;
 import neqsim.process.mechanicaldesign.pipeline.DnvStF101PipelineDesignInput.FabricationRoute;
 import neqsim.process.mechanicaldesign.pipeline.DnvStF101PipelineDesignInput.SafetyClass;
+import neqsim.process.mechanicaldesign.pipeline.PipeMechanicalDesignCalculator;
 import neqsim.process.mechanicaldesign.subsea.DnvRpF109OnBottomStabilityAssessment;
 import neqsim.process.mechanicaldesign.subsea.DnvRpF109OnBottomStabilityInput;
 import neqsim.process.mechanicaldesign.subsea.DnvRpF109OnBottomStabilityInput.AssetType;
 import neqsim.process.mechanicaldesign.subsea.DnvRpF109OnBottomStabilityInput.LateralMethod;
 import neqsim.process.mechanicaldesign.subsea.DnvRpF109OnBottomStabilityInput.LoadCase;
+import neqsim.process.mechanicaldesign.subsea.DnvRpF109StabilityCheck;
+import neqsim.process.mechanicaldesign.subsea.DnvRpF109StabilityCheck.LimitState;
 import neqsim.process.mechanicaldesign.subsea.SURFCostEstimator.LineDesign;
 
 /**
@@ -68,7 +74,12 @@ class SubseaLineMechanicalScreeningTest {
     assertTrue(limitStates.get("production-flowline").getValue().areAllScreeningChecksPassing());
     assertTrue(stability.get("production-flowline").getValue().areAllScreeningChecksPassing());
     assertEquals(9, limitStates.get("production-flowline").getValue().getChecks().size());
-    assertEquals(2, stability.get("production-flowline").getValue().getChecks().size());
+    List<DnvRpF109StabilityCheck> stabilityChecks = stability.get("production-flowline").getValue().getChecks();
+    assertEquals(3, stabilityChecks.size());
+    assertEquals(
+        EnumSet.of(LimitState.STATIC_VERTICAL_STABILITY, LimitState.VERTICAL_STABILITY,
+            LimitState.ABSOLUTE_LATERAL_STABILITY),
+        stabilityChecks.stream().map(DnvRpF109StabilityCheck::getLimitState).collect(Collectors.toSet()));
     assertEquals("production-flowline", limitStates.get("production-flowline").getContext().getDesignCaseId());
     assertSame(limitStateInput, design.getDnvStF101Input());
     assertSame(stabilityInput, design.getOnBottomStabilityInput());
@@ -107,6 +118,24 @@ class SubseaLineMechanicalScreeningTest {
   }
 
   /**
+   * Accept written forms of the legacy screening codes and direct DNV-ST-F101 to its typed input.
+   */
+  @Test
+  void acceptsWrittenLegacyDesignCodesAndDirectsDnvStF101ToTypedInput() {
+    assertEquals(PipeMechanicalDesignCalculator.DNV_OS_F101,
+        LineDesign.builder(8.625).wallThicknessMm(8.0).designCode("DNV-OS-F101").build().getDesignCode());
+    assertEquals(PipeMechanicalDesignCalculator.ASME_B31_8,
+        LineDesign.builder(8.625).wallThicknessMm(8.0).designCode("asme b31.8").build().getDesignCode());
+    assertEquals(PipeMechanicalDesignCalculator.DNV_OS_F101, LineDesign.builder(8.625).wallThicknessMm(8.0)
+        .designCode(PipeMechanicalDesignCalculator.DNV_OS_F101).build().getDesignCode());
+
+    IllegalArgumentException currentEdition = assertThrows(IllegalArgumentException.class,
+        () -> LineDesign.builder(8.625).designCode("DNV-ST-F101"));
+    assertTrue(currentEdition.getMessage().contains("dnvStF101Input"));
+    assertThrows(IllegalArgumentException.class, () -> LineDesign.builder(8.625).designCode("ISO 13623"));
+  }
+
+  /**
    * Preserve a failed engineering check as evidence instead of clipping or approving the design.
    */
   @Test
@@ -136,8 +165,8 @@ class SubseaLineMechanicalScreeningTest {
   private DnvStF101PipelineDesignInput dnvInput(double operatingPressureMPa, double incidentalPressureMPa) {
     return DnvStF101PipelineDesignInput.builder().safetyClass(SafetyClass.MEDIUM)
         .fabricationRoute(FabricationRoute.SEAMLESS).geometry(OUTSIDE_DIAMETER_M, WALL_THICKNESS_M, 0.001)
-        .fabrication(0.10, 0.005, 0.03, 1.0).material(448.0, 531.0, 207000.0, 0.30)
-        .resistanceFactors(1.0, 1.0, 0.96, 1.15)
+        .limitStateWallThicknesses(0.0072, WALL_THICKNESS_M).fabrication(0.10, 0.005, 0.03, 1.0)
+        .material(448.0, 531.0, 207000.0, 0.30).resistanceFactors(1.0, 1.0, 0.96, 1.15)
         .pressures(operatingPressureMPa, incidentalPressureMPa, 1.0, 0.2, incidentalPressureMPa + 1.0, 1.0)
         .designLoads(20.0, 1.0, 0.0).installationStrains(0.0, 0.001, 0.0, 0.02).fatigueCurve(12.0, 3.0, 1.0, 3.0)
         .addFatigueBin(20.0, 1000.0).build();

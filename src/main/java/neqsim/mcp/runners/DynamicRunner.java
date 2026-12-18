@@ -4,7 +4,10 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.process.processmodel.ProcessSystem;
@@ -23,6 +26,8 @@ import neqsim.process.util.DynamicProcessHelper;
  * @version 1.0
  */
 public class DynamicRunner {
+
+  private static final int MAX_STEPS = 10000;
 
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
@@ -57,7 +62,7 @@ public class DynamicRunner {
     JsonObject input;
     try {
       input = JsonParser.parseString(json).getAsJsonObject();
-    } catch (Exception e) {
+    } catch (JsonParseException | IllegalStateException e) {
       return errorJson("JSON_PARSE_ERROR", "Failed to parse JSON: " + e.getMessage(), "Ensure the JSON is well-formed");
     }
 
@@ -72,12 +77,15 @@ public class DynamicRunner {
 
       String processJsonStr = input.get("processJson").isJsonObject()
           ? GSON.toJson(input.getAsJsonObject("processJson"))
-          : input.get("processJson").getAsString();
+          : ModelRegistry.resolve(input.get("processJson").getAsString());
       String normalizedProcessJson = ProcessRunner.normalizeProcessJson(processJsonStr);
 
-      String ssResult = ProcessRunner.run(normalizedProcessJson);
+      java.util.concurrent.atomic.AtomicReference<ProcessSystem> initialized = new java.util.concurrent.atomic.AtomicReference<>();
+      String ssResult = ProcessRunner.validateAndRun(normalizedProcessJson, initialized::set);
       JsonObject ssResponse = JsonParser.parseString(ssResult).getAsJsonObject();
-      if (!"success".equals(ssResponse.get("status").getAsString())) {
+      if (!"success".equals(ssResponse.get("status").getAsString())
+          || !ssResponse.getAsJsonObject("validation").get("valid").getAsBoolean()) {
+        ssResponse.addProperty("status", "error");
         ssResponse.addProperty("tool", "runDynamic");
         ssResponse.addProperty("upstreamTool", "runProcess");
         ApiEnvelope.applyStandardFields(ssResponse, "runDynamic", null,
@@ -87,12 +95,26 @@ public class DynamicRunner {
         return GSON.toJson(ssResponse);
       }
 
-      // Rebuild process for dynamic simulation
-      ProcessSystem process = ProcessSystem.fromJsonAndRun(normalizedProcessJson).getProcessSystem();
+      ProcessSystem process = initialized.get();
+      if (process == null) {
+        return errorJson("UNSUPPORTED_DYNAMIC_MODEL", "runDynamic requires a single process area",
+            "Provide a process array containing the connected transient equipment.");
+      }
 
       // --- Instrument with controllers ---
-      double timeStep = input.has("timeStep_seconds") ? input.get("timeStep_seconds").getAsDouble() : 1.0;
-      double duration = input.has("duration_seconds") ? input.get("duration_seconds").getAsDouble() : 600.0;
+      double[] timeGrid;
+      double timeStep;
+      try {
+        BigDecimal requestedStep = input.has("timeStep_seconds") ? input.get("timeStep_seconds").getAsBigDecimal()
+            : BigDecimal.ONE;
+        BigDecimal requestedDuration = input.has("duration_seconds") ? input.get("duration_seconds").getAsBigDecimal()
+            : BigDecimal.valueOf(600);
+        timeGrid = buildTimeGrid(requestedDuration, requestedStep);
+        timeStep = requestedStep.doubleValue();
+      } catch (IllegalArgumentException e) {
+        return errorJson("INVALID_TIME_GRID", e.getMessage(),
+            "Use positive finite values with at most 10000 distinct integration steps.");
+      }
 
       DynamicProcessHelper helper = new DynamicProcessHelper(process);
       helper.setDefaultTimeStep(timeStep);
@@ -118,11 +140,16 @@ public class DynamicRunner {
         }
       }
 
-      helper.instrumentAndControl();
+      JsonObject definition = JsonParser.parseString(normalizedProcessJson).getAsJsonObject();
+      DynamicBoundaryScenario scenario = new DynamicBoundaryScenario(input, definition, process);
+      helper.instrumentAndControl(!definition.has("controlPhilosophy"));
+      DynamicControlPhilosophy philosophy = new DynamicControlPhilosophy(process, helper, definition);
+      scenario.sample(0.0);
+      philosophy.record();
 
       // --- Run transient ---
-      int steps = (int) Math.ceil(duration / timeStep);
-      int maxSteps = Math.min(steps, 10000); // safety limit
+      int steps = timeGrid.length - 1;
+      double previousTime = 0.0;
 
       // Collect time-series for all transmitters
       java.util.Map<String, neqsim.process.measurementdevice.MeasurementDeviceInterface> transmitters = helper
@@ -143,9 +170,16 @@ public class DynamicRunner {
       }
 
       // Run transient steps
-      for (int step = 1; step <= maxSteps; step++) {
-        process.runTransient();
-        double t = step * timeStep;
+      for (int step = 1; step <= steps; step++) {
+        double t = timeGrid[step];
+        java.util.UUID stepId = java.util.UUID.randomUUID();
+        process.runTransient(t - previousTime, stepId);
+        if (!stepId.equals(process.getCalculationIdentifier())) {
+          throw new IllegalStateException("Transient step was interrupted at " + previousTime + " s");
+        }
+        previousTime = t;
+        scenario.sample(t);
+        philosophy.record();
         timeArr.add(t);
         for (java.util.Map.Entry<String, neqsim.process.measurementdevice.MeasurementDeviceInterface> entry : transmitters
             .entrySet()) {
@@ -155,10 +189,12 @@ public class DynamicRunner {
 
       // --- Build response ---
       JsonObject data = new JsonObject();
-      data.addProperty("duration_seconds", duration);
+      data.addProperty("duration_seconds", timeGrid[steps]);
       data.addProperty("timeStep_seconds", timeStep);
-      data.addProperty("totalSteps", maxSteps);
+      data.addProperty("totalSteps", steps);
       data.add("time_seconds", timeArr);
+      scenario.addResults(data);
+      philosophy.addResults(data);
 
       JsonObject seriesObj = new JsonObject();
       for (java.util.Map.Entry<String, JsonArray> entry : series.entrySet()) {
@@ -199,7 +235,7 @@ public class DynamicRunner {
           ApiEnvelope.qualityGate("passed", "Dynamic simulation completed", true));
 
       return GSON.toJson(response);
-    } catch (Exception e) {
+    } catch (RuntimeException e) {
       String hint = "Ensure process is valid and converges in steady-state first";
       String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
       if (msg != null
@@ -212,6 +248,35 @@ public class DynamicRunner {
       }
       return errorJson("DYNAMIC_ERROR", "Dynamic simulation failed: " + msg, hint);
     }
+  }
+
+  /**
+   * Builds the integration and reporting grid using the submitted decimal values, rounding each sample to double only
+   * once. The last sample is exactly the requested duration in double precision.
+   *
+   * @param duration the requested duration in seconds
+   * @param timeStep the requested nominal step in seconds
+   * @return strictly increasing sample times, including zero and the duration
+   * @throws IllegalArgumentException if the grid exceeds the step limit or is not representable
+   */
+  static double[] buildTimeGrid(BigDecimal duration, BigDecimal timeStep) {
+    double finalTime = duration.doubleValue();
+    double nominalStep = timeStep.doubleValue();
+    if (!Double.isFinite(finalTime) || finalTime <= 0.0 || !Double.isFinite(nominalStep) || nominalStep <= 0.0) {
+      throw new IllegalArgumentException("Duration and time step must be positive finite numbers.");
+    }
+    if (duration.compareTo(timeStep.multiply(BigDecimal.valueOf(MAX_STEPS))) > 0) {
+      throw new IllegalArgumentException("Time grid exceeds the 10000-step limit.");
+    }
+    int steps = duration.divide(timeStep, 0, RoundingMode.CEILING).intValueExact();
+    double[] grid = new double[steps + 1];
+    for (int step = 1; step <= steps; step++) {
+      grid[step] = step == steps ? finalTime : timeStep.multiply(BigDecimal.valueOf(step)).doubleValue();
+      if (grid[step] <= grid[step - 1]) {
+        throw new IllegalArgumentException("Time samples are not distinct in double precision.");
+      }
+    }
+    return grid;
   }
 
   /**

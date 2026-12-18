@@ -163,9 +163,13 @@ After initialization, the most common phase accessors are:
 | Dynamic viscosity with unit | `getViscosity("cP")` | requested unit |
 | Thermal conductivity | `getThermalConductivity()` | W/(m·K) |
 | Thermal conductivity with unit | `getThermalConductivity("W/mK")` | requested unit |
-| Mass density | `getDensity()` | kg/m³ |
-| Mass density with unit | `getDensity("kg/m3")` | requested unit |
+| EOS mass density | `getDensity()` | kg/m³ |
+| Physical-property mass density with unit | `getDensity("kg/m3")` | requested unit |
 | Kinematic viscosity | `getPhysicalProperties().getKinematicViscosity()` | m²/s |
+
+Kinematic viscosity is dynamic viscosity divided by the selected physical-property density. This includes
+the volume correction when it is enabled. Liquid pipe Reynolds numbers therefore use the same density
+as the Darcy-Weisbach momentum term.
 
 Diffusion coefficients are available from the phase's `PhysicalProperties` object. Use
 `getDiffusionCoefficient(i, j)` or `getDiffusionCoefficient(component1, component2)` for a

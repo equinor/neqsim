@@ -1,6 +1,7 @@
 package neqsim.process.equipment.reactor.sulfurrecovery;
 
 import java.util.UUID;
+import neqsim.process.mechanicaldesign.reactor.ReactionChamberMechanicalDesign;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.system.SystemInterface;
@@ -9,6 +10,21 @@ import neqsim.thermo.system.SystemInterface;
 public class ThermalIncinerator extends TwoPortEquipment {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+  /** Mechanical design basis and latest result. */
+  private ReactionChamberMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public ReactionChamberMechanicalDesign getMechanicalDesign() {
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new ReactionChamberMechanicalDesign(this));
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    getMechanicalDesign();
+  }
 
   private double temperatureK = 1073.15;
   private double residenceTimeSeconds = 1.0;

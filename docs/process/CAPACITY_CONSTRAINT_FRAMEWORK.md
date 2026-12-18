@@ -1612,8 +1612,9 @@ pipe.addCapacityConstraint(gradient);
 
 **Notes:**
 - **COMPRESSOR_MIN_SPEED**: This is a "minimum constraint" - utilization is calculated as `minSpeed / currentSpeed`. Values < 1.0 mean operating safely above minimum; values > 1.0 mean operating below minimum (violation).
-- **COMPRESSOR_POWER**: Utilization vs speed-dependent max power from driver curve. Shows actual operating margin at current speed. 100% means the driver is at its maximum power output at the current speed.
-- **ratedPower**: Utilization vs driver's rated power (for capacity planning). Shows what fraction of the motor's full rating is being used, regardless of current speed.
+- The compressor's native `power` constraint reports shaft duty as a percentage of available power at the current speed. Without a speed-based driver limit it uses mechanical design power, then 110% of the driver rating. A separate user-defined kW constraint retains its own basis.
+- The planning constraint `ratedPower` reports shaft duty as a percentage of the driver rating, falling back to mechanical design power.
+- Check `isEnabled()` before interpreting either percentage. With no finite positive basis the constraint is disabled and its raw zero is a placeholder. A configured idle machine can legitimately report 0%. Assigning mechanical design power in kW activates the applicable constraints without rebuilding the chart. Explicitly disabled constraints stay disabled when that rating changes.
 - **COMPRESSOR_SURGE_MARGIN** and **COMPRESSOR_STONEWALL_MARGIN**: Minimum margin utilization is `requiredMargin / currentMargin`. Safe margins exceed the required minimum. Read the actual constraint direction and unit; legacy strategy constraints can use different definitions.
 
 ## Flow-Induced Vibration (FIV) Analysis

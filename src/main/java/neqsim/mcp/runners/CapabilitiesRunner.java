@@ -179,7 +179,10 @@ public class CapabilitiesRunner {
     root.add("toolCapabilities", toolCapabilities);
     root.add("toolCatalogCoverage", buildToolCatalogCoverage(toolCapabilities));
     root.add("implementationInventory", McpImplementationInventory.build(toolCapabilities));
-    root.add("engineeringCoverage", EngineeringCoverageCatalog.summary());
+    JsonObject coverageSummary = EngineeringCoverageCatalog.summary();
+    // Per-domain counts are available separately through the coverage resource.
+    coverageSummary.remove("domains");
+    root.add("engineeringCoverage", coverageSummary);
     root.add("phase0EvidenceInventory", McpEvidenceInventory.build());
     root.add("setupTemplates", buildSetupTemplates());
     root.add("processJsonContract", buildProcessJsonContract());
@@ -283,6 +286,19 @@ public class CapabilitiesRunner {
         eosModels(), processUnits(), "process-system",
         Arrays.asList("Recycle loops and distillation columns may require convergence tuning",
             "Equipment models use steady-state assumptions unless dynamic mode is selected"));
+    addToolCapability(tools, "characterizeFluid", "characterize_fluid", "FluidCharacterizationRunner", "pvt",
+        "Single-bottle characterization and E300 export",
+        Arrays.asList("componentsMolPct", "plus", "groups", "temperatureC", "eos"),
+        Arrays.asList("tbp", "fit", "lab", "kij"), Arrays.asList("PR", "SRK"),
+        Arrays.asList("g/mol", "g/cm3", "C", "bara"), "pvt-experiment",
+        Arrays.asList("Pedersen only. Single flash at 15 C and 1.01325 bara."));
+    addToolCapability(tools, "runOptimization", "run_optimization", "FlowsheetStudy", "process",
+        "Bounded flowsheet grid screening", Arrays.asList("model", "variables", "objective"),
+        Arrays.asList("utilities", "constraints"), eosModels(), processUnits(), "process-system",
+        Arrays.asList("Single area, up to 256 samples, no global optimality guarantee"));
+    addToolCapability(tools, "checkProductSpecs", "check_product_specs", "FlowsheetStudy", "process",
+        "Stream product checks", Arrays.asList("model", "constraints"), Collections.<String>emptyList(), eosModels(),
+        processUnits(), "process-system", Arrays.asList("Screening methods only"));
     addToolCapability(tools, "validateInput", "validate_input", "Validator", "validation",
         "Pre-flight validation of flash or process JSON", Arrays.asList("inputJson"), Collections.<String>emptyList(),
         eosModels(), validationUnits(), "validation",
@@ -490,7 +506,7 @@ public class CapabilitiesRunner {
     addGenericToolCapability(tools, "listUnitVariables", "list_unit_variables", "automation",
         "List addressable variables for one process unit", "model-lifecycle");
     addGenericToolCapability(tools, "getSimulationVariable", "get_simulation_variable", "automation",
-        "Read a process variable by automation address", "model-lifecycle");
+        "Read one address or a JSON-text batch of up to 64 addresses from one solved process", "model-lifecycle");
     addGenericToolCapability(tools, "setSimulationVariable", "set_simulation_variable", "automation",
         "Set an input variable and rerun a process", "model-lifecycle");
     addGenericToolCapability(tools, "saveSimulationState", "save_simulation_state", "lifecycle",
@@ -922,6 +938,10 @@ public class CapabilitiesRunner {
     commonProperties.add("Splitter", toJsonArray(Arrays.asList("splitFactors")));
     commonProperties.add("ComponentSplitter", toJsonArray(Arrays.asList("splitFactors")));
     commonProperties.add("HeatExchanger", toJsonArray(Arrays.asList("UAvalue", "guessOutTemperature")));
+    commonProperties.add("MultiStreamHeatExchanger", toJsonArray(Arrays.asList("temperatureApproach", "UAvalue")));
+    for (String type : Arrays.asList("MultiStreamHeatExchanger2", "LNGHeatExchanger")) {
+      commonProperties.add(type, toJsonArray(Arrays.asList("temperatureApproach", "UAvalue", "streamSpecs")));
+    }
     commonProperties.add("DistillationColumn",
         toJsonArray(Arrays.asList("numberOfTrays", "hasReboiler", "hasCondenser")));
     commonProperties.add("Adjuster", toJsonArray(Arrays.asList("adjustedEquipment", "adjustedVariable",
@@ -1133,11 +1153,25 @@ public class CapabilitiesRunner {
 
     JsonObject handles = new JsonObject();
     handles.addProperty("registerWith", "manageModel(action='register')");
+    handles.addProperty("patch", "manageModel(action='patch'): modelId, baseRevision, optional preview, "
+        + "changes[{unit, property, value, area (multi-area only)}]. Existing properties only, unchanged units.");
+    handles.addProperty("compare", "Net operating changes since fromRevision on modelId. See earliestRevision.");
+    handles.addProperty("clone", "Independent modelId from a retained fromRevision. Requires modelId. In memory only.");
+    handles.addProperty("export", "Use modelId and baseRevision. Save chunk values in order. Continue with "
+        + "offset=nextOffset and definitionSha256 until complete. Register exact processJson text with definitionSha256.");
+    handles.addProperty("import",
+        "Send chunk, definitionSha256, totalChars and offset (initially 0). "
+            + "Continue with uploadId and offset=nextOffset until complete or cancelImport with uploadId. "
+            + "UTF-16 limits: 16384 per page and 2097152 total. Incomplete transfers expire after 10 minutes.");
+    handles.addProperty("projects",
+        "Optional server storage. saveProject with modelId and baseRevision. "
+            + "Append with projectId and expected projectRevision. listProjects shows latest revisions. "
+            + "openProject with projectId and projectRevision creates an independent working model. Definitions only.");
     handles.addProperty("handlePrefix", ModelRegistry.MODEL_ID_PREFIX);
     handles.addProperty("usage",
         "Pass the returned modelId wherever a tool expects processJson. Inline JSON still works; "
             + "a value is treated as a handle only when it starts with the handle prefix.");
-    handles.addProperty("scope", "Handles are visible only within the authenticated caller's tenant");
+    handles.addProperty("scope", "Handles and saved projects are scoped to the caller within a tenant");
     handles.add("acceptedBy",
         toJsonArray(Arrays.asList("runProcess", "validateInput", "listSimulationUnits", "listUnitVariables",
             "getSimulationVariable", "setSimulationVariable", "saveSimulationState", "diagnoseAutomation",

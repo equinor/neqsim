@@ -1896,9 +1896,6 @@ final class DexpiLayoutEngine {
     String[] rowLabels = {"Stream", "Temperature (\u00B0C)", "Pressure (bara)", "Flow (kg/hr)", "Phase"};
     int numRows = rowLabels.length;
 
-    double tableRight = tableLeft + TABLE_LABEL_WIDTH + numStreams * TABLE_COL_WIDTH;
-    double tableBottom = tableTop - numRows * TABLE_ROW_HEIGHT;
-
     // Header column (row labels)
     for (int r = 0; r < numRows; r++) {
       double rowTop = tableTop - r * TABLE_ROW_HEIGHT;

@@ -244,6 +244,11 @@ fluid.getPhase("oil").initPhysicalProperties();
 Use `"CSP"` as an equivalent alias for `"PFCT"`, or select `"PFCT-Heavy-Oil"` for
 characterized heavy fractions. Reinitialize the phase after any selection.
 
+For pure subcritical hydrocarbons with standard SRK, the Mod86 and HeavyOil
+variants use the denser methane reference root when the solved molar volume
+is below the SRK critical volume. This keeps viscosity on the same branch as
+[PFCT conductivity](thermal_conductivity_models#pfct-pedersen) near boiling.
+
 PFCT, PFCT-Mod86 and PFCT-Heavy-Oil clones keep independent mutable methane
 reference fluids. This includes the default gas/oil transport models on cloned
 process streams, so parallel branches can evaluate viscosity at different
@@ -266,9 +271,12 @@ Uses component-specific polynomial coefficients from the database.
 **Class:** `Viscosity` (liquid), `GasViscosity` (gas)
 
 **Equation:**
-$$\ln(\eta) = A + \frac{B}{T} + C\ln(T) + DT$$
+$$\ln(\eta_0) = A + \frac{B}{T} + CT + DT^2$$
 
-where A, B, C, D are component-specific parameters from COMP database.
+For liquid model 3, $T$ is in K and $\eta_0$ is the numerical viscosity in
+mPa·s before the pressure correction. The four parameters are read from COMP.
+See the [pure-liquid viscosity fits](../thermo/component_database_guide.md#pure-liquid-viscosity-fits)
+for the n-heptane fit at 250–360 K and separate pressure checks.
 
 **Database columns:** `LIQVISC1`, `LIQVISC2`, `LIQVISC3`, `LIQVISC4`
 
@@ -290,6 +298,28 @@ fluid.getPhase("oil").initPhysicalProperties();
 ### Reference Fluid Methods
 
 Specialized high-accuracy methods for specific fluids:
+
+#### Pure methanol vapour
+
+For a single methanol component in the gas phase, the default uses the Stockmayer
+collision integral and the second and third viscosity virial coefficients of
+[Xiang, Laesecke and Huber (2006)](https://doi.org/10.1063/1.2360605), Eqs. (3)–(14).
+The EOS supplies molar volume. This implementation uses the vapour expansion
+and retains PFCT for dense states. It does not implement the Enskog liquid model.
+Select `PFCT-Heavy-Oil` to recover the previous gas default. Non-unit CSP viscosity
+factors also select the calibrated PFCT model.
+
+The viscosity and [conductivity](thermal_conductivity_models#pure-methanol-vapour)
+methods share a numerical transition. The full vapour weight applies at 300–600 K
+and densities up to 5% of 275.563 kg/m³. The weight decreases smoothly to zero at
+240 K, 1200 K or the critical density. The broad transition avoids a sudden drop
+to the methane-based estimate as pressure or temperature increases. These bands
+are implementation choices. Treat intermediate values as estimates, especially
+above 600 K or near the critical point.
+
+Tests compare SRK and SRK-CPA with CoolProp 8.1.0 HEOS at 375, 400, 450 and
+500 K at 1.01325 bara, plus SRK at 450 K and 10 bara. These checks concern
+transport only. They do not validate the EOS heat capacity.
 
 #### Methane (Reference)
 

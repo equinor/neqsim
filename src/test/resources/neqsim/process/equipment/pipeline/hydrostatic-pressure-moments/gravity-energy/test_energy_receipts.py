@@ -89,15 +89,18 @@ class EnergyReceiptTest(unittest.TestCase):
                 rows[-1][column] = str(float(rows[-1][column]) + 1.0)
                 bad.append(rows)
             for index, rows in enumerate(bad):
-                with self.subTest(
-                    receipt=name, corruption=index
-                ), self.assertRaises((ValueError, TypeError)):
+                with self.subTest(receipt=name, corruption=index), self.assertRaises(
+                    (ValueError, TypeError)
+                ):
                     self.evaluate(name, rows, evaluator)
 
     def test_timing_receipt_work_and_checksum(self):
         """Validate work/checksum by a roundoff bound, without a speed acceptance threshold."""
         native = qualify.read_numeric_csv(ROOT / "native.csv", qualify.FIELDS, 162)
-        evaluator = lambda path: qualify.audit_timing(path, native)
+
+        def evaluator(path):
+            return qualify.audit_timing(path, native)
+
         valid = read_rows("timing.csv")
         self.assertEqual(7, len(self.evaluate("timing.csv", valid, evaluator)))
         bad = corruptions(valid)

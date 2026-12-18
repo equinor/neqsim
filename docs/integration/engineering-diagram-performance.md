@@ -44,7 +44,7 @@ uv run --project devtools --locked devtools/validate_engineering_diagram_perform
   --report target/engineering-diagram-performance.json \
   --budget devtools/baselines/engineering_diagram_performance.json
 
-uv run --project devtools --locked --group test python -m unittest devtools.test_validate_engineering_diagram_performance
+uv run --project devtools --locked --group test python -m unittest devtools.tests.diagrams.test_validate_engineering_diagram_performance
 ```
 
 The benchmark writes `target/engineering-diagram-performance.json`. Its fixed boundary fields are

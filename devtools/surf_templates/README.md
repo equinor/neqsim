@@ -8,6 +8,10 @@
 - A rigid line is defined by `od_mm` and `wall_mm`; its hydraulic inside diameter is OD - 2 x wall. A flexible line needs `id_mm` and a supplier U-value.
 - `standards_register.yaml` lists public publisher metadata only. Replace it with the project's controlled editions in the task or
   enterprise layer; never copy licensed text or company data into a public repository.
+- For production only, omit injection equipment, fluid, case pressures and fracture criteria. Satellite wells can omit
+  `structure`. Set `structures: []` when there are no templates.
+- Water injection uses `fluids.injection_water`. Supply a positive water fraction and verify liquid conditions separately.
+  The E300 reader can add a water component with zero moles, which cannot supply an injection well.
 - The synthetic example `devtools/surf_examples/four_well_tieback/study.yaml` shows every field.
 
 Run: `neqsim surf-study study.yaml --out report --strict`. Stages: `--stage build-model | run | report`.

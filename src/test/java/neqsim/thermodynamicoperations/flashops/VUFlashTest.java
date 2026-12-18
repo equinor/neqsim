@@ -2,6 +2,7 @@ package neqsim.thermodynamicoperations.flashops;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -38,6 +39,31 @@ class VUFlashTest {
     testOps.VUflash(volume * 1.1, internalenergy, "m3", "J");
 
     assertEquals(21.387, testSystem.getPressure(), 0.01);
+  }
+
+  /** An explicit multicomponent tolerance is observable and closes the same phase-summed U contract as callers. */
+  @Test
+  void testExplicitEnergyAcceptanceTolerance() {
+    SystemInterface fluid = new neqsim.thermo.system.SystemSrkEos(300.0, 20.0);
+    fluid.addComponent("methane", 0.9);
+    fluid.addComponent("n-heptane", 0.1);
+    fluid.setMixingRule("classic");
+    fluid.setMultiPhaseCheck(true);
+    ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
+    operations.TPflash();
+    fluid.init(2);
+
+    double volume = fluid.getVolume("m3");
+    double targetEnergy = fluid.getInternalEnergy() + Math.max(Math.abs(fluid.getInternalEnergy()) * 2.0e-5, 10.0);
+    double tolerance = 1.0e-8;
+    operations.VUflash(volume, targetEnergy, "m3", "J", true, tolerance);
+
+    OptimizedVUflash flash = (OptimizedVUflash) operations.getOperation();
+    assertEquals(tolerance, flash.getSolutionEnergyTolerance());
+    assertTrue(flash.isLastRunConverged());
+    assertTrue(Math.abs(fluid.getInternalEnergy() - targetEnergy) / Math.max(Math.abs(targetEnergy), 1.0) < tolerance);
+    assertThrows(IllegalArgumentException.class,
+        () -> operations.VUflash(volume, targetEnergy, "m3", "J", true, Double.NaN));
   }
 
   /**

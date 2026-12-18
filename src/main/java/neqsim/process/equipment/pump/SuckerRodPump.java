@@ -36,18 +36,29 @@ public class SuckerRodPump extends Pump {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(SuckerRodPump.class);
 
+  /** Plunger diameter in m. */
   private double plungerDiameter = 0.0381; // m (1.5 in)
+  /** Effective stroke length in m. */
   private double strokeLength = 1.5; // m
+  /** Pump speed in strokes per minute. */
   private double strokesPerMinute = 8.0; // SPM
+  /** Volumetric efficiency as a fraction. */
   private double volumetricEfficiency = 0.80; // fraction
+  /** Buoyant rod-string mass per unit length in kg/m. */
   private double rodWeightPerLength = 16.0; // kg/m (rod string in fluid)
+  /** Pump setting depth in m. */
   private double pumpDepth = 1500.0; // m
+  /** Produced-fluid density for the rod-load estimate in kg/m3. */
   private double fluidDensity = 900.0; // kg/m3
+  /** Discharge pressure setpoint in bara. */
   private double dischargePressureBara = 0.0;
 
   // Operating state
+  /** Theoretical displacement recorded during the last run in m3/s. */
   private double theoreticalDisplacement = 0.0; // m3/s
+  /** Actual displacement recorded during the last run in m3/s. */
   private double actualDisplacement = 0.0; // m3/s
+  /** Estimated polished-rod load from the last run in N. */
   private double polishedRodLoad = 0.0; // N
 
   /**

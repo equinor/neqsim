@@ -22,7 +22,9 @@ prerequisites use existing `LogicCondition` implementations. A step also declare
 
 `SetValveTargetAction` changes `ThrottlingValve.getTargetPercentValveOpening()` and leaves measured
 position to the valve travel model. Rate limit, first-order lag, deadband, stiction and hysteresis
-therefore remain active. `OperatingProcedureRunner` advances the caller-supplied `ProcessSystem`
+therefore remain active. `SeparatorLevelCondition` reads the native `Separator.getLiquidLevel()`
+measurement as a dimensionless zero-to-one fraction, making fill/readiness steps depend on physical
+inventory rather than a commanded valve position. `OperatingProcedureRunner` advances the caller-supplied `ProcessSystem`
 with deterministic physical-step identities and returns timestamped JSON evidence.
 
 ```java
@@ -44,6 +46,8 @@ startup.activate();
 startup.execute(0.0);
 startup.authorizeOperatorStep("OPEN-SDV");
 ```
+
+A subsequent fill/readiness step can use `new SeparatorLevelCondition(separator, 0.10, ">=")` as its measured completion condition. This avoids requiring a liquid inventory before the initial cold-fill admission. The condition is covered by `SeparatorLevelConditionTest`.
 
 For automatic procedures, `OperatingProcedureRunner.run(...)` performs the activation and scan
 loop. Operator-owned procedures expose `authorizeOperatorStep(...)` so the caller can insert an

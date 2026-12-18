@@ -1036,6 +1036,33 @@ public class MotorMechanicalDesign implements java.io.Serializable {
   }
 
   /**
+   * Returns the estimated motor envelope length.
+   *
+   * @return motor envelope length in millimetres
+   */
+  public double getMotorLengthMm() {
+    return motorLengthMm;
+  }
+
+  /**
+   * Returns the estimated motor envelope width.
+   *
+   * @return motor envelope width in millimetres
+   */
+  public double getMotorWidthMm() {
+    return motorWidthMm;
+  }
+
+  /**
+   * Returns the estimated motor envelope height.
+   *
+   * @return motor envelope height in millimetres
+   */
+  public double getMotorHeightMm() {
+    return motorHeightMm;
+  }
+
+  /**
    * Gets the total foundation load.
    *
    * @return total foundation load in kN

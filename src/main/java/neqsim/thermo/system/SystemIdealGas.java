@@ -8,6 +8,7 @@ import neqsim.thermo.phase.PhaseIdealGas;
  * @author esol
  */
 public class SystemIdealGas extends SystemThermo {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
   /**

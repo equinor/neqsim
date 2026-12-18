@@ -5,23 +5,54 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** Validation findings for an engineering project. */
+/**
+ * Validation findings for an engineering project.
+ *
+ * @author NeqSim team
+ * @version 1.0
+ */
 public final class EngineeringValidationReport implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
 
   /** Finding severity. */
   public enum Severity {
-    ERROR, WARNING, REVIEW, INFORMATION
+    /** A validation error. */
+    ERROR,
+    /** A warning. */
+    WARNING,
+    /** An item requiring review. */
+    REVIEW,
+    /** Informational finding. */
+    INFORMATION
   }
 
-  /** One validation finding. */
+  /**
+   * One validation finding.
+   *
+   * @author NeqSim team
+   * @version 1.0
+   */
   public static final class Finding implements Serializable {
+    /** Serialization version. */
     private static final long serialVersionUID = 1000L;
+    /** Finding severity. */
     private final Severity severity;
+    /** Stable validation code. */
     private final String code;
+    /** Affected equipment tag. */
     private final String equipmentTag;
+    /** Human-readable description. */
     private final String message;
 
+    /**
+     * Creates a finding.
+     *
+     * @param severity finding severity
+     * @param code validation code
+     * @param equipmentTag affected equipment tag
+     * @param message finding description
+     */
     Finding(Severity severity, String code, String equipmentTag, String message) {
       this.severity = severity;
       this.code = code;
@@ -29,40 +60,76 @@ public final class EngineeringValidationReport implements Serializable {
       this.message = message;
     }
 
-    /** @return finding severity */
+    /**
+     * Returns the finding severity.
+     *
+     * @return finding severity
+     */
     public Severity getSeverity() {
       return severity;
     }
 
-    /** @return stable validation code */
+    /**
+     * Returns the validation code.
+     *
+     * @return stable validation code
+     */
     public String getCode() {
       return code;
     }
 
-    /** @return affected equipment tag */
+    /**
+     * Returns the affected equipment tag.
+     *
+     * @return equipment tag
+     */
     public String getEquipmentTag() {
       return equipmentTag;
     }
 
-    /** @return human-readable finding */
+    /**
+     * Returns the finding description.
+     *
+     * @return human-readable finding
+     */
     public String getMessage() {
       return message;
     }
   }
 
+  /** Findings in insertion order. */
   private final List<Finding> findings = new ArrayList<Finding>();
 
-  /** Adds a validation finding. */
+  /** Creates an empty validation report. */
+  public EngineeringValidationReport() {
+  }
+
+  /**
+   * Adds a validation finding.
+   *
+   * @param severity finding severity
+   * @param code validation code
+   * @param equipmentTag affected equipment tag
+   * @param message finding description
+   */
   public void add(Severity severity, String code, String equipmentTag, String message) {
     findings.add(new Finding(severity, code, equipmentTag, message));
   }
 
-  /** @return immutable finding list */
+  /**
+   * Returns a read-only view of the findings.
+   *
+   * @return finding list
+   */
   public List<Finding> getFindings() {
     return Collections.unmodifiableList(findings);
   }
 
-  /** @return true when one or more error findings exist */
+  /**
+   * Checks for error findings.
+   *
+   * @return true when one or more error findings exist
+   */
   public boolean hasErrors() {
     for (Finding finding : findings) {
       if (finding.getSeverity() == Severity.ERROR) {
@@ -72,7 +139,12 @@ public final class EngineeringValidationReport implements Serializable {
     return false;
   }
 
-  /** @return number of findings at the requested severity */
+  /**
+   * Counts findings at the requested severity.
+   *
+   * @param severity severity to count
+   * @return number of matching findings
+   */
   public int count(Severity severity) {
     int result = 0;
     for (Finding finding : findings) {

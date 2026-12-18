@@ -33,16 +33,27 @@ import neqsim.process.fielddevelopment.integrated.ReservoirDrive;
  * @version 1.0
  */
 public final class ReservoirStateProxy extends AbstractReservoirState implements ReservoirDrive {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
+  /** Cumulative quantity used as the table abscissa. */
   private final CumulativeQuantity abscissaQuantity;
+  /** Increasing abscissa values. */
   private final double[] abscissa;
+  /** Reservoir pressures in bara. */
   private final double[] pressure;
+  /** Optional water-cut values. */
   private double[] waterCut;
+  /** Optional gas-oil ratios. */
   private double[] gasOilRatio;
+  /** Optional productivity indices. */
   private double[] productivityIndex;
+  /** Names of components in the composition table. */
   private String[] componentNames;
+  /** Optional wellstream compositions at the table points. */
   private double[][] composition;
+  /** Optional hydrocarbon moles per standard cubic metre of oil. */
   private double[] hydrocarbonMolesPerSm3;
+  /** Additional cumulative quantities indexed by type. */
   private final Map<CumulativeQuantity, double[]> quantityColumns = new EnumMap<CumulativeQuantity, double[]>(
       CumulativeQuantity.class);
 

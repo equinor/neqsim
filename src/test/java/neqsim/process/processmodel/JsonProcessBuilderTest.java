@@ -10,8 +10,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonObject;
+import neqsim.process.equipment.mixer.Mixer;
+import neqsim.process.equipment.splitter.Splitter;
+import neqsim.process.equipment.util.Recycle;
+import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.compressor.CompressorDriver;
 import neqsim.process.equipment.compressor.DriverType;
@@ -37,6 +42,24 @@ import neqsim.thermo.system.SystemSrkEos;
  * @author Even Solbraa
  */
 class JsonProcessBuilderTest {
+
+  private static String embeddedE300Deck() {
+    return "METRIC\n\nNCOMPS\n3 /\n\nEOS\nPR /\nPRLKCORR\n\n" + "CNAMES\nC1\nOilPseudo*\nC7plus /\n\n"
+        + "TCRIT\n190.560\n640.000\n700.000 /\n\n" + "PCRIT\n45.9900\n20.0000\n18.0000 /\n\n"
+        + "ACF\n0.011000\n0.720000\n0.850000 /\n\n" + "MW\n16.043\n180.000\n230.000 /\n\n"
+        + "PARACHOR\n77.000\n240.000\n290.000 /\n\n" + "SSHIFT\n0.000000\n0.045000\n0.055000 /\n\n"
+        + "ZI\n0.8000000000\n0.1500000000\n0.0500000000 /\n\n" + "BIC\n0.0200\n0.0250 0.0150 /\n";
+  }
+
+  private static String embeddedE300Sha256(String text) throws Exception {
+    byte[] digest = MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+    StringBuilder result = new StringBuilder(64);
+    for (byte item : digest) {
+      result.append(Character.forDigit((item >>> 4) & 0x0f, 16));
+      result.append(Character.forDigit(item & 0x0f, 16));
+    }
+    return result.toString();
+  }
 
   @Test
   void testBuildSimpleStream() {
@@ -443,6 +466,44 @@ class JsonProcessBuilderTest {
   }
 
   @Test
+  void testBuildWithChecksumVerifiedEmbeddedE300() throws Exception {
+    String deck = embeddedE300Deck();
+    JsonObject asset = new JsonObject();
+    asset.addProperty("text", deck);
+    asset.addProperty("sha256", embeddedE300Sha256(deck));
+    JsonObject fluid = new JsonObject();
+    fluid.addProperty("temperature", 310.15);
+    fluid.addProperty("pressure", 50.0);
+    fluid.add("e300", asset);
+    JsonObject root = new JsonObject();
+    root.add("fluid", fluid);
+    root.add("process",
+        com.google.gson.JsonParser.parseString("[{\"type\":\"Stream\",\"name\":\"feed\"}]").getAsJsonArray());
+
+    SimulationResult result = new JsonProcessBuilder().build(root.toString());
+
+    assertTrue(result.isSuccess(), "Build should succeed: " + result);
+    Stream feed = (Stream) result.getProcessSystem().getUnit("feed");
+    assertEquals(3, feed.getFluid().getNumberOfComponents());
+    assertEquals(0.045, feed.getFluid().getPhase(0).getComponent(1).getVolumeCorrectionConst(), 1e-12);
+    assertEquals(50.0, feed.getFluid().getPressure("bara"), 1e-12);
+  }
+
+  @Test
+  void testEmbeddedE300RejectsChecksumMismatchAndCompetingPath() throws Exception {
+    String deck = embeddedE300Deck();
+    String json = "{\"fluid\":{\"e300\":{\"text\":" + new com.google.gson.Gson().toJson(deck)
+        + ",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000"
+        + "\"}},\"process\":[{\"type\":\"Stream\",\"name\":\"feed\"}]}";
+    assertFalse(new JsonProcessBuilder().build(json).isSuccess());
+
+    JsonObject root = com.google.gson.JsonParser.parseString(json).getAsJsonObject();
+    root.getAsJsonObject("fluid").addProperty("e300FilePath", "must-not-open.e300");
+    root.getAsJsonObject("fluid").getAsJsonObject("e300").addProperty("sha256", embeddedE300Sha256(deck));
+    assertFalse(new JsonProcessBuilder().build(root.toString()).isSuccess());
+  }
+
+  @Test
   void testBuildWithSpreadsheetBlock() {
     String json = "{" + "\"fluid\": {" + "  \"model\": \"SRK\"," + "  \"temperature\": 298.15,"
         + "  \"pressure\": 50.0," + "  \"components\": {\"methane\": 1.0}" + "}," + "\"process\": ["
@@ -596,6 +657,149 @@ class JsonProcessBuilderTest {
     SimulationResult result = new JsonProcessBuilder().build(json);
     assertTrue(result.isSuccess(), "Build should succeed: " + result);
     assertNotNull(result.getProcessSystem().getUnit("splitter1"));
+  }
+
+  private SimulationResult splitterBranch(String port) {
+    String json = "{\"autoRun\":true,\"fluid\":{\"model\":\"SRK\",\"temperature\":298.15,\"pressure\":50.0,"
+        + "\"components\":{\"methane\":1.0}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[10000,\"kg/hr\"]}},"
+        + "{\"type\":\"Splitter\",\"name\":\"spl\",\"inlet\":\"feed\",\"properties\":{\"splitFactors\":[0.995,0.005]}},"
+        + "{\"type\":\"Heater\",\"name\":\"branch\",\"inlet\":\"spl." + port + "\","
+        + "\"properties\":{\"outTemperature\":[25,\"C\"]}}]}";
+    return new JsonProcessBuilder().build(json);
+  }
+
+  @Test
+  void invalidSplitterPortsAreNotRoutedToTheFirstOutlet() {
+    for (String port : new String[] {"0", "1", "split", "split-1", "split2", "splitStream_bad", "gas", "bad", ""}) {
+      SimulationResult result = splitterBranch(port);
+      assertTrue(result.isError(), port);
+      assertEquals("INVALID_SPLITTER_PORT", result.getErrors().get(0).getCode(), port);
+      assertTrue(result.getErrors().get(0).getMessage().contains("spl." + port));
+    }
+  }
+
+  @Test
+  void indexedAndLegacySplitterPortsKeepBranchFlows() {
+    for (String port : new String[] {"split0", "split1", "splitStream_1", "outlet"}) {
+      SimulationResult result = splitterBranch(port);
+      assertTrue(result.isSuccess(), port + result.getErrors());
+      Heater branch = (Heater) result.getProcessSystem().getUnit("branch");
+      assertEquals(port.endsWith("1") ? 50.0 : 9950.0, branch.getInletStream().getFlowRate("kg/hr"), 1e-5);
+    }
+  }
+
+  private static String chartProcess(String chart, boolean solveSpeed) {
+    return "{\"fluid\":{\"model\":\"SRK\",\"temperature\":298.15,\"pressure\":40.0,"
+        + "\"components\":{\"methane\":0.95,\"ethane\":0.05}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[5000.0,\"kg/hr\"]}},"
+        + "{\"type\":\"Compressor\",\"name\":\"K1\",\"inlet\":\"feed\",\"properties\":{"
+        + "\"outletPressure\":[60,\"bara\"],\"polytropicEfficiency\":0.8,\"solveSpeed\":" + solveSpeed
+        + ",\"compressorChart\":" + chart + "}}]}";
+  }
+
+  @Test
+  void generatedScreeningChartSurvivesMcpExportAndReplay() {
+    String chart = "{\"generate\":{\"ratedSpeed\":9000,\"designPoint\":\"operating\","
+        + "\"numberOfSpeeds\":7,\"option\":\"normal curves\"}}";
+    JsonObject response = com.google.gson.JsonParser
+        .parseString(neqsim.mcp.runners.ProcessRunner.run(chartProcess(chart, true))).getAsJsonObject();
+    assertEquals("success", response.get("status").getAsString(), () -> response.toString());
+    JsonObject definition = response.getAsJsonObject("processDefinition");
+    JsonObject map = definition.getAsJsonArray("process").get(1).getAsJsonObject().getAsJsonObject("properties")
+        .getAsJsonObject("compressorChart");
+    assertTrue(map.get("useCompressorChart").getAsBoolean());
+    assertFalse(map.has("generate"));
+    assertEquals(7, map.getAsJsonArray("speeds").size());
+    assertEquals(6750.0, map.getAsJsonArray("speeds").get(0).getAsDouble(), 1e-6);
+    assertEquals(9450.0, map.getAsJsonArray("speeds").get(6).getAsDouble(), 1e-6);
+    SimulationResult replay = ProcessSystem.fromJsonAndRun(definition.toString());
+    assertTrue(replay.isSuccess(), replay.getErrors().toString());
+    Compressor compressor = (Compressor) replay.getProcessSystem().getUnit("K1");
+    assertTrue(compressor.isSpeedSolveConverged());
+    assertEquals(60.0, compressor.getOutletStream().getPressure("bara"), 0.001);
+  }
+
+  @Test
+  void templateUsesConfiguredSpeedAndDoesNotMutateInput() {
+    String input = chartProcess("{\"template\":\"PIPELINE\"}", false).replace("\"solveSpeed\"",
+        "\"speed\":8100,\"solveSpeed\"");
+    JsonObject root = com.google.gson.JsonParser.parseString(input).getAsJsonObject();
+    root.addProperty("autoRun", true);
+    String before = root.toString();
+    JsonProcessBuilder builder = new JsonProcessBuilder();
+    SimulationResult result = builder.buildFromJsonObject(root);
+    assertTrue(result.isSuccess(), result.getErrors().toString());
+    Compressor compressor = (Compressor) result.getProcessSystem().getUnit("K1");
+    assertTrue(compressor.getCompressorChart().isUseCompressorChart());
+    assertEquals(5, compressor.getCompressorChart().getSpeeds().length);
+    assertEquals(8100.0, compressor.getSpeed(), 1e-8);
+    assertTrue(result.getWarnings().stream().anyMatch(w -> w.contains("screening") && w.contains("K1")));
+    assertEquals(before, root.toString());
+    SimulationResult next = builder.build(input);
+    assertFalse(((Compressor) next.getProcessSystem().getUnit("K1")).getCompressorChart().isUseCompressorChart());
+  }
+
+  @Test
+  void mcpRejectsGenerationOutsideMachineLimits() {
+    String input = chartProcess("{\"generate\":{\"ratedSpeed\":9000}}", true).replace("\"solveSpeed\"",
+        "\"maximumSpeed\":8000,\"solveSpeed\"");
+    JsonObject response = com.google.gson.JsonParser.parseString(neqsim.mcp.runners.ProcessRunner.run(input))
+        .getAsJsonObject();
+    assertEquals("error", response.get("status").getAsString());
+    JsonObject error = response.getAsJsonArray("errors").get(0).getAsJsonObject();
+    assertEquals("INVALID_COMPRESSOR_CHART", error.get("code").getAsString());
+    assertEquals("K1", error.get("unit").getAsString());
+  }
+
+  @Test
+  void invalidGenerationDoesNotFallBackToUnmappedCompression() {
+    for (String chart : new String[] {"{\"template\":\"unknown\"}", "{\"generate\":{\"ratedSpeed\":-20}}",
+        "{\"generate\":{\"numberOfSpeeds\":2.5}}", "{\"generate\":{\"numberOfSpeeds\":101}}",
+        "{\"generate\":{\"numberOfSpeeds\":0}}", "{\"generate\":null}", "{\"generate\":{\"ratedSpeed\":\"9000\"}}",
+        "{\"generate\":{\"designPoint\":\"unknown\"}}", "{\"generate\":{},\"speeds\":[9000]}",
+        "{\"generate\":{},\"template\":\"PIPELINE\"}", "{\"generate\":{\"unknown\":true}}",
+        "{\"generate\":{\"option\":\"typo\"}}"}) {
+      SimulationResult result = ProcessSystem.fromJsonAndRun(chartProcess(chart, false));
+      assertTrue(result.isError(), chart);
+      assertEquals("INVALID_COMPRESSOR_CHART", result.getErrors().get(0).getCode(), chart);
+    }
+  }
+
+  @Test
+  void generatedRatedLineIsPresentWhenOperatingOffDesign() {
+    String input = chartProcess("{\"generate\":{\"ratedSpeed\":9000,\"numberOfSpeeds\":5}}", false)
+        .replace("\"solveSpeed\"", "\"speed\":8100,\"solveSpeed\"");
+    SimulationResult result = ProcessSystem.fromJsonAndRun(input);
+    assertTrue(result.isSuccess(), result.getErrors().toString());
+    Compressor compressor = (Compressor) result.getProcessSystem().getUnit("K1");
+    assertEquals(8100.0, compressor.getSpeed(), 1e-8);
+    assertTrue(java.util.Arrays.stream(compressor.getCompressorChart().getSpeeds()).anyMatch(speed -> speed == 9000.0));
+    assertTrue(compressor.getOutletStream().getPressure("bara") < 59.0);
+  }
+
+  @Test
+  void generatedChartRejectsConflictingAutoSizingAndZeroHead() {
+    String input = chartProcess("{\"generate\":{\"ratedSpeed\":9000}}", true);
+    String sizing = input.replace("\"fluid\":", "\"autoSizing\":{\"enabled\":true},\"fluid\":");
+    for (String json : new String[] {sizing, input.replace("[60,", "[40,")}) {
+      SimulationResult result = ProcessSystem.fromJsonAndRun(json);
+      assertTrue(result.isError());
+      assertEquals("INVALID_COMPRESSOR_CHART", result.getErrors().get(0).getCode());
+    }
+  }
+
+  @Test
+  void buildOnlyStillWarnsAboutUnsupportedCompressorChartKeys() {
+    String json = "{\"fluid\":{\"model\":\"SRK\",\"components\":{\"methane\":1.0}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"feed\"},"
+        + "{\"type\":\"Compressor\",\"name\":\"K1\",\"inlet\":\"feed\",\"properties\":{"
+        + "\"compressorChart\":{\"generate\":{\"ratedSpeed\":9000},\"template\":\"test\"},\"unknownSetting\":123}}]}";
+    SimulationResult result = new JsonProcessBuilder().build(json);
+    assertTrue(result.isSuccess(), result.getErrors().toString());
+    for (String key : new String[] {"compressorChart.generate", "compressorChart.template", "unknownSetting"}) {
+      assertTrue(result.getWarnings().stream().anyMatch(w -> w.contains(key) && w.contains("K1")), key);
+    }
   }
 
   @Test
@@ -832,6 +1036,69 @@ class JsonProcessBuilderTest {
     SimulationResult result = new JsonProcessBuilder().build(json);
     assertTrue(result.isSuccess(), "Build should succeed: " + result);
     assertNotNull(result.getProcessSystem().getUnit("3PS"));
+  }
+
+  /**
+   * Build a compression loop whose mixer is defined before its recycle. The named tear stream is deliberately declared
+   * last to exercise forward references.
+   *
+   * @param mixerReturn inlet reference for the returning gas
+   * @param outlet optional tear stream name, or null to use the builder's initial guess
+   * @return result of building and running the loop
+   */
+  private SimulationResult compressionLoop(String mixerReturn, String outlet) {
+    String tear = outlet == null ? "" : ",\"outlet\":\"" + outlet + "\"";
+    String json = "{\"autoRun\":true,\"fluid\":{\"model\":\"SRK\",\"temperature\":298.15,\"pressure\":50,"
+        + "\"mixingRule\":\"classic\",\"components\":{\"methane\":0.9,\"ethane\":0.1}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[10000,\"kg/hr\"]}},"
+        + "{\"type\":\"Mixer\",\"name\":\"mix\",\"inlets\":[\"feed\",\"" + mixerReturn + "\"]},"
+        + "{\"type\":\"Compressor\",\"name\":\"comp\",\"inlet\":\"mix.outlet\","
+        + "\"properties\":{\"outletPressure\":70,\"isentropicEfficiency\":0.75}},"
+        + "{\"type\":\"Splitter\",\"name\":\"spl\",\"inlet\":\"comp.outlet\","
+        + "\"properties\":{\"splitFactors\":[0.995,0.005]}},"
+        + "{\"type\":\"ThrottlingValve\",\"name\":\"valve\",\"inlet\":\"spl.split1\","
+        + "\"properties\":{\"outletPressure\":50}},"
+        + "{\"type\":\"Recycle\",\"name\":\"rcy\",\"inlet\":\"valve.outlet\"" + tear
+        + ",\"properties\":{\"accelerationMethod\":\"WEGSTEIN\",\"tolerance\":1e-7}},"
+        + "{\"type\":\"Stream\",\"name\":\"tear\",\"properties\":{\"flowRate\":[1e-6,\"kg/hr\"]}}]}";
+    return new JsonProcessBuilder().build(json);
+  }
+
+  /** Check the actual stream identity and the steady mass balance independently of the convergence flag. */
+  @Test
+  void explicitRecycleOutletReachesForwardMixer() {
+    for (String ref : new String[] {"rcy.outlet", "tear"}) {
+      SimulationResult result = compressionLoop(ref, "tear");
+      assertTrue(result.isSuccess(), result.getErrors().toString());
+      ProcessSystem process = result.getProcessSystem();
+      Mixer mixer = (Mixer) process.getUnit("mix");
+      Recycle recycle = (Recycle) process.getUnit("rcy");
+      assertSame(process.getUnit("tear"), recycle.getOutletStream());
+      assertSame(recycle.getOutletStream(), mixer.getInletStreams().get(1), ref);
+      // At steady state the 99.5% product must carry the entire fresh feed.
+      double circulation = 10000.0 / 0.995;
+      assertEquals(circulation, mixer.getOutletStream().getFlowRate("kg/hr"), 1e-4, ref);
+      assertEquals(0.005 * circulation, recycle.getOutletStream().getFlowRate("kg/hr"), 1e-4, ref);
+      assertEquals(10000.0, ((Splitter) process.getUnit("spl")).getSplitStream(0).getFlowRate("kg/hr"), 1e-4, ref);
+    }
+  }
+
+  /** An implicit tear still closes the same loop without a user-supplied outlet. */
+  @Test
+  void implicitRecycleOutletStillClosesCompressionLoop() {
+    SimulationResult result = compressionLoop("rcy.outlet", null);
+    assertTrue(result.isSuccess(), result.getErrors().toString());
+    Mixer mixer = (Mixer) result.getProcessSystem().getUnit("mix");
+    assertEquals(10000.0 / 0.995, mixer.getOutletStream().getFlowRate("kg/hr"), 1e-4);
+  }
+
+  /** A missing explicit outlet must not leave a successful process wired to an unused guess. */
+  @Test
+  void missingRecycleOutletFailsBeforeSimulation() {
+    SimulationResult result = compressionLoop("rcy.outlet", "typo");
+    assertTrue(result.isError());
+    assertTrue(result.getErrors().stream().anyMatch(e -> "INVALID_RECYCLE_OUTLET".equals(e.getCode())
+        && e.getMessage().contains("typo") && e.getMessage().contains("rcy")));
   }
 
   @Test

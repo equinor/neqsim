@@ -1,6 +1,6 @@
 ---
 title: "DEXPI P&ID Import, Export and Visualization"
-description: "Complete DEXPI integration for NeqSim — import P&ID XML, export professional drawings, and preserve supported SIS and HIPPS semantics."
+description: "Profile-specific DEXPI exchange for Proteus-compatible simulation scaffolds, native writers, controlled bindings, visualization, SIS, and HIPPS semantics."
 keywords: "DEXPI, P&ID, piping and instrumentation diagram, XML import, XML export, ISO 10628, process flow diagram, PFD, SIS, HIPPS, safety function, visualization"
 ---
 
@@ -8,24 +8,33 @@ keywords: "DEXPI, P&ID, piping and instrumentation diagram, XML import, XML expo
 > [DEXPI Engineering Guide](../engineering/dexpi-guide.md) to choose between Proteus compatibility, pyDEXPI rendering,
 > native DEXPI 2.0 Plant/P&ID, native Process/PFD/BFD, and governed engineering-package workflows.
 
-NeqSim provides a complete [DEXPI](https://dexpi.org/) integration that supports:
+NeqSim provides several [DEXPI](https://dexpi.org/) exchange paths with distinct profiles
+and qualification boundaries:
 
-- **Import** — parse DEXPI XML P&ID documents into runnable `ProcessSystem` models
-- **Export** — serialize any NeqSim process into DEXPI XML with professional P&ID layout
-- **Round-trip** — import, simulate, and re-export with simulation results embedded
-- **Visualization** — auto-layout with ISO 10628:2012 shapes, instruments, signal lines, drawing borders, stream tables, and symbol legends
+- **Proteus-compatible import and simulation scaffold** — `DexpiXmlReader` and
+  `DexpiSimulationBuilder` parse the supported Proteus P&ID subset. The builder rejects native
+  DEXPI 2.x `Model` documents; it is not a general native DEXPI-to-`ProcessSystem` importer.
+- **Proteus-compatible export and round-trip** — `DexpiXmlWriter` writes the established
+  Proteus body for compatible consumers, simulation enrichment, and pyDEXPI visualization.
+- **Native DEXPI export** — dedicated 2.0 and 2.0.1 Plant/Process writers emit and assess the
+  official object/property/reference representation. A Proteus header override is not native
+  DEXPI conformance.
+- **Controlled native 2.0.1 binding intake** — `Dexpi201DynamicBindingReader` accepts only an
+  exact, conformant Plant profile together with revision-bound runtime-binding evidence.
+- **Visualization** — auto-layout uses ISO 10628:2012 shapes, instruments, signal lines, drawing
+  borders, stream tables, and symbol legends.
 
 ## Architecture overview
 
 | Class | Purpose |
 |-------|---------|
 | `DexpiXmlReader` | Parses DEXPI XML into lightweight `DexpiProcessUnit` / `DexpiStream` objects |
-| `DexpiXmlWriter` | Exports `ProcessSystem` to DEXPI XML with full P&ID layout |
+| `DexpiXmlWriter` | Exports the Proteus-compatible P&ID profile with layout and simulation metadata |
 | `DexpiLayoutEngine` | Computes auto-layout positions; renders graphical elements (shapes, lines, instruments, borders) |
 | `DexpiShapeCatalog` | Generates `ShapeCatalogue` with 22 ISO 10628:2012 equipment shapes |
 | `DexpiLayoutConfig` | Configurable layout parameters (spacing, fonts, colors, feature toggles) |
 | `DexpiMetadata` | Shared constants for `GenericAttribute` names used by both reader and writer |
-| `DexpiSimulationBuilder` | High-level builder: DEXPI XML to runnable `ProcessSystem` |
+| `DexpiSimulationBuilder` | Builds a runnable scaffold from the supported Proteus profile; rejects native DEXPI 2.x `Model` files |
 | `PidDrawingRecordsDexpiWriter` | Drawing records extracted from a P&ID sheet to Proteus DEXPI with the drawing geometry |
 | `Dexpi201DynamicBindingReader` | Fail-closed native DEXPI 2.0.1 identity check and executable binding restore |
 | `DexpiTopologyResolver` | Nozzle/connection graph, topological sort, cycle detection |
@@ -982,6 +991,32 @@ The `DexpiSimulationBuilder` provides a high-level API that goes beyond basic im
 the P&ID topology (nozzle/connection graph), instantiates real NeqSim equipment (separators,
 compressors, valves, heat exchangers, etc.) with sizing attributes from DEXPI GenericAttributes,
 and wires them into a runnable `ProcessSystem`.
+
+### Equipment data in the Proteus round trip
+
+For a standard isentropic compressor, the writer stores the specified efficiency
+as `NeqSimIsentropicEfficiencyFraction` in the `NeqSimPerformance` attribute set.
+This is a NeqSim extension. Supply a fraction greater than zero and at most one.
+For example, 75% efficiency is stored as 0.75. The builder checks this input
+before applying the outlet pressure. A missing or invalid value leaves the
+default efficiency at 1.0 and adds `DEXPI_BUILD_PERFORMANCE_DEFAULT_APPLIED`
+to `getDiagnostics()` with the equipment identifier. Check power and discharge
+temperature against the equipment register. Polytropic methods and compressor
+maps require separate configuration.
+
+A HIPPS final element rebuilt as a throttling valve produces
+`DEXPI_BUILD_HIPPS_NOT_SIMULATED`. Rebuild and verify trip logic and closure
+dynamics separately before using the model for a safety study.
+
+The equipment data bar prefers the declared `DesignConditions` nameplate.
+The writer keeps actual outlet conditions separate from mechanical limits.
+Unset 100 bara and 100 K placeholders and their derived 110 bara pressure
+are omitted. Explicit maxima, including 100 bara, retain their mechanical
+basis. A declared nameplate and a supplied sizing envelope can differ and
+should be reconciled before approval. Older serialized designs cannot
+distinguish an explicitly supplied 100 from an unset default.
+
+### Building a process
 
 ```java
 SystemInterface fluid = new SystemSrkEos(298.15, 50.0);

@@ -219,6 +219,10 @@ final class ConservativeSpeciesTransport {
     double maximumMassFraction = Double.NEGATIVE_INFINITY;
     double maximumSumError = 0.0;
 
+    double totalInventoryScale = 0.0;
+    for (int cell = 0; cell < cells; cell++) {
+      totalInventoryScale += oldCellMassKg[cell];
+    }
     for (int component = 0; component < components; component++) {
       for (int cell = 0; cell < cells; cell++) {
         initialInventory[component] += oldCellMassKg[cell] * oldMassFraction[component][cell];
@@ -236,6 +240,12 @@ final class ConservativeSpeciesTransport {
           + outletMass[component];
       double scale = Math.max(
           Math.max(Math.abs(initialInventory[component]), Math.abs(inletMass[component] - outletMass[component])), 1.0);
+      if (component == components - 1) {
+        // The dependent species closes as 1 minus the others, so its residual is the total-mass closure residual of
+        // the hydraulic update. Judge it against the total inventory; a trace species in this position would
+        // otherwise fail on round-off of the whole linepack.
+        scale = Math.max(scale, totalInventoryScale);
+      }
       relativeResidual[component] = Math.abs(residual[component]) / scale;
       maximumRelativeResidual = Math.max(maximumRelativeResidual, relativeResidual[component]);
     }

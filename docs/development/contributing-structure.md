@@ -9,14 +9,14 @@ Use this guide to place new files consistently across the repository.
 
 ## Production code
 
-* Java sources live under `src/main/java` and follow the `com.equinor.neqsim` package root.
+* Java sources live under `src/main/java` and follow the `neqsim` package root.
 * Keep contributions inside the established functional modules:
-  * `com.equinor.neqsim.thermo` – thermodynamic routines.
-  * `com.equinor.neqsim.physicalproperties` – transport and thermophysical property models.
-  * `com.equinor.neqsim.processsimulation` – unit operations, process models, and flowsheet orchestration.
-  * `com.equinor.neqsim.chemicalreactions` – equilibrium and kinetic reactions.
-  * `com.equinor.neqsim.parameterfitting` – parameter estimation tools.
-* Shared helpers can go in `com.equinor.neqsim.util.*` when they are not domain-specific.
+  * `neqsim.thermo` – thermodynamic routines.
+  * `neqsim.physicalproperties` – transport and thermophysical property models.
+  * `neqsim.process` – unit operations, process models, and flowsheet orchestration.
+  * `neqsim.chemicalreactions` – equilibrium and kinetic reactions.
+  * `neqsim.statistics.parameterfitting` – parameter estimation tools.
+* Shared helpers can go in `neqsim.util.*` when they are not domain-specific.
 * Avoid inventing parallel hierarchies; extend the closest existing module instead.
 
 ## Tests

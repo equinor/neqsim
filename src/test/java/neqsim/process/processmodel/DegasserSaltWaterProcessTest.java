@@ -478,14 +478,14 @@ public class DegasserSaltWaterProcessTest extends neqsim.NeqSimTest {
     double sepVD01GasFlowSm3Hr = sepVD01.getGasOutStream().getFlowRate("Sm3/hr");
     double sepVD01GasDensity = sepVD01.getGasOutStream().getFluid().getDensity();
     double sepVD01MolarMass = sepVD01.getGasOutStream().getFluid().getMolarMass() * 1000.0;
-    double sepVD01WaterFlowM3Hr = sepVD01.getWaterOutStream().getFlowRate("m3/hr");
+    sepVD01.getWaterOutStream().getFlowRate("m3/hr");
 
     // P-43-VD02 results
     double sepVD02GasFlowKgHr = sepVD02.getGasOutStream().getFlowRate("kg/hr");
     double sepVD02GasFlowSm3Hr = sepVD02.getGasOutStream().getFlowRate("Sm3/hr");
-    double sepVD02GasDensity = sepVD02.getGasOutStream().getFluid().getDensity();
-    double sepVD02MolarMass = sepVD02.getGasOutStream().getFluid().getMolarMass() * 1000.0;
-    double sepVD02WaterFlowM3Hr = sepVD02.getWaterOutStream().getFlowRate("m3/hr");
+    sepVD02.getGasOutStream().getFluid().getDensity();
+    sepVD02.getGasOutStream().getFluid().getMolarMass();
+    sepVD02.getWaterOutStream().getFlowRate("m3/hr");
 
     // Aqueous densities
     double aqueousDensityFirstStage = firstSep.getWaterOutStream().getFluid().getDensity("kg/m3");

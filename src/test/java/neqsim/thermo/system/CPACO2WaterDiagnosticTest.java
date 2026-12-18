@@ -90,7 +90,6 @@ class CPACO2WaterDiagnosticTest extends neqsim.NeqSimTest {
       // or = cpakij_SRK + cpakijT_SRK / T (for intparamTType=1)
       // Need to check which type is used
       double kijLinear = -0.27686 + 0.001121 * tempK;
-      double kijInverse = -0.27686 + 0.001121 / tempK;
 
       double errorPct = (co2InAq - xCO2exp) / xCO2exp * 100.0;
       sumAbsError += Math.abs(errorPct);

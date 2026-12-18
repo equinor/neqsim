@@ -170,6 +170,54 @@ fracture reporting, invalid inputs, phase rejection, legacy compatibility and co
 This is an analytical software check of the stated linear approximation, not
 laboratory/field injectivity, fracture-pressure or operating-envelope qualification.
 
+`PublishedInjectionWellEnvelopeAcceptanceTest` adds two deliberately separate public-data
+checks around that software law. The 2020 University of Iceland
+[HE-36 step test](https://www.grocentre.is/static/files/GTP/Publications/01mesay.pdf#page=40)
+reports a 40 L/s rate change with 10 bar increasing-step and 8 bar decreasing-step pressure
+responses, giving 4 and 5 L/(s bar). At a declared 1000 kg/m3 liquid reference density, the
+test maps those bounds to the explicit mass basis and verifies that the 4.5 kg/(s bar)
+midpoint predicts 8.88889 bar, inside the measured response envelope. It then binds that
+coefficient to one live `WellFlow` injector on the canonical typed topology and checks the
+solved pressure-to-rate relation and whole-network mass closure.
+
+A separate 2018 Kentucky Geological Survey
+[Maryville--Basal test](https://kgs.uky.edu/kgsweb/olops/pub/kgs/IC01_13.pdf#page=31)
+reports 2020 psi static bottom-hole pressure and fracture at 2689 psi while injecting
+2.0 bbl/min of fresh water. Exact unit conversion gives 139.274097 bara static,
+185.400024 bara at fracture, 5.299576 kg/s at the reported rate and a
+0.114894 kg/(s bar) endpoint secant. The acceptance fixture verifies normal operation just
+below the published threshold and fail-closed `FRACTURE_LIMIT_EXCEEDED` reporting just above
+it. The endpoint secant is only a bounded test fixture; it is not presented as a fitted
+pre-fracture injectivity curve.
+
+The two wells are not combined into a synthetic field. This is independently traceable
+public-data mapping and canonical coupling evidence, not a geothermal thermal/transient
+model, oilfield injectivity calibration, pressure-dependent formation model, fracture-growth
+model or project operating envelope. Preserve the published volume basis and replace the
+declared reference density, coefficient and fracture limit with project-specific evidence
+before design or operating use.
+
+To hand the same injection limit to process optimization, call `WellFlow.useWellConstraints()`.
+An injection well then publishes one live `fracture BHP/<zone>` maximum constraint for every
+zone with a positive fracture pressure. Set the constraint source, source reference, confidence,
+validity range and any conservative operating override on that owning `WellFlow`; the physical
+maximum remains the configured zone fracture pressure and the current value remains the solved
+bottom-hole pressure. Production-only drawdown and minimum-BHP constraints are disabled while
+the well is in injection mode.
+
+When the well is bound to a `FieldWellNetworkProcessUnit`, call
+`useBoundWellCapacityConstraints()` on that unit to project the enabled well constraints into
+canonical `ProcessModel` installed-equipment evidence. The stable identity is the field node ID
+followed by the owning constraint name, for example
+`injector/fracture BHP/test interval`; the process-model evaluator adds its process-system and
+equipment prefixes. The projection preserves evidence metadata and survives an independent
+process-unit copy. It does not introduce a second injectivity model, clip rate, change topology or
+change edge hydraulics: the existing coupler still rejects an exceeded fracture limit and the
+optimizer receives the same signed pressure headroom or required relief. This is an auditable
+software handoff, not approval of the public threshold for another field. Replace the fixture
+with project-specific fracture evidence and an accepted operating margin before optimization or
+design use.
+
 For pressure-dependent ordinary-water injection, use
 `RadialDarcyWaterInjectivity.iapwsPureWater(...)` and attach the immutable law with
 `WellFlow.addRadialDarcyWaterInjectionZone(...)`. The same radial-Darcy implementation
@@ -197,6 +245,37 @@ $$q = PI\left(P_r^2-P_{wf}^2\right)$$
 `WellFlow.setWellProductionIndex` uses **MSm3/day/bar²**, with M meaning one million.
 Both pressures are absolute, in bara. `WellSystem.setProductionIndex` accepts a unit string
 and commonly uses **Sm3/day/bar²**; the numerical PI values differ by a factor of one million.
+
+`WellSystem.setProductionIndex(double, String)` distinguishes quadratic gas PI from linear
+standard-volume and mass PI. Use only the supported unit strings below:
+
+| Unit string | Inflow law and handling |
+| --- | --- |
+| `Sm3/day/bar2` or `Sm3/day/bar²` | Quadratic standard-volume law, $q = PI(P_r^2-P_{wf}^2)$ |
+| `bbl/day/psi2` | Same quadratic law, converted internally to `Sm3/day/bar2` |
+| `Sm3/day/bar` | Linear standard-volume law, $q = PI(P_r-P_{wf})$ |
+| `kg/hr/bar` | Linear mass law; conversion is deferred until the reservoir fluid is available and uses its current molar mass |
+
+An unsupported unit throws `IllegalArgumentException`. In particular, do not attach a squared
+pressure unit to a linear liquid or mass PI.
+
+The default `SIMPLIFIED` solver estimates tubing midpoint pressure and evaluates gas
+compressibility and rough-pipe friction at tubing conditions. `DRIFT_FLUX` adds slip only
+when liquid and gas coexist. Both are estimates. For lift tables, check each returned
+bottom-hole pressure by running the specified correlation back to the wellhead.
+The reservoir-package `TubingPerformance.generateVLPCurve` returns NaN for unresolved
+bottom-hole pressures. See [gas-well pressure and rate checks](../../simulation/well_simulation_guide.md#gas-well-pressure-and-rate-checks)
+for input units, limits and a numerical example.
+
+For `HAGEDORN_BROWN` and `BEGGS_BRILL`, `WellSystem` closes the operating point by forwarding
+each candidate rate and bottom-hole pressure through `TubingPerformance` and comparing the
+calculated wellhead pressure with the requested wellhead pressure. The signed mismatch is
+available through `getOperatingPointResidual("bar")`; `isOperatingPointConverged()` becomes
+true only after its absolute value meets the pressure tolerance. Inclination is measured in
+degrees from horizontal, so a vertical well includes more hydrostatic head than a horizontal
+well with the same measured length. The executable regression replays both correlations for dry
+and rich gas and verifies the target wellhead pressure rather than accepting a narrow rate
+bracket alone.
 
 ```java
 import neqsim.process.equipment.reservoir.WellFlow;
@@ -255,6 +334,22 @@ Its rate basis and applicability must match the well test used to fit the curve.
 [Integrated Production Modelling](../../fielddevelopment/INTEGRATED_PRODUCTION_MODELLING.md)
 for the available inflow models and calibration workflows.
 
+When a pressure-to-rate liquid `WellFlow` is bound to `FieldWellNetworkCoupler`, also call
+`setProducedMassPerStockTankVolume(kgPerSm3)`. The factor converts the IPR's stock-tank
+liquid rate to the complete produced-stream mass rate required by the hydraulic node. Obtain
+it from the applicable PVT/separator/recombination basis; it may include associated gas and
+water mass when that is how the basis was defined. The coupler rejects an omitted factor
+instead of reusing the reservoir stream's arbitrary seed rate. Standalone legacy calculations
+remain unchanged when no factor is configured. `usesLiquidInflowPerformance()` identifies the
+active single-layer liquid calculation; switching to another inflow model does not require
+a stock-tank mass factor merely because a liquid relationship was previously configured.
+
+`FieldWellNetworkReferenceQualificationTest` checks the normalized Vogel points against
+[SPE-1476-PA](https://doi.org/10.2118/1476-PA), then couples two unequal liquid wells through
+one canonical manifold/riser/host network and independently reconstructs each solved
+stock-tank and mass rate. This is correlation-level implementation qualification. It does not
+qualify a field well, separator/PVT conversion factor, reservoir history or production forecast.
+
 ## Wellbore Hydraulics
 
 `PipeBeggsAndBrills` uses length, elevation change, diameter, and wall roughness in metres.
@@ -265,6 +360,8 @@ bottom-hole stream. The next example explicitly includes 3000 m of vertical tubi
 `WellSystem`, selecting `setPressureDropCorrelation` alone does not activate its full VLP solver;
 select the matching `setVLPSolverMode` as described in the well guide. Check the operating-point
 convergence flag and the physical pressure residual before accepting an integrated solution.
+Its pressure, temperature, production-time and tubing length, diameter and roughness inputs
+use the unit utilities; unsupported unit names are rejected. Pressure-drop units are converted as differences, without a gauge offset.
 
 In `neqsim.process.equipment.reservoir.TubingPerformance`, selecting `HASAN_KABIR_ENERGY`
 produces the same temperature profile as `RAMEY`. This calculation omits the Joule–Thomson

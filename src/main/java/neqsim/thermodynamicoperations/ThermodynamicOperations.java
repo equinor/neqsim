@@ -4,6 +4,7 @@ import java.awt.BorderLayout;
 import java.awt.Container;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Supplier;
 import javax.swing.JFrame;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
@@ -15,6 +16,10 @@ import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemProperties;
+import neqsim.thermo.system.SystemSAFTVRMie;
+import neqsim.thermo.system.SystemSoreideWhitson;
+import neqsim.thermo.system.SystemWaterIF97;
+import neqsim.thermodynamicoperations.flashops.WaterIF97Flash;
 import neqsim.thermodynamicoperations.flashops.CalcIonicComposition;
 import neqsim.thermodynamicoperations.flashops.CriticalPointFlash;
 import neqsim.thermodynamicoperations.flashops.OptimizedVUflash;
@@ -32,6 +37,8 @@ import neqsim.thermodynamicoperations.flashops.PVrefluxflash;
 import neqsim.thermodynamicoperations.flashops.SaturateWithWater;
 import neqsim.thermodynamicoperations.flashops.SolidFlash1;
 import neqsim.thermodynamicoperations.flashops.THflash;
+import neqsim.thermodynamicoperations.flashops.TPflash;
+import neqsim.thermodynamicoperations.flashops.TPflashSAFT;
 import neqsim.thermodynamicoperations.flashops.TPgradientFlash;
 import neqsim.thermodynamicoperations.flashops.TSFlash;
 import neqsim.thermodynamicoperations.flashops.TUflash;
@@ -62,8 +69,11 @@ import neqsim.thermodynamicoperations.flashops.saturationops.FreezingPointResult
 import neqsim.thermodynamicoperations.flashops.saturationops.FreezingPointTemperatureFlash;
 import neqsim.thermodynamicoperations.flashops.saturationops.HCdewPointPressureFlash;
 import neqsim.thermodynamicoperations.flashops.saturationops.HydrateEquilibriumLine;
+import neqsim.thermodynamicoperations.flashops.saturationops.HydrateEquilibriumDiagnostics;
+import neqsim.thermodynamicoperations.flashops.saturationops.PitzerHydrateFlash;
 import neqsim.thermodynamicoperations.flashops.saturationops.HydrateFormationPressureFlash;
 import neqsim.thermodynamicoperations.flashops.saturationops.HydrateFormationTemperatureFlash;
+import neqsim.thermodynamicoperations.flashops.saturationops.MethaneIceHydrateEquilibrium;
 import neqsim.thermodynamicoperations.flashops.saturationops.HydrateInhibitorConcentrationFlash;
 import neqsim.thermodynamicoperations.flashops.saturationops.HydrateInhibitorwtFlash;
 import neqsim.thermodynamicoperations.flashops.saturationops.MultiSaltPrecipitation;
@@ -71,6 +81,7 @@ import neqsim.thermodynamicoperations.flashops.saturationops.MultiSaltPrecipitat
 import neqsim.thermodynamicoperations.flashops.saturationops.SaltPrecipitationResult;
 import neqsim.thermodynamicoperations.flashops.saturationops.SaltSaturationResult;
 import neqsim.thermodynamicoperations.flashops.saturationops.SolidComplexTemperatureCalc;
+import neqsim.thermodynamicoperations.flashops.saturationops.SolidComplexTemperatureResult;
 import neqsim.thermodynamicoperations.flashops.saturationops.WATcalc;
 import neqsim.thermodynamicoperations.flashops.saturationops.WaterDewPointEquilibriumLine;
 import neqsim.thermodynamicoperations.flashops.saturationops.WaterDewPointTemperatureFlash;
@@ -169,42 +180,100 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    */
   public void TPVflash(double volumeSpec, String unit) {
     unit = "m3";
-    TPflash();
+    TPflashForModel();
     double startVolume = system.getVolume(unit);
     system.setTotalNumberOfMoles(system.getTotalNumberOfMoles() * volumeSpec / startVolume);
     system.init(3);
   }
 
   /**
-   * Perform a temperature-pressure flash.
+   * Perform a temperature-pressure flash with historical solver selection.
+   *
+   * <p>
+   * When the fluid model is known, use {@link #TPflashSAFT()} or {@link #TPflashSoreideWhitson()} for those models. Use
+   * {@link #TPflashForModel()} when accepting a fluid model at runtime.
    */
   public void TPflash() {
-    // Check if system is Soreide-Whitson and use the special flash if so
-    if (system != null && system.getClass().getName().equals("neqsim.thermo.system.SystemSoreideWhitson")) {
-      TPflashSoreideWhitson();
-      return;
+    runTPflashForModel();
+  }
+
+  /**
+   * Runs a synchronous neutral SRK or PR flash with a checked two-phase fugacity tolerance. Single-phase results
+   * require no interphase check. A failed refinement restores the ordinary split.
+   *
+   * @param tolerance positive finite bound on the maximum absolute log-fugacity ratio
+   * @throws IllegalArgumentException for invalid tolerances or unsupported systems
+   * @throws IllegalStateException for asynchronous use or an unconfirmed equilibrium
+   */
+  public void TPflash(double tolerance) {
+    if (!(tolerance > 0.0) || !Double.isFinite(tolerance)) {
+      throw new IllegalArgumentException("Fugacity tolerance must be finite and positive");
     }
+    if (isRunAsThread()) {
+      throw new IllegalStateException("Residual checking requires synchronous TPflash");
+    }
+    if ((system.getClass() != neqsim.thermo.system.SystemSrkEos.class
+        && system.getClass() != neqsim.thermo.system.SystemPrEos.class) || system.isChemicalSystem() || system.hasIons()
+        || system.doSolidPhaseCheck() || system.isMultiphaseWaxCheck() || system.getHydrateCheck()) {
+      throw new IllegalArgumentException("Checked TPflash requires a neutral SRK or PR fluid without solids");
+    }
+    runTPflash(() -> new TPflash(system, false));
+    ((TPflash) operation).refineToFugacityTolerance(tolerance);
+  }
+
+  /**
+   * Perform a temperature-pressure flash for a fluid whose model is supplied at runtime. Selects {@link #TPflashSAFT()}
+   * for SAFT-VR Mie, {@link #TPflashSoreideWhitson()} for the exact Soreide-Whitson system type, or the standard solver
+   * for other systems. Calls {@link #TPflash()} so that existing overrides continue to work.
+   */
+  public void TPflashForModel() {
+    TPflash();
+  }
+
+  /** Select and run the TP flash for the bound fluid model. */
+  private void runTPflashForModel() {
+    if (system instanceof SystemSAFTVRMie) {
+      TPflashSAFT();
+    } else if (isExactSoreideWhitsonSystem()) {
+      TPflashSoreideWhitson();
+    } else {
+      runTPflash(() -> new TPflash(system, system.doSolidPhaseCheck()));
+    }
+  }
+
+  /**
+   * Perform a temperature-pressure flash using the SAFT-VR Mie solver.
+   *
+   * @throws IllegalArgumentException if the system is not a SAFT-VR Mie system
+   */
+  public void TPflashSAFT() {
+    if (!(system instanceof SystemSAFTVRMie)) {
+      throw new IllegalArgumentException("TPflashSAFT requires a SystemSAFTVRMie system");
+    }
+    runTPflash(() -> new TPflashSAFT(system, system.doSolidPhaseCheck()));
+  }
+
+  /**
+   * Run the selected TP operation with low-flow normalization.
+   *
+   * @param flashFactory constructs the selected operation after low-flow normalization
+   */
+  private void runTPflash(Supplier<TPflash> flashFactory) {
     double flowRate = system.getTotalNumberOfMoles();
-    if (flowRate < 1e-5) {
+    boolean normalizeFlow = flowRate < 1e-5 && !neqsim.thermo.system.ReactiveMegFlash.appliesTo(system)
+        && !neqsim.thermo.system.ReactiveElectrolyteCPAMMFlash.appliesTo(system);
+    if (normalizeFlow) {
       system.setTotalNumberOfMoles(1.0);
       system.init(1);
     }
-    if (system instanceof neqsim.thermo.system.SystemSAFTVRMie) {
-      // SAFT-VR Mie uses a specialized TPflash with separate volume solvers per phase
-      // for improved robustness with the non-cubic EOS.
-      // Standard bubble/dew point algorithms use the standard init(1) path which works
-      // via the overridden molarVolume() and dFdN/dFdNdT/dFdNdV derivatives.
-      operation = new neqsim.thermodynamicoperations.flashops.TPflashSAFT(system, system.doSolidPhaseCheck());
-    } else {
-      operation = new neqsim.thermodynamicoperations.flashops.TPflash(system, system.doSolidPhaseCheck());
-    }
+    operation = flashFactory.get();
     if (!isRunAsThread()) {
       getOperation().run();
     } else {
       run();
     }
 
-    if (flowRate < 1e-5) {
+    if (normalizeFlow) {
       final double minimumFlowRate = 1e-50;
       if (flowRate < minimumFlowRate) {
         system.setTotalNumberOfMoles(minimumFlowRate);
@@ -216,26 +285,30 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * TPflashSoreideWhitson.
+   * Perform a Soreide-Whitson temperature-pressure flash, repeating phase equilibrium as aqueous salinity changes.
+   *
+   * @throws IllegalArgumentException if the system is not a Soreide-Whitson system
    */
   public void TPflashSoreideWhitson() {
+    if (!(system instanceof SystemSoreideWhitson)) {
+      throw new IllegalArgumentException("TPflashSoreideWhitson requires a SystemSoreideWhitson system");
+    }
+    SystemSoreideWhitson brine = (SystemSoreideWhitson) system;
     double flowRate = system.getTotalNumberOfMoles();
     if (flowRate < 1e-5) {
       system.setTotalNumberOfMoles(1.0);
       system.init(1);
     }
-    operation = new neqsim.thermodynamicoperations.flashops.TPflash(system, system.doSolidPhaseCheck());
-
     boolean rerun = true;
     int iterationCount = 0;
     while (rerun) {
-      operation = new neqsim.thermodynamicoperations.flashops.TPflash(system, system.doSolidPhaseCheck());
+      operation = new TPflash(system, system.doSolidPhaseCheck());
       if (!isRunAsThread()) {
         getOperation().run();
       } else {
         run();
       }
-      rerun = ((neqsim.thermo.system.SystemSoreideWhitson) system).calcSalinity();
+      rerun = brine.calcSalinity();
       iterationCount++;
       if (iterationCount >= 10) {
         System.err.println(
@@ -264,6 +337,15 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   public void TPflash(boolean checkForSolids) {
     operation = new neqsim.thermodynamicoperations.flashops.TPflash(system, checkForSolids);
     getOperation().run();
+  }
+
+  /**
+   * Check the exact Soreide-Whitson type to preserve the historical solver selection for subclasses.
+   *
+   * @return whether the bound system is an instance of the exact Soreide-Whitson class
+   */
+  private boolean isExactSoreideWhitsonSystem() {
+    return system != null && system.getClass() == SystemSoreideWhitson.class;
   }
 
   /**
@@ -321,12 +403,14 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * Perform a TP flash targeting gas-hydrate equilibrium without aqueous phase.
+   * Calculates a finite gas-hydrate split at the specified temperature and pressure.
    *
    * <p>
    * This method uses the conservative hydrate TP flash for trace-water systems. The residual-fluid equilibrium
    * determines whether an aqueous phase remains. Equilibrium water in gas and oil is retained; no phase is removed
-   * merely because the feed water content is small.
+   * merely because the feed water content is small. This operation assumes competing solid phases such as ice are
+   * absent. Read the material phases and hydrate fraction from the system. For the first appearance of hydrate on the
+   * stable water reference, use the standard temperature or pressure operation.
    * </p>
    *
    * <p>
@@ -346,6 +430,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * </pre>
    *
    * @see #hydrateTPflash()
+   * @see #hydrateFormationTemperature()
+   * @see #hydrateFormationPressure()
    */
   public void gasHydrateTPflash() {
     neqsim.thermodynamicoperations.flashops.TPHydrateFlash hydrateFlash = new neqsim.thermodynamicoperations.flashops.TPHydrateFlash(
@@ -479,16 +565,20 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     if (system instanceof neqsim.thermo.system.SystemSeawater) {
       operation = new neqsim.thermodynamicoperations.flashops.SeawaterPHflash(
           (neqsim.thermo.system.SystemSeawater) system, Hspec);
+    } else if (system instanceof SystemWaterIF97) {
+      operation = WaterIF97Flash.create((SystemWaterIF97) system, Hspec, false);
     } else if (isPureComponentWithinEnthalpyRange(Hspec)) {
       operation = new PHflashSingleComp(system, Hspec, type);
     } else {
       operation = new PHflash(system, Hspec, type);
+      runPHWithSaturationRecovery(Hspec, type);
+      return;
     }
     getOperation().run();
   }
 
   /**
-   * Run a PH flash with optional temperature bracketing and single-residual convergence.
+   * Run a PH flash with optional single-residual convergence.
    *
    * <p>
    * Intended for callers that repeat the flash inside their own iteration. The specialized seawater and
@@ -497,16 +587,40 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    *
    * @param Hspec specified total enthalpy in J
    * @param type flash type, 0 for the standard temperature iteration
-   * @param singleResidualTolerance positive relative enthalpy tolerance enabling temperature bracketing and
-   * single-residual convergence; zero or negative keeps the standard PH flash
+   * @param singleResidualTolerance positive relative enthalpy tolerance enabling single-residual convergence and
+   * bracket protection at every step. Zero or negative keeps the standard PH flash.
    */
   public void PHflash(double Hspec, int type, double singleResidualTolerance) {
-    if (system instanceof neqsim.thermo.system.SystemSeawater || isPureComponentWithinEnthalpyRange(Hspec)) {
+    if (system instanceof SystemWaterIF97 || isPureComponentWithinEnthalpyRange(Hspec)) {
       PHflash(Hspec, type);
       return;
     }
     operation = new PHflash(system, Hspec, type, singleResidualTolerance);
-    getOperation().run();
+    runPHWithSaturationRecovery(Hspec, type);
+  }
+
+  /**
+   * Retry a failed single-phase iteration only if the terminal state admits a pure saturation split. An initial
+   * temperature above Tc can skip the original saturation check even when the PH target lies between the saturated
+   * liquid and vapor enthalpies at the specified pressure.
+   *
+   * @param Hspec specified total enthalpy in J
+   * @param type PH solver selection
+   */
+  private void runPHWithSaturationRecovery(double Hspec, int type) {
+    try {
+      getOperation().run();
+    } catch (PHflash.ConvergenceException failure) {
+      if (type != 0 || !isPureComponentWithinEnthalpyRange(Hspec)) {
+        throw failure;
+      }
+      operation = new PHflashSingleComp(system, Hspec, type);
+      getOperation().run();
+      double residual = system.getEnthalpy() - Hspec;
+      if (!Double.isFinite(residual) || Math.abs(residual) > 1.0e-8 * Math.max(1.0, Math.abs(Hspec))) {
+        throw failure;
+      }
+    }
   }
 
   /**
@@ -534,7 +648,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     SystemInterface tmpSystem = system.clone();
     ThermodynamicOperations ops = new ThermodynamicOperations(tmpSystem);
     try {
-      ops.TPflash();
+      ops.TPflashForModel();
       if (tmpSystem.getPhase(0).getType() == PhaseType.GAS) {
         try {
           ops.dewPointTemperatureFlash();
@@ -678,7 +792,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @param type a int
    */
   public void PHflash2(double Hspec, int type) {
-    if (system instanceof neqsim.thermo.system.SystemSeawater) {
+    if (system instanceof SystemWaterIF97) {
       PHflash(Hspec, type);
       return;
     }
@@ -748,7 +862,9 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @throws IllegalStateException if the equilibrium calculation cannot satisfy the specification
    */
   public void PSflash(double Sspec) {
-    if (system.getMaxNumberOfPhases() >= 2 && system.getPhase(0).getNumberOfComponents() == 1) {
+    if (system instanceof SystemWaterIF97 && !(system instanceof neqsim.thermo.system.SystemSeawater)) {
+      operation = WaterIF97Flash.create((SystemWaterIF97) system, Sspec, true);
+    } else if (system.getMaxNumberOfPhases() >= 2 && system.getPhase(0).getNumberOfComponents() == 1) {
       operation = new PSflashSingleComp(system, Sspec, 0);
     } else {
       operation = new PSFlash(system, Sspec, 0);
@@ -860,6 +976,10 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @see #PSflash(double)
    */
   public void PSflash2(double Sspec) {
+    if (system instanceof SystemWaterIF97 && !(system instanceof neqsim.thermo.system.SystemSeawater)) {
+      PSflash(Sspec);
+      return;
+    }
     operation = new PSFlash(system, Sspec, 0);
     getOperation().run();
   }
@@ -1085,10 +1205,12 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * VHflash.
+   * Solve the equilibrium temperature and pressure for a fixed volume and enthalpy.
    *
-   * @param Vspec a double
-   * @param Hspec a double
+   * @param Vspec total volume in the units of {@link SystemInterface#getVolume()}
+   * @param Hspec total enthalpy in joules
+   * @throws IllegalArgumentException for invalid specifications
+   * @throws IllegalStateException when the two specification residuals do not converge
    */
   public void VHflash(double Vspec, double Hspec) {
     operation = new VHflashQfunc(system, Vspec, Hspec);
@@ -1162,6 +1284,27 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    */
   public void VUflash(double volume, double energy, String unitVol, String unitEnergy,
       boolean warmStartInitialization) {
+    VUflash(volume, energy, unitVol, unitEnergy, warmStartInitialization,
+        OptimizedVUflash.DEFAULT_SOLUTION_ENERGY_TOLERANCE);
+  }
+
+  /**
+   * Performs a VU flash with explicit initialization and internal-energy acceptance policies.
+   *
+   * <p>
+   * The tolerance is supported by the multicomponent {@link OptimizedVUflash}. A non-default tolerance on a specialized
+   * pure-component path is rejected explicitly rather than silently ignored.
+   * </p>
+   *
+   * @param volume specified volume
+   * @param energy specified internal energy
+   * @param unitVol volume unit
+   * @param unitEnergy energy unit
+   * @param warmStartInitialization whether the initialization TP flash may reuse current K-values
+   * @param solutionEnergyTolerance finite positive relative internal-energy residual required for acceptance
+   */
+  public void VUflash(double volume, double energy, String unitVol, String unitEnergy, boolean warmStartInitialization,
+      double solutionEnergyTolerance) {
     double conversionFactorV = 1.0;
     double conversionFactorEntr = 1.0;
 
@@ -1189,7 +1332,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     default:
       break;
     }
-    VUflash(volume * conversionFactorV, energy / conversionFactorEntr, warmStartInitialization);
+    VUflash(volume * conversionFactorV, energy / conversionFactorEntr, warmStartInitialization,
+        solutionEnergyTolerance);
   }
 
   /**
@@ -1210,12 +1354,36 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @param warmStartInitialization whether the initialization TP flash may reuse current K-values
    */
   public void VUflash(double Vspec, double Uspec, boolean warmStartInitialization) {
+    VUflash(Vspec, Uspec, warmStartInitialization, OptimizedVUflash.DEFAULT_SOLUTION_ENERGY_TOLERANCE);
+  }
+
+  /**
+   * Performs a VU flash with explicit initialization and internal-energy acceptance policies.
+   *
+   * @param Vspec specified volume in NeqSim internal units
+   * @param Uspec specified internal energy in NeqSim internal units
+   * @param warmStartInitialization whether the initialization TP flash may reuse current K-values
+   * @param solutionEnergyTolerance finite positive relative internal-energy residual required for acceptance
+   */
+  public void VUflash(double Vspec, double Uspec, boolean warmStartInitialization, double solutionEnergyTolerance) {
+    if (!Double.isFinite(solutionEnergyTolerance) || solutionEnergyTolerance <= 0.0 || solutionEnergyTolerance > 1.0) {
+      throw new IllegalArgumentException("VU solution energy tolerance must be finite and in (0, 1]");
+    }
+    boolean defaultTolerance = solutionEnergyTolerance == OptimizedVUflash.DEFAULT_SOLUTION_ENERGY_TOLERANCE;
     if (isPureEOSCGSystem()) {
+      if (!defaultTolerance) {
+        throw new UnsupportedOperationException(
+            "Explicit VU energy tolerance is not supported by the pure EOS-CG solver");
+      }
       operation = new VUflashPureEOSCG(system, Vspec, Uspec);
     } else if (isPureComponentWithinInternalEnergyRange(Uspec)) {
+      if (!defaultTolerance) {
+        throw new UnsupportedOperationException(
+            "Explicit VU energy tolerance is not supported by the pure-component solver");
+      }
       operation = new VUflashSingleComp(system, Vspec, Uspec);
     } else {
-      operation = new OptimizedVUflash(system, Vspec, Uspec, warmStartInitialization);
+      operation = new OptimizedVUflash(system, Vspec, Uspec, warmStartInitialization, solutionEnergyTolerance);
     }
     getOperation().run();
   }
@@ -1236,7 +1404,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     SystemInterface tmpSystem = system.clone();
     ThermodynamicOperations ops = new ThermodynamicOperations(tmpSystem);
     try {
-      ops.TPflash();
+      ops.TPflashForModel();
       if (tmpSystem.getPhase(0).getType() == PhaseType.GAS) {
         try {
           ops.dewPointTemperatureFlash();
@@ -1261,6 +1429,9 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @throws neqsim.util.exception.IsNaNException if any.
    */
   public void bubblePointTemperatureFlash() throws IsNaNException {
+    if (system.tryDirectBubblePoint(false)) {
+      return;
+    }
     ConstantDutyFlashInterface operation = new BubblePointTemperatureNoDer(system);
     operation.run();
     if (!Double.isFinite(system.getTemperature()) || system.getTemperature() <= 0.0 || operation.isSuperCritical()) {
@@ -1615,19 +1786,94 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * hydrateFormationPressure.
+   * Retrieves the result of the most recent standard hydrate temperature or pressure operation. The snapshot includes
+   * temperature (K), absolute pressure (bar), water reference, structure and verification evidence. Run the operation
+   * synchronously or wait for its completion.
    *
-   * @throws neqsim.util.exception.IsNaNException if any.
+   * @return immutable result
+   * @throws IllegalStateException if no hydrate boundary result is available for the current operation
+   */
+  public HydrateEquilibriumDiagnostics getHydrateEquilibriumDiagnostics() {
+    HydrateEquilibriumDiagnostics result = null;
+    if (operation instanceof HydrateFormationTemperatureFlash) {
+      result = ((HydrateFormationTemperatureFlash) operation).getDiagnostics();
+    } else if (operation instanceof PitzerHydrateFlash) {
+      result = ((PitzerHydrateFlash) operation).getDiagnostics();
+    }
+    if (result == null) {
+      throw new IllegalStateException("No hydrate boundary result available for the current operation");
+    }
+    return result;
+  }
+
+  /**
+   * Queries the binary methane ice Ih - structure I hydrate - vapor dissociation temperature. Uses the current pressure
+   * and a dedicated SRK methane/GF cage model irrespective of the feed EOS. Assumes coexistence and leaves the feed and
+   * the last operation unchanged.
+   *
+   * @return boundary temperature in K
+   * @throws IllegalArgumentException for unsupported compositions or pressures outside the ice branch
+   * @see MethaneIceHydrateEquilibrium#temperature(double)
+   */
+  public double calcIceHydrateFormationTemperature() {
+    MethaneIceHydrateEquilibrium.requireBinaryFeed(system);
+    return MethaneIceHydrateEquilibrium.temperature(system.getPressure());
+  }
+
+  /**
+   * Queries the binary methane ice Ih - structure I hydrate - vapor dissociation pressure. Uses the current temperature
+   * and a dedicated SRK methane/GF cage model irrespective of the feed EOS. Assumes coexistence and leaves the feed and
+   * the last operation unchanged.
+   *
+   * @return absolute boundary pressure in bar
+   * @throws IllegalArgumentException for unsupported compositions or temperatures outside 240-272.85 K
+   * @see MethaneIceHydrateEquilibrium#pressure(double)
+   */
+  public double calcIceHydrateFormationPressure() {
+    MethaneIceHydrateEquilibrium.requireBinaryFeed(system);
+    return MethaneIceHydrateEquilibrium.pressure(system.getTemperature());
+  }
+
+  /**
+   * Calculates incipient hydrate pressure at the system temperature and updates the absolute pressure (bar). The GF and
+   * PVTsim models compare ice Ih with the flashed fluid and select the stable supported lattice. Water vapor can supply
+   * the water reference in a gas without an aqueous phase. Pitzer uses its qualified aqueous model.
+   *
+   * @throws neqsim.util.exception.IsNaNException if no finite equilibrium pressure is available
+   * @see #getHydrateEquilibriumDiagnostics()
    */
   public void hydrateFormationPressure() throws IsNaNException {
-    if (runPitzerHydrateFlash(true, 0)) {
+    solveHydrateFormationPressure(isRunAsThread());
+  }
+
+  /**
+   * Calculates the onset pressure at the current temperature, updates the fluid and returns its diagnostics. This call
+   * completes synchronously, including when threaded execution is configured for other operations.
+   *
+   * @return immutable boundary result with pressure in bara, water reference, lattice and residuals
+   * @throws IsNaNException if no finite boundary is available
+   * @see #hydrateFormationPressure()
+   */
+  public HydrateEquilibriumDiagnostics hydrateFormationPressureWithDiagnostics() throws IsNaNException {
+    solveHydrateFormationPressure(false);
+    return getHydrateEquilibriumDiagnostics();
+  }
+
+  /**
+   * Runs the standard hydrate pressure calculation.
+   *
+   * @param asynchronous whether to use a worker for operations that support threaded execution
+   * @throws IsNaNException if no finite boundary is available
+   */
+  private void solveHydrateFormationPressure(boolean asynchronous) throws IsNaNException {
+    if (runPitzerHydrateFlash(true, 0, asynchronous)) {
       return;
     }
     operation = new HydrateFormationPressureFlash(system);
     getOperation().run();
-    if (Double.isNaN(system.getTemperature())) {
+    if (!Double.isFinite(system.getPressure()) || !(system.getPressure() > 0.0)) {
       throw new neqsim.util.exception.IsNaNException(this, "hydrateFormationPressure",
-          "Could not find solution - possible no dew point exists");
+          "No finite hydrate equilibrium pressure");
     }
   }
 
@@ -1713,14 +1959,25 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @throws neqsim.util.exception.IsNaNException if any.
    */
   public void calcSolidComlexTemperature(String comp1, String comp2) throws IsNaNException {
-    if (operation == null) {
-      operation = new SolidComplexTemperatureCalc(system, comp1, comp2);
+    SolidComplexTemperatureResult result = calcSolidComplexTemperatureWithDiagnostics(comp1, comp2);
+    if (!result.isConverged()) {
+      throw new IllegalStateException(result.getFailureReason());
     }
-    getOperation().run();
-    if (Double.isNaN(system.getTemperature())) {
-      throw new neqsim.util.exception.IsNaNException(this, "calcSolidComlexTemperature",
-          "error in WAT() - could not find solution - possible no dew point exists");
-    }
+  }
+
+  /**
+   * Calculates a solid-complex equilibrium temperature and returns convergence diagnostics. The built-in water
+   * complexes with MEG, TEG and methanol accept either component order.
+   *
+   * @param comp1 first component in the modeled complex
+   * @param comp2 second component in the modeled complex
+   * @return converged or failed solid-complex temperature result
+   */
+  public SolidComplexTemperatureResult calcSolidComplexTemperatureWithDiagnostics(String comp1, String comp2) {
+    SolidComplexTemperatureCalc calculator = new SolidComplexTemperatureCalc(system, comp1, comp2);
+    operation = calculator;
+    calculator.run();
+    return calculator.getResult();
   }
 
   /**
@@ -1749,7 +2006,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
       systemTemp.setTemperature(temperature[i]);
       systemTemp.setPressure(pressure[i]);
 
-      opsTemp.TPflash();
+      opsTemp.TPflashForModel();
       // systemTemp.display();
       systemTemp = systemTemp.phaseToSystem(0);
     }
@@ -1772,7 +2029,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @return a double
    */
   public double calcTOLHydrateFormationTemperature() {
-    TPflash();
+    TPflashForModel();
 
     SystemInterface systemTemp = system.phaseToSystem(0);
     ThermodynamicOperations opsTemp = new ThermodynamicOperations(systemTemp);
@@ -1783,7 +2040,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     }
     // systemTemp.display();
     system.setTemperature(systemTemp.getTemperature());
-    TPflash();
+    TPflashForModel();
     return system.getTemperature();
   }
 
@@ -1810,9 +2067,11 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * hydrateFormationTemperature.
+   * Calculates the hydrate boundary at the system pressure from a supplied starting temperature. Check convergence
+   * before using the result.
    *
-   * @param initialTemperatureGuess a double
+   * @param initialTemperatureGuess starting temperature in kelvin
+   * @see #getHydrateEquilibriumDiagnostics()
    */
   public void hydrateFormationTemperature(double initialTemperatureGuess) {
     if (system instanceof neqsim.thermo.system.SystemPitzer) {
@@ -1820,7 +2079,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
           || initialTemperatureGuess > 323.15) {
         throw new IllegalArgumentException("Pitzer hydrate temperature guess must be within 273.15-323.15 K");
       }
-      runPitzerHydrateFlash(false, 0);
+      runPitzerHydrateFlash(false, 0, isRunAsThread());
       return;
     }
     system.setTemperature(initialTemperatureGuess);
@@ -1833,15 +2092,66 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * hydrateFormationTemperature.
+   * Calculates incipient hydrate temperature at the system pressure and updates the temperature (K). The GF and PVTsim
+   * models compare ice Ih with the flashed fluid and select the stable supported lattice. Dissolved inhibitors affect
+   * the aqueous water fugacity. A gas without bulk liquid water can reach a gas-hydrate boundary. Pitzer uses its
+   * qualified aqueous model.
    *
-   * @throws neqsim.util.exception.IsNaNException if any.
+   * @throws neqsim.util.exception.IsNaNException if no finite equilibrium temperature is available
+   * @see #getHydrateEquilibriumDiagnostics()
    */
   public void hydrateFormationTemperature() throws IsNaNException {
-    if (runPitzerHydrateFlash(false, 0)) {
+    solveHydrateFormationTemperature(isRunAsThread());
+  }
+
+  /**
+   * Calculates the onset temperature at the current pressure, updates the fluid and returns its diagnostics. This call
+   * completes synchronously, including when threaded execution is configured for other operations.
+   *
+   * @return immutable boundary result with temperature in K, water reference, lattice and residuals
+   * @throws IsNaNException if no finite boundary is available
+   * @see #hydrateFormationTemperature()
+   */
+  public HydrateEquilibriumDiagnostics hydrateFormationTemperatureWithDiagnostics() throws IsNaNException {
+    solveHydrateFormationTemperature(false);
+    return getHydrateEquilibriumDiagnostics();
+  }
+
+  /**
+   * Runs the standard hydrate temperature calculation.
+   *
+   * @param asynchronous whether to use a worker for operations that support threaded execution
+   * @throws IsNaNException if no finite boundary is available
+   */
+  private void solveHydrateFormationTemperature(boolean asynchronous) throws IsNaNException {
+    if (runPitzerHydrateFlash(false, 0, asynchronous)) {
       return;
     }
-    // guessing temperature
+    setHydrateTemperatureGuess();
+    runHydrateFormationTemperatureFlash(asynchronous);
+
+    // The secant search is sensitive to where it starts, so one failed start does not mean the
+    // fluid has no hydrate temperature. Concentrated brines in particular converge from a start
+    // near the ice point but not from the pressure based guess above. Retrying across the range
+    // where hydrates of the common formers are stable can recover a verified root. If every
+    // attempt fails, report that no result is available; this does not prove the absence of hydrates.
+    double[] retryTemperatures = {273.15, 268.15, 278.15, 263.15, 283.15, 258.15};
+    for (int attempt = 0; attempt < retryTemperatures.length && Double.isNaN(system.getTemperature()); attempt++) {
+      system.setTemperature(retryTemperatures[attempt]);
+      runHydrateFormationTemperatureFlash(asynchronous);
+    }
+
+    if (Double.isNaN(system.getTemperature())) {
+      throw new neqsim.util.exception.IsNaNException(this, "hydrateFormationTemperature",
+          "Hydrate formation temperature did not converge at " + system.getPressure()
+              + " bara. No hydrate equilibrium temperature is available for this fluid.");
+    }
+    // logger.info("Hydrate structure " + (((ComponentHydrate)
+    // system.getPhase(4).getComponent("water")).getHydrateStructure() + 1));
+  }
+
+  /** Seeds the hydrate temperature search using pressure and the inhibitor-to-water ratio. */
+  private void setHydrateTemperatureGuess() {
     // Mole numbers are defined before the first init; overall fractions z are not.
     double factor = 1.0;
     double waterMoles = 0.0;
@@ -1869,36 +2179,17 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     if (system.getTemperature() < 200.0) {
       system.setTemperature(200.0); // Don't start too low
     }
-
-    runHydrateFormationTemperatureFlash();
-
-    // The secant search is sensitive to where it starts, so one failed start does not mean the
-    // fluid has no hydrate temperature. Concentrated brines in particular converge from a start
-    // near the ice point but not from the pressure based guess above. Retrying across the range
-    // where hydrates of the common formers are stable can recover a verified root. If every
-    // attempt fails, report that no result is available; this does not prove the absence of hydrates.
-    double[] retryTemperatures = {273.15, 268.15, 278.15, 263.15, 283.15, 258.15};
-    for (int attempt = 0; attempt < retryTemperatures.length && Double.isNaN(system.getTemperature()); attempt++) {
-      system.setTemperature(retryTemperatures[attempt]);
-      runHydrateFormationTemperatureFlash();
-    }
-
-    if (Double.isNaN(system.getTemperature())) {
-      throw new neqsim.util.exception.IsNaNException(this, "hydrateFormationTemperature",
-          "Hydrate formation temperature did not converge at " + system.getPressure()
-              + " bara. No hydrate equilibrium temperature is available for this fluid.");
-    }
-    // logger.info("Hydrate structure " + (((ComponentHydrate)
-    // system.getPhase(4).getComponent("water")).getHydrateStructure() + 1));
   }
 
   /**
    * Run a single hydrate formation temperature flash from the current system temperature.
+   *
+   * @param asynchronous whether to start the operation on a worker
    */
-  private void runHydrateFormationTemperatureFlash() {
+  private void runHydrateFormationTemperatureFlash(boolean asynchronous) {
     operation = new HydrateFormationTemperatureFlash(system);
     try {
-      if (!isRunAsThread()) {
+      if (!asynchronous) {
         getOperation().run();
       } else {
         run();
@@ -1918,7 +2209,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   /**
    * hydrateFormationTemperature.
    *
-   * @param structure 0 for the legacy ice calculation, 1 for fixed sI or 2 for fixed sII
+   * @param structure 0 for the legacy ice calculation, 1 for fixed sI, 2 for fixed sII or 3 for supported sH
    * @throws neqsim.util.exception.IsNaNException if equilibrium cannot be found
    */
   public void hydrateFormationTemperature(int structure) throws IsNaNException {
@@ -1926,11 +2217,11 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
       if (structure != 1 && structure != 2) {
         throw new IllegalArgumentException("Pitzer hydrate structure must be 1 or 2; ice equilibrium is not supported");
       }
-      runPitzerHydrateFlash(false, structure);
+      runPitzerHydrateFlash(false, structure, isRunAsThread());
       return;
     }
-    if (structure < 0 || structure > 2) {
-      throw new IllegalArgumentException("Expected 0 (ice), 1 (sI) or 2 (sII)");
+    if (structure < 0 || structure > 3) {
+      throw new IllegalArgumentException("Expected 0 (ice), 1 (sI), 2 (sII) or 3 (sH)");
     }
     system.setTemperature(274.0);
     if (structure == 0) {
@@ -1945,6 +2236,21 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     }
     if (!isRunAsThread()) {
       getOperation().run();
+      // The 274 K secant start can stall near the onset of water-lean gases. Retry a failed
+      // synchronous sI or sII solve from the pressure-based estimate. Keep the requested lattice,
+      // since the automatic solver could return the other structure at a higher temperature.
+      if ((structure == 1 || structure == 2) && Double.isNaN(system.getTemperature())) {
+        setHydrateTemperatureGuess();
+        // Bound the work to the pressure guess and the first three starts from the automatic retry list.
+        for (double start : new double[] {system.getTemperature(), 273.15, 268.15, 278.15}) {
+          system.setTemperature(start);
+          operation = new HydrateFormationTemperatureFlash(system, structure);
+          getOperation().run();
+          if (Double.isFinite(system.getTemperature())) {
+            break;
+          }
+        }
+      }
     } else {
       run();
     }
@@ -1960,9 +2266,10 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    *
    * @param solvePressure true to solve pressure, false to solve temperature
    * @param structure 0 for automatic selection, 1 for sI, 2 for sII
+   * @param asynchronous whether to start the operation on a worker
    * @return true when this is a Pitzer system and the operation was dispatched
    */
-  private boolean runPitzerHydrateFlash(boolean solvePressure, int structure) {
+  private boolean runPitzerHydrateFlash(boolean solvePressure, int structure, boolean asynchronous) {
     if (!(system instanceof neqsim.thermo.system.SystemPitzer)) {
       return false;
     }
@@ -1970,7 +2277,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
         (neqsim.thermo.system.SystemPitzer) system, solvePressure);
     flash.setStructure(structure);
     operation = flash;
-    if (!isRunAsThread()) {
+    if (!asynchronous) {
       flash.run();
     } else {
       run();
@@ -1994,11 +2301,12 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * calcCricoP.
+   * Refine a traced pressure maximum at equilibrium.
    *
    * @param cricondenBar an array of type double
    * @param cricondenBarX an array of type double
-   * @param cricondenBarY an array of type double
+   * @param cricondenBarY phase-zero mole fractions at the traced estimate, updated on success
+   * @throws IllegalStateException if the local maximum cannot be refined
    */
   public void calcCricoP(double[] cricondenBar, double[] cricondenBarX, double[] cricondenBarY) {
     double phasefraction = 1.0 - 1e-10;
@@ -2009,11 +2317,12 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * calcCricoT.
+   * Refine a traced temperature maximum at equilibrium.
    *
    * @param cricondenTherm an array of type double
    * @param cricondenThermX an array of type double
-   * @param cricondenThermY an array of type double
+   * @param cricondenThermY phase-zero mole fractions at the traced estimate, updated on success
+   * @throws IllegalStateException if the local maximum cannot be refined
    */
   public void calcCricoT(double[] cricondenTherm, double[] cricondenThermX, double[] cricondenThermY) {
     double phasefraction = 1.0 - 1e-10;
@@ -2040,12 +2349,12 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * Calculate the cricondenbar pressure for the system.
+   * Trace the mixture phase envelope and refine its maximum pressure.
    *
-   * @return The cricondenbar pressure in unit bara.
+   * @return the cricondenbar pressure in bara
+   * @throws IllegalStateException if the mixture envelope or local maximum cannot be determined
    */
   public double calcCricondenBar() {
-    system.init(0);
     operation = new CricondenbarFlash(system);
     operation.run();
     return system.getPressure();
@@ -2057,6 +2366,9 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @throws neqsim.util.exception.IsNaNException if any.
    */
   public void bubblePointPressureFlash() throws IsNaNException {
+    if (system.tryDirectBubblePoint(true)) {
+      return;
+    }
     system.init(0);
     ConstantDutyFlashInterface operation = new BubblePointPressureFlash(system);
     system.setBeta(1, 1.0 - 1e-10);
@@ -2075,6 +2387,9 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @throws neqsim.util.exception.IsNaNException if any.
    */
   public void bubblePointPressureFlash(boolean derivatives) throws IsNaNException {
+    if (system.tryDirectBubblePoint(true)) {
+      return;
+    }
     ConstantDutyFlashInterface operation = null;
     if (derivatives) {
       operation = new BubblePointPressureFlashDer(system);
@@ -2313,6 +2628,21 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   // operation.setBeta((1-1e-7));
   // operation.run();
   // }
+  /**
+   * Trace from the dew side on a private copy, stopping if both temperature and pressure turn upward together before a
+   * critical crossing. This synchronous alternative to {@link #calcPTphaseEnvelope()} lets gas quality studies retain
+   * the initial dew branch when continuation folds back toward high pressure.
+   *
+   * @return tracer whose {@link PTPhaseEnvelopeMichelsen#isStoppedAtDewTurn()} flags a partial dew branch
+   * @throws IllegalStateException if no point converges or a trace limit is reached
+   */
+  public PTPhaseEnvelopeMichelsen calcPTphaseEnvelopeUntilDewTurn() {
+    PTPhaseEnvelopeMichelsen tracer = new PTPhaseEnvelopeMichelsen(system.clone(), fileName, 1.0 - 1e-10, 1.0, false);
+    operation = tracer;
+    tracer.runUntilDewTurn();
+    return tracer;
+  }
+
   /**
    * calcPTphaseEnvelope.
    */
@@ -2604,7 +2934,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
       logger.error(ex.getMessage(), ex);
     }
     system.setTemperature(system.getTemperature() - dT);
-    TPflash();
+    TPflashForModel();
     double condensationRate = system.getPhase(1).getMass() / (system.getVolume() * 1.0e-5);
     try {
       dewPointTemperatureFlash();
@@ -2784,12 +3114,12 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     case PT:
       system.setPressure(spec1, unitSpec1);
       system.setTemperature(spec2, unitSpec2);
-      TPflash();
+      TPflashForModel();
       break;
     case TP:
       system.setTemperature(spec1, unitSpec1);
       system.setPressure(spec2, unitSpec2);
-      TPflash();
+      TPflashForModel();
       break;
     case TV:
       system.setTemperature(spec1, unitSpec1);
@@ -2943,7 +3273,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
         switch (flashType) {
         case PT:
           this.system.setTemperature(Sp2);
-          this.TPflash();
+          this.TPflashForModel();
           break;
         case PH:
           this.PHflash(Sp2, "J/mol");

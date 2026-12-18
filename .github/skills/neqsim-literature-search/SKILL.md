@@ -1,7 +1,7 @@
 ---
 name: neqsim-literature-search
 description: "Literature and web research workflow for NeqSim tasks. USE WHEN: a task needs papers, standards, textbook or benchmark data, or background from the open web, stored and summarized so it is reusable. Saves papers to references/literature/ and web extracts to references/web/, writes literature_findings.md (claims, citations, relevance) and feeds references/SOURCES.md."
-last_verified: "2026-07-13"
+last_verified: "2026-12-06"
 ---
 
 # Literature & Web Search for Engineering Tasks
@@ -61,8 +61,13 @@ references/
    requirements, and vendor datasheets. Searching it is faster and more
    authoritative than the open web, and it is free:
 
+   The default document root is `<user-home>/neqsim-agentic-ai/docs/`; it is derived
+   without saving it. Resolve the current path with `neqsim --show-document-root`.
+   The default directory may not exist yet; search it before concluding the local
+   library has no matching sources.
+
    ```bash
-   neqsim --show-document-root     # may be unset - then there is no library
+   neqsim --show-document-root
    neqsim documents "NORSOK"       # recursive, case-insensitive
    ```
 

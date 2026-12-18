@@ -571,14 +571,14 @@ def _notebook_to_script(notebook_path):
 
         if cell_type == "markdown":
             # Convert markdown to block comment
-            lines.append(f"# {'='*60}")
-            lines.append(f"# Cell {i+1} (markdown)")
+            lines.append(f"# {'=' * 60}")
+            lines.append(f"# Cell {i + 1} (markdown)")
             for line in source.split("\n"):
                 lines.append(f"# {line}")
             lines.append("")
 
         elif cell_type == "code":
-            lines.append(f"# --- Cell {i+1} ---")
+            lines.append(f"# --- Cell {i + 1} ---")
             processed = _process_code_cell(source)
             lines.append(processed)
             lines.append("")
@@ -633,21 +633,23 @@ def _process_code_cell(source):
         # Replace with a simpler headless-compatible version
         output.append("# -- NeqSim setup (headless) --")
         output.append("import os, sys")
-        output.append("project_root = os.environ.get('NEQSIM_PROJECT_ROOT')")
-        output.append("if not project_root:")
-        output.append(
-            "    raise RuntimeError('NEQSIM_PROJECT_ROOT is required for task notebook execution')"
-        )
-        output.append("devtools_path = os.path.join(project_root, 'devtools')")
-        output.append("if devtools_path not in sys.path:")
-        output.append("    sys.path.insert(0, devtools_path)")
+        output.append("project_root = os.environ.get('NEQSIM_PROJECT_ROOT') or None")
+        output.append("if project_root:")
+        output.append("    devtools_path = os.path.join(project_root, 'devtools')")
+        output.append("    if devtools_path not in sys.path:")
+        output.append("        sys.path.insert(0, devtools_path)")
         output.append("from neqsim_dev_setup import neqsim_init, neqsim_classes")
+        output.append(
+            "# Without a checkout (plugin install) this loads the packaged NeqSim JAR."
+        )
         output.append(
             "ns = neqsim_init(project_root=project_root, recompile=False, verbose=False)"
         )
         output.append("ns = neqsim_classes(ns)")
-        output.append("NEQSIM_MODE = 'devtools'")
-        output.append("print('NeqSim loaded via devtools workspace classes')")
+        output.append(
+            "NEQSIM_MODE = 'packaged' if getattr(ns, 'JAR_MODE', False) else 'devtools'"
+        )
+        output.append("print('NeqSim loaded (mode: ' + NEQSIM_MODE + ')')")
         return "\n".join(output)
 
     for line in lines:

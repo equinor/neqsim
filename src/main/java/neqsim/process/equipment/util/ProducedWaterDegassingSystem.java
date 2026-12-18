@@ -8,7 +8,14 @@ import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.separator.ThreePhaseSeparator;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.thermo.mixingrule.SoreideWhitsonParameterization;
+import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSoreideWhitson;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.util.unit.PressureUnit;
+import neqsim.util.unit.TemperatureUnit;
 
 /**
  * High-level model for produced water degassing systems with emissions calculation.
@@ -22,9 +29,10 @@ import neqsim.thermo.system.SystemSrkCPAstatoil;
  * <h2>Thermodynamic Model and Scope</h2>
  *
  * <p>
- * Uses SRK-CPA with mixing rule 10 and the current database interaction parameters. The inlet loading is an assumed 95
- * mol% water and 5 mol% gas, not a fit to lab GWR. Salinity is reporting metadata only; no salt is added to the fluid.
- * This screening builder does not reproduce the paper's field-calibrated model or establish its reported uncertainty or
+ * By default uses SRK-CPA with mixing rule 10 and the current database interaction parameters. The inlet loading is an
+ * assumed 95 mol% water and 5 mol% gas, not a fit to lab GWR. Salinity is reporting metadata only; no salt is added in
+ * this mode. For an explicit gas contact and NaCl salting out, see {@link #setEquilibriumGasContact(double)}. This
+ * screening builder does not reproduce the paper's field-calibrated model or establish its reported uncertainty or
  * regulatory suitability. Independent case-specific validation is required.
  * </p>
  *
@@ -60,6 +68,10 @@ public class ProducedWaterDegassingSystem implements Serializable {
   private double degasserPressure_bara = 4.0;
   private double cfuPressure_bara = 1.0;
   private double caissonPressure_bara = 1.01325; // Atmospheric
+
+  // Zero also preserves the historical mode when deserializing an older configuration.
+  private double contactGasPerWater;
+  private static final double NACL_KG_PER_MOL = 0.05844;
 
   // Salinity
   private double salinity_wtpct = 10.0; // 10 wt% NaCl typical for high-salinity reservoirs
@@ -160,8 +172,36 @@ public class ProducedWaterDegassingSystem implements Serializable {
   // CONFIGURATION METHODS
   // ============================================================================
 
+  /** Discard the calculated train when one of its physical inputs changes. */
+  private void invalidateProcess() {
+    process = null;
+    hasRun = false;
+  }
+
   /**
-   * Set water flow rate.
+   * Select a finite dry gas contact before degassing. The specified gas composition now describes the contacting gas.
+   * Only the equilibrated aqueous phase enters the train. The water rate refers to H2O in that phase. Salinity is NaCl
+   * mass percent in the contacting brine before gas contact.
+   *
+   * @param molGasPerMolWater moles of dry gas contacted per mole of water, positive and finite
+   * @throws IllegalArgumentException if the ratio is invalid
+   */
+  public void setEquilibriumGasContact(double molGasPerMolWater) {
+    if (!Double.isFinite(molGasPerMolWater) || molGasPerMolWater <= 0.0) {
+      throw new IllegalArgumentException("Gas contact requires positive finite mol gas per mol water");
+    }
+    contactGasPerWater = molGasPerMolWater;
+    invalidateProcess();
+  }
+
+  /** Restore the illustrative SRK-CPA inlet with 5 mol% total gas and metadata-only salinity. */
+  public void useFixedGasLoading() {
+    contactGasPerWater = 0.0;
+    invalidateProcess();
+  }
+
+  /**
+   * Set nominal water flow. Equilibrium contact preserves this H2O rate. The legacy mode sets the total feed rate.
    *
    * @param flowRate flow rate value
    * @param unit "kg/hr", "m3/hr", "bbl/day"
@@ -180,7 +220,7 @@ public class ProducedWaterDegassingSystem implements Serializable {
     default:
       waterFlowRate_kghr = flowRate;
     }
-    hasRun = false;
+    invalidateProcess();
   }
 
   /**
@@ -190,20 +230,8 @@ public class ProducedWaterDegassingSystem implements Serializable {
    * @param unit "C", "K", "F"
    */
   public void setWaterTemperature(double temperature, String unit) {
-    switch (unit.toUpperCase()) {
-    case "C":
-      waterTemperature_K = temperature + 273.15;
-      break;
-    case "K":
-      waterTemperature_K = temperature;
-      break;
-    case "F":
-      waterTemperature_K = (temperature - 32.0) * 5.0 / 9.0 + 273.15;
-      break;
-    default:
-      waterTemperature_K = temperature + 273.15;
-    }
-    hasRun = false;
+    waterTemperature_K = TemperatureUnit.convert(temperature, unit, "K");
+    invalidateProcess();
   }
 
   /**
@@ -213,8 +241,8 @@ public class ProducedWaterDegassingSystem implements Serializable {
    * @param unit "bara", "barg", "psia"
    */
   public void setInletPressure(double pressure, String unit) {
-    inletPressure_bara = convertPressure(pressure, unit);
-    hasRun = false;
+    inletPressure_bara = PressureUnit.convert(pressure, unit, "bara");
+    invalidateProcess();
   }
 
   /**
@@ -224,8 +252,8 @@ public class ProducedWaterDegassingSystem implements Serializable {
    * @param unit "bara", "barg", "psia"
    */
   public void setDegasserPressure(double pressure, String unit) {
-    degasserPressure_bara = convertPressure(pressure, unit);
-    hasRun = false;
+    degasserPressure_bara = PressureUnit.convert(pressure, unit, "bara");
+    invalidateProcess();
   }
 
   /**
@@ -235,8 +263,8 @@ public class ProducedWaterDegassingSystem implements Serializable {
    * @param unit "bara", "barg", "psia"
    */
   public void setCFUPressure(double pressure, String unit) {
-    cfuPressure_bara = convertPressure(pressure, unit);
-    hasRun = false;
+    cfuPressure_bara = PressureUnit.convert(pressure, unit, "bara");
+    invalidateProcess();
   }
 
   /**
@@ -246,20 +274,23 @@ public class ProducedWaterDegassingSystem implements Serializable {
    * @param unit "bara", "barg", "psia"
    */
   public void setCaissonPressure(double pressure, String unit) {
-    caissonPressure_bara = convertPressure(pressure, unit);
-    hasRun = false;
+    caissonPressure_bara = PressureUnit.convert(pressure, unit, "bara");
+    invalidateProcess();
   }
 
   /**
-   * Set water salinity as reporting metadata.
+   * Set NaCl-equivalent salinity of the contacting brine.
    *
    * <p>
-   * This does not add NaCl or change the thermodynamic model or gas loading.
+   * The fixed-loading mode only reports this value. Equilibrium contact uses it in the Soreide-Whitson model.
    *
-   * @param salinity salinity value
+   * @param salinity nonnegative salinity value
    * @param unit "wt%", "ppm", "molal"
    */
   public void setSalinity(double salinity, String unit) {
+    if (!Double.isFinite(salinity) || salinity < 0.0 || unit == null) {
+      throw new IllegalArgumentException("Salinity must be finite and nonnegative");
+    }
     switch (unit.toLowerCase()) {
     case "wt%":
       salinity_wtpct = salinity;
@@ -272,9 +303,9 @@ public class ProducedWaterDegassingSystem implements Serializable {
       salinity_wtpct = salinity * 58.44 / (1000.0 + salinity * 58.44) * 100.0;
       break;
     default:
-      salinity_wtpct = salinity;
+      throw new IllegalArgumentException("Use wt%, ppm or molal for salinity");
     }
-    hasRun = false;
+    invalidateProcess();
   }
 
   /**
@@ -291,7 +322,7 @@ public class ProducedWaterDegassingSystem implements Serializable {
     for (int i = 0; i < components.length; i++) {
       dissolvedGasComposition.put(components[i], moleFractions[i]);
     }
-    hasRun = false;
+    invalidateProcess();
   }
 
   /**
@@ -302,7 +333,7 @@ public class ProducedWaterDegassingSystem implements Serializable {
   public void setDissolvedGasComposition(Map<String, Double> composition) {
     dissolvedGasComposition.clear();
     dissolvedGasComposition.putAll(composition);
-    hasRun = false;
+    invalidateProcess();
   }
 
   // ============================================================================
@@ -335,7 +366,7 @@ public class ProducedWaterDegassingSystem implements Serializable {
    * validate the model predictions.
    * </p>
    *
-   * @param gwr Gas-Water Ratio in Sm³ gas per Sm³ water
+   * @param gwr released wet gas at 15 C and 1.01325 bara (ideal) per nominal cubic metre of water
    */
   public void setLabGWR(double gwr) {
     this.labGWR = gwr;
@@ -426,22 +457,12 @@ public class ProducedWaterDegassingSystem implements Serializable {
    * @return GWR in Sm³/Sm³
    */
   private double calculateModelGWR() {
-    // Sum gas from all stages
-    double totalGasMoles = 0.0;
-    if (degasser != null && degasser.getGasOutStream() != null && degasser.getGasOutStream().getFluid() != null) {
-      totalGasMoles += degasser.getGasOutStream().getFluid().getTotalNumberOfMoles();
-    }
-    if (cfu != null && cfu.getGasOutStream() != null && cfu.getGasOutStream().getFluid() != null) {
-      totalGasMoles += cfu.getGasOutStream().getFluid().getTotalNumberOfMoles();
-    }
-    if (caisson != null && caisson.getGasOutStream() != null && caisson.getGasOutStream().getFluid() != null) {
-      totalGasMoles += caisson.getGasOutStream().getFluid().getTotalNumberOfMoles();
-    }
-
-    // Convert to standard volume and divide by water volume
-    double waterVolume_m3hr = waterFlowRate_kghr / 1000.0;
-    double gasStdVolume = totalGasMoles * 22.414 / 1000.0; // Sm³/hr
-    return waterVolume_m3hr > 0 ? gasStdVolume / waterVolume_m3hr : 0.0;
+    // Stream mole rates are mol/s. Use NeqSim's ideal standard gas conversion for all three wet outlets.
+    double gasSm3PerHour = degasser.getGasOutStream().getFluid().getFlowRate("Sm3/hr")
+        + cfu.getGasOutStream().getFluid().getFlowRate("Sm3/hr")
+        + caisson.getGasOutStream().getFluid().getFlowRate("Sm3/hr");
+    double waterM3PerHour = waterFlowRate_kghr / 1000.0;
+    return waterM3PerHour > 0.0 ? gasSm3PerHour / waterM3PerHour : 0.0;
   }
 
   /**
@@ -465,31 +486,102 @@ public class ProducedWaterDegassingSystem implements Serializable {
   // ============================================================================
 
   /**
+   * Flash a one-mole water basis with the specified dry gas. The Soreide-Whitson salt amount is a model parameter, not
+   * a transported component. Keep all salt with the separated water and scale it with the same factor as the aqueous
+   * inventory. Uses the coupled-equilibrium refit documented in {@code SoreideWhitson2026ParameterSet} (Burgoyne and
+   * Nielsen, doi:10.1016/j.fluid.2026.114824).
+   *
+   * @return water-only phase with dissolved gas at the requested water mass rate
+   * @throws IllegalArgumentException for invalid feed specifications
+   * @throws IllegalStateException if the flash does not establish gas and aqueous phases
+   */
+  private SystemSoreideWhitson equilibratedInlet() {
+    if (!Double.isFinite(salinity_wtpct) || salinity_wtpct < 0.0 || salinity_wtpct >= 100.0
+        || !Double.isFinite(waterFlowRate_kghr) || waterFlowRate_kghr <= 0.0) {
+      throw new IllegalArgumentException("Gas contact requires positive water flow and NaCl in [0, 100) wt%");
+    }
+    SystemSoreideWhitson contact = new SystemSoreideWhitson(waterTemperature_K, inletPressure_bara);
+    double sum = 0.0;
+    for (Map.Entry<String, Double> entry : dissolvedGasComposition.entrySet()) {
+      Double fraction = entry.getValue();
+      if (fraction == null || !Double.isFinite(fraction) || fraction < 0.0 || entry.getKey() == null
+          || "water".equalsIgnoreCase(entry.getKey())) {
+        throw new IllegalArgumentException("Contact gas requires nonnegative finite dry fractions");
+      }
+      sum += fraction;
+      if (fraction > 0.0) {
+        contact.addComponent(entry.getKey(), fraction * contactGasPerWater);
+      }
+    }
+    if (Math.abs(sum - 1.0) > 1e-8) {
+      throw new IllegalArgumentException("Dry gas mole fractions must sum to one");
+    }
+    contact.addComponent("water", 1.0);
+    // Initialize the flow basis before selecting mixing rule 11 and evaluating the contact flash.
+    contact.setTotalFlowRate(1.0 + sum * contactGasPerWater, "mole/sec");
+    double waterMass = contact.getPhase(0).getComponent("water").getMolarMass();
+    if (Math.abs(contact.getPhase(0).getComponent("water").getNumberOfmoles() - 1.0) > 1e-8) {
+      throw new IllegalArgumentException("Use dry gas without added water");
+    }
+    double saltMoles = waterMass * salinity_wtpct / (100.0 - salinity_wtpct) / NACL_KG_PER_MOL;
+    contact.setSalinity(saltMoles, "mole/sec");
+    contact.setSoreideWhitsonParameterization(SoreideWhitsonParameterization.BURGOYNE_NIELSEN_2026);
+    contact.setMixingRule(11);
+    new ThermodynamicOperations(contact).TPflash();
+    if (contact.getNumberOfPhases() != 2 || !contact.hasPhaseType("gas") || !contact.hasPhaseType("aqueous")
+        || contact.calcSalinity()) {
+      throw new IllegalStateException("Gas contact requires converged gas and aqueous phases");
+    }
+    PhaseInterface aqueous = contact.getPhase("aqueous");
+    PhaseInterface gas = contact.getPhase("gas");
+    // A phase count alone cannot distinguish a converged contact from a stopped iteration.
+    // Pressure cancels in ln(f_gas/f_aqueous). The 1e-6 limit is a numerical acceptance tolerance.
+    for (int i = 0; i < contact.getNumberOfComponents(); i++) {
+      double gasActivity = gas.getComponent(i).getx() * gas.getComponent(i).getFugacityCoefficient();
+      double aqueousActivity = aqueous.getComponent(i).getx() * aqueous.getComponent(i).getFugacityCoefficient();
+      double residual = Math.log(gasActivity) - Math.log(aqueousActivity);
+      if (!Double.isFinite(residual) || Math.abs(residual) > 1e-6) {
+        throw new IllegalStateException("Gas contact did not equilibrate " + gas.getComponent(i).getComponentName());
+      }
+    }
+    double retainedWater = aqueous.getNumberOfMolesInPhase() * aqueous.getComponent("water").getx();
+    if (!(retainedWater > 0.0) || !Double.isFinite(retainedWater)) {
+      throw new IllegalStateException("Gas contact did not retain water");
+    }
+    // Scale the recovered water, not the combined mass of water, dissolved gas and free gas.
+    double scale = waterFlowRate_kghr / 3600.0 / (retainedWater * waterMass);
+    SystemSoreideWhitson inlet = (SystemSoreideWhitson) contact.phaseToSystem(contact.getPhaseNumberOfPhase("aqueous"));
+    inlet.setTotalFlowRate(aqueous.getNumberOfMolesInPhase() * scale, "mole/sec");
+    inlet.setSalinity(saltMoles * scale, "mole/sec");
+    return inlet;
+  }
+
+  /**
    * Build the process model from current configuration.
    *
    * @throws UnsupportedOperationException if a legacy serialized model has tuning enabled
    */
   public void build() {
     validateTunedInteractionParameters(useTunedKijParameters);
-    // Create fluid for inlet water
-    SystemSrkCPAstatoil waterFluid = new SystemSrkCPAstatoil(waterTemperature_K, inletPressure_bara);
-
-    // Add water (dominant component)
-    waterFluid.addComponent("water", 0.95);
-
-    // Add dissolved gas components based on expected flash gas
-    // Scale to represent typical GWR of ~1.2 Sm³/Sm³
-    double gasScaleFactor = 0.05; // 5% of total moles as dissolved gas
-    for (Map.Entry<String, Double> entry : dissolvedGasComposition.entrySet()) {
-      waterFluid.addComponent(entry.getKey(), entry.getValue() * gasScaleFactor);
+    invalidateProcess();
+    SystemInterface waterFluid;
+    if (contactGasPerWater > 0.0) {
+      waterFluid = equilibratedInlet();
+    } else {
+      waterFluid = new SystemSrkCPAstatoil(waterTemperature_K, inletPressure_bara);
+      waterFluid.addComponent("water", 0.95);
+      for (Map.Entry<String, Double> entry : dissolvedGasComposition.entrySet()) {
+        waterFluid.addComponent(entry.getKey(), entry.getValue() * 0.05);
+      }
+      waterFluid.setMixingRule(10);
+      waterFluid.setMultiPhaseCheck(true);
     }
-
-    waterFluid.setMixingRule(10); // CPA mixing rule
-    waterFluid.setMultiPhaseCheck(true);
 
     // Create inlet stream
     waterInletStream = new Stream(name + "_Inlet", waterFluid);
-    waterInletStream.setFlowRate(waterFlowRate_kghr, "kg/hr");
+    if (contactGasPerWater == 0.0) {
+      waterInletStream.setFlowRate(waterFlowRate_kghr, "kg/hr");
+    }
     waterInletStream.setTemperature(waterTemperature_K - 273.15, "C");
     waterInletStream.setPressure(inletPressure_bara, "bara");
 
@@ -681,6 +773,9 @@ public class ProducedWaterDegassingSystem implements Serializable {
     sb.append(String.format("    Inlet pressure:     %.1f bara%n", inletPressure_bara));
     sb.append(String.format("    Degasser pressure:  %.1f bara%n", degasserPressure_bara));
     sb.append(String.format("    CFU pressure:       %.1f bara%n", cfuPressure_bara));
+    sb.append(contactGasPerWater > 0.0
+        ? String.format("    Gas contact:        %.6g mol/mol H2O (Soreide-Whitson BN 2026)%n", contactGasPerWater)
+        : "    Fixed 5 mol% gas (SRK-CPA), salinity is metadata only\n");
     sb.append(String.format("    Salinity:           %.1f wt%% NaCl%n", salinity_wtpct));
 
     sb.append("\n  EMISSIONS BY STAGE (kg/hr):\n");
@@ -830,6 +925,10 @@ public class ProducedWaterDegassingSystem implements Serializable {
     conditions.put("degasserPressure_bara", degasserPressure_bara);
     conditions.put("cfuPressure_bara", cfuPressure_bara);
     conditions.put("salinity_wtpct", salinity_wtpct);
+    conditions.put("gasLoading", contactGasPerWater > 0.0 ? "equilibrium_BN_2026" : "fixed_5_mol_percent");
+    if (contactGasPerWater > 0.0) {
+      conditions.put("contactGasMolPerMolWater", contactGasPerWater);
+    }
     conditions.put("useTunedKijParameters", useTunedKijParameters);
     data.put("processConditions", conditions);
 
@@ -894,25 +993,4 @@ public class ProducedWaterDegassingSystem implements Serializable {
     }
   }
 
-  /**
-   * Convert an inlet or stage pressure to absolute bar.
-   *
-   * @param pressure pressure value
-   * @param unit pressure unit
-   * @return pressure in bara
-   */
-  private double convertPressure(double pressure, String unit) {
-    switch (unit.toLowerCase()) {
-    case "bara":
-      return pressure;
-    case "barg":
-      return pressure + 1.01325;
-    case "psia":
-      return pressure / 14.5038;
-    case "psig":
-      return (pressure + 14.696) / 14.5038;
-    default:
-      return pressure;
-    }
-  }
 }

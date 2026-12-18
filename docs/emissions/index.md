@@ -15,9 +15,10 @@ NeqSim provides physics-based emission calculations for offshore oil & gas opera
 
 ---
 
-**Produced-water builder limitation:** `ProducedWaterDegassingSystem` uses the
-current database parameters. Optional tuning (`true`) is explicitly rejected;
-`setSalinity` stores metadata without a thermodynamic salt correction. Field-model
+**Produced-water builder limitation:** `ProducedWaterDegassingSystem` defaults to
+fixed SRK-CPA loading with metadata-only salinity. For gas/brine screening,
+`setEquilibriumGasContact` uses the specified gas supply and NaCl salinity in
+a separate Søreide–Whitson model. Optional tuning (`true`) is rejected. Field-model
 uncertainty figures in this background material do not qualify that screening
 builder. Use the [supported-model guide](../process/equipment/util/produced_water_degassing.md)
 and its executable example for the current API.

@@ -64,6 +64,9 @@ jobs:
           cd neqsim-mcp-server
           mvn -B package -Dneqsim.version="$NEQSIM_VERSION" -DskipTests -Dmaven.javadoc.skip=true -ntp
 
+      - name: Verify MCP artifact version contract
+        run: python neqsim-mcp-server/tests/protocol/test_artifact_version_contract.py
+
       - name: Run focused real-MCP API-inspection qualification
         run: cd neqsim-mcp-server && python tests/protocol/test_inspect_api_protocol.py
 
@@ -117,6 +120,12 @@ jobs:
 
       - name: Run focused real-MCP visualization qualification
         run: cd neqsim-mcp-server && python tests/protocol/test_visualization_protocol.py
+
+      - name: Run focused real-MCP JSON-argument qualification
+        run: cd neqsim-mcp-server && python tests/protocol/test_json_argument_protocol.py
+
+      - name: Run focused real-MCP client-hint qualification
+        run: cd neqsim-mcp-server && python tests/protocol/test_client_hints_protocol.py
 
       - name: Run focused real-MCP process-local plugin qualification
         run: cd neqsim-mcp-server && python tests/protocol/test_plugin_protocol.py

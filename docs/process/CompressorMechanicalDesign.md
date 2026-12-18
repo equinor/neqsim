@@ -109,6 +109,16 @@ inlet flow or head produces unavailable impeller quantities (`NaN` in Java, `nul
 in JSON), not a default diameter. Changes to sizing inputs or manual stage/diameter
 overrides invalidate qualification; rerun the process and `calcDesign()`.
 
+For an efficiency-only calculation, the compressor can retain its initial speed
+of 3000 rpm. Verify the shaft speed against the driver and compressor data before
+using the skid weight. A failed screen logs the equipment name, speed and violated
+limits. The system keeps the calculated weight in its totals and exposes the
+warning through `SystemMechanicalDesign.getSizingWarnings()` and the summary reports.
+In JSON, check `sizingWarnings` on the mechanical design and
+`detailedEstimateResult.qualityFlags` on the cost estimate. A power-based purchase
+cost can stay the same while the weight changes substantially. Rerun the process
+and design after changing speed.
+
 Each `calcDesign()` attempt clears the previous calculated geometry, shaft and rotor
 results, driver sizing, weights and module dimensions before recalculating them.
 If the compressor is uninitialized or sizing inputs are invalid, these dependent

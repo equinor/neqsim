@@ -178,9 +178,15 @@ Equipment connections use dot-notation port selectors: `HP Sep.gasOut`,
 ### ComponentQuery
 
 Searches the NeqSim component database for valid component names. Supports:
-- Exact match: `exists("methane")` → `true`
+- Database name or exact engine alias: `isValid("n-decane")` → `true` (`nC10`)
 - Partial match: `search("meth")` → `["methane", "methanol", ...]`
-- Fuzzy suggestions: `suggest("metane")` → `["methane"]`
+- Exact alias search: `search("n-decane")` includes `nC10` once
+- Fuzzy suggestions: `closestMatch("metane")` → `"methane"`
+- Canonical property lookup: `getInfo("n-decane")` returns the `nC10` record
+
+Explicit aliases are resolved by the same `ComponentNameResolver` used by the
+thermodynamic engine. Unknown or ambiguous names remain invalid; a fuzzy
+suggestion is never accepted automatically as a component.
 
 ### Validator
 

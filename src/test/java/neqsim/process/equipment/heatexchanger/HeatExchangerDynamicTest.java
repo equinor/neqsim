@@ -228,6 +228,115 @@ class HeatExchangerDynamicTest {
     assertEquals(0.0, algebraic.getLastThermalBalance().getResidualJ(), 1e-4);
   }
 
+  /** Compares the distributed steady solution with the independent equal-capacity counterflow formula. */
+  @Test
+  void counterflowCellsConvergeToAnalyticalEffectiveness() {
+    double[] errors = new double[4];
+    int[] counts = {1, 4, 8, 32};
+    for (int index = 0; index < counts.length; index++) {
+      HeatExchanger hx = exchanger();
+      hx.getInStream(1).setFlowRate(1.0, "kg/sec");
+      hx.getInStream(1).run();
+      hx.setShellSideHtc(2000.0);
+      hx.setTubeSideHtc(2000.0);
+      hx.setThermalCellCount(counts[index]);
+      hx.run();
+      double cp = 4182.0;
+      double ntu = 10000.0 / cp;
+      double expected = 353.15 - 60.0 * ntu / (1.0 + ntu);
+      errors[index] = Math.abs(hx.getOutStream(0).getTemperature() - expected);
+      assertEquals(hx.getInStream(0).getFluid().getEnthalpy() + hx.getInStream(1).getFluid().getEnthalpy(),
+          hx.getOutStream(0).getFluid().getEnthalpy() + hx.getOutStream(1).getFluid().getEnthalpy(), 1e-4);
+    }
+    assertTrue(errors[1] < errors[0]);
+    assertTrue(errors[2] < errors[1]);
+    assertTrue(errors[3] < errors[2]);
+    assertTrue(errors[3] < 1.0);
+  }
+
+  /** Checks the distributed transient ledger, interval refinement and state restoration. */
+  @Test
+  void counterflowTransientConservesAndRestores() {
+    HeatExchanger hx = exchanger();
+    hx.setThermalCellCount(4);
+    hx.run();
+    assertEquals("SINGLE_PHASE_FIXED_PRESSURE_COUNTERFLOW_CELLS_AND_WALL",
+        new neqsim.process.util.monitor.HXResponse(hx).getThermalModel());
+    HeatExchanger.Snapshot snapshot = hx.captureTransientState();
+    hx.getInStream(0).setTemperature(90.0, "C");
+    hx.getInStream(0).run();
+    double before = hx.getThermalInventoryEnergyJ();
+    UUID id = UUID.randomUUID();
+    hx.runTransient(2.0, id);
+    double after = hx.getThermalInventoryEnergyJ();
+    assertEquals(after - before, hx.getLastThermalBalance().getBoundaryEnergyJ(), 1e-4);
+    hx.runTransient(2.0, id);
+    assertEquals(after, hx.getThermalInventoryEnergyJ(), 1e-7);
+    assertEquals(2.0, hx.getTime(), 0.0);
+    hx.setThermalCellCount(8);
+    assertThrows(IllegalArgumentException.class, () -> hx.runTransient(1.0, UUID.randomUUID()));
+    hx.restoreTransientState(snapshot);
+    assertEquals(4, hx.getThermalCellCount());
+    hx.runTransient(2.0, UUID.randomUUID());
+    assertEquals(after, hx.getThermalInventoryEnergyJ(), 1e-7);
+    assertThrows(IllegalArgumentException.class, () -> hx.setThermalCellCount(0));
+    assertThrows(IllegalArgumentException.class, () -> hx.setThermalCellCount(33));
+  }
+
+  /** Checks timestep refinement for a distributed exchanger after an inlet temperature step. */
+  @Test
+  void counterflowTransientRefinesInTime() {
+    HeatExchanger original = exchanger();
+    original.setThermalCellCount(4);
+    original.run();
+    double[] temperatures = new double[3];
+    for (int level = 0; level < temperatures.length; level++) {
+      HeatExchanger hx = original.copy();
+      hx.getInStream(0).setTemperature(100.0, "C");
+      hx.getInStream(0).run();
+      double dt = 4.0 / (1 << level);
+      for (int step = 0; step < (int) (40.0 / dt); step++) {
+        hx.runTransient(dt, UUID.randomUUID());
+      }
+      temperatures[level] = hx.getOutStream(0).getTemperature();
+      assertEquals(0.0, hx.getLastThermalBalance().getResidualJ(), 1e-4);
+    }
+    assertTrue(Math.abs(temperatures[2] - temperatures[1]) < 0.65 * Math.abs(temperatures[1] - temperatures[0]));
+  }
+
+  /**
+   * Continues a disturbed counterflow state after serialization without losing the cell profiles.
+   *
+   * @throws Exception if the model file cannot be inspected
+   */
+  @Test
+  void counterflowSerializationPreservesContinuation() throws Exception {
+    HeatExchanger exchanger = exchanger();
+    exchanger.setThermalCellCount(4);
+    exchanger.run();
+    exchanger.getInStream(0).setTemperature(100.0, "C");
+    exchanger.getInStream(0).run();
+    exchanger.runTransient(4.0, UUID.randomUUID());
+
+    ProcessSystem process = new ProcessSystem();
+    process.add(exchanger.getInStream(0));
+    process.add(exchanger.getInStream(1));
+    process.add(exchanger);
+    Path file = temporaryDirectory.resolve("counterflow-exchanger.neqsim");
+    assertTrue(process.saveToNeqsim(file.toString()));
+    ProcessSystem loaded = (ProcessSystem) neqsim.util.serialization.NeqSimXtream.openNeqsim(file.toString());
+    HeatExchanger restored = (HeatExchanger) loaded.getUnit("E-101");
+    assertEquals(4, restored.getThermalCellCount());
+    exchanger.runTransient(4.0, UUID.randomUUID());
+    restored.runTransient(4.0, UUID.randomUUID());
+    assertEquals(exchanger.getTime(), restored.getTime(), 0.0);
+    assertEquals(exchanger.getThermalInventoryEnergyJ(), restored.getThermalInventoryEnergyJ(), 1e-7);
+    for (int side = 0; side < 2; side++) {
+      assertEquals(exchanger.getOutStream(side).getTemperature(), restored.getOutStream(side).getTemperature(), 1e-10);
+    }
+    assertEquals(0.0, restored.getLastThermalBalance().getResidualJ(), 1e-4);
+  }
+
   /** Rejects changed thermodynamic inventory policy and multi-phase inputs before publishing either outlet. */
   @Test
   void rejectsCompositionMixingParametersSalinityAndTwoPhaseChanges() {
@@ -503,6 +612,30 @@ class HeatExchangerDynamicTest {
     }
   }
 
+  @Test
+  void waterApproachUsesTheLimitingDutyInEitherDirection() {
+    for (boolean reverse : new boolean[] {false, true}) {
+      for (double coldRate : new double[] {0.6, 1.0, 1.5}) {
+        Stream hot = new Stream("hot", new SystemWaterIF97(353.15, 5.0));
+        Stream cold = new Stream("cold", new SystemWaterIF97(293.15, 3.0));
+        hot.setFlowRate(1.0, "kg/sec");
+        cold.setFlowRate(coldRate, "kg/sec");
+        hot.run();
+        cold.run();
+        HeatExchanger hx = new HeatExchanger("water", reverse ? cold : hot, reverse ? hot : cold);
+        hx.setDeltaT(5.0);
+        hx.run();
+        double hotOut = hx.getOutStream(reverse ? 1 : 0).getTemperature();
+        double coldOut = hx.getOutStream(reverse ? 0 : 1).getTemperature();
+        assertEquals(5.0, Math.min(hot.getTemperature() - coldOut, hotOut - cold.getTemperature()), 1.0e-6);
+        assertEquals(hot.getFluid().getEnthalpy() + cold.getFluid().getEnthalpy(),
+            hx.getOutStream(0).getFluid().getEnthalpy() + hx.getOutStream(1).getFluid().getEnthalpy(), 0.001);
+        hx.setDeltaT(65.0);
+        assertThrows(IllegalArgumentException.class, () -> hx.run());
+      }
+    }
+  }
+
   /** Allows finite observations after successful specified-outlet and approach-temperature steady transitions. */
   @Test
   void observesSpecifiedAndApproachSteadyModesAfterThermalOperation() {
@@ -523,6 +656,60 @@ class HeatExchangerDynamicTest {
         assertTrue(Double.isFinite(value));
       }
     }
+  }
+
+  /**
+   * Qualifies utility isolation with retained fluid/wall inventory and rejects a dry algebraic side.
+   */
+  @Test
+  void conservesInventoryDuringZeroFlowUtilityLossAndRejectsDrySide() {
+    HeatExchanger exchanger = exchanger();
+    exchanger.getInStream(1).setFlowRate(0.0, "kg/sec");
+    exchanger.getInStream(1).run();
+    HeatExchanger.Snapshot checkpoint = exchanger.captureTransientState();
+    double minimumTemperature = Math.min(exchanger.getInStream(0).getTemperature(),
+        exchanger.getInStream(1).getTemperature());
+    double maximumTemperature = Math.max(exchanger.getInStream(0).getTemperature(),
+        exchanger.getInStream(1).getTemperature());
+    UUID utilityLossStep = UUID.randomUUID();
+    exchanger.runTransient(5.0, utilityLossStep);
+    double acceptedInventory = exchanger.getThermalInventoryEnergyJ();
+    double acceptedProcessOutlet = exchanger.getOutStream(0).getTemperature();
+    double acceptedUtilityOutlet = exchanger.getOutStream(1).getTemperature();
+    assertEquals(0.0, exchanger.getOutStream(1).getFlowRate("kg/sec"), 1.0e-12);
+    assertEquals(0.0, exchanger.getLastThermalBalance().getResidualJ(), 1e-4);
+    for (int side = 0; side < 2; side++) {
+      double temperature = exchanger.getOutStream(side).getTemperature();
+      assertTrue(Double.isFinite(temperature));
+      assertTrue(temperature >= minimumTemperature && temperature <= maximumTemperature);
+    }
+
+    exchanger.restoreTransientState(checkpoint);
+    exchanger.runTransient(5.0, utilityLossStep);
+    assertEquals(acceptedInventory, exchanger.getThermalInventoryEnergyJ(), 0.0);
+    assertEquals(acceptedProcessOutlet, exchanger.getOutStream(0).getTemperature(), 0.0);
+    assertEquals(acceptedUtilityOutlet, exchanger.getOutStream(1).getTemperature(), 0.0);
+
+    exchanger.getInStream(0).setFlowRate(0.0, "kg/sec");
+    exchanger.getInStream(0).run();
+    double isolatedInventory = exchanger.getThermalInventoryEnergyJ();
+    for (int step = 0; step < 5; step++) {
+      exchanger.runTransient(10.0, UUID.randomUUID());
+      assertEquals(0.0, exchanger.getLastThermalBalance().getBoundaryEnergyJ(), 1e-8);
+      assertEquals(0.0, exchanger.getLastThermalBalance().getResidualJ(), 1e-4);
+    }
+    assertEquals(isolatedInventory, exchanger.getThermalInventoryEnergyJ(), 1e-3);
+
+    HeatExchanger drySide = exchanger();
+    drySide.setTubeHoldupVolume(0.0);
+    drySide.run();
+    drySide.getInStream(1).setFlowRate(0.0, "kg/sec");
+    drySide.getInStream(1).run();
+    double dryInventory = drySide.getThermalInventoryEnergyJ();
+    double dryTime = drySide.getTime();
+    assertThrows(IllegalArgumentException.class, () -> drySide.runTransient(1.0, UUID.randomUUID()));
+    assertEquals(dryInventory, drySide.getThermalInventoryEnergyJ(), 0.0);
+    assertEquals(dryTime, drySide.getTime(), 0.0);
   }
 
 }

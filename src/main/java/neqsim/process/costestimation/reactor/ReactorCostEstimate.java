@@ -76,8 +76,7 @@ public class ReactorCostEstimate extends UnitCostEstimateBaseClass {
     double pressureFactor = CostEstimationCalculator
         .getPressureFactor(Math.max(reactorDesign.getDesignPressureBara() - 1.01325, 0.0));
     double catalystCost = reactorDesign.getCatalystMass() * catalystCostUSDPerKg;
-    double internalsCost = vesselCost * internalsFraction
-        + Math.max(reactorDesign.getNumberOfBeds(), 1) * bedAllowanceUSD;
+    double internalsCost = vesselCost * internalsFraction + reactorDesign.getNumberOfBeds() * bedAllowanceUSD;
     double fallbackCost = reactorDesign.getTotalEquippedWeight() * 20.0;
 
     return Math.max(vesselCost * pressureFactor + catalystCost + internalsCost, fallbackCost);

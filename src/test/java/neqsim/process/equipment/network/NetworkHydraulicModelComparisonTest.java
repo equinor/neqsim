@@ -6,8 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.network.FieldNetworkTopology.EdgeRole;
@@ -17,6 +21,11 @@ import neqsim.process.equipment.network.FieldNetworkTopology.Service;
 import neqsim.process.equipment.network.LoopedPipeNetwork.NetworkPipe;
 import neqsim.process.equipment.network.LoopedPipeNetwork.PipeModelType;
 import neqsim.process.equipment.network.NetworkHydraulicModelComparison.EdgeComparison;
+import neqsim.process.equipment.network.NetworkHydraulicModelComparison.HydraulicMeshBoundAssessment;
+import neqsim.process.equipment.network.NetworkHydraulicModelComparison.HydraulicMeshEnvelopeAssessment;
+import neqsim.process.equipment.network.NetworkHydraulicModelComparison.HydraulicMeshTolerance;
+import neqsim.process.equipment.network.NetworkHydraulicModelComparison.HydraulicMeshToleranceBasis;
+import neqsim.process.equipment.network.NetworkHydraulicModelComparison.HydraulicObservedMeshBound;
 import neqsim.process.equipment.network.NetworkHydraulicModelComparison.HydraulicSpatialConvergenceReport;
 import neqsim.process.equipment.network.NetworkHydraulicModelComparison.MeshSensitivityResult;
 import neqsim.process.equipment.network.NetworkHydraulicModelComparison.ModelProfiles;
@@ -302,8 +311,9 @@ class NetworkHydraulicModelComparisonTest {
       for (ProfileQuantity quantity : ProfileQuantity.values()) {
         HydraulicSpatialConvergenceReport report = sensitivity.getSpatialConvergenceReport(4, 6, 9, "flowline",
             modelType, quantity);
-        SpatialConvergenceStatus expectedStatus = modelType == PipeModelType.BEGGS_BRILL
-            || quantity == ProfileQuantity.PRESSURE ? SpatialConvergenceStatus.NON_MONOTONIC
+        SpatialConvergenceStatus expectedStatus = quantity == ProfileQuantity.PRESSURE
+            || modelType == PipeModelType.BEGGS_BRILL && quantity == ProfileQuantity.LIQUID_HOLDUP
+                ? SpatialConvergenceStatus.NON_MONOTONIC
                 : SpatialConvergenceStatus.MONOTONIC;
         assertEquals(expectedStatus, report.getStatus());
         assertThreeGridReceipt(sensitivity, "flowline", modelType, quantity);
@@ -318,6 +328,56 @@ class NetworkHydraulicModelComparisonTest {
         PipeModelType.DARCY_WEISBACH, ProfileQuantity.PRESSURE));
     assertThrows(IllegalArgumentException.class, () -> sensitivity.getSpatialConvergenceReport(4, 6, 9, "missing",
         PipeModelType.BEGGS_BRILL, ProfileQuantity.PRESSURE));
+  }
+
+  /** Bound observed production and injection discrepancies without promoting unresolved sequences to convergence. */
+  @Test
+  void boundsObservedProductionAndInjectionMeshDiscrepancies() {
+    FieldNetworkTopology[] topologies = new FieldNetworkTopology[] {topology(2.0), injectionTopology(1.0)};
+    String[] edgeIds = new String[] {"flowline", "injection-flowline"};
+    for (int caseIndex = 0; caseIndex < topologies.length; caseIndex++) {
+      String edgeId = edgeIds[caseIndex];
+      MeshSensitivityResult sensitivity = new NetworkHydraulicModelComparison(topologies[caseIndex])
+          .compareMeshSensitivity(Arrays.asList(edgeId), Arrays.asList(4, 6, 9), UUID.randomUUID());
+      for (PipeModelType modelType : Arrays.asList(PipeModelType.BEGGS_BRILL, PipeModelType.TWO_FLUID)) {
+        Map<ProfileQuantity, HydraulicMeshTolerance> observedTolerances = tolerancesAboveObservedDiscrepancies(
+            sensitivity, edgeId, modelType);
+        HydraulicMeshBoundAssessment bounded = sensitivity.assessObservedFineGridBounds(4, 6, 9, edgeId, modelType,
+            observedTolerances);
+        assertEquals(edgeId, bounded.getEdgeId());
+        assertEquals(modelType, bounded.getModelType());
+        assertEquals(ProfileQuantity.values().length, bounded.getBounds().size());
+        assertTrue(bounded.isAllWithinObservedBounds());
+        assertTrue(bounded.getQuantitiesOutsideObservedBounds().isEmpty());
+
+        HydraulicObservedMeshBound pressure = bounded.getBound(ProfileQuantity.PRESSURE);
+        assertTrue(pressure.isWithinObservedBound());
+        if (caseIndex == 0) {
+          assertEquals(SpatialConvergenceStatus.NON_MONOTONIC, pressure.getConvergenceReport().getStatus());
+          assertFalse(pressure.isMonotonicallyConvergent());
+          assertTrue(bounded.getNonMonotonicQuantities().contains(ProfileQuantity.PRESSURE));
+        }
+
+        Map<ProfileQuantity, HydraulicMeshTolerance> exactTolerances = exactMatchTolerances();
+        HydraulicMeshBoundAssessment exact = sensitivity.assessObservedFineGridBounds(4, 6, 9, edgeId, modelType,
+            exactTolerances);
+        assertFalse(exact.isAllWithinObservedBounds());
+        assertFalse(exact.getQuantitiesOutsideObservedBounds().isEmpty());
+      }
+    }
+
+    MeshSensitivityResult sensitivity = new NetworkHydraulicModelComparison(topology(2.0))
+        .compareMeshSensitivity(Arrays.asList("flowline"), Arrays.asList(4, 6, 9), UUID.randomUUID());
+    Map<ProfileQuantity, HydraulicMeshTolerance> incomplete = exactMatchTolerances();
+    incomplete.remove(ProfileQuantity.TEMPERATURE);
+    assertThrows(IllegalArgumentException.class,
+        () -> sensitivity.assessObservedFineGridBounds(4, 6, 9, "flowline", PipeModelType.BEGGS_BRILL, incomplete));
+    assertThrows(IllegalArgumentException.class, () -> new HydraulicMeshTolerance(Double.NaN, 0.0));
+    assertThrows(IllegalArgumentException.class, () -> new HydraulicMeshTolerance(0.0, -1.0));
+    HydraulicSpatialConvergenceReport pressure = sensitivity.getSpatialConvergenceReport(4, 6, 9, "flowline",
+        PipeModelType.BEGGS_BRILL, ProfileQuantity.PRESSURE);
+    assertThrows(IllegalArgumentException.class,
+        () -> pressure.assessObservedFineGridBound(new HydraulicMeshTolerance(Double.MAX_VALUE, Double.MAX_VALUE)));
   }
 
   /** Localize every mesh discrepancy at two nearby rate/diameter operating points. */
@@ -377,6 +437,21 @@ class NetworkHydraulicModelComparisonTest {
     }
   }
 
+  /**
+   * Create the high-pressure CO2 route. With 288.15 K ambient, the local fluid stays above the diagnostic mixture label
+   * change near 290 K. The colder case tests that transition separately.
+   *
+   * @param ambientTemperatureK flowline ambient temperature in K
+   * @return injection topology at 160 bara and 303.15 K with 85 mol% CO2
+   */
+  private FieldNetworkTopology carbonDioxideInjectionTopology(double ambientTemperatureK) {
+    FieldNetworkTopology topology = injectionTopology(1.0);
+    topology.getHydraulicNetwork().setFluidTemplate(carbonDioxideFluid(0.85));
+    topology.getHydraulicNetwork().setNodeFluid("host-injection", carbonDioxideFluid(0.85));
+    topology.getHydraulicNetwork().getPipe("injection-flowline").setAmbientTemperature(ambientTemperatureK);
+    return topology;
+  }
+
   /** Continue the finer receipt across lean gas, liquid-rich and CO2-rich fluids. */
   @Test
   void continuesFinerSpatialRefinementAcrossFluidCompositions() {
@@ -390,9 +465,7 @@ class NetworkHydraulicModelComparisonTest {
     liquidRichProduction.getHydraulicNetwork().setNodeFluid("well-a", richFluid(0.75));
     liquidRichProduction.getHydraulicNetwork().setNodeFluid("well-b", richFluid(0.65));
 
-    FieldNetworkTopology carbonDioxideInjection = injectionTopology(1.0);
-    carbonDioxideInjection.getHydraulicNetwork().setFluidTemplate(carbonDioxideFluid(0.85));
-    carbonDioxideInjection.getHydraulicNetwork().setNodeFluid("host-injection", carbonDioxideFluid(0.85));
+    FieldNetworkTopology carbonDioxideInjection = carbonDioxideInjectionTopology(288.15);
 
     FieldNetworkTopology[] topologies = new FieldNetworkTopology[] {leanProduction, liquidRichProduction,
         carbonDioxideInjection};
@@ -409,6 +482,13 @@ class NetworkHydraulicModelComparisonTest {
       for (int segments : sensitivity.getSegmentCounts()) {
         assertEquals(0.0, sensitivity.getResult(segments).getBeggsBrillMassBalanceErrorKgS(), 1.0e-6);
         assertEquals(0.0, sensitivity.getResult(segments).getTwoFluidMassBalanceErrorKgS(), 1.0e-6);
+        if (caseIndex == 2) {
+          EdgeComparison edge = sensitivity.getResult(segments).getEdgeComparison(edgeId);
+          for (ModelProfiles profiles : Arrays.asList(edge.getBeggsBrillProfiles(), edge.getTwoFluidProfiles())) {
+            assertEquals(0.0, max(profiles.getLiquidHoldup()), 0.0);
+            assertEquals(0.0, max(profiles.getLiquidSuperficialVelocityMs()), 0.0);
+          }
+        }
       }
       for (PipeModelType modelType : Arrays.asList(PipeModelType.BEGGS_BRILL, PipeModelType.TWO_FLUID)) {
         for (ProfileQuantity quantity : ProfileQuantity.values()) {
@@ -417,8 +497,13 @@ class NetworkHydraulicModelComparisonTest {
           assertLocalizedReceipt(report, topologies[caseIndex].getHydraulicNetwork().getPipe(edgeId).getLength());
           SpatialConvergenceStatus expected = SpatialConvergenceStatus.MONOTONIC;
           if (quantity == ProfileQuantity.LIQUID_HOLDUP && modelType == PipeModelType.BEGGS_BRILL) {
-            expected = caseIndex == 0 ? SpatialConvergenceStatus.NON_MONOTONIC
-                : SpatialConvergenceStatus.ROUND_OFF_LIMITED;
+            expected = caseIndex == 2 ? SpatialConvergenceStatus.ROUND_OFF_LIMITED
+                : SpatialConvergenceStatus.NON_MONOTONIC;
+          } else if (modelType == PipeModelType.BEGGS_BRILL
+              && (caseIndex == 0 && quantity == ProfileQuantity.LIQUID_VELOCITY
+                  || caseIndex == 1 && quantity == ProfileQuantity.TEMPERATURE)) {
+            // With the mixed manifold temperature as the Beggs-Brill inlet state these two sequences are unresolved.
+            expected = SpatialConvergenceStatus.NON_MONOTONIC;
           } else if (caseIndex == 2
               && (quantity == ProfileQuantity.LIQUID_HOLDUP || quantity == ProfileQuantity.LIQUID_VELOCITY)) {
             expected = SpatialConvergenceStatus.ROUND_OFF_LIMITED;
@@ -439,12 +524,95 @@ class NetworkHydraulicModelComparisonTest {
     }
   }
 
+  /** Retain named case-specific mesh screens across both models without hiding unresolved sequences. */
+  @Test
+  void screensNamedFluidEnvelopeWithoutPromotingNonMonotonicCases() {
+    FieldNetworkTopology leanProduction = topology(2.0);
+    leanProduction.getHydraulicNetwork().setFluidTemplate(richFluid(0.97));
+    leanProduction.getHydraulicNetwork().setNodeFluid("well-a", richFluid(0.98));
+    leanProduction.getHydraulicNetwork().setNodeFluid("well-b", richFluid(0.95));
+
+    FieldNetworkTopology liquidRichProduction = topology(2.0);
+    liquidRichProduction.getHydraulicNetwork().setFluidTemplate(richFluid(0.70));
+    liquidRichProduction.getHydraulicNetwork().setNodeFluid("well-a", richFluid(0.75));
+    liquidRichProduction.getHydraulicNetwork().setNodeFluid("well-b", richFluid(0.65));
+
+    FieldNetworkTopology carbonDioxideInjection = carbonDioxideInjectionTopology(288.15);
+
+    FieldNetworkTopology[] topologies = new FieldNetworkTopology[] {leanProduction, liquidRichProduction,
+        carbonDioxideInjection};
+    String[] caseIds = new String[] {"lean-production", "liquid-rich-production", "co2-injection"};
+    String[] edgeIds = new String[] {"flowline", "flowline", "injection-flowline"};
+    List<HydraulicMeshBoundAssessment> assessments = new ArrayList<HydraulicMeshBoundAssessment>();
+    for (int caseIndex = 0; caseIndex < topologies.length; caseIndex++) {
+      MeshSensitivityResult sensitivity = new NetworkHydraulicModelComparison(topologies[caseIndex])
+          .compareMeshSensitivity(Arrays.asList(edgeIds[caseIndex]), Arrays.asList(8, 12, 18), UUID.randomUUID());
+      for (PipeModelType modelType : Arrays.asList(PipeModelType.BEGGS_BRILL, PipeModelType.TWO_FLUID)) {
+        HydraulicMeshToleranceBasis basis = new HydraulicMeshToleranceBasis(caseIds[caseIndex],
+            "Synthetic 8/12/18 same-topology composition screen for " + modelType,
+            fixedFluidEnvelopeTolerances(caseIndex, modelType));
+        HydraulicMeshBoundAssessment assessment = sensitivity.assessObservedFineGridBounds(8, 12, 18,
+            edgeIds[caseIndex], modelType, basis);
+        assertEquals(caseIds[caseIndex], assessment.getToleranceBasis().getCaseId());
+        assertTrue(assessment.isAllWithinObservedBounds());
+        assessments.add(assessment);
+      }
+    }
+
+    HydraulicMeshEnvelopeAssessment envelope = new HydraulicMeshEnvelopeAssessment(assessments);
+    assertEquals(new HashSet<String>(Arrays.asList(caseIds)), envelope.getCaseIds());
+    assertTrue(envelope.isAllWithinObservedBounds());
+    assertTrue(envelope.getCasesOutsideObservedBounds().isEmpty());
+    assertEquals(new HashSet<String>(Arrays.asList("lean-production", "liquid-rich-production")),
+        envelope.getCasesWithNonMonotonicQuantities());
+    assertFalse(envelope.isReadyForQualificationReview());
+    assertTrue(envelope.getAssessment("lean-production", PipeModelType.BEGGS_BRILL).getNonMonotonicQuantities()
+        .contains(ProfileQuantity.LIQUID_HOLDUP));
+    assertTrue(envelope.getAssessment("liquid-rich-production", PipeModelType.BEGGS_BRILL).getNonMonotonicQuantities()
+        .contains(ProfileQuantity.TEMPERATURE));
+    assertTrue(envelope.getAssessment("co2-injection", PipeModelType.TWO_FLUID).getNonMonotonicQuantities().isEmpty());
+    assertThrows(IllegalArgumentException.class,
+        () -> new HydraulicMeshEnvelopeAssessment(Arrays.asList(assessments.get(0))));
+
+    HydraulicMeshBoundAssessment leanTwoFluid = envelope.getAssessment("lean-production", PipeModelType.TWO_FLUID);
+    HydraulicObservedMeshBound leanHoldup = leanTwoFluid.getBound(ProfileQuantity.LIQUID_HOLDUP);
+    assertTrue(leanHoldup.getConvergenceReport().getMediumFineDifference() > 0.79);
+    assertEquals(0.80, leanHoldup.getTolerance().getRelativeTolerance(), 0.0);
+  }
+
+  /** Cooling at high pressure crosses a diagnostic root label while the SRK fluid stays homogeneous. */
+  @Test
+  void coldCarbonDioxideInjectionChangesLabelWithoutPhaseSplit() {
+    FieldNetworkTopology topology = carbonDioxideInjectionTopology(277.15);
+    topology.getHydraulicNetwork().getPipe("injection-flowline").setMultiphaseSegments(18);
+    Result result = new NetworkHydraulicModelComparison(topology).compare(Arrays.asList("injection-flowline"),
+        UUID.randomUUID());
+    assertEquals(0.0, result.getBeggsBrillMassBalanceErrorKgS(), 1.0e-6);
+    assertEquals(0.0, result.getTwoFluidMassBalanceErrorKgS(), 1.0e-6);
+    EdgeComparison edge = result.getEdgeComparison("injection-flowline");
+    for (ModelProfiles profiles : Arrays.asList(edge.getBeggsBrillProfiles(), edge.getTwoFluidProfiles())) {
+      double[] temperatures = profiles.getTemperatureK();
+      double[] pressures = profiles.getPressurePa();
+      for (int cell = 0; cell < temperatures.length; cell++) {
+        SystemInterface local = carbonDioxideFluid(0.85, temperatures[cell], pressures[cell] / 1.0e5);
+        new ThermodynamicOperations(local).TPflash();
+        assertEquals(1, local.getNumberOfPhases(), "cell " + cell);
+        if (cell == 0) {
+          assertTrue(local.hasPhaseType("gas"));
+        } else if (cell == temperatures.length - 1) {
+          assertTrue(local.hasPhaseType("oil"));
+        }
+      }
+    }
+  }
+
   /** Compare both hydraulic models while a CO2-rich injection stream condenses along the route. */
   @Test
   void comparesCarbonDioxideInjectionAcrossPhaseBoundary() {
     SystemInterface sourceFluid = carbonDioxideFluid(0.85, 293.15, 70.0);
     new ThermodynamicOperations(sourceFluid).TPflash();
     assertEquals(1, sourceFluid.getNumberOfPhases());
+    assertTrue(sourceFluid.hasPhaseType("gas"));
     SystemInterface coldFluid = sourceFluid.clone();
     coldFluid.setTemperature(283.15);
     coldFluid.setPressure(70.0);
@@ -474,9 +642,12 @@ class NetworkHydraulicModelComparisonTest {
     assertFalse(original.isConverged());
     assertProfilesPhysical(edge.getBeggsBrillProfiles());
     assertProfilesPhysical(edge.getTwoFluidProfiles());
-    assertEquals(0.0, edge.getBeggsBrillProfiles().getLiquidHoldup()[0], 0.0);
+    // Beggs-Brill averages both ends of each cell. Cooling can cause condensation in the first cell.
+    ModelProfiles beggsBrill = edge.getBeggsBrillProfiles();
+    assertEquals(0.5 * beggsBrill.getCellLengthM()[0], beggsBrill.getPositionM()[0], 1.0e-9);
+    assertTrue(beggsBrill.getTemperatureK()[0] < sourceFluid.getTemperature());
     assertEquals(0.0, edge.getTwoFluidProfiles().getLiquidHoldup()[0], 0.0);
-    assertTrue(max(edge.getBeggsBrillProfiles().getLiquidHoldup()) > 0.0,
+    assertTrue(max(beggsBrill.getLiquidHoldup()) > beggsBrill.getLiquidHoldup()[0],
         "holdup=" + Arrays.toString(edge.getBeggsBrillProfiles().getLiquidHoldup()) + " temperature="
             + Arrays.toString(edge.getBeggsBrillProfiles().getTemperatureK()) + " pressure="
             + Arrays.toString(edge.getBeggsBrillProfiles().getPressurePa()));
@@ -710,6 +881,74 @@ class NetworkHydraulicModelComparisonTest {
     assertTrue(report.getMediumFineMaximumDifferencePositionM() >= 0.0);
     assertTrue(report.getCoarseMediumMaximumDifferencePositionM() <= maximumPositionM);
     assertTrue(report.getMediumFineMaximumDifferencePositionM() <= maximumPositionM);
+  }
+
+  /**
+   * Create quantity-specific absolute bounds just above the observed medium-to-fine discrepancies.
+   *
+   * @param sensitivity evaluated mesh family
+   * @param edgeId canonical edge identifier
+   * @param modelType hydraulic model
+   * @return complete tolerance map for every mandatory profile quantity
+   */
+  private Map<ProfileQuantity, HydraulicMeshTolerance> tolerancesAboveObservedDiscrepancies(
+      MeshSensitivityResult sensitivity, String edgeId, PipeModelType modelType) {
+    Map<ProfileQuantity, HydraulicMeshTolerance> tolerances = new EnumMap<ProfileQuantity, HydraulicMeshTolerance>(
+        ProfileQuantity.class);
+    for (ProfileQuantity quantity : ProfileQuantity.values()) {
+      HydraulicSpatialConvergenceReport report = sensitivity.getSpatialConvergenceReport(4, 6, 9, edgeId, modelType,
+          quantity);
+      double margin = Math.max(1.0e-12, report.getNormalizationScale() * 1.0e-12);
+      tolerances.put(quantity,
+          new HydraulicMeshTolerance(0.0, Math.abs(report.getMediumFineSignedDifference()) + margin));
+    }
+    return tolerances;
+  }
+
+  /**
+   * Create exact-match tolerances for all mandatory hydraulic profiles.
+   *
+   * @return complete zero-tolerance map
+   */
+  private Map<ProfileQuantity, HydraulicMeshTolerance> exactMatchTolerances() {
+    Map<ProfileQuantity, HydraulicMeshTolerance> tolerances = new EnumMap<ProfileQuantity, HydraulicMeshTolerance>(
+        ProfileQuantity.class);
+    for (ProfileQuantity quantity : ProfileQuantity.values()) {
+      tolerances.put(quantity, new HydraulicMeshTolerance(0.0, 0.0));
+    }
+    return tolerances;
+  }
+
+  /**
+   * Create fixed synthetic screening tolerances for the maintained composition cases.
+   *
+   * <p>
+   * These values bound the previously recorded 8/12/18 discrepancies. They are deliberately case-specific and keep the
+   * large production two-fluid holdup bands visible; they are not physical-accuracy tolerances.
+   * </p>
+   *
+   * @param caseIndex maintained case index: lean, liquid-rich or CO2 injection
+   * @param modelType compared multiphase hydraulic model
+   * @return complete fixed screening tolerance map
+   */
+  private Map<ProfileQuantity, HydraulicMeshTolerance> fixedFluidEnvelopeTolerances(int caseIndex,
+      PipeModelType modelType) {
+    Map<ProfileQuantity, HydraulicMeshTolerance> tolerances = new EnumMap<ProfileQuantity, HydraulicMeshTolerance>(
+        ProfileQuantity.class);
+    for (ProfileQuantity quantity : ProfileQuantity.values()) {
+      tolerances.put(quantity, new HydraulicMeshTolerance(0.10, 0.0));
+    }
+    if (caseIndex == 0) {
+      tolerances.put(ProfileQuantity.LIQUID_HOLDUP,
+          new HydraulicMeshTolerance(modelType == PipeModelType.TWO_FLUID ? 0.80 : 0.05, 0.0));
+    } else if (caseIndex == 1) {
+      tolerances.put(ProfileQuantity.LIQUID_HOLDUP,
+          new HydraulicMeshTolerance(modelType == PipeModelType.TWO_FLUID ? 0.73 : 0.005, 0.0));
+    } else {
+      tolerances.put(ProfileQuantity.LIQUID_HOLDUP, new HydraulicMeshTolerance(0.0, 1.0e-12));
+      tolerances.put(ProfileQuantity.LIQUID_VELOCITY, new HydraulicMeshTolerance(0.0, 1.0e-12));
+    }
+    return tolerances;
   }
 
   /**

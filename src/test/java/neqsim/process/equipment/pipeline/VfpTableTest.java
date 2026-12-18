@@ -120,6 +120,18 @@ class VfpTableTest {
         .replace("2 1 1 1 100 140 /", "1 1 1 2 60 80 /\n2 1 1 1 100 140 /\n2 1 1 2 100 140 /")));
   }
 
+  /** Tests whitespace-only ALQ definitions as blank while retaining ALQ and type validation. */
+  @Test
+  void whitespaceOnlyAlqDefinitionIsBlankAndRequiresZero() {
+    String olgaDeck = "VFPPROD\n1 0 GAS WGR GOR THP ' ' METRIC BHP /\n"
+        + "1000000 2000000 /\n40 60 /\n0 /\n100 /\n0 /\n" + "1 1 1 1 45 50 /\n2 1 1 1 65 70 /\n";
+    VfpTable table = VfpTable.fromString(olgaDeck);
+    assertEquals(57.5, table.inletPressure(1500000, 50, 0, 100, 0), 1e-9);
+    assertError("Empty ALQ definition requires ALQ zero",
+        () -> VfpTable.fromString(olgaDeck.replace("100 /\n0 /", "100 /\n1 /")));
+    assertError("Unsupported ALQ definition", () -> VfpTable.fromString(olgaDeck.replace("' '", "'OTHER'")));
+  }
+
   /** Tests structural integrity: missing, extra, duplicated, fractional or invalid records. */
   @Test
   void malformedDecksAreRejected() {

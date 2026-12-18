@@ -4,6 +4,7 @@ import org.apache.commons.math3.analysis.interpolation.BicubicInterpolatingFunct
 import org.apache.commons.math3.analysis.interpolation.BicubicInterpolator;
 import org.apache.commons.math3.analysis.interpolation.LinearInterpolator;
 import org.apache.commons.math3.analysis.polynomials.PolynomialSplineFunction;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -107,59 +108,62 @@ public class Standard_ISO6578 extends neqsim.standards.Standard {
   /** {@inheritDoc} */
   @Override
   public void calculate() {
+    // A bubble-point flash places the incipient vapour in phase zero.
+    PhaseInterface liquid = thermoSystem.hasPhaseType("oil") ? thermoSystem.getPhase("oil") : thermoSystem.getPhase(0);
     double Vmix = 0.0;
-    Vi = new double[thermoSystem.getPhase(0).getNumberOfComponents()];
-    PolynomialSplineFunction function = null;
-    for (int i = 0; i < thermoSystem.getPhase(0).getNumberOfComponents(); i++) {
-      // double a, b, c;
-      if (thermoSystem.getPhase(0).getComponent(i).getName().equals("methane")) {
+    Vi = new double[liquid.getNumberOfComponents()];
+    for (int i = 0; i < liquid.getNumberOfComponents(); i++) {
+      PolynomialSplineFunction function;
+      if (liquid.getComponent(i).getName().equals("methane")) {
         // a = 8.452e-7;
         // b = -5.744e-5;
         // c = 3.383e-2;
         function = liearInterpol.interpolate(Vitemperatures, Vimethane);
-      } else if (thermoSystem.getPhase(0).getComponent(i).getName().equals("ethane")) {
+      } else if (liquid.getComponent(i).getName().equals("ethane")) {
         // a = 1.905e-7;
         // b = 4.133e-5;
         // c = 4.083e-2;
         function = liearInterpol.interpolate(Vitemperatures, Viethane);
-      } else if (thermoSystem.getPhase(0).getComponent(i).getName().equals("propane")) {
+      } else if (liquid.getComponent(i).getName().equals("propane")) {
         // a = 1.310e-7;
         // b = 6.102e-5;
         // c = 5.391e-2;
         function = liearInterpol.interpolate(Vitemperatures, Vipropane);
-      } else if (thermoSystem.getPhase(0).getComponent(i).getName().equals("i-butane")) {
+      } else if (liquid.getComponent(i).getName().equals("i-butane")) {
         // a = 1.25e-7;
         // b = 7.257e-5;
         // c = 6.854e-2;
         function = liearInterpol.interpolate(Vitemperatures, ViiC4);
-      } else if (thermoSystem.getPhase(0).getComponent(i).getName().equals("n-butane")) {
+      } else if (liquid.getComponent(i).getName().equals("n-butane")) {
         // a = 1.101e-7;
         // b = 7.114e-5;
         // c = 6.742e-2;
         function = liearInterpol.interpolate(Vitemperatures, VinC4);
-      } else if (thermoSystem.getPhase(0).getComponent(i).getName().equals("i-pentane")
-          || thermoSystem.getPhase(0).getComponent(i).getName().equals("iC5")) {
+      } else if (liquid.getComponent(i).getName().equals("i-pentane")
+          || liquid.getComponent(i).getName().equals("iC5")) {
         // a = 9.524e-8;
         // b = 8.727e-5;
         // c = 8.063e-2;
         function = liearInterpol.interpolate(Vitemperatures, ViiC5);
-      } else if (thermoSystem.getPhase(0).getComponent(i).getName().equals("n-pentane")) {
+      } else if (liquid.getComponent(i).getName().equals("n-pentane")) {
         // a = 5.060e-8;
         // b = 9.386e-5;
         // c = 8.031e-2;
         function = liearInterpol.interpolate(Vitemperatures, VinC5);
-      } else if (thermoSystem.getPhase(0).getComponent(i).getName().equals("n-hexane")) {
+      } else if (liquid.getComponent(i).getName().equals("n-hexane")) {
         // a = 5.060e-8;
         // b = 9.386e-5;
         // c = 8.031e-2;
         function = liearInterpol.interpolate(Vitemperatures, VinC6);
-      } else if (thermoSystem.getPhase(0).getComponent(i).getName().equals("nitrogen")) {
+      } else if (liquid.getComponent(i).getName().equals("nitrogen")) {
         // a = 1.968e-5;
         // b = -3.753e-3;
         // c = 2.198e-1;
         function = liearInterpol.interpolate(Vitemperatures, Vinitrogen);
       } else {
         Vi[i] = 0.036315;
+        Vmix += liquid.getComponent(i).getx() * Vi[i];
+        continue;
       }
       // Vi[i] = c + a * Math.pow(thermoSystem.getTemperature(), 2.0) + b *
       // thermoSystem.getTemperature();
@@ -168,21 +172,21 @@ public class Standard_ISO6578 extends neqsim.standards.Standard {
       } catch (Exception ex) {
         // logger.error(ex.getMessage(), ex);
         // System.out.println("volume "+
-        // (thermoSystem.getPhase(0).getMolarVolume())/10e4);
-        Vi[i] = thermoSystem.getPhase(1).getMolarVolume() / 100.0;
+        // (liquid.getMolarVolume())/10e4);
+        Vi[i] = liquid.getMolarVolume() / 100.0;
         // Vi[i] = 0.036315;
       }
       // System.out.println("volume "+
-      // (thermoSystem.getPhase(1).getMolarVolume())/100.0);
+      // (liquid.getMolarVolume())/100.0);
 
-      Vmix += thermoSystem.getPhase(0).getComponent(i).getx() * Vi[i];
+      Vmix += liquid.getComponent(i).getx() * Vi[i];
     }
 
     double xn2 = 0.0;
     double xch4 = 0.0;
     try {
-      KMcorrectionFactor1 = pcs1.value(thermoSystem.getPhase(0).getMolarMass() * 1000.0, thermoSystem.getTemperature());
-      KMcorrectionFactor2 = pcs2.value(thermoSystem.getPhase(0).getMolarMass() * 1000.0, thermoSystem.getTemperature());
+      KMcorrectionFactor1 = pcs1.value(liquid.getMolarMass() * 1000.0, thermoSystem.getTemperature());
+      KMcorrectionFactor2 = pcs2.value(liquid.getMolarMass() * 1000.0, thermoSystem.getTemperature());
     } catch (Exception ex) {
       // logger.error(ex.getMessage(), ex);
       KMcorrectionFactor1 = 0.0;
@@ -191,16 +195,16 @@ public class Standard_ISO6578 extends neqsim.standards.Standard {
 
     // System.out.println("KMcorrectionFactor1 " + KMcorrectionFactor1);
     // System.out.println("KMcorrectionFactor2 " + KMcorrectionFactor2);
-    if (thermoSystem.getPhase(0).hasComponent("nitrogen")) {
-      xn2 = thermoSystem.getPhase(0).getComponent("nitrogen").getx();
+    if (liquid.hasComponent("nitrogen")) {
+      xn2 = liquid.getComponent("nitrogen").getx();
     }
-    if (thermoSystem.getPhase(0).hasComponent("methane")) {
-      xch4 = thermoSystem.getPhase(0).getComponent("methane").getx();
+    if (liquid.hasComponent("methane")) {
+      xch4 = liquid.getComponent("methane").getx();
     }
 
     Vmix -= (KMcorrectionFactor1 + (KMcorrectionFactor2 - KMcorrectionFactor1) * (xn2 / 0.0425)) * xch4 / 1000.0;
 
-    LNGdensity = thermoSystem.getPhase(0).getMolarMass() * 1000.0 / Vmix;
+    LNGdensity = liquid.getMolarMass() * 1000.0 / Vmix;
     // System.out.println("LNG density " + LNGdensity);
   }
 

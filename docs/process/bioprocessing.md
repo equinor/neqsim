@@ -766,6 +766,23 @@ $$
 \dot{m}_\text{vapor} = \sum_{k=1}^{N} \dot{m}_{\text{vapor},k}
 $$
 
+#### Heating surface
+
+Supply one design heat duty and one net positive temperature approach per effect with
+`sizeForEffectDuties(dutiesKw, approachesK)`. The thermal calculation uses
+$A_i = 1000 Q_i / (U \Delta T_i)$ with duty in kW, $U$ in W/(m² K), and area in m².
+Use the condensing-to-boiling temperature difference corrected for boiling point elevation,
+inter-effect pressure loss and the thermal design case. The steady-state pressure flashes
+alone do not establish either the live steam supply or the per-effect heat duties.
+
+For three effects at 700, 600 and 500 kW, temperature approaches of 14, 10 and 5 K and
+$U = 2000$ W/(m² K), the individual surfaces are 25, 30 and 50 m². The total of 105 m²
+is available from `getMechanicalDesign().getHeatTransferArea()`. The JSON report
+includes the thermal design inputs and the individual surfaces. A change in the number of
+effects clears the basis. Shell thickness, installed geometry, dry mass and procurement cost
+require a separate construction design. The single-effect heat-transfer equation follows
+K. A. Gavhane, *Unit Operations II*, chapter 6, equation (6.12).
+
 #### Typical Parameters
 
 | Parameter | Range |
@@ -786,6 +803,8 @@ $$
 | `setLastEffectPressure(P)` | Lowest pressure [bara] |
 | `setTargetConcentrationFactor(f)` | Target feed/concentrate ratio |
 | `setOverallHeatTransferCoefficient(U)` | U-value [W/(m$^2$K)] |
+| `sizeForEffectDuties(dutiesKw, approachesK)` | Set an explicit thermal design basis and calculate total surface [m²] |
+| `getEffectHeatTransferAreas()` | Required heating surface per effect [m²] |
 | `getConcentrateStream()` | Concentrated product outlet |
 | `getVaporCondensateStream()` | Combined vapor/condensate outlet |
 | `getSteamEconomy()` | Steam economy after run |
@@ -1207,7 +1226,10 @@ Methane production then follows:
 $$V_{CH_4}=\dot{m}_{wet}\,TS\,\frac{VS}{TS}\,X\,Y_{CH_4}$$
 
 Hydrogen sulfide is derived from feed sulfur and the configured sulfur-to-gas fraction. It is not generated as a fixed
-fraction of methane. Water in the gas can be saturated at digester temperature and pressure using phase equilibrium.
+fraction of methane. The default wet stream uses SRK-CPA (Statoil, mixing rule 10) for the
+water saturation calculation at digester temperature and 1.01325 bara. Downstream units that clone
+this stream retain the same equation of state. At 37 °C, food-waste biogas contains about 6.25 mol%
+water. Use `setSaturateBiogasWithWater(false)` to keep the dry SRK stream.
 
 ```java
 AnaerobicDigester digester = new AnaerobicDigester("AD-1", feedStream);
@@ -1402,6 +1424,11 @@ ready-to-use biorefinery process chains.
 ### BiogasToGridModule
 
 Anaerobic digestion + biogas upgrading + compression + cooling for grid injection.
+
+`getBiomethaneFlowNm3PerHour()` and the JSON field `biomethaneFlow_Nm3_per_hr` report the
+upgrader product's total molar flow multiplied by 22.414 L/mol at 0 °C and 1 atm, converted to
+Nm³/h. The product includes residual water. Compression and cooling conserve total moles.
+Use `getBiomethaneOutStream().getFlowRate("kg/hr")` for mass flow.
 
 ```java
 BiogasToGridModule module = new BiogasToGridModule("BTG-Plant");

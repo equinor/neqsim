@@ -340,6 +340,8 @@ needs no manual dataset-selection call. Missing mixed interactions still fail cl
 becoming zero. `useLegacyPitzerParameters()` is an explicit compatibility opt-out that must be
 called before the first property evaluation.
 
+For reactive calcite, bicarbonate can buffer free carbonate during the precipitation calculation. Each formula unit sourced through this pathway consumes one dissolved calcium ion and two bicarbonate ions, returning one dissolved CO₂ and one water before reflashing. The material ledger checks dissolved inorganic carbon and calcium across the residual fluid and solid. A bracketed Brent solve reuses the known endpoint saturation ratios, and trial extents require only the thermodynamic state. The accepted fluid state also initializes physical properties. Nonreactive calcite uses its original free-ion inventory.
+
 The operation uses the selected aqueous activity model without transferring Pitzer parameters into
 the mineral-reaction database. Every trial extent is evaluated on a fresh clone; the accepted
 composition is reflashed and physical properties are reinitialised. Consequently the residual

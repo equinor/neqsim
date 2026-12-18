@@ -3,6 +3,7 @@ package neqsim.thermo.system;
 import neqsim.chemicalreactions.chemicalreaction.ChemicalReactionConcentrationBasis;
 import neqsim.chemicalreactions.chemicalreaction.ChemicalReactionDataSource;
 import neqsim.thermo.phase.PhasePitzer;
+import neqsim.thermo.phase.PitzerGasSolubilityDiagnostic;
 import neqsim.thermo.phase.PitzerParameterDatasets;
 import neqsim.thermo.phase.PitzerParameterQualification;
 import neqsim.thermo.phase.PitzerParameterQualification.ValidationTarget;
@@ -179,6 +180,24 @@ public class SystemPitzer extends SystemEosGE {
   }
 
   /**
+   * Reports the selected aqueous gas reference, missing interaction rows and gas-solubility qualification boundary.
+   *
+   * <p>
+   * This completes lazy parameter selection but does not run a flash. Call {@code init(0)} after changing amounts. A
+   * fitted IAPWS temperature range or complete salt parameters do not establish gas-brine VLE accuracy or a pressure
+   * validity range. The returned snapshot exposes the absence of an aqueous pressure correction explicitly.
+   * </p>
+   *
+   * @param componentName name of a present non-water neutral solute
+   * @return immutable gas-solubility diagnostic at the current state
+   * @throws IllegalArgumentException when water or the requested neutral solute is absent
+   * @throws IllegalStateException when automatic parameter selection rejects an unsupported topology
+   */
+  public PitzerGasSolubilityDiagnostic getGasSolubilityDiagnostic(String componentName) {
+    return PitzerGasSolubilityDiagnostic.assess((PhasePitzer) phaseArray[1], componentName);
+  }
+
+  /**
    * Requires complete interaction coverage and complete scientific qualification of the named Pitzer dataset.
    *
    * <p>
@@ -192,10 +211,7 @@ public class SystemPitzer extends SystemEosGE {
    * @throws IllegalStateException when interaction coverage is incomplete or the complete dataset is not validated
    */
   public PitzerParameterQualification requireCompletePitzerDatasetQualification() {
-    PhasePitzer aqueousPhase = (PhasePitzer) phaseArray[1];
-    aqueousPhase.requireCompletePitzerParameterCoverage();
-    PitzerParameterQualification qualification = PitzerParameterDatasets
-        .getQualification(aqueousPhase.getParameterDatasetId());
+    PitzerParameterQualification qualification = qualificationWithCompleteInteractionCoverage();
     qualification.requireCompleteDatasetQualification();
     return qualification;
   }
@@ -218,12 +234,25 @@ public class SystemPitzer extends SystemEosGE {
     if (target == null) {
       throw new IllegalArgumentException("Pitzer validation target must not be null");
     }
-    PhasePitzer aqueousPhase = (PhasePitzer) phaseArray[1];
-    aqueousPhase.requireCompletePitzerParameterCoverage();
-    PitzerParameterQualification qualification = PitzerParameterDatasets
-        .getQualification(aqueousPhase.getParameterDatasetId());
+    PitzerParameterQualification qualification = qualificationWithCompleteInteractionCoverage();
     qualification.requireValidationFor(target);
     return qualification;
+  }
+
+  /**
+   * Checks the selected ion and neutral-solute rows before checking experimental qualification. A selection attempt may
+   * already have loaded the carrier salt rows before it reported missing mixed-solvent interactions.
+   *
+   * @return qualification record for the selected dataset
+   * @throws IllegalStateException when the active interaction set is incomplete
+   */
+  private PitzerParameterQualification qualificationWithCompleteInteractionCoverage() {
+    PhasePitzer aqueous = (PhasePitzer) phaseArray[1];
+    aqueous.requireCompletePitzerParameterCoverage();
+    if (aqueous.hasNeutralPitzerInteractions()) {
+      aqueous.requireCompleteNeutralPitzerParameterCoverage();
+    }
+    return PitzerParameterDatasets.getQualification(aqueous.getParameterDatasetId());
   }
 
   /** {@inheritDoc} */

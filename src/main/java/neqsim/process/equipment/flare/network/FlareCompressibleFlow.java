@@ -175,7 +175,7 @@ public final class FlareCompressibleFlow {
         : frictionFactor(stream, flux, diameter, relative, outletPa);
     double fitting = pipe.getFittingA() + pipe.getFittingB() * turbulent;
     double length = pipe.getLength();
-    double rise = pipe.getElevationChange();
+    double rise = pipe.getFlowElevationChange();
     if (length <= 0.0 && fitting <= 0.0 && rise == 0.0) {
       return outletPa;
     }

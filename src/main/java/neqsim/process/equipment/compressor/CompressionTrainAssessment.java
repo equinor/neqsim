@@ -24,12 +24,19 @@ import neqsim.thermo.system.SystemInterface;
  * @version 1.0
  */
 public final class CompressionTrainAssessment implements Serializable {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+  /** Detached operating-point results for the assessed compressor stages. */
   private final List<CompressorOperatingPointResult> stages;
+  /** Reasons the candidate does not satisfy the assessment checks. */
   private final List<String> violations;
+  /** Sum of unique compressor-body shaft powers in kW. */
   private final double totalShaftPowerKW;
+  /** Net exported mass flow in kg/s. */
   private final double netExportKgPerSecond;
+  /** Shaft energy per unit of net exported mass in kJ/kg. */
   private final double specificEnergyKJPerKg;
+  /** Export pressure in bara. */
   private final double exportPressureBara;
 
   /**

@@ -38,6 +38,29 @@ public class PhaseSrkCPAs extends PhaseSrkCPA {
     return clonedPhase;
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * The generic cubic V/B cutoff can classify a compressed methanol root as gas. Association shifts the liquid branch,
+   * so the unassociated SRK critical V/B ratio does not apply here. For pure subcritical methanol, use the component
+   * critical volume as a second screen on the solved root. This affects the phase label used by transport, never the
+   * volume solve.
+   * </p>
+   */
+  @Override
+  public void init(double totalNumberOfMoles, int numberOfComponents, int initType, PhaseType pt, double beta) {
+    super.init(totalNumberOfMoles, numberOfComponents, initType, pt, beta);
+    if (initType > 0 && numberOfComponents == 1 && getType() == PhaseType.GAS && getClass() == PhaseSrkCPAs.class
+        && "methanol".equals(componentArray[0].getComponentName()) && temperature < componentArray[0].getTC()) {
+      // The internal EOS volume is in 1e-5 m3/mol. COMP.csv stores critical volume in cm3/mol.
+      double volumeCm3PerMol = 10.0 * getMolarVolume();
+      if (volumeCm3PerMol > 0.0 && volumeCm3PerMol < componentArray[0].getCriticalVolume()) {
+        setType(PhaseType.AQUEOUS);
+      }
+    }
+  }
+
   /** {@inheritDoc} */
   @Override
   public void addComponent(String name, double moles, double molesInPhase, int compNumber) {

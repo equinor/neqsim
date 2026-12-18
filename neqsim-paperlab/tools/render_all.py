@@ -318,8 +318,8 @@ def render_html(paper_dir):
     text = normalize_figure_captions(text)
     sections = parse_sections(strip_comments(text))
     title = extract_title(sections)
-    figures = find_figures(paper_dir)
-    captions = get_figure_captions(paper_dir)
+    find_figures(paper_dir)
+    get_figure_captions(paper_dir)
 
     html = []
     html.append(
@@ -390,19 +390,15 @@ def render_html(paper_dir):
     # Tables
     def _html_table(match):
         rows = [
-            l
-            for l in match.group(0).strip().split("\n")
-            if l.strip() and not re.match(r"^\|[\s:\-]+\|$", l)
+            line
+            for line in match.group(0).strip().split("\n")
+            if line.strip() and not re.match(r"^\|[\s:\-]+\|$", line)
         ]
         out = "<table>\n"
         for i, row in enumerate(rows):
             cells = [c.strip() for c in row.split("|")[1:-1]]
             tag = "th" if i == 0 else "td"
-            out += (
-                "<tr>"
-                + "".join(f"<{tag}>{c}</{tag}>" for c in cells)
-                + "</tr>\n"
-            )
+            out += "<tr>" + "".join(f"<{tag}>{c}</{tag}>" for c in cells) + "</tr>\n"
         out += "</table>"
         return out
 
@@ -742,7 +738,7 @@ def render_word(paper_dir):
 
         # Bullet list
         lines = block.split("\n")
-        if all(re.match(r"^\s*[-*]\s", l) for l in lines if l.strip()):
+        if all(re.match(r"^\s*[-*]\s", line) for line in lines if line.strip()):
             for line in lines:
                 if not line.strip():
                     continue
@@ -751,7 +747,7 @@ def render_word(paper_dir):
             return
 
         # Numbered list
-        if all(re.match(r"^\s*\d+\.\s", l) for l in lines if l.strip()):
+        if all(re.match(r"^\s*\d+\.\s", line) for line in lines if line.strip()):
             for line in lines:
                 if not line.strip():
                     continue
@@ -890,9 +886,9 @@ def render_word(paper_dir):
         """Parse a markdown table and add it to the Word doc with rich cell content."""
         # Filter out separator rows: |:---|:---|---:| etc.
         lines = [
-            l
-            for l in block.strip().split("\n")
-            if l.strip() and not re.match(r"^\|(?:[\s:\-]+\|)+$", l)
+            line
+            for line in block.strip().split("\n")
+            if line.strip() and not re.match(r"^\|(?:[\s:\-]+\|)+$", line)
         ]
         if not lines:
             return

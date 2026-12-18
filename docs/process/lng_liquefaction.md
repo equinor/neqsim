@@ -39,6 +39,21 @@ double minimumApproach = result.getMinimumInternalTemperatureApproachC();
 LNGProcessBenchmark.Assessment benchmark = result.assessBenchmark();
 ```
 
+Check `result.isTemperatureApproachValid()` before using specific energy. A negative or
+unavailable minimum internal temperature approach fails this check and the benchmark
+screen. Check the requested minimum design margin separately and verify
+`model.getProcessSystem().solved()` before treating a screening result as converged.
+
+### SMR loop pressures
+
+For SMR, `setRefrigerantSuctionPressure` sets both the compressor suction and the JT
+return pressure. `setRefrigerantDischargePressure` sets the compressor discharge
+and the initial expansion-inlet pressure. Both use bara. Defaults remain 1 and 30
+bara, respectively. Discharge must exceed suction. Rerun cases that previously
+requested a different suction pressure because the return valve used to impose
+1 bara. These two settings apply to SMR. The other templates retain their own
+cycle pressures.
+
 ### Compare one and three propane levels
 
 Use `setPropanePrecoolingLevels(3)` on a C3MR builder. The default of one uses the
@@ -284,6 +299,16 @@ include velocity, pressure drop, volume flow, erosion/FIV, and other constraints
 provided by the selected pipeline and mechanical-design models. Compressors,
 exchangers, separators, valves, pumps, and other constrained equipment are
 ranked on the same basis.
+
+For each `LNGHeatExchanger`, this step sets the duty limit in watts to the
+larger absolute hot or cold load from the first run times the specified factor.
+Run the flowsheet again before sizing if any conditions change. For example,
+a factor of 1.20 gives 83.33% duty utilization at unchanged load. The final
+ranking uses the new load after the plant rerun and can differ. The exchanger
+must meet its active solver specifications and have a finite positive duty.
+This is a thermal capacity screen. Use `sizeCore()` with the required fin
+data to estimate physical dimensions. Check stream energy balances, pinch
+and pressure losses separately before using the result for design.
 
 For an existing design, set the actual mechanical design limits and call
 `model.evaluateCapacity()` after running instead of auto-sizing from the

@@ -71,6 +71,9 @@ class SchemaCatalogTest {
     JsonObject unitProps = props.getAsJsonObject("process").getAsJsonObject("items").getAsJsonObject("properties");
     assertTrue(unitProps.has("inlet"));
     assertTrue(unitProps.has("inlets"));
+    assertEquals(
+        new com.google.gson.Gson().toJsonTree(neqsim.process.equipment.EquipmentFactory.getSupportedEquipmentTypes()),
+        unitProps.getAsJsonObject("type").get("enum"));
     assertTrue(unitProps.has("fluidRef"));
     assertTrue(root.getAsJsonArray("x-streamReferencePorts").toString().contains("splitStream_0"));
   }
@@ -210,6 +213,26 @@ class SchemaCatalogTest {
 
     String output = SchemaCatalog.getSchema("run_process", "output");
     assertNotNull(output);
+  }
+
+  /** A client inspecting either schema should be able to find the stream table without opening a ZIP. */
+  @Test
+  void processSchemasExplainInlineStreamTables() {
+    for (String direction : new String[] {"input", "output"}) {
+      JsonObject properties = JsonParser.parseString(SchemaCatalog.getSchema("run_process", direction))
+          .getAsJsonObject().getAsJsonObject("properties");
+      String field = "input".equals(direction) ? "includeOperatingReport" : "operatingReport";
+      String description = properties.getAsJsonObject(field).get("description").getAsString();
+      assertTrue(description.contains("includeOperatingReport"), description);
+      assertTrue(description.contains("includeStreamSummary"), description);
+      if ("input".equals(direction)) {
+        assertTrue(properties.has("includeDesignReport"));
+        assertTrue(properties.has("includeStreamSummary"));
+      }
+      assertTrue(description.contains("operatingReport.streams"), description);
+      assertTrue(description.contains("operatingReport[area].streams"), description);
+      assertTrue(description.contains("truncation.omitted"), description);
+    }
   }
 
   @Test

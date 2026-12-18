@@ -363,9 +363,7 @@ def main():
         return
 
     if _dir_on_path(script_dir):
-        print(
-            f"'{SCRIPT_NAME}' script directory is already on PATH:\n  {script_dir}"
-        )
+        print(f"'{SCRIPT_NAME}' script directory is already on PATH:\n  {script_dir}")
         return
 
     if os.name == "nt":

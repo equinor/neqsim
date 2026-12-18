@@ -18,6 +18,7 @@ import neqsim.thermo.util.solid.SolidHelmholtzState;
 public class SystemLeachmanEos extends SystemEos {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+  /** Canonical name of the hydrogen variant represented by this system. */
   private final String hydrogenComponentName;
 
   /**

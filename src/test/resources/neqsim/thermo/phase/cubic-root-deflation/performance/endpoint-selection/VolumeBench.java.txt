@@ -1,0 +1,351 @@
+package neqsim.thermo.phase;
+
+import com.sun.management.ThreadMXBean;
+import java.io.PrintWriter;
+import java.lang.management.ManagementFactory;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import neqsim.process.equipment.heatexchanger.Heater;
+import neqsim.process.equipment.separator.Separator;
+import neqsim.process.equipment.stream.Stream;
+import neqsim.process.equipment.valve.ThrottlingValve;
+import neqsim.process.processmodel.ProcessSystem;
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemPrEos;
+import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+
+/**
+ * Same binary dependency set for both PhaseEos variants. Controls follow
+ * src/test/resources/neqsim/thermo/phase/cubic-root-deflation/performance/README.md in equinor/neqsim.
+ * Precompute inputs and verify correctness outside the timed loop.
+ */
+public final class VolumeBench {
+  static final ThreadMXBean mx = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+  static final long thread = Thread.currentThread().getId();
+  static final long[] work = new long[8];
+  static volatile double blackhole;
+  static boolean countOnly;
+  static boolean longProcess;
+  static PrintWriter out;
+
+  /** Called only from instrumented class copies in a separate process. */
+  public static void hit(int event) {
+    work[event]++;
+  }
+
+  /** Return a checksum that depends on the full batch of work. */
+  interface Trial {
+    double run() throws Exception;
+  }
+
+  /** Measure CPU and allocated bytes of the calling worker, plus elapsed wall time. */
+  static void measure(String name, int batchSize, int warmups, Trial trial) throws Exception {
+    int skip = countOnly ? 1 : warmups;
+    int samples = countOnly ? 1 : (longProcess ? 25 : 11);
+    for (int sample = -skip; sample < samples; sample++) {
+      java.util.Arrays.fill(work, 0L);
+      long cpu = mx.getCurrentThreadCpuTime();
+      long bytes = mx.getThreadAllocatedBytes(thread);
+      long start = System.nanoTime();
+      double checksum = trial.run();
+      long elapsed = System.nanoTime() - start;
+      long allocated = mx.getThreadAllocatedBytes(thread) - bytes;
+      long ticks = mx.getCurrentThreadCpuTime() - cpu;
+      // Consume the batch result outside the timed interval.
+      blackhole = checksum;
+      require(Double.isFinite(checksum) && checksum != 0, "nonfinite or empty checksum");
+      if (sample >= 0) {
+        out.printf(Locale.ROOT, "%s,%d,%d,%.4f,%.4f,%.4f,%s", name, sample, batchSize, ticks / (double) batchSize,
+            elapsed / (double) batchSize, allocated / (double) batchSize, Double.toHexString(checksum));
+        for (long count : work) {
+          out.print("," + count);
+        }
+        out.println();
+        out.flush();
+      }
+    }
+  }
+
+  /** Fail even if JVM assertions were disabled. */
+  static void require(boolean condition, String message) {
+    if (!condition) {
+      throw new IllegalStateException(message);
+    }
+  }
+
+  /** Replay stored binary64 cubics, comparing root counts with exact rational discriminants. */
+  static void roots(String name, int passes) throws Exception {
+    List<String> lines = Files.readAllLines(Paths.get(name + ".csv"));
+    double[][] inputs = new double[lines.size()][3];
+    double worst = 0;
+    // Count failures explicitly. The comparison baseline has known root-count errors.
+    int errors = 0;
+    for (int i = 0; i < inputs.length; i++) {
+      String[] row = lines.get(i).split(",");
+      double[] coeff = inputs[i];
+      for (int j = 0; j < 3; j++) {
+        coeff[j] = Double.parseDouble(row[j]);
+      }
+      double[] result = PhaseEos.solveMonicCubic(coeff[0], coeff[1], coeff[2]);
+      int count = 0;
+      for (double z : result) {
+        if (Double.isFinite(z)) {
+          count++;
+          // Tisseur & Van Barel (arXiv:2001.05281), Eq. 2.4, unshifted polynomial.
+          double residual = ((z + coeff[0]) * z + coeff[1]) * z + coeff[2];
+          double mag = Math.abs(z);
+          double scale = ((mag + Math.abs(coeff[0])) * mag + Math.abs(coeff[1])) * mag + Math.abs(coeff[2]);
+          worst = Math.max(worst, Math.abs(residual) / scale);
+        }
+      }
+      require(count > 0, "all roots invalid");
+      if (count != Integer.parseInt(row[3])) {
+        errors++;
+      }
+    }
+    out.printf(Locale.ROOT, "# %s size=%d countErrors=%d maxEta=%.5g%n", name, inputs.length, errors, worst);
+    require(worst < 1e-11, "residual too large");
+    measure(name, inputs.length * passes, 20, () -> {
+      double checksum = 0;
+      for (int i = 0; i < passes; i++) {
+        for (double[] coeff : inputs) {
+          double[] values = PhaseEos.solveMonicCubic(coeff[0], coeff[1], coeff[2]);
+          for (double z : values) {
+            if (Double.isFinite(z)) {
+              checksum += 1.0 + z;
+            }
+          }
+        }
+      }
+      return checksum;
+    });
+  }
+
+  /** Same pure-state matrix as the NeqSim CubicAnalyticalRootPressureTest. */
+  static void physical(boolean pr) throws Exception {
+    String[] gases = {"water", "CO2", "methane", "nC16"};
+    double[] temperatures = {373.15, 280.0, 150.0, 350.0};
+    double[] pressures = {1e-10, 1e-8, 1e-6, 1e-4, 0.01, 1, 50, 200};
+    int evaluated = 0;
+    double maxError = 0;
+    for (int i = 0; i < gases.length; i++) {
+      double t = temperatures[i];
+      for (double amount : new double[] {1e-6, 1, 1000}) {
+        for (double p : pressures) {
+          SystemInterface fluid = pr ? new SystemPrEos(t, p) : new SystemSrkEos(t, p);
+          fluid.addComponent(gases[i], amount);
+          fluid.setMixingRule(2);
+          fluid.init(3);
+          PhaseEos phase = (PhaseEos) fluid.getPhase(0);
+          double gasVolume = phase.molarVolumeAnalytical(p, t, PhaseType.GAS);
+          maxError = Math.max(maxError, pressureError(phase, p));
+          double liquidVolume = phase.molarVolumeAnalytical(p, t, PhaseType.LIQUID);
+          maxError = Math.max(maxError, pressureError(phase, p));
+          require(gasVolume >= liquidVolume, "volume order");
+          evaluated += 2;
+        }
+      }
+    }
+    out.printf(Locale.ROOT, "# %s pressureChecks=%d maxScaledPressureError=%.5g%n",
+        pr ? "PR" : "SRK", evaluated, maxError);
+    // Adapted from the repository's RootFallbackTiming.java.txt alternating methane branches.
+    SystemInterface methane = pr ? new SystemPrEos(150, 10) : new SystemSrkEos(150, 10);
+    methane.addComponent("methane", 1);
+    methane.setMixingRule(2);
+    methane.init(3);
+    PhaseEos phase = (PhaseEos) methane.getPhase(0);
+    final int batch = countOnly ? 20 : 40000;
+    measure(pr ? "volumePR" : "volumeSRK", batch, 48, () -> {
+      double volume = 0;
+      for (int i = 0; i < batch; i++) {
+        volume += phase.molarVolumeAnalytical(10, 150, i % 2 == 0 ? PhaseType.GAS : PhaseType.LIQUID);
+      }
+      return volume;
+    });
+  }
+
+  /** Scaled pressure error and branch checks at fixed T, composition and absolute bar. */
+  static double pressureError(PhaseEos phase, double target) {
+    double err = Math.abs(phase.calcPressure() - target) / Math.max(1.0, target);
+    require(err < 1e-8 && phase.getMolarVolume() > phase.getb() && phase.calcPressuredV() < 0, "invalid EOS branch");
+    return err;
+  }
+
+  /** Equimolar methane and propane from CubicEOSVolumeRoots.ipynb section 7. T in K, P in bara. */
+  static SystemInterface mixture(boolean pr, double t, double p) {
+    SystemInterface fluid = pr ? new SystemPrEos(t, p) : new SystemSrkEos(t, p);
+    fluid.addComponent("methane", 0.5);
+    fluid.addComponent("propane", 0.5);
+    fluid.setMixingRule(2);
+    return fluid;
+  }
+
+  /** Verify two-phase composition, pressure, fugacity and normalization before timing. */
+  static void equilibrium(SystemInterface fluid) {
+    require(fluid.getNumberOfPhases() == 2, "expected two phases");
+    double fraction = fluid.getBeta(0);
+    require(fraction > 0 && fraction < 1 && Math.abs(fraction + fluid.getBeta(1) - 1) < 1e-10, "phase fractions");
+    PhaseEos gas = (PhaseEos) fluid.getPhase(0);
+    PhaseEos oil = (PhaseEos) fluid.getPhase(1);
+    pressureError(gas, fluid.getPressure());
+    pressureError(oil, fluid.getPressure());
+    double gasSum = 0.0;
+    double oilSum = 0.0;
+    for (int i = 0; i < 2; i++) {
+      double y = gas.getComponent(i).getx();
+      double x = oil.getComponent(i).getx();
+      gasSum += y;
+      oilSum += x;
+      // Common pressure cancels in ln(f_gas/f_oil). See Michelsen (1982), DOI 10.1016/0378-3812(82)85001-2.
+      double residual = Math.log(y / x) + gas.getComponent(i).getLogFugacityCoefficient()
+          - oil.getComponent(i).getLogFugacityCoefficient();
+      require(Math.abs(y * fraction + x * (1 - fraction) - 0.5) < 1e-9, "component material balance");
+      require(Math.abs(residual) < 1e-7, "equal fugacity");
+    }
+    require(Math.abs(gasSum - 1.0) < 1e-10 && Math.abs(oilSum - 1.0) < 1e-10, "phase normalization");
+  }
+
+  /** Time TPflash and init(3). The checksum uses phase fraction, compressibility and enthalpy. */
+  static void flash(boolean pr) throws Exception {
+    SystemInterface fluid = mixture(pr, 250, 20);
+    ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
+    for (double t : new double[] {250, 252, 250}) {
+      fluid.setTemperature(t);
+      operations.TPflash();
+      fluid.init(3);
+      equilibrium(fluid);
+    }
+    int batch = countOnly ? 4 : 120;
+    measure(pr ? "flashPR" : "flashSRK", batch, 120, () -> {
+      double sum = 0;
+      for (int i = 0; i < batch; i++) {
+        fluid.setTemperature(i % 2 == 0 ? 252 : 250);
+        operations.TPflash();
+        fluid.init(3);
+        sum += fluid.getBeta(0) + fluid.getPhase(0).getZ() + fluid.getPhase(1).getZ()
+            + fluid.getEnthalpy() / 1.0e5;
+      }
+      return sum;
+    });
+    equilibrium(fluid);
+  }
+
+  /** Synthetic PR plant. Changing the heater outlet temperature forces the train to recalculate. */
+  static void process() throws Exception {
+    SystemInterface feed = mixture(true, 253, 45);
+    Stream inlet = new Stream("Feed", feed);
+    inlet.setFlowRate(3000, "kg/hr");
+    Heater heater = new Heater("Heat", inlet);
+    heater.setOutTemperature(270);
+    ThrottlingValve valve = new ThrottlingValve("Letdown", heater.getOutletStream());
+    valve.setOutletPressure(20.0, "bara");
+    Separator separator = new Separator("Split", valve.getOutletStream());
+    ProcessSystem plant = new ProcessSystem();
+    plant.add(inlet);
+    plant.add(heater);
+    plant.add(valve);
+    plant.add(separator);
+    double lastGasRate = 0;
+    for (double target : new double[] {270.0, 273.0, 270.0}) {
+      heater.setOutTemperature(target);
+      plant.run();
+      double gas = separator.getGasOutStream().getFlowRate("kg/hr");
+      double liquid = separator.getLiquidOutStream().getFlowRate("kg/hr");
+      require(gas > 0 && liquid > 0 && Math.abs(gas + liquid - 3000) < 1e-5, "process material balance");
+      require(Math.abs(gas - lastGasRate) > 0.01, "stale process output");
+      lastGasRate = gas;
+      equilibrium(valve.getOutletStream().getThermoSystem());
+      double dutyResidual = Math.abs(heater.getOutletStream().getThermoSystem().getEnthalpy()
+          - valve.getOutletStream().getThermoSystem().getEnthalpy());
+      out.printf(Locale.ROOT, "# plant %.1fK gas=%.9f liquid=%.9f valveAbsDeltaH=%.5g%n",
+          target, gas, liquid, dutyResidual);
+      require(dutyResidual < 0.1, "valve isenthalpic closure");
+    }
+    int batch = countOnly ? 2 : (longProcess ? 128 : 12);
+    measure("processPR", batch, longProcess ? 50 : 80, () -> {
+      double sum = 0;
+      for (int i = 0; i < batch; i++) {
+        heater.setOutTemperature(i % 2 == 0 ? 273.0 : 270.0);
+        plant.run();
+        sum += separator.getGasOutStream().getFlowRate("kg/hr") + heater.getDuty() / 1000
+            + valve.getOutletStream().getTemperature();
+      }
+      return sum;
+    });
+  }
+
+  /** One output file per fresh JVM. Counts and timings run separately. */
+  public static void main(String[] args) throws Exception {
+    countOnly = args[0].equals("counts");
+    longProcess = args[0].equals("plant");
+    require(mx.isThreadAllocatedMemorySupported() && mx.isThreadCpuTimeSupported(), "missing MXBean support");
+    mx.setThreadAllocatedMemoryEnabled(true);
+    mx.setThreadCpuTimeEnabled(true);
+    try (PrintWriter writer = new PrintWriter(args[1])) {
+      out = writer;
+      out.println("# phase=" + PhaseEos.class.getProtectionDomain().getCodeSource().getLocation());
+      out.println("case,round,n,cpu_ns,wall_ns,bytes,checksum,volume,analytical,cubic,"
+          + "dFdV,ambiguous,exact,refine,tp");
+      if (longProcess) {
+        process();
+        return;
+      }
+      roots("ordinaryPR", countOnly ? 1 : 40);
+      roots("ordinarySRK", countOnly ? 1 : 40);
+      if (!args[0].equals("micro")) {
+        physical(true);
+        physical(false);
+        flash(true);
+        flash(false);
+        process();
+      }
+      roots("originalGrid", countOnly ? 1 : 2);
+      roots("boundaryPR", countOnly ? 1 : 4);
+    }
+  }
+}
+
+/** Untimed counters adapted from cubic-root-deflation/performance/work-counter/Instrument.java.txt. */
+final class Instrument {
+  private static final List<String> methods = Arrays.asList("molarVolume", "molarVolumeAnalytical",
+      "solveMonicCubic", "dFdV", "solveAmbiguousMonicCubic", "classifyCubicExactly",
+      "refineSingleCubicRoot", "runInternal");
+
+  /** Copy an input class into a separate output path with benchmark-only method entry counters. */
+  public static void main(String[] args) throws Exception {
+    ClassReader reader = new ClassReader(Files.readAllBytes(Paths.get(args[0])));
+    ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+    reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+      @Override
+      public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] exceptions) {
+        MethodVisitor method = super.visitMethod(access, name, desc, sig, exceptions);
+        // Count either package-level entry, never the shared solveCubicBranch delegate.
+        int id = methods.indexOf("selectCubicZ".equals(name) ? "solveMonicCubic" : name);
+        if (id < 0) {
+          return method;
+        }
+        return new MethodVisitor(Opcodes.ASM9, method) {
+          @Override
+          public void visitCode() {
+            super.visitCode();
+            super.visitLdcInsn(id);
+            super.visitMethodInsn(Opcodes.INVOKESTATIC, "neqsim/thermo/phase/VolumeBench", "hit", "(I)V", false);
+          }
+        };
+      }
+    }, 0);
+    Path copy = Paths.get(args[1]);
+    Files.createDirectories(copy.getParent());
+    Files.write(copy, writer.toByteArray());
+  }
+}

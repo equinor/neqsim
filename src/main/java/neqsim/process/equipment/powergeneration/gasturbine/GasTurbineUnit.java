@@ -432,6 +432,35 @@ public class GasTurbineUnit extends TwoPortEquipment {
   }
 
   /**
+   * Selects identical vendor packages for a plant shaft-power demand at the specified ambient temperature. The normal
+   * performance-map calculation supplies per-machine available power, including site pressure, degradation,
+   * installation losses and the exhaust temperature limit. Standby packages do not contribute to the design duty.
+   *
+   * @param demandW total required site shaft power in W
+   * @param designAmbientK site design air temperature in K
+   * @param standbyUnits additional installed machines held in reserve
+   * @return total installed units, including standby units
+   * @throws IllegalArgumentException for invalid duty, temperature or reserve count
+   * @throws IllegalStateException if a machine has no available power or the count exceeds the integer range
+   */
+  public int selectInstalledUnitCount(double demandW, double designAmbientK, int standbyUnits) {
+    if (!Double.isFinite(demandW) || demandW <= 0.0 || !Double.isFinite(designAmbientK) || designAmbientK <= 0.0
+        || standbyUnits < 0) {
+      throw new IllegalArgumentException(
+          "Specify positive shaft demand and ambient temperature, and nonnegative reserve");
+    }
+    double availableW = getAvailablePowerAtAmbient(designAmbientK);
+    if (!Double.isFinite(availableW) || availableW <= 0.0) {
+      throw new IllegalStateException("No site-rated power available for the turbine specification");
+    }
+    double running = Math.ceil(demandW / availableW);
+    if (running > Integer.MAX_VALUE - standbyUnits) {
+      throw new IllegalStateException("Required turbine count exceeds integer range");
+    }
+    return (int) running + standbyUnits;
+  }
+
+  /**
    * Set installed inlet and exhaust duct pressure losses. The rating is corrected for the difference between these and
    * the reference losses the OEM rating is based on (default 0, i.e. ISO rating without installation losses).
    *

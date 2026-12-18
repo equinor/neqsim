@@ -35,7 +35,7 @@ class DnvRpF109OnBottomStabilityKernelTest {
     EngineeringCalculationResult<DnvRpF109OnBottomStabilityAssessment> result = kernel.calculate(input, context);
 
     assertEquals(EngineeringCalculationResult.Status.CALCULATED_REVIEW_REQUIRED, result.getStatus());
-    assertEquals(4, result.getValue().getChecks().size());
+    assertEquals(6, result.getValue().getChecks().size());
     assertEquals("route section 1", result.getContext().getDesignCaseId());
     assertTrue(result.getReadiness().isReady());
     assertTrue(result.getReadiness().requiresReview());
@@ -102,6 +102,62 @@ class DnvRpF109OnBottomStabilityKernelTest {
   }
 
   @Test
+  void publicStableLinesExampleChecksStaticFlotationEquation() {
+    DnvRpF109OnBottomStabilityInput input = DnvRpF109OnBottomStabilityInput.builder()
+        .edition(StandardEdition.defaultEdition(StandardType.DNV_RP_F109)).assetType(AssetType.PIPELINE)
+        .equipmentType("Pipeline").outsideDiameterM(0.600).seawaterDensityKgM3(1025.0)
+        .gravitationalAccelerationMPerS2(9.81)
+        .engineeringBasis("DNV StableLines v1.7 public user manual, Appendix A pipeline example")
+        .addLoadCase(staticWaterCase("empty", 2329.0)).addLoadCase(staticWaterCase("operational", 3173.0)).build();
+
+    DnvRpF109OnBottomStabilityAssessment assessment = value(input);
+    DnvRpF109OnBottomStabilityAssessment.CaseResult empty = assessment.getCaseResults().get(0);
+    DnvRpF109OnBottomStabilityAssessment.CaseResult operational = assessment.getCaseResults().get(1);
+
+    assertEquals(284.3, empty.getMinimumStaticSubmergedWeightNPerM(), 0.1);
+    assertEquals(284.3, operational.getMinimumStaticSubmergedWeightNPerM(), 0.1);
+    assertEquals((2329.0 + displacedWaterWeight()) / displacedWaterWeight(), empty.getSpecificGravity(), 1.0e-12);
+    assertEquals((3173.0 + displacedWaterWeight()) / displacedWaterWeight(), operational.getSpecificGravity(), 1.0e-12);
+    assertEquals(1.1 / empty.getSpecificGravity(),
+        utilization(assessment, "empty", DnvRpF109StabilityCheck.LimitState.STATIC_VERTICAL_STABILITY), 1.0e-12);
+    assertEquals(1.1 / operational.getSpecificGravity(),
+        utilization(assessment, "operational", DnvRpF109StabilityCheck.LimitState.STATIC_VERTICAL_STABILITY), 1.0e-12);
+  }
+
+  @Test
+  void publicStableLinesRequiredWeightsAreAcceptedAsExternalEvidence() {
+    String basis = "DNV StableLines v1.7 public user manual, Appendix A, KP 0 absolute-stability results";
+    DnvRpF109OnBottomStabilityInput input = commonInputBuilder()
+        .engineeringBasis("Public StableLines v1.7 evidence-receipt regression")
+        .addLoadCase(externalWeightCase("empty KP 0", 2329.0, 3748.0, basis))
+        .addLoadCase(externalWeightCase("operational KP 0", 3173.0, 5229.0, basis)).build();
+
+    DnvRpF109OnBottomStabilityAssessment assessment = value(input);
+
+    assertEquals(3748.0 / 2329.0,
+        utilization(assessment, "empty KP 0", DnvRpF109StabilityCheck.LimitState.EXTERNAL_REQUIRED_WEIGHT), 1.0e-12);
+    assertEquals(5229.0 / 3173.0,
+        utilization(assessment, "operational KP 0", DnvRpF109StabilityCheck.LimitState.EXTERNAL_REQUIRED_WEIGHT),
+        1.0e-12);
+    assertEquals(3748.0, assessment.getCaseResults().get(0).getRequiredSubmergedWeightNPerM(), 0.0);
+    assertEquals(5229.0, assessment.getCaseResults().get(1).getRequiredSubmergedWeightNPerM(), 0.0);
+  }
+
+  @Test
+  void calmWaterUnderweightCaseFailsStaticFlotationWhileHydrodynamicLiftPasses() {
+    DnvRpF109OnBottomStabilityInput input = DnvRpF109OnBottomStabilityInput.builder()
+        .edition(StandardEdition.defaultEdition(StandardType.DNV_RP_F109)).assetType(AssetType.PIPELINE)
+        .equipmentType("Pipeline").outsideDiameterM(0.600).seawaterDensityKgM3(1025.0)
+        .gravitationalAccelerationMPerS2(9.81).engineeringBasis("Static flotation regression")
+        .addLoadCase(staticWaterCase("underweight", 200.0)).build();
+
+    DnvRpF109OnBottomStabilityAssessment assessment = value(input);
+
+    assertTrue(utilization(assessment, DnvRpF109StabilityCheck.LimitState.STATIC_VERTICAL_STABILITY) > 1.0);
+    assertEquals(0.0, utilization(assessment, DnvRpF109StabilityCheck.LimitState.VERTICAL_STABILITY), 0.0);
+  }
+
+  @Test
   void displacementRoutesUseExplicitLimitsAndFailClosedOnExternalEvidence() {
     DnvRpF109OnBottomStabilityAssessment halfDiameter = value(
         input(externalCase("half diameter", LateralMethod.EXTERNAL_RESPONSE_0_5D, 0.20, Double.NaN, true, "QRM-1")));
@@ -120,6 +176,21 @@ class DnvRpF109OnBottomStabilityKernelTest {
         utilization(userDefined, DnvRpF109StabilityCheck.LimitState.LATERAL_DISPLACEMENT), 1.0e-12);
     assertEquals(EngineeringCalculationResult.Status.BLOCKED,
         new DnvRpF109OnBottomStabilityKernel().calculate(invalidEvidence, null).getStatus());
+  }
+
+  @Test
+  void externalRequiredWeightRouteFailsClosedOnMissingOrUnqualifiedEvidence() {
+    DnvRpF109OnBottomStabilityInput missingWeight = input(
+        externalWeightCase("missing weight", 3200.0, Double.NaN, "Qualified model QRM-2"));
+    DnvRpF109OnBottomStabilityInput invalidEvidence = input(
+        baseCase("invalid evidence", 3200.0, 0.6, 90.0, 0.5, 100.0, 0.8)
+            .lateralMethod(LateralMethod.EXTERNAL_REQUIRED_WEIGHT).externalRequiredSubmergedWeightNPerM(2800.0)
+            .responseModelWithinValidatedRange(false).responseModelBasis("").build());
+
+    DnvRpF109OnBottomStabilityKernel kernel = new DnvRpF109OnBottomStabilityKernel();
+    assertEquals(EngineeringCalculationResult.Status.BLOCKED, kernel.calculate(missingWeight, null).getStatus());
+    assertEquals(EngineeringCalculationResult.Status.BLOCKED, kernel.calculate(invalidEvidence, null).getStatus());
+    assertThrows(IllegalArgumentException.class, () -> DnvRpF109OnBottomStabilityCalculator.calculate(missingWeight));
   }
 
   @Test
@@ -145,12 +216,30 @@ class DnvRpF109OnBottomStabilityKernelTest {
 
   private static double utilization(DnvRpF109OnBottomStabilityAssessment assessment,
       DnvRpF109StabilityCheck.LimitState limitState) {
+    return utilization(assessment, null, limitState);
+  }
+
+  private static double utilization(DnvRpF109OnBottomStabilityAssessment assessment, String caseId,
+      DnvRpF109StabilityCheck.LimitState limitState) {
     for (DnvRpF109StabilityCheck check : assessment.getChecks()) {
-      if (check.getLimitState() == limitState) {
+      if (check.getLimitState() == limitState && (caseId == null || caseId.equals(check.getCaseId()))) {
         return check.getUtilization();
       }
     }
     throw new AssertionError("Missing limit state " + limitState);
+  }
+
+  private static LoadCase staticWaterCase(String id, double submergedWeightNPerM) {
+    return LoadCase.builder().caseId(id).submergedWeightNPerM(submergedWeightNPerM).currentVelocityMPerS(0.0)
+        .waveVelocityMPerS(0.0).waveAccelerationMPerS2(0.0).currentDirectionRelativeToPipeDeg(90.0)
+        .waveDirectionRelativeToPipeDeg(90.0).dragCoefficient(1.0).liftCoefficient(0.0).inertiaCoefficient(0.0)
+        .horizontalLoadReductionFactor(1.0).verticalLoadReductionFactor(1.0).soilFrictionCoefficient(0.5)
+        .passiveSoilResistanceNPerM(0.0).horizontalSafetyFactor(1.0).verticalSafetyFactor(1.1).stormDurationHours(3.0)
+        .oscillationCount(1.0).lateralMethod(LateralMethod.ABSOLUTE_STATIC).build();
+  }
+
+  private static double displacedWaterWeight() {
+    return 1025.0 * 9.81 * Math.PI * 0.600 * 0.600 / 4.0;
   }
 
   private static DnvRpF109OnBottomStabilityInput input(LoadCase loadCase) {
@@ -175,6 +264,12 @@ class DnvRpF109OnBottomStabilityKernelTest {
     return baseCase(id, 3200.0, 0.6, 90.0, 0.5, 100.0, 0.8).lateralMethod(method)
         .predictedLateralDisplacementM(displacement).allowableDisplacementDiameters(allowableDiameters)
         .responseModelWithinValidatedRange(withinRange).responseModelBasis(basis).build();
+  }
+
+  private static LoadCase externalWeightCase(String id, double actualWeight, double requiredWeight, String basis) {
+    return baseCase(id, actualWeight, 0.6, 90.0, 0.5, 100.0, 0.8).lateralMethod(LateralMethod.EXTERNAL_REQUIRED_WEIGHT)
+        .externalRequiredSubmergedWeightNPerM(requiredWeight).responseModelWithinValidatedRange(true)
+        .responseModelBasis(basis).build();
   }
 
   private static LoadCase.Builder baseCase(String id, double weight, double current, double direction, double friction,

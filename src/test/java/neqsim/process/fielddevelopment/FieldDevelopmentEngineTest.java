@@ -297,9 +297,7 @@ class FieldDevelopmentEngineTest extends neqsim.NeqSimTest {
   void testConceptEvaluatorQuickScreen() {
     ConceptEvaluator evaluator = new ConceptEvaluator();
 
-    long start = System.currentTimeMillis();
     ConceptKPIs kpis = evaluator.quickScreen(gasTiebackConcept);
-    long quickTime = System.currentTimeMillis() - start;
 
     assertNotNull(kpis);
     assertTrue(kpis.getNotes().containsKey("fidelity"));

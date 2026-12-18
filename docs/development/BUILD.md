@@ -197,7 +197,7 @@ Output: `target/neqsim-<version>-shaded.jar`
 ```bash
 ./mvnw install
 ```
-Installs to `~/.m2/repository/com/equinor/neqsim/neqsim/<version>/`
+Installs the artifact into Maven's configured local repository.
 
 ---
 
@@ -254,7 +254,7 @@ Copy-Item target\neqsim-3.5.0.jar $env:APPDATA\Python\Python312\site-packages\ne
 ```bash
 # Linux/Mac
 ./mvnw package -DskipTests
-cp target/neqsim-3.5.0.jar ~/.local/lib/python3.12/site-packages/neqsim/lib/
+cp target/neqsim-3.5.0.jar $HOME/.local/lib/python3.12/site-packages/neqsim/lib/
 ```
 
 **Note**: Adjust Python version and path as needed. The runtime loads `lib/*` (flat), so copy the JAR directly into `neqsim/lib/`, not a `java11`/`java8` subfolder.
@@ -285,7 +285,7 @@ cp target/neqsim-3.5.0.jar ~/.local/lib/python3.12/site-packages/neqsim/lib/
 **Solution**: Check network/proxy settings, or manually download:
 1. Check Maven version in `.mvn/wrapper/maven-wrapper.properties`
 2. Download from https://maven.apache.org/download.cgi
-3. Place in `~/.m2/wrapper/dists/`
+3. Place it in the Maven Wrapper distribution cache configured for this checkout.
 
 ### OutOfMemoryError During Build
 **Solution**: Increase Maven memory:
@@ -373,7 +373,14 @@ and persistent-ledger regression suite.
 The Java 21 fast-test matrix uses `fail-fast: false`, so a Windows failure does not
 cancel the Ubuntu tests or hide their diagnostics. Each job retains its Surefire
 reports as `fast-test-reports-<platform>`, including after failure when reports are
-available. The existing Java 8 dependency on the fast-test matrix is unchanged.
+available.
+
+When tests are required and Javadoc passes or is intentionally skipped, the Java 8
+jobs run alongside the Java 21 fast-test matrix. Documentation and numerical-resource
+changes can require JUnit without requiring Javadoc. Both Java versions therefore
+use the same dependency condition: successful change detection, tests required,
+no cancellation, and successful or skipped Javadoc. A Java 21 test failure does
+not prevent independent Java 8 execution.
 
 The model-specification jobs and Java 21 slow shards retry a recognized Maven
 dependency-resolution failure once after 10 seconds, using `-U` to recheck cached

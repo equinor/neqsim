@@ -210,8 +210,19 @@ public class ComponentDatabaseIntegrityTest {
    * @throws IOException if the database cannot be read
    */
   private static List<Map<String, String>> readDatabase() throws IOException {
-    List<String> lines = readLines(DATABASE_RESOURCE);
-    Assertions.assertFalse(lines.isEmpty(), DATABASE_RESOURCE + " is empty");
+    return readDatabase(DATABASE_RESOURCE);
+  }
+
+  /**
+   * Read a component database resource into one map per row.
+   *
+   * @param resource the classpath resource path
+   * @return the rows in file order, each keyed by column name
+   * @throws IOException if the database cannot be read
+   */
+  private static List<Map<String, String>> readDatabase(String resource) throws IOException {
+    List<String> lines = readLines(resource);
+    Assertions.assertFalse(lines.isEmpty(), resource + " is empty");
     List<String> header = splitCsvLine(lines.get(0));
     List<Map<String, String>> rows = new ArrayList<Map<String, String>>();
     for (int i = 1; i < lines.size(); i++) {
@@ -555,5 +566,80 @@ public class ComponentDatabaseIntegrityTest {
       Assertions.fail(describe(BASELINE_RESOURCE + " accepts inconsistencies that no longer exist", stale)
           + "\n\nRemove these lines from the baseline.");
     }
+  }
+
+  /**
+   * Ensure the duplicated legacy viscosity tuple is not presented as component data.
+   *
+   * @throws IOException if the database cannot be read
+   */
+  @Test
+  public void duplicatedLiquidViscosityTupleIsNotUsed() throws IOException {
+    String[] resources = {DATABASE_RESOURCE, "data/COMP_EXT.csv"};
+    for (String resource : resources) {
+      InputStream stream = ComponentDatabaseIntegrityTest.class.getClassLoader().getResourceAsStream(resource);
+      if (stream == null) {
+        throw new IOException("resource not found on the classpath: " + resource);
+      }
+      try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+        String firstLine = reader.readLine();
+        Assertions.assertNotNull(firstLine, resource + " is empty");
+        if (!firstLine.isEmpty() && firstLine.charAt(0) == '\uFEFF') {
+          firstLine = firstLine.substring(1);
+        }
+        List<String> header = splitCsvLine(firstLine);
+        List<String> columns = Arrays.asList("NAME", "LIQVISCMODEL", "LIQVISC1", "LIQVISC2", "LIQVISC3", "LIQVISC4");
+        int[] indices = new int[columns.size()];
+        for (int c = 0; c < columns.size(); c++) {
+          indices[c] = header.indexOf(columns.get(c));
+          Assertions.assertTrue(indices[c] >= 0, resource + " is missing column " + columns.get(c));
+        }
+        String line;
+        while ((line = reader.readLine()) != null) {
+          if (line.trim().isEmpty()) {
+            continue;
+          }
+          List<String> values = splitCsvLine(line);
+          Map<String, String> row = new HashMap<String, String>();
+          for (int c = 0; c < columns.size(); c++) {
+            if (indices[c] < values.size()) {
+              row.put(columns.get(c), values.get(indices[c]));
+            }
+          }
+          if (hasDuplicatedLiquidViscosityTuple(row)) {
+            Assertions
+                .fail("Unqualified shared liquid-viscosity tuple remains in " + resource + " on " + text(row, "NAME"));
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Identify the legacy tuple independently of CSV numeric formatting.
+   *
+   * @param row database row
+   * @return true if the row contains the duplicated viscosity tuple
+   */
+  private static boolean hasDuplicatedLiquidViscosityTuple(Map<String, String> row) {
+    return numeric(row, "LIQVISCMODEL") == 3.0 && numeric(row, "LIQVISC1") == -39.35
+        && numeric(row, "LIQVISC2") == 4826.0 && numeric(row, "LIQVISC3") == 0.1091
+        && Math.abs(numeric(row, "LIQVISC4") + 0.000113) < 1.0e-12;
+  }
+
+  /** Equivalent decimal and scientific notation must not bypass the tuple guard. */
+  @Test
+  public void duplicatedLiquidViscosityTupleIgnoresNumericFormatting() {
+    Map<String, String> row = new HashMap<String, String>();
+    row.put("LIQVISCMODEL", "3.0");
+    row.put("LIQVISC1", "-39.350");
+    row.put("LIQVISC2", "4826");
+    row.put("LIQVISC3", "1.091e-1");
+    row.put("LIQVISC4", "-1.13e-4");
+    Assertions.assertTrue(hasDuplicatedLiquidViscosityTuple(row));
+    row.put("LIQVISC2", "4827");
+    Assertions.assertFalse(hasDuplicatedLiquidViscosityTuple(row));
+    row.remove("LIQVISC2");
+    Assertions.assertFalse(hasDuplicatedLiquidViscosityTuple(row));
   }
 }

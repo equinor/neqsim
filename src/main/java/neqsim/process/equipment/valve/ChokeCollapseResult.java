@@ -52,20 +52,35 @@ public class ChokeCollapseResult implements Serializable {
     CAVITATION
   }
 
+  /** Diagnosed flow regime. */
   private FlowRegime flowRegime = FlowRegime.SUBCRITICAL;
+  /** Diagnosed collapse mode. */
   private CollapseMode collapseMode = CollapseMode.NONE;
+  /** Downstream-to-upstream pressure ratio. */
   private double pressureRatio = Double.NaN;
+  /** Critical pressure ratio. */
   private double criticalPressureRatio = Double.NaN;
+  /** Signed difference between critical and actual pressure ratios. */
   private double marginToCollapse = Double.NaN;
+  /** Heat capacity ratio used for gas analysis. */
   private double gamma = Double.NaN;
+  /** Inlet pressure in bara. */
   private double inletPressureBara = Double.NaN;
+  /** Outlet pressure in bara. */
   private double outletPressureBara = Double.NaN;
+  /** Inlet temperature in K. */
   private double inletTemperatureK = Double.NaN;
+  /** Mass flow in kg/s. */
   private double massFlowKgPerSec = Double.NaN;
+  /** Estimated throat Mach number. */
   private double machNumber = Double.NaN;
+  /** Liquid cavitation index. */
   private double cavitationIndex = Double.NaN;
+  /** Whether flashing is indicated. */
   private boolean flashing = false;
+  /** Label describing the inlet fluid phase. */
   private String fluidPhase = "unknown";
+  /** Recommendations produced by the analysis. */
   private final List<String> recommendations = new ArrayList<>();
 
   /** Default constructor. */
@@ -73,6 +88,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Returns the diagnosed flow regime.
+   *
    * @return diagnosed flow regime
    */
   public FlowRegime getFlowRegime() {
@@ -80,6 +97,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Sets the diagnosed flow regime.
+   *
    * @param regime flow regime
    */
   public void setFlowRegime(FlowRegime regime) {
@@ -87,6 +106,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Returns the collapse mode.
+   *
    * @return collapse mode
    */
   public CollapseMode getCollapseMode() {
@@ -94,6 +115,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Sets the collapse mode.
+   *
    * @param mode collapse mode
    */
   public void setCollapseMode(CollapseMode mode) {
@@ -101,6 +124,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Returns the actual pressure ratio.
+   *
    * @return actual pressure ratio p2/p1
    */
   public double getPressureRatio() {
@@ -108,6 +133,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Sets the actual pressure ratio.
+   *
    * @param r pressure ratio p2/p1
    */
   public void setPressureRatio(double r) {
@@ -115,6 +142,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Returns the critical pressure ratio.
+   *
    * @return critical pressure ratio r_c
    */
   public double getCriticalPressureRatio() {
@@ -122,6 +151,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Sets the critical pressure ratio.
+   *
    * @param rc critical pressure ratio
    */
   public void setCriticalPressureRatio(double rc) {
@@ -129,6 +160,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Returns the signed margin to collapse.
+   *
    * @return signed margin (r_c - r); positive means choked, negative means subcritical
    */
   public double getMarginToCollapse() {
@@ -136,6 +169,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Sets the signed margin to collapse.
+   *
    * @param m margin
    */
   public void setMarginToCollapse(double m) {
@@ -143,6 +178,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Returns the heat capacity ratio used.
+   *
    * @return heat capacity ratio used
    */
   public double getGamma() {
@@ -150,6 +187,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Sets the heat capacity ratio used.
+   *
    * @param g heat capacity ratio
    */
   public void setGamma(double g) {
@@ -157,6 +196,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Returns the inlet pressure.
+   *
    * @return inlet pressure in bara
    */
   public double getInletPressureBara() {
@@ -164,6 +205,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Sets the inlet pressure.
+   *
    * @param p inlet pressure in bara
    */
   public void setInletPressureBara(double p) {
@@ -171,6 +214,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Returns the outlet pressure.
+   *
    * @return outlet pressure in bara
    */
   public double getOutletPressureBara() {
@@ -178,6 +223,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Sets the outlet pressure.
+   *
    * @param p outlet pressure in bara
    */
   public void setOutletPressureBara(double p) {
@@ -185,6 +232,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Returns the inlet temperature.
+   *
    * @return inlet temperature in K
    */
   public double getInletTemperatureK() {
@@ -192,6 +241,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Sets the inlet temperature.
+   *
    * @param t inlet temperature in K
    */
   public void setInletTemperatureK(double t) {
@@ -199,6 +250,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Returns the mass flow.
+   *
    * @return mass flow in kg/s
    */
   public double getMassFlowKgPerSec() {
@@ -206,6 +259,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Sets the mass flow.
+   *
    * @param m mass flow in kg/s
    */
   public void setMassFlowKgPerSec(double m) {
@@ -213,6 +268,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Returns the estimated throat Mach number.
+   *
    * @return throat Mach number estimate (1.0 at choke)
    */
   public double getMachNumber() {
@@ -220,6 +277,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Sets the estimated throat Mach number.
+   *
    * @param m Mach number
    */
   public void setMachNumber(double m) {
@@ -227,6 +286,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Returns the cavitation index.
+   *
    * @return cavitation index sigma = (p2 - pv) / (p1 - p2); NaN for gas service
    */
   public double getCavitationIndex() {
@@ -234,6 +295,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Sets the cavitation index.
+   *
    * @param s cavitation index
    */
   public void setCavitationIndex(double s) {
@@ -241,6 +304,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Reports whether liquid is flashing.
+   *
    * @return true if liquid is flashing across the trim
    */
   public boolean isFlashing() {
@@ -248,6 +313,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Sets the flashing flag.
+   *
    * @param f flashing flag
    */
   public void setFlashing(boolean f) {
@@ -255,6 +322,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Returns the fluid phase label.
+   *
    * @return fluid phase label ("gas", "liquid", "two-phase", "unknown")
    */
   public String getFluidPhase() {
@@ -262,6 +331,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Sets the fluid phase label.
+   *
    * @param phase fluid phase label
    */
   public void setFluidPhase(String phase) {
@@ -269,6 +340,8 @@ public class ChokeCollapseResult implements Serializable {
   }
 
   /**
+   * Returns the recommendations.
+   *
    * @return mutable list of remediation recommendations
    */
   public List<String> getRecommendations() {

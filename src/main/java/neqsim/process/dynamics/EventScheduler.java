@@ -38,6 +38,7 @@ import org.apache.logging.log4j.Logger;
 public class EventScheduler implements Serializable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+  /** Logger for event action failures. */
   private static final Logger logger = LogManager.getLogger(EventScheduler.class);
 
   /**
@@ -47,10 +48,15 @@ public class EventScheduler implements Serializable {
     /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
 
+    /** Absolute trigger time in seconds. */
     private final double time;
+    /** Diagnostic label. */
     private final String label;
+    /** Action executed when the event fires. */
     private final Runnable action;
+    /** Declared identities of transient-state participants the action may mutate. */
     private final List<String> transientStateIdentities;
+    /** Whether the action declares its complete transient-state mutation scope. */
     private final boolean transientStateScopeDeclared;
 
     /**
@@ -151,10 +157,19 @@ public class EventScheduler implements Serializable {
    * </p>
    */
   public static final class Snapshot implements Serializable {
+    /** Serialization version identifier. */
     private static final long serialVersionUID = 1000L;
+    /** Pending events at snapshot time. */
     private final List<ScheduledEvent> pendingEvents;
+    /** Fired events at snapshot time. */
     private final List<ScheduledEvent> firedEvents;
 
+    /**
+     * Copies the pending and fired event lists.
+     *
+     * @param pendingEvents events awaiting execution
+     * @param firedEvents events already executed
+     */
     private Snapshot(List<ScheduledEvent> pendingEvents, List<ScheduledEvent> firedEvents) {
       this.pendingEvents = new ArrayList<ScheduledEvent>(pendingEvents);
       this.firedEvents = new ArrayList<ScheduledEvent>(firedEvents);
@@ -179,7 +194,9 @@ public class EventScheduler implements Serializable {
     }
   }
 
+  /** Pending events sorted by trigger time. */
   private final List<ScheduledEvent> queue = new ArrayList<ScheduledEvent>();
+  /** Successfully fired events in execution order. */
   private final List<ScheduledEvent> fired = new ArrayList<ScheduledEvent>();
 
   /**

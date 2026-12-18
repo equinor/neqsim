@@ -106,9 +106,11 @@ public final class LNGProcessBenchmark {
     }
 
     double mita = result.getMinimumInternalTemperatureApproachC();
-    boolean mitaOk = !Double.isFinite(mita) || mita >= 0.0;
+    boolean mitaOk = result.isTemperatureApproachValid();
     if (!mitaOk) {
-      messages.add("Negative minimum internal temperature approach indicates a temperature cross");
+      messages
+          .add(Double.isFinite(mita) ? "Negative minimum internal temperature approach indicates a temperature cross"
+              : "Minimum internal temperature approach is unavailable");
     }
 
     return new Assessment(energyOk, temperatureOk, yieldOk, mitaOk, sec - benchmark.getReferenceSpecificEnergy(),

@@ -814,7 +814,8 @@ def _strip_plan(sh, ds, ctx, px0, py0, pw, ph):
 
 def _spec_text(layers):
     return ", ".join(
-        "%s %.1f mm" % (layer["name"], layer["thickness_m"] * 1000.0) for layer in layers
+        "%s %.1f mm" % (layer["name"], layer["thickness_m"] * 1000.0)
+        for layer in layers
     )
 
 
@@ -1181,7 +1182,10 @@ def cross_sections(sh, ds, rs, ctx):
     for s in hyd:
         key = (
             round(s["id_m"], 5),
-            tuple((layer["name"], layer["thickness_m"], layer["k_w_mk"]) for layer in s["layers"]),
+            tuple(
+                (layer["name"], layer["thickness_m"], layer["k_w_mk"])
+                for layer in s["layers"]
+            ),
             (s.get("burial") or {}).get("depth_m"),
         )
         if key not in specs:
@@ -1239,7 +1243,8 @@ def cross_sections(sh, ds, rs, ctx):
             sh.text(
                 lx,
                 ly + 3.2,
-                "%.1f mm | k %.2f W/mK" % (layer["thickness_m"] * 1000.0, layer["k_w_mk"]),
+                "%.1f mm | k %.2f W/mK"
+                % (layer["thickness_m"] * 1000.0, layer["k_w_mk"]),
                 2.5,
                 "start",
                 fill=GREY,

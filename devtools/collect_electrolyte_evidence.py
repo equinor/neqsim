@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Retain allowlisted #4234 assessment outputs without changing their contents.
+"""Retain allowlisted electrolyte campaign outputs without changing their contents.
 
 This is an evidence-packaging check, not a physical-accuracy qualification. It
 records missing, skipped and failed producers explicitly, including on failed
@@ -23,6 +23,17 @@ from pathlib import Path
 PACKAGE = "neqsim.thermodynamicoperations.flashops.saturationops."
 SOURCE_DIR = "src/test/java/neqsim/thermodynamicoperations/flashops/saturationops/"
 FIXTURE_DIR = "src/test/resources/data/chemistry_benchmarks/"
+KAMPS_SENSITIVITY_CSV = "co2-kcl-kamps2007-furst-loading-sensitivity-assessment.csv"
+NEUTRAL_GAS_PRODUCER = "NeutralGasBrineQualificationAssessmentTest"
+METHANE_CANDIDATE_PRODUCER = "MethaneNaClCandidateAssessmentTest"
+REFERENCE_CORRELATIONS_BY_OUTPUT = {
+    "neutral-gas-pure-water-iapws-henry.csv": (
+        "src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
+    ),
+    "neutral-gas-pure-water-iapws-henry-summary.csv": (
+        "src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
+    ),
+}
 ASSESSMENTS = (
     (
         "CO2KClHydrateAccuracyAssessmentTest",
@@ -57,6 +68,12 @@ ASSESSMENTS = (
     (
         "KClCO2MousaviLoadingKernelAssessmentTest",
         "co2-kcl-mousavi-loading-kernel-assessment.csv",
+        29,
+        "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
+    ),
+    (
+        "ElectrolyteCPAMMMousaviLoadingKernelAssessmentTest",
+        "electrolyte-cpa-mm-mousavi-loading-kernel-assessment.csv",
         29,
         "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
     ),
@@ -111,9 +128,30 @@ ASSESSMENTS = (
     ),
     (
         "KClCO2Kamps2007FurstLoadingSensitivityAssessmentTest",
-        "co2-kcl-kamps2007-furst-loading-sensitivity-assessment.csv",
-        144,
+        KAMPS_SENSITIVITY_CSV,
+        146,
         "co2_kcl_solubility_kamps2007_thermoml.csv",
+    ),
+    (
+        "KClCO2MarkhamKobeFurstScaleAssessmentTest",
+        "co2-kcl-markham-kobe1941-furst-scale-assessment.csv",
+        52,
+        "co2_kcl_solubility_markham_kobe1941.csv",
+    ),
+    (
+        "KClCO2Mackenzie1877BunsenAssessmentTest",
+        "co2-kcl-solubility-mackenzie1877-bunsen-assessment.csv",
+        13,
+        "co2_kcl_solubility_mackenzie1877_nist.csv",
+    ),
+    (
+        "KClCO2MackenzieWaterNormalizedAssessmentTest",
+        "co2-kcl-mackenzie-water-normalized-assessment.csv",
+        16,
+        (
+            "co2_kcl_solubility_mackenzie1877_nist.csv",
+            "co2_water_bunsen_reference_nist.csv",
+        ),
     ),
     (
         "ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest",
@@ -126,6 +164,12 @@ ASSESSMENTS = (
         ),
     ),
     (
+        "ElectrolyteCPAMMKampsLoadingShapeAssessmentTest",
+        "electrolyte-cpa-mm-kamps-loading-shape-assessment.csv",
+        105,
+        "co2_kcl_solubility_kamps2007_thermoml.csv",
+    ),
+    (
         "ElectrolyteCPAMMPureWaterReferenceAssessmentTest",
         "electrolyte-cpa-mm-pure-water-reference-assessment.csv",
         24,
@@ -134,6 +178,12 @@ ASSESSMENTS = (
             "co2_water_nacl_solubility_liu2021.csv",
             "co2_brine_hydrate_dholabhai1993_full.csv",
         ),
+    ),
+    (
+        "KClCO2CPAMMDielectricRuleAssessmentTest",
+        "co2-kcl-cpa-mm-dielectric-rule-assessment.csv",
+        77,
+        "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
     ),
     (
         "MixedBrineCO2SolubilityMousaviChapoyBurgass2024AssessmentTest",
@@ -226,12 +276,151 @@ ASSESSMENTS = (
         110,
         "co2_brine_hydrate_dholabhai1993_full.csv",
     ),
+    (
+        "PitzerPureWaterFourPhaseReferenceAssessmentTest",
+        "pitzer-pure-water-four-phase-reference-assessment.csv",
+        7,
+        "co2_water_four_phase_q1_melnikov2023.csv",
+    ),
+    (
+        "PitzerPureWaterHydrateCurveAssessmentTest",
+        "pitzer-pure-water-hydrate-curve-assessment.csv",
+        10,
+        "co2_water_hydrate_semenov2022.csv",
+    ),
+    (
+        "PitzerKClHydrateDomainAssessmentTest",
+        "pitzer-kcl-hydrate-domain-assessment.csv",
+        8,
+        "co2_kcl_hydrate_dholabhai1993.csv",
+    ),
+    (
+        "PitzerKClLatrach2025TransferAssessmentTest",
+        "pitzer-kcl-latrach2025-transfer-assessment.csv",
+        105,
+        (
+            "co2_kcl_solubility_kamps2007_thermoml.csv",
+            "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
+            "co2_mixed_brine_solubility_mousavi_chapoy_burgass2024_table_a24.csv",
+            "co2_kcl_hydrate_dholabhai1993.csv",
+            "co2_water_nacl_solubility_mousavi_chapoy_burgass2024.csv",
+            "co2_water_cacl2_mgcl2_solubility_liu2021.csv",
+        ),
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "neutral-gas-h2-elegancy2019.csv",
+        9,
+        "h2_nacl_solubility_elegancy2019.csv",
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "neutral-gas-h2-elegancy2019-summary.csv",
+        1,
+        "h2_nacl_solubility_elegancy2019.csv",
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "neutral-gas-nacl-morrison-billett1952.csv",
+        7,
+        "h2_ch4_nacl_salt_effect_morrison_billett1952.csv",
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "neutral-gas-nacl-morrison-billett1952-summary.csv",
+        2,
+        "h2_ch4_nacl_salt_effect_morrison_billett1952.csv",
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "neutral-gas-ch4-eucken-hertzberg1950.csv",
+        7,
+        "ch4_nacl_ostwald_eucken_hertzberg1950.csv",
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "neutral-gas-ch4-eucken-hertzberg1950-summary.csv",
+        1,
+        "ch4_nacl_ostwald_eucken_hertzberg1950.csv",
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "neutral-gas-pure-water-iapws-henry.csv",
+        16,
+        None,
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "neutral-gas-pure-water-iapws-henry-summary.csv",
+        4,
+        None,
+    ),
+    (
+        METHANE_CANDIDATE_PRODUCER,
+        "methane-nacl-candidate-morrison-billett1952.csv",
+        4,
+        "h2_ch4_nacl_salt_effect_morrison_billett1952.csv",
+    ),
+    (
+        METHANE_CANDIDATE_PRODUCER,
+        "methane-nacl-candidate-morrison-billett1952-summary.csv",
+        1,
+        "h2_ch4_nacl_salt_effect_morrison_billett1952.csv",
+    ),
+    (
+        METHANE_CANDIDATE_PRODUCER,
+        "methane-nacl-candidate-eucken-hertzberg1950.csv",
+        7,
+        "ch4_nacl_ostwald_eucken_hertzberg1950.csv",
+    ),
+    (
+        METHANE_CANDIDATE_PRODUCER,
+        "methane-nacl-candidate-eucken-hertzberg1950-summary.csv",
+        1,
+        "ch4_nacl_ostwald_eucken_hertzberg1950.csv",
+    ),
 )
 PROVENANCE = "docs/thermo/co2_kcl_interaction_provenance.md"
 PROVENANCE_BY_PRODUCER = {
+    NEUTRAL_GAS_PRODUCER: (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "neutral_gas_brine_qualification.md"
+    ),
+    METHANE_CANDIDATE_PRODUCER: (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "neutral_gas_brine_qualification.md"
+    ),
+    "PitzerPureWaterFourPhaseReferenceAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "co2_water_four_phase_q1_melnikov2023.md"
+    ),
+    "PitzerPureWaterHydrateCurveAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "co2_water_hydrate_semenov2022.md"
+    ),
+    "PitzerKClHydrateDomainAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "co2_kcl_hydrate_dholabhai1993.md"
+    ),
+    "PitzerKClLatrach2025TransferAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "pitzer_kcl_latrach2025_transfer_matrix.md"
+    ),
+    "ElectrolyteCPAMMMousaviLoadingKernelAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md"
+    ),
+    "KClCO2MackenzieWaterNormalizedAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "co2_water_bunsen_reference_nist.md"
+    ),
     "ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest": (
         "src/test/resources/data/chemistry_benchmarks/"
         "electrolyte_cpa_mm_co2_brine_holdout_matrix.md"
+    ),
+    "ElectrolyteCPAMMKampsLoadingShapeAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "electrolyte_cpa_mm_kamps_loading_shape_matrix.md"
     ),
     "ElectrolyteCPAMMPureWaterReferenceAssessmentTest": (
         "src/test/resources/data/chemistry_benchmarks/"
@@ -257,6 +446,20 @@ def csv_shape(path):
     if any(len(row) != len(rows[0]) for row in rows[1:]):
         raise ValueError("CSV row width differs from its header")
     return {"columns": rows[0], "data_rows": len(rows) - 1}
+
+
+def check_kamps_reciprocal_fits(path):
+    """Require one fit in each calibration direction in the retained Kamps CSV."""
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        fits = sorted(
+            (row["calibration_family"], row["holdout_family"])
+            for row in csv.DictReader(stream)
+            if row["record_type"] == "LOADING_COUPLING_FIT"
+        )
+    if fits != [("HIGH", "LOW"), ("LOW", "HIGH")]:
+        raise ValueError(
+            "Expected one Kamps reciprocal fit per direction (LOW to HIGH and HIGH to LOW)"
+        )
 
 
 def producer_result(path, class_name):
@@ -350,6 +553,13 @@ def collect(root, output, selected, context, checkout_sha):
                     "path": fixture_path,
                     "sha256": digest(root / fixture_path),
                 }
+            elif filename in REFERENCE_CORRELATIONS_BY_OUTPUT:
+                correlation = REFERENCE_CORRELATIONS_BY_OUTPUT[filename]
+                entry["fixture"] = {
+                    "path": correlation,
+                    "basis": "production reference correlation",
+                    "sha256": digest(root / correlation),
+                }
             else:
                 entry["fixture"] = {"path": source, "basis": "inline reference values"}
             report = root / "target" / filename
@@ -371,6 +581,8 @@ def collect(root, output, selected, context, checkout_sha):
                             expected_rows, entry["data_rows"]
                         )
                     )
+                if filename == KAMPS_SENSITIVITY_CSV:
+                    check_kamps_reciprocal_fits(report)
             elif entry["producer_result"]["status"] == "passed":
                 raise ValueError("Passed assessment did not produce its CSV")
         except (
@@ -400,7 +612,7 @@ def collect(root, output, selected, context, checkout_sha):
 
 
 def main():
-    """Collect only fixed #4234 outputs from the current checked-out repository."""
+    """Collect only fixed campaign outputs from the current checked-out repository."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--selected-tests", type=Path, required=True)
     parser.add_argument("--shard", required=True)
@@ -443,4 +655,3 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

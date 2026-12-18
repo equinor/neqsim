@@ -3,8 +3,11 @@ package neqsim.thermodynamicoperations.phaseenvelopeops.multicomponentenvelopeop
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemPrEos;
+import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermo.system.SystemUMRPRUMCEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -19,6 +22,25 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * </p>
  */
 public class CricondenBarThermFlashTest {
+
+  /** The material balance derivative must retain the contribution of a small K at the dew end. */
+  @Test
+  void dewEndTraceComponentJacobian() {
+    SystemInterface fluid = new SystemSrkEos(300.0, 10.0);
+    fluid.addComponent("methane", 1.0);
+    fluid.addComponent("n-decane", 1e-10);
+    fluid.setMixingRule("classic");
+    fluid.init(0);
+    fluid.setBeta(1.0 - 1e-10);
+    double k = 1e-16;
+    fluid.getPhase(0).getComponent(1).setK(k);
+    fluid.getPhase(1).getComponent(1).setK(k);
+    SysNewtonRhapsonPhaseEnvelope solver = new SysNewtonRhapsonPhaseEnvelope(fluid, 2, 2);
+    solver.setJac();
+    double denominator = (1.0 - fluid.getBeta()) + fluid.getBeta() * k;
+    double expected = fluid.getComponent(1).getz() * k / (denominator * denominator);
+    assertEquals(expected, solver.Jac[2][1], 1e-12 * expected);
+  }
 
   /**
    * Test cricondenbar for a simple lean natural gas with SRK EOS. The envelope tracing should produce a cricondenbar
@@ -117,18 +139,9 @@ public class CricondenBarThermFlashTest {
     double[] cricoInput = new double[] {envelopeT, envelopeP, 0.0};
     ops.calcCricoP(cricoInput, cricondenbarX, cricondenbarY);
 
-    // The refined result should be close to the envelope estimate (within 5%)
-    double refinedT = cricoInput[0];
-    double refinedP = cricoInput[1];
-
-    if (refinedT > 0 && refinedP > 0) {
-      // If converged, should be close to envelope estimate
-      assertEquals(envelopeT, refinedT, envelopeT * 0.05,
-          "Refined cricondenbar T should be within 5% of envelope estimate");
-      assertEquals(envelopeP, refinedP, envelopeP * 0.05,
-          "Refined cricondenbar P should be within 5% of envelope estimate");
-    }
-    // If not converged (T=-1, P=-1), the algorithm falls back to envelope estimate
+    assertTrue(cricoInput[1] >= envelopeP - 1e-8);
+    assertEquals(112.35186, cricoInput[1], 1e-3);
+    assertStationaryEquilibrium(fluid, true);
   }
 
   /**
@@ -161,15 +174,92 @@ public class CricondenBarThermFlashTest {
     double[] cricoInput = new double[] {envelopeT, envelopeP, 0.0};
     ops.calcCricoT(cricoInput, cricondenthermX, cricondenthermY);
 
-    double refinedT = cricoInput[0];
-    double refinedP = cricoInput[1];
+    assertTrue(cricoInput[0] >= envelopeT - 1e-8);
+    assertEquals(304.48010, cricoInput[0], 1e-3);
+    assertStationaryEquilibrium(fluid, false);
+  }
 
-    if (refinedT > 0 && refinedP > 0) {
-      assertEquals(envelopeT, refinedT, envelopeT * 0.05,
-          "Refined cricondentherm T should be within 5% of envelope estimate");
-      assertEquals(envelopeP, refinedP, envelopeP * 0.05,
-          "Refined cricondentherm P should be within 5% of envelope estimate");
+  /** Check both ends of the PR tie line and require refinement to recover from a perturbed seed. */
+  @Test
+  void prBinaryAndTernaryExtrema() {
+    for (boolean ternary : new boolean[] {false, true}) {
+      SystemInterface fluid = new SystemPrEos(300, 1);
+      fluid.addComponent("methane", ternary ? 0.4 : 0.5);
+      fluid.addComponent("n-butane", ternary ? 0.3 : 0.5);
+      if (ternary) {
+        fluid.addComponent("n-heptane", 0.3);
+      }
+      fluid.setMixingRule("classic");
+      ThermodynamicOperations trace = new ThermodynamicOperations(fluid.clone());
+      trace.calcPTphaseEnvelope();
+      for (boolean pressureMaximum : new boolean[] {true, false}) {
+        String key = pressureMaximum ? "cricondenbar" : "cricondentherm";
+        double[] estimate = trace.get(key);
+        double[] point = {estimate[0] + 1.0, estimate[1] - 1.0};
+        double[] x = trace.get(key + "X").clone();
+        double[] y = trace.get(key + "Y").clone();
+        ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
+        if (pressureMaximum) {
+          ops.calcCricoP(point, x, y);
+          assertEquals(ternary ? 112.80258 : 109.96131, point[1], 1e-3);
+          assertEquals(point[1], ops.calcCricondenBar(), 1e-5);
+        } else {
+          ops.calcCricoT(point, x, y);
+          assertEquals(ternary ? 475.85747 : 384.13761, point[0], 1e-3);
+        }
+        assertStationaryEquilibrium(fluid, pressureMaximum);
+      }
+      double[] point = {350.0, 100.0};
+      double[] same = fluid.getMolarComposition();
+      assertThrows(IllegalArgumentException.class,
+          () -> new ThermodynamicOperations(fluid).calcCricoP(point, same, same));
+      assertEquals(350.0, point[0], 0.0);
+      assertEquals(100.0, point[1], 0.0);
     }
+  }
+
+  /** A zero feed component can be omitted in the tracer arrays without shifting the nonzero tie line. */
+  @Test
+  void compactedSeedSurvivesBothTraceDirections() {
+    SystemInterface fluid = new SystemSrkEos(300.0, 10.0);
+    fluid.addComponent("methane", 0.8);
+    fluid.addComponent("propane", 0.0);
+    fluid.addComponent("n-butane", 0.2);
+    fluid.setMixingRule("classic");
+    for (boolean bubbleFirst : new boolean[] {false, true}) {
+      ThermodynamicOperations trace = new ThermodynamicOperations(fluid.clone());
+      trace.calcPTphaseEnvelope(bubbleFirst);
+      double[] point = trace.get("cricondenbar");
+      new ThermodynamicOperations(fluid).calcCricoP(point, trace.get("cricondenbarX"), trace.get("cricondenbarY"));
+      assertEquals(141.17082, point[1], 1e-3);
+      assertEquals(0.0, fluid.getPhase(0).getComponent("propane").getx(), 0.0);
+      assertEquals(0.0, fluid.getPhase(1).getComponent("propane").getx(), 0.0);
+      assertStationaryEquilibrium(fluid, true);
+    }
+  }
+
+  /**
+   * Check fugacity equality and the incipient-phase Gibbs-Duhem stationarity condition, independently of the
+   * continuation Jacobian.
+   *
+   * @param fluid refined two-phase state
+   * @param maxPressure true for zero pressure slope, false for zero temperature slope
+   */
+  private static void assertStationaryEquilibrium(SystemInterface fluid, boolean maxPressure) {
+    int incipient = fluid.getBeta(0) < 0.5 ? 0 : 1;
+    double slopeResidual = 0.0;
+    for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
+      if (fluid.getComponent(i).getz() == 0.0) {
+        continue;
+      }
+      ComponentInterface bulk = fluid.getPhase(1 - incipient).getComponent(i);
+      ComponentInterface trace = fluid.getPhase(incipient).getComponent(i);
+      assertEquals(Math.log(bulk.getx()) + bulk.getLogFugacityCoefficient(),
+          Math.log(trace.getx()) + trace.getLogFugacityCoefficient(), 1e-7);
+      slopeResidual += trace.getx() * (maxPressure ? fluid.getTemperature() * (trace.getdfugdt() - bulk.getdfugdt())
+          : fluid.getPressure() * (trace.getdfugdp() - bulk.getdfugdp()));
+    }
+    assertEquals(0.0, slopeResidual, 1e-6);
   }
 
   /**

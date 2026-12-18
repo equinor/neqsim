@@ -14,6 +14,7 @@ import java.io.Serializable;
  * @version 1.0
  */
 public class FacilityConstraints implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
 
   /** Constrained quantity. */
@@ -28,8 +29,13 @@ public class FacilityConstraints implements Serializable {
     LIQUID
   }
 
+  /** Surface-rate capacities indexed by quantity ordinal, in Sm3/day. */
   private final double[] capacity = {Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY,
       Double.POSITIVE_INFINITY};
+
+  /** Creates constraints with unlimited capacities. */
+  public FacilityConstraints() {
+  }
 
   /**
    * Sets a capacity.

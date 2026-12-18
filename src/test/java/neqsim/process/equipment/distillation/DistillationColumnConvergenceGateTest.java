@@ -15,6 +15,9 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import neqsim.process.equipment.stream.EnergyStream;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.system.SystemInterface;
@@ -33,6 +36,54 @@ import neqsim.thermo.system.SystemSrkEos;
  * @version 1.0
  */
 public class DistillationColumnConvergenceGateTest {
+
+  /**
+   * Check the energy gate and external enthalpy balance for a single ordinary tray (issue #5619).
+   *
+   * @param heatInputW heat specified directly on the tray in watts
+   * @param streamDutyW positive duty removed by a connected energy stream in watts, or zero for no connection
+   * @param expectedNetHeatW expected product enthalpy rate minus feed enthalpy rate in watts
+   */
+  @ParameterizedTest
+  @CsvSource({"0, 0, 0", "100000, 0, 100000", "100000, 25000, 75000", "0, 25000, -25000"})
+  void ordinaryTrayHeatClosesPublishedColumnBalance(double heatInputW, double streamDutyW, double expectedNetHeatW) {
+    SystemSrkEos fluid = new SystemSrkEos(298.15, 8.0);
+    fluid.addComponent("methane", 0.05);
+    fluid.addComponent("ethane", 0.10);
+    fluid.addComponent("propane", 0.25);
+    fluid.addComponent("n-butane", 0.30);
+    fluid.addComponent("n-pentane", 0.30);
+    fluid.setMixingRule("classic");
+    Stream feed = new Stream("feed", fluid);
+    feed.setFlowRate(10000.0, "kg/hr");
+    feed.run();
+
+    DistillationColumn column = new DistillationColumn("single tray", 1, false, false);
+    column.addFeedStream(feed, 0);
+    column.setTopPressure(8.0);
+    column.setBottomPressure(8.0);
+    column.setEnthalpyBalanceTolerance(1.0e-8);
+    column.setEnforceEnergyBalanceTolerance(true);
+    column.setEnforceMeshResidualTolerance(true);
+    column.getTray(0).setHeatInput(heatInputW);
+    if (streamDutyW != 0.0) {
+      EnergyStream cooling = new EnergyStream("tray cooling");
+      cooling.setDuty(streamDutyW);
+      column.getTray(0).setEnergyStream(cooling);
+    }
+    column.run();
+
+    SystemInterface gas = column.getGasOutStream().getFluid();
+    SystemInterface liquid = column.getLiquidOutStream().getFluid();
+    gas.init(2);
+    liquid.init(2);
+    feed.getFluid().init(2);
+    assertEquals(expectedNetHeatW, gas.getEnthalpy() + liquid.getEnthalpy() - feed.getFluid().getEnthalpy(), 1.0e-4);
+    assertTrue(column.getLastMeshEnergyResidualNorm() < 1.0e-8);
+    assertTrue(column.getLastEnergyResidual() < 1.0e-8, column.getConvergenceDiagnostics());
+    assertEquals(DistillationColumn.SolveStatus.RIGOROUS_CONVERGED, column.getLastSolveStatus());
+    assertTrue(column.solved());
+  }
 
   /**
    * Builds a small stripper with a single feed.

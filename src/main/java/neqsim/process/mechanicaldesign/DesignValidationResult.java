@@ -19,6 +19,7 @@ import java.util.Map;
  */
 public class DesignValidationResult implements Serializable {
 
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1L;
 
   /**
@@ -39,12 +40,18 @@ public class DesignValidationResult implements Serializable {
    * Represents a single validation message.
    */
   public static class ValidationMessage implements Serializable {
+    /** Serialization version identifier. */
     private static final long serialVersionUID = 1L;
 
+    /** Severity of the validation message. */
     private final Severity severity;
+    /** Validation category. */
     private final String category;
+    /** Name of the affected equipment. */
     private final String equipmentName;
+    /** Description of the finding. */
     private final String message;
+    /** Suggested corrective action. */
     private final String remediation;
 
     /**
@@ -116,8 +123,11 @@ public class DesignValidationResult implements Serializable {
     }
   }
 
+  /** Collected validation messages. */
   private final List<ValidationMessage> messages = new ArrayList<ValidationMessage>();
+  /** Named validation metrics in insertion order. */
   private final Map<String, Object> metrics = new LinkedHashMap<String, Object>();
+  /** Whether a validation message has been added. */
   private boolean hasRun = false;
 
   /**

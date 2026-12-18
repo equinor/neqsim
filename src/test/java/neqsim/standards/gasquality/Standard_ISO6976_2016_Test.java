@@ -5,7 +5,6 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
@@ -222,10 +221,4 @@ class Standard_ISO6976_2016_Test extends neqsim.NeqSimTest {
     assertEquals(expected, standard.getValue("MolarMass"), 1e-6);
   }
 
-  @Test
-  @Disabled
-  void testDisplay() {
-    Standard_ISO6976_2016 s = new Standard_ISO6976_2016(testSystem);
-    s.display("test");
-  }
 }

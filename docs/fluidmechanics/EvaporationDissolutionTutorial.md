@@ -63,6 +63,11 @@ NeqSim provides three mass transfer modes to handle different scenarios:
 | `EVAPORATION_ONLY` | Liquid → Gas | Drying, flash evaporation |
 | `DISSOLUTION_ONLY` | Gas → Liquid | Gas injection, absorption |
 
+For [steady vertical gas lift](TwoPhasePipeFlowModel#steady-vertical-gas-lift), use
+`BIDIRECTIONAL` when injected gas can dissolve while volatile oil components evaporate.
+The one-way modes are useful sensitivity cases. Check the applied transfer for each
+component on at least two grids.
+
 **Why use directional modes?**
 
 When one phase is nearly depleted (e.g., last liquid droplets evaporating), numerical instabilities can occur if the solver tries to condense material back. Directional modes prevent this by enforcing one-way transfer.

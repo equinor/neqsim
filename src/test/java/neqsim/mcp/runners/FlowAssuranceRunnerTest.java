@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.mcp.catalog.ExampleCatalog;
@@ -123,10 +124,111 @@ class FlowAssuranceRunnerTest {
         properties.getAsJsonObject("analysis").getAsJsonArray("enum").toString().contains("waterPhaseBoundaries"));
     assertTrue(properties.has("tbpFractions") && properties.has("plusFraction"));
     assertTrue(schema.has("allOf"));
+    assertEquals("array", properties.getAsJsonObject("profilePoints").get("type").getAsString());
     JsonObject outputSchema = JsonParser.parseString(SchemaCatalog.getSchema("run_flow_assurance", "output"))
         .getAsJsonObject();
     assertTrue(outputSchema.getAsJsonObject("properties").getAsJsonObject("status").getAsJsonArray("enum").toString()
         .contains("partial"));
+  }
+
+  /** Check the resolved system, not just input labels or a plausible temperature at a single station. */
+  @Test
+  void hydrateMapReportsResolvedInhibitedFeed() {
+    JsonObject input = JsonParser
+        .parseString("{analysis:'hydrateRiskMap',model:'cpa',"
+            + "components:{methane:891,water:99,MEG:10},profilePoints:[{km:2.5,pressure_bara:60,temperature_C:8}]}")
+        .getAsJsonObject();
+    JsonObject result = JsonParser.parseString(FlowAssuranceRunner.run(input.toString())).getAsJsonObject();
+    assertEquals("success", result.get("status").getAsString(), result.toString());
+    JsonObject data = result.getAsJsonObject("data");
+    JsonObject feed = data.getAsJsonObject("feed");
+    assertEquals("mole_fraction", feed.get("basis").getAsString());
+    JsonObject fractions = feed.getAsJsonObject("components");
+    assertEquals(3, fractions.size());
+    assertEquals(0.891, fractions.get("methane").getAsDouble(), 1e-14);
+    assertEquals(0.099, fractions.get("water").getAsDouble(), 1e-14);
+    assertEquals(0.01, fractions.get("MEG").getAsDouble(), 1e-14);
+    assertEquals("CPAs-SRK-EOS-statoil", data.get("model").getAsString());
+    assertEquals(10, data.get("mixingRule").getAsInt());
+    assertEquals("CLASSIC_TX_CPA", data.get("mixingRuleName").getAsString());
+    JsonObject provenance = result.getAsJsonObject("provenance");
+    assertEquals(data.get("model"), provenance.get("thermodynamicModel"));
+    assertEquals("10", provenance.get("mixingRule").getAsString());
+
+    // A trace can leave all profile outputs unchanged. Never use the boundary as a feed fingerprint.
+    input.getAsJsonObject("components").addProperty("nitrogen", 1e-18);
+    JsonObject traced = JsonParser.parseString(FlowAssuranceRunner.run(input.toString())).getAsJsonObject();
+    assertEquals("success", traced.get("status").getAsString(), traced.toString());
+    JsonObject other = traced.getAsJsonObject("data");
+    assertEquals(1e-21, other.getAsJsonObject("feed").getAsJsonObject("components").get("nitrogen").getAsDouble(),
+        1e-34);
+    assertEquals(data.get("minimumSubcooling_C").getAsDouble(), other.get("minimumSubcooling_C").getAsDouble(), 1e-7);
+  }
+
+  /** A profile must never silently replace a supplied operating point or ignore an inhibitor dose. */
+  @Test
+  void hydrateMapRejectsAmbiguousOrInvalidStations() {
+    String point = "{km:0,pressure_bara:75,temperature_C:20}";
+    String[] invalid = {"pressure_bara:60,temperature_C:8,profilePoints:[" + point + "]",
+        "pressure_bara:60,profilePoints:[" + point + "]", "temperature_C:8,profilePoints:[" + point + "]",
+        "pressure_bara:60,temperature_C:8,MEG_wt_pct:20", "pressure_bara:60,temperature_C:8,compositionBasis:'mass'",
+        "pressure_bara:60,temperature_C:-273.15", "pressure_bara:60,temperature_C:'8'",
+        "pressure_bara:[60],temperature_C:8", "profilePoints:[null]", "pressure_bara:0,temperature_C:8",
+        "pressure_bara:60", "profilePoints:[]", "profilePoints:[{pressure_bara:60,temperature_C:8}]",
+        "profilePoints:[{km:1,pressure_bara:60,temperature_C:8,MEG_wt_pct:20}]",
+        "profilePoints:[{km:1e309,pressure_bara:60,temperature_C:8}]",
+        "profilePoints:[" + point + ",{km:2,pressure_bara:-1,temperature_C:8}]"};
+    for (String fields : invalid) {
+      String input = "{analysis:'hydrateRiskMap',model:'CPA',components:{methane:0.9,water:0.1}," + fields + "}";
+      JsonObject result = JsonParser.parseString(FlowAssuranceRunner.run(input)).getAsJsonObject();
+      assertEquals("error", result.get("status").getAsString(), fields);
+      assertTrue(!result.has("data") && !result.has("partialData"), fields);
+    }
+  }
+
+  /** A single operating point is the zero-distance representation of the same one-station profile. */
+  @Test
+  void hydrateMapSinglePointMatchesProfile() {
+    JsonObject input = JsonParser.parseString(ExampleCatalog.flowAssuranceHydrate()).getAsJsonObject();
+    JsonObject single = JsonParser.parseString(FlowAssuranceRunner.run(input.toString())).getAsJsonObject();
+    JsonObject point = new JsonObject();
+    point.addProperty("km", 0);
+    point.add("pressure_bara", input.remove("pressure_bara"));
+    point.add("temperature_C", input.remove("temperature_C"));
+    JsonArray points = new JsonArray();
+    points.add(point);
+    input.add("profilePoints", points);
+    JsonObject profile = JsonParser.parseString(FlowAssuranceRunner.run(input.toString())).getAsJsonObject();
+    assertEquals("success", single.get("status").getAsString());
+    assertEquals("success", profile.get("status").getAsString());
+    assertEquals(single.get("data"), profile.get("data"));
+  }
+
+  /** An unsupported model or ignored dose must not silently produce a plausible untreated map. */
+  @Test
+  void hydrateMapRejectsUnresolvedBasis() {
+    JsonObject input = JsonParser.parseString(ExampleCatalog.flowAssuranceHydrate()).getAsJsonObject();
+    input.addProperty("model", "not-an-eos");
+    JsonObject unknown = JsonParser.parseString(FlowAssuranceRunner.run(input.toString())).getAsJsonObject();
+    assertEquals("error", unknown.get("status").getAsString(), unknown.toString());
+    assertTrue(unknown.toString().contains("model"));
+    input.addProperty("model", "CPA");
+    input.add("analysisConfig", JsonParser.parseString("{MEG_wt_pct:20}"));
+    JsonObject ignored = JsonParser.parseString(FlowAssuranceRunner.run(input.toString())).getAsJsonObject();
+    assertEquals("error", ignored.get("status").getAsString(), ignored.toString());
+    assertTrue(ignored.toString().contains("analysisConfig"));
+    input.remove("analysisConfig");
+    for (String extra : new String[] {"inhibitor", "tbpFractions", "plusFraction"}) {
+      input.addProperty(extra, "ignored");
+      JsonObject rejected = JsonParser.parseString(FlowAssuranceRunner.run(input.toString())).getAsJsonObject();
+      assertEquals("error", rejected.get("status").getAsString(), extra);
+      input.remove(extra);
+    }
+    for (String amounts : new String[] {"{water:0,methane:0}", "{water:1,methane:-0.1}", "{water:1,methane:'NaN'}"}) {
+      input.add("components", JsonParser.parseString(amounts));
+      JsonObject invalid = JsonParser.parseString(FlowAssuranceRunner.run(input.toString())).getAsJsonObject();
+      assertEquals("error", invalid.get("status").getAsString(), amounts);
+    }
   }
 
   /**
@@ -177,6 +279,10 @@ class FlowAssuranceRunnerTest {
     assertTrue(text.contains("RESULT_NOT_AVAILABLE"), text);
     assertTrue(text.contains("water"), text);
     assertTrue(obj.has("partialData"));
+    JsonObject partial = obj.getAsJsonObject("partialData");
+    assertEquals("SRK-EOS", partial.get("model").getAsString());
+    assertEquals(2, partial.get("mixingRule").getAsInt());
+    assertEquals(0.1, partial.getAsJsonObject("feed").getAsJsonObject("components").get("ethane").getAsDouble(), 1e-14);
   }
 
   @Test
@@ -200,5 +306,38 @@ class FlowAssuranceRunnerTest {
     assertTrue(obj.getAsJsonObject("data").has("lastRecommendation"));
     assertTrue(
         obj.getAsJsonObject("data").getAsJsonObject("lastRecommendation").get("setpointDosePpm").getAsDouble() > 0.0);
+  }
+
+  /** Verify mass basis, aqueous partition and a positive bounded dose. */
+  @Test
+  void dose() {
+    String input = "{analysis:'hydrateDose',components:{methane:0.9,water:0.1},pressure_bara:60,temperature_C:10,requiredMargin_C:2,waterBasis:'freeWater',waterKgPerHour:100,maxKgPerKgWater:0.5,inhibitor:'MEG'}";
+    JsonObject response = JsonParser.parseString(FlowAssuranceRunner.run(input)).getAsJsonObject();
+    assertEquals("success", response.get("status").getAsString(), response.toString());
+    JsonObject data = response.getAsJsonObject("data");
+    assertTrue(data.get("margin_C").getAsDouble() >= 2);
+    assertTrue(data.get("aqueousWtPct").getAsDouble() > 0);
+    assertEquals(100 * data.get("kgPerKgWater").getAsDouble(), data.get("injectionKgPerHour").getAsDouble(), 1e-7);
+    assertEquals("error", JsonParser.parseString(FlowAssuranceRunner.run(input.replace("freeWater", "unknown")))
+        .getAsJsonObject().get("status").getAsString());
+  }
+
+  /** Check an independent stock-oil station and calibration using synthetic observations. */
+  @Test
+  void stockWax() {
+    String base = "{analysis:'waxAppearance',model:'SRK',waxModel:'Coutinho',waxBasis:'stockOil',pressure_bara:1,components:{methane:6.78},tbpFractions:[{name:'C19',moleFraction:10.13,molarMass_kg_mol:0.170,density_g_cm3:0.7814}],plusFraction:{name:'C20',moleFraction:10.62,molarMass_kg_mol:0.381,density_g_cm3:0.85087},temperatureRange:{startC:-10,endC:90,stepC:10},";
+    JsonObject result = JsonParser
+        .parseString(FlowAssuranceRunner
+            .run(base + "profilePoints:[{km:1,pressure_bara:1,temperature_C:20}],sensitivityFraction:0.05}"))
+        .getAsJsonObject();
+    assertEquals("success", result.get("status").getAsString(), result.toString());
+    JsonObject data = result.getAsJsonObject("data");
+    assertTrue(data.getAsJsonArray("profile").get(0).getAsJsonObject().get("waxMassFraction").getAsDouble() > 0.024);
+    assertEquals(2, data.getAsJsonArray("sensitivityFixedKij").size());
+    JsonObject fit = JsonParser.parseString(FlowAssuranceRunner.run(base
+        + "waxCalibration:{wat_C:62,watSigma_C:1,candidates:[{tripleFactor:0.99}],fractions:[{temperature_C:20,massFraction:0.05,sigma:0.01}]}}"))
+        .getAsJsonObject();
+    assertEquals("success", fit.get("status").getAsString(), fit.toString());
+    assertEquals(2, fit.getAsJsonObject("data").getAsJsonArray("calibrationHistory").size());
   }
 }

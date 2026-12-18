@@ -185,6 +185,15 @@ Controls which deliverables are produced:
 | **CLASS_B** (Concept/Pre-FEED) | PFD, Thermal Utilities, Fire Scenarios, Instrument Schedule |
 | **CLASS_C** (Screening) | PFD only |
 
+**The NeqSim tier letters are the reverse of company estimate classes.** Equinor GL0430 and
+WR1244/WR1245 (ex TR1244/TR1245) run A (DG0), B (feasibility, DG1), C (concept select and
+concept study, DG2), D (FEED, DG3). A company "C-study" is never `StudyClass.CLASS_C`. It is
+a full per-discipline study: hand it to `facilities-study-agent` (energy-project-agents,
+skill `enterprise-facilities-study-class`). That agent builds the WR1244/WR1245 requirement
+register, checks the earlier-class studies (or puts that work into scope) and routes each
+discipline back to the NeqSim agents. Use this enum only to pick the NeqSim-generated
+documents inside that study.
+
 ### 2. EngineeringDeliverablesPackage
 Orchestrates generation of all deliverables for a given ProcessSystem and StudyClass:
 
@@ -266,6 +275,24 @@ String report = orchestrator.generateDesignReport(); // Includes deliverables su
   treated as unverified until replaced by a controlled HAZOP/LOPA/SRS decision
 - `setRegisterOnProcess(true)` registers live devices on the ProcessSystem for dynamic simulation
 - Bridges the gap between engineering deliverables and process simulation
+- SAS signal budget: `getSignalBudget()` returns `Map<String,Integer>` of installed signals per I/O type
+  (AI, AO, DI, DO; sums to `getInstrumentCount()`); `getSignalBudget(0.20)` adds 20 % spare
+  (ceil per type). `toJson()` includes the installed counts as `signalBudget`.
+  The current schedule covers AI transmitters. Account separately for actuator and status signals.
+
+### Line List with Line Sizing
+**Class:** `LineList` / `LineListItem` in `process.mechanicaldesign.pipeline`
+- `new LineList(processSystem)` or `new LineList(processModel)`, then `generate()`: one item per stream
+  connecting units within each area (wrappers and single-inlet recycles merged, zero-flow streams skipped with a warning)
+- Apply the liquid limits to oil, aqueous and generic liquid service, including liquid CO₂. Refer solids transport for separate analysis.
+- Check `isAcceptable()` and warnings before using a size. Failed evaluations remain visible with unavailable values as JSON `null`. Reconcile shared lines across area boundaries.
+- Per line: line number (`<area>-<service>-<seq>`, `setLineNumberPrefix`, `setLineNumberPattern`),
+  from/to equipment (`Battery limit` at ends), service gas/liquid/multiphase, P (bara), T (C), mass and
+  actual volume flow, density, NPS from `NorsokP002LineSizingValidator.recommendNominalPipeSize`
+  (stepped up for 500 Pa/m), velocity, pressure gradient, erosional ratio, design P (NORSOK P-002 5.2.1
+  default, `setDesignPressureMargin(f, minBar)`) and design T, `isAcceptable()`, warnings
+- Outputs: `getItems()`, `getWarnings()`, `toCsv()`, `toJson()`; `setSchedule("40")`
+- Guide: `docs/process/mechanical_design/line_list_and_signal_budget.md`
 
 ---
 
@@ -286,14 +313,18 @@ process.run();
 
 ### Step 2: Determine Study Class
 
-Match the project phase to a study class:
+Match the project phase to a NeqSim deliverable tier. The last column gives the company
+(Equinor GL0430 / WR1244) estimate class of the same phase; note that the letters are reversed:
 
-| Project Phase | Study Class | DesignPhase |
-|---------------|-------------|-------------|
-| Screening / DG1 | CLASS_C | SCREENING |
-| Concept / Pre-FEED / DG2 | CLASS_B | CONCEPT_SELECT or PRE_FEED |
-| FEED / DG3 | CLASS_A | FEED |
-| Detail Design | CLASS_A | DETAIL_DESIGN |
+| Project Phase | NeqSim StudyClass | DesignPhase | Equinor estimate class |
+|---------------|-------------|-------------|-------------|
+| Screening / DG1 | CLASS_C | SCREENING | B (feasibility) |
+| Concept / Pre-FEED / DG2 | CLASS_B | CONCEPT_SELECT or PRE_FEED | C (concept study) |
+| FEED / DG3 | CLASS_A | FEED | D (FEED) |
+| Detail Design | CLASS_A | DETAIL_DESIGN | - |
+
+When the request names a company class ("C-study", "class B feasibility"), start with
+`facilities-study-agent`; this agent supplies the NeqSim documents for its work packages.
 
 ### Step 3: Generate Deliverables
 

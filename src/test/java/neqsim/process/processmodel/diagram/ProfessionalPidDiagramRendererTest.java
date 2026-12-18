@@ -24,6 +24,7 @@ import neqsim.process.engineering.pid.PidDesignSynthesizer;
 import neqsim.process.engineering.pid.PidSimulationBindings;
 import neqsim.process.engineering.pid.PidElement;
 import neqsim.process.engineering.pid.PidElementType;
+import neqsim.process.measurementdevice.LevelTransmitter;
 import neqsim.process.measurementdevice.PressureTransmitter;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.separator.Separator;
@@ -332,6 +333,67 @@ public class ProfessionalPidDiagramRendererTest extends NeqSimTest {
     NativeEngineeringDiagramRenderer.Result result = renderer.render();
     assertTrue(renderer.getContentReportJson().contains("LIQUID_OUTLET_SENSING_LAYOUT"));
     assertFalse(result.getSvgBySheetId().values().iterator().next().contains("sense:FT-LIQUID"));
+  }
+
+  /** Dense actual vessel sensing is paginated with reciprocal signal context instead of being omitted. */
+  @Test
+  @SuppressWarnings("unchecked")
+  void paginatesBoundVesselMeasurementsAndPreservesConnectedFunction() {
+    SystemSrkEos fluid = new SystemSrkEos(308.15, 40.0);
+    fluid.addComponent("methane", .85);
+    fluid.addComponent("n-heptane", .15);
+    Stream feed = new Stream("FEED", fluid);
+    Separator separator = new Separator("V-101", feed);
+    ProcessSystem process = new ProcessSystem();
+    process.add(feed);
+    process.add(separator);
+    for (int index = 1; index <= 8; index++) {
+      process.add(new LevelTransmitter(String.format("LT-%02d", Integer.valueOf(index)), separator));
+    }
+    process.run();
+    EngineeringProject project = NorsokOffshoreEngineeringBuilder.from("Dense vessel instrumentation", process, "2.0.1")
+        .projectId("DENSE-VESSEL").registerProposedInstruments(false).build().setRevision("A");
+    PidDesignModel pid = new PidDesignModel(project.getProjectId(), "DENSE-VESSEL");
+    for (int index = 1; index <= 8; index++) {
+      String tag = String.format("LT-%02d", Integer.valueOf(index));
+      PidElement measurement = new PidElement("level-" + index, tag, PidElementType.MEASUREMENT)
+          .equipment(separator.getName()).attribute("sensingLocation", "VESSEL").attribute("measuredVariable", "LEVEL");
+      if (index == 8) {
+        measurement.connect("controller-8");
+      }
+      pid.add(measurement);
+    }
+    pid.add(new PidElement("controller-8", "LIC-08", PidElementType.CONTROLLER).equipment(separator.getName()));
+    PidSimulationBindings bindings = PidSimulationBindings.from(project, pid);
+    for (int index = 1; index <= 8; index++) {
+      String tag = String.format("LT-%02d", Integer.valueOf(index));
+      bindings.bindMeasurement(tag, tag);
+    }
+    EngineeringDiagramDocumentSet documents = ProcessDiagramDocumentSetAdapter.fromProcessSystem(process,
+        project.getProjectId(), project.getRevision(), "DENSE-001", project.getName(), ContentProfile.PID);
+    ProfessionalPidDiagramRenderer renderer = new ProfessionalPidDiagramRenderer(project, pid, bindings, documents,
+        new EngineeringDiagramConventionRegister());
+    NativeEngineeringDiagramRenderer.Result result = renderer.render();
+
+    assertTrue(result.isComplete(), new com.google.gson.Gson().toJson(result.getDiagnostics()));
+    assertEquals(2, result.getSvgBySheetId().size());
+    assertFalse(renderer.getContentReportJson().contains("PID_ATTACHMENT_HOLD"));
+    assertFalse(renderer.getContentReportJson().contains("SIGNAL_CONTINUATION_INCOMPLETE"));
+    String drawing = String.join("", result.getSvgBySheetId().values());
+    assertTrue(drawing.contains("DETAIL LT-05 | actual V-101 VESSEL tap | main V-101 / PID-001"));
+    assertTrue(drawing.contains("DETAIL LT-08 | actual V-101 VESSEL tap | main V-101 / PID-001"));
+    assertTrue(drawing.contains("LT-08 / PID-002"));
+    assertTrue(drawing.contains("SG-001/PID-"));
+    int represented = 0;
+    for (Map<String, Object> layout : renderer.getLayoutSpecifications().values()) {
+      for (Map<String, Object> node : (List<Map<String, Object>>) layout.get("nodes")) {
+        String tag = String.valueOf(node.get("tag"));
+        if (tag.matches("LT-[0-9]{2}")) {
+          represented++;
+        }
+      }
+    }
+    assertEquals(8, represented);
   }
 
   /**

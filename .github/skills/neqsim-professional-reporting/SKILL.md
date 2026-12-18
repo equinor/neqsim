@@ -1,8 +1,8 @@
 ---
 name: neqsim-professional-reporting
-version: "1.1.0"
+version: "1.2.0"
 description: "Engineering deliverable quality - the nine analytical-depth moves, results.json schema, figure-discussion-results traceability, evidence matrices, assumptions/gaps registers, citations, KaTeX, units, executive-summary structure, AACE class. USE WHEN: producing a task report, a PEPR/M1/root-cause report, a notebook deliverable, or finalizing any engineering output that must read like a senior engineer's work."
-last_verified: "2026-11-25"
+last_verified: "2026-12-07"
 ---
 
 # NeqSim Professional Reporting Skill
@@ -210,6 +210,22 @@ References:
 
 Avoid: "as is well known", "industry standard says". State the source.
 
+In `results.json` give each reference an `id` (`{"id": "API521-2020", "text": "..."}`) and
+cite it in prose as `[API521-2020]` or `{cite:API521-2020}`. The report turns the citation
+into a live, numbered Word cross-reference to the reference list (see "Report presentation
+conventions"); never type the list number by hand.
+
+
+**Name the document and the place for every fact taken from a document (MANDATORY).** This applies to
+company documents, tickets, meeting notes, spreadsheets and drawings as well as standards. When a
+number, limit, constraint or statement from a document enters a calculation, a table or the text, give
+the document identity and the location in the same sentence or table row: document type and identifier,
+the attachment or file name, revision or date, and the table, item, section, page or sheet. Say how it
+was read (text, table, screenshot, digitised colours) and whether it is verified. A bare item number or
+"the matrix" is not enough. When the user asks where something comes from, answer with the document
+and the location, and add the same reference to the constraint register or source table so the next
+reader does not have to ask.
+
 ## Principle 5 — Math (KaTeX)
 
 For documents rendered through Jekyll docs site:
@@ -323,6 +339,25 @@ prefix (`fig01_`, `01_`); otherwise alphabetically. Write the captions in narrat
   document order.
 - `{fig:fig02_pressure}` (file name, extension optional) in any prose field becomes a live
   Word cross-reference (REF field) and an HTML link. Never type "Figure 3" by hand.
+- **Every reference is a live cross-reference (MANDATORY).** Never type a table, equation,
+  chapter or reference number by hand; use a marker so Word renumbers everything when an
+  item is deleted or moved and fields are updated (Ctrl+A, F9). A reference to something
+  deleted then shows "Error! Reference source not found", which shows the reader the text
+  that needs fixing.
+
+  | Marker | Target | Word shows | Key |
+  |---|---|---|---|
+  | `{tab:pressure}` | table caption | Table 2 | `tables[].id`, else the table title |
+  | `{eq:ideal_gas}` | display equation | Equation (1) | `equations[].id`, else the label |
+  | `{sec:conclusions}` | numbered heading | Section 9 | heading text without number; start of the title is enough |
+  | `{cite:API521}` or `[API521]` | reference list entry | [1] | `references[].id` |
+  | `{cite:API521,TURTON}` | several entries | [1], [3] | comma-separated ids |
+
+  Give every `tables[]`, `equations[]` and `references[]` entry a short `id`. Do not write
+  "Table", "Equation" or "Section" in front of the marker; the marker supplies the word.
+  The reference list is numbered with a SEQ field, so deleting an entry renumbers the list
+  and every citation. An unknown key prints `Warning: unresolved cross-references` when the
+  report is built; fix it before delivery.
 - Mark the 5-10 decisive `key_results` with `"headline": true` (plus `label`, `unit`,
   `decimals`, optional `group`), or list them in a top-level `headline_results` array. The
   Results section then shows only those; the complete list moves to an appendix. A
@@ -520,7 +555,7 @@ the original report and technical evidence unchanged.
 The Word report is built from the template the user configured, so the
 deliverable carries their organisation's styles, fonts, headers and footers.
 Resolution: `generate_report.py --template PATH` > `NEQSIM_REPORT_TEMPLATE` >
-the saved `report_template` in `~/.neqsim/task_defaults.json`
+the saved `report_template` in `<user-home>/.neqsim/task_defaults.json`
 (`neqsim --set-report-template "PATH"`) > built-in styling.
 
 - Do not pass `--no-template` or restyle the document away from the template
@@ -715,3 +750,13 @@ and reconcile the complete set against the P&ID register. Keep every stream
 value labelled with its unit and case. Show dry, operating and test weights in
 separate fields, include their scope and basis, and preserve explicit holds.
 Present known subtotals with coverage counts whenever a project total is unavailable.
+
+## Study evidence
+
+Before calculation, ask for missing decision-critical limits and inputs. Record approved screening assumptions separately. Complete this table for each result.
+
+| Quantity and unit | Value or range | Source, page and date | Status | Used in fit | Check and residual |
+| --- | --- | --- | --- | --- | --- |
+| Input or observation | Value | Source | measured, assumed, tuned, fitted or checked | yes/no | signed error or unknown |
+
+Record actual NeqSim version, pinned workflow commit, input revision, tested cases, binding bounds, failed cases, unresolved checks and work excluded. A held-out observation must not be used in the fit. These procedures target 3.31.0 or newer. Manifest validation does not validate engineering predictions.

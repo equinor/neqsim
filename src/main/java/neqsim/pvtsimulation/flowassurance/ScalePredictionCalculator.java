@@ -292,6 +292,11 @@ public class ScalePredictionCalculator implements Serializable {
    * Calculates saturation indices for all scale types.
    */
   public void calculate() {
+    for (double concentration : new double[] {calciumMgL, bariumMgL, strontiumMgL, ironMgL, magnesiumMgL, sodiumMgL,
+        sulphateMgL, bicarbonateMgL, tdsMgL}) {
+      if (!Double.isFinite(concentration) || concentration < 0)
+        throw new IllegalArgumentException("Concentrations must be finite and nonnegative");
+    }
     // Ionic strength
     double ionicStrength = estimateIonicStrength();
 
@@ -304,7 +309,7 @@ public class ScalePredictionCalculator implements Serializable {
 
     // Auto-calculate pH if requested
     if (autoCalcPH && co2PartialPressure > 0 && bicarbonateMgL > 0) {
-      pH = estimatePH(TK, ionicStrength, gammaMonovalent);
+      pH = estimatePH(TK);
     }
 
     // Concentrations in mol/L
@@ -373,6 +378,17 @@ public class ScalePredictionCalculator implements Serializable {
     freeSO4MolL = cSO4;
     freeCO3MolL = cCO3;
 
+    // log10(0) is minus infinity. Preserve the distinction from failed speciation.
+    if (bariumMgL == 0 || sulphateMgL == 0)
+      siBaSO4 = Double.NEGATIVE_INFINITY;
+    if (strontiumMgL == 0 || sulphateMgL == 0)
+      siSrSO4 = Double.NEGATIVE_INFINITY;
+    if (calciumMgL == 0 || sulphateMgL == 0)
+      siCaSO4 = Double.NEGATIVE_INFINITY;
+    if (calciumMgL == 0 || bicarbonateMgL == 0)
+      siCaCO3 = Double.NEGATIVE_INFINITY;
+    if (ironMgL == 0 || bicarbonateMgL == 0)
+      siFeCO3 = Double.NEGATIVE_INFINITY;
     calculated = true;
   }
 
@@ -454,14 +470,8 @@ public class ScalePredictionCalculator implements Serializable {
 
     for (int iter = 0; iter < 5; iter++) {
       // Amount of SO4 complexed
-      double cCaSO4 = KCaSO4 * freeCa * g2 * freeSO4 * g2;
-      double cMgSO4 = KMgSO4 * freeMg * g2 * freeSO4 * g2;
-      double cNaSO4 = KNaSO4 * freeNa * gammaMono * freeSO4 * g2 / gammaMono;
 
       // Amount of CO3/HCO3 complexed
-      double cCaHCO3 = KCaHCO3 * freeCa * g2 * freeHCO3 * gammaMono / gammaMono;
-      double cMgHCO3 = KMgHCO3 * freeMg * g2 * freeHCO3 * gammaMono / gammaMono;
-      double cCaCO3aq = KCaCO3 * freeCa * g2 * freeCO3 * g2;
 
       // Free concentrations
       freeCa = cCa / (1.0 + KCaSO4 * g2 * freeSO4 * g2 + KCaHCO3 * g2 * freeHCO3 * gammaMono / gammaMono
@@ -577,25 +587,23 @@ public class ScalePredictionCalculator implements Serializable {
   }
 
   /**
-   * Estimates pH from CO2 partial pressure and bicarbonate concentration.
+   * Estimate pH from positive CO2 partial pressure and bicarbonate on the dilute-water basis. Plummer and Busenberg
+   * (1982), The solubilities of calcite, aragonite and vaterite in CO2-H2O solutions, doi:10.1016/0016-7037(82)90056-4.
+   * Use the same log10 KH and K1 functions as the naphthenate screen. The ideal balance is [H+] = K1 KH pCO2 / [HCO3-].
    *
-   * @param TK temperature in Kelvin
-   * @param ionicStrength ionic strength mol/L
-   * @param gamma activity coefficient for monovalent ions
-   * @return estimated pH
+   * <p>
+   * KH uses mol/(kg atm), so convert bar to atm. Dividing mg/L by 61017 mg/mol gives mol/L, approximated here as mol/kg
+   * water. This screen neglects salting out and CO2 fugacity corrections.
+   * </p>
+   *
+   * @param temperatureK temperature in kelvin
+   * @return concentration-based pH estimate
    */
-  private double estimatePH(double TK, double ionicStrength, double gamma) {
-    double KH = calcHenryCO2(TK);
-    double K1 = calcK1Carbonate(TK);
-    double co2aq = KH * co2PartialPressure;
-    double cHCO3 = bicarbonateMgL / 61017.0;
-
-    // pH = -log10([H+]), where [H+] = K1 * [CO2(aq)] / [HCO3-]
-    if (cHCO3 > 0 && co2aq > 0) {
-      double hConc = K1 * co2aq / cHCO3;
-      return -Math.log10(hConc);
-    }
-    return 7.0;
+  private double estimatePH(double temperatureK) {
+    double logKH = NaphthenatePrecipitationModel.log10HenryConstantCO2(temperatureK);
+    double logK1 = NaphthenatePrecipitationModel.log10FirstDissociationConstantCO2(temperatureK);
+    double bicarbonateMolPerL = bicarbonateMgL / 61017.0;
+    return Math.log10(bicarbonateMolPerL) - logK1 - logKH - Math.log10(co2PartialPressure / 1.01325);
   }
 
   // --- Solubility Products (Ksp) ---
@@ -716,18 +724,6 @@ public class ScalePredictionCalculator implements Serializable {
   // --- Carbonate Equilibrium Constants ---
 
   /**
-   * Calculates the first dissociation constant of carbonic acid.
-   *
-   * @param TK temperature in Kelvin
-   * @return K1 in mol/L
-   */
-  private double calcK1Carbonate(double TK) {
-    // Plummer & Busenberg (1982) simplified
-    double logK1 = -356.3094 - 0.06091964 * TK + 21834.37 / TK + 126.8339 * Math.log10(TK) - 1684915.0 / (TK * TK);
-    return Math.pow(10, logK1);
-  }
-
-  /**
    * Calculates the second dissociation constant of carbonic acid.
    *
    * @param TK temperature in Kelvin
@@ -736,18 +732,6 @@ public class ScalePredictionCalculator implements Serializable {
   private double calcK2Carbonate(double TK) {
     double logK2 = -107.8871 - 0.03252849 * TK + 5151.79 / TK + 38.92561 * Math.log10(TK) - 563713.9 / (TK * TK);
     return Math.pow(10, logK2);
-  }
-
-  /**
-   * Calculates CO2 Henry's law constant in mol/L/bar.
-   *
-   * @param TK temperature in Kelvin
-   * @return Henry's constant
-   */
-  private double calcHenryCO2(double TK) {
-    // Simplified: KH decreases with temperature
-    double logKH = -6.8346 + 1684.88 / TK + 21.6215 * Math.log10(TK) - 0.012174 * TK;
-    return Math.pow(10, logKH);
   }
 
   // --- Accessors for the multi-mineral scale equilibrium solver ---
@@ -1008,7 +992,7 @@ public class ScalePredictionCalculator implements Serializable {
   /**
    * Returns the BaSO4 saturation index.
    *
-   * @return SI value; positive means scaling tendency, NaN if barium not present
+   * @return SI value; positive means scaling tendency, negative infinity if a required ion is absent
    */
   public double getBaSO4SaturationIndex() {
     if (!calculated) {
@@ -1020,7 +1004,7 @@ public class ScalePredictionCalculator implements Serializable {
   /**
    * Returns the SrSO4 saturation index.
    *
-   * @return SI value; positive means scaling tendency, NaN if strontium not present
+   * @return SI value; positive means scaling tendency, negative infinity if a required ion is absent
    */
   public double getSrSO4SaturationIndex() {
     if (!calculated) {
@@ -1044,7 +1028,7 @@ public class ScalePredictionCalculator implements Serializable {
   /**
    * Returns the FeCO3 saturation index.
    *
-   * @return SI value; positive means scaling tendency, NaN if iron not present
+   * @return SI value; positive means scaling tendency, negative infinity if a required ion is absent
    */
   public double getFeCO3SaturationIndex() {
     if (!calculated) {
@@ -1166,8 +1150,35 @@ public class ScalePredictionCalculator implements Serializable {
    */
   private void addSI(Map<String, Object> map, String name, double si) {
     Map<String, Object> entry = new LinkedHashMap<String, Object>();
-    entry.put("SI", Double.isNaN(si) ? "N/A" : si);
+    boolean absent = si == Double.NEGATIVE_INFINITY;
+    entry.put("ionAbsent", absent);
+    if (absent)
+      entry.put("warning",
+          "A required ion has zero analytical concentration. SI approaches minus infinity. Verify zero versus unmeasured.");
+    entry.put("SI", Double.isFinite(si) ? si : "N/A");
     entry.put("tendency", Double.isNaN(si) ? "N/A" : (si > 0.5 ? "High" : (si > 0 ? "Moderate" : "None")));
     map.put(name, entry);
+  }
+
+  /**
+   * Extracts measured species inventories in mg/L of solution from a solved aqueous phase. Missing species are omitted,
+   * not inferred. Free species do not include dissolved complexes.
+   *
+   * @param stream solved process water stream
+   * @return species concentrations keyed by NeqSim component name
+   */
+  public static Map<String, Double> aqueousSpeciesMgL(neqsim.process.equipment.stream.StreamInterface stream) {
+    if (!stream.getFluid().hasPhaseType("aqueous"))
+      throw new IllegalArgumentException("No aqueous phase");
+    neqsim.thermo.phase.PhaseInterface phase = stream.getFluid().getPhase("aqueous");
+    double litres = phase.getCorrectedVolume() * 1000;
+    if (!Double.isFinite(litres) || litres <= 0)
+      throw new IllegalArgumentException("Missing aqueous volume");
+    Map<String, Double> values = new LinkedHashMap<String, Double>();
+    for (int i = 0; i < phase.getNumberOfComponents(); i++) {
+      neqsim.thermo.component.ComponentInterface species = phase.getComponent(i);
+      values.put(species.getComponentName(), species.getNumberOfMolesInPhase() * species.getMolarMass() * 1e6 / litres);
+    }
+    return values;
   }
 }

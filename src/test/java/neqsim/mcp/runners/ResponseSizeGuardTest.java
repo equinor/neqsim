@@ -135,8 +135,8 @@ class ResponseSizeGuardTest {
     assertEquals(originalEvidence, response.getAsJsonObject("data").getAsJsonObject("phase0EvidenceInventory"));
     JsonObject implementationInventory = response.getAsJsonObject("implementationInventory");
     assertTrue(implementationInventory.get("complete").getAsBoolean());
-    assertEquals(71, implementationInventory.get("toolBindingCount").getAsInt());
-    assertEquals(60, implementationInventory.get("implementationClassCount").getAsInt());
+    assertEquals(74, implementationInventory.get("toolBindingCount").getAsInt());
+    assertEquals(62, implementationInventory.get("implementationClassCount").getAsInt());
     assertEquals(originalImplementation.getAsJsonArray("supportedEquipmentTypes").size(),
         implementationInventory.get("equipmentTypeCount").getAsInt());
     assertEquals(2, implementationInventory.get("reportPathCount").getAsInt());
@@ -202,5 +202,75 @@ class ResponseSizeGuardTest {
     JsonObject reparsed = JsonParser.parseString(GSON.toJson(response)).getAsJsonObject();
     assertTrue(reparsed.has("truncation"));
     assertTrue("success".equals(reparsed.get("status").getAsString()));
+  }
+
+  /**
+   * Builds the two views returned by ProcessRunner, including an explicitly requested stream table.
+   *
+   * @param rowLength number of padding characters per stream
+   * @return response with a default report and a 31-stream operating report
+   */
+  private JsonObject processWithStreamTable(int rowLength) {
+    JsonObject response = responseWithReport(1);
+    response.addProperty("report", new String(new char[ResponseSizeGuard.getMaxBytes() / 4]).replace('\0', 'r'));
+    JsonObject streams = new JsonObject();
+    for (int i = 0; i < 31; i++) {
+      JsonObject row = new JsonObject();
+      row.addProperty("description", new String(new char[rowLength]).replace('\0', 's'));
+      streams.add("strøm_" + i, row);
+    }
+    JsonObject table = new JsonObject();
+    table.add("streams", streams);
+    response.add("operatingReport", table);
+    response.add("data", response.deepCopy());
+    return response;
+  }
+
+  /** Even when the table is larger than the default report, both copies fit once the default report is removed. */
+  @Test
+  void keepsRequestedStreamTableAheadOfDefaultReport() {
+    JsonObject response = processWithStreamTable(ResponseSizeGuard.getMaxBytes() / 100);
+    JsonObject table = response.getAsJsonObject("operatingReport").deepCopy();
+    assertTrue(ResponseSizeGuard.enforce(response, "runProcess"));
+    assertTrue(response.has("operatingReport"));
+    assertTrue(response.has("processSystemName"));
+    assertEquals(table, response.get("operatingReport"));
+    assertEquals(table, response.getAsJsonObject("data").get("operatingReport"));
+    assertFalse(response.has("report"));
+    assertFalse(response.getAsJsonObject("data").has("report"));
+    JsonObject truncation = response.getAsJsonObject("truncation");
+    assertEquals("report", truncation.getAsJsonArray("omitted").get(0).getAsJsonObject().get("field").getAsString());
+    int bytes = ResponseSizeGuard.compactJson(response).getBytes(StandardCharsets.UTF_8).length;
+    assertEquals(bytes, truncation.get("returnedBytes").getAsInt());
+    assertTrue(bytes <= ResponseSizeGuard.getMaxBytes());
+  }
+
+  /** When the two stream tables alone exceed the budget, keep the smaller default report available. */
+  @Test
+  void dropsOversizedMirroredTableWithoutLosingDefaultReport() {
+    JsonObject response = processWithStreamTable(ResponseSizeGuard.getMaxBytes() / 50);
+    assertTrue(ResponseSizeGuard.enforce(response, "runProcess"));
+    assertTrue(response.has("report"));
+    assertFalse(response.has("operatingReport"));
+    assertFalse(response.getAsJsonObject("data").has("operatingReport"));
+    JsonObject truncation = response.getAsJsonObject("truncation");
+    assertEquals("operatingReport",
+        truncation.getAsJsonArray("omitted").get(0).getAsJsonObject().get("field").getAsString());
+    assertTrue(ResponseSizeGuard.compactJson(response).getBytes(StandardCharsets.UTF_8).length <= ResponseSizeGuard
+        .getMaxBytes());
+  }
+
+  /** Preserve both views of the primary result when the optional echoes exceed the budget. */
+  @Test
+  void removesEchoesBeforeResults() {
+    JsonObject response = new JsonObject();
+    response.addProperty("report", new String(new char[100000]).replace('\0', 'r'));
+    response.addProperty("pythonScript", new String(new char[35000]).replace('\0', 'p'));
+    response.addProperty("processDefinition", new String(new char[18000]).replace('\0', 'd'));
+    response.add("data", response.deepCopy());
+    assertTrue(ResponseSizeGuard.enforce(response, "runProcess"));
+    assertTrue(response.has("report"));
+    assertTrue(response.getAsJsonObject("data").has("report"));
+    assertFalse(response.has("processDefinition"));
   }
 }

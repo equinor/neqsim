@@ -16,6 +16,8 @@ BHP**, with a singleton ALQ axis. See the [VFP export contract](../optimization/
 for header order, datum meaning and phase-volume units. BHP means the pipeline
 inlet pressure at the table provider's datum; THP means arrival pressure. The
 caller must establish that this mapping is appropriate for the delivered table.
+The ALQ definition may be empty or whitespace-only for a no-lift table, but its
+single ALQ axis value must be zero; `GRAT` is also supported.
 
 ## Configure and run
 

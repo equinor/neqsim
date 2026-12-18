@@ -324,7 +324,7 @@ public interface CompressorChartInterface extends Cloneable {
   public double getSurgeFlowAtSpeed(double speed);
 
   /**
-   * Get the stonewall / overload flow (maximum flow) of the curve closest to a specific speed.
+   * Get the stonewall / overload flow (maximum flow) at the queried speed.
    *
    * @param speed The compressor speed in RPM
    * @return The maximum flow at the specified speed in m3/hr, or Double.NaN if not available
@@ -334,8 +334,8 @@ public interface CompressorChartInterface extends Cloneable {
   }
 
   /**
-   * Classify an operating flow against the digitized flow range of the curve closest to the given speed, to detect
-   * off-design (extrapolated) operation that otherwise happens silently.
+   * Classify an operating flow against the digitized flow range at the given speed, to detect off-design (extrapolated)
+   * operation that otherwise happens silently.
    *
    * @param flow the actual inlet volumetric flow in m3/hr
    * @param speed the compressor speed in RPM

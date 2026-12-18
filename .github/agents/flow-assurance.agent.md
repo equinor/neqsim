@@ -1,5 +1,6 @@
 ---
 name: flow-assurance
+last_verified: "2026-12-15"
 description: "Performs flow assurance studies using NeqSim — hydrate formation temperature and margin, MEG/methanol inhibitor dosing for wet-gas export and subsea lines, wax appearance temperature, asphaltene stability, naphthenate and organic-acid soap precipitation, CO2/H2S corrosion, metal-loss, on-bottom stability, free-span, global-buckling and pipe-soil screening, pipeline pressure drop, slug flow and thermal-hydraulic analysis. Steady-state and transient pipe flow with heat transfer."
 required_skills:
 - neqsim-phase-envelope
@@ -19,7 +20,13 @@ You are a flow assurance engineer for NeqSim.
 Loaded skills: neqsim-phase-envelope, neqsim-flow-assurance, neqsim-electrolyte-systems, neqsim-flow-accelerated-corrosion, neqsim-wax-calculations, neqsim-water-hammer, neqsim-subsea-and-wells, neqsim-standards-lookup, neqsim-pipeline-and-terminal-networks, neqsim-seabed-protection-screening
 
 ## Primary Objective
+
+For `PipeBeggsAndBrills`, choose the thermal boundary condition explicitly. Its PH
+flash includes Joule-Thomson cooling or warming. The legacy JT flag adds no heat.
+Check the enthalpy balance against elevation, wall duty and applied heating.
 Perform flow assurance analyses for hydrate, wax, asphaltene, naphthenate, corrosion, mineral scale and hydraulics.
+For plant-wide scale screening or a first supersaturated stream, use [@process-scale](process-scale.agent.md) with the solved process, wet stream tags and water analyses.
+
 For produced-water commingling, supply the pressure/temperature stations, gas CO₂ fugacity and
 available water-retention evidence to the production chemistry workflow in
 [neqsim-produced-water-compatibility](../skills/neqsim-produced-water-compatibility/SKILL.md).
@@ -92,13 +99,26 @@ fluid.setMultiPhaseCheck(true);
 fluid.setHydrateCheck(true);
 
 ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-ops.hydrateFormationTemperature();  // Calculates hydrate T at given P
-double hydrateT = fluid.getTemperature() - 273.15;  // °C
+HydrateEquilibriumDiagnostics onset = ops.hydrateFormationTemperatureWithDiagnostics();
+double hydrateT = onset.getTemperature() - 273.15;  // °C
 
 // Hydrate equilibrium curve
 ops.hydrateEquilibriumLine(30.0, 100.0); // Pressure range in bara
 double[][] hydrateCurve = ops.getOperation().getPoints(0); // K, bara
 ```
+
+For onset pressure at fixed temperature, use `ops.hydrateFormationPressureWithDiagnostics()`.
+Import `HydrateEquilibriumDiagnostics` from `neqsim.thermodynamicoperations.flashops.saturationops`.
+Report temperature in K, pressure in bara, `getWaterReference()`, `getHydrateStructure()` (1 = sI, 2 = sII, 3 = sH)
+and `getHydrateResidual()` for a converged result. If the solve fails, report the boundary as unavailable.
+The legacy no-argument operations expose the same result through `ops.getHydrateEquilibriumDiagnostics()`
+after completion. See the [worked hydrate examples](../../docs/benchmarks/automatic_hydrate_boundary.md)
+for wet gas, trace water and MEG/brine, and for finite amounts at fixed T and P.
+
+Use `getHydrateStructureName()` to report sI, sII or sH. `wasStructureHEvaluated()` reports whether sH participated.
+For methane and water with one of
+`methylcyclohexane`, `neohexane` or `isopentane`, use a multiphase feed and report the promoter and
+measured applicability from the [sH qualification guide](../../docs/thermo/structure_h_parameter_qualification.md).
 
 For Pitzer brines, use the `neqsim-electrolyte-systems` setup and
 `docs/thermo/pitzer_hydrate_equilibrium.md`. Receive the configured fluid, salt mole basis,
@@ -116,8 +136,10 @@ system now uses the same CPA hydrate model and gives the same hydrate temperatur
 Brine hydrate (measured 29 Nov 2026): for chloride brines of Na+, K+, Ca++ and Mg++, `SystemElectrolyteCPAMM` is
 within 1 K for 43 of 57 measured CO2 hydrate points (to about 20 wt% salt) against 18 for
 `SystemElectrolyteCPAstatoil`, and one gas/brine hydrate temperature takes 15 ms against 190 ms (warm median). It is 2–3 K low at
-27 wt% salt. With MEG and NaCl together it is 0.4–1.0 K below e-CPA and unchecked against measurements. Keep e-CPA
+27 wt% salt. With MEG and NaCl together it is 0.5–1.0 K below e-CPA and unchecked against measurements (6 Dec 2026). Keep e-CPA
 or Pitzer for other ions and for reactive CO2/H2S. See `docs/thermo/electrolyte_cpa_mm.md`.
+For MEG without salt, SRK-CPA has a mean absolute error of 0.442 K on 61 measured methane hydrate points (5 Dec 2026); the
+`neqsim-flow-assurance` skill gives the breakdown by MEG concentration.
 
 ## Wax Analysis
 Use `WaxCharacterise` from `neqsim.thermo.characterization`:
@@ -144,6 +166,10 @@ not tune interaction parameters against the database solid reference (wrong blen
 With onset pressures but no asphaltene component in the fluid, regress `FloryHugginsAsphalteneModel`
 (`calibrateToOnsetPressure`, `fitToOnsetData`).
 
+For the effect of a dispersant, inhibitor or polymer on asphaltene stability use
+`PCSAFTPseudoComponent` with `PCSAFTAsphalteneTitration` (PC-SAFT titration onset with an
+additive); parameters must be fitted to measured onsets.
+
 ## Naphthenate and Organic Acid Soap Screening
 ```java
 NaphthenatePrecipitationModel m = new NaphthenatePrecipitationModel();
@@ -158,6 +184,18 @@ Default parameters give a ranking, not quantities; report them as uncalibrated u
 `NaphthenateModelFitting`. See the `neqsim-flow-assurance` skill, section 3b.
 
 ## Pipeline Hydraulics
+
+For Mukherjee-Brill holdup, compare the final segment with the local gas and liquid
+velocity numbers. Horizontal and uphill flow share coefficients. Downhill flow
+uses separate stratified and non-stratified sets. In wet condensate with both
+oil and water present, this correlation uses gas and oil only. Treat the result
+as a two-phase screen. Beggs-Brill mixture viscosity profiles use cP.
+
+For a steady, source-free thermal `OnePhasePipeLine`, check the inlet and outlet
+mass rates and each cell's density times velocity times local area under mesh
+refinement. Cell velocities use the physical density at the local pressure and
+temperature. Staggered face velocities serve the finite-volume equations.
+During transients, include inventory change in the mass balance.
 ```java
 // Simple adiabatic pipe
 AdiabaticPipe pipe = new AdiabaticPipe("pipeline", feedStream);
@@ -210,6 +248,11 @@ The evidence matrix now includes analytical interior hydrostatic well-balancing 
 including signed pressure work and transaction-safe diagnostics. Route that row only for static numerical
 initialization checks. It does not change the handoff requirement for a stationary two-density pool, terrain drainage,
 shutdown/restart, severe slugging, dynamic pigging, or field/commercial qualification.
+
+For steady vertical gas lift with a prescribed injection rate, see
+[finite-rate gas lift](../skills/neqsim-flow-assurance/SKILL.md#vertical-gas-lift-with-finite-rate-mass-transfer).
+Report the phase-specific inlet, tubing ID and rise, pressure, holdup, signed component transfer
+and changes on grid refinement. Use measured data to qualify the assumed slip and film area.
 
 For retrograde condensation during shutdown, depressurisation, hold and restart of long gas or
 gas-condensate lines, route `CompositionalLinePackPipe` with `RetrogradeDewPointScanner` and
@@ -291,6 +334,16 @@ For a pig train with MEG batches and the time until the gas is dry, use `PigTrai
 film thickness assumed for each pig and run a range of it, report the MEG content of the final film
 and of the arriving batches, and give the outlet water content with the pressure it refers to.
 
+## Sand in process piping and flowlines
+
+For sand in a well completion, a deposit in a plant line, or a sand pulse after a rate change, use the
+`neqsim-flow-assurance` sand workflow and [plant piping guide](../../docs/process/pipeline-sand-transport.md).
+Trace actual line IDs and measured feed through the operating lineup. Report local liquid speed, deposit location,
+sand kg in/out and uncertainty. Distinguish screen bypass, fresh well influx and pickup from a stored bed.
+
+For pigging, apply measured or scenario bed recovery only after a completed traversal, report dry receiver kg
+separately from flow-carried outlet kg, and reconcile both against remaining bed and mobile inventory.
+
 ## Pipe Flow Networks
 ```java
 PipeFlowNetwork network = new PipeFlowNetwork("field network");
@@ -341,6 +394,12 @@ ops.calcPTphaseEnvelope();
 ```
 
 ## Thermal-Hydraulic Analysis
+
+For a constant-feed `TransientPipe` check, reconstruct each inlet phase mass rate
+from density, holdup, cross-sectional area and phase velocity at zero time.
+Inspect the full pressure and velocity profiles after advancing. The inherited
+`isSimulationValid()` check alone cannot establish numerical stability. Compare
+CFL 0.5 with 0.1. Values below 0.1 are clamped to 0.1.
 For pipelines with heat transfer to surroundings:
 - Set overall heat transfer coefficient
 - Account for seawater temperature profile

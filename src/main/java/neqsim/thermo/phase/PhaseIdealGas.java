@@ -12,6 +12,7 @@ import neqsim.thermo.mixingrule.MixingRuleTypeInterface;
  */
 public class PhaseIdealGas extends Phase {
 
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
 
   /** {@inheritDoc} */
@@ -91,6 +92,9 @@ public class PhaseIdealGas extends Phase {
     return R * temperature / pressure;
   }
 
+  /**
+   * Updates molar volume and compressibility for the current pressure and temperature.
+   */
   private void updateMolarVolume() {
     if (pressure > 0) {
       setMolarVolume(R * temperature / pressure);

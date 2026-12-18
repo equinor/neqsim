@@ -1,0 +1,7 @@
+run_id,temperature_K,pressure_MPa,temperature_standard_deviation_K,pressure_standard_deviation_MPa
+1,271.60,1.044,0.008,0.002
+2,271.60,1.042,0.007,0.002
+3,271.60,1.040,0.009,0.002
+4,271.61,1.044,0.007,0.003
+5,271.60,1.047,0.009,0.002
+6,271.59,1.045,0.009,0.002

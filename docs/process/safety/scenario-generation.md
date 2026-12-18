@@ -214,6 +214,11 @@ scans or a continuous-time safety guarantee.
 The result records the evaluation mode, first violation, monitored sample count,
 minimum/maximum and boundary coverage. An excursion followed by recovery still
 fails `MAINTAIN_BOUNDS`. Early termination cannot clear its missing end boundary.
+
+An extractor with `allowUnavailableSamples()` may return NaN to mark an unavailable observation.
+The result records a timestamp and a null value. An unavailable observation fails a maintained
+bound inside its window and cannot satisfy a reach-by-deadline criterion. Only numeric samples
+contribute to the reported minimum and maximum. Other extractors require finite values.
 `DynamicScenarioCriterionEvaluationTest` distinguishes these cases from the
 unchanged reach policy. Use independent full-history extrema and scan refinement
 for decision-critical pressure, level and no-unintended-trip checks, and retain

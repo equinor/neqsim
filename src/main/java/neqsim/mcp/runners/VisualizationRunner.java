@@ -241,6 +241,9 @@ public final class VisualizationRunner {
         String shape = getEquipmentShape(type);
         mermaid.append("    ").append(safeName).append(shape.replace("NAME", name));
         mermaid.append("\n");
+        if ("Stream".equalsIgnoreCase(type)) {
+          mermaid.append("    style ").append(safeName).append(" fill:#e3f2fd,stroke:#1976D2\n");
+        }
       }
 
       // Add connections if provided
@@ -276,9 +279,6 @@ public final class VisualizationRunner {
         }
       }
     }
-
-    // Style nodes by type
-    mermaid.append("    style Feed fill:#e3f2fd,stroke:#1976D2\n");
 
     JsonObject response = new JsonObject();
     response.addProperty("status", "success");

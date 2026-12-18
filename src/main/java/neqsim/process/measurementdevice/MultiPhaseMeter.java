@@ -235,10 +235,10 @@ public class MultiPhaseMeter extends StreamMeasurementDeviceBaseClass {
       }
       tempFluid.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
 
-      double GOR_in_sm3_sm3 = tempFluid.getPhase("gas").getFlowRate("Sm3/hr")
-          / tempFluid.getPhase("oil").getFlowRate("m3/hr");
-      double GOR_via_corrected_volume = tempFluid.getPhase("gas").getCorrectedVolume()
-          / tempFluid.getPhase("oil").getCorrectedVolume();
+      tempFluid.getPhase("gas").getFlowRate("Sm3/hr");
+      tempFluid.getPhase("oil").getFlowRate("m3/hr");
+      tempFluid.getPhase("gas").getCorrectedVolume();
+      tempFluid.getPhase("oil").getCorrectedVolume();
 
       // System.out.println("Stream 2 (results inside MPM) " + " GOR sm3/sm3 " + GOR_in_sm3_sm3
       // + " GOR Corrected by volume " + GOR_via_corrected_volume);

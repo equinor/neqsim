@@ -10,6 +10,8 @@ nav_order: 1
 > [`MultiScenarioVFP_Tutorial.ipynb`](https://github.com/equinor/neqsim/blob/master/docs/examples/MultiScenarioVFP_Tutorial.ipynb).
 > You can also [view it on nbviewer](https://nbviewer.org/github/equinor/neqsim/blob/master/docs/examples/MultiScenarioVFP_Tutorial.ipynb)
 > or [open in Google Colab](https://colab.research.google.com/github/equinor/neqsim/blob/master/docs/examples/MultiScenarioVFP_Tutorial.ipynb).
+>
+> **Execution status:** Partial — 8 of 9 code cells retain execution counts. Rerun all cells against current `master` before relying on the results.
 
 ---
 
@@ -169,6 +171,7 @@ def create_fluid(temperature_K, pressure_bara):
     # Flash the fluid
     ops = ThermodynamicOperations(fluid)
     ops.TPflash()
+    fluid.initPhysicalProperties("density")
     
     return fluid
 
@@ -192,7 +195,7 @@ print("\nFluid ready for VFP calculations!")
 ```
 Test fluid created with 11 components
 Number of phases: 2
-Density: 0.0 kg/m3
+Density: 103.0 kg/m3
 Gas volume fraction: 0.855
 
 Fluid ready for VFP calculations!

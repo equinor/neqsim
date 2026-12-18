@@ -72,7 +72,7 @@ public class DensitySim extends BasePVTsimulation {
 
         tempSystem.setTemperature(temperature[i]);
         tempSystem.setPressure(pressure[i]);
-        thermoOps.TPflash();
+        thermoOps.TPflashForModel();
         // tempSystem.display();
         double[] sample1 = {temperature[i]};
         double viscosity = experimentalData[0][i];
@@ -110,7 +110,7 @@ public class DensitySim extends BasePVTsimulation {
       // thermoOps.setSystem(getThermoSystem());
       getThermoSystem().setPressure(pressure[i]);
       getThermoSystem().setTemperature(temperature[i]);
-      thermoOps.TPflash();
+      thermoOps.TPflashForModel();
       getThermoSystem().initPhysicalProperties();
       waxFraction[i] = 0.0;
 

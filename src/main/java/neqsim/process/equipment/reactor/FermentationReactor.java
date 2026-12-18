@@ -738,7 +738,6 @@ public class FermentationReactor extends Fermenter {
     double p = initialProductConcentration;
 
     for (int iter = 0; iter < 200; iter++) {
-      double mu = computeGrowthRate(s, x, p);
 
       // CSTR steady-state: D*X = mu*X => mu = D (at steady state)
       // Substrate balance: D*(S0 - S) = mu*X/Yxs + ms*X

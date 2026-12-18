@@ -4,23 +4,55 @@ import java.io.Serializable;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Accountable, evidence-backed approval decision for one canonical engineering graph object. */
+/**
+ * Accountable, evidence-backed approval decision for one canonical engineering graph object.
+ *
+ * @author NeqSim team
+ * @version 1.0
+ */
 public final class EngineeringApprovalRecord implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
 
+  /** State of the review decision. */
   public enum Status {
-    REVIEW_REQUIRED, APPROVED, REJECTED
+    /** A decision has not yet been recorded. */
+    REVIEW_REQUIRED,
+    /** The subject was approved. */
+    APPROVED,
+    /** The subject was rejected. */
+    REJECTED
   }
 
+  /** Unique record identifier. */
   private final String id;
+  /** Identifier of the reviewed graph node. */
   private final String subjectNodeId;
+  /** Discipline responsible for the decision. */
   private final String discipline;
+  /** Recorded decision state. */
   private final Status status;
+  /** Reviewer, or an empty string when not supplied. */
   private final String reviewer;
+  /** Review evidence reference, or an empty string when not supplied. */
   private final String reviewReference;
+  /** Effective date, or an empty string when not supplied. */
   private final String effectiveDate;
+  /** Identifier of the superseded record, if any. */
   private String supersedesRecordId = "";
 
+  /**
+   * Creates a review decision for an engineering graph node.
+   *
+   * @param id record identifier
+   * @param subjectNodeId identifier of the reviewed node
+   * @param discipline responsible discipline
+   * @param status review state
+   * @param reviewer reviewer name, required for a completed decision
+   * @param reviewReference evidence reference, required for a completed decision
+   * @param effectiveDate effective date, required for a completed decision
+   * @throws IllegalArgumentException if required values are missing
+   */
   public EngineeringApprovalRecord(String id, String subjectNodeId, String discipline, Status status, String reviewer,
       String reviewReference, String effectiveDate) {
     this.id = requireText(id, "id");
@@ -39,6 +71,13 @@ public final class EngineeringApprovalRecord implements Serializable {
     }
   }
 
+  /**
+   * Records the previous decision superseded by this one.
+   *
+   * @param recordId identifier of the previous record
+   * @return this record
+   * @throws IllegalArgumentException if the identifier is blank or matches this record
+   */
   public EngineeringApprovalRecord supersedes(String recordId) {
     supersedesRecordId = requireText(recordId, "recordId");
     if (id.equals(supersedesRecordId)) {
@@ -47,38 +86,83 @@ public final class EngineeringApprovalRecord implements Serializable {
     return this;
   }
 
+  /**
+   * Returns the record identifier.
+   *
+   * @return record identifier
+   */
   public String getId() {
     return id;
   }
 
+  /**
+   * Returns the reviewed node identifier.
+   *
+   * @return subject node identifier
+   */
   public String getSubjectNodeId() {
     return subjectNodeId;
   }
 
+  /**
+   * Returns the responsible discipline.
+   *
+   * @return discipline
+   */
   public String getDiscipline() {
     return discipline;
   }
 
+  /**
+   * Returns the review state.
+   *
+   * @return decision status
+   */
   public Status getStatus() {
     return status;
   }
 
+  /**
+   * Returns the reviewer.
+   *
+   * @return reviewer, or an empty string when unspecified
+   */
   public String getReviewer() {
     return reviewer;
   }
 
+  /**
+   * Returns the review evidence reference.
+   *
+   * @return reference, or an empty string when unspecified
+   */
   public String getReviewReference() {
     return reviewReference;
   }
 
+  /**
+   * Returns the effective date.
+   *
+   * @return date, or an empty string when unspecified
+   */
   public String getEffectiveDate() {
     return effectiveDate;
   }
 
+  /**
+   * Returns the superseded record identifier.
+   *
+   * @return previous identifier, or an empty string if none
+   */
   public String getSupersedesRecordId() {
     return supersedesRecordId;
   }
 
+  /**
+   * Creates a map of the recorded decision.
+   *
+   * @return decision fields in insertion order
+   */
   public Map<String, Object> toMap() {
     Map<String, Object> result = new LinkedHashMap<String, Object>();
     result.put("id", id);
@@ -92,6 +176,14 @@ public final class EngineeringApprovalRecord implements Serializable {
     return result;
   }
 
+  /**
+   * Requires and trims a nonblank value.
+   *
+   * @param value value to validate
+   * @param name field name for the error
+   * @return trimmed value
+   * @throws IllegalArgumentException if the value is blank
+   */
   private static String requireText(String value, String name) {
     if (value == null || value.trim().isEmpty()) {
       throw new IllegalArgumentException(name + " must not be blank");
@@ -99,6 +191,12 @@ public final class EngineeringApprovalRecord implements Serializable {
     return value.trim();
   }
 
+  /**
+   * Converts null to an empty string and trims other values.
+   *
+   * @param value optional value
+   * @return normalized text
+   */
   private static String textOrEmpty(String value) {
     return value == null ? "" : value.trim();
   }

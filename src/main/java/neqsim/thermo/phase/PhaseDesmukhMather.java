@@ -20,8 +20,11 @@ public class PhaseDesmukhMather extends PhaseGE {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(PhaseDesmukhMather.class);
 
+  /** Stored excess Gibbs-energy value. */
   double GE = 0.0;
+  /** Deshmukh-Mather binary interaction coefficients. */
   double[][] aij;
+  /** Temperature-dependent binary interaction coefficients. */
   double[][] bij;
 
   /**
@@ -210,10 +213,17 @@ public class PhaseDesmukhMather extends PhaseGE {
    * @return a double
    */
   public double getIonicStrength() {
+    // Resolve the native solvent basis once per evaluation, including mixed solvents where applicable.
+    double solventMass = getSolventWeight();
+    if (!(solventMass > 0.0)) {
+      return 0.0;
+    }
     double ionStrength = 0.0;
     for (int i = 0; i < numberOfComponents; i++) {
-      ionStrength += getComponent(i).getMolality(this) * Math.pow(getComponent(i).getIonicCharge(), 2.0);
-      // getComponent(i).getMolarity(this)*Math.pow(getComponent(i).getIonicCharge(),2.0);
+      double charge = getComponent(i).getIonicCharge();
+      if (charge != 0.0) {
+        ionStrength += (getComponent(i).getNumberOfMolesInPhase() / solventMass) * (charge * charge);
+      }
     }
     return 0.5 * ionStrength;
   }

@@ -1,12 +1,20 @@
 ---
 name: neqsim-electrolyte-systems
 description: "Electrolyte and brine chemistry guidance for NeqSim. USE WHEN: modeling produced water, scale prediction, CO2/H2S in aqueous systems, MEG/DEG injection, hydrate inhibitor dosing, or any system with ions, salts, or electrolytes. Covers SystemElectrolyteCPAstatoil setup, ion components, scale risk assessment, and brine handling patterns."
-last_verified: "2026-11-29"
+last_verified: "2026-12-15"
 ---
 
 # Electrolyte Systems Guide
 
 Guide for modeling electrolyte/brine systems in NeqSim.
+
+For a nonreactive MCP `runFlash` use `eos="ECPA"` with `TP` or `hydrateTP`,
+positive water and explicit charge-balanced ions. The tool selects rule 10 and
+multiphase checking. Read `data.fluid.properties.aqueous` with literal keys
+such as `molality.Na+` (mol/kg water), `waterActivity` and
+`meanMolalActivityCoefficient.Na+.Cl-`. Single-ion coefficients depend on the
+reference convention. Use the thermo-fluid agent and the MCP server guide for
+the input example. Reactive speciation still needs a separate workflow.
 
 ## When to Use Electrolyte Models
 
@@ -27,7 +35,15 @@ Guide for modeling electrolyte/brine systems in NeqSim.
 | MEG + NaCl brine + gas (activity model) | `SystemPitzer` | `"classic"` |
 | Pure water + gas | `SystemSrkCPAstatoil` | `10` |
 | Brine + multiple salts | `SystemElectrolyteCPAstatoil` | `10` |
-| Chloride brine of Na+/K+/Ca++/Mg++ + gas, oil, MEG or hydrate, when speed matters | `SystemElectrolyteCPAMM` | `10` |
+| Nonreactive chloride brine of Na+/K+/Ca++/Mg++ + gas, oil, MEG or hydrate, within the documented tests | `SystemElectrolyteCPAMM` | `10` |
+
+For reactive CO₂, MEG and Na/Ca chloride brine, preserve the flash diagnostic.
+The 100 bara, 35 °C gas/oil/brine regression rejects the e-CPA phase split on
+both NaOH and bicarbonate input bases. Pitzer reports missing MEG interaction
+rows on both bases. After a rejected flash, `requirePitzerDatasetValidationFor(REACTIVE_SPECIATION)`
+retains the list of missing interactions. Withhold pH and scale results downstream of that stage.
+See [electrolyte CPA](../../../docs/thermo/ElectrolyteCPAModel.md) and
+[Pitzer parameter evidence](../../../docs/thermo/pitzer_parameter_provenance.md).
 
 ## Basic Electrolyte Setup
 
@@ -51,12 +67,27 @@ after any brine flash compare the phase count with salt-free `SystemSrkCPAstatoi
 
 Do not use it for sulfate, bromide, bicarbonate or other ions: one such ion switches the whole fluid to the
 short-range form (`getIonSolventModel()` returns `SHORT_RANGE`), its parameters are unchecked and the brine density
-drops by 1-3 %. Not tested with `chemicalReactionInit()`, scale or salt precipitation: use e-CPA or Pitzer there.
+drops by 1-3 %. For a reactive calculation, inspect `getReactiveEquilibriumQualification()` after
+`chemicalReactionInit()`: reaction ions change automatic model selection and the result remains unqualified.
+The reaction-initialization warning and `requireQualifiedForReactiveEquilibrium()` expose that limit;
+numerical convergence does not establish reactive CO2/H2S solubility or pH accuracy. Retain the reaction data and
+concentration convention in the report. Reactive CPA-MM TP flashes now validate an isolated candidate and leave
+the caller unchanged when material, charge, reaction or molecular-fugacity checks fail. Do not catch this rejection
+and report the original feed as an equilibrium result. Explicit `reactiveTPflash()` also requires reaction
+initialization before execution; it rejects automatic discovery on an uninitialized CPA-MM fluid.
+Choose e-CPA or Pitzer only with their own applicable observable-specific
+validation; do not transfer interaction parameters or reaction constants between these formalisms.
 MEG has no fitted interaction with the ions: MEG + NaCl hydrate temperatures agree with Pitzer within 0.4 K at
 20 wt% MEG and 5 wt% NaCl and are unchecked beyond that. Read activity coefficients with
 `getMolalMeanIonicActivity` (molality scale), not `getMeanIonicActivity`.
 
 ### Pitzer hydrate and mixed-chloride route
+
+For dense supercritical CO2/brine, a Wilson K below one does not by itself rule out a separate
+CO2-rich EOS phase. At 373.15 K and 259.31 bara the previous hybrid role filter admitted only
+an aqueous phase even with excess CO2. The candidate-role repair retains the EOS gas role
+above the CO2 critical temperature; confirm phase count, component balance and fugacity closure.
+High-pressure solubility accuracy remains subject to the frozen holdout assessment (#5470).
 
 For Pitzer water activities use `SystemPitzer` with `setMixingRule("classic")` and
 `setMultiPhaseCheck(true)`. The hydrate onset temperature/pressure/curve operations use
@@ -71,6 +102,12 @@ the one-argument overload rejects that topology. For concentration sweeps retain
 parameter dataset at zero salt. See the guide's 57-point reference assessment: numerical convergence and a
 passing regression suite do not mean every experimental comparison passed the 1 K accuracy criterion.
 Do not silently fill missing tuples or equate parameter coverage with scientific validation.
+
+For gas-brine solubility, call `getGasSolubilityDiagnostic(gas)` on `SystemPitzer` after composition initialization.
+Retain the selected Henry-reference family, missing neutral rows, numerical insolubility cap and absence of an
+aqueous pressure correction. An IAPWS pure-water temperature fit does not qualify high-pressure brine VLE.
+The current diagnostic does not certify a temperature-pressure-composition state; use its
+`requireValidatedAtCurrentState()` gate before presenting a state as independently validated.
 
 MEG in `SystemPitzer`: the `PitzerMegParameters` dataset (`neqsim-pitzer-meg-nacl-v1`) loads automatically.
 It is fitted to MEG–water freezing points and 298 K water activities (Tsurko et al. 2026) and to a
@@ -188,6 +225,12 @@ selected basis before interpreting calcite SR. The
 [carbonate brine benchmark](../../../docs/thermo/ElectrolyteCPAModel.md#molality-carbonate-chemistry-and-calcite-screening)
 covers the 44 to 3 bara PH path, with PHREEQC comparisons at the flashed states.
 Use the default reaction data for sulfide or amine speciation.
+
+For [gas over produced NaCl water](../../../docs/thermo/ElectrolyteCPAModel.md#gas-over-produced-nacl-water-with-standard-reactions)
+with methane, CO₂ and optional ethane or nitrogen, keep multiphase checking enabled.
+The standard reaction data retain the mole-fraction pH convention. Compare
+each aqueous salt ion to its pre-flash moles and check inorganic carbon
+across both phases before using the result.
 
 Once the SI/SR is known, the **inhibitor** side (minimum inhibitor concentration, residual SI
 after treatment, chemical compatibility, and what a pH adjuster or H2S scavenger does to the
@@ -346,6 +389,11 @@ double hydrateT = wetGas.getTemperature() - 273.15;  // °C
 
 ## CO2 Solubility in Brine
 
+For produced water, check Na and Cl inventories and report the gas composition, salt basis and
+reaction setting. Verify salting-out magnitudes against independent data before estimating
+emissions. See the [mixed-gas NaCl example](../../../docs/thermo/ElectrolyteCPAModel.md#methane-and-co2-in-produced-water)
+for the limits of the default electrolyte CPA parameters.
+
 Important for CCS and EOR projects:
 
 ```java
@@ -381,10 +429,19 @@ double pH = co2Brine.getpH();               // ~3.9 for CO2-saturated water
 
 | Quantity | Unit | Conversion |
 |----------|------|------------|
-| Ion concentration | mol fraction | ppm = x × MW_solution / MW_ion × 1e6 |
+| Species molality | mol/kg water | `component.getMolalityPerKgWater(aqueous)` |
+| Species mass concentration | mg/kg solution (mass ppm) | `component.getMolesPerKgSolution(aqueous) * component.getMolarMass() * 1e6` |
+| Species volume concentration | mg/L | `component.getMolarity(aqueous) * component.getMolarMass() * 1e6`; initialize the phase volume first |
 | TDS | mg/L | Sum of all dissolved ion concentrations |
 | Salinity | wt% NaCl equiv | Based on Na+/Cl- content |
 | pH | dimensionless | From H+ activity |
+
+Use the actual equilibrated phase inventory, including water transfer to gas, for mass-basis reporting.
+MEG, other cosolvents and salts count toward solution mass but not water mass. Molecular `CO2` excludes
+bicarbonate and carbonate. Preserve internal `getMolality()` calls: its legacy denominator is model-specific.
+For the Sun–Nesic–Woollam FeCO3 correlation in `NorsokM506ElectrolyteBridge`, use mol/L for both the ion product
+and ionic strength, as required by the original paper; neither mass-basis getter matches that correlation.
+See [explicit concentration bases](../../../docs/thermo/ElectrolyteCPAModel.md#explicit-aqueous-concentration-bases).
 
 ## Gas-solubility reference assessments
 
@@ -398,6 +455,12 @@ for fixed-T/P fugacities, retaining accuracy deviations as evidence.
 See `KClCO2SolubilityReferenceAssessmentTest` and the
 [benchmark notes](../../../src/test/resources/data/chemistry_benchmarks/co2_kcl_hydrate_dholabhai1993.md).
 
+For H2 and methane, run `NeutralGasBrineQualificationAssessmentTest` and retain its absolute-solubility,
+pure-water-reference and salt-effect reports separately. The ELEGANCY, Morrison–Billett and Eucken–Hertzberg
+fixtures are diagnostic/holdout evidence, not permission to fit all points. Read the
+[H2/CH4 qualification guide](../../../docs/thermo/hydrogen_methane_brine_qualification.md) before extrapolating
+to high pressure or multicomponent natural gas. Do not change default coefficients from a model-to-model ratio.
+
 ## Common Pitfalls
 
 1. **Charge balance**: Total positive charges must equal total negative charges
@@ -405,5 +468,13 @@ See `KClCO2SolubilityReferenceAssessmentTest` and the
 3. **Ion names are case-sensitive**: `"Na+"` not `"na+"` or `"NA+"`
 4. **Multi-phase check**: Always enable for electrolyte systems (`setMultiPhaseCheck(true)`)
 5. **Temperature limits**: Electrolyte models may have narrower valid T range than HC models
-6. **Convergence**: Electrolyte flashes can be slow — be patient or reduce component count
+6. **Convergence**: Electrolyte flashes can be slow — be patient or reduce component count. A slowdown of 10x or more
+   that appears for one gas mixture only is usually a data error, not the solver: bisect by component, then print
+   `ln(phi)` of each component in the aqueous phase at two trace concentrations (for example 1e-8 and 1e-5). It must
+   not depend on concentration. Until 2026-12 nitrogen, oxygen, n-butane, ammonia and the light olefins had dielectric
+   constants of 1e5 to 1e7; a natural gas with 3.5 wt% NaCl took 30-45 s per hydrate temperature instead of about 1 s
+   and returned an unrefined phase split. `NonPolarGasDielectricTest` now bounds every correlation to 1-1000 at
+   298.15 K. Some database rows still carry water's polynomial (relative permittivity 78.33 at 298.15 K).
+   Check the [gas–NaCl parameter reference](../../../docs/thermo/ElectrolyteCPAModel.md#light-gases-in-nacl-brine)
+   for the fitted gases, experimental concentration basis and high-pressure hydrogen limitation.
 7. **Missing counter-ions**: Always add both cation and anion (e.g., Na+ with Cl-)

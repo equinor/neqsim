@@ -62,22 +62,13 @@ in ordinary CI. Broad accuracy or universal simulator speed claims are not impli
 
 ## Reproduction
 
-Compile production classes from the recorded baseline and candidate in separate
-directories. Compile the same benchmark sources against each compatible classpath,
-and include the project's runtime/test dependencies. The benchmark runs with Java 8
-compatible source; the measurements in this study use OpenJDK 17.
+The reusable process harness and paired driver have moved to
+[`equinor/neqsim-benchmark`](https://github.com/equinor/neqsim-benchmark).
+Follow its `scripts/README.md` for classpath setup and the current invocation.
+Use the same benchmark classes with each compatible production artifact and its
+own dependencies. The measurements in this study used OpenJDK 17.
 
 ```text
-java -Xms512m -Xmx512m -XX:ActiveProcessorCount=4 -cp <classpath> \
-  neqsim.process.processmodel.LargeProcessSteadyStateBenchmark \
-  serial changed 40 60 20 sequential <output.json>
-
-uv run --project devtools --locked devtools/benchmark_large_process.py \
-  --baseline-classpath <baseline-classpath> \
-  --candidate-classpath <candidate-classpath> \
-  --output <output-directory> --workload serial --size 20 \
-  --mode changed --strategy sequential --pairs 5 --warmups 40 --repeats 60
-
 java -cp <classpath> \
   neqsim.thermodynamicoperations.flashops.StabilityOptimizationBenchmark \
   <matrix-output.json> 1 all

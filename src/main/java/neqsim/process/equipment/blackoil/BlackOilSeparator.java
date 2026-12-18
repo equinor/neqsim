@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
+import neqsim.process.mechanicaldesign.separator.BlackOilSeparatorMechanicalDesign;
 import neqsim.blackoil.BlackOilFlashResult;
 import neqsim.blackoil.SystemBlackOil;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
@@ -29,6 +30,22 @@ import neqsim.process.equipment.ProcessEquipmentBaseClass;
 public class BlackOilSeparator extends ProcessEquipmentBaseClass {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1001L;
+
+  /** Retains sizing inputs and results across plant reports and design runs. */
+  private BlackOilSeparatorMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    getMechanicalDesign();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public BlackOilSeparatorMechanicalDesign getMechanicalDesign() {
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new BlackOilSeparatorMechanicalDesign(this));
+  }
 
   private SystemBlackOil inlet;
   private double outletPressure;
@@ -60,6 +77,8 @@ public class BlackOilSeparator extends ProcessEquipmentBaseClass {
    */
   public void setInlet(SystemBlackOil inlet) {
     this.inlet = inlet;
+    lastResult = null;
+    setCalculationIdentifier(null);
   }
 
   /**
@@ -123,6 +142,8 @@ public class BlackOilSeparator extends ProcessEquipmentBaseClass {
    */
   public void setOutletPressure(double outletPressure) {
     this.outletPressure = outletPressure;
+    lastResult = null;
+    setCalculationIdentifier(null);
   }
 
   /**
@@ -141,6 +162,8 @@ public class BlackOilSeparator extends ProcessEquipmentBaseClass {
    */
   public void setOutletTemperature(double outletTemperature) {
     this.outletTemperature = outletTemperature;
+    lastResult = null;
+    setCalculationIdentifier(null);
   }
 
   /** {@inheritDoc} */
@@ -170,6 +193,7 @@ public class BlackOilSeparator extends ProcessEquipmentBaseClass {
     waterOut.setStdTotals(0.0, 0.0, r.W_std);
     waterOut.setPressure(outletPressure);
     waterOut.setTemperature(outletTemperature);
+    setCalculationIdentifier(id);
   }
 
   /**

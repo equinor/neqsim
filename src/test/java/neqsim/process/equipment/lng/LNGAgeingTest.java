@@ -184,7 +184,8 @@ public class LNGAgeingTest {
     LNGAgeingResult result = model.step(1.0, 308.15);
     assertNotNull(result);
     // GERG-2008 density may fall back to ISO 6578 if EOS phase not detected as liquid
-    assertTrue(result.getDensity() > 0, "Density should be positive with GERG-2008 or fallback");
+    assertTrue(result.getDensity() > 400.0 && result.getDensity() < 500.0);
+    assertTrue(model.step(1.0, 308.15).getBogMassFlowRate() > 0.0);
   }
 
   @Test
@@ -948,5 +949,46 @@ public class LNGAgeingTest {
     assertNotNull(scenario.getRolloverDetector());
     assertNotNull(scenario.getBogNetwork());
     assertNotNull(scenario.getHeelManager());
+  }
+
+  /** A warm voyage must remove nitrogen preferentially and conserve the remaining inventory. */
+  @Test
+  void agesCargoAcrossSteps() {
+    LNGAgeingScenario scenario = new LNGAgeingScenario("Voyage", new Stream("Feed", lngFluid));
+    scenario.setSimulationTime(12.0);
+    scenario.setTimeStepHours(6.0);
+    scenario.run();
+    List<LNGAgeingResult> results = scenario.getResults();
+    assertEquals(3, results.size());
+    for (int i = 1; i < results.size(); i++) {
+      LNGAgeingResult before = results.get(i - 1);
+      LNGAgeingResult after = results.get(i);
+      assertTrue(after.getBogMassFlowRate() > 0);
+      assertTrue(after.getVaporComposition().get("nitrogen") > 0.01);
+      assertTrue(after.getLiquidComposition().get("nitrogen") < before.getLiquidComposition().get("nitrogen"));
+      assertTrue(after.getLiquidComposition().get("ethane") > before.getLiquidComposition().get("ethane"));
+      assertTrue(after.getLiquidVolume() < before.getLiquidVolume());
+      assertEquals(before.getLiquidMass() - 6.0 * after.getBogMassFlowRate(), after.getLiquidMass(), 0.01);
+      assertEquals(after.getLiquidMass(), after.getDensity() * after.getLiquidVolume(), 0.01);
+    }
+  }
+
+  /** Binary examples from NeqSim-Colab PR 227, evaluated with the H/C regression. */
+  @Test
+  void methaneNumberRespondsToHeavyComponents() {
+    Map<String, Double> fuel = new LinkedHashMap<String, Double>();
+    for (MethaneNumberCalculator.Method method : MethaneNumberCalculator.Method.values()) {
+      MethaneNumberCalculator calc = new MethaneNumberCalculator(method);
+      fuel.clear();
+      fuel.put("methane", 1.0);
+      assertEquals(100.0, calc.calculate(fuel), 1e-6);
+      fuel.put("methane", 0.95);
+      fuel.put("ethane", 0.05);
+      assertEquals(87.81404, calc.calculate(fuel), 1e-5);
+      fuel.clear();
+      fuel.put("methane", 0.90);
+      fuel.put("propane", 0.10);
+      assertEquals(66.65115, calc.calculate(fuel), 1e-5);
+    }
   }
 }

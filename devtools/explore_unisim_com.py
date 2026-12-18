@@ -224,7 +224,11 @@ def explore_operation(op):
             else None
         )
 
-    elif "mixer" in type_name.lower() or "tee" in type_name.lower() or "splitter" in type_name.lower():
+    elif (
+        "mixer" in type_name.lower()
+        or "tee" in type_name.lower()
+        or "splitter" in type_name.lower()
+    ):
         pass
 
     elif "pump" in type_name.lower():

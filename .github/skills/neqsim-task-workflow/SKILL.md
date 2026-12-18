@@ -1,7 +1,7 @@
 ---
 name: neqsim-task-workflow
 description: "The full NeqSim engineering task workflow that @solve-task orchestrates. USE WHEN: executing any Standard or Comprehensive task end to end - setup and scale classification, scope and research, deep analysis, notebooks with benchmark validation and uncertainty/risk, quality gates, report and work record, knowledge capture, task-type guidance, delegation, NeqSim Improvement Proposals and lessons learned. Load one phase section at a time."
-last_verified: "2026-11-25"
+last_verified: "2026-12-17"
 ---
 
 # NeqSim Task Workflow
@@ -11,6 +11,18 @@ mandatory first action, the purpose, and the operating principles (section 0);
 sections 1-10 below are loaded on demand for Standard and Comprehensive work.
 Section numbers are kept so cross-references from the agent and from
 `docs/development/TASK_SOLVING_GUIDE.md` stay valid.
+
+## Task and document folder defaults
+
+The conventional shared base is `<user-home>/neqsim-agentic-ai`, with task folders in
+`tasks/` and source documents in `docs/`. This default is derived and is not
+saved. Use `neqsim --show-base-folder`, `neqsim --show-task-root`, and
+`neqsim --show-document-root` to resolve the current paths. Only run
+`neqsim --set-base-folder "PATH"` when the user explicitly selects a path;
+setting it creates `tasks/` and `docs/`. `neqsim --reset-base-folder` clears
+saved base, task-root, and document-root settings while preserving report
+template settings and existing folders. Literal `task_solve/` paths in this
+skill are examples relative to the resolved task root.
 
 ---
 
@@ -31,6 +43,49 @@ should be able to recover the exact starting input from it.
 Do NOT paraphrase, summarise, or "clean up" the user's wording. Paste it as
 given. Never delete previous entries — only append.
 
+**`user_input.md` is an audit log, not a draft.** Never delete, recreate,
+overwrite or reorder it, and never edit the prompt under
+`<!-- ORIGINAL_USER_PROMPT -->` once it is seeded — not even to "fix" a
+paraphrase. If an earlier entry is wrong (for example the seeded prompt was an
+agent paraphrase, or a facility name was later corrected), leave it in place
+and append an entry to **section 6 (Corrections)** that quotes what was wrong,
+gives the verbatim correct text, and states who made the correction and when.
+`neqsim new-task` fingerprints the seeded prompt and the validator warns when it
+has changed or the log is missing.
+
+### Quality gates are protections, not configuration to tune
+
+`study_config.yaml` `quality_gates` (benchmark validation, work record,
+uncertainty, risk register, figure discussion, consistency checker, notebook
+execution, `minimum_figures`, human review) define what "done" means. **Never
+loosen a gate to make a task pass or to fit a smaller workflow** - not to
+`skip`/`optional`, not by lowering `minimum_figures`, not by removing a key.
+
+- A gate may be waived only when the user explicitly asks for it, or the user
+  approves your proposal after you have explained what the gate protects and
+  why it does not apply. Ask first; do not edit and explain afterwards.
+- Record every approved waiver in `results.json` `gate_waivers` as
+  `{"gate", "reason", "approved_by"}`. The validator warns about any `skip`
+  without such an entry.
+- A gate that cannot be met is a **finding**, not a setting: leave the gate
+  as it is and record the reason in `results.json` limitations/`data_gaps`.
+- Changing the analysis engine (for example `notebooks.required: false` for a
+  script-backed study) does not change the gates. Keep the configuration
+  consistent: the validator flags `notebooks.required: false` together with
+  `quality_gates.notebook_execution: required` - resolve it with the user, or
+  report it in the final answer; never resolve it by silently relaxing the gate.
+
+### Report attempted, denied and partial edits plainly
+
+When an edit is denied by the user or a tool, it is **not applied**; do not
+retry it through another tool, a different patch shape, a shell command or a
+delete-and-recreate. After a multi-file patch fails or is partly denied,
+re-read each touched file to establish exactly which hunks landed before
+continuing. In the final answer, separate **applied** changes from **attempted
+but not applied** ones, describe destructive operations literally ("deleted and
+recreated `user_input.md`", not "corrected the log"), and list any
+inconsistency the partial edits left behind.
+
 ### All downloaded documents go INSIDE the task folder
 
 **All documents retrieved during a task — STID drawings, PI historian exports,
@@ -38,7 +93,7 @@ vendor datasheets, P&IDs, literature PDFs, downloaded standards — MUST be save
 to `step1_scope_and_research/references/` within the task folder.**
 
 NEVER download or save task-related files to workspace-level directories like
-`output/`, `figures/`, or any path outside `task_solve/YYYY-MM-DD_slug/`.
+`output/`, `figures/`, or any path outside the resolved task folder.
 
 **For STID/document retrieval scripts:** Always pass the task's `references/`
 path as the output directory:
@@ -104,7 +159,11 @@ unprocessed; record a blocked/manual-review status when extraction cannot run.
 The workflow below was written in the NeqSim source checkout. It also runs from
 the pip-installed toolkit (`neqsim-dev-setup`, installed automatically by the
 core agent plugin's SessionStart hook) and, degraded, from chat with only the
-MCP server. Detect the environment first (agent Step 0) and apply this table.
+MCP server. Follow solve-task Step 0 first. Carry the ready `solve-python` executable in
+every delegated task alongside its absolute task folder. Run Python commands
+with that executable. If a registered specialist requires another environment,
+report the mismatch before running it. For an MCP-only calculation no Python
+discovery is necessary.
 
 | Step / tool | Workspace (checkout) | Toolkit (pip, no checkout) | Chat-only (MCP) |
 |---|---|---|---|
@@ -115,7 +174,7 @@ MCP server. Detect the environment first (agent Step 0) and apply this table.
 | `validate_task_results`, `consistency_checker`, `TaskResultValidator` | yes | yes (Python validators; the Java `TaskResultValidator` needs the JAR, available) | Python validators not installed - state results.json was not gate-checked |
 | `neqsim report` / `generate_report.py`, `WORK_RECORD.md` | yes | yes (Word template optional) | no - deliver the summary in chat |
 | `skill_search` / `agent_search`, `capability_assessment.md` | yes | yes | by reasoning over the skill catalogue only |
-| Enterprise data readers (STID, SAP, PDM, OTS, Seeq, PEPR) | with credentials | with credentials (enterprise plugin installs the packages) | no |
+| Enterprise data readers (STID, SAP, PDM, AWT well tests, OTS, Seeq, PEPR) | with credentials | with credentials (enterprise plugin installs the packages) | no |
 | Task log / PR back to NeqSim | yes | NIP + issue only | NIP in the answer |
 
 When a row says **no**, the deliverable matrix in the agent's section 0 still
@@ -148,7 +207,7 @@ The framework also draws on:
 - **NORSOK Z-013** — Risk and emergency preparedness (risk matrix, ALARP)
 - **DNV-RP-A203** — Technology qualification (TRL assessment for novel solutions)
 
-Your deliverable is a populated task folder under `task_solve/`.
+Your deliverable is a populated task folder under the resolved task root.
 
 ### Post-Folder Preflight (mandatory before Step 1 work)
 
@@ -172,7 +231,7 @@ checks before writing Step 1 content:
      Continuous Improvement Rule).
 3. **NeqSim codebase review (ALWAYS).** Before writing custom code, review the
    NeqSim codebase to find existing functionality that solves the task:
-   - Consult `neqsim-capability-map` and `CHANGELOG_AGENT_NOTES.md`, then use
+   - Consult `neqsim-capability-map`, then use
      `semantic_search` / `grep_search` / `file_search` over
      `src/main/java/neqsim/` for the relevant classes (equipment, EOS,
      standards, mechanical design).
@@ -224,7 +283,7 @@ checks before writing Step 1 content:
        --json --out step1_scope_and_research/agent_plan.json
    ```
 
-     Then search `CHANGELOG_AGENT_NOTES.md`, `src/main/java/neqsim/`, neighboring
+     Then search `src/main/java/neqsim/`, neighboring
      JUnit tests, and the locally resolved NeqSim dependency/JAR for the required
      equipment, thermodynamics, standards, safety, mechanical-design, and utility
      functionality. Verify constructors, method signatures, units, limitations,
@@ -430,7 +489,9 @@ notebooks:
      files are present.
 3. If `study.scale`, `report.depth`, `notebooks.plan`, `inputs.documents`, or
    `quality_gates` are set to anything other than `auto`, treat those values as
-   higher priority than scale inferred from the prompt.
+   higher priority than scale inferred from the prompt. The agent never lowers
+   a `quality_gates` value itself; see section 0.5 "Quality gates are
+   protections, not configuration to tune".
 4. If `inputs.documents_required` is true or `inputs.documents` lists source
   files, verify the files are under `step1_scope_and_research/references/`,
   classify them, extract relevant engineering data, normalize units/component
@@ -649,7 +710,6 @@ notebooks:
 
 6b. **Gather background knowledge** for the task:
    - Search the NeqSim codebase for existing classes/methods relevant to the task
-   - Check `CHANGELOG_AGENT_NOTES.md` for any recent API changes affecting this task
    - Use web search if available for engineering reference data
    - **Retrieve vendor documents** if the task references specific equipment tags.
      Load the enterprise skill `enterprise-stid-document-retrieval` (when installed) for document retrieval patterns:
@@ -1845,7 +1905,7 @@ Document the independent check in `step2_analysis/notes.md` under a
     ```
 
     **Important PR rules:**
-    - **Never commit `task_solve/` contents** — it's gitignored for a reason.
+    - **Never commit task-folder contents** — task output is kept separate from source.
       Only commit files copied to their proper locations (src/, examples/, docs/).
     - **Copy first, then stage** — copy notebooks to `examples/notebooks/`,
       copy tests to `src/test/java/`, etc. before `git add`.
@@ -2260,7 +2320,7 @@ so it is never written back as a recorded `**GitHub issue:**` marker — only a
 real `gh`-created URL is.
 
 See `devtools/file_neqsim_issue.py` for the implementation and
-`devtools/test_file_neqsim_issue.py` for its regression tests.
+`devtools/tests/task_workflow/test_file_neqsim_issue.py` for its regression tests.
 
 ### 6.5 — Workaround Documentation
 
@@ -2388,7 +2448,7 @@ Add these sections to the report (as `manual_sections` entries in
 ## 8 ── CRITICAL RULES
 
 0. **NeqSim API first.** Every thermodynamic property, flash calculation, process simulation, and equipment sizing must use NeqSim Java classes (via `neqsim_dev_setup.py`/`ns.*` in task notebooks, runner scripts, or JUnit tests). Never substitute a simplified Python correlation, regression, or hand-formula when a NeqSim class exists for the same calculation. Search the Java source first. If no class exists, that is a gap — see Rule 21.
-1. **Create the `task_solve/` folder FIRST for new tasks — this is non-negotiable.** Always run `neqsim new-task "TITLE" --type X --author "Agent" --prompt "<verbatim user request>"` before writing any files. For resume requests, read the existing task's `progress.json` first instead of creating a duplicate. ALL deliverables (task_spec.md, executable calculations, notes.md, results.json, figures/) MUST be placed inside the generated `task_solve/YYYY-MM-DD_task_slug/` folder. Never write analysis files to the workspace root, `examples/`, or any other location. If the folder was not created for a new task, STOP and create it now.
+1. **Create a task folder under the resolved task root FIRST for new tasks — this is non-negotiable.** Always run `neqsim new-task "TITLE" --type X --author "Agent" --prompt "<verbatim user request>"` before writing any files. For resume requests, read the existing task's `progress.json` first instead of creating a duplicate. ALL deliverables (task_spec.md, executable calculations, notes.md, results.json, figures/) MUST be placed inside the generated task folder. Never write analysis files to the workspace root, `examples/`, or any other location. If the folder was not created for a new task, STOP and create it now.
 2. **Scale to the task.** Quick tasks get minimal ceremony. Comprehensive tasks get full documentation. Don't over-engineer a simple property lookup or under-deliver a field development study.
 3. **Fill in the task spec.** Standards, methods, and deliverables must be defined in `task_spec.md` before analysis. For Quick scale, only essential fields.
 4. **Deep analysis before code (when applicable).** For high-consequence Design/Development tasks, write `analysis.md` before coding. For Screening tasks, a condensed analysis in notes.md is sufficient.
@@ -2413,7 +2473,7 @@ Add these sections to the report (as `manual_sections` entries in
 23. **Answer the insight questions.** When Phase 1.5 was performed, engineering insight questions should be explicitly answered in the report conclusions.
 24. **Discuss key figures proportionately.** Provide discussion cells for all decision-critical figures, and for all figures in Design/Development mode deliverables. Populate `figure_discussion` accordingly.
 25. **Traceability supports credibility.** In Design/Development mode, design recommendations should trace back through: recommendation ← figure discussion ← figure ← calculation ← results.json. For Screening, direct citation of key results is sufficient.
-26. **PR safety.** Never commit `task_solve/` contents. Copy reusable files to proper locations first. Always ask before `git push`.
+26. **PR safety.** Never commit task-folder contents. Copy reusable files to proper locations first. Always ask before `git push`.
 27. **Management of Change.** When the user requests a parameter change mid-task
     (dimensions, flow rate, composition, EOS), document the change in
     `step2_analysis/notes.md` under a \"Changes\" heading (what changed, why,

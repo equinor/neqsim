@@ -529,29 +529,6 @@ public class TransientPipeVsBeggsAndBrillsComparisonTest {
     assertTrue(pressureDropBB > 0, "Beggs & Brill should have positive pressure drop");
   }
 
-  /**
-   * Summary comparison with multiple scenarios printed for review.
-   *
-   * <p>
-   * This test runs multiple scenarios and prints a summary table.
-   * </p>
-   */
-  @Test
-  @DisplayName("Summary comparison table")
-  public void testSummaryComparison() {
-    logger.info("\n========================================================");
-    logger.info("TransientPipe vs Beggs & Brill Comparison Summary");
-    logger.info("========================================================");
-    logger.info("Note: Some variation expected due to different modeling approaches:");
-    logger.info("- TransientPipe: Drift-flux mechanistic model");
-    logger.info("- Beggs & Brill: Empirical correlation");
-    logger.info("Typical expected tolerance: ±20-30% for multiphase flow");
-    logger.info("========================================================");
-
-    // This test just prints the header - individual tests print their results
-    assertTrue(true, "Summary test executed");
-  }
-
   // ========== Temperature Comparison Tests ==========
 
   /**
@@ -953,23 +930,12 @@ public class TransientPipeVsBeggsAndBrillsComparisonTest {
   }
 
   /**
-   * Test enhanced Beggs &amp; Brill energy equation with Joule-Thomson effect.
-   *
-   * <p>
-   * Compares the original Beggs &amp; Brill (LMTD only) with the enhanced version that includes Joule-Thomson cooling
-   * during gas expansion. The JT effect can be significant for high pressure gas pipelines with large pressure drops.
-   * </p>
-   *
-   * <p>
-   * The Joule-Thomson coefficient is automatically calculated from gas phase thermodynamics using the equation of
-   * state. No manual input of JT coefficient is required. Typical values for natural gas are in the range of 3-5 × 10⁻⁶
-   * K/Pa (0.3-0.5 K/bar).
-   * </p>
+   * Both legacy JT settings use the same PH flash and wall heat transfer.
    *
    * @see PipeBeggsAndBrills#setIncludeJouleThomsonEffect(boolean)
    */
   @Test
-  @DisplayName("Compare enhanced B&B energy equation with JT effect")
+  @DisplayName("Compare both legacy JT settings in the PH energy balance")
   public void testEnhancedEnergyEquationWithJouleThomson() {
     // High pressure gas with significant pressure drop
     double temperature = 330.0; // K (57°C)
@@ -978,7 +944,7 @@ public class TransientPipeVsBeggsAndBrillsComparisonTest {
     double heatTransferCoeff = 20.0; // W/(m²·K)
     int nSections = 20;
 
-    // Set up original Beggs and Brill pipe (LMTD only)
+    // Use the default legacy flag
     SystemInterface systemOriginal = createGasSystem(temperature, pressure);
     flashAndInitialize(systemOriginal, 15000.0, "kg/hr");
 
@@ -1000,7 +966,7 @@ public class TransientPipeVsBeggsAndBrillsComparisonTest {
     double outletTempOriginal = pipeOriginal.getOutletTemperature();
     double pressureDropOriginal = pipeOriginal.getPressureDrop();
 
-    // Set up enhanced Beggs and Brill pipe with JT effect
+    // Repeat with the legacy flag enabled
     SystemInterface systemEnhanced = createGasSystem(temperature, pressure);
     flashAndInitialize(systemEnhanced, 15000.0, "kg/hr");
 
@@ -1013,7 +979,6 @@ public class TransientPipeVsBeggsAndBrillsComparisonTest {
     pipeEnhanced.setNumberOfIncrements(nSections);
     pipeEnhanced.setConstantSurfaceTemperature(ambientTemp, "K");
     pipeEnhanced.setHeatTransferCoefficient(heatTransferCoeff);
-    // Enable Joule-Thomson effect (coefficient auto-calculated from thermodynamics)
     pipeEnhanced.setIncludeJouleThomsonEffect(true);
 
     ProcessSystem processEnhanced = new ProcessSystem();
@@ -1024,37 +989,8 @@ public class TransientPipeVsBeggsAndBrillsComparisonTest {
     double outletTempEnhanced = pipeEnhanced.getOutletTemperature();
     double pressureDropEnhanced = pipeEnhanced.getPressureDrop();
 
-    // Calculate expected JT cooling contribution
-    double expectedJTCooling = 3e-6 * pressureDropEnhanced * 1e5; // K
-
-    // Document results
-    logger.info("\n=== Enhanced Energy Equation: Joule-Thomson Effect ===");
-    logger.info("Conditions:");
-    logger.info("  Inlet temperature: " + String.format("%.2f", temperature) + " K ("
-        + String.format("%.1f", temperature - 273.15) + " °C)");
-    logger.info("  Ambient temperature: " + String.format("%.2f", ambientTemp) + " K ("
-        + String.format("%.1f", ambientTemp - 273.15) + " °C)");
-    logger.info("  Pipe length: 8000 m");
-    logger.info("  JT coefficient: 3e-6 K/Pa");
-    logger.info("\nPressure Drop:");
-    logger.info("  Original: " + String.format("%.2f", pressureDropOriginal) + " bar");
-    logger.info("  Enhanced: " + String.format("%.2f", pressureDropEnhanced) + " bar");
-    logger.info("\nTemperature Results:");
-    logger.info("Original B&B (LMTD only):");
-    logger.info("  Outlet temperature: " + String.format("%.2f", outletTempOriginal) + " K ("
-        + String.format("%.1f", outletTempOriginal - 273.15) + " °C)");
-    logger.info("  Temperature drop: " + String.format("%.2f", temperature - outletTempOriginal) + " K");
-    logger.info("Enhanced B&B (LMTD + JT):");
-    logger.info("  Outlet temperature: " + String.format("%.2f", outletTempEnhanced) + " K ("
-        + String.format("%.1f", outletTempEnhanced - 273.15) + " °C)");
-    logger.info("  Temperature drop: " + String.format("%.2f", temperature - outletTempEnhanced) + " K");
-    System.out.println("  Expected JT contribution: " + String.format("%.2f", expectedJTCooling) + " K");
-
-    // Enhanced model should show more cooling due to JT effect
-    double tempDiffOriginal = temperature - outletTempOriginal;
-    double tempDiffEnhanced = temperature - outletTempEnhanced;
-    logger.info("\nAnalysis:");
-    logger.info("  Additional cooling from JT: " + String.format("%.2f", tempDiffEnhanced - tempDiffOriginal) + " K");
+    org.junit.jupiter.api.Assertions.assertEquals(outletTempOriginal, outletTempEnhanced, 1.0e-8);
+    org.junit.jupiter.api.Assertions.assertEquals(pressureDropOriginal, pressureDropEnhanced, 1.0e-8);
 
     // Verify both temperatures are in reasonable range
     assertTrue(outletTempOriginal > 273.15 && outletTempOriginal < temperature,

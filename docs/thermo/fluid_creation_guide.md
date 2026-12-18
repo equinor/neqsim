@@ -439,6 +439,10 @@ through the inner phase-fraction iterations, including phase-specific
 initialization. An oil trial temporarily classified as gas by density does not
 change the EOS root used at the next iteration. Pure fluids use the supported
 remaining role; no water Henry coefficient is interpreted as a pure-fluid EOS.
+For CO2 above its critical temperature, the EOS gas role is also a candidate when the Wilson
+estimate is below one: the dense supercritical CO2-rich root must be allowed to equilibrate
+with the aqueous phase. Candidate admission does not itself establish phase stability or
+validate high-pressure solubility; the equilibrium and material-balance checks still apply.
 See [integrated reference conventions and derivative validation](henry_water_database.md#integrated-eos-gasoil-and-ge-liquid-references).
 
 Neutral-gas dissolution also requires a qualified Henry-law reference and, for brines, separately qualified Pitzer
@@ -577,6 +581,22 @@ String[] names = {"methane", "ethane", "propane"};
 double[] moles = {0.85, 0.10, 0.05};
 fluid.addComponents(names, moles);
 ```
+
+For a withdrawal from one active phase, pass a negative amount and the logical
+phase number to `addComponent(name, moles, phaseNumber)`. Use the phase order
+returned by `getPhase(phaseNumber)` after the latest flash. NeqSim limits the
+withdrawal to the component available in that phase and reduces the overall
+component and system totals by the amount removed. The component-index and
+unit-based overloads follow the same rule. When transferring material between
+phases, limit both changes to the same available amount before calling either
+overload. A withdrawal alone never draws from another phase. Invalid phase
+numbers, withdrawals from inactive phases and non-finite changes raise
+`IllegalArgumentException` before the inventory changes. The two convenience
+methods `addGasToLiquid` and `addLiquidToGas` do nothing for a single phase.
+
+When numerical derivatives are enabled, mole perturbations now stay within
+active phases. At zero or trace amounts that cannot support a centered step,
+NeqSim uses a forward difference and restores the original inventory.
 
 ### 9.2 Supported Units
 
