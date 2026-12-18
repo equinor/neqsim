@@ -35,6 +35,10 @@ outputs before replacing a validated result.
 - The public and protected NeqSim binary API was checked with japicmp against
   the published 3.31.0 JAR. Binary compatibility does not imply identical
   numerical results or guarantee source compatibility for every integration.
+- The JAR no longer bundles the 32-bit Windows libraries `gerg2004.dll` and
+  `test2.dll`. Legacy workflows that extracted them can retrieve them from
+  Git history under `src/main/resources/ext/`. The pure-Java GERG-2008 model needs neither library
+  ([#6018](https://github.com/equinor/neqsim/issues/6018)).
 - Historical Java streams retain class tokens for the adsorption, control
   structure, phase and system interfaces. If multiple interfaces expose
   `serialVersionUID`, qualify the field in downstream code.
