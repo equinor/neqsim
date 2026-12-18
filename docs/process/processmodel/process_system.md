@@ -293,6 +293,10 @@ There are no zero-argument `runDataflow()`, `runHybrid()`, or `runSequential()` 
 The direct methods throw `InterruptedException`; application code must preserve the interrupted
 status or otherwise apply its interruption policy.
 
+Sequential, hybrid and progress-reporting runs exclude locked or inactive adjusters from
+the convergence check. Active adjusters still have to reach their targets. Locking an
+adjuster disables its equation for that run.
+
 ### Optimized strategy selection
 
 The dispatcher applies these source-owned rules:

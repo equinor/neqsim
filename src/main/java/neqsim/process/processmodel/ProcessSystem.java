@@ -2554,6 +2554,9 @@ public class ProcessSystem extends SimulationBaseClass {
 
         boolean adjustersConverged = true;
         for (ProcessEquipmentInterface unit : plan.iterativeSection) {
+          if (unit.isLockedInactive() || !unit.isActive()) {
+            continue;
+          }
           if (unit instanceof Adjuster) {
             if (!((Adjuster) unit).solved()) {
               isConverged = false;
@@ -5094,6 +5097,9 @@ public class ProcessSystem extends SimulationBaseClass {
 
       for (int i = 0; i < totalUnits; i++) {
         ProcessEquipmentInterface unit = executionOrder.get(i);
+        if (unit.isLockedInactive() || !unit.isActive()) {
+          continue;
+        }
         if (unit instanceof Adjuster) {
           if (!((Adjuster) unit).solved()) {
             isConverged = false;

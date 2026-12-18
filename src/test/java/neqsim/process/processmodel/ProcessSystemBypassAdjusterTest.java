@@ -3,6 +3,8 @@ package neqsim.process.processmodel;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.stream.Stream;
@@ -20,6 +22,81 @@ import neqsim.thermo.system.SystemSrkEos;
  * </p>
  */
 public class ProcessSystemBypassAdjusterTest extends neqsim.NeqSimTest {
+
+  /**
+   * A locked adjuster cannot make progress and must not drive the hybrid convergence loop.
+   *
+   * @throws Exception if the process fails
+   */
+  @Test
+  void hybridSkipsLockedAdjusterConvergenceChecks() throws Exception {
+    checkAdjuster(true, false);
+  }
+
+  /**
+   * Progress reporting must also ignore an adjuster that cannot execute.
+   *
+   * @throws Exception if execution fails
+   */
+  @Test
+  void progressSkipsLockedAdjusterConvergenceChecks() throws Exception {
+    checkAdjuster(true, true);
+  }
+
+  /**
+   * Active adjusters still participate in both convergence checks.
+   *
+   * @throws Exception if execution fails
+   */
+  @Test
+  void activeAdjustersParticipate() throws Exception {
+    checkAdjuster(false, false);
+    checkAdjuster(false, true);
+  }
+
+  /**
+   * Run a process with an instrumented adjuster at its target.
+   *
+   * @param locked whether the adjuster is locked inactive
+   * @param progress use the progress-reporting execution mode
+   * @throws Exception if execution fails
+   */
+  private void checkAdjuster(boolean locked, boolean progress) throws Exception {
+    Stream feed = new Stream("feed", makeGas(1000.0));
+    Heater heater = new Heater("heater", feed);
+    heater.setOutletTemperature(320.0);
+    AtomicInteger checks = new AtomicInteger();
+    Adjuster adjuster = new Adjuster("adjuster") {
+      private static final long serialVersionUID = 1L;
+
+      /** {@inheritDoc} */
+      @Override
+      public boolean solved() {
+        checks.incrementAndGet();
+        return super.solved();
+      }
+    };
+    adjuster.setAdjustedVariable(feed, "mass flow", "kg/hr");
+    adjuster.setTargetVariable(heater, "pressure", 50.0, "bara");
+    adjuster.setLockedInactive(locked);
+    ProcessSystem process = new ProcessSystem();
+    process.add(feed);
+    process.add(heater);
+    process.add(adjuster);
+    if (progress) {
+      process.runWithProgress(UUID.randomUUID());
+    } else {
+      process.runHybrid(UUID.randomUUID());
+    }
+    if (locked) {
+      assertEquals(0, checks.get());
+    } else {
+      assertTrue(checks.get() > 0);
+    }
+    assertTrue(process.solved());
+    assertEquals(320.0, heater.getOutletStream().getTemperature("K"), 1e-8);
+    assertEquals(1000.0, feed.getFlowRate("kg/hr"), 1e-8);
+  }
 
   private static SystemInterface makeGas(double flowKgHr) {
     SystemInterface fluid = new SystemSrkEos(298.15, 50.0);
