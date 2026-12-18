@@ -1783,13 +1783,35 @@ class HookPluginOnlyTest(unittest.TestCase):
             skill_root / "pyproject.toml",
             "[project]\nname = 'neqsim-bundled-skill'\n",
         )
+        _write(skill_root / "src" / "json" / "__init__.py", "")
+        sibling_skill = (
+            self.root.parent
+            / "neqsim-community"
+            / "skills"
+            / "engineering-data"
+            / "cross-plugin-screening"
+        )
+        _write(
+            sibling_skill.parent.parent.parent / "plugin.json",
+            '{"name":"neqsim-community","version":"1.0.0"}',
+        )
+        _write(
+            sibling_skill / "SKILL.md",
+            "---\nname: cross-plugin-screening\ndescription: Synthetic fixture.\n---\n",
+        )
+        _write(
+            sibling_skill / "pyproject.toml",
+            "[project]\nname = 'neqsim-skill-cross-plugin-screening'\n",
+        )
+        _write(sibling_skill / "src" / "json" / "__init__.py", "")
         runtime_checks = {
             "schema_version": 2,
             "skills": {
                 "alpha": {
-                    "packages": [],
+                    "packages": ["json", "_neqsim_cross_plugin_missing_module_"],
                     "requirements": [
                         "neqsim-bundled-skill>=99",
+                        "neqsim-skill-cross-plugin-screening",
                         "neqsim-bundled-skill 1.0 or later",
                         "neqsim-missing-runtime>=1.0",
                     ],
@@ -1802,16 +1824,93 @@ class HookPluginOnlyTest(unittest.TestCase):
         with self.ns["log"].open("w", encoding="utf-8") as out:
             self.assertEqual(
                 self.ns["import_check"](sys.executable, out),
-                (False, {"distribution:neqsim-missing-runtime"}),
+                (
+                    False,
+                    {
+                        "_neqsim_cross_plugin_missing_module_",
+                        "distribution:neqsim-missing-runtime",
+                    },
+                ),
             )
         self.assertIn(
-            "IMPORT_FAILED=1",
+            "IMPORT_FAILED=2",
+            self.ns["log"].read_text(encoding="utf-8"),
+        )
+        self.assertIn(
+            "FAILED _neqsim_cross_plugin_missing_module_",
             self.ns["log"].read_text(encoding="utf-8"),
         )
         self.assertIn(
             "WARNING invalid requirement 'neqsim-bundled-skill 1.0 or later'",
             self.ns["log"].read_text(encoding="utf-8"),
         )
+        self.assertNotIn(
+            "neqsim-skill-cross-plugin-screening",
+            self.ns["log"].read_text(encoding="utf-8"),
+        )
+
+    def test_import_check_verifies_sibling_requirement_without_explicit_import(self):
+        _write(self.root / "skills" / "alpha" / "SKILL.md", "alpha")
+        sibling = self.root.parent / "community"
+        _write(sibling / "plugin.json", '{"name":"community","version":"1"}')
+        skill = sibling / "skills" / "category" / "example"
+        _write(skill / "SKILL.md", "example")
+        _write(skill / "pyproject.toml", "[project]\nname = 'sibling-example'\n")
+        _write(skill / "src" / "_sibling_example_test" / "__init__.py", "")
+        checks = {
+            "schema_version": 2,
+            "skills": {
+                "alpha": {
+                    "packages": [],
+                    "requirements": ["sibling-example"],
+                    "required_skills": [],
+                    "missing_skills": [],
+                }
+            },
+        }
+        _write(self.root / "skill-runtime-checks.json", json.dumps(checks))
+        site = self.root.parent / "test-site"
+        site.mkdir()
+        with mock.patch.dict(os.environ, {"PYTHONPATH": str(site)}):
+            with self.ns["log"].open("w", encoding="utf-8") as out:
+                ok, failed = self.ns["import_check"](sys.executable, out)
+            self.assertFalse(ok)
+            self.assertEqual(failed, {"distribution:sibling-example"})
+            self.ns["write_skill_registry"](sys.executable, "ready", failed)
+            registry = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
+            self.assertEqual(registry["skills"]["alpha"]["status"], "failed")
+
+            _write(site / "_sibling_example_test" / "__init__.py", "")
+            with self.ns["log"].open("w", encoding="utf-8") as out:
+                self.assertEqual(self.ns["import_check"](sys.executable, out), (True, set()))
+
+            _write(
+                site / "_sibling_example_test" / "__init__.py",
+                "raise RuntimeError('broken dependency')\n",
+            )
+            with self.ns["log"].open("w", encoding="utf-8") as out:
+                self.assertEqual(
+                    self.ns["import_check"](sys.executable, out),
+                    (False, {"distribution:sibling-example"}),
+                )
+            self.assertIn("broken dependency", self.ns["log"].read_text(encoding="utf-8"))
+
+            checks["skills"]["alpha"]["requirements"] = [
+                'sibling-example; python_version < "0"'
+            ]
+            (site / "_sibling_example_test" / "__init__.py").unlink()
+            _write(self.root / "skill-runtime-checks.json", json.dumps(checks))
+            with self.ns["log"].open("w", encoding="utf-8") as out:
+                self.assertEqual(self.ns["import_check"](sys.executable, out), (True, set()))
+
+            checks["skills"]["alpha"]["requirements"] = ["sibling-example"]
+            _write(self.root / "skill-runtime-checks.json", json.dumps(checks))
+            (skill / "src" / "_sibling_example_test" / "__init__.py").unlink()
+            with self.ns["log"].open("w", encoding="utf-8") as out:
+                self.assertEqual(
+                    self.ns["import_check"](sys.executable, out),
+                    (False, {"distribution:sibling-example"}),
+                )
 
     def test_import_check_rejects_unbundled_required_skills(self):
         _write(self.root / "skills" / "alpha" / "SKILL.md", "alpha")
