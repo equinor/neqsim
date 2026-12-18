@@ -1126,7 +1126,11 @@ def bundled_skill_distribution_keys(plugin_root=None):
     if plugin_root is None:
         plugin_root = root
     keys = set()
-    for pyproject in (Path(plugin_root) / "skills").glob("*/pyproject.toml"):
+    skills_root = Path(windows_long_path(Path(plugin_root) / "skills"))
+    for manifest in skills_root.rglob("SKILL.md"):
+        pyproject = manifest.with_name("pyproject.toml")
+        if not pyproject.is_file():
+            continue
         text = pyproject.read_text(encoding="utf-8")
         project = re.search(
             r"^\[project\]\s*$(.*?)(?=^\[|\Z)", text, re.DOTALL | re.MULTILINE
