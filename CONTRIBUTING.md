@@ -191,12 +191,11 @@ NeqSim embraces AI-assisted development. PRs generated with the help of AI codin
 
 **When submitting an AI-assisted PR:**
 
-1. **Mark it** — add `[AI-Assisted]` to the PR title or note it in the description.
-2. **Note testing level** — state whether tests were run locally (`mvnw test`),
+1. **Note testing level** — state whether tests were run locally (`mvnw test`),
    which specific tests passed, and whether static analysis was checked.
-3. **Confirm understanding** — briefly confirm you understand what the code does
+2. **Confirm understanding** — briefly confirm you understand what the code does
    and why the change is appropriate, even if AI generated the initial draft.
-4. **Include prompts (optional)** — if you used a specific prompt or agent workflow
+3. **Include prompts (optional)** — if you used a specific prompt or agent workflow
    that produced the result, sharing it helps reviewers and future contributors.
 
 **What makes a great AI-assisted PR:**
