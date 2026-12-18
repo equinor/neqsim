@@ -1713,12 +1713,21 @@ class HookPluginOnlyTest(unittest.TestCase):
             self.ns["log"].read_text(encoding="utf-8"),
         )
 
-    def test_import_check_skips_requirements_for_bundled_skill_distributions(self):
+    def test_import_check_skips_same_and_sibling_plugin_skill_distributions(self):
         skill_root = self.root / "skills" / "alpha"
         _write(skill_root / "SKILL.md", "alpha")
         _write(
             skill_root / "pyproject.toml",
             "[project]\nname = 'neqsim-bundled-skill'\n",
+        )
+        sibling_skill = self.root.parent / "neqsim-community" / "skills" / "jv-cost-control"
+        _write(
+            sibling_skill.parent.parent / "plugin.json",
+            '{"name":"neqsim-community","version":"1.0.0"}',
+        )
+        _write(
+            sibling_skill / "pyproject.toml",
+            "[project]\nname = 'neqsim-skill-jv-cost-control-screening'\n",
         )
         runtime_checks = {
             "schema_version": 2,
@@ -1727,6 +1736,7 @@ class HookPluginOnlyTest(unittest.TestCase):
                     "packages": [],
                     "requirements": [
                         "neqsim-bundled-skill>=99",
+                        "neqsim-skill-jv-cost-control-screening",
                         "neqsim-missing-runtime>=1.0",
                     ],
                     "required_skills": [],
@@ -1746,6 +1756,10 @@ class HookPluginOnlyTest(unittest.TestCase):
         )
         self.assertNotIn(
             "neqsim-bundled-skill",
+            self.ns["log"].read_text(encoding="utf-8"),
+        )
+        self.assertNotIn(
+            "neqsim-skill-jv-cost-control-screening",
             self.ns["log"].read_text(encoding="utf-8"),
         )
 
