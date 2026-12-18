@@ -1,6 +1,6 @@
 # SURF study specification template (surf_study.v1). Every value that must come from a source reads "unavailable - TO BE CONFIRMED";
 # `neqsim surf-study` refuses to run on an unfilled template (exit code 2). Units are in the key suffix, pressures are absolute (bara),
-# z is elevation above mean sea level (m, up). The complete synthetic example is devtools/surf_examples/four_well_tieback/study.yaml.
+# z is elevation above mean sea level (m, up). The complete synthetic example is devtools/examples/surf_examples/four_well_tieback/study.yaml.
 schema: surf_study.v1
 
 document:

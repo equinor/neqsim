@@ -1,6 +1,6 @@
 """Tests for the process-study-report toolkit (extraction, balances, basis, validation, pipeline).
 
-Uses only the synthetic flowsheet of ``psr_demo`` (SRK, separator + compressor + cooler + recycle).
+Uses only the synthetic flowsheet of ``examples.psr_demo`` (SRK, separator + compressor + cooler + recycle).
 """
 
 import copy
@@ -28,7 +28,7 @@ SKILL = os.path.join(
 
 @pytest.fixture(scope="module")
 def demo_data():
-    import psr_demo
+    from examples import psr_demo
 
     model = psr_demo.build_demo_model()
     first = psr_extract.extract_process(model, "A", "Base", model_name="synthetic")

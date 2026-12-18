@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 def inputs():
     """Load the source and explicit caller-selected scenario."""
-    path = ROOT / "devtools/pvt_examples"
+    path = ROOT / "devtools/examples/pvt_examples"
     return (
         json.loads((path / "reservoir_component_intake.json").read_text()),
         json.loads((path / "reservoir_component_selection.json").read_text()),

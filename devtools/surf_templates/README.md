@@ -12,6 +12,6 @@
   `structure`. Set `structures: []` when there are no templates.
 - Water injection uses `fluids.injection_water`. Supply a positive water fraction and verify liquid conditions separately.
   The E300 reader can add a water component with zero moles, which cannot supply an injection well.
-- The synthetic example `devtools/surf_examples/four_well_tieback/study.yaml` shows every field.
+- The synthetic example `devtools/examples/surf_examples/four_well_tieback/study.yaml` shows every field.
 
 Run: `neqsim surf-study study.yaml --out report --strict`. Stages: `--stage build-model | run | report`.

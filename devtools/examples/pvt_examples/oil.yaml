@@ -352,7 +352,7 @@ data_gaps:
 - No standards conformity or statistical parameter-confidence interval is claimed
 synthetic_reference:
   kind: synthetic_reference
-  reference_generator: pvt_examples/generate_reference.py
+  reference_generator: examples/pvt_examples/generate_reference.py
   engine_source_revision: 336b12e6189d38600eb86c791d40e78569822ff5
   engine_and_workflow_identity: ceb55df5ea44d6a03970333085d3258674c4e0d1d858ce6cc4a586094ac9c38e
   reference_eos: PR, classic mixing rule 2, declared LBC transport

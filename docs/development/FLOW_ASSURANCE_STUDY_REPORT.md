@@ -46,7 +46,7 @@ neqsim flow-assurance-report --init study_inputs
 ```
 
 After filling `route.yaml`, `basis.yaml` and `cases.yaml` (the synthetic example in
-`devtools/fa_examples/offshore_tieback/` shows every field; `devtools/fa_examples/single_flowline/` is a second synthetic
+`devtools/examples/fa_examples/offshore_tieback/` shows every field; `devtools/examples/fa_examples/single_flowline/` is a second synthetic
 example with one source, no junction or PLEM and a route along one axis), run the study. `--strict` returns exit code 1 when a
 validation check fails.
 
