@@ -26,6 +26,9 @@ import neqsim.util.unit.TemperatureUnit;
  * @version $Id: $Id
  */
 public interface SystemInterface extends Cloneable, java.io.Serializable {
+  /** Preserves class tokens serialized by NeqSim 3.31.0. */
+  long serialVersionUID = 7858167945950718241L;
+
   /**
    * return two fluid added as a new fluid.
    *

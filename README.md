@@ -65,14 +65,15 @@ See [neqsim-python](https://github.com/equinor/neqsim-python) for more details.
 <dependency>
   <groupId>com.equinor.neqsim</groupId>
   <artifactId>neqsim</artifactId>
-  <version>3.31.0</version>
+  <version>3.32.0</version>
 </dependency>
 ```
 
 Verify availability on Maven Central before using a newly announced version.
-Read the [3.31.0 release and migration notes](docs/development/release-notes-3.31.0.md)
-before upgrading, especially for CPA-MM fluids and saved models.
-The [3.30.0 migration notes](docs/development/release-notes-3.30.0.md),
+Read the [3.32.0 release and migration notes](docs/development/release-notes-3.32.0.md)
+before upgrading, especially for saved models and transient simulations.
+The [3.31.0 migration notes](docs/development/release-notes-3.31.0.md),
+[3.30.0 migration notes](docs/development/release-notes-3.30.0.md),
 [3.29.0 migration notes](docs/development/release-notes-3.29.0.md),
 [3.28.0 migration notes](docs/development/release-notes-3.28.0.md),
 [3.27.0 migration notes](docs/development/release-notes-3.27.0.md) and
@@ -388,7 +389,7 @@ and the [Where Does This Go? guide](https://github.com/equinor/neqsim-community-
 <dependency>
   <groupId>com.equinor.neqsim</groupId>
   <artifactId>neqsim</artifactId>
-  <version>3.31.0</version>
+  <version>3.32.0</version>
 </dependency>
 ```
 
@@ -815,7 +816,7 @@ If NeqSim contributes to a publication, report, or product, please cite it. The 
 
 **APA-style citation** (software):
 
-> Solbraa, E., & NeqSim Contributors. (2026). *NeqSim: A library for thermodynamic and process simulation* (Version 3.31.0) [Computer software]. Equinor. https://github.com/equinor/neqsim
+> Solbraa, E., & NeqSim Contributors. (2026). *NeqSim: A library for thermodynamic and process simulation* (Version 3.32.0) [Computer software]. Equinor. https://github.com/equinor/neqsim
 
 **BibTeX:**
 
@@ -824,7 +825,7 @@ If NeqSim contributes to a publication, report, or product, please cite it. The 
   author       = {Solbraa, Even and {NeqSim Contributors}},
   title        = {NeqSim: A library for thermodynamic and process simulation},
   year         = {2026},
-  version      = {3.31.0},
+  version      = {3.32.0},
   publisher    = {Equinor},
   url          = {https://github.com/equinor/neqsim},
   license      = {Apache-2.0}

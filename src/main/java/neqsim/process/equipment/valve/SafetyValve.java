@@ -23,6 +23,8 @@ public class SafetyValve extends ThrottlingValve {
   private double blowdownPressure = 0.0; // Pressure at which PSV reseats (closes)
   /** Highest fractional lift reached on the opening curve since the last reseat. */
   private double peakLift;
+  /** Pre-3.32 streams stored only this flag. Retain their opening law until lift history is known. */
+  private boolean isValveOpen;
   private final List<RelievingScenario> relievingScenarios = new ArrayList<>();
   private String activeScenarioName;
 
@@ -225,14 +227,20 @@ public class SafetyValve extends ThrottlingValve {
     double reseat = blowdownPressure > 0.0 ? blowdownPressure : pressureSpec * 0.93;
     double full = Math.max(pressureSpec, fullOpenPressure);
     if (pressure >= full) {
+      isValveOpen = false;
       peakLift = 1.0;
       return 100.0;
     }
     if (pressure <= reseat) {
+      isValveOpen = false;
       peakLift = 0.0;
       return 0.0;
     }
     double span = full - pressureSpec;
+    if (isValveOpen) {
+      return pressure < pressureSpec ? 100.0 * (pressure - reseat) / (pressureSpec - reseat)
+          : 100.0 * (pressure - pressureSpec) / span;
+    }
     double peakPressure = pressureSpec + peakLift * span;
     if (pressure > peakPressure) {
       // This branch is reachable only for a positive lift span.
