@@ -57,6 +57,14 @@ Key characteristics:
 - **Loaded at runtime** into an in-memory H2 database
 - **Extensible** via temporary tables or database modification
 
+The H2 loader indexes `NAME` when it loads the bundled extended component table.
+Component existence checks and the property lookup used by `addComponent` stop at the first matching row.
+
+For repeated cases with the same equation of state, component order, and interaction parameters,
+configure one fluid and `clone()` it for each case. Set temperature and pressure on the clone and
+use `setMolarFlowRates(...)` with amounts in the template's component order to avoid repeating the
+database lookups.
+
 ---
 
 ## Database Location and Format

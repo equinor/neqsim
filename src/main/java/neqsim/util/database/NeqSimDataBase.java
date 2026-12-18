@@ -310,7 +310,7 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
    * @return True if component is found.
    */
   public static boolean hasComponent(String name) {
-    return countRowsByName("comp", name) > 0;
+    return containsComponent("comp", name);
   }
 
   /**
@@ -320,11 +320,11 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
    * @return True if component is found.
    */
   public static boolean hasTempComponent(String name) {
-    return countRowsByName("comptemp", name) > 0;
+    return containsComponent("comptemp", name);
   }
 
   /**
-   * Count the rows of a table whose NAME column equals the given value.
+   * Check whether a table contains a row with the given component name.
    *
    * <p>
    * The name is bound as a parameter rather than concatenated into the SQL text. Component names legitimately contain
@@ -334,19 +334,19 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
    *
    * @param tableName Name of the table to query; must be a literal known to this class.
    * @param name Value to match against the NAME column.
-   * @return Number of matching rows.
+   * @return true if a matching row exists
    */
-  private static int countRowsByName(String tableName, String name) {
+  private static boolean containsComponent(String tableName, String name) {
     if (name == null) {
-      return 0;
+      return false;
     }
-    String sql = "select count(*) from " + tableName + " WHERE NAME=?";
-    try (neqsim.util.database.NeqSimDataBase database = new neqsim.util.database.NeqSimDataBase();
+    String sql = "SELECT 1 FROM " + tableName + " WHERE NAME=?";
+    try (NeqSimDataBase database = new NeqSimDataBase();
         java.sql.PreparedStatement statement = database.getConnection().prepareStatement(sql)) {
       statement.setString(1, name);
-      try (java.sql.ResultSet dataSet = statement.executeQuery()) {
-        dataSet.next();
-        return dataSet.getInt(1);
+      statement.setMaxRows(1);
+      try (ResultSet dataSet = statement.executeQuery()) {
+        return dataSet.next();
       }
     } catch (Exception ex) {
       throw new RuntimeException(ex);
@@ -556,6 +556,11 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
       database.execute("DROP TABLE IF EXISTS " + tableName);
       String sqlString = "CREATE TABLE " + tableName + " AS SELECT * FROM CSVREAD('file:" + url + "')";
       database.execute(sqlString);
+      if ("COMP".equalsIgnoreCase(tableName) && "data/COMP_EXT.csv".equals(path)
+          && database.getConnection().getMetaData().getURL().startsWith("jdbc:h2:")) {
+        createLookupIndex(database, "CREATE INDEX COMP_NAME_IDX ON COMP(NAME)");
+      }
+      createInteractionIndex(database, tableName);
       // System.out.println("Updated table " + tableName + " from file: " + url.getPath());
     } catch (Exception ex) {
       logger.error("Failed updating table " + tableName, ex);
@@ -573,6 +578,7 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
       database.execute("DROP TABLE IF EXISTS " + tableName);
       String sqlString = "CREATE TABLE " + tableName + " AS SELECT * FROM CSVREAD('" + path + "')";
       database.execute(sqlString);
+      createInteractionIndex(database, tableName);
     } catch (Exception ex) {
       logger.error("Failed updating table " + tableName + " from " + path, ex);
       // Restore a usable table (falling back to the bundled default CSV) so the database is not
@@ -584,6 +590,32 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
           "- failed to load table " + tableName + " from " + path + ": " + ex.getMessage());
       invalidInputException.initCause(ex);
       throw new RuntimeException(invalidInputException);
+    }
+  }
+
+  /**
+   * Indexes the pair columns when an H2 interaction table is created or replaced.
+   *
+   * @param database database that owns the table
+   * @param tableName name of the table just created
+   */
+  private static void createInteractionIndex(NeqSimDataBase database, String tableName) {
+    if ("INTER".equalsIgnoreCase(tableName) && database.getConnection() instanceof org.h2.jdbc.JdbcConnection) {
+      createLookupIndex(database, "CREATE INDEX INTER_PAIR_IDX ON INTER(COMP1, COMP2)");
+    }
+  }
+
+  /**
+   * Adds an optional index without treating a successfully loaded table as invalid if indexing fails.
+   *
+   * @param database database that owns the table
+   * @param sql index definition
+   */
+  private static void createLookupIndex(NeqSimDataBase database, String sql) {
+    try {
+      database.getStatement().execute(sql);
+    } catch (SQLException ex) {
+      logger.warn("Could not create lookup index: {}", sql, ex);
     }
   }
 
