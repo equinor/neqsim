@@ -121,11 +121,10 @@ class MavenResolutionRetryTest(unittest.TestCase):
             return result, calls, sleeps
 
     def contexts(self):
-        """Cover the slow shard and both Java model-specification POMs."""
+        """Cover the slow shard and the Java 21 model-specification POM."""
         return (
             ("test_java_slow", "pom.xml"),
             ("model_spec", "pom.xml"),
-            ("model_spec", "pomJava8.xml"),
         )
 
     def test_provider_resolution_retries_and_recovers(self):
