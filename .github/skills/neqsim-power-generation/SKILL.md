@@ -402,7 +402,9 @@ For heat recovery use `getExhaustStream()` (not the legacy consumed-fuel
 outlet). Match fuel supply to the calculated demand. For direct transient
 drives use `configureShaft` with driver-only inertia, run equal-speed
 algebraic compressors before the driver and disable independent speed
-control. Check `DynamicActivationResolver.resolve(gt)` for active configuration;
+control. A type/name-only JSON declaration creates an unconfigured turbine.
+Supply `catalogModel` for operation and reference preceding `compressors`
+when using a `shaft`. Check `DynamicActivationResolver.resolve(gt)` for active configuration;
 `DYNAMIC_LUMPED` alone does not establish shaft readiness. See
 `docs/process/equipment/power_generation.md` for assumptions.
 

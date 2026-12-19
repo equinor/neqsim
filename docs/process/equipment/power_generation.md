@@ -614,7 +614,9 @@ and trip crossings with short steps. `trip()` or crossing either speed
 limit cuts fuel until reconfiguration; coastdown is not clamped at minimum.
 
 For `JsonProcessBuilder`, use unit type `GasTurbineUnit`, `inlet` for fuel,
-`catalogModel`, and `compressors` (array of preceding machine names).
+`catalogModel`, and optional `compressors` (array of preceding machine names).
+A name and type alone declare an unconfigured unit for `autoRun: false`;
+provide the catalogue model before running and at least one compressor for a shaft.
 Optional unit-level `shaft` enables dynamics with numeric `ratedRpm`,
 `minRpm`, `maxRpm`, `inertiaKgM2`, `droop` and `strokeRatePerS`.
 

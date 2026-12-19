@@ -1540,11 +1540,16 @@ public class JsonProcessBuilder {
         transition.setOutletStream(new Stream(name + " out", destination.clone()));
         transitions.add(transition);
         equipment = transition;
-      } else if ("GasTurbineUnit".equalsIgnoreCase(type)) {
+      } else if ("GasTurbineUnit".equalsIgnoreCase(type)
+          && (unitDef.has("catalogModel") || unitDef.has("compressors") || unitDef.has("shaft"))) {
         GasTurbineUnit turbine = new GasTurbineUnit(name);
+        if (!unitDef.has("catalogModel")) {
+          throw new IllegalArgumentException("A configured turbine requires catalogModel");
+        }
         turbine.setSpec(GasTurbineCatalog.get(unitDef.get("catalogModel").getAsString()));
         java.util.Set<String> loads = new java.util.HashSet<>();
-        for (JsonElement element : unitDef.getAsJsonArray("compressors")) {
+        JsonArray compressors = unitDef.has("compressors") ? unitDef.getAsJsonArray("compressors") : new JsonArray();
+        for (JsonElement element : compressors) {
           String load = element.getAsString();
           if (!loads.add(load) || !(namedEquipment.get(load) instanceof Compressor)) {
             throw new IllegalArgumentException("Expected a unique preceding compressor: " + load);
