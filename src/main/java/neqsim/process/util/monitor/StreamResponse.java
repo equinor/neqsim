@@ -15,6 +15,7 @@ import neqsim.standards.gasquality.Standard_ISO6976;
  * @version $Id: $Id
  */
 public class StreamResponse extends BaseResponse {
+  private static final double VAPOR_PRESSURE_TEMPERATURE_C = 37.8;
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(StreamResponse.class);
   public HashMap<String, HashMap<String, Value>> properties = new HashMap<String, HashMap<String, Value>>();
@@ -175,16 +176,23 @@ public class StreamResponse extends BaseResponse {
               neqsim.util.unit.Units.getSymbol("entropy")));
 
       if (name.equals("oil")) {
+        newdata.put("vapor pressure reference temperature",
+            new Value(Double.toString(VAPOR_PRESSURE_TEMPERATURE_C), "C"));
+        newdata.put("vapor pressure composition", new Value("overall stream", ""));
+        newdata.put("TVP method", new Value("two-phase bubble pressure", ""));
+        newdata.put("RVP method", new Value("VPCR4", ""));
         try {
           newdata.put("TVP",
-              new Value(Double.toString(inputStream.getTVP(37.8, "C", neqsim.util.unit.Units.getSymbol("pressure"))),
+              new Value(Double.toString(
+                  inputStream.getTVP(VAPOR_PRESSURE_TEMPERATURE_C, "C", neqsim.util.unit.Units.getSymbol("pressure"))),
                   neqsim.util.unit.Units.getSymbol("pressure")));
         } catch (Exception ex) {
           logger.debug("TVP calculation failed: {}", ex.getMessage());
         }
         try {
           newdata.put("RVP",
-              new Value(Double.toString(inputStream.getRVP(37.8, "C", neqsim.util.unit.Units.getSymbol("pressure"))),
+              new Value(Double.toString(
+                  inputStream.getRVP(VAPOR_PRESSURE_TEMPERATURE_C, "C", neqsim.util.unit.Units.getSymbol("pressure"))),
                   neqsim.util.unit.Units.getSymbol("pressure")));
           newdata.put("relative density",
               new Value(Double.toString(inputStream.getFluid().getPhase(name).getDensity("kg/m3") / 1000.0), "-"));

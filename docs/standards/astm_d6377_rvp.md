@@ -12,6 +12,13 @@ acceptance.
 
 ## Quantities and Method Boundaries
 
+The stream JSON report lists the vapor pressure basis under `properties.oil`.
+`RVP` is raw VPCR4 and `TVP` is two-phase bubble pressure, both at 37.8 C.
+Despite the location of these fields, the calculations use the overall stream
+composition. For a liquid-product comparison, use the separated liquid stream
+and keep the EOS, mixing rule, heavy fractions, water content and pressure units
+identical. Rebuilding the oil phase with another EOS is not a like-for-like test.
+
 The class calculates several distinct quantities at one configured reference temperature.
 
 | NeqSim result | Current calculation | Interpretation |

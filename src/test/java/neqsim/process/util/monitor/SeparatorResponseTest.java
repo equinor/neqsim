@@ -11,9 +11,37 @@ import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.separator.ThreePhaseSeparator;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.standards.oilquality.Standard_ASTM_D6377;
+import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkEos;
 
 public class SeparatorResponseTest {
+  /** Compare the serialized oil properties against the standard on the identical PR liquid. */
+  @Test
+  void oilVaporPressureBasisMatchesStandard() {
+    SystemPrEos fluid = new SystemPrEos(298.15, 3.0);
+    fluid.addComponent("propane", 0.1);
+    fluid.addComponent("n-heptane", 0.9);
+    fluid.setMixingRule("classic");
+    Stream liquid = new Stream("LP liquid", fluid);
+    liquid.run();
+    Standard_ASTM_D6377 standard = new Standard_ASTM_D6377(liquid.getFluid().clone());
+    standard.calculate();
+    JsonObject oil = JsonParser.parseString(liquid.toJson()).getAsJsonObject().getAsJsonObject("properties")
+        .getAsJsonObject("oil");
+    assertEquals("VPCR4", oil.getAsJsonObject("RVP method").get("value").getAsString());
+    assertEquals("two-phase bubble pressure", oil.getAsJsonObject("TVP method").get("value").getAsString());
+    assertEquals("overall stream", oil.getAsJsonObject("vapor pressure composition").get("value").getAsString());
+    JsonObject reference = oil.getAsJsonObject("vapor pressure reference temperature");
+    assertEquals(37.8, reference.get("value").getAsDouble(), 1e-9);
+    assertEquals("C", reference.get("unit").getAsString());
+    for (String key : new String[] {"RVP", "TVP"}) {
+      JsonObject reading = oil.getAsJsonObject(key);
+      assertEquals(standard.getValue(key, reading.get("unit").getAsString()), reading.get("value").getAsDouble(), 1e-5);
+    }
+    assertEquals(3.0, liquid.getPressure("bara"), 1e-8);
+  }
+
   @Test
   void testWrite() {
     SystemSrkEos testSystem = new SystemSrkEos(298.0, 10.0);
