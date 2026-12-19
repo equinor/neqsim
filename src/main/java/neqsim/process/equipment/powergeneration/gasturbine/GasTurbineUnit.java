@@ -183,6 +183,26 @@ public class GasTurbineUnit extends TwoPortEquipment {
     return tripped;
   }
 
+  /**
+   * Check direct-drive configuration without evaluating compressor power before the steady solve.
+   *
+   * @return true for a connected, synchronized shaft with no incompatible overrides
+   */
+  public boolean isShaftConfigured() {
+    if (shaft == null || drivenCompressors.isEmpty() || explicitDemandSet || spec == null || enforcePowerLimit
+        || getInletStream() == null || getInletStream().getFluid() == null) {
+      return false;
+    }
+    double speed = initialized ? shaft.getSpeed() : drivenCompressors.get(0).getSpeed();
+    for (Compressor c : drivenCompressors) {
+      if (c.isSolveSpeed() || Math.abs(c.getSpeed() - speed) > 1e-6 || !Double.isFinite(c.getSpeed())
+          || !Double.isFinite(c.getRotationalInertia()) || c.getRotationalInertia() <= 0) {
+        return false;
+      }
+    }
+    return speed >= 0;
+  }
+
   /** {@inheritDoc} */
   @Override
   public void runTransient(double dt, UUID id) {
@@ -195,17 +215,15 @@ public class GasTurbineUnit extends TwoPortEquipment {
     if (getCalculateSteadyState()) {
       run(id);
     } else {
-      if (shaft == null || drivenCompressors.isEmpty() || explicitDemandSet || spec == null || enforcePowerLimit) {
+      if (!isShaftConfigured()) {
         throw new IllegalStateException(
-            "Configure a shaft with live compressor loads and no steady demand or limit override");
+            "Configure a shaft with fuel, synchronized compressor loads and no steady demand or limit override");
       }
       double inertia = driverInertia;
       double speed = initialized ? shaft.getSpeed() : drivenCompressors.get(0).getSpeed();
       for (Compressor c : drivenCompressors) {
-        if (c.isSolveSpeed() || Math.abs(c.getSpeed() - speed) > 1e-6 || !Double.isFinite(c.getSpeed())
-            || !Double.isFinite(c.getPower()) || !(c.getRotationalInertia() > 0)) {
-          throw new IllegalStateException(
-              "Require synchronized fixed-speed compressors with finite power and positive inertia");
+        if (!Double.isFinite(c.getPower())) {
+          throw new IllegalStateException("Require finite compressor power");
         }
         inertia += c.getRotationalInertia();
       }

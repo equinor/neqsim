@@ -9,7 +9,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.junit.jupiter.api.Test;
+import neqsim.process.dynamics.DynamicActivationResolver;
+import neqsim.process.dynamics.DynamicActivationStatus;
+import neqsim.process.dynamics.DynamicCapability;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -17,6 +19,7 @@ import neqsim.process.processmodel.JsonProcessBuilder;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit tests for the gas turbine fleet right-sizing and retrofit study stack.
@@ -30,6 +33,8 @@ public class GasTurbineUnitTest {
   void combustionPorts() {
     GasTurbineUnit gt = new GasTurbineUnit("GT", fuel().stream, GasTurbineCatalog.get("LM2500"));
     StreamInterface exhaust = gt.getExhaustStream();
+    assertEquals(DynamicCapability.DYNAMIC_LUMPED, gt.getDynamicCapability());
+    assertEquals(DynamicActivationStatus.INACTIVE, DynamicActivationResolver.resolve(gt));
     gt.setDemandedPower(12e6);
     gt.runTransient(1, UUID.randomUUID());
     assertEquals(12e6, gt.getShaftPowerW(), 1);
@@ -42,6 +47,8 @@ public class GasTurbineUnitTest {
     gt.setDemandedPower(0);
     gt.run();
     assertEquals(0, exhaust.getFlowRate("kg/sec"), 1e-8);
+    gt.setCalculateSteadyState(false);
+    assertEquals(DynamicActivationStatus.INCOMPLETE_CONFIGURATION, DynamicActivationResolver.resolve(gt));
   }
 
   /** Test a JSON-wired direct train with algebraic loads, feed disturbance and emergency fuel cut. */
@@ -60,6 +67,7 @@ public class GasTurbineUnitTest {
     ProcessSystem ps = new JsonProcessBuilder().build(json).getProcessSystem();
     GasTurbineUnit gt = (GasTurbineUnit) ps.getUnit("GT");
     ps.run();
+    assertEquals(DynamicActivationStatus.ACTIVE, DynamicActivationResolver.resolve(gt));
     double initial = gt.getShaftPowerW();
     assertTrue(initial > 0);
     ((Stream) ps.getUnit("feed")).setFlowRate(11000, "kg/hr");

@@ -402,7 +402,9 @@ For heat recovery use `getExhaustStream()` (not the legacy consumed-fuel
 outlet). Match fuel supply to the calculated demand. For direct transient
 drives use `configureShaft` with driver-only inertia, run equal-speed
 algebraic compressors before the driver and disable independent speed
-control. See `docs/process/equipment/power_generation.md` for assumptions.
+control. Check `DynamicActivationResolver.resolve(gt)` for active configuration;
+`DYNAMIC_LUMPED` alone does not establish shaft readiness. See
+`docs/process/equipment/power_generation.md` for assumptions.
 
 Each `GasTurbineUnit` aggregates the live shaft demand from any number of
 `Compressor` objects in the same flowsheet — the dispatcher reads it on every
