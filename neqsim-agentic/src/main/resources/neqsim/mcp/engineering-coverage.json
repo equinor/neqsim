@@ -2672,6 +2672,7 @@
     {"id":"neqsim.blackoil.BlackOilFlash","kind":"class","source":"src/main/java/neqsim/blackoil/BlackOilFlash.java","domain":"blackoil","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.blackoil.BlackOilFlashResult","kind":"class","source":"src/main/java/neqsim/blackoil/BlackOilFlashResult.java","domain":"blackoil","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.blackoil.BlackOilPVTTable","kind":"class","source":"src/main/java/neqsim/blackoil/BlackOilPVTTable.java","domain":"blackoil","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.blackoil.BlackOilTableValidator","kind":"class","source":"src/main/java/neqsim/blackoil/BlackOilTableValidator.java","domain":"blackoil","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.blackoil.SystemBlackOil","kind":"class","source":"src/main/java/neqsim/blackoil/SystemBlackOil.java","domain":"blackoil","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.blackoil.io.CMGEOSExporter","kind":"class","source":"src/main/java/neqsim/blackoil/io/CMGEOSExporter.java","domain":"blackoil","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.blackoil.io.EclipseBlackOilImporter","kind":"class","source":"src/main/java/neqsim/blackoil/io/EclipseBlackOilImporter.java","domain":"blackoil","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
