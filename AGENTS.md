@@ -142,6 +142,9 @@ and `@code-review` for independent code review. Commands and blocking rules live
   then use `mvnw.cmd -pl :neqsim-agentic test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
   For Java 8 use `-f pomJava8.xml` on both commands. Do not suppress missing-test failures globally.
   Static analysis `checkstyle:check spotbugs:check pmd:check`.
+- **Layering:** `ArchitectureLayeringTest` (core) fails when thermo/standards, fluidmechanics, pvtsimulation or
+  `process.equipment` reach into a higher layer; move the type down instead of adding an exception
+  (rules and tracked exceptions: `docs/development/BUILD.md` "Layering rules").
 - **Concurrent agent builds:** Before a build, test, formatter or analyzer that writes this checkout,
   coordinate with other sessions and atomically acquire the checkout-root `.agent-build.lock` directory
   (`mkdir`, not a check followed by creation). Record the owning host, PID and task inside it; hold the

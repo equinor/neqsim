@@ -104,6 +104,30 @@ module rename, not yet a thermodynamics/process split.
 `validateSetup()` returns it; the facade classes live in `neqsim-agentic`. The shaded
 Java 17 `neqsim` artifact merges them again; the Java 8 artifact contains only the process part.
 
+### Layering rules (ArchUnit)
+
+`src/test/java/neqsim/ArchitectureLayeringTest.java` encodes the dependency direction the
+planned further split of `neqsim-process` relies on (thermo incl. standards -> fluidmechanics ->
+pvtsimulation -> process equipment and flowsheet -> peripheral process packages such as
+`safety`, `fielddevelopment`, `ml`, `costestimation`, `optimization`). It runs with the normal
+core test suite:
+
+```bash
+./mvnw -pl :neqsim-process test -Dtest=ArchitectureLayeringTest -Dsurefire.failIfNoSpecifiedTests=true
+```
+
+A failure lists the offending class and target. Fix it by moving the type to the lower layer
+or changing the signature with a documented migration. The published `neqsim.process.ml.StateVector` and
+`StateVectorProvider` remain core process contracts with an exact-type architecture
+exception to preserve their binary names and method descriptors. Only add tracked
+exceptions in the test with a written resolution.
+
+The black-oil validator now lives in `neqsim.blackoil`; the old PVT utility remains a
+deprecated facade. `BlackOilPVTTable.validateLiveOil()` and
+`BlackOilConverter.Result.liveOilValidation` return the new result type and require
+callers to recompile. For aqueous scale inventories, pass `stream.getFluid()` to
+`ScalePredictionCalculator.aqueousSpeciesMgL` instead of passing the stream.
+
 ### Current Version
 Check `pom.xml` for the current version:
 ```xml
