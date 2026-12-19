@@ -245,7 +245,12 @@ public final class SchemaCatalog {
         "Named fluid key from the root fluids object. Required target EOS template for a TP StreamTransition."));
     Map<String, Object> propsObj = new LinkedHashMap<String, Object>();
     propsObj.put("type", "object");
-    propsObj.put("description", "Equipment-specific properties as key: [value, unit] pairs");
+    propsObj.put("description",
+        "Use [value, unit] for dimensional inputs, plain numbers for refluxRatio and efficiency. "
+            + "DistillationColumn topPressure/bottomPressure also accept plain bara; outlets are gasOut and liquidOut. "
+            + "Separator entrainment takes an array of objects: value (fraction 0-1), specType (mole/mass/volume, default volume), "
+            + "specifiedStream (feed/product, default product, shared), phaseFrom and phaseTo. "
+            + "ThreePhaseSeparator uses distinct gas/oil/aqueous phases; use oil to aqueous for oil carry-over, not efficiency.");
     unitProps.put("properties", propsObj);
     processItems.put("properties", unitProps);
     processItems.put("required", Arrays.asList("type", "name"));

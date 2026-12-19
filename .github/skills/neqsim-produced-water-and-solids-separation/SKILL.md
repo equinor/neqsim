@@ -1,7 +1,7 @@
 ---
 name: neqsim-produced-water-and-solids-separation
 description: "Guides agents through NeqSim produced-water treatment and solids separation. USE WHEN: users ask to screen produced-water oil removal, hydrocyclone or flotation performance, solids split/dewatering, filtration pressure drop, crystallization, liquid-liquid extraction, water degassing, or pipeline evaporation/dissolution. Anchors: ProducedWaterTreatmentTrain, Hydrocyclone, GasFlotationUnit, SolidsSeparator, Filter, Crystallizer, ProducedWaterDegassingSystem."
-last_verified: "2026-12-16"
+last_verified: "2026-12-19"
 ---
 
 # Produced Water and Solids Separation
@@ -35,6 +35,17 @@ This skill owns separation and treatment equipment. It does not own chemical sel
 | Produced-water gas release: `ProducedWaterDegassingSystem` | `neqsim.process.equipment.util` | Screens dissolved-gas release from water using explicit flow, temperature, inlet, and degasser pressure inputs. | `setWaterFlowRate(value, unit)`, `setWaterTemperature(value, unit)`, `setInletPressure(value, unit)`, `setDegasserPressure(value, unit)` |
 
 ## Build pattern
+
+For a `ThreePhaseSeparator`, use `setEntrainment(0.01, "mole", "feed", "oil", "aqueous")`
+to route 1% of source oil-phase moles to water, not 1% of the whole feed. Reverse
+the phases for water in oil. Use one reference stream per vessel. In JSON supply
+`properties.entrainment` as objects in an array with `value`, `specType`,
+`specifiedStream`, `phaseFrom` and `phaseTo`. The default split is not controlled
+by `setEfficiency`, `setLiquidCarryoverFraction` or `setGasCarryunderFraction`.
+Record each hydrocyclone and flotation inlet's dispersed oil (mg/L), water rate
+and measured source or assumed transfer. Keep mechanical carry-over separate from
+dissolved hydrocarbons; the outlet has no persistent droplet label. Do not infer
+discharge compliance from total hydrocarbons.
 
 `ProducedWaterTreatmentTrain` is a deterministic screening stage model. The stage efficiencies are user inputs as fractions from 0 to 1; they are not derived from hydrocyclone geometry. The example's flow and inlet OiW data are explicit.
 
