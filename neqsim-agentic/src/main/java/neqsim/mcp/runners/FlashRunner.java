@@ -17,7 +17,7 @@ import neqsim.mcp.model.FlashRequest;
 import neqsim.mcp.model.FlashResult;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.mcp.model.ValueWithUnit;
-import neqsim.thermo.util.readwrite.FluidResponse;
+import neqsim.process.util.monitor.FluidResponse;
 import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPCSAFT;

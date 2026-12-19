@@ -4,11 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.FlashRequest;
 import neqsim.mcp.model.FlashResult;
 import neqsim.mcp.model.ValueWithUnit;
+import neqsim.process.util.monitor.FluidResponse;
 
 /**
  * Tests for {@link FlashRunner#runTyped(FlashRequest)}.
@@ -17,6 +20,16 @@ import neqsim.mcp.model.ValueWithUnit;
  * @version 1.0
  */
 class FlashRunnerTypedTest {
+
+  @Test
+  void preservesMonitorFluidResponseApi() throws Exception {
+    assertEquals(FluidResponse.class, FlashResult.class
+        .getConstructor(String.class, String.class, int.class, List.class, FluidResponse.class).getParameterTypes()[4]);
+    assertEquals(FluidResponse.class, FlashResult.class.getMethod("getFluidResponse").getReturnType());
+    FluidResponse response = new FluidResponse("legacy");
+    FlashResult result = new FlashResult("SRK", "TP", 1, new ArrayList<String>(), response);
+    assertEquals(response, result.getFluidResponse());
+  }
 
   @Test
   void testRunTyped_simpleGas() {

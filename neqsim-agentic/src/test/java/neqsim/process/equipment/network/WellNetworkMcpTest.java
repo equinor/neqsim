@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.mcp.runners.ProcessRunner;
 import neqsim.mcp.runners.StreamingRunner;
+import neqsim.mcp.runners.Validator;
 
 /**
  * Tests well-network integration with MCP runners.
@@ -15,6 +16,18 @@ import neqsim.mcp.runners.StreamingRunner;
  * @version 1.0
  */
 class WellNetworkMcpTest {
+  /** Warns about the cost of a thermal network without rejecting it. */
+  @Test
+  void validatesThermalNetworkCost() {
+    JsonObject network = definition();
+    JsonObject settings = network.getAsJsonObject("settings");
+    settings.addProperty("thermal", true);
+    settings.addProperty("timeout_ms", 1);
+    JsonObject validation = JsonParser.parseString(Validator.validate(network.toString())).getAsJsonObject();
+    assertTrue(validation.get("valid").getAsBoolean(), validation::toString);
+    assertTrue(validation.get("issues").toString().contains("THERMAL_NETWORK_COST"));
+  }
+
   /**
    * Creates the two-well network used by the streaming regression.
    *
