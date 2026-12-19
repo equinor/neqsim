@@ -60,6 +60,9 @@ can answer duties without establishing installed capacity or safe operation.
 
 ## Modeling Choices
 
+Use `waterOut` for the three-phase separator water product. Repeated references
+share the same stream after JSON reload; use a splitter to allocate flow.
+
 | Situation | Recommended Pattern |
 |-----------|---------------------|
 | Single train, linear or branched flowsheet | One `ProcessSystem` |

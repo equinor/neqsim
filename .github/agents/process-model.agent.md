@@ -1,6 +1,6 @@
 ---
 name: process-model
-last_verified: "2026-12-17"
+last_verified: "2026-12-19"
 description: "Builds executable NeqSim process simulations from PVT and plant data, including well-to-export models. Assembles and validates ProcessSystem flowsheets with separators, compressors, heat exchangers, valves, distillation, pipelines, recycles and adjusters. Covers TEG dehydration of wet gas to a water dew point specification, glycol regeneration and still vent balances, gas compression, HP/LP separation, and P&ID valve/action scenarios via neqsim.process.operations or MCP runOperationalStudy."
 required_skills:
 - neqsim-cooling-water
@@ -192,6 +192,10 @@ or `includeOperatingReport` when component fractions are needed.
 - **Published external/Colab examples only**: the installed `neqsim` package gateway may be used when the notebook is intentionally demonstrating the released package rather than local workspace changes.
 
 ## Key NeqSim Patterns
+
+When checking a three-phase train after JSON reload, run the restored model
+and compare the `waterOut` flow through the first downstream unit. A successful
+parse alone does not verify the calculation.
 
 For selective MCP readback, use `listUnitVariables` and group up to 64 addresses
 in one `getSimulationVariable` call. Follow the batch example in the

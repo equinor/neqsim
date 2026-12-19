@@ -272,13 +272,18 @@ public class ThreePhaseSeparator extends Separator {
   @Override
   public void setInletStream(StreamInterface inletStream) {
     super.setInletStream(inletStream);
-    if (waterOutStream != null) {
+    if (waterOutStream != null && waterOutStream.getFluid() != null) {
       return;
     }
 
-    thermoSystem = inletStream.getThermoSystem().clone();
-    waterSystem = thermoSystem.phaseToSystem(thermoSystem.getPhases()[1]);
-    waterOutStream = new Stream("waterOutStream", waterSystem);
+    // Name-only construction creates a placeholder that downstream equipment can already reference.
+    SystemInterface seed = inletStream.getFluid().clone();
+    waterSystem = seed.getTotalNumberOfMoles() == 0.0 ? seed : seed.phaseToSystem(seed.getPhases()[1]);
+    if (waterOutStream == null) {
+      waterOutStream = new Stream("waterOutStream", waterSystem);
+    } else {
+      waterOutStream.setThermoSystem(waterSystem);
+    }
   }
 
   /**
