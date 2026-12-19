@@ -92,12 +92,12 @@ direction between them:
 |--------|-----------------|----------|------------|---------|
 | Core | `pom-core.xml` (sources in `src/`) | `neqsim-core` | - | Thermodynamics, PVT, fluid mechanics, process equipment and flowsheet solver, `ValidationResult` |
 | Agentic | `neqsim-agentic/` | `neqsim-agentic` | `neqsim-core` | MCP runners and catalogs (`neqsim.mcp`), agent benchmark tooling (`neqsim.util.agentic`, `ControlsBenchmarkSuite`), the `SimulationValidator`/`AIIntegrationHelper` facade and module contracts (`neqsim.util.validation`), cross-model validation (`neqsim.integration`) |
-| Distribution | `neqsim-distribution/` | `neqsim` | all library modules | Shaded single JAR at the historic coordinates; what neqsim-python ships. Every library module except `neqsim-mcp-server` is included (rule documented in that POM) |
+| Distribution | `neqsim-distribution/` | `neqsim` | all library modules (Java 17); core only (Java 8) | Shaded single JAR at the historic coordinates; what neqsim-python ships. The Java 17 distribution includes agentic; the Java 8 distribution does not. |
 | MCP server | `neqsim-mcp-server/` (profile `-Pserver`) | `neqsim-mcp-server` | `neqsim-agentic` | Quarkus, JDK 21 deployment; not part of the Java 8 build |
 
 `neqsim.util.validation` is a split package: `ValidationResult` stays in core because every
 `validateSetup()` returns it; the facade classes live in `neqsim-agentic`. The shaded
-`neqsim` artifact merges them again.
+Java 17 `neqsim` artifact merges them again; the Java 8 artifact contains only the core part.
 
 ### Layering rules (ArchUnit)
 
@@ -183,7 +183,7 @@ For MCP tests, install the core dependency first, then select only the MCP modul
 ./mvnw -pl :neqsim-agentic test -Dtest=FlashRunnerTest -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
-For the Java 8 reactor, use `-f pomJava8.xml` on **both** commands, with an actual Java 8 runtime. On Windows use `mvnw.cmd` and double quotes around package patterns. Do not disable missing-test failures globally: a selector that matches no tests in its owning module must fail.
+For core tests in the Java 8 reactor, add `-f pomJava8.xml` and use an actual Java 8 runtime. Agentic tests are not part of that reactor. On Windows use `mvnw.cmd` and double quotes around package patterns. Do not disable missing-test failures globally: a selector that matches no tests in its owning module must fail.
 
 ### Test Output
 - **Console**: Test results printed to terminal
