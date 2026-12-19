@@ -66,8 +66,11 @@ and [measurement devices](../process/equipment/measurement_devices.md#historian-
 ### Agent tooling moved to `neqsim-agentic` and layering fixes
 
 The build is now a Maven reactor ([#5520](https://github.com/equinor/neqsim/pull/5520)).
-The shaded `com.equinor.neqsim:neqsim` artifact still contains every class, so
-neqsim-python and single-JAR consumers are unaffected. Consumers of the slim
+The modern Java 17+ shaded `com.equinor.neqsim:neqsim` artifact includes both
+`neqsim-process` and `neqsim-agentic`. The Java 8 distribution includes only
+`neqsim-process` and its dependencies; it no longer includes the agentic classes
+listed below. Java 8 consumers requiring those classes must migrate to Java 17+
+and the modern distribution. Consumers of the slim
 `neqsim-core` artifact and anyone referencing the moved packages must note:
 
 - `neqsim.mcp.*`, `neqsim.util.agentic.*`, `neqsim.integration.*`,
