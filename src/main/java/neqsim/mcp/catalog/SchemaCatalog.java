@@ -1235,6 +1235,18 @@ public final class SchemaCatalog {
 
     properties.put("temperature_C", numberProp("Metering temperature (default: 15 C)"));
     properties.put("pressure_bara", numberProp("Metering pressure (default: 1.01325 bara)"));
+    Map<String, Object> isoOptions = new LinkedHashMap<String, Object>();
+    isoOptions.put("volumeReferenceTemperature_C", numberProp("ISO 6976 volume reference (default: 15 C)"));
+    isoOptions.put("energyReferenceTemperature_C", numberProp("ISO 6976 combustion reference (default: 15 C)"));
+    isoOptions.put("calculationType",
+        enumProp("ISO 6976 energy basis (default: volume)", Arrays.asList("volume", "mass", "molar")));
+    properties.putAll(isoOptions);
+    Map<String, Object> config = new LinkedHashMap<String, Object>();
+    config.put("type", "object");
+    config.put("description", "ISO 6976 options; do not supply conflicting top-level values");
+    config.put("properties", isoOptions);
+    config.put("additionalProperties", false);
+    properties.put("standardConfig", config);
 
     schema.put("properties", properties);
     schema.put("required", Arrays.asList("components", "standard"));
