@@ -3,10 +3,15 @@ package neqsim.pvtsimulation.flowassurance;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonParser;
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * Comprehensive test suite for mineral scale prediction improvements.
@@ -17,6 +22,27 @@ import com.google.gson.JsonParser;
  * </p>
  */
 public class ScalePredictionTest {
+
+  /** Extracts species from a solved fluid without depending on a process stream. */
+  @Test
+  void aqueousSpeciesUseFluidPhaseVolume() {
+    SystemInterface fluid = new SystemSrkEos(273.15, 300.0);
+    fluid.addComponent("methane", 0.85);
+    fluid.addComponent("water", 0.15);
+    fluid.setMixingRule("classic");
+    fluid.setMultiPhaseCheck(true);
+    new ThermodynamicOperations(fluid).TPflash();
+    fluid.initProperties();
+    Map<String, Double> species = ScalePredictionCalculator.aqueousSpeciesMgL(fluid);
+    assertTrue(species.get("water") > 700000.0);
+    assertTrue(species.get("water") < 1200000.0);
+
+    SystemInterface gas = new SystemSrkEos(300.0, 10.0);
+    gas.addComponent("methane", 1.0);
+    gas.setMixingRule("classic");
+    new ThermodynamicOperations(gas).TPflash();
+    assertThrows(IllegalArgumentException.class, () -> ScalePredictionCalculator.aqueousSpeciesMgL(gas));
+  }
 
   // ────────────────────────────────────────────────────────────────
   // ScalePredictionCalculator tests

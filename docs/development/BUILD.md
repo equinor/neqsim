@@ -100,6 +100,10 @@ The former `com.equinor.neqsim:neqsim-core` coordinate is now
 `-pl :neqsim-core` selectors; there is no compatibility artifact. This is a
 module rename, not yet a thermodynamics/process split.
 
+Spotless keeps a separate index per artifact in each build directory. This prevents
+the parent and process module, which share a directory, from invalidating each
+other's formatting cache. A clean build removes these indexes.
+
 `neqsim.util.validation` is a split package: `ValidationResult` stays in process because every
 `validateSetup()` returns it; the facade classes live in `neqsim-agentic`. The shaded
 Java 17 `neqsim` artifact merges them again; the Java 8 artifact contains only the process part.
@@ -113,6 +117,30 @@ now contain `neqsim.thermo.util.readwrite.Value`. Migrate imports and recompile
 clients, including clients that read values from response maps. The monitor
 `FluidComponentResponse` remains available but is deprecated in favor of its
 `neqsim.thermo.util.readwrite` equivalent.
+
+### Layering rules (ArchUnit)
+
+`src/test/java/neqsim/ArchitectureLayeringTest.java` encodes the dependency direction the
+planned further split of `neqsim-process` relies on (thermo incl. standards -> fluidmechanics ->
+pvtsimulation -> process equipment and flowsheet -> peripheral process packages such as
+`safety`, `fielddevelopment`, `ml`, `costestimation`, `optimization`). It runs with the normal
+core test suite:
+
+```bash
+./mvnw -pl :neqsim-process test -Dtest=ArchitectureLayeringTest -Dsurefire.failIfNoSpecifiedTests=true
+```
+
+A failure lists the offending class and target. Fix it by moving the type to the lower layer
+or changing the signature with a documented migration. The published `neqsim.process.ml.StateVector` and
+`StateVectorProvider` remain core process contracts with an exact-type architecture
+exception to preserve their binary names and method descriptors. Only add tracked
+exceptions in the test with a written resolution.
+
+The black-oil validator now lives in `neqsim.blackoil`; the old PVT utility remains a
+deprecated facade. `BlackOilPVTTable.validateLiveOil()` and
+`BlackOilConverter.Result.liveOilValidation` return the new result type and require
+callers to recompile. For aqueous scale inventories, pass `stream.getFluid()` to
+`ScalePredictionCalculator.aqueousSpeciesMgL` instead of passing the stream.
 
 ### Current Version
 Check `pom.xml` for the current version:
