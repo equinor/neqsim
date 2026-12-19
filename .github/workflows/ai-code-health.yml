@@ -6,8 +6,7 @@ permissions:
 on:
   pull_request:
   push:
-    # Temporary exact-head qualification while the modular PR merge ref conflicts.
-    branches: [master, agents/multi-pom-extraction-architecture-setup]
+    branches: [master]
   workflow_dispatch:
 
 jobs:
@@ -106,8 +105,8 @@ jobs:
     name: Code health pre-module compiled consumer
     # Migration-specific qualification; keep the ordinary static gate on all branches.
     if: >-
-      (github.event_name == 'pull_request' && github.event.pull_request.number == 5520) ||
-      (github.event_name == 'push' && github.ref_name == 'agents/multi-pom-extraction-architecture-setup')
+      github.event_name == 'pull_request' &&
+      (github.event.pull_request.number == 5520 || github.event.pull_request.number == 6098)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

@@ -38,8 +38,7 @@ on:
       - ".github/workflows/core-run-build-test-and-javadoc.yml"
       - ".github/workflows/publish-create-release-after-merge.yml"
   push:
-    # Exact-head qualification while the modular PR merge ref is conflicted.
-    branches: [master, agents/multi-pom-extraction-architecture-setup]
+    branches: [master]
     paths:
       - "devtools/**"
       - "pom*.xml"

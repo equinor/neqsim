@@ -11,8 +11,6 @@ on:
   push:
     branches:
       - master
-      # Exact-head qualification while the modular PR merge ref conflicts.
-      - agents/multi-pom-extraction-architecture-setup
   pull_request:
     branches:
       - master

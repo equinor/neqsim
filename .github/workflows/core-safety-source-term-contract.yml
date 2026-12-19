@@ -30,9 +30,6 @@ on:
       - "devtools/pyproject.toml"
       - "devtools/uv.lock"
       - ".github/workflows/core-safety-source-term-contract.yml"
-  push:
-    # Temporary exact-head qualification while the modular PR merge ref conflicts.
-    branches: [agents/multi-pom-extraction-architecture-setup]
   workflow_dispatch:
 
 permissions:

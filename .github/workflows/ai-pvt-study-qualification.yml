@@ -24,8 +24,7 @@ on:
       - "src/main/java/neqsim/thermodynamicoperations/flashops/TPflash.java"
       - "src/main/java/neqsim/physicalproperties/methods/commonphasephysicalproperties/viscosity/LBCViscosityMethod.java"
   push:
-    # Exact-head qualification while the modular PR merge ref is conflicted.
-    branches: [master, agents/multi-pom-extraction-architecture-setup]
+    branches: [master]
     paths:
       - ".github/workflows/ai-pvt-study-qualification.yml"
       - "devtools/pvt_*.py"
