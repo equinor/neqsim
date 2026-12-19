@@ -3176,7 +3176,13 @@ public class NeqSimTools {
         return neqsim.mcp.runners.ResponseSizeGuard.compactJson(result);
       }
       // Preserve explicit null oil properties when only the component split is available.
-      return "characterizeFluid".equals(toolName) ? result.toString() : GSON_PRETTY.toJson(result);
+      if ("characterizeFluid".equals(toolName)) {
+        return result.toString();
+      }
+      String pretty = GSON_PRETTY.toJson(result);
+      int maxBytes = neqsim.mcp.runners.ResponseSizeGuard.getMaxBytes();
+      return maxBytes > 0 && pretty.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > maxBytes
+          ? neqsim.mcp.runners.ResponseSizeGuard.compactJson(result) : pretty;
     } catch (Exception e) {
       JsonObject error = new JsonObject();
       error.addProperty("apiVersion", ApiEnvelope.API_VERSION);
