@@ -566,7 +566,39 @@ def check_spec(spec):
     model["cases"] = _resolve_cases(spec, f)
     f.extend(_check_umbilical(spec, nodes))
     f.extend(_check_criteria(spec))
+    if not any(item["level"] == "error" for item in f):
+        for criterion in spec["acceptance_criteria"]:
+            if criterion["quantity"] != "cooldown_time_h":
+                continue
+            for cid, concept in concepts.items():
+                active = {
+                    eid: {**edges[eid], **(concept["overrides"].get(eid) or {})}
+                    for eid in concept["edges"]
+                }
+                if cooldown_trunk(active) is None:
+                    f.append(
+                        finding(
+                            "warning",
+                            "COOLDOWN-NO-TRUNK",
+                            "%s: no production trunkline in concept %s; cooldown "
+                            "will be NOT ASSESSED, preventing cost ranking."
+                            % (criterion.get("id", "cooldown_time_h"), cid),
+                            cid,
+                        )
+                    )
     return f, model
+
+
+def cooldown_trunk(edges):
+    """Return the first active production trunkline ID, or None."""
+    return next(
+        (
+            eid
+            for eid, e in edges.items()
+            if e["kind"] == "trunkline" and e["service"] == "production"
+        ),
+        None,
+    )
 
 
 def _check_edge(e, nodes, model, src_ids):

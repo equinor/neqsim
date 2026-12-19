@@ -45,6 +45,10 @@ assumption, a requested input or a hand-off - never a silent value. Reuse commun
 
 ### 2. Alternatives and design basis
 
+Before solving, report `COOLDOWN-NO-TRUNK` with the affected concept and criterion.
+Check the production trunkline designation against the route. Without a valid
+target, keep cooldown unassessed and the concept out of the cost ranking.
+
 If the umbilical is out of scope, omit the block and its margin criterion; flag distribution as unassessed and the package as excluded from cost and drawings. The `spare` note is optional.
 Umbilical: do not carry a placeholder. Build the line list (hydraulic, chemical, electrical, fibre) from the services, check existing umbilicals for reuse (series extension from a template, spare tubes), run the functional checks (valve response, service-line pressure drop and displacement, voltage drop, optical budget, control-fluid fill) and the mechanical checks (weight ratio, pull-in, bend radius) with `neqsim-umbilical-design` / `UmbilicalFunctionalDesign` (agent `umbilical-design-agent`), and check host utilities (HPU, chemicals, water injection, power). Treat library cost per km as a placeholder until a vendor budget exists.
 Write `study.yaml` (`neqsim surf-study --init DIR`): at least two meaningful concepts with stable IDs, cases (plateau, turndown, late life/high water), acceptance criteria with sources, data classes. Check against the standards register; no clause is cited unless read.
