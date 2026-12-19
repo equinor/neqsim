@@ -33,6 +33,61 @@ public class ThreePhaseSeparator extends Separator {
   private static final long serialVersionUID = 1000;
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(ThreePhaseSeparator.class);
+  private transient boolean warnedEfficiency;
+  private transient boolean warnedCarryover;
+  private transient boolean warnedCarryunder;
+
+  /**
+   * Stores the legacy efficiency without changing the three-phase split.
+   *
+   * @param efficiency separator efficiency
+   */
+  @Override
+  public void setEfficiency(double efficiency) {
+    super.setEfficiency(efficiency);
+    if (!warnedEfficiency) {
+      warnedEfficiency = true;
+      warnStoredSetting("setEfficiency");
+    }
+  }
+
+  /**
+   * Stores the liquid carry-over fraction without changing the three-phase split.
+   *
+   * @param liquidCarryoverFraction liquid fraction
+   */
+  @Override
+  public void setLiquidCarryoverFraction(double liquidCarryoverFraction) {
+    super.setLiquidCarryoverFraction(liquidCarryoverFraction);
+    if (!warnedCarryover) {
+      warnedCarryover = true;
+      warnStoredSetting("setLiquidCarryoverFraction");
+    }
+  }
+
+  /**
+   * Stores the gas carry-under fraction without changing the three-phase split.
+   *
+   * @param gasCarryunderFraction gas fraction
+   */
+  @Override
+  public void setGasCarryunderFraction(double gasCarryunderFraction) {
+    super.setGasCarryunderFraction(gasCarryunderFraction);
+    if (!warnedCarryunder) {
+      warnedCarryunder = true;
+      warnStoredSetting("setGasCarryunderFraction");
+    }
+  }
+
+  /**
+   * Identifies the supported phase-transfer API.
+   *
+   * @param setter stored-only setter
+   */
+  private void warnStoredSetting(String setter) {
+    logger.warn("{} does not change the ThreePhaseSeparator '{}' outlet split. Use setEntrainment(value, basis, "
+        + "\"feed\", phaseFrom, phaseTo) for carry-over.", setter, getName());
+  }
 
   StreamInterface waterOutStream = new Stream("waterOutStream", waterSystem);
 
