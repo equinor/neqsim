@@ -202,7 +202,8 @@ def cost_topology(spec, model, concept_id, jp):
         "%s cost %s" % (spec["study"]["id"], concept_id)
     )
     sps.setWaterDepthM(float(spec["study"]["water_depth_m"]))
-    sps.setUmbilicalLengthKm(float(spec["umbilical"]["length_m"]) / 1000.0)
+    if spec.get("umbilical"):
+        sps.setUmbilicalLengthKm(float(spec["umbilical"]["length_m"]) / 1000.0)
     region = spec["solver"].get("cost", {}).get("region", "NORWAY")
     sps.setCostRegion(
         C.enum(
@@ -286,6 +287,20 @@ def cost(spec, model, concept_id, jp):
     ]
     caps = data.get("capitalCosts_USD", {})
     total = (data.get("capitalCostSummary_USD") or {}).get("totalSURF")
+    materials = data.get("materialTakeOff", [])
+    quantities = data.get("quantityBasis", {})
+    scope = "SURF only: trees, manifolds, PLETs/PLEMs, jumpers, risers, flowlines"
+    if spec.get("umbilical"):
+        scope += ", umbilical"
+    else:
+        # Even a zero-length estimator package prices terminations and mobilisation.
+        # Keep only the assessed packages in both the roll-up and the MTO.
+        package = caps.pop("umbilicals", None)
+        if total is not None and package is not None:
+            total -= package
+        materials = [item for item in materials if item["category"] != "U"]
+        quantities.pop("totalVesselDays", None)  # includes umbilical installation
+        scope += " (umbilical not assessed or priced)"
     b = data.get("estimateBasis", {})
     return {
         "total_usd": total,
@@ -297,13 +312,13 @@ def cost(spec, model, concept_id, jp):
         "cost_year": b.get("costYear"),
         "location": b.get("locationBasis"),
         "method": b.get("estimatingMethod"),
-        "material_take_off": data.get("materialTakeOff", []),
+        "material_take_off": materials,
         "quality_flags": data.get("qualityFlags", []),
         "design_basis_counts": counts,
         "design_basis_segments": segs,
         "project_costs_usd": data.get("projectCosts_USD", {}),
-        "quantity_basis": data.get("quantityBasis", {}),
-        "scope": "SURF only: trees, manifolds, PLETs/PLEMs, jumpers, risers, flowlines, umbilical, installation as priced by the estimator",
+        "quantity_basis": quantities,
+        "scope": scope + ", installation as priced by the estimator",
         "excluded": [
             "wells (drilling and completion)",
             "host modifications",
