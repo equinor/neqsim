@@ -295,6 +295,26 @@ details.
 
 ---
 
+### Distillation column pressures and outlets
+
+This process fragment connects both products of a `DistillationColumn` to coolers.
+Define `feed` upstream. Plain `topPressure` and `bottomPressure` numbers are in
+bara; pairs carry their own pressure units. Here the bottom pressure is 3.5 bara.
+
+```json
+[
+  {"type":"DistillationColumn","name":"stab","inlet":"feed",
+   "properties":{"numberOfTrays":8,"feedTray":4,"hasCondenser":true,"hasReboiler":true,
+                 "refluxRatio":0.5,"topPressure":[3,"bara"],"bottomPressure":[350,"kPa"]}},
+  {"type":"Cooler","name":"gas","inlet":"stab.gasOut"},
+  {"type":"Cooler","name":"oil","inlet":"stab.liquidOut"}
+]
+```
+
+`gasOut` is the overhead and `liquidOut` the bottoms. If a port appears unresolved
+on older builds such as 3.32.0, try plain pressures in bara. Current builds report
+`INVALID_COLUMN_PRESSURE` with the column and property for invalid pressure inputs.
+
 ## 2. Stream Wiring API
 
 ### Dot-Notation References
@@ -311,6 +331,10 @@ The `inlet` field on each equipment definition uses dot-notation to specify whic
 | `"Comp.outlet"` | `Comp.getOutletStream()` |
 
 Port aliases are case-insensitive: `gasOut`, `gas`, `liquidOut`, `liquid`, `oilOut`, `oil`, `waterOut`, `water`, `outlet`.
+
+For a three-phase separator, `waterOut` is initialized when the feed is connected.
+After a JSON round trip, consumers of that port share one stream. Connecting
+multiple consumers does not divide the flow; use a splitter for physical branches.
 Additional aliases accepted by the builder include `out`, `outStream`, `gasOutStream`,
 `liquidOutStream`, `split0`, `split1`, `splitStream_0`, `splitStream_1`, `outlet0`, `outlet1`,
 `hx0`, and `hx1`.

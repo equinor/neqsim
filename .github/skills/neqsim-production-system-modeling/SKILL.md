@@ -1,7 +1,7 @@
 ---
 name: neqsim-production-system-modeling
 description: "Build NeqSim models from natural language in Python or Java: reservoir, production/injection wells, SURF templates/manifolds/PLEMs, multiphase flowlines and risers, facilities, utilities and downstream processing. USE WHEN: building reservoir-to-products models, coupled deliverability/capacity and equivalent language implementations. Compose core/community specialists and optional enterprise overlays."
-last_verified: "2026-12-08"
+last_verified: "2026-12-19"
 ---
 
 # Natural-language production-system modeling
@@ -163,6 +163,12 @@ For wells commingling in a shared flowline with measured choke drops, use `Flowl
 reset the reservoir pressure with `InflowPerformance.calibrateReservoirPressure(pwf, rate)`, then tune tubing and flowline
 friction multipliers to the measured pressures and use `Well.setReferenceRate` for wells on a non-monotonic lift curve.
 Calibration parameters fitted to single data points are exactly determined, so check them on a hold-out window.
+
+For an existing composition use `WellstreamRecombiner.Wellstream.fromFluid` (stock-tank oil required).
+Use formation GOR only with `Well.setFixedLiftGas(rateSm3PerDay, gas, measuredDepthM)` after setting tubing.
+For `InflowPerformance.backPressure` use a liquid-basis C in this group: divide gas C by formation GOR times
+the oil fraction of liquid. Check `Result.getStatus()`; never calibrate against `NO_OPERATING_POINT`,
+`ALL_DEAD` or `NOT_CONVERGED`, and review `MARGINAL` separately.
 Verified 2026-12-08: the Java class reproduced a Python reference model to 0.0 % in rate for 14 wells on 11 flowlines;
 that is a port check, not a validation against GAP.
 

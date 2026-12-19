@@ -1,6 +1,6 @@
 ---
 name: thermo-fluid
-last_verified: "2026-12-16"
+last_verified: "2026-12-19"
 description: Creates NeqSim thermodynamic fluids, selects EOS and mixing rules (SRK, PR, CPA, Huron Vidal, NRTL), and runs flashes and PT phase envelopes. Handles oil characterization, polar systems, water-glycol freezing diagrams, multiphase checks, phase stability, dew/bubble curves and critical points. Selects physical-property models for density, viscosity, thermal conductivity, binary/effective diffusion and gas-oil-water interfacial tension, with phase guards and validation.
 context_skills:
 - neqsim-physics-explanations
@@ -140,6 +140,10 @@ fluid.getCharacterization().characterisePlusFraction();
 ```
 
 ## Flash Calculations
+
+Use explicit units for TV/PV: `m3`, `L` and `cm3` are total volumes;
+`m3/mol` is multiplied by the system mole count. Use total `m3` for
+compatibility with 3.32.0 and check the recovered volume.
 
 For homogeneous reactive equilibrium, initialize with `init(0)` before setting
 both phase counts to one. Verify the active phase count after `reactiveTPflash()`
