@@ -13,7 +13,9 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonObject;
+import neqsim.process.equipment.absorber.SimpleTEGAbsorber;
 import neqsim.process.equipment.mixer.Mixer;
+import neqsim.process.equipment.separator.ThreePhaseSeparator;
 import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.util.Recycle;
 import neqsim.process.equipment.heatexchanger.Heater;
@@ -131,6 +133,28 @@ class JsonProcessBuilderTest {
         "Nearly-pure H2O stream should have molar mass ~0.018 kg/mol");
   }
 
+  /** Both material outlets must be available to downstream equipment. */
+  @Test
+  void tegAbsorberWiresGasAndSolvent() {
+    String json = "{\"fluid\":{\"model\":\"CPA\",\"temperature\":308.15,\"pressure\":85,\"mixingRule\":10,"
+        + "\"components\":{\"methane\":0.999,\"water\":0.001,\"TEG\":0}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"gas\"},"
+        + "{\"type\":\"Stream\",\"name\":\"lean\",\"composition\":{\"TEG\":0.97,\"water\":0.03}},"
+        + "{\"type\":\"SimpleTEGAbsorber\",\"name\":\"Abs\",\"inlets\":[\"gas\",\"lean\"]},"
+        + "{\"type\":\"Cooler\",\"name\":\"dry\",\"inlet\":\"Abs.gasOut\"},"
+        + "{\"type\":\"Cooler\",\"name\":\"rich\",\"inlet\":\"Abs.liquidOut\"}]}";
+    SimulationResult result = new JsonProcessBuilder().build(json);
+    assertTrue(result.isSuccess(), () -> result.getErrors().toString());
+    ProcessSystem ps = result.getProcessSystem();
+    SimpleTEGAbsorber absorber = (SimpleTEGAbsorber) ps.getUnit("Abs");
+    assertSame(ps.getUnit("gas"), absorber.getGasInStream());
+    assertSame(ps.getUnit("lean"), absorber.getSolventInStream());
+    assertNotNull(absorber.getGasOutStream());
+    assertNotNull(absorber.getSolventOutStream());
+    assertSame(absorber.getGasOutStream(), ((Cooler) ps.getUnit("dry")).getInletStream());
+    assertSame(absorber.getSolventOutStream(), ((Cooler) ps.getUnit("rich")).getInletStream());
+  }
+
   @Test
   void testDistillationColumnConfigFromJson() {
     // A DistillationColumn defined in JSON must pick up its tray count, feed tray, operating
@@ -144,15 +168,48 @@ class JsonProcessBuilderTest {
         + "     \"pressure\": [10.0, \"bara\"]}},"
         + "  {\"type\": \"DistillationColumn\", \"name\": \"deC3\", \"inlet\": \"feed\","
         + "   \"properties\": {\"numberOfTrays\": 6, \"hasReboiler\": true, \"hasCondenser\": true,"
+        + "     \"condenserTemperature\": [100,\"C\"], \"reboilerTemperature\": [200,\"C\"],"
         + "     \"feedTray\": 3, \"refluxRatio\": 1.5, \"topPressure\": 10.0, \"bottomPressure\": 10.5}}" + "]" + "}";
 
     SimulationResult result = new JsonProcessBuilder().build(json);
     DistillationColumn col = (DistillationColumn) result.getProcessSystem().getUnit("deC3");
     assertNotNull(col, "DistillationColumn should be built from JSON");
+    assertEquals(10.0, col.getTopPressure(), 1e-9);
+    assertEquals(10.5, col.getBottomPressure(), 1e-9);
+    assertEquals(373.15, col.getCondenser().getOutletTemperature(), 1e-9);
+    assertEquals(473.15, col.getReboiler().getOutletTemperature(), 1e-9);
+    assertFalse(new JsonProcessBuilder().build(json.replace("\"C\"], \"reboiler", "\"bad\"], \"reboiler")).isSuccess());
     // The reflux-ratio spec (nested on the condenser) must have been applied — this is the spec the
     // generic property applier cannot reach and the new configureDistillationColumn handles.
     assertEquals(1.5, col.getCondenser().getRefluxRatio(), 1e-9,
         "Reflux-ratio spec from JSON must be applied to the column condenser");
+  }
+
+  /** Pressure pairs must not prevent downstream equipment from finding either product. */
+  @Test
+  void columnPressureUnitsAndProductPorts() {
+    String json = "{\"fluid\":{\"model\":\"SRK\",\"temperature\":350,\"pressure\":5,"
+        + "\"components\":{\"propane\":0.4,\"n-butane\":0.35,\"n-pentane\":0.25}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"feed\"},"
+        + "{\"type\":\"DistillationColumn\",\"name\":\"stab\",\"inlet\":\"feed\",\"properties\":{"
+        + "\"numberOfTrays\":8,\"feedTray\":4,\"hasCondenser\":true,\"hasReboiler\":true,"
+        + "\"refluxRatio\":0.5,\"topPressure\":[3,\"bara\"],\"bottomPressure\":[350,\"kPa\"]}},"
+        + "{\"type\":\"Cooler\",\"name\":\"gas\",\"inlet\":\"stab.gasOut\"},"
+        + "{\"type\":\"Cooler\",\"name\":\"oil\",\"inlet\":\"stab.liquidOut\"}]}";
+    SimulationResult result = new JsonProcessBuilder().build(json);
+    assertTrue(result.isSuccess(), () -> result.getErrors().toString());
+    ProcessSystem ps = result.getProcessSystem();
+    DistillationColumn column = (DistillationColumn) ps.getUnit("stab");
+    assertEquals(3.0, column.getTopPressure(), 1e-9);
+    assertEquals(3.5, column.getBottomPressure(), 1e-9);
+    assertSame(column.getGasOutStream(), ((Cooler) ps.getUnit("gas")).getInletStream());
+    assertSame(column.getLiquidOutStream(), ((Cooler) ps.getUnit("oil")).getInletStream());
+    for (String invalid : new String[] {"[350,\"bad\"]", "[350]", "0"}) {
+      SimulationResult bad = new JsonProcessBuilder().build(json.replace("[350,\"kPa\"]", invalid));
+      assertFalse(bad.isSuccess());
+      assertTrue(bad.getErrors().stream().anyMatch(error -> "INVALID_COLUMN_PRESSURE".equals(error.getCode())
+          && error.getMessage().contains("bottomPressure") && error.getMessage().contains("stab")));
+    }
   }
 
   @Test
@@ -985,6 +1042,31 @@ class JsonProcessBuilderTest {
     assertNotNull(process.getUnit("scrubber"));
     assertTrue(process.getUnit("scrubber") instanceof neqsim.process.equipment.separator.GasScrubber);
     assertNotNull(process.getUnit("comp"));
+  }
+
+  /** Each transfer is relative to the source phase rather than the total inlet. */
+  @Test
+  void feedEntrainmentMovesSourcePhaseMass() {
+    String json = "{\"autoRun\":true,\"fluid\":{\"model\":\"SRK\",\"temperature\":298.15,\"pressure\":50,"
+        + "\"mixingRule\":\"classic\",\"multiPhaseCheck\":true,\"components\":{\"methane\":0.7,\"nC10\":0.2,\"water\":0.1}},"
+        + "\"process\":[{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[50000,\"kg/hr\"]}},"
+        + "{\"type\":\"ThreePhaseSeparator\",\"name\":\"HP\",\"inlet\":\"feed\",\"properties\":{\"entrainment\":[]}}]}";
+    ThreePhaseSeparator base = (ThreePhaseSeparator) new JsonProcessBuilder().build(json).getProcessSystem()
+        .getUnit("HP");
+    double oil = base.getOilOutStream().getFlowRate("kg/hr");
+    double water = base.getWaterOutStream().getFlowRate("kg/hr");
+    assertTrue(oil > 0 && water > 0);
+    for (boolean oilToWater : new boolean[] {true, false}) {
+      String pair = oilToWater ? "\"phaseFrom\":\"oil\",\"phaseTo\":\"aqueous\""
+          : "\"phaseFrom\":\"aqueous\",\"phaseTo\":\"oil\"";
+      String spec = "[{\"value\":0.01,\"specType\":\"mole\",\"specifiedStream\":\"feed\"," + pair + "}]";
+      SimulationResult result = new JsonProcessBuilder().build(json.replace("[]", spec));
+      assertTrue(result.isSuccess(), () -> result.getErrors().toString());
+      ThreePhaseSeparator sep = (ThreePhaseSeparator) result.getProcessSystem().getUnit("HP");
+      double transfer = 0.01 * (oilToWater ? oil : -water);
+      assertEquals(oil - transfer, sep.getOilOutStream().getFlowRate("kg/hr"), 1e-5);
+      assertEquals(water + transfer, sep.getWaterOutStream().getFlowRate("kg/hr"), 1e-5);
+    }
   }
 
   @Test

@@ -11,8 +11,12 @@ import neqsim.process.equipment.compressor.driver.GasTurbineDriver;
 import neqsim.process.equipment.stream.EnergyPortDirection;
 import neqsim.process.equipment.stream.EnergyPortMode;
 import neqsim.process.equipment.stream.EnergyType;
+import neqsim.process.equipment.stream.MechanicalShaft;
+import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.thermo.atomelement.Element;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSrkEos;
 
 /**
  * Catalogue-driven gas turbine unit used for dispatch, right-sizing and lifecycle CO2 / fuel studies.
@@ -95,6 +99,162 @@ public class GasTurbineUnit extends TwoPortEquipment {
   private double methaneSlipKgPerS = 0.0;
   private boolean overloaded = false;
   private boolean belowMinLoad = false;
+  private Stream air;
+  private Stream exhaust;
+  private MechanicalShaft shaft;
+  private double ratedRpm;
+  private double minRpm;
+  private double tripRpm;
+  private double driverInertia;
+  private double droop;
+  private double strokeRate;
+  private double valve;
+  private double bias;
+  private boolean initialized;
+  private boolean tripped;
+  private double netTorque;
+
+  /**
+   * Configure a direct, ungeared train. Run the consumers before this unit, without independent speed control.
+   *
+   * @param rated rated speed in rpm
+   * @param minimum underspeed trip in rpm
+   * @param maximum overspeed trip in rpm
+   * @param inertia turbine inertia in kg m2
+   * @param speedDroop fractional speed change per full valve stroke
+   * @param rate maximum valve strokes per second
+   */
+  public void configureShaft(double rated, double minimum, double maximum, double inertia, double speedDroop,
+      double rate) {
+    if (!(minimum > 0 && minimum < rated && rated < maximum && inertia > 0 && speedDroop > 0 && rate > 0)
+        || !Double.isFinite(maximum + inertia + speedDroop + rate)) {
+      throw new IllegalArgumentException("Require positive inertia, droop, slew and minimum < rated < maximum");
+    }
+    ratedRpm = rated;
+    minRpm = minimum;
+    tripRpm = maximum;
+    driverInertia = inertia;
+    droop = speedDroop;
+    strokeRate = rate;
+    shaft = new MechanicalShaft(getName() + " shaft");
+    initialized = false;
+    tripped = false;
+  }
+
+  /**
+   * Return shaft speed.
+   *
+   * @return rpm, NaN without a configured shaft
+   */
+  public double getShaftSpeedRpm() {
+    return shaft == null ? Double.NaN : shaft.getSpeed();
+  }
+
+  /**
+   * Return the accelerating torque used at the beginning of the last step.
+   *
+   * @return torque in N m
+   */
+  public double getNetTorqueNm() {
+    return netTorque;
+  }
+
+  /**
+   * Return the normalized fuel command.
+   *
+   * @return stroke fraction
+   */
+  public double getFuelValveOpening() {
+    return valve;
+  }
+
+  /** Latch the emergency fuel cut until the shaft is reconfigured. */
+  public void trip() {
+    tripped = true;
+    valve = 0;
+  }
+
+  /**
+   * Check the emergency cut.
+   *
+   * @return true when tripped
+   */
+  public boolean isTripped() {
+    return tripped;
+  }
+
+  /**
+   * Check direct-drive configuration without evaluating compressor power before the steady solve.
+   *
+   * @return true for a connected, synchronized shaft with no incompatible overrides
+   */
+  public boolean isShaftConfigured() {
+    if (shaft == null || drivenCompressors.isEmpty() || explicitDemandSet || spec == null || enforcePowerLimit
+        || getInletStream() == null || getInletStream().getFluid() == null) {
+      return false;
+    }
+    double speed = initialized ? shaft.getSpeed() : drivenCompressors.get(0).getSpeed();
+    for (Compressor c : drivenCompressors) {
+      if (c.isSolveSpeed() || Math.abs(c.getSpeed() - speed) > 1e-6 || !Double.isFinite(c.getSpeed())
+          || !Double.isFinite(c.getRotationalInertia()) || c.getRotationalInertia() <= 0) {
+        return false;
+      }
+    }
+    return speed >= 0;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void runTransient(double dt, UUID id) {
+    if (!Double.isFinite(dt) || dt < 0) {
+      throw new IllegalArgumentException("Expected finite non-negative timestep");
+    }
+    if (id != null && id.equals(getCalculationIdentifier())) {
+      return;
+    }
+    if (getCalculateSteadyState()) {
+      run(id);
+    } else {
+      if (!isShaftConfigured()) {
+        throw new IllegalStateException(
+            "Configure a shaft with fuel, synchronized compressor loads and no steady demand or limit override");
+      }
+      double inertia = driverInertia;
+      double speed = initialized ? shaft.getSpeed() : drivenCompressors.get(0).getSpeed();
+      for (Compressor c : drivenCompressors) {
+        if (!Double.isFinite(c.getPower())) {
+          throw new IllegalStateException("Require finite compressor power");
+        }
+        inertia += c.getRotationalInertia();
+      }
+      shaft.setMomentOfInertia(inertia);
+      shaft.setSpeed(speed);
+      if (!initialized) {
+        bias = Math.min(1, Math.max(0, loadFraction));
+        valve = bias;
+        initialized = true;
+      }
+      if (speed >= tripRpm || speed <= minRpm) {
+        trip();
+      }
+      double target = Math.max(0, Math.min(1, bias + (1 - speed / ratedRpm) / droop));
+      valve = tripped ? 0 : valve + Math.max(-strokeRate * dt, Math.min(strokeRate * dt, target - valve));
+      evaluate(id, true);
+      shaft.setGeneratedPower("turbine", shaftPowerW);
+      shaft.setConsumedPower("train", demandedPowerW);
+      netTorque = shaft.getNetTorque();
+      double next = shaft.advanceTransient(dt);
+      for (Compressor c : drivenCompressors) {
+        c.setSpeed(next);
+      }
+      if (!tripped && (next >= tripRpm || next <= minRpm)) {
+        trip();
+        evaluate(id, true);
+      }
+    }
+    increaseTime(dt);
+    setCalculationIdentifier(id);
+  }
 
   /**
    * Construct a unit with a name only — fuel stream and spec must be set separately before running.
@@ -205,6 +365,8 @@ public class GasTurbineUnit extends TwoPortEquipment {
     }
     drivenCompressors.add(compressor);
     consumers.add(new PowerDemandConsumer() {
+      private static final long serialVersionUID = 1L;
+
       @Override
       public double getDemandedPowerW() {
         return compressor.getPower();
@@ -253,6 +415,17 @@ public class GasTurbineUnit extends TwoPortEquipment {
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    initialized = false;
+    evaluate(id, false);
+  }
+
+  /**
+   * Evaluate the performance map for a steady load or the governed shaft.
+   *
+   * @param id calculation identifier
+   * @param governed use the fuel command rather than process demand
+   */
+  private void evaluate(UUID id, boolean governed) {
     if (spec == null) {
       logger.warn("GasTurbineUnit {} has no spec — cannot run", getName());
       getEnergyPort("shaftPower").setDuty(0.0);
@@ -267,6 +440,10 @@ public class GasTurbineUnit extends TwoPortEquipment {
 
     // 1) Available power at site conditions, with degradation derate and exhaust-temperature limit
     this.availablePowerW = getAvailablePowerAtAmbient(ambientTemperatureK);
+    if (governed) {
+      // Constant maximum torque below rated speed, constant maximum power above.
+      availablePowerW *= Math.min(1, shaft.getSpeed() / ratedRpm);
+    }
     this.exhaustTemperatureLimited = isExhaustLimitActive(ambientTemperatureK);
 
     // 2) Demanded power
@@ -300,7 +477,12 @@ public class GasTurbineUnit extends TwoPortEquipment {
       }
     }
 
-    if (this.demandedPowerW <= 0.0) {
+    double output = governed ? valve * availablePowerW : Math.min(demandedPowerW, availablePowerW);
+    if (governed) {
+      loadFraction = valve;
+      belowMinLoad = valve > 0 && valve < performanceMap.getMinLoadFraction();
+    }
+    if (output <= 0.0) {
       // no demand — turbine off
       this.effectiveHeatRateKJPerKWh = 0.0;
       this.fuelMassFlowKgPerS = 0.0;
@@ -313,7 +495,7 @@ public class GasTurbineUnit extends TwoPortEquipment {
       this.noxKgPerS = 0.0;
       this.methaneSlipKgPerS = 0.0;
       getEnergyPort("shaftPower").setDuty(0.0);
-      copyInletToOutlet();
+      updateStreams(id);
       return;
     }
 
@@ -327,7 +509,7 @@ public class GasTurbineUnit extends TwoPortEquipment {
     // 5) Fuel mass flow from heat-rate definition (LHV basis)
     // heatRate [kJ/kWh] = fuel energy / shaft energy
     // fuel energy rate [kW] = heatRate * shaftPower [kW] / 3600
-    double shaftPowerKW = Math.min(this.demandedPowerW, this.availablePowerW) / 1.0e3;
+    double shaftPowerKW = output / 1.0e3;
     double fuelEnergyKW = this.effectiveHeatRateKJPerKWh * shaftPowerKW / 3600.0;
     this.fuelEnergyRateW = fuelEnergyKW * 1.0e3;
     this.shaftPowerW = shaftPowerKW * 1.0e3;
@@ -355,8 +537,8 @@ public class GasTurbineUnit extends TwoPortEquipment {
     this.noxKgPerS = emissions.computeNOxKgPerS(spec.getNoxPpmDLE(), this.exhaustMassFlowKgPerS, 28.7);
     this.methaneSlipKgPerS = emissions.computeMethaneSlipKgPerS(fuel, this.fuelMolarFlowMolPerS);
 
-    getEnergyPort("shaftPower").setDuty(Math.min(this.demandedPowerW, this.availablePowerW));
-    copyInletToOutlet();
+    getEnergyPort("shaftPower").setDuty(shaftPowerW);
+    updateStreams(id);
   }
 
   /** {@inheritDoc} */
@@ -365,7 +547,13 @@ public class GasTurbineUnit extends TwoPortEquipment {
     run(UUID.randomUUID());
   }
 
-  private void copyInletToOutlet() {
+  /**
+   * Update the legacy consumed fuel port and any requested combustion ports.
+   *
+   * @param id calculation identifier
+   */
+  private void updateStreams(UUID id) {
+    setCalculationIdentifier(id);
     if (getInletStream() == null) {
       return;
     }
@@ -374,9 +562,143 @@ public class GasTurbineUnit extends TwoPortEquipment {
       outStream.setName(getName() + " fuel out");
     }
     // Outlet represents the fuel actually consumed (mass flow rebased)
-    SystemInterface outSys = outStream.getFluid();
+    SystemInterface outSys = getInletStream().getFluid().clone();
     if (outSys != null && this.fuelMassFlowKgPerS >= 0.0) {
       outSys.setTotalFlowRate(this.fuelMassFlowKgPerS, "kg/sec");
+      outStream.setThermoSystem(outSys);
+    }
+    if (exhaust != null) {
+      updateCombustion(id);
+    }
+  }
+
+  /**
+   * Enable complete dry-air combustion ports. The legacy outlet remains consumed fuel.
+   *
+   * @return stable exhaust connection at ambient pressure
+   */
+  public StreamInterface getExhaustStream() {
+    if (exhaust == null) {
+      air = new Stream(getName() + " combustion air");
+      exhaust = new Stream(getName() + " exhaust");
+      updateCombustion(getCalculationIdentifier());
+    }
+    return exhaust;
+  }
+
+  /**
+   * Get the required dry atmospheric intake.
+   *
+   * @return calculated air stream
+   */
+  public StreamInterface getAirInletStream() {
+    getExhaustStream();
+    return air;
+  }
+
+  /**
+   * Check whether the optional combustion ports have been requested.
+   *
+   * @return true if the exhaust connection exists
+   */
+  public boolean hasExhaustStream() {
+    return exhaust != null;
+  }
+
+  /**
+   * Return signed unrecovered power from the map using the configured exhaust heat capacity.
+   *
+   * @return fuel LHV minus shaft work and exhaust sensible heat above ambient, W
+   */
+  public double getUnrecoveredPowerW() {
+    return fuelEnergyRateW - shaftPowerW - getExhaustHeatAboveW(ambientTemperatureK);
+  }
+
+  /**
+   * Return the implied net combustion duty on the simulator's enthalpy reference. This includes the change of reference
+   * between reactants and products and is not an independent validation of the catalogue heat rate.
+   *
+   * @return net heat input in W, calculated on fuel actually consumed
+   */
+  public double getCombustionDutyW() {
+    if (fuelMassFlowKgPerS <= 0) {
+      return 0;
+    }
+    SystemInterface products = getExhaustStream().getFluid().clone();
+    SystemInterface intake = air.getFluid().clone();
+    SystemInterface fuel = outStream.getFluid().clone();
+    products.init(2);
+    intake.init(2);
+    fuel.init(2);
+    return shaftPowerW + products.getEnthalpy() - intake.getEnthalpy() - fuel.getEnthalpy();
+  }
+
+  /**
+   * Get directly connected machines, in attachment order.
+   *
+   * @return copy of the compressor list
+   */
+  public List<Compressor> getDrivenCompressors() {
+    return new ArrayList<Compressor>(drivenCompressors);
+  }
+
+  /**
+   * Update the dry-air requirement and wet exhaust using elemental balances for CHON fuels.
+   *
+   * @param id calculation identifier
+   */
+  private void updateCombustion(UUID id) {
+    double intake = exhaustMassFlowKgPerS - fuelMassFlowKgPerS;
+    SystemInterface airFluid = new SystemSrkEos(ambientTemperatureK, ambientPressureBara);
+    airFluid.addComponent("nitrogen", 0.79);
+    airFluid.addComponent("oxygen", 0.21);
+    airFluid.setMixingRule("classic");
+    airFluid.init(0);
+    double mol = intake > 0 ? intake / airFluid.getMolarMass() : 1;
+    double nitrogen = mol * 0.79;
+    double oxygen = mol * 0.21;
+    double carbon = 0;
+    double water = 0;
+    if (fuelMolarFlowMolPerS > 0) {
+      SystemInterface fuel = getInletStream().getFluid();
+      for (int i = 0; i < fuel.getNumberOfComponents(); i++) {
+        double n = fuelMolarFlowMolPerS * fuel.getComponent(i).getz();
+        if (n <= 0) {
+          continue;
+        }
+        Element atoms = fuel.getComponent(i).getElements();
+        if (atoms.getElementNames() == null) {
+          throw new IllegalArgumentException("Missing elemental data for " + fuel.getComponent(i).getComponentName());
+        }
+        for (String atom : atoms.getElementNames()) {
+          if (!atom.matches("[CHON]")) {
+            throw new IllegalArgumentException("Unsupported combustion element: " + atom);
+          }
+        }
+        carbon += n * atoms.getNumberOfElements("C");
+        water += n * atoms.getNumberOfElements("H") / 2;
+        nitrogen += n * atoms.getNumberOfElements("N") / 2;
+        oxygen += n * atoms.getNumberOfElements("O") / 2;
+      }
+    }
+    oxygen -= carbon + water / 2;
+    if (intake < 0 || oxygen < 0) {
+      throw new IllegalStateException("Exhaust map implies insufficient air for complete combustion");
+    }
+    SystemInterface gas = new SystemSrkEos(intake > 0 ? exhaustTemperatureK : ambientTemperatureK, ambientPressureBara);
+    gas.addComponent("nitrogen", nitrogen);
+    gas.addComponent("oxygen", oxygen);
+    gas.addComponent("CO2", carbon);
+    gas.addComponent("water", water);
+    gas.setMixingRule("classic");
+    gas.init(0);
+    airFluid.setTotalFlowRate(intake, "kg/sec");
+    gas.setTotalFlowRate(exhaustMassFlowKgPerS, "kg/sec");
+    air.setThermoSystem(airFluid);
+    exhaust.setThermoSystem(gas);
+    if (intake > 0) {
+      air.run(id);
+      exhaust.run(id);
     }
   }
 

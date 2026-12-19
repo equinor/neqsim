@@ -6,11 +6,12 @@ import java.util.Locale;
  * Burgoyne-Nielsen (2026) drop-in binary-interaction parameters for the Soreide-Whitson model.
  *
  * <p>
- * The aqueous coefficients use the authors' November 2026 coupled-equilibrium refit (procedure 1). The correlations use
- * the original Soreide-Whitson water alpha function and the regression's fixed critical temperatures for reduced
+ * The aqueous coefficients use the authors' coupled-equilibrium refit (procedure 1), including the December 2026
+ * correction to nitrogen salinity coefficients on a salt-free mole-fraction basis (V1.1). The correlations use the
+ * original Soreide-Whitson water alpha function and the regression's fixed critical temperatures for reduced
  * temperature. The published non-aqueous BIPs are from Fluid Phase Equilibria 114824 (2026),
  * doi:10.1016/j.fluid.2026.114824. See <a href=
- * "https://github.com/mwburgoyne/SW_Framework_Refresh/blob/procedure1-2026-11/procedure1_refit/results/p1_params.json">
+ * "https://github.com/mwburgoyne/SW_Framework_Refresh/blob/brine-basis-2026-12/brine_basis_refit/results/v11_params.json">
  * the tagged coefficient source</a>.
  * </p>
  */
@@ -32,7 +33,7 @@ final class SoreideWhitson2026ParameterSet {
         -0.007355686498441823, 0.1896),
     H2S(373.20, 0.04743797774228006, -0.09161393978798885, 0.049823955842864476, 0.0, 0.0, 0.1610),
     METHANE(190.60, 0.1343908999845734, -0.13425828898747677, 0.040842761446578946, 0.0, 0.0, 0.4850),
-    NITROGEN(126.10, 0.2194835079768253, -0.14859950898753865, 0.030616725180758284, 0.0, 0.0, 0.4778),
+    NITROGEN(126.10, 0.2163030609293325, -0.1463516119186371, 0.029488645422283494, 0.0, 0.0, 0.4778),
     HYDROGEN(33.145, 0.37671225100706046, -0.06473044235781623, 0.0031554140401859033, 0.0, 0.0, 0.4680),
     ETHANE(305.40, 0.07776955167556454, -0.12336029130715784, 0.06258661601243726, 0.0, 0.0, 0.4920),
     PROPANE(369.80, 0.05805669163435654, -0.11105470117150809, 0.0692266175055278, 0.0, 0.0, 0.5525),

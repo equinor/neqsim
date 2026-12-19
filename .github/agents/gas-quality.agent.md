@@ -1,6 +1,6 @@
 ---
 name: gas-quality
-last_verified: "2026-12-14"
+last_verified: "2026-12-19"
 description: Calculates gas properties per industry standards — ISO 18453 (GERG-water water dew point), ISO 6976 (calorific value, Wobbe index, density), ISO 6578 (LNG custody transfer), AGA 3/7 (flow measurement), GPA 2145/2172 (physical constants), and European gas quality standards (EN 16723, EN 16726). Handles fiscal metering, sales gas specs, and quality compliance checking.
 required_skills:
 - neqsim-api-patterns
@@ -105,6 +105,9 @@ double gcv = iso6976.getValue("SuperiorCalorificValue");
 double wobbe = iso6976.getValue("SuperiorWobbeIndex");
 double relDensity = iso6976.getValue("RelativeDensity");
 ```
+
+For MCP ISO 6976 check `edition`, `energyUnit` and both reference temperatures
+before comparing results. Do not read a mass or normal-volume result as `Sm3`.
 
 Use the [ISO 6976 unit guide](../../docs/standards/iso6976_calorific_values.md#stream-convenience-method-summary)
 to label each result. Record both temperatures and the basis. Relative density is dimensionless.

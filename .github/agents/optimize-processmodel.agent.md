@@ -1,5 +1,6 @@
 ---
 name: optimize-processmodel
+last_verified: "2026-12-19"
 description: "Runs closed-loop agentic optimization of a large, already-built multi-area NeqSim ProcessModel plant across years/scenarios - drives compressor pressures, heater temperatures, stage pressures and routing with getAdjustableParameters, runUntilConverged gating, compressor surge margins and RVP specs, minimising power or maximising export with penalty-based feasibility. Distinct from @optimize (single flowsheet) and @field-development."
 required_skills:
 - neqsim-agentic-process-optimization
@@ -49,6 +50,8 @@ ALWAYS read these skills before proceeding:
    large penalty, never a misleading objective and never a crash.
 5. **Score from real equipment.** Compression power and surge margins come from
    `Compressor.getOperatingPoint()`; RVP comes from `Standard_ASTM_D6377` `RvpResult`.
+   Match the specification method before comparing with stream JSON: its RVP
+   is raw VPCR4 at 37.8 C on the overall stream, not correlated RVPE.
    For a one-call product-quality observable use
    `ProcessAutomation.getProductQualityJson(address)` (RVP/TVP + gas
    cricondenbar/cricondentherm on a cloned fluid, never throws). Test compressor margins

@@ -6,6 +6,11 @@ last_verified: "2026-12-19"
 
 # Dynamic Simulation Guidance
 
+Check `data.dynamicCapabilities`, `warnings` and `qualityGate` even on success.
+`runDynamic` calls `prepareDryGasStartup()` on solved separators before instrumentation.
+Direct Java callers opt in; explicit levels are retained. Review
+pressure excursions, level limits and bounded AUTO loop saturation before using trends.
+
 For a steady single-area JSON handoff use `runDynamic.dynamicPreparation`
 with `autoSize:true`, optionally `vesselBasis:"SIZED"` and `proposeControls:true`.
 Review missing actuators, speed screening and utility holds before reusing

@@ -67,6 +67,19 @@ process.run();
 
 ## Steady-to-Dynamic Handoff
 
+External mass balance can close while an internal loop is still drifting:
+the return cancels at the flowsheet boundary. For each tear, retain the inlet
+guess **before** the iteration updates it and compare it with the calculated
+return at the same boundary. Check component rates, temperature and pressure
+against the specified tolerances. Two references to the same updated stream
+cannot establish closure.
+
+When a heater or pressure sweep produces a sharp rise in recycle relative to
+fresh feed, replay the point from an independent initial state and check
+equipment capacity. High circulation alone does not prove divergence. Do not
+initialize a transient from a point with unresolved residuals, even if the
+process quality gate passed.
+
 Use the same `Recycle` object for the converged steady state and the following
 transient. In steady state, `ProcessSystem` iterates the tear stream with the
 configured direct-substitution, Wegstein, or Broyden method. In transient mode,

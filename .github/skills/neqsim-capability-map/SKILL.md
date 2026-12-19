@@ -1,7 +1,7 @@
 ---
 name: neqsim-capability-map
 description: "Structured inventory of NeqSim's capabilities by engineering discipline. USE WHEN: checking what NeqSim can do, planning implementations, assessing gaps for engineering tasks, or routing work to the right agent. Covers thermodynamics, process equipment, PVT, standards, mechanical design, flow assurance, safety, and economics."
-last_verified: "2026-11-22"
+last_verified: "2026-12-19"
 ---
 
 # NeqSim Capability Map
@@ -83,8 +83,8 @@ and campaign #3153 completion gates.
 
 | Class | Fluid Type | Notes |
 |-------|-----------|-------|
-| `SystemPCSAFT` | Polymers, associating | PC-SAFT |
-| `SystemPCSAFTa` | PC-SAFT variant | Alternative parameterization |
+| `SystemPCSAFT` | Polymers, non-associating fluids | PC-SAFT without site association |
+| `SystemPCSAFTa` | Associating fluids | Check the site schemes and SAFT energy/volume parameters. `PhasePCSAFTaTest` checks 2B methanol and 4C water/2B methanol site balances; it does not validate caloric properties. |
 
 ### Other / Specialized
 

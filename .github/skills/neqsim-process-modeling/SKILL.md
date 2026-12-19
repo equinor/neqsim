@@ -1,7 +1,7 @@
 ---
 name: neqsim-process-modeling
 description: "Process modeling and flowsheet construction patterns for NeqSim. USE WHEN: building executable NeqSim process simulations, ProcessSystem flowsheets, or runnable process models with streams, separators, compressors, heat exchangers, valves, pumps, distillation columns, recycles, adjusters, topology checks, result extraction, and engineering validation - for example a multi-stage gas compression train with intercooling, an HP/LP separation train, or a gas treatment unit."
-last_verified: "2026-12-17"
+last_verified: "2026-12-19"
 ---
 
 # NeqSim Process Modeling Skill
@@ -44,6 +44,12 @@ specialists such as mechanical design, safety, plant data, and reporting.
    `makeRecycles()` or `setAutoRecycles(true)` for supported mixer/manifold loops.
    For coupled models, check the boolean from `runUntilConverged(n)` and retain
    residual/iteration evidence. A returned `run()` call is not convergence proof.
+   A passing `runProcess` quality gate or external mass balance cannot prove
+   internal recycle closure. Compare each calculated return with the tear guess
+   used in that iteration (component rates, temperature and pressure). Do not
+   compare two aliases of the updated stream. If evidence is unavailable, mark
+   closure unverified. For abrupt circulation changes, repeat from an independent
+   initialization and check equipment capacity before accepting the point.
 6. **Validate each accepted case**: external total/component balances, energy
    closure where heat/work matters, phase identity, feasible equipment limits,
    independent benchmark and repeat/nearby-point behavior. Missing evidence
@@ -59,6 +65,9 @@ identify missing decision-critical data. A thermodynamic operating-point model
 can answer duties without establishing installed capacity or safe operation.
 
 ## Modeling Choices
+
+Use `waterOut` for the three-phase separator water product. Repeated references
+share the same stream after JSON reload; use a splitter to allocate flow.
 
 | Situation | Recommended Pattern |
 |-----------|---------------------|
@@ -368,6 +377,9 @@ of percent.
 - `neqsim-input-validation` — pre-simulation physical bounds and component checks.
 - `neqsim-troubleshooting` — flash and process convergence recovery.
 - `neqsim-process-extraction` — JSON builder and route extraction from documents.
+  For `SimpleTEGAbsorber`, list wet gas then lean solvent in `inlets`; use
+  `gasOut` and `liquidOut`. Column `condenserTemperature` and `reboilerTemperature`
+  accept kelvin or a value/unit pair such as `[200, "C"]`.
 - `neqsim-notebook-patterns` — executable notebook structure and devtools setup.
 - `neqsim-process-safety` — barrier, HAZOP, LOPA and SIL framing for the safety
   step above.

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -20,6 +21,43 @@ import com.google.gson.JsonParser;
  * @version 1.0
  */
 class DynamicRunnerTest {
+
+  /** Gas-only inventory must fill the vessel from the first sample. */
+  @Test
+  void drySeparatorMaintainsPressure() {
+    String json = "{\"fluid\":{\"model\":\"SRK\",\"pressure\":30,\"temperature\":303.15,"
+        + "\"components\":{\"methane\":0.95,\"ethane\":0.05}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[100000,\"kg/hr\"]}},"
+        + "{\"type\":\"Separator\",\"name\":\"KO\",\"inlet\":\"feed\","
+        + "\"properties\":{\"internalDiameter\":2,\"separatorLength\":5}}]}";
+    JsonObject input = new JsonObject();
+    input.addProperty("processJson", json);
+    input.addProperty("duration_seconds", 1);
+    input.addProperty("timeStep_seconds", 0.5);
+    JsonObject result = JsonParser.parseString(DynamicRunner.run(input.toString())).getAsJsonObject();
+    assertEquals("success", result.get("status").getAsString(), result::toString);
+    JsonObject data = result.getAsJsonObject("data");
+    assertTrue(data.getAsJsonObject("dynamicCapabilities").has("KO"));
+    JsonObject tags = data.getAsJsonObject("transmitters");
+    assertEquals(0, tags.getAsJsonObject("LT-KO").getAsJsonArray("values").get(0).getAsDouble(), 1e-9);
+    assertEquals(30, tags.getAsJsonObject("PT-KO").getAsJsonArray("values").get(1).getAsDouble(), 0.1);
+    assertEquals("passed", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+  }
+
+  /** A sustained limit is distinct from touching the bound on half the steps. */
+  @Test
+  void checksDeclaredControllerBounds() {
+    JsonObject data = JsonParser
+        .parseString("{\"controlPhilosophy\":{\"loops\":["
+            + "{\"tag\":\"LIC\",\"minOutput\":10,\"maxOutput\":80}]},\"controllerOutput\":{\"LIC\":[null,80,60]}}")
+        .getAsJsonObject();
+    JsonArray warnings = new JsonArray();
+    DynamicRunner.checkControllerLimits(data, warnings);
+    assertEquals(0, warnings.size());
+    data.getAsJsonObject("controllerOutput").getAsJsonArray("LIC").add(80);
+    DynamicRunner.checkControllerLimits(data, warnings);
+    assertEquals(1, warnings.size());
+  }
 
   /** Malformed JSON and a valid non-object document both retain the public parse-error code. */
   @Test

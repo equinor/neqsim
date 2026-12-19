@@ -100,6 +100,10 @@ The former `com.equinor.neqsim:neqsim-core` coordinate is now
 `-pl :neqsim-core` selectors; there is no compatibility artifact. This is a
 module rename, not yet a thermodynamics/process split.
 
+Spotless keeps a separate index per artifact in each build directory. This prevents
+the parent and process module, which share a directory, from invalidating each
+other's formatting cache. A clean build removes these indexes.
+
 `neqsim.util.validation` is a split package: `ValidationResult` stays in process because every
 `validateSetup()` returns it; the facade classes live in `neqsim-agentic`. The shaded
 Java 17 `neqsim` artifact merges them again; the Java 8 artifact contains only the process part.
@@ -425,7 +429,10 @@ an optional enterprise installation. The workflow also runs the production guard
 and persistent-ledger regression suite.
 
 The Java 21 fast-test matrix uses `fail-fast: false`, so a Windows failure does not
-cancel the Ubuntu tests or hide their diagnostics. Each job retains its Surefire
+cancel the Ubuntu tests or hide their diagnostics. Both fast-test platforms run
+`-Dsurefire.forkCount=3`; the Ubuntu step generates the JaCoCo report only on
+master pushes and manual dispatches, while pull-request runs on both platforms
+skip JaCoCo. Each job retains its Surefire
 reports as `fast-test-reports-<platform>`, including after failure when reports are
 available.
 

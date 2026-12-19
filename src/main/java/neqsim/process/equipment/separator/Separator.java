@@ -219,6 +219,17 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     isInitTransient = true;
   }
 
+  /**
+   * Prepare a solved gas-only vessel for an empty-liquid startup unless an operating level was specified. Call before
+   * transient initialization; existing inventories and explicit levels are left unchanged.
+   */
+  public void prepareDryGasStartup() {
+    if (!isInitTransient && !operatingLevelSpecified && thermoSystem2 != null && thermoSystem2.getNumberOfPhases() == 1
+        && thermoSystem2.hasPhaseType("gas")) {
+      liquidLevel = 0.0;
+    }
+  }
+
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
   /** Logger object for class. */
