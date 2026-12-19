@@ -140,10 +140,25 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+      # Coverage is uploaded only from master pushes and manual dispatches, so
+      # pull-request fast tests skip JaCoCo on both platforms.
       - name: Run fast tests and generate JaCoCo report
-        if: matrix.verify_jacoco
+        if: >-
+          ${{
+            matrix.verify_jacoco &&
+            (github.event_name == 'workflow_dispatch' ||
+             (github.event_name == 'push' && github.ref == 'refs/heads/master'))
+          }}
         run: mvn -B test -ntp -DskipITs -Dsurefire.forkCount=3
-      - name: Run fast tests, do not generate JaCoCo report
+      - name: Run fast tests on Ubuntu without JaCoCo report
+        if: >-
+          ${{
+            matrix.verify_jacoco &&
+            !(github.event_name == 'workflow_dispatch' ||
+              (github.event_name == 'push' && github.ref == 'refs/heads/master'))
+          }}
+        run: mvn -B test -ntp -DskipITs "-Djacoco.skip=true" -Dsurefire.forkCount=3
+      - name: Run fast tests on Windows
         if: ${{ !matrix.verify_jacoco }}
         # PR #4484: Temurin 21.0.12.1 on Windows crashed with an access violation
         # in the C2-compiled EJML LU solve during PTPhaseEnvelopeReferenceEosTest.
@@ -155,7 +170,10 @@ jobs:
           JAVA_TOOL_OPTIONS: >-
             -XX:CompileCommand=exclude,org.ejml.dense.row.linsol.lu.LinearSolverLu_DDRM::solve
             -XX:CompileCommand=exclude,neqsim.thermo.phase.PhaseSrkCPA::initCPAMatrix
-        run: mvn -B test -ntp -DskipITs "-Djacoco.skip=true"
+        # Public windows-latest runners have 4 vCPU and 16 GB; three forks at
+        # -Xmx3g match the Ubuntu fast-test parallelism. PowerShell splits the
+        # unquoted -Dsurefire.forkCount=3 argument, so quote it like jacoco skip.
+        run: mvn -B test -ntp -DskipITs "-Djacoco.skip=true" "-Dsurefire.forkCount=3"
       - name: Retain fast-test reports
         if: always()
         uses: actions/upload-artifact@v7

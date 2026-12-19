@@ -371,7 +371,10 @@ an optional enterprise installation. The workflow also runs the production guard
 and persistent-ledger regression suite.
 
 The Java 21 fast-test matrix uses `fail-fast: false`, so a Windows failure does not
-cancel the Ubuntu tests or hide their diagnostics. Each job retains its Surefire
+cancel the Ubuntu tests or hide their diagnostics. Both fast-test platforms run
+`-Dsurefire.forkCount=3`; the Ubuntu step generates the JaCoCo report only on
+master pushes and manual dispatches, while pull-request runs on both platforms
+skip JaCoCo. Each job retains its Surefire
 reports as `fast-test-reports-<platform>`, including after failure when reports are
 available.
 
