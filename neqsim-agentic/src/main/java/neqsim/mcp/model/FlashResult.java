@@ -2,7 +2,7 @@ package neqsim.mcp.model;
 
 import java.util.ArrayList;
 import java.util.List;
-import neqsim.process.util.monitor.FluidResponse;
+import neqsim.thermo.util.readwrite.FluidResponse;
 
 /**
  * Typed result model for flash calculations.
@@ -80,7 +80,7 @@ public class FlashResult {
   /**
    * Gets the full fluid response.
    *
-   * @return the FluidResponse object
+   * @return the thermodynamic FluidResponse object
    */
   public FluidResponse getFluidResponse() {
     return fluidResponse;
