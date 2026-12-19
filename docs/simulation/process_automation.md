@@ -159,6 +159,7 @@ Variables use dot-notation addresses:
 | `Mixer` | `outletStream` |
 | `Splitter` | `splitStream_0`, `splitStream_1`, ... |
 | `DistillationColumn` | `condenserStream`, `reboilerStream` |
+| `SimpleTEGAbsorber` | `gasOut`, `liquidOut` (rich solvent); order `inlets` as wet gas, lean solvent |
 
 ### Stream Properties
 
@@ -211,7 +212,7 @@ The automation API covers 20+ equipment types:
 | `Pipeline` | pressure/temperature at inlet/outlet |
 | `Ejector` | outletPressure (INPUT) + stream ports |
 | `GibbsReactor` | temperature, pressure, outletTemperature (INPUT) |
-| `DistillationColumn` | numberOfTrays, condenserTemperature, reboilerTemperature |
+| `DistillationColumn` | numberOfTrays, condenserTemperature, reboilerTemperature (temperatures in K or pairs such as `[200, "C"]`) |
 | `Recycle` | errorFlow, errorTemperature, errorPressure, flowTolerance (INPUT) |
 | `ComponentSplitter` | splitFactor_0, splitFactor_1, ... (INPUT) |
 | `Mixer` | temperature, pressure + outletStream |
