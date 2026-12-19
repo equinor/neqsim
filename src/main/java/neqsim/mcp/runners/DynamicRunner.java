@@ -16,6 +16,7 @@ import neqsim.process.equipment.separator.Separator;
 import neqsim.process.measurementdevice.LevelTransmitter;
 import neqsim.process.measurementdevice.MeasurementDeviceInterface;
 import neqsim.process.measurementdevice.PressureTransmitter;
+import neqsim.process.processmodel.ProcessModel;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.util.DynamicProcessHelper;
 
@@ -144,8 +145,12 @@ public class DynamicRunner {
           : ModelRegistry.resolve(input.get("processJson").getAsString());
       String normalizedProcessJson = ProcessRunner.normalizeProcessJson(processJsonStr);
 
-      java.util.concurrent.atomic.AtomicReference<ProcessSystem> initialized = new java.util.concurrent.atomic.AtomicReference<>();
-      String ssResult = ProcessRunner.validateAndRun(normalizedProcessJson, initialized::set);
+      java.util.concurrent.atomic.AtomicReference<ProcessSystem> initialized =
+          new java.util.concurrent.atomic.AtomicReference<ProcessSystem>();
+      java.util.concurrent.atomic.AtomicReference<ProcessModel> initializedModel =
+          new java.util.concurrent.atomic.AtomicReference<ProcessModel>();
+      String ssResult =
+          ProcessRunner.validateAndRun(normalizedProcessJson, initialized::set, initializedModel::set);
       JsonObject ssResponse = JsonParser.parseString(ssResult).getAsJsonObject();
       JsonObject preparation = null;
       if (input.has("dynamicPreparation") && initialized.get() != null
@@ -155,7 +160,8 @@ public class DynamicRunner {
         preparation = design.prepare(initialized.getAndSet(null),
             JsonParser.parseString(normalizedProcessJson).getAsJsonObject());
         normalizedProcessJson = preparation.get("processJson").toString();
-        ssResponse = JsonParser.parseString(ProcessRunner.validateAndRun(normalizedProcessJson, initialized::set))
+        ssResponse = JsonParser
+            .parseString(ProcessRunner.validateAndRun(normalizedProcessJson, initialized::set, initializedModel::set))
             .getAsJsonObject();
       }
       if (!"success".equals(ssResponse.get("status").getAsString())
@@ -170,10 +176,15 @@ public class DynamicRunner {
         return GSON.toJson(ssResponse);
       }
 
+      ProcessModel processModel = initializedModel.get();
+      if (processModel != null) {
+        return runProcessModelDynamic(input, processModel, startTime);
+      }
+
       ProcessSystem process = initialized.get();
       if (process == null) {
-        return errorJson("UNSUPPORTED_DYNAMIC_MODEL", "runDynamic requires a single process area",
-            "Provide a process array containing the connected transient equipment.");
+        return errorJson("DYNAMIC_MODEL_NOT_RETAINED", "runDynamic could not retain the initialized process",
+            "Validate the process definition and retry.");
       }
 
       // --- Instrument with controllers ---
@@ -357,6 +368,124 @@ public class DynamicRunner {
       }
       return errorJson("DYNAMIC_ERROR", "Dynamic simulation failed: " + msg, hint);
     }
+  }
+
+
+  /**
+   * Runs coordinated native transient steps across every area in a ProcessModel.
+   *
+   * <p>
+   * Multi-area execution deliberately accepts only the compact process definition and time-grid fields. Tool-level
+   * preparation, events, tuning, and scenarios remain single-area features until their references are area-qualified.
+   * Rejecting them prevents a request from appearing to succeed while silently ignoring engineering intent.
+   * </p>
+   *
+   * @param input dynamic request
+   * @param model initialized multi-area model retained from the steady-state build
+   * @param startTime request start time in milliseconds
+   * @return standard runDynamic response
+   */
+  private static String runProcessModelDynamic(JsonObject input, ProcessModel model, long startTime) {
+    for (java.util.Map.Entry<String, JsonElement> field : input.entrySet()) {
+      String name = field.getKey();
+      if (!"processJson".equals(name) && !"duration_seconds".equals(name) && !"timeStep_seconds".equals(name)) {
+        return errorJson("UNSUPPORTED_MULTI_AREA_DYNAMIC_OPTION",
+            "Multi-area runDynamic does not yet support tool-level field '" + name + "'",
+            "Remove the field, or use a single process area. Native controllers declared inside each area still run.");
+      }
+    }
+
+    double[] timeGrid;
+    double timeStep;
+    try {
+      BigDecimal requestedStep =
+          input.has("timeStep_seconds") ? input.get("timeStep_seconds").getAsBigDecimal() : BigDecimal.ONE;
+      BigDecimal requestedDuration =
+          input.has("duration_seconds") ? input.get("duration_seconds").getAsBigDecimal()
+              : BigDecimal.valueOf(600);
+      timeGrid = buildTimeGrid(requestedDuration, requestedStep);
+      timeStep = requestedStep.doubleValue();
+    } catch (IllegalArgumentException e) {
+      return errorJson("INVALID_TIME_GRID", e.getMessage(),
+          "Use positive finite values with at most 10000 distinct integration steps.");
+    }
+
+    java.util.List<String> areaNames = model.getProcessSystemNames();
+    JsonArray areas = new JsonArray();
+    JsonObject areaTimes = new JsonObject();
+    JsonObject capabilities = new JsonObject();
+    for (String areaName : areaNames) {
+      ProcessSystem area = model.get(areaName);
+      areas.add(areaName);
+      JsonArray times = new JsonArray();
+      times.add(area.getTime());
+      areaTimes.add(areaName, times);
+      JsonObject areaCapabilities = new JsonObject();
+      for (ProcessEquipmentInterface unit : area.getUnitOperations()) {
+        if (unit instanceof Separator) {
+          ((Separator) unit).prepareDryGasStartup();
+        }
+        areaCapabilities.addProperty(unit.getName(), unit.getDynamicCapability().name());
+      }
+      capabilities.add(areaName, areaCapabilities);
+    }
+
+    JsonArray time = new JsonArray();
+    time.add(0.0);
+    double previousTime = 0.0;
+    int steps = timeGrid.length - 1;
+    for (int step = 1; step <= steps; step++) {
+      double currentTime = timeGrid[step];
+      java.util.UUID stepId = java.util.UUID.randomUUID();
+      model.runTransientTransactional(currentTime - previousTime, stepId);
+      for (String areaName : areaNames) {
+        ProcessSystem area = model.get(areaName);
+        if (!stepId.equals(area.getCalculationIdentifier())) {
+          throw new IllegalStateException(
+              "Multi-area transient step was interrupted in area '" + areaName + "' at " + previousTime + " s");
+        }
+        areaTimes.getAsJsonArray(areaName).add(area.getTime());
+      }
+      previousTime = currentTime;
+      time.add(currentTime);
+    }
+
+    JsonObject data = new JsonObject();
+    data.addProperty("duration_seconds", timeGrid[steps]);
+    data.addProperty("timeStep_seconds", timeStep);
+    data.addProperty("totalSteps", steps);
+    data.addProperty("multiArea", true);
+    data.addProperty("areaCount", areaNames.size());
+    data.add("areas", areas);
+    data.add("time_seconds", time);
+    data.add("areaTime_seconds", areaTimes);
+    data.add("dynamicCapabilities", capabilities);
+
+    JsonArray warnings = new JsonArray();
+    warnings.add("Multi-area runDynamic uses native ProcessModel transactional stepping; automatic transmitter "
+        + "instrumentation is currently single-area only.");
+    warnings.add("Tool-level dynamicPreparation, events, tuning, and scenario fields require area-qualified "
+        + "references and are rejected for multi-area requests.");
+
+    JsonObject response = new JsonObject();
+    response.addProperty("status", "success");
+    response.add("data", data);
+    response.add("warnings", warnings);
+
+    ResultProvenance provenance = new ResultProvenance();
+    provenance.setCalculationType("multi-area dynamic process simulation (transactional transient)");
+    provenance.setConverged(true);
+    provenance.setComputationTimeMs(System.currentTimeMillis() - startTime);
+    provenance.setBenchmarkTrustLevel(BenchmarkTrust.getMaturityLevel("runDynamic"));
+    provenance.addValidationPassed("steady_state_process_model_completed");
+    provenance.addValidationPassed("transactional_multi_area_transient_steps_completed");
+    response.add("provenance", GSON.toJsonTree(provenance));
+
+    ApiEnvelope.applyStandardFields(response, "runDynamic", provenance,
+        ApiEnvelope.validationStatus(true, "transient", "Multi-area dynamic simulation completed"),
+        ApiEnvelope.qualityGate("warning",
+            "Transactional area stepping passed; area-qualified instrumentation and events remain pending", true));
+    return GSON.toJson(response);
   }
 
   /**

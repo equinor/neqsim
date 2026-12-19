@@ -167,4 +167,89 @@ class DynamicRunnerTest {
     String body = result.toLowerCase();
     assertTrue(!body.contains("nullpointerexception"), "Response must not leak a raw NullPointerException: " + result);
   }
+
+  /**
+   * Verifies that compact multi-area process JSON advances every native process-area clock transactionally.
+   */
+  @Test
+  void testRun_multiAreaProcessModelTransient() {
+    JsonObject input = new JsonObject();
+    input.addProperty("processJson", multiAreaProcessJson());
+    input.addProperty("duration_seconds", 2.0);
+    input.addProperty("timeStep_seconds", 1.0);
+
+    JsonObject result = JsonParser.parseString(DynamicRunner.run(input.toString())).getAsJsonObject();
+    assertEquals("success", result.get("status").getAsString(), result.toString());
+    JsonObject data = result.getAsJsonObject("data");
+    assertTrue(data.get("multiArea").getAsBoolean());
+    assertEquals(2, data.get("areaCount").getAsInt());
+    assertEquals(2, data.get("totalSteps").getAsInt());
+    assertEquals(3, data.getAsJsonObject("areaTime_seconds").getAsJsonArray("separation").size());
+    assertEquals(2.0,
+        data.getAsJsonObject("areaTime_seconds").getAsJsonArray("compression").get(2).getAsDouble(), 1.0e-12);
+    assertTrue(data.getAsJsonObject("dynamicCapabilities").getAsJsonObject("separation").has("Sep"));
+  }
+
+  /**
+   * Verifies that a registered persistent model handle retains the same multi-area dynamic behavior as inline JSON.
+   */
+  @Test
+  void testRun_registeredMultiAreaModelHandle() {
+    ModelRegistry.resetForTests();
+    try {
+      JsonObject registration = new JsonObject();
+      registration.addProperty("action", "register");
+      registration.add("processJson", JsonParser.parseString(multiAreaProcessJson()));
+      JsonObject registered = JsonParser.parseString(ModelRegistry.run(registration.toString())).getAsJsonObject();
+      assertEquals("success", registered.get("status").getAsString(), registered.toString());
+
+      JsonObject input = new JsonObject();
+      input.addProperty("processJson", registered.get("modelId").getAsString());
+      input.addProperty("duration_seconds", 1.0);
+      input.addProperty("timeStep_seconds", 1.0);
+
+      JsonObject result = JsonParser.parseString(DynamicRunner.run(input.toString())).getAsJsonObject();
+      assertEquals("success", result.get("status").getAsString(), result.toString());
+      assertTrue(result.getAsJsonObject("data").get("multiArea").getAsBoolean());
+      assertEquals(2, result.getAsJsonObject("data").get("areaCount").getAsInt());
+    } finally {
+      ModelRegistry.resetForTests();
+    }
+  }
+
+  /**
+   * Verifies that options without area-qualified semantics fail closed instead of being silently ignored.
+   */
+  @Test
+  void testRun_multiAreaRejectsUnsupportedToolOptions() {
+    JsonObject input = new JsonObject();
+    input.addProperty("processJson", multiAreaProcessJson());
+    input.addProperty("duration_seconds", 1.0);
+    input.addProperty("timeStep_seconds", 1.0);
+    input.add("events", new JsonArray());
+
+    JsonObject result = JsonParser.parseString(DynamicRunner.run(input.toString())).getAsJsonObject();
+    assertEquals("error", result.get("status").getAsString(), result.toString());
+    assertTrue(result.toString().contains("UNSUPPORTED_MULTI_AREA_DYNAMIC_OPTION"), result.toString());
+  }
+
+  /**
+   * Builds a compact two-area definition with deliberately repeated equipment types and distinct names.
+   *
+   * @return multi-area process JSON
+   */
+  private static String multiAreaProcessJson() {
+    String fluid = "\"fluid\":{\"model\":\"SRK\",\"temperature\":298.15,\"pressure\":50.0,"
+        + "\"components\":{\"methane\":0.9,\"ethane\":0.1}}";
+    String separation = "{" + fluid + ",\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"sepFeed\","
+        + "\"properties\":{\"flowRate\":[10000.0,\"kg/hr\"]}},"
+        + "{\"type\":\"Separator\",\"name\":\"Sep\",\"inlet\":\"sepFeed\"}]}";
+    String compression = "{" + fluid + ",\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"compFeed\","
+        + "\"properties\":{\"flowRate\":[8000.0,\"kg/hr\"]}},"
+        + "{\"type\":\"Separator\",\"name\":\"KO Drum\",\"inlet\":\"compFeed\"}]}";
+    return "{\"areas\":{\"separation\":" + separation + ",\"compression\":" + compression + "}}";
+  }
+
 }

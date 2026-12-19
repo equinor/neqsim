@@ -120,6 +120,19 @@ industrial validation.
 | `runRootCauseAnalysis` | CALCULATION | v1.6 | Bayesian root cause analysis integrating OREDA, historian, STID, and simulation for ranked failure hypotheses |
 | `runProcessLoop` | CALCULATION | v1.7 | Build a process once, then sweep many setpoint trials through the cached `ProcessAutomation.evaluate()` primitive (per-trial convergence gating, feasibility flag, objective read-backs) for closed-loop optimization |
 
+## Multi-area dynamic execution
+
+`runDynamic` accepts the same compact top-level `areas` object as `runProcess`, both inline and through a
+principal-scoped registered `modelId`. Every physical interval is delegated to
+`ProcessModel.runTransientTransactional` with one shared calculation identifier. A successful response reports the
+area list, an area-qualified clock series, and an area-qualified dynamic-capability inventory.
+
+The first multi-area contract intentionally accepts only `processJson`, `duration_seconds`, and
+`timeStep_seconds`. Tool-level `dynamicPreparation`, `events`, `tuning`, and `scenario` fields are rejected
+until their equipment references can be area-qualified. Native controllers already declared in an area still execute.
+Automatic transmitter/controller instrumentation and tool-level event histories remain available for single-area
+requests. These limitations are returned as explicit warnings; they are never silently ignored.
+
 ## Experimental Tools
 
 Functional but interfaces may evolve between minor versions. Includes
@@ -136,7 +149,7 @@ domain-specific runners with limited qualification evidence.
 | `manageSession` | EXECUTION | v1.1 | Persistent simulation sessions (create, modify, run, snapshot, restore). Since v1.7 also supports closed-loop automation on the cached live process without rebuilding: `evaluate` (apply setpoints, run to convergence, read back objectives), `getValues`, `setValues`, `adjustables` |
 | `runReservoir` | CALCULATION | v1.1 | Material balance reservoir simulation |
 | `runFieldEconomics` | CALCULATION | v1.1 | NPV/IRR/cash flow with fiscal regimes + decline curves |
-| `runDynamic` | CALCULATION | v1.1 | Dynamic transient simulation from inline process JSON or a principal-scoped registered `modelId`, with auto-instrumented controllers |
+| `runDynamic` | CALCULATION | v1.1 | Dynamic transient simulation from inline process JSON or a principal-scoped registered `modelId`. Single-area runs retain auto-instrumented controllers; multi-area `ProcessModel` runs use native transactional stepping |
 | `runBioprocess` | CALCULATION | v1.1 | Bioprocessing reactors (AD, fermentation, gasification, pyrolysis) |
 | `streamSimulation` | PLATFORM | v1.2 | Async simulation with incremental polling |
 | `composeMultiServerWorkflow` | PLATFORM | v1.2 | Bounded metadata-only planning across MCP servers |
