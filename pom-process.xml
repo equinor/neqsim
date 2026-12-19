@@ -209,6 +209,8 @@
 							<failOnError>true</failOnError>
 							<maxHeap>2048</maxHeap>
 							<jvmArgs>-XX:ActiveProcessorCount=2</jvmArgs>
+							<classFilesDirectory>${project.build.directory}/code-health-input</classFilesDirectory>
+							<nested>true</nested>
 						</configuration>
 					</plugin>
 				</plugins>

@@ -26,21 +26,22 @@ the Checkstyle gate.
 
 ```bash
 ./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process checkstyle:check pmd:check
-./mvnw -B -ntp -Pcode-health -pl :neqsim-process spotbugs:spotbugs
 ```
 
 Run the reports and compiled-code check on the pinned Temurin 17 JDK:
 
 ```bash
 ./mvnw -B -ntp -DskipTests clean compile
-./mvnw -B -ntp -Pcode-health-blocking spotbugs:check
-./mvnw -B -ntp -DlinkXRef=false pmd:pmd
 uv run --project devtools --locked devtools/prepare_code_health_input.py
+./mvnw -B -ntp -Pcode-health-blocking -pl :neqsim-process spotbugs:check
+./mvnw -B -ntp -DskipTests -DlinkXRef=false compile pmd:pmd
 ./mvnw -B -ntp -f devtools/spotbugs-neqsim-rules/pom.xml install
-./mvnw -B -ntp -Pcode-health -Dspotbugs.threshold=Low -Dspotbugs.outputXmlFilename=spotbugs-all.xml spotbugs:spotbugs
+./mvnw -B -ntp -Pcode-health -pl :neqsim-process -Dspotbugs.threshold=Low -Dspotbugs.outputXmlFilename=spotbugs-all.xml spotbugs:spotbugs
 ```
 
-`code-health-blocking` runs native `spotbugs:check` on the compiled classes.
+`code-health-blocking` runs native `spotbugs:check` on the prepared archive
+containing both process and agentic classes. PMD runs alongside `compile` so
+the reactor resolves the unpublished process dependency for agentic analysis.
 The `code-health` profile reports all findings with NeqSim's additional detectors
 and uses a sorted class archive for reproducibility. Both profiles give SpotBugs
 a 2 GiB heap, bound its JVM processor count to two and fail on analyzer execution
