@@ -652,7 +652,7 @@ Always load the skill before using the classes; it records the verified API and 
 
 | Capability | Key classes (package) | Verdict | Skill |
 |---|---|---|---|
-| VFPPROD / VFPINJ table build with axes, rate cap, sanity enforcement, deck text | `VfpTableBuilder`, `VfpDeckReader`, `EclipseVFPExporter` (`process.fielddevelopment.reservoir`, `process.util.optimizer`) | S/R (depends on calibration) | `neqsim-vfp-lift-curves` |
+| VFPPROD / VFPINJ table build with axes, rate cap, sanity enforcement, deck text | `VfpTableBuilder`, `EclipseVFPExporter` (`process.fielddevelopment.reservoir`, `process.util.optimizer`), `VfpDeckReader` (`process.equipment.pipeline`) | S/R (depends on calibration) | `neqsim-vfp-lift-curves` |
 | Pluggable lift model: deviated tubing survey, any forward pressure chain | `TubingVlpProvider`, `ForwardVlpProvider`, `RecombinationFluidFactory`, `TubingPerformance` (`process.equipment.pipeline`) | S | `neqsim-vfp-lift-curves` |
 
 ### Gas processing, refining, produced water (`@gas-processing-refining`)
