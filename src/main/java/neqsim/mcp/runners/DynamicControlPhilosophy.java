@@ -123,7 +123,7 @@ final class DynamicControlPhilosophy {
    * @param key field name
    * @return finite number
    */
-  private static double number(JsonObject object, String key) {
+  static double number(JsonObject object, String key) {
     if (!object.has(key) || !object.get(key).isJsonPrimitive() || !object.getAsJsonPrimitive(key).isNumber()
         || !Double.isFinite(object.get(key).getAsDouble())) {
       throw new IllegalArgumentException("Expected a finite numeric " + key);

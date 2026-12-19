@@ -1,10 +1,21 @@
 ---
 name: neqsim-dynamic-simulation
 description: "Dynamic simulation guidance for NeqSim. USE WHEN: running transient simulations, modeling startup/shutdown, tuning PID controllers, analyzing pressure/level dynamics, performing blowdown/depressurization, or setting up measurement devices and control loops. Covers runTransient, DynamicProcessHelper, controller tuning, and dynamic equipment configuration."
-last_verified: "2026-12-14"
+last_verified: "2026-12-19"
 ---
 
 # Dynamic Simulation Guidance
+
+For a steady single-area JSON handoff use `runDynamic.dynamicPreparation`
+with `autoSize:true`, optionally `vesselBasis:"SIZED"` and `proposeControls:true`.
+Review missing actuators, speed screening and utility holds before reusing
+`data.dynamicPreparation.processJson`. First replay with no disturbance, then
+apply `events` beside `boundarySchedule`; check `eventOpening_percent` and
+`vessels` (sampled only). See [preparation and timing](../../../docs/integration/web_api_json_process_builder.md#preparing-a-single-area-dynamic-model).
+For native replay solve the prepared steady model first, bind measurements and
+controllers, switch equipment out of steady mode, initialize vessel inventories,
+then call `storeInitialState()` before stepping with fresh physical UUIDs.
+`QUASI_STEADY` is a reduced model, not compressor map validation.
 
 For JSON studies use the same process definition with `runProcess` and inside
 `runDynamic.processJson`. Declare named PID loops and pressure protection in
