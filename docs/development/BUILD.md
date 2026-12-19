@@ -108,10 +108,11 @@ Java 17 `neqsim` artifact merges them again; the Java 8 artifact contains only t
 `neqsim.thermo.util.readwrite.FluidResponse` and recompile clients: the types of
 `FlashResult.getFluidResponse()` and `ThreePhaseSeparatorResponse` fluid fields
 have changed. Their JSON structure remains unchanged.
-`neqsim.process.util.monitor.FluidComponentResponse` and
-`neqsim.process.util.monitor.Value` remain available but are deprecated; new code
-should use their `neqsim.thermo.util.readwrite` equivalents. Existing process
-response fields that still expose the monitor `Value` type have not changed.
+`neqsim.process.util.monitor.Value` has also been removed; process response maps
+now contain `neqsim.thermo.util.readwrite.Value`. Migrate imports and recompile
+clients, including clients that read values from response maps. The monitor
+`FluidComponentResponse` remains available but is deprecated in favor of its
+`neqsim.thermo.util.readwrite` equivalent.
 
 ### Current Version
 Check `pom.xml` for the current version:

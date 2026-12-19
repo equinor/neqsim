@@ -2,6 +2,7 @@ package neqsim.process.util.monitor;
 
 import java.util.HashMap;
 import neqsim.process.equipment.ejector.Ejector;
+import neqsim.thermo.util.readwrite.Value;
 
 /**
  * EjectorResponse class for JSON serialization of Ejector equipment.

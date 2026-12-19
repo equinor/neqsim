@@ -83,8 +83,10 @@ and the modern distribution. Consumers of the slim
 The process-monitor `FluidResponse` has been removed; use
 `neqsim.thermo.util.readwrite.FluidResponse` and recompile callers of
 `FlashResult` and `ThreePhaseSeparatorResponse`. Their JSON shape is unchanged.
-The monitor `FluidComponentResponse` and `Value` remain available but are
-deprecated in favor of their thermodynamic counterparts.
+The monitor `Value` has also been removed; process response maps now contain
+`neqsim.thermo.util.readwrite.Value`. Migrate imports and recompile clients that
+read those maps. The monitor `FluidComponentResponse` remains available but is
+deprecated in favor of its thermodynamic counterpart.
 
 The candidate's public Java binary comparison against the published 3.29.0
 artifact identified these changes in addition to the historian removal.

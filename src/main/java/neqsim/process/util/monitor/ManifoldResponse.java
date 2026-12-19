@@ -2,6 +2,7 @@ package neqsim.process.util.monitor;
 
 import java.util.HashMap;
 import neqsim.process.equipment.manifold.Manifold;
+import neqsim.thermo.util.readwrite.Value;
 
 /**
  * ManifoldResponse class provides basic reporting for a manifold unit.

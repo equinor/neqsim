@@ -2,6 +2,7 @@ package neqsim.process.util.monitor;
 
 import java.util.HashMap;
 import neqsim.process.equipment.util.Recycle;
+import neqsim.thermo.util.readwrite.Value;
 
 /**
  * RecycleResponse class provides basic reporting for a recycle unit.

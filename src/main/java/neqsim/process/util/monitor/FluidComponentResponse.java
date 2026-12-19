@@ -4,6 +4,7 @@ import java.util.HashMap;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.util.readwrite.Value;
 
 /**
  * Fluid class.
@@ -48,7 +49,7 @@ public class FluidComponentResponse {
     neqsim.thermo.util.readwrite.FluidComponentResponse response = new neqsim.thermo.util.readwrite.FluidComponentResponse(
         fluidname, fluid);
     name = response.name;
-    properties = Value.copyFromThermo(response.properties);
+    properties = response.properties;
   }
 
   /**

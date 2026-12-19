@@ -15,6 +15,7 @@ import neqsim.standards.oilquality.Standard_ASTM_D6377;
 import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermo.util.readwrite.FluidResponse;
+import neqsim.thermo.util.readwrite.Value;
 
 public class SeparatorResponseTest {
   /** Compare the serialized oil properties against the standard on the identical PR liquid. */
@@ -98,10 +99,20 @@ public class SeparatorResponseTest {
         .getAsJsonObject("relative density").get("value").getAsDouble();
     assertEquals(0.688292615281, reldens, 0.01);
 
-    // A compiled legacy client casts these map entries to the monitor Value class.
     StreamResponse streamResponse = new StreamResponse(inletStream);
     Value temperature = streamResponse.conditions.get("overall").get("temperature");
     assertEquals(Value.class, temperature.getClass());
+    JsonObject serializedTemperature = JsonParser.parseString(inletStream.toJson()).getAsJsonObject()
+        .getAsJsonObject("conditions").getAsJsonObject("overall").getAsJsonObject("temperature");
+    assertEquals(temperature.value, serializedTemperature.get("value").getAsString());
+    assertEquals(temperature.unit, serializedTemperature.get("unit").getAsString());
+    PumpResponse pumpResponse = new PumpResponse(pump1);
+    Value power = pumpResponse.data.get("power");
+    assertEquals(Value.class, power.getClass());
+    JsonObject serializedPower = JsonParser.parseString(pump1.toJson()).getAsJsonObject().getAsJsonObject("data")
+        .getAsJsonObject("power");
+    assertEquals(power.value, serializedPower.get("value").getAsString());
+    assertEquals(power.unit, serializedPower.get("unit").getAsString());
 
     ThreePhaseSeparatorResponse response = new ThreePhaseSeparatorResponse(separator3phase);
     assertEquals(FluidResponse.class, response.gasFluid.getClass());
@@ -118,5 +129,11 @@ public class SeparatorResponseTest {
     FluidComponentResponse components = new FluidComponentResponse(inletStream.getFluid());
     assertEquals(gson.toJsonTree(new neqsim.thermo.util.readwrite.FluidComponentResponse(inletStream.getFluid())),
         gson.toJsonTree(components));
+    Value moleFraction = components.properties.get("methane").get("Mole Fraction");
+    assertEquals(Value.class, moleFraction.getClass());
+    JsonObject serializedFraction = gson.toJsonTree(components).getAsJsonObject().getAsJsonObject("properties")
+        .getAsJsonObject("methane").getAsJsonObject("Mole Fraction");
+    assertEquals(moleFraction.value, serializedFraction.get("value").getAsString());
+    assertEquals(moleFraction.unit, serializedFraction.get("unit").getAsString());
   }
 }
