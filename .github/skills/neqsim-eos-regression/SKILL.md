@@ -1,10 +1,14 @@
 ---
 name: neqsim-eos-regression
 description: "EOS parameter regression workflow for fitting equation-of-state models to experimental data. USE WHEN: tuning binary interaction parameters (kij), matching saturation pressures, fitting PVT data (CME, CVD, DL), characterizing C7+ fractions, or validating EOS predictions against lab measurements. Covers SRK, PR, CPA parameter fitting strategies."
-last_verified: "2026-12-06"
+last_verified: "2026-12-19"
 ---
 
 # EOS Parameter Regression Workflow
+
+Use `characterizeFluid` without oil lab targets or fit for gas condensates.
+A warning and null Pb/GOR/Bo preserve the split and deck, not a successful oil
+calibration. Only use `upperDewBara` when returned for a dry sample.
 
 Guide for fitting equation-of-state parameters to experimental data using NeqSim.
 

@@ -1,5 +1,6 @@
 ---
 name: network-energy-systems
+last_verified: "2026-12-19"
 description: "Builds Python/Java NeqSim models from natural language: reservoir, wells, SURF templates/manifolds/PLEMs, multiphase flowlines/risers, facilities, utilities and downstream processing. Couples deliverability/backpressure and capacities. Covers looped gas/oil gathering networks, choke/well-setpoint optimisation, delivery CO2/quality limits, linepack, host tie-in capacity, well-test matching, gas-lift allocation, terminal tanks, cargo scheduling, energy buses and electrification."
 required_skills:
 - neqsim-production-system-modeling
@@ -57,6 +58,11 @@ replace a requested rigorous stage with a screening surrogate without stating th
 | What limits this flowsheet | `neqsim-capacity-and-utilization-analysis` | `BottleneckTracker`, `getUtilizationSnapshot()` |
 
 ## Operating Principles
+
+For thermal JSON networks use `streamSimulation` with `startWellNetwork`
+and `pollResults`. Distinguish a transport timeout from `NETWORK_TIMEOUT`,
+local flash failure or non-convergence. Set the fluid template temperature
+explicitly even for isothermal runs.
 
 For integrated compression and power, use `CompressorPowerTrain` on the existing
 `CompressorShaft`; follow `neqsim-power-generation` and the
