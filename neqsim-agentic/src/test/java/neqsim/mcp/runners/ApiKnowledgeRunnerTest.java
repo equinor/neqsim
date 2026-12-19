@@ -42,7 +42,7 @@ class ApiKnowledgeRunnerTest {
     JsonObject result = JsonParser.parseString(ApiKnowledgeRunner.inspect("neqsim.mcp.catalog.SchemaCatalog", null))
         .getAsJsonObject();
     assertEquals("success", result.get("status").getAsString());
-    assertEquals("neqsim-mcp/src/main/java/neqsim/mcp/catalog/SchemaCatalog.java",
+    assertEquals("neqsim-agentic/src/main/java/neqsim/mcp/catalog/SchemaCatalog.java",
         result.get("sourcePath").getAsString());
   }
 
