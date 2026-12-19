@@ -1985,8 +1985,8 @@ def test_capabilities():
         str(tests),
     )
     check(
-        "evidence inventory freezes 102 protocol scenarios",
-        tests.get("protocolScenarioCount") == 102,
+        "evidence inventory freezes 103 protocol scenarios",
+        tests.get("protocolScenarioCount") == 103,
         str(tests),
     )
     check(
