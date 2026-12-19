@@ -55,8 +55,10 @@ errors; ordinary build defaults are retained.
 The initial blocking rules were selected against clean results for those rules.
 Expand their rulesets once existing findings for the additional rules have been
 fixed or specifically suppressed with a reviewed reason. Do not use global warning
-count allowances. The optional pre-commit hook uses the same blocking PMD rule:
-`pre-commit run pmd-unused-locals --all-files`.
+count allowances. The optional pre-commit hook uses the same blocking PMD rule for
+core and agentic production and test sources. Run it with
+`pre-commit run pmd-unused-locals --all-files`. The core PMD configuration scans
+both modules without building the agentic module.
 
 ## NeqSim thermodynamic-state rules
 

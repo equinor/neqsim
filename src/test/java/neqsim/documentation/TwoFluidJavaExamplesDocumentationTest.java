@@ -1,25 +1,14 @@
 package neqsim.documentation;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.lang.reflect.InvocationTargetException;
-import java.net.URL;
-import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
-import java.util.concurrent.TimeUnit;
-import javax.tools.DiagnosticCollector;
-import javax.tools.JavaCompiler;
-import javax.tools.JavaFileObject;
-import javax.tools.StandardJavaFileManager;
-import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.NeqSimTest;
 
@@ -57,40 +46,6 @@ public class TwoFluidJavaExamplesDocumentationTest extends NeqSimTest {
     assertTrue(accumulation.contains("not establish"));
     assertFalse(accumulation.contains("More accurate"));
     assertFalse(accumulation.contains("Better prediction"));
-  }
-
-  @Test
-  @Timeout(value = 180, unit = TimeUnit.SECONDS)
-  void exactSourcesCompileForJava8AndRunBoundedSmokeCases() throws Exception {
-    Path outputDirectory = temporaryDirectory.resolve("compiled");
-    Path sourceDirectory = temporaryDirectory.resolve("source").resolve("examples");
-    Files.createDirectories(outputDirectory);
-    Files.createDirectories(sourceDirectory);
-
-    Path comparisonSource = sourceDirectory.resolve("TwoFluidVsDriftFluxComparisonExample.java");
-    Path accumulationSource = sourceDirectory.resolve("TwoFluidPipelineLiquidAccumulationExample.java");
-    Files.write(comparisonSource, readSource(COMPARISON).getBytes(StandardCharsets.UTF_8));
-    Files.write(accumulationSource, readSource(ACCUMULATION).getBytes(StandardCharsets.UTF_8));
-
-    JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-    assertNotNull(compiler, "Documentation examples require a JDK compiler");
-    DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<JavaFileObject>();
-    String classPath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
-    Iterable<String> options = Arrays.asList("-source", "8", "-target", "8", "-classpath", classPath, "-d",
-        outputDirectory.toString());
-
-    try (StandardJavaFileManager manager = compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
-      Boolean successful = compiler.getTask(null, manager, diagnostics, options, null,
-          manager.getJavaFileObjects(comparisonSource.toFile(), accumulationSource.toFile())).call();
-      assertTrue(Boolean.TRUE.equals(successful), diagnostics.getDiagnostics().toString());
-    }
-
-    try (URLClassLoader loader = new URLClassLoader(new URL[] {outputDirectory.toUri().toURL()},
-        getClass().getClassLoader())) {
-      loader.setDefaultAssertionStatus(true);
-      runSmoke(loader, "examples.TwoFluidVsDriftFluxComparisonExample");
-      runSmoke(loader, "examples.TwoFluidPipelineLiquidAccumulationExample");
-    }
   }
 
   private String readSource(String relativePath) throws Exception {

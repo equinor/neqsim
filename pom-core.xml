@@ -36,6 +36,11 @@
 		     "benchmark" marks assertion-free profiling classes that only emit reports; they are never run in CI. -->
 		<excludedTestGroups>slow,benchmark</excludedTestGroups>
 		<surefire.forkCount>1</surefire.forkCount>
+		<!-- Keep Maven PMD's default rules and report locations for full Code Health runs. -->
+		<pmd.ruleset>/rulesets/java/maven-pmd-plugin-default.xml</pmd.ruleset>
+		<pmd.failOnViolation>false</pmd.failOnViolation>
+		<pmd.reportDirectory>${project.build.directory}</pmd.reportDirectory>
+		<pmd.rulesetsTargetDirectory>${pmd.reportDirectory}/pmd/rulesets</pmd.rulesetsTargetDirectory>
 	</properties>
 	<licenses>
 		<license>
@@ -157,6 +162,59 @@
 	</dependencies>
 	<profiles>
 		<profile>
+			<id>code-health-source</id>
+			<properties>
+				<checkstyle.config.location>.config/checkstyle-code-health-checks.xml</checkstyle.config.location>
+				<checkstyle.failOnViolation>true</checkstyle.failOnViolation>
+				<checkstyle.violationSeverity>warning</checkstyle.violationSeverity>
+				<pmd.ruleset>.config/pmd-unused-locals.xml</pmd.ruleset>
+				<pmd.failOnViolation>true</pmd.failOnViolation>
+				<pmd.typeResolution>false</pmd.typeResolution>
+				<pmd.printFailingErrors>true</pmd.printFailingErrors>
+				<pmd.reportDirectory>${project.build.directory}/pmd-unused-locals</pmd.reportDirectory>
+				<format>none</format>
+				<linkXRef>false</linkXRef>
+			</properties>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-pmd-plugin</artifactId>
+						<configuration>
+							<compileSourceRoots>
+								<compileSourceRoot>${project.basedir}/src/main/java</compileSourceRoot>
+								<compileSourceRoot>${project.basedir}/neqsim-agentic/src/main/java</compileSourceRoot>
+							</compileSourceRoots>
+							<testSourceRoots>
+								<testSourceRoot>${project.basedir}/src/test/java</testSourceRoot>
+								<testSourceRoot>${project.basedir}/neqsim-agentic/src/test/java</testSourceRoot>
+							</testSourceRoots>
+						</configuration>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+		<profile>
+			<id>code-health-blocking</id>
+			<properties>
+				<spotbugs.includeFilterFile>.config/spotbugs-code-health-checks.xml</spotbugs.includeFilterFile>
+				<spotbugs.threshold>Low</spotbugs.threshold>
+			</properties>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>com.github.spotbugs</groupId>
+						<artifactId>spotbugs-maven-plugin</artifactId>
+						<configuration>
+							<failOnError>true</failOnError>
+							<maxHeap>2048</maxHeap>
+							<jvmArgs>-XX:ActiveProcessorCount=2</jvmArgs>
+						</configuration>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+		<profile>
 			<id>code-health</id>
 			<build>
 				<plugins>
@@ -164,7 +222,7 @@
 						<groupId>com.github.spotbugs</groupId>
 						<artifactId>spotbugs-maven-plugin</artifactId>
 						<configuration>
-							<!-- Fail on analyzer failure; findings are gated by the reviewed baseline. -->
+							<!-- This reporting profile analyzes the canonical archive, including NeqSim rules. -->
 							<failOnError>true</failOnError>
 							<maxHeap>2048</maxHeap>
 							<jvmArgs>-XX:ActiveProcessorCount=2</jvmArgs>
@@ -402,7 +460,7 @@
 			</plugin>
 			<plugin>
 				<artifactId>maven-surefire-plugin</artifactId>
-				<version>3.6.1</version>
+				<version>3.7.0</version>
 				<configuration>
 					<!-- Preserve any Jacoco agent injection (@{argLine}) and add required module opens for XStream reflection when running tests on JDK >= 11 -->
 					<argLine>@{argLine} -Xmx3g --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED</argLine>
@@ -418,7 +476,7 @@
 			</plugin>
 			<plugin>
 				<artifactId>maven-failsafe-plugin</artifactId>
-				<version>3.6.1</version>
+				<version>3.7.0</version>
 				<configuration>
 					<!-- Preserve any Jacoco agent injection (@{argLine}) and add required module opens for XStream reflection when running tests on JDK >= 11 -->
 					<argLine>@{argLine} -Xmx3g --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED</argLine>
@@ -465,13 +523,19 @@
 				<artifactId>maven-pmd-plugin</artifactId>
 				<version>3.28.0</version>
 				<configuration>
-					<failOnViolation>false</failOnViolation>
+					<rulesets>
+						<ruleset>${pmd.ruleset}</ruleset>
+					</rulesets>
+					<includeTests>true</includeTests>
+					<skipPmdError>false</skipPmdError>
+					<targetDirectory>${pmd.reportDirectory}</targetDirectory>
+					<outputDirectory>${pmd.reportDirectory}/reports</outputDirectory>
 				</configuration>
 			</plugin>
 			<plugin>
 				<groupId>org.codehaus.mojo</groupId>
 				<artifactId>versions-maven-plugin</artifactId>
-				<version>2.25.3</version>
+				<version>2.26.0</version>
 			</plugin>
 			<plugin>
 				<groupId>org.jacoco</groupId>
