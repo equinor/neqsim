@@ -19,10 +19,10 @@
     JDK 21 server is a deployment, not a library). When a new library module is added to the reactor, add it as a
     dependency here so the shaded artifact keeps the same class set as the historic single-module build.
 
-    Current content: neqsim-core (transitively) and neqsim-agentic (MCP runners, agent tooling, validation
+    Current content: neqsim-process (transitively) and neqsim-agentic (MCP runners, agent tooling, validation
     contracts). neqsim-agentic is included even though neqsim-python does not call it: it keeps the jneqsim stubs
     and the MCP runner class names stable for users who drive runners from notebooks, and it adds only ~100 classes.
-    A slim distribution for Python would be a neqsim-python packaging decision (ship neqsim-core), not a change here.
+    A slim distribution for Python would be a neqsim-python packaging decision (ship neqsim-process), not a change here.
   -->
   <dependencies>
     <dependency>

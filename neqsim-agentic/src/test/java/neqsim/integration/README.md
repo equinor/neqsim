@@ -97,7 +97,7 @@ NeqSim's monorepo structure is a strategic advantage for AI-assisted development
 Before implementing a new feature (e.g., a new equipment type, thermo model, or solver), run these tests from the repository root. Install the current core first so the agentic module uses the matching dependency:
 
 ```bash
-./mvnw -pl :neqsim-core -am install -DskipTests -Dmaven.javadoc.skip=true
+./mvnw -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
 ```
 
 ```bash
@@ -136,7 +136,7 @@ The AI agent has a concrete reference for what "working code" looks like.
 ### Prerequisites
 - Java 8+ (NeqSim target is Java 8 compatibility)
 - Maven 3.8.9+
-- Current core installed with `./mvnw -pl :neqsim-core -am install -DskipTests -Dmaven.javadoc.skip=true` from the repository root
+- Current core installed with `./mvnw -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true` from the repository root
 
 ### Running the Tests
 ```bash

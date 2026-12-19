@@ -222,7 +222,7 @@ jobs:
           set -o pipefail
           for attempt in 1 2 3 4; do
             # -U also rechecks missing releases cached by a failed download.
-            if mvn -B -U test -ntp -f ${{ matrix.pom }} -pl :neqsim-core -DskipITs -Djacoco.skip=true \
+            if mvn -B -U test -ntp -f ${{ matrix.pom }} -pl :neqsim-process -DskipITs -Djacoco.skip=true \
               "-Dtest=ModelSpec*Test,ComponentCorrelationSpecTest" \
               -DfailIfNoTests=true -Dsurefire.failIfNoSpecifiedTests=true \
               2>&1 | tee "$RUNNER_TEMP/model-spec-maven-$attempt.log"; then
@@ -287,7 +287,7 @@ jobs:
           java-version: '21'
           cache: 'maven'
       - name: Install exact core dependency for agentic benchmarks
-        run: mvn -B -ntp -pl :neqsim-core -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
+        run: mvn -B -ntp -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
       - name: Run AgentBenchmarkRunner accuracy gate
         run: mvn -B test -ntp -pl :neqsim-agentic "-Dtest=AgentBenchmark*Test" "-DfailIfNoTests=true" "-Dsurefire.failIfNoSpecifiedTests=true" "-Djacoco.skip=true"
       - name: Publish benchmark summary

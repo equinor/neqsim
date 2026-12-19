@@ -23,9 +23,9 @@ import neqsim.standards.oilquality.CrudeDesalterCalculator;
  *
  * <p>
  * The rules describe the dependency direction between the future Maven modules while the code still lives in one
- * {@code neqsim-core} artifact. A violation means a class was added in a lower layer that reaches up into a higher one,
- * which would make the later extraction a code change instead of a {@code git mv}. Every tracked exception is listed
- * explicitly with its planned resolution; shrink the lists, never widen them.
+ * {@code neqsim-process} artifact. A violation means a class was added in a lower layer that reaches up into a higher
+ * one, which would make the later extraction a code change instead of a {@code git mv}. Every tracked exception is
+ * listed explicitly with its planned resolution; shrink the lists, never widen them.
  * </p>
  *
  * <table>

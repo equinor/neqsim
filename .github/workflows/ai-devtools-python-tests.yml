@@ -145,7 +145,7 @@ jobs:
           java-version: "17"
 
       - name: Compile workspace for reservoir source handoff
-        # The source bootstrap resolves runtime dependencies from :neqsim-core.
+        # The source bootstrap resolves runtime dependencies from :neqsim-process.
         run: ./mvnw -B -ntp -DskipTests compile
 
       - name: Qualify reservoir source handoff against workspace Java

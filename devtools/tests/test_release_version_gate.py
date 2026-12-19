@@ -149,7 +149,11 @@ class ReleaseVersionGateTest(unittest.TestCase):
                 for step in steps
                 if step.get("name") == "Reject unqualified modular release"
             )
-            for marker in (None, "pom-core.xml", "pom-coreJava8.xml"):
+            for marker in (
+                None,
+                "pom-process.xml",
+                "pom-processJava8.xml",
+            ):
                 with self.subTest(marker=marker, guard=guard):
                     if marker:
                         (self.repo / marker).touch()

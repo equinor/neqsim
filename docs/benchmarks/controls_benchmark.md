@@ -115,7 +115,7 @@ and `AgentBenchmarkSuiteTest`.
 Run them with:
 
 ```bash
-./mvnw -q -pl :neqsim-core -am install -DskipTests -Dmaven.javadoc.skip=true
+./mvnw -q -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
 ./mvnw -q -pl :neqsim-agentic -DskipITs \
   -Dtest=ControlsBenchmarkSuiteTest,AgentBenchmarkSuiteTest test
 ```

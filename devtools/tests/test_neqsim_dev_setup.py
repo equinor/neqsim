@@ -17,7 +17,7 @@ def test_dependency_classpath_uses_core_module(monkeypatch, tmp_path):
     dependency.touch()
 
     def run(command, **kwargs):
-        assert command[command.index("-pl") + 1] == ":neqsim-core"
+        assert command[command.index("-pl") + 1] == ":neqsim-process"
         assert kwargs["cwd"] == str(tmp_path)
         classpath = tmp_path / "target" / "neqsim-dev-classpath.txt"
         classpath.write_text(str(dependency) + os.pathsep, encoding="utf-8")
@@ -112,9 +112,10 @@ def test_legacy_output_forces_compile_even_when_both_modules_exist(
     assert captured == [tmp_path]
 
 
-def test_dependency_classpath_cache(tmp_path, monkeypatch):
-    """A changed core module POM or missing dependency must trigger real cache regeneration."""
-    pom = tmp_path / "pom-core.xml"
+@pytest.mark.parametrize("pom_name", ["pom-process.xml", "pom-processJava8.xml"])
+def test_dependency_classpath_cache(tmp_path, monkeypatch, pom_name):
+    """A changed process module POM or missing dependency triggers cache regeneration."""
+    pom = tmp_path / pom_name
     pom.write_text("original", encoding="utf-8")
     first = tmp_path / "first.jar"
     second = tmp_path / "second.jar"
@@ -188,7 +189,7 @@ def test_maven_environment_changes_invalidate_dependency_classpath(
     calls = []
 
     def fake_maven(command, **kwargs):
-        assert command[command.index("-pl") + 1] == ":neqsim-core"
+        assert command[command.index("-pl") + 1] == ":neqsim-process"
         calls.append(command)
         dependency = first if len(calls) == 1 else second
         output = tmp_path / "target" / "neqsim-dev-classpath.txt"

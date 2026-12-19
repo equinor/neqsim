@@ -18,9 +18,9 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
   </properties>
   <modules>
-    <module>pom-core.xml</module>
-    <module>neqsim-agentic</module>
-    <module>neqsim-distribution</module>
+    <module>pom-process.xml</module>
+    <module>neqsim-agentic/pom.xml</module>
+    <module>neqsim-distribution/pom.xml</module>
   </modules>
   <build><pluginManagement><plugins><plugin>
     <groupId>com.diffplug.spotless</groupId><artifactId>spotless-maven-plugin</artifactId><version>3.12.0</version>

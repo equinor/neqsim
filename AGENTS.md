@@ -136,9 +136,9 @@ and `@code-review` for independent code review. Commands and blocking rules live
   (`recompile=True` or `mvnw compile`). Without another selected interpreter use the toolkit
   environment: `uv run --project devtools --locked python <script>`.
   Java not found → `uv run --project devtools --locked devtools/java_locator.py` / `ensure_java_home()` before declaring it missing.
-- **Build/test:** `mvnw.cmd install`; focused core test `mvnw.cmd -pl :neqsim-core test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
+- **Build/test:** `mvnw.cmd install`; focused core test `mvnw.cmd -pl :neqsim-process test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
   For a focused MCP/agent-tooling test (`neqsim.mcp`, `util.agentic`, `util.validation` facade, `integration`),
-  first install core with `mvnw.cmd -pl :neqsim-core -am install -DskipTests -Dmaven.javadoc.skip=true`,
+  first install core with `mvnw.cmd -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true`,
   then use `mvnw.cmd -pl :neqsim-agentic test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
   For Java 8 use `-f pomJava8.xml` on both commands. Do not suppress missing-test failures globally.
   Static analysis `checkstyle:check spotbugs:check pmd:check`.

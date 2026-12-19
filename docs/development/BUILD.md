@@ -90,25 +90,30 @@ direction between them:
 
 | Module | Directory / POM | Artifact | Depends on | Content |
 |--------|-----------------|----------|------------|---------|
-| Core | `pom-core.xml` (sources in `src/`) | `neqsim-core` | - | Thermodynamics, PVT, fluid mechanics, process equipment and flowsheet solver, `ValidationResult` |
-| Agentic | `neqsim-agentic/` | `neqsim-agentic` | `neqsim-core` | MCP runners and catalogs (`neqsim.mcp`), agent benchmark tooling (`neqsim.util.agentic`, `ControlsBenchmarkSuite`), the `SimulationValidator`/`AIIntegrationHelper` facade and module contracts (`neqsim.util.validation`), cross-model validation (`neqsim.integration`) |
-| Distribution | `neqsim-distribution/` | `neqsim` | all library modules (Java 17); core only (Java 8) | Shaded single JAR at the historic coordinates; what neqsim-python ships. The Java 17 distribution includes agentic; the Java 8 distribution does not. |
+| Process | `pom-process.xml` / `pom-processJava8.xml` (sources in `src/`) | `neqsim-process` | - | Thermodynamics, PVT, fluid mechanics, process equipment and flowsheet solver, `ValidationResult` |
+| Agentic | `neqsim-agentic/` | `neqsim-agentic` | `neqsim-process` | MCP runners and catalogs (`neqsim.mcp`), agent benchmark tooling (`neqsim.util.agentic`, `ControlsBenchmarkSuite`), the `SimulationValidator`/`AIIntegrationHelper` facade and module contracts (`neqsim.util.validation`), cross-model validation (`neqsim.integration`) |
+| Distribution | `neqsim-distribution/` | `neqsim` | all library modules (Java 17); process only (Java 8) | Shaded single JAR at the historic coordinates; what neqsim-python ships. The Java 17 distribution includes agentic; the Java 8 distribution does not. |
 | MCP server | `neqsim-mcp-server/` (profile `-Pserver`) | `neqsim-mcp-server` | `neqsim-agentic` | Quarkus, JDK 21 deployment; not part of the Java 8 build |
 
-`neqsim.util.validation` is a split package: `ValidationResult` stays in core because every
+The former `com.equinor.neqsim:neqsim-core` coordinate is now
+`com.equinor.neqsim:neqsim-process`. Update direct Maven dependencies and
+`-pl :neqsim-core` selectors; there is no compatibility artifact. This is a
+module rename, not yet a thermodynamics/process split.
+
+`neqsim.util.validation` is a split package: `ValidationResult` stays in process because every
 `validateSetup()` returns it; the facade classes live in `neqsim-agentic`. The shaded
-Java 17 `neqsim` artifact merges them again; the Java 8 artifact contains only the core part.
+Java 17 `neqsim` artifact merges them again; the Java 8 artifact contains only the process part.
 
 ### Layering rules (ArchUnit)
 
 `src/test/java/neqsim/ArchitectureLayeringTest.java` encodes the dependency direction the
-planned further split of `neqsim-core` relies on (thermo incl. standards -> fluidmechanics ->
+planned further split of `neqsim-process` relies on (thermo incl. standards -> fluidmechanics ->
 pvtsimulation -> process equipment and flowsheet -> peripheral process packages such as
 `safety`, `fielddevelopment`, `ml`, `costestimation`, `optimization`). It runs with the normal
 core test suite:
 
 ```bash
-./mvnw -pl :neqsim-core test -Dtest=ArchitectureLayeringTest -Dsurefire.failIfNoSpecifiedTests=true
+./mvnw -pl :neqsim-process test -Dtest=ArchitectureLayeringTest -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
 A failure lists the offending class and target. Fix it by moving the type to the lower layer
@@ -164,22 +169,22 @@ Build without downloading dependencies (requires previous successful build):
 ### Run Single Test Class
 Select the module that owns the test. The core module has no upstream reactor dependency:
 ```bash
-./mvnw -pl :neqsim-core test -Dtest=SeparatorTest -Dsurefire.failIfNoSpecifiedTests=true
+./mvnw -pl :neqsim-process test -Dtest=SeparatorTest -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
 ### Run Single Test Method
 ```bash
-./mvnw -pl :neqsim-core test -Dtest=SeparatorTest#testSimpleSeparator -Dsurefire.failIfNoSpecifiedTests=true
+./mvnw -pl :neqsim-process test -Dtest=SeparatorTest#testSimpleSeparator -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
 ### Run Tests by Package
 ```bash
-./mvnw -pl :neqsim-core test -Dtest='neqsim.thermo.**' -Dsurefire.failIfNoSpecifiedTests=true
+./mvnw -pl :neqsim-process test -Dtest='neqsim.thermo.**' -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
 For MCP tests, install the core dependency first, then select only the MCP module for the focused test:
 ```bash
-./mvnw -pl :neqsim-core -am install -DskipTests -Dmaven.javadoc.skip=true
+./mvnw -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
 ./mvnw -pl :neqsim-agentic test -Dtest=FlashRunnerTest -Dsurefire.failIfNoSpecifiedTests=true
 ```
 

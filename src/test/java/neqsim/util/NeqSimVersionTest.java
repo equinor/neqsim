@@ -1,7 +1,6 @@
 package neqsim.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -22,6 +21,22 @@ import org.junit.jupiter.api.io.TempDir;
 class NeqSimVersionTest {
   @TempDir
   Path tempDir;
+
+  /**
+   * Resolves the version from the renamed process JAR.
+   *
+   * @throws IOException if the test JAR cannot be written
+   */
+  @Test
+  void readsProcessMetadata() throws IOException {
+    Path jar = tempDir.resolve("process-version.jar");
+    try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
+      writeVersion(out, "neqsim-process", "3.33.0");
+    }
+    try (URLClassLoader loader = new URLClassLoader(new URL[] {jar.toUri().toURL()}, null)) {
+      assertEquals("3.33.0", NeqSimVersion.readMavenVersion(loader));
+    }
+  }
 
   /**
    * Resolves the version from a thin core JAR.

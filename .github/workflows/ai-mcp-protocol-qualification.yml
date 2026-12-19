@@ -75,7 +75,7 @@ jobs:
 
       - name: Install exact core and qualify safety and monitor contracts
         run: |
-          mvn -B -pl :neqsim-core -am clean install \
+          mvn -B -pl :neqsim-process -am clean install \
             -Dtest="$CORE_CONTRACT_TEST" \
             -Djacoco.skip=true -Dmaven.javadoc.skip=true -Dsurefire.failIfNoSpecifiedTests=true -ntp
 

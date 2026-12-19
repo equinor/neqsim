@@ -16,11 +16,10 @@ on:
       - "docs/process/safety/**"
       - "devtools/validate_source_term_contract.py"
       - "pom.xml"
-      - "pom-core.xml"
+      - "pom-process.xml"
       - "pomJava8.xml"
-      - "pom-coreJava8.xml"
+      - "pom-processJava8.xml"
       - "neqsim-agentic/pom.xml"
-      - "neqsim-agentic/pomJava8.xml"
       - "neqsim-distribution/pom.xml"
       - "neqsim-distribution/pomJava8.xml"
       - "neqsim-mcp-server/pom.xml"
@@ -62,7 +61,7 @@ jobs:
           SOURCE_TERM_TESTS: DynamicCapabilityBuiltInInventoryTest,HorizontalCylinderNaturalConvectionTest,PipeExternalConvectionTest,PipeInternalConvectionTest,RealGasPipeDecompressionTest,ReleaseFlowModelTest,ReleaseFlowFlashingTest,ReleaseFlowAdapterTest,EquilibriumSelectedSolidReleaseModelTest,IdealGasFannoPipeReleaseModelTest,DriftFluxHomogeneousEquilibriumReleaseModelTest,FiniteRateDriftFluxReleaseModelTest,ComponentSelectiveFiniteRateReleaseModelTest,RanzMarshallFiniteRateReleaseModelTest,PredictiveBubbleTransferZoneReleaseModelTest,ReleaseInventoryTest,ReleaseInventoryVuRefinementTest,ReleaseInventoryCpaIsolationTest,LeakModelTest,SourceTermFrameTest,ReleaseQualificationDecisionTest,SourceTermSessionTest,ReleaseFlowEnsembleTest,ReleaseFlowBenchmarkTest,HomogeneousEquilibriumExternalBenchmarkTest,HomogeneousEquilibriumDenseCo2BenchmarkTest,HomogeneousEquilibriumRichardsonBenchmarkTest
         run: |
           ./mvnw -B -ntp spotless:check
-          ./mvnw -B -ntp -pl :neqsim-core -Dtest="$SOURCE_TERM_TESTS" -Dsurefire.failIfNoSpecifiedTests=true test
+          ./mvnw -B -ntp -pl :neqsim-process -Dtest="$SOURCE_TERM_TESTS" -Dsurefire.failIfNoSpecifiedTests=true test
           python3 - <<'PY'
           import os
           import pathlib

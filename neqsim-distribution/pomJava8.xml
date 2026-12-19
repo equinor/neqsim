@@ -14,13 +14,13 @@
   <!--
     Composition rule for the com.equinor.neqsim:neqsim artifact.
 
-    The Java 8 shaded JAR contains neqsim-core and its dependencies. It does not contain neqsim-agentic or the
+    The Java 8 shaded JAR contains neqsim-process and its dependencies. It does not contain neqsim-agentic or the
     MCP server, which require newer Java runtimes. The standard distribution includes neqsim-agentic.
   -->
   <dependencies>
     <dependency>
       <groupId>com.equinor.neqsim</groupId>
-      <artifactId>neqsim-core</artifactId>
+      <artifactId>neqsim-process</artifactId>
       <version>${project.version}</version>
     </dependency>
   </dependencies>

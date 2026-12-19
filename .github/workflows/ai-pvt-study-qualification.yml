@@ -82,7 +82,7 @@ jobs:
           echo "Qualifying $EXPECTED_SHA"
           uv sync --project devtools --locked --group test
           # Compile both modules; neqsim_init resolves the external runtime
-          # classpath from :neqsim-core, not the aggregator or agentic module.
+          # classpath from :neqsim-process, not the aggregator or agentic module.
           ./mvnw -B -ntp -DskipTests compile
           mkdir -p "$RUNNER_TEMP/pvt-evidence"
 

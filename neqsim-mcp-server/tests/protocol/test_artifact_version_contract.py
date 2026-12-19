@@ -9,7 +9,7 @@ from pathlib import Path
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 MCP_SERVER_ROOT = REPOSITORY_ROOT / "neqsim-mcp-server"
 MAVEN_NAMESPACE = {"m": "http://maven.apache.org/POM/4.0.0"}
-MODULES = ("neqsim-agentic", "neqsim-core")
+MODULES = ("neqsim-agentic", "neqsim-process")
 
 
 def _read_revision(pom_path: Path) -> str:
@@ -22,7 +22,7 @@ def _read_revision(pom_path: Path) -> str:
 
 
 def assert_jar_modules_match(jar_path: Path, expected_version: str) -> None:
-    """Require the packaged MCP and core modules to have the expected coordinates."""
+    """Require the packaged agentic and process modules to have the expected coordinates."""
     with zipfile.ZipFile(jar_path) as archive:
         for module in MODULES:
             path = f"META-INF/maven/com.equinor.neqsim/{module}/pom.properties"
@@ -87,7 +87,7 @@ def assert_packaged_modules_match() -> None:
     assert_jar_modules_match(jar_path, core_revision)
     for module, directory in (
         ("neqsim-agentic", REPOSITORY_ROOT / "neqsim-agentic" / "target"),
-        ("neqsim-core", REPOSITORY_ROOT / "target"),
+        ("neqsim-process", REPOSITORY_ROOT / "target"),
     ):
         module_jar = directory / f"{module}-{core_revision}.jar"
         assert_jar_contains_module(jar_path, module_jar)
@@ -123,7 +123,7 @@ class McpArtifactVersionContractTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             jar = Path(directory) / "runner.jar"
             self._write_jar(jar, {"neqsim-agentic": "3.30.0"})
-            with self.assertRaisesRegex(AssertionError, "neqsim-core"):
+            with self.assertRaisesRegex(AssertionError, "neqsim-process"):
                 assert_jar_modules_match(jar, "3.30.0")
 
     def test_matching_module_metadata_passes(self):

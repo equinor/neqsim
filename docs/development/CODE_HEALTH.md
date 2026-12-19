@@ -25,8 +25,8 @@ Checkstyle run records console-output findings at `info` severity in
 the Checkstyle gate.
 
 ```bash
-./mvnw -B -ntp -Pcode-health-source -pl :neqsim-core checkstyle:check pmd:check
-./mvnw -B -ntp -Pcode-health -pl :neqsim-core spotbugs:spotbugs
+./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process checkstyle:check pmd:check
+./mvnw -B -ntp -Pcode-health -pl :neqsim-process spotbugs:spotbugs
 ```
 
 Run the reports and compiled-code check on the pinned Temurin 17 JDK:

@@ -44,7 +44,7 @@ Delegates to the framework-agnostic neqsim-agentic module (neqsim.mcp.*):
 ```
 
 The MCP server is a **thin Quarkus wrapper** around a framework-agnostic
-runner layer in `neqsim-agentic`, which depends on `neqsim-core`. The legacy
+runner layer in `neqsim-agentic`, which depends on `neqsim-process`. The legacy
 `com.equinor.neqsim:neqsim` artifact remains the single-JAR distribution.
 The Quarkus server is included in the reactor only with the `server` profile.
 This means:
@@ -56,7 +56,7 @@ This means:
 ### Build and release version contract
 
 The MCP server is a separate Maven project and executable artifact. Its
-`neqsim-agentic` dependency and transitive `neqsim-core` dependency must match the
+`neqsim-agentic` dependency and transitive `neqsim-process` dependency must match the
 root `pom.xml` revision. The MCP server POM's `revision` is a development
 fallback and must stay aligned with that revision. CI builds the reactor first
 and passes its resolved version to the MCP server package. The packaged-artifact
@@ -927,7 +927,7 @@ examples, capability descriptors, standard response contracts, and validation be
 
 ```bash
 # From neqsim root: install the core dependency, then test only the MCP module.
-./mvnw -pl :neqsim-core -am install -DskipTests -Dmaven.javadoc.skip=true
+./mvnw -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
 ./mvnw -pl :neqsim-agentic test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
 ```
 

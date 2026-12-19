@@ -19,7 +19,7 @@
   <dependencies>
     <dependency>
       <groupId>com.equinor.neqsim</groupId>
-      <artifactId>neqsim-core</artifactId>
+      <artifactId>neqsim-process</artifactId>
       <version>${project.version}</version>
     </dependency>
     <dependency>
