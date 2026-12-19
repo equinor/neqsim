@@ -13,8 +13,8 @@ import java.util.Properties;
  * <ol>
  * <li>the {@code neqsim.version} system property, when set;</li>
  * <li>the {@code Implementation-Version} entry of the JAR manifest;</li>
- * <li>the Maven metadata ({@code META-INF/maven/com.equinor.neqsim/neqsim/pom.properties}) packaged in released JARs,
- * whose manifests carry no implementation version;</li>
+ * <li>the Maven metadata for the core module, then the legacy compatibility artifact, packaged in released JARs whose
+ * manifests carry no implementation version;</li>
  * <li>{@code "development"} for an unpackaged classpath such as {@code target/classes}.</li>
  * </ol>
  *
@@ -28,7 +28,10 @@ public final class NeqSimVersion {
   /** Version reported when no packaged metadata is available. */
   public static final String DEVELOPMENT_VERSION = "development";
 
-  /** Maven metadata resource packaged with released NeqSim artifacts. */
+  /** Maven metadata resource packaged with the core module. */
+  private static final String CORE_MAVEN_PROPERTIES_RESOURCE = "META-INF/maven/com.equinor.neqsim/neqsim-core/pom.properties";
+
+  /** Maven metadata resource packaged with legacy compatibility artifacts. */
   private static final String MAVEN_PROPERTIES_RESOURCE = "META-INF/maven/com.equinor.neqsim/neqsim/pom.properties";
 
   /** Utility class; not instantiable. */
@@ -54,9 +57,21 @@ public final class NeqSimVersion {
       }
     }
 
-    ClassLoader classLoader = NeqSimVersion.class.getClassLoader();
-    if (classLoader != null) {
-      try (InputStream stream = classLoader.getResourceAsStream(MAVEN_PROPERTIES_RESOURCE)) {
+    return readMavenVersion(NeqSimVersion.class.getClassLoader());
+  }
+
+  /**
+   * Resolves the core or legacy Maven metadata from the supplied class loader.
+   *
+   * @param classLoader class loader containing the packaged resources
+   * @return the packaged version, or the development marker when neither resource is usable
+   */
+  static String readMavenVersion(ClassLoader classLoader) {
+    if (classLoader == null) {
+      return DEVELOPMENT_VERSION;
+    }
+    for (String resource : new String[] {CORE_MAVEN_PROPERTIES_RESOURCE, MAVEN_PROPERTIES_RESOURCE}) {
+      try (InputStream stream = classLoader.getResourceAsStream(resource)) {
         if (stream != null) {
           Properties properties = new Properties();
           properties.load(stream);
@@ -66,7 +81,7 @@ public final class NeqSimVersion {
           }
         }
       } catch (IOException e) {
-        // Fall through to the development marker when packaged metadata cannot be read.
+        // Try the next metadata resource when this one cannot be read.
       }
     }
 

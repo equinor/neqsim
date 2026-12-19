@@ -7,6 +7,11 @@ on:
   pull_request:
     paths:
       - "devtools/**"
+      - "pom*.xml"
+      - "neqsim-agentic/pom*.xml"
+      - ".mvn/**"
+      - "mvnw"
+      - "mvnw.cmd"
       - ".github/skills/neqsim-process-scale/scripts/**"
       - ".github/hooks/run_uv.sh"
       - ".pre-commit-config.yaml"
@@ -33,9 +38,15 @@ on:
       - ".github/workflows/core-run-build-test-and-javadoc.yml"
       - ".github/workflows/publish-create-release-after-merge.yml"
   push:
-    branches: [master]
+    # Exact-head qualification while the modular PR merge ref is conflicted.
+    branches: [master, agents/multi-pom-extraction-architecture-setup]
     paths:
       - "devtools/**"
+      - "pom*.xml"
+      - "neqsim-agentic/pom*.xml"
+      - ".mvn/**"
+      - "mvnw"
+      - "mvnw.cmd"
       - ".github/skills/neqsim-process-scale/scripts/**"
       - ".github/hooks/run_uv.sh"
       - ".pre-commit-config.yaml"
@@ -135,10 +146,8 @@ jobs:
           java-version: "17"
 
       - name: Compile workspace for reservoir source handoff
-        run: >-
-          ./mvnw -B -ntp -DskipTests compile
-          org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath
-          -Dmdep.outputFile=target/neqsim-dev-classpath.txt
+        # The source bootstrap resolves runtime dependencies from :neqsim-core.
+        run: ./mvnw -B -ntp -DskipTests compile
 
       - name: Qualify reservoir source handoff against workspace Java
         env:
@@ -181,6 +190,7 @@ jobs:
             devtools/tests/discovery/test_discovery_registry.py \
             devtools/tests/discovery/test_verify_agent_skill_refs.py \
             devtools/tests/test_neqsim_dev_setup_source.py \
+            devtools/tests/test_neqsim_dev_setup.py \
             devtools/tests/flow_assurance/test_fa_solver_runtime.py \
             devtools/tests/pvt/test_pvt_dle_mass.py \
             devtools/tests/pvt/test_pvt_separator_mass.py \

@@ -36,7 +36,7 @@ jobs:
       - name: Check Java formatting and focused P&ID tests
         run: |
           ./mvnw spotless:check
-          ./mvnw -Dtest='PidDesignModelTest,ControlInstrumentationPidSynthesisTest,SafeguardingPidSynthesisTest,PidCompletenessAndDexpiTest' test
+          ./mvnw -pl :neqsim-core -Dtest='PidDesignModelTest,ControlInstrumentationPidSynthesisTest,SafeguardingPidSynthesisTest,PidCompletenessAndDexpiTest' test
 
       - name: Install notebook and independent DEXPI runtime
         run: python -m pip install --upgrade nbconvert nbclient nbformat ipykernel jpype1 pydexpi==1.2.0

@@ -920,4 +920,3 @@ or independent safety/domain review is implied.
 the no-flow boundary. `inventoryReleaseDurationS` is the physical discharge duration within that
 caller timestep. Event trials use the same EOS, component removal and enthalpy balance as ordinary
 substeps; failed event location commits no state.
-

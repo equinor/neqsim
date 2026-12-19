@@ -13,17 +13,37 @@ on:
       - master
     paths:
       - 'pom*.xml'
-      - 'src/main/java/neqsim/mcp/**'
-      - 'src/test/java/neqsim/mcp/**'
+      - '.mvn/**'
+      - 'mvnw'
+      - 'mvnw.cmd'
+      - 'src/main/java/neqsim/process/safety/**'
+      - 'src/test/java/neqsim/process/safety/**'
+      - 'src/main/java/neqsim/process/util/monitor/**'
+      - 'src/test/java/neqsim/process/util/monitor/**'
+      - 'src/main/java/neqsim/thermo/util/readwrite/**'
+      - 'src/test/java/neqsim/thermo/util/readwrite/**'
+      - 'src/main/resources/neqsim/mcp/**'
+      - 'neqsim-agentic/**'
       - 'neqsim-mcp-server/**'
       - '.github/workflows/ai-mcp-protocol-qualification.yml'
   push:
     branches:
       - master
+      # Temporary exact-head qualification while the modular PR merge ref is conflicted.
+      - agents/multi-pom-extraction-architecture-setup
     paths:
       - 'pom*.xml'
-      - 'src/main/java/neqsim/mcp/**'
-      - 'src/test/java/neqsim/mcp/**'
+      - '.mvn/**'
+      - 'mvnw'
+      - 'mvnw.cmd'
+      - 'src/main/java/neqsim/process/safety/**'
+      - 'src/test/java/neqsim/process/safety/**'
+      - 'src/main/java/neqsim/process/util/monitor/**'
+      - 'src/test/java/neqsim/process/util/monitor/**'
+      - 'src/main/java/neqsim/thermo/util/readwrite/**'
+      - 'src/test/java/neqsim/thermo/util/readwrite/**'
+      - 'src/main/resources/neqsim/mcp/**'
+      - 'neqsim-agentic/**'
       - 'neqsim-mcp-server/**'
       - '.github/workflows/ai-mcp-protocol-qualification.yml'
 
@@ -32,6 +52,10 @@ jobs:
     name: Qualify MCP contracts over packaged MCP
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      CORE_CONTRACT_TEST: neqsim.process.safety.processsafetysystem.ProcessSafetySystemReviewEngineTest,neqsim.process.util.monitor.SeparatorResponseTest,neqsim.process.util.monitor.SplitterResponseTest,neqsim.process.util.monitor.MultiStreamHeatExchanger2ResponseTest
+      AGENTIC_CONTRACT_TESTS: neqsim.mcp.runners.ModelRegistryTest,neqsim.mcp.runners.SessionRunnerTest,neqsim.mcp.runners.SessionRunnerContractTest,neqsim.mcp.runners.StatePersistenceRunnerTest,neqsim.mcp.runners.AutomationLoopRunnerTest,neqsim.mcp.runners.AutomationVariableWriteContractTest,neqsim.mcp.runners.McpRunnerContractTest,neqsim.mcp.runners.VisualizationRunnerTest,neqsim.mcp.runners.PluginRegistryContractTest,neqsim.mcp.runners.GeneralCapabilityRunnerTest,neqsim.mcp.runners.TaskSolverRunnerTest,neqsim.mcp.runners.StreamingRunnerTest,neqsim.mcp.runners.McpPrincipalScopingTest,neqsim.mcp.runners.CompositionRunnerTest,neqsim.mcp.runners.RiskMatrixRunnerTest,neqsim.mcp.runners.LOPARunnerTest,neqsim.mcp.runners.ValidatorTest,neqsim.mcp.runners.EngineeringValidatorTest,neqsim.mcp.runners.ProcessComparisonRunnerTest,neqsim.mcp.runners.OperationalStudyRunnerTest,neqsim.mcp.runners.HazopScenarioRunnerTest,neqsim.mcp.runners.SafetySystemPerformanceRunnerTest,neqsim.mcp.runners.OpenDrainReviewRunnerTest,neqsim.mcp.runners.NorsokS001Clause10ReviewRunnerTest,neqsim.mcp.runners.ReportRunnerTest,neqsim.mcp.runners.SecurityRunnerTest,neqsim.mcp.runners.McpSecurityEnforcementTest,neqsim.mcp.runners.ResponseSizeGuardTest,neqsim.mcp.runners.CapabilitiesRunnerTest,neqsim.mcp.runners.McpEvidenceInventoryFoundationTests,neqsim.process.processmodel.MultistreamProcessJsonTest
+      SERVER_CONTRACT_TEST: neqsim.mcp.server.ResponseWireSizeTest
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -51,18 +75,55 @@ jobs:
       - name: Check Phase 0 documentation accounting
         run: python neqsim-mcp-server/tests/documentation/test_phase0_documentation.py
 
-      - name: Install exact core and run focused Java contracts
+      - name: Install exact core and qualify safety and monitor contracts
         run: |
-          mvn -B install \
-            -Dtest=neqsim.mcp.runners.ModelRegistryTest,neqsim.mcp.runners.SessionRunnerTest,neqsim.mcp.runners.SessionRunnerContractTest,neqsim.mcp.runners.StatePersistenceRunnerTest,neqsim.mcp.runners.AutomationLoopRunnerTest,neqsim.mcp.runners.AutomationVariableWriteContractTest,neqsim.mcp.runners.McpRunnerContractTest,neqsim.mcp.runners.VisualizationRunnerTest,neqsim.mcp.runners.PluginRegistryContractTest,neqsim.mcp.runners.GeneralCapabilityRunnerTest,neqsim.mcp.runners.TaskSolverRunnerTest,neqsim.mcp.runners.StreamingRunnerTest,neqsim.mcp.runners.McpPrincipalScopingTest,neqsim.mcp.runners.CompositionRunnerTest,neqsim.mcp.runners.RiskMatrixRunnerTest,neqsim.mcp.runners.LOPARunnerTest,neqsim.mcp.runners.ValidatorTest,neqsim.mcp.runners.EngineeringValidatorTest,neqsim.mcp.runners.ProcessComparisonRunnerTest,neqsim.mcp.runners.OperationalStudyRunnerTest,neqsim.mcp.runners.HazopScenarioRunnerTest,neqsim.mcp.runners.SafetySystemPerformanceRunnerTest,neqsim.mcp.runners.OpenDrainReviewRunnerTest,neqsim.mcp.runners.NorsokS001Clause10ReviewRunnerTest,neqsim.process.safety.processsafetysystem.ProcessSafetySystemReviewEngineTest,neqsim.mcp.runners.ReportRunnerTest,neqsim.mcp.runners.SecurityRunnerTest,neqsim.mcp.runners.McpSecurityEnforcementTest \
-            -Djacoco.skip=true -Dmaven.javadoc.skip=true -ntp
+          mvn -B -pl :neqsim-core -am clean install \
+            -Dtest="$CORE_CONTRACT_TEST" \
+            -Djacoco.skip=true -Dmaven.javadoc.skip=true -Dsurefire.failIfNoSpecifiedTests=true -ntp
+
+      - name: Install exact MCP library and qualify its Java contracts
+        run: |
+          mvn -B -pl :neqsim-agentic clean install \
+            -Dtest="$AGENTIC_CONTRACT_TESTS" \
+            -Djacoco.skip=true -Dmaven.javadoc.skip=true -Dsurefire.failIfNoSpecifiedTests=true -ntp
 
       - name: Build exact MCP server package
         shell: bash
         run: |
-          NEQSIM_VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
+          NEQSIM_VERSION=$(mvn -N help:evaluate -Dexpression=project.version -q -DforceStdout)
           cd neqsim-mcp-server
-          mvn -B package -Dneqsim.version="$NEQSIM_VERSION" -DskipTests -Dmaven.javadoc.skip=true -ntp
+          mvn -B clean package -Dneqsim.version="$NEQSIM_VERSION" \
+            -Dtest="$SERVER_CONTRACT_TEST" -Dsurefire.failIfNoSpecifiedTests=true \
+            -Dmaven.javadoc.skip=true -ntp
+
+      - name: Require evidence for every selected Java contract
+        run: |
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          groups = (
+              ("target/surefire-reports", os.environ["CORE_CONTRACT_TEST"]),
+              ("neqsim-agentic/target/surefire-reports", os.environ["AGENTIC_CONTRACT_TESTS"]),
+              ("neqsim-mcp-server/target/surefire-reports", os.environ["SERVER_CONTRACT_TEST"]),
+          )
+          minima = {
+              "neqsim.process.safety.processsafetysystem.ProcessSafetySystemReviewEngineTest": 4,
+              "neqsim.mcp.runners.ResponseSizeGuardTest": 5,
+              "neqsim.mcp.runners.CapabilitiesRunnerTest": 6,
+              "neqsim.mcp.runners.McpEvidenceInventoryFoundationTests": 38,
+              "neqsim.process.processmodel.MultistreamProcessJsonTest": 3,
+              "neqsim.mcp.server.ResponseWireSizeTest": 3,
+          }
+          for directory, selection in groups:
+              for name in selection.split(","):
+                  path = Path(directory) / f"TEST-{name}.xml"
+                  report = ET.parse(path).getroot()
+                  assert int(report.attrib["tests"]) >= minima.get(name, 1), path
+                  for field in ("failures", "errors", "skipped"):
+                      assert int(report.attrib[field]) == 0, (path, field)
+          PY
 
       - name: Verify MCP artifact version contract
         run: python neqsim-mcp-server/tests/protocol/test_artifact_version_contract.py
@@ -177,3 +238,14 @@ jobs:
 
       - name: Run comprehensive real-MCP protocol regression
         run: cd neqsim-mcp-server && python tests/protocol/test_mcp_server.py
+
+      - name: Retain Java contract execution evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: mcp-java-contract-reports
+          path: |
+            target/surefire-reports/TEST-*.xml
+            neqsim-agentic/target/surefire-reports/TEST-*.xml
+            neqsim-mcp-server/target/surefire-reports/TEST-*.xml
+          if-no-files-found: warn

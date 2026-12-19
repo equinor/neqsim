@@ -64,6 +64,18 @@ class AnalysisInputTests(unittest.TestCase):
             self.assertEqual(["A.class"], archive.namelist())
             self.assertEqual(b"new class", archive.read("A.class"))
 
+    def test_multiple_modules_are_combined_and_duplicates_rejected(self):
+        core, mcp, output = self.root / "core", self.root / "mcp", self.root / "out"
+        self.write_classes(core, ["neqsim/Core.class"])
+        self.write_classes(mcp, ["neqsim/mcp/Runner.class"])
+        manifest = preparation.prepare(core, output, [mcp])
+        self.assertEqual(2, manifest["classes"])
+        with zipfile.ZipFile(output / preparation.ARCHIVE) as archive:
+            self.assertEqual(["neqsim/Core.class", "neqsim/mcp/Runner.class"], archive.namelist())
+        self.write_classes(mcp, ["neqsim/Core.class"])
+        with self.assertRaisesRegex(ValueError, "Duplicate class"):
+            preparation.prepare(core, output, [mcp])
+
     def test_empty_input_and_output_within_classes_fail(self):
         source = self.root / "classes"
         with self.assertRaises(ValueError):

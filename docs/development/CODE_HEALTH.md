@@ -26,6 +26,7 @@ the Checkstyle gate.
 
 ```bash
 ./mvnw -B -ntp -Pcode-health-source checkstyle:check pmd:check
+./mvnw -B -ntp -Pcode-health -pl :neqsim-core spotbugs:spotbugs
 ```
 
 Run the reports and compiled-code check on the pinned Temurin 17 JDK:

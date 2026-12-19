@@ -74,9 +74,9 @@ authoritative.
 
 ## Evidence
 
-- `src/main/java/neqsim/mcp/runners/RiskMatrixRunner.java`
+- `neqsim-mcp/src/main/java/neqsim/mcp/runners/RiskMatrixRunner.java`
 - `src/main/java/neqsim/process/safety/risk/RiskMatrix.java`
-- `src/test/java/neqsim/mcp/runners/RiskMatrixRunnerTest.java`
+- `neqsim-mcp/src/test/java/neqsim/mcp/runners/RiskMatrixRunnerTest.java`
 - `neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimTools.java`
 - `neqsim-mcp-server/tests/protocol/test_risk_matrix_protocol.py`
 - `neqsim-mcp-server/tests/protocol/test_mcp_server.py`

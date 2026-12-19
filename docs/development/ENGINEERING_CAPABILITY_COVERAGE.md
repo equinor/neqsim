@@ -63,7 +63,7 @@ presence automatically to successful execution or engineering qualification.
 Add registrations to `devtools/engineering_capabilities.json`: stable operation
 ID, existing MCP tool, exact API anchors, skills, agents, test paths and limits.
 You don't need to regenerate the inventory at
-`src/main/resources/neqsim/mcp/engineering-coverage.json` for routine changes:
+`neqsim-agentic/src//main/resources/neqsim/mcp/engineering-coverage.json` for routine changes:
 CI regenerates it on pull requests, and the release workflows regenerate it
 before packaging. To validate a registration locally, run
 `uv run --project devtools --locked devtools/build_engineering_coverage.py`.

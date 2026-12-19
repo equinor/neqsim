@@ -13,11 +13,19 @@ on:
       - "devtools/pvt_proxy/**"
       - "devtools/tests/pvt/**"
       - "devtools/neqsim_dev_setup.py"
+      - "pom*.xml"
+      - "neqsim-agentic/pom*.xml"
+      - ".mvn/**"
+      - "mvnw"
+      - "mvnw.cmd"
+      - "devtools/examples/pvt_examples/**"
+      - "devtools/examples/pvt_proxy/**"
       - "src/main/java/neqsim/pvtsimulation/**"
       - "src/main/java/neqsim/thermodynamicoperations/flashops/TPflash.java"
       - "src/main/java/neqsim/physicalproperties/methods/commonphasephysicalproperties/viscosity/LBCViscosityMethod.java"
   push:
-    branches: [master]
+    # Exact-head qualification while the modular PR merge ref is conflicted.
+    branches: [master, agents/multi-pom-extraction-architecture-setup]
     paths:
       - ".github/workflows/ai-pvt-study-qualification.yml"
       - "devtools/pvt_*.py"
@@ -25,6 +33,13 @@ on:
       - "devtools/pvt_proxy/**"
       - "devtools/tests/pvt/**"
       - "devtools/neqsim_dev_setup.py"
+      - "pom*.xml"
+      - "neqsim-agentic/pom*.xml"
+      - ".mvn/**"
+      - "mvnw"
+      - "mvnw.cmd"
+      - "devtools/examples/pvt_examples/**"
+      - "devtools/examples/pvt_proxy/**"
       - "src/main/java/neqsim/pvtsimulation/**"
       - "src/main/java/neqsim/thermodynamicoperations/flashops/TPflash.java"
       - "src/main/java/neqsim/physicalproperties/methods/commonphasephysicalproperties/viscosity/LBCViscosityMethod.java"
@@ -67,9 +82,9 @@ jobs:
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           echo "Qualifying $EXPECTED_SHA"
           uv sync --project devtools --locked --group test
-          ./mvnw -B -ntp -DskipTests compile \
-            org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath \
-            -Dmdep.outputFile=target/neqsim-dev-classpath.txt
+          # Compile both modules; neqsim_init resolves the external runtime
+          # classpath from :neqsim-core, not the aggregator or agentic module.
+          ./mvnw -B -ntp -DskipTests compile
           mkdir -p "$RUNNER_TEMP/pvt-evidence"
 
       - name: Run real forward-proxy acceptance in an isolated JVM
