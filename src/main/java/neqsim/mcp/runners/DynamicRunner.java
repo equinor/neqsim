@@ -230,9 +230,12 @@ public class DynamicRunner {
       provenance.addValidationPassed("transient_steps_completed");
       response.add("provenance", GSON.toJsonTree(provenance));
 
+      JsonArray warnings = philosophy.recycleWarnings();
+      response.add("warnings", warnings);
       ApiEnvelope.applyStandardFields(response, "runDynamic", provenance,
           ApiEnvelope.validationStatus(true, "transient", "Dynamic simulation completed"),
-          ApiEnvelope.qualityGate("passed", "Dynamic simulation completed", true));
+          warnings.size() == 0 ? ApiEnvelope.qualityGate("passed", "Dynamic simulation completed", true)
+              : ApiEnvelope.qualityGate("warning", "Check anti-surge recycle authority", true));
 
       return GSON.toJson(response);
     } catch (RuntimeException e) {

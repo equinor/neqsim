@@ -668,19 +668,31 @@ public class CompressorChartGeneratorTest {
    */
   @Test
   public void testCompressorGenerateChartFromDesignPoint() {
-    double designSpeed = 7551.0;
+    double designSpeed = 9000.25;
     double designFlow = compressor.getInletStream().getFlowRate("m3/hr");
     double designHead = compressor.getPolytropicFluidHead();
     double designEff = compressor.getPolytropicEfficiency();
 
-    compressor.generateCompressorChartFromDesignPoint(designSpeed, designFlow, designHead, designEff, 5);
+    compressor.setCompressorChartType("simple");
+    compressor.generateCompressorChartFromDesignPoint(designSpeed, designFlow, designHead, designEff, 7);
 
     assertNotNull(compressor.getCompressorChart(), "Compressor should have a chart");
     assertTrue(compressor.getCompressorChart().isUseCompressorChart(), "Compressor chart should be active");
-    assertEquals(designSpeed, compressor.getSpeed(), 1.0, "Compressor speed should be set to the design speed");
+    assertEquals(designSpeed, compressor.getSpeed(), 1e-9, "Compressor speed should be set to the design speed");
     double headAtDesign = compressor.getCompressorChart().getPolytropicHead(designFlow, designSpeed);
-    assertEquals(designHead, headAtDesign, Math.abs(designHead) * 0.02,
-        "Chart head at design point should match the design head");
+    assertEquals(designHead, headAtDesign, 1e-9, "Chart head at design point should match the design head");
+    assertEquals(designEff * 100.0, compressor.getCompressorChart().getPolytropicEfficiency(designFlow, designSpeed),
+        1e-9);
+  }
+
+  /** Checks the default seven-line chart at the reported lean-gas design coordinates. */
+  @Test
+  void defaultDesignMapAnchorsReducedHeadAndEfficiency() {
+    compressor.generateCompressorChartFromDesignPoint(9000, 13829.5, 185.34, 0.75, 7);
+    CompressorChartInterface chart = compressor.getCompressorChart();
+    assertEquals(185.34, chart.getPolytropicHead(13829.5, 9000), 1e-9);
+    assertEquals(75, chart.getPolytropicEfficiency(13829.5, 9000), 1e-9);
+    assertEquals(185.34 * 0.81, chart.getPolytropicHead(13829.5 * 0.9, 8100), 1e-9);
   }
 
   /** A pressure rise changes discharge volume, but map limits refer to suction conditions. */

@@ -2088,6 +2088,14 @@ print(f"Polytropic head: {compressor.getPolytropicHead('kJ/kg'):.2f} kJ/kg")
 
 ## Automatic Curve Generation
 
+`generateCompressorChartFromDesignPoint` includes the requested speed and suction
+flow. For the default fan-law chart it translates the fitted reduced head and
+efficiency quadratics through that point, preserving their slopes. This changes
+off-design predictions too. It does not change the fit for ordinary `setCurves`
+imports or enforce exact discharge pressure in a separate thermodynamic solve.
+Regenerate from the design specification rather than refitting the raw grid to
+retain the anchor.
+
 `Compressor.getChartFlowStatus()` compares the current inlet volume flow in actual m³/h
 and shaft speed with the chart limits. Use the same suction conditions for an explicit
 design point. After a pressure rise the discharge volume flow can fall below the lowest

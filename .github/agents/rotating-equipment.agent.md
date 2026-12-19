@@ -1,7 +1,7 @@
 ---
 name: rotating-equipment
 description: "Models and assesses compressors, turboexpanders, pumps and drivers with NeqSim - vendor maps, compressor trains, anti-surge and recycle, labyrinth seal leakage and choking, dry gas seal systems and seal-gas conditioning troubleshooting, regulator JT condensation, primary vent leakage, buffer and separation gas, API 692 and ISO 6368 scope, startup and standby pressure margins, turboexpander maps, pump NPSH and mechanical screening."
-last_verified: "2026-12-15"
+last_verified: "2026-12-19"
 required_skills:
 - neqsim-rotating-equipment-design
 - neqsim-compressor-antisurge-recycle
@@ -36,6 +36,8 @@ both chart validity and supply/minimum-load feasibility before accepting a point
 1. **Gate every operating point on chart range status.** Charts can extrapolate silently to plausible values; a generated nominal point can itself be flagged out of range.
 2. **Match the reference gas.** Chart molecular weight and the operating gas must agree, or use the MW-interpolation chart classes named in the skill.
 3. **Surge and stonewall are separate checks**; report both margins, then size recycle with the anti-surge skill.
+   Use `AntiSurgeRecycleCalculator.solve()` on fresh suction, not the deprecated
+   `solveAntiSurge()` placeholder. Check dynamic recycle flow separately from valve opening.
 4. **Use the actual API.** Verify accessors before use (for example `CompressorTrain` exposes `getAftercooler()`, not `getCooler()`).
 5. **Mechanical results are screening.** Thrust, casing, unbalance and API 610 outputs are not certification; hand detailed design and cost to `@mechanical-design`.
 6. **Driver coupling.** Fuel gas, power and emissions follow from driver choice; take electrification and dispatch questions to `@network-energy-systems`.

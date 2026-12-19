@@ -13,6 +13,76 @@ import neqsim.thermo.system.SystemSrkEos;
  * @version 1.0
  */
 public class AntiSurgeRecycleCalculatorTest {
+  /**
+   * Compares stepped and direct turndown for three perfectly intercooled stages with local cold recycle. Each
+   * interstage stream carries only the fresh mass; its pressure follows the preceding discharge.
+   */
+  @Test
+  void coldRecycleTurndownRestartsAtFreshFlowForEveryShaftTrial() {
+    SystemInterface gas = new SystemSrkEos(303.15, 5.0);
+    gas.addComponent("methane", 0.95);
+    gas.addComponent("ethane", 0.05);
+    gas.setMixingRule("classic");
+    double rated = 58500.0;
+    Stream[] fresh = new Stream[3];
+    Compressor[] stages = new Compressor[3];
+    AntiSurgeRecycleCalculator[] loops = new AntiSurgeRecycleCalculator[3];
+    CompressorShaft shaft = new CompressorShaft("common driver");
+    shaft.setSpeedBounds(9550, 10500);
+    for (int i = 0; i < stages.length; i++) {
+      fresh[i] = new Stream("fresh " + i, gas.clone());
+      fresh[i].setPressure(5 * Math.pow(30, i / 3.0), "bara");
+      fresh[i].setFlowRate(rated, "kg/hr");
+      fresh[i].run();
+      Compressor stage = new Compressor("stage " + i, fresh[i]);
+      stages[i] = stage;
+      stage.setOutletPressure(5 * Math.pow(30, (i + 1) / 3.0), "bara");
+      stage.setUsePolytropicCalc(true);
+      stage.setPolytropicEfficiency(0.75);
+      stage.run();
+      stage.generateCompressorChartFromDesignPoint(10000, fresh[i].getFlowRate("m3/hr"), stage.getPolytropicFluidHead(),
+          0.75, 7);
+      shaft.addCompressor(stage);
+      loops[i] = new AntiSurgeRecycleCalculator(stage, fresh[i]);
+      loops[i].setSurgeControlMargin(0.1);
+      loops[i].setTolerance(1e-7);
+      loops[i].setMaxIterations(60);
+      loops[i].setRecycleCoolerTemperature(30, "C");
+    }
+    double steppedSpeed = 0;
+    double steppedPower = 0;
+    for (double fraction : new double[] {1, 0.85, 0.70, 0.55, 0.40, 0.70, 0.40}) {
+      double speed = shaft.solveSpeed(stages[2], 150, "bara", () -> {
+        double pressure = 5;
+        for (int i = 0; i < stages.length; i++) {
+          fresh[i].setPressure(pressure, "bara");
+          fresh[i].setFlowRate(rated * fraction, "kg/hr");
+          fresh[i].run();
+          AntiSurgeRecycleCalculator.Result result = loops[i].solve();
+          Assertions.assertTrue(result.isConverged(),
+              "stage " + i + " fraction " + fraction + " speed " + stages[i].getSpeed() + " actual "
+                  + result.getInletVolumeFlow() + " control " + result.getControlFlow());
+          pressure = stages[i].getOutletStream().getPressure("bara");
+        }
+      });
+      Assertions.assertEquals(150, stages[2].getOutletStream().getPressure("bara"), 0.001);
+      for (int i = 0; i < stages.length; i++) {
+        Assertions.assertEquals(speed, stages[i].getSpeed(), 1e-8);
+        Assertions.assertTrue(stages[i].getDistanceToSurge() >= 0.1 - 2e-7);
+        Assertions.assertEquals(rated * fraction + loops[i].getLastResult().getRecycleMassFlow(),
+            stages[i].getInletStream().getFlowRate("kg/hr"), 1e-5);
+      }
+      if (fraction == 0.40) {
+        if (steppedSpeed > 0) {
+          Assertions.assertEquals(steppedSpeed, speed, 0.01);
+          Assertions.assertEquals(steppedPower, shaft.getTotalPower(), 10);
+        }
+        steppedSpeed = speed;
+        steppedPower = shaft.getTotalPower();
+      }
+    }
+  }
+
   /** Chart conditions for the reference compressor map. */
   private static final double[] CHART_CONDITIONS = new double[] {0.3, 1.0, 1.0, 1.0};
 

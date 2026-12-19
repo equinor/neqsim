@@ -1,10 +1,15 @@
 ---
 name: neqsim-rotating-equipment-design
 description: "NeqSim rotating-equipment studies. USE WHEN: labyrinth seal leakage, balance piston, choking, dry gas seal or seal gas conditioning troubleshooting, regulator JT condensation, primary vent leakage, buffer/separation gas, API 692/ISO 6368 scope, startup and standby margins, compressor vendor maps/trains, turboexpanders, pump NPSH/API 610 or mechanical screening. APIs: DryGasSealAnalyzer, SealGasSupplyConditioning, DryGasSealMonitor, LabyrinthSealFlowCalculator, CompressorThermalModel."
-last_verified: "2026-12-15"
+last_verified: "2026-12-19"
 ---
 
 # Rotating Equipment Design
+
+For explicit design-point generation, the default fan-law chart anchors its
+reduced head and efficiency fits at the supplied suction flow and rpm. This
+does not apply to ordinary `setCurves` imports. Keep the design specification
+for replay: refitting a sampled grid need not reproduce the same point.
 
 ## When to use this
 
