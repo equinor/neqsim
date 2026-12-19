@@ -9,6 +9,7 @@ Token syntax (used in basis narrative strings and in generated text)::
 
     [[stream:S067:mass_kg_h:A]]          stream result, dotted keys allowed
     [[unit:K-100:power_kw:A|.1f]]        unit result with optional format
+    [[unit:K-100:extras.speed_rpm:A|.0f]]  equipment-specific result
     [[balance:overall:A:mass_rel|.2e]]   balance value
     [[fact:power_total_A]]               derived roll-up (see ``compute_facts``)
 """
@@ -20,6 +21,7 @@ import re
 import textwrap
 
 import psr_balances
+import psr_basis
 import psr_connectivity
 from docx import Document
 from docx.enum.section import WD_ORIENT, WD_SECTION
@@ -1636,6 +1638,9 @@ class ReportBuilder:
             align=["left", "left", "right", "right", "right", "left"],
         )
         self.H("Appendix B Stream tables", 1)
+        idle = psr_basis.documented_zero_flows(self.basis, data["streams"], cs)
+        for (sid, case), (state, reason) in idle.items():
+            self.P(f"{sid} (case {case}): {state}. {reason}")
         self.P(
             "B.1 Stream register; B.2 stream properties; B.3 phase table; B.4 overall composition (mole fraction); B.5 phase compositions "
             "of multiphase streams. Component flow rates (kmol/h, kg/h) and all values at full precision are in the machine-readable "
@@ -1669,6 +1674,7 @@ class ReportBuilder:
                 fl = r.get("std_flash_m3_h") or {}
                 phs = r.get("phases", [])
                 if r.get("zero_flow"):
+                    state = idle.get((s["id"], c), (r.get("state", "n/a"), ""))[0]
                     rows.append(
                         [
                             s["id"],
@@ -1680,7 +1686,7 @@ class ReportBuilder:
                             fmt_value(r.get("mw_g_mol"), 4),
                         ]
                         + ["n/a"] * 9
-                        + [r["state"], "n/a", "n/a", fmt_value(r.get("H_kw"), 5)]
+                        + [state, "n/a", "n/a", fmt_value(r.get("H_kw"), 5)]
                     )
                     continue
                 gas = [p for p in phs if p["type"] == "gas"]

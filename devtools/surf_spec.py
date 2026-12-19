@@ -995,7 +995,63 @@ def _check_umbilical(spec, nodes):
                 "umbilical",
             )
         )
-    for s in umb.get("services", []):
+
+    def require(record, path, text=(), numbers=()):
+        for key in text + numbers:
+            value = record.get(key)
+            if not (_num(value) if key in numbers else value):
+                field = "%s.%s" % (path, key)
+                f.append(
+                    finding(
+                        "error",
+                        "UMBILICAL-FIELD",
+                        field + " is missing or invalid",
+                        field,
+                    )
+                )
+
+    require(
+        umb,
+        "umbilical",
+        ("id", "tag"),
+        ("chemical_supply_pressure_bara", "required_margin_bar"),
+    )
+    for key in ("terminations", "services"):
+        if not isinstance(umb.get(key), list) or not all(
+            isinstance(row, dict) for row in umb[key]
+        ):
+            path = "umbilical." + key
+            f.append(
+                finding(
+                    "error",
+                    "UMBILICAL-FIELD",
+                    path + " must be a list of records",
+                    path,
+                )
+            )
+            return f
+    for i, t in enumerate(umb["terminations"]):
+        path = "umbilical.terminations[%d]" % i
+        require(t, path, ("id",), ("route_length_m",))
+        if t.get("node") not in nodes:
+            f.append(
+                finding(
+                    "error", "UMBILICAL-TERMINATION", path + " needs a known node", path
+                )
+            )
+    numeric_fields = {
+        "chemical": ("tube_id_mm", "rate_kg_s"),
+        "hydraulic": ("tube_id_mm",),
+        "power": ("demand_kw",),
+        "signal": ("channels",),
+    }
+    for i, s in enumerate(umb["services"]):
+        require(
+            s,
+            "umbilical.services[%d]" % i,
+            ("id", "purpose"),
+            numeric_fields.get(s.get("kind"), ()),
+        )
         if s.get("kind") not in ("chemical", "hydraulic", "power", "signal"):
             f.append(
                 finding(

@@ -51,6 +51,16 @@ acceptance criteria with sources. The example also includes turndown and late-li
 
 ### Service and layout limits
 
+When the umbilical is outside scope, omit `umbilical` and the associated margin criterion.
+The input warning remains visible. Chemical distribution is not assessed, the estimate excludes
+the umbilical package (including terminations), and the register skips DWG-10. A retained margin
+criterion has no result and cannot pass. For a specified umbilical, `spare` is optional descriptive
+text and defaults to “not specified”.
+
+DWG-02 and the functional sheets order branches by their upstream connections and use separate
+lanes across intermediate columns. Inspect parallel runs and ring closures visually as well as
+checking layout QA: crowded bands can still require review.
+
 Production-only studies can omit injection nodes, edges, water, pump and reservoir settings and the fracture
 criterion. The drawing register omits DWG-04 and DWG-06 in that case. For satellite wells without a template,
 use `structures: []` and omit the node structure references. The plan then uses well positions for its detail

@@ -2,7 +2,7 @@
 name: neqsim-surf-design-study
 version: "1.0.0"
 description: "End-to-end SURF (subsea umbilicals, risers, flowlines) design study: request plus structured inputs become a generated, solved NeqSim field network, concept comparison with feasibility before cost, checks with explicit maturity, drawings, MTO/cost and a validated report via `neqsim surf-study`. USE WHEN: a subsea tieback, template cluster, daisy chain, injection distribution or SURF design report is requested."
-last_verified: "2026-10-25"
+last_verified: "2026-12-19"
 requires:
   python_packages: [python-docx, matplotlib, pymupdf, pyyaml, jpype1]
 ---
@@ -55,6 +55,7 @@ Exit codes: 0 ok, 1 strict validation failure, 2 input or usage error (nothing i
 (skill `neqsim-pfd-layout-review`, agent `pfd-layout-review`) before drawings or the report are issued.
 
 - **Maturity states are separate**: numerical screening, supplier confirmation, specialist analysis, independent verification and approval. A polished report or a passing test promotes none of them.
+- **Optional umbilical**: omit the block and margin criterion only when out of scope. Distribution remains unassessed, DWG-10 is omitted and the package is excluded from cost. `umbilical.spare` is optional text.
 - **Reuse, do not rebuild**: no new pressure-flow solver, optimizer, mechanical kernel, cost estimator or report framework. Hydraulics = `LoopedPipeNetwork` with per-edge `PipeModelType`; wells = live `WellFlow` through `FieldWellNetworkCoupler`; cost = `SubseaProductionSystem.estimateSurfCosts`.
 - **Wells**: producers are solved (productivity-index inflow, VLP not modelled); injectors use the explicit liquid mass-injectivity contract. Do not use the legacy gas-standard-volume injection law for liquid injectivity.
 - **Geometry**: hydraulic ID = OD - 2 x nominal wall; corrosion allowance is reported separately; installed length = route length x (1 + stated allowance) used once; elevations in metres above MSL.

@@ -833,7 +833,9 @@ def mapping_manifest(spec, model, concept_id, domains):
                         "quantities": [],
                     }
                 )
-    for sid, s in ((x["id"], x) for x in spec.get("umbilical", {}).get("services", [])):
+    for sid, s in (
+        (x["id"], x) for x in (spec.get("umbilical") or {}).get("services", [])
+    ):
         rows.append(
             {
                 "id": sid,

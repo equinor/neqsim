@@ -103,6 +103,8 @@ def sheet_plan(ds):
     # Preserve document numbers for cross-references when a service is absent.
     register = ds["registers"][ds["reference_concept"]]
     omitted = set()
+    if not ds["umbilical"]["spec"]:
+        omitted.add("DWG-10")
     if not any(n["service"] == "injection" for n in register["equipment"]):
         omitted.add("DWG-04")
     # Pumps belong on the schematic but have no physical line profile.
