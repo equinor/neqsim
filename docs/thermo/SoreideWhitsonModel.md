@@ -236,17 +236,27 @@ including during adiabatic mixing.
 Earlier versions included dissolved gases in the denominator, underestimating molality
 especially for CO₂ and H₂S. The water-only basis applies to all parameterizations.
 
-NeqSim excludes salt from aqueous mole fractions. For a single gas dissolved in NaCl
-brine, convert a literature mole fraction $x$ that counts salt to gas molality
-$m_g$ and then to the salt-free mole fraction:
+NeqSim excludes salt from aqueous mole fractions. If the source counts salt,
+let $S = \sum_j x_j$ include **all dissolved gases** on that same aqueous basis,
+not just the gas of interest. For NaCl, use $b = \nu m$, where $m$ is the salt
+molality in mol/kg H₂O and $\nu$ is 1 for molecular NaCl or 2 for separately
+counted ions. For mixed salts, use $b = \sum_k \nu_k m_k$.
+
+With 55.508 mol of water per kg H₂O, [remove the salt fraction and
+renormalize][sw-basis] to obtain each gas's salt-free mole fraction and its
+molality $m_i$ in mol/kg H₂O:
 
 $$
-m_g = \frac{x(55.508 + \nu m)}{1-x}, \qquad
-x_{\text{salt-free}} = \frac{m_g}{55.508 + m_g}.
+x_{\text{salt}} = \frac{b(1-S)}{55.508+b}, \qquad
+x_{i,\text{salt-free}} = \frac{x_i}{1-x_{\text{salt}}}, \qquad
+m_i = \frac{x_i(55.508+b)}{1-S}.
 $$
 
-Here $m$ is NaCl molality in mol/kg H₂O, 55.508 is the moles of water per kg,
-and $\nu$ is 1 for molecular NaCl or 2 for separately counted ions.
+For one gas, $S=x$ and $x_{\text{salt-free}} = m_g/(55.508+m_g)$.
+For example, if the source reports 0.1 mol% N₂ and 3 mol% CO₂ in 4 mol/kg H₂O
+NaCl brine on the ionic basis, use $S=0.031$ and $b=8$ mol/kg H₂O.
+Omitting CO₂ from $S$ overestimates the salt-free N₂ mole fraction by 0.43%
+and underestimates its molality by 3.0%.
 
 The aqueous concentration is propagated to the Søreide-Whitson water alpha function in
 all phases, including its first and second temperature derivatives. Non-water components
@@ -772,4 +782,5 @@ For systems requiring higher accuracy or outside the Søreide-Whitson validity r
 
 [sw-coupled-refit]: https://github.com/mwburgoyne/SW_Framework_Refresh/blob/brine-basis-2026-12/brine_basis_refit/results/v11_params.json
 [sw-coupled-checks]: https://github.com/mwburgoyne/SW_Framework_Refresh/blob/brine-basis-2026-12/brine_basis_refit/results/check_values_v11.csv
+[sw-basis]: https://github.com/mwburgoyne/SW_Framework_Refresh/blob/8cd2219/README.md#salinity-mole-fraction-basis-and-units
 [sw-errata]: https://github.com/mwburgoyne/SW_Framework_Refresh/blob/main/ERRATA.md
