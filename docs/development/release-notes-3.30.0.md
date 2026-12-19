@@ -80,6 +80,15 @@ and the modern distribution. Consumers of the slim
   `neqsim-agentic` module. Package names are unchanged. `ValidationResult` stays
   in core.
 
+### Thermodynamics and process dependency boundaries
+
+`ArchitectureLayeringTest` checks the planned module boundaries. The black-oil
+validator is now in `neqsim.blackoil`; the former PVT utility remains as a
+deprecated facade. `BlackOilPVTTable.validateLiveOil()` and
+`BlackOilConverter.Result.liveOilValidation` use the new result type, so clients
+must recompile. For `ScalePredictionCalculator.aqueousSpeciesMgL`, pass the
+solved fluid instead of a stream, for example `stream.getFluid()`.
+
 The candidate's public Java binary comparison against the published 3.29.0
 artifact identified these changes in addition to the historian removal.
 Resolve their compatibility disposition under the
