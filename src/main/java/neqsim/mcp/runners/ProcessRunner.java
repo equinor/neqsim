@@ -116,8 +116,7 @@ public class ProcessRunner {
    * @param solvedModel receiver for the live initialized multi-area model
    * @return standard response envelope
    */
-  static String validateAndRun(String json, Consumer<ProcessSystem> solvedProcess,
-      Consumer<ProcessModel> solvedModel) {
+  static String validateAndRun(String json, Consumer<ProcessSystem> solvedProcess, Consumer<ProcessModel> solvedModel) {
     if (json == null || json.trim().isEmpty()) {
       return errorJson("INPUT_ERROR", "JSON input is null or empty",
           "Provide a valid JSON process definition with 'fluid' and 'process' blocks");

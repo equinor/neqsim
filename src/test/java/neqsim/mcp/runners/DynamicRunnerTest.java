@@ -185,8 +185,8 @@ class DynamicRunnerTest {
     assertEquals(2, data.get("areaCount").getAsInt());
     assertEquals(2, data.get("totalSteps").getAsInt());
     assertEquals(3, data.getAsJsonObject("areaTime_seconds").getAsJsonArray("separation").size());
-    assertEquals(2.0,
-        data.getAsJsonObject("areaTime_seconds").getAsJsonArray("compression").get(2).getAsDouble(), 1.0e-12);
+    assertEquals(2.0, data.getAsJsonObject("areaTime_seconds").getAsJsonArray("compression").get(2).getAsDouble(),
+        1.0e-12);
     assertTrue(data.getAsJsonObject("dynamicCapabilities").getAsJsonObject("separation").has("Sep"));
   }
 
@@ -241,12 +241,10 @@ class DynamicRunnerTest {
   private static String multiAreaProcessJson() {
     String fluid = "\"fluid\":{\"model\":\"SRK\",\"temperature\":298.15,\"pressure\":50.0,"
         + "\"components\":{\"methane\":0.9,\"ethane\":0.1}}";
-    String separation = "{" + fluid + ",\"process\":["
-        + "{\"type\":\"Stream\",\"name\":\"sepFeed\","
+    String separation = "{" + fluid + ",\"process\":[" + "{\"type\":\"Stream\",\"name\":\"sepFeed\","
         + "\"properties\":{\"flowRate\":[10000.0,\"kg/hr\"]}},"
         + "{\"type\":\"Separator\",\"name\":\"Sep\",\"inlet\":\"sepFeed\"}]}";
-    String compression = "{" + fluid + ",\"process\":["
-        + "{\"type\":\"Stream\",\"name\":\"compFeed\","
+    String compression = "{" + fluid + ",\"process\":[" + "{\"type\":\"Stream\",\"name\":\"compFeed\","
         + "\"properties\":{\"flowRate\":[8000.0,\"kg/hr\"]}},"
         + "{\"type\":\"Separator\",\"name\":\"KO Drum\",\"inlet\":\"compFeed\"}]}";
     return "{\"areas\":{\"separation\":" + separation + ",\"compression\":" + compression + "}}";

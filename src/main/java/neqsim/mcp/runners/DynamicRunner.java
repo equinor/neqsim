@@ -145,12 +145,9 @@ public class DynamicRunner {
           : ModelRegistry.resolve(input.get("processJson").getAsString());
       String normalizedProcessJson = ProcessRunner.normalizeProcessJson(processJsonStr);
 
-      java.util.concurrent.atomic.AtomicReference<ProcessSystem> initialized =
-          new java.util.concurrent.atomic.AtomicReference<ProcessSystem>();
-      java.util.concurrent.atomic.AtomicReference<ProcessModel> initializedModel =
-          new java.util.concurrent.atomic.AtomicReference<ProcessModel>();
-      String ssResult =
-          ProcessRunner.validateAndRun(normalizedProcessJson, initialized::set, initializedModel::set);
+      java.util.concurrent.atomic.AtomicReference<ProcessSystem> initialized = new java.util.concurrent.atomic.AtomicReference<ProcessSystem>();
+      java.util.concurrent.atomic.AtomicReference<ProcessModel> initializedModel = new java.util.concurrent.atomic.AtomicReference<ProcessModel>();
+      String ssResult = ProcessRunner.validateAndRun(normalizedProcessJson, initialized::set, initializedModel::set);
       JsonObject ssResponse = JsonParser.parseString(ssResult).getAsJsonObject();
       JsonObject preparation = null;
       if (input.has("dynamicPreparation") && initialized.get() != null
@@ -370,7 +367,6 @@ public class DynamicRunner {
     }
   }
 
-
   /**
    * Runs coordinated native transient steps across every area in a ProcessModel.
    *
@@ -398,11 +394,10 @@ public class DynamicRunner {
     double[] timeGrid;
     double timeStep;
     try {
-      BigDecimal requestedStep =
-          input.has("timeStep_seconds") ? input.get("timeStep_seconds").getAsBigDecimal() : BigDecimal.ONE;
-      BigDecimal requestedDuration =
-          input.has("duration_seconds") ? input.get("duration_seconds").getAsBigDecimal()
-              : BigDecimal.valueOf(600);
+      BigDecimal requestedStep = input.has("timeStep_seconds") ? input.get("timeStep_seconds").getAsBigDecimal()
+          : BigDecimal.ONE;
+      BigDecimal requestedDuration = input.has("duration_seconds") ? input.get("duration_seconds").getAsBigDecimal()
+          : BigDecimal.valueOf(600);
       timeGrid = buildTimeGrid(requestedDuration, requestedStep);
       timeStep = requestedStep.doubleValue();
     } catch (IllegalArgumentException e) {
