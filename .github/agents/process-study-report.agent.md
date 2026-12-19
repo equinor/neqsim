@@ -1,5 +1,6 @@
 ---
 name: process-study-report
+last_verified: "2026-12-19"
 description: "Produces a validated process-study report (Word/PDF, stream tables per case, balances, BFD and A3 PFD sheets, standards register, fail-closed validation) for ANY NeqSim process: derives the engineering basis, locates or builds the model (Python, JSON, .neqsim or extracted data), runs `neqsim process-report`, views and fixes the diagrams, interprets warnings, writes data-traceable narrative, re-verifies standards and hands over with readiness label and open gaps."
 context_skills:
 - professional-process-overview
@@ -96,7 +97,7 @@ view tool, and crop a region at 200 dpi for text). Check: overlapping labels, ti
 nearly empty sheets, unreadable off-page connectors, wrong grouping. Fix by iteration, then re-run and look again:
 
 - sheets too full or too empty: `--max-units-per-sheet` (default 14), or `pfd_sheets: [{title, areas}]` in the basis;
-- BFD grouping: `bfd_blocks: [{name, areas, description}]`;
+- BFD grouping: `bfd_blocks: [{name, areas, tags, description}]` with areas and/or exact unit tags;
 - a symbol in the wrong place: `layout_overrides: {tag: {x, y}}` (positions are in `pfd_layout_spec.json`);
 - generic boxes: a unit type without a symbol is flagged `EQ-GENERIC-SYMBOL`; mention it, do not hide it.
 
@@ -127,6 +128,9 @@ Write `process_description` (per area), `interpretation`, `principal_findings`, 
 `[[balance:overall:A:mass_rel|.2e]]`, `[[fact:power_total_A|sig4]]`. Say only what the data support: describe the
 topology and the numbers, compare cases, name the dominant contributors; do not claim design adequacy, compliance or
 measured agreement that was not demonstrated. Unresolved tokens and untraced executive-summary numbers fail validation.
+Use `[[unit:K-1:extras.speed_rpm:B|.0f]]` for compressor speed; see the skill for other `extras.` keys.
+Document verified idle streams in `known_zero_flow_exceptions` with `id`, `explanation`, optional `case`
+and `state: closed` only for confirmed closures. Check remaining `DATA-ZERO-FLOW` warnings.
 
 ### 8. Standards: re-verify before issue
 
