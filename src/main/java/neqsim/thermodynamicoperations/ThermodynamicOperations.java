@@ -570,8 +570,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     } else if (isPureComponentWithinEnthalpyRange(Hspec)) {
       operation = new PHflashSingleComp(system, Hspec, type);
     } else {
-      operation = new PHflash(system, Hspec, type);
-      runPHWithSaturationRecovery(Hspec, type);
+      runPHWithSaturationRecovery(Hspec, type, 0.0);
       return;
     }
     getOperation().run();
@@ -595,8 +594,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
       PHflash(Hspec, type);
       return;
     }
-    operation = new PHflash(system, Hspec, type, singleResidualTolerance);
-    runPHWithSaturationRecovery(Hspec, type);
+    runPHWithSaturationRecovery(Hspec, type, singleResidualTolerance);
   }
 
   /**
@@ -606,10 +604,19 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    *
    * @param Hspec specified total enthalpy in J
    * @param type PH solver selection
+   * @param tolerance single-residual tolerance, zero for the standard solver
    */
-  private void runPHWithSaturationRecovery(double Hspec, int type) {
+  private void runPHWithSaturationRecovery(double Hspec, int type, double tolerance) {
     try {
-      getOperation().run();
+      // PH uses an internal TP solver, so the final aqueous water mass can differ from the initial basis.
+      for (int iteration = 0; iteration < 10; iteration++) {
+        operation = new PHflash(system, Hspec, type, tolerance);
+        getOperation().run();
+        if (!isExactSoreideWhitsonSystem() || !((SystemSoreideWhitson) system).calcSalinity()) {
+          return;
+        }
+      }
+      throw new IllegalStateException("Soreide-Whitson PH flash salinity did not converge in 10 iterations");
     } catch (PHflash.ConvergenceException failure) {
       if (type != 0 || !isPureComponentWithinEnthalpyRange(Hspec)) {
         throw failure;
