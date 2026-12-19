@@ -504,6 +504,7 @@ def draft_basis(data, cases, source, options=None, task=None, today=None):
         "exclusions": exclusions,
         "data_gaps": gaps,
         "known_balance_exceptions": [],
+        "known_zero_flow_exceptions": [],
         "requirement_matrices": [],
         "process_description": process_description,
         "validation": {"statement": validation_statement, "rows": []},
