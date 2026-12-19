@@ -11,6 +11,17 @@ Check `data.dynamicCapabilities`, `warnings` and `qualityGate` even on success.
 Direct Java callers opt in; explicit levels are retained. Review
 pressure excursions, level limits and bounded AUTO loop saturation before using trends.
 
+For a steady single-area JSON handoff use `runDynamic.dynamicPreparation`
+with `autoSize:true`, optionally `vesselBasis:"SIZED"` and `proposeControls:true`.
+Review missing actuators, speed screening and utility holds before reusing
+`data.dynamicPreparation.processJson`. First replay with no disturbance, then
+apply `events` beside `boundarySchedule`; check `eventOpening_percent` and
+`vessels` (sampled only). See [preparation and timing](../../../docs/integration/web_api_json_process_builder.md#preparing-a-single-area-dynamic-model).
+For native replay solve the prepared steady model first, bind measurements and
+controllers, switch equipment out of steady mode, initialize vessel inventories,
+then call `storeInitialState()` before stepping with fresh physical UUIDs.
+`QUASI_STEADY` is a reduced model, not compressor map validation.
+
 For JSON studies use the same process definition with `runProcess` and inside
 `runDynamic.processJson`. Declare named PID loops and pressure protection in
 `controlPhilosophy`. Inspect actual valve travel, measured surge margin and

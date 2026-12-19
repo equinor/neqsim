@@ -2471,6 +2471,7 @@ def _layout_sheet(model, tags, k, plan, scale, sheet_labels):
     cfg = {
         "stack_pitch": DIAMOND + 0.6,
         "gap_base": 10.0,
+        "max_stretch": 32.0 if scale > SCALES[0] else 12.0,
         "ordering": mode,
         "stretch_components": getattr(model, "stretch_components", False),
         "feeds_left": getattr(model, "feeds_left", False),
@@ -2536,8 +2537,21 @@ def _split_parts(model, parts, idx):
     lo, hi = max(1, int(round(0.3 * n))), min(n - 1, int(round(0.7 * n)))
     if hi < lo:
         lo = hi = max(1, n // 2)
+    # A return line spans the stage it protects. Prefer cutting between stages
+    # even if the only intact stage boundary falls outside the middle 40 %.
+    positions = {tag: i for i, tag in enumerate(order)}
+    inside_loop = set()
+    for st in model.streams:
+        if st.producer in positions:
+            for dst in st.consumers:
+                if dst in positions:
+                    inside_loop.update(range(positions[dst] + 1, positions[st.producer] + 1))
+    cuts = [k for k in range(lo, hi + 1) if k not in inside_loop]
+    if not cuts:
+        cuts = [k for k in range(1, n) if k not in inside_loop]
     h = min(
-        range(lo, hi + 1), key=lambda k: (_cut_cost(model, order, k), abs(k - n / 2.0))
+        cuts or range(lo, hi + 1),
+        key=lambda k: (_cut_cost(model, order, k), abs(k - n / 2.0)),
     )
     a = {"tags": order[:h], "title": p["title"], "areas": p.get("areas", [])}
     b = {"tags": order[h:], "title": p["title"], "areas": p.get("areas", [])}
@@ -2594,17 +2608,6 @@ def _plan_sheets(model, sheets, max_units):
             parts = _split_parts(model, parts, i)
         else:
             i += 1
-    # a tiny last sheet is merged into its predecessor when the result stays close to the limit
-    if (
-        len(parts) > 1
-        and len(parts[-1]["tags"]) <= max(2, max_units // 4)
-        and len(parts[-2]["tags"]) + len(parts[-1]["tags"]) <= int(max_units * 1.25)
-    ):
-        last = parts.pop()
-        parts[-1]["tags"].extend(last["tags"])
-        parts[-1]["areas"] = list(parts[-1].get("areas", [])) + [
-            a for a in last.get("areas", []) if a not in parts[-1].get("areas", [])
-        ]
     for p in parts:
         p["title"] = _area_title(p["areas"])
     return parts
@@ -2621,24 +2624,26 @@ def _area_title(names):
     return t if len(t) <= 80 else t[:77] + "..."
 
 
-def _fit_partition(model, parts, warnings):
+def _fit_partition(model, parts, warnings, max_units):
     """Split sheets until every sheet fits the drawing area at a readable scale."""
 
     def label(other):
         return str(other + 1)
+
+    def fit(i, p, plan):
+        scales = (2.5, 2.0) + SCALES if len(p["tags"]) <= 7 else SCALES
+        for scale in scales:
+            layout = _layout_sheet(model, p["tags"], i, plan, scale, label)
+            if _fits(layout, scale):
+                return scale, layout
+        return None, layout
 
     for _round in range(12):
         plan = _Plan(model, parts)
         bad = []
         layouts = []
         for i, p in enumerate(parts):
-            chosen = None
-            lay = None
-            for s in SCALES:
-                lay = _layout_sheet(model, p["tags"], i, plan, s, label)
-                if _fits(lay, s):
-                    chosen = s
-                    break
+            chosen, lay = fit(i, p, plan)
             layouts.append((chosen if chosen is not None else SCALES[-1], lay))
             if chosen is None:
                 if len(p["tags"]) > 1:
@@ -2648,6 +2653,27 @@ def _fit_partition(model, parts, warnings):
                         "sheet %d does not fit at the minimum readable scale" % (i + 1)
                     )
         if not bad:
+            # Recheck connector geometry with the new sheet numbers. Never
+            # collapse user-selected sheet boundaries or exceed the tag cap.
+            i = 0
+            while i + 1 < len(parts):
+                left, right = parts[i : i + 2]
+                tags = left["tags"] + right["tags"]
+                if len(tags) <= max_units and not (left.get("explicit") or right.get("explicit")):
+                    areas = list(dict.fromkeys(left["areas"] + right["areas"]))
+                    merged = {"tags": tags, "areas": areas, "title": _area_title(areas)}
+                    trial = parts[:i] + [merged] + parts[i + 2 :]
+                    trial_plan = _Plan(model, trial)
+                    candidate = fit(i, merged, trial_plan)
+                    if candidate[0] is not None:
+                        fitted = [
+                            candidate if j == i else fit(j, part, trial_plan)
+                            for j, part in enumerate(trial)
+                        ]
+                        if all(scale is not None for scale, _ in fitted):
+                            parts, layouts, plan = trial, fitted, trial_plan
+                            continue
+                i += 1
             return parts, layouts, plan
         for i in reversed(bad):
             parts = _split_parts(model, parts, i)
@@ -3439,7 +3465,7 @@ def build_pfd(
         layouts = [(scale, layout)]
     else:
         zoom = 1.0
-        parts, layouts, _plan = _fit_partition(model, parts, warnings)
+        parts, layouts, _plan = _fit_partition(model, parts, warnings, max_units_per_sheet)
     tb["format"] = sheet_size + " landscape"
     manifest["sheet_size"] = sheet_size
     manifest["drawing_zoom"] = zoom
@@ -3768,16 +3794,16 @@ def _bfd_blocks(model, blocks):
     if blocks:
         used = set()
         for b in blocks:
-            tags = []
+            tags = list(dict.fromkeys(t for t in b.get("tags", []) if t in model.unit and t not in used))
             for an in b.get("areas", []):
                 for a in model.areas:
                     if a[0] == an:
-                        tags.extend(t for t in a[1] if t not in used)
+                        tags.extend(t for t in a[1] if t not in used and t not in tags)
             used.update(tags)
             if tags:
                 out.append(
                     {
-                        "name": b.get("name") or ", ".join(b.get("areas", [])),
+                        "name": b.get("name") or ", ".join(b.get("areas", [])) or tags[0],
                         "tags": tags,
                         "description": b.get("description", ""),
                     }
@@ -4038,7 +4064,7 @@ def build_bfd(data, out_dir, title_block=None, blocks=None, case=None):
         out_dir: output directory (created if missing).
         title_block: optional title-block fields (see module docs); ``omitted_systems``
             is printed in a dashed 'Not modelled' box.
-        blocks: optional ``[{'name', 'areas', 'description'}]``.
+        blocks: optional list of blocks with name, areas and/or tags, and description.
         case: case id whose mass flows are shown (default: first case).
 
     Returns:

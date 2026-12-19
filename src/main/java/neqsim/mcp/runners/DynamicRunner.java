@@ -147,6 +147,17 @@ public class DynamicRunner {
       java.util.concurrent.atomic.AtomicReference<ProcessSystem> initialized = new java.util.concurrent.atomic.AtomicReference<>();
       String ssResult = ProcessRunner.validateAndRun(normalizedProcessJson, initialized::set);
       JsonObject ssResponse = JsonParser.parseString(ssResult).getAsJsonObject();
+      JsonObject preparation = null;
+      if (input.has("dynamicPreparation") && initialized.get() != null
+          && "success".equals(ssResponse.get("status").getAsString())
+          && ssResponse.getAsJsonObject("validation").get("valid").getAsBoolean()) {
+        DynamicPreparation design = new DynamicPreparation(input.getAsJsonObject("dynamicPreparation"));
+        preparation = design.prepare(initialized.getAndSet(null),
+            JsonParser.parseString(normalizedProcessJson).getAsJsonObject());
+        normalizedProcessJson = preparation.get("processJson").toString();
+        ssResponse = JsonParser.parseString(ProcessRunner.validateAndRun(normalizedProcessJson, initialized::set))
+            .getAsJsonObject();
+      }
       if (!"success".equals(ssResponse.get("status").getAsString())
           || !ssResponse.getAsJsonObject("validation").get("valid").getAsBoolean()) {
         ssResponse.addProperty("status", "error");
@@ -213,8 +224,14 @@ public class DynamicRunner {
       DynamicBoundaryScenario scenario = new DynamicBoundaryScenario(input, definition, process);
       helper.instrumentAndControl(!definition.has("controlPhilosophy"));
       DynamicControlPhilosophy philosophy = new DynamicControlPhilosophy(process, helper, definition);
+      DynamicValveEvents events = new DynamicValveEvents(process,
+          input.has("events") ? input.getAsJsonArray("events") : new JsonArray(), timeGrid);
+      timeGrid = events.times();
+      events.sample(0);
       scenario.sample(0.0);
       philosophy.record();
+      DynamicVesselHistory vessels = new DynamicVesselHistory(process, preparation != null || input.has("events"));
+      vessels.record();
 
       // --- Run transient ---
       int steps = timeGrid.length - 1;
@@ -245,8 +262,10 @@ public class DynamicRunner {
           throw new IllegalStateException("Transient step was interrupted at " + previousTime + " s");
         }
         previousTime = t;
+        events.sample(t);
         scenario.sample(t);
         philosophy.record();
+        vessels.record();
         timeArr.add(t);
         for (java.util.Map.Entry<String, MeasurementDeviceInterface> entry : transmitters.entrySet()) {
           series.get(entry.getKey()).add(entry.getValue().getMeasuredValue());
@@ -261,9 +280,19 @@ public class DynamicRunner {
       data.add("time_seconds", timeArr);
       scenario.addResults(data);
       philosophy.addResults(data);
+      if (preparation != null) {
+        data.add("dynamicPreparation", preparation);
+      }
+      if (input.has("events")) {
+        data.add("events", input.get("events"));
+        data.add("eventOpening_percent", events.openings());
+      }
+      if (preparation != null || input.has("events")) {
+        data.add("vessels", vessels.results());
+      }
 
       JsonObject seriesObj = new JsonObject();
-      JsonArray warnings = new JsonArray();
+      JsonArray warnings = philosophy.recycleWarnings();
       JsonObject capabilities = new JsonObject();
       for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
         capabilities.addProperty(unit.getName(), unit.getDynamicCapability().name());
@@ -273,6 +302,10 @@ public class DynamicRunner {
         checkTrend(entry.getKey(), transmitters.get(entry.getKey()), entry.getValue(), warnings);
         JsonObject tagData = new JsonObject();
         tagData.addProperty("unit", transmitters.get(entry.getKey()).getUnit());
+        if (preparation != null) {
+          tagData.addProperty("minimum", transmitters.get(entry.getKey()).getMinimumValue());
+          tagData.addProperty("maximum", transmitters.get(entry.getKey()).getMaximumValue());
+        }
         tagData.add("values", entry.getValue());
         seriesObj.add(entry.getKey(), tagData);
       }

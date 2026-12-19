@@ -353,8 +353,9 @@ def check_drawings(ds, manifest):
         | {r["id"] for regs in ds["registers"].values() for r in regs["lines"]}
         | {p["id"] for regs in ds["registers"].values() for p in regs.get("pumps", [])}
         | {s["id"] for s in ds["structures"]}
-        | {ds["umbilical"]["spec"]["id"]}
     )
+    if ds["umbilical"]["spec"]:
+        known.add(ds["umbilical"]["spec"]["id"])
     drawn, unknown = set(), set()
     for s in manifest["sheets"]:
         for it in s["items"]:

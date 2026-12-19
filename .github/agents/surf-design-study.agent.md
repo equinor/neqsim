@@ -1,5 +1,6 @@
 ---
 name: surf-design-study
+last_verified: "2026-12-19"
 description: "Designs a subsea SURF system end to end: from a natural-language request and structured inputs it generates and solves a NeqSim field network (production and injection, live wells, flowlines, risers, jumpers, umbilical), compares concepts with feasibility before cost, runs the supported design checks with explicit maturity, and produces drawings, datasheets, MTO/cost and a validated Word/PDF report with `neqsim surf-study`. Routes unsupported analyses to specialist hand-offs."
 required_skills:
 - neqsim-surf-design-study
@@ -43,6 +44,8 @@ assumption, a requested input or a hand-off - never a silent value. Reuse commun
 `enterprise-subsea-infrastructure-agent`, `enterprise-stid-agent`); public features stay functional without them.
 
 ### 2. Alternatives and design basis
+
+If the umbilical is out of scope, omit the block and its margin criterion; flag distribution as unassessed and the package as excluded from cost and drawings. The `spare` note is optional.
 Umbilical: do not carry a placeholder. Build the line list (hydraulic, chemical, electrical, fibre) from the services, check existing umbilicals for reuse (series extension from a template, spare tubes), run the functional checks (valve response, service-line pressure drop and displacement, voltage drop, optical budget, control-fluid fill) and the mechanical checks (weight ratio, pull-in, bend radius) with `neqsim-umbilical-design` / `UmbilicalFunctionalDesign` (agent `umbilical-design-agent`), and check host utilities (HPU, chemicals, water injection, power). Treat library cost per km as a placeholder until a vendor budget exists.
 Write `study.yaml` (`neqsim surf-study --init DIR`): at least two meaningful concepts with stable IDs, cases (plateau, turndown, late life/high water), acceptance criteria with sources, data classes. Check against the standards register; no clause is cited unless read.
 Hydrate strategy: before selecting MEG, check the host for an MEG regeneration plant, an existing continuous MEG injection with spare capacity, and batch shut-in injection capability (skill `neqsim-flow-assurance`, "Host inhibitor-availability gate"); if MEG is selected, evaluate the host topside capacity or the installation it requires (regeneration, storage, pumps, space, weight, power) and carry it as a host modification in the concept comparison; if unconfirmed, treat continuous MEG as unavailable and compare depressurisation, flush, insulation/cooldown and batch inhibitor.

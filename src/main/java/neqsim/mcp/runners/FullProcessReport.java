@@ -119,7 +119,12 @@ final class FullProcessReport {
    * @param equipment mechanical equipment register from the solved model
    * @param options validated report options
    */
-  private static void applyEquipmentOptions(EquipmentList equipment, JsonObject options) {
+  static void applyEquipmentOptions(EquipmentList equipment, JsonObject options) {
+    equipment.setVesselSizeBasis(EquipmentList.VesselSizeBasis.SIZED)
+        .setDesignPressureRule(EquipmentList.DesignPressureRule.NORSOK_P002).setDesignFlowFactor(1.10)
+        .setCostBasis(neqsim.process.costestimation.CostEstimationCalculator.CEPCI_2025, 2025, 1.3,
+            "Norway offshore (assumed)")
+        .setEstimateClass(neqsim.process.costestimation.EstimateClass.CLASS_5);
     if (options.has("costBasis")) {
       JsonObject basis = options.getAsJsonObject("costBasis");
       equipment.setCostBasis(basis.get("cepci").getAsDouble(), basis.get("year").getAsInt(),

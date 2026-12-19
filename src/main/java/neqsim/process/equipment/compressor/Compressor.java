@@ -721,12 +721,14 @@ public class Compressor extends TwoPortEquipment
   }
 
   /**
-   * solveAntiSurge.
+   * Legacy placeholder that never calculated recycle.
+   *
+   * @deprecated Use {@link AntiSurgeRecycleCalculator#solve()} with a separate fresh suction stream.
    */
+  @Deprecated
   public void solveAntiSurge() {
-    if (getAntiSurge().isActive()) {
-      // ....
-    }
+    logger.warn("Compressor {}: solveAntiSurge does not calculate recycle; use AntiSurgeRecycleCalculator.solve()",
+        getName());
   }
 
   /** {@inheritDoc} */
@@ -5274,7 +5276,7 @@ public class Compressor extends TwoPortEquipment
     CompressorChartInterface newChart = generator.generateChartFromDesignPoint(designSpeed, designFlowM3hr,
         designHeadKJkg, designPolyEff, "normal curves", numberOfSpeeds);
     this.compressorChart = newChart;
-    setSpeed((int) Math.round(designSpeed));
+    setSpeed(designSpeed);
   }
 
   /**

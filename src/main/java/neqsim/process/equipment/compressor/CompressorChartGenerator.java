@@ -409,7 +409,12 @@ public class CompressorChartGenerator {
       }
       speeds[nearest] = designSpeed;
     }
-    return generateChartCore(generationOption, speeds, designSpeed, designFlowM3hr, designHeadKJkg, designPolyEff);
+    CompressorChartInterface chart = generateChartCore(generationOption, speeds, designSpeed, designFlowM3hr,
+        designHeadKJkg, designPolyEff);
+    if (chart.getClass() == CompressorChart.class) {
+      ((CompressorChart) chart).anchorDesignPoint(designSpeed, designFlowM3hr, designHeadKJkg, designPolyEff);
+    }
+    return chart;
   }
 
   /**
