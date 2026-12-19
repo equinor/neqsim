@@ -193,6 +193,10 @@ or `includeOperatingReport` when component fractions are needed.
 
 ## Key NeqSim Patterns
 
+When checking a three-phase train after JSON reload, run the restored model
+and compare the `waterOut` flow through the first downstream unit. A successful
+parse alone does not verify the calculation.
+
 For selective MCP readback, use `listUnitVariables` and group up to 64 addresses
 in one `getSimulationVariable` call. Follow the batch example in the
 [MCP guide](../../docs/integration/mcp_server_guide.md) and check each row before use.
