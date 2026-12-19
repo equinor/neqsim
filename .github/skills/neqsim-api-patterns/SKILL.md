@@ -269,6 +269,11 @@ fluid = EclipseFluidReadWrite.read("path/to/fluid.e300", target_fluid)
 
 ## Flash Calculations and Property Retrieval
 
+Check `tools/list` for the optional `runFlash` targets `enthalpy` (PH, J/mol),
+`entropy` (PS, J/molK) and `volume` (TV, m3/mol). Pass the matching number or
+`{value, unit}` object at the top level. On older transports without these
+arguments use a single `runBatch` case with an explicit unit (total `m3` for TV).
+
 For model-specific TP flashes, see the [flash method reference](../../../docs/thermodynamicoperations/README.md#common-flash-specifications).
 
 ```java

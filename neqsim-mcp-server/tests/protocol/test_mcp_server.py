@@ -712,6 +712,39 @@ def test_examples_and_schemas():
 # ---------------------------------------------------------------------------
 
 
+def test_flash_targets():
+    """Exercise optional numeric and unit-bearing specifications through MCP."""
+    send({"jsonrpc": "2.0", "id": next_id(), "method": "tools/list", "params": {}})
+    schema = next(tool["inputSchema"] for tool in recv()["result"]["tools"] if tool["name"] == "runFlash")
+    base = {
+        "components": {"methane": 0.88, "ethane": 0.06, "propane": 0.025,
+                       "n-butane": 0.007, "i-butane": 0.005, "n-pentane": 0.002,
+                       "nitrogen": 0.01, "CO2": 0.011},
+        "temperature": 15.0, "temperatureUnit": "C", "pressure": 30.0,
+        "pressureUnit": "bara", "eos": "SRK",
+    }
+    reference = call_tool("runFlash", {**base, "flashType": "TP", "pressure": 70.0})
+    for kind, key, value, unit, expected in [
+        ("PH", "enthalpy", -1113.6352579027716, "J/mol", -8.042),
+        ("PS", "entropy", get_phase_prop(reference, "gas", "entropy"), "J/molK", -36.329),
+        ("TV", "volume", 0.00028366408527, "m3/mol", 70.0),
+    ]:
+        check(f"{key} optional", key not in schema.get("required", []))
+        check(f"{key} shapes", {"number", "object"} <= set(schema["properties"][key]["type"]))
+        args = {**base, "flashType": kind}
+        missing = call_tool("runFlash", args)
+        check(f"{kind} missing target", missing["errors"][0]["code"] == "MISSING_SPEC")
+        for target in (value, {"value": value, "unit": unit}):
+            result = call_tool("runFlash", {**args, key: target})
+            conditions = result["fluid"]["conditions"]["overall"]
+            prop = conditions["pressure" if kind == "TV" else "temperature"]
+            actual = float(prop["value"]) - (273.15 if prop["unit"] == "K" else 0)
+            check(f"{kind} {target}", abs(actual - expected) < 0.02, str(prop))
+        for invalid in ({"unit": unit}, {"value": value, "unit": "bad"}):
+            error = call_tool("runFlash", {**args, key: invalid})
+            check(f"{kind} rejects {invalid}", error.get("status") == "error")
+
+
 def test_tp_flash_simple_gas():
     """SRK TP flash: simple natural gas at 25C, 50 bara (single phase)."""
     print("\n=== TP Flash: Simple Gas (SRK, 25C, 50 bara) ===")
@@ -4021,6 +4054,7 @@ if __name__ == "__main__":
 
         # Flash calculations — different compositions and conditions
         test_tp_flash_simple_gas()
+        test_flash_targets()
         test_tp_flash_pr_two_phase()
         test_tp_flash_two_phase_ch4_c3()
         test_tp_flash_rich_gas()
