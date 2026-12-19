@@ -19,6 +19,7 @@ import neqsim.process.equipment.EquipmentFactory;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.capacity.EquipmentDesignData;
 import neqsim.process.equipment.compressor.AntiSurge;
+import neqsim.process.equipment.absorber.SimpleTEGAbsorber;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.compressor.CompressorChartGenerator;
 import neqsim.process.equipment.compressor.CompressorChartInterface;
@@ -35,7 +36,10 @@ import neqsim.process.equipment.manifold.Manifold;
 import neqsim.process.equipment.subsea.PLEM;
 import neqsim.process.equipment.subsea.SubseaManifold;
 import neqsim.process.equipment.mixer.Mixer;
+import neqsim.process.equipment.powergeneration.gasturbine.GasTurbineCatalog;
+import neqsim.process.equipment.powergeneration.gasturbine.GasTurbineUnit;
 import neqsim.process.equipment.separator.Separator;
+import neqsim.process.equipment.separator.ThreePhaseSeparator;
 import neqsim.process.equipment.splitter.ComponentSplitter;
 import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.stream.Stream;
@@ -1538,6 +1542,33 @@ public class JsonProcessBuilder {
         transition.setOutletStream(new Stream(name + " out", destination.clone()));
         transitions.add(transition);
         equipment = transition;
+      } else if ("GasTurbineUnit".equalsIgnoreCase(type)
+          && (unitDef.has("catalogModel") || unitDef.has("compressors") || unitDef.has("shaft"))) {
+        GasTurbineUnit turbine = new GasTurbineUnit(name);
+        if (!unitDef.has("catalogModel")) {
+          throw new IllegalArgumentException("A configured turbine requires catalogModel");
+        }
+        turbine.setSpec(GasTurbineCatalog.get(unitDef.get("catalogModel").getAsString()));
+        java.util.Set<String> loads = new java.util.HashSet<>();
+        JsonArray compressors = unitDef.has("compressors") ? unitDef.getAsJsonArray("compressors") : new JsonArray();
+        for (JsonElement element : compressors) {
+          String load = element.getAsString();
+          if (!loads.add(load) || !(namedEquipment.get(load) instanceof Compressor)) {
+            throw new IllegalArgumentException("Expected a unique preceding compressor: " + load);
+          }
+          turbine.addPowerConsumer((Compressor) namedEquipment.get(load));
+        }
+        if (unitDef.has("shaft")) {
+          JsonObject shaft = unitDef.getAsJsonObject("shaft");
+          if (loads.isEmpty()) {
+            throw new IllegalArgumentException("A dynamic shaft requires at least one compressor");
+          }
+          turbine.configureShaft(shaft.get("ratedRpm").getAsDouble(), shaft.get("minRpm").getAsDouble(),
+              shaft.get("maxRpm").getAsDouble(), shaft.get("inertiaKgM2").getAsDouble(),
+              shaft.get("droop").getAsDouble(), shaft.get("strokeRatePerS").getAsDouble());
+          turbine.setCalculateSteadyState(false);
+        }
+        equipment = turbine;
       } else if ("Calculator".equalsIgnoreCase(type) && unitDef.has("properties")
           && unitDef.getAsJsonObject("properties").has("calculationType")
           && "antiSurge".equalsIgnoreCase(unitDef.getAsJsonObject("properties").get("calculationType").getAsString())) {
@@ -1673,19 +1704,39 @@ public class JsonProcessBuilder {
     }
     try {
       if (hasCondenser && props.has("condenserTemperature")) {
-        column.getCondenser().setOutletTemperature(props.getAsJsonArray("condenserTemperature").get(0).getAsDouble());
+        column.getCondenser().setOutletTemperature(fluidTemperatureK(props.get("condenserTemperature")));
       }
       if (hasReboiler && props.has("reboilerTemperature")) {
-        column.getReboiler().setOutletTemperature(props.getAsJsonArray("reboilerTemperature").get(0).getAsDouble());
+        column.getReboiler().setOutletTemperature(fluidTemperatureK(props.get("reboilerTemperature")));
       }
     } catch (RuntimeException ex) {
-      warnings.add("Could not set condenser or reboiler temperature on column " + name + ": " + ex.getMessage());
+      errors.add(new SimulationResult.ErrorDetail("INVALID_COLUMN_TEMPERATURE",
+          "Could not set condenser or reboiler temperature on column " + name + ": " + ex.getMessage(), name,
+          "Specify a temperature in kelvin or a [value, unit] pair"));
     }
-    if (props.has("topPressure")) {
-      column.setTopPressure(props.get("topPressure").getAsDouble());
-    }
-    if (props.has("bottomPressure")) {
-      column.setBottomPressure(props.get("bottomPressure").getAsDouble());
+    for (String key : new String[] {"topPressure", "bottomPressure"}) {
+      if (!props.has(key)) {
+        continue;
+      }
+      JsonElement value = props.get(key);
+      try {
+        if (value.isJsonArray() && value.getAsJsonArray().size() != 2) {
+          throw new IllegalArgumentException("Expected a [value, unit] pair");
+        }
+        double pressure = fluidPressureBara(value);
+        if (!Double.isFinite(pressure) || pressure <= 0) {
+          throw new IllegalArgumentException("Absolute pressure must be finite and positive");
+        }
+        if ("topPressure".equals(key)) {
+          column.setTopPressure(pressure);
+        } else {
+          column.setBottomPressure(pressure);
+        }
+      } catch (IllegalArgumentException | IllegalStateException | UnsupportedOperationException ex) {
+        errors.add(new SimulationResult.ErrorDetail("INVALID_COLUMN_PRESSURE",
+            "Could not set " + key + " on column " + name + ": " + ex.getMessage(), name,
+            "Specify pressure in bara or a [value, unit] pair"));
+      }
     }
     if (hasCondenser && props.has("refluxRatio")) {
       try {
@@ -1825,7 +1876,19 @@ public class JsonProcessBuilder {
       // retried on later iterations. Only wire a partial set as a final
       // fallback (allowPartial=true) to keep the unit rather than drop it.
       // For HeatExchanger: need both sides.
-      if (equipment instanceof Mixer || equipment instanceof Manifold) {
+      if (equipment instanceof SimpleTEGAbsorber) {
+        if (inletsArr.size() != 2) {
+          errors.add(new SimulationResult.ErrorDetail("INVALID_ABSORBER_INLETS",
+              "Expected two inlets on TEG absorber '" + name + "'", name, "Supply gas first and solvent second"));
+          return false;
+        }
+        if (!allResolved) {
+          return false;
+        }
+        SimpleTEGAbsorber absorber = (SimpleTEGAbsorber) equipment;
+        absorber.addGasInStream(resolved.get(0));
+        absorber.addSolventInStream(resolved.get(1));
+      } else if (equipment instanceof Mixer || equipment instanceof Manifold) {
         if (allResolved) {
           for (StreamInterface stream : resolved) {
             wireInletStream(equipment, stream);
@@ -3167,27 +3230,58 @@ public class JsonProcessBuilder {
    * @param entrainmentElement the JSON element (expected to be a JsonArray)
    */
   private void applyEntrainment(Separator separator, JsonElement entrainmentElement) {
+    String problem = "Property 'entrainment' on " + separator.getName() + " was not applied: ";
     if (!entrainmentElement.isJsonArray()) {
-      warnings.add("Entrainment property on " + separator.getName() + " must be a JSON array");
+      warnings.add(problem + "expected an array of transfer objects");
       return;
     }
     JsonArray specs = entrainmentElement.getAsJsonArray();
+    String reference = null;
     for (JsonElement specElem : specs) {
       if (!specElem.isJsonObject()) {
-        continue;
+        warnings.add(problem + "expected objects with value, specType, specifiedStream, phaseFrom and phaseTo");
+        return;
       }
       JsonObject spec = specElem.getAsJsonObject();
+      if (!spec.has("value") || !spec.has("phaseFrom") || !spec.has("phaseTo")) {
+        warnings.add(problem + "value, phaseFrom and phaseTo are required");
+        return;
+      }
       try {
         double value = spec.get("value").getAsDouble();
         String specType = spec.has("specType") ? spec.get("specType").getAsString() : "volume";
         String specifiedStream = spec.has("specifiedStream") ? spec.get("specifiedStream").getAsString() : "product";
         String phaseFrom = spec.get("phaseFrom").getAsString();
         String phaseTo = spec.get("phaseTo").getAsString();
+        boolean validPair = separator instanceof ThreePhaseSeparator
+            ? isSeparatorPhase(phaseFrom) && isSeparatorPhase(phaseTo) && !phaseFrom.equals(phaseTo)
+            : ("gas".equals(phaseTo) && ("oil".equals(phaseFrom) || "aqueous".equals(phaseFrom)))
+                || ("gas".equals(phaseFrom) && "liquid".equals(phaseTo));
+        if (!validPair || !Double.isFinite(value) || value < 0 || value > 1
+            || !("volume".equals(specType) || "mass".equals(specType) || "mole".equals(specType))
+            || !("feed".equals(specifiedStream) || "product".equals(specifiedStream))
+            || (reference != null && !reference.equals(specifiedStream))) {
+          warnings.add(problem
+              + "use a supported phase pair, fraction in [0,1], mole/mass/volume basis and one shared feed/product reference");
+          return;
+        }
+        reference = specifiedStream;
         separator.setEntrainment(value, specType, specifiedStream, phaseFrom, phaseTo);
-      } catch (Exception e) {
-        warnings.add("Error applying entrainment on " + separator.getName() + ": " + e.getMessage());
+      } catch (IllegalArgumentException | IllegalStateException | UnsupportedOperationException e) {
+        warnings.add(problem + e.getMessage());
+        return;
       }
     }
+  }
+
+  /**
+   * Checks the phase names accepted by the three-phase entrainment setter.
+   *
+   * @param phase phase name from JSON
+   * @return whether the setter recognizes the phase
+   */
+  private static boolean isSeparatorPhase(String phase) {
+    return "gas".equals(phase) || "oil".equals(phase) || "aqueous".equals(phase);
   }
 
   /**

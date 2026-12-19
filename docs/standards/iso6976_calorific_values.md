@@ -299,6 +299,18 @@ $$
 
 ## Reference Conditions
 
+For MCP `calculateStandard`, select `ISO6976` (1995) or `ISO6976_2016`.
+Set `volumeReferenceTemperature_C`, `energyReferenceTemperature_C` and
+`calculationType` at the top level of `standardJson` or inside `standardConfig`.
+Defaults are 15 C, 15 C and `volume`, respectively. Conflicting duplicate
+values and unknown nested options produce errors.
+
+Read `edition`, `energyUnit` and both applied temperatures from `data`.
+The default `superiorCalorificValue_kJ_Sm3` key is unchanged. For other bases,
+replace the old `Sm3` suffix on calorific values and Wobbe indices with `Nm3`
+at 0 C, `m3` at other nonstandard volume temperatures, `kg` for `mass` or
+`mol` for `molar`. The unsuffixed Wobbe fields use `energyUnit`.
+
 ISO 6976 uses **two independent reference temperatures**:
 
 1. **Combustion reference temperature** ($t_1$) - the temperature at which the

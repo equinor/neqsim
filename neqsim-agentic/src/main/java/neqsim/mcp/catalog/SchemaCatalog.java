@@ -105,8 +105,8 @@ public final class SchemaCatalog {
         Arrays.asList("J/mol", "kJ/mol", "J/kg", "kJ/kg"), "J/mol"));
     properties.put("entropy", valueWithUnitSchema("Entropy spec for PS flash", "Entropy unit",
         Arrays.asList("J/molK", "kJ/molK", "J/kgK"), "J/molK"));
-    properties.put("volume",
-        valueWithUnitSchema("Volume spec for TV flash", "Volume unit", Arrays.asList("m3/mol", "m3", "L"), "m3/mol"));
+    properties.put("volume", valueWithUnitSchema("Volume spec for TV flash", "Volume unit",
+        Arrays.asList("m3/mol", "m3", "L", "cm3"), "m3/mol"));
 
     schema.put("properties", properties);
     schema.put("required", Arrays.asList("components"));
@@ -245,7 +245,12 @@ public final class SchemaCatalog {
         "Named fluid key from the root fluids object. Required target EOS template for a TP StreamTransition."));
     Map<String, Object> propsObj = new LinkedHashMap<String, Object>();
     propsObj.put("type", "object");
-    propsObj.put("description", "Equipment-specific properties as key: [value, unit] pairs");
+    propsObj.put("description",
+        "Use [value, unit] for dimensional inputs, plain numbers for refluxRatio and efficiency. "
+            + "DistillationColumn topPressure/bottomPressure also accept plain bara; outlets are gasOut and liquidOut. "
+            + "Separator entrainment takes an array of objects: value (fraction 0-1), specType (mole/mass/volume, default volume), "
+            + "specifiedStream (feed/product, default product, shared), phaseFrom and phaseTo. "
+            + "ThreePhaseSeparator uses distinct gas/oil/aqueous phases; use oil to aqueous for oil carry-over, not efficiency.");
     unitProps.put("properties", propsObj);
     processItems.put("properties", unitProps);
     processItems.put("required", Arrays.asList("type", "name"));
@@ -1230,6 +1235,18 @@ public final class SchemaCatalog {
 
     properties.put("temperature_C", numberProp("Metering temperature (default: 15 C)"));
     properties.put("pressure_bara", numberProp("Metering pressure (default: 1.01325 bara)"));
+    Map<String, Object> isoOptions = new LinkedHashMap<String, Object>();
+    isoOptions.put("volumeReferenceTemperature_C", numberProp("ISO 6976 volume reference (default: 15 C)"));
+    isoOptions.put("energyReferenceTemperature_C", numberProp("ISO 6976 combustion reference (default: 15 C)"));
+    isoOptions.put("calculationType",
+        enumProp("ISO 6976 energy basis (default: volume)", Arrays.asList("volume", "mass", "molar")));
+    properties.putAll(isoOptions);
+    Map<String, Object> config = new LinkedHashMap<String, Object>();
+    config.put("type", "object");
+    config.put("description", "ISO 6976 options; do not supply conflicting top-level values");
+    config.put("properties", isoOptions);
+    config.put("additionalProperties", false);
+    properties.put("standardConfig", config);
 
     schema.put("properties", properties);
     schema.put("required", Arrays.asList("components", "standard"));

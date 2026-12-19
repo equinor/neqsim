@@ -157,7 +157,12 @@ the non-aqueous phase retain the existing NeqSim behavior.
 
 ### Burgoyne-Nielsen 2026 drop-in parameterization
 
-`BURGOYNE_NIELSEN_2026` uses the authors' [November 2026 post-publication refit][sw-coupled-refit].
+`BURGOYNE_NIELSEN_2026` uses the authors' [V1.1 coefficients][sw-coupled-refit].
+The December 2026 update to the November coupled refit corrects the N₂ salinity
+coefficients after converting brine data to a salt-free mole-fraction basis
+([errata, item 7][sw-errata]). It leaves freshwater and the other seven gases'
+coefficients unchanged. At 80 °C, 100 bara and 2 mol/kg H₂O, the authors' N₂
+reference mole fraction rose from 0.00043618 to 0.00046279 (+6.1%).
 The refit uses a coupled equilibrium with phase-specific BIPs and allows water in the
 non-aqueous phase at equilibrium. The original Søreide-Whitson water alpha is retained.
 The freshwater BIPs were refitted for seven gases, and the n-butane freshwater correlation
@@ -223,15 +228,41 @@ fluid.setSoreideWhitsonParameterization("BURGOYNE_NIELSEN_2026");
 
 `addSalinity` and `setSalinity` store the salt flow in mol/s. During a
 Søreide-Whitson TP flash, NeqSim divides this salt flow by the
-total aqueous-phase mass flow, used as the model's water-mass basis, to obtain the working
-concentration in mol/kg H₂O. With exactly 1 kg/s water, 3.01 mol/s NaCl represents an initial
-3.01 mol/kg H₂O basis; the flashed concentration can differ slightly as CO₂ dissolves.
+mass flow of **water in the aqueous phase** to obtain the working concentration in
+mol/kg H₂O. With 1 kg/s water in the feed, 3.01 mol/s NaCl represents an initial
+3.01 mol/kg H₂O; the flashed molality rises if water partitions into the gas phase.
+For a mixture, TP and PH flashes update molality as the aqueous water mass changes,
+including during adiabatic mixing.
+Earlier versions included dissolved gases in the denominator, underestimating molality
+especially for CO₂ and H₂S. The water-only basis applies to all parameterizations.
+
+NeqSim excludes salt from aqueous mole fractions. If the source counts salt,
+let $S = \sum_j x_j$ include **all dissolved gases** on that same aqueous basis,
+not just the gas of interest. For NaCl, use $b = \nu m$, where $m$ is the salt
+molality in mol/kg H₂O and $\nu$ is 1 for molecular NaCl or 2 for separately
+counted ions. For mixed salts, use $b = \sum_k \nu_k m_k$.
+
+With 55.508 mol of water per kg H₂O, [remove the salt fraction and
+renormalize][sw-basis] to obtain each gas's salt-free mole fraction and its
+molality $m_i$ in mol/kg H₂O:
+
+$$
+x_{\text{salt}} = \frac{b(1-S)}{55.508+b}, \qquad
+x_{i,\text{salt-free}} = \frac{x_i}{1-x_{\text{salt}}}, \qquad
+m_i = \frac{x_i(55.508+b)}{1-S}.
+$$
+
+For one gas, $S=x$ and $x_{\text{salt-free}} = m_g/(55.508+m_g)$.
+For example, if the source reports 0.1 mol% N₂ and 3 mol% CO₂ in 4 mol/kg H₂O
+NaCl brine on the ionic basis, use $S=0.031$ and $b=8$ mol/kg H₂O.
+Omitting CO₂ from $S$ overestimates the salt-free N₂ mole fraction by 0.43%
+and underestimates its molality by 3.0%.
 
 The aqueous concentration is propagated to the Søreide-Whitson water alpha function in
 all phases, including its first and second temperature derivatives. Non-water components
 retain PR-1978 alpha behavior. Setting the salt flow to zero and reflashing clears both
 the phase concentration and the attractive-term state; a cloned brine can therefore be
-reset independently. With no aqueous phase, the stored concentrations are cleared.
+reset independently. With no aqueous water, the stored concentrations are cleared.
 
 **Numerical compatibility:** versions affected by issue [#3843](https://github.com/equinor/neqsim/issues/3843)
 left the water alpha at zero salinity even when the aqueous BIPs used a nonzero concentration.
@@ -580,8 +611,8 @@ print(f"  CO2 equivalents: {co2eq_ch4 + co2eq_co2:.1f} tonnes CO2eq/year")
 ### Comparison with Experimental Data
 
 For the seven selected Chabab et al. Table 2 CO₂-brine points used by the regression test,
-the corrected water-alpha propagation gives the following average absolute relative
-deviations from the measurements:
+the following historical average absolute relative deviations were obtained after the
+water-alpha correction but **before** the switch to water-only molality:
 
 | Parameterization | Four points at 1.13 mol/kg H₂O | Three points at 3.01 mol/kg H₂O |
 |---|---:|---:|
@@ -747,7 +778,9 @@ For systems requiring higher accuracy or outside the Søreide-Whitson validity r
 
 ---
 
-*Last updated: November 2026*
+*Last updated: December 2026*
 
-[sw-coupled-refit]: https://github.com/mwburgoyne/SW_Framework_Refresh/tree/procedure1-2026-11/procedure1_refit
-[sw-coupled-checks]: https://github.com/mwburgoyne/SW_Framework_Refresh/blob/procedure1-2026-11/procedure1_refit/results/check_values.csv
+[sw-coupled-refit]: https://github.com/mwburgoyne/SW_Framework_Refresh/blob/brine-basis-2026-12/brine_basis_refit/results/v11_params.json
+[sw-coupled-checks]: https://github.com/mwburgoyne/SW_Framework_Refresh/blob/brine-basis-2026-12/brine_basis_refit/results/check_values_v11.csv
+[sw-basis]: https://github.com/mwburgoyne/SW_Framework_Refresh/blob/8cd2219/README.md#salinity-mole-fraction-basis-and-units
+[sw-errata]: https://github.com/mwburgoyne/SW_Framework_Refresh/blob/main/ERRATA.md

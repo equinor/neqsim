@@ -89,7 +89,7 @@ conditions**: $J_m=\rho_{ref}J_v/86400$. Do not use the gas-standard `MSm3/day`
 conversion for a liquid volume. No density is assumed or fitted by this API. A
 constant coefficient assumes approximately constant viscosity/density and formation
 properties over its calibrated pressure/temperature range; phase screening alone does
-not establish that range. `InflowPerformance` remains the separate stock-tank-liquid
+not establish that range. `InflowPerformance` remains the separate
 **production** IPR owner; its nonnegative production drawdown cannot be reused as
 injection acceptance by reversing or silently rescaling its coefficients.
 The field-development `InjectionWellModel` also remains a separate rate-specified
@@ -333,6 +333,25 @@ Its rate basis and applicability must match the well test used to fit the curve.
 [Well Simulation Guide](../../simulation/well_simulation_guide.md) and
 [Integrated Production Modelling](../../fielddevelopment/INTEGRATED_PRODUCTION_MODELLING.md)
 for the available inflow models and calibration workflows.
+
+For gas wells, `InflowPerformance.backPressure(C, n, reservoirPressure)` uses
+the Rawlins–Schellhardt (Fetkovich) law $q=C(P_r^2-P_{wf}^2)^n$ with pressures
+in bara. The rate basis comes from $C$, for example gas Sm3/day per
+$\mathrm{bar}^{2n}$. `fitBackPressure(reservoirPressure, bottomHolePressures, rates)`
+fits both parameters by unweighted least squares in log space. Use positive
+stabilized rates at two or more distinct flowing pressures below the same
+reservoir pressure. Inspect `getBackPressureCoefficient()` and
+`getBackPressureExponent()` rather than `getProductivityIndex()` (undefined
+for this model). The exponent is typically 0.5–1; check the fitted value
+before extrapolating to absolute open flow. Use `copy()` to calibrate
+reservoir pressure independently without refitting the coefficients.
+
+`FlowlineWellGroup` expects **total liquid** Sm3/day. For fixed positive
+standard gas/oil ratio and water cut $0\le f_w<1$, convert the gas coefficient
+to $C_{\mathrm{liq}}=C_{\mathrm{gas}}/[\mathrm{GOR}(1-f_w)]$ and keep $n$
+unchanged. This conversion does not apply to a dry gas well with no liquid
+basis. `LoopedPipeNetwork.addWellIPRFetkovich` instead uses kg/s and Pa;
+do not reuse a coefficient across unit systems without conversion.
 
 When a pressure-to-rate liquid `WellFlow` is bound to `FieldWellNetworkCoupler`, also call
 `setProducedMassPerStockTankVolume(kgPerSm3)`. The factor converts the IPR's stock-tank
