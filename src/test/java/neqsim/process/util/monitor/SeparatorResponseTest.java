@@ -12,6 +12,7 @@ import neqsim.process.equipment.separator.ThreePhaseSeparator;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermo.util.readwrite.FluidResponse;
 
 public class SeparatorResponseTest {
   @Test
@@ -74,17 +75,18 @@ public class SeparatorResponseTest {
     Value temperature = streamResponse.conditions.get("overall").get("temperature");
     assertEquals(Value.class, temperature.getClass());
 
-    ThreePhaseSeparatorResponse legacy = new ThreePhaseSeparatorResponse(separator3phase);
-    assertEquals(FluidResponse.class, legacy.gasFluid.getClass());
-    assertEquals(FluidResponse.class, legacy.oilFluid.getClass());
-    Value gasPressure = legacy.gasFluid.conditions.get("overall").get("pressure");
-    assertEquals(Value.class, gasPressure.getClass());
+    ThreePhaseSeparatorResponse response = new ThreePhaseSeparatorResponse(separator3phase);
+    assertEquals(FluidResponse.class, response.gasFluid.getClass());
+    assertEquals(FluidResponse.class, response.oilFluid.getClass());
+    neqsim.thermo.util.readwrite.Value gasPressure = response.gasFluid.conditions.get("overall").get("pressure");
+    assertEquals(neqsim.thermo.util.readwrite.Value.class, gasPressure.getClass());
 
-    // The independent thermo DTOs must preserve the same JSON wire values.
     Gson gson = new Gson();
-    assertEquals(
-        gson.toJsonTree(new neqsim.thermo.util.readwrite.FluidResponse(separator3phase.getGasOutStream().getFluid())),
-        gson.toJsonTree(legacy.gasFluid));
+    JsonObject pressure = gson.toJsonTree(response).getAsJsonObject().getAsJsonObject("gasFluid")
+        .getAsJsonObject("conditions").getAsJsonObject("overall").getAsJsonObject("pressure");
+    assertEquals(gasPressure.unit, pressure.get("unit").getAsString());
+    assertEquals(separator3phase.getGasOutStream().getFluid().getPressure(gasPressure.unit),
+        pressure.get("value").getAsDouble(), 1e-8);
     FluidComponentResponse components = new FluidComponentResponse(inletStream.getFluid());
     assertEquals(gson.toJsonTree(new neqsim.thermo.util.readwrite.FluidComponentResponse(inletStream.getFluid())),
         gson.toJsonTree(components));

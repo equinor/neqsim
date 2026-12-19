@@ -7,8 +7,8 @@ import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.thermo.system.SystemInterface;
-import neqsim.process.util.monitor.FluidResponse;
-import neqsim.process.util.monitor.Value;
+import neqsim.thermo.util.readwrite.FluidResponse;
+import neqsim.thermo.util.readwrite.Value;
 
 /**
  * Nonreactive electrolyte CPA adapter shared by JSON and typed runFlash requests. Component amounts are relative moles

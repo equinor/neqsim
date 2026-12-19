@@ -89,6 +89,12 @@ deprecated facade. `BlackOilPVTTable.validateLiveOil()` and
 must recompile. For `ScalePredictionCalculator.aqueousSpeciesMgL`, pass the
 solved fluid instead of a stream, for example `stream.getFluid()`.
 
+The process-monitor `FluidResponse` has been removed; use
+`neqsim.thermo.util.readwrite.FluidResponse` and recompile callers of
+`FlashResult` and `ThreePhaseSeparatorResponse`. Their JSON shape is unchanged.
+The monitor `FluidComponentResponse` and `Value` remain available but are
+deprecated in favor of their thermodynamic counterparts.
+
 The candidate's public Java binary comparison against the published 3.29.0
 artifact identified these changes in addition to the historian removal.
 Resolve their compatibility disposition under the
