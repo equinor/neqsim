@@ -104,6 +104,15 @@ module rename, not yet a thermodynamics/process split.
 `validateSetup()` returns it; the facade classes live in `neqsim-agentic`. The shaded
 Java 17 `neqsim` artifact merges them again; the Java 8 artifact contains only the process part.
 
+`neqsim.process.util.monitor.FluidResponse` has been removed. Migrate imports to
+`neqsim.thermo.util.readwrite.FluidResponse` and recompile clients: the types of
+`FlashResult.getFluidResponse()` and `ThreePhaseSeparatorResponse` fluid fields
+have changed. Their JSON structure remains unchanged.
+`neqsim.process.util.monitor.FluidComponentResponse` and
+`neqsim.process.util.monitor.Value` remain available but are deprecated; new code
+should use their `neqsim.thermo.util.readwrite` equivalents. Existing process
+response fields that still expose the monitor `Value` type have not changed.
+
 ### Current Version
 Check `pom.xml` for the current version:
 ```xml
