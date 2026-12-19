@@ -130,7 +130,12 @@ public class Validator {
       validateProcessDefinition(root, issues);
     } else if (root.has("nodes") || root.has("elements") && root.has("fluid")) {
       try {
-        neqsim.process.equipment.network.WellNetworkJsonSolver.validateDefinition(root);
+        if (neqsim.process.equipment.network.WellNetworkJsonSolver.validateAndCheckThermal(root)) {
+          issues.add(Issue.warning("THERMAL_NETWORK_COST",
+              "Thermal coupling repeats local flashes across " + root.getAsJsonArray("elements").size()
+                  + " elements; schema validity does not predict convergence or runtime.",
+              "Use streamSimulation startWellNetwork and pollResults, or set settings.timeout_ms below the client timeout."));
+        }
       } catch (RuntimeException ex) {
         issues.add(Issue.error("INVALID_WELL_NETWORK", String.valueOf(ex.getMessage()),
             "Use getSchema(well_network,input) and getExample(well-network,two-wells)"));

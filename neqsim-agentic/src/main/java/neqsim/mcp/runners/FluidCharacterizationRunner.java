@@ -1,14 +1,18 @@
 package neqsim.mcp.runners;
 
 import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
+import neqsim.pvtsimulation.simulation.ConstantVolumeDepletion;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermo.util.readwrite.EclipseFluidReadWrite;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.util.exception.IsNaNException;
 
 /**
  * Single-bottle Pedersen screening. Only GOR and bubble pressure participate in an optional bounded fit.
@@ -166,7 +170,36 @@ public final class FluidCharacterizationRunner {
     double mass = value(plus, "gMol");
     double kij = in.has("kij") ? value(in, "kij") : 0;
     SystemInterface fluid = build(in, mass, kij);
-    JsonObject data = singleFlash(fluid);
+    JsonObject data;
+    com.google.gson.JsonArray warnings = new com.google.gson.JsonArray();
+    try {
+      data = singleFlash(fluid);
+    } catch (IsNaNException ex) {
+      if (ex.getCause() != null) {
+        throw ex;
+      }
+      if (fit != null || lab != null || in.has("flashLabMolPct")) {
+        throw new IllegalArgumentException("Oil fit and lab comparisons require a resolved bubble point. "
+            + "Omit fit, lab and flashLabMolPct for the component split and E300 deck.", ex);
+      }
+      data = new JsonObject();
+      for (String key : new String[] {"pbBara", "gor", "bo", "pbDensityKgM3"}) {
+        data.add(key, JsonNull.INSTANCE);
+      }
+      warnings.add("No bubble point resolved; oil single-flash properties are unavailable.");
+      if (fluid.hasComponent("water")) {
+        warnings.add("Upper dew refinement is not qualified for water-containing samples.");
+      } else {
+        ConstantVolumeDepletion depletion = new ConstantVolumeDepletion(fluid.clone());
+        depletion.setRefineSaturationConditions(true);
+        try {
+          depletion.calcSaturationConditions();
+          data.addProperty("upperDewBara", depletion.getSaturationPressure());
+        } catch (IllegalStateException unavailable) {
+          warnings.add("Upper dew point unavailable: " + unavailable.getMessage());
+        }
+      }
+    }
     JsonObject result = new JsonObject();
     result.add("input", in);
     result.add("before", data);
@@ -213,7 +246,9 @@ public final class FluidCharacterizationRunner {
     result.addProperty("methanePlusKij", kij);
     result.add("after", data);
     result.add("afterErrorPct", deviations(data, lab));
-    com.google.gson.JsonArray warnings = new com.google.gson.JsonArray();
+    if (data.get("pbBara").isJsonNull()) {
+      result.add("qualityGate", ApiEnvelope.qualityGate("warning", "Oil screening unavailable", true));
+    }
     if (!plus.has("massSource") || !"measured".equals(plus.get("massSource").getAsString()))
       warnings.add("Assumed plus molar mass");
     if (fit != null)

@@ -3171,8 +3171,12 @@ public class NeqSimTools {
       ensureDataBlock(result);
       ApiEnvelope.applyStandardFields(result, toolName, null, null, null);
       ensureWarningsArray(result);
-      neqsim.mcp.runners.ResponseSizeGuard.enforce(result, toolName);
-      return neqsim.mcp.runners.ResponseSizeGuard.compactJson(result);
+      if (neqsim.mcp.runners.ResponseSizeGuard.enforce(result, toolName) || result.has("fullReport")
+          || result.has("drawio")) {
+        return neqsim.mcp.runners.ResponseSizeGuard.compactJson(result);
+      }
+      // Preserve explicit null oil properties when only the component split is available.
+      return "characterizeFluid".equals(toolName) ? result.toString() : GSON_PRETTY.toJson(result);
     } catch (Exception e) {
       JsonObject error = new JsonObject();
       error.addProperty("apiVersion", ApiEnvelope.API_VERSION);

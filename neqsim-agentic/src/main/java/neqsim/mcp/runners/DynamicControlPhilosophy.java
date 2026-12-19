@@ -16,6 +16,7 @@ import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.separator.Separator;
+import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.valve.ControlValve;
 import neqsim.process.equipment.valve.HIPPSValve;
@@ -45,6 +46,8 @@ final class DynamicControlPhilosophy {
   private final Map<String, StreamInterface> ports;
   private final Map<ProcessEquipmentInterface, JsonArray> histories = new LinkedHashMap<>();
   private final JsonObject controlHistory = new JsonObject();
+  private final Map<String, ThrottlingValve> surgeValves = new LinkedHashMap<>();
+  private final Map<String, String> blockedBranches = new LinkedHashMap<>();
   private final JsonObject specification;
 
   /**
@@ -123,7 +126,7 @@ final class DynamicControlPhilosophy {
    * @param key field name
    * @return finite number
    */
-  private static double number(JsonObject object, String key) {
+  static double number(JsonObject object, String key) {
     if (!object.has(key) || !object.get(key).isJsonPrimitive() || !object.getAsJsonPrimitive(key).isNumber()
         || !Double.isFinite(object.get(key).getAsDouble())) {
       throw new IllegalArgumentException("Expected a finite numeric " + key);
@@ -153,6 +156,9 @@ final class DynamicControlPhilosophy {
     }
     MeasurementDeviceInterface pv = measurement(tag, loop.get("measurement").getAsString(),
         loop.get("source").getAsString());
+    if (pv instanceof CompressorSurgeMarginMeasurement && actuator instanceof ThrottlingValve) {
+      checkRecycleBranch(tag, (ThrottlingValve) actuator);
+    }
     double kp = number(loop, "kp");
     double ti = number(loop, "ti_seconds");
     double td = loop.has("td_seconds") ? number(loop, "td_seconds") : 0.0;
@@ -305,8 +311,56 @@ final class DynamicControlPhilosophy {
     histories.put(target, new JsonArray());
   }
 
+  /**
+   * Identify directly connected splitter branches without inferring topology from equipment names.
+   *
+   * @param tag surge controller tag
+   * @param valve controlled recycle valve
+   */
+  private void checkRecycleBranch(String tag, ThrottlingValve valve) {
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (!(unit instanceof Splitter)) {
+        continue;
+      }
+      Splitter splitter = (Splitter) unit;
+      for (int i = 0; i < splitter.getSplitNumber(); i++) {
+        if (splitter.getSplitStream(i) == valve.getInletStream()) {
+          if (splitter.getTransientSplitMode() == Splitter.TransientSplitMode.PRESCRIBED_SPLIT) {
+            blockedBranches.put(tag, tag + ": " + splitter.getName() + " prescribes the split; " + valve.getName()
+                + " cannot independently set recycle flow.");
+          } else {
+            surgeValves.put(tag, valve);
+          }
+          return;
+        }
+      }
+    }
+  }
+
+  /**
+   * Return one diagnostic per constrained recycle loop.
+   *
+   * @return warnings for the dynamic response envelope
+   */
+  JsonArray recycleWarnings() {
+    JsonArray warnings = new JsonArray();
+    blockedBranches.values().forEach(warnings::add);
+    return warnings;
+  }
+
   /** Samples equipment and controller histories on the common time grid. */
   void record() {
+    for (Map.Entry<String, ThrottlingValve> entry : surgeValves.entrySet()) {
+      ThrottlingValve valve = entry.getValue();
+      String tag = entry.getKey();
+      if (controlHistory.getAsJsonArray(tag).size() > 0 && valve.getPercentValveOpening() > 0
+          && valve.getOutletStream().getFlowRate("kg/hr") <= 1e-9) {
+        blockedBranches.putIfAbsent(tag,
+            tag + ": " + valve.getName()
+                + " was open with no forward recycle flow on a splitter branch. Check initial split, Cv, pressure drop "
+                + "and downstream demand; valve travel does not demonstrate surge protection.");
+      }
+    }
     for (Map.Entry<ProcessEquipmentInterface, JsonArray> entry : histories.entrySet()) {
       ProcessEquipmentInterface equipment = entry.getKey();
       JsonObject state = GSON.toJsonTree(equipment.getEquipmentState("K", "bara", "kg/hr")).getAsJsonObject();

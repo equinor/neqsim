@@ -15,6 +15,41 @@ import com.google.gson.JsonParser;
  * @version 1.0
  */
 class FlowsheetStudyTest {
+  /**
+   * A missing bubble point must not discard the independently computed cut split.
+   *
+   * @throws Exception if characterization or deck export fails
+   */
+  @Test
+  void characterizesCondensateWithoutOilFit() throws Exception {
+    JsonObject input = JsonParser.parseString("{'eos':'PR','temperatureC':120,'groups':6,"
+        + "'componentsMolPct':{'nitrogen':0.388,'CO2':1.94,'methane':69.84,'ethane':7.275,'propane':4.074,"
+        + "'i-butane':0.873,'n-butane':1.552,'i-pentane':0.679,'n-pentane':0.776,'water':3},"
+        + "'tbp':[{'name':'C6','molPct':1.164,'gMol':86.2,'densityGcm3':0.664}],"
+        + "'plus':{'name':'C7+','molPct':8.439,'gMol':150,'densityGcm3':0.79}}").getAsJsonObject();
+    for (boolean wet : new boolean[] {true, false}) {
+      JsonObject components = input.getAsJsonObject("componentsMolPct");
+      if (!wet) {
+        components.remove("water");
+        components.addProperty("methane", 72.84);
+      }
+      JsonObject report = JsonParser.parseString(FluidCharacterizationRunner.run(input.toString())).getAsJsonObject();
+      assertEquals("success", report.get("status").getAsString());
+      assertEquals("warning", report.getAsJsonObject("qualityGate").get("verdict").getAsString());
+      assertEquals(components.size() + 7, report.getAsJsonObject("characterizedComponents").size());
+      assertTrue(report.get("e300").getAsString().contains("CNAMES"));
+      assertTrue(report.getAsJsonObject("before").get("pbBara").isJsonNull());
+      assertTrue(report.getAsJsonObject("after").get("gor").isJsonNull());
+      assertTrue(report.getAsJsonObject("after").get("bo").isJsonNull());
+      if (wet) {
+        assertFalse(report.getAsJsonObject("after").has("upperDewBara"));
+      }
+    }
+    input.add("fit", new JsonObject());
+    assertTrue(assertThrows(IllegalArgumentException.class, () -> FluidCharacterizationRunner.run(input.toString()))
+        .getMessage().contains("bubble point"));
+  }
+
   private static final String INPUT = "{model:{fluid:{model:'SRK',temperature:298.15,pressure:20,mixingRule:'classic',components:{methane:0.95,CO2:0.05}},process:[{type:'Stream',name:'feed',properties:{flowRate:[1000,'kg/hr']}},{type:'Compressor',name:'K',inlet:'feed',properties:{outletPressure:[40,'bara']}}]},variables:[{path:'K.outletPressure',min:30,max:50,points:3}],constraints:[{path:'feed',method:'CO2_molPct',max:5.1}],objective:[{path:'K',method:'shaftKW',priceKey:'power'}],utilities:{power:0.1,status:'assumed'}}";
 
   /** Check that compressed power changes with pressure and the lower bound is reported. */

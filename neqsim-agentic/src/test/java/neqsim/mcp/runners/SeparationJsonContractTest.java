@@ -182,6 +182,32 @@ class SeparationJsonContractTest {
         JsonParser.parseString(DynamicRunner.run(request.toString())).getAsJsonObject().get("status").getAsString());
   }
 
+  /**
+   * An open anti-surge valve with no flow must not silently pass, even without equipment histories.
+   *
+   * @throws Exception if the example cannot be read
+   */
+  @Test
+  void zeroRecycleBranchReportsMissingAuthority() throws Exception {
+    JsonObject process = JsonParser
+        .parseString(new String(Files.readAllBytes(Paths.get("examples/process-json/three-stage-recompression.json")),
+            StandardCharsets.UTF_8))
+        .getAsJsonObject();
+    for (com.google.gson.JsonElement element : process.getAsJsonArray("process")) {
+      JsonObject unit = element.getAsJsonObject();
+      if ("LP split".equals(unit.get("name").getAsString())) {
+        unit.getAsJsonObject("properties").add("splitFactors", JsonParser.parseString("[1,0]"));
+      }
+    }
+    process.getAsJsonObject("controlPhilosophy").remove("recordEquipment");
+    JsonObject input = JsonParser.parseString("{'duration_seconds':2,'timeStep_seconds':0.5}").getAsJsonObject();
+    input.add("processJson", process);
+    JsonObject response = JsonParser.parseString(DynamicRunner.run(input.toString())).getAsJsonObject();
+    assertEquals("success", response.get("status").getAsString(), () -> response.get("errors").toString());
+    assertTrue(response.getAsJsonArray("warnings").toString().contains("ASC-LP"));
+    assertEquals("warning", response.getAsJsonObject("qualityGate").get("verdict").getAsString());
+  }
+
   /** Verifies that explicit manual output reaches the control valve and safety devices keep separate authority. */
   @Test
   void manualValveOutputAndProtectiveActuatorOwnership() {

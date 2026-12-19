@@ -1740,6 +1740,13 @@ public final class SchemaCatalog {
     processJson.put("description", "Standard process JSON (same as run_process) used as steady-state starting point");
     properties.put("processJson", processJson);
 
+    properties.put("dynamicPreparation", objectProp(
+        "Optional autoSize, proposeControls, designFlowFactor, valveOpeningPercent, residenceTime_seconds, levelFraction and vesselBasis (AUTO or SIZED). Returns prepared processJson."));
+    Map<String, Object> events = new LinkedHashMap<String, Object>();
+    events.put("type", "array");
+    events.put("items", objectProp(
+        "time_seconds, unit, action close or property percentValveOpening with value and optional rampSeconds"));
+    properties.put("events", events);
     properties.put("boundarySchedule", objectProp(
         "Feed stream name in stream, increasing time_seconds starting at zero, and matching pressure_bara and/or massFlow_kg_h arrays. Linear interpolation sampled at integration boundaries."));
     properties.put("duration_seconds", numberProp("Total dynamic simulation duration (seconds)"));
@@ -2942,7 +2949,7 @@ public final class SchemaCatalog {
               + "\"},\"productivityIndex_kg_s_bar\":{\"type\":\"number\"},\"from\":{\"type\":\"string\"},\"to\":{\"type\":\"str"
               + "ing\"}}},\"minItems\":1},\"exportArrivals\":{\"type\":\"boolean\"},\"settings\":{\"type\":\"object\",\"required\":[],\"properties\":{\"thermal\":{\"ty"
               + "pe\":\"boolean\"},\"compositional\":{\"type\":\"boolean\"},\"maxIterations\":{\"type\":\"integer\",\"minimum"
-              + "\":1},\"tolerance_Pa\":{\"type\":\"number\"}}}}}"
+              + "\":1},\"timeout_ms\":{\"type\":\"integer\",\"minimum\":1},\"tolerance_Pa\":{\"type\":\"number\"}}}}}"
           : "{\"type\":\"object\",\"required\":[\"status\"],\"properties\":{\"status\":{\"type\":\"string\"},\"converged\":"
               + "{\"type\":\"boolean\"},\"iterations\":{\"type\":\"number\"},\"maxResidual_Pa\":{\"type\":\"number\"},\"totalW"
               + "ellRate_kg_s\":{\"type\":\"number\"},\"nodes\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":"

@@ -1,7 +1,7 @@
 ---
 name: neqsim-pipeline-and-terminal-networks
 description: "Guides agents through NeqSim pipeline and terminal networks. USE WHEN: users ask to solve a looped gathering/export network, optimize well and choke settings, apply nominations or quality limits, track gas linepack or transient composition, blend crude, or schedule terminal tanks and cargoes. Anchors: LoopedPipeNetwork, NetworkOptimizer, TransientGasNetwork, TransientCompositionalPipeNetwork, NetworkQualityProfile, OilNetworkSchedule."
-last_verified: "2026-12-09"
+last_verified: "2026-12-19"
 ---
 
 # Pipeline and Terminal Networks
@@ -55,6 +55,11 @@ stand-alone `PipeHagedornBrown` within 0.5 bar; linear VFP table reproduced to 0
 2026-11-23). It is not benchmarked against GAP/PROSPER field cases.
 
 ## Well networks: solver rules and the JSON entry point
+
+- Set `fluid.temperature_C` even in isothermal mode. For thermal networks,
+  prefer `streamSimulation` (`startWellNetwork` then `pollResults`) or request
+  a cooperative `settings.timeout_ms` below the transport limit. Inspect
+  element/node diagnostics and never use the last unconverged iterate.
 
 - Always `setSolverType(SolverType.NEWTON_RAPHSON)` for a network with `WELL_IPR`, `TUBING` or `CHOKE` elements or
   a fixed-pressure sink. `HARDY_CROSS` is still the default and now throws an `IllegalStateException` for these;
