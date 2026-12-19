@@ -57,6 +57,11 @@ For three-phase carry-over use `setEntrainment` with `mole`, `feed`, `oil` to
 source phase, and give the source of dispersed oil in mg/L at each hydrocyclone
 and flotation inlet. Keep dissolved hydrocarbons separate.
 
+For Norwegian offshore discharge, follow the section 60 calendar-period checks
+in `neqsim-produced-water-and-solids-separation`. Report monthly and annual
+results separately where applicable; never turn the train's 30 mg/L flag into
+a permit verdict.
+
 1. **Classify rigorous vs screening** before quoting a number: the simple amine absorber is efficiency-based, hydrotreating receipts are algebraic balances, `PackedColumn` is still equilibrium stages, the produced-water train is an empirical stage screen.
 2. **Fluid first.** Choose the EOS and mixing rule from the skill (numeric rule for CPA, amine thermo systems differ), then flash and `initProperties()` before reading transport properties.
 3. **Check the balance, not just convergence.** Sulfur recovery, acid-gas loading and component balances must close; zero or non-finite transfer outputs are not a result.

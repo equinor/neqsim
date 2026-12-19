@@ -52,6 +52,26 @@ def test_demo_specification_has_no_errors_and_three_concepts(demo):
     assert set(model["cases"]) == {"BASE", "TURNDOWN", "LATE"}
 
 
+def test_cooldown_warning_uses_active_production_trunk_and_criterion_quantity():
+    spec = load_demo()
+    criterion = next(
+        c for c in spec["acceptance_criteria"] if c["quantity"] == "cooldown_time_h"
+    )
+    criterion["id"] = "CUSTOM-COOL"
+    concept = next(c for c in spec["concepts"] if c["id"] == "C")
+    concept["edge_overrides"]["FL-TRUNK"]["kind"] = "flowline"
+    findings, _ = surf_spec.check_spec(spec)
+    warnings = [f for f in findings if f["code"] == "COOLDOWN-NO-TRUNK"]
+    assert [f["where"] for f in warnings] == ["C"]
+    assert warnings[0]["level"] == "warning"
+    assert "CUSTOM-COOL" in warnings[0]["message"]
+    assert "NOT ASSESSED" in warnings[0]["message"]
+
+    spec["acceptance_criteria"].remove(criterion)
+    findings, _ = surf_spec.check_spec(spec)
+    assert "COOLDOWN-NO-TRUNK" not in codes(findings, "warning")
+
+
 def test_hydraulic_id_is_od_minus_two_walls_and_route_length_is_the_3d_polyline(demo):
     spec, _f, model = demo
     e = model["edges"]["FL-TRUNK"]

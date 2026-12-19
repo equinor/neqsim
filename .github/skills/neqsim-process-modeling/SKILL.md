@@ -44,6 +44,12 @@ specialists such as mechanical design, safety, plant data, and reporting.
    `makeRecycles()` or `setAutoRecycles(true)` for supported mixer/manifold loops.
    For coupled models, check the boolean from `runUntilConverged(n)` and retain
    residual/iteration evidence. A returned `run()` call is not convergence proof.
+   A passing `runProcess` quality gate or external mass balance cannot prove
+   internal recycle closure. Compare each calculated return with the tear guess
+   used in that iteration (component rates, temperature and pressure). Do not
+   compare two aliases of the updated stream. If evidence is unavailable, mark
+   closure unverified. For abrupt circulation changes, repeat from an independent
+   initialization and check equipment capacity before accepting the point.
 6. **Validate each accepted case**: external total/component balances, energy
    closure where heat/work matters, phase identity, feasible equipment limits,
    independent benchmark and repeat/nearby-point behavior. Missing evidence
