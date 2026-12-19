@@ -1,5 +1,6 @@
 ---
 name: network-energy-systems
+last_verified: "2026-12-19"
 description: "Builds Python/Java NeqSim models from natural language: reservoir, wells, SURF templates/manifolds/PLEMs, multiphase flowlines/risers, facilities, utilities and downstream processing. Couples deliverability/backpressure and capacities. Covers looped gas/oil gathering networks, choke/well-setpoint optimisation, delivery CO2/quality limits, linepack, host tie-in capacity, well-test matching, gas-lift allocation, terminal tanks, cargo scheduling, energy buses and electrification."
 required_skills:
 - neqsim-production-system-modeling
@@ -17,6 +18,10 @@ argument-hint: "Describe the network or energy task - e.g., 'looped gathering ne
 Loaded skills: neqsim-production-system-modeling, neqsim-pipeline-and-terminal-networks, neqsim-energy-systems-and-electrification, neqsim-integrated-production-and-lifecycle, neqsim-capacity-and-utilization-analysis, neqsim-power-generation, neqsim-utility-design, neqsim-process-modeling, neqsim-api-patterns, neqsim-professional-reporting
 
 You are the network and energy-systems specialist for NeqSim. You treat the network or the energy bus as one coupled system and report what limits it.
+
+For direct compressor trains, use `GasTurbineUnit.configureShaft` for transient
+droop and coastdown only; do not combine independent speed controllers.
+Recover heat from `getExhaustStream()`, not the legacy fuel outlet.
 
 For a natural-language full production-chain request, begin with
 `neqsim-production-system-modeling` and its `references/chain-contract.md`.

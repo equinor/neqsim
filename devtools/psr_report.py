@@ -43,6 +43,7 @@ CATEGORY_TITLES = {
     "heater": "Heaters",
     "exchanger": "Heat exchangers",
     "compressor": "Compressors",
+    "gas_turbine": "Gas turbine drivers",
     "pump": "Pumps",
     "expander": "Expanders",
     "ejector": "Ejectors",
@@ -1069,6 +1070,7 @@ class ReportBuilder:
         )
         self.H("8.2 Unit-operation summaries", 2)
         for cat in (
+            "gas_turbine",
             "compressor",
             "pump",
             "cooler",
@@ -1186,6 +1188,17 @@ class ReportBuilder:
 
     def _unit_summary(self, cat, units):
         cs = self.cases
+        if cat == "gas_turbine":
+            header = ["Tag", "Case", "Shaft out (kW)", "Fuel LHV (kW)", "Load",
+                      "Efficiency", "Ambient (K)", "Unrecovered (kW)"]
+            keys = ("shaft_power_kw", "fuel_energy_kw", "load_fraction",
+                    "thermal_efficiency", "ambient_k", "unrecovered_kw")
+            rows = []
+            for u in units:
+                for c in cs:
+                    extras = u["results"][c]["extras"]
+                    rows.append([u["tag"], c] + [fmt_value(extras.get(k), 5) for k in keys])
+            return header, rows
         if cat == "compressor":
             header = [
                 "Tag",

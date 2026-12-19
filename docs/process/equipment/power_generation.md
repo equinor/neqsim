@@ -599,6 +599,37 @@ double co2Tph  = gt.getCO2EmissionKgPerS() * 3.6;
 
 ### Linking turbine shaft to compressor demand
 
+For a direct transient train, first run a steady case with equal compressor
+speeds and the driver after its loads. Call `configureShaft` with rated,
+minimum and maximum rpm, **driver-only** inertia (kg m²), fractional droop
+and full valve strokes per second. Set the turbine's `calculateSteadyState`
+to false. Keep the loads algebraic and disable independent speed solvers
+and speed controllers. Each transient step uses the latest compressor power,
+adds rotor inertias, integrates kinetic energy on `MechanicalShaft`, then
+broadcasts one speed for the next step. The normalized fuel command limits
+map load; available torque is constant below rated speed and power is
+constant above rated speed at fixed ambient. This is a screening model,
+not a vendor governor or an anti-surge controller. Resolve the governor
+and trip crossings with short steps. `trip()` or crossing either speed
+limit cuts fuel until reconfiguration; coastdown is not clamped at minimum.
+
+For `JsonProcessBuilder`, use unit type `GasTurbineUnit`, `inlet` for fuel,
+`catalogModel`, and `compressors` (array of preceding machine names).
+Optional unit-level `shaft` enables dynamics with numeric `ratedRpm`,
+`minRpm`, `maxRpm`, `inertiaKgM2`, `droop` and `strokeRatePerS`.
+
+Use `getExhaustStream()` for heat recovery, **not** the legacy consumed-fuel
+`getOutletStream()`. `getAirInletStream()` returns calculated 21 mol % oxygen
+dry air. Wet exhaust assumes complete CHON combustion, no trace pollutants,
+ambient pressure and catalogue exhaust mass and temperature. Size the inlet
+to `getFuelMassFlowKgPerHr()`; the unit never changes a shared feed.
+Process reports show actual supply mismatches and use negative shaft work
+for generation. Matching shaft tags identify common drives across sheets.
+`getUnrecoveredPowerW()` is the signed LHV remainder after work and sensible
+exhaust heat (configured constant Cp); a negative value flags inconsistent
+map assumptions. The reported combustion duty uses the simulator enthalpy
+reference and is inferred, not an independent heat-rate check.
+
 Each `GasTurbineUnit` sums the live shaft demand from any number of
 `Compressor` objects in the same flowsheet — the dispatcher reads it on
 every `run()`:

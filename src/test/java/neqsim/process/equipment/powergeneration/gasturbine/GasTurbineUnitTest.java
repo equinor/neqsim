@@ -8,8 +8,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.stream.Stream;
+import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.processmodel.JsonProcessBuilder;
+import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
@@ -19,6 +24,76 @@ import neqsim.thermo.system.SystemSrkEos;
  * @author neqsim
  */
 public class GasTurbineUnitTest {
+
+  /** Check material balance and stable downstream connections across load changes. */
+  @Test
+  void combustionPorts() {
+    GasTurbineUnit gt = new GasTurbineUnit("GT", fuel().stream, GasTurbineCatalog.get("LM2500"));
+    StreamInterface exhaust = gt.getExhaustStream();
+    gt.setDemandedPower(12e6);
+    gt.runTransient(1, UUID.randomUUID());
+    assertEquals(12e6, gt.getShaftPowerW(), 1);
+    assertEquals(gt.getExhaustTemperatureK(), exhaust.getTemperature(), 1e-6);
+    assertEquals(gt.getExhaustMassFlowKgPerS(), exhaust.getFlowRate("kg/sec"), 1e-6);
+    assertEquals(gt.getAirInletStream().getFlowRate("kg/sec") + gt.getFuelMassFlowKgPerS(),
+        exhaust.getFlowRate("kg/sec"), 1e-6);
+    assertTrue(exhaust.getFluid().getComponent("CO2").getz() > 0);
+    assertTrue(exhaust.getFluid().getComponent("water").getz() > 0);
+    gt.setDemandedPower(0);
+    gt.run();
+    assertEquals(0, exhaust.getFlowRate("kg/sec"), 1e-8);
+  }
+
+  /** Test a JSON-wired direct train with algebraic loads, feed disturbance and emergency fuel cut. */
+  @Test
+  void directTrainTrip() {
+    String json = "{\"fluid\":{\"model\":\"SRK\",\"temperature\":298.15,\"pressure\":5,"
+        + "\"components\":{\"methane\":1}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[10000,\"kg/hr\"]}},"
+        + "{\"type\":\"Stream\",\"name\":\"fuel\"},"
+        + "{\"type\":\"Compressor\",\"name\":\"A\",\"inlet\":\"feed\",\"properties\":{\"outletPressure\":10,\"speed\":10000}},"
+        + "{\"type\":\"Compressor\",\"name\":\"B\",\"inlet\":\"A\",\"properties\":{\"outletPressure\":20,\"speed\":10000}},"
+        + "{\"type\":\"Compressor\",\"name\":\"C\",\"inlet\":\"B\",\"properties\":{\"outletPressure\":40,\"speed\":10000}},"
+        + "{\"type\":\"GasTurbineUnit\",\"name\":\"GT\",\"inlet\":\"fuel\",\"catalogModel\":\"LM2500\","
+        + "\"compressors\":[\"A\",\"B\",\"C\"],\"shaft\":{\"ratedRpm\":10000,\"minRpm\":6000,"
+        + "\"maxRpm\":11000,\"inertiaKgM2\":30,\"droop\":0.04,\"strokeRatePerS\":0.5}}]}";
+    ProcessSystem ps = new JsonProcessBuilder().build(json).getProcessSystem();
+    GasTurbineUnit gt = (GasTurbineUnit) ps.getUnit("GT");
+    ps.run();
+    double initial = gt.getShaftPowerW();
+    assertTrue(initial > 0);
+    ((Stream) ps.getUnit("feed")).setFlowRate(11000, "kg/hr");
+    for (int i = 0; i < 30; i++) {
+      ps.runTransient(0.02, UUID.randomUUID());
+      for (String tag : Arrays.asList("A", "B", "C")) {
+        assertEquals(gt.getShaftSpeedRpm(), ((Compressor) ps.getUnit(tag)).getSpeed(), 1e-8);
+      }
+    }
+    double rpm = gt.getShaftSpeedRpm();
+    assertTrue(rpm > 9600 && rpm < 10000);
+    assertTrue(gt.getShaftPowerW() > initial);
+    gt.trip();
+    UUID tripStep = UUID.randomUUID();
+    ps.runTransient(0.02, tripStep);
+    gt.runTransient(0.02, tripStep);
+    assertEquals(0.62, gt.getTime(), 1e-8);
+    assertEquals(0, gt.getShaftPowerW());
+    double omega = rpm * Math.PI / 30;
+    double inertia = 30;
+    for (String tag : Arrays.asList("A", "B", "C")) {
+      inertia += ((Compressor) ps.getUnit(tag)).getRotationalInertia();
+    }
+    assertEquals(-gt.getDemandedPowerW() / omega, gt.getNetTorqueNm(), 1e-6);
+    assertEquals(Math.sqrt(omega * omega - 2 * gt.getDemandedPowerW() * 0.02 / inertia) * 30 / Math.PI,
+        gt.getShaftSpeedRpm(), 1e-6);
+    gt.configureShaft(10000, 6000, 11000, 30, 0.04, 0.5);
+    for (Compressor c : gt.getDrivenCompressors()) {
+      c.setSpeed(11001);
+    }
+    gt.runTransient(0.01, UUID.randomUUID());
+    assertTrue(gt.isTripped());
+    assertEquals(0, gt.getFuelValveOpening());
+  }
 
   private static StreamInterfaceFuel fuel() {
     return new StreamInterfaceFuel();

@@ -1,7 +1,7 @@
 ---
 name: neqsim-power-generation
 description: "Power generation patterns for NeqSim. USE WHEN: modeling gas turbines, steam turbines, HRSG, combined cycle systems, waste heat recovery, or calculating fuel gas consumption and thermal efficiency. Covers GasTurbine, SteamTurbine, HRSG, CombinedCycleSystem classes and heat integration with PinchAnalysis."
-last_verified: "2026-12-15"
+last_verified: "2026-12-19"
 ---
 
 # Power Generation with NeqSim
@@ -397,6 +397,12 @@ compressor shaft is modelled with `CompressorShaft.setGasTurbineUnitDriver` (see
 The vendor table overrides the linear lapse; keep the catalog only for slopes when vendor data exist.
 
 ### Linking turbine shaft to compressor demand
+
+For heat recovery use `getExhaustStream()` (not the legacy consumed-fuel
+outlet). Match fuel supply to the calculated demand. For direct transient
+drives use `configureShaft` with driver-only inertia, run equal-speed
+algebraic compressors before the driver and disable independent speed
+control. See `docs/process/equipment/power_generation.md` for assumptions.
 
 Each `GasTurbineUnit` aggregates the live shaft demand from any number of
 `Compressor` objects in the same flowsheet — the dispatcher reads it on every

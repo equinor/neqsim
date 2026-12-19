@@ -35,6 +35,8 @@ import neqsim.process.equipment.manifold.Manifold;
 import neqsim.process.equipment.subsea.PLEM;
 import neqsim.process.equipment.subsea.SubseaManifold;
 import neqsim.process.equipment.mixer.Mixer;
+import neqsim.process.equipment.powergeneration.gasturbine.GasTurbineCatalog;
+import neqsim.process.equipment.powergeneration.gasturbine.GasTurbineUnit;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.splitter.ComponentSplitter;
 import neqsim.process.equipment.splitter.Splitter;
@@ -1538,6 +1540,28 @@ public class JsonProcessBuilder {
         transition.setOutletStream(new Stream(name + " out", destination.clone()));
         transitions.add(transition);
         equipment = transition;
+      } else if ("GasTurbineUnit".equalsIgnoreCase(type)) {
+        GasTurbineUnit turbine = new GasTurbineUnit(name);
+        turbine.setSpec(GasTurbineCatalog.get(unitDef.get("catalogModel").getAsString()));
+        java.util.Set<String> loads = new java.util.HashSet<>();
+        for (JsonElement element : unitDef.getAsJsonArray("compressors")) {
+          String load = element.getAsString();
+          if (!loads.add(load) || !(namedEquipment.get(load) instanceof Compressor)) {
+            throw new IllegalArgumentException("Expected a unique preceding compressor: " + load);
+          }
+          turbine.addPowerConsumer((Compressor) namedEquipment.get(load));
+        }
+        if (unitDef.has("shaft")) {
+          JsonObject shaft = unitDef.getAsJsonObject("shaft");
+          if (loads.isEmpty()) {
+            throw new IllegalArgumentException("A dynamic shaft requires at least one compressor");
+          }
+          turbine.configureShaft(shaft.get("ratedRpm").getAsDouble(), shaft.get("minRpm").getAsDouble(),
+              shaft.get("maxRpm").getAsDouble(), shaft.get("inertiaKgM2").getAsDouble(),
+              shaft.get("droop").getAsDouble(), shaft.get("strokeRatePerS").getAsDouble());
+          turbine.setCalculateSteadyState(false);
+        }
+        equipment = turbine;
       } else if ("Calculator".equalsIgnoreCase(type) && unitDef.has("properties")
           && unitDef.getAsJsonObject("properties").has("calculationType")
           && "antiSurge".equalsIgnoreCase(unitDef.getAsJsonObject("properties").get("calculationType").getAsString())) {

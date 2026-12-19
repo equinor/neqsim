@@ -449,6 +449,7 @@ LEGEND_NAMES = {
     "sep3": "Three-phase separator (weir)",
     "scrubber": "Gas scrubber (vertical, demister)",
     "compressor": "Compressor (centrifugal)",
+    "gas_turbine": "Gas turbine driver",
     "expander": "Expander",
     "pump": "Pump",
     "heater": "Heater (heating utility)",
@@ -475,6 +476,8 @@ class _Sym:
         self.h = h
         self.shape = shape
         self.extra = extra  # 'heating utility' | 'cooling utility' | 'utility side' | 'power' | None
+        self.shaft_label = "driver (not modelled)"
+        self.loads = []
 
     def edge_half(self, dy):
         """Half-width of the symbol outline at vertical offset ``dy`` from its centre."""
@@ -516,6 +519,8 @@ class _Sym:
             return [-top + i * (2 * top) / (m - 1) for i in range(m)]
         if m == 1:
             return [0.0]
+        if self.key == "gas_turbine" and m == 2:
+            return [-3.0, 3.0]
         return [(i - (m - 1) / 2.0) * PORT_PITCH for i in range(m)]
 
     def draw(self, cx, cy):
@@ -546,7 +551,7 @@ class _Sym:
                     e.append(_line(cx - w / 2, y, cx + w * 0.15, y))
                 else:
                     e.append(_line(cx - w * 0.15, y, cx + w / 2, y))
-        elif k in ("compressor", "expander"):
+        elif k in ("compressor", "expander", "gas_turbine"):
             r = w / 2.0
             e.append(_circle(cx, cy, r))
             sg = 1.0 if k == "compressor" else -1.0
@@ -652,7 +657,8 @@ class _Sym:
         """Width (mm) of the text used by the utility / driver interface."""
         if self.extra == "power":
             return max(
-                text_w("driver (not modelled)", DESC_FS),
+                sum(text_w(tag, DESC_FS) + 4 for tag in self.loads),
+                text_w(self.shaft_label, DESC_FS),
                 2 * (3.3 + text_w("shaft power", DESC_FS)),
             )
         if self.extra:
@@ -667,6 +673,20 @@ class _Sym:
         e = []
         if self.extra == "power":
             top = cy + self.edge_below(0.0)
+            if self.loads:
+                widths = [text_w(tag, DESC_FS) + 4 for tag in self.loads]
+                x = cx - sum(widths) / 2
+                y = b + 2
+                e.append(_line(cx, top, cx, y))
+                e.append(_line(x, y, x + sum(widths), y))
+                for tag, width in zip(self.loads, widths):
+                    mid = x + width / 2
+                    e.append(_line(mid, y, mid, y + 1.6))
+                    e.append(_text(mid, b + 6, tag, DESC_FS, "middle"))
+                    x += width
+                e.append(_text(cx, b + 9.8, self.shaft_label, DESC_FS, "middle"))
+                wd = self.extra_width()
+                return e, (cx - wd / 2, b, cx + wd / 2, b + 10.5)
             e.append(_dashed_poly([(cx, top), (cx, b + 3.6)]))
             e.append(_circle(cx, b + 5.4, 1.8))
             external = ' data-layout-kind="outside"'
@@ -686,7 +706,7 @@ class _Sym:
                 _text(
                     cx,
                     b + 9.8,
-                    "driver (not modelled)",
+                    self.shaft_label,
                     DESC_FS,
                     "middle",
                     fill=GREY,
@@ -760,6 +780,8 @@ def make_symbol(category, java_class="", scale=1.0, n_in=1, n_out=1):
         return _Sym("column", 12 * s, max(36 * s, need), "rect")
     if cat == "compressor":
         return _Sym("compressor", 14 * s, 14 * s, "circle", "power")
+    if cat == "gas_turbine":
+        return _Sym("gas_turbine", 14 * s, 14 * s, "circle", "power")
     if cat == "expander":
         return _Sym("expander", 14 * s, 14 * s, "circle", "power")
     if cat == "pump":
@@ -2094,6 +2116,7 @@ class _Unit:
         self.ins = list(e.get("inlet_streams") or [])
         self.outs = list(e.get("outlet_streams") or [])
         self.outlet_phases = e.get("outlet_phases") or {}
+        self.loads = e.get("driven_tags") or []
 
 
 class _Stream:
@@ -2260,6 +2283,8 @@ def _desc_word(u):
         return "separator"
     if u.category == "recycle":
         return "recycle (numerical)"
+    if u.category == "gas_turbine":
+        return "gas turbine"
     if u.category == "other":
         return "%s (generic symbol)" % _short(u.java_class or "equipment", 26)
     return u.category
@@ -2343,6 +2368,9 @@ def _unit_node(model, u, scale):
         len(model.unit_in[u.tag]),
         len(model.unit_out[u.tag]),
     )
+    if u.tag in model.shaft_labels:
+        sym.shaft_label = model.shaft_labels[u.tag]
+        sym.loads = u.loads
     lines = _wrap(u.tag, TAG_FS, 26.0, bold=True)
     tag_w = max(text_w(t, TAG_FS, True) for t, _ in lines)
     desc = _desc_word(u)
@@ -2900,6 +2928,7 @@ def _mini_symbol(key):
         "sep3": ("separator", "ThreePhaseSeparator"),
         "scrubber": ("separator", "GasScrubber"),
         "compressor": ("compressor", ""),
+        "gas_turbine": ("gas_turbine", ""),
         "expander": ("expander", ""),
         "pump": ("pump", ""),
         "heater": ("heater", ""),
@@ -3030,7 +3059,7 @@ def _legend_entries(model, tags, nodes):
             (
                 "line",
                 "utility",
-                "Utility / shaft-power interface (dashed, not modelled)",
+                "Utility / shaft-power interface (match named shafts by tag)",
             )
         )
     return entries
@@ -3401,6 +3430,18 @@ def build_pfd(
         for t, v in _clean_equipment_data(equipment_data).items()
         if t in model.unit
     }
+    model.shaft_labels = {}
+    for e in data["equipment"]:
+        if e.get("category") != "gas_turbine":
+            continue
+        tag = e["tag"]
+        model.shaft_labels[tag] = "shaft " + tag
+        for load in e.get("driven_tags", []):
+            model.shaft_labels[load] = "shaft " + tag
+        for case, result in e.get("results", {}).items():
+            load = result.get("extras", {}).get("load_fraction")
+            if load is not None:
+                eq_data.setdefault(tag, []).append(f"{case}: load {100 * load:.1f}%")
     model.eq_data = eq_data
     model.ordering = ordering
     model.dn_fn = lambda number: "%s-%s-%02d" % (
