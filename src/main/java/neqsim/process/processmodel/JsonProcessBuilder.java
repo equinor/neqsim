@@ -19,6 +19,7 @@ import neqsim.process.equipment.EquipmentFactory;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.capacity.EquipmentDesignData;
 import neqsim.process.equipment.compressor.AntiSurge;
+import neqsim.process.equipment.absorber.SimpleTEGAbsorber;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.compressor.CompressorChartGenerator;
 import neqsim.process.equipment.compressor.CompressorChartInterface;
@@ -1673,13 +1674,15 @@ public class JsonProcessBuilder {
     }
     try {
       if (hasCondenser && props.has("condenserTemperature")) {
-        column.getCondenser().setOutletTemperature(props.getAsJsonArray("condenserTemperature").get(0).getAsDouble());
+        column.getCondenser().setOutletTemperature(fluidTemperatureK(props.get("condenserTemperature")));
       }
       if (hasReboiler && props.has("reboilerTemperature")) {
-        column.getReboiler().setOutletTemperature(props.getAsJsonArray("reboilerTemperature").get(0).getAsDouble());
+        column.getReboiler().setOutletTemperature(fluidTemperatureK(props.get("reboilerTemperature")));
       }
     } catch (RuntimeException ex) {
-      warnings.add("Could not set condenser or reboiler temperature on column " + name + ": " + ex.getMessage());
+      errors.add(new SimulationResult.ErrorDetail("INVALID_COLUMN_TEMPERATURE",
+          "Could not set condenser or reboiler temperature on column " + name + ": " + ex.getMessage(), name,
+          "Specify a temperature in kelvin or a [value, unit] pair"));
     }
     if (props.has("topPressure")) {
       column.setTopPressure(props.get("topPressure").getAsDouble());
@@ -1825,7 +1828,19 @@ public class JsonProcessBuilder {
       // retried on later iterations. Only wire a partial set as a final
       // fallback (allowPartial=true) to keep the unit rather than drop it.
       // For HeatExchanger: need both sides.
-      if (equipment instanceof Mixer || equipment instanceof Manifold) {
+      if (equipment instanceof SimpleTEGAbsorber) {
+        if (inletsArr.size() != 2) {
+          errors.add(new SimulationResult.ErrorDetail("INVALID_ABSORBER_INLETS",
+              "Expected two inlets on TEG absorber '" + name + "'", name, "Supply gas first and solvent second"));
+          return false;
+        }
+        if (!allResolved) {
+          return false;
+        }
+        SimpleTEGAbsorber absorber = (SimpleTEGAbsorber) equipment;
+        absorber.addGasInStream(resolved.get(0));
+        absorber.addSolventInStream(resolved.get(1));
+      } else if (equipment instanceof Mixer || equipment instanceof Manifold) {
         if (allResolved) {
           for (StreamInterface stream : resolved) {
             wireInletStream(equipment, stream);

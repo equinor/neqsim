@@ -1,7 +1,7 @@
 ---
 name: neqsim-process-modeling
 description: "Process modeling and flowsheet construction patterns for NeqSim. USE WHEN: building executable NeqSim process simulations, ProcessSystem flowsheets, or runnable process models with streams, separators, compressors, heat exchangers, valves, pumps, distillation columns, recycles, adjusters, topology checks, result extraction, and engineering validation - for example a multi-stage gas compression train with intercooling, an HP/LP separation train, or a gas treatment unit."
-last_verified: "2026-12-17"
+last_verified: "2026-12-19"
 ---
 
 # NeqSim Process Modeling Skill
@@ -368,6 +368,9 @@ of percent.
 - `neqsim-input-validation` — pre-simulation physical bounds and component checks.
 - `neqsim-troubleshooting` — flash and process convergence recovery.
 - `neqsim-process-extraction` — JSON builder and route extraction from documents.
+  For `SimpleTEGAbsorber`, list wet gas then lean solvent in `inlets`; use
+  `gasOut` and `liquidOut`. Column `condenserTemperature` and `reboilerTemperature`
+  accept kelvin or a value/unit pair such as `[200, "C"]`.
 - `neqsim-notebook-patterns` — executable notebook structure and devtools setup.
 - `neqsim-process-safety` — barrier, HAZOP, LOPA and SIL framing for the safety
   step above.
