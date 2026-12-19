@@ -35,6 +35,7 @@ import neqsim.process.equipment.pipeline.VfpTable;
 import neqsim.fluidmechanics.util.FrictionFactorCalculator;
 import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.pump.PumpChartInterface;
+import neqsim.process.equipment.reservoir.InflowPerformance;
 import neqsim.process.equipment.reservoir.SimpleReservoir;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -5063,8 +5064,8 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
               pRes = fromNode.getPressure();
             }
             double pWf = Math.max(pRes - absDp, pRes * 0.5);
-            double p2d = pRes * pRes - pWf * pWf;
-            qEstimate = pipe.getFetkovichC() * Math.pow(Math.max(p2d, 0.0), pipe.getFetkovichN()) * Math.signum(dP);
+            qEstimate = InflowPerformance.backPressureRate(pipe.getFetkovichC(), pipe.getFetkovichN(), pRes, pWf)
+                * Math.signum(dP);
             break;
           case PRODUCTIVITY_INDEX:
           default:
@@ -5740,12 +5741,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       if (cCoeff < 1e-20) {
         return 0.0;
       }
-      double p2diff = Math.pow(flowKgs / cCoeff, 1.0 / nExp);
-      double pwf2 = pRes * pRes - p2diff;
-      if (pwf2 < 0) {
-        pwf2 = 0.0; // Beyond AOF
-      }
-      dP = pRes - Math.sqrt(pwf2);
+      dP = pRes - InflowPerformance.backPressureBottomHolePressure(cCoeff, nExp, pRes, flowKgs);
       break;
 
     case PRODUCTIVITY_INDEX:
@@ -7255,16 +7251,14 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       }
       // Pwf^2 = Pr^2 - (q/C)^(1/n)
       // dPwf/dq = -(1/(2*n*C)) * (q/C)^(1/n - 1) / sqrt(Pr^2 - (q/C)^(1/n))
-      double p2diff = Math.pow(flowKgs / cCoeff, 1.0 / nExp);
-      double pwf2 = pRes * pRes - p2diff;
-      if (pwf2 < pRes * pRes * 0.01) {
+      double pwf = InflowPerformance.backPressureBottomHolePressure(cCoeff, nExp, pRes, flowKgs);
+      if (pwf < pRes * 0.1) {
         // Near or beyond AOF: Pwf ~ 0, derivative singular
         // Use secant approximation: d(dP)/dQ ≈ 2*dP/Q
         // dP is approximately pRes when near AOF
-        double dPApprox = pRes - Math.sqrt(Math.max(pwf2, 0.0));
+        double dPApprox = pRes - pwf;
         return 2.0 * dPApprox / flowKgs;
       }
-      double pwf = Math.sqrt(pwf2);
       double dPwf_dq = (1.0 / (2.0 * nExp * cCoeff)) * Math.pow(flowKgs / cCoeff, 1.0 / nExp - 1.0) / pwf;
       return dPwf_dq;
 
@@ -9424,10 +9418,8 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
               bhp = pRes * pwfRatio;
               break;
             case FETKOVICH:
-              double cCoeff = pipe.getFetkovichC();
-              double nExp = pipe.getFetkovichN();
-              double p2d = Math.pow(Math.abs(qKgs) / cCoeff, 1.0 / nExp);
-              bhp = Math.sqrt(Math.max(pRes * pRes - p2d, 0.0));
+              bhp = InflowPerformance.backPressureBottomHolePressure(pipe.getFetkovichC(), pipe.getFetkovichN(), pRes,
+                  Math.abs(qKgs));
               break;
             default:
               double pi = pipe.getProductivityIndex();
@@ -10074,10 +10066,8 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       double pwfRatio = (-0.2 + Math.sqrt(0.04 + 3.2 * (1.0 - qRatio))) / 1.6;
       return pResPa * Math.max(pwfRatio, 0.0);
     case FETKOVICH:
-      double cCoeff = iprPipe.getFetkovichC();
-      double nExp = iprPipe.getFetkovichN();
-      double p2diff = Math.pow(Math.abs(qKgs) / cCoeff, 1.0 / nExp);
-      return Math.sqrt(Math.max(pResPa * pResPa - p2diff, 0.0));
+      return InflowPerformance.backPressureBottomHolePressure(iprPipe.getFetkovichC(), iprPipe.getFetkovichN(), pResPa,
+          Math.abs(qKgs));
     default:
       if (iprPipe.isGasIPR()) {
         return Math.sqrt(Math.max(pResPa * pResPa - Math.abs(qKgs) / pi, 0.0));

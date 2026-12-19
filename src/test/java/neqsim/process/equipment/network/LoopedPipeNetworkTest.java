@@ -891,6 +891,8 @@ class LoopedPipeNetworkTest {
 
     assertTrue(pWh > 80.0 && pWh < 350.0, "Wellhead pressure should be between separator and reservoir: " + pWh);
     assertTrue(flow > 0.0, "Gas production should be positive: " + flow);
+    double expectedFlow = 1e-12 * Math.pow(350e5 * 350e5 - pWh * pWh * 1e10, 0.8);
+    assertEquals(expectedFlow, flow / 3600.0, expectedFlow * 0.001, "Fetkovich rate in kg/s with pressures in Pa");
 
     logger.info("=== Fetkovich Gas Well ===");
     logger.info("Wellhead P = " + String.format("%.2f", pWh) + " bara");
