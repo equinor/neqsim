@@ -684,8 +684,8 @@ vessel. Repeated TV flashes therefore do not accumulate trace-phase inventory lo
 
 **Method signatures:**
 ```java
-void TVflash(double Vspec)                    // V in cm³
-void TVflash(double Vspec, String unit)       // Supported: m3
+void TVflash(double Vspec)                    // internal total volume, 1e5 per m3
+void TVflash(double Vspec, String unit)       // m3, L, cm3 (total) or m3/mol
 ```
 
 **Example - Fixed volume vessel:**
@@ -830,8 +830,8 @@ Given pressure and volume, find temperature and phase split. Uses the Q-function
 
 **Method signatures:**
 ```java
-void PVflash(double Vspec)                    // V in m³
-void PVflash(double Vspec, String unit)       // Supported: m3
+void PVflash(double Vspec)                    // internal total volume, 1e5 per m3
+void PVflash(double Vspec, String unit)       // m3, L, cm3 (total) or m3/mol
 ```
 
 **Example:**
@@ -850,7 +850,7 @@ double V_target = fluid.getVolume("m3");
 fluid.setPressure(100.0, "bara");
 
 // Find temperature that gives same volume at new pressure
-ops.PVflash(V_target);
+ops.PVflash(V_target, "m3");
 System.out.println("Temperature for same V at new P: " + fluid.getTemperature("C") + " °C");
 ```
 
