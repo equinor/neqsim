@@ -10,7 +10,7 @@ import pytest
 def source_tree(tmp_path):
     files = {
         "src/main/java/neqsim/thermo/Example.java": "package neqsim.thermo; public class Example { public static double calculate(double value) { return value; } }",
-        "src/main/java/neqsim/mcp/runners/McpImplementationInventory.java": 'bind(implementations, "runFlash", "FlashRunner");',
+        "neqsim-agentic/src/main/java/neqsim/mcp/runners/McpImplementationInventory.java": 'bind(implementations, "runFlash", "FlashRunner");',
         ".github/skills/example/SKILL.md": "Example and neqsim.thermo.Example",
         ".github/agents/specialist.agent.md": "---\nrequired_skills:\n- example\n---\n",
         "src/test/java/ExampleTest.java": "test source",
@@ -101,6 +101,15 @@ def test_check_detects_stale_inventory_without_rewriting(source_tree, monkeypatc
     path.write_text("package neqsim.thermo; public class NewModel {}")
     assert coverage.main(["--check"]) == 1
     assert inventory.read_bytes() == original_inventory
+
+
+def test_mcp_module_sources_are_inventoried(source_tree):
+    path = source_tree / "neqsim-agentic/src/main/java/neqsim/mcp/ExampleRunner.java"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("package neqsim.mcp; public class ExampleRunner {}")
+    assert coverage.java_types(source_tree)["neqsim.mcp.ExampleRunner"]["source"] == (
+        "neqsim-agentic/src/main/java/neqsim/mcp/ExampleRunner.java"
+    )
 
 
 def test_comments_literals_and_nested_types_do_not_inflate_inventory(source_tree):

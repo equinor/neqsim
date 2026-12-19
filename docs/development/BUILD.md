@@ -83,6 +83,27 @@ release, so resource processing does not depend on the Maven lifecycle defaults
 installed on a CI runner or downloaded by the wrapper. Keep these pins coordinated
 when updating build plugins; verify the Java 8 release build before changing them.
 
+### Reactor modules
+
+The root `pom.xml` is the `neqsim-parent` reactor. Its modules and the dependency
+direction between them:
+
+| Module | Directory / POM | Artifact | Depends on | Content |
+|--------|-----------------|----------|------------|---------|
+| Process | `pom-process.xml` / `pom-processJava8.xml` (sources in `src/`) | `neqsim-process` | - | Thermodynamics, PVT, fluid mechanics, process equipment and flowsheet solver, `ValidationResult` |
+| Agentic | `neqsim-agentic/` | `neqsim-agentic` | `neqsim-process` | MCP runners and catalogs (`neqsim.mcp`), agent benchmark tooling (`neqsim.util.agentic`, `ControlsBenchmarkSuite`), the `SimulationValidator`/`AIIntegrationHelper` facade and module contracts (`neqsim.util.validation`), cross-model validation (`neqsim.integration`) |
+| Distribution | `neqsim-distribution/` | `neqsim` | all library modules (Java 17); process only (Java 8) | Shaded single JAR at the historic coordinates; what neqsim-python ships. The Java 17 distribution includes agentic; the Java 8 distribution does not. |
+| MCP server | `neqsim-mcp-server/` (profile `-Pserver`) | `neqsim-mcp-server` | `neqsim-agentic` | Quarkus, JDK 21 deployment; not part of the Java 8 build |
+
+The former `com.equinor.neqsim:neqsim-core` coordinate is now
+`com.equinor.neqsim:neqsim-process`. Update direct Maven dependencies and
+`-pl :neqsim-core` selectors; there is no compatibility artifact. This is a
+module rename, not yet a thermodynamics/process split.
+
+`neqsim.util.validation` is a split package: `ValidationResult` stays in process because every
+`validateSetup()` returns it; the facade classes live in `neqsim-agentic`. The shaded
+Java 17 `neqsim` artifact merges them again; the Java 8 artifact contains only the process part.
+
 ### Current Version
 Check `pom.xml` for the current version:
 ```xml
@@ -127,19 +148,28 @@ Build without downloading dependencies (requires previous successful build):
 ```
 
 ### Run Single Test Class
+Select the module that owns the test. The core module has no upstream reactor dependency:
 ```bash
-./mvnw test -Dtest=SeparatorTest
+./mvnw -pl :neqsim-process test -Dtest=SeparatorTest -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
 ### Run Single Test Method
 ```bash
-./mvnw test -Dtest=SeparatorTest#testSimpleSeparator
+./mvnw -pl :neqsim-process test -Dtest=SeparatorTest#testSimpleSeparator -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
 ### Run Tests by Package
 ```bash
-./mvnw test -Dtest=neqsim.thermo.**
+./mvnw -pl :neqsim-process test -Dtest='neqsim.thermo.**' -Dsurefire.failIfNoSpecifiedTests=true
 ```
+
+For MCP tests, install the core dependency first, then select only the MCP module for the focused test:
+```bash
+./mvnw -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
+./mvnw -pl :neqsim-agentic test -Dtest=FlashRunnerTest -Dsurefire.failIfNoSpecifiedTests=true
+```
+
+For core tests in the Java 8 reactor, add `-f pomJava8.xml` and use an actual Java 8 runtime. Agentic tests are not part of that reactor. On Windows use `mvnw.cmd` and double quotes around package patterns. Do not disable missing-test failures globally: a selector that matches no tests in its owning module must fail.
 
 ### Test Output
 - **Console**: Test results printed to terminal

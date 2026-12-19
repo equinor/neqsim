@@ -10,7 +10,7 @@ REPO_ROOT = os.path.dirname(DEVTOOLS)
 SCRIPT = os.path.join(DEVTOOLS, "verify_skill_api_refs.py")
 
 sys.path.insert(0, DEVTOOLS)
-import verify_skill_api_refs as checker
+import verify_skill_api_refs as checker  # noqa: E402
 
 
 def test_extract_references_finds_fully_qualified_classes():
@@ -34,6 +34,11 @@ def test_known_classes_include_core_types():
     assert "neqsim.thermo.system.SystemSrkEos" in known
     assert "neqsim.process.processmodel.ProcessSystem" in known
     assert "neqsim.process.equipment.reactor.Reactor" not in known
+
+
+def test_known_classes_include_mcp_types():
+    known = checker.collect_java_classes()
+    assert "neqsim.mcp.runners.FlashRunner" in known
 
 
 def test_last_verified_parsing():
