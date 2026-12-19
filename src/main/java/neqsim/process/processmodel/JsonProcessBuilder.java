@@ -37,6 +37,7 @@ import neqsim.process.equipment.subsea.PLEM;
 import neqsim.process.equipment.subsea.SubseaManifold;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.separator.Separator;
+import neqsim.process.equipment.separator.ThreePhaseSeparator;
 import neqsim.process.equipment.splitter.ComponentSplitter;
 import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.stream.Stream;
@@ -1684,11 +1685,29 @@ public class JsonProcessBuilder {
           "Could not set condenser or reboiler temperature on column " + name + ": " + ex.getMessage(), name,
           "Specify a temperature in kelvin or a [value, unit] pair"));
     }
-    if (props.has("topPressure")) {
-      column.setTopPressure(props.get("topPressure").getAsDouble());
-    }
-    if (props.has("bottomPressure")) {
-      column.setBottomPressure(props.get("bottomPressure").getAsDouble());
+    for (String key : new String[] {"topPressure", "bottomPressure"}) {
+      if (!props.has(key)) {
+        continue;
+      }
+      JsonElement value = props.get(key);
+      try {
+        if (value.isJsonArray() && value.getAsJsonArray().size() != 2) {
+          throw new IllegalArgumentException("Expected a [value, unit] pair");
+        }
+        double pressure = fluidPressureBara(value);
+        if (!Double.isFinite(pressure) || pressure <= 0) {
+          throw new IllegalArgumentException("Absolute pressure must be finite and positive");
+        }
+        if ("topPressure".equals(key)) {
+          column.setTopPressure(pressure);
+        } else {
+          column.setBottomPressure(pressure);
+        }
+      } catch (IllegalArgumentException | IllegalStateException | UnsupportedOperationException ex) {
+        errors.add(new SimulationResult.ErrorDetail("INVALID_COLUMN_PRESSURE",
+            "Could not set " + key + " on column " + name + ": " + ex.getMessage(), name,
+            "Specify pressure in bara or a [value, unit] pair"));
+      }
     }
     if (hasCondenser && props.has("refluxRatio")) {
       try {
@@ -3182,27 +3201,58 @@ public class JsonProcessBuilder {
    * @param entrainmentElement the JSON element (expected to be a JsonArray)
    */
   private void applyEntrainment(Separator separator, JsonElement entrainmentElement) {
+    String problem = "Property 'entrainment' on " + separator.getName() + " was not applied: ";
     if (!entrainmentElement.isJsonArray()) {
-      warnings.add("Entrainment property on " + separator.getName() + " must be a JSON array");
+      warnings.add(problem + "expected an array of transfer objects");
       return;
     }
     JsonArray specs = entrainmentElement.getAsJsonArray();
+    String reference = null;
     for (JsonElement specElem : specs) {
       if (!specElem.isJsonObject()) {
-        continue;
+        warnings.add(problem + "expected objects with value, specType, specifiedStream, phaseFrom and phaseTo");
+        return;
       }
       JsonObject spec = specElem.getAsJsonObject();
+      if (!spec.has("value") || !spec.has("phaseFrom") || !spec.has("phaseTo")) {
+        warnings.add(problem + "value, phaseFrom and phaseTo are required");
+        return;
+      }
       try {
         double value = spec.get("value").getAsDouble();
         String specType = spec.has("specType") ? spec.get("specType").getAsString() : "volume";
         String specifiedStream = spec.has("specifiedStream") ? spec.get("specifiedStream").getAsString() : "product";
         String phaseFrom = spec.get("phaseFrom").getAsString();
         String phaseTo = spec.get("phaseTo").getAsString();
+        boolean validPair = separator instanceof ThreePhaseSeparator
+            ? isSeparatorPhase(phaseFrom) && isSeparatorPhase(phaseTo) && !phaseFrom.equals(phaseTo)
+            : ("gas".equals(phaseTo) && ("oil".equals(phaseFrom) || "aqueous".equals(phaseFrom)))
+                || ("gas".equals(phaseFrom) && "liquid".equals(phaseTo));
+        if (!validPair || !Double.isFinite(value) || value < 0 || value > 1
+            || !("volume".equals(specType) || "mass".equals(specType) || "mole".equals(specType))
+            || !("feed".equals(specifiedStream) || "product".equals(specifiedStream))
+            || (reference != null && !reference.equals(specifiedStream))) {
+          warnings.add(problem
+              + "use a supported phase pair, fraction in [0,1], mole/mass/volume basis and one shared feed/product reference");
+          return;
+        }
+        reference = specifiedStream;
         separator.setEntrainment(value, specType, specifiedStream, phaseFrom, phaseTo);
-      } catch (Exception e) {
-        warnings.add("Error applying entrainment on " + separator.getName() + ": " + e.getMessage());
+      } catch (IllegalArgumentException | IllegalStateException | UnsupportedOperationException e) {
+        warnings.add(problem + e.getMessage());
+        return;
       }
     }
+  }
+
+  /**
+   * Checks the phase names accepted by the three-phase entrainment setter.
+   *
+   * @param phase phase name from JSON
+   * @return whether the setter recognizes the phase
+   */
+  private static boolean isSeparatorPhase(String phase) {
+    return "gas".equals(phase) || "oil".equals(phase) || "aqueous".equals(phase);
   }
 
   /**

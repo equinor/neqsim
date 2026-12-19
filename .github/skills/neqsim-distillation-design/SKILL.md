@@ -1,7 +1,7 @@
 ---
 name: neqsim-distillation-design
 description: "Distillation column design rules for NeqSim. USE WHEN: setting up distillation columns, troubleshooting convergence, selecting internals (trays/packing), sizing columns, or analyzing column performance. Covers DistillationColumn setup, solver selection, feed tray optimization, reflux ratio, and internals selection per industry standards."
-last_verified: "2026-12-04"
+last_verified: "2026-12-19"
 ---
 
 # Distillation Design Rules
@@ -9,6 +9,12 @@ last_verified: "2026-12-04"
 Guide for distillation column modeling and design in NeqSim.
 
 ## Column Setup Pattern
+
+For process JSON, use `stab.gasOut` for overhead and `stab.liquidOut` for
+bottoms when the column is named `stab`. Set `topPressure` and `bottomPressure`
+in bara as plain numbers for compatibility with 3.32.0. Current source also
+accepts pairs such as `[350, "kPa"]` and names invalid pressure properties.
+Check column construction before changing downstream port names.
 
 ```java
 import neqsim.process.equipment.distillation.DistillationColumn;

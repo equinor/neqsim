@@ -333,10 +333,34 @@ void setEntrainment(double val, String specType, String specifiedStream,
 
 ### Specified Stream (`specifiedStream`)
 
-- **`"feed"`** - The fraction is relative to the feed stream composition
+- **`"feed"`** - The fraction is taken from the source phase present at transfer, not from the total mixed feed.
 - **`"product"`** - The fraction is relative to the outlet product stream composition
 
 > **Note:** When `specifiedStream` is `"product"`, `val` is clamped to the physical range: a value of `0` or less transfers nothing, and a value of `1` or more transfers the entire source phase. Use `"product"` when you want the entrainment expressed as a fraction of the receiving outlet stream (e.g., 0.5 mass% water-in-oil in the oil product).
+
+### Carry-over into produced water
+
+For a `ThreePhaseSeparator`, `setEntrainment(0.01, "mole", "feed", "oil", "aqueous")`
+transfers 1% of the oil-phase moles with their phase composition. Reverse the
+last two arguments for water in oil. Both phases must exist. All transfers on
+one vessel share `specifiedStream`; do not mix feed and product references.
+On the default three-phase path `setEfficiency`, `setLiquidCarryoverFraction`
+and `setGasCarryunderFraction` do not specify this split. Each stores its value
+and logs a warning on first use per three-phase separator.
+
+In process JSON use an array of objects under the separator's `properties`:
+
+```json
+{"entrainment":[{"value":0.01,"specType":"mole","specifiedStream":"feed",
+                 "phaseFrom":"oil","phaseTo":"aqueous"}]}
+```
+
+This models mechanical carry-over, not an increase in equilibrium solubility.
+The outlet does not retain a droplet tracer. Track the transferred oil separately
+from dissolved hydrocarbons; neither total aqueous hydrocarbons nor a feed
+fraction is a measured discharge concentration. For hydrocyclone and flotation
+feeds report dispersed oil in mg/L, the water flow, and the measurement source
+or the assumed transfer and its basis. Check treated and reject flows separately.
 
 ### Two-Phase Separator Entrainment
 

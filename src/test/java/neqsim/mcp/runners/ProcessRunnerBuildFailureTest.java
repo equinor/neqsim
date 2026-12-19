@@ -93,6 +93,17 @@ class ProcessRunnerBuildFailureTest {
         + "'inlet':'feed','properties':{'length':[6000.0,'bar'],'diameter':0.2032}}")));
   }
 
+  /** A fraction/unit pair lacks the direction required for entrainment. */
+  @Test
+  void rejectsUnappliedEntrainment() {
+    for (String value : new String[] {"[0.01,'mole']", "[{}]",
+        "[{'value':0.01,'phaseFrom':'oil','phaseTo':'water'}]"}) {
+      assertEquals("PROPERTY_NOT_APPLIED", firstErrorCode(run(FLUID,
+          "{'type':'ThreePhaseSeparator','name':'HP'," + "'inlet':'feed','properties':{'entrainment':" + value + "}}")),
+          value);
+    }
+  }
+
   /** Malformed geometry must fail before default dimensions can produce a plausible result. */
   @Test
   void rejectsMalformedGeometryValues() {
