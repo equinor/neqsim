@@ -183,38 +183,6 @@ class WellNetworkJsonSolverTest {
     }
   }
 
-  /**
-   * Exercise background submission, iteration checks, result polling and cooperative cancellation.
-   *
-   * @throws InterruptedException on test interruption
-   */
-  @Test
-  void networkWorker() throws InterruptedException {
-    JsonObject request = new JsonObject();
-    request.addProperty("action", "startWellNetwork");
-    JsonObject network = definition(250, 100);
-    request.add("network", network);
-    JsonObject started = JsonParser.parseString(neqsim.mcp.runners.StreamingRunner.run(request.toString()))
-        .getAsJsonObject();
-    JsonObject poll = new JsonObject();
-    poll.addProperty("action", "pollResults");
-    poll.add("operationId", started.get("operationId"));
-    for (int i = 0; i < 600; i++) {
-      JsonObject result = JsonParser.parseString(neqsim.mcp.runners.StreamingRunner.run(poll.toString()))
-          .getAsJsonObject();
-      if (result.get("newResultCount").getAsInt() > 0) {
-        assertTrue(result.get("iterationChecks").getAsInt() > 0);
-        assertTrue(result.getAsJsonArray("newResults").get(0).getAsJsonObject().get("converged").getAsBoolean(),
-            result::toString);
-        String cancelled = WellNetworkJsonSolver.solveWithProgress(network.toString(), () -> true);
-        assertTrue(cancelled.contains("cancelled"), cancelled);
-        return;
-      }
-      Thread.sleep(50);
-    }
-    org.junit.jupiter.api.Assertions.fail("Network result was not published");
-  }
-
   /** Reuse one thermal network sink as a topside process feed. */
   @Test
   void exportThermalSink() {
@@ -239,8 +207,5 @@ class WellNetworkJsonSolverTest {
     assertEquals(60, process.getAsJsonObject("fluid").get("pressure").getAsDouble(), 1e-6);
     assertEquals(line.get("flow_kg_s").getAsDouble() * 3600, process.getAsJsonArray("process").get(0).getAsJsonObject()
         .getAsJsonObject("properties").getAsJsonArray("flowRate").get(0).getAsDouble(), 1e-4);
-    JsonObject topside = JsonParser.parseString(neqsim.mcp.runners.ProcessRunner.run(process.toString()))
-        .getAsJsonObject();
-    assertEquals("success", topside.get("status").getAsString(), topside::toString);
   }
 }

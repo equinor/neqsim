@@ -25,7 +25,7 @@ Checkstyle run records console-output findings at `info` severity in
 the Checkstyle gate.
 
 ```bash
-./mvnw -B -ntp -Pcode-health-source checkstyle:check pmd:check
+./mvnw -B -ntp -Pcode-health-source -pl :neqsim-core checkstyle:check pmd:check
 ./mvnw -B -ntp -Pcode-health -pl :neqsim-core spotbugs:spotbugs
 ```
 

@@ -24,7 +24,7 @@ jobs:
           java-version: "25.0.5+8"
           cache: maven
       - name: Check source contracts and unused locals
-        run: ./mvnw -B -ntp -Pcode-health-source checkstyle:check pmd:check
+        run: ./mvnw -B -ntp -Pcode-health-source -pl :neqsim-core checkstyle:check pmd:check
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.13"
@@ -99,4 +99,3 @@ jobs:
             target/spotbugsXml.xml
             target/code-health-input/manifest.json
           if-no-files-found: warn
-

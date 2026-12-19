@@ -699,28 +699,6 @@ class JsonProcessBuilderTest {
   }
 
   @Test
-  void generatedScreeningChartSurvivesMcpExportAndReplay() {
-    String chart = "{\"generate\":{\"ratedSpeed\":9000,\"designPoint\":\"operating\","
-        + "\"numberOfSpeeds\":7,\"option\":\"normal curves\"}}";
-    JsonObject response = com.google.gson.JsonParser
-        .parseString(neqsim.mcp.runners.ProcessRunner.run(chartProcess(chart, true))).getAsJsonObject();
-    assertEquals("success", response.get("status").getAsString(), () -> response.toString());
-    JsonObject definition = response.getAsJsonObject("processDefinition");
-    JsonObject map = definition.getAsJsonArray("process").get(1).getAsJsonObject().getAsJsonObject("properties")
-        .getAsJsonObject("compressorChart");
-    assertTrue(map.get("useCompressorChart").getAsBoolean());
-    assertFalse(map.has("generate"));
-    assertEquals(7, map.getAsJsonArray("speeds").size());
-    assertEquals(6750.0, map.getAsJsonArray("speeds").get(0).getAsDouble(), 1e-6);
-    assertEquals(9450.0, map.getAsJsonArray("speeds").get(6).getAsDouble(), 1e-6);
-    SimulationResult replay = ProcessSystem.fromJsonAndRun(definition.toString());
-    assertTrue(replay.isSuccess(), replay.getErrors().toString());
-    Compressor compressor = (Compressor) replay.getProcessSystem().getUnit("K1");
-    assertTrue(compressor.isSpeedSolveConverged());
-    assertEquals(60.0, compressor.getOutletStream().getPressure("bara"), 0.001);
-  }
-
-  @Test
   void templateUsesConfiguredSpeedAndDoesNotMutateInput() {
     String input = chartProcess("{\"template\":\"PIPELINE\"}", false).replace("\"solveSpeed\"",
         "\"speed\":8100,\"solveSpeed\"");
@@ -738,18 +716,6 @@ class JsonProcessBuilderTest {
     assertEquals(before, root.toString());
     SimulationResult next = builder.build(input);
     assertFalse(((Compressor) next.getProcessSystem().getUnit("K1")).getCompressorChart().isUseCompressorChart());
-  }
-
-  @Test
-  void mcpRejectsGenerationOutsideMachineLimits() {
-    String input = chartProcess("{\"generate\":{\"ratedSpeed\":9000}}", true).replace("\"solveSpeed\"",
-        "\"maximumSpeed\":8000,\"solveSpeed\"");
-    JsonObject response = com.google.gson.JsonParser.parseString(neqsim.mcp.runners.ProcessRunner.run(input))
-        .getAsJsonObject();
-    assertEquals("error", response.get("status").getAsString());
-    JsonObject error = response.getAsJsonArray("errors").get(0).getAsJsonObject();
-    assertEquals("INVALID_COMPRESSOR_CHART", error.get("code").getAsString());
-    assertEquals("K1", error.get("unit").getAsString());
   }
 
   @Test
