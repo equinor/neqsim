@@ -9,12 +9,10 @@ import java.util.regex.Pattern;
  * Reads a single VFPPROD or VFPINJ keyword back into numbers, in deck units and deck index order.
  *
  * <p>
- * The reader accepts what {@link neqsim.process.util.optimizer.EclipseVFPExporter} and
- * {@link neqsim.process.fielddevelopment.reservoir.VfpTableBuilder.Result#toDeckString()} write and the common
- * hand-written layout of Eclipse and OPM Flow decks: comments start with {@code --}, records end with a slash, the
- * header carries table number, datum depth and the quantity definitions, followed by the axes and one record per THP,
- * water, gas and ALQ index combination. It is meant for round-trip checks and for validating an existing table before
- * it is replaced, not as a full deck parser.
+ * The reader accepts exported VFP tables and the common hand-written layout of Eclipse and OPM Flow decks: comments
+ * start with {@code --}, records end with a slash, the header carries table number, datum depth and the quantity
+ * definitions, followed by the axes and one record per THP, water, gas and ALQ index combination. It is meant for
+ * round-trip checks and for validating an existing table before it is replaced, not as a full deck parser.
  * </p>
  *
  * @author ESOL

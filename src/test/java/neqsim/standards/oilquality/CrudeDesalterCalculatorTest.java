@@ -66,7 +66,7 @@ public class CrudeDesalterCalculatorTest {
   }
 
   /**
-   * The {@code fromFluids} bridge should derive the wash-water fraction from the fluids of run process streams.
+   * Fluid and legacy stream inputs should produce the same wash-water fraction and outlet salt.
    */
   @Test
   @SuppressWarnings("deprecation")

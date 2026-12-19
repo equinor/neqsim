@@ -16,9 +16,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * @version 1.0
  */
 class EquipmentStateAdapterTest {
-  /**
-   * Compare a stream observation with independently initialized reference properties.
-   */
+  /** Compare a stream observation with independently initialized reference properties. */
   @Test
   void basicObservationAfterPhysicalPropertyReset() {
     SystemInterface fluid = new SystemSrkEos(300.0, 30.0);
@@ -30,7 +28,6 @@ class EquipmentStateAdapterTest {
     fluid.resetPhysicalProperties();
 
     StateVector state = new EquipmentStateAdapter(new Stream("feed", fluid)).getStateVector();
-
     assertTrue(state.getValue("density") > 0.0);
     assertEquals(reference.getDensity("kg/m3"), state.getValue("density"), 1e-8);
     assertEquals(reference.getEnthalpy("kJ/kg"), state.getValue("enthalpy"), 1e-8);
@@ -38,9 +35,7 @@ class EquipmentStateAdapterTest {
     assertEquals(30.0, fluid.getPressure("bara"), 1e-8);
   }
 
-  /**
-   * Compare gas and oil separator observations after clearing physical-property caches.
-   */
+  /** Compare gas and oil separator observations after clearing physical-property caches. */
   @Test
   void separatorObservationAfterPhysicalPropertyReset() {
     SystemInterface fluid = new SystemSrkEos(300.0, 30.0);
@@ -60,7 +55,6 @@ class EquipmentStateAdapterTest {
     separated.resetPhysicalProperties();
 
     StateVector state = EquipmentStateAdapter.forSeparator(separator).getStateVector();
-
     assertEquals(reference.getPhase("gas").getDensity("kg/m3"), state.getValue("gas_density"), 1e-8);
     assertEquals(reference.getPhase("oil").getDensity("kg/m3"), state.getValue("oil_density"), 1e-8);
     assertEquals(reference.getPhase("gas").getViscosity("kg/msec") * 1e6, state.getValue("gas_viscosity"), 1e-8);
