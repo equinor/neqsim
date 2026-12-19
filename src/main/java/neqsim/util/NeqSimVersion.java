@@ -31,9 +31,6 @@ public final class NeqSimVersion {
   /** Maven metadata resource packaged with the process module. */
   private static final String PROCESS_MAVEN_PROPERTIES_RESOURCE = "META-INF/maven/com.equinor.neqsim/neqsim-process/pom.properties";
 
-  /** Maven metadata resource packaged with the legacy core module. */
-  private static final String CORE_MAVEN_PROPERTIES_RESOURCE = "META-INF/maven/com.equinor.neqsim/neqsim-core/pom.properties";
-
   /** Maven metadata resource packaged with legacy compatibility artifacts. */
   private static final String MAVEN_PROPERTIES_RESOURCE = "META-INF/maven/com.equinor.neqsim/neqsim/pom.properties";
 

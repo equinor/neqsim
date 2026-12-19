@@ -99,7 +99,7 @@ class NeqSimVersionTest {
   private String readVersion(String coreVersion, String legacyVersion) throws IOException {
     Path jar = tempDir.resolve("version-test.jar");
     try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
-      writeVersion(out, "neqsim-core", coreVersion);
+      writeVersion(out, "neqsim-process", coreVersion);
       writeVersion(out, "neqsim", legacyVersion);
     }
     try (URLClassLoader loader = new URLClassLoader(new URL[] {jar.toUri().toURL()}, null)) {
