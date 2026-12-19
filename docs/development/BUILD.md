@@ -100,6 +100,10 @@ The former `com.equinor.neqsim:neqsim-core` coordinate is now
 `-pl :neqsim-core` selectors; there is no compatibility artifact. This is a
 module rename, not yet a thermodynamics/process split.
 
+Spotless keeps a separate index per artifact in each build directory. This prevents
+the parent and process module, which share a directory, from invalidating each
+other's formatting cache. A clean build removes these indexes.
+
 `neqsim.util.validation` is a split package: `ValidationResult` stays in process because every
 `validateSetup()` returns it; the facade classes live in `neqsim-agentic`. The shaded
 Java 17 `neqsim` artifact merges them again; the Java 8 artifact contains only the process part.
