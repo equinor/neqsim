@@ -43,6 +43,7 @@ import neqsim.process.equipment.pipeline.Pipeline;
 import neqsim.process.equipment.pipeline.TwoFluidPipe;
 import neqsim.process.equipment.pipeline.WaterHammerPipe;
 import neqsim.process.equipment.pipeline.twophasepipe.TransientPipe;
+import neqsim.process.equipment.powergeneration.gasturbine.GasTurbineUnit;
 import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.reactor.IronSulfideOxidationSource;
 import neqsim.process.equipment.reservoir.SimpleReservoir;
@@ -175,7 +176,7 @@ public final class DynamicCapabilityResolver {
         ThrottlingValve.class, CheckValve.class, LevelControlValve.class, PressureControlValve.class,
         BlowdownValve.class, ESDValve.class, HIPPSValve.class, PSDValve.class, RuptureDisk.class, SafetyValve.class,
         SafetyReliefValve.class, EnergyConverter.class, Inverter.class, BatteryStorage.class, Filter.class,
-        CommittedEnergyGenerator.class, Electrolyzer.class, ReleaseInventory.class,
+        CommittedEnergyGenerator.class, GasTurbineUnit.class, Electrolyzer.class, ReleaseInventory.class,
         NonEquilibriumReleaseInventory.class)) {
       return DynamicCapability.DYNAMIC_LUMPED;
     }

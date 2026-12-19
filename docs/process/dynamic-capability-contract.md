@@ -71,6 +71,9 @@ executing the state equations.
 Activation is intentionally type-specific rather than inferred from `calculateSteadyState` alone. Current audited
 examples illustrate why:
 
+- `GasTurbineUnit` is inactive in steady mode. In dynamic mode, `isShaftConfigured()` checks for a configured
+  governor and shaft, specification, fuel connection and synchronized compressor loads with positive finite
+  rotor inertias and no conflicting steady overrides. Activation does not validate the running map or fuel quality.
 - `HeatExchanger` enters its wall-energy transient path only when `dynamicModelEnabled` is true and both wall mass and
   heat-transfer area are positive. Requesting dynamic mode while those prerequisites are missing is reported as
   `INCOMPLETE_CONFIGURATION` and blocks strict preflight.
@@ -448,7 +451,7 @@ boundary has an audited state-ownership category:
   `WellFlow` IPR pressure-flow relations, `Heater`, `Mixer`, `Splitter`, `MembraneSeparator`, the quasi-steady
   `AdiabaticPipe`, and the quasi-steady `FlareHeaderNetwork` (no line pack; it re-solves the header hydraulics for the
   source flows of each timestep);
-- lumped: separators, `Tank`, `MountainCavern` and `VesselDepressurization`, two-stream heat exchangers, compressors/expanders, pumps,
+- lumped: separators, `Tank`, `MountainCavern` and `VesselDepressurization`, two-stream heat exchangers, compressors/expanders, `GasTurbineUnit`, pumps,
   throttling/control/safety valves, `EnergyConverter` families, `BatteryStorage`, `Filter`,
   `CommittedEnergyGenerator`, `Electrolyzer`, `ReleaseInventory`, and `NonEquilibriumReleaseInventory`;
 - distributed: `OnePhasePipeLine`, `TwoFluidPipe`, drift-flux `TransientPipe`, `WaterHammerPipe`, the generic
