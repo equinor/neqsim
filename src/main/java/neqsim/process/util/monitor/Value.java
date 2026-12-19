@@ -7,7 +7,9 @@ import java.util.Map;
  * Unit class nested within Units.
  *
  * @author Even Solbraa
+ * @deprecated Use {@link neqsim.thermo.util.readwrite.Value} instead.
  */
+@Deprecated
 public class Value {
   public String value;
   public String unit;

@@ -132,6 +132,15 @@ deprecated facade. `BlackOilPVTTable.validateLiveOil()` and
 callers to recompile. For aqueous scale inventories, pass `stream.getFluid()` to
 `ScalePredictionCalculator.aqueousSpeciesMgL` instead of passing the stream.
 
+`neqsim.process.util.monitor.FluidResponse` has been removed. Migrate imports to
+`neqsim.thermo.util.readwrite.FluidResponse` and recompile clients: the types of
+`FlashResult.getFluidResponse()` and `ThreePhaseSeparatorResponse` fluid fields
+have changed. Their JSON structure remains unchanged.
+`neqsim.process.util.monitor.FluidComponentResponse` and
+`neqsim.process.util.monitor.Value` remain available but are deprecated; new code
+should use their `neqsim.thermo.util.readwrite` equivalents. Existing process
+response fields that still expose the monitor `Value` type have not changed.
+
 ### Current Version
 Check `pom.xml` for the current version:
 ```xml

@@ -10,7 +10,9 @@ import neqsim.thermo.system.SystemInterface;
  *
  * @author asmund
  * @version $Id: $Id
+ * @deprecated Use {@link neqsim.thermo.util.readwrite.FluidComponentResponse} instead.
  */
+@Deprecated
 public class FluidComponentResponse {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(FluidComponentResponse.class);
