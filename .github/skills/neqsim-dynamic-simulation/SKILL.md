@@ -7,7 +7,8 @@ last_verified: "2026-12-19"
 # Dynamic Simulation Guidance
 
 Check `data.dynamicCapabilities`, `warnings` and `qualityGate` even on success.
-Dry gas separators start empty of liquid unless a level is specified. Review
+`runDynamic` calls `prepareDryGasStartup()` on solved separators before instrumentation.
+Direct Java callers opt in; explicit levels are retained. Review
 pressure excursions, level limits and bounded AUTO loop saturation before using trends.
 
 For JSON studies use the same process definition with `runProcess` and inside

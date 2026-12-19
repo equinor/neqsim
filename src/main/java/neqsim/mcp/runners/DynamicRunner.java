@@ -12,6 +12,7 @@ import java.math.RoundingMode;
 import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.process.equipment.ProcessEquipmentInterface;
+import neqsim.process.equipment.separator.Separator;
 import neqsim.process.measurementdevice.LevelTransmitter;
 import neqsim.process.measurementdevice.MeasurementDeviceInterface;
 import neqsim.process.measurementdevice.PressureTransmitter;
@@ -179,6 +180,11 @@ public class DynamicRunner {
             "Use positive finite values with at most 10000 distinct integration steps.");
       }
 
+      for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+        if (unit instanceof Separator) {
+          ((Separator) unit).prepareDryGasStartup();
+        }
+      }
       DynamicProcessHelper helper = new DynamicProcessHelper(process);
       helper.setDefaultTimeStep(timeStep);
 
