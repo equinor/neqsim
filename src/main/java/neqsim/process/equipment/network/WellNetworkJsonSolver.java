@@ -114,14 +114,35 @@ public final class WellNetworkJsonSolver {
     LoopedPipeNetwork network;
     try {
       network = build(definition);
-      network.setCancellationCheck(cancelled);
     } catch (RuntimeException ex) {
       return GSON.toJson(error("INVALID_DEFINITION", String.valueOf(ex.getMessage())));
     }
     long start = System.currentTimeMillis();
+    JsonObject settings = definition.getAsJsonObject("settings");
+    long limit = settings != null && settings.has("timeout_ms")
+        ? java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(positiveInteger(settings, "timeout_ms"))
+        : 0L;
+    long started = System.nanoTime();
+    network.setCancellationCheck(() -> {
+      if (limit > 0 && System.nanoTime() - started >= limit) {
+        throw new java.util.concurrent.CancellationException("Network time budget exhausted");
+      }
+      return cancelled != null && cancelled.getAsBoolean();
+    });
     try {
       network.run();
       return GSON.toJson(report(network, definition, System.currentTimeMillis() - start));
+    } catch (LoopedPipeNetwork.NetworkFlashException ex) {
+      JsonObject failure = error("NETWORK_FLASH_FAILED", ex.getMessage());
+      failure.addProperty("element", ex.element);
+      failure.addProperty("node", ex.node);
+      return GSON.toJson(failure);
+    } catch (java.util.concurrent.CancellationException ex) {
+      boolean timeout = limit > 0 && System.nanoTime() - started >= limit;
+      JsonObject failure = error(timeout ? "NETWORK_TIMEOUT" : "NETWORK_CANCELLED", ex.getMessage());
+      failure.addProperty("computationTime_ms", System.currentTimeMillis() - start);
+      failure.addProperty("totalHydraulicIterations", network.hydraulicIterationsInRun());
+      return GSON.toJson(failure);
     } catch (RuntimeException ex) {
       return GSON.toJson(error("CALCULATION_FAILED", String.valueOf(ex.getMessage())));
     }
@@ -135,6 +156,16 @@ public final class WellNetworkJsonSolver {
    */
   public static void validateDefinition(JsonObject definition) {
     build(definition);
+  }
+
+  /**
+   * Check the network and report whether the effective solve is thermal, including implicit activation.
+   *
+   * @param definition network input
+   * @return true if hydraulic and thermal calculations are coupled
+   */
+  public static boolean validateAndCheckThermal(JsonObject definition) {
+    return build(definition).isThermalHydraulicsEnabled();
   }
 
   /**
@@ -158,6 +189,9 @@ public final class WellNetworkJsonSolver {
     network.setSolverType(SolverType.NEWTON_RAPHSON);
 
     JsonObject settings = definition.has("settings") ? definition.getAsJsonObject("settings") : new JsonObject();
+    if (settings.has("timeout_ms")) {
+      positiveInteger(settings, "timeout_ms");
+    }
     double tolerance = number(settings, "tolerance_Pa", DEFAULT_TOLERANCE_PA);
     if (tolerance <= 0.0) {
       throw new IllegalArgumentException("tolerance_Pa must be positive");
@@ -201,6 +235,9 @@ public final class WellNetworkJsonSolver {
     }
     network.setCompositionalHydraulicsEnabled(coupled);
     network.setThermalHydraulicsEnabled(thermal);
+    if (thermal) {
+      network.requireThermalStates();
+    }
     return network;
   }
 
@@ -411,11 +448,17 @@ public final class WellNetworkJsonSolver {
     }
     Map<String, Double> densityByNode = new LinkedHashMap<>();
     if (!converged) {
+      result.addProperty("code", "NETWORK_NOT_CONVERGED");
+      result.addProperty("largestHeadResidualElement", network.residualElement());
+      result.addProperty("largestMassResidualNode", network.residualNode());
       warnings.add("The solver did not converge. The reported pressures and rates are the last iterate and are not "
           + "an operating point.");
     }
     boolean coupled = network.isThermalHydraulicsEnabled() || network.isCompositionalHydraulicsEnabled();
     if (!coupled) {
+      result.addProperty("fluidTemplateTemperature_C", network.getFluidTemplate().getTemperature() - KELVIN_OFFSET);
+      warnings.add("Fluid template temperature affects hydraulic properties even when thermal coupling is off. "
+          + "Set fluid.temperature_C explicitly and check temperature sensitivity.");
       warnings.add("Isothermal single-fluid calculation: source temperature and composition are not carried "
           + "downstream, and multiphase elements use each node's own temperature, 15 C by default. Set "
           + "settings.thermal or settings.compositional for a well-to-host temperature and composition profile.");

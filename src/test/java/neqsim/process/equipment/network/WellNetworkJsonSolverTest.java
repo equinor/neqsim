@@ -80,6 +80,7 @@ class WellNetworkJsonSolverTest {
 
     assertEquals("success", result.get("status").getAsString(), result.toString());
     assertTrue(result.get("converged").getAsBoolean());
+    assertEquals(80.0, result.get("fluidTemplateTemperature_C").getAsDouble(), 1e-8);
     assertTrue(result.get("iterations").getAsInt() <= 40);
     assertEquals(0.0, result.get("massBalanceError").getAsDouble(), 1.0e-9);
 
@@ -213,6 +214,28 @@ class WellNetworkJsonSolverTest {
       Thread.sleep(50);
     }
     org.junit.jupiter.api.Assertions.fail("Network result was not published");
+  }
+
+  /** Distinguish preflight, exhausted iteration budgets and cooperative timeouts. */
+  @Test
+  void reportsThermalCostAndSolverLimits() {
+    JsonObject network = definition(250, 100);
+    JsonObject settings = network.getAsJsonObject("settings");
+    settings.addProperty("maxIterations", 1);
+    JsonObject residual = JsonParser.parseString(WellNetworkJsonSolver.solve(network.toString())).getAsJsonObject();
+    assertEquals("NETWORK_NOT_CONVERGED", residual.get("code").getAsString());
+    assertTrue(residual.has("largestHeadResidualElement"));
+    settings.addProperty("thermal", true);
+    settings.addProperty("maxIterations", 60);
+    settings.addProperty("timeout_ms", 1);
+    JsonObject validation = JsonParser.parseString(neqsim.mcp.runners.Validator.validate(network.toString()))
+        .getAsJsonObject();
+    assertTrue(validation.get("valid").getAsBoolean(), validation::toString);
+    assertTrue(validation.get("issues").toString().contains("THERMAL_NETWORK_COST"));
+    JsonObject failure = JsonParser.parseString(WellNetworkJsonSolver.solve(network.toString())).getAsJsonObject();
+    assertEquals("NETWORK_TIMEOUT", failure.get("code").getAsString());
+    settings.addProperty("timeout_ms", 0);
+    assertTrue(WellNetworkJsonSolver.solve(network.toString()).contains("INVALID_DEFINITION"));
   }
 
   /** Reuse one thermal network sink as a topside process feed. */

@@ -2748,6 +2748,58 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
 
   /** Optional per-solve callback, excluded from persisted networks. */
   private transient java.util.function.BooleanSupplier cancelled;
+  private transient String residualElement;
+  private transient String residualNode;
+
+  /**
+   * Return the element with the largest head imbalance in the last Newton iteration.
+   *
+   * @return element name or null before residual evaluation
+   */
+  String residualElement() {
+    return residualElement;
+  }
+
+  /**
+   * Return the junction with the largest mass imbalance in the last Newton iteration.
+   *
+   * @return junction name or null before residual evaluation
+   */
+  String residualNode() {
+    return residualNode;
+  }
+
+  /**
+   * A local state could not be established for a JSON thermal solve.
+   *
+   * @author NeqSim contributors
+   * @version 1.0
+   */
+  static final class NetworkFlashException extends IllegalStateException {
+    private static final long serialVersionUID = 1L;
+    final String element;
+    final String node;
+
+    /**
+     * Capture the physical node and edge at the failed flash.
+     *
+     * @param element edge name
+     * @param node physical node name
+     * @param cause underlying flash or property failure
+     */
+    NetworkFlashException(String element, String node, Exception cause) {
+      super("Thermal state failed for " + element + " at " + node + ": " + cause.getMessage(), cause);
+      this.element = element;
+      this.node = node;
+    }
+  }
+
+  private transient boolean strictThermalStates;
+
+  /** Reject local flash failures rather than reporting a thermal solution with stale properties. */
+  void requireThermalStates() {
+    strictThermalStates = true;
+  }
 
   /**
    * Set a cooperative cancellation check on a network owned by a background worker.
@@ -5369,6 +5421,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       operations.TPflash();
       localFluid.initProperties();
     } catch (Exception ex) {
+      if (strictThermalStates) {
+        throw new NetworkFlashException(pipe.getName(), upstreamNodeName, ex);
+      }
       logger.warn("Failed to initialize local fluid for edge {}, using the supplied state: {}", pipe.getName(),
           ex.getMessage());
     }
@@ -5423,6 +5478,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
         outletFluid.initProperties();
       }
     } catch (Exception ex) {
+      if (strictThermalStates) {
+        throw new NetworkFlashException(pipe.getName(), downstreamNodeName, ex);
+      }
       logger.warn("Failed to update thermodynamic state for edge {}: {}", pipe.getName(), ex.getMessage());
     }
 
@@ -10855,6 +10913,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
 
       for (int i = 0; i < np; i++) {
         NetworkPipe pipe = pipes.get(pipeList.get(i));
+        if (strictThermalStates) {
+          checkCancellation();
+        }
         pipeFlowsSI[i] = pipe.getFlowRate(); // Already in kg/s
 
         // Calculate head loss using the element-specific model
@@ -10994,10 +11055,20 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       // overshooting, especially for mixed element networks (IPR + choke + pipe).
       // Limit this Newton step using its own residual, including the first step of a fresh solve.
       maxResidual = 0.0;
+      residualElement = null;
+      residualNode = null;
       for (int i = 0; i < np; i++) {
+        if (Math.abs(f1[i]) > maxResidual) {
+          residualElement = pipeList.get(i);
+        }
         maxResidual = Math.max(maxResidual, Math.abs(f1[i]));
       }
+      double largestImbalance = 0.0;
       for (int j = 0; j < nn; j++) {
+        if (Math.abs(f2[j]) > largestImbalance) {
+          largestImbalance = Math.abs(f2[j]);
+          residualNode = freeNodeList.get(j);
+        }
         maxResidual = Math.max(maxResidual, Math.abs(f2[j]) * 1e5);
       }
       double stepRelax = relaxationFactor;

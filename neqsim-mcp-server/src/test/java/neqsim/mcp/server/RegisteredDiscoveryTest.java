@@ -12,6 +12,16 @@ import neqsim.mcp.runners.ModelRegistry;
  * Check the actual tool entry points so converting a handle to raw JSON cannot silently bypass reuse.
  */
 class RegisteredDiscoveryTest {
+  /** Preserve unavailable oil fields in the standardized tool response. */
+  @Test
+  void preservesUnavailableBubblePoint() {
+    String response = NeqSimTools.standardizeResponse("characterizeFluid",
+        "{\"status\":\"success\",\"before\":{\"pbBara\":null,\"gor\":null}}", "general");
+    JsonObject before = JsonParser.parseString(response).getAsJsonObject().getAsJsonObject("before");
+    assertTrue(before.get("pbBara").isJsonNull());
+    assertTrue(before.get("gor").isJsonNull());
+  }
+
   /** Discover the two outlet addresses and read them without rebuilding the separator model. */
   @Test
   void discoveryAndReadsReuseTheSameRegisteredSolve() {

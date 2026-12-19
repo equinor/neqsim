@@ -654,6 +654,21 @@ the simplified tubing model and `DARCY_WEISBACH` pipes there and run correlation
 | `pipe` `hydraulicModel` | `BEGGS_BRILL` (default), `DARCY_WEISBACH`, `TWO_FLUID` |
 | pipe thermal fields | `heatTransferCoefficient_W_m2K`, `ambientTemperature_C`, `wallThickness_m` |
 | `settings.thermal` | carries source temperature downstream and applies pipe heat transfer |
+| `settings.timeout_ms` | optional positive integer solve budget, checked cooperatively between iterations and thermal edges, not during a flash |
+
+Set `fluid.temperature_C` explicitly even with `thermal: false`. The template
+temperature affects hydraulic properties and is reported as `fluidTemplateTemperature_C`
+for uncoupled runs. It does not replace every node's local temperature.
+
+For large thermal cases use `streamSimulation` with `action: startWellNetwork`
+and the definition under `network`, then `pollResults` with the returned
+`operationId`. Preflight warns about repeated flashes; it cannot certify
+field-scale runtime or convergence. Leave headroom below the client timeout:
+a transport disconnect cannot be diagnosed by the solver. `NETWORK_TIMEOUT`
+identifies an exhausted solve budget, `NETWORK_FLASH_FAILED` reports the local
+element and node for hydraulic state failures, and `NETWORK_NOT_CONVERGED`
+identifies the largest head and mass residual locations when available.
+These locations describe the last iterate, not necessarily the root cause.
 
 The result has `status` (`success`, `not_converged` or `error`), `iterations`, `maxResidual_Pa`,
 `massBalanceError`, a pressure and temperature per node, and rate, pressure drop and model status per element. A

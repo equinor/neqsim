@@ -2942,7 +2942,7 @@ public final class SchemaCatalog {
               + "\"},\"productivityIndex_kg_s_bar\":{\"type\":\"number\"},\"from\":{\"type\":\"string\"},\"to\":{\"type\":\"str"
               + "ing\"}}},\"minItems\":1},\"exportArrivals\":{\"type\":\"boolean\"},\"settings\":{\"type\":\"object\",\"required\":[],\"properties\":{\"thermal\":{\"ty"
               + "pe\":\"boolean\"},\"compositional\":{\"type\":\"boolean\"},\"maxIterations\":{\"type\":\"integer\",\"minimum"
-              + "\":1},\"tolerance_Pa\":{\"type\":\"number\"}}}}}"
+              + "\":1},\"timeout_ms\":{\"type\":\"integer\",\"minimum\":1},\"tolerance_Pa\":{\"type\":\"number\"}}}}}"
           : "{\"type\":\"object\",\"required\":[\"status\"],\"properties\":{\"status\":{\"type\":\"string\"},\"converged\":"
               + "{\"type\":\"boolean\"},\"iterations\":{\"type\":\"number\"},\"maxResidual_Pa\":{\"type\":\"number\"},\"totalW"
               + "ellRate_kg_s\":{\"type\":\"number\"},\"nodes\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":"

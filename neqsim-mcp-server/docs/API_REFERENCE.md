@@ -822,6 +822,12 @@ C10+ mass of 320 g/mol. Omit fit to leave it fixed. Set massSource to
 measured only for a reported mass. Initial methane to plus-group kij
 defaults to zero.
 
+For a gas or condensate without a resolved bubble point, omit `fit`, `lab`
+and `flashLabMolPct`. The component split and E300 deck remain available
+with a warning, and `pbBara`, `gor`, `bo` and `pbDensityKgM3` are null.
+`upperDewBara` is returned only if the dry sample passes the CVD upper
+dew equilibrium checks. No wet dew point is inferred.
+
 With fit present, a bounded two-variable Newton iteration rebuilds the fluid
 and recomputes the single flash for each perturbation. Acceptance requires
 absolute residuals below 0.01 bara and 0.01 standard m³/m³. Fitting this
