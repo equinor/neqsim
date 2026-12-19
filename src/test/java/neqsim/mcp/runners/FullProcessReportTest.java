@@ -106,6 +106,8 @@ class FullProcessReportTest {
     assertTrue(drum.get("dryWeight_t").getAsDouble() > 0);
     assertTrue(drum.get("purchasedCostTotal").getAsDouble() > 0);
     assertTrue(equipment.get("basis").toString().contains("Opposite side"));
+    assertTrue(equipment.get("basis").toString().contains("Norway offshore (assumed)"));
+    assertTrue(equipment.get("basis").toString().contains("NORSOK P-002"));
   }
 
   /** Model item whose optional package design has no process streams. */

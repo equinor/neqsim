@@ -1740,6 +1740,13 @@ public final class SchemaCatalog {
     processJson.put("description", "Standard process JSON (same as run_process) used as steady-state starting point");
     properties.put("processJson", processJson);
 
+    properties.put("dynamicPreparation", objectProp(
+        "Optional autoSize, proposeControls, designFlowFactor, valveOpeningPercent, residenceTime_seconds, levelFraction and vesselBasis (AUTO or SIZED). Returns prepared processJson."));
+    Map<String, Object> events = new LinkedHashMap<String, Object>();
+    events.put("type", "array");
+    events.put("items", objectProp(
+        "time_seconds, unit, action close or property percentValveOpening with value and optional rampSeconds"));
+    properties.put("events", events);
     properties.put("boundarySchedule", objectProp(
         "Feed stream name in stream, increasing time_seconds starting at zero, and matching pressure_bara and/or massFlow_kg_h arrays. Linear interpolation sampled at integration boundaries."));
     properties.put("duration_seconds", numberProp("Total dynamic simulation duration (seconds)"));

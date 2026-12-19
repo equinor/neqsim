@@ -1,7 +1,7 @@
 ---
 name: mechanical-design
 description: "Performs mechanical design and CAPEX for process equipment and systems - wall thickness, pipeline limit states, free span/VIV, pipe-soil, global buckling, corroded-pipe screening, materials, weight, equipment datasheets and AACE-class cost per ASME, API, DNV, ISO and NORSOK. Covers separators, pipelines, exchangers, compressors, valves, vessels, topsides, SURF, subsea and well rollups, with company TR requirements."
-last_verified: "2026-12-15"
+last_verified: "2026-12-19"
 required_skills:
 - neqsim-api-patterns
 - neqsim-standards-lookup
@@ -31,6 +31,11 @@ required submerged weight without claiming NeqSim calculated it; the public
 StableLines comparison qualifies only the equation and evidence-receipt interface.
 
 ## Equipment list deliverable
+
+For JSON use `includeEquipmentList:true` and review the assumed offshore class 5
+basis in `neqsim-equipment-cost-estimation`. Transfer vessel dimensions with
+`runDynamic` preparation (`autoSize:true`, `vesselBasis:"SIZED"`); verify the
+proposed speed, driver, Cv and controls before reusing the returned definition.
 
 For a cost estimate of a process, issue the equipment list first. `EquipmentList` (package
 `neqsim.process.costestimation.equipmentlist`) takes a solved `ProcessSystem` or `ProcessModel` and exports `.xlsx`,
