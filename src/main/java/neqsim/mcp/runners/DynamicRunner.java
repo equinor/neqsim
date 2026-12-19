@@ -3,6 +3,7 @@ package neqsim.mcp.runners;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
@@ -10,6 +11,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
+import neqsim.process.equipment.ProcessEquipmentInterface;
+import neqsim.process.measurementdevice.LevelTransmitter;
+import neqsim.process.measurementdevice.MeasurementDeviceInterface;
+import neqsim.process.measurementdevice.PressureTransmitter;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.util.DynamicProcessHelper;
 
@@ -35,6 +40,64 @@ public class DynamicRunner {
    * Private constructor — all methods are static.
    */
   private DynamicRunner() {
+  }
+
+  /**
+   * Screen measured excursions, allowing initially dry vessels to stay dry.
+   *
+   * @param tag transmitter name
+   * @param device measurement source
+   * @param values samples including the initial condition
+   * @param warnings review findings
+   */
+  private static void checkTrend(String tag, MeasurementDeviceInterface device, JsonArray values, JsonArray warnings) {
+    double initial = values.get(0).getAsDouble();
+    for (JsonElement sample : values) {
+      double value = sample.getAsDouble();
+      if (!Double.isFinite(value)) {
+        warnings.add(tag + ": non-finite measurement");
+        return;
+      }
+      if (device instanceof PressureTransmitter && (value <= 0 || Math.abs(value - initial) > 0.5 * initial)) {
+        warnings.add(tag + ": nonpositive pressure or excursion above 50% from initial pressure");
+        return;
+      }
+      if (device instanceof LevelTransmitter && (value >= 0.9 || value < 0 || (initial > 0 && value == 0))) {
+        warnings.add(tag + ": liquid level reached 90% or vessel emptied");
+        return;
+      }
+    }
+  }
+
+  /**
+   * Check automatic loops against their declared bounds, excluding the initial null command.
+   *
+   * @param data recorded dynamic results
+   * @param warnings review findings
+   */
+  static void checkControllerLimits(JsonObject data, JsonArray warnings) {
+    JsonObject specification = data.getAsJsonObject("controlPhilosophy");
+    if (specification == null || !specification.has("loops")) {
+      return;
+    }
+    for (JsonElement element : specification.getAsJsonArray("loops")) {
+      JsonObject loop = element.getAsJsonObject();
+      if (!loop.has("minOutput") || (loop.has("mode") && "MANUAL".equals(loop.get("mode").getAsString()))) {
+        continue;
+      }
+      String tag = loop.get("tag").getAsString();
+      JsonArray samples = data.getAsJsonObject("controllerOutput").getAsJsonArray(tag);
+      int limited = 0;
+      for (int i = 1; i < samples.size(); i++) {
+        double response = samples.get(i).getAsDouble();
+        if (response <= loop.get("minOutput").getAsDouble() || response >= loop.get("maxOutput").getAsDouble()) {
+          limited++;
+        }
+      }
+      if (limited * 2 > samples.size() - 1) {
+        warnings.add(tag + ": output at a limit for more than half the steps");
+      }
+    }
   }
 
   /**
@@ -152,8 +215,7 @@ public class DynamicRunner {
       double previousTime = 0.0;
 
       // Collect time-series for all transmitters
-      java.util.Map<String, neqsim.process.measurementdevice.MeasurementDeviceInterface> transmitters = helper
-          .getTransmitters();
+      java.util.Map<String, MeasurementDeviceInterface> transmitters = helper.getTransmitters();
 
       // Time-series arrays
       JsonArray timeArr = new JsonArray();
@@ -164,8 +226,7 @@ public class DynamicRunner {
 
       // Record initial state
       timeArr.add(0.0);
-      for (java.util.Map.Entry<String, neqsim.process.measurementdevice.MeasurementDeviceInterface> entry : transmitters
-          .entrySet()) {
+      for (java.util.Map.Entry<String, MeasurementDeviceInterface> entry : transmitters.entrySet()) {
         series.get(entry.getKey()).add(entry.getValue().getMeasuredValue());
       }
 
@@ -181,8 +242,7 @@ public class DynamicRunner {
         scenario.sample(t);
         philosophy.record();
         timeArr.add(t);
-        for (java.util.Map.Entry<String, neqsim.process.measurementdevice.MeasurementDeviceInterface> entry : transmitters
-            .entrySet()) {
+        for (java.util.Map.Entry<String, MeasurementDeviceInterface> entry : transmitters.entrySet()) {
           series.get(entry.getKey()).add(entry.getValue().getMeasuredValue());
         }
       }
@@ -197,13 +257,21 @@ public class DynamicRunner {
       philosophy.addResults(data);
 
       JsonObject seriesObj = new JsonObject();
+      JsonArray warnings = new JsonArray();
+      JsonObject capabilities = new JsonObject();
+      for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+        capabilities.addProperty(unit.getName(), unit.getDynamicCapability().name());
+      }
+      data.add("dynamicCapabilities", capabilities);
       for (java.util.Map.Entry<String, JsonArray> entry : series.entrySet()) {
+        checkTrend(entry.getKey(), transmitters.get(entry.getKey()), entry.getValue(), warnings);
         JsonObject tagData = new JsonObject();
         tagData.addProperty("unit", transmitters.get(entry.getKey()).getUnit());
         tagData.add("values", entry.getValue());
         seriesObj.add(entry.getKey(), tagData);
       }
       data.add("transmitters", seriesObj);
+      checkControllerLimits(data, warnings);
 
       // Controller info
       java.util.Map<String, neqsim.process.controllerdevice.ControllerDeviceInterface> controllers = helper
@@ -220,6 +288,7 @@ public class DynamicRunner {
       JsonObject response = new JsonObject();
       response.addProperty("status", "success");
       response.add("data", data);
+      response.add("warnings", warnings);
 
       ResultProvenance provenance = new ResultProvenance();
       provenance.setCalculationType("dynamic process simulation (transient)");
@@ -232,7 +301,8 @@ public class DynamicRunner {
 
       ApiEnvelope.applyStandardFields(response, "runDynamic", provenance,
           ApiEnvelope.validationStatus(true, "transient", "Dynamic simulation completed"),
-          ApiEnvelope.qualityGate("passed", "Dynamic simulation completed", true));
+          warnings.size() == 0 ? ApiEnvelope.qualityGate("passed", "Dynamic simulation completed", true)
+              : ApiEnvelope.qualityGate("warning", "Dynamic trends require review", true));
 
       return GSON.toJson(response);
     } catch (RuntimeException e) {

@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonObject;
+import neqsim.process.equipment.absorber.SimpleTEGAbsorber;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.util.Recycle;
@@ -131,6 +132,28 @@ class JsonProcessBuilderTest {
         "Nearly-pure H2O stream should have molar mass ~0.018 kg/mol");
   }
 
+  /** Both material outlets must be available to downstream equipment. */
+  @Test
+  void tegAbsorberWiresGasAndSolvent() {
+    String json = "{\"fluid\":{\"model\":\"CPA\",\"temperature\":308.15,\"pressure\":85,\"mixingRule\":10,"
+        + "\"components\":{\"methane\":0.999,\"water\":0.001,\"TEG\":0}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"gas\"},"
+        + "{\"type\":\"Stream\",\"name\":\"lean\",\"composition\":{\"TEG\":0.97,\"water\":0.03}},"
+        + "{\"type\":\"SimpleTEGAbsorber\",\"name\":\"Abs\",\"inlets\":[\"gas\",\"lean\"]},"
+        + "{\"type\":\"Cooler\",\"name\":\"dry\",\"inlet\":\"Abs.gasOut\"},"
+        + "{\"type\":\"Cooler\",\"name\":\"rich\",\"inlet\":\"Abs.liquidOut\"}]}";
+    SimulationResult result = new JsonProcessBuilder().build(json);
+    assertTrue(result.isSuccess(), () -> result.getErrors().toString());
+    ProcessSystem ps = result.getProcessSystem();
+    SimpleTEGAbsorber absorber = (SimpleTEGAbsorber) ps.getUnit("Abs");
+    assertSame(ps.getUnit("gas"), absorber.getGasInStream());
+    assertSame(ps.getUnit("lean"), absorber.getSolventInStream());
+    assertNotNull(absorber.getGasOutStream());
+    assertNotNull(absorber.getSolventOutStream());
+    assertSame(absorber.getGasOutStream(), ((Cooler) ps.getUnit("dry")).getInletStream());
+    assertSame(absorber.getSolventOutStream(), ((Cooler) ps.getUnit("rich")).getInletStream());
+  }
+
   @Test
   void testDistillationColumnConfigFromJson() {
     // A DistillationColumn defined in JSON must pick up its tray count, feed tray, operating
@@ -144,11 +167,15 @@ class JsonProcessBuilderTest {
         + "     \"pressure\": [10.0, \"bara\"]}},"
         + "  {\"type\": \"DistillationColumn\", \"name\": \"deC3\", \"inlet\": \"feed\","
         + "   \"properties\": {\"numberOfTrays\": 6, \"hasReboiler\": true, \"hasCondenser\": true,"
+        + "     \"condenserTemperature\": [100,\"C\"], \"reboilerTemperature\": [200,\"C\"],"
         + "     \"feedTray\": 3, \"refluxRatio\": 1.5, \"topPressure\": 10.0, \"bottomPressure\": 10.5}}" + "]" + "}";
 
     SimulationResult result = new JsonProcessBuilder().build(json);
     DistillationColumn col = (DistillationColumn) result.getProcessSystem().getUnit("deC3");
     assertNotNull(col, "DistillationColumn should be built from JSON");
+    assertEquals(373.15, col.getCondenser().getOutletTemperature(), 1e-9);
+    assertEquals(473.15, col.getReboiler().getOutletTemperature(), 1e-9);
+    assertFalse(new JsonProcessBuilder().build(json.replace("\"C\"], \"reboiler", "\"bad\"], \"reboiler")).isSuccess());
     // The reflux-ratio spec (nested on the condenser) must have been applied — this is the spec the
     // generic property applier cannot reach and the new configureDistillationColumn handles.
     assertEquals(1.5, col.getCondenser().getRefluxRatio(), 1e-9,

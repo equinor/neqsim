@@ -1,10 +1,14 @@
 ---
 name: neqsim-dynamic-simulation
 description: "Dynamic simulation guidance for NeqSim. USE WHEN: running transient simulations, modeling startup/shutdown, tuning PID controllers, analyzing pressure/level dynamics, performing blowdown/depressurization, or setting up measurement devices and control loops. Covers runTransient, DynamicProcessHelper, controller tuning, and dynamic equipment configuration."
-last_verified: "2026-12-14"
+last_verified: "2026-12-19"
 ---
 
 # Dynamic Simulation Guidance
+
+Check `data.dynamicCapabilities`, `warnings` and `qualityGate` even on success.
+Dry gas separators start empty of liquid unless a level is specified. Review
+pressure excursions, level limits and bounded AUTO loop saturation before using trends.
 
 For JSON studies use the same process definition with `runProcess` and inside
 `runDynamic.processJson`. Declare named PID loops and pressure protection in

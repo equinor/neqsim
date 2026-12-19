@@ -172,6 +172,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       resetTransientEnergyBalanceTracking();
     }
     try {
+      clearDryVesselDefault();
       liquidVolume = calcLiquidVolume();
       enforceHeadspace();
 
@@ -217,6 +218,27 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       logger.error(ex.getMessage(), ex);
     }
     isInitTransient = true;
+  }
+
+  /** Remove the design level before the initial sample and gas inventory scaling. */
+  private void clearDryVesselDefault() {
+    if (!operatingLevelSpecified && thermoSystem2 != null && thermoSystem2.getNumberOfPhases() == 1
+        && thermoSystem2.hasPhaseType("gas")) {
+      liquidLevel = 0.0;
+    }
+  }
+
+  /**
+   * Prepare the initial level when switching a solved vessel to transient mode.
+   *
+   * @param steady true for steady-state operation
+   */
+  @Override
+  public void setCalculateSteadyState(boolean steady) {
+    if (!steady && getCalculateSteadyState()) {
+      clearDryVesselDefault();
+    }
+    super.setCalculateSteadyState(steady);
   }
 
   /** Serialization version UID. */

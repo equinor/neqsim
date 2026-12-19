@@ -742,6 +742,14 @@ diagnostics. Travel utilization is opening divided by the configured maximum ope
 For a transient, pass the same object in `processJson`. This command creates the complete
 `runDynamic` input from the example, including a five-second feed disturbance.
 
+`data.dynamicCapabilities` reports each unit's declared capability. Gas-only
+separators start at zero liquid level unless explicitly set. A completed run
+can return `qualityGate.verdict: warning`: check `warnings` for non-finite
+measurements, nonpositive pressure, pressure changes over 50% from the start,
+liquid levels reaching 90% or falling from positive to zero, and explicitly
+bounded automatic loops at a limit for more than half the steps. These are
+screening flags, not design limits or proof of steady-state stability.
+
 ```sh
 jq '{processJson: ., duration_seconds: 5, timeStep_seconds: 0.5,
      boundarySchedule: {stream: "Feed", time_seconds: [0, 3],
