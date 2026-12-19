@@ -1,0 +1,56 @@
+name: "[Maintenance] CI Timing"
+
+on:
+  schedule:
+    - cron: '30 6 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/maintenance-ci-timing.yml'
+      - '.github/scripts/ci_timing_report.py'
+      - '.github/scripts/test_ci_timing_report.py'
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/maintenance-ci-timing.yml'
+      - '.github/scripts/ci_timing_report.py'
+      - '.github/scripts/test_ci_timing_report.py'
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    name: Report pull-request CI run time
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+      - name: Test CI timing aggregation
+        run: python3 .github/scripts/test_ci_timing_report.py
+      - name: Build CI timing summary and badge JSON
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >-
+          python3 .github/scripts/ci_timing_report.py
+          --repo "${{ github.repository }}"
+          --days 28
+          --json-out .github/metrics/ci-timing.json
+          --summary-file "$GITHUB_STEP_SUMMARY"
+      - name: Commit badge JSON (skip CI)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        run: |
+          if git diff --quiet -- .github/metrics/ci-timing.json; then
+            echo "CI timing badge unchanged"
+            exit 0
+          fi
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git add .github/metrics/ci-timing.json
+          git commit -m "chore: update CI timing badge JSON [skip ci]"
+          git push origin HEAD:master

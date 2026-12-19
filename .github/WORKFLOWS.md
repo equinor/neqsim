@@ -118,6 +118,7 @@ not categorized as AI merely because an agent can use their results.
 
 | Workflow | Actions Display Name | Events | Responsibility and Side Effects |
 |---|---|---|---|
+| [maintenance-ci-timing.yml](workflows/maintenance-ci-timing.yml) | [Maintenance] CI Timing | Schedule, PR, push, manual | Computes pull-request CI wall time from the Actions API, writes a weekly timing table and slowest workflows to the job summary, and commits the rolling 7-day median badge JSON to `.github/metrics/ci-timing.json` on master. |
 | [maintenance-security-metrics-badge.yml](workflows/maintenance-security-metrics-badge.yml) | [Maintenance] Security Metrics Badge | Schedule, push, manual | Intentionally disabled by `if: false`; would update security badge data if explicitly re-enabled. |
 
 ## Contributor Rules
