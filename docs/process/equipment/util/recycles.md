@@ -65,6 +65,27 @@ process.run();
 
 ---
 
+### Repeated hybrid solves with shared feeds
+
+When several loops share an upstream manifold or a downstream export mixer,
+the links between them can be one-way. Hybrid execution uses the directed
+process graph to find strongly connected components (SCCs). In an SCC, each
+unit can affect every other unit through a sequence of directed connections.
+
+Every new solve still evaluates the first physical pass. For previously
+converged loops, the scheduler can then omit a single-recycle SCC for the
+rest of that solve if its inputs have settled, the recycle is active and
+solved, and its four residuals are within `1e-12` in their own units. A
+downstream mixer stays in the iteration while any supplying loop can still
+change. A local change in one branch therefore need not restart iteration
+in its neighbors. A change in the common feed can affect every branch.
+
+This shortcut uses the existing hybrid execution order. Backward material
+dependencies, multiple recycles in one SCC, unsupported equipment, non-material
+links, different priorities and accelerated recycle methods can prevent reuse.
+It leaves the normal convergence criteria in place. The execution profile
+reports the actual equipment runs.
+
 ## Steady-to-Dynamic Handoff
 
 Use the same `Recycle` object for the converged steady state and the following
