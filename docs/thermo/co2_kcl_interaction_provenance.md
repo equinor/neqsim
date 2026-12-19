@@ -2162,3 +2162,39 @@ data rows, including one fit in each calibration direction. The number of
 converged sensitivity states and the numerical fit values come from the CSV
 for each run. [CI shard and evidence](https://github.com/equinor/neqsim/actions/runs/48019577650/job/147318323914)
 
+## Independent Mackenzie absolute-Bunsen diagnostic (2026-12-12)
+
+`KClCO2Mackenzie1877BunsenAssessmentTest` retains twelve preferred
+IUPAC-NIST SDS values from Mackenzie's 1877 KCl/CO2 family at 281, 288 and
+295 K and 0.864--3.895 mol KCl/kg water. This is an absolute-solubility
+diagnostic, distinct from the pure-water-normalized Markham-Kobe salt-effect
+holdout. It is not calibration data. The compilation's replicate dispersion,
+outlier choices, corrected high-salt density, historical Bunsen-definition
+ambiguity and marginal-quality qualification are retained beside the fixture.
+
+The no-fit comparison maps calculated CO2 molality to the source Bunsen
+coefficient using the source relative density, 22.41397 L/mol at STP, and the
+calculated CO2 partial pressure. The production Furst scale gives log-RMSE
+`0.166462` and signed mean log residual `-0.165624`; the complete CO2-ion
+Furst ablation gives log-RMSE `0.483708` and signed mean log residual
+`+0.371305`. Production is closer in 8/12 states and is strongly preferred
+at moderate and high KCl, while the ablation is closer at all three lowest-salt
+states. Every state retains GAS+AQUEOUS topology. Maximum component imbalance
+is `7.11e-15` mol and maximum molecular log-fugacity residual is `2.21e-13`.
+
+**Disposition.** This independent historical family confirms that the complete
+existing Furst block is materially active and generally directionally necessary
+as KCl concentration rises. The production result nevertheless underpredicts
+the absolute coefficient systematically. Because this source has no matched
+pure-water row and the compiler flags an observable-definition ambiguity, that
+bias cannot be assigned uniquely to the pure-water reference or KCl response.
+It therefore supports neither a parameter update nor an equation change.
+
+The missing evidence is a modern, license-compatible absolute KCl/CO2 family
+with a matched pure-water reference, reported equilibrium CO2 partial pressure,
+row-level uncertainty and an unambiguous observable definition (or licensed
+row-level Zhao et al. data). The Mousavi A11+A13 calibration/identifiability
+split, A12 holdout, Markham-Kobe family, Table A.24 mixed brine and independent
+hydrate and adjacent-salt controls remain frozen. No production equation,
+database parameter, hydrate term, empirical temperature offset or tolerance is
+changed.

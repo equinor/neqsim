@@ -129,6 +129,12 @@ ASSESSMENTS = (
         "co2_kcl_solubility_markham_kobe1941.csv",
     ),
     (
+        "KClCO2Mackenzie1877BunsenAssessmentTest",
+        "co2-kcl-solubility-mackenzie1877-bunsen-assessment.csv",
+        13,
+        "co2_kcl_solubility_mackenzie1877_nist.csv",
+    ),
+    (
         "ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest",
         "electrolyte-cpa-mm-co2-brine-holdout-assessment.csv",
         45,
