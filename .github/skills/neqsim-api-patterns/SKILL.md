@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-12-15"
+last_verified: "2026-12-19"
 ---
 
 # NeqSim API Patterns
@@ -61,6 +61,11 @@ report, task folder). See `neqsim-task-workflow` skill §0.6 for the matrix by
 *environment* (workspace checkout / pip toolkit / chat-only) rather than by task.
 
 ## MCP Runtime Capability Routing
+
+For ISO 6976 on `calculateStandard`, specify `volumeReferenceTemperature_C`,
+`energyReferenceTemperature_C` and `calculationType` together in `standardConfig`.
+Check `edition` and `energyUnit` before selecting a result key. Older 3.32.0
+servers ignore the 2016 reference options; use the four-argument Java constructor there.
 
 When a calculation is not exposed by a curated MCP domain tool, use the generic runtime index
 before proposing a new tool:
