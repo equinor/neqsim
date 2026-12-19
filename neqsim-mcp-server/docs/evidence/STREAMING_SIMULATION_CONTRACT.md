@@ -52,7 +52,7 @@ out-of-scope identifiers return the same non-disclosing response.
 ## Direct evidence
 
 The focused Java contract in
-`src/test/java/neqsim/mcp/runners/StreamingRunnerTest.java` covers fixed-limit
+`neqsim-mcp/src/test/java/neqsim/mcp/runners/StreamingRunnerTest.java` covers fixed-limit
 discovery, malformed and unknown actions, missing or invalid compositions,
 non-positive and oversized work, invalid variables, units, physical ranges,
 distributions and timing, negative cursors, unknown cancellation, and a real

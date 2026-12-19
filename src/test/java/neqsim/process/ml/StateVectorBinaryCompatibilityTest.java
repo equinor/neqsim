@@ -11,7 +11,7 @@ import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.separator.Separator;
 
 /**
- * Protects the published state-vector method descriptors.
+ * Protects the published state-vector method descriptors during module extraction.
  *
  * @author NeqSim maintainers
  * @version 1.0

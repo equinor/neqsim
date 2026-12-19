@@ -44,7 +44,7 @@ outside this qualification.
 
 Direct evidence:
 
-- `src/test/java/neqsim/mcp/runners/VisualizationRunnerTest.java`;
+- `neqsim-mcp/src/test/java/neqsim/mcp/runners/VisualizationRunnerTest.java`;
 - `neqsim-mcp-server/tests/protocol/test_visualization_protocol.py`;
 - `.github/workflows/ai-mcp-protocol-qualification.yml`;
 - `neqsim-mcp-server/tests/protocol/test_mcp_server.py` as the comprehensive regression.

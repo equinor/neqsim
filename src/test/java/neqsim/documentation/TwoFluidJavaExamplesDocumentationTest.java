@@ -3,7 +3,6 @@ package neqsim.documentation;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -59,6 +58,7 @@ public class TwoFluidJavaExamplesDocumentationTest extends NeqSimTest {
     assertFalse(accumulation.contains("Better prediction"));
   }
 
+  /** Compiles the exact examples for Java 8 and runs bounded smoke cases. */
   @Test
   @Timeout(value = 180, unit = TimeUnit.SECONDS)
   void exactSourcesCompileForJava8AndRunBoundedSmokeCases() throws Exception {
