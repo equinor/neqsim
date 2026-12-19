@@ -1,0 +1,88 @@
+{
+  "autoRun": true,
+  "fluid": {
+    "model": "SRK",
+    "temperature": 298.15,
+    "pressure": 40,
+    "mixingRule": "classic",
+    "multiPhaseCheck": false,
+    "components": {
+      "methane": 0.7,
+      "n-heptane": 0.3
+    }
+  },
+  "process": [
+    {
+      "type": "Stream",
+      "name": "feed",
+      "properties": {
+        "flowRate": [
+          10000,
+          "kg/hr"
+        ]
+      }
+    },
+    {
+      "type": "Mixer",
+      "name": "mix",
+      "inlets": [
+        "feed",
+        "tear"
+      ]
+    },
+    {
+      "type": "Separator",
+      "name": "HP",
+      "inlet": "mix.outlet"
+    },
+    {
+      "type": "ThrottlingValve",
+      "name": "letdown",
+      "inlet": "HP.liquidOut",
+      "properties": {
+        "outletPressure": 10
+      }
+    },
+    {
+      "type": "Separator",
+      "name": "LP",
+      "inlet": "letdown.outlet"
+    },
+    {
+      "type": "Compressor",
+      "name": "boost",
+      "inlet": "LP.gasOut",
+      "properties": {
+        "outletPressure": 40,
+        "isentropicEfficiency": 0.75
+      }
+    },
+    {
+      "type": "Cooler",
+      "name": "cool",
+      "inlet": "boost.outlet",
+      "properties": {
+        "outTemperature": 298.15
+      }
+    },
+    {
+      "type": "Recycle",
+      "name": "returnGas",
+      "inlet": "cool.outlet",
+      "properties": {
+        "tolerance": 1e-9
+      },
+      "outlet": "tear"
+    },
+    {
+      "type": "Stream",
+      "name": "tear",
+      "properties": {
+        "flowRate": [
+          0.000001,
+          "kg/hr"
+        ]
+      }
+    }
+  ]
+}
