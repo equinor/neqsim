@@ -275,3 +275,7 @@ A change is not done until, in the same branch and PR:
   cases, what was compared, date. Replace it when a new measurement disagrees; do not stack advice.
 
 If nothing needed updating, say so in the PR description.
+
+## Fork pull request promotion
+
+- Prefer creating the upstream PR directly from the fork branch. If a fork PR already exists, fetch its full title and Markdown body and copy them verbatim into the upstream PR, with a source PR link. Preserve theory, references, benchmarks and validation status; never imply upstream CI has passed based on fork CI. Resolve ambiguous local issue references explicitly without deleting original text. Check for an existing upstream PR for the same head/base before creating one; preserve its existing body when repairing it. Read back and verify the complete source body is present. Do not automatically close the source PR or delete its branch. See the [promotion workflow](.github/PR_PROMOTION.md).
