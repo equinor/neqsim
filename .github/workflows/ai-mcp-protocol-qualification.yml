@@ -13,7 +13,6 @@ on:
       - master
     paths:
       - 'pom*.xml'
-      - 'src/main/resources/neqsim/mcp/**'
       - 'neqsim-agentic/**'
       - 'neqsim-mcp-server/**'
       - '.github/workflows/ai-mcp-protocol-qualification.yml'
