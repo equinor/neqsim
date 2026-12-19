@@ -9,18 +9,7 @@ on:
         default: false
   pull_request:
     paths:
-      - 'pom.xml'
-      - 'pomJava8.xml'
-      - 'pom-process.xml'
-      - 'pom-processJava8.xml'
-      - 'neqsim-agentic/pom*.xml'
-      - 'neqsim-distribution/pom*.xml'
-      - 'neqsim-mcp-server/pom*.xml'
-      - '.mvn/**'
-      - 'mvnw'
-      - 'mvnw.cmd'
       - 'devtools/pyproject.toml'
-      - 'devtools/uv.lock'
       - 'examples/production-decision/**'
       - 'src/main/java/neqsim/process/equipment/pipeline/TwoFluidPipe.java'
       - 'src/main/java/neqsim/process/equipment/pipeline/CompositionalLinePackPipe.java'
