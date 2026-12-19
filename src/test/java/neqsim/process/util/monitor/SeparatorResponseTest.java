@@ -69,6 +69,7 @@ public class SeparatorResponseTest {
         .getAsJsonObject("relative density").get("value").getAsDouble();
     assertEquals(0.688292615281, reldens, 0.01);
 
+    // A compiled legacy client casts these map entries to the monitor Value class.
     StreamResponse streamResponse = new StreamResponse(inletStream);
     Value temperature = streamResponse.conditions.get("overall").get("temperature");
     assertEquals(Value.class, temperature.getClass());
@@ -79,6 +80,7 @@ public class SeparatorResponseTest {
     Value gasPressure = legacy.gasFluid.conditions.get("overall").get("pressure");
     assertEquals(Value.class, gasPressure.getClass());
 
+    // The independent thermo DTOs must preserve the same JSON wire values.
     Gson gson = new Gson();
     assertEquals(
         gson.toJsonTree(new neqsim.thermo.util.readwrite.FluidResponse(separator3phase.getGasOutStream().getFluid())),

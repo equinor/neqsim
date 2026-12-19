@@ -15,8 +15,8 @@ DECISION_SOURCE = (
     ROOT
     / "src/main/java/neqsim/process/safety/release/ReleaseQualificationDecision.java"
 )
-POM = ROOT / "pom.xml"
-POM_JAVA8 = ROOT / "pomJava8.xml"
+POM = ROOT / "pom-process.xml"
+POM_JAVA8 = ROOT / "pom-processJava8.xml"
 REPOSITORY_README = ROOT / "README.md"
 
 

@@ -15,7 +15,6 @@ import java.util.function.ToDoubleFunction;
 
 import org.junit.jupiter.api.Test;
 
-import neqsim.integration.EOSComparison;
 import neqsim.fluidmechanics.flowsolver.AxialDispersionBoundaryCondition;
 import neqsim.fluidmechanics.flowsolver.ConstantAxialDispersion;
 import neqsim.fluidmechanics.flowsolver.SpeciesAdvectionScheme;
@@ -982,26 +981,6 @@ public class DocExamplesCompilationTest {
     assertTrue(solidSolution.getBaSO4MoleFraction() <= 1.0);
     assertTrue(Double.isFinite(solidSolution.getTotalSaturationIndex()));
     assertNotNull(solidSolution.toJson());
-  }
-
-  /**
-   * EOSComparison usage from docs.
-   */
-  @Test
-  public void testEOSComparisonDoc() {
-    EOSComparison comp = new EOSComparison();
-    comp.addComponent("methane", 0.85);
-    comp.addComponent("ethane", 0.10);
-    comp.addComponent("propane", 0.05);
-    comp.setConditions(273.15 + 25.0, 60.0);
-    comp.setEOSTypes(EOSComparison.EOSType.SRK, EOSComparison.EOSType.PR, EOSComparison.EOSType.GERG2008);
-
-    EOSComparison.ComparisonResult result = comp.compare();
-    assertNotNull(result.toJson());
-
-    // Check property deviations as in doc
-    double densityDev = result.getMaxDeviation("density");
-    assertTrue(densityDev >= 0);
   }
 
   /**
