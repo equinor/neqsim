@@ -607,7 +607,6 @@ class FieldWellNetworkCouplerTest {
     }
   }
 
-
   /**
    * Report a physically shut-in WellSystem without injecting a negative production rate.
    *
