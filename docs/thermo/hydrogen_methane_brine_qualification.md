@@ -241,6 +241,43 @@ define a new physical-accuracy acceptance criterion. The evidence collector
 retains all four outputs and both fixture digests with the shared provenance,
 and its manifest continues to report `qualification=not_assessed`.
 
+### Bounded high-temperature methane-water slope assessment
+
+The high-temperature extension separates the molecular reference from salt
+response before another gas-ion parameter is considered. The current shared
+water-methane CPA interaction is
+
+$k(T)=-0.827413423+0.0026055T,$
+
+with `T` in kelvin. Its effective value rises from -0.050583598 at 298.15 K
+to 0.665928902 at 573.15 K. The bounded study preserves the 298.15 K value and
+selects only one nonnegative shared slope no larger than the current one:
+
+$k_{candidate}(T)=k(298.15)+b(T-298.15),\quad 0\le b\le0.0026055\ \mathrm{K^{-1}}.$
+
+`MethaneWaterCpaTemperatureAssessmentTest` minimizes mean squared log Henry
+error against the IAPWS/Crovetto saturation series at 323.15--573.15 K. It then
+freezes that slope and reports baseline-versus-candidate results for all seven
+McGee pure-water and twenty-three McGee brine states. The McGee matrix is an
+independent high-pressure holdout and never enters the objective. H2, the
+298.15 K anchor, fresh default systems, cloning and a changed-state return are
+adjacent controls.
+
+Run the diagnostic with:
+
+```sh
+./mvnw -Dtest=MethaneWaterCpaTemperatureAssessmentTest -DexcludedTestGroups= test
+```
+
+It writes `methane-water-cpa-temperature-calibration.csv` and
+`methane-water-cpa-temperature-mcgee1981-holdout.csv`, plus summary files.
+Rows include the base, slope, effective interaction, local objective
+sensitivity, stated validity interval, total-pressure/fugacity basis and
+closure residuals. Every row is `MODEL_SELECTION_DIAGNOSTIC`; the study
+does not activate a database parameter, pressure term or gas-ion correction.
+Independent review and the prospective Ou et al. high-pressure pure-water
+evidence remain promotion gates.
+
 Related guides: [Statoil electrolyte CPA](ElectrolyteCPAModel.md),
 [Henry-law reference](henry_law_reference.md), and
 [CPA-MM](electrolyte_cpa_mm.md).

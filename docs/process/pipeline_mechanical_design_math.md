@@ -152,9 +152,12 @@ $$\sigma_h = \frac{P \cdot (D - 2t)}{2 \cdot t}$$
 
 ### Longitudinal Stress - Restrained Pipe
 
-$$\sigma_L = \nu \cdot \sigma_h - E \cdot \alpha \cdot \Delta T + \sigma_{press}$$
+For full axial restraint, thermal and elastic axial strains sum to zero.
 
-$$\sigma_{press} = \frac{P \cdot D}{4 \cdot t}$$ (end-cap effect)
+$$\epsilon_L = \frac{\sigma_L-\nu\sigma_h}{E}+\alpha\Delta T = 0
+\quad\Rightarrow\quad \sigma_L = \nu\sigma_h-E\alpha\Delta T$$
+
+Use the free end-cap expression only for an unrestrained closed end.
 
 ### Longitudinal Stress - Unrestrained Pipe
 
@@ -199,35 +202,31 @@ Convert to MPa: $P_e = \frac{\rho_{sw} \cdot g \cdot h}{10^6}$
 
 $$P_{el} = \frac{2 \cdot E}{1 - \nu^2} \cdot \left(\frac{t}{D}\right)^3$$
 
-### Plastic Collapse Pressure
+### Plastic collapse and propagation buckling
 
-$$P_p = 2 \cdot f_y \cdot \frac{t}{D}$$
+The [typed screening calculator](dnv_st_f101_pipeline_screening.md) uses the derated
+yield strength $f_y$, fabrication factor $\alpha_{fab}$ and distinct reviewed
+wall thicknesses $t_c$ and $t_p$. Use $t_c$ for the elastic pressure above.
 
-### Combined Collapse Pressure (DNV)
+$$P_p = 2 f_y \alpha_{fab} t_c/D$$
 
-Solving the quartic equation:
+For ovality $f_o$, solve the cubic on $[0,\min(P_{el}, P_p)]$.
 
-$$(P_c^2 - P_{el}^2)(P_c - P_p) = P_c \cdot P_{el} \cdot P_p \cdot f_o$$
+$$(P_c-P_{el})(P_c^2-P_p^2) = P_c P_{el} P_p f_o D/t_c$$
 
-where $f_o$ is the ovality factor.
+$$P_{pr} = 35 f_y \alpha_{fab} (t_p/D)^{2.5}$$
 
-**Simplified approximation:**
-
-$$P_c = \frac{P_{el} \cdot P_p}{\sqrt{P_{el}^2 + P_p^2}}$$
-
-### Propagation Buckling Pressure
-
-$$P_{pr} = 35 \cdot f_y \cdot \left(\frac{t}{D}\right)^{2.5}$$
-
-### External Pressure Check
-
-$$P_e \leq \frac{P_c}{\gamma_m \cdot \gamma_{SC}}$$
-
-If $P_e > P_{pr}$, buckle arrestors required.
+These are characteristic values before resistance factors. The deprecated piecewise
+collapse and propagation estimates in the legacy pipe calculator use different assumptions.
 
 ---
 
 ## Weight and Buoyancy Formulas
+
+The calculator reports mass per length in kg/m, including the mass
+equivalent of displaced water. Multiply the complete balance by $g$
+to obtain force per length in N/m. Here $t$ is the nominal wall, or
+the minimum wall if the nominal value is unset.
 
 ### Cross-Sectional Areas
 
@@ -243,9 +242,13 @@ $$A_{int} = \frac{\pi}{4} (D - 2t)^2$$
 
 $$A_{coat} = \frac{\pi}{4} \left[ (D + 2t_{coat})^2 - D^2 \right]$$
 
-**Concrete cross-section:**
+**Insulation and concrete cross-sections:**
 
-$$A_{conc} = \frac{\pi}{4} \left[ (D + 2t_{coat} + 2t_{conc})^2 - (D + 2t_{coat})^2 \right]$$
+Let $D_i = D + 2t_{coat} + 2t_{ins}$ denote the diameter over insulation.
+
+$$A_{ins} = \frac{\pi}{4} [D_i^2 - (D + 2t_{coat})^2]$$
+
+$$A_{conc} = \frac{\pi}{4} \left[ (D_i + 2t_{conc})^2 - D_i^2 \right]$$
 
 ### Weights per Unit Length
 
@@ -257,6 +260,10 @@ $$w_{steel} = \rho_{steel} \cdot A_{steel}$$
 
 $$w_{coat} = \rho_{coat} \cdot A_{coat}$$
 
+**Insulation weight:**
+
+$$w_{ins} = \rho_{ins} \cdot A_{ins}$$
+
 **Concrete weight:**
 
 $$w_{conc} = \rho_{conc} \cdot A_{conc}$$
@@ -267,17 +274,17 @@ $$w_{cont} = \rho_{fluid} \cdot A_{int}$$
 
 **Total dry weight:**
 
-$$w_{dry} = w_{steel} + w_{coat} + w_{conc}$$
+$$w_{dry} = w_{steel} + w_{coat} + w_{ins} + w_{conc}$$
 
 ### Displaced Volume per Unit Length
 
 $$V_{disp} = \frac{\pi}{4} \cdot D_{total}^2$$
 
-where $D_{total} = D + 2t_{coat} + 2t_{conc}$
+where $D_{total} = D_i + 2t_{conc}$
 
 ### Submerged Weight
 
-$$w_{sub} = w_{dry} + w_{cont} - \rho_{sw} \cdot g \cdot V_{disp}$$
+$$w_{sub} = w_{dry} + w_{cont} - \rho_{sw} \cdot V_{disp}$$
 
 - $w_{sub} > 0$: Pipeline sinks
 - $w_{sub} < 0$: Pipeline is buoyant
@@ -286,7 +293,7 @@ $$w_{sub} = w_{dry} + w_{cont} - \rho_{sw} \cdot g \cdot V_{disp}$$
 
 Solve for $t_{conc}$:
 
-$$w_{target} = w_{dry} + w_{cont} - \rho_{sw} \cdot g \cdot V_{disp}(t_{conc})$$
+$$w_{target} = w_{dry} + w_{cont} - \rho_{sw} \cdot V_{disp}(t_{conc})$$
 
 ---
 
@@ -360,17 +367,8 @@ where $\Delta L = \alpha \cdot \Delta T \cdot L_{anchor}$
 
 ### Minimum Bend Radius
 
-**Cold bend (API 5L):**
-
-$$R_{min} = 18 \cdot D$$
-
-**Hot bend:**
-
-$$R_{min} = 5 \cdot D$$
-
-**Induction bend:**
-
-$$R_{min} = 3 \cdot D$$
+The legacy 18-diameter estimate is deprecated. Bend selection depends on pipe size,
+forming method, qualification and the applicable project requirements.
 
 ### Natural Frequency (Simply Supported)
 

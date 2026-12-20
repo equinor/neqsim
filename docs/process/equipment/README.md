@@ -142,7 +142,7 @@ absent from this documentation. Treat that generated page as the single source o
 | Equipment | File | Description |
 |-----------|------|-------------|
 | Differential Pressure | [differential_pressure.md](differential_pressure) | Orifice plates, flow measurement |
-| Measurement Devices | [measurement_devices.md](measurement_devices) | Flow, pressure, composition, and condition measurements |
+| Measurement Devices | [measurement_devices.md](measurement_devices) | Flow, pressure, composition, condition, and three-phase interface-level measurements |
 
 ### Storage
 

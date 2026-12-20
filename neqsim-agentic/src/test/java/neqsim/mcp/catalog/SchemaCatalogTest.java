@@ -1,6 +1,7 @@
 package neqsim.mcp.catalog;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -258,12 +259,33 @@ class SchemaCatalogTest {
     assertTrue(props.has("symptom"));
     assertTrue(props.has("processJson"));
     assertTrue(props.has("historianCsv"));
+    assertTrue(props.has("diagnosisCase"));
+    assertTrue(props.has("tagToEquipment"));
+    assertFalse(inputRoot.getAsJsonArray("required").toString().contains("symptom"));
+    assertTrue(props.getAsJsonObject("symptom").getAsJsonArray("enum").toString().contains("AUTO"));
+    assertTrue(props.getAsJsonObject("symptom").getAsJsonArray("enum").toString().contains("AUTONOMOUS"));
+    JsonObject diagnosisCase = props.getAsJsonObject("diagnosisCase");
+    JsonObject caseFields = diagnosisCase.getAsJsonObject("properties");
+    assertTrue(caseFields.has("caseId"));
+    assertTrue(caseFields.has("windowStartEpochSeconds"));
+    assertTrue(caseFields.has("windowEndEpochSeconds"));
+    assertTrue(caseFields.has("processModelId"));
+    assertTrue(caseFields.has("processModelRevision"));
+    assertEquals("string",
+        caseFields.getAsJsonObject("dataSources").getAsJsonObject("additionalProperties").get("type").getAsString());
+    assertTrue(diagnosisCase.getAsJsonObject("dependentRequired").has("windowStartEpochSeconds"));
+    assertEquals("string",
+        props.getAsJsonObject("tagToEquipment").getAsJsonObject("additionalProperties").get("type").getAsString());
 
     String output = SchemaCatalog.getSchema("run_root_cause_analysis", "output");
     assertNotNull(output);
     JsonObject outputRoot = JsonParser.parseString(output).getAsJsonObject();
     assertEquals("RootCauseAnalysisOutput", outputRoot.get("title").getAsString());
     assertTrue(outputRoot.getAsJsonObject("properties").has("hypotheses"));
+    assertTrue(outputRoot.getAsJsonObject("properties").has("diagnosisCase"));
+    assertTrue(outputRoot.getAsJsonObject("properties").has("mode"));
+    assertTrue(outputRoot.getAsJsonObject("properties").has("inferredSymptom"));
+    assertTrue(outputRoot.getAsJsonObject("properties").has("causalEdges"));
   }
 
   @Test
