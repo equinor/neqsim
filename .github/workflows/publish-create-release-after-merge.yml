@@ -103,17 +103,19 @@ jobs:
     steps:
       - name: Check out neqsim java project
         uses: actions/checkout@v7
-      - name: Set up Java 21 environment
+      - name: Set up Java 8 environment
         uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '8'
           cache: 'maven'
       # Package an inventory that matches this commit; the generator is stdlib-only.
       - name: Regenerate engineering capability inventory for this commit
         run: python3 devtools/build_engineering_coverage.py
-      - name: Build and test the Java 8 release JAR
-        run: mvn -B package --file pomJava8.xml -Dtest=GeneralCapabilityRunnerTest -Djacoco.skip=true -ntp
+      - name: Test Java 8 process flash
+        run: mvn -B -ntp -f pomJava8.xml -pl :neqsim-process test '-Dtest=ThermodynamicOperationsTest#testFlash' -Dsurefire.failIfNoSpecifiedTests=true -Djacoco.skip=true
+      - name: Build the Java 8 release JAR
+        run: mvn -B -ntp -f pomJava8.xml package -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
       - name: Copy jar file to staging
         run: mkdir staging && cp "target/neqsim-${{ needs.get_versions.outputs.version_8 }}-Java8.jar" staging
       - uses: actions/upload-artifact@v7
@@ -139,10 +141,16 @@ jobs:
           cache: 'maven'
       - name: Regenerate engineering capability inventory for this commit
         run: python3 devtools/build_engineering_coverage.py
-      - name: Build and test the Java 17 release JAR
-        run: mvn -B package --file pom.xml -Dtest=GeneralCapabilityRunnerTest -Djacoco.skip=true -ntp
+      - name: Test Java 17 process flash
+        run: mvn -B -ntp -pl :neqsim-process test '-Dtest=ThermodynamicOperationsTest#testFlash' -Dsurefire.failIfNoSpecifiedTests=true -Djacoco.skip=true
+      - name: Build the Java 17 release JARs
+        run: mvn -B -ntp package -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
       - name: Copy jar file to staging
-        run: mkdir staging && cp "target/neqsim-${{ needs.get_versions.outputs.version }}.jar" staging
+        run: |
+          mkdir staging
+          cp "target/neqsim-${{ needs.get_versions.outputs.version }}-shaded.jar" staging
+          cd staging
+          sha256sum "neqsim-${{ needs.get_versions.outputs.version }}-shaded.jar" > "neqsim-${{ needs.get_versions.outputs.version }}-shaded.jar.sha256"
       - uses: actions/upload-artifact@v7
         with:
           name: jarfiles-java
@@ -166,8 +174,10 @@ jobs:
           cache: 'maven'
       - name: Regenerate engineering capability inventory for this commit
         run: python3 devtools/build_engineering_coverage.py
-      - name: Install NeqSim core to local Maven repo, do not test
-        run: mvn -B install -DskipTests -Dmaven.javadoc.skip=true -ntp
+      - name: Install MCP library and process dependency
+        run: mvn -B -pl :neqsim-agentic -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true -ntp
+      - name: Test MCP library
+        run: mvn -B -ntp -pl :neqsim-agentic test -Dtest=GeneralCapabilityRunnerTest -Dsurefire.failIfNoSpecifiedTests=true -Djacoco.skip=true
       - name: Build MCP server uber-jar
         run: |
           NEQSIM_VERSION=$(mvn -N help:evaluate -Dexpression=project.version -q -DforceStdout)
@@ -254,7 +264,8 @@ jobs:
 
             | Distribution | Asset | Runtime | Use this when |
             |--------------|-------|---------|---------------|
-            | NeqSim core library | `neqsim-${{ needs.get_versions.outputs.version }}.jar` | Java 17+ | You need Java 17 or Python `neqsim-python` compatibility. |
+            | NeqSim standalone library | `neqsim-${{ needs.get_versions.outputs.version }}-shaded.jar` | Java 17+ | You need a self-contained Java 17 process library. |
+            | NeqSim standalone checksum | `neqsim-${{ needs.get_versions.outputs.version }}-shaded.jar.sha256` | - | You want to verify the standalone library. |
             | NeqSim core library | `neqsim-${{ needs.get_versions.outputs.version }}-Java8.jar` | Java 8+ | You need Java 8 or Python `neqsim-python` compatibility. |
             | NeqSim MCP server | `neqsim-mcp-server-${{ needs.get_versions.outputs.version }}-runner.jar` | Java 21+ | You want VS Code Copilot, Claude Desktop, Cursor, or another MCP client to use NeqSim tools. |
             | NeqSim MCP server checksum | `neqsim-mcp-server-${{ needs.get_versions.outputs.version }}-runner.jar.sha256` | - | You want to verify the downloaded MCP runner jar. |
@@ -305,6 +316,8 @@ jobs:
               <version>${{ needs.get_versions.outputs.version }}</version>
             </dependency>
             ```
+            The Maven artifact is unshaded and resolves its runtime dependencies through Maven.
+            Agentic and MCP runner classes are available separately in `com.equinor.neqsim:neqsim-agentic`.
 
             ## Release notes
 

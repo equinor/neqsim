@@ -190,6 +190,39 @@ class ReleaseVersionGateTest(unittest.TestCase):
             names.index("Build and push Docker image"),
         )
 
+    def test_release_builds_skip_unused_coverage_and_use_matching_jdks(self):
+        central_workflow = WORKFLOW.with_name("publish-package-to-maven-central.yml")
+        steps = yaml.safe_load(central_workflow.read_text(encoding="utf-8"))["jobs"][
+            "publish"
+        ]["steps"]
+        java_setups = [
+            (index, step["with"]["java-version"])
+            for index, step in enumerate(steps)
+            if step.get("uses", "").startswith("actions/setup-java@")
+        ]
+        java8_build = next(
+            index
+            for index, step in enumerate(steps)
+            if step.get("name") == "Publish package (Java 8)"
+        )
+        modern_build = next(
+            index for index, step in enumerate(steps) if step.get("name") == "Publish package"
+        )
+        self.assertEqual([version for _, version in java_setups], ["8", "21"])
+        self.assertLess(java_setups[0][0], java8_build)
+        self.assertLess(java8_build, java_setups[1][0])
+        self.assertLess(java_setups[1][0], modern_build)
+        for step in steps:
+            if "./mvnw" in step.get("run", ""):
+                with self.subTest(step=step.get("name")):
+                    self.assertIn("-Djacoco.skip=true", step["run"])
+        for job in ("compile_java", "compile_java_8", "compile_mcp_server"):
+            for step in self.jobs[job]["steps"]:
+                command = step.get("run", "")
+                if "mvn -B" in command and "cd neqsim-mcp-server" not in command:
+                    with self.subTest(job=job, step=step.get("name")):
+                        self.assertIn("-Djacoco.skip=true", command)
+
     def test_all_release_builds_require_gate_and_matching_versions(self):
         expected = (
             "needs.get_versions.outputs.release_requested == 'true' && "
