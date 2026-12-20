@@ -115,8 +115,8 @@ have changed. Their JSON structure remains unchanged.
 `neqsim.process.util.monitor.Value` has also been removed; process response maps
 now contain `neqsim.thermo.util.readwrite.Value`. Migrate imports and recompile
 clients, including clients that read values from response maps. The monitor
-`FluidComponentResponse` remains available but is deprecated in favor of its
-`neqsim.thermo.util.readwrite` equivalent.
+`FluidComponentResponse` has also been removed; migrate imports to
+`neqsim.thermo.util.readwrite.FluidComponentResponse` and recompile callers.
 
 ### Layering rules (ArchUnit)
 

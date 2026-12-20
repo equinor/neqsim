@@ -80,14 +80,6 @@ and the modern distribution. Consumers of the slim
   `neqsim-agentic` module. Package names are unchanged. `ValidationResult` stays
   in core.
 
-The process-monitor `FluidResponse` has been removed; use
-`neqsim.thermo.util.readwrite.FluidResponse` and recompile callers of
-`FlashResult` and `ThreePhaseSeparatorResponse`. Their JSON shape is unchanged.
-The monitor `Value` has also been removed; process response maps now contain
-`neqsim.thermo.util.readwrite.Value`. Migrate imports and recompile clients that
-read those maps. The monitor `FluidComponentResponse` remains available but is
-deprecated in favor of its thermodynamic counterpart.
-
 ### Thermodynamics and process dependency boundaries
 
 `ArchitectureLayeringTest` checks the planned module boundaries. The black-oil

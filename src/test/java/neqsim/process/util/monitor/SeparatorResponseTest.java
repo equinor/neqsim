@@ -14,6 +14,7 @@ import neqsim.process.processmodel.ProcessSystem;
 import neqsim.standards.oilquality.Standard_ASTM_D6377;
 import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermo.util.readwrite.FluidComponentResponse;
 import neqsim.thermo.util.readwrite.FluidResponse;
 import neqsim.thermo.util.readwrite.Value;
 
@@ -127,13 +128,12 @@ public class SeparatorResponseTest {
     assertEquals(separator3phase.getGasOutStream().getFluid().getPressure(gasPressure.unit),
         pressure.get("value").getAsDouble(), 1e-8);
     FluidComponentResponse components = new FluidComponentResponse(inletStream.getFluid());
-    assertEquals(gson.toJsonTree(new neqsim.thermo.util.readwrite.FluidComponentResponse(inletStream.getFluid())),
-        gson.toJsonTree(components));
     Value moleFraction = components.properties.get("methane").get("Mole Fraction");
     assertEquals(Value.class, moleFraction.getClass());
     JsonObject serializedFraction = gson.toJsonTree(components).getAsJsonObject().getAsJsonObject("properties")
         .getAsJsonObject("methane").getAsJsonObject("Mole Fraction");
     assertEquals(moleFraction.value, serializedFraction.get("value").getAsString());
-    assertEquals(moleFraction.unit, serializedFraction.get("unit").getAsString());
+    assertEquals(1.0 / 3.0, serializedFraction.get("value").getAsDouble(), 1e-8);
+    assertEquals("-", serializedFraction.get("unit").getAsString());
   }
 }
