@@ -34,7 +34,8 @@ class ClassicAttractionTest {
       for (int i = 0; i < names.length; i++) {
         ComponentEosInterface component = (ComponentEosInterface) phase.getComponent(i);
         double moles = (mask & (1 << i)) == 0 ? 0.0 : i + 1.0;
-        component.setNumberOfMolesInPhase(moles);
+        component.setx(moles / 10.0);
+        component.setNumberOfMolesInPhase(10.0);
         weights[i] = moles * Math.sqrt(component.getaT());
       }
       double expected = 0.0;
