@@ -75,6 +75,18 @@ screening case may use labeled assumptions; an asset-specific verdict must
 identify missing decision-critical data. A thermodynamic operating-point model
 can answer duties without establishing installed capacity or safe operation.
 
+## Native aqueous tracer workflows
+
+For conservative salt or aqueous markers in a molecular-EOS process, check runtime
+availability of `Stream.setAqueousTracer` and follow the
+[native tracer guide](../../../docs/process/aqueous_tracer_transport.md).
+Use `AqueousTracerProcessSupport.requireSupported(process)` before the solve;
+never substitute an external feed-minus-products salt ledger for native transport.
+Check all actual outlet tracer and water-component amounts, dry/rewet behavior,
+and raw `Recycle.getAqueousTracerResidual` evidence. Preserve the explicit
+concentration/reference-volume basis. Unsupported equipment, electrolyte properties,
+density coupling and dynamic vessel tracer residence times remain unqualified.
+
 ## Modeling Choices
 
 Use `waterOut` for the three-phase separator water product. Repeated references

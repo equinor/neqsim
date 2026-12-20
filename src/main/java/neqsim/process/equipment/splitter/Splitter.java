@@ -21,6 +21,7 @@ import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
 import neqsim.thermo.mixingrule.EosMixingRuleType;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.tracer.AqueousTracerState;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
@@ -113,6 +114,8 @@ public class Splitter extends ProcessEquipmentBaseClass
   protected double lastFlowRate = 0.0;
   /** Inlet molar composition retained for recalculation checks. */
   protected double[] lastComposition = null;
+  /** Passive feed fingerprint from the last successful material split. */
+  private AqueousTracerState lastAqueousTracerState;
 
   /**
    * Constructor for Splitter.
@@ -402,7 +405,9 @@ public class Splitter extends ProcessEquipmentBaseClass
     if (inletStream.needRecalculation()) {
       return true;
     }
-    if (lastComposition == null || inletStream.getFluid().getFlowRate("kg/hr") <= 0.0 || lastFlowRate <= 0.0) {
+    if (lastComposition == null || inletStream.getFluid().getFlowRate("kg/hr") <= 0.0 || lastFlowRate <= 0.0
+        || !inletStream.getFluid().getAqueousTracerState()
+            .equals(lastAqueousTracerState == null ? AqueousTracerState.empty() : lastAqueousTracerState)) {
       return true;
     }
     if (inletStream.getFluid().getTemperature() == lastTemperature
@@ -421,9 +426,13 @@ public class Splitter extends ProcessEquipmentBaseClass
   @Override
   public void run(UUID id) {
     oldSplitFactor = null;
-    if (checkAndHandleLowFlow(inletStream, id)) {
+    if (!inletStream.getFluid().getAqueousTracerState().hasPositiveMass() && checkAndHandleLowFlow(inletStream, id)) {
       // Propagate zero flow to all split outlets so downstream equipment also auto-bypasses.
       propagateZeroFlow(id, splitStream);
+      for (StreamInterface branch : splitStream) {
+        branch.getFluid().setAqueousTracerState(inletStream.getFluid().getAqueousTracerState());
+      }
+      lastAqueousTracerState = inletStream.getFluid().getAqueousTracerState();
       return;
     }
     double totSplit = 0.0;
@@ -477,6 +486,9 @@ public class Splitter extends ProcessEquipmentBaseClass
         double change = (moles * splitFactor[i] - moles > 0) ? 0.0 : moles * splitFactor[i] - moles;
         splitStream[i].getThermoSystem().addComponent(index, change);
       }
+      if (!inlet.getAqueousTracerState().isEmpty()) {
+        splitStream[i].getFluid().setAqueousTracerState(inlet.getAqueousTracerState().scaled(splitFactor[i]));
+      }
       ThermodynamicOperations thermoOps = new ThermodynamicOperations(splitStream[i].getThermoSystem());
       thermoOps.TPflashForModel();
       // Mole scaling invalidates the cached extensive caloric properties.
@@ -489,6 +501,7 @@ public class Splitter extends ProcessEquipmentBaseClass
     lastTemperature = inletStream.getFluid().getTemperature();
     lastPressure = inletStream.getFluid().getPressure();
     lastComposition = inletStream.getFluid().getMolarComposition().clone();
+    lastAqueousTracerState = inletStream.getFluid().getAqueousTracerState();
     oldSplitFactor = Arrays.copyOf(splitFactor, splitFactor.length);
 
     setCalculationIdentifier(id);
@@ -533,6 +546,7 @@ public class Splitter extends ProcessEquipmentBaseClass
     lastTemperature = inletStream.getFluid().getTemperature();
     lastPressure = inletStream.getFluid().getPressure();
     lastComposition = inletStream.getFluid().getMolarComposition().clone();
+    lastAqueousTracerState = inletStream.getFluid().getAqueousTracerState();
 
     double[] branchFlows = new double[splitStream.length];
     double totalFlow = 0.0;
@@ -661,6 +675,7 @@ public class Splitter extends ProcessEquipmentBaseClass
     flowRates = copy(state.flowRates);
     oldSplitFactor = copy(state.oldSplitFactor);
     lastComposition = copy(state.lastComposition);
+    lastAqueousTracerState = state.lastAqueousTracerState;
     flowUnit = state.flowUnit;
     transientSplitMode = state.mode;
     lastTemperature = state.values[0];
@@ -711,6 +726,8 @@ public class Splitter extends ProcessEquipmentBaseClass
     private final double[] oldSplitFactor;
     /** Captured inlet composition used for recalculation checks. */
     private final double[] lastComposition;
+    /** Captured immutable passive feed fingerprint. */
+    private final AqueousTracerState lastAqueousTracerState;
     /** Captured inlet state and design scalars, in restore order. */
     private final double[] values;
     /** Unit for the captured outlet flow rates. */
@@ -755,6 +772,7 @@ public class Splitter extends ProcessEquipmentBaseClass
       flowRates = copy(source.flowRates);
       oldSplitFactor = copy(source.oldSplitFactor);
       lastComposition = copy(source.lastComposition);
+      lastAqueousTracerState = source.lastAqueousTracerState;
       flowUnit = source.flowUnit;
       mode = source.transientSplitMode;
       values = new double[] {source.lastTemperature, source.lastPressure, source.lastFlowRate,

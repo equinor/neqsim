@@ -1,0 +1,13 @@
+{
+  "sourceCommit": "16cd5f29a6b6332ad0c7efd7fe62eaa7274cd25a",
+  "sha256": "b8b569a0be2b4734a49d5ff99742294324bda173dc62ae02ca3c84dc368379e7",
+  "serializedClass": "neqsim.thermo.system.SystemSrkEos",
+  "basis": "1001 kg/hr methane/ethane carrier at300K,20bara; no native tracer field exists in generator SystemThermo",
+  "jdk": "Temurin21.0.13.1+2",
+  "generator": "aqueous-tracer-legacy-fixture-generator.java.txt",
+  "validationScope": "Unmodified SystemInterface/SystemThermo and current relevant equipment sources at sourceCommit, compiled in a bounded Maven harness against the verified core cache. This is a genuine pre-field serialized object, not a full released-artifact fixture.",
+  "sourceSha256": {
+    "src/main/java/neqsim/thermo/system/SystemInterface.java": "831b2a70f8c6edd2c7edcdf4dc38560bb36ce1cd9c50823f062655f573c65b3e",
+    "src/main/java/neqsim/thermo/system/SystemThermo.java": "d5a4e4667f3330fdfeaa3e1768d908474321cefaadee8718e393de22ad2e6176"
+  }
+}

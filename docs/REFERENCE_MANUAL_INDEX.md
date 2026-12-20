@@ -316,6 +316,7 @@ See the [property method alignment audit](physical_properties/method_alignment_a
 | Document           | Path                                                                             | Description               |
 | ------------------ | -------------------------------------------------------------------------------- | ------------------------- |
 | Streams            | [docs/process/equipment/streams.md](process/equipment/streams.md)                   | Stream models             |
+| Native aqueous tracers | [docs/process/aqueous_tracer_transport.md](process/aqueous_tracer_transport.md) | Native passive mass-flow ownership, mixer/splitter and separator entrainment, dry/rewet conservation, raw recycle residuals and explicit mg/kg/PTB bases |
 | Mixers/Splitters   | [docs/process/equipment/mixers_splitters.md](process/equipment/mixers_splitters.md) | Mixer and splitter models |
 | Equipment Overview | [docs/process/equipment/README.md](process/equipment/README.md)                           | Equipment module overview |
 | Complete Equipment Catalog | [docs/process/equipment/equipment_catalog.md](process/equipment/equipment_catalog.md) | Source-generated inventory of every concrete `ProcessEquipmentInterface` class and its maintained guide |

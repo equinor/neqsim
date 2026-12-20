@@ -169,9 +169,15 @@ public class RecycleController implements Serializable {
    *
    * @param recycle recycle to test
    * @return true when the recycle is locked inactive or has been auto-deactivated on low flow
+   * @throws IllegalStateException if bypass would hide a stale or unconverged native tracer criterion
    */
   private static boolean isDeactivated(Recycle recycle) {
-    return recycle.isLockedInactive() || !recycle.isActive();
+    boolean skipped = recycle.isLockedInactive() || !recycle.isActive();
+    if (skipped && !(recycle.getMaxNormalizedAqueousTracerError() <= 1.0)) {
+      throw new IllegalStateException("Cannot bypass recycle '" + recycle.getName()
+          + "' without a current converged aqueous-tracer comparison; unlock/reactivate and solve the native transport");
+    }
+    return skipped;
   }
 
   /**
@@ -286,6 +292,7 @@ public class RecycleController implements Serializable {
   private static boolean hasReusableAcceptedState(Recycle recycle) {
     return recycle.getIterations() > 1 && recycle.solved()
         && recycle.getMaxNormalizedComponentError() <= ACCEPTED_STATE_TOLERANCE_FRACTION
+        && recycle.getMaxNormalizedAqueousTracerError() <= ACCEPTED_STATE_TOLERANCE_FRACTION
         && isWithinReuseTolerance(recycle.getErrorFlow(), recycle.getFlowTolerance())
         && isWithinReuseTolerance(recycle.getErrorComposition(), recycle.getCompositionTolerance())
         && isWithinReuseTolerance(recycle.getErrorTemperature(), recycle.getTemperatureTolerance())
@@ -306,9 +313,9 @@ public class RecycleController implements Serializable {
 
   /**
    * Compute the maximum tolerance-normalized error across all registered recycles. Each recycle contributes the largest
-   * of its flow, composition, temperature, pressure and selected component errors divided by their tolerances. A value
-   * below 1.0 means every recycle is within its tolerances. Used by the process solver to detect a stalled
-   * (non-improving) recycle set so it can stop early instead of iterating to the cap.
+   * of its flow, composition, temperature, pressure, selected component and native aqueous-tracer errors divided by
+   * their tolerances. A value below 1.0 means every recycle is within its tolerances. Used by the process solver to
+   * detect a stalled (non-improving) recycle set so it can stop early instead of iterating to the cap.
    *
    * @return the maximum normalized recycle error, or 0.0 when there are no recycles
    */
@@ -319,6 +326,7 @@ public class RecycleController implements Serializable {
         continue;
       }
       maxNorm = Math.max(maxNorm, recyc.getMaxNormalizedComponentError());
+      maxNorm = Math.max(maxNorm, recyc.getMaxNormalizedAqueousTracerError());
       maxNorm = Math.max(maxNorm, normalizedError(recyc.getErrorFlow(), recyc.getFlowTolerance()));
       maxNorm = Math.max(maxNorm, normalizedError(recyc.getErrorComposition(), recyc.getCompositionTolerance()));
       maxNorm = Math.max(maxNorm, normalizedError(recyc.getErrorTemperature(), recyc.getTemperatureTolerance()));
