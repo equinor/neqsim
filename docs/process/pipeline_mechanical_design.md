@@ -363,6 +363,21 @@ triggers without claiming a safe span or DNV acceptance. See the
 
 ### Weight Components
 
+The weight and area getters, map and both JSON exports use the current
+geometry. For example, at 609.6 mm OD and a steel density of 7850 kg/m³,
+increasing the nominal wall from 15.9 to 25.4 mm changes the steel mass
+from 232.80 to 365.94 kg/m. This follows directly from the annulus
+area $\pi t(D-t)$ times density. With no nominal wall, the calculator
+uses the current minimum wall. The layer contributions are available in
+the map under `weightAndBuoyancy`.
+
+The calculator remembers the last contents density, support deflection,
+expansion loop and span load case. An explicit contents density of zero
+requests an empty pipe. Without a submerged calculation the reported
+content and submerged values remain zero. When reopening a serialized
+calculator from an older version, run the optional load cases and estimates
+again to supply inputs the older file did not retain.
+
 ```java
 calc.setPipelineLength(50000.0);  // 50 km
 calc.setCoatingType("3LPE");
@@ -373,14 +388,12 @@ calc.calculateWeightsAndAreas();
 
 // Results per meter
 double steelWeight = calc.getSteelWeightPerMeter();      // kg/m
-double coatingWeight = calc.getCoatingWeightPerMeter();  // kg/m
-double concreteWeight = calc.getConcreteWeightPerMeter(); // kg/m
 double totalDry = calc.getTotalDryWeightPerMeter();      // kg/m
 ```
 
 ### Submerged Weight
 
-$$W_{sub} = W_{dry} + W_{contents} - \rho_{sw} \cdot g \cdot V_{disp}$$
+$$W_{sub} = W_{dry} + W_{contents} - \rho_{sw} \cdot V_{disp}$$
 
 **Code:**
 ```java
@@ -486,6 +499,13 @@ double insThickness = calc.calculateInsulationThickness(
 ---
 
 ## Cost Estimation
+
+Once requested, cost and labor estimates refresh when read. Generating
+the bill of materials also calculates costs. An explicit support deflection
+takes precedence over the 10 mm costing default. That default applies
+only to onshore lines at zero or negative water depth. Moving to a subsea
+installation drops the automatic supports. Separate support studies retain
+the specified deflection limit.
 
 ### Cost Components
 
