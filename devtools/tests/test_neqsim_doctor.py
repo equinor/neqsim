@@ -340,6 +340,117 @@ def test_cli_from_a_different_interpreter_is_flagged(monkeypatch, tmp_path):
     assert any(r["name"] == "'neqsim' interpreter" for r in doctor._results)
 
 
+def test_fix_cli_uses_configured_interpreter_in_powershell(monkeypatch, capsys):
+    selected = os.path.abspath("/configured/Sam's Python/python")
+    monkeypatch.setenv("NEQSIM_PYTHON", selected)
+    monkeypatch.setattr(doctor.sys, "platform", "win32")
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        return subprocess.CompletedProcess(
+            command,
+            0,
+            '{"python": "C:\\\\Python\\\\Sam\'s python.exe", '
+            '"cli": "C:\\\\site\\\\neqsim_cli.py"}',
+            "",
+        )
+
+    monkeypatch.setattr(doctor.subprocess, "run", run)
+    assert doctor.main(["--fix-cli"]) == 0
+    assert calls[0][0] == selected
+    output = capsys.readouterr().out
+    assert "function global:neqsim { & 'C:\\Python\\Sam''s python.exe'" in output
+    assert "alias" in output and "PATH" in output
+
+
+def test_fix_cli_fails_when_configured_python_cannot_load_cli(monkeypatch, capsys):
+    selected = os.path.abspath("/configured/python")
+    monkeypatch.setenv("NEQSIM_PYTHON", selected)
+    monkeypatch.setattr(
+        doctor.subprocess,
+        "run",
+        lambda command, **kwargs: subprocess.CompletedProcess(
+            command, 0, '{"python": "/configured/python", "cli": null}', ""
+        ),
+    )
+    assert doctor.main(["--fix-cli"]) == 1
+    assert "not installed" in capsys.readouterr().out
+
+
+def test_fix_cli_fails_without_falling_back_if_configured_python_is_missing(
+    monkeypatch, tmp_path, capsys
+):
+    monkeypatch.setenv("NEQSIM_PYTHON", str(tmp_path / "missing-python"))
+    assert doctor.main(["--fix-cli"]) == 1
+    assert "Cannot check the selected Python" in capsys.readouterr().out
+
+
+def test_fix_cli_printed_posix_function_runs_selected_python(
+    monkeypatch, tmp_path, capsys
+):
+    import sys
+
+    monkeypatch.delenv("NEQSIM_PYTHON", raising=False)
+    monkeypatch.setattr(doctor.sys, "platform", "linux")
+    (tmp_path / "neqsim_cli.py").write_text(
+        "import sys; print(sys.executable); print(repr(sys.argv[1:]))\n"
+    )
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    assert doctor.main(["--fix-cli"]) == 0
+    output = capsys.readouterr().out
+    function = next(line for line in output.splitlines() if line.startswith("neqsim()"))
+    result = subprocess.run(
+        ["/bin/sh", "-c", function + "; neqsim 'argument with spaces'"],
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=tmp_path,
+    )
+    assert result.stdout.splitlines() == [sys.executable, "['argument with spaces']"]
+
+
+def test_doctor_help_lists_available_options(capsys):
+    with pytest.raises(SystemExit) as exc:
+        doctor.main(["--help"])
+    assert exc.value.code == 0
+    output = capsys.readouterr().out
+    assert output.startswith("usage: neqsim doctor ")
+    for option in (
+        "--verbose",
+        "--update",
+        "--update-neqsim",
+        "--fix-cli",
+        "--plugin-root",
+        "--skip-jar",
+        "--fix",
+        "--repair-python",
+        "--repair-base",
+        "--host",
+        "--mcp-config",
+    ):
+        assert option in output
+    assert "without applying fixes" in " ".join(output.split())
+
+
+@pytest.mark.parametrize("argument", ["--not-an-option", "--update-neq", "invalid"])
+def test_doctor_cli_rejects_invalid_arguments(tmp_path, argument):
+    import sys
+
+    env = {**os.environ, "PYTHONPATH": os.path.dirname(doctor.__file__)}
+    result = subprocess.run(
+        [sys.executable, "-m", "neqsim_cli", "doctor", argument],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 2
+    assert "unrecognized arguments" in result.stderr
+    assert "NeqSim Doctor - Environment Diagnostic" not in result.stdout
+
+
 def test_verbose_doctor_reports_settings_and_allowlisted_environment(
     isolated_doctor, monkeypatch, capsys, tmp_path
 ):
@@ -707,8 +818,12 @@ def test_update_neqsim_probes_package_in_fresh_interpreter(
     package = tmp_path / "neqsim"
     (package / "lib").mkdir(parents=True)
     (package / "__init__.py").write_text("raise RuntimeError('must not import')\n")
+    dist = tmp_path / "neqsim-3.32.0.dist-info"
+    dist.mkdir()
+    (dist / "METADATA").write_text("Name: neqsim\nVersion: 3.32.0\n")
     jar = package / "lib" / "neqsim-3.32.0.jar"
     jar.touch()
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("PYTHONPATH", str(tmp_path))
     monkeypatch.delenv("NEQSIM_JAR", raising=False)
     monkeypatch.setattr(
@@ -723,7 +838,7 @@ def test_update_neqsim_probes_package_in_fresh_interpreter(
 
     monkeypatch.setattr(doctor.subprocess, "run", run)
     assert doctor.main(["--update-neqsim"]) == 0
-    assert str(jar) in capsys.readouterr().out
+    assert jar.name in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

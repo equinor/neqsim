@@ -253,7 +253,7 @@ Typical fixes:
 | no packaged JAR | `<python-executable> -m pip install neqsim` or set `NEQSIM_JAR` |
 | `NeqSimSourceMismatchError` from `neqsim_init` | For multiple distinct NeqSim JARs, keep one provider. For a missing class, wrong source or changed JAR, check the classpath and start a fresh kernel with `neqsim_init` first. For an unknown source, use a class loader that exposes a local file or JAR resource. The [Jupyter guide](../../../docs/development/jupyter_development_workflow.md#the-namespace-object) explains the paths and when a startup digest is available. |
 | `NeqSimStaleClassesError` from `neqsim_init` | `target/classes` (or the JAR) was rebuilt after the running JVM started, so it still runs the old classes. Restart Python/the kernel, or call `neqsim_init(recompile=True)` in a notebook |
-| `neqsim` on PATH may come from another interpreter | copy the absolute interpreter command printed by doctor (PowerShell on Windows); a user-site Scripts folder can also belong to the same interpreter |
+| `neqsim` on PATH may come from another interpreter | use `neqsim doctor --fix-cli` and copy its session-only PowerShell or POSIX function; it selects `NEQSIM_PYTHON` when set. A user-site Scripts folder can also belong to the same interpreter |
 | packaged JAR is outdated | explicitly run `<python> -m neqsim_cli doctor --update-neqsim` for the intended interpreter; it upgrades the Python package and verifies the JAR, but does not replace `NEQSIM_JAR` or repair Python |
 | task root not writable | choose another folder with `--set-task-root` or `--set-base-folder` |
 

@@ -8,6 +8,7 @@ Usage:
     neqsim doctor          # run all checks
     neqsim doctor --fix    # legacy flag; currently runs checks without fixes
     neqsim doctor --update-neqsim  # update the Python package and packaged JAR
+    neqsim doctor --fix-cli  # print a session-only command for the selected Python
     neqsim doctor --repair-python  # explicitly prepare a new Windows environment
     neqsim doctor --skip-jar  # check a CLI installation before the Java build
     neqsim doctor --verbose  # include setup settings and runtime details
@@ -2050,6 +2051,71 @@ def check_cross_tool_files():
         )
 
 
+def fix_cli_interpreter():
+    """Print a shell function that invokes the configured Python for this session."""
+    target = os.environ.get("NEQSIM_PYTHON") or sys.executable
+    if not os.path.isabs(target):
+        print(f"NEQSIM_PYTHON must be an absolute interpreter path: {target}")
+        return 1
+    probe = (
+        "import importlib.util,json,sys; "
+        "spec=importlib.util.find_spec('neqsim_cli'); "
+        "print(json.dumps({'python':sys.executable,"
+        "'cli':spec.origin if spec else None}))"
+    )
+    try:
+        result = subprocess.run(
+            [target, "-c", probe], capture_output=True, text=True, timeout=30
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"Cannot check the selected Python {target}: {error}")
+        return 1
+    if result.returncode:
+        print(
+            f"Cannot check the selected Python {target} "
+            f"(exit {result.returncode}): {result.stderr.strip()}"
+        )
+        return 1
+    try:
+        info = json.loads(result.stdout)
+        if (
+            not isinstance(info, dict)
+            or not isinstance(info.get("python"), str)
+            or not info["python"]
+        ):
+            raise ValueError("missing interpreter path")
+    except ValueError as error:
+        print(f"Cannot interpret selected Python check: {error}")
+        return 1
+    if not isinstance(info.get("cli"), str) or not info["cli"]:
+        print(
+            f"neqsim_cli is not installed for {info['python']}; no command was changed."
+        )
+        return 1
+    python = info["python"]
+    print(f"Selected Python: {python}")
+    print(f"CLI module: {info['cli']}")
+    if sys.platform == "win32":
+        quoted = "'" + python.replace("'", "''") + "'"
+        print(
+            "Run this in the current PowerShell session "
+            "(this command cannot change its parent shell):"
+        )
+        print(f"function global:neqsim {{ & {quoted} -m neqsim_cli @args }}")
+        print(
+            "Use `Get-Command neqsim` to check precedence; an existing alias "
+            "can take precedence over this function. CMD is not supported."
+        )
+    else:
+        print("Run this in the current POSIX shell:")
+        print(f'neqsim() {{ {shlex.quote(python)} -m neqsim_cli "$@"; }}')
+        print("Use `type neqsim` to check precedence; an alias can take precedence.")
+    print(
+        "The function is session-only; PATH and the installed executables are unchanged."
+    )
+    return 0
+
+
 def check_cli_on_path():
     """Check that the ``neqsim`` console script resolves on PATH.
 
@@ -2080,11 +2146,12 @@ def check_cli_on_path():
         if own_scripts and not _same_dir(os.path.dirname(resolved), own_scripts):
             _warn(
                 "'neqsim' interpreter",
-                f"the command on PATH comes from {os.path.dirname(resolved)}, not from the "
-                f"interpreter running this check ({own_scripts})",
-                fix_hint="These are different installs and can disagree. Use "
+                f"the command on PATH is in {os.path.dirname(resolved)}, while this "
+                f"interpreter's standard scripts directory is {own_scripts}",
+                fix_hint="They may be different installs (a user-site Scripts folder "
+                "can belong to this interpreter). Use "
                 f"`{module_form}` to be certain which one you "
-                "run.",
+                "run, or `neqsim doctor --fix-cli` for the configured interpreter.",
             )
         return
 
@@ -2296,8 +2363,14 @@ def check_git():
 def main(argv=None):
     """Run health checks, optionally skipping JAR checks or printing details."""
     argv = sys.argv[1:] if argv is None else argv
-    parser = argparse.ArgumentParser(description="Check your NeqSim environment.")
-    parser.add_argument("--verbose", action="store_true")
+    parser = argparse.ArgumentParser(
+        prog="neqsim doctor",
+        description="Check your NeqSim environment.",
+        allow_abbrev=False,
+    )
+    parser.add_argument(
+        "--verbose", action="store_true", help="show detailed setup diagnostics"
+    )
     parser.add_argument(
         "--update", action="store_true", help="reinstall the plugin toolkit"
     )
@@ -2307,10 +2380,21 @@ def main(argv=None):
         help="upgrade the NeqSim Python package and verify its packaged JAR",
     )
     parser.add_argument(
+        "--fix-cli",
+        action="store_true",
+        help="show a session-only shell command for the configured Python",
+    )
+    parser.add_argument(
         "--plugin-root", metavar="PATH", help="select the NeqSim plugin root"
     )
-    parser.add_argument("--skip-jar", action="store_true")
-    parser.add_argument("--fix", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument(
+        "--skip-jar", action="store_true", help="skip the workspace JAR build check"
+    )
+    parser.add_argument(
+        "--fix",
+        action="store_true",
+        help="legacy compatibility option; runs checks without applying fixes",
+    )
     parser.add_argument(
         "--repair-python",
         action="store_true",
@@ -2321,13 +2405,18 @@ def main(argv=None):
         metavar="PATH",
         help="use an explicitly approved writable base with --repair-python",
     )
-    parser.add_argument("--host", choices=MCP_HOSTS, default="auto")
+    parser.add_argument(
+        "--host",
+        choices=MCP_HOSTS,
+        default="auto",
+        help="select the host whose MCP registration is checked (default: auto)",
+    )
     parser.add_argument(
         "--mcp-config", metavar="FILE", help="Active host configuration to inspect"
     )
     args = parser.parse_args(argv)
-    if sum((args.update, args.update_neqsim, args.repair_python)) > 1:
-        parser.error("--update, --update-neqsim and --repair-python cannot be combined")
+    if sum((args.update, args.update_neqsim, args.repair_python, args.fix_cli)) > 1:
+        parser.error("update and repair options cannot be combined")
     if args.plugin_root and not (args.update or args.verbose or args.repair_python):
         parser.error("--plugin-root requires --update, --verbose or --repair-python")
     if args.repair_base and not args.repair_python:
@@ -2338,6 +2427,8 @@ def main(argv=None):
         return update_plugin_toolkit(args.plugin_root)
     if args.update_neqsim:
         return update_neqsim_package()
+    if args.fix_cli:
+        return fix_cli_interpreter()
     _results.clear()
     print("=" * 60)
     print("  NeqSim Doctor - Environment Diagnostic")
