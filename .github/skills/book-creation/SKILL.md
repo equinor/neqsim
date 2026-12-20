@@ -1,7 +1,7 @@
 ---
 name: book-creation
 description: "PaperLab skill for book creation workflows in scientific writing and book production."
-last_verified: "2026-09-12"
+last_verified: "2026-12-20"
 ---
 
 # Skill: Book Creation in PaperLab
@@ -698,7 +698,7 @@ Ghostscript. The original is kept as `book.pre-pdfx.pdf`.
 ### 9f. NeqSim integration for scientific writing
 
 For chapters that defend numbers via NeqSim simulation, load the companion
-skill `skills/neqsim-in-writing/SKILL.md`. It covers the dual-boot setup
+skill [`neqsim-in-writing`](../neqsim-in-writing/SKILL.md). It covers the dual-boot setup
 cell, claim-to-test linkage (`@neqsim:claim`), equation-to-Java method
 cross-references (`@neqsim:eq`), units enforcement against
 `nomenclature.yaml`, and notebook-driven figure / results-table injection
