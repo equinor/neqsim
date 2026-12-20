@@ -165,8 +165,7 @@ class MethaneWaterCpaTemperatureAssessmentTest {
 
     SystemInterface copy = candidate.state.fluid.clone();
     new ThermodynamicOperations(copy).TPflash();
-    assertEquals(candidate.state.molality("methane"), molality(copy, "methane"), 1.0e-10,
-        "candidate survives cloning");
+    assertEquals(candidate.state.molality("methane"), molality(copy, "methane"), 1.0e-10, "candidate survives cloning");
     copy.setTemperature(546.75);
     copy.setPressure(119.0);
     new ThermodynamicOperations(copy).TPflash();
