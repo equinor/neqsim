@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-12-19"
+last_verified: "2026-12-20"
 ---
 
 # NeqSim API Patterns
@@ -604,6 +604,8 @@ sep.run();
   `gas→oil`, `gas→aqueous`, `oil→aqueous`, `aqueous→oil`.
 - With `specifiedStream="product"`, `val` is clamped: `≤0` transfers nothing,
   `≥1` transfers the entire source phase.
+  For a product target, check the available free phase before interpreting the result.
+  A 1 vol% water target requires 1 volume of free water per 99 volumes of oil.
 
 **Typical screening values** (indicative only — always defer to the project
 separation spec / datasheet; for rigorous physics use the enhanced entrainment

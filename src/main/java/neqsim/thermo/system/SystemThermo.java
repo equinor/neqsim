@@ -839,64 +839,48 @@ public abstract class SystemThermo implements SystemInterface {
     int phaseNumbFrom = getPhaseNumberOfPhase(fromPhaseName);
     int phaseNumbTo = getPhaseNumberOfPhase(toPhaseName);
 
-    if (specifiedStream.equals("feed")) {
-      moleFraction = fraction;
-    } else if (specifiedStream.equals("product")) {
-      double moleFractionFrom = getMoleFraction(phaseNumbFrom);
-      if (fraction <= 0.0) {
-        moleFraction = 0.0;
-      } else if (fraction >= 1.0) {
-        moleFraction = moleFractionFrom;
+    PhaseInterface source = getPhase(phaseNumbFrom);
+    PhaseInterface receiver = getPhase(phaseNumbTo);
+    if ("product".equals(specifiedStream)) {
+      if (source.getNumberOfMolesInPhase() <= 0.0) {
+        return;
+      }
+      // For a final product fraction f, transfer f/(1-f) times the receiving inventory.
+      // The result is a fraction of the source itself, so its upper bound is one, not beta.
+      if (fraction >= 1.0) {
+        moleFraction = 1.0;
       } else {
-        double molesToTransfer = 0.0;
-
+        double ratio = fraction / (1.0 - fraction);
         switch (specification) {
-        case "mole": {
-          double molesInToPhase = getPhase(phaseNumbTo).getNumberOfMolesInPhase();
-          molesToTransfer = fraction / (1.0 - fraction) * molesInToPhase;
+        case "mole":
+          moleFraction = ratio * receiver.getNumberOfMolesInPhase() / source.getNumberOfMolesInPhase();
           break;
-        }
-        case "mass": {
+        case "mass":
+          moleFraction = ratio * receiver.getMass() / source.getMass();
+          break;
+        case "volume":
           initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
-          double massInToPhase = getPhase(phaseNumbTo).getMass();
-          double massToTransfer = fraction / (1.0 - fraction) * massInToPhase;
-          double maxTransfer = getPhase(phaseNumbFrom).getMass();
-          massToTransfer = Math.min(massToTransfer, maxTransfer);
-          molesToTransfer = massToTransfer / getPhase(phaseNumbFrom).getMolarMass();
+          moleFraction = ratio * receiver.getCorrectedVolume() / source.getCorrectedVolume();
           break;
-        }
-        case "volume": {
-          initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
-          double volumeInToPhase = getPhase(phaseNumbTo).getVolume("m3");
-          double volumeToTransfer = fraction / (1.0 - fraction) * volumeInToPhase;
-          double maxVolume = getPhase(phaseNumbFrom).getVolume("m3");
-          volumeToTransfer = Math.min(volumeToTransfer, maxVolume);
-          double densityFrom = getPhase(phaseNumbFrom).getDensity("kg/m3");
-          double massToTransfer = volumeToTransfer * densityFrom;
-          molesToTransfer = massToTransfer / getPhase(phaseNumbFrom).getMolarMass();
-          break;
-        }
         default:
           throw new RuntimeException("unit not supported " + specification);
         }
-
-        double maxMoles = getPhase(phaseNumbFrom).getNumberOfMolesInPhase();
-        molesToTransfer = Math.min(molesToTransfer, maxMoles);
-        double moleFractionToTransfer = molesToTransfer / getTotalNumberOfMoles();
-        moleFraction = moleFractionToTransfer / moleFractionFrom;
-
-        if (moleFraction > moleFractionFrom) {
-          logger.debug("error in addPhaseFractionToPhase()...to low fraction in from phase");
-          moleFraction = moleFractionFrom;
-        }
+        moleFraction = Math.min(1.0, moleFraction);
       }
     }
 
-    for (int i = 0; i < getPhase(0).getNumberOfComponents(); i++) {
-      double change = 0.0;
-      change = getPhase(phaseNumbFrom).getComponent(i).getNumberOfMolesInPhase() * moleFraction;
+    for (int i = 0; i < numberOfComponents; i++) {
+      double change = source.getComponent(i).getNumberOfMolesInPhase() * moleFraction;
       addComponent(i, change, phaseNumbTo);
       addComponent(i, -change, phaseNumbFrom);
+    }
+    if (moleFraction == 1.0) {
+      // Keep a finite composition for the empty source. Normalizing zero moles would give NaN.
+      for (int i = 0; i < numberOfComponents; i++) {
+        ComponentInterface component = receiver.getComponent(i);
+        component.setx(component.getNumberOfMolesInPhase() / receiver.getNumberOfMolesInPhase());
+      }
+      return;
     }
     init_x_y();
   }

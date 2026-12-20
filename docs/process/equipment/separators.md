@@ -336,6 +336,12 @@ void setEntrainment(double val, String specType, String specifiedStream,
 - **`"feed"`** - The fraction is taken from the source phase present at transfer, not from the total mixed feed.
 - **`"product"`** - The fraction is relative to the outlet product stream composition
 
+For one product transfer with fraction $f$ between zero and one, the requested amount is
+$f/(1-f)$ times the receiving phase inventory on the selected basis. A 1 vol% specification
+therefore needs 1 m³ of free water per 99 m³ of oil. The calculation uses phase mass divided
+by density and transfers at most the available free water. Dissolved water is already part
+of the oil phase. Reflashing the outlet can redistribute the transferred components.
+
 > **Note:** When `specifiedStream` is `"product"`, `val` is clamped to the physical range: a value of `0` or less transfers nothing, and a value of `1` or more transfers the entire source phase. Use `"product"` when you want the entrainment expressed as a fraction of the receiving outlet stream (e.g., 0.5 mass% water-in-oil in the oil product).
 
 ### Carry-over into produced water
