@@ -16,7 +16,7 @@ The corresponding skills are `neqsim-code-health`, `neqsim-safe-refactoring` and
 The [Code Health workflow](../../.github/workflows/ai-code-health.yml) runs the
 native Maven check goals on the candidate checkout. A violation of any blocking
 rule fails the job, regardless of when it was introduced. The workflow uploads
-broader findings for review. Run local checks with JDK 17 or newer; exact vendor
+broader findings for review. Run local checks with JDK 21 or newer; exact vendor
 and patch versions are not required. Report checks that could not run as pending CI.
 
 Run the import and unused-local checks before compilation. The same Checkstyle
@@ -25,10 +25,10 @@ run records console-output findings at `info` severity in
 the Checkstyle gate.
 
 ```bash
-./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process checkstyle:check pmd:check
+./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process validate checkstyle:check pmd:check
 ```
 
-Run the reports and compiled-code check with JDK 17 or newer:
+Run the reports and compiled-code check with JDK 21 or newer:
 
 ```bash
 ./mvnw -B -ntp -DskipTests clean compile
@@ -87,7 +87,7 @@ from the caller; inspect the caller before adding another initialisation. Fix ge
 violations and narrowly scope any reviewed suppression of a demonstrated false
 positive. The full SpotBugs report includes these findings for review.
 CI separately caps Maven at 1 GiB so the parent and fork fit a normal hosted runner.
-The static-analysis job uses JDK 17. Compile, prepare input, then analyze in that
+The static-analysis job uses JDK 21. Compile, prepare input, then analyze in that
 order. Preparation archives every compiled class in sorted entry order with fixed
 ZIP metadata; SpotBugs scans this single nested archive instead of filesystem order.
 The manifest records class count and content/archive fingerprints and is retained
