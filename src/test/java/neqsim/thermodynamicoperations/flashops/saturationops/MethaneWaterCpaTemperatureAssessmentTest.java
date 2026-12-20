@@ -28,16 +28,14 @@ import neqsim.thermodynamicoperations.flashops.saturationops.NeutralGasBrineQual
 import neqsim.thermodynamicoperations.flashops.saturationops.NeutralGasBrineQualificationAssessmentTest.State;
 
 /**
- * Selects one bounded, shared methane-water CPA temperature slope against the IAPWS saturation
- * Henry reference, then evaluates it without refitting against the McGee et al. methane/water/NaCl
- * matrix.
+ * Selects one bounded, shared methane-water CPA temperature slope against the IAPWS saturation Henry reference, then
+ * evaluates it without refitting against the McGee et al. methane/water/NaCl matrix.
  *
  * <p>
- * The IAPWS G7-04 reference and Crovetto, Fernandez-Prini and Japas (1982),
- * https://doi.org/10.1063/1.443074, define the calibration basis. McGee et al. (1981) is retained
- * as an independent high-pressure fluid-family holdout. The 298.15 K effective interaction is
- * anchored to the bundled parameter, so only one temperature coefficient is selected. All
- * overrides are system-local; this diagnostic changes no production parameter or default.
+ * The IAPWS G7-04 reference and Crovetto, Fernandez-Prini and Japas (1982), https://doi.org/10.1063/1.443074, define
+ * the calibration basis. McGee et al. (1981) is retained as an independent high-pressure fluid-family holdout. The
+ * 298.15 K effective interaction is anchored to the bundled parameter, so only one temperature coefficient is selected.
+ * All overrides are system-local; this diagnostic changes no production parameter or default.
  *
  * @author OpenAI
  * @version 1.0
@@ -66,8 +64,7 @@ class MethaneWaterCpaTemperatureAssessmentTest {
   private static Double selectedSlope;
 
   /**
-   * Fits only the shared temperature slope and records baseline-versus-candidate calibration
-   * evidence.
+   * Fits only the shared temperature slope and records baseline-versus-candidate calibration evidence.
    *
    * @throws Exception if the retained report cannot be written
    */
@@ -164,8 +161,7 @@ class MethaneWaterCpaTemperatureAssessmentTest {
 
     SystemInterface copy = candidate.fluid.clone();
     new ThermodynamicOperations(copy).TPflash();
-    assertEquals(candidate.molality("methane"), molality(copy, "methane"), 1.0e-10,
-        "candidate survives cloning");
+    assertEquals(candidate.molality("methane"), molality(copy, "methane"), 1.0e-10, "candidate survives cloning");
     copy.setTemperature(546.75);
     copy.setPressure(119.0);
     new ThermodynamicOperations(copy).TPflash();
@@ -202,8 +198,8 @@ class MethaneWaterCpaTemperatureAssessmentTest {
     row.put("upper_sensitivity_objective", upperSensitivityObjective);
     row.put("validity_temperature_min_K", ANCHOR_TEMPERATURE);
     row.put("validity_temperature_max_K", REPORT_TEMPERATURES[REPORT_TEMPERATURES.length - 1]);
-    observation(row, reference, diluteHenry("methane", temperature, pressure,
-        "STATOIL_ECPA_SHARED_SLOPE_CANDIDATE".equals(model), slope));
+    observation(row, reference,
+        diluteHenry("methane", temperature, pressure, "STATOIL_ECPA_SHARED_SLOPE_CANDIDATE".equals(model), slope));
     row.put("qualification_status", STATUS);
     report.add(row);
   }
@@ -211,8 +207,8 @@ class MethaneWaterCpaTemperatureAssessmentTest {
   /**
    * Adds one independent holdout row with total-pressure, fugacity and closure information.
    */
-  private static void addHoldoutRow(List<Map<String, Object>> report, SourceRow reference, String family,
-      String model, double observed, State state, double base, double slope, double selected) {
+  private static void addHoldoutRow(List<Map<String, Object>> report, SourceRow reference, String family, String model,
+      double observed, State state, double base, double slope, double selected) {
     Map<String, Object> row = record(reference.id(), "McGee-1981-" + family, "methane",
         reference.number("temperature_K"));
     row.put("model", model);
