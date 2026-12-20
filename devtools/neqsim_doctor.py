@@ -1395,11 +1395,10 @@ def update_neqsim_package():
         return 1
 
     probe = (
-        "import importlib.util,json,pathlib; "
-        "spec=importlib.util.find_spec('neqsim'); "
-        "locations=spec.submodule_search_locations if spec else None; "
-        "print(json.dumps([str(p) for loc in (locations or []) "
-        "for p in pathlib.Path(loc).glob('lib/neqsim-*.jar')]))"
+        "import importlib.metadata,json,pathlib; "
+        "dist=importlib.metadata.distribution('neqsim'); "
+        "package=pathlib.Path(dist.locate_file('neqsim')); "
+        "print(json.dumps([str(p) for p in package.glob('lib/neqsim-*.jar')]))"
     )
     try:
         result = subprocess.run(
