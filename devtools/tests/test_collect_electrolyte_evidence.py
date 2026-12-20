@@ -193,6 +193,10 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 4,
                 60,
                 4,
+                14,
+                2,
+                60,
+                4,
                 4,
                 1,
                 7,
@@ -200,7 +204,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            sum(item["data_rows"] for item in manifest["assessments"]), 1924
+            sum(item["data_rows"] for item in manifest["assessments"]), 2004
         )
         assessments = {item["producer"]: item for item in manifest["assessments"]}
         archer = assessments[
@@ -322,15 +326,22 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                     )
 
     def test_henry_outputs_require_the_actual_reference_correlation_source(self):
-        producer = evidence.NEUTRAL_GAS_PRODUCER
-        self.report(producer=producer, tests=8)
+        producers = {
+            evidence.NEUTRAL_GAS_PRODUCER: 8,
+            evidence.METHANE_WATER_TEMPERATURE_PRODUCER: 3,
+        }
+        for producer, tests in producers.items():
+            self.report(producer=producer, tests=tests)
         for owner, filename, rows, _ in evidence.ASSESSMENTS:
-            if owner == producer:
+            if owner in producers:
                 self.csv(filename=filename, rows=rows)
         correlation = next(iter(evidence.REFERENCE_CORRELATIONS_BY_OUTPUT.values()))
         (self.root / correlation).unlink()
-        manifest, errors = self.collect({evidence.PACKAGE + producer})
-        self.assertEqual(len(errors), 2)
+        selected_producers = {
+            evidence.PACKAGE + producer for producer in producers
+        }
+        manifest, errors = self.collect(selected_producers)
+        self.assertEqual(len(errors), 4)
         self.assertTrue(all("Not a regular evidence file" in error for error in errors))
         self.assertFalse(manifest["selected_evidence_complete"])
         affected = {
@@ -371,6 +382,61 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
             item for item in manifest["assessments"] if item["output"] == missing
         )
         self.assertFalse(absent["output_present"])
+
+    def test_methane_water_temperature_outputs_keep_calibration_and_holdout_separate(self):
+        producer = evidence.METHANE_WATER_TEMPERATURE_PRODUCER
+        expected = {
+            "methane-water-cpa-temperature-calibration.csv": (14, None),
+            "methane-water-cpa-temperature-calibration-summary.csv": (2, None),
+            "methane-water-cpa-temperature-mcgee1981-holdout.csv": (
+                60,
+                "ch4_nacl_solubility_mcgee1981.csv",
+            ),
+            "methane-water-cpa-temperature-mcgee1981-holdout-summary.csv": (
+                4,
+                "ch4_nacl_solubility_mcgee1981.csv",
+            ),
+        }
+        self.report(producer=producer, tests=3)
+        originals = {}
+        for filename, (count, _) in expected.items():
+            originals[filename] = self.csv(filename=filename, rows=count).read_bytes()
+        manifest, errors = self.collect({evidence.PACKAGE + producer})
+        self.assertEqual(errors, [])
+        self.assertTrue(manifest["selected_evidence_complete"])
+        selected = {
+            item["output"]: item
+            for item in manifest["assessments"]
+            if item["selected"]
+        }
+        self.assertEqual(set(selected), set(expected))
+        provenance = evidence.PROVENANCE_BY_PRODUCER[producer]
+        for filename, item in selected.items():
+            with self.subTest(filename=filename):
+                count, fixture = expected[filename]
+                self.assertEqual(item["data_rows"], count)
+                self.assertEqual(
+                    item["sha256"], hashlib.sha256(originals[filename]).hexdigest()
+                )
+                self.assertEqual(
+                    item["provenance"],
+                    {
+                        "path": provenance,
+                        "sha256": evidence.digest(self.root / provenance),
+                    },
+                )
+                if fixture:
+                    self.assertEqual(item["fixture"], self.fixture_digest(fixture))
+                else:
+                    correlation = evidence.REFERENCE_CORRELATIONS_BY_OUTPUT[filename]
+                    self.assertEqual(
+                        item["fixture"],
+                        {
+                            "path": correlation,
+                            "basis": "production reference correlation",
+                            "sha256": evidence.digest(self.root / correlation),
+                        },
+                    )
 
     def test_methane_candidate_preserves_source_roles_and_experimental_status(self):
         producer = evidence.METHANE_CANDIDATE_PRODUCER
