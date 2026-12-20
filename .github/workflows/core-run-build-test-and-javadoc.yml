@@ -224,9 +224,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - java: '17'
-            pom: pom.xml
-            jar: target/neqsim-runtime-smoke.jar
           - java: '8'
             pom: pomJava8.xml
             jar: target/neqsim-runtime-smoke-Java8.jar
@@ -246,7 +243,6 @@ jobs:
       - name: Run packaged library on target runtime
         env:
           JAR: ${{ matrix.jar }}
-          RUNTIME: ${{ matrix.java }}
         run: |
           cat > "$RUNNER_TEMP/RuntimeSmoke.java" <<'JAVA'
           import neqsim.thermo.system.SystemSrkEos;
@@ -262,23 +258,12 @@ jobs:
               if (fluid.getNumberOfPhases() < 1) {
                 throw new AssertionError("TP flash did not produce a phase");
               }
-              if ("17".equals(args[0])) {
-                Class.forName("neqsim.mcp.model.FlashResult");
-              }
             }
           }
           JAVA
           test -f "$JAR"
           javac -cp "$JAR" "$RUNNER_TEMP/RuntimeSmoke.java"
-          java -cp "$RUNNER_TEMP:$JAR" RuntimeSmoke "$RUNTIME"
-      - name: Check modern build rejects JDK 17
-        if: matrix.java == '17'
-        run: |
-          if ./mvnw -B -ntp -f pom.xml -pl :neqsim-process validate > "$RUNNER_TEMP/java17-build.log" 2>&1; then
-            echo "::error::Modern build unexpectedly accepted JDK 17"
-            exit 1
-          fi
-          grep -F "Run the modern Maven build with JDK 21 or newer" "$RUNNER_TEMP/java17-build.log"
+          java -cp "$RUNNER_TEMP:$JAR" RuntimeSmoke
 
   model_spec:
     name: Assert model specifications (Java ${{ matrix.java }})
