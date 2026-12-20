@@ -212,7 +212,8 @@ The current implementation includes:
   current built-in models still have no accountable qualification decisions.
   The [decision verifier](release-flow-models.md#accountable-qualification-decisions) can
   cross-check an imported scope and its selected evidence against a trusted model manifest.
-  The synthetic decision fixtures exercise the contract, not independent review.
+  Writer and reader use the same UTC years (0001–9999). Synthetic boundary and leap-day
+  fixtures exercise Java/Python interoperability, not independent review.
 - The ideal-gas Fanno model retains an independently published NASA GFSSP nitrogen benchmark
   (NTRS 20070036728) with exact SI inputs, a 1% mass-flux error bound, choked-exit assertion and a
   machine-readable comparison receipt. This is analytical evidence for one ideal-gas case, not
