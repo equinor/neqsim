@@ -374,11 +374,11 @@ correlation, Poynting correction, or reaction row is changed to fit these six po
 Before fitting any aqueous pressure term, an identifiability screen retains all six Bermejo states as
 holdouts and transforms only the frozen total-pressure residuals:
 
-$
+```math
 \delta_i=\ln\left(\frac{P_i^{\mathrm{exp}}}{P_i^{\mathrm{model}}}\right),\qquad
 V_{\mathrm{eq},i}=\frac{R T_i\delta_i}{P_i^{\mathrm{exp}}-P_{\mathrm{ref}}},
 \quad P_{\mathrm{ref}}=1.01325\ \mathrm{bara}.
-$
+```
 
 Pressure differences are converted to pascals, so the second quantity has molar-volume units.
 
