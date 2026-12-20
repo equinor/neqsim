@@ -35,7 +35,15 @@ public class JsonTextInputSchemaGenerator implements InputSchemaGenerator<Map<St
       String shape = structuredType(argument);
       if (shape != null) {
         JsonObject property = properties.getJsonObject(argument.name());
-        property.put("type", new JsonArray().add(shape).add("string"));
+        JsonArray types = new JsonArray().add(shape).add("string");
+        if (isFlashSpecification(argument.name())) {
+          types.add("number");
+          property.put("properties", new JsonObject()
+              .put("value", new JsonObject().put("type", "number"))
+              .put("unit", new JsonObject().put("type", "string")));
+          property.put("required", new JsonArray().add("value"));
+        }
+        property.put("type", types);
         if ("array".equals(shape)) {
           String itemType = "readbacks".equals(argument.name()) ? "string" : "object";
           property.put("items", new JsonObject().put("type", itemType));
@@ -43,6 +51,16 @@ public class JsonTextInputSchemaGenerator implements InputSchemaGenerator<Map<St
       }
     }
     return schema.getMap();
+  }
+
+  /**
+   * Identifies flash targets that accept a bare number in the default unit.
+   *
+   * @param name argument name
+   * @return whether the argument accepts a numeric target
+   */
+  static boolean isFlashSpecification(String name) {
+    return "enthalpy".equals(name) || "entropy".equals(name) || "volume".equals(name);
   }
 
   /**
@@ -59,7 +77,7 @@ public class JsonTextInputSchemaGenerator implements InputSchemaGenerator<Map<St
     if ("cases".equals(name) || "trials".equals(name) || "readbacks".equals(name)) {
       return "array";
     }
-    if ("components".equals(name) || name.endsWith("Json") || "stateJson1".equals(name)
+    if (isFlashSpecification(name) || "components".equals(name) || name.endsWith("Json") || "stateJson1".equals(name)
         || "stateJson2".equals(name)) {
       return "object";
     }

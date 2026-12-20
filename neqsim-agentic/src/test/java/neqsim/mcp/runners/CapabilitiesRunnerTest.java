@@ -169,7 +169,7 @@ class CapabilitiesRunnerTest {
 
     JsonObject tests = inventory.getAsJsonObject("tests");
     assertEquals(87, tests.get("javaTestClassCount").getAsInt());
-    assertEquals(102, tests.get("protocolScenarioCount").getAsInt());
+    assertEquals(103, tests.get("protocolScenarioCount").getAsInt());
 
     JsonObject guides = inventory.getAsJsonObject("guides");
     assertEquals(8, guides.get("guideCount").getAsInt());
