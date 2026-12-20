@@ -25,7 +25,18 @@
   <build><pluginManagement><plugins><plugin>
     <groupId>com.diffplug.spotless</groupId><artifactId>spotless-maven-plugin</artifactId><version>3.12.0</version>
     <configuration><upToDateChecking><enabled>true</enabled><indexFile>${project.build.directory}/spotless-index-${project.artifactId}</indexFile></upToDateChecking></configuration>
-  </plugin></plugins></pluginManagement><plugins><plugin>
+  </plugin></plugins></pluginManagement><plugins>
+  <plugin>
+    <groupId>org.apache.maven.plugins</groupId><artifactId>maven-enforcer-plugin</artifactId><version>3.7.0</version>
+    <executions><execution>
+      <id>enforce-build-java</id><goals><goal>enforce</goal></goals>
+      <configuration><rules><requireJavaVersion>
+        <version>[21,)</version>
+        <message>Run the modern Maven build with JDK 21 or newer; the resulting library remains compatible with Java 17.</message>
+      </requireJavaVersion></rules></configuration>
+    </execution></executions>
+  </plugin>
+  <plugin>
     <groupId>org.codehaus.mojo</groupId><artifactId>flatten-maven-plugin</artifactId><version>1.10.1</version>
     <configuration><updatePomFile>true</updatePomFile><flattenMode>oss</flattenMode><outputDirectory>${project.basedir}</outputDirectory><flattenedPomFilename>.flattened-${project.artifactId}-pom.xml</flattenedPomFilename></configuration>
     <executions>

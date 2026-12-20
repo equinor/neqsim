@@ -21,10 +21,10 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
           cache: maven
       - name: Check source contracts and unused locals
-        run: ./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process checkstyle:check pmd:check
+        run: ./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process validate checkstyle:check pmd:check
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.13"
@@ -58,7 +58,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
           cache: maven
       - name: Compile classes
         run: ./mvnw -B -ntp -DskipTests clean compile
