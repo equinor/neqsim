@@ -122,7 +122,7 @@ mvnw.cmd install                          # Windows
 ./mvnw test -Dtest=SeparatorTest#testTwo  # single method
 ./mvnw spotless:apply                     # auto-format Java (run before committing)
 ./mvnw spotless:check                     # verify formatting (CI gate)
-./mvnw checkstyle:check spotbugs:check pmd:check  # static analysis
+./mvnw validate checkstyle:check spotbugs:check pmd:check  # static analysis
 ```
 
 ### Python Environment Reuse
@@ -1817,7 +1817,7 @@ When writing documentation that includes Java or Python code examples:
 - **Lifecycle State (Save/Restore/Compare)**: Use `ProcessSystemState.fromProcessSystem(process)` and `ProcessModelState.fromProcessModel(plant)` to create portable JSON snapshots. Save with `state.saveToFile("model.json")`, load with `ProcessSystemState.loadFromFile("model.json")`, validate with `state.validate()`. Compare versions with `ProcessModelState.compare(v1, v2)` returning a `ModelDiff` (modified parameters, added/removed equipment). Use `toCompressedBytes()`/`fromCompressedBytes()` for network transfer. All state classes live in `neqsim.process.processmodel.lifecycle`.
 - **Data & Resources**: Component metadata lives under `src/main/resources`; heavy datasets (e.g., `neqsim_component_names.txt`) must remain synchronized with thermodynamic model expectations before publishing new components.
 - **Logging & Diagnostics (MANDATORY)**: log4j2 powers runtime logging, and all Java logging/output must use a logger (`org.apache.logging.log4j.Logger`). **NEVER** introduce `System.out.println` or `System.err.println` in Java code (including tests, examples, and generated snippets). Use parameterized logger calls such as `logger.info("message {}", value)`.
-- **Build & Test Workflow**: Use `./mvnw install` for a full build (Windows: `mvnw.cmd install`); run the entire suite with `./mvnw test` and checkstyle/spotbugs/pmd with `./mvnw checkstyle:check spotbugs:check pmd:check`.
+- **Build & Test Workflow**: Use JDK 21 or newer and `./mvnw install` for a full build (Windows: `mvnw.cmd install`); run the entire suite with `./mvnw test` and checkstyle/spotbugs/pmd with `./mvnw validate checkstyle:check spotbugs:check pmd:check`.
 - **Python Runtime (MANDATORY)**: Use the Python interpreter explicitly selected by the user, the session hook or the parent workflow. If none was selected, use `NEQSIM_PYTHON` when set, otherwise the interpreter that already has `neqsim` and the task toolkit installed (`neqsim doctor` reports it); never hard-code a machine-specific path. In agent command examples, `<python-executable>` means that resolved absolute path. Child processes must reuse the same executable or `sys.executable`. Do not open interpreter selection, invoke bare `python`/`py`/`pip`/`pytest`, create or activate per-agent environments, reinstall or reconfigure the shared environment, or silently fall back to another interpreter. Report an unavailable executable or missing package as a blocker before changing runtimes.
 - **Focused Tests**: Use the Maven `-Dtest` flag to run individual classes or methods; this keeps solver regressions quick to triage.
 - **Style & Formatting**: Java code follows Google style with project overrides from `.config/checkstyle_neqsim.xml` and formatter profiles (`.config/neqsim_formatter.xml`); keep indentation at two spaces and respect existing comment minimalism.

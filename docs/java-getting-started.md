@@ -208,7 +208,8 @@ physical trends, and case-specific validation evidence.
 
 ## Build and test NeqSim from source
 
-Clone the repository and use its wrapper:
+Use JDK 21 or newer to build the standard artifact from source. The resulting
+library runs on Java 17 or newer. Clone the repository and use its wrapper:
 
 ```bash
 git clone https://github.com/equinor/neqsim.git

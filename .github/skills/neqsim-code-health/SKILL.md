@@ -1,12 +1,13 @@
 ---
 name: neqsim-code-health
 description: "Assess NeqSim maintainability, technical debt, dependency boundaries, complexity hotspots, duplication and new static-analysis findings. Use for code-health triage, a maintenance backlog, or planning a bounded refactoring with evidence."
-last_verified: "2026-12-19"
+last_verified: "2026-12-20"
 ---
 
 # Assess code health
 
 Read `docs/development/CODE_HEALTH.md` for native checks, report scope and limitations.
+Run the modern Maven build and code-health checks on JDK 21 or newer.
 Prepare the combined process and agentic class archive before either SpotBugs check;
 the PMD reactor invocation includes `compile` to resolve the process dependency.
 Use current source and the exact base/head revisions. Discover existing implementations

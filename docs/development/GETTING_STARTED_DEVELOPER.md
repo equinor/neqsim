@@ -12,7 +12,7 @@ description: From git clone to first contribution in 30 minutes - environment se
 ### Prerequisites
 
 **Required:**
-- ☑️ Java 17+ (JDK, not just JRE) - [Download OpenJDK](https://adoptium.net/)
+- ☑️ JDK 21+ for the modern Maven build - [Download OpenJDK](https://adoptium.net/)
 - ☑️ Git - [Download](https://git-scm.com/downloads)
 
 **Recommended:**
@@ -20,12 +20,13 @@ description: From git clone to first contribution in 30 minutes - environment se
 - Python 3.11+ (for repository tooling, reports, and Jupyter notebook development)
 
 NeqSim source remains Java 8 compatible, and a separate Java 8 artifact is published for
-compatibility. The standard artifact, normal development build, and supported Python gateway use
-Java 17 or newer. Do not silently substitute the Java 8 artifact for the standard build.
+compatibility. The standard artifact and supported Python gateway use Java 17 or newer;
+building the standard artifact requires JDK 21 or newer. Do not silently substitute the Java 8
+artifact for the standard build.
 
 **Verify Installation:**
 ```powershell
-java -version    # Should show 17 or newer for the standard build
+java -version    # Should show 21 or newer for the standard build
 git --version    # Should show 2.x or higher
 ```
 
@@ -132,7 +133,7 @@ Choose the contribution type that fits your goal:
 5. **Verify locally**:
    ```bash
    ./mvnw test -Dtest=YourTest
-   ./mvnw checkstyle:check spotbugs:check pmd:check
+   ./mvnw validate checkstyle:check spotbugs:check pmd:check
    ```
 
 6. **Submit PR**:
@@ -366,7 +367,7 @@ Run these checks locally:
 ./mvnw test
 
 # 4. Static analysis
-./mvnw checkstyle:check spotbugs:check pmd:check
+./mvnw validate checkstyle:check spotbugs:check pmd:check
 
 # 5. If you modified docs, regenerate manual
 cd docs
@@ -564,7 +565,7 @@ Once you're comfortable with the basics:
 ./mvnw test -Dtest=ClassName#methodName
 
 # Format check
-./mvnw checkstyle:check
+./mvnw validate checkstyle:check
 
 # Create task
 neqsim new-task "Task description" --intake-pause always

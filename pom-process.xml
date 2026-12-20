@@ -28,9 +28,9 @@
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 		<checkstyle.config.location>.config/checkstyle_neqsim.xml</checkstyle.config.location>
-		<!-- Code Health runs on Java 17. Checkstyle 13+ requires Java 21 (https://checkstyle.org/#JRE_and_JDK). -->
+		<!-- Checkstyle 13+ requires JDK 21 (https://checkstyle.org/#JRE_and_JDK). -->
 		<!-- Keep in sync with java.checkstyle.version in .vscode/settings.json -->
-		<checkstyle.version>12.3.1</checkstyle.version>
+		<checkstyle.version>14.5.0</checkstyle.version>
 		<skipFlattening>false</skipFlattening>
 		<argLine></argLine>
 		<!-- Exclude slow and benchmark tests by default. Run with -DexcludedTestGroups= to include all tests.
@@ -433,8 +433,7 @@
 				<artifactId>maven-compiler-plugin</artifactId>
 				<version>3.16.0</version>
 				<configuration>
-					<release>17</release> <!-- Produce Java 17 compatible bytecode. Requires a
-					JDK >= 17 (e.g. JDK 17 or 21); the release flag guarantees Java 17 output. -->
+					<release>17</release> <!-- The modern build requires JDK 21; output targets Java 17. -->
 					<encoding>${project.build.sourceEncoding}</encoding>
 					<!-- Uncomment below to get compiler warnings
 					<compilerArgs>
