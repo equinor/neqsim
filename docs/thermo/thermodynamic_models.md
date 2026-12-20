@@ -1100,7 +1100,7 @@ fluid.autoSelectMixingRule();  // Automatically sets appropriate mixing rule
 | `SystemPrCPA` | CPA | PR-CPA |
 | `SystemUMRCPAEoS` | CPA | UMR-CPA |
 | `SystemPCSAFT` | SAFT | PC-SAFT |
-| `SystemPCSAFTa` | SAFT | PC-SAFT variant |
+| `SystemPCSAFTa` | SAFT | PC-SAFT with self- and cross-association. For components with site schemes and SAFT association parameters, site balances are solved at each trial volume for residual Helmholtz energy, pressure and fugacity coefficients. |
 | `SystemGERG2008Eos` | Reference | GERG-2008 (ISO 20765-2) |
 | `SystemGERG2004Eos` | Reference | GERG-2004 (older version) |
 | `SystemGERGwaterEos` | Reference | GERG with water |

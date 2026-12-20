@@ -49,7 +49,22 @@ Units are in key suffixes (`_barg` is rejected; use absolute `_bara`). Missing, 
 before anything is solved. Supply at least two concepts, a design case, supplier U-values for flexible lines and
 acceptance criteria with sources. The example also includes turndown and late-life cases.
 
+The `cooldown_time_h` criterion uses the first active production trunkline in each
+concept. `COOLDOWN-NO-TRUNK` warns before simulation if a concept has none after
+overrides. Cooldown remains `NOT ASSESSED` and that concept cannot enter the cost
+ranking. Check the topology; do not relabel a flowline just to obtain a ranking.
+
 ### Service and layout limits
+
+When the umbilical is outside scope, omit `umbilical` and the associated margin criterion.
+The input warning remains visible. Chemical distribution is not assessed, the estimate excludes
+the umbilical package (including terminations), and the register skips DWG-10. A retained margin
+criterion has no result and cannot pass. For a specified umbilical, `spare` is optional descriptive
+text and defaults to “not specified”.
+
+DWG-02 and the functional sheets order branches by their upstream connections and use separate
+lanes across intermediate columns. Inspect parallel runs and ring closures visually as well as
+checking layout QA: crowded bands can still require review.
 
 Production-only studies can omit injection nodes, edges, water, pump and reservoir settings and the fracture
 criterion. The drawing register omits DWG-04 and DWG-06 in that case. For satellite wells without a template,

@@ -449,6 +449,7 @@ LEGEND_NAMES = {
     "sep3": "Three-phase separator (weir)",
     "scrubber": "Gas scrubber (vertical, demister)",
     "compressor": "Compressor (centrifugal)",
+    "gas_turbine": "Gas turbine driver",
     "expander": "Expander",
     "pump": "Pump",
     "heater": "Heater (heating utility)",
@@ -475,6 +476,8 @@ class _Sym:
         self.h = h
         self.shape = shape
         self.extra = extra  # 'heating utility' | 'cooling utility' | 'utility side' | 'power' | None
+        self.shaft_label = "driver (not modelled)"
+        self.loads = []
 
     def edge_half(self, dy):
         """Half-width of the symbol outline at vertical offset ``dy`` from its centre."""
@@ -516,6 +519,8 @@ class _Sym:
             return [-top + i * (2 * top) / (m - 1) for i in range(m)]
         if m == 1:
             return [0.0]
+        if self.key == "gas_turbine" and m == 2:
+            return [-3.0, 3.0]
         return [(i - (m - 1) / 2.0) * PORT_PITCH for i in range(m)]
 
     def draw(self, cx, cy):
@@ -546,7 +551,7 @@ class _Sym:
                     e.append(_line(cx - w / 2, y, cx + w * 0.15, y))
                 else:
                     e.append(_line(cx - w * 0.15, y, cx + w / 2, y))
-        elif k in ("compressor", "expander"):
+        elif k in ("compressor", "expander", "gas_turbine"):
             r = w / 2.0
             e.append(_circle(cx, cy, r))
             sg = 1.0 if k == "compressor" else -1.0
@@ -652,7 +657,8 @@ class _Sym:
         """Width (mm) of the text used by the utility / driver interface."""
         if self.extra == "power":
             return max(
-                text_w("driver (not modelled)", DESC_FS),
+                sum(text_w(tag, DESC_FS) + 4 for tag in self.loads),
+                text_w(self.shaft_label, DESC_FS),
                 2 * (3.3 + text_w("shaft power", DESC_FS)),
             )
         if self.extra:
@@ -667,6 +673,20 @@ class _Sym:
         e = []
         if self.extra == "power":
             top = cy + self.edge_below(0.0)
+            if self.loads:
+                widths = [text_w(tag, DESC_FS) + 4 for tag in self.loads]
+                x = cx - sum(widths) / 2
+                y = b + 2
+                e.append(_line(cx, top, cx, y))
+                e.append(_line(x, y, x + sum(widths), y))
+                for tag, width in zip(self.loads, widths):
+                    mid = x + width / 2
+                    e.append(_line(mid, y, mid, y + 1.6))
+                    e.append(_text(mid, b + 6, tag, DESC_FS, "middle"))
+                    x += width
+                e.append(_text(cx, b + 9.8, self.shaft_label, DESC_FS, "middle"))
+                wd = self.extra_width()
+                return e, (cx - wd / 2, b, cx + wd / 2, b + 10.5)
             e.append(_dashed_poly([(cx, top), (cx, b + 3.6)]))
             e.append(_circle(cx, b + 5.4, 1.8))
             external = ' data-layout-kind="outside"'
@@ -686,7 +706,7 @@ class _Sym:
                 _text(
                     cx,
                     b + 9.8,
-                    "driver (not modelled)",
+                    self.shaft_label,
                     DESC_FS,
                     "middle",
                     fill=GREY,
@@ -760,6 +780,8 @@ def make_symbol(category, java_class="", scale=1.0, n_in=1, n_out=1):
         return _Sym("column", 12 * s, max(36 * s, need), "rect")
     if cat == "compressor":
         return _Sym("compressor", 14 * s, 14 * s, "circle", "power")
+    if cat == "gas_turbine":
+        return _Sym("gas_turbine", 14 * s, 14 * s, "circle", "power")
     if cat == "expander":
         return _Sym("expander", 14 * s, 14 * s, "circle", "power")
     if cat == "pump":
@@ -2094,6 +2116,7 @@ class _Unit:
         self.ins = list(e.get("inlet_streams") or [])
         self.outs = list(e.get("outlet_streams") or [])
         self.outlet_phases = e.get("outlet_phases") or {}
+        self.loads = e.get("driven_tags") or []
 
 
 class _Stream:
@@ -2260,6 +2283,8 @@ def _desc_word(u):
         return "separator"
     if u.category == "recycle":
         return "recycle (numerical)"
+    if u.category == "gas_turbine":
+        return "gas turbine"
     if u.category == "other":
         return "%s (generic symbol)" % _short(u.java_class or "equipment", 26)
     return u.category
@@ -2343,6 +2368,9 @@ def _unit_node(model, u, scale):
         len(model.unit_in[u.tag]),
         len(model.unit_out[u.tag]),
     )
+    if u.tag in model.shaft_labels:
+        sym.shaft_label = model.shaft_labels[u.tag]
+        sym.loads = u.loads
     lines = _wrap(u.tag, TAG_FS, 26.0, bold=True)
     tag_w = max(text_w(t, TAG_FS, True) for t, _ in lines)
     desc = _desc_word(u)
@@ -2471,6 +2499,7 @@ def _layout_sheet(model, tags, k, plan, scale, sheet_labels):
     cfg = {
         "stack_pitch": DIAMOND + 0.6,
         "gap_base": 10.0,
+        "max_stretch": 32.0 if scale > SCALES[0] else 12.0,
         "ordering": mode,
         "stretch_components": getattr(model, "stretch_components", False),
         "feeds_left": getattr(model, "feeds_left", False),
@@ -2536,8 +2565,21 @@ def _split_parts(model, parts, idx):
     lo, hi = max(1, int(round(0.3 * n))), min(n - 1, int(round(0.7 * n)))
     if hi < lo:
         lo = hi = max(1, n // 2)
+    # A return line spans the stage it protects. Prefer cutting between stages
+    # even if the only intact stage boundary falls outside the middle 40 %.
+    positions = {tag: i for i, tag in enumerate(order)}
+    inside_loop = set()
+    for st in model.streams:
+        if st.producer in positions:
+            for dst in st.consumers:
+                if dst in positions:
+                    inside_loop.update(range(positions[dst] + 1, positions[st.producer] + 1))
+    cuts = [k for k in range(lo, hi + 1) if k not in inside_loop]
+    if not cuts:
+        cuts = [k for k in range(1, n) if k not in inside_loop]
     h = min(
-        range(lo, hi + 1), key=lambda k: (_cut_cost(model, order, k), abs(k - n / 2.0))
+        cuts or range(lo, hi + 1),
+        key=lambda k: (_cut_cost(model, order, k), abs(k - n / 2.0)),
     )
     a = {"tags": order[:h], "title": p["title"], "areas": p.get("areas", [])}
     b = {"tags": order[h:], "title": p["title"], "areas": p.get("areas", [])}
@@ -2594,17 +2636,6 @@ def _plan_sheets(model, sheets, max_units):
             parts = _split_parts(model, parts, i)
         else:
             i += 1
-    # a tiny last sheet is merged into its predecessor when the result stays close to the limit
-    if (
-        len(parts) > 1
-        and len(parts[-1]["tags"]) <= max(2, max_units // 4)
-        and len(parts[-2]["tags"]) + len(parts[-1]["tags"]) <= int(max_units * 1.25)
-    ):
-        last = parts.pop()
-        parts[-1]["tags"].extend(last["tags"])
-        parts[-1]["areas"] = list(parts[-1].get("areas", [])) + [
-            a for a in last.get("areas", []) if a not in parts[-1].get("areas", [])
-        ]
     for p in parts:
         p["title"] = _area_title(p["areas"])
     return parts
@@ -2621,24 +2652,26 @@ def _area_title(names):
     return t if len(t) <= 80 else t[:77] + "..."
 
 
-def _fit_partition(model, parts, warnings):
+def _fit_partition(model, parts, warnings, max_units):
     """Split sheets until every sheet fits the drawing area at a readable scale."""
 
     def label(other):
         return str(other + 1)
+
+    def fit(i, p, plan):
+        scales = (2.5, 2.0) + SCALES if len(p["tags"]) <= 7 else SCALES
+        for scale in scales:
+            layout = _layout_sheet(model, p["tags"], i, plan, scale, label)
+            if _fits(layout, scale):
+                return scale, layout
+        return None, layout
 
     for _round in range(12):
         plan = _Plan(model, parts)
         bad = []
         layouts = []
         for i, p in enumerate(parts):
-            chosen = None
-            lay = None
-            for s in SCALES:
-                lay = _layout_sheet(model, p["tags"], i, plan, s, label)
-                if _fits(lay, s):
-                    chosen = s
-                    break
+            chosen, lay = fit(i, p, plan)
             layouts.append((chosen if chosen is not None else SCALES[-1], lay))
             if chosen is None:
                 if len(p["tags"]) > 1:
@@ -2648,6 +2681,27 @@ def _fit_partition(model, parts, warnings):
                         "sheet %d does not fit at the minimum readable scale" % (i + 1)
                     )
         if not bad:
+            # Recheck connector geometry with the new sheet numbers. Never
+            # collapse user-selected sheet boundaries or exceed the tag cap.
+            i = 0
+            while i + 1 < len(parts):
+                left, right = parts[i : i + 2]
+                tags = left["tags"] + right["tags"]
+                if len(tags) <= max_units and not (left.get("explicit") or right.get("explicit")):
+                    areas = list(dict.fromkeys(left["areas"] + right["areas"]))
+                    merged = {"tags": tags, "areas": areas, "title": _area_title(areas)}
+                    trial = parts[:i] + [merged] + parts[i + 2 :]
+                    trial_plan = _Plan(model, trial)
+                    candidate = fit(i, merged, trial_plan)
+                    if candidate[0] is not None:
+                        fitted = [
+                            candidate if j == i else fit(j, part, trial_plan)
+                            for j, part in enumerate(trial)
+                        ]
+                        if all(scale is not None for scale, _ in fitted):
+                            parts, layouts, plan = trial, fitted, trial_plan
+                            continue
+                i += 1
             return parts, layouts, plan
         for i in reversed(bad):
             parts = _split_parts(model, parts, i)
@@ -2900,6 +2954,7 @@ def _mini_symbol(key):
         "sep3": ("separator", "ThreePhaseSeparator"),
         "scrubber": ("separator", "GasScrubber"),
         "compressor": ("compressor", ""),
+        "gas_turbine": ("gas_turbine", ""),
         "expander": ("expander", ""),
         "pump": ("pump", ""),
         "heater": ("heater", ""),
@@ -3030,7 +3085,7 @@ def _legend_entries(model, tags, nodes):
             (
                 "line",
                 "utility",
-                "Utility / shaft-power interface (dashed, not modelled)",
+                "Utility / shaft-power interface (match named shafts by tag)",
             )
         )
     return entries
@@ -3401,6 +3456,18 @@ def build_pfd(
         for t, v in _clean_equipment_data(equipment_data).items()
         if t in model.unit
     }
+    model.shaft_labels = {}
+    for e in data["equipment"]:
+        if e.get("category") != "gas_turbine":
+            continue
+        tag = e["tag"]
+        model.shaft_labels[tag] = "shaft " + tag
+        for load in e.get("driven_tags", []):
+            model.shaft_labels[load] = "shaft " + tag
+        for case, result in e.get("results", {}).items():
+            load = result.get("extras", {}).get("load_fraction")
+            if load is not None:
+                eq_data.setdefault(tag, []).append(f"{case}: load {100 * load:.1f}%")
     model.eq_data = eq_data
     model.ordering = ordering
     model.dn_fn = lambda number: "%s-%s-%02d" % (
@@ -3439,7 +3506,7 @@ def build_pfd(
         layouts = [(scale, layout)]
     else:
         zoom = 1.0
-        parts, layouts, _plan = _fit_partition(model, parts, warnings)
+        parts, layouts, _plan = _fit_partition(model, parts, warnings, max_units_per_sheet)
     tb["format"] = sheet_size + " landscape"
     manifest["sheet_size"] = sheet_size
     manifest["drawing_zoom"] = zoom
@@ -3768,16 +3835,16 @@ def _bfd_blocks(model, blocks):
     if blocks:
         used = set()
         for b in blocks:
-            tags = []
+            tags = list(dict.fromkeys(t for t in b.get("tags", []) if t in model.unit and t not in used))
             for an in b.get("areas", []):
                 for a in model.areas:
                     if a[0] == an:
-                        tags.extend(t for t in a[1] if t not in used)
+                        tags.extend(t for t in a[1] if t not in used and t not in tags)
             used.update(tags)
             if tags:
                 out.append(
                     {
-                        "name": b.get("name") or ", ".join(b.get("areas", [])),
+                        "name": b.get("name") or ", ".join(b.get("areas", [])) or tags[0],
                         "tags": tags,
                         "description": b.get("description", ""),
                     }
@@ -4038,7 +4105,7 @@ def build_bfd(data, out_dir, title_block=None, blocks=None, case=None):
         out_dir: output directory (created if missing).
         title_block: optional title-block fields (see module docs); ``omitted_systems``
             is printed in a dashed 'Not modelled' box.
-        blocks: optional ``[{'name', 'areas', 'description'}]``.
+        blocks: optional list of blocks with name, areas and/or tags, and description.
         case: case id whose mass flows are shown (default: first case).
 
     Returns:

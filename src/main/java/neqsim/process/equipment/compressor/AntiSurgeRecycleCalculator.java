@@ -110,17 +110,21 @@ public class AntiSurgeRecycleCalculator implements Serializable {
    * Solve for the steady-state cooled recycle flow that holds the compressor inlet on the anti-surge control line.
    *
    * <p>
-   * The supplied compressor is run first to establish the natural operating point. If the natural inlet volumetric flow
-   * already meets or exceeds the control flow, no recycle is required and the compressor is left untouched. Otherwise a
+   * Each solve reconnects the natural suction before establishing the operating point. If its volumetric flow already
+   * meets or exceeds the control flow, no recycle is required and the compressor stays on fresh feed. Otherwise a
    * {@link Mixer} of the natural suction and a cooled recycle {@link Stream} is wired to the compressor inlet and the
    * recycle flow is converged with a damped fixed-point iteration. On return, the compressor inlet reflects the
    * converged recycled state so that {@link Compressor#getPower(String)} and related getters describe the recycled
    * machine.
    * </p>
    *
-   * @return the converged {@link Result}; never {@code null}
+   * @return the last evaluated result; check {@link Result#isConverged()} before use
    */
   public Result solve() {
+    // A previous solve can leave the compressor connected to its gross (mixed) suction.
+    if (compressor.getInletStream() != suctionStream) {
+      compressor.setInletStream(suctionStream);
+    }
     compressor.run();
 
     double margin = getSurgeControlMargin();
@@ -177,8 +181,8 @@ public class AntiSurgeRecycleCalculator implements Serializable {
           maxIterations);
     }
 
-    lastResult = new Result(true, recycleMass, recycleStream, compressor.getDistanceToSurge(), inletVol, surgeFlow,
-        controlFlow, iterations, converged);
+    lastResult = new Result(true, recycleStream == null ? 0.0 : recycleStream.getFlowRate("kg/hr"), recycleStream,
+        compressor.getDistanceToSurge(), inletVol, surgeFlow, controlFlow, iterations, converged);
     return lastResult;
   }
 

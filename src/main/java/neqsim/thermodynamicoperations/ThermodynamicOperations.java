@@ -570,8 +570,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     } else if (isPureComponentWithinEnthalpyRange(Hspec)) {
       operation = new PHflashSingleComp(system, Hspec, type);
     } else {
-      operation = new PHflash(system, Hspec, type);
-      runPHWithSaturationRecovery(Hspec, type);
+      runPHWithSaturationRecovery(Hspec, type, 0.0);
       return;
     }
     getOperation().run();
@@ -595,8 +594,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
       PHflash(Hspec, type);
       return;
     }
-    operation = new PHflash(system, Hspec, type, singleResidualTolerance);
-    runPHWithSaturationRecovery(Hspec, type);
+    runPHWithSaturationRecovery(Hspec, type, singleResidualTolerance);
   }
 
   /**
@@ -606,10 +604,19 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    *
    * @param Hspec specified total enthalpy in J
    * @param type PH solver selection
+   * @param tolerance single-residual tolerance, zero for the standard solver
    */
-  private void runPHWithSaturationRecovery(double Hspec, int type) {
+  private void runPHWithSaturationRecovery(double Hspec, int type, double tolerance) {
     try {
-      getOperation().run();
+      // PH uses an internal TP solver, so the final aqueous water mass can differ from the initial basis.
+      for (int iteration = 0; iteration < 10; iteration++) {
+        operation = new PHflash(system, Hspec, type, tolerance);
+        getOperation().run();
+        if (!isExactSoreideWhitsonSystem() || !((SystemSoreideWhitson) system).calcSalinity()) {
+          return;
+        }
+      }
+      throw new IllegalStateException("Soreide-Whitson PH flash salinity did not converge in 10 iterations");
     } catch (PHflash.ConvergenceException failure) {
       if (type != 0 || !isPureComponentWithinEnthalpyRange(Hspec)) {
         throw failure;
@@ -1035,27 +1042,55 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * TVflash.
+   * Solves for pressure at fixed temperature and volume.
    *
-   * @param Vspec a double
-   * @param unit a {@link java.lang.String} object
+   * @param Vspec positive volume
+   * @param unit total volume in m3, L or cm3, or molar volume in m3/mol
+   * @throws IllegalArgumentException for an invalid volume or unsupported unit
    */
   public void TVflash(double Vspec, String unit) {
-    double conversionFactor = 1.0;
+    TVflash(flashVolume(Vspec, unit));
+  }
+
+  /**
+   * Converts the target to the total volume returned by {@link SystemInterface#getVolume()}.
+   *
+   * @param value volume specification
+   * @param unit volume unit
+   * @return total volume in internal units
+   * @throws IllegalArgumentException for an invalid volume or unsupported unit
+   */
+  private double flashVolume(double value, String unit) {
+    if (unit == null) {
+      throw new IllegalArgumentException("Volume unit is required");
+    }
+    double volume;
     switch (unit) {
     case "m3":
-      conversionFactor = 1.0e5;
+      volume = value * 1.0e5;
+      break;
+    case "m3/mol":
+      volume = value * system.getTotalNumberOfMoles() * 1.0e5;
+      break;
+    case "L":
+      volume = value * 100.0;
+      break;
+    case "cm3":
+      volume = value * 0.1;
       break;
     default:
-      break;
+      throw new IllegalArgumentException("Unsupported volume unit '" + unit + "': use m3, m3/mol, L or cm3");
     }
-    TVflash(Vspec * conversionFactor);
+    if (!Double.isFinite(volume) || volume <= 0.0) {
+      throw new IllegalArgumentException("Flash volume must be finite and positive");
+    }
+    return volume;
   }
 
   /**
    * TVflash.
    *
-   * @param Vspec a double
+   * @param Vspec total volume in internal units (100000 per cubic metre)
    */
   public void TVflash(double Vspec) {
     operation = new TVflash(system, Vspec);
@@ -1154,7 +1189,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * (∂V/∂T)_P.
    * </p>
    *
-   * @param Vspec specified volume in m³
+   * @param Vspec total volume in internal units (100000 per cubic metre)
    */
   public void PVflash(double Vspec) {
     operation = new PVflash(system, Vspec);
@@ -1165,18 +1200,11 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * Performs a Pressure-Volume (PV) flash calculation with unit specification.
    *
    * @param Vspec specified volume
-   * @param unit Supported units are m3
+   * @param unit total volume in m3, L or cm3, or molar volume in m3/mol
+   * @throws IllegalArgumentException for an invalid volume or unsupported unit
    */
   public void PVflash(double Vspec, String unit) {
-    double conversionFactor = 1.0;
-    switch (unit) {
-    case "m3":
-      conversionFactor = 1.0e5;
-      break;
-    default:
-      break;
-    }
-    PVflash(Vspec * conversionFactor);
+    PVflash(flashVolume(Vspec, unit));
   }
 
   /**

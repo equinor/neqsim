@@ -88,6 +88,34 @@ def placeholder_hits(text):
     return [m.group(0) for m in PLACEHOLDER_RE.finditer(str(text or ""))]
 
 
+def documented_zero_flows(basis, streams, cases):
+    """Map confirmed idle stream/case pairs to (state, explanation)."""
+    from psr_extract import NUMERICALLY_EMPTY_KG_H
+
+    by_id = {s["id"]: s["results"] for s in streams}
+    documented = {}
+    for entry in basis.get("known_zero_flow_exceptions") or []:
+        if not isinstance(entry, dict):
+            continue
+        sid = entry.get("id")
+        reason = entry.get("explanation")
+        if not isinstance(sid, str) or sid not in by_id:
+            continue
+        if not isinstance(reason, str) or not reason.strip() or placeholder_hits(reason):
+            continue
+        for case in cases:
+            if entry.get("case", case) != case:
+                continue
+            result = by_id[sid].get(case) or {}
+            mass = result.get("mass_kg_h")
+            # The extractor also flags invalid compositions at nonzero flow.
+            if (result.get("zero_flow") and isinstance(mass, (float, int))
+                    and abs(mass) < NUMERICALLY_EMPTY_KG_H):
+                state = "closed" if entry.get("state") == "closed" else "no flow"
+                documented[sid, case] = (state, reason.strip())
+    return documented
+
+
 def _finding(level, code, message, where=""):
     return {"level": level, "code": code, "message": message, "where": where}
 

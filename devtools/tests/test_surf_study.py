@@ -8,6 +8,7 @@ import copy
 import json
 import math
 import os
+import shutil
 import sys
 
 import pytest
@@ -49,6 +50,26 @@ def test_demo_specification_has_no_errors_and_three_concepts(demo):
     assert not codes(findings), findings
     assert set(model["concepts"]) == {"A", "B", "C"}
     assert set(model["cases"]) == {"BASE", "TURNDOWN", "LATE"}
+
+
+def test_cooldown_warning_uses_active_production_trunk_and_criterion_quantity():
+    spec = load_demo()
+    criterion = next(
+        c for c in spec["acceptance_criteria"] if c["quantity"] == "cooldown_time_h"
+    )
+    criterion["id"] = "CUSTOM-COOL"
+    concept = next(c for c in spec["concepts"] if c["id"] == "C")
+    concept["edge_overrides"]["FL-TRUNK"]["kind"] = "flowline"
+    findings, _ = surf_spec.check_spec(spec)
+    warnings = [f for f in findings if f["code"] == "COOLDOWN-NO-TRUNK"]
+    assert [f["where"] for f in warnings] == ["C"]
+    assert warnings[0]["level"] == "warning"
+    assert "CUSTOM-COOL" in warnings[0]["message"]
+    assert "NOT ASSESSED" in warnings[0]["message"]
+
+    spec["acceptance_criteria"].remove(criterion)
+    findings, _ = surf_spec.check_spec(spec)
+    assert "COOLDOWN-NO-TRUNK" not in codes(findings, "warning")
 
 
 def test_hydraulic_id_is_od_minus_two_walls_and_route_length_is_the_3d_polyline(demo):
@@ -430,6 +451,114 @@ def mini_run(tmp_path_factory):
         "summary": summary,
         "ds": ds,
     }
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "required_margin_bar",
+        "chemical_supply_pressure_bara",
+        "terminations",
+        "services",
+    ],
+)
+def test_umbilical_report_inputs_checked_before_solving(field):
+    spec = mini_spec()
+    del spec["umbilical"][field]
+    findings, _ = surf_spec.check_spec(spec)
+    assert "UMBILICAL-FIELD" in codes(findings)
+
+
+def test_e2e_no_umbilical(tmp_path, mini_run):
+    spec = mini_spec()
+    del spec["umbilical"]
+    spec["acceptance_criteria"] = [
+        c for c in spec["acceptance_criteria"] if c["id"] != "CR-UMB"
+    ]
+    source = tmp_path / "no_umbilical.yaml"
+    source.write_text(yaml.safe_dump(spec, sort_keys=False), encoding="utf-8")
+    # Reuse only the independent hydraulic solves, never the generated package.
+    out = tmp_path / "out"
+    shutil.copytree(mini_run["out"] / "cache", out / "cache")
+    _, summary = surf_study.run_pipeline(
+        str(source), str(out), "all", quiet=True, use_word=False
+    )
+    ds = json.loads((out / "dataset" / "surf_study.json").read_text(encoding="utf-8"))
+    assert ds["facts"]["umbilical_length_km"] is None
+    assert not ds["umbilical"]["results"] and not ds["umbilical"]["services"]
+    for cost in ds["cost"].values():
+        assert "umbilicals" not in cost["capital_usd"]
+        assert cost["total_usd"] == pytest.approx(sum(cost["capital_usd"].values()))
+        assert not any(
+            "Umbilical" in item["item"] for item in cost["material_take_off"]
+        )
+    assert summary["n_sheets"] == 14
+    assert summary["validation_checks"]["V-DWG-ASSETS"] == "PASS"
+    assert summary["validation_checks"]["V-DOC-SECTIONS"] == "PASS"
+    assert summary["validation_checks"]["V-DOC-BADTOKENS"] == "PASS"
+    text, _ = surf_validate._docx_text(summary["docx"])
+    assert "No umbilical specified" in text
+    assert "DWG-10" not in text
+
+
+def test_e2e_ring_parallel_drawings_and_optional_spare(tmp_path):
+    """The public synthetic reproducer from EvenSol/NeqSim-Colab#527."""
+    import fa_draw
+    import surf_sheets_a
+    from docx import Document
+
+    pytest.importorskip("jpype")
+    try:
+        surf_model.start_jvm()
+    except surf_model.ModelError as exc:
+        pytest.skip(str(exc))
+    with open(
+        os.path.join(os.path.dirname(__file__), "surf_ring_parallel.yaml"),
+        encoding="utf-8",
+    ) as fh:
+        spec = yaml.safe_load(fh)
+    del spec["umbilical"]["spare"]
+    spec["solver"].pop("mesh_sensitivity")
+    source = tmp_path / "ring.yaml"
+    source.write_text(yaml.safe_dump(spec, sort_keys=False), encoding="utf-8")
+    out = tmp_path / "out"
+    _, summary = surf_study.run_pipeline(
+        str(source), str(out), "all", quiet=True, use_word=False
+    )
+    assert any(
+        "Umbilical service register and allocation (not specified)" in p.text
+        for p in Document(summary["docx"]).paragraphs
+    )
+    layout = json.loads(
+        (out / "drawings" / "layout_spec.json").read_text(encoding="utf-8")
+    )
+    assert len(layout["sheets"]) == 13
+    for sheet in layout["sheets"]:
+        assert sheet["qa"]["status"] == "PASS", (sheet["code"], sheet["qa"])
+        if sheet["code"] in ("DWG-02", "DWG-03"):
+            labels = {a.get("text") for a in sheet["annotations"]}
+            assert {"FL-201 (LW1)", "FL-202 (LW2)", "TIE-M"} <= labels
+    # Cost ranking can select the alternative without F2. Exercise the ring
+    # explicitly even when the report shows the simpler concept.
+    ds = json.loads((out / "dataset" / "surf_study.json").read_text(encoding="utf-8"))
+    ds["reference_concept"] = "A"
+    for number, draw in [
+        (2, surf_sheets_a.network_schematic),
+        (3, surf_sheets_a.production_process),
+    ]:
+        drawing = fa_draw.Sheet(
+            f"DWG-{number:02d}",
+            number,
+            13,
+            "Network",
+            spec["document"],
+            "",
+            "",
+            min_text=2.2,
+        )
+        draw(drawing, ds, surf_dataset.SurfResolver(ds), {})
+        assert drawing.qa()["status"] == "PASS", drawing.qa()
+        assert "FL-102 (F2)" in {a.get("text") for a in drawing.annotations}
 
 
 def test_e2e_generates_and_solves_the_network_with_closed_balances(mini_run):
@@ -875,6 +1004,7 @@ def test_production_only_satellite_plan_preserves_drawing_numbers():
     ds = {
         "reference_concept": "A",
         "structures": [],
+        "umbilical": {"spec": spec["umbilical"]},
         "registers": {
             "A": {
                 "equipment": spec["nodes"],
@@ -1023,6 +1153,7 @@ def test_ring_profile_preserves_parallel_legs_and_handles_reversed_outlet():
         "cases": [{"id": "BASE", "role": "design"}],
         "results": {"A": {"BASE": {"production": {}}}},
         "structures": [],
+        "umbilical": {"spec": {}},
     }
     sheet = fa_draw.Sheet(
         "DWG-02", 2, 15, "Network", {"document_number": "S"}, "", "", min_text=2.2
@@ -1033,7 +1164,7 @@ def test_ring_profile_preserves_parallel_legs_and_handles_reversed_outlet():
     labels = {a["text"] for a in sheet.annotations if a["type"] == "text"}
     assert {"AB (AB)", "AB2 (AB2)", "CA (CA)"} <= labels
     assert {s[0] for s in surf_diagrams.sheet_plan(ds)} == {
-        f"DWG-{i:02d}" for i in (1, 2, 3, 5, 10, 11, 12, 13, 14, 15)
+        f"DWG-{i:02d}" for i in (1, 2, 3, 5, 11, 12, 13, 14, 15)
     }
 
     assert sheets._paths(ds, "A", "production", ("production_well",), "host") == [

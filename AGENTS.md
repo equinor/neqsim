@@ -43,9 +43,9 @@
   functionality absent. Routing coverage and test references do not establish qualification.
 - **Code health is a default Java coding gate:** before publishing Java source/test or Maven changes,
   run the current source, PMD and SpotBugs checks in `docs/development/CODE_HEALTH.md` locally
-  with the workflow-pinned JDKs. Generate fresh reports and inspect findings outside the
-  blocking rules as well. A different analysis runtime is preliminary;
-  the workflow-pinned GitHub Actions check remains authoritative. Keep `pom.xml` and
+  with JDK 17 or newer; exact vendor and patch versions are not required. Generate fresh reports
+  and inspect findings outside the blocking rules as well. The GitHub Actions check remains
+  authoritative for CI. Keep `pom.xml` and
   `pomJava8.xml` coordinated and test dependency changes on actual Java 8. Do not loosen a
   blocking rule merely to make a PR green. Record commands and exact-head results.
 - **Ruff is a required pre-push gate for Python changes:** run
@@ -79,7 +79,7 @@
   `test_no_implicit_interactive_login.py`; exceptions need `# quiet-ok: <reason>` / `# interactive-ok: <reason>`.
   Full rule: "Quiet by default" in each skills/agents repo's `CONTRIBUTING.md`.
 - **Agent/MCP coverage:** CI and release builds regenerate
-  `src/main/resources/neqsim/mcp/engineering-coverage.json`; don't regenerate it routinely or edit it by
+  `neqsim-agentic/src/main/resources/neqsim/mcp/engineering-coverage.json`; don't regenerate it routinely or edit it by
   hand (merge conflicts: `docs/development/ENGINEERING_CAPABILITY_COVERAGE.md`). Register engineering
   operations with routes and evidence in `devtools/engineering_capabilities.json`; source presence is
   not validation.
@@ -136,8 +136,15 @@ and `@code-review` for independent code review. Commands and blocking rules live
   (`recompile=True` or `mvnw compile`). Without another selected interpreter use the toolkit
   environment: `uv run --project devtools --locked python <script>`.
   Java not found → `uv run --project devtools --locked devtools/java_locator.py` / `ensure_java_home()` before declaring it missing.
-- **Build/test:** `mvnw.cmd install`; single test `mvnw.cmd test -Dtest=Class#method`;
-  static analysis `checkstyle:check spotbugs:check pmd:check`.
+- **Build/test:** `mvnw.cmd install`; focused core test `mvnw.cmd -pl :neqsim-process test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
+  For a focused MCP/agent-tooling test (`neqsim.mcp`, `util.agentic`, `util.validation` facade, `integration`),
+  first install core with `mvnw.cmd -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true`,
+  then use `mvnw.cmd -pl :neqsim-agentic test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
+  For Java 8 use `-f pomJava8.xml` on both commands. Do not suppress missing-test failures globally.
+  Static analysis `checkstyle:check spotbugs:check pmd:check`.
+- **Layering:** `ArchitectureLayeringTest` (core) fails when thermo/standards, fluidmechanics, pvtsimulation or
+  `process.equipment` reach into a higher layer; move the type down instead of adding an exception
+  (rules and tracked exceptions: `docs/development/BUILD.md` "Layering rules").
 - **Concurrent agent builds:** Before a build, test, formatter or analyzer that writes this checkout,
   coordinate with other sessions and atomically acquire the checkout-root `.agent-build.lock` directory
   (`mkdir`, not a check followed by creation). Record the owning host, PID and task inside it; hold the

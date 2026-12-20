@@ -230,7 +230,7 @@ def field_plan(sh, ds, rs, ctx):
     host = next(n for n in nodes.values() if n["kind"] == "host")
     hx, hy = pm_a.pt(host["x_m"], host["y_m"])
     prev = (hx, hy + 16.0)
-    for i, t in enumerate(umb["terminations"]):
+    for i, t in enumerate(umb.get("terminations", [])):
         n = nodes[t["node"]]
         px, py = pm_a.pt(n["x_m"], n["y_m"])
         D.polyline(sh, [prev, (px - 4.0, py + 16.0)], D.COLORS["umbilical"], 0.5, "dot")
@@ -383,7 +383,10 @@ def field_plan(sh, ds, rs, ctx):
     sh.legend.append(("line", D.COLORS["production"], "solid", "production line"))
     if any(line["service"] == "injection" for line in lines.values()):
         sh.legend.append(("line", D.COLORS["injection"], "dash", "injection line"))
-    sh.legend.append(("line", D.COLORS["umbilical"], "dot", "umbilical (functional)"))
+    if umb:
+        sh.legend.append(
+            ("line", D.COLORS["umbilical"], "dot", "umbilical (functional)")
+        )
     if ds["structures"]:
         sh.legend.append(
             ("marker", "square", False, "template footprint (to scale in the detail)")
@@ -393,7 +396,9 @@ def field_plan(sh, ds, rs, ctx):
     )
     sh.notes += [
         "Plan view of the reference concept from the canonical dataset; line coordinates are the specification route points (synthetic, not surveyed).",
-        "The umbilical is drawn as a functional connection between the host and the subsea terminations; its route and cross-section are not defined.",
+        "The umbilical is drawn as a functional connection between the host and the subsea terminations; its route and cross-section are not defined."
+        if umb
+        else "No umbilical specified; chemical distribution not assessed.",
         "Symbols are exaggerated for legibility; positions are accurate only for line geometry and template footprints at the stated scales.",
     ]
 
@@ -475,10 +480,38 @@ def graph_layout(ds, concept, domain, x_rng, y_rng):
     for n in order:
         by_level.setdefault(lvl[n], []).append(n)
     for lv, ns_ in by_level.items():
+        # Keep branches in the order of their upstream nodes, rather than
+        # allowing a junction's spelling to send it across the whole graph.
+        def upstream_y(node):
+            parents = [ys[a] for a, b in edges if b == node and lvl[a] < lv]
+            return sum(parents) / len(parents) if parents else 0.0
+
+        ns_.sort(key=upstream_y)
         for i, n in enumerate(ns_):
             ys[n] = y_rng[0] + (y_rng[1] - y_rng[0]) * ((i + 0.5) / len(ns_))
     pos = {n: (x_rng[0] + (x_rng[1] - x_rng[0]) * lvl[n] / top, ys[n]) for n in nodes}
     return pos, lines, nodes
+
+
+def _bypass_lane(pos, start, end, y_rng, occupied, overlay):
+    """Choose the nearest clear horizontal lane across intermediate columns."""
+    x1, y1 = start
+    x2, y2 = end
+    # Reserve the entire label stack, including the pressure below each node.
+    blocked = [
+        (y - (12 if overlay else 9), y + (18 if overlay else 15))
+        for x, y in pos.values()
+        if x1 < x < x2
+    ]
+    # At disjoint label centres only the line itself needs to clear the text.
+    for left, right, y in occupied:
+        if left < x2 and x1 < right:
+            adjacent = abs((left + right - x1 - x2) / 2) > 32
+            blocked.append((y - 8, y + 5) if adjacent else (y - 11, y + 11))
+    candidates = range(int(y_rng[0]) - 9, int(y_rng[1]) + 9)
+    clear = [y for y in candidates if all(y <= lo or y >= hi for lo, hi in blocked)]
+    # A saturated band still goes through normal sheet QA, never hide a line.
+    return min(clear or candidates, key=lambda y: (abs(y - y1), abs(y - y2)))
 
 
 def draw_graph(sh, ds, rs, ctx, domain, y_rng, overlay, case=None, x_rng=(30.0, 385.0)):
@@ -492,7 +525,14 @@ def draw_graph(sh, ds, rs, ctx, domain, y_rng, overlay, case=None, x_rng=(30.0, 
     for r in lines:
         out_count[r["from"]] = out_count.get(r["from"], 0) + 1
     drawn = {}
-    for r in lines:
+    occupied = []
+
+    def skips_column(line):
+        left, right = pos[line["from"]][0], pos[line["to"]][0]
+        return any(left < x < right for x, _ in pos.values())
+
+    # Reserve the short runs first; long connections can move between lanes.
+    for r in sorted(lines, key=skips_column):
         pair = (r["from"], r["to"])
         parallel = drawn.get(pair, 0)
         drawn[pair] = parallel + 1
@@ -511,6 +551,21 @@ def draw_graph(sh, ds, rs, ctx, domain, y_rng, overlay, case=None, x_rng=(30.0, 
                 (x2 + 10.0, lane_y),
                 (x2 + 10.0, y2 + 6.0),
                 (x2 + 3.0, y2 + 2.0),
+            ]
+        elif skips_column(r):
+            lane_y = _bypass_lane(pos, (x1, y1), (x2, y2), y_rng, occupied, overlay)
+            inset = 11.0 + parallel * 4.0
+            # Approach from the bypass side instead of merging into a
+            # neighbouring line's arrow at a shared destination.
+            side = -1 if lane_y < y2 else 1
+            approach = min(abs(y2 - lane_y), 4.0 + 3.0 * parallel)
+            pts = [
+                (x1 + 4.5, y1),
+                (x1 + inset, y1),
+                (x1 + inset, lane_y),
+                (x2 - inset, lane_y),
+                (x2 - inset, y2 + side * approach),
+                (x2 - 3.0, y2 + side * min(approach, 1.0 + parallel)),
             ]
         elif parallel:
             # Leave the first connection in place. Additional parallel pipes
@@ -564,7 +619,7 @@ def draw_graph(sh, ds, rs, ctx, domain, y_rng, overlay, case=None, x_rng=(30.0, 
         seg = (
             (
                 runs[-1]
-                if (branch and out_count[r["from"]] > 1)
+                if (branch and out_count[r["from"]] > 1 and not skips_column(r))
                 else max(runs, key=lambda t: t[0])
             )
             if runs
@@ -572,14 +627,9 @@ def draw_graph(sh, ds, rs, ctx, domain, y_rng, overlay, case=None, x_rng=(30.0, 
         )
         if seg and seg[0] > 18.0 and (r["installed_length_m"] > 150.0 or not overlay):
             left, right = sorted((seg[1][0], seg[2][0]))
-            # A long jumper can pass a manifold in an intermediate column.
-            # Keep its label in the first clear span beside the producer.
-            if nodes[r["from"]]["kind"] == "production_well" and x1 < x2:
-                right = min(
-                    (x for x, _ in pos.values() if left < x < right), default=right
-                )
             cx = (left + right) / 2.0
             cy = seg[1][1]
+            occupied.append((left, right, cy))
             sh.text(
                 cx, cy - 4.4, "%s (%s)" % (r["tag"], r["id"]), 2.5, "middle", bold=True
             )
@@ -699,7 +749,7 @@ def process_sheet(sh, ds, rs, ctx, domain):
         3.0,
         bold=True,
     )
-    draw_graph(sh, ds, rs, ctx, domain, (46.0, 116.0), True, d_case)
+    draw_graph(sh, ds, rs, ctx, domain, (50.0, 120.0), True, d_case)
     nodes = [
         n
         for n in D.concept_nodes(ds, ref).values()
@@ -743,7 +793,9 @@ def process_sheet(sh, ds, rs, ctx, domain):
         "Production/injection chokes and tree valves (master, wing, swab): not modelled",
         "Isolation valves, ESD and depressurisation valves: not modelled",
         "Pressure, temperature and flow instrumentation and the control system: not modelled",
-        "Chemical injection points and the umbilical service tubes: see DWG-10",
+        "Chemical injection points and the umbilical service tubes: see DWG-10"
+        if ds["umbilical"]["spec"]
+        else "Umbilical and chemical distribution: not assessed",
         "Safety functions, SIL, valve closure times and cause-and-effect: not defined",
     ]
     sh.add(K.rect(272.0, 140.0, 134.0, 40.0, fill="#fff", sw=0.4))

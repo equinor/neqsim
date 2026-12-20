@@ -1,7 +1,7 @@
 ---
 name: neqsim-produced-water-and-solids-separation
 description: "Guides agents through NeqSim produced-water treatment and solids separation. USE WHEN: users ask to screen produced-water oil removal, hydrocyclone or flotation performance, solids split/dewatering, filtration pressure drop, crystallization, liquid-liquid extraction, water degassing, or pipeline evaporation/dissolution. Anchors: ProducedWaterTreatmentTrain, Hydrocyclone, GasFlotationUnit, SolidsSeparator, Filter, Crystallizer, ProducedWaterDegassingSystem."
-last_verified: "2026-12-16"
+last_verified: "2026-12-19"
 ---
 
 # Produced Water and Solids Separation
@@ -36,6 +36,17 @@ This skill owns separation and treatment equipment. It does not own chemical sel
 
 ## Build pattern
 
+For a `ThreePhaseSeparator`, use `setEntrainment(0.01, "mole", "feed", "oil", "aqueous")`
+to route 1% of source oil-phase moles to water, not 1% of the whole feed. Reverse
+the phases for water in oil. Use one reference stream per vessel. In JSON supply
+`properties.entrainment` as objects in an array with `value`, `specType`,
+`specifiedStream`, `phaseFrom` and `phaseTo`. The default split is not controlled
+by `setEfficiency`, `setLiquidCarryoverFraction` or `setGasCarryunderFraction`.
+Record each hydrocyclone and flotation inlet's dispersed oil (mg/L), water rate
+and measured source or assumed transfer. Keep mechanical carry-over separate from
+dissolved hydrocarbons; the outlet has no persistent droplet label. Do not infer
+discharge compliance from total hydrocarbons.
+
 `ProducedWaterTreatmentTrain` is a deterministic screening stage model. The stage efficiencies are user inputs as fractions from 0 to 1; they are not derived from hydrocyclone geometry. The example's flow and inlet OiW data are explicit.
 
 ```java
@@ -68,6 +79,20 @@ train.run()
 outlet_oiw_mg_l = train.getOilInWaterMgL()
 within_built_in_limit = train.isDischargeCompliant()
 ```
+
+### Norwegian offshore discharge to sea
+
+Check [Activities Regulations section 60](https://www.havtil.no/en/regulations/all-acts/the-activities-regulations3/XI/60/)
+and the field permit for the study date. Use dispersed oil in undiluted discharge
+on the section 70 measurement basis. Report dissolved BTEX separately, or mark
+it unavailable. Label inlet dispersed oil as measured, estimated or assumed.
+
+For 2025-2027 screen **both** 30 mg/L per calendar month and 15 mg/L per
+calendar year. From 1 January 2028 the scheduled section 60 change retains only
+the annual limit. Weight each concentration by its represented discharge volume
+within the period. Report period, volume, coverage, limit and margin. Missing
+coverage or zero total volume means `NOT ASSESSED`, not a pass. A steady outlet
+is a design screen only. See the [worked example](../../../docs/process/equipment/water_treatment.md#regulatory-compliance).
 
 ### Analyzer and monthly-monitor pattern
 

@@ -295,6 +295,26 @@ details.
 
 ---
 
+### Distillation column pressures and outlets
+
+This process fragment connects both products of a `DistillationColumn` to coolers.
+Define `feed` upstream. Plain `topPressure` and `bottomPressure` numbers are in
+bara; pairs carry their own pressure units. Here the bottom pressure is 3.5 bara.
+
+```json
+[
+  {"type":"DistillationColumn","name":"stab","inlet":"feed",
+   "properties":{"numberOfTrays":8,"feedTray":4,"hasCondenser":true,"hasReboiler":true,
+                 "refluxRatio":0.5,"topPressure":[3,"bara"],"bottomPressure":[350,"kPa"]}},
+  {"type":"Cooler","name":"gas","inlet":"stab.gasOut"},
+  {"type":"Cooler","name":"oil","inlet":"stab.liquidOut"}
+]
+```
+
+`gasOut` is the overhead and `liquidOut` the bottoms. If a port appears unresolved
+on older builds such as 3.32.0, try plain pressures in bara. Current builds report
+`INVALID_COLUMN_PRESSURE` with the column and property for invalid pressure inputs.
+
 ## 2. Stream Wiring API
 
 ### Dot-Notation References
@@ -311,6 +331,10 @@ The `inlet` field on each equipment definition uses dot-notation to specify whic
 | `"Comp.outlet"` | `Comp.getOutletStream()` |
 
 Port aliases are case-insensitive: `gasOut`, `gas`, `liquidOut`, `liquid`, `oilOut`, `oil`, `waterOut`, `water`, `outlet`.
+
+For a three-phase separator, `waterOut` is initialized when the feed is connected.
+After a JSON round trip, consumers of that port share one stream. Connecting
+multiple consumers does not divide the flow; use a splitter for physical branches.
 Additional aliases accepted by the builder include `out`, `outStream`, `gasOutStream`,
 `liquidOutStream`, `split0`, `split1`, `splitStream_0`, `splitStream_1`, `outlet0`, `outlet1`,
 `hx0`, and `hx1`.
@@ -698,7 +722,12 @@ same `fullReport` ZIP. The archive includes a printable A3 HTML equipment report
 an Excel workbook, and the matching equipment JSON. The register uses the solved
 system or areas to estimate size, dry weight, purchased and installed cost.
 Read the basis, bulk valves and holds before using totals. Its default cost
-basis is US Gulf Coast, USD, CEPCI 810 (2025). Model a physical item once for
+basis for this JSON route is assumed Norway offshore (factor 1.30), USD,
+CEPCI 810 (2025), class 5, with SIZED vessels, NORSOK P-002 pressure screening
+and a design flow factor of 1.10. Override the cost basis for other locations.
+Missing heater/cooler utility data require area review. GasTurbine packages
+need separate pricing. Cost exclusions never suppress process balance failures.
+Model a physical item once for
 estimating. With optional `equipmentListOptions`, use `projectName`, a `tags`
 map from equipment names to project tags, and an `excludeUnits` map from exact
 names to written reasons (such as the second simulated side of one exchanger).
@@ -718,6 +747,65 @@ only. The report includes one shell, one set of packing and one purchase price.
 Its structured `packedColumnDesign` lists the governing stage, flood percentage,
 bed pressure drop, wetting check, shell sizing pressure and input assumptions.
 See [Equipment list for cost estimation](../process/equipment_list_cost_estimation.md#packed-absorbers-from-equilibrium-stages).
+
+## Preparing a single-area dynamic model
+
+Add these optional fields beside `processJson` in `runDynamic` (use actual valve names):
+
+```json
+{
+  "duration_seconds": 60,
+  "timeStep_seconds": 1,
+  "dynamicPreparation": {
+    "autoSize": true, "vesselBasis": "AUTO", "designFlowFactor": 1.1,
+    "valveOpeningPercent": 60, "levelFraction": 0.3,
+    "residenceTime_seconds": 180, "proposeControls": true
+  },
+  "events": [
+    {"time_seconds": 30, "unit": "XV", "action": "close"},
+    {"time_seconds": 20, "unit": "PCV", "property": "percentValveOpening",
+     "value": 0, "rampSeconds": 5}
+  ]
+}
+```
+
+Run a no-disturbance case first. Review `data.dynamicPreparation.sizes`, `warnings`
+and `processJson`. Reuse that definition **without** `dynamicPreparation` to replay
+the rebuilt, steady-validated process. Existing dimensions, Cv, speed, mode and
+control philosophy take precedence. AUTO calls native separator and valve sizing
+at the solved design point. The factor defaults to 1.10 and the opening to 60%
+(100% for ESD). These are sizing targets, not measured steady openings. Optional
+residence time is subject to mechanical minima; level is a fraction in (0,1).
+Use `vesselBasis: "SIZED"` without a residence target for equipment-list dimensions
+generated from the same case. This does not import an edited workbook.
+
+For chartless compressors autoSize selects `QUASI_STEADY` if no mode was given.
+It checks the current speed first, then 1,000 through 30,000 rpm in 1,000 rpm
+increments against the native impeller checks at solved head and flow. No feasible
+candidate means retaining the original speed with a warning. Confirm high-speed
+machines and driver availability with a vendor; no speed map is synthesized.
+`proposeControls` writes direct level and pressure loops for unambiguous flowing
+separator outlets with a free control/throttling valve, reporting missing actuators.
+Review gains, direction, dry outlets, interface levels, anti-surge and protective
+functions separately. It does not infer trip settings or SIL.
+
+For steady `runProcess`, root `autoSizing: {"enabled":true,"safetyFactor":1.2}`
+instead requests general native sizing (including screening compressor maps).
+Root `equipmentDesign` applies supplied values, not automatic sizing:
+`separatorSizing` (unitNames, innerDiameterM, tanTanLengthM), `valveSizingGroups`
+(unitNames, installedCv, normalOpeningPercent), `compressorSizing` and
+`coolerSizing` are arrays. Do not combine these design routes with dynamic autoSize.
+
+Events split the grid at start/end and apply at accepted boundaries, before the
+following interval. Ramps are sampled and held, so use a step shorter than the
+ramp. Submit moves in order per valve, without overlap. Ordinary opening moves
+set travel directly and take manual ownership of any PID. ESD valves accept only
+a single close demand, using native trip stroke time; no reset or bypass.
+There are limits of 1,000 events and 10,000 integration steps after splitting.
+Plot `eventOpening_percent` and `vessels` against `data.time_seconds`. Vessel
+`inventory_kg`, `pressure_bara`, `peakPressure_bara` and `netInflow_kg_s`
+(negative native balance) are sample diagnostics, not substep peaks or proof of
+integrated mass closure. A successful simulation is not safety qualification.
 
 ## Dynamic separation, anti-surge control and pressure protection
 
@@ -741,6 +829,16 @@ diagnostics. Travel utilization is opening divided by the configured maximum ope
 
 For a transient, pass the same object in `processJson`. This command creates the complete
 `runDynamic` input from the example, including a five-second feed disturbance.
+
+`data.dynamicCapabilities` reports each unit's declared capability. Gas-only
+separators in `runDynamic` start at zero liquid level unless explicitly set.
+Direct Java simulations retain their startup convention; call `prepareDryGasStartup()`
+after the steady solve and before transient initialization to opt in. A completed run
+can return `qualityGate.verdict: warning`: check `warnings` for non-finite
+measurements, nonpositive pressure, pressure changes over 50% from the start,
+liquid levels reaching 90% or falling from positive to zero, and explicitly
+bounded automatic loops at a limit for more than half the steps. These are
+screening flags, not design limits or proof of steady-state stability.
 
 ```sh
 jq '{processJson: ., duration_seconds: 5, timeStep_seconds: 0.5,

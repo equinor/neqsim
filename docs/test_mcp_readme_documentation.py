@@ -6,8 +6,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-README = ROOT / "src/main/java/neqsim/mcp/README.md"
-JAVA_RUNTIME_TEST = ROOT / "src/test/java/neqsim/mcp/runners/FlashRunnerTest.java"
+README = ROOT / "neqsim-agentic/src/main/java/neqsim/mcp/README.md"
+JAVA_RUNTIME_TEST = ROOT / "neqsim-agentic/src/test/java/neqsim/mcp/runners/FlashRunnerTest.java"
 EXAMPLE_MARKER = "<!-- mcp-readme-example: python-flash-runner -->"
 PYTHON_EXAMPLE = re.compile(
     rf"{re.escape(EXAMPLE_MARKER)}\n```python\n(?P<source>.*?)\n```",

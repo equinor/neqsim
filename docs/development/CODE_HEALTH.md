@@ -16,30 +16,32 @@ The corresponding skills are `neqsim-code-health`, `neqsim-safe-refactoring` and
 The [Code Health workflow](../../.github/workflows/ai-code-health.yml) runs the
 native Maven check goals on the candidate checkout. A violation of any blocking
 rule fails the job, regardless of when it was introduced. The workflow uploads
-broader findings for review. Run with the workflow-pinned JDKs for comparable
-local results; report checks that could not run as pending CI.
+broader findings for review. Run local checks with JDK 17 or newer; exact vendor
+and patch versions are not required. Report checks that could not run as pending CI.
 
-Run the import and unused-local checks on Java 25 before compilation. The same
-Checkstyle run records console-output findings at `info` severity in
+Run the import and unused-local checks before compilation. The same Checkstyle
+run records console-output findings at `info` severity in
 `target/checkstyle-result.xml`. Only violations at `warning` or `error` fail
 the Checkstyle gate.
 
 ```bash
-./mvnw -B -ntp -Pcode-health-source checkstyle:check pmd:check
+./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process checkstyle:check pmd:check
 ```
 
-Run the reports and compiled-code check on the pinned Temurin 17 JDK:
+Run the reports and compiled-code check with JDK 17 or newer:
 
 ```bash
 ./mvnw -B -ntp -DskipTests clean compile
-./mvnw -B -ntp -Pcode-health-blocking spotbugs:check
-./mvnw -B -ntp -DlinkXRef=false pmd:pmd
 uv run --project devtools --locked devtools/prepare_code_health_input.py
+./mvnw -B -ntp -Pcode-health-blocking -pl :neqsim-process spotbugs:check
+./mvnw -B -ntp -DskipTests -DlinkXRef=false compile pmd:pmd
 ./mvnw -B -ntp -f devtools/spotbugs-neqsim-rules/pom.xml install
-./mvnw -B -ntp -Pcode-health -Dspotbugs.threshold=Low -Dspotbugs.outputXmlFilename=spotbugs-all.xml spotbugs:spotbugs
+./mvnw -B -ntp -Pcode-health -pl :neqsim-process -Dspotbugs.threshold=Low -Dspotbugs.outputXmlFilename=spotbugs-all.xml spotbugs:spotbugs
 ```
 
-`code-health-blocking` runs native `spotbugs:check` on the compiled classes.
+`code-health-blocking` runs native `spotbugs:check` on the prepared archive
+containing both process and agentic classes. PMD runs alongside `compile` so
+the reactor resolves the unpublished process dependency for agentic analysis.
 The `code-health` profile reports all findings with NeqSim's additional detectors
 and uses a sorted class archive for reproducibility. Both profiles give SpotBugs
 a 2 GiB heap, bound its JVM processor count to two and fail on analyzer execution
@@ -54,8 +56,10 @@ errors; ordinary build defaults are retained.
 The initial blocking rules were selected against clean results for those rules.
 Expand their rulesets once existing findings for the additional rules have been
 fixed or specifically suppressed with a reviewed reason. Do not use global warning
-count allowances. The optional pre-commit hook uses the same blocking PMD rule:
-`pre-commit run pmd-unused-locals --all-files`.
+count allowances. The optional pre-commit hook uses the same blocking PMD rule for
+core and agentic production and test sources. Run it with
+`pre-commit run pmd-unused-locals --all-files`. The core PMD configuration scans
+both modules without building the agentic module.
 
 ## NeqSim thermodynamic-state rules
 
@@ -83,7 +87,7 @@ from the caller; inspect the caller before adding another initialisation. Fix ge
 violations and narrowly scope any reviewed suppression of a demonstrated false
 positive. The full SpotBugs report includes these findings for review.
 CI separately caps Maven at 1 GiB so the parent and fork fit a normal hosted runner.
-The static job pins Temurin 17.0.21+9. Compile, prepare input, then analyze in that
+The static-analysis job uses JDK 17. Compile, prepare input, then analyze in that
 order. Preparation archives every compiled class in sorted entry order with fixed
 ZIP metadata; SpotBugs scans this single nested archive instead of filesystem order.
 The manifest records class count and content/archive fingerprints and is retained
@@ -93,14 +97,15 @@ when verifying analyzer coverage. The native Maven check fails on selected findi
 and nonzero analyzer process exits; missing auxiliary classes can be reported in
 the XML without a failing exit status.
 
-Keep the JDK and analysis-input format consistent when comparing reports.
+Keep the JDK major version and analysis-input format consistent when comparing reports.
 SpotBugs 4.10.5 enumerates class directories in filesystem order
 ([upstream implementation](https://github.com/spotbugs/spotbugs/blob/4.10.5/spotbugs/src/main/java/edu/umd/cs/findbugs/RecursiveFileSearch.java));
 its inferred clone-nullness diagnostics can differ between unchanged local and
 hosted builds. Canonical input alone is insufficient: measured byte-identical
 archives still produced different clone-inference findings under OpenJDK 17.0.20
-and Temurin 17.0.21+9. Keep both the canonical input and the exact runtime pin in
-the pipeline when comparing clone diagnostics with hosted results.
+and Temurin 17.0.21+9. Treat clone diagnostics as runtime-sensitive when comparing
+results across JDK distributions or patch releases; exact runtime pins are not
+a prerequisite for local checks.
 
 Clone-failure findings require source inspection across the inheritance chain. A
 catch-and-log wrapper must not return null or a partially copied object when a

@@ -97,7 +97,9 @@ public interface PhaseInterface extends ThermodynamicConstantsInterface, Cloneab
   }
 
   /**
-   * Returns the composition vector in unit molefraction/wtfraction/molespersec/volumefraction.
+   * Returns the phase composition in component order. For a flowing system, {@code molespersec} gives each component's
+   * phase flow in mol/s. For models with initialized partial molar volumes, {@code volumefraction} gives each component
+   * amount times its partial molar volume divided by the phase volume.
    *
    * @param unit Supported units are molefraction, wtfraction, molespersec, volumefraction
    * @return composition array with unit

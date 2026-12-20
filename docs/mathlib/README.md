@@ -81,8 +81,10 @@ double root = solver.solve(1.0); // approximately 1.41421356237
 double residual = Math.abs(solver.funkValue(root));
 ```
 
-Check the residual after solving; a returned number alone does not establish
-convergence.
+Both polynomial solvers accept an exact root with zero slope without dividing by
+the derivative. The second-order solver takes a first-order step when curvature is
+zero and the slope is nonzero. Check that the returned value is finite and that its
+residual is small. A stationary point with a nonzero residual can still prevent convergence.
 
 ### Brent's Method
 

@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -93,6 +95,47 @@ class VfpTableBuilderTest {
       }
     }
     assertEquals(0, result.getRepairCount());
+  }
+
+  /**
+   * The pipeline reader returns independent snapshots while the original API remains mutable and linkable.
+   *
+   * @throws NoSuchMethodException if a legacy method descriptor has changed
+   * @throws IllegalAccessException if a legacy method is no longer accessible
+   */
+  @Test
+  void readerSnapshotsAndLegacyCompatibility() throws NoSuchMethodException, IllegalAccessException {
+    VfpTableBuilder.Result result = gasBuilder().build(analytic());
+    String deck = result.toDeckString();
+    neqsim.process.equipment.pipeline.VfpDeckReader.ParsedTable parsed = neqsim.process.equipment.pipeline.VfpDeckReader
+        .parse(deck);
+    double firstRate = parsed.getAxes()[0][0];
+    double firstPressure = parsed.getBhp()[0][0][0][0][0];
+    double[][] axes = parsed.getAxes();
+    double[][][][][] bhp = parsed.getBhp();
+    axes[0][0] = -1.0;
+    axes[1] = new double[] {-2.0};
+    bhp[0][0][0][0][0] = -3.0;
+    bhp[1][0][0][0] = new double[] {-4.0};
+    parsed.getDefinitions().clear();
+    assertEquals(firstRate, parsed.getAxes()[0][0], 0.0);
+    assertEquals(3, parsed.getAxes()[1].length);
+    assertEquals(firstPressure, parsed.getBhp()[0][0][0][0][0], 0.0);
+    assertEquals(result.getBhp(1, 0, 0, 0, 0), parsed.getBhp()[1][0][0][0][0], 1e-9);
+    assertEquals("GAS", parsed.getDefinitions().get(0));
+
+    MethodType descriptor = MethodType.methodType(VfpDeckReader.ParsedTable.class, String.class);
+    assertEquals(descriptor, MethodHandles.publicLookup().findStatic(VfpDeckReader.class, "parse", descriptor).type());
+    VfpDeckReader.ParsedTable legacy = VfpDeckReader.parse(deck);
+    assertEquals(firstRate, legacy.getAxes()[0][0], 0.0);
+    assertEquals(firstPressure, legacy.getBhp()[0][0][0][0][0], 0.0);
+    legacy.getAxes()[0][0] = -1.0;
+    legacy.getBhp()[0][0][0][0][0] = -2.0;
+    legacy.getDefinitions().clear();
+    assertEquals(-1.0, legacy.getAxes()[0][0], 0.0);
+    assertEquals(-2.0, legacy.getBhp()[0][0][0][0][0], 0.0);
+    assertTrue(legacy.getDefinitions().isEmpty());
+    assertTrue(new VfpDeckReader.ParsedTable().getDefinitions().isEmpty());
   }
 
   @Test

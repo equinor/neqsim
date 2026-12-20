@@ -123,6 +123,14 @@ After the relevant flash and initialization:
 | `getMolarMass()` | kg/mol | Molar mass |
 | `getFugacityCoefficient()` | dimensionless | Phase fugacity coefficient after initialization |
 
+For a flowing system, the phase composition option `molespersec` gives a molar rate for each
+component in that phase. Summing the vectors across phases recovers the feed rates for a
+nonreacting flash. The `wtfraction` option gives dimensionless mass fractions.
+
+For models with initialized partial molar volumes, `volumefraction` gives the contribution
+$n_i \bar{V}_i / V$ of each component to the phase volume. Multiplying all feed rates by the
+same factor leaves these fractions unchanged at fixed temperature, pressure and composition.
+
 Do not interchange `getz()` and `getx()`. Re-run the thermodynamic operation after changing
 temperature, pressure, or composition, and call `initProperties()` before reading transport
 properties.

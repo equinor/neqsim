@@ -566,7 +566,39 @@ def check_spec(spec):
     model["cases"] = _resolve_cases(spec, f)
     f.extend(_check_umbilical(spec, nodes))
     f.extend(_check_criteria(spec))
+    if not any(item["level"] == "error" for item in f):
+        for criterion in spec["acceptance_criteria"]:
+            if criterion["quantity"] != "cooldown_time_h":
+                continue
+            for cid, concept in concepts.items():
+                active = {
+                    eid: {**edges[eid], **(concept["overrides"].get(eid) or {})}
+                    for eid in concept["edges"]
+                }
+                if cooldown_trunk(active) is None:
+                    f.append(
+                        finding(
+                            "warning",
+                            "COOLDOWN-NO-TRUNK",
+                            "%s: no production trunkline in concept %s; cooldown "
+                            "will be NOT ASSESSED, preventing cost ranking."
+                            % (criterion.get("id", "cooldown_time_h"), cid),
+                            cid,
+                        )
+                    )
     return f, model
+
+
+def cooldown_trunk(edges):
+    """Return the first active production trunkline ID, or None."""
+    return next(
+        (
+            eid
+            for eid, e in edges.items()
+            if e["kind"] == "trunkline" and e["service"] == "production"
+        ),
+        None,
+    )
 
 
 def _check_edge(e, nodes, model, src_ids):
@@ -995,7 +1027,63 @@ def _check_umbilical(spec, nodes):
                 "umbilical",
             )
         )
-    for s in umb.get("services", []):
+
+    def require(record, path, text=(), numbers=()):
+        for key in text + numbers:
+            value = record.get(key)
+            if not (_num(value) if key in numbers else value):
+                field = "%s.%s" % (path, key)
+                f.append(
+                    finding(
+                        "error",
+                        "UMBILICAL-FIELD",
+                        field + " is missing or invalid",
+                        field,
+                    )
+                )
+
+    require(
+        umb,
+        "umbilical",
+        ("id", "tag"),
+        ("chemical_supply_pressure_bara", "required_margin_bar"),
+    )
+    for key in ("terminations", "services"):
+        if not isinstance(umb.get(key), list) or not all(
+            isinstance(row, dict) for row in umb[key]
+        ):
+            path = "umbilical." + key
+            f.append(
+                finding(
+                    "error",
+                    "UMBILICAL-FIELD",
+                    path + " must be a list of records",
+                    path,
+                )
+            )
+            return f
+    for i, t in enumerate(umb["terminations"]):
+        path = "umbilical.terminations[%d]" % i
+        require(t, path, ("id",), ("route_length_m",))
+        if t.get("node") not in nodes:
+            f.append(
+                finding(
+                    "error", "UMBILICAL-TERMINATION", path + " needs a known node", path
+                )
+            )
+    numeric_fields = {
+        "chemical": ("tube_id_mm", "rate_kg_s"),
+        "hydraulic": ("tube_id_mm",),
+        "power": ("demand_kw",),
+        "signal": ("channels",),
+    }
+    for i, s in enumerate(umb["services"]):
+        require(
+            s,
+            "umbilical.services[%d]" % i,
+            ("id", "purpose"),
+            numeric_fields.get(s.get("kind"), ()),
+        )
         if s.get("kind") not in ("chemical", "hydraulic", "power", "signal"):
             f.append(
                 finding(

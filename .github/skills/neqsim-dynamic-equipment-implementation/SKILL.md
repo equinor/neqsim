@@ -1,7 +1,7 @@
 ---
 name: neqsim-dynamic-equipment-implementation
 description: "Implement and test NeqSim process-equipment runTransient support. USE WHEN: adding dynamic simulation behavior to any ProcessEquipmentInterface class, including inventory volume, pressure/level/temperature state, controller response, and JUnit regression tests for transient timesteps."
-last_verified: "2026-11-16"
+last_verified: "2026-12-19"
 ---
 
 # Dynamic Equipment Implementation
@@ -82,6 +82,12 @@ Dynamic behavior needs physical capacity. Prefer existing mechanical-design data
 Do not hide required dynamic capacity behind mechanical design only. Task notebooks and MCP workflows need direct, documented setters for dynamic parameters.
 
 ## Testing Requirements
+
+Register new built-in transient overrides in `DynamicCapabilityResolver`.
+Audit runtime prerequisites separately in `DynamicActivationResolver` (see
+`GasTurbineUnit.isShaftConfigured`). Include the slow inventory gate with
+`-DexcludedTestGroups=benchmark -Dtest=DynamicCapabilityBuiltInInventoryTest`
+alongside focused equipment and activation tests.
 
 Create focused JUnit 5 tests under the matching package in `src/test/java/neqsim/...`.
 

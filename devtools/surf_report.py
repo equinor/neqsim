@@ -133,6 +133,8 @@ def make_figures(ds, fig_dir):
         "Solved production well rates for each case",
         "Solved well rates by case (live WellFlow productivity-index inflow coupled to the network)",
     )
+    if not ds["umbilical"]["spec"]:
+        return out
     fig, ax = plt.subplots(figsize=(7.2, 3.4))
     um = ds["umbilical"]["results"]
     ids = list(um)
@@ -243,7 +245,7 @@ class SurfReportBuilder(psr_report.ReportBuilder):
 
     def criterion_ids(self, quantity):
         return (
-            ", ".join(c["id"] for c in self.criteria_for(quantity)) or "None specified"
+            ", ".join(c["id"] for c in self.criteria_for(quantity)) or "Not specified"
         )
 
     def criterion_results(self, quantity):
@@ -508,8 +510,10 @@ class SurfReportBuilder(psr_report.ReportBuilder):
             ),
             (
                 "Umbilicals and distribution",
-                "Applicable",
-                "Solved: chemical tube hydraulics. Registered: hydraulic, power and signal services. Open: manufacturer construction, electrical analysis.",
+                "Applicable" if ds["umbilical"]["spec"] else "Not assessed",
+                "Solved: chemical tube hydraulics. Registered: hydraulic, power and signal services. Open: manufacturer construction, electrical analysis."
+                if ds["umbilical"]["spec"]
+                else "No umbilical specified.",
             ),
             (
                 "Subsea equipment and controls",
@@ -677,8 +681,8 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                 "Chemical delivery pressure",
                 "NeqSim Darcy-Weisbach tube network",
                 self.criterion_ids("umbilical_margin_bar"),
-                "solved",
-                "screening",
+                "solved" if ds["umbilical"]["spec"] else "not assessed",
+                "screening" if ds["umbilical"]["spec"] else "unspecified",
                 "umbilical",
             ),
             (
@@ -686,7 +690,7 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                 "Power, signal, hydraulic services",
                 "service register",
                 "-",
-                "registered only",
+                "registered only" if ds["umbilical"]["spec"] else "not assessed",
                 "open (HO-03, HO-04)",
                 "electrical / control",
             ),
@@ -1368,6 +1372,11 @@ class SurfReportBuilder(psr_report.ReportBuilder):
     def umbilical(self):
         ds = self.ds
         self.H("10 Umbilical, control, chemical and power distribution", 1)
+        if not ds["umbilical"]["spec"]:
+            self.P(
+                "No umbilical specified. Chemical, control and power distribution are not assessed."
+            )
+            return
         res = ds["umbilical"]["results"]
         rows = []
         for sid, r in res.items():
@@ -1433,7 +1442,7 @@ class SurfReportBuilder(psr_report.ReportBuilder):
             ["Service", "Kind", "Consumer", "Purpose", "Assessment owner"],
             rows,
             caption="Umbilical service register and allocation (%s)"
-            % ds["umbilical"]["spec"]["spare"],
+            % (ds["umbilical"]["spec"].get("spare") or "not specified"),
             font=7,
             widths=[22, 18, 18, 58, 56],
             align=["left"] * 5,
@@ -1584,11 +1593,13 @@ class SurfReportBuilder(psr_report.ReportBuilder):
             (
                 "Chemical supply",
                 "%.0f bara supply at the host"
-                % ds["umbilical"]["spec"]["chemical_supply_pressure_bara"],
+                % ds["umbilical"]["spec"]["chemical_supply_pressure_bara"]
+                if ds["umbilical"]["spec"]
+                else "not assessed",
                 "%d chemical tubes"
-                % sum(
-                    1 for s in ds["umbilical"]["services"] if s["kind"] == "chemical"
-                ),
+                % sum(1 for s in ds["umbilical"]["services"] if s["kind"] == "chemical")
+                if ds["umbilical"]["spec"]
+                else "not assessed",
                 "host chemical system",
             ),
             (
@@ -1687,6 +1698,8 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                 [cid]
                 + [
                     "%.0f" % (c["capital_usd"].get(k, 0.0) / 1e6)
+                    if k != "umbilicals" or ds["umbilical"]["spec"]
+                    else "n/a"
                     for k in (
                         "subseaInfrastructure",
                         "umbilicals",

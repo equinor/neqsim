@@ -50,6 +50,40 @@ import neqsim.thermo.system.SystemSrkEos;
  * @author Even Solbraa
  */
 class JsonProcessExporterTest {
+  /** Both consumers must see the same water product on the first run after reload. */
+  @Test
+  void sharedWaterOutletSurvivesReload() {
+    SystemInterface fluid = new SystemSrkEos(310.0, 40.0);
+    fluid.addComponent("methane", 0.6);
+    fluid.addComponent("nC10", 0.2);
+    fluid.addComponent("water", 0.2);
+    fluid.setMixingRule("classic");
+    fluid.setMultiPhaseCheck(true);
+    Stream feed = new Stream("feed", fluid);
+    feed.setFlowRate(10000.0, "kg/hr");
+    ThreePhaseSeparator separator = new ThreePhaseSeparator("HP", feed);
+    ThrottlingValve valve = new ThrottlingValve("water letdown", separator.getWaterOutStream());
+    valve.setOutletPressure(5.0);
+    Mixer mixer = new Mixer("product");
+    mixer.addStream(separator.getWaterOutStream());
+    ProcessSystem original = new ProcessSystem();
+    original.add(feed);
+    original.add(separator);
+    original.add(valve);
+    original.add(mixer);
+    original.run();
+    double expected = valve.getOutletStream().getFlowRate("kg/hr");
+    assertTrue(expected > 0.0);
+    SimulationResult result = ProcessSystem.fromJson(original.toJson());
+    assertTrue(result.isSuccess(), result::toString);
+    ProcessSystem copy = result.getProcessSystem();
+    StreamInterface water = ((ThreePhaseSeparator) copy.getUnit("HP")).getWaterOutStream();
+    ThrottlingValve restored = (ThrottlingValve) copy.getUnit("water letdown");
+    assertSame(water, restored.getInletStream());
+    assertSame(water, ((Mixer) copy.getUnit("product")).getStream(0));
+    copy.run();
+    assertEquals(expected, restored.getOutletStream().getFlowRate("kg/hr"), 1e-4);
+  }
 
   /**
    * Creates a simple test process with a feed, separator, compressor and valve.
