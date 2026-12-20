@@ -110,6 +110,7 @@ class ResponseSizeGuardTest {
     JsonObject response = JsonParser.parseString(CapabilitiesRunner.getCapabilities()).getAsJsonObject();
     JsonObject originalImplementation = response.getAsJsonObject("implementationInventory").deepCopy();
     JsonObject originalEvidence = response.getAsJsonObject("phase0EvidenceInventory").deepCopy();
+    JsonObject originalCoverage = response.getAsJsonObject("engineeringCoverage").deepCopy();
     int originalBytes = GSON.toJson(response).getBytes(StandardCharsets.UTF_8).length;
     assertTrue(originalBytes > ResponseSizeGuard.getMaxBytes(),
         "Capability fixture must exercise the response-size guard, was " + originalBytes);
@@ -133,6 +134,8 @@ class ResponseSizeGuardTest {
     assertTrue(response.has("engineeringCoverage"));
     assertFalse(response.getAsJsonObject("engineeringCoverage").get("complete").getAsBoolean());
     assertEquals(originalEvidence, response.getAsJsonObject("data").getAsJsonObject("phase0EvidenceInventory"));
+    assertEquals(originalCoverage, response.getAsJsonObject("engineeringCoverage"));
+    assertEquals(originalCoverage, response.getAsJsonObject("data").getAsJsonObject("engineeringCoverage"));
     JsonObject implementationInventory = response.getAsJsonObject("implementationInventory");
     assertTrue(implementationInventory.get("complete").getAsBoolean());
     assertEquals(74, implementationInventory.get("toolBindingCount").getAsInt());
@@ -264,9 +267,10 @@ class ResponseSizeGuardTest {
   @Test
   void removesEchoesBeforeResults() {
     JsonObject response = new JsonObject();
-    response.addProperty("report", new String(new char[100000]).replace('\0', 'r'));
-    response.addProperty("pythonScript", new String(new char[35000]).replace('\0', 'p'));
-    response.addProperty("processDefinition", new String(new char[18000]).replace('\0', 'd'));
+    int limit = ResponseSizeGuard.getMaxBytes();
+    response.addProperty("report", new String(new char[limit / 3]).replace('\0', 'r'));
+    response.addProperty("pythonScript", new String(new char[limit / 8]).replace('\0', 'p'));
+    response.addProperty("processDefinition", new String(new char[limit / 16]).replace('\0', 'd'));
     response.add("data", response.deepCopy());
     assertTrue(ResponseSizeGuard.enforce(response, "runProcess"));
     assertTrue(response.has("report"));

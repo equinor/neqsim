@@ -20,8 +20,9 @@ class McpAcceptanceBaselineRunnerTests {
     assertFalse(contract.get("scientificValidationComplete").getAsBoolean());
 
     JsonObject inventory = McpEvidenceInventory.build();
-    assertEquals("1.50", inventory.get("inventoryVersion").getAsString());
-    assertTrue(inventory.has("acceptanceBaselineContract"));
+    // Inventory versions evolve as unrelated tool contracts are promoted. Verify the embedded
+    // acceptance contract itself; inventory version/accounting is covered by the foundation tests.
+    assertEquals(contract, inventory.getAsJsonObject("acceptanceBaselineContract"));
     assertFalse(inventory.get("complete").getAsBoolean());
   }
 
