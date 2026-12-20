@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "17"
           cache: maven
       - name: Check source contracts and unused locals
         run: ./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process checkstyle:check pmd:check
