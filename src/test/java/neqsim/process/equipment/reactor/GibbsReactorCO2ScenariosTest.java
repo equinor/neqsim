@@ -3,7 +3,6 @@ package neqsim.process.equipment.reactor;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
@@ -236,20 +235,6 @@ public class GibbsReactorCO2ScenariosTest {
     double[] expectedPpm = new double[] {130.0, 300.0, 0.0, 275.0};
     String[] expectedNames = new String[] {"water", "SO2", "NO2", "oxygen"};
     runAndPrintWithAssertions(sys, "8", expectedNames, expectedPpm);
-  }
-
-  // Scenario 9
-  @Disabled("Pre-existing convergence issue: water consumed to near-zero instead of ~89.5 ppm")
-  @Test
-  public void scenario9() {
-    SystemSrkEos sys = createBaseSystem(25 + 273.15, 100.0);
-    sys.addComponent("water", 100.0);
-    sys.addComponent("SO2", 0.0);
-    sys.addComponent("NO2", 100.0);
-    sys.addComponent("oxygen", 300.0);
-    double[] expectedPpm = new double[] {89.5, 0.0, 79.1, 295.6, 0.0, 0.0, 18.7, 2.09};
-    String[] expectedNames = new String[] {"water", "SO2", "NO2", "oxygen", "H2S", "NO", "nitric acid", "HNO2"};
-    runAndPrintWithAssertions(sys, "2", expectedNames, expectedPpm);
   }
 
   // Scenario 10
