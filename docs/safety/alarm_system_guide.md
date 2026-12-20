@@ -115,6 +115,9 @@ The example's setpoints are synthetic software-test values, not recommended plan
 
 - The most severe breached configured limit becomes the candidate alarm.
 - `delay` accumulates from supplied simulation timesteps before activation.
+- For a single alarm point, LO can escalate to LOLO and HI to HIHI. The more severe limit must remain
+  breached for the configured delay. The transition clears the previous level and activates the new level
+  without carrying over acknowledgement. On recovery, the more severe level retains its deadband.
 - A high alarm clears when the measurement falls to the configured limit minus deadband; a low alarm clears at the
   limit plus deadband.
 - Acknowledgement changes the acknowledgement state but does not clear the alarm.
