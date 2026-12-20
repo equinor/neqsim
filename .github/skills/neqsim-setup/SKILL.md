@@ -228,9 +228,9 @@ can create an isolated environment for the CLI and skill packages; the normal
 doctor check does not create environments or install packages.
 
 On Windows, an explicitly requested `neqsim doctor --repair-python` prepares
-a new environment under `C:\appl`, installs and verifies the selected core
-plugin and co-located skill plugins, and asks before saving the user-level
-`NEQSIM_PYTHON`. Use `--plugin-root PATH` when the plugin is ambiguous. It
+a new environment under the resolved NeqSim base, installs and verifies the
+selected core plugin and any co-located skill plugins, and asks before saving
+the user-level `NEQSIM_PYTHON`. Use `--plugin-root PATH` when the plugin is ambiguous. It
 does not move the old environment or alter security settings. On a write failure,
 use `--repair-base PATH` with an approved writable folder or seek IT assistance;
 this option does not change task/document settings. This repair is never

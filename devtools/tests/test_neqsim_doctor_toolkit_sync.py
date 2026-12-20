@@ -191,27 +191,19 @@ def test_dependency_failure_is_reported_without_reinstall(
     assert "missing dependency" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize(
-    ("saved", "expected"),
-    [
-        (r"c:\APPL\project", r"c:\APPL\project"),
-        (r"C:\appl-other\project", r"C:\appl\neqsim-agentic-ai"),
-        (r"C:\appl\..\elsewhere", r"C:\appl\neqsim-agentic-ai"),
-        (None, r"C:\appl\neqsim-agentic-ai"),
-    ],
-)
-def test_repair_base_respects_windows_path_boundaries(monkeypatch, saved, expected):
+@pytest.mark.parametrize("configured", [r"C:\Users\user\neqsim", r"D:\approved"])
+def test_repair_base_uses_configured_neqsim_base(monkeypatch, configured):
     import new_task
 
-    monkeypatch.setattr(new_task, "read_task_defaults", lambda: {"base_folder": saved})
-    assert str(doctor._repair_environment_base()).casefold() == expected.casefold()
+    monkeypatch.setattr(new_task, "resolve_base_folder", lambda: configured)
+    assert str(doctor._repair_environment_base()) == configured
 
 
 def test_repair_base_accepts_explicit_approved_path(monkeypatch):
     import new_task
 
     monkeypatch.setattr(
-        new_task, "read_task_defaults", lambda: pytest.fail("saved settings not needed")
+        new_task, "resolve_base_folder", lambda: pytest.fail("settings not needed")
     )
     assert str(doctor._repair_environment_base(r"D:\approved")) == r"D:\approved"
     with pytest.raises(ValueError, match="not an absolute path"):

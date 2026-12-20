@@ -6,6 +6,7 @@ agentic workflows. Reports issues with actionable fix suggestions.
 
 Usage:
     neqsim doctor          # run all checks
+    neqsim doctor --fix    # legacy flag; currently runs checks without fixes
     neqsim doctor --repair-python  # explicitly prepare a new Windows environment
     neqsim doctor --skip-jar  # check a CLI installation before the Java build
     neqsim doctor --verbose  # include setup settings and runtime details
@@ -437,32 +438,18 @@ def update_plugin_toolkit(plugin_root=None):
 
 
 def _repair_environment_base(override=None):
-    """Choose the saved base under C:\\appl, or the enterprise default."""
+    """Choose the explicit repair base or the configured NeqSim base."""
     import ntpath
 
     import new_task
 
-    root = ntpath.normpath(r"C:\appl")
-    if override is not None:
-        base = ntpath.normpath(ntpath.expandvars(ntpath.expanduser(override)))
-        if not ntpath.isabs(base) or not ntpath.splitdrive(base)[0]:
-            raise ValueError(f"repair base is not an absolute path: {override}")
-        return Path(base)
-    saved = new_task.read_task_defaults().get("base_folder")
-    if saved is not None:
-        if not isinstance(saved, str) or not saved.strip():
-            raise ValueError("saved base_folder must be a non-empty path")
-        base = ntpath.normpath(ntpath.expandvars(ntpath.expanduser(saved)))
-        if not ntpath.isabs(base) or not ntpath.splitdrive(base)[0]:
-            raise ValueError(f"saved base_folder is not an absolute path: {saved}")
-        try:
-            if ntpath.normcase(ntpath.commonpath((root, base))) == ntpath.normcase(
-                root
-            ):
-                return Path(base)
-        except ValueError:
-            pass
-    return Path(ntpath.join(root, "neqsim-agentic-ai"))
+    selected = override if override is not None else new_task.resolve_base_folder()
+    if not isinstance(selected, str) or not selected.strip():
+        raise ValueError("repair base must be a non-empty absolute path")
+    base = ntpath.normpath(ntpath.expandvars(ntpath.expanduser(selected)))
+    if not ntpath.isabs(base) or not ntpath.splitdrive(base)[0]:
+        raise ValueError(f"repair base is not an absolute path: {selected}")
+    return Path(base)
 
 
 def _repair_plugins(core):

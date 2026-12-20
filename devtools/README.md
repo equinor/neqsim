@@ -145,9 +145,9 @@ conflicts, including any from unrelated packages. Run `neqsim doctor` again
 after the update.
 
 On Windows, `neqsim doctor --repair-python` explicitly prepares a separate
-environment under `C:\appl`, installs and verifies the selected core plugin and
-its co-located community and enterprise plugins, and asks before saving
-`NEQSIM_PYTHON` for the user. It never moves the old environment or changes
+environment under the resolved NeqSim base, installs and verifies the selected
+core plugin and any co-located community and enterprise plugins, and asks
+before saving `NEQSIM_PYTHON` for the user. It never moves the old environment or changes
 folder permissions. Use `--plugin-root PATH` when the core plugin is
 ambiguous. Package installation may require network access; if it fails, or the
 folder is not writable, the existing selection remains unchanged. Ask IT for
