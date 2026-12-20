@@ -677,6 +677,35 @@ class JsonProcessExporterTest {
   }
 
   @Test
+  void testClassicFluidOmitsInactiveTemperatureDependentBinaryInteractionParameter() {
+    SystemInterface fluid = new SystemSrkEos(320.0, 40.0);
+    fluid.addComponent("methane", 0.8);
+    fluid.addComponent("water", 0.2);
+    fluid.setMixingRule(EosMixingRuleType.CLASSIC);
+    int methane = fluid.getComponent("methane").getComponentNumber();
+    int water = fluid.getComponent("water").getComponentNumber();
+    fluid.setBinaryInteractionParameter(methane, water, 0.021);
+    for (PhaseInterface phase : fluid.getPhases()) {
+      if (phase != null && phase.getMixingRule() instanceof EosMixingRulesInterface) {
+        ((EosMixingRulesInterface) phase.getMixingRule()).setBinaryInteractionParameterT1(methane, water, -0.0042);
+      }
+    }
+
+    Stream feed = new Stream("classic feed", fluid);
+    ProcessSystem process = new ProcessSystem();
+    process.add(feed);
+
+    JsonObject root = JsonParser.parseString(process.toJson()).getAsJsonObject();
+    JsonObject pair = findBinaryInteractionPair(
+        root.getAsJsonObject("fluid").getAsJsonArray("binaryInteractionParameters"), "methane", "water");
+    assertEquals(0.021, pair.get("kij").getAsDouble(), 0.0);
+    assertFalse(pair.has("kijT1"), "Inactive database coefficients must not change classic JSON");
+
+    SimulationResult result = new JsonProcessBuilder().build(root.toString());
+    assertTrue(result.isSuccess(), "Classic process should rebuild: " + result.toJson());
+  }
+
+  @Test
   void testFluidRoundTripPreservesDirectionalTemperatureDependentBinaryInteractionParameters() {
     SystemInterface fluid = new SystemSrkCPAstatoil(323.15, 60.0);
     fluid.addComponent("water", 0.5);
