@@ -1421,8 +1421,8 @@ public final class UnsplitTransientSolver implements Serializable {
                 lastRowCell)) {
               continue;
             }
-            if (!reflected[cell] && canReflectFiniteDifferenceProbe(candidateState, candidatePressure,
-                cell, variable, increments[cell])) {
+            if (!reflected[cell] && canReflectFiniteDifferenceProbe(candidateState, candidatePressure, cell, variable,
+                increments[cell])) {
               increments[cell] = -increments[cell];
               reflected[cell] = true;
             } else if (refinement < MAXIMUM_OWNER_PRESERVING_PROBE_REFINEMENTS) {
@@ -1503,8 +1503,8 @@ public final class UnsplitTransientSolver implements Serializable {
    * Return whether reflecting a finite-difference column remains inside the solver state domain.
    *
    * <p>
-   * Momentum is signed. Phase masses must stay nonnegative, and pressure must respect the configured lower bound.
-   * When reflection is inadmissible, the caller contracts the already admissible one-sided probe instead.
+   * Momentum is signed. Phase masses must stay nonnegative, and pressure must respect the configured lower bound. When
+   * reflection is inadmissible, the caller contracts the already admissible one-sided probe instead.
    *
    * @param candidateState state at the current Newton iterate
    * @param candidatePressure pressure at the current Newton iterate

@@ -236,8 +236,7 @@ class UnsplitTransientSolverTest {
 
     assertEquals(0.9, jacobian[2][2], 1.0e-8,
         "The zero-inventory boundary requires the admissible one-sided derivative");
-    assertEquals(13, evaluations[0],
-        "Initial and frozen bases, seven colored probes and four admissible contractions");
+    assertEquals(13, evaluations[0], "Initial and frozen bases, seven colored probes and four admissible contractions");
   }
 
   @Test
