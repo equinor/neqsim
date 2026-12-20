@@ -640,6 +640,34 @@ class JsonProcessExporterTest {
   }
 
   @Test
+  void testInlinePetroleumRoundTripPreservesBinaryInteractionParameter() {
+    String model = "{fluid:{model:'CPA',mixingRule:10,temperature:350,pressure:50,multiPhaseCheck:true,"
+        + "components:{methane:0.55,water:0.10},"
+        + "tbpFractions:[{name:'C9',moleFraction:0.1,molarMass_kg_mol:0.128,density_g_cm3:0.75}],"
+        + "plusFraction:{name:'C10+',moleFraction:0.25,molarMass_kg_mol:0.317,density_g_cm3:0.87,groups:6},"
+        + "binaryInteractionParameters:[{comp1:'methane',comp2:'C9',kij:0.025}]},"
+        + "process:[{name:'feed',type:'Stream',properties:{flowRate:[1000,'kg/hr']}},"
+        + "{type:'TwoFluidPipe',name:'pipe',inlet:'feed',properties:{length:1000,diameter:0.3,numberOfSections:4,"
+        + "sectionLengths:[200,250,300,250],elevationProfile:[0,-5,-4,10],heatTransferCoefficient:5,"
+        + "surfaceTemperature:[4,'C']}}]}";
+    SimulationResult first = new JsonProcessBuilder().build(model);
+    assertTrue(first.isSuccess(), first::toJson);
+
+    JsonObject saved = JsonParser.parseString(first.getProcessSystem().toJson()).getAsJsonObject();
+    JsonObject pair = findBinaryInteractionPair(
+        saved.getAsJsonObject("fluid").getAsJsonArray("binaryInteractionParameters"), "methane", "C9_PC");
+    assertEquals(0.025, pair.get("kij").getAsDouble(), 1.0e-12, saved::toString);
+
+    SimulationResult replay = new JsonProcessBuilder().build(saved.toString());
+    assertTrue(replay.isSuccess(), replay::toJson);
+    SystemInterface rebuilt = ((Stream) replay.getProcessSystem().getUnit("feed")).getFluid();
+    EosMixingRulesInterface rebuiltRule = (EosMixingRulesInterface) rebuilt.getPhase(0).getMixingRule();
+    int methane = rebuilt.getComponent("methane").getComponentNumber();
+    int c9 = rebuilt.getComponent("C9_PC").getComponentNumber();
+    assertEquals(0.025, rebuiltRule.getBinaryInteractionParameter(methane, c9), 1.0e-12);
+  }
+
+  @Test
   void testFluidRoundTripPreservesSharedTemperatureDependentBinaryInteractionParameter() {
     SystemInterface fluid = new SystemSrkEos(320.0, 40.0);
     fluid.addComponent("methane", 0.8);
