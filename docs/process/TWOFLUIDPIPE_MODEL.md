@@ -3832,7 +3832,10 @@ nonnegative phase-mass and configured pressure domain. At a physical state bound
 contracts the original admissible side. If the admissible probe still changes owner, its magnitude
 is reduced by `0.1`, at most four times. Other columns in the same color retain their configured
 increments, and the subsequent Newton trial is evaluated with live classification; no regime is
-frozen into an accepted state.
+frozen into an accepted state. If a live Newton trial crosses a reported owner and the complete
+line search cannot establish residual descent, the existing one-time restart bisects the admissible
+Newton direction for at most 12 evaluations and restarts from an actually evaluated state immediately
+across that owner event. The original residual and convergence gates remain unchanged.
 
 This is a NeqSim active-owner realization of the generalized-Jacobian framework in Qi and Sun,
 [“A nonsmooth version of Newton's method” (1993)](https://doi.org/10.1007/BF01581275). The paper

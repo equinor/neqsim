@@ -770,6 +770,47 @@ class UnsplitTransientSolverTest {
     assertEquals(0.0, state[0][3], 0.0);
   }
 
+
+  /** A reported closure-owner event is localized before the one-time live-residual restart. */
+  @Test
+  void boundedRestartLocalizesTheReportedClosureOwnerEvent() {
+    double[][] state = filledState(1);
+    double[] pressure = {5.0e6};
+    double ownerBoundary = 0.7;
+    final double[] firstChangedOwnerLinearization = {Double.NaN};
+    UnsplitTransientSolver.Model model = new UnsplitTransientSolver.Model() {
+      @Override
+      public UnsplitTransientSolver.Evaluation evaluate(double[][] trial, double[] trialPressure,
+          double[][] closureState, double[] closurePressure, double time, double outletPressure,
+          boolean outletPressureFixed) {
+        int owner = trial[0][3] < ownerBoundary ? 0 : 1;
+        double[][] rates = new double[1][6];
+        rates[0][3] = owner == 0 ? 1.0 : 4.0;
+        return new UnsplitTransientSolver.Evaluation(rates, pressureDependentDensities(closurePressure), null, null,
+            null, new int[] {owner});
+      }
+
+      @Override
+      public void beginLinearization(double[][] trial, double[] trialPressure) {
+        if (Double.isNaN(firstChangedOwnerLinearization[0]) && trial[0][3] >= ownerBoundary) {
+          firstChangedOwnerLinearization[0] = trial[0][3];
+        }
+      }
+    };
+    UnsplitTransientSolver solver = new UnsplitTransientSolver();
+    solver.setTimeIntegrationMethod(UnsplitTransientSolver.TimeIntegrationMethod.BACKWARD_EULER);
+
+    UnsplitTransientSolver.Result result = solver.solveWithTolerance(state, pressure, unitAreas(1), 1.0, 0.0,
+        Double.NaN, false, model, solver.getRelativeTolerance(), true);
+
+    assertTrue(result.isConverged());
+    assertEquals(4.0, result.getState()[0][3], solver.getRelativeTolerance());
+    assertTrue(firstChangedOwnerLinearization[0] >= ownerBoundary);
+    assertTrue(firstChangedOwnerLinearization[0] < ownerBoundary + 1.0e-3,
+        "Restart must linearize immediately across the localized owner event");
+    assertTrue(result.getMaximumScaledResidual() <= solver.getRelativeTolerance());
+  }
+
   @Test
   void reportsExhaustedNewtonBudgetWithItsFinalAdmissibleIterate() {
     double[][] state = filledState(1);

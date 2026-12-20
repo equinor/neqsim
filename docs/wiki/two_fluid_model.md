@@ -78,7 +78,10 @@ opaque per-cell closure-owner identifier. If a positive probe changes that owner
 reflects it only when the reflected phase masses stay nonnegative and pressure remains above the
 configured minimum. At a physical state boundary it contracts the original admissible side; if that
 side still crosses, it reduces only that column by a factor of 0.1 up to four times. The accepted
-Newton trial remains free to change closure; no residual row or state variable is frozen. This is a NeqSim owner-preserving generalized-Jacobian choice, informed by
+Newton trial remains free to change closure; no residual row or state variable is frozen. If that
+live trial changes a reported owner and a full line search cannot reduce the residual, the bounded
+one-time restart localizes the owner event by bisection and restarts from its evaluated changed-owner
+side. The physical residual and convergence tolerances are unchanged. This is a NeqSim owner-preserving generalized-Jacobian choice, informed by
 the semismooth framework of Qi and Sun (1993), DOI `10.1007/BF01581275`. It is numerical stability
 evidence only: the unchanged 16/0.1, 16/0.05 and 24/0.05 five-second matrix must pass before longer
 or experimental qualification claims.

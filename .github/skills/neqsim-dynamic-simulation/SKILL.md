@@ -64,7 +64,9 @@ If a finite-difference Newton probe crosses a discrete flow-regime or closure ow
 model-reported owner while constructing that Jacobian column. Reflect only when phase masses stay
 nonnegative and pressure respects its configured minimum; otherwise contract the original admissible
 side. Reduce only that column by 0.1 up to four times when it still crosses. Keep the later Newton
-trial live; never freeze the residual row or momentum variable. Re-run the unchanged five-second 16/0.1,
+trial live; never freeze the residual row or momentum variable. If the live trial changes a reported
+owner and its full line search fails, localize that owner event along the admissible Newton direction
+before the single restart; retain the original residual and tolerances. Re-run the unchanged five-second 16/0.1,
 16/0.05 and 24/0.05 gate. This is numerical generalized-Jacobian evidence only.
 
 The separate public Tengesdal gate uses complete cycles from the final 300 s and runs the same
