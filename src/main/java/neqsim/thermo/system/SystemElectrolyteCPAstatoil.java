@@ -63,6 +63,18 @@ public class SystemElectrolyteCPAstatoil extends SystemFurstElectrolyteEos {
   }
 
   /**
+   * The isolated petroleum cut has no ions or association sites. Its reference volume therefore follows the molecular
+   * SRK-CPA equation with the same attractive term (15). Evaluating the electrolyte derivatives with the placeholder
+   * cut's zero permittivity can instead give an ideal-gas volume and a negative Rackett parameter.
+   *
+   * @return neutral model for the pure cut only, leaving the mixture and its electrolyte profile unchanged
+   */
+  @Override
+  SystemInterface newTbpReferenceSystem() {
+    return new SystemSrkCPAstatoil();
+  }
+
+  /**
    * Select the experimental nonreactive CO2 solubility fit for NaCl, KCl, CaCl2 and MgCl2 in water. See
    * docs/thermo/ElectrolyteCPAModel.md for the transfer tests and limits.
    *
