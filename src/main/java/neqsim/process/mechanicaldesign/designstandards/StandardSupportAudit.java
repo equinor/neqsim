@@ -161,6 +161,15 @@ public final class StandardSupportAudit {
           "Vertical equilibrium, transparent absolute-static lateral stability, and externally supplied response "
               + "displacement checks only; generalized design tables, dynamic response generation, environmental "
               + "statistics, soil-model qualification, and conformity assessment remain external.");
+    case ASME_B31_4:
+    case ASME_B31_8:
+      EquipmentDesignKernelRegistry.Lookup asmePipelineImplementation = StandardRegistry.getDesignKernel(standardType);
+      return new StandardSupport(standardType, StandardSupportLevel.SCREENING,
+          asmePipelineImplementation.isImplemented(), registryImplementation,
+          asmePipelineImplementation.getImplementationClassName(),
+          "Typed straight-pipe pressure, wall selection, and elastic load screening with explicit project factors "
+              + "for unamended 2022 or 2025 editions; licensed factor-table verification, route/material "
+              + "qualification, complete code conformity, and engineering approval remain external.");
     case DNV_ST_F101:
       EquipmentDesignKernelRegistry.Lookup pipelineImplementation = StandardRegistry.getDesignKernel(standardType);
       return new StandardSupport(standardType, StandardSupportLevel.SCREENING, pipelineImplementation.isImplemented(),

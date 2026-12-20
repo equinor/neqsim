@@ -27,6 +27,7 @@ The table between the generated markers is produced by
 the source catalog diverge.
 
 <!-- BEGIN GENERATED STANDARD SUPPORT MATRIX -->
+
 | Standard | Edition metadata | Lifecycle | Publisher source | Category | Registry factory | Calculation path | Maturity | Current kernel | Boundary |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | NORSOK-L-001 | 2017 | CURRENT | [publisher](https://standard.no/en/sectors/energi-og-klima/petroleum/norsok-standard-categories/l-piping--layout/) (checked 2026-07-21) | pipeline design codes | PipelineDesignStandard | None | CATALOGUED | no | Catalogued pipeline selections fail closed because no edition-specific wall-thickness calculation is connected. |
@@ -40,8 +41,8 @@ the source catalog diverge.
 | ASME-VIII-Div1 | 2025 | CURRENT | [publisher](https://www.asme.org/codes-standards/bpvc-standards/bpvc-2025) (checked 2026-07-21) | pressure vessel design code | PressureVesselDesignStandard | PressureVesselDesignStandard | SCREENING | no | Generic thin-wall separator screening only; edition-specific clauses and complete vessel checks are not implemented. |
 | ASME-VIII-Div2 | 2025 | CURRENT | [publisher](https://www.asme.org/codes-standards/bpvc-standards/bpvc-2025) (checked 2026-07-21) | pressure vessel design code | PressureVesselDesignStandard | None | CATALOGUED | no | No Division 2 pressure-vessel calculation is implemented; the legacy generic fallback is blocked for this selection. |
 | ASME-B31.3 | 2024 | CURRENT | [publisher](https://www.asme.org/codes-standards/find-codes-standards/b313-2018-process-piping) (checked 2026-07-21) | pipeline design codes | PipelineDesignStandard | None | CATALOGUED | no | Catalogued pipeline selections fail closed because no edition-specific wall-thickness calculation is connected. |
-| ASME-B31.4 | 2025 | CURRENT | [publisher](https://www.asme.org/codes-standards/find-codes-standards/b31-4-pipeline-transportation-systems-liquids-slurries) (checked 2026-07-21) | pipeline design codes | PipelineDesignStandard | None | CATALOGUED | yes | Catalogued pipeline selections fail closed because no edition-specific wall-thickness calculation is connected. |
-| ASME-B31.8 | 2025 | CURRENT | [publisher](https://www.asme.org/codes-standards/find-codes-standards/b31-8-gas-transmission-distribution-piping-systems) (checked 2026-07-21) | pipeline design codes | PipelineDesignStandard | None | CATALOGUED | yes | Catalogued pipeline selections fail closed because no edition-specific wall-thickness calculation is connected. |
+| ASME-B31.4 | 2025 | CURRENT | [publisher](https://www.asme.org/codes-standards/find-codes-standards/b31-4-pipeline-transportation-systems-liquids-slurries) (checked 2026-07-21) | pipeline design codes | PipelineDesignStandard | AsmeB314PipelineDesignKernel | SCREENING | yes | Typed straight-pipe pressure, wall selection, and elastic load screening with explicit project factors for unamended 2022 or 2025 editions; licensed factor-table verification, route/material qualification, complete code conformity, and engineering approval remain external. |
+| ASME-B31.8 | 2025 | CURRENT | [publisher](https://www.asme.org/codes-standards/find-codes-standards/b31-8-gas-transmission-distribution-piping-systems) (checked 2026-07-21) | pipeline design codes | PipelineDesignStandard | AsmeB318PipelineDesignKernel | SCREENING | yes | Typed straight-pipe pressure, wall selection, and elastic load screening with explicit project factors for unamended 2022 or 2025 editions; licensed factor-table verification, route/material qualification, complete code conformity, and engineering approval remain external. |
 | API-617 | 9th Ed | CURRENT | [publisher](https://www.api.org/products-and-services/standards/digital-catalog) (checked 2026-07-21) | compressor design codes | CompressorDesignStandard | Api617CompressorDesignKernel | SCREENING | no | Compressor-casing pressure containment, flange, nozzle-load allowance, and thermal-growth screening only; rotor dynamics, package integration, and vendor conformity are not evaluated. |
 | API-610 | 12th Ed | CURRENT | [publisher](https://www.api.org/products-and-services/standards/digital-catalog) (checked 2026-07-21) | pump design codes | DesignStandard | PumpApi610DesignKernel | SCREENING | no | API 610 screening is connected through a pure engineering-workflow adapter; purchased-standard, project, and vendor verification remain required. |
 | API-650 | 13th Ed | CURRENT | [publisher](https://www.api.org/products-and-services/standards/digital-catalog) (checked 2026-07-21) | pressure vessel design code | PressureVesselDesignStandard | StandardRequirementPackRegistry (1 capability) | SCREENING | no | Mapped calculations and review workflows are discoverable as a versioned requirement pack; this is not a complete conformity assessment and is intentionally separate from the legacy factory. |
@@ -88,6 +89,7 @@ the source catalog diverge.
 | EN-13480 | 2017 | UNVERIFIED | unverified | pipeline design codes | PipelineDesignStandard | None | CATALOGUED | no | Catalogued pipeline selections fail closed because no edition-specific wall-thickness calculation is connected. |
 | EN-13445 | 2021 | UNVERIFIED | unverified | pressure vessel design code | PressureVesselDesignStandard | PressureVesselDesignStandard | SCREENING | no | Generic thin-wall separator screening only; edition-specific clauses and complete vessel checks are not implemented. |
 | PD-5500 | 2021 | UNVERIFIED | unverified | pressure vessel design code | PressureVesselDesignStandard | PressureVesselDesignStandard | SCREENING | no | Generic thin-wall separator screening only; edition-specific clauses and complete vessel checks are not implemented. |
+
 <!-- END GENERATED STANDARD SUPPORT MATRIX -->
 
 ## Typed standard selection
@@ -137,8 +139,8 @@ input or a `ProcessSystem`. Compatibility adapters defensively copy legacy mutab
 
 `StandardRegistry.getDesignKernel(...)` returns an explicit lookup status. API 617, API 610, API
 521, API 526, API 12J, API 2000, NORSOK M-506, ISO 5167-2, DNV-RP-C203,
-DNV-RP-F105, DNV-RP-F101, DNV-RP-F104, DNV-RP-F109, DNV-RP-F110, DNV-RP-F114, and
-DNV-ST-F101 have connected adapters and return
+DNV-RP-F105, DNV-RP-F101, DNV-RP-F104, DNV-RP-F109, DNV-RP-F110, DNV-RP-F114,
+DNV-ST-F101, ASME B31.4, and ASME B31.8 have connected adapters and return
 `IMPLEMENTED`; standards that have not been adapted return `NOT_IMPLEMENTED`, never an empty or
 implied success. Each kernel returns an
 immutable assessment snapshot and always requires engineering review because its maturity remains
@@ -146,11 +148,18 @@ immutable assessment snapshot and always requires engineering review because its
 implemented and validated.
 
 API 521, API 2000, NORSOK M-506, ISO 5167-2, DNV-RP-C203, DNV-RP-F105, DNV-RP-F101, DNV-RP-F104,
-DNV-RP-F109, DNV-RP-F110, DNV-RP-F114, and DNV-ST-F101 currently have both a publisher-verified current
-lifecycle and a matching exact kernel.
+DNV-RP-F109, DNV-RP-F110, DNV-RP-F114, DNV-ST-F101, ASME B31.4, and ASME B31.8 currently have both a
+publisher-verified current lifecycle and a matching exact kernel.
 API 526, API 617, API 610, and API 12J adapters implement legacy edition labels that do not match
 the current catalog editions; they are available only through an explicit historical selection
 until current-edition kernels and independent benchmark evidence are added.
+
+The ASME B31.4/B31.8 adapters expose straight-pipe equation screening for explicit unamended 2022
+or 2025 project bases, including pressure containment, stock-wall selection, and elastic loads.
+Matching the catalog edition does not verify licensed factor tables or project applicability:
+factor sources, route/material qualification, complete code conformity, and engineering approval
+remain external. See the [onshore pipeline guide](onshore_pipeline_design.md) for the input and
+review contract.
 
 The API 521 adapter defensively copies the mutable protected-item basis, requires at least one
 complete credible scenario, selects the governing rate, and records the sizing and accumulated
