@@ -42,8 +42,8 @@ jobs:
       - name: Regenerate engineering capability inventory for this commit
         run: python3 devtools/build_engineering_coverage.py
 
-      - name: Install MCP library and process dependency
-        run: mvn -B -pl :neqsim-agentic -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true -ntp
+      - name: Install NeqSim core to local Maven repo
+        run: mvn -B install -DskipTests -Dmaven.javadoc.skip=true -ntp
 
       - name: Build MCP server uber-jar
         run: |
@@ -77,8 +77,8 @@ jobs:
         with:
           name: neqsim-mcp-server
           path: |
-            neqsim-mcp-server/target/neqsim-mcp-server-${{ steps.mcp_version.outputs.neqsim_version }}-runner.jar
-            neqsim-mcp-server/target/neqsim-mcp-server-${{ steps.mcp_version.outputs.neqsim_version }}-runner.jar.sha256
+            neqsim-mcp-server/target/neqsim-mcp-server-*-runner.jar
+            neqsim-mcp-server/target/neqsim-mcp-server-*-runner.jar.sha256
 
   build_docker:
     name: Build & push Docker image
@@ -104,7 +104,8 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: neqsim-mcp-server
-          # The artifact contains exactly the versioned jar and checksum.
+          # upload-artifact@v4 strips the common ancestor of the uploaded
+          # paths, so the artifact only contains the bare jar/sha256 files.
           # Extract them straight into neqsim-mcp-server/target/ so the
           # Dockerfile's `COPY target/neqsim-mcp-server-*-runner.jar` works.
           path: neqsim-mcp-server/target

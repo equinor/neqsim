@@ -190,34 +190,6 @@ class ReleaseVersionGateTest(unittest.TestCase):
             names.index("Build and push Docker image"),
         )
 
-    def test_release_mcp_install_skips_unused_jacoco_reports(self):
-        mcp_workflow = WORKFLOW.with_name("publish-build-mcp-server-release.yml")
-        mcp_jobs = yaml.safe_load(mcp_workflow.read_text(encoding="utf-8"))["jobs"]
-        for steps in (
-            self.jobs["compile_mcp_server"]["steps"],
-            mcp_jobs["build_mcp_server"]["steps"],
-        ):
-            install = next(
-                step
-                for step in steps
-                if step.get("name") == "Install MCP library and process dependency"
-            )
-            self.assertIn("-Djacoco.skip=true", install["run"])
-
-    def test_mcp_docker_artifact_contains_only_the_versioned_runner(self):
-        mcp_workflow = WORKFLOW.with_name("publish-build-mcp-server-release.yml")
-        jobs = yaml.safe_load(mcp_workflow.read_text(encoding="utf-8"))["jobs"]
-        upload = next(
-            step
-            for step in jobs["build_mcp_server"]["steps"]
-            if step.get("uses", "").startswith("actions/upload-artifact@")
-        )
-        base = (
-            "neqsim-mcp-server/target/neqsim-mcp-server-"
-            "${{ steps.mcp_version.outputs.neqsim_version }}-runner.jar"
-        )
-        self.assertEqual(upload["with"]["path"].splitlines(), [base, base + ".sha256"])
-
     def test_release_builds_skip_unused_coverage_and_use_matching_jdks(self):
         central_workflow = WORKFLOW.with_name("publish-package-to-maven-central.yml")
         steps = yaml.safe_load(central_workflow.read_text(encoding="utf-8"))["jobs"][
