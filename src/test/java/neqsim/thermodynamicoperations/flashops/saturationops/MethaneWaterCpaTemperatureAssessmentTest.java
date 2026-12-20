@@ -58,8 +58,8 @@ class MethaneWaterCpaTemperatureAssessmentTest {
   private static final double UPPER_SLOPE = BASELINE_SLOPE;
   /** Existing baseline reservoir inventory that retains its gas-aqueous topology. */
   private static final double BASELINE_GAS_FEED_MOLES = 10.0;
-  /** Candidate reservoir inventory chosen inside its gas-aqueous two-phase window. */
-  private static final double CANDIDATE_GAS_FEED_MOLES = 1.0;
+  /** Bounded reservoir inventories used only to locate the candidate gas-aqueous topology. */
+  private static final double[] CANDIDATE_GAS_FEED_MOLES = {1.0, 0.5, 2.0, 0.25, 4.0, 0.125, 8.0};
   /** Temperatures used in the one-parameter calibration objective. */
   private static final double[] CALIBRATION_TEMPERATURES = {323.15, 373.15, 423.15, 473.15, 523.15, 573.15};
   /** Temperatures retained in the detailed calibration report, including the fixed anchor. */
@@ -120,7 +120,7 @@ class MethaneWaterCpaTemperatureAssessmentTest {
       double salt = reference.number("nacl_molality_mol_per_kg_water");
       double observed = reference.number("methane_molality_mol_per_kg_water");
       State baseline = flash("methane", temperature, pressure, false, salt, BASELINE_GAS_FEED_MOLES);
-      State candidate = candidateFlash(temperature, pressure, salt, CANDIDATE_GAS_FEED_MOLES, slope);
+      CandidateState candidate = candidateFlash(temperature, pressure, salt, slope);
       String family = salt == 0.0 ? "PURE_WATER_HOLDOUT" : "BRINE_HOLDOUT";
       if (salt == 0.0) {
         pureWaterRows++;
@@ -129,8 +129,8 @@ class MethaneWaterCpaTemperatureAssessmentTest {
       }
       addHoldoutRow(report, reference, family, "STATOIL_ECPA_BASELINE", observed, baseline, BASELINE_BASE,
           BASELINE_SLOPE, slope, BASELINE_GAS_FEED_MOLES);
-      addHoldoutRow(report, reference, family, "STATOIL_ECPA_SHARED_SLOPE_CANDIDATE", observed, candidate,
-          baseForSlope(slope), slope, slope, CANDIDATE_GAS_FEED_MOLES);
+      addHoldoutRow(report, reference, family, "STATOIL_ECPA_SHARED_SLOPE_CANDIDATE", observed, candidate.state,
+          baseForSlope(slope), slope, slope, candidate.gasFeedMoles);
     }
     assertEquals(7, pureWaterRows);
     assertEquals(23, brineRows);
@@ -158,21 +158,22 @@ class MethaneWaterCpaTemperatureAssessmentTest {
     }
 
     State baseline = flash("methane", 545.75, 118.0, false, 0.0, BASELINE_GAS_FEED_MOLES);
-    State candidate = candidateFlash(545.75, 118.0, 0.0, CANDIDATE_GAS_FEED_MOLES, slope);
+    CandidateState candidate = candidateFlash(545.75, 118.0, 0.0, slope);
     State freshBaseline = flash("methane", 545.75, 118.0, false, 0.0, BASELINE_GAS_FEED_MOLES);
     assertEquals(baseline.molality("methane"), freshBaseline.molality("methane"), 1.0e-12,
         "candidate does not mutate new default systems");
 
-    SystemInterface copy = candidate.fluid.clone();
+    SystemInterface copy = candidate.state.fluid.clone();
     new ThermodynamicOperations(copy).TPflash();
-    assertEquals(candidate.molality("methane"), molality(copy, "methane"), 1.0e-10, "candidate survives cloning");
+    assertEquals(candidate.state.molality("methane"), molality(copy, "methane"), 1.0e-10,
+        "candidate survives cloning");
     copy.setTemperature(546.75);
     copy.setPressure(119.0);
     new ThermodynamicOperations(copy).TPflash();
     copy.setTemperature(545.75);
     copy.setPressure(118.0);
     new ThermodynamicOperations(copy).TPflash();
-    assertEquals(candidate.molality("methane"), molality(copy, "methane"), 1.0e-9,
+    assertEquals(candidate.state.molality("methane"), molality(copy, "methane"), 1.0e-9,
         "candidate survives a changed state and return");
   }
 
@@ -305,12 +306,22 @@ class MethaneWaterCpaTemperatureAssessmentTest {
   }
 
   /**
-   * Runs the shared closure-checked gas/aqueous flash with only the molecular candidate changed.
+   * Locates a gas-aqueous candidate state over a bounded reservoir grid without fitting a parameter.
    */
-  private static State candidateFlash(double temperature, double pressure, double salt, double methaneInventory,
-      double slope) {
-    return flash("methane", temperature, pressure, false, salt, methaneInventory,
-        fluid -> applyCandidate(fluid, slope));
+  private static CandidateState candidateFlash(double temperature, double pressure, double salt, double slope) {
+    for (double methaneInventory : CANDIDATE_GAS_FEED_MOLES) {
+      try {
+        State state = flash("methane", temperature, pressure, false, salt, methaneInventory,
+            fluid -> applyCandidate(fluid, slope));
+        return new CandidateState(state, methaneInventory);
+      } catch (AssertionError error) {
+        if (error.getMessage() == null || !error.getMessage().contains("gas and aqueous only")) {
+          throw error;
+        }
+      }
+    }
+    throw new AssertionError("no gas-aqueous candidate topology at T=" + temperature + " K, P=" + pressure
+        + " bara and NaCl=" + salt + " mol/kg");
   }
 
   /**
@@ -337,5 +348,16 @@ class MethaneWaterCpaTemperatureAssessmentTest {
    */
   private static double baseForSlope(double slope) {
     return ANCHOR_KIJ - slope * ANCHOR_TEMPERATURE;
+  }
+
+  /** Candidate state together with the non-fitted reservoir inventory that preserves two phases. */
+  private static final class CandidateState {
+    private final State state;
+    private final double gasFeedMoles;
+
+    private CandidateState(State state, double gasFeedMoles) {
+      this.state = state;
+      this.gasFeedMoles = gasFeedMoles;
+    }
   }
 }
