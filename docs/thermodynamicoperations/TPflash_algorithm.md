@@ -2082,7 +2082,9 @@ Commercial process simulators do not publish all implementation details, but pub
 - Multiphase stability cleanup merges two same-type liquid phases when their maximum component-composition difference
   is below `1e-6` and they are either a supported CPA duplicate or the two hydrocarbon roots beside an aqueous phase in
   a neutral cubic-EOS three-phase trial. Their phase fractions are added before the redundant phase is removed, so the
-  resulting two-phase endpoint retains material balance. Compositionally distinct gas/oil/aqueous equilibria remain
+  resulting two-phase endpoint retains material balance. The earlier density check applies the same composition
+  criterion to duplicate oil roots beside neutral water, even when no vapour remains. Otherwise it could discard
+  the larger oil inventory before the composition check. Compositionally distinct gas/oil/aqueous equilibria remain
   three phase.
 - A water-rich ordinary two-phase endpoint that fails the strict equilibrium gate can retain useful phase-composition
   information even when its cold multiphase candidate collapses to one phase. After that cold candidate is rejected,
