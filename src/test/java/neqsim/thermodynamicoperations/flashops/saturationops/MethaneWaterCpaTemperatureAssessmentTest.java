@@ -56,6 +56,10 @@ class MethaneWaterCpaTemperatureAssessmentTest {
   private static final double LOWER_SLOPE = 0.0;
   /** Upper bound is the existing production coefficient. */
   private static final double UPPER_SLOPE = BASELINE_SLOPE;
+  /** Existing baseline reservoir inventory that retains its gas-aqueous topology. */
+  private static final double BASELINE_GAS_FEED_MOLES = 10.0;
+  /** Candidate reservoir inventory chosen inside its gas-aqueous two-phase window. */
+  private static final double CANDIDATE_GAS_FEED_MOLES = 1.0;
   /** Temperatures used in the one-parameter calibration objective. */
   private static final double[] CALIBRATION_TEMPERATURES = {323.15, 373.15, 423.15, 473.15, 523.15, 573.15};
   /** Temperatures retained in the detailed calibration report, including the fixed anchor. */
@@ -115,8 +119,8 @@ class MethaneWaterCpaTemperatureAssessmentTest {
       double pressure = reference.number("total_pressure_bara");
       double salt = reference.number("nacl_molality_mol_per_kg_water");
       double observed = reference.number("methane_molality_mol_per_kg_water");
-      State baseline = flash("methane", temperature, pressure, false, salt, 1.0);
-      State candidate = candidateFlash(temperature, pressure, salt, 1.0, slope);
+      State baseline = flash("methane", temperature, pressure, false, salt, BASELINE_GAS_FEED_MOLES);
+      State candidate = candidateFlash(temperature, pressure, salt, CANDIDATE_GAS_FEED_MOLES, slope);
       String family = salt == 0.0 ? "PURE_WATER_HOLDOUT" : "BRINE_HOLDOUT";
       if (salt == 0.0) {
         pureWaterRows++;
@@ -124,9 +128,9 @@ class MethaneWaterCpaTemperatureAssessmentTest {
         brineRows++;
       }
       addHoldoutRow(report, reference, family, "STATOIL_ECPA_BASELINE", observed, baseline, BASELINE_BASE,
-          BASELINE_SLOPE, slope);
+          BASELINE_SLOPE, slope, BASELINE_GAS_FEED_MOLES);
       addHoldoutRow(report, reference, family, "STATOIL_ECPA_SHARED_SLOPE_CANDIDATE", observed, candidate,
-          baseForSlope(slope), slope, slope);
+          baseForSlope(slope), slope, slope, CANDIDATE_GAS_FEED_MOLES);
     }
     assertEquals(7, pureWaterRows);
     assertEquals(23, brineRows);
@@ -153,9 +157,9 @@ class MethaneWaterCpaTemperatureAssessmentTest {
       assertEquals(baselineHydrogen, candidateHydrogen, 0.0, "methane-water override leaves H2 unchanged");
     }
 
-    State baseline = flash("methane", 545.75, 118.0, false, 0.0, 1.0);
-    State candidate = candidateFlash(545.75, 118.0, 0.0, 1.0, slope);
-    State freshBaseline = flash("methane", 545.75, 118.0, false, 0.0, 1.0);
+    State baseline = flash("methane", 545.75, 118.0, false, 0.0, BASELINE_GAS_FEED_MOLES);
+    State candidate = candidateFlash(545.75, 118.0, 0.0, CANDIDATE_GAS_FEED_MOLES, slope);
+    State freshBaseline = flash("methane", 545.75, 118.0, false, 0.0, BASELINE_GAS_FEED_MOLES);
     assertEquals(baseline.molality("methane"), freshBaseline.molality("methane"), 1.0e-12,
         "candidate does not mutate new default systems");
 
@@ -208,7 +212,7 @@ class MethaneWaterCpaTemperatureAssessmentTest {
    * Adds one independent holdout row with total-pressure, fugacity and closure information.
    */
   private static void addHoldoutRow(List<Map<String, Object>> report, SourceRow reference, String family, String model,
-      double observed, State state, double base, double slope, double selected) {
+      double observed, State state, double base, double slope, double selected, double gasFeedMoles) {
     Map<String, Object> row = record(reference.id(), "McGee-1981-" + family, "methane",
         reference.number("temperature_K"));
     row.put("model", model);
@@ -217,6 +221,7 @@ class MethaneWaterCpaTemperatureAssessmentTest {
     row.put("source_pressure_basis", "total");
     row.put("source_pressure_bara", reference.number("total_pressure_bara"));
     row.put("source_nacl_molality", reference.number("nacl_molality_mol_per_kg_water"));
+    row.put("gas_feed_moles", gasFeedMoles);
     row.put("anchor_temperature_K", ANCHOR_TEMPERATURE);
     row.put("anchor_effective_kij", ANCHOR_KIJ);
     row.put("base_kij", base);
