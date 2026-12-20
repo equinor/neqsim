@@ -6,7 +6,7 @@ agentic workflows. Reports issues with actionable fix suggestions.
 
 Usage:
     neqsim doctor          # run all checks
-    neqsim doctor --fix    # attempt auto-fixes where possible
+    neqsim doctor --repair-python  # explicitly prepare a new Windows environment
     neqsim doctor --skip-jar  # check a CLI installation before the Java build
     neqsim doctor --verbose  # include setup settings and runtime details
 
@@ -25,6 +25,7 @@ import site
 import subprocess
 import sys
 import sysconfig
+import tempfile
 import time
 import tomllib
 from datetime import datetime
@@ -433,6 +434,257 @@ def update_plugin_toolkit(plugin_root=None):
         return 1
     print("Toolkit refreshed. Dependencies were not changed.")
     return _check_toolkit_dependencies()
+
+
+def _repair_environment_base(override=None):
+    """Choose the saved base under C:\\appl, or the enterprise default."""
+    import ntpath
+
+    import new_task
+
+    root = ntpath.normpath(r"C:\appl")
+    if override is not None:
+        base = ntpath.normpath(ntpath.expandvars(ntpath.expanduser(override)))
+        if not ntpath.isabs(base) or not ntpath.splitdrive(base)[0]:
+            raise ValueError(f"repair base is not an absolute path: {override}")
+        return Path(base)
+    saved = new_task.read_task_defaults().get("base_folder")
+    if saved is not None:
+        if not isinstance(saved, str) or not saved.strip():
+            raise ValueError("saved base_folder must be a non-empty path")
+        base = ntpath.normpath(ntpath.expandvars(ntpath.expanduser(saved)))
+        if not ntpath.isabs(base) or not ntpath.splitdrive(base)[0]:
+            raise ValueError(f"saved base_folder is not an absolute path: {saved}")
+        try:
+            if ntpath.normcase(ntpath.commonpath((root, base))) == ntpath.normcase(
+                root
+            ):
+                return Path(base)
+        except ValueError:
+            pass
+    return Path(ntpath.join(root, "neqsim-agentic-ai"))
+
+
+def _repair_plugins(core):
+    """Validate the selected core plugin and co-located skill plugin sources."""
+    plugins = [core]
+    for name in ("neqsim-community", "neqsim-enterprise"):
+        root = core.parent / name
+        if not root.exists():
+            continue
+        try:
+            manifest = json.loads((root / "plugin.json").read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, ValueError) as error:
+            raise ValueError(f"cannot read plugin at {root}: {error}") from error
+        if (
+            not isinstance(manifest, dict)
+            or manifest.get("name") != name
+            or not (root / "pyproject.toml").is_file()
+            or not (root / "scripts" / "install_skill_packages.py").is_file()
+        ):
+            raise ValueError(f"incomplete {name} plugin at {root}")
+        plugins.append(root)
+    if not (core / "scripts" / "install_skill_packages.py").is_file():
+        raise ValueError(f"core plugin installer is missing at {core}")
+    return plugins
+
+
+def _windows_user_python(value=None, *, write=False):
+    """Read or explicitly save the user-level Windows interpreter selection."""
+    import winreg
+
+    access = winreg.KEY_QUERY_VALUE | (winreg.KEY_SET_VALUE if write else 0)
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, access) as key:
+        if write:
+            winreg.SetValueEx(key, "NEQSIM_PYTHON", 0, winreg.REG_SZ, value)
+            return value
+        try:
+            return winreg.QueryValueEx(key, "NEQSIM_PYTHON")[0]
+        except FileNotFoundError:
+            return None
+
+
+def _notify_windows_environment_changed():
+    """Notify existing Windows sessions of a user-environment change."""
+    import ctypes
+    from ctypes import wintypes
+
+    send = ctypes.windll.user32.SendMessageTimeoutW
+    send.argtypes = (
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.WPARAM,
+        wintypes.LPCWSTR,
+        wintypes.UINT,
+        wintypes.UINT,
+        ctypes.POINTER(ctypes.c_size_t),
+    )
+    send.restype = wintypes.LPARAM
+    result = ctypes.c_size_t()
+    return bool(
+        send(0xFFFF, 0x001A, 0, "Environment", 0x0002, 5000, ctypes.byref(result))
+    )
+
+
+def repair_python_environment(plugin_root=None, repair_base=None):
+    """Prepare and verify a new Windows environment before requesting selection."""
+    if sys.platform != "win32":
+        print("Python environment repair is supported only on Windows.")
+        return 1
+    core = _plugin_toolkit_root(plugin_root)
+    if core is None:
+        return 1
+    try:
+        plugins = _repair_plugins(core)
+        base = _repair_environment_base(repair_base)
+        previous = _windows_user_python()
+    except (OSError, ValueError) as error:
+        print(f"Cannot prepare Python repair: {error}")
+        return 1
+    print(f"Python repair base: {base}")
+    print("Installing bundled plugins: " + ", ".join(str(root) for root in plugins))
+    print("Other plugin snapshots and existing environments will not be modified.")
+    try:
+        parent = base / ".venvs"
+        parent.mkdir(parents=True, exist_ok=True)
+        target = Path(tempfile.mkdtemp(prefix="neqsim-repair-", dir=str(parent)))
+        (target / "sources").mkdir()
+    except OSError as error:
+        print(
+            f"Cannot create an environment under {base}: {error}. "
+            "Use --repair-base with an approved writable folder, "
+            "select an existing interpreter, or ask IT for access."
+        )
+        return 1
+
+    python = target / "Scripts" / "python.exe"
+    env = os.environ.copy()
+    for key in ("PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV"):
+        env.pop(key, None)
+    env.update(PIP_NO_INPUT="1", GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never")
+    stager = (
+        "import runpy,sys; "
+        "sys.path.insert(0,sys.argv[1]); "
+        "m=runpy.run_path(sys.argv[2]); "
+        "m['installer'].copy_source_tree(sys.argv[3],sys.argv[4],"
+        "project=(sys.argv[5]=='project'))"
+    )
+    commands = [([sys.executable, "-m", "venv", str(target)], None)]
+    core_entry = core / "scripts" / "install_skill_packages.py"
+    toolkit = target / "sources" / "toolkit"
+    commands.append(
+        (
+            [
+                str(python),
+                "-c",
+                stager,
+                str(core_entry.parent),
+                str(core_entry),
+                str(core / "toolkit"),
+                str(toolkit),
+                "toolkit",
+            ],
+            core,
+        )
+    )
+    core_pip = [str(python), "-m", "pip", "install"]
+    if (core / "wheels").is_dir():
+        core_pip += ["--find-links", str(core / "wheels")]
+    commands.append((core_pip + [str(toolkit)], None))
+    for plugin in plugins[1:]:
+        entry = plugin / "scripts" / "install_skill_packages.py"
+        staged = target / "sources" / plugin.name
+        commands.append(
+            (
+                [
+                    str(python),
+                    "-c",
+                    stager,
+                    str(entry.parent),
+                    str(entry),
+                    str(plugin),
+                    str(staged),
+                    "project",
+                ],
+                plugin,
+            )
+        )
+        pip = [str(python), "-m", "pip", "install"]
+        if (plugin / "wheels").is_dir():
+            pip += ["--find-links", str(plugin / "wheels")]
+        commands.append((pip + ["--no-deps", "-e", str(staged)], None))
+        for filename in ("requirements-live.txt", "requirements-internal.txt"):
+            requirements = plugin / filename
+            if requirements.is_file():
+                commands.append(
+                    (
+                        pip + ["-r", str(requirements)],
+                        None,
+                    )
+                )
+    commands.append(([str(python), "-m", "pip", "check"], None))
+    verifier = (
+        "import runpy,sys; "
+        "sys.path.insert(0,sys.argv[1]); "
+        "m=runpy.run_path(sys.argv[2]); "
+        "ok,_=m['installer'].import_check(sys.executable,sys.stdout); "
+        "sys.exit(0 if ok else 1)"
+    )
+    try:
+        for command, plugin in commands:
+            print(f"Running: {subprocess.list2cmdline(command)}", flush=True)
+            command_env = {**env, "PLUGIN_ROOT": str(plugin)} if plugin else env
+            result = subprocess.run(command, env=command_env, timeout=1800, check=False)
+            if result.returncode:
+                raise RuntimeError(f"command exited {result.returncode}")
+        for plugin in plugins:
+            entry = plugin / "scripts" / "install_skill_packages.py"
+            command = [str(python), "-c", verifier, str(entry.parent), str(entry)]
+            print(f"Verifying plugin: {plugin}", flush=True)
+            result = subprocess.run(
+                command,
+                env={**env, "PLUGIN_ROOT": str(plugin)},
+                timeout=1800,
+                check=False,
+            )
+            if result.returncode:
+                raise RuntimeError(f"runtime verification failed for {plugin}")
+    except (OSError, subprocess.SubprocessError, RuntimeError) as error:
+        print(
+            f"Python repair failed: {error}. Existing selection is unchanged; "
+            f"the incomplete environment remains at {target}."
+        )
+        return 1
+
+    print(f"Verified new interpreter: {python}")
+    print(f"Current user-level NEQSIM_PYTHON: {previous or '(unset)'}")
+    try:
+        answer = input("Select the new interpreter for future sessions? [y/N] ")
+    except EOFError:
+        answer = ""
+    if answer.strip().lower() not in ("y", "yes"):
+        print("Interpreter selection unchanged. The new environment remains available.")
+        return 1
+    try:
+        if _windows_user_python() != previous:
+            print(
+                "Interpreter selection changed during repair; refusing to overwrite it."
+            )
+            return 1
+        _windows_user_python(str(python), write=True)
+    except OSError as error:
+        print(f"Could not save interpreter selection: {error}")
+        return 1
+    try:
+        notified = _notify_windows_environment_changed()
+    except (AttributeError, OSError, TypeError, ValueError):
+        notified = False
+    if not notified:
+        print(
+            "Windows environment notification failed; sign out and back in if needed."
+        )
+    print("Interpreter saved for future sessions. Fully restart VS Code/Copilot.")
+    return 0
 
 
 def _marketplace_plugin_versions():
@@ -1992,13 +2244,29 @@ def main(argv=None):
     )
     parser.add_argument("--skip-jar", action="store_true")
     parser.add_argument("--fix", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument(
+        "--repair-python",
+        action="store_true",
+        help="prepare a new Windows Python environment and ask before selecting it",
+    )
+    parser.add_argument(
+        "--repair-base",
+        metavar="PATH",
+        help="use an explicitly approved writable base with --repair-python",
+    )
     parser.add_argument("--host", choices=MCP_HOSTS, default="auto")
     parser.add_argument(
         "--mcp-config", metavar="FILE", help="Active host configuration to inspect"
     )
     args = parser.parse_args(argv)
-    if args.plugin_root and not (args.update or args.verbose):
-        parser.error("--plugin-root requires --update or --verbose")
+    if args.plugin_root and not (args.update or args.verbose or args.repair_python):
+        parser.error("--plugin-root requires --update, --verbose or --repair-python")
+    if args.repair_base and not args.repair_python:
+        parser.error("--repair-base requires --repair-python")
+    if args.repair_python:
+        if args.update:
+            parser.error("--repair-python cannot be combined with --update")
+        return repair_python_environment(args.plugin_root, args.repair_base)
     if args.update:
         return update_plugin_toolkit(args.plugin_root)
     _results.clear()
