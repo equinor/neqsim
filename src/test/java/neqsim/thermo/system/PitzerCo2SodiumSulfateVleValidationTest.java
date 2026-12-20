@@ -19,6 +19,8 @@ import neqsim.thermodynamicoperations.flashops.saturationops.ElectrolytePhaseBou
 /** Held-out CO2-Na2SO4 bubble-pressure evidence for the Pitzer qualification boundary. */
 class PitzerCo2SodiumSulfateVleValidationTest extends neqsim.NeqSimTest {
   private static final double WATER_MOLES_PER_KILOGRAM = 55.508;
+  private static final double REFERENCE_PRESSURE_BARA = 1.01325;
+  private static final double GAS_CONSTANT_J_PER_MOL_K = 8.31446261815324;
   private static final String REFERENCE_RESOURCE = "/neqsim/thermo/system/bermejo-co2-na2so4-bubble-pressure-reference.csv";
 
   /**
@@ -54,6 +56,44 @@ class PitzerCo2SodiumSulfateVleValidationTest extends neqsim.NeqSimTest {
 
     assertTrue(minimumAbsoluteRelativeResidual >= 0.325);
     assertTrue(maximumAbsoluteRelativeResidual <= 0.439);
+  }
+
+  /**
+   * Screens whether the bubble-pressure residual alone identifies a constant aqueous pressure term.
+   *
+   * <p>
+   * Replacing the required fugacity correction by a total-pressure ratio gives only a pressure-ratio equivalent molar
+   * volume. It is not a fitted or physical partial molar volume because gas fugacity, liquid composition, the Henry
+   * reference and neutral-ion interactions remain coupled.
+   * </p>
+   *
+   * @throws IOException if the reviewed validation fixture cannot be read
+   */
+  @Test
+  void bubblePressureRatiosDoNotIdentifyConstantAqueousPressureTerm() throws IOException {
+    double minimumLogPressureRatio = Double.POSITIVE_INFINITY;
+    double maximumLogPressureRatio = 0.0;
+    double minimumEquivalentMolarVolume = Double.POSITIVE_INFINITY;
+    double maximumEquivalentMolarVolume = 0.0;
+
+    for (ReferenceState state : readReferenceStates()) {
+      assertTrue(state.pressureBara > REFERENCE_PRESSURE_BARA, state.pointId);
+      double logPressureRatio = Math.log(state.pressureBara / state.masterCalculatedPressureBara);
+      double equivalentMolarVolumeCm3PerMol = GAS_CONSTANT_J_PER_MOL_K * state.temperatureKelvin * logPressureRatio
+          / ((state.pressureBara - REFERENCE_PRESSURE_BARA) * 1.0e5) * 1.0e6;
+
+      assertTrue(Double.isFinite(equivalentMolarVolumeCm3PerMol), state.pointId);
+      minimumLogPressureRatio = Math.min(minimumLogPressureRatio, logPressureRatio);
+      maximumLogPressureRatio = Math.max(maximumLogPressureRatio, logPressureRatio);
+      minimumEquivalentMolarVolume = Math.min(minimumEquivalentMolarVolume, equivalentMolarVolumeCm3PerMol);
+      maximumEquivalentMolarVolume = Math.max(maximumEquivalentMolarVolume, equivalentMolarVolumeCm3PerMol);
+    }
+
+    assertEquals(0.39385, minimumLogPressureRatio, 1.0e-5);
+    assertEquals(0.57570, maximumLogPressureRatio, 1.0e-5);
+    assertEquals(112.87, minimumEquivalentMolarVolume, 0.02);
+    assertEquals(237.89, maximumEquivalentMolarVolume, 0.02);
+    assertTrue(maximumEquivalentMolarVolume / minimumEquivalentMolarVolume > 2.0);
   }
 
   @Test
