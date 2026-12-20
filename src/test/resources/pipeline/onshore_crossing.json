@@ -1,0 +1,60 @@
+{
+  "caseId": "route-doc-case",
+  "crossingType": "HIGHWAY",
+  "equationBasis": "API-RP-1102-7-2007-ERRATA5-2014",
+  "geometry": {
+    "outsideDiameterM": 0.32385,
+    "wallThicknessM": 0.00635,
+    "coverDepthM": 1.8288,
+    "boredDiameterM": 0.37592,
+    "reference": "Geometry"
+  },
+  "material": {
+    "smysMPa": 289.58,
+    "youngsModulusMPa": 206842.7,
+    "poissonRatio": 0.3,
+    "thermalExpansionPerK": 1.17e-05,
+    "reference": "Steel"
+  },
+  "loads": {
+    "internalPressureMPa": 6.894757293,
+    "temperatureChangeK": 0,
+    "liveLoadN": 44482.2,
+    "contactAreaM2": 0.09290304,
+    "reference": "Footprint"
+  },
+  "soil": {
+    "description": "Loose sand",
+    "unitWeightNPerM3": 18729,
+    "reactionModulusMPa": 3.447,
+    "resilientModulusMPa": 68.947,
+    "reference": "Survey"
+  },
+  "earthFactors": {
+    "KHe": 3024,
+    "Be": 1.09,
+    "Ee": 1.11,
+    "reference": "Charts 3-5"
+  },
+  "liveLoadFactors": {
+    "KH": 14.3,
+    "GH": 0.99,
+    "KL": 9.9,
+    "GL": 1.01,
+    "impactFactor": 1.47,
+    "reference": "Charts 7,14-17"
+  },
+  "configurationFactors": {
+    "pavementFactor": 1.0,
+    "axleFactor": 1.0,
+    "reference": "Tandem asphalt"
+  },
+  "limits": {
+    "designFactor": 0.72,
+    "jointFactor": 1,
+    "temperatureDeratingFactor": 1,
+    "girthFatigueLimitMPa": 82.737,
+    "longitudinalFatigueLimitMPa": 144.79,
+    "reference": "Reviewed limits"
+  }
+}

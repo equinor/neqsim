@@ -578,6 +578,24 @@ The tested guides in `docs/physical_properties/` cover more than the short table
 
 ---
 
+### Onshore pipeline route and design screening
+
+| Capability | Native implementation | Evidence and scope |
+| --- | --- | --- |
+| B31.4/B31.8 straight pipe | `AsmeB314PipelineDesignKernel`, `AsmeB318PipelineDesignKernel` | Typed project factors, separate stress/test checks, wall selection and referrals; licensed-table verification remains open |
+| Buildings and route development | `ClassLocationStudy`, `ClassLocationRouteDesign` | Exact event-based counts and explicit boundary/facility rules; planning and standards inputs need review |
+| Hydrotest section planning | `PipelineHydrotestPlan` | Both ends of every span, varying grades, grid-minimum partition, fill and small-change sealed-hold response; independent 17/7/5/3 regression |
+| Buried restraint | `BuriedPipeRestraintAnalysis` | Soil-friction bounds, signed force, finite/free-end response and separate load cases; no nonlinear soil-spring station model |
+| Decompression and fracture | `PipelineDecompressionCurve`, `DuctileFractureArrestScreening` | Equilibrium sound-speed derivative and bounded toughness comparison; CO2, hydrogen and high-strength applicability referrals |
+| Onshore crossings and stability | `OnshoreRouteScreeningCalculator` | Explicit API RP 1102 chart factors, buoyancy and half-sine overbend screen; no automatic table interpretation or geotechnical qualification |
+
+Use the scalar JSON-text facade methods exposed by `OnshorePipelineScreening`,
+`ClassLocationScreening`, `PipelineFractureScreening` and `OnshoreRouteScreening`
+through the existing generic MCP route. Discover the installed runtime first;
+unmerged source and a test-source reference do not establish release availability,
+executed validation or engineering qualification. The community onshore design
+skill/agent orchestrates these APIs. See `docs/process/onshore_pipeline_design.md`.
+
 ## J. Known Gaps and Limitations
 
 ### Major Gaps (commonly requested but missing or incomplete)

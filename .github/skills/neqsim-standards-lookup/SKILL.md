@@ -177,6 +177,31 @@ rules do not qualify the legacy engineering equations. Older serialized snapshot
 cached results whose load cases were not recorded; inspect `legacySerializedResultsDiscarded`
 and explicitly request those calculations again after migration.
 
+### Typed onshore B31.4/B31.8 and route screening
+
+Use `AsmeB314PipelineDesignKernel` or `AsmeB318PipelineDesignKernel` with an immutable
+`AsmePipelineDesignInput` for the implemented onshore straight-pipe checks. Require
+an explicit edition, class/division/facility, nominal or minimum wall convention,
+test-pressure basis, available stock walls and individually sourced factors. The
+2022/2025 equation adapters do not verify licensed tables. Preserve factor origin
+(`CODE`, `COMPANY`, `PROJECT`), reference and `EXTERNAL_REVIEW_REQUIRED` table status.
+
+Use `ClassLocationStudy`, `PipelineHydrotestPlan`, `BuriedPipeRestraintAnalysis`,
+`PipelineDecompressionCurve`, `DuctileFractureArrestScreening` and
+`OnshoreRouteScreeningCalculator` for their separate route decisions. Retain every
+check, failed input, selected-wall null and specialist referral. The corrected
+60 km hydrotest regression is 17/7/5/3 sections for Class 1 walls
+9.53/10.31/11.13/11.91 mm, including both sides of each pipe transition.
+
+Discover the runtime before invoking an API: unreleased source is not installed
+functionality. Generic MCP entry points use scalar JSON-text facades such as
+`OnshorePipelineScreening.calculateB318Json`; typed/map Java results are not the
+generic runner's supported return contract. The community onshore skill/agent owns
+data preparation and reporting, while core Java owns the numerical methods.
+Keep calculated results `CALCULATED_REVIEW_REQUIRED`, with the exact applicability
+limits in `docs/process/onshore_pipeline_design.md`. CO2, hydrogen, high-strength
+steel and unqualified fracture correction factors require specialist review.
+
 ### DNV-ST-F101 pipeline screening
 
 For current DNV-ST-F101 requests, use
