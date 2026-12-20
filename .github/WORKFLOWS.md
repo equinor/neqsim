@@ -23,8 +23,8 @@ that a workflow invokes an LLM.
 | [core-engineering-diagram-performance.yml](workflows/core-engineering-diagram-performance.yml) | [Core] Engineering Diagram Performance | PR, manual | Java diagram benchmark and Python performance-budget validation. |
 
 The core workflow also builds both distributions with JDK 21 and runs a packaged
-TP-flash smoke test on the Java 17 and Java 8 runtimes respectively. These smoke
-tests do not replace the full test suites.
+TP-flash smoke test on the Java 8 runtime. These smoke tests do not replace the 
+full test suites.
 
 The model-specification and slow-test steps retry Maven once after 10 seconds only
 when it reports a plugin or dependency resolution failure, such as a Maven Central
