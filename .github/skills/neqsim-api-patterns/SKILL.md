@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-12-19"
+last_verified: "2026-12-20"
 ---
 
 # NeqSim API Patterns
@@ -228,6 +228,15 @@ rules as `readForProcess(path)`, and rejects inputs above 2 MiB or 256
 components. Keep the exact source bytes and checksum in the enclosing artifact.
 This API preserves E300 parameters; it does not translate EOS models or activate
 the separate PR `OMEGAB` opt-in.
+
+When a loaded fluid is embedded in `ProcessSystem.toJson()` or `ProcessModel.toJson()`, binary
+interaction entries stay compact: `comp1`, `comp2`, and `kij` cover an ordinary symmetric pair.
+The optional `kijT1` field carries its shared temperature coefficient. Composition-dependent
+`CLASSIC_TX_CPA` pairs add `kji` and/or `kjiT1` only when the `comp2`-rich limit differs; `kij` and
+`kijT1` then denote the `comp1`-rich limit. The selected mixing rule defines the temperature law
+and coefficient units. Do not change the rule during transfer. Import rejects non-finite values
+and rule/field combinations that would otherwise ignore or symmetrize a coefficient. See the
+[process JSON and E300 guide](../../../docs/process/process_json_export_and_e300_fluids.md).
 
 **Required E300 sections**: `CNAMES`, `TCRIT`, `PCRIT`, `ACF`, `MW`, `TBOIL`,
 `VCRIT`, `PARACHOR`, `BIC`, `ZI`.
