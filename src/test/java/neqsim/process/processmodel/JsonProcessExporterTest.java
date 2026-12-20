@@ -2,6 +2,7 @@ package neqsim.process.processmodel;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -38,11 +39,15 @@ import neqsim.process.equipment.util.Calculator;
 import neqsim.process.equipment.util.Recycle;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.thermo.component.ComponentEos;
+import neqsim.thermo.mixingrule.EosMixingRuleHandler;
+import neqsim.thermo.mixingrule.EosMixingRuleType;
 import neqsim.thermo.mixingrule.EosMixingRulesInterface;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * Tests for JsonProcessExporter — exporting ProcessSystem to JSON and round-tripping via JsonProcessBuilder.
@@ -614,6 +619,12 @@ class JsonProcessExporterTest {
     JsonArray bics = root.getAsJsonObject("fluid").getAsJsonArray("binaryInteractionParameters");
     assertNotNull(bics, "Fluid JSON should include non-zero binary interaction parameters");
     assertTrue(bics.size() >= 2, "Fluid JSON should include the configured BIP values");
+    for (int i = 0; i < bics.size(); i++) {
+      JsonObject bic = bics.get(i).getAsJsonObject();
+      assertFalse(bic.has("kijT1"), "Legacy scalar BIPs should keep their compact JSON shape");
+      assertFalse(bic.has("kji"), "Legacy scalar BIPs should keep their compact JSON shape");
+      assertFalse(bic.has("kjiT1"), "Legacy scalar BIPs should keep their compact JSON shape");
+    }
 
     SimulationResult result = new JsonProcessBuilder().build(json);
     assertTrue(result.isSuccess(), "Process should rebuild: " + result.toJson());
@@ -626,6 +637,113 @@ class JsonProcessExporterTest {
     int propaneIndex = rebuiltFeed.getFluid().getComponent("propane").getComponentNumber();
     assertEquals(0.031, rebuiltMixingRule.getBinaryInteractionParameter(methaneIndex, ethaneIndex), 1.0e-12);
     assertEquals(-0.012, rebuiltMixingRule.getBinaryInteractionParameter(methaneIndex, propaneIndex), 1.0e-12);
+  }
+
+  @Test
+  void testFluidRoundTripPreservesSharedTemperatureDependentBinaryInteractionParameter() {
+    SystemInterface fluid = new SystemSrkEos(320.0, 40.0);
+    fluid.addComponent("methane", 0.8);
+    fluid.addComponent("n-heptane", 0.2);
+    fluid.setMixingRule(EosMixingRuleType.CLASSIC_T);
+    int methane = fluid.getComponent("methane").getComponentNumber();
+    int heptane = fluid.getComponent("n-heptane").getComponentNumber();
+    fluid.setBinaryInteractionParameter(methane, heptane, 0.021);
+    for (PhaseInterface phase : fluid.getPhases()) {
+      if (phase != null && phase.getMixingRule() instanceof EosMixingRulesInterface) {
+        ((EosMixingRulesInterface) phase.getMixingRule()).setBinaryInteractionParameterT1(methane, heptane, -0.0042);
+      }
+    }
+
+    Stream feed = new Stream("temperature-dependent feed", fluid);
+    ProcessSystem process = new ProcessSystem();
+    process.add(feed);
+
+    JsonObject root = JsonParser.parseString(process.toJson()).getAsJsonObject();
+    JsonObject pair = findBinaryInteractionPair(
+        root.getAsJsonObject("fluid").getAsJsonArray("binaryInteractionParameters"), "methane", "n-heptane");
+    assertEquals(0.021, pair.get("kij").getAsDouble(), 0.0);
+    assertEquals(-0.0042, pair.get("kijT1").getAsDouble(), 0.0);
+    assertFalse(pair.has("kji"));
+    assertFalse(pair.has("kjiT1"));
+
+    SimulationResult result = new JsonProcessBuilder().build(root.toString());
+    assertTrue(result.isSuccess(), "Process should rebuild: " + result.toJson());
+    SystemInterface rebuilt = ((Stream) result.getProcessSystem().getUnit("temperature-dependent feed")).getFluid();
+    EosMixingRulesInterface rebuiltRule = (EosMixingRulesInterface) rebuilt.getPhase(0).getMixingRule();
+    int rebuiltMethane = rebuilt.getComponent("methane").getComponentNumber();
+    int rebuiltHeptane = rebuilt.getComponent("n-heptane").getComponentNumber();
+    assertEquals(0.021, rebuiltRule.getBinaryInteractionParameter(rebuiltMethane, rebuiltHeptane), 0.0);
+    assertEquals(-0.0042, rebuiltRule.getBinaryInteractionParameterT1(rebuiltMethane, rebuiltHeptane), 0.0);
+  }
+
+  @Test
+  void testFluidRoundTripPreservesDirectionalTemperatureDependentBinaryInteractionParameters() {
+    SystemInterface fluid = new SystemSrkCPAstatoil(323.15, 60.0);
+    fluid.addComponent("water", 0.5);
+    fluid.addComponent("methane", 0.5);
+    fluid.setMixingRule(EosMixingRuleType.CLASSIC_TX_CPA);
+    int water = fluid.getComponent("water").getComponentNumber();
+    int methane = fluid.getComponent("methane").getComponentNumber();
+    for (PhaseInterface phase : fluid.getPhases()) {
+      if (phase == null) {
+        continue;
+      }
+      EosMixingRulesInterface rule = (EosMixingRulesInterface) phase.getMixingRule();
+      rule.setBinaryInteractionParameterij(water, methane, -0.80);
+      rule.setBinaryInteractionParameterji(water, methane, -0.70);
+      rule.setBinaryInteractionParameterijT1(water, methane, 0.0026);
+      rule.setBinaryInteractionParameterjiT1(water, methane, 0.0021);
+      phase.resetMixingRule(EosMixingRuleType.CLASSIC_TX_CPA);
+    }
+
+    Stream feed = new Stream("directional feed", fluid);
+    feed.setFlowRate(1.0, "mol/sec");
+    ProcessSystem process = new ProcessSystem();
+    process.add(feed);
+    JsonObject root = JsonParser.parseString(process.toJson()).getAsJsonObject();
+    JsonObject pair = findBinaryInteractionPair(
+        root.getAsJsonObject("fluid").getAsJsonArray("binaryInteractionParameters"), "water", "methane");
+    assertEquals(-0.80, pair.get("kij").getAsDouble(), 0.0);
+    assertEquals(-0.70, pair.get("kji").getAsDouble(), 0.0);
+    assertEquals(0.0026, pair.get("kijT1").getAsDouble(), 0.0);
+    assertEquals(0.0021, pair.get("kjiT1").getAsDouble(), 0.0);
+
+    SimulationResult result = new JsonProcessBuilder().build(root.toString());
+    assertTrue(result.isSuccess(), "Process should rebuild: " + result.toJson());
+    SystemInterface rebuilt = ((Stream) result.getProcessSystem().getUnit("directional feed")).getFluid();
+    EosMixingRulesInterface rebuiltRule = (EosMixingRulesInterface) rebuilt.getPhase(0).getMixingRule();
+    int rebuiltWater = rebuilt.getComponent("water").getComponentNumber();
+    int rebuiltMethane = rebuilt.getComponent("methane").getComponentNumber();
+    assertEquals(-0.80, rebuiltRule.getBinaryInteractionParameterij(rebuiltWater, rebuiltMethane), 0.0);
+    assertEquals(-0.70, rebuiltRule.getBinaryInteractionParameterji(rebuiltWater, rebuiltMethane), 0.0);
+    assertEquals(0.0026, rebuiltRule.getBinaryInteractionParameterijT1(rebuiltWater, rebuiltMethane), 0.0);
+    assertEquals(0.0021, rebuiltRule.getBinaryInteractionParameterjiT1(rebuiltWater, rebuiltMethane), 0.0);
+
+    assertEffectiveBinaryInteractionEquals(fluid, rebuilt, 310.0, water, methane, rebuiltWater, rebuiltMethane);
+    assertEffectiveBinaryInteractionEquals(fluid, rebuilt, 350.0, water, methane, rebuiltWater, rebuiltMethane);
+    assertFlashIdentity(fluid, rebuilt, 310.0);
+    assertFlashIdentity(fluid, rebuilt, 350.0);
+  }
+
+  @Test
+  void testFluidImportRejectsNonfiniteTemperatureDependentBinaryInteractionParameter() {
+    SystemInterface fluid = new SystemSrkEos(320.0, 40.0);
+    fluid.addComponent("methane", 0.8);
+    fluid.addComponent("n-heptane", 0.2);
+    fluid.setMixingRule(EosMixingRuleType.CLASSIC_T);
+    fluid.setBinaryInteractionParameter("methane", "n-heptane", 0.021);
+    Stream feed = new Stream("invalid BIP feed", fluid);
+    ProcessSystem process = new ProcessSystem();
+    process.add(feed);
+
+    JsonObject root = JsonParser.parseString(process.toJson()).getAsJsonObject();
+    JsonObject pair = root.getAsJsonObject("fluid").getAsJsonArray("binaryInteractionParameters").get(0)
+        .getAsJsonObject();
+    pair.addProperty("kijT1", "NaN");
+
+    SimulationResult result = new JsonProcessBuilder().build(root.toString());
+    assertFalse(result.isSuccess());
+    assertTrue(result.toJson().contains("Nonfinite kijT1"), result::toJson);
   }
 
   @Test
@@ -1460,5 +1578,74 @@ class JsonProcessExporterTest {
     process.add(calculator);
 
     assertTrue(!process.toJson().contains("custom calculator"));
+  }
+
+  /**
+   * Finds one exported binary-interaction pair by its ordered component names.
+   *
+   * @param entries exported binary-interaction entries
+   * @param firstName first component name
+   * @param secondName second component name
+   * @return matching entry
+   * @throws AssertionError when the pair is absent
+   */
+  private static JsonObject findBinaryInteractionPair(JsonArray entries, String firstName, String secondName) {
+    for (int i = 0; i < entries.size(); i++) {
+      JsonObject entry = entries.get(i).getAsJsonObject();
+      if (firstName.equals(entry.get("comp1").getAsString()) && secondName.equals(entry.get("comp2").getAsString())) {
+        return entry;
+      }
+    }
+    throw new AssertionError("Missing binary-interaction pair " + firstName + "/" + secondName);
+  }
+
+  /**
+   * Compares the effective composition- and temperature-dependent interaction value after reload.
+   *
+   * @param original original fluid
+   * @param rebuilt rebuilt fluid
+   * @param temperature temperature in K
+   * @param originalFirst first component index in the original
+   * @param originalSecond second component index in the original
+   * @param rebuiltFirst first component index in the rebuilt fluid
+   * @param rebuiltSecond second component index in the rebuilt fluid
+   */
+  private static void assertEffectiveBinaryInteractionEquals(SystemInterface original, SystemInterface rebuilt,
+      double temperature, int originalFirst, int originalSecond, int rebuiltFirst, int rebuiltSecond) {
+    EosMixingRuleHandler.ClassicSRKT2x originalRule = (EosMixingRuleHandler.ClassicSRKT2x) original.getPhase(0)
+        .getMixingRule();
+    EosMixingRuleHandler.ClassicSRKT2x rebuiltRule = (EosMixingRuleHandler.ClassicSRKT2x) rebuilt.getPhase(0)
+        .getMixingRule();
+    assertEquals(originalRule.getkij(original.getPhase(0), temperature, originalFirst, originalSecond),
+        rebuiltRule.getkij(rebuilt.getPhase(0), temperature, rebuiltFirst, rebuiltSecond), 0.0);
+  }
+
+  /**
+   * Compares phase topology, phase compositions, and enthalpy for a directional-BIP flash after reload.
+   *
+   * @param original original fluid
+   * @param rebuilt rebuilt fluid
+   * @param temperature temperature in K
+   */
+  private static void assertFlashIdentity(SystemInterface original, SystemInterface rebuilt, double temperature) {
+    SystemInterface originalCase = original.clone();
+    SystemInterface rebuiltCase = rebuilt.clone();
+    originalCase.setTemperature(temperature);
+    rebuiltCase.setTemperature(temperature);
+    new ThermodynamicOperations(originalCase).TPflash();
+    new ThermodynamicOperations(rebuiltCase).TPflash();
+    originalCase.init(2);
+    rebuiltCase.init(2);
+
+    assertEquals(originalCase.getNumberOfPhases(), rebuiltCase.getNumberOfPhases());
+    double enthalpyTolerance = Math.max(1.0, Math.abs(originalCase.getEnthalpy())) * 1.0e-10;
+    assertEquals(originalCase.getEnthalpy(), rebuiltCase.getEnthalpy(), enthalpyTolerance);
+    for (int phaseIndex = 0; phaseIndex < originalCase.getNumberOfPhases(); phaseIndex++) {
+      assertEquals(originalCase.getPhase(phaseIndex).getBeta(), rebuiltCase.getPhase(phaseIndex).getBeta(), 1.0e-12);
+      for (int componentIndex = 0; componentIndex < originalCase.getNumberOfComponents(); componentIndex++) {
+        assertEquals(originalCase.getPhase(phaseIndex).getComponent(componentIndex).getx(),
+            rebuiltCase.getPhase(phaseIndex).getComponent(componentIndex).getx(), 1.0e-12);
+      }
+    }
   }
 }
