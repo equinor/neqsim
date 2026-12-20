@@ -223,6 +223,11 @@ collapse and propagation estimates in the legacy pipe calculator use different a
 
 ## Weight and Buoyancy Formulas
 
+The calculator reports mass per length in kg/m, including the mass
+equivalent of displaced water. Multiply the complete balance by $g$
+to obtain force per length in N/m. Here $t$ is the nominal wall, or
+the minimum wall if the nominal value is unset.
+
 ### Cross-Sectional Areas
 
 **Steel cross-section:**
@@ -237,9 +242,13 @@ $$A_{int} = \frac{\pi}{4} (D - 2t)^2$$
 
 $$A_{coat} = \frac{\pi}{4} \left[ (D + 2t_{coat})^2 - D^2 \right]$$
 
-**Concrete cross-section:**
+**Insulation and concrete cross-sections:**
 
-$$A_{conc} = \frac{\pi}{4} \left[ (D + 2t_{coat} + 2t_{conc})^2 - (D + 2t_{coat})^2 \right]$$
+Let $D_i = D + 2t_{coat} + 2t_{ins}$ denote the diameter over insulation.
+
+$$A_{ins} = \frac{\pi}{4} [D_i^2 - (D + 2t_{coat})^2]$$
+
+$$A_{conc} = \frac{\pi}{4} \left[ (D_i + 2t_{conc})^2 - D_i^2 \right]$$
 
 ### Weights per Unit Length
 
@@ -251,6 +260,10 @@ $$w_{steel} = \rho_{steel} \cdot A_{steel}$$
 
 $$w_{coat} = \rho_{coat} \cdot A_{coat}$$
 
+**Insulation weight:**
+
+$$w_{ins} = \rho_{ins} \cdot A_{ins}$$
+
 **Concrete weight:**
 
 $$w_{conc} = \rho_{conc} \cdot A_{conc}$$
@@ -261,17 +274,17 @@ $$w_{cont} = \rho_{fluid} \cdot A_{int}$$
 
 **Total dry weight:**
 
-$$w_{dry} = w_{steel} + w_{coat} + w_{conc}$$
+$$w_{dry} = w_{steel} + w_{coat} + w_{ins} + w_{conc}$$
 
 ### Displaced Volume per Unit Length
 
 $$V_{disp} = \frac{\pi}{4} \cdot D_{total}^2$$
 
-where $D_{total} = D + 2t_{coat} + 2t_{conc}$
+where $D_{total} = D_i + 2t_{conc}$
 
 ### Submerged Weight
 
-$$w_{sub} = w_{dry} + w_{cont} - \rho_{sw} \cdot g \cdot V_{disp}$$
+$$w_{sub} = w_{dry} + w_{cont} - \rho_{sw} \cdot V_{disp}$$
 
 - $w_{sub} > 0$: Pipeline sinks
 - $w_{sub} < 0$: Pipeline is buoyant
@@ -280,7 +293,7 @@ $$w_{sub} = w_{dry} + w_{cont} - \rho_{sw} \cdot g \cdot V_{disp}$$
 
 Solve for $t_{conc}$:
 
-$$w_{target} = w_{dry} + w_{cont} - \rho_{sw} \cdot g \cdot V_{disp}(t_{conc})$$
+$$w_{target} = w_{dry} + w_{cont} - \rho_{sw} \cdot V_{disp}(t_{conc})$$
 
 ---
 

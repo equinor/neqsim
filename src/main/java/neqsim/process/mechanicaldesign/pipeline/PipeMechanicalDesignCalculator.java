@@ -198,6 +198,16 @@ public class PipeMechanicalDesignCalculator implements Serializable {
   private Double stressPressure;
   private double stressDeltaT;
   private boolean stressUnrestrained;
+  // Store optional load cases separately. A zero density describes an empty pipe, whereas null means no case.
+  private Double submergedContentDensity;
+  private Double spanCurrentVelocity;
+  private String expansionLoopType;
+  private double expansionDeltaT;
+  private boolean costRequested;
+  private boolean laborRequested;
+  private boolean automaticFlangeClass;
+  private boolean externalPressureRequested;
+  private boolean bendRadiusRequested;
   private Double supportDeflection;
   private double deflectionSpan;
   private boolean hoopCalculated;
@@ -589,7 +599,8 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    *
    * <p>
    * This method calculates steel weight, coating weight, insulation weight, concrete weight, surface areas, and
-   * buoyancy for subsea applications.
+   * buoyancy for subsea applications. The weight getters repeat these inexpensive area calculations using the current
+   * geometry and the most recently supplied contents density, if any.
    * </p>
    */
   public void calculateWeightsAndAreas() {
@@ -642,6 +653,12 @@ public class PipeMechanicalDesignCalculator implements Serializable {
 
     // Total pipeline weight
     totalPipelineWeight = totalDryWeightPerMeter * pipelineLength;
+    if (submergedContentDensity != null) {
+      updateSubmergedWeight(id, submergedContentDensity);
+    } else {
+      contentWeightPerMeter = 0.0;
+      submergedWeightPerMeter = 0.0;
+    }
   }
 
   /**
@@ -651,11 +668,18 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return submerged weight per meter in kg/m (negative = buoyant)
    */
   public double calculateSubmergedWeight(double contentDensity) {
+    submergedContentDensity = contentDensity;
     calculateWeightsAndAreas();
+    return submergedWeightPerMeter;
+  }
 
-    double wallThick = nominalWallThickness > 0 ? nominalWallThickness : minimumWallThickness;
-    double id = outerDiameter - 2.0 * wallThick;
-
+  /**
+   * Apply the saved load to the current bore. All terms are mass per length, so gravity cancels.
+   *
+   * @param id current bore in m
+   * @param contentDensity fluid density in kg/m3
+   */
+  private void updateSubmergedWeight(double id, double contentDensity) {
     // Content weight
     double contentArea = Math.PI * id * id / 4.0;
     contentWeightPerMeter = contentArea * contentDensity;
@@ -670,8 +694,6 @@ public class PipeMechanicalDesignCalculator implements Serializable {
 
     // Submerged weight = dry weight + contents - buoyancy
     submergedWeightPerMeter = totalDryWeightPerMeter + contentWeightPerMeter - buoyancyPerMeter;
-
-    return submergedWeightPerMeter;
   }
 
   /**
@@ -704,7 +726,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    */
   public void calculateJointsAndWelds() {
     numberOfJoints = (int) Math.ceil(pipelineLength / STANDARD_JOINT_LENGTH);
-    numberOfFieldWelds = numberOfJoints - 1; // One less weld than joints
+    numberOfFieldWelds = Math.max(0, numberOfJoints - 1); // No field weld for a single joint or an empty line.
   }
 
   // ============================================================================
@@ -726,9 +748,17 @@ public class PipeMechanicalDesignCalculator implements Serializable {
       throw new IllegalArgumentException("Maximum deflection must be finite and positive");
     }
     supportDeflection = maxDeflection;
-
     calculateWeightsAndAreas();
+    updateSupports(maxDeflection);
+    return supportSpacing;
+  }
 
+  /**
+   * Recalculate the support quantities from the current pipe and water-filled load.
+   *
+   * @param maxDeflection permitted deflection in m
+   */
+  private void updateSupports(double maxDeflection) {
     double wallThick = nominalWallThickness > 0 ? nominalWallThickness : minimumWallThickness;
     double id = outerDiameter - 2.0 * wallThick;
 
@@ -744,8 +774,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
     double E = youngsModulus * 1e6; // Convert MPa to Pa
     deflectionSpan = Math.pow(384.0 * E * momentOfInertia * maxDeflection / (5.0 * w), 0.25);
     supportSpacing = Math.max(1.0, Math.min(12.0, deflectionSpan));
-    numberOfSupports = (int) Math.ceil(pipelineLength / supportSpacing) + 1;
-    return supportSpacing;
+    numberOfSupports = pipelineLength > 0.0 ? (int) Math.ceil(pipelineLength / supportSpacing) + 1 : 0;
   }
 
   /**
@@ -776,9 +805,11 @@ public class PipeMechanicalDesignCalculator implements Serializable {
       throw new IllegalArgumentException("Loop type must be U-loop, Z-loop or L-loop");
     }
 
+    expansionLoopType = loopType;
+    expansionDeltaT = deltaT;
     // Calculate number of expansion loops
     numberOfExpansionLoops = (int) Math.ceil(pipelineLength / anchorSpacing);
-    numberOfAnchors = numberOfExpansionLoops + 1;
+    numberOfAnchors = numberOfExpansionLoops > 0 ? numberOfExpansionLoops + 1 : 0;
 
     return expansionLoopLength;
   }
@@ -791,6 +822,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    */
   @Deprecated
   public double calculateMinimumBendRadius() {
+    bendRadiusRequested = true;
     minimumBendRadius = 18.0 * outerDiameter;
     return minimumBendRadius;
   }
@@ -801,6 +833,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return selected flange class per ASME B16.5
    */
   public int selectFlangeClass() {
+    automaticFlangeClass = true;
     // Find minimum class that meets pressure requirement
     int[] classes = {150, 300, 400, 600, 900, 1500, 2500};
 
@@ -823,6 +856,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    */
   public double calculateExternalPressure() {
     // P = rho * g * h
+    externalPressureRequested = true;
     externalPressure = seawaterDensity * 9.81 * waterDepth / 1e6; // MPa
     return externalPressure;
   }
@@ -923,6 +957,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
       allowableSpanLength = 100.0;
     }
 
+    spanCurrentVelocity = currentVelocity;
     return allowableSpanLength;
   }
 
@@ -996,22 +1031,20 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    *
    * <p>
    * This method calculates all cost components including materials, fabrication, installation, engineering, testing,
-   * and contingency.
+   * and contingency. An explicit support deflection takes precedence over the default 10 mm onshore estimate.
    * </p>
    *
    * @return total project cost in USD
    */
   public double calculateProjectCost() {
-    // Ensure weights and quantities are calculated
-    calculateWeightsAndAreas();
-    calculateJointsAndWelds();
     selectFlangeClass();
+    costRequested = true;
+    refreshQuantities();
+    return totalProjectCost;
+  }
 
-    // Support spacing if above ground
-    if ("Onshore".equalsIgnoreCase(installationMethod) && waterDepth <= 0) {
-      calculateSupportSpacing(0.01); // 10mm deflection limit
-    }
-
+  /** Price the same quantities that are exposed by the report and bill of materials. */
+  private void updateCosts() {
     // Material costs
     steelMaterialCost = totalPipelineWeight * steelPricePerKg;
     coatingCost = totalExternalSurfaceArea * coatingPricePerM2;
@@ -1053,8 +1086,6 @@ public class PipeMechanicalDesignCalculator implements Serializable {
 
     // Total project cost
     totalProjectCost = totalDirectCost + engineeringCost + testingCost + contingencyCost;
-
-    return totalProjectCost;
   }
 
   /**
@@ -1089,16 +1120,19 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return total labor manhours
    */
   public double calculateLaborManhours() {
-    calculateJointsAndWelds();
+    laborRequested = true;
+    refreshQuantities();
+    return totalLaborManhours;
+  }
 
+  /** Update labor after counting the current joints and supports. */
+  private void updateLabor() {
     double weldingHours = numberOfFieldWelds * weldingManhoursPerJoint;
     double installationHours = pipelineLength * installationManhoursPerMeter;
     double supportHours = numberOfSupports * 4.0; // 4 hours per support
     double testingHours = pipelineLength * 0.5; // 0.5 hours per meter
 
     totalLaborManhours = weldingHours + installationHours + supportHours + testingHours;
-
-    return totalLaborManhours;
   }
 
   /**
@@ -1127,15 +1161,12 @@ public class PipeMechanicalDesignCalculator implements Serializable {
   }
 
   /**
-   * Generate Bill of Materials (BOM).
+   * Generate Bill of Materials (BOM) with quantities and prices from a current project cost estimate.
    *
    * @return list of BOM items as maps
    */
   public java.util.List<Map<String, Object>> generateBillOfMaterials() {
-    calculateWeightsAndAreas();
-    calculateJointsAndWelds();
-    selectFlangeClass();
-    calculateSupportSpacing(0.01);
+    calculateProjectCost();
 
     java.util.List<Map<String, Object>> bom = new java.util.ArrayList<Map<String, Object>>();
 
@@ -1424,6 +1455,39 @@ public class PipeMechanicalDesignCalculator implements Serializable {
     validateMaterialGrade(materialGrade);
     calculateVonMisesStress(stressPressure == null ? designPressure : stressPressure, stressDeltaT,
         !stressUnrestrained);
+  }
+
+  /**
+   * Check the installation criteria for the default 10 mm deflection limit.
+   *
+   * @return true for an onshore cost estimate at or above water level
+   */
+  private boolean useDefaultSupports() {
+    return costRequested && "Onshore".equalsIgnoreCase(installationMethod) && waterDepth <= 0;
+  }
+
+  /**
+   * Rebuild quantities in dependency order. The wall can be selected automatically after a pressure change. Reuse
+   * requested load cases and avoid introducing a cost or labor estimate merely by reading a report.
+   */
+  private void refreshQuantities() {
+    calculateWeightsAndAreas();
+    calculateJointsAndWelds();
+    if (supportDeflection != null || useDefaultSupports()) {
+      updateSupports(supportDeflection == null ? 0.01 : supportDeflection);
+    } else {
+      supportSpacing = 6.0;
+      numberOfSupports = 0;
+    }
+    if (expansionLoopType != null) {
+      calculateExpansionLoopLength(expansionDeltaT, expansionLoopType);
+    }
+    if (costRequested) {
+      updateCosts();
+    }
+    if (laborRequested) {
+      updateLabor();
+    }
   }
 
   private void refreshDesignReport() {
@@ -2281,7 +2345,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return flange class per ASME B16.5
    */
   public int getFlangeClass() {
-    return flangeClass;
+    return automaticFlangeClass ? selectFlangeClass() : flangeClass;
   }
 
   /**
@@ -2290,6 +2354,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @param flangeClass flange class (150, 300, 600, 900, 1500, 2500)
    */
   public void setFlangeClass(int flangeClass) {
+    automaticFlangeClass = false;
     this.flangeClass = flangeClass;
   }
 
@@ -2455,6 +2520,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return steel weight in kg/m
    */
   public double getSteelWeightPerMeter() {
+    calculateWeightsAndAreas();
     return steelWeightPerMeter;
   }
 
@@ -2464,6 +2530,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return total dry weight in kg/m
    */
   public double getTotalDryWeightPerMeter() {
+    calculateWeightsAndAreas();
     return totalDryWeightPerMeter;
   }
 
@@ -2473,6 +2540,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return submerged weight in kg/m (negative = buoyant)
    */
   public double getSubmergedWeightPerMeter() {
+    calculateWeightsAndAreas();
     return submergedWeightPerMeter;
   }
 
@@ -2482,6 +2550,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return total pipeline dry weight in kg
    */
   public double getTotalPipelineWeight() {
+    calculateWeightsAndAreas();
     return totalPipelineWeight;
   }
 
@@ -2491,6 +2560,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return total external surface area in m2
    */
   public double getTotalExternalSurfaceArea() {
+    calculateWeightsAndAreas();
     return totalExternalSurfaceArea;
   }
 
@@ -2500,6 +2570,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return number of pipe joints
    */
   public int getNumberOfJoints() {
+    calculateJointsAndWelds();
     return numberOfJoints;
   }
 
@@ -2509,6 +2580,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return number of field welds
    */
   public int getNumberOfFieldWelds() {
+    calculateJointsAndWelds();
     return numberOfFieldWelds;
   }
 
@@ -2518,6 +2590,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return support spacing in meters
    */
   public double getSupportSpacing() {
+    refreshQuantities();
     return supportSpacing;
   }
 
@@ -2527,6 +2600,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return number of supports
    */
   public int getNumberOfSupports() {
+    refreshQuantities();
     return numberOfSupports;
   }
 
@@ -2555,6 +2629,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return total project cost in USD
    */
   public double getTotalProjectCost() {
+    refreshQuantities();
     return totalProjectCost;
   }
 
@@ -2564,6 +2639,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return total direct cost in USD
    */
   public double getTotalDirectCost() {
+    refreshQuantities();
     return totalDirectCost;
   }
 
@@ -2573,6 +2649,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return total labor manhours
    */
   public double getTotalLaborManhours() {
+    refreshQuantities();
     return totalLaborManhours;
   }
 
@@ -2609,14 +2686,22 @@ public class PipeMechanicalDesignCalculator implements Serializable {
   }
 
   /**
-   * Convert mechanical design data to a Map for JSON serialization.
+   * Convert mechanical design data to a Map for JSON serialization. Recompute physical quantities and repeat previously
+   * requested load cases and estimates with current inputs.
    *
    * @return Map containing design data
    */
   public Map<String, Object> toMap() {
     refreshDesignReport();
-    if (supportDeflection != null) {
-      calculateSupportSpacing(supportDeflection);
+    refreshQuantities();
+    if (externalPressureRequested) {
+      calculateExternalPressure();
+    }
+    if (bendRadiusRequested) {
+      calculateMinimumBendRadius();
+    }
+    if (spanCurrentVelocity != null) {
+      calculateAllowableSpanLength(spanCurrentVelocity);
     }
     Map<String, Object> result = new java.util.LinkedHashMap<String, Object>();
 
@@ -2721,7 +2806,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
 
     // Flanges and Connections
     Map<String, Object> connectionsData = new java.util.LinkedHashMap<String, Object>();
-    connectionsData.put("flangeClass", flangeClass);
+    connectionsData.put("flangeClass", getFlangeClass());
     connectionsData.put("numberOfFlangePairs", numberOfFlangePairs);
     connectionsData.put("numberOfValves", numberOfValves);
     connectionsData.put("valveType", valveType);
@@ -2729,7 +2814,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
 
     // Supports and Expansion
     Map<String, Object> supportsData = new java.util.LinkedHashMap<String, Object>();
-    if (supportDeflection != null) {
+    if (supportDeflection != null || useDefaultSupports()) {
       supportsData.put("deflectionSpan_m", deflectionSpan);
       supportsData.put("spacingLimit", spacingLimit());
     }
