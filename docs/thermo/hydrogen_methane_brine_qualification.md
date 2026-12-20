@@ -127,6 +127,24 @@ aqueous electroneutrality. Repeatability controls cover gas-reservoir size,
 cloning and a return from a nearby state. These are numerical checks, separate
 from comparisons to measured accuracy.
 
+## Retained McGee high-temperature holdout
+
+The frozen McGee et al. (1981) Table 1 matrix adds seven pure-water and
+twenty-three NaCl-brine methane observations at 464.75--565.45 K and
+102.4--179.8 bara. The assessment reports current Statoil e-CPA and the
+unchanged low-pressure methane--Na+ candidate on total-pressure and final
+kg-aqueous-water bases. It records calculated methane fugacity, final salt
+molality, phase topology, inventory and molecular fugacity residuals.
+
+This matrix is independent of the Morrison-Billett fit and Eucken-Hertzberg
+evaluation. Its temperatures lie outside the candidate's calibration range,
+so both model series are retained as `DIAGNOSTIC_ONLY`; no row is used for
+fitting or promotion. Run the slow assessment and retain
+`methane-nacl-mcgee1981-holdout.csv` plus its summary. The same evidence
+bundle now also retains `neutral-gas-pressure-controls.csv` and
+`pitzer-gas-pressure-controls.csv` with their summaries, closing the earlier
+artifact-packaging gap without changing a thermodynamic parameter.
+
 ## Remaining qualification
 
 A production parameter update still requires source-traceable calibration,
