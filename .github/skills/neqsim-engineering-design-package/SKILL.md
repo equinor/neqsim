@@ -19,6 +19,9 @@ Run stages in this order:
    For single-area steady separator trains, use `SteadyStateIntake.prepare` before execution. Supply explicit
    separator outlets, tear streams and registered omission reasons. On failure report the diagnostics without
    running a partial model. On success run the returned process separately and check closure and convergence.
+   With a complete merged material register, use `SteadyStateIntake.prepareFromGraph` on the template and
+   the original case sheet. Preserve the declared mixer order and validate `materialPaths` and `measurements`.
+   Never infer an equipment bypass or a controller from an excluded asset.
 2. Run the case envelope and the `EngineeringDesignLoop` with only the typed design modules needed for the question.
 3. Synthesize P&ID proposals from the approved proposal profile; check references, coverage, and evidence completeness.
 4. Export native DEXPI and compatibility artifacts; separately qualify internal structural round-trip and any named external CAE import/export.
