@@ -582,6 +582,9 @@ double[] moles = {0.85, 0.10, 0.05};
 fluid.addComponents(names, moles);
 ```
 
+After adding a component by flow rate, the total mass rate includes the addition immediately.
+The overall composition changes, so flash the mixture again before reading phase amounts or properties.
+
 For a withdrawal from one active phase, pass a negative amount and the logical
 phase number to `addComponent(name, moles, phaseNumber)`. Use the phase order
 returned by `getPhase(phaseNumber)` after the latest flash. NeqSim limits the
