@@ -62,9 +62,9 @@ class PitzerCo2SodiumSulfateVleValidationTest extends neqsim.NeqSimTest {
    * Screens whether the bubble-pressure residual alone identifies a constant aqueous pressure term.
    *
    * <p>
-   * Replacing the required fugacity correction by a total-pressure ratio gives only a pressure-ratio
-   * equivalent molar volume. It is not a fitted or physical partial molar volume because gas fugacity,
-   * liquid composition, the Henry reference and neutral-ion interactions remain coupled.
+   * Replacing the required fugacity correction by a total-pressure ratio gives only a pressure-ratio equivalent molar
+   * volume. It is not a fitted or physical partial molar volume because gas fugacity, liquid composition, the Henry
+   * reference and neutral-ion interactions remain coupled.
    * </p>
    *
    * @throws IOException if the reviewed validation fixture cannot be read
@@ -79,17 +79,14 @@ class PitzerCo2SodiumSulfateVleValidationTest extends neqsim.NeqSimTest {
     for (ReferenceState state : readReferenceStates()) {
       assertTrue(state.pressureBara > REFERENCE_PRESSURE_BARA, state.pointId);
       double logPressureRatio = Math.log(state.pressureBara / state.masterCalculatedPressureBara);
-      double equivalentMolarVolumeCm3PerMol =
-          GAS_CONSTANT_J_PER_MOL_K * state.temperatureKelvin * logPressureRatio
-              / ((state.pressureBara - REFERENCE_PRESSURE_BARA) * 1.0e5) * 1.0e6;
+      double equivalentMolarVolumeCm3PerMol = GAS_CONSTANT_J_PER_MOL_K * state.temperatureKelvin * logPressureRatio
+          / ((state.pressureBara - REFERENCE_PRESSURE_BARA) * 1.0e5) * 1.0e6;
 
       assertTrue(Double.isFinite(equivalentMolarVolumeCm3PerMol), state.pointId);
       minimumLogPressureRatio = Math.min(minimumLogPressureRatio, logPressureRatio);
       maximumLogPressureRatio = Math.max(maximumLogPressureRatio, logPressureRatio);
-      minimumEquivalentMolarVolume =
-          Math.min(minimumEquivalentMolarVolume, equivalentMolarVolumeCm3PerMol);
-      maximumEquivalentMolarVolume =
-          Math.max(maximumEquivalentMolarVolume, equivalentMolarVolumeCm3PerMol);
+      minimumEquivalentMolarVolume = Math.min(minimumEquivalentMolarVolume, equivalentMolarVolumeCm3PerMol);
+      maximumEquivalentMolarVolume = Math.max(maximumEquivalentMolarVolume, equivalentMolarVolumeCm3PerMol);
     }
 
     assertEquals(0.39385, minimumLogPressureRatio, 1.0e-5);
