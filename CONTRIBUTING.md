@@ -249,9 +249,15 @@ The relevant settings are:
 },
 "java.format.settings.url": "${workspaceFolder}/.config/neqsim_formatter.xml",
 "java.format.settings.profile": "neqsim_formatter",
-"java.checkstyle.version": "14.5.0",
+"java.checkstyle.version": "12.3.1",
 "java.checkstyle.configuration": "${workspaceFolder}/.config/checkstyle_neqsim.xml"
 ```
+
+Code Health runs on Java 17. Keep the Checkstyle version in this example,
+`pom-process.xml` and `.vscode/settings.json` aligned. Checkstyle 13 and later
+[require Java 21](https://checkstyle.org/#JRE_and_JDK). Before upgrading, run
+`./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process checkstyle:check pmd:check`
+on Java 17.
 
 Use `./mvnw spotless:apply` (Windows: `mvnw.cmd spotless:apply`) as the formatting
 authority, then run `spotless:check` before pushing. Do not re-enable Java format-on-save as a
