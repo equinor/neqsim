@@ -112,6 +112,16 @@ other's formatting cache. A clean build removes these indexes.
 `validateSetup()` returns it; the facade classes live in `neqsim-agentic`. The shaded
 Java 17 `neqsim` artifact merges them again; the Java 8 artifact contains only the process part.
 
+`neqsim.process.util.monitor.FluidResponse` has been removed. Migrate imports to
+`neqsim.thermo.util.readwrite.FluidResponse` and recompile clients: the types of
+`FlashResult.getFluidResponse()` and `ThreePhaseSeparatorResponse` fluid fields
+have changed. Their JSON structure remains unchanged.
+`neqsim.process.util.monitor.Value` has also been removed; process response maps
+now contain `neqsim.thermo.util.readwrite.Value`. Migrate imports and recompile
+clients, including clients that read values from response maps. The monitor
+`FluidComponentResponse` has also been removed; migrate imports to
+`neqsim.thermo.util.readwrite.FluidComponentResponse` and recompile callers.
+
 ### Layering rules (ArchUnit)
 
 `src/test/java/neqsim/ArchitectureLayeringTest.java` encodes the dependency direction the
