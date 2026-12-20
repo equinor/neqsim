@@ -141,6 +141,10 @@ fluid.getCharacterization().characterisePlusFraction();
 
 ## Flash Calculations
 
+For MCP `runFlash` pass the matching top-level target: PH `enthalpy`, PS
+`entropy` or TV `volume`. Use a number in J/mol, J/molK or m3/mol respectively,
+or a `{value, unit}` object. Temperature and pressure still supply starting conditions.
+
 Use explicit units for TV/PV: `m3`, `L` and `cm3` are total volumes;
 `m3/mol` is multiplied by the system mole count. Use total `m3` for
 compatibility with 3.32.0 and check the recovered volume.

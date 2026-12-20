@@ -93,7 +93,7 @@ public class ProcessRunner {
    * @return a JSON string with validation issues and/or simulation results
    */
   public static String validateAndRun(String json) {
-    return validateAndRun(json, null);
+    return validateAndRun(json, null, null);
   }
 
   /**
@@ -104,6 +104,19 @@ public class ProcessRunner {
    * @return standard response envelope
    */
   static String validateAndRun(String json, Consumer<ProcessSystem> solvedProcess) {
+    return validateAndRun(json, solvedProcess, null);
+  }
+
+  /**
+   * Runs the public validation and sizing path, optionally retaining the live single-area process or multi-area model
+   * for transient use.
+   *
+   * @param json process request
+   * @param solvedProcess receiver for the live initialized single-area flowsheet
+   * @param solvedModel receiver for the live initialized multi-area model
+   * @return standard response envelope
+   */
+  static String validateAndRun(String json, Consumer<ProcessSystem> solvedProcess, Consumer<ProcessModel> solvedModel) {
     if (json == null || json.trim().isEmpty()) {
       return errorJson("INPUT_ERROR", "JSON input is null or empty",
           "Provide a valid JSON process definition with 'fluid' and 'process' blocks");
@@ -120,7 +133,8 @@ public class ProcessRunner {
     long startTime = System.currentTimeMillis();
     String normalizedJson = normalizeProcessJson(resolved);
 
-    if (solvedProcess == null && resolvedTrim.contains("\"nodes\"") && resolvedTrim.contains("\"elements\"")) {
+    if (solvedProcess == null && solvedModel == null && resolvedTrim.contains("\"nodes\"")
+        && resolvedTrim.contains("\"elements\"")) {
       try {
         JsonObject input = JsonParser.parseString(resolvedTrim).getAsJsonObject();
         if (input.has("nodes") && input.has("elements") && !input.has("process") && !input.has("areas")) {
@@ -157,7 +171,7 @@ public class ProcessRunner {
       JsonArray valIssues = validation.getAsJsonArray("issues");
       JsonObject definition = JsonParser.parseString(normalizedJson).getAsJsonObject();
       if (definition.has("areas") && definition.get("areas").isJsonObject()) {
-        return runProcessModel(normalizedJson, startTime, true, valIssues, definition);
+        return runProcessModel(normalizedJson, startTime, true, valIssues, definition, solvedModel);
       }
       return runProcessSystem(normalizedJson, startTime, true, valIssues, definition, solvedProcess);
     } catch (Exception e) {
@@ -1099,7 +1113,7 @@ public class ProcessRunner {
    * @return JSON response containing model status, area metadata, report, warnings, and provenance
    */
   private static String runProcessModel(String normalizedJson, long startTime, boolean preValidationPassed,
-      JsonArray validationIssues, JsonObject request) {
+      JsonArray validationIssues, JsonObject request, Consumer<ProcessModel> solvedModel) {
     ProcessModelBuildResult buildResult = buildProcessModel(normalizedJson);
     if (!buildResult.errors.isEmpty()) {
       return errorJson(buildResult.errors, buildResult.warnings);
@@ -1130,6 +1144,10 @@ public class ProcessRunner {
         return errorJson("SIMULATION_ERROR", "Post anti-surge map process model simulation failed: " + e.getMessage(),
             "Review generated screening maps or provide validated vendor compressor maps.");
       }
+    }
+
+    if (solvedModel != null) {
+      solvedModel.accept(buildResult.model);
     }
 
     JsonObject result = new JsonObject();

@@ -131,11 +131,11 @@ jobs:
     steps:
       - name: Check out neqsim java project
         uses: actions/checkout@v7
-      - name: Set up Java 17 environment
+      - name: Set up Java 21 build environment
         uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
           cache: 'maven'
       - name: Regenerate engineering capability inventory for this commit
         run: python3 devtools/build_engineering_coverage.py

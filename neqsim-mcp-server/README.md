@@ -134,7 +134,7 @@ Each tool has documented accuracy bounds and clear error behavior.
 
 | Tool                            | Category    | Description                                                     |
 | ------------------------------- | ----------- | --------------------------------------------------------------- |
-| `runFlash`                    | CALCULATION | Phase equilibrium flash (TP, PH, PS, dew/bubble point, hydrate) |
+| `runFlash`                    | CALCULATION | Phase equilibrium flash (TP, PH, PS, TV, dew/bubble point, hydrate) |
 | `runProcess`                  | CALCULATION | ProcessSystem or ProcessModel simulation from JSON definition   |
 | `calculateStandard`           | CALCULATION | Gas/oil quality per 22 standards (ISO, AGA, GPA, EN)            |
 | `getPropertyTable`            | CALCULATION | Property table across T or P range                              |
@@ -997,6 +997,12 @@ runFlash({
   "eos": "SRK", "flashType": "TP"
 })
 ```
+
+For `PH`, `PS` or `TV`, keep the same starting inputs and add the corresponding
+top-level target: `enthalpy` (J/mol), `entropy` (J/molK) or `volume` (m3/mol).
+Pass a number in the default unit or an object such as
+`"volume": {"value": 0.28366408527, "unit": "L"}`. Litres specify total
+volume, not molar volume. Missing required targets return `MISSING_SPEC`.
 
 **LLM responds:** "The gas density is approximately 62.3 kg/m³ at 80 bara and 35°C
 (SRK equation of state, single gas phase, Z-factor = 0.88)."

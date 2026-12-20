@@ -1,7 +1,7 @@
 ---
 name: neqsim-dynamic-simulation
 description: "Dynamic simulation guidance for NeqSim. USE WHEN: running transient simulations, modeling startup/shutdown, tuning PID controllers, analyzing pressure/level dynamics, performing blowdown/depressurization, or setting up measurement devices and control loops. Covers runTransient, DynamicProcessHelper, controller tuning, and dynamic equipment configuration."
-last_verified: "2026-12-19"
+last_verified: "2026-12-20"
 ---
 
 # Dynamic Simulation Guidance
@@ -27,6 +27,15 @@ For JSON studies use the same process definition with `runProcess` and inside
 `controlPhilosophy`. Inspect actual valve travel, measured surge margin and
 controller command on the same time grid. See the
 [JSON separation and control example](../../../docs/integration/web_api_json_process_builder.md#dynamic-separation-anti-surge-control-and-pressure-protection).
+
+For a top-level `areas` definition, `runDynamic` retains the initialized
+`ProcessModel` and advances every area with one transactional physical step.
+The compact request accepts `processJson`, `duration_seconds` and
+`timeStep_seconds`, including a registered `modelId`. Automatic instrumentation
+and tool-level preparation, events, tuning and scenarios remain single-area
+features; multi-area requests containing those fields fail closed until their
+equipment references are area-qualified. Check `data.areaTime_seconds` and the
+area-qualified `data.dynamicCapabilities` before accepting a run.
 
 Guide for transient/dynamic process simulation in NeqSim.
 
@@ -1393,17 +1402,22 @@ qualification. Feed-forward and split-range results do not establish tuning qual
 margins, SIL, voting, independence, or safety integrity.
 
 
-### Use one physical pressure-, temperature- or flow-transmitter sample per control scan
+### Use one physical pressure-, temperature-, flow- or interface-level sample per control scan
 
 For qualified controller or alarm studies, explicitly enable physical-step sampling on the concrete
-`PressureTransmitter`, `TemperatureTransmitter` or `VolumeFlowTransmitter` and register it in the `ProcessSystem`. The
+`PressureTransmitter`, `TemperatureTransmitter`, `VolumeFlowTransmitter`, `OilLevelTransmitter` or
+`WaterLevelTransmitter` and register it in the `ProcessSystem`. The
 process samples once after events and field inputs and before equipment/controllers; controller, history and alarm
 consumers share that held value. For a flow loop, use for example `FT100.setUnit("kg/hr")` followed by
 `FT100.setTransientSamplingEnabled(true)`. Declare the physical scan interval, configured phase/unit, filter time
 constant, integer sample delay, noise basis and any sensor-fault rate. Flow conversions to `kg/hr`, `m^3/hr`,
 `Nm^3/day` and `Sm^3/day` are frozen at the sample instant. Direct pressure/temperature reads retain the legacy
-read-driven modifier path; direct flow reads remain raw. Treat a stuck or biased FT as a study failure mode, not an
-independent safeguard. Vendor dynamics, alarm/trip integrity, SIL, voting and independence remain external evidence.
+read-driven modifier path; direct flow and interface-level reads remain raw. For a three-phase vessel, use one shared
+`ThreePhaseSeparator`: `WaterLevelTransmitter` reports the water/oil interface and `OilLevelTransmitter` reports the
+total-liquid (oil/gas interface) height, both in metres. This is separator-inventory sample/hold and transaction
+qualification, not a bridle, displacer, nozzle-elevation or vendor response model. Treat a stuck or biased instrument as
+a study failure mode, not an independent safeguard. Vendor dynamics, alarm/trip integrity, SIL, voting and independence
+remain external evidence.
 
 ## Safety Shutdown forward acoustic pump boundary
 

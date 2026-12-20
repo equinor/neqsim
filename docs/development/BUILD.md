@@ -7,6 +7,10 @@ description: Complete build reference for NeqSim - Maven commands, POM files exp
 
 Complete reference for building, testing, and packaging NeqSim.
 
+Run the modern Maven build with JDK 21 or newer. Its published library targets
+Java 17; the separate Java 8 reactor retains its own runtime baseline. Check the
+Maven JVM with `./mvnw -version` (Windows: `.\mvnw.cmd -version`).
+
 ---
 
 ## Quick Commands
@@ -23,7 +27,7 @@ Complete reference for building, testing, and packaging NeqSim.
 .\mvnw.cmd package -DskipTests
 
 # Static analysis
-.\mvnw.cmd checkstyle:check spotbugs:check pmd:check
+.\mvnw.cmd validate checkstyle:check spotbugs:check pmd:check
 ```
 
 ### Linux/Mac (Bash)
@@ -38,7 +42,7 @@ Complete reference for building, testing, and packaging NeqSim.
 ./mvnw package -DskipTests
 
 # Static analysis
-./mvnw checkstyle:check spotbugs:check pmd:check
+./mvnw validate checkstyle:check spotbugs:check pmd:check
 ```
 
 ---
@@ -50,7 +54,7 @@ NeqSim uses **Maven Wrapper** (`mvnw`/`mvnw.cmd`) for consistent builds across e
 ### Advantages
 - ✅ No need to install Maven separately
 - ✅ Guaranteed Maven version (defined in `.mvn/wrapper/maven-wrapper.properties`)
-- ✅ Works on any system with Java 8+ installed
+- ✅ Uses JDK 21+ for the modern build; the separate Java 8 reactor has its own requirements
 - ✅ Same build behavior in CI and local development
 
 ### Using the Wrapper
@@ -222,9 +226,11 @@ NeqSim uses three static analysis tools:
 
 ### Checkstyle (Code Formatting)
 ```bash
-./mvnw checkstyle:check
+./mvnw validate checkstyle:check
 ```
-Configuration: `.config/checkstyle_neqsim.xml`
+Configuration: `.config/checkstyle_neqsim.xml`. `validate` checks the Maven JVM
+before the Checkstyle plugin loads; a direct `checkstyle:check` goal does not run
+the lifecycle-bound JDK prerequisite.
 
 ### SpotBugs (Bug Detection)
 ```bash
@@ -240,7 +246,7 @@ Detects code quality issues and bad practices.
 
 ### Run All Checks
 ```bash
-./mvnw checkstyle:check spotbugs:check pmd:check
+./mvnw validate checkstyle:check spotbugs:check pmd:check
 ```
 
 **Note**: These checks are configured not to fail the build by default, but all contributions should address reported issues.

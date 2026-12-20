@@ -114,6 +114,9 @@ public class NeqSimTools {
    * @param pressureUnit pressure unit
    * @param eos equation of state model
    * @param flashType type of flash calculation
+   * @param enthalpy PH target as a number in J/mol or a value and unit object
+   * @param entropy PS target as a number in J/molK or a value and unit object
+   * @param volume TV target as a number in m3/mol or a value and unit object
    * @return JSON string with phase equilibrium results
    */
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
@@ -143,7 +146,10 @@ public class NeqSimTools {
           + "PH (pressure-enthalpy), PS (pressure-entropy), " + "TV (temperature-volume), "
           + "dewPointT (dew point T at given P), dewPointP (dew point P at given T), "
           + "bubblePointT (bubble point T at given P), bubblePointP (bubble point P at given T), "
-          + "hydrateTP (hydrate equilibrium T at given P)") String flashType) {
+          + "hydrateTP (hydrate equilibrium T at given P)") String flashType,
+      @ToolArg(required = false, description = "PH: number in J/mol or {value, unit} (J/mol, J/kg, kJ/kg, J)") String enthalpy,
+      @ToolArg(required = false, description = "PS: number in J/molK or {value, unit} (J/molK, J/kgK, kJ/kgK, J/K)") String entropy,
+      @ToolArg(required = false, description = "TV: number in m3/mol or {value, unit} (m3/mol, m3, L, cm3)") String volume) {
     String policyBlocked = enforceToolAccess("runFlash");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -164,6 +170,15 @@ public class NeqSimTools {
 
       json.addProperty("model", eos);
       json.addProperty("flashType", flashType);
+      if (enthalpy != null) {
+        json.add("enthalpy", flashTarget("enthalpy", enthalpy, "J/mol", "J/kg", "kJ/kg", "J"));
+      }
+      if (entropy != null) {
+        json.add("entropy", flashTarget("entropy", entropy, "J/molK", "J/kgK", "kJ/kgK", "J/K"));
+      }
+      if (volume != null) {
+        json.add("volume", flashTarget("volume", volume, "m3/mol", "m3", "L", "cm3"));
+      }
 
       return standardizeResponse("runFlash",
           withAutoValidation(FlashRunner.run(json.toString()), "flash"), "general");
@@ -172,6 +187,31 @@ public class NeqSimTools {
     } finally {
       McpRequestContext.clear();
     }
+  }
+
+  /**
+   * Validates a flash target before invoking overloads that otherwise treat unknown units as totals.
+   *
+   * @param name target name
+   * @param text encoded target
+   * @param units supported units
+   * @return numeric or structured target
+   */
+  private static JsonElement flashTarget(String name, String text, String... units) {
+    JsonElement target = JsonParser.parseString(text);
+    JsonElement value = target;
+    if (target.isJsonObject()) {
+      JsonObject object = target.getAsJsonObject();
+      value = object.get("value");
+      if (object.has("unit") && !java.util.Arrays.asList(units).contains(object.get("unit").getAsString())) {
+        throw new IllegalArgumentException("Unsupported " + name + " unit; use " + java.util.Arrays.toString(units));
+      }
+    }
+    if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()
+        || !Double.isFinite(value.getAsDouble())) {
+      throw new IllegalArgumentException(name + " requires a finite number or {value, unit}");
+    }
+    return target;
   }
 
   /**

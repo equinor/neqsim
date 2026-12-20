@@ -321,11 +321,14 @@ def test_advertised_schemas(client):
     )
     tools = {tool["name"]: tool for tool in client.receive()["result"]["tools"]}
     flash = tools["runFlash"]["inputSchema"]
+    required = set(FLASH) | {"components"}
+    targets = {"enthalpy", "entropy", "volume"}
     require(
         flash["properties"]["components"]["type"] == ["object", "string"]
         and flash["properties"]["temperature"]["type"] == "number"
         and flash["properties"]["eos"]["type"] == "string"
-        and set(flash["required"]) == set(flash["properties"]),
+        and set(flash["required"]) == required
+        and set(flash["properties"]) == required | targets,
         "runFlash schema changed ordinary parameter types or required fields",
         flash,
     )

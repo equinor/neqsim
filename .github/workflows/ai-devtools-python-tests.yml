@@ -136,7 +136,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - name: Compile workspace for reservoir source handoff
         # The source bootstrap resolves runtime dependencies from :neqsim-process.
@@ -344,7 +344,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - name: Verify SRK local-flux receipts and rejection controls
         run: |
