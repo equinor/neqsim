@@ -792,8 +792,15 @@ public class JsonProcessExporter {
   }
 
   /**
-   * Exports binary interaction parameters (kij) from the fluid's mixing rule. Only exports non-zero BICs to keep the
-   * JSON compact. The builder uses these to override the default database BICs when reconstructing the fluid.
+   * Exports the binary interaction parameters from the fluid's mixing rule.
+   *
+   * <p>
+   * A symmetric pair retains the legacy compact shape with only {@code kij}, plus {@code kijT1} when its shared
+   * temperature coefficient is non-zero. Composition-dependent pairs use {@code kij}/{@code kijT1} for the
+   * {@code comp1}-rich limit and add {@code kji}/{@code kjiT1} only when the {@code comp2}-rich limit differs. This
+   * keeps ordinary process JSON unchanged while preventing directional E300/CPA parameters from being silently
+   * symmetrized.
+   * </p>
    *
    * @param fluidJson the fluid JSON object to add BICs to
    * @param fluid the fluid system
@@ -812,25 +819,86 @@ public class JsonProcessExporter {
     EosMixingRulesInterface eosMixRule = (EosMixingRulesInterface) mixRule;
     int nComp = fluid.getNumberOfComponents();
     JsonArray bicsArray = new JsonArray();
-    boolean hasNonZero = false;
+    boolean hasParameters = false;
 
     for (int i = 0; i < nComp; i++) {
       for (int j = i + 1; j < nComp; j++) {
-        double kij = eosMixRule.getBinaryInteractionParameter(i, j);
-        if (Math.abs(kij) > 1e-15) {
-          JsonObject bic = new JsonObject();
-          bic.addProperty("comp1", fluid.getPhase(0).getComponent(i).getComponentName());
-          bic.addProperty("comp2", fluid.getPhase(0).getComponent(j).getComponentName());
-          bic.addProperty("kij", kij);
-          bicsArray.add(bic);
-          hasNonZero = true;
-        }
+        hasParameters |= addBinaryInteractionParameter(bicsArray, fluid, eosMixRule, i, j);
       }
     }
 
-    if (hasNonZero) {
+    if (hasParameters) {
       fluidJson.add("binaryInteractionParameters", bicsArray);
     }
+  }
+
+  /**
+   * Adds one compact binary-interaction entry when the pair has a non-zero or directional parameter.
+   *
+   * @param entries destination array
+   * @param fluid fluid that owns the component names
+   * @param rule reference phase mixing rule
+   * @param first first component index
+   * @param second second component index
+   * @return true when an entry was added
+   */
+  private boolean addBinaryInteractionParameter(JsonArray entries, SystemInterface fluid, EosMixingRulesInterface rule,
+      int first, int second) {
+    String firstName = fluid.getPhase(0).getComponent(first).getComponentName();
+    String secondName = fluid.getPhase(0).getComponent(second).getComponentName();
+    double sharedKij = finiteBinaryInteractionParameter(rule.getBinaryInteractionParameter(first, second), "kij",
+        firstName, secondName);
+    double sharedKijT1 = finiteBinaryInteractionParameter(rule.getBinaryInteractionParameterT1(first, second), "kijT1",
+        firstName, secondName);
+    double firstRichKij = finiteBinaryInteractionParameter(rule.getBinaryInteractionParameterij(first, second), "kij",
+        firstName, secondName);
+    double secondRichKij = finiteBinaryInteractionParameter(rule.getBinaryInteractionParameterji(first, second), "kji",
+        firstName, secondName);
+    double firstRichKijT1 = finiteBinaryInteractionParameter(rule.getBinaryInteractionParameterijT1(first, second),
+        "kijT1", firstName, secondName);
+    double secondRichKijT1 = finiteBinaryInteractionParameter(rule.getBinaryInteractionParameterjiT1(first, second),
+        "kjiT1", firstName, secondName);
+
+    boolean directional = Double.compare(firstRichKij, secondRichKij) != 0
+        || Double.compare(firstRichKijT1, secondRichKijT1) != 0;
+    double kij = directional ? firstRichKij : sharedKij;
+    double kijT1 = directional ? firstRichKijT1 : sharedKijT1;
+    if (Double.compare(kij, 0.0) == 0 && Double.compare(kijT1, 0.0) == 0 && !directional) {
+      return false;
+    }
+
+    JsonObject entry = new JsonObject();
+    entry.addProperty("comp1", firstName);
+    entry.addProperty("comp2", secondName);
+    entry.addProperty("kij", kij);
+    if (Double.compare(kijT1, 0.0) != 0) {
+      entry.addProperty("kijT1", kijT1);
+    }
+    if (directional && Double.compare(secondRichKij, firstRichKij) != 0) {
+      entry.addProperty("kji", secondRichKij);
+    }
+    if (directional && Double.compare(secondRichKijT1, firstRichKijT1) != 0) {
+      entry.addProperty("kjiT1", secondRichKijT1);
+    }
+    entries.add(entry);
+    return true;
+  }
+
+  /**
+   * Rejects a non-finite binary interaction parameter before Gson can create a misleading portable artifact.
+   *
+   * @param value parameter value
+   * @param field JSON field name
+   * @param firstName first component name
+   * @param secondName second component name
+   * @return the finite value
+   * @throws IllegalStateException when the parameter is not finite
+   */
+  private double finiteBinaryInteractionParameter(double value, String field, String firstName, String secondName) {
+    if (!Double.isFinite(value)) {
+      throw new IllegalStateException("Cannot export nonfinite " + field + " for " + firstName + "/" + secondName);
+    }
+    return value;
   }
 
   /**
