@@ -817,13 +817,14 @@ public class JsonProcessExporter {
     }
 
     EosMixingRulesInterface eosMixRule = (EosMixingRulesInterface) mixRule;
+    EosMixingRuleType activeRuleType = EosMixingRuleType.byValue(fluid.getMixingRule().getValue());
     int nComp = fluid.getNumberOfComponents();
     JsonArray bicsArray = new JsonArray();
     boolean hasParameters = false;
 
     for (int i = 0; i < nComp; i++) {
       for (int j = i + 1; j < nComp; j++) {
-        hasParameters |= addBinaryInteractionParameter(bicsArray, fluid, eosMixRule, i, j);
+        hasParameters |= addBinaryInteractionParameter(bicsArray, fluid, eosMixRule, activeRuleType, i, j);
       }
     }
 
@@ -838,29 +839,39 @@ public class JsonProcessExporter {
    * @param entries destination array
    * @param fluid fluid that owns the component names
    * @param rule reference phase mixing rule
+   * @param activeRuleType mixing-rule type whose coefficients affect the fluid
    * @param first first component index
    * @param second second component index
    * @return true when an entry was added
    */
   private boolean addBinaryInteractionParameter(JsonArray entries, SystemInterface fluid, EosMixingRulesInterface rule,
-      int first, int second) {
+      EosMixingRuleType activeRuleType, int first, int second) {
     String firstName = fluid.getPhase(0).getComponent(first).getComponentName();
     String secondName = fluid.getPhase(0).getComponent(second).getComponentName();
     double sharedKij = finiteBinaryInteractionParameter(rule.getBinaryInteractionParameter(first, second), "kij",
         firstName, secondName);
-    double sharedKijT1 = finiteBinaryInteractionParameter(rule.getBinaryInteractionParameterT1(first, second), "kijT1",
-        firstName, secondName);
-    double firstRichKij = finiteBinaryInteractionParameter(rule.getBinaryInteractionParameterij(first, second), "kij",
-        firstName, secondName);
-    double secondRichKij = finiteBinaryInteractionParameter(rule.getBinaryInteractionParameterji(first, second), "kji",
-        firstName, secondName);
-    double firstRichKijT1 = finiteBinaryInteractionParameter(rule.getBinaryInteractionParameterijT1(first, second),
-        "kijT1", firstName, secondName);
-    double secondRichKijT1 = finiteBinaryInteractionParameter(rule.getBinaryInteractionParameterjiT1(first, second),
-        "kjiT1", firstName, secondName);
-
-    boolean directional = Double.compare(firstRichKij, secondRichKij) != 0
-        || Double.compare(firstRichKijT1, secondRichKijT1) != 0;
+    boolean temperatureDependent = supportsTemperatureDependentBips(activeRuleType);
+    double sharedKijT1 = temperatureDependent
+        ? finiteBinaryInteractionParameter(rule.getBinaryInteractionParameterT1(first, second), "kijT1", firstName,
+            secondName)
+        : 0.0;
+    boolean directional = activeRuleType == EosMixingRuleType.CLASSIC_TX_CPA;
+    double firstRichKij = directional
+        ? finiteBinaryInteractionParameter(rule.getBinaryInteractionParameterij(first, second), "kij", firstName,
+            secondName)
+        : sharedKij;
+    double secondRichKij = directional
+        ? finiteBinaryInteractionParameter(rule.getBinaryInteractionParameterji(first, second), "kji", firstName,
+            secondName)
+        : sharedKij;
+    double firstRichKijT1 = directional
+        ? finiteBinaryInteractionParameter(rule.getBinaryInteractionParameterijT1(first, second), "kijT1", firstName,
+            secondName)
+        : sharedKijT1;
+    double secondRichKijT1 = directional
+        ? finiteBinaryInteractionParameter(rule.getBinaryInteractionParameterjiT1(first, second), "kjiT1", firstName,
+            secondName)
+        : sharedKijT1;
     double kij = directional ? firstRichKij : sharedKij;
     double kijT1 = directional ? firstRichKijT1 : sharedKijT1;
     if (Double.compare(kij, 0.0) == 0 && Double.compare(kijT1, 0.0) == 0 && !directional) {
@@ -882,6 +893,23 @@ public class JsonProcessExporter {
     }
     entries.add(entry);
     return true;
+  }
+
+  /**
+   * Returns whether the selected mixing rule evaluates the shared temperature coefficient.
+   *
+   * <p>
+   * Some mixing-rule implementations retain database coefficients that are inactive for the currently selected rule.
+   * Exporting those dormant values would change the JSON contract and make an otherwise portable classic fluid fail
+   * closed on import.
+   * </p>
+   *
+   * @param ruleType selected EoS mixing rule
+   * @return true when {@code kijT1} contributes to the active mixing rule
+   */
+  private boolean supportsTemperatureDependentBips(EosMixingRuleType ruleType) {
+    return ruleType == EosMixingRuleType.CLASSIC_T || ruleType == EosMixingRuleType.CLASSIC_T_CPA
+        || ruleType == EosMixingRuleType.CLASSIC_TX_CPA || ruleType == EosMixingRuleType.CLASSIC_T2;
   }
 
   /**
