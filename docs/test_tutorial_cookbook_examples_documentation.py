@@ -2,12 +2,12 @@
 
 import ast
 import json
-from pathlib import Path
 import re
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from urllib.parse import unquote
 
 DOCS = Path(__file__).resolve().parent
@@ -325,9 +325,7 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
         self.assertIn('requires-python = ">=3.11"', pyproject)
         self.assertIn("requires Java 17 or newer", quickstart)
         self.assertIn("neqsim report .", report)
-        self.assertIn(
-            "Install JDK 21+ for source builds and set `JAVA_HOME`", page
-        )
+        self.assertIn("Install JDK 21+ for source builds and set `JAVA_HOME`", page)
         self.assertIn(
             "neqsim_init(project_root=project_root, recompile=False)", page
         )
