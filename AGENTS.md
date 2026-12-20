@@ -43,9 +43,9 @@
   functionality absent. Routing coverage and test references do not establish qualification.
 - **Code health is a default Java coding gate:** before publishing Java source/test or Maven changes,
   run the current source, PMD and SpotBugs checks in `docs/development/CODE_HEALTH.md` locally
-  with the workflow-pinned JDKs. Generate fresh reports and inspect findings outside the
-  blocking rules as well. A different analysis runtime is preliminary;
-  the workflow-pinned GitHub Actions check remains authoritative. Keep `pom.xml` and
+  with JDK 17 or newer; exact vendor and patch versions are not required. Generate fresh reports
+  and inspect findings outside the blocking rules as well. The GitHub Actions check remains
+  authoritative for CI. Keep `pom.xml` and
   `pomJava8.xml` coordinated and test dependency changes on actual Java 8. Do not loosen a
   blocking rule merely to make a PR green. Record commands and exact-head results.
 - **Ruff is a required pre-push gate for Python changes:** run
