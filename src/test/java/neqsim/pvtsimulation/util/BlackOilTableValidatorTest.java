@@ -12,6 +12,22 @@ import neqsim.pvtsimulation.util.BlackOilTableValidator.ValidationResult;
  * @author ESOL
  */
 public class BlackOilTableValidatorTest {
+  /** Verifies that the old entry point retains the new validator's report and mutable result behavior. */
+  @Test
+  void compatibilityFacadePreservesResult() {
+    double[] pressures = {300.0, 250.0, 200.0};
+    double[] bo = {1.45, 1.40, 1.42};
+    ValidationResult legacy = BlackOilTableValidator.validate(pressures, bo, null, null, null, null);
+    neqsim.blackoil.BlackOilTableValidator.ValidationResult current = neqsim.blackoil.BlackOilTableValidator
+        .validate(pressures, bo, null, null, null, null);
+    assertEquals(current.isValid(), legacy.isValid());
+    assertEquals(current.hasWarnings(), legacy.hasWarnings());
+    assertEquals(current.getReport(), legacy.getReport());
+    legacy.addWarning("additional warning");
+    current.addWarning("additional warning");
+    assertEquals(current.getReport(), legacy.getReport());
+  }
+
   @Test
   void testValidBoRsTable() {
     // Valid black-oil table (decreasing with pressure)

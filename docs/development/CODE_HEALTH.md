@@ -16,11 +16,11 @@ The corresponding skills are `neqsim-code-health`, `neqsim-safe-refactoring` and
 The [Code Health workflow](../../.github/workflows/ai-code-health.yml) runs the
 native Maven check goals on the candidate checkout. A violation of any blocking
 rule fails the job, regardless of when it was introduced. The workflow uploads
-broader findings for review. Run with the workflow-pinned JDKs for comparable
-local results; report checks that could not run as pending CI.
+broader findings for review. Run local checks with JDK 17 or newer; exact vendor
+and patch versions are not required. Report checks that could not run as pending CI.
 
-Run the import and unused-local checks on Java 25 before compilation. The same
-Checkstyle run records console-output findings at `info` severity in
+Run the import and unused-local checks before compilation. The same Checkstyle
+run records console-output findings at `info` severity in
 `target/checkstyle-result.xml`. Only violations at `warning` or `error` fail
 the Checkstyle gate.
 
@@ -28,7 +28,7 @@ the Checkstyle gate.
 ./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process checkstyle:check pmd:check
 ```
 
-Run the reports and compiled-code check on the pinned Temurin 17 JDK:
+Run the reports and compiled-code check with JDK 17 or newer:
 
 ```bash
 ./mvnw -B -ntp -DskipTests clean compile
@@ -87,7 +87,7 @@ from the caller; inspect the caller before adding another initialisation. Fix ge
 violations and narrowly scope any reviewed suppression of a demonstrated false
 positive. The full SpotBugs report includes these findings for review.
 CI separately caps Maven at 1 GiB so the parent and fork fit a normal hosted runner.
-The static job pins Temurin 17.0.21+9. Compile, prepare input, then analyze in that
+The static-analysis job uses JDK 17. Compile, prepare input, then analyze in that
 order. Preparation archives every compiled class in sorted entry order with fixed
 ZIP metadata; SpotBugs scans this single nested archive instead of filesystem order.
 The manifest records class count and content/archive fingerprints and is retained
@@ -97,14 +97,15 @@ when verifying analyzer coverage. The native Maven check fails on selected findi
 and nonzero analyzer process exits; missing auxiliary classes can be reported in
 the XML without a failing exit status.
 
-Keep the JDK and analysis-input format consistent when comparing reports.
+Keep the JDK major version and analysis-input format consistent when comparing reports.
 SpotBugs 4.10.5 enumerates class directories in filesystem order
 ([upstream implementation](https://github.com/spotbugs/spotbugs/blob/4.10.5/spotbugs/src/main/java/edu/umd/cs/findbugs/RecursiveFileSearch.java));
 its inferred clone-nullness diagnostics can differ between unchanged local and
 hosted builds. Canonical input alone is insufficient: measured byte-identical
 archives still produced different clone-inference findings under OpenJDK 17.0.20
-and Temurin 17.0.21+9. Keep both the canonical input and the exact runtime pin in
-the pipeline when comparing clone diagnostics with hosted results.
+and Temurin 17.0.21+9. Treat clone diagnostics as runtime-sensitive when comparing
+results across JDK distributions or patch releases; exact runtime pins are not
+a prerequisite for local checks.
 
 Clone-failure findings require source inspection across the inheritance chain. A
 catch-and-log wrapper must not return null or a partially copied object when a
