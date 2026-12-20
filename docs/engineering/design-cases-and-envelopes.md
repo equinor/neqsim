@@ -80,6 +80,52 @@ in the agentic module are exercised by `EngineeringCaseSheetTest`. It compares t
 an independent inline definition, checks the gas and liquid outlets against the fresh feed and verifies
 the runner report. Internal recycle is excluded from the external mass balance.
 
+## Check steady separator-train wiring before execution
+
+For a single-area separator train, call `SteadyStateIntake.prepare(model)` in
+`neqsim.process.engineering.designcase` with the resolved canonical Gson object. This opt-in route forces
+`autoRun` off on a copy. On failure inspect `getErrors()` and `getWarnings()`. A failed check never
+returns a partial process. On success call `getProcessSystem().run()` separately, then check recycle
+convergence and external balances. Successful preparation alone does not establish feasibility.
+
+The steady profile checks a limited set of explicit specifications. Unsupported equipment or properties
+are reported instead of silently skipped. Use the ordinary builder for other supported process models.
+
+| Operation | Required steady information |
+| --- | --- |
+| Stream | Explicit fluid model, mixing rule and normalized mole fractions, or a checksum-verified embedded E300 source. Specify temperature, absolute pressure and a positive mass rate with units. Use named fluids for distinct feeds. |
+| Separator | Use `gasOut` or `liquidOut` for downstream references. |
+| ThreePhaseSeparator | Use `gasOut`, `oilOut` or `waterOut`. A bare separator name is ambiguous. |
+| Mixer | Two or more ordered inlets, all resolved. |
+| ThrottlingValve | Either an outlet pressure or a pressure drop with units. |
+| Compressor | Outlet pressure and isentropic efficiency as a fraction. |
+| Heater or Cooler | One outlet temperature specification. |
+| Recycle | A named tear stream, initial conditions and a return path to the recycle inlet. Tolerance and maximum iterations are optional. |
+
+Use inline `inlet` or `inlets` fields and exact unit names without dots. Reference streams by name and
+other single outlets as `name.outlet`. One material stream cannot feed multiple consumers in this profile.
+For example, `HP.liquidOut` can supply the letdown valve, but another consumer needs a separate split.
+The checker verifies the actual Java inlet objects after construction. A warning, such as a mixer inlet
+that could only be partially connected, prevents release.
+
+Keep the fluid definition to the fields in the table and optional boolean `multiPhaseCheck` and
+`useVolumeCorrection` flags. Embedded E300 supplies its own equation of state and interactions.
+Inline petroleum cuts and interaction overrides are outside this profile.
+
+For a merged register, call `SteadyStateIntake.prepare(topology, sheet, graph, omissions)`. Supply an
+`EngineeringCaseSheet`, an `EngineeringGraph` and a map of registered node IDs to reasons for omission.
+The graph may contain several sheet occurrences per asset. Equipment, lines, boundaries and instruments
+require register identities. Every registered asset needs a binding for this
+case or a nonblank reason, such as an indicator excluded from steady material flow. Direct `CONNECTS_TO`
+links with role `MATERIAL:liquidOut:inlet`, for example, must match exactly one mapped source and consumer.
+Inspect `getMetadata().getAsJsonObject("engineeringIntake")` for the graph revision, original sheet,
+bindings and exclusions. Keep the graph as the authoritative drawing record.
+
+The tests in `SteadyStateIntakeTest` cover the synthetic recycle and three-phase examples. They exercise
+a vessel on two sheets, an outlet-pressure valve and an omitted pressure indicator. This route consumes
+already merged inputs. It does not parse native drawings, prove a full equation rank, bind controllers
+or qualify dynamic and safety studies.
+
 ## Complete executable example
 
 This Java 8 example creates a controlled methane feed, evaluates normal and maximum absolute-pressure cases, and
