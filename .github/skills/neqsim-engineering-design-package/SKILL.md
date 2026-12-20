@@ -13,6 +13,9 @@ Use this skill when the job is to coordinate existing NeqSim process engineering
 Run stages in this order:
 
 1. Build or verify a solved `ProcessSystem`, identify the controlled project revision, design basis, evidence, cases, limits, and data gaps.
+   For a single-area JSON case, use `EngineeringCaseSheet.resolve` on the unchanged canonical model before
+   building it. Keep the sheet with its per-value evidence and model revision. Confirm explicit phase and tear
+   choices, check diagnostics and convergence, and never infer approval from a producer's label.
 2. Run the case envelope and the `EngineeringDesignLoop` with only the typed design modules needed for the question.
 3. Synthesize P&ID proposals from the approved proposal profile; check references, coverage, and evidence completeness.
 4. Export native DEXPI and compatibility artifacts; separately qualify internal structural round-trip and any named external CAE import/export.
