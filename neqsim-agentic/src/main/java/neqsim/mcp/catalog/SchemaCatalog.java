@@ -1462,10 +1462,11 @@ public final class SchemaCatalog {
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
     properties.put("equipmentName", stringProp("Name of the equipment to diagnose"));
     properties.put("symptom",
-        enumProp("Observed symptom",
-            Arrays.asList("TRIP", "HIGH_VIBRATION", "SEAL_FAILURE", "HIGH_TEMPERATURE", "LOW_EFFICIENCY",
-                "PRESSURE_DEVIATION", "FLOW_DEVIATION", "HIGH_POWER", "SURGE_EVENT", "FOULING", "ABNORMAL_NOISE",
-                "LIQUID_CARRYOVER")));
+        enumProp(
+            "Optional observed symptom. Omit it, or use AUTO or AUTONOMOUS, to infer the symptom from historian data.",
+            Arrays.asList("AUTO", "AUTONOMOUS", "TRIP", "HIGH_VIBRATION", "SEAL_FAILURE", "HIGH_TEMPERATURE",
+                "LOW_EFFICIENCY", "PRESSURE_DEVIATION", "FLOW_DEVIATION", "HIGH_POWER", "SURGE_EVENT", "FOULING",
+                "ABNORMAL_NOISE", "LIQUID_CARRYOVER")));
     properties.put("processJson", stringProp("ProcessSystem JSON definition accepted by ProcessSystem.fromJsonAndRun"));
     properties.put("simulationEnabled", boolProp("Whether to run conservative NeqSim perturbation verification"));
     properties.put("historianCsv",
@@ -1484,9 +1485,52 @@ public final class SchemaCatalog {
         "STID/design data map such as design point, rated speed, normal operating value, " + "or datasheet references");
     properties.put("stidData", stidData);
 
+    properties.put("diagnosisCase", diagnosisCaseSchema());
+    properties.put("tagToEquipment", stringMapSchema(
+        "Optional historian tag to process-equipment name map used to classify causal topology in autonomous mode"));
+
     schema.put("properties", properties);
-    schema.put("required", Arrays.asList("equipmentName", "symptom", "processJson"));
+    schema.put("required", Arrays.asList("equipmentName", "processJson"));
     return GSON.toJson(schema);
+  }
+
+  /**
+   * Describes reproducibility, provenance, model identity, and operating context for one diagnosis.
+   *
+   * @return JSON Schema for the optional diagnosisCase input and output property
+   */
+  private static Map<String, Object> diagnosisCaseSchema() {
+    Map<String, Object> fields = new LinkedHashMap<String, Object>();
+    fields.put("caseId", stringProp("Caller-defined stable identifier for the diagnosis case"));
+    fields.put("windowStartEpochSeconds", numberProp("Historian window start as Unix epoch seconds"));
+    fields.put("windowEndEpochSeconds", numberProp("Historian window end as Unix epoch seconds"));
+    fields.put("processModelId", stringProp("Stable identifier for the canonical process model"));
+    fields.put("processModelRevision", stringProp("Revision of the canonical process model"));
+    fields.put("dataSources", stringMapSchema("Source name to query, export, or evidence identifier"));
+    fields.put("operatingContext", stringMapSchema("Operating-context key to string value"));
+    fields.put("dataQuality", stringMapSchema("Data-quality key to string value"));
+
+    Map<String, Object> dependentRequired = new LinkedHashMap<String, Object>();
+    dependentRequired.put("windowStartEpochSeconds", Collections.singletonList("windowEndEpochSeconds"));
+    dependentRequired.put("windowEndEpochSeconds", Collections.singletonList("windowStartEpochSeconds"));
+
+    Map<String, Object> diagnosisCase = objectProp(
+        "Optional reproducibility and provenance context; omitted fields are derived when possible");
+    diagnosisCase.put("properties", fields);
+    diagnosisCase.put("dependentRequired", dependentRequired);
+    return diagnosisCase;
+  }
+
+  /**
+   * Describes an object whose caller-defined keys all map to strings.
+   *
+   * @param description schema description
+   * @return JSON Schema for a string-valued map
+   */
+  private static Map<String, Object> stringMapSchema(String description) {
+    Map<String, Object> map = objectProp(description);
+    map.put("additionalProperties", stringProp("String value"));
+    return map;
   }
 
   /**
@@ -1556,6 +1600,12 @@ public final class SchemaCatalog {
     properties.put("equipment", stringProp("Diagnosed equipment name"));
     properties.put("equipmentType", stringProp("Classified equipment type"));
     properties.put("symptom", stringProp("Analyzed symptom"));
+    properties.put("mode", enumProp("Analysis mode", Arrays.asList("symptom", "autonomous")));
+    properties.put("inferredSymptom", stringProp("Symptom selected by the analyzer"));
+    properties.put("diagnosisCase", diagnosisCaseSchema());
+    properties.put("anomalies", typedArraySchema("Historian anomalies detected in autonomous mode"));
+    properties.put("relationships", typedArraySchema("Historian relationships detected in autonomous mode"));
+    properties.put("causalEdges", typedArraySchema("Topology-classified causal edges detected in autonomous mode"));
     properties.put("dataPointsAnalyzed", intProp("Number of historian data points analyzed"));
     properties.put("parametersAnalyzed", intProp("Number of historian parameters analyzed"));
     properties.put("hypotheses",

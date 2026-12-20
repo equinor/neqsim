@@ -265,6 +265,31 @@ class ExampleCatalogTest {
   }
 
   @Test
+  void testRootCauseAutonomous_acceptsOmittedSymptomAndReproducibilityContext() {
+    String example = ExampleCatalog.getExample("root-cause", "compressor-high-vibration");
+    JsonObject input = JsonParser.parseString(example).getAsJsonObject();
+    input.remove("symptom");
+    input.addProperty("simulationEnabled", false);
+    input.addProperty("historianCsv", "time,vibration,bearingTemperature\n0,2.1,68.0\n10,2.4,69.0\n"
+        + "20,2.9,71.0\n30,3.5,73.0\n40,4.2,76.0\n50,5.0,79.0\n60,6.1,82.0");
+    input.add("diagnosisCase",
+        JsonParser.parseString("{\"caseId\":\"case-3153\",\"windowStartEpochSeconds\":0,"
+            + "\"windowEndEpochSeconds\":60,\"processModelId\":\"canonical-compression\","
+            + "\"processModelRevision\":\"rev-7\",\"dataSources\":{\"historian\":\"query-42\"},"
+            + "\"operatingContext\":{\"mode\":\"recycle\"},\"dataQuality\":{\"coverage\":\"100%\"}}"));
+    input.add("tagToEquipment",
+        JsonParser.parseString("{\"vibration\":\"1st Stage\",\"bearingTemperature\":\"1st Stage\"}"));
+
+    JsonObject output = JsonParser.parseString(RootCauseRunner.run(input.toString())).getAsJsonObject();
+    assertEquals("success", output.get("status").getAsString(), output.toString());
+    assertEquals("autonomous", output.get("mode").getAsString());
+    JsonObject diagnosisCase = output.getAsJsonObject("diagnosisCase");
+    assertEquals("case-3153", diagnosisCase.get("caseId").getAsString());
+    assertEquals("canonical-compression", diagnosisCase.get("processModelId").getAsString());
+    assertEquals("rev-7", diagnosisCase.get("processModelRevision").getAsString());
+  }
+
+  @Test
   void testRootCauseSeparatorLiquidCarryover_runsSuccessfully() {
     String example = ExampleCatalog.getExample("root-cause", "separator-liquid-carryover");
     assertNotNull(example);

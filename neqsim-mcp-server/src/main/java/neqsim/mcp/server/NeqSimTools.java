@@ -2816,7 +2816,7 @@ public class NeqSimTools {
   /**
    * Run root cause analysis on process equipment using Bayesian-inspired diagnosis.
    *
-   * @param rcaJson JSON with process definition, equipment name, symptom, and optional evidence
+   * @param rcaJson JSON with process definition, equipment name, optional symptom, and optional evidence
    * @return JSON with ranked failure hypotheses, evidence, and recommended actions
    */
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
@@ -2830,12 +2830,16 @@ public class NeqSimTools {
   public String runRootCauseAnalysis(
       @ToolArg(description = "JSON with: 'processJson' (standard process definition), "
           + "'equipmentName' (name of equipment to diagnose), "
-          + "'symptom' (TRIP, HIGH_VIBRATION, SEAL_FAILURE, HIGH_TEMPERATURE, "
+          + "optional 'symptom' (omit it, or use AUTO or AUTONOMOUS, for historian-driven inference; "
+          + "otherwise use TRIP, HIGH_VIBRATION, SEAL_FAILURE, HIGH_TEMPERATURE, "
           + "LOW_EFFICIENCY, PRESSURE_DEVIATION, FLOW_DEVIATION, HIGH_POWER, "
           + "SURGE_EVENT, FOULING, ABNORMAL_NOISE, LIQUID_CARRYOVER), "
           + "optional 'historianCsv' (CSV with timestamp,param1,param2,...), "
           + "optional 'designLimits' ({param: [min, max]}), "
           + "optional 'stidData' ({param: value}), "
+          + "optional 'diagnosisCase' (caseId, paired windowStartEpochSeconds/windowEndEpochSeconds, "
+          + "processModelId, processModelRevision, and string-valued dataSources, operatingContext and dataQuality), "
+          + "optional 'tagToEquipment' ({historianTag: processEquipmentName}) for autonomous causal topology, "
           + "optional 'massBalance' (synchronized signals, sampleIntervalSeconds, inventoryChangeBoundsKg and directed meters), "
           + "optional 'simulationEnabled' (true/false, default true).") String rcaJson) {
     String policyBlocked = enforceToolAccess("runRootCauseAnalysis");
