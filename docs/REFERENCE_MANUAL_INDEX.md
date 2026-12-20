@@ -295,6 +295,7 @@ See the [property method alignment audit](physical_properties/method_alignment_a
 | ProcessModel          | [docs/process/processmodel/process_model.md](process/processmodel/process_model.md)                                           | Multi-process models      |
 | ProcessModule         | [docs/process/processmodel/process_module.md](process/processmodel/process_module.md)                                         | Modular process units     |
 | Process JSON Export   | [docs/process/process_json_export_and_e300_fluids.md](process/process_json_export_and_e300_fluids.md)                         | Export ProcessSystem and ProcessModel JSON for MCP, including E300-equivalent component properties, volume correction, stream-specific fluids, recycle settings, and convergence checks |
+| Component Fate Report | [docs/process/component_fate_report.md](process/component_fate_report.md) | Automatic external stream discovery, independent component and phase mass rates, inlet shares and closure diagnostics |
 | Graph Simulation      | [docs/process/processmodel/graph_simulation.md](process/processmodel/graph_simulation.md)                                     | Graph-based simulation    |
 | Diagram Export        | [docs/process/processmodel/diagram_export.md](process/processmodel/diagram_export.md)                                         | PFD diagram export        |
 | draw.io PFD Export    | [docs/process/processmodel/drawio_pfd_export.md](process/processmodel/drawio_pfd_export.md)                                   | Editable ISO-style PFD    |

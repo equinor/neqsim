@@ -5,6 +5,10 @@ description: "Documentation for NeqSim's process simulation capabilities includi
 
 {% include_relative README.md %}
 
+## Component accounting
+
+- [Component fate across a process boundary](component_fate_report.md): automatic feed/product discovery, independently measured component and phase mass rates, and trace-species closure reporting.
+
 ## Onshore pipeline engineering
 
 - [Typed B31.4/B31.8 screening](onshore_pipeline_design.md): explicit factors, signed stress checks, stock walls and referrals.

@@ -58,6 +58,13 @@ specialists such as mechanical design, safety, plant data, and reporting.
    closure where heat/work matters, phase identity, feasible equipment limits,
    independent benchmark and repeat/nearby-point behavior. Missing evidence
    stays incomplete; never insert zero as a closure result.
+   For a solved steady process, use `ComponentFateReport.forProcess(process, componentName)`
+   to discover external streams and read component and phase rates independently.
+   Review its undeclared-port and unconnected-stream diagnostics; use `forBoundary`
+   when the boundary must be explicitly selected. Undefined zero-inlet percentages
+   remain null. This snapshot does not prove internal recycle convergence or add
+   passive salt transport. See the [component fate guide](../../../docs/process/component_fate_report.md)
+   and its executable `ComponentFateReportDocumentationTest`.
 7. **Deliver reusable outputs** with explicit units, inputs, version, assumptions,
    data gaps, failed cases and validation evidence. Store notebooks/scripts in
    the task folder; publish sanitized examples only when requested.
