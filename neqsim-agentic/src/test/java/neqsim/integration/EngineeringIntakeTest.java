@@ -1,6 +1,7 @@
 package neqsim.integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.InputStream;
@@ -10,6 +11,8 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Scanner;
 import org.junit.jupiter.api.Test;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.mcp.catalog.SchemaCatalog;
@@ -107,7 +110,30 @@ class EngineeringIntakeTest {
         ((Separator) process.getUnit("LP")).getLiquidOutStream()};
   }
 
-  private static void balance(ProcessSystem process, StreamInterface[] outlets, boolean wet) {
+  /** Compare only connectivity. Exporters can add fluid metadata and order units differently. */
+  private static JsonObject topology(JsonObject definition) {
+    JsonObject units = new JsonObject();
+    for (JsonElement element : definition.getAsJsonArray("process")) {
+      JsonObject unit = element.getAsJsonObject();
+      String name = unit.get("name").getAsString();
+      assertFalse(units.has(name), name);
+      JsonObject wiring = new JsonObject();
+      for (String field : new String[] {"type", "inlet", "inlets", "outlet"}) {
+        if (unit.has(field)) {
+          wiring.add(field, unit.get(field));
+        }
+      }
+      units.add(name, wiring);
+    }
+    return units;
+  }
+
+  /**
+   * Signed steady-state residuals for the external boundary. The internal tear cancels. Enthalpy is a flow in W, so
+   * shaft power into the gas and signed cooler duty enter with the same sign. The 1 W and 1e-10 mol/s floors avoid
+   * division by vanishing reference flows. The tolerances test numerical agreement within these fixtures.
+   */
+  private static JsonObject balance(ProcessSystem process, StreamInterface[] outlets, boolean wet) {
     StreamInterface inlet = (StreamInterface) process.getUnit("feed");
     double mass = inlet.getFlowRate("kg/hr");
     double energy = inlet.getFluid().getEnthalpy();
@@ -119,6 +145,14 @@ class EngineeringIntakeTest {
       mass -= outlet.getFlowRate("kg/hr");
       energy -= outlet.getFluid().getEnthalpy();
     }
+    JsonObject residuals = new JsonObject();
+    residuals.addProperty("massKgPerHour", mass);
+    residuals.addProperty("energyW", energy);
+    residuals.addProperty("energyScaleW", scale);
+    JsonObject components = new JsonObject();
+    JsonObject feedRates = new JsonObject();
+    residuals.add("feedMolPerSecond", feedRates);
+    residuals.add("componentMolPerSecond", components);
     assertEquals(0.0, mass, 1e-6 * inlet.getFlowRate("kg/hr"));
     assertEquals(0.0, energy, 1e-5 * scale);
     for (int i = 0; i < inlet.getFluid().getNumberOfComponents(); i++) {
@@ -128,8 +162,11 @@ class EngineeringIntakeTest {
       for (StreamInterface outlet : outlets) {
         residual -= outlet.getFluid().getComponent(name).getNumberOfmoles();
       }
+      feedRates.addProperty(name, flow);
+      components.addProperty(name, residual);
       assertEquals(0.0, residual, Math.max(1e-10, flow * 1e-6), name);
     }
+    return residuals;
   }
 
   private static double reported(JsonObject report, String port) {
@@ -148,28 +185,52 @@ class EngineeringIntakeTest {
     }
     ProcessSystem baseline = reference(wet);
     ProcessSystem imported = build(json);
-    ProcessSystem replay = build(new JsonProcessExporter().toJson(imported));
+    String exported = new JsonProcessExporter().toJson(imported);
+    ProcessSystem replay = build(exported);
     JsonObject result = JsonParser.parseString(ProcessRunner.run(json)).getAsJsonObject();
     assertEquals("success", result.get("status").getAsString());
+
+    JsonObject wiring = topology(new JsonProcessExporter().toJsonObject(baseline));
+    assertEquals(wiring, topology(JsonParser.parseString(json).getAsJsonObject()), "producer");
+    assertEquals(wiring, topology(JsonParser.parseString(exported).getAsJsonObject()), "import");
+    assertEquals(wiring, topology(new JsonProcessExporter().toJsonObject(replay)), "replay");
+    assertEquals(wiring, topology(result.getAsJsonObject("processDefinition")), "runner");
+
+    JsonObject evidence = new JsonObject();
+    evidence.addProperty("case", name);
+    evidence.add("topology", wiring);
+    JsonObject expectedRates = new JsonObject();
+    JsonObject runnerRates = new JsonObject();
+    JsonObject residuals = new JsonObject();
+    evidence.add("referenceKgPerHour", expectedRates);
+    evidence.add("runnerKgPerHour", runnerRates);
+    evidence.add("residuals", residuals);
     StreamInterface[] expected = products(baseline, wet);
+    JsonObject report = result.getAsJsonObject("report");
     if (!wet) {
       double returned = ((Stream) baseline.getUnit("tear")).getFlowRate("kg/hr");
       assertTrue(returned > 0.0);
       for (ProcessSystem model : new ProcessSystem[] {imported, replay}) {
         assertEquals(returned, ((Stream) model.getUnit("tear")).getFlowRate("kg/hr"), returned * 1e-6);
       }
-      assertEquals(returned, reported(result.getAsJsonObject("report"), "LP.gas"), returned * 1e-6);
+      double gas = reported(report, "LP.gas");
+      assertEquals(returned, gas, returned * 1e-6);
+      expectedRates.addProperty("LP.gas", returned);
+      runnerRates.addProperty("LP.gas", gas);
     }
-    for (ProcessSystem model : new ProcessSystem[] {baseline, imported, replay}) {
-      StreamInterface[] actual = products(model, wet);
-      balance(model, actual, wet);
-      for (int i = 0; i < ports.length; i++) {
-        double rate = expected[i].getFlowRate("kg/hr");
-        assertTrue(rate > 0.0);
-        assertEquals(rate, actual[i].getFlowRate("kg/hr"), rate * 1e-6, ports[i]);
-        assertEquals(rate, reported(result.getAsJsonObject("report"), ports[i]), rate * 1e-6, ports[i]);
-      }
+    assertEquals(ports.length, expected.length);
+    for (int i = 0; i < ports.length; i++) {
+      double rate = expected[i].getFlowRate("kg/hr");
+      double measured = reported(report, ports[i]);
+      assertTrue(rate > 0.0);
+      assertEquals(rate, measured, rate * 1e-6, ports[i]);
+      expectedRates.addProperty(ports[i], rate);
+      runnerRates.addProperty(ports[i], measured);
     }
+    residuals.add("reference", balance(baseline, expected, wet));
+    residuals.add("import", compareProducts(imported, wet, ports, expected));
+    residuals.add("replay", compareProducts(replay, wet, ports, expected));
+
     Dexpi20PlantExportMetadata metadata = Dexpi20PlantExportMetadata
         .builder("2026-12-19T00:00:00Z", "NeqSim", "NeqSim", "1.0").plantProperty(PlantProperty.PLANT_AREA_NAME, name)
         .build();
@@ -178,6 +239,18 @@ class EngineeringIntakeTest {
     boolean valid = Dexpi201ProcessModelWriter.writeAndAssess(baseline, xml.toFile(), metadata)
         .isSchemaAndProfileConformant();
     assertTrue(valid);
+    String summary = new GsonBuilder().setPrettyPrinting().create().toJson(evidence);
+    Files.write(OUTPUT.resolve(name + ".evidence.json"), summary.getBytes(StandardCharsets.UTF_8));
+  }
+
+  private static JsonObject compareProducts(ProcessSystem model, boolean wet, String[] ports,
+      StreamInterface[] expected) {
+    StreamInterface[] actual = products(model, wet);
+    for (int i = 0; i < ports.length; i++) {
+      double rate = expected[i].getFlowRate("kg/hr");
+      assertEquals(rate, actual[i].getFlowRate("kg/hr"), rate * 1e-6, ports[i]);
+    }
+    return balance(model, actual, wet);
   }
 
   @Test
