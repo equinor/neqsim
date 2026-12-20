@@ -356,6 +356,54 @@ ASSESSMENTS = (
         None,
     ),
     (
+        NEUTRAL_GAS_PRODUCER,
+        "neutral-gas-pressure-controls.csv",
+        92,
+        (
+            "gas_water_pressure_controls.csv",
+            "h2_nacl_solubility_elegancy2019.csv",
+        ),
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "neutral-gas-pressure-controls-summary.csv",
+        9,
+        (
+            "gas_water_pressure_controls.csv",
+            "h2_nacl_solubility_elegancy2019.csv",
+        ),
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "pitzer-gas-pressure-controls.csv",
+        40,
+        (
+            "gas_water_pressure_controls.csv",
+            "h2_nacl_solubility_elegancy2019.csv",
+        ),
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "pitzer-gas-pressure-controls-summary.csv",
+        4,
+        (
+            "gas_water_pressure_controls.csv",
+            "h2_nacl_solubility_elegancy2019.csv",
+        ),
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "methane-nacl-mcgee1981-holdout.csv",
+        60,
+        "ch4_nacl_solubility_mcgee1981.csv",
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "methane-nacl-mcgee1981-holdout-summary.csv",
+        4,
+        "ch4_nacl_solubility_mcgee1981.csv",
+    ),
+    (
         METHANE_CANDIDATE_PRODUCER,
         "methane-nacl-candidate-morrison-billett1952.csv",
         4,
