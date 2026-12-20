@@ -5,6 +5,15 @@ description: "Documentation for NeqSim's process simulation capabilities includi
 
 {% include_relative README.md %}
 
+## Onshore pipeline engineering
+
+- [Typed B31.4/B31.8 screening](onshore_pipeline_design.md): explicit factors, signed stress checks, stock walls and referrals.
+- [Class-location and development studies](pipeline_class_location_study.md): exact building-count events, explicit boundary rules and segmented wall quantities.
+- [Buried-pipe restraint](buried_pipe_restraint_analysis.md): signed anchor force, friction bounds, end movement and independent load cases.
+- [Native hydrotest planning](pipeline_hydrotest_planning.md): both-sided transition constraints, minimum section counts and sealed-hold pressure response.
+- [Decompression and fracture screening](pipeline_decompression_fracture_screening.md): equilibrium isentropes, sound/wave speeds and bounded arrest applicability.
+- [Crossing, buoyancy and upheaval checks](mechanical_design/onshore_route_screening.md): sourced project factors and separate route checks.
+
 ## Flowline operation models
 
 - [Safety Shutdown acoustic valve travel](../wiki/water_hammer_implementation.md#safety-shutdown-with-prescribed-actual-valve-travel): absolute liquid capacity, prescribed actual travel, conservative cell inventory and analytical evidence limits.
