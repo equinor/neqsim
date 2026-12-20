@@ -108,6 +108,12 @@ Spotless keeps a separate index per artifact in each build directory. This preve
 the parent and process module, which share a directory, from invalidating each
 other's formatting cache. A clean build removes these indexes.
 
+The release profile is configured in the reactor parents so the parent and library
+artifacts are signed and staged together. Its parent output uses `target-parent/`;
+the distribution module copies its JAR to the existing root `target/` location.
+The compatibility distribution is not staged for Central by this profile; its
+release packaging must be qualified separately.
+
 `neqsim.util.validation` is a split package: `ValidationResult` stays in process because every
 `validateSetup()` returns it; the facade classes live in `neqsim-agentic`. The shaded
 Java 17 `neqsim` artifact merges them again; the Java 8 artifact contains only the process part.
