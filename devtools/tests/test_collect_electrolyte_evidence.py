@@ -185,7 +185,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 2,
                 7,
                 1,
-                16,
+                28,
                 4,
                 92,
                 9,
@@ -200,7 +200,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            sum(item["data_rows"] for item in manifest["assessments"]), 1912
+            sum(item["data_rows"] for item in manifest["assessments"]), 1924
         )
         assessments = {item["producer"]: item for item in manifest["assessments"]}
         archer = assessments[
@@ -232,7 +232,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 1,
                 "ch4_nacl_ostwald_eucken_hertzberg1950.csv",
             ),
-            "neutral-gas-pure-water-iapws-henry.csv": (16, None),
+            "neutral-gas-pure-water-iapws-henry.csv": (28, None),
             "neutral-gas-pure-water-iapws-henry-summary.csv": (4, None),
             "neutral-gas-pressure-controls.csv": (
                 92,

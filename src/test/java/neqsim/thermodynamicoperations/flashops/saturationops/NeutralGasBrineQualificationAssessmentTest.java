@@ -168,7 +168,13 @@ class NeutralGasBrineQualificationAssessmentTest {
   }
 
   /**
-   * Separates molecular water/gas behavior from salt effects at the actual IAPWS Henry reference state.
+   * Separates molecular water/gas behavior from salt effects at the IAPWS Henry reference state.
+   *
+   * <p>
+   * The 473.15--573.15 K points overlap the independent McGee methane/water/NaCl holdout temperature range. IAPWS G7-04
+   * defines this Henry constant on the pure-water saturation boundary, so this comparison isolates the molecular
+   * aqueous standard state before adding a high-pressure or gas-ion term. It is not itself a high-pressure-solubility
+   * qualification.
    *
    * @throws Exception if an output report cannot be written
    */
@@ -176,7 +182,7 @@ class NeutralGasBrineQualificationAssessmentTest {
   void pureWaterHenryLimitsAreAssessedAtTheIapwsReferencePressure() throws Exception {
     List<Map<String, Object>> report = new ArrayList<Map<String, Object>>();
     for (String guest : new String[] {"hydrogen", "methane"}) {
-      for (double temperature : new double[] {298.15, 323.15, 373.15, 423.15}) {
+      for (double temperature : new double[] {298.15, 323.15, 373.15, 423.15, 473.15, 523.15, 573.15}) {
         for (String model : new String[] {"STATOIL_ECPA", "SRK_CPA"}) {
           double pressure = HumidAir.saturationPressureWater(temperature) / 1.0e5;
           double henry = diluteHenry(guest, temperature, pressure, model, 1.0e-10);

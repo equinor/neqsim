@@ -346,7 +346,7 @@ ASSESSMENTS = (
     (
         NEUTRAL_GAS_PRODUCER,
         "neutral-gas-pure-water-iapws-henry.csv",
-        16,
+        28,
         None,
     ),
     (
