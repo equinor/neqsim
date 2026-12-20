@@ -115,8 +115,8 @@ class MethaneWaterCpaTemperatureAssessmentTest {
       double pressure = reference.number("total_pressure_bara");
       double salt = reference.number("nacl_molality_mol_per_kg_water");
       double observed = reference.number("methane_molality_mol_per_kg_water");
-      State baseline = flash("methane", temperature, pressure, false, salt, 100.0);
-      State candidate = candidateFlash(temperature, pressure, salt, 100.0, slope);
+      State baseline = flash("methane", temperature, pressure, false, salt, 1.0);
+      State candidate = candidateFlash(temperature, pressure, salt, 1.0, slope);
       String family = salt == 0.0 ? "PURE_WATER_HOLDOUT" : "BRINE_HOLDOUT";
       if (salt == 0.0) {
         pureWaterRows++;
@@ -153,9 +153,9 @@ class MethaneWaterCpaTemperatureAssessmentTest {
       assertEquals(baselineHydrogen, candidateHydrogen, 0.0, "methane-water override leaves H2 unchanged");
     }
 
-    State baseline = flash("methane", 545.75, 118.0, false, 0.0, 100.0);
-    State candidate = candidateFlash(545.75, 118.0, 0.0, 100.0, slope);
-    State freshBaseline = flash("methane", 545.75, 118.0, false, 0.0, 100.0);
+    State baseline = flash("methane", 545.75, 118.0, false, 0.0, 1.0);
+    State candidate = candidateFlash(545.75, 118.0, 0.0, 1.0, slope);
+    State freshBaseline = flash("methane", 545.75, 118.0, false, 0.0, 1.0);
     assertEquals(baseline.molality("methane"), freshBaseline.molality("methane"), 1.0e-12,
         "candidate does not mutate new default systems");
 
