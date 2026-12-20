@@ -573,9 +573,20 @@ public abstract class SystemThermo implements SystemInterface {
     }
     neqsim.util.unit.Unit unit = new neqsim.util.unit.RateUnit(value, unitName, molarmass, stddens, boilp);
     double SIval = unit.getSIvalue();
-    // System.out.println("number of moles " + SIval);
     this.addComponent(componentName, SIval);
-    // TODO: isInitialized = false;
+
+    // Mass-flow units use the overall molar mass immediately, even before the next flash.
+    // Refresh only z = n_i / n, preserving the phase compositions and any zero-flow template.
+    if (totalNumberOfMoles > 0.0) {
+      for (PhaseInterface phase : phaseArray) {
+        if (phase != null) {
+          for (int i = 0; i < phase.getNumberOfComponents(); i++) {
+            ComponentInterface component = phase.getComponent(i);
+            component.setz(component.getNumberOfmoles() / totalNumberOfMoles);
+          }
+        }
+      }
+    }
   }
 
   /** {@inheritDoc} */
