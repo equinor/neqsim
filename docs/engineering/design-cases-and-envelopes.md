@@ -23,6 +23,63 @@ The `EngineeringDesignCase.Type` taxonomy includes steady and accidental names s
 The name does not make the calculation method credible: a case called `FIRE` that only changes a steady feed rate is
 not a fire analysis.
 
+## Apply a case sheet before building the process
+
+Use `neqsim.process.engineering.designcase.EngineeringCaseSheet` when several operating cases share one
+single-area process JSON definition. Resolve a fresh model for each run. This lets a case select a named
+fluid before the builder constructs streams. Use `EngineeringDesignCase` for a configurator on an already
+constructed process. A case sheet does not register a live case or change a running model.
+
+For example, the following input changes the mass rate of the stream named `feed` to 9,000 kg/h.
+
+```json
+{
+  "caseId": "turndown",
+  "inputs": [
+    {
+      "target": "feed",
+      "field": "flowRate",
+      "value": [2.5, "kg/sec"],
+      "source": "synthetic design basis",
+      "revision": "A",
+      "assumed": false,
+      "approval": "REVIEW_REQUIRED"
+    }
+  ]
+}
+```
+
+With Gson objects `definition` (the sheet above) and `base` (the unmodified process), construct
+`EngineeringCaseSheet sheet = new EngineeringCaseSheet(definition)`. Pass
+`sheet.resolve(base).toString()` to `JsonProcessBuilder.buildAndRun` or `ProcessRunner.run`.
+Check the returned diagnostics and convergence. Save `sheet.toJsonObject()` with the original model revision
+and results. The resolved JSON contains only process inputs. Source, revision, assumption flag and approval
+text are mandatory per value and remain in the separate sheet. Recording approval does not grant approval.
+
+| Target | Field | Value and behavior |
+| --- | --- | --- |
+| Stream | `flowRate` | Nonnegative mass rate with kg/sec, kg/min, kg/hr or kg/day |
+| Stream | `temperature`, `pressure` | Temperature and pressure pairs converted by NeqSim to K and bara |
+| Stream | `fluidRef` | Key in the model's `fluids` object. The builder handles embedded E300 data and checksum validation. The sheet never reads a file. |
+| Heater or Cooler | `outTemperature` | Outlet temperature pair, for example `[25, "C"]` |
+| Compressor or ThrottlingValve | `outletPressure` | Outlet pressure pair, for example `[1.2, "MPa"]` |
+| ThrottlingValve | `deltaPressure` | Positive pressure drop, for example `[3000, "kPa"]`. Only the scale changes, with no gauge offset. |
+| Single-inlet consumer | `inletPhase` | Select gas or liquid on the existing Separator, or gas, oil or water on a ThreePhaseSeparator. Supports heaters, coolers, valves, compressors and separators. |
+| Recycle | `tear` | Confirm the named outlet Stream, or assign an unused seed Stream when a consumer already references the recycle by its explicit outlet port. Target the seed flow rate to change the initial guess. |
+| Recycle | `tolerance`, `maxIterations` | Positive solver settings such as `[1e-9, "1"]` and `[100, "1"]`. Tolerance sets the existing combined convergence setting. The iteration limit must be an integer. |
+
+Use exact equipment names from the selected model revision. A new value replaces the same field.
+Remove competing constraints from the base first, such as a fixed valve outlet pressure when studying
+pressure drop. Phase and tear specifications require inline connections. Replacing an already assigned tear,
+omitting a valve or remapping renamed equipment requires an explicit topology revision. Unrecognized
+fields, duplicate targets for the same field and incompatible quantities fail before execution. A valid
+sheet does not guarantee hydraulic feasibility or complete specification of the base model.
+
+The synthetic `engineering-intake/recycle.json` and `engineering-intake/turndown.sheet.json` resources
+in the agentic module are exercised by `EngineeringCaseSheetTest`. It compares the resolved result with
+an independent inline definition, checks the gas and liquid outlets against the fresh feed and verifies
+the runner report. Internal recycle is excluded from the external mass balance.
+
 ## Complete executable example
 
 This Java 8 example creates a controlled methane feed, evaluates normal and maximum absolute-pressure cases, and
