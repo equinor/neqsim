@@ -157,6 +157,17 @@ medium-minus-fine discrepancy, and the physical route position of each maximum. 
 diagnostics localize and bound non-monotonic behavior without changing its fail-closed
 classification.
 
+For a declared engineering screening envelope,
+`MeshSensitivityResult.assessObservedFineGridBounds(...)` applies quantity-specific relative
+and native-unit absolute tolerances to all five mandatory profiles together. The observed
+medium-to-fine discrepancy must satisfy
+`abs(delta) <= absoluteTolerance + relativeTolerance * normalizationScale`. The aggregate
+receipt lists every quantity outside its bound and independently lists every
+`NON_MONOTONIC` quantity. A non-monotonic sequence can therefore be inside a deliberately
+declared observed-discrepancy bound, but it remains non-monotonic: the receipt is not a GCI,
+an accuracy statement, or independent qualification. Omitting pressure, temperature, holdup
+or either phase velocity fails closed.
+
 ```java
 NetworkHydraulicModelComparison comparison =
     new NetworkHydraulicModelComparison(fieldTopology);
@@ -190,6 +201,22 @@ double finePressureMismatchPositionM =
 double finePressureMismatchPa =
     pressureReceipt.getMediumFineSignedDifference();
 
+Map<ProfileQuantity, NetworkHydraulicModelComparison.HydraulicMeshTolerance> tolerances =
+    new EnumMap<>(ProfileQuantity.class);
+for (ProfileQuantity quantity : ProfileQuantity.values()) {
+  tolerances.put(quantity,
+      new NetworkHydraulicModelComparison.HydraulicMeshTolerance(0.01, 0.0));
+}
+tolerances.put(ProfileQuantity.PRESSURE,
+    new NetworkHydraulicModelComparison.HydraulicMeshTolerance(0.01, 5000.0));
+NetworkHydraulicModelComparison.HydraulicMeshBoundAssessment pressureToVelocityBounds =
+    mesh.assessObservedFineGridBounds(
+        4, 6, 9, "flowline", PipeModelType.TWO_FLUID, tolerances);
+if (!pressureToVelocityBounds.isAllWithinObservedBounds()
+    || !pressureToVelocityBounds.getNonMonotonicQuantities().isEmpty()) {
+  // Retain both out-of-bound and non-monotonic quantities for review/refinement.
+}
+
 NetworkHydraulicModelComparison.TransientTimeStepSensitivityResult rateStep =
     result.compareTransientRateStep(
         "flowline", 1.01, 0.000004,
@@ -219,16 +246,16 @@ quantities found by the acceptance run:
 
 | Model and quantity | 4/6 normalized | 4/6 signed maximum at position | 6/9 normalized | 6/9 signed maximum at position | Status |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Beggs-Brill pressure | 0.00519958 | +62,994 Pa at 7,750 m | 0.00526264 | -63,758 Pa at 15,500 m | `NON_MONOTONIC` |
-| Beggs-Brill temperature | 0.000817490 | +0.23584 K at 7,750 m | 0.00116597 | +0.33637 K at 18,500 m | `NON_MONOTONIC` |
-| Beggs-Brill liquid holdup | 0.0473558 | -0.029067 at 5,250 m | 0.0675760 | +0.041478 at 10,250 m | `NON_MONOTONIC` |
-| Beggs-Brill gas velocity | 0.00473765 | -0.0006944 m/s at 7,750 m | 0.00637535 | +0.0009344 m/s at 15,500 m | `NON_MONOTONIC` |
-| Beggs-Brill liquid velocity | 0.00106831 | +0.00002396 m/s at 7,750 m | 0.00137218 | -0.00003078 m/s at 15,500 m | `NON_MONOTONIC` |
-| Two-fluid pressure | 0.00630335 | +75,818 Pa at 18,333 m | 0.00732692 | +88,130 Pa at 10,000 m | `NON_MONOTONIC` |
-| Two-fluid temperature | 0.0104224 | +3.0032 K at 5,000 m | 0.00673976 | +1.9421 K at 3,333 m | `MONOTONIC` |
-| Two-fluid liquid holdup | 0.499260 | -0.44974 at 15,000 m | 0.477140 | +0.42982 at 10,000 m | `MONOTONIC` |
-| Two-fluid gas velocity | 0.0174235 | +0.002543 m/s at 5,000 m | 0.0153676 | +0.002243 m/s at 3,333 m | `MONOTONIC` |
-| Two-fluid liquid velocity | 0.00181692 | +0.00004067 m/s at 5,000 m | 0.00154802 | +0.00003465 m/s at 10,000 m | `MONOTONIC` |
+| Beggs-Brill pressure | 0.00502318 | +60827 Pa at 7,750 m | 0.00533278 | -64576 Pa at 15,500 m | `NON_MONOTONIC` |
+| Beggs-Brill temperature | 0.00682041 | +2.0494 K at 3,000 m | 0.00304674 | -0.91549 K at 667 m | `MONOTONIC` |
+| Beggs-Brill liquid holdup | 0.053516 | -0.032466 at 5,250 m | 0.0673195 | +0.04084 at 10,250 m | `NON_MONOTONIC` |
+| Beggs-Brill gas velocity | 0.0183395 | +0.0029243 m/s at 3,000 m | 0.00736898 | -0.001175 m/s at 667 m | `MONOTONIC` |
+| Beggs-Brill liquid velocity | 0.00373315 | -8.374e-05 m/s at 3,000 m | 0.00149796 | -3.3602e-05 m/s at 15,500 m | `MONOTONIC` |
+| Two-fluid pressure | 0.00630329 | +75818 Pa at 18,333 m | 0.0073273 | +88135 Pa at 10,000 m | `NON_MONOTONIC` |
+| Two-fluid temperature | 0.0104228 | +3.0033 K at 5,000 m | 0.00674013 | +1.9422 K at 3,333 m | `MONOTONIC` |
+| Two-fluid liquid holdup | 0.499249 | -0.44974 at 15,000 m | 0.477138 | +0.42983 at 10,000 m | `MONOTONIC` |
+| Two-fluid gas velocity | 0.0174241 | +0.0025426 m/s at 5,000 m | 0.0153684 | +0.0022426 m/s at 3,333 m | `MONOTONIC` |
+| Two-fluid liquid velocity | 0.00181697 | +4.0688e-05 m/s at 5,000 m | 0.00154811 | +3.4667e-05 m/s at 10,000 m | `MONOTONIC` |
 
 The typed injection route executes the same ten model/quantity receipt paths. These are
 topology-specific synthetic numerical diagnostics, not a mesh recommendation, a physical
@@ -236,13 +263,11 @@ accuracy band or independent B&B/two-fluid qualification. In particular, the lar
 two-fluid holdup discrepancy is retained rather than accepted as practically mesh independent.
 The additional rate/diameter cases are operating-envelope software evidence only; they do
 not turn the three synthetic points into a qualified hydraulic envelope.
-Across the 1.5 kg/s–0.25 m, 2.0 kg/s–0.30 m and 2.5 kg/s–0.35 m cases, every
-quantity retained the same classification and maximum-discrepancy route positions.
-For example, Beggs-Brill pressure remained non-monotonic at 7,750/15,500 m with
-normalized 4/6 and 6/9 discrepancies of 0.00509–0.00530 and 0.00516–0.00537.
-Two-fluid pressure remained non-monotonic at 18,333/10,000 m with ranges
-0.00628–0.00631 and 0.00711–0.00752. This repeatability localizes the current
-numerical behavior; it does not establish asymptotic convergence or physical accuracy.
+Across the 1.5 kg/s–0.25 m, 2.0 kg/s–0.30 m and 2.5 kg/s–0.35 m cases, Beggs-Brill pressure
+remains non-monotonic. The maximum pressure differences occur at 7,750 m and 15,500 m,
+with normalized discrepancies of 0.00491–0.00513 and 0.00523–0.00544. The corresponding
+two-fluid maxima occur at 18,333 m and 10,000 m, with discrepancies of 0.00628–0.00631 and
+0.00711–0.00752. The calculations use the mixed upstream temperature at each coupled junction.
 
 The 8/12/18 continuation replays the unchanged 2.0 kg/s, 0.30 m production route and
 the unchanged 1.0 kg/s injection route from detached copies. It changes only the selected
@@ -252,20 +277,20 @@ The production receipt is:
 
 | Model and quantity | 8/12 normalized maximum at position | 12/18 normalized maximum at position | Status |
 | --- | ---: | ---: | --- |
-| Beggs-Brill pressure | 0.00177484 at 15,000 m | 0.00137346 at 8,500 m | `MONOTONIC` |
-| Beggs-Brill temperature | 0.000214516 at 17,000 m | 0.000117421 at 10,875 m | `MONOTONIC` |
-| Beggs-Brill liquid holdup | 0.0344537 at 15,000 m | 0.0381406 at 8,500 m | `NON_MONOTONIC` |
-| Beggs-Brill gas velocity | 0.00224319 at 15,000 m | 0.00162197 at 8,500 m | `MONOTONIC` |
-| Beggs-Brill liquid velocity | 0.000484523 at 15,000 m | 0.000347567 at 8,500 m | `MONOTONIC` |
-| Two-fluid pressure | 0.00705914 at 19,167 m | 0.00568984 at 19,444 m | `MONOTONIC` |
-| Two-fluid temperature | 0.00521421 at 2,500 m | 0.00349968 at 1,667 m | `MONOTONIC` |
-| Two-fluid liquid holdup | 0.766857 at 4,167 m | 0.756746 at 3,889 m | `MONOTONIC` |
-| Two-fluid gas velocity | 0.00963029 at 2,500 m | 0.00695739 at 19,444 m | `MONOTONIC` |
-| Two-fluid liquid velocity | 0.00142766 at 19,167 m | 0.00114102 at 19,444 m | `MONOTONIC` |
+| Beggs-Brill pressure | 0.00180471 at 15,000 m | 0.00134776 at 8,500 m | `MONOTONIC` |
+| Beggs-Brill temperature | 0.00303751 at 667 m | 0.00302993 at 400 m | `MONOTONIC` |
+| Beggs-Brill liquid holdup | 0.0349529 at 15,000 m | 0.038836 at 8,500 m | `NON_MONOTONIC` |
+| Beggs-Brill gas velocity | 0.00731693 at 667 m | 0.00706392 at 400 m | `MONOTONIC` |
+| Beggs-Brill liquid velocity | 0.00147143 at 667 m | 0.0014176 at 400 m | `MONOTONIC` |
+| Two-fluid pressure | 0.00705909 at 19,167 m | 0.00569011 at 19,444 m | `MONOTONIC` |
+| Two-fluid temperature | 0.00521448 at 2,500 m | 0.00349987 at 1,667 m | `MONOTONIC` |
+| Two-fluid liquid holdup | 0.766841 at 4,167 m | 0.75673 at 3,889 m | `MONOTONIC` |
+| Two-fluid gas velocity | 0.00963073 at 2,500 m | 0.00695779 at 19,444 m | `MONOTONIC` |
+| Two-fluid liquid velocity | 0.00142767 at 19,167 m | 0.00114109 at 19,444 m | `MONOTONIC` |
 
 All ten injection receipts are monotonic on 8/12/18 cells. Their normalized
-12/18 discrepancies range from 0.000175793 for two-fluid liquid velocity to
-0.0672976 for two-fluid liquid holdup. That injection holdup maximum remains near
+12/18 discrepancies range from 0.00017975 for two-fluid pressure to
+0.0671949 for two-fluid liquid holdup. That injection holdup maximum remains near
 2,111 m; the production two-fluid holdup discrepancy remains about 0.757 of the
 profile scale near 3,889 m, and Beggs-Brill production holdup remains non-monotonic.
 The finer sequence therefore narrows the unresolved set but does not establish practical
@@ -273,14 +298,15 @@ mesh independence. Broader fluid and operating-envelope cases, then independent 
 commercial-simulator comparisons, remain required before either correlation is qualified.
 
 The next 8/12/18-cell continuation holds topology, route geometry, boundary rates and
-per-edge model selection fixed while changing only the SRK fluid composition. Every mesh
+per-edge model selection fixed. The CO2-rich gas-only case uses 288.15 K flowline ambient
+temperature so the entire profile stays above the SRK diagnostic label change. Every mesh
 again closes both network mass-balance residuals below 1e-6 kg/s, localizes every maximum
 profile discrepancy and leaves the caller edge mesh and `NOT_RUN` model status unchanged:
 
 | Composition case | Beggs-Brill three-grid result | Two-fluid three-grid result | Retained blocker |
 | --- | --- | --- | --- |
-| Lean production: template 0.97 methane; wells 0.98/0.95 methane | Pressure, temperature and both velocities monotonic; holdup non-monotonic (12/18 difference 0.04427) | All five quantities monotonic | Two-fluid holdup 12/18 difference 0.7944 |
-| Liquid-rich production: template 0.70 methane; wells 0.75/0.65 methane | Four quantities monotonic; constant holdup is round-off limited | All five quantities monotonic | Two-fluid holdup 12/18 difference 0.7180 |
+| Lean production: template 0.97 methane; wells 0.98/0.95 methane | Pressure, temperature and gas velocity monotonic. Holdup and liquid velocity non-monotonic (12/18 differences 0.04499 and 0.005253) | All five quantities monotonic | Two-fluid holdup 12/18 difference 0.7944 |
+| Liquid-rich production: template 0.70 methane; wells 0.75/0.65 methane | Pressure and both velocities monotonic. Temperature and holdup non-monotonic (12/18 differences 0.003278 and 0.002165) | All five quantities monotonic | Two-fluid holdup 12/18 difference 0.7180 |
 | 0.85 CO2 / 0.15 methane injection | Pressure, temperature and gas velocity monotonic; zero holdup and liquid velocity are round-off limited | Same classification | The selected SRK state remains single gas phase, so this is not dense-phase or two-phase CO2 qualification |
 
 This composition sweep is deterministic software evidence, not an independently qualified
@@ -288,6 +314,34 @@ fluid envelope. In particular, it preserves rather than tunes away the large pro
 two-fluid holdup discrepancies, and the CO2-rich case does not exercise liquid appearance.
 Independent field or commercial-simulator comparisons and additional phase-boundary operating
 conditions remain required.
+
+`HydraulicMeshToleranceBasis` now binds each complete five-quantity tolerance map to a stable
+case ID and a non-empty rationale. `HydraulicMeshEnvelopeAssessment` accepts exactly one
+Beggs-Brill and one two-fluid receipt for every named case, rejects duplicates or incomplete
+model pairs, and reports cases outside bounds separately from cases retaining non-monotonic
+quantities. Its conservative `isReadyForQualificationReview()` disposition requires every
+quantity to be inside its declared screen and no retained non-monotonic sequence. A named basis
+is provenance only; it does not represent approval or physical qualification.
+
+The maintained lean-production, liquid-rich-production and single-gas-phase CO2-injection
+fixtures now exercise that aggregate contract on the 8/12/18 meshes. Their fixed synthetic
+relative screens are 10% for pressure, temperature and phase velocities. Case/model-specific
+holdup screens are 5% / 80% for lean Beggs-Brill / two-fluid, 0.5% / 73% for liquid-rich
+Beggs-Brill / two-fluid, and an absolute 1e-12 bound for the zero-liquid CO2 case. All observed
+quantities lie inside those deliberately broad software screens, but the envelope remains
+blocked: lean Beggs-Brill retains non-monotonic holdup and liquid velocity, and liquid-rich
+Beggs-Brill retains non-monotonic temperature and holdup. The lean two-fluid 79.44% normalized
+holdup discrepancy is therefore bounded but not disguised. These values describe retained
+synthetic regression cases; they are not allowable project error bands.
+
+### Single-phase cooling and the SRK label
+
+At 160 bara and 303.15 K, the 0.85 CO2 / 0.15 methane injection stream also runs on the
+18-cell flowline with 277.15 K ambient temperature. Fresh SRK flashes at the local pressure and
+temperature of every cell in both models return one phase. The diagnostic label changes from
+gas to oil as the stream cools through roughly 290 K with classic SRK. Beggs-Brill assigns the local volume to
+that labelled phase, whereas the two-fluid model with phase transfer disabled retains the inlet
+inventory. A change in plotted holdup on this path does not establish vapour–liquid coexistence.
 
 ### CO2-rich injection phase-boundary acceptance
 
@@ -664,6 +718,39 @@ holdup, phase velocity or transient state. Successful schema/profile and materia
 deterministic native rendering and software layout checks are implementation evidence only; an
 accountable drawing review and independent DEXPI toolchain qualification remain separate.
 
+Native SVG sheets expose each rendered block through a `data-tag` group and each material route
+through a `data-stream` group while retaining canonical `data-semantic-id` values on the actual
+vector primitives. The sheet-level SVG `title` is also consumed by `neqsim pfd-check`. The
+deterministic layout gate can therefore assess BFD boxes, routes, arrowheads, labels and drawing
+furniture instead of returning `NO_STRUCTURE` or a false `MISSING_TITLE` warning. This improves
+drawing-review evidence only; it does not change field topology, hydraulic selection, DEXPI
+semantics or accountable approval status.
+
+For unpinned native BFD/PFD sheets, the renderer orders blocks from the directed material topology,
+places all disconnected production/injection feeds in a common left topology layer and their
+successors in deterministic layers to the right, centres each layer inside the drawable area, fits
+long material-block labels without changing their canonical identity and terminates the flow arrow
+at the receiving block. The layout checker treats multiple disconnected material trains that each
+span the process extent as intentional parallel lanes instead of an accidental whitespace pocket.
+Reviewed pinned positions and protected routes remain authoritative and are not moved by this
+policy. A software layout-check pass and visual inspection establish deterministic presentation
+evidence; they do not replace discipline approval or independent DEXPI-tool qualification.
+
+The executable `devtools/field_network_dexpi_acceptance.py` now regenerates the same mixed
+production/injection topology from compiled source, preserving Beggs-Brill on the production
+flowline, two-fluid hydraulics on the riser and Darcy-Weisbach on the injection line. It routes
+the immutable assessed projection through `EngineeringDiagramDelivery`, then applies the existing
+DEXPI conformance checker to the exact emitted `dexpi-process.xml`. The dedicated hosted workflow
+requires DEXPI 2.0.1 Process identity, a conformant NeqSim schema/profile assessment, a complete
+pyDEXPI 2.1 load with no mandatory rule violations, and strict native BFD layout review. It retains
+the topology JSON, delivery, independent-consumer report and layout receipts as exact-revision
+artifacts. A missing pyDEXPI executable produces `PASS_NEQSIM_ONLY` at the conformance layer and
+fails this acceptance rather than being promoted to an independent pass.
+
+This is open-source independent-consumer software qualification. It is not a named commercial CAE
+import/export round trip, DEXPI EV certification, accountable drawing review, hydraulic-accuracy
+qualification or construction/operating approval. Those gates remain separate and pending.
+
 ### Powered injection and field-scale acceptance
 
 `FieldNetworkTopology` now creates typed choke, fixed-outlet-pressure pump,
@@ -920,6 +1007,26 @@ the field pressures and flows.
 
 Production `WellSystem` bindings retain their full IPR/VLP calculation and expose the
 inner convergence flag, pressure residual and iteration count in the coupled result.
+Linear productivity may be supplied on either a standard-volume basis
+(`Sm3/day/bar`) or a mass basis (`kg/hr/bar`); the latter is converted with the bound
+reservoir fluid composition. The full `BEGGS_BRILL` and `HAGEDORN_BROWN` modes close
+the tubing calculation to the pressure imposed by the canonical live-well node. A
+minimal coupled setup is therefore:
+
+```java
+well.setProductionIndex(500.0, "Sm3/day/bar");
+well.setVLPSolverMode(WellSystem.VLPSolverMode.BEGGS_BRILL);
+coupler.bindProductionWell("producer", well);
+FieldWellNetworkCoupler.CouplingResult result = coupler.run();
+```
+
+`FieldWellNetworkCouplerTest` replays the same vertical production case with physically
+equivalent standard-volume and mass productivity indices for both full correlations. It
+requires identical coupled pressure/rate operating points, an inner wellhead-pressure
+residual below 0.1 bar, the configured outer pressure/rate tolerances and conservative
+network mass balance. This qualifies unit preservation and numerical hand-off between
+the existing well and network solvers for the synthetic fixture; it is not an independent
+correlation, fluid-PVT or field well-performance qualification.
 Production `WellFlow` bindings reuse the selected IPR model in pressure-to-rate mode.
 Liquid `InflowPerformance` bindings additionally require
 `WellFlow.setProducedMassPerStockTankVolume(kgPerSm3)`: their solved stock-tank liquid
@@ -1593,8 +1700,10 @@ second transition detector or interpret a heuristic `OPTIMAL` status as operatin
    fresh cycle-bound receipt to the invalidated proposal. This exercises #4187 resume/change semantics without adding
    another task-state system or reusing stale simulator evidence. The public HE-36 envelope and
    separate KGS fracture threshold now qualify the explicit liquid mass-injectivity mapping and
-   fail-closed canonical coupling over their stated bounds. Next replace those public acceptance
-   fixtures with project-specific injectivity/fracture evidence and feed accepted
+   fail-closed canonical coupling over their stated bounds. Linear production PI units and full
+   Beggs-Brill/Hagedorn-Brown tubing pressure closure now also retain the same canonical
+   well/network operating point across equivalent standard-volume and mass bases. Next replace
+   those public acceptance fixtures with project-specific injectivity/fracture evidence and feed accepted
    map-region/driver-limit migrations into these diagnostics
    without creating a second scheduler or optimizer.
 2. Qualify steady arrival temperature, DNV-ST-F101 and DNV-RP-F109 route cases against independent
@@ -1629,9 +1738,12 @@ second transition detector or interpret a heuristic `OPTIMAL` status as operatin
    relaxed conservation tolerance. Longer production/injection trajectories now retain topology- and
    quantity-specific three-grid statuses without claiming unresolved sequences converged. The same-topology
    steady B&B/two-fluid comparison now also emits fail-closed three-grid statuses for production and injection
-   routes; its unresolved B&B profiles and two-fluid pressure are retained as blockers. Next broaden closure,
-   fluid and operating-envelope coverage, resolve or bound those non-monotonic sequences, and add independent
-   field/commercial comparisons; only then
+   routes. Its quantity-complete observed-bound receipt can screen declared relative/native-unit tolerances while
+   retaining unresolved B&B profiles and two-fluid pressure as non-monotonic blockers. Named tolerance bases now
+   aggregate both models over the maintained lean, liquid-rich and CO2-rich composition cases and fail the envelope
+   disposition on retained non-monotonic sequences. Next replace the deliberately broad synthetic screens with
+   reviewed project/commercial case bases, broaden closure and phase-boundary operating coverage, refine or physically
+   explain the retained non-monotonic sequences, and add independent field/commercial comparisons; only then
    consider asynchronous multirate boundary coupling. Enable dynamics only within the quantitatively
    tested scope.
 4. Consume the merged canonical field-to-`EngineeringGraph` identity projection in reviewed
@@ -1639,8 +1751,10 @@ second transition detector or interpret a heuristic `OPTIMAL` status as operatin
    The assessed field BFD projection now retains exact edge coverage and explicit loss
    diagnostics without rebuilding connectivity. The existing engineering-diagram delivery now
    accepts that immutable result and publishes assessed DEXPI 2.0.1 Process XML plus deterministic
-   SVG/PDF BFD artifacts while retaining exact hydraulic identity in its evidence manifest. Next
-   run independent DEXPI consumer and accountable drawing-review qualification, and route the same
+   SVG/PDF BFD artifacts while retaining exact hydraulic identity in its evidence manifest. The
+   exact-source acceptance runner and hosted workflow now exercise the independent pyDEXPI 2.1
+   consumer and strict layout gates on that representative mixed production/injection field. Next
+   run a named commercial CAE round trip and accountable drawing review, and route the same
    immutable result through the governed MCP module after #5520 settles. Use synthetic/public
    acceptance cases and retain reproducible results.
 

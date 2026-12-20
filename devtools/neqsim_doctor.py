@@ -15,16 +15,20 @@ Inspired by OpenClaw's `openclaw doctor` pattern.
 
 import argparse
 import glob
+import hashlib
 import json
 import os
 import re
 import shlex
 import shutil
+import site
 import subprocess
 import sys
 import sysconfig
 import time
+import tomllib
 from datetime import datetime
+from importlib import metadata
 from importlib.metadata import entry_points
 from pathlib import Path
 
@@ -124,9 +128,9 @@ def _plugin_snapshot_manifests():
     manifests = []
     seen = set()
     for base in discovery_registry.plugin_bases():
-        if override and os.path.normcase(os.path.abspath(str(base))) == os.path.normcase(
-            os.path.abspath(override)
-        ):
+        if override and os.path.normcase(
+            os.path.abspath(str(base))
+        ) == os.path.normcase(os.path.abspath(override)):
             install_type = "custom plugin root (NEQSIM_AGENT_PLUGINS_HOME)"
         elif str(base).endswith(os.path.join(".copilot", "installed-plugins")):
             install_type = "Copilot CLI plugin snapshot"
@@ -165,6 +169,272 @@ def _plugin_snapshot_manifests():
     return manifests
 
 
+def _plugin_toolkit_root(plugin_root=None):
+    """Resolve and validate one plugin toolkit, without guessing between snapshots."""
+    root = plugin_root or os.environ.get("PLUGIN_ROOT")
+    if not root:
+        roots = {
+            Path(item["manifest"]).parent.resolve()
+            for item in _plugin_snapshot_manifests()
+            if item["name"] == "neqsim"
+            and (Path(item["manifest"]).parent / "toolkit" / "pyproject.toml").is_file()
+        }
+        if len(roots) != 1:
+            print(
+                "Cannot select a NeqSim plugin toolkit: found "
+                f"{len(roots)} candidates. Specify --plugin-root PATH."
+            )
+            for candidate in sorted(roots):
+                print(f"  {candidate}")
+            return None
+        root = roots.pop()
+    root = Path(root).expanduser().resolve()
+    toolkit = root / "toolkit"
+    try:
+        manifest = json.loads((root / "plugin.json").read_text(encoding="utf-8"))
+        project = tomllib.loads(
+            (toolkit / "pyproject.toml").read_text(encoding="utf-8")
+        )
+    except (OSError, UnicodeError, ValueError) as error:
+        print(f"Cannot read plugin toolkit at {root}: {error}")
+        return None
+    if (
+        not isinstance(manifest, dict)
+        or manifest.get("name") != "neqsim"
+        or not isinstance(project.get("project"), dict)
+        or project["project"].get("name") != "neqsim-dev-setup"
+    ):
+        print(f"Not a NeqSim plugin with a neqsim-dev-setup toolkit: {root}")
+        return None
+    return root
+
+
+def _toolkit_files(toolkit, project):
+    """Return the files declared for installation by the bundled setuptools project."""
+    config = project.get("tool", {}).get("setuptools", {})
+    modules = config.get("py-modules")
+    packages = config.get("packages")
+    data = config.get("package-data", {})
+    if (
+        not isinstance(modules, list)
+        or not isinstance(packages, list)
+        or not isinstance(data, dict)
+    ):
+        raise ValueError(
+            "toolkit must declare setuptools py-modules, packages and package-data"
+        )
+    files = {}
+    for module in modules:
+        if not isinstance(module, str) or not module.isidentifier():
+            raise ValueError(f"invalid toolkit module: {module!r}")
+        path = toolkit / f"{module}.py"
+        if not path.is_file():
+            raise ValueError(f"bundled module is missing: {path}")
+        files[path.relative_to(toolkit).as_posix()] = path
+    for package in packages:
+        if not isinstance(package, str) or not all(
+            p.isidentifier() for p in package.split(".")
+        ):
+            raise ValueError(f"invalid toolkit package: {package!r}")
+        directory = toolkit.joinpath(*package.split("."))
+        if not directory.is_dir():
+            raise ValueError(f"bundled package is missing: {directory}")
+        patterns = ["*.py", *data.get("*", []), *data.get(package, [])]
+        for pattern in patterns:
+            if (
+                not isinstance(pattern, str)
+                or Path(pattern).is_absolute()
+                or ".." in Path(pattern).parts
+            ):
+                raise ValueError(f"invalid package-data pattern: {pattern!r}")
+            # Match setuptools' recursive glob semantics, including hidden files
+            # only when the pattern explicitly requests them.
+            for match in glob.glob(pattern, root_dir=directory, recursive=True):
+                path = directory / match
+                if (
+                    path.is_file()
+                    and "__pycache__" not in path.parts
+                    and path.suffix != ".pyc"
+                ):
+                    files[path.relative_to(toolkit).as_posix()] = path
+    if not files:
+        raise ValueError("toolkit declares no installable files")
+    return files
+
+
+def _fingerprint(files):
+    digest = hashlib.sha256()
+    for name, path in sorted(files.items()):
+        digest.update(name.encode("utf-8") + b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def _toolkit_comparison(root):
+    """Compare declared bundle files with installed distribution RECORD files."""
+    toolkit = root / "toolkit"
+    project = tomllib.loads((toolkit / "pyproject.toml").read_text(encoding="utf-8"))
+    source_version = project["project"]["version"]
+    source = _toolkit_files(toolkit, project)
+    source_hash = _fingerprint(source)
+    locations = {sysconfig.get_path("purelib"), sysconfig.get_path("platlib")}
+    user_site = site.getusersitepackages()
+    if site.ENABLE_USER_SITE and user_site in sys.path:
+        locations.add(user_site)
+    distributions = list(
+        metadata.distributions(name="neqsim-dev-setup", path=locations)
+    )
+    if not distributions:
+        return source_version, source_hash, None, None, False
+    if len(distributions) != 1:
+        raise ValueError("multiple toolkit distributions found for this interpreter")
+    dist = distributions[0]
+    direct_url = dist.read_text("direct_url.json")
+    if direct_url and json.loads(direct_url).get("dir_info", {}).get("editable"):
+        raise ValueError("editable toolkit installs cannot be compared")
+    if dist.files is None:
+        raise ValueError(
+            "installed toolkit has no RECORD file; cannot verify its contents"
+        )
+    installed = {}
+    for record in dist.files:
+        parts = record.parts
+        if (
+            ".." in parts
+            or "__pycache__" in parts
+            or any(part.endswith((".dist-info", ".data")) for part in parts)
+            or record.suffix == ".pyc"
+        ):
+            continue
+        installed[record.as_posix()] = Path(dist.locate_file(record))
+    if not installed:
+        raise ValueError(
+            "installed toolkit RECORD has no installed files; "
+            "editable installs cannot be compared"
+        )
+    if any(not path.is_file() for path in installed.values()):
+        return source_version, source_hash, dist.version, None, False
+    installed_hash = _fingerprint(installed)
+    dependencies = list(project["project"].get("dependencies", []))
+    for extra, requirements in (
+        project["project"].get("optional-dependencies", {}).items()
+    ):
+        extra = re.sub(r"[-_.]+", "-", extra).lower()
+        for requirement in requirements:
+            separator = " and " if ";" in requirement else "; "
+            dependencies.append(f'{requirement}{separator}extra == "{extra}"')
+    requires = dist.requires or []
+    normalize = lambda value: re.sub(r"\s+", "", value).lower().replace("'", '"')
+    metadata_matches = {normalize(value) for value in dependencies} == {
+        normalize(value) for value in requires
+    } and project["project"].get("requires-python") == dist.metadata.get(
+        "Requires-Python"
+    )
+    metadata_matches = metadata_matches and project["project"].get("scripts", {}) == {
+        entry.name: entry.value
+        for entry in dist.entry_points
+        if entry.group == "console_scripts"
+    }
+    return (
+        source_version,
+        source_hash,
+        dist.version,
+        installed_hash,
+        (
+            source_version == dist.version
+            and source_hash == installed_hash
+            and metadata_matches
+        ),
+    )
+
+
+def _report_toolkit_sync(root):
+    try:
+        plugin = json.loads((root / "plugin.json").read_text(encoding="utf-8"))
+        source_version, source_hash, version, installed_hash, synced = (
+            _toolkit_comparison(root)
+        )
+    except (OSError, UnicodeError, ValueError, KeyError, TypeError) as error:
+        print(f"Toolkit comparison unavailable: {error}")
+        return None
+    print(
+        f"Plugin: {root} (version {plugin.get('version') or 'unavailable'})\n"
+        f"Target Python: {sys.executable}"
+    )
+    print(f"Bundled toolkit: {source_version}, SHA-256 {source_hash}")
+    print(
+        f"Installed toolkit: {version or '(not installed)'}, "
+        f"SHA-256 {installed_hash or '(unavailable)'}"
+    )
+    print(f"Toolkit status: {'in sync' if synced else 'out of sync'}")
+    return synced
+
+
+def _check_toolkit_dependencies():
+    command = [sys.executable, "-m", "pip", "check"]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"Could not check dependencies: {error}. Run {shlex.join(command)}.")
+        return 1
+    if result.returncode:
+        print(
+            "Dependency check failed (possibly including other packages):\n"
+            f"{result.stdout}{result.stderr}\n"
+            f"Review and repair the reported requirements for {sys.executable}; "
+            f"retry {shlex.join(command)}."
+        )
+        return 1
+    print("Dependency check passed.")
+    return 0
+
+
+def update_plugin_toolkit(plugin_root=None):
+    """Reinstall the bundled toolkit into the Python running this command."""
+    root = _plugin_toolkit_root(plugin_root)
+    if root is None:
+        return 1
+    synced = _report_toolkit_sync(root)
+    if synced is None:
+        return 1
+    if synced:
+        print("Toolkit already synchronized.")
+        return _check_toolkit_dependencies()
+
+    toolkit = root / "toolkit"
+    sys.stdout.flush()
+    try:
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "install",
+                "--no-deps",
+                "--force-reinstall",
+                str(toolkit),
+            ],
+            timeout=300,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"Toolkit installation failed: {error}")
+        return 1
+    if result.returncode:
+        print(
+            f"Toolkit installation failed (pip exit {result.returncode}); "
+            "resolve the pip error above and retry."
+        )
+        return 1
+    if _report_toolkit_sync(root) is not True:
+        print(
+            "Toolkit installation could not be verified; "
+            "inspect the target Python and retry."
+        )
+        return 1
+    print("Toolkit refreshed. Dependencies were not changed.")
+    return _check_toolkit_dependencies()
+
+
 def _marketplace_plugin_versions():
     """Return Marketplace plugin versions, or a diagnostic-safe error string."""
     import base64
@@ -188,9 +458,7 @@ def _marketplace_plugin_versions():
         detail = result.stderr.strip().splitlines()
         return (
             None,
-            detail[-1]
-            if detail
-            else f"gh api exited with status {result.returncode}",
+            detail[-1] if detail else f"gh api exited with status {result.returncode}",
         )
     try:
         encoded = "".join(result.stdout.split())
@@ -266,8 +534,7 @@ def check_plugin_snapshots():
             else:
                 status = "installed version is newer than Marketplace"
         print(
-            "    {install_type}: {version} - {status}\n"
-            "      {manifest}".format(
+            "    {install_type}: {version} - {status}\n      {manifest}".format(
                 install_type=plugin["install_type"],
                 version=installed_version or "(version unavailable)",
                 status=status,
@@ -276,7 +543,7 @@ def check_plugin_snapshots():
         )
 
 
-def _print_verbose_diagnostics():
+def _print_verbose_diagnostics(plugin_root=None):
     """Print allowlisted setup settings and runtime context without dumping env."""
     print("\n--- Diagnostic details (--verbose) ---")
     print(f"Python executable: {sys.executable!r}")
@@ -286,6 +553,19 @@ def _print_verbose_diagnostics():
     print(f"Working directory: {os.getcwd()!r}")
     print(f"'neqsim' on PATH: {shutil.which('neqsim')!r}")
     print(f"'java' on PATH: {shutil.which('java')!r}")
+    root = _plugin_toolkit_root(plugin_root)
+    if root is None:
+        _warn("Plugin toolkit synchronization", "No unambiguous plugin selected.")
+    else:
+        synced = _report_toolkit_sync(root)
+        if synced is None:
+            _warn("Plugin toolkit synchronization", "Comparison unavailable.")
+        elif not synced:
+            _warn(
+                "Plugin toolkit synchronization",
+                "Installed toolkit differs from the selected bundle.",
+                fix_hint="Run `neqsim doctor --update --plugin-root PATH`.",
+            )
 
     if SCRIPT_DIR not in sys.path:
         sys.path.insert(0, SCRIPT_DIR)
@@ -309,8 +589,10 @@ def _print_verbose_diagnostics():
             value = settings.get(key)
             if key == "task_roots" and value is None:
                 continue
-            purpose = {"task_root": " (preferred new-task destination)",
-                       "task_roots": " (search roots; first is fallback destination)"}.get(key, "")
+            purpose = {
+                "task_root": " (preferred new-task destination)",
+                "task_roots": " (search roots; first is fallback destination)",
+            }.get(key, "")
             print(f"  saved {key}: {_verbose_value(value)}{purpose}")
         try:
             from configure_folders import folder_status
@@ -318,7 +600,10 @@ def _print_verbose_diagnostics():
             status = folder_status()
             for key, choice in status["current"].items():
                 print(f"  effective {key}: {choice['path']} ({choice['source']})")
-            print("  Existing task search/index roots: " + (", ".join(status["search_roots"]) or "(none)"))
+            print(
+                "  Existing task search/index roots: "
+                + (", ".join(status["search_roots"]) or "(none)")
+            )
         except (ValueError, OSError) as error:
             print(f"  Effective folders unavailable: {error}")
 
@@ -326,8 +611,7 @@ def _print_verbose_diagnostics():
         {profile.name for profile in entry_points(group="neqsim.setup_profiles")}
     )
     print(
-        "Installed setup profiles: "
-        + (", ".join(profiles) if profiles else "(none)")
+        "Installed setup profiles: " + (", ".join(profiles) if profiles else "(none)")
     )
     check_plugin_snapshots()
     print("NeqSim setup/plugin environment variables:")
@@ -364,7 +648,7 @@ def _portable_jdk_hint():
             "         2. Extract into a writable folder in your profile, e.g. {}\n"
             "         3. Review it with `neqsim java`. After you explicitly consent, "
             "save JAVA_HOME for your user with:\n"
-            "            neqsim java --set-user-home \"{}\"\n"
+            '            neqsim java --set-user-home "{}"\n'
             "            (This does not change PATH or machine-level settings.)\n"
             "         mvnw.cmd needs java on PATH or a valid JAVA_HOME to build."
         ).format(jdk_home, jdk_home)
@@ -377,7 +661,7 @@ def _portable_jdk_hint():
         "         2. Extract into a writable folder in your home directory, e.g. {}\n"
         "         3. Review it with `neqsim java`. After you explicitly consent, "
         "save JAVA_HOME for your user with:\n"
-        "            neqsim java --set-user-home \"{}\"\n"
+        '            neqsim java --set-user-home "{}"\n'
         "            (This does not change PATH or machine-level settings.)\n"
         "         ./mvnw needs java on PATH or a valid JAVA_HOME to build."
     ).format(jdk_home, jdk_home)
@@ -467,7 +751,10 @@ def _java_home_is_valid():
         from java_locator import inspect_jdk
     except ImportError:
         return False, java_home
-    return inspect_jdk(java_home, source="JAVA_HOME", min_major=8) is not None, java_home
+    return (
+        inspect_jdk(java_home, source="JAVA_HOME", min_major=8) is not None,
+        java_home,
+    )
 
 
 def check_java():
@@ -521,12 +808,21 @@ def check_java():
             fix_hint=f"Add {java_home}{os.sep}bin to PATH (user-scope, no admin)",
         )
     else:
-        _check(
-            "Java installed",
-            False,
-            "No java on PATH and JAVA_HOME is not set/valid",
-            fix_hint=_java_missing_hint(),
-        )
+        discovered_hint = _discovered_java_hint()
+        if discovered_hint:
+            _warn(
+                "Java installed",
+                "No java on PATH or valid JAVA_HOME; a standalone JDK was found. "
+                "Configure PATH or JAVA_HOME before using mvnw.",
+                fix_hint=discovered_hint,
+            )
+        else:
+            _check(
+                "Java installed",
+                False,
+                "No java on PATH and JAVA_HOME is not set/valid",
+                fix_hint=_portable_jdk_hint(),
+            )
 
     # JAVA_HOME status (mvnw prefers it; a stale value silently breaks builds).
     if os.environ.get("JAVA_HOME", "").strip():
@@ -582,12 +878,16 @@ def check_java():
             f"Validated JDK {selected.major} at {selected.home}",
         )
     else:
-        mcp_hint = (
-            f"No working standalone JDK {MCP_MIN_JAVA}+ was found. "
-            + (_discovered_java_hint() or _portable_jdk_hint())
+        mcp_hint = f"No working standalone JDK {MCP_MIN_JAVA}+ was found. " + (
+            _discovered_java_hint() or _portable_jdk_hint()
         )
         if TOOLKIT_MODE:
-            _check(mcp_name, False, "No validated standalone JDK 21+ found", fix_hint=mcp_hint)
+            _check(
+                mcp_name,
+                False,
+                "No validated standalone JDK 21+ found",
+                fix_hint=mcp_hint,
+            )
         else:
             _warn(mcp_name, "No validated standalone JDK 21+ found", fix_hint=mcp_hint)
     return major
@@ -636,6 +936,33 @@ def _check_shadowed_jdk(path_major, java_home_valid, java_home):
         False,
         f"PATH -> Java {path_major}, JAVA_HOME -> Java {home_major}",
         fix_hint=hint,
+    )
+
+
+def check_uv():
+    """Report whether uv can be used to create Python virtual environments."""
+    print("\n--- Python environment tooling ---")
+    executable = shutil.which("uv")
+    if not executable:
+        _warn("uv", "Not found on PATH (optional)")
+        return
+    try:
+        result = subprocess.run(
+            [executable, "--version"], capture_output=True, text=True, timeout=5
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        _warn("uv", f"Found at {executable}, but could not run: {exc}")
+        return
+    if result.returncode != 0:
+        detail = result.stderr.strip() or f"exit code {result.returncode}"
+        _warn("uv", f"Found at {executable}, but --version failed: {detail}")
+        return
+    version = result.stdout.strip()
+    _check(
+        "uv",
+        True,
+        f"{version or 'Available'} ({executable}); can create CLI and skill "
+        "virtual environments with uv venv",
     )
 
 
@@ -1306,11 +1633,6 @@ def check_agent_files():
     for name, path in [
         ("AGENTS.md", os.path.join(PROJECT_ROOT, "AGENTS.md")),
         ("CONTEXT.md", os.path.join(PROJECT_ROOT, "CONTEXT.md")),
-        (
-            "copilot-instructions.md",
-            os.path.join(PROJECT_ROOT, ".github", "copilot-instructions.md"),
-        ),
-        ("CLAUDE.md", os.path.join(PROJECT_ROOT, "CLAUDE.md")),
     ]:
         _check(
             name,
@@ -1400,22 +1722,17 @@ def check_agent_files():
 def check_cross_tool_files():
     """Check that cross-tool agent config files exist."""
     print("\n--- Cross-Tool Config ---")
-    files = {
-        "CLAUDE.md": "Claude Code",
-        ".cursorrules": "Cursor",
-        ".windsurfrules": "Windsurf",
-    }
-    for filename, tool in files.items():
-        path = os.path.join(PROJECT_ROOT, filename)
+    files = (
+        ("AGENTS.md", "Cursor", "Restore AGENTS.md from the repository"),
+        (".windsurfrules", "Windsurf", "Create .windsurfrules pointing to AGENTS.md"),
+    )
+    for filename, tool, fix_hint in files:
+        present = os.path.isfile(os.path.join(PROJECT_ROOT, filename))
         _check(
             f"{tool} config",
-            os.path.isfile(path),
-            (f"Found: {filename}" if os.path.isfile(path) else f"Missing: {filename}"),
-            fix_hint=(
-                f"Create {filename} pointing to AGENTS.md"
-                if not os.path.isfile(path)
-                else None
-            ),
+            present,
+            f"Found: {filename}" if present else f"Missing: {filename}",
+            fix_hint=fix_hint if not present else None,
         )
 
 
@@ -1548,7 +1865,9 @@ def check_task_root():
     try:
         import new_task
 
-        resolved, source = new_task.root_choice("task_root", new_task.read_task_defaults())
+        resolved, source = new_task.root_choice(
+            "task_root", new_task.read_task_defaults()
+        )
     except Exception as error:
         _check(
             "Task root",
@@ -1609,8 +1928,13 @@ def check_document_root():
     try:
         import new_task
 
-        root, source = new_task.root_choice("document_root", new_task.read_task_defaults())
-        if source in ("NEQSIM_DOCUMENT_ROOT", "saved document_root") and not os.path.isdir(root):
+        root, source = new_task.root_choice(
+            "document_root", new_task.read_task_defaults()
+        )
+        if source in (
+            "NEQSIM_DOCUMENT_ROOT",
+            "saved document_root",
+        ) and not os.path.isdir(root):
             raise ValueError(f"Document root folder not found: {root}")
     except Exception as error:
         _check(
@@ -1660,11 +1984,23 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     parser = argparse.ArgumentParser(description="Check your NeqSim environment.")
     parser.add_argument("--verbose", action="store_true")
+    parser.add_argument(
+        "--update", action="store_true", help="reinstall the plugin toolkit"
+    )
+    parser.add_argument(
+        "--plugin-root", metavar="PATH", help="select the NeqSim plugin root"
+    )
     parser.add_argument("--skip-jar", action="store_true")
     parser.add_argument("--fix", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--host", choices=MCP_HOSTS, default="auto")
-    parser.add_argument("--mcp-config", metavar="FILE", help="Active host configuration to inspect")
+    parser.add_argument(
+        "--mcp-config", metavar="FILE", help="Active host configuration to inspect"
+    )
     args = parser.parse_args(argv)
+    if args.plugin_root and not (args.update or args.verbose):
+        parser.error("--plugin-root requires --update or --verbose")
+    if args.update:
+        return update_plugin_toolkit(args.plugin_root)
     _results.clear()
     print("=" * 60)
     print("  NeqSim Doctor - Environment Diagnostic")
@@ -1680,9 +2016,10 @@ def main(argv=None):
     print("=" * 60)
 
     if "--verbose" in argv:
-        _print_verbose_diagnostics()
+        _print_verbose_diagnostics(args.plugin_root)
 
     java_major = check_java()
+    check_uv()
     if TOOLKIT_MODE:
         # Build tooling is irrelevant here; what matters is that the packaged
         # engine, the MCP launcher, the CLI and the task/document folders work.

@@ -1,5 +1,6 @@
 ---
 name: control-system
+last_verified: "2026-12-19"
 description: "Designs process control systems using NeqSim's dynamic simulation infrastructure — PID controller tuning, ControllerTuningStudy metrics, control loop architecture, measurement device selection, alarm/trip configuration, cascade/feedforward strategies, P&ID valve scenarios, and control narrative generation."
 required_skills:
 - neqsim-dynamic-simulation
@@ -12,6 +13,10 @@ required_skills:
 argument-hint: "Describe the control requirement — e.g., 'design level control for HP separator with 2m diameter', 'tune pressure controller for gas export compressor', 'cascade temperature control for heat exchanger', or 'generate control narrative for 3-stage separation'."
 ---
 ## Skills to Load
+
+Use `neqsim-dynamic-simulation` for `runDynamic` preparation (`autoSize`, `proposeControls`)
+and timed `events`. Review the prepared JSON and unpaired outlets; verify steady drift
+before manual valve moves. Do not infer protection or SIL from generated loops.
 
 Loaded skills: neqsim-dynamic-simulation, neqsim-compressor-antisurge-recycle, neqsim-controllability-operability, neqsim-api-patterns, neqsim-standards-lookup, neqsim-pid-process-operations, neqsim-advanced-control-mpc-and-virtual-sensing
 

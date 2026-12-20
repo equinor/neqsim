@@ -1,5 +1,8 @@
 package neqsim.process.processmodel;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -73,6 +76,7 @@ public final class ProcessJsonValidator {
    * @param context context label used in messages
    */
   private static void validateProcessObject(ValidationReport report, JsonObject root, String context) {
+    validateFluids(report, root, context);
     JsonArray process = root.getAsJsonArray("process");
     Set<String> names = new HashSet<String>();
     Set<String> validRefs = new HashSet<String>();
@@ -101,6 +105,14 @@ public final class ProcessJsonValidator {
       validRefs.add(name + ".outlet1");
       validRefs.add(name + ".hx0");
       validRefs.add(name + ".hx1");
+      if (("MultiStreamHeatExchanger".equalsIgnoreCase(type) || "MultiStreamHeatExchanger2".equalsIgnoreCase(type)
+          || "LNGHeatExchanger".equalsIgnoreCase(type)) && unit.has("inlets") && unit.get("inlets").isJsonArray()) {
+        for (int side = 2; side < unit.getAsJsonArray("inlets").size(); side++) {
+          validRefs.add(name + ".hx" + side);
+          validRefs.add(name + ".outlet" + side);
+        }
+      }
+
       validRefs.add(name + ".gas");
       validRefs.add(name + ".gasOut");
       validRefs.add(name + ".liquidOut");
@@ -142,6 +154,85 @@ public final class ProcessJsonValidator {
           }
         }
       }
+    }
+  }
+
+  /**
+   * Checks default and named fluid definitions before building a process. Embedded E300 checks cover source
+   * exclusivity, shape, byte limit and checksum. Deck parsing remains the responsibility of the builder.
+   *
+   * @param root parsed process or area definition
+   * @return validation errors for the fluid definitions
+   */
+  public static ValidationReport validateFluidSources(JsonObject root) {
+    ValidationReport report = new ValidationReport();
+    if (root == null) {
+      report.addError("Missing process definition");
+    } else {
+      validateFluids(report, root, "root");
+    }
+    return report;
+  }
+
+  /** Validates only the portable E300 envelope, leaving existing fluid fields backward compatible. */
+  private static void validateFluids(ValidationReport report, JsonObject root, String context) {
+    if (root.has("fluid")) {
+      validateFluid(report, root.get("fluid"), context + ".fluid");
+    }
+    if (root.has("fluids") && root.get("fluids").isJsonObject()) {
+      for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject("fluids").entrySet()) {
+        validateFluid(report, entry.getValue(), context + ".fluids." + entry.getKey());
+      }
+    }
+  }
+
+  /** Checks an embedded deck before the builder allocates a thermodynamic system. */
+  private static void validateFluid(ValidationReport report, JsonElement value, String context) {
+    if (!value.isJsonObject()) {
+      report.addError(context + " must be a JSON object");
+      return;
+    }
+    JsonObject fluid = value.getAsJsonObject();
+    if (!fluid.has("e300")) {
+      return;
+    }
+    if (fluid.has("e300FilePath")) {
+      report.addError(context + " must choose one E300 source: e300 or e300FilePath");
+    }
+    JsonElement valueAsset = fluid.get("e300");
+    if (!valueAsset.isJsonObject()) {
+      report.addError(context + ".e300 must be an object with text and sha256");
+      return;
+    }
+    JsonObject asset = valueAsset.getAsJsonObject();
+    if (asset.size() != 2 || !asset.has("text") || !asset.has("sha256") || !asset.get("text").isJsonPrimitive()
+        || !asset.get("text").getAsJsonPrimitive().isString() || !asset.get("sha256").isJsonPrimitive()
+        || !asset.get("sha256").getAsJsonPrimitive().isString()) {
+      report.addError(context + ".e300 requires exactly string fields text and sha256");
+      return;
+    }
+    byte[] bytes = asset.get("text").getAsString().getBytes(StandardCharsets.UTF_8);
+    if (bytes.length == 0 || bytes.length > 2 * 1024 * 1024) {
+      report.addError(context + ".e300.text must contain 1 to 2097152 UTF-8 bytes");
+      return;
+    }
+    String expected = asset.get("sha256").getAsString();
+    if (!expected.matches("[0-9a-f]{64}")) {
+      report.addError(context + ".e300.sha256 must be 64 lowercase hexadecimal characters");
+      return;
+    }
+    try {
+      byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
+      StringBuilder actual = new StringBuilder(64);
+      for (byte item : digest) {
+        actual.append(Character.forDigit((item >>> 4) & 0x0f, 16));
+        actual.append(Character.forDigit(item & 0x0f, 16));
+      }
+      if (!expected.contentEquals(actual)) {
+        report.addError(context + ".e300.sha256 does not match e300.text UTF-8 bytes");
+      }
+    } catch (NoSuchAlgorithmException ex) {
+      report.addError(context + ".e300 SHA-256 is unavailable");
     }
   }
 

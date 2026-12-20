@@ -7,7 +7,7 @@ from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 SOURCE_PATH = (
-    REPOSITORY_ROOT / "src/main/java/neqsim/mcp/runners/McpEvidenceInventory.java"
+    REPOSITORY_ROOT / "neqsim-agentic/src/main/java/neqsim/mcp/runners/McpEvidenceInventory.java"
 )
 PROTOCOL_PATH = REPOSITORY_ROOT / "neqsim-mcp-server/tests/protocol/test_mcp_server.py"
 SURFACE_PATH = REPOSITORY_ROOT / "neqsim-mcp-server/docs/SURFACE_INVENTORY.md"
@@ -54,7 +54,7 @@ source = SOURCE_PATH.read_text(encoding="utf-8")
 # Check Java source accounting before the expensive core/server build as well.
 java_test_class_count = sum(
     1
-    for path in (REPOSITORY_ROOT / "src/test/java/neqsim/mcp").rglob("*Test.java")
+    for path in (REPOSITORY_ROOT / "neqsim-agentic/src/test/java/neqsim/mcp").rglob("*Test.java")
     if path.is_file()
 )
 require(
@@ -77,7 +77,7 @@ require(
 require(source, 'inventory.addProperty("inventoryVersion", "1.50")', SOURCE_PATH)
 require(
     source,
-    "All 71 tools have coverage records; 50 are CONTRACT_TESTED and 1 remains "
+    "All 74 tools have coverage records. 50 are CONTRACT_TESTED and 4 remain "
     "CONFIRMED_GAP.",
     SOURCE_PATH,
 )
@@ -102,7 +102,7 @@ expected_inventory = {
     "javaTestClassCount": java_test_class_count,
     "inventoryVersion": "1.50",
     "contractTestedToolCount": 50,
-    "confirmedGapToolCount": 1,
+    "confirmedGapToolCount": 4,
 }
 for focused_path in [PROTOCOL_PATH] + sorted(
     PROTOCOL_PATH.parent.glob("test_*_protocol.py")
@@ -138,15 +138,15 @@ require_groups(
     surface,
     r"as the primary harness: version `([^`]+)`, (\d+) contract-tested tools "
     r"and (\d+) confirmed\ngaps?\.",
-    ("1.50", "50", "1"),
+    ("1.50", "50", "4"),
     SURFACE_PATH,
     "focused-harness inventory summary",
 )
 require_groups(
     surface,
-    r"\| Trust coverage records \| 71 = 20 explicit benchmark \+ "
+    r"\| Trust coverage records \| 74 = 20 explicit benchmark \+ "
     r"(\d+) bounded contract-tested software contracts \+ (\d+) confirmed gaps? \|",
-    ("50", "1"),
+    ("50", "4"),
     SURFACE_PATH,
     "trust-coverage table row",
 )
@@ -160,13 +160,13 @@ require_groups(
 require_groups(
     surface,
     r"now reconciles inventory ([0-9.]+) with 20/(\d+)/(\d+) coverage accounting",
-    ("1.50", "50", "1"),
+    ("1.50", "50", "4"),
     SURFACE_PATH,
     "API-inspection reconciliation",
 )
 require(
     surface,
-    "among its fifty bounded software contracts and requires 1 confirmed gap.",
+    "among its fifty bounded software contracts and requires 4 confirmed gaps.",
     SURFACE_PATH,
 )
 require(
@@ -175,7 +175,7 @@ require(
 require(surface, f"{protocol_scenario_count} named scenarios", SURFACE_PATH)
 require(
     surface,
-    "scientifically validated: 1 record remains\n"
+    "scientifically validated: 4 records remain\n"
     "`CONFIRMED_GAP`, fifty are `CONTRACT_TESTED`",
     SURFACE_PATH,
 )
@@ -212,25 +212,25 @@ if (
         f"{FOUNDATION_PATH}: expected 50 named contracts including runSIL, runBarrierRegister, runRelief, runOperationalStudy, compareProcesses, runProcessLoop, designUtilities, and runChemistry, runFlareNetwork, and runHazopScenario, "
         f"found {len(contract_tools)}"
     )
-require(foundation, "- 1 tool remains `CONFIRMED_GAP`", FOUNDATION_PATH)
+require(foundation, "- 4 tools remain `CONFIRMED_GAP`", FOUNDATION_PATH)
 
 api_reference = API_PATH.read_text(encoding="utf-8")
 require(
     api_reference,
-    "all 71 tools\nhave coverage records, but only 20 have tool-specific trust pages; "
+    "all 74 tools\nhave coverage records, but only 20 have tool-specific trust pages; "
     "50 generic-fallback tools have\nbounded `CONTRACT_TESTED` evidence and "
-    "1 remains `CONFIRMED_GAP`",
+    "4 remain `CONFIRMED_GAP`",
     API_PATH,
 )
 
 plugin_contract = PLUGIN_PATH.read_text(encoding="utf-8")
 require(
     plugin_contract,
-    "Current inventory `1.50 / 20 explicit + 50 contract-tested + 1\n" "confirmed gap`",
+    "Current inventory `1.50 / 20 explicit + 50 contract-tested + 4\n" "confirmed gaps`",
     PLUGIN_PATH,
 )
 
 print(
-    "Phase 0 documentation accounting is consistent: 1.50 / 20 + 50 + 1; "
+    "Phase 0 documentation accounting is consistent: 1.50 / 20 + 50 + 4; "
     f"{protocol_scenario_count} primary protocol scenarios"
 )

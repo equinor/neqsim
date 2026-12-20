@@ -39,6 +39,7 @@ OBSERVABLES = {
     "viscosity_pa_s": "Pa s",
 }
 FIT_PARAMETERS = ("BIP_METHANE_C7PLUS", "BIP_C2C6_C7PLUS", "BIP_CO2_HC", "BIP_N2_HC")
+WHITSON = "Whitson Gamma Model"
 
 
 def finite(value, name, positive=False):
@@ -245,6 +246,48 @@ def recombine(analyses, contract):
     return prepared, audit
 
 
+def validate_characterization(settings, components):
+    """Check the requested split against the prepared (possibly recombined) cut."""
+    gamma_keys = {"gamma_alpha", "gamma_eta_g_mol"}
+    if not isinstance(settings, dict) or set(settings) - {
+        "plus_fraction_model",
+        "lumps",
+        "mass_relative_tolerance",
+        *gamma_keys,
+    }:
+        raise PVTStudyError(
+            "unsupported characterization settings cannot be silently ignored"
+        )
+    model = settings.get("plus_fraction_model", "Pedersen")
+    if model not in ("Pedersen", WHITSON):
+        raise PVTStudyError("unsupported plus_fraction_model")
+    lumps = settings.get("lumps", 3)
+    if isinstance(lumps, bool) or not isinstance(lumps, int) or not 1 <= lumps <= 30:
+        raise PVTStudyError("characterization lumps must be an integer between 1 and 30")
+    finite(
+        settings.get("mass_relative_tolerance", 1e-6), "mass conservation tolerance", True
+    )
+    plus = [c for c in components if c.get("kind") == "plus"]
+    if len(plus) > 1 or (plus and plus[0]["mole_fraction"] <= 0):
+        raise PVTStudyError("expected a single positive plus fraction")
+    if model == WHITSON:
+        if not plus:
+            raise PVTStudyError("Whitson requires a plus fraction")
+        alpha = finite(settings.get("gamma_alpha"), "gamma_alpha", True)
+        eta = finite(settings.get("gamma_eta_g_mol"), "gamma_eta_g_mol", True)
+        # Java evaluates Gamma(alpha) by repeated decrement and multiplication.
+        if alpha > 170:
+            raise PVTStudyError("gamma_alpha exceeds the supported numeric range (170)")
+        finite(
+            (1000 * plus[0]["molar_mass_kg_mol"] - eta) / alpha,
+            "gamma beta (gamma_eta_g_mol must be below the plus mean)",
+            True,
+        )
+    elif gamma_keys.intersection(settings):
+        raise PVTStudyError("gamma settings require Whitson Gamma Model")
+    return plus
+
+
 def validate_study(study):
     """Validate and normalize the single-final-fluid study, retaining all raw inputs."""
     result = copy.deepcopy(study)
@@ -369,15 +412,7 @@ def validate_study(study):
             raise PVTStudyError("duplicate or reversed binary interaction pair")
         seen_pairs.add(names)
         finite(pair.get("kij"), "binary interaction parameter")
-    characterization = fluid.get("characterization", {})
-    if not isinstance(characterization, dict) or set(characterization) - {
-        "plus_fraction_model",
-        "lumps",
-        "mass_relative_tolerance",
-    }:
-        raise PVTStudyError(
-            "unsupported characterization settings cannot be silently ignored"
-        )
+    validate_characterization(fluid.get("characterization", {}), analysis["components"])
     calibration = result.get("calibration", {})
     if not isinstance(calibration, dict):
         raise PVTStudyError("calibration must be a mapping")

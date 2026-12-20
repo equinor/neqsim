@@ -7,6 +7,8 @@
 package neqsim.thermodynamicoperations.flashops;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import neqsim.thermo.ThermodynamicModelSettings;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -83,7 +85,7 @@ public class PHflash extends Flash {
   }
 
   /**
-   * Constructor for a PH flash with optional early bracketing and single-residual convergence.
+   * Constructor for a PH flash with optional single-residual convergence.
    *
    * <p>
    * By default the iteration stops when two consecutive residuals together are below 1e-8, so the accepted state is
@@ -94,8 +96,8 @@ public class PHflash extends Flash {
    * @param system a {@link neqsim.thermo.system.SystemInterface} object
    * @param Hspec specified total enthalpy in J
    * @param type flash type (0 = standard) or (1 = direct PH flash if not pure component)
-   * @param singleResidualTolerance positive relative enthalpy tolerance enabling bracketing and a single-residual
-   * convergence criterion; zero or negative keeps the standard iteration
+   * @param singleResidualTolerance positive relative enthalpy tolerance enabling single-residual convergence and
+   * bracket protection at every step. Zero or negative keeps the standard iteration.
    */
   @SuppressFBWarnings(value = "EI_EXPOSE_REP2", justification = "The flash and its TP iterations must update the caller's thermodynamic system in place")
   public PHflash(SystemInterface system, double Hspec, int type, double singleResidualTolerance) {
@@ -165,6 +167,9 @@ public class PHflash extends Flash {
     // [3]=high residual, [4]=side of the latest update (-1 low, +1 high, 0 none).
     double[] bracket = {Double.NaN, Double.NaN, Double.NaN, Double.NaN, 0.0};
     updateTemperatureBracket(bracket, system.getTemperature(), calcdQdT());
+    // At pure-fluid saturation the enthalpy can change at constant T. Keep the existing
+    // pure-fluid iteration and its separate saturation recovery in ThermodynamicOperations.
+    boolean mixture = system.getNumberOfComponents() > 1;
     boolean tightlyConverged = false;
 
     do {
@@ -214,13 +219,10 @@ public class PHflash extends Flash {
       } else {
         correctFactor = true;
       }
-      // The fixed-composition heat capacity ignores latent heat. In a narrow-boiling two-phase
-      // region it underestimates dH/dT by orders of magnitude, so the Newton step overshoots and
-      // oscillates across the root. Once both sides are known, a step that leaves the bracket (or
-      // a Newton sequence that has not converged) is replaced by an Illinois regula-falsi step,
-      // which contracts the bracket monotonically and converges superlinearly.
-      // Keep the standard Newton path for quick solves, including its final confirmation step.
-      boolean recoverWithBracket = iterations > BRACKET_TAKEOVER_ITERATIONS && Math.abs(residual) > 1e-8;
+      // Fixed-composition Cp misses latent heat. A Newton step can overshoot a narrow boiling
+      // interval and repeat the same two TP flashes. For mixtures, safeguard the first step
+      // that leaves the known bracket. Keep interior steps and the final residual confirmation.
+      boolean recoverWithBracket = (mixture || iterations > BRACKET_TAKEOVER_ITERATIONS) && Math.abs(residual) > 1e-8;
       if ((singleResidualTolerance > 0.0 || recoverWithBracket) && hasTemperatureBracket(bracket)) {
         double proposedTemperature = 1.0 / nyTemp;
         boolean insideBracket = proposedTemperature > bracket[0] && proposedTemperature < bracket[2];
@@ -278,10 +280,53 @@ public class PHflash extends Flash {
         && !tightlyConverged);
     lastIterationCount = iterations;
     if (!Double.isFinite(error) || (!stalled && !tightlyConverged && Math.abs(error) > 1e-8)) {
-      throw new ConvergenceException(
-          "PHflash did not converge after " + iterations + " iterations: relative enthalpy residual = " + error);
+      String message = "PHflash did not converge after " + iterations + " iterations: relative enthalpy residual = "
+          + error;
+      if (Double.isFinite(error) && findsThirdFluidPhase()) {
+        message += ". A separate TP flash at the last trial temperature and pressure found gas, oil and aqueous phases."
+            + " Enable setMultiPhaseCheck(true) on the feed before the inlet flash and recompute the inlet enthalpy.";
+      }
+      throw new ConvergenceException(message);
     }
     return 1.0 / nyTemp;
+  }
+
+  /**
+   * Check a rejected two-phase state for a missing fluid phase. A TP split at the last trial temperature is a
+   * diagnostic only. It cannot establish the temperature that closes the specified enthalpy. Run on a copy and discard
+   * the trial so a failure never silently changes the caller's phase policy or accepts an unbalanced state.
+   *
+   * @return true only for a resolved gas, oil and aqueous split
+   */
+  private boolean findsThirdFluidPhase() {
+    boolean warm = ThermodynamicModelSettings.isUseWarmStartKValues();
+    try {
+      if (system.doMultiPhaseCheck() || system.getNumberOfPhases() != 2 || system.getNumberOfComponents() < 3
+          || system.isChemicalSystem() || system.doSolidPhaseCheck() || system.isForcePhaseTypes()) {
+        return false;
+      }
+      SystemInterface trial = system.clone();
+      trial.setMultiPhaseCheck(true);
+      ThermodynamicModelSettings.setUseWarmStartKValues(false);
+      new TPflash(trial).run();
+      if (trial.getNumberOfPhases() != 3 || !trial.hasPhaseType(PhaseType.GAS) || !trial.hasPhaseType(PhaseType.OIL)
+          || !trial.hasPhaseType(PhaseType.AQUEOUS)) {
+        return false;
+      }
+      for (int i = 0; i < trial.getNumberOfPhases(); i++) {
+        double beta = trial.getBeta(i);
+        if (!Double.isFinite(beta) || beta <= ThermodynamicModelSettings.phaseFractionMinimumLimit) {
+          return false;
+        }
+      }
+      return true;
+    } catch (RuntimeException ex) {
+      // Preserve the original PH convergence failure if the optional diagnostic itself fails.
+      logger.debug("Could not check for a third fluid phase after PH failure: {}", ex.getMessage());
+      return false;
+    } finally {
+      ThermodynamicModelSettings.setUseWarmStartKValues(warm);
+    }
   }
 
   /**
@@ -301,7 +346,9 @@ public class PHflash extends Flash {
    * A negative residual means the enthalpy is below the specification, so the temperature is a lower bound; a positive
    * residual gives an upper bound. When the same side is updated twice in a row the residual stored for the opposite
    * side is halved (Illinois modification), which prevents the one-sided stagnation of plain regula falsi on the kinked
-   * enthalpy curve of a phase boundary.
+   * enthalpy curve of a phase boundary. See Dowell and Jarratt (1971), "A modified regula falsi method for computing
+   * the root of an equation", BIT 11, p. 169, doi:10.1007/BF01934364. Only the interpolation weights are halved.
+   * Convergence always uses the measured equilibrium residual.
    * </p>
    *
    * @param bracket bracket state {lowT, lowResidual, highT, highResidual, lastSide}, updated in place

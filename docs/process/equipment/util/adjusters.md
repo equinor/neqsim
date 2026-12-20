@@ -105,20 +105,23 @@ adjuster.setTargetVariable(stream, "moleFraction", 0.02, "CO2");
 
 ### Solver Settings
 
-```java
-// Maximum iterations
-adjuster.setMaximumIterations(100);
+Set the adjusted interval with `setMinAdjustedValue` and `setMaxAdjustedValue`
+in the units of the adjusted variable. Set `setTolerance` in the units of
+the target. For a rate in MSm³/day and outlet pressure in bara, a tolerance
+of 0.01 means 0.01 bar.
 
-// Convergence tolerance
-adjuster.setTolerance(1e-6);
+At a limit the first trial steps inward. The next measured response supplies
+the gain for a damped secant step. This matters when higher flow lowers
+outlet pressure. A clamped step or flat response cannot establish convergence.
 
-// Bounds on adjusted variable
-adjuster.setMinimumValue(-1e7);  // Lower bound
-adjuster.setMaximumValue(1e7);   // Upper bound
-
-// Step size for numerical derivatives
-adjuster.setStepSize(0.001);
-```
+* `solved()` can indicate either a satisfied target or a constrained solution.
+* `isBoundLimited()` identifies the latter. At the limit the measured secant
+  step points outside the interval. This assumes a locally monotone response
+  and does not prove global infeasibility. Check `getError()` (target minus
+  measured) before accepting a pressure constraint.
+* With `setActivateWhenLess(true)`, a measurement above the minimum needs no
+  adjustment. The effective error is zero. A subsequent violation starts
+  with fresh slope information.
 
 ---
 

@@ -103,6 +103,21 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
    */
 
   /**
+   * Scale an extracted tank phase to an initial well flow.
+   *
+   * @param fluid separate producer fluid with one active phase
+   */
+  private static void initializeProducerFlow(SystemInterface fluid) {
+    fluid.setTotalFlowRate(1.0e-1, "kg/sec");
+    // phaseToSystem retains inactive phase slots from the tank. After rescaling, the liquid trial can
+    // still carry tank-scale derivatives and lose the oil split in the first stock-tank stability
+    // check (NeqSim-Colab #420). Refresh the trial once without activating it or changing the feed.
+    if (fluid.doMultiPhaseCheck() && fluid.getMaxNumberOfPhases() > 1 && fluid.isPhase(1)) {
+      fluid.init(2, 1);
+    }
+  }
+
+  /**
    * addGasProducer.
    *
    * @param name a {@link java.lang.String} object
@@ -113,13 +128,13 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     gasProducer.add(newWell);
     StreamInterface gasOutStream = new Stream("gasOutStream");
     gasOutStream.setFluid(thermoSystem.phaseToSystem("gas"));
-    gasOutStream.getFluid().setTotalFlowRate(1.0e-1, "kg/sec");
+    initializeProducerFlow(gasOutStream.getFluid());
     newWell.setStream(gasOutStream);
     return newWell.getStream();
   }
 
   /**
-   * addOilProducer.
+   * Add an oil producer. Sm3/day uses flashed stock-tank oil. MSm3/day remains gas-equivalent.
    *
    * @param name a {@link java.lang.String} object
    * @return a {@link neqsim.process.equipment.stream.StreamInterface} object
@@ -127,15 +142,15 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
   public StreamInterface addOilProducer(String name) {
     Well newWell = new Well(name);
     oilProducer.add(newWell);
-    StreamInterface oilOutStream = new Stream("oilOutStream");
+    StreamInterface oilOutStream = Stream.liquidWellBoundary("oilOutStream", "oil");
     oilOutStream.setFluid(thermoSystem.phaseToSystem("oil"));
-    oilOutStream.getFluid().setTotalFlowRate(1.0e-1, "kg/sec");
+    initializeProducerFlow(oilOutStream.getFluid());
     newWell.setStream(oilOutStream);
     return newWell.getStream();
   }
 
   /**
-   * addWaterInjector.
+   * Add a water injector. Sm3/day uses the flashed aqueous volume at 15 C and 1.01325 bara.
    *
    * @param name a {@link java.lang.String} object
    * @return a {@link neqsim.process.equipment.stream.StreamInterface} object
@@ -143,7 +158,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
   public StreamInterface addWaterInjector(String name) {
     Well newWell = new Well(name);
     waterInjector.add(newWell);
-    StreamInterface waterInStream = new Stream("waterInStream");
+    StreamInterface waterInStream = Stream.liquidWellBoundary("waterInStream", "aqueous");
     waterInStream.setFluid(thermoSystem.phaseToSystem("aqueous"));
     // waterInStream.init(0);
     waterInStream.getFluid().setTotalFlowRate(1.0e-1, "kg/sec");
@@ -152,7 +167,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * addWaterProducer.
+   * Add a water producer. Sm3/day uses the flashed aqueous volume at 15 C and 1.01325 bara.
    *
    * @param name a {@link java.lang.String} object
    * @return a {@link neqsim.process.equipment.stream.StreamInterface} object
@@ -160,7 +175,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
   public StreamInterface addWaterProducer(String name) {
     Well newWell = new Well(name);
     waterProducer.add(newWell);
-    StreamInterface waterOutStream = new Stream("waterOutStream");
+    StreamInterface waterOutStream = Stream.liquidWellBoundary("waterOutStream", "aqueous");
     waterOutStream.setFluid(thermoSystem.phaseToSystem("aqueous"));
     waterOutStream.getFluid().setTotalFlowRate(1.0e-1, "kg/sec");
     newWell.setStream(waterOutStream);
@@ -338,9 +353,9 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
    * setReservoirFluid.
    *
    * @param thermoSystem a {@link neqsim.thermo.system.SystemInterface} object
-   * @param gasVolume a double
-   * @param oilVolume a double
-   * @param waterVolume a double
+   * @param gasVolume initial gas volume in untranslated EOS m3 at reservoir conditions
+   * @param oilVolume initial oil volume in untranslated EOS m3 at reservoir conditions
+   * @param waterVolume initial water volume in untranslated EOS m3 at reservoir conditions
    */
   public void setReservoirFluid(SystemInterface thermoSystem, double gasVolume, double oilVolume, double waterVolume) {
     externalReplayWaterVolumeM3 = 0.0;

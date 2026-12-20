@@ -51,9 +51,11 @@ actuator needs its own explicit design rather than this cooling-loop helper.
 
 ## Thermal model and units
 
-With thermal dynamics enabled, the existing `HeatExchanger` uses the same three-node
-model for both `run` and `runTransient`: two completely mixed, single-phase
-fluid inventories exchanging heat with a metal wall. For each fluid $i$,
+With thermal dynamics enabled, `HeatExchanger` defaults to one cell containing
+two completely mixed, single-phase fluid inventories and a metal wall.
+`setThermalCellCount` selects up to 32 equal-area cells in counterflow for both
+`run` and `runTransient`. Stream 0 flows from the first cell to the last and
+stream 1 in the opposite direction. For each fluid $i$ in a cell,
 
 $$
 M_i\frac{h_i^{n+1}-h_i^n}{\Delta t}
@@ -61,21 +63,26 @@ M_i\frac{h_i^{n+1}-h_i^n}{\Delta t}
 -K_i(T_i^{n+1}-T_w^{n+1}),
 $$
 
-and for the wall,
+where the inlet enthalpy is taken from the adjacent upstream cell, or from the
+connected inlet stream at the boundary. For each wall cell,
 
 $$
 M_w C_w\frac{T_w^{n+1}-T_w^n}{\Delta t}
 =\sum_i K_i(T_i^{n+1}-T_w^{n+1}),\qquad K_i=\alpha_i A.
 $$
 
+Each cell receives an equal fraction of the configured fluid volumes, wall mass
+and heat-transfer area; the film coefficients are the configured constant values.
 The nonlinear backward-Euler solve evaluates actual NeqSim enthalpy and Cp,
 using a bounded Newton iteration and EJML. The reported thermal ledger includes
 both fluid enthalpy inventories and the wall. It is a constant-pressure thermal
 model, with mass flow in kg/s, enthalpy in J/kg, wall Cp in J/(kg K), area in m²,
 film coefficients in W/(m² K), nominal volumes in m³ and time in seconds.
 
-`run` initializes each fixed fluid mass from its solved density and nominal
-volume. The volumes are initialization inputs; constant geometric volume,
+`run` initializes each fixed fluid mass from its local solved density and nominal
+volume. Changing the cell count after initialization requires a new `run`.
+`getWallTemperature` reports the equal-mass wall-average temperature.
+The volumes are initialization inputs; constant geometric volume,
 thermal expansion and pressure evolution are not solved. Zero nominal fluid
 volume gives an algebraic fluid node. Both inlet flows must stay positive.
 Pressure, composition, salinity and supported thermodynamic model parameters
@@ -83,11 +90,60 @@ remain fixed during transient execution. Reinitialize deliberately with `run`
 after changing the inventory basis. The audited fluid classes are `SystemSrkEos`,
 `SystemPrEos`, `SystemWaterIF97` and `SystemSeawater`, with classical cubic-EOS
 mixing for the EOS fluids. Other classes and mixing rules fail closed.
-Composition comparison ignores normalization roundoff below 1e-12 mole fraction.
+Composition comparison accepts mole-fraction roundoff below 1e-9, which arises
+when the flow of a connected stream is reset every interval.
 
-The configured steady NTU/UA specification is retained but inactive in thermal mode.
-The lumped model excludes distributed counterflow, pressure drop, phase change and
-hydraulic hammer. Disable thermal dynamics to use the default steady specification.
+### Second-order cells
+
+The default cell drives film heat transfer with the cell (outlet) temperature.
+It is monotone but first-order accurate in the number of cells.
+`setThermalSecondOrderCellsEnabled(true)` replaces $T_i$ in the film term with
+
+$$
+\theta_i T_{i,\mathrm{up}}+(1-\theta_i)T_i,\qquad
+\theta_i=\min\left(0.5,\;0.5\,\frac{\dot m_i c_{p,i}}{K_i}\right),
+$$
+
+where $T_{i,\mathrm{up}}$ is the temperature of the upstream cell (or the inlet
+stream), $c_{p,i}$ the inlet heat capacity and $K_i$ the film conductance of one
+cell. Well-resolved cells use the arithmetic mean and are second-order accurate.
+The weight falls to zero at low flow, so a stagnant cell relaxes to its wall
+temperature and an outlet cannot overshoot the wall. Storage terms, the wall
+balance and the first-law receipt are unchanged.
+
+### Condensing and evaporating streams
+
+By default every cell must stay in the single phase of its inlet; a phase change
+is rejected. `setThermalPhaseEquilibriumEnabled(true)` selects homogeneous
+equilibrium cells: each cell keeps the overall inlet composition and pressure and
+is flashed at its temperature, so its specific enthalpy includes latent heat.
+All phases leave a cell together. Slip, liquid accumulation, drainage and
+pressure drop are not modelled, and cell masses stay at their initialized
+values. The Newton iteration then uses a central difference of flashed enthalpy
+($\pm 0.02$ K) and stops at an energy residual of $10^{-8}$ of the largest
+possible duty, because an iterative flash returns enthalpy with finite accuracy.
+Changing either option after initialization requires a new `run`.
+
+Measured on a wet-gas cooler (12-component Peng-Robinson gas at 113.5 bara cooled
+from 161 to about 50 °C by a water/glycol stream, water condensing near the cold
+end; 2026-12-11): the default scheme gave gas outlet temperatures 59.8, 55.6 and
+53.3 °C with 8, 16 and 32 cells; the second-order scheme gave 50.96, 50.97 and
+50.98 °C. The receipt residual stayed below $10^{-6}$ of the enthalpy passed
+through the exchanger per interval. Use the second-order scheme for counterflow
+exchangers unless the first-order result has been refined to convergence.
+
+The configured steady NTU/UA specification is retained but inactive in thermal mode;
+the two film coefficients and area govern thermal transfer. One cell is a mixed
+model and is not a counterflow approximation at high NTU. More cells introduce
+spatial discretization error: demonstrate cell and timestep refinement for each
+application. The model excludes pressure drop and hydraulic hammer; phase change
+is included only with the equilibrium option above. It does not automatically
+vary film coefficients with flow; set them before each interval when the flow
+dependence matters. Disable thermal
+dynamics to use the default steady specification. Plant-specific volumes, wall
+mass, valve travel and controller settings must be sourced or clearly identified
+as assumptions; numerical refinement does not establish field validation.
+`HeatExchangerEquilibriumCellsTest` exercises both options.
 
 ## Evidence, repeatability and restart
 

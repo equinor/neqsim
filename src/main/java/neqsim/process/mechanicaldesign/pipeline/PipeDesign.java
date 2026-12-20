@@ -520,7 +520,6 @@ public class PipeDesign {
 
     // Quick check if above largest
     double largest = wsd.thicknessInch[0];
-    double smallest = wsd.thicknessInch[wsd.thicknessInch.length - 1];
     if (tInch > largest) {
       throw new IllegalArgumentException("Thickness bigger than largest in schedule: " + tInch + " > " + largest);
     }

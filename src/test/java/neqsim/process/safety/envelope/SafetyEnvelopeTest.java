@@ -137,7 +137,7 @@ class SafetyEnvelopeTest {
     assertEquals(EnvelopeType.MDMT, envelope.getType());
 
     double[] temps = envelope.getTemperature();
-    double[] pressures = envelope.getPressure();
+    envelope.getPressure();
 
     // MDMT should be lower than design temp due to isentropic cooling
     for (int i = 0; i < temps.length; i++) {

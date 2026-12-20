@@ -220,6 +220,19 @@ public class NeqSimGERG2008 {
    * reproduces it
    */
   public boolean isSubcriticalDenseGasRoot() {
+    return isSubcriticalDenseGasRoot(Double.NaN);
+  }
+
+  /**
+   * Tests whether an initialized gas-labelled phase represents the same subcritical dense root as a liquid request,
+   * reusing a density that is already solved for the phase.
+   *
+   * @param solvedMolarDensity molar density of the phase in mol/L from its last initialization with this model, or NaN
+   * to solve it here
+   * @return true if the gas-labelled root is on the dense side of the pseudo-critical density and a liquid request
+   * reproduces it
+   */
+  public boolean isSubcriticalDenseGasRoot(double solvedMolarDensity) {
     if (phase.getType() != PhaseType.GAS) {
       return false;
     }
@@ -230,7 +243,8 @@ public class NeqSimGERG2008 {
     if (phase.getTemperature() >= criticalTemperature.val) {
       return false;
     }
-    double density = getMolarDensity();
+    boolean solved = solvedMolarDensity > 0.0 && !Double.isInfinite(solvedMolarDensity);
+    double density = solved ? solvedMolarDensity : getMolarDensity();
     if (density <= criticalDensity.val) {
       return false;
     }
@@ -375,71 +389,7 @@ public class NeqSimGERG2008 {
    * @return fluid number from 1, or 0 for a component that the model has no fluid for
    */
   private int fluidNumber(int component) {
-    switch (phase.getComponent(component).getComponentName()) {
-    case "methane":
-      return 1;
-    case "nitrogen":
-      return 2;
-    case "CO2":
-      return 3;
-    case "ethane":
-      return 4;
-    case "propane":
-      return 5;
-    case "i-butane":
-      return 6;
-    case "n-butane":
-      return 7;
-    case "i-pentane":
-      return 8;
-    case "n-pentane":
-      return 9;
-    case "n-hexane":
-      return 10;
-    case "n-heptane":
-      return 11;
-    case "n-octane":
-      return 12;
-    case "n-nonane":
-      return 13;
-    case "nC10":
-      return 14;
-    case "hydrogen":
-      return 15;
-    case "oxygen":
-      return 16;
-    case "CO":
-      return 17;
-    case "water":
-      return 18;
-    case "H2S":
-      return 19;
-    case "helium":
-      return 20;
-    case "argon":
-      return 21;
-    case "ammonia":
-      return 22;
-    default:
-      // Other components are lumped with the normal alkane of the nearest molar mass above propane.
-      double molarMass = phase.getComponent(component).getMolarMass();
-      if (molarMass > 44.096759796142 / 1000.0 && molarMass < 58.1236991882324 / 1000.0) {
-        return 7;
-      } else if (molarMass > 58.1236991882324 / 1000.0 && molarMass < 72.15064 / 1000.0) {
-        return 8;
-      } else if (molarMass > 72.15064 / 1000.0 && molarMass < 86.2 / 1000.0) {
-        return 10;
-      } else if (molarMass > 86.2 / 1000.0 && molarMass < 100.204498291016 / 1000.0) {
-        return 11;
-      } else if (molarMass > 100.204498291016 / 1000.0 && molarMass < 107.0 / 1000.0) {
-        return 12;
-      } else if (molarMass > 107.0 / 1000.0 && molarMass < 121.0 / 1000.0) {
-        return 13;
-      } else if (molarMass > 121.0 / 1000.0) {
-        return 14;
-      }
-      return 0;
-    }
+    return ReferenceFluidMapping.fluidNumber(phase.getComponent(component), false);
   }
 
   /**
@@ -525,7 +475,6 @@ public class NeqSimGERG2008 {
     // Create and initialize a 4x4 array for the derivatives.
     // Assuming doubleW is a simple wrapper with a public field 'val'.
     int rows = 4;
-    int cols = 4;
     doubleW[] a0 = new doubleW[rows];
     for (int i = 0; i < rows; i++) {
       a0[i] = new doubleW(0.0);

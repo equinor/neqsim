@@ -346,4 +346,24 @@ public class PlusFractionModelTest {
 
     assertEquals(16, thermoSystem.getNumberOfComponents());
   }
+
+  /** Verify full Pedersen PR splitting for laboratory and internal cut names. */
+  @Test
+  void laboratorySuffixes() {
+    for (String name : new String[] {"C7+", "C10+", "C10", "C10_PC"}) {
+      SystemInterface fluid = new neqsim.thermo.system.SystemPrEos(379.15, 275);
+      fluid.addComponent("methane", 50);
+      fluid.getCharacterization().setTBPModel("PedersenPR");
+      fluid.addTBPfraction("C6", 2, 0.086, 0.68);
+      fluid.addPlusFraction(name, 22.9, 0.3, 0.916);
+      fluid.getCharacterization().setPlusFractionModel("Pedersen");
+      fluid.getCharacterization().configureLumping().model("PVTlumpingModel").plusFractionGroups(6).build();
+      fluid.getCharacterization().characterisePlusFraction();
+      assertEquals(8, fluid.getNumberOfComponents());
+      assertTrue(fluid.getComponent(2).getComponentName().startsWith(name.equals("C7+") ? "C7-" : "C10-"));
+      assertEquals(74.9, fluid.getTotalNumberOfMoles(), 1e-7);
+    }
+    assertEquals(110, PlusFractionModel.carbonNumber("C110+_PC"));
+    assertThrows(IllegalArgumentException.class, () -> PlusFractionModel.carbonNumber("C+"));
+  }
 }

@@ -1,8 +1,10 @@
 package neqsim.process.mechanicaldesign.electrolyzer;
 
+import neqsim.process.costestimation.electrolyzer.ElectrolyzerCostEstimate;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.electrolyzer.Electrolyzer;
 import neqsim.process.mechanicaldesign.MechanicalDesign;
+import neqsim.process.mechanicaldesign.MechanicalDesignResponse;
 
 /**
  * Mechanical design for water electrolyzers (PEM and alkaline).
@@ -34,6 +36,13 @@ public class ElectrolyzerMechanicalDesign extends MechanicalDesign {
 
   /** Electrolyzer type: "PEM" or "ALKALINE". */
   private String electrolyzerType = "PEM";
+
+  private boolean technologySpecified;
+  private boolean pressureSpecified;
+  private double projectStackKgPerKW;
+  private double projectBoPFactor;
+  private double projectAreaPerKW;
+  private double projectModuleHeightM;
 
   /** Cell voltage in V. */
   private double cellVoltage = 1.8;
@@ -93,6 +102,7 @@ public class ElectrolyzerMechanicalDesign extends MechanicalDesign {
    */
   public ElectrolyzerMechanicalDesign(ProcessEquipmentInterface equipment) {
     super(equipment);
+    costEstimate = new ElectrolyzerCostEstimate(this);
   }
 
   /** {@inheritDoc} */
@@ -102,45 +112,56 @@ public class ElectrolyzerMechanicalDesign extends MechanicalDesign {
 
     Electrolyzer electrolyzer = (Electrolyzer) getProcessEquipment();
 
-    // Get hydrogen production target from outlet stream if available
-    if (electrolyzer.getHydrogenOutStream() != null && electrolyzer.getHydrogenOutStream().getThermoSystem() != null) {
-      h2ProductionRateKgHr = electrolyzer.getHydrogenOutStream().getFlowRate("kg/hr");
+    if (!technologySpecified && electrolyzer.getTechnology() != null) {
+      electrolyzerType = electrolyzer.getTechnology().name();
     }
-
-    if (h2ProductionRateKgHr <= 0) {
+    if (costEstimate == null
+        || costEstimate.getClass() == neqsim.process.costestimation.UnitCostEstimateBaseClass.class) {
+      costEstimate = new ElectrolyzerCostEstimate(this);
+    }
+    if (costEstimate instanceof ElectrolyzerCostEstimate) {
+      ((ElectrolyzerCostEstimate) costEstimate).setTechnology(electrolyzerType);
+    }
+    if (!pressureSpecified && electrolyzer.getTechnology() != null) {
+      stackPressure = electrolyzer.getTechnology().getDefaultPressureBara();
+    }
+    clearDesignResult();
+    // A solved operating point or a sized nameplate is required; new product streams contain placeholder flow.
+    boolean hasNameplate = electrolyzer.getRatedPower() > 0.0 && electrolyzer.getStackActiveArea() > 0.0
+        && electrolyzer.getNominalCurrentDensity() > 0.0;
+    double totalCurrentA;
+    double densityAcm2;
+    if (hasNameplate) {
+      densityAcm2 = electrolyzer.getNominalCurrentDensity();
+      totalCurrentA = electrolyzer.getStackActiveArea() * densityAcm2;
+      cellVoltage = electrolyzer.getRatedPower() / totalCurrentA;
+    } else {
+      densityAcm2 = currentDensity;
+      totalCurrentA = electrolyzer.getStackCurrent();
+      cellVoltage = electrolyzer.getCellVoltage();
+    }
+    if (totalCurrentA <= 0.0) {
       return;
     }
-
-    // Get cell voltage from equipment
-    cellVoltage = electrolyzer.getCellVoltage();
-    if (cellVoltage <= 0) {
-      cellVoltage = 1.8;
+    if (!Double.isFinite(totalCurrentA) || !Double.isFinite(cellVoltage) || cellVoltage <= 0.0
+        || !Double.isFinite(densityAcm2) || densityAcm2 <= 0.0 || !Double.isFinite(cellActiveArea)
+        || cellActiveArea <= 0.0) {
+      throw new IllegalArgumentException("Cell area, voltage, current and current density must be finite and positive");
     }
-
-    // === Electrochemistry ===
-    // 2 H2O -> 2 H2 + O2
-    // Each mole H2 requires 2 Faradays of charge
-    double h2MolesPerSec = (h2ProductionRateKgHr / 3600.0) / MW_H2;
-    double totalCurrentA = h2MolesPerSec * 2.0 * FARADAY;
-
-    // === Stack Sizing ===
-    // Required active area = total current / current density
-    double currentDensityAcm2 = currentDensity;
-    double requiredAreaCm2 = totalCurrentA / currentDensityAcm2;
-    totalMembraneArea = requiredAreaCm2 / 1.0e4; // m2
-
-    // Cells per stack (limited by manufacturing and voltage)
+    h2ProductionRateKgHr = totalCurrentA * electrolyzer.getFaradaicEfficiency() * MW_H2 * 3600.0 / (2.0 * FARADAY);
+    totalMembraneArea = totalCurrentA / densityAcm2 / 1.0e4;
+    double cellAreaCm2 = electrolyzer.getActiveCellArea() > 0.0 ? electrolyzer.getActiveCellArea() : cellActiveArea;
     int maxCellsPerStack = 200;
-    double cellCurrentA = cellActiveArea * currentDensityAcm2;
-    int totalCells = (int) Math.ceil(totalCurrentA / cellCurrentA);
+    double cellsRequired = Math.ceil(totalCurrentA / (cellAreaCm2 * densityAcm2));
+    if (cellsRequired > Integer.MAX_VALUE) {
+      throw new IllegalArgumentException("Electrolyzer cell count exceeds the supported range");
+    }
+    int totalCells = (int) cellsRequired;
     numberOfStacks = Math.max(1, (int) Math.ceil((double) totalCells / maxCellsPerStack));
     cellsPerStack = (int) Math.ceil((double) totalCells / numberOfStacks);
-
-    // === Power and Efficiency ===
-    totalPowerKW = totalCurrentA * cellVoltage * totalCells / totalCurrentA * cellCurrentA / 1000.0;
-    // Simplified: P = n_cells * V_cell * I_cell
-    totalPowerKW = totalCells * cellVoltage * cellCurrentA / 1000.0;
-    specificEnergyKWhPerKg = totalPowerKW / (h2ProductionRateKgHr);
+    // DC power at the specified current. Rounding the installed cell count does not increase operating consumption.
+    totalPowerKW = totalCurrentA * cellVoltage / 1000.0;
+    specificEnergyKWhPerKg = totalPowerKW / h2ProductionRateKgHr;
 
     // HHV of H2 = 39.4 kWh/kg
     stackEfficiency = 39.4 / specificEnergyKWhPerKg;
@@ -155,28 +176,80 @@ public class ElectrolyzerMechanicalDesign extends MechanicalDesign {
     // === Pressure Design ===
     designPressure = stackPressure * 1.10;
 
-    // === Weight Estimation ===
-    if ("PEM".equals(electrolyzerType)) {
-      // PEM: ~5 kg/kW typical for stack only
-      stackWeightKg = totalPowerKW * 5.0;
-    } else {
-      // Alkaline: ~8 kg/kW typical
-      stackWeightKg = totalPowerKW * 8.0;
+    // The existing package factors cover conventional PEM/alkaline stacks. Other technologies need project data.
+    boolean conventional = "PEM".equals(electrolyzerType) || "ALKALINE".equals(electrolyzerType);
+    if (conventional || projectStackKgPerKW > 0.0) {
+      boolean project = projectStackKgPerKW > 0.0;
+      double kgPerKW = "PEM".equals(electrolyzerType) ? 5.0 : 8.0;
+      stackWeightKg = totalPowerKW * (project ? projectStackKgPerKW : kgPerKW);
+      totalSystemWeightKg = stackWeightKg * (project ? projectBoPFactor : 1.7);
+      moduleFootprintM2 = totalPowerKW * (project ? projectAreaPerKW : 0.02);
+      moduleLength = Math.sqrt(moduleFootprintM2 * 2.0);
+      moduleWidth = moduleFootprintM2 / moduleLength;
+      moduleHeight = project ? projectModuleHeightM : 3.0;
     }
-    // Balance of plant (BOP) adds ~60-80%
-    totalSystemWeightKg = stackWeightKg * 1.7;
-
-    // === Module Dimensions ===
-    // Typical PEM: ~0.02 m2/kW
-    moduleFootprintM2 = totalPowerKW * 0.02;
-    moduleLength = Math.sqrt(moduleFootprintM2 * 2.0);
-    moduleWidth = moduleFootprintM2 / moduleLength;
-    moduleHeight = 3.0; // standard container height
 
     // === Set base class fields ===
     setMaxDesignPower(totalPowerKW);
     setWeightTotal(totalSystemWeightKg);
     setMaxOperationPressure(stackPressure);
+  }
+
+  /**
+   * Supplies project or vendor factors for a stack package, including technologies without default mechanical factors.
+   *
+   * @param stackKgPerKW stack dry specific mass in kg per kW DC
+   * @param balanceOfPlantFactor total package mass divided by stack mass, at least one
+   * @param footprintM2PerKW packaged equipment area per kW DC in m2/kW
+   * @param heightM representative package height in metres
+   */
+  public void setPackageBasis(double stackKgPerKW, double balanceOfPlantFactor, double footprintM2PerKW,
+      double heightM) {
+    if (!Double.isFinite(stackKgPerKW) || stackKgPerKW <= 0 || !Double.isFinite(balanceOfPlantFactor)
+        || balanceOfPlantFactor < 1 || !Double.isFinite(footprintM2PerKW) || footprintM2PerKW <= 0
+        || !Double.isFinite(heightM) || heightM <= 0) {
+      throw new IllegalArgumentException("Project package factors must be finite and positive, with BOP factor >= 1");
+    }
+    projectStackKgPerKW = stackKgPerKW;
+    projectBoPFactor = balanceOfPlantFactor;
+    projectAreaPerKW = footprintM2PerKW;
+    projectModuleHeightM = heightM;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public MechanicalDesignResponse getResponse() {
+    MechanicalDesignResponse response = super.getResponse();
+    response.addSpecificParameter("technology", electrolyzerType);
+    response.addSpecificParameter("dcDesignPower_kW", totalPowerKW);
+    response.addSpecificParameter("requiredActiveArea_m2", totalMembraneArea);
+    response.addSpecificParameter("stacks", numberOfStacks);
+    response.addSpecificParameter("cellsPerStack", cellsPerStack);
+    String basis = projectStackKgPerKW > 0.0 ? "project-specific package factors" : "preliminary PEM/alkaline factors";
+    response.addSpecificParameter("packageBasis",
+        totalSystemWeightKg > 0.0 ? basis : "unavailable; supply project basis");
+    return response;
+  }
+
+  /** Clears a previous result before evaluating a new load, including standby or an unsolved unit. */
+  private void clearDesignResult() {
+    h2ProductionRateKgHr = 0.0;
+    totalPowerKW = 0.0;
+    specificEnergyKWhPerKg = 0.0;
+    stackEfficiency = 0.0;
+    totalMembraneArea = 0.0;
+    numberOfStacks = 0;
+    cellsPerStack = 0;
+    waterConsumptionKgHr = 0.0;
+    designPressure = 0.0;
+    stackWeightKg = 0.0;
+    totalSystemWeightKg = 0.0;
+    moduleFootprintM2 = 0.0;
+    setModuleLength(0.0);
+    setModuleWidth(0.0);
+    setModuleHeight(0.0);
+    setMaxDesignPower(0.0);
+    setWeightTotal(0.0);
   }
 
   /**
@@ -191,10 +264,15 @@ public class ElectrolyzerMechanicalDesign extends MechanicalDesign {
   /**
    * Sets the electrolyzer type.
    *
-   * @param type "PEM" or "ALKALINE"
+   * @param type PEM, ALKALINE, SOEC or AEM
    */
   public void setElectrolyzerType(String type) {
-    this.electrolyzerType = type;
+    if (type == null) {
+      throw new IllegalArgumentException("Specify the electrolyzer technology");
+    }
+    this.electrolyzerType = neqsim.process.equipment.electrolyzer.ElectrolyzerTechnology
+        .valueOf(type.trim().toUpperCase(java.util.Locale.ROOT)).name();
+    this.technologySpecified = true;
   }
 
   /**
@@ -320,7 +398,11 @@ public class ElectrolyzerMechanicalDesign extends MechanicalDesign {
    * @param pressure pressure in bara
    */
   public void setStackPressure(double pressure) {
+    if (!Double.isFinite(pressure) || pressure <= 0.0) {
+      throw new IllegalArgumentException("Stack pressure must be positive and finite in bara");
+    }
     this.stackPressure = pressure;
+    pressureSpecified = true;
   }
 
   /**

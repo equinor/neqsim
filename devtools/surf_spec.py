@@ -184,10 +184,23 @@ def fluid_components(fd):
 def _check_fluid(fid, fd, src_ids):
     """Findings for one fluid: library components, optional TBP pseudo-components, or an E300 file carrying the composition."""
     f = []
-    comps = fd.get("components") or {}
+    where = "fluids." + fid
+    if not isinstance(fd, dict):
+        return [finding("error", "FLUID", "fluid %s must be a mapping" % fid, where)]
+    comps = fd.get("components", {})
+    if comps is None:
+        comps = {}
+    if not isinstance(comps, dict):
+        return [
+            finding(
+                "error",
+                "FLUID-COMPONENTS",
+                "fluid %s components must map component names to mole fractions" % fid,
+                where + ".components",
+            )
+        ]
     pseudo = fd.get("pseudo_components") or []
     e300 = fd.get("e300_file")
-    where = "fluids." + fid
     if e300:
         if comps or pseudo:
             f.append(
@@ -220,7 +233,22 @@ def _check_fluid(fid, fd, src_ids):
                 )
             )
     else:
-        total = sum(float(v) for v in comps.values()) if comps else 0.0
+        # A sum of one can hide a negative fraction offset by another component.
+        # Keep zero amounts so the component list can be shared across cases.
+        total = 0.0
+        for name, amount in comps.items():
+            if not _num(amount) or not 0.0 <= amount <= 1.0:
+                f.append(
+                    finding(
+                        "error",
+                        "FLUID-FRACTION",
+                        "fluid %s component %s needs a numeric mole fraction in [0, 1]"
+                        % (fid, name),
+                        "%s.components.%s" % (where, name),
+                    )
+                )
+            else:
+                total += amount
         names = set(comps)
         for i, p in enumerate(pseudo):
             pw = "%s.pseudo_components[%d]" % (where, i)
@@ -515,13 +543,62 @@ def check_spec(spec):
     }
     for eid, e in edges.items():
         f.extend(_check_edge(e, nodes, model, src_ids))
+    # v1 binds addLiquidInjectionZone and applies water-only hand checks.
+    # A fluid identifier alone says nothing about the composition behind it.
+    if any(e.get("service") == "injection" for e in edges.values()):
+        water = fluids.get("injection_water") or {}
+        components = water.get("components") or {}
+        if not water.get("e300_file") and not any(
+            str(name).lower() in ("water", "h2o") and _num(amount) and amount > 0
+            for name, amount in components.items()
+        ):
+            f.append(
+                finding(
+                    "error",
+                    "INJECTION-WATER",
+                    "Injection requires liquid water in fluids.injection_water. Gas injection is unsupported by surf_study.v1.",
+                    "fluids.injection_water",
+                )
+            )
     f.extend(_check_ports(edges))
     concepts = _resolve_concepts(spec, edges, nodes, f)
     model["concepts"] = concepts
     model["cases"] = _resolve_cases(spec, f)
     f.extend(_check_umbilical(spec, nodes))
     f.extend(_check_criteria(spec))
+    if not any(item["level"] == "error" for item in f):
+        for criterion in spec["acceptance_criteria"]:
+            if criterion["quantity"] != "cooldown_time_h":
+                continue
+            for cid, concept in concepts.items():
+                active = {
+                    eid: {**edges[eid], **(concept["overrides"].get(eid) or {})}
+                    for eid in concept["edges"]
+                }
+                if cooldown_trunk(active) is None:
+                    f.append(
+                        finding(
+                            "warning",
+                            "COOLDOWN-NO-TRUNK",
+                            "%s: no production trunkline in concept %s; cooldown "
+                            "will be NOT ASSESSED, preventing cost ranking."
+                            % (criterion.get("id", "cooldown_time_h"), cid),
+                            cid,
+                        )
+                    )
     return f, model
+
+
+def cooldown_trunk(edges):
+    """Return the first active production trunkline ID, or None."""
+    return next(
+        (
+            eid
+            for eid, e in edges.items()
+            if e["kind"] == "trunkline" and e["service"] == "production"
+        ),
+        None,
+    )
 
 
 def _check_edge(e, nodes, model, src_ids):
@@ -564,6 +641,16 @@ def _check_edge(e, nodes, model, src_ids):
                 "LENGTH-CONFLICT",
                 "edge %s declared_length_m %.1f disagrees with the route polyline %.1f m (1%% tolerance)"
                 % (eid, declared, route_len),
+                eid,
+            )
+        )
+    if a["service"] != b["service"] or e.get("service") != a["service"]:
+        f.append(
+            finding(
+                "error",
+                "SERVICE-MISMATCH",
+                "edge %s service %r does not match its end nodes (%s, %s)"
+                % (eid, e.get("service"), a["service"], b["service"]),
                 eid,
             )
         )
@@ -709,16 +796,6 @@ def _check_edge(e, nodes, model, src_ids):
                 "error",
                 "EDGE-SOURCE",
                 "edge %s cites unknown source %r" % (eid, e.get("source")),
-                eid,
-            )
-        )
-    if a["service"] != b["service"] or e.get("service") != a["service"]:
-        f.append(
-            finding(
-                "error",
-                "SERVICE-MISMATCH",
-                "edge %s service %r does not match its end nodes (%s, %s)"
-                % (eid, e.get("service"), a["service"], b["service"]),
                 eid,
             )
         )
@@ -906,12 +983,12 @@ def _resolve_cases(spec, f):
                     cid,
                 )
             )
-        for key in (
-            "host_pressure_bara",
-            "production_reservoir_pressure_bara",
-            "injection_pump_discharge_bara",
-            "injection_reservoir_pressure_bara",
-        ):
+        pressures = ["host_pressure_bara", "production_reservoir_pressure_bara"]
+        if any(edge.get("service") == "injection" for edge in spec["edges"]):
+            pressures.extend(
+                ("injection_pump_discharge_bara", "injection_reservoir_pressure_bara")
+            )
+        for key in pressures:
             if not _num(c.get(key)) or c[key] <= 0:
                 f.append(
                     finding(
@@ -950,7 +1027,63 @@ def _check_umbilical(spec, nodes):
                 "umbilical",
             )
         )
-    for s in umb.get("services", []):
+
+    def require(record, path, text=(), numbers=()):
+        for key in text + numbers:
+            value = record.get(key)
+            if not (_num(value) if key in numbers else value):
+                field = "%s.%s" % (path, key)
+                f.append(
+                    finding(
+                        "error",
+                        "UMBILICAL-FIELD",
+                        field + " is missing or invalid",
+                        field,
+                    )
+                )
+
+    require(
+        umb,
+        "umbilical",
+        ("id", "tag"),
+        ("chemical_supply_pressure_bara", "required_margin_bar"),
+    )
+    for key in ("terminations", "services"):
+        if not isinstance(umb.get(key), list) or not all(
+            isinstance(row, dict) for row in umb[key]
+        ):
+            path = "umbilical." + key
+            f.append(
+                finding(
+                    "error",
+                    "UMBILICAL-FIELD",
+                    path + " must be a list of records",
+                    path,
+                )
+            )
+            return f
+    for i, t in enumerate(umb["terminations"]):
+        path = "umbilical.terminations[%d]" % i
+        require(t, path, ("id",), ("route_length_m",))
+        if t.get("node") not in nodes:
+            f.append(
+                finding(
+                    "error", "UMBILICAL-TERMINATION", path + " needs a known node", path
+                )
+            )
+    numeric_fields = {
+        "chemical": ("tube_id_mm", "rate_kg_s"),
+        "hydraulic": ("tube_id_mm",),
+        "power": ("demand_kw",),
+        "signal": ("channels",),
+    }
+    for i, s in enumerate(umb["services"]):
+        require(
+            s,
+            "umbilical.services[%d]" % i,
+            ("id", "purpose"),
+            numeric_fields.get(s.get("kind"), ()),
+        )
         if s.get("kind") not in ("chemical", "hydraulic", "power", "signal"):
             f.append(
                 finding(

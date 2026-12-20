@@ -1,6 +1,9 @@
 ---
 name: solve-task
+last_verified: "2026-12-15"
 description: "Solves process-engineering problems using the NeqSim Java API with proportional depth: quick answer-first calculations, notebook-backed studies, or full reports. Delivers auditable task folders with validation evidence, runner-executed notebooks/scripts, and reports when needed. When NeqSim lacks a needed capability, extends it with Java classes and tests."
+context_skills:
+- neqsim-physics-explanations
 required_skills:
 - neqsim-task-workflow
 - neqsim-setup
@@ -49,6 +52,15 @@ Then run `<python> -m neqsim_cli --show-task-root` if the toolkit is available.
 | Works, but no checkout (installed via the agent plugin / `pip install neqsim-dev-setup`) | **Toolkit** | Same task workflow; `neqsim_dev_setup` runs on the packaged `neqsim` JAR (it prints *plugin mode*; `ns.MISSING_CLASSES` lists classes newer than the JAR). No Java extension - record NIPs instead. |
 | `neqsim` CLI unavailable in every form | **Chat-only** | Compute through the NeqSim MCP tools (`runFlash`, `runProcess`, `runPVT`, ...). Create the task folder by hand from the layout below, keep `results.json` + assumptions, skip runner/report steps and say so. Offer the one-line fix: `pip install "neqsim-dev-setup @ git+https://github.com/equinor/neqsim.git#subdirectory=devtools"`. |
 
+For large `runProcess` cases set `includeOperatingReport` in the process definition.
+Check `truncation.omitted` before using `operatingReport.streams` for a single system
+or `operatingReport[area].streams` for each named area in a `ProcessModel`. If the table was
+omitted, use batched `manageSession` reads or request downloads separately.
+
+If `runProcess` reports a failed pipe increment, keep the run marked failed. Use the
+[last valid pressure](../../docs/integration/mcp_server_guide.md#diagnosing-a-failed-pipe-pressure-calculation)
+to diagnose the failure and withhold outlet and downstream results until a successful rerun.
+
 State the environment in your first reply. Never attempt Maven, `target/classes` or
 Java edits outside **Workspace**; never let a missing tool silently downgrade a
 Design/Development deliverable - name what was skipped. Defaults are derived from
@@ -80,7 +92,7 @@ before the folder exists.
    - Invoke this command through the selected Python as described in Step 0.
 2. **Confirm** the folder returned by `neqsim new-task` was created
 3. **Read** the generated `<task-folder>/README.md`
-4. **Open `user_input.md`** and verify section 1 contains the original prompt. If it is empty (e.g. you forgot `--prompt`), paste the verbatim user message there now.
+4. **Open `user_input.md`** and verify section 1 contains the original prompt. If it is empty (e.g. you forgot `--prompt`), paste the verbatim user message there now, then lock it with `<python> -m validate_task_results --record-prompt <task-folder>`. If it already holds a prompt, do not change it.
 5. **Search earlier tasks** in the configured task root: `neqsim tasks search <keywords> --exclude <this task>`; review the top hits and record them in `step1_scope_and_research/notes.md` (workflow step 6).
 
 **ALL deliverables go inside this task folder** (layout is in its generated `README.md`: `step1_scope_and_research/`, `step2_analysis/`, `step3_report/`, `figures/`, `results.json`, `user_input.md`).
@@ -91,7 +103,16 @@ before the folder exists.
 
 - **`user_input.md` is the reproducibility log.** Append every user answer,
   correction and inferred assumption verbatim, as it arrives; never paraphrase
-  or delete.
+  or delete. It is append-only: never delete, recreate or overwrite it, and
+  never edit the seeded original prompt - append to its section 6 (Corrections).
+- **Quality gates are protections.** Never loosen `study_config.yaml`
+  `quality_gates` to make a task pass or fit a smaller workflow; waive a gate
+  only on the user's explicit approval, asked for first, and record it in
+  `results.json` `gate_waivers`. A gate that cannot be met is a reported
+  limitation.
+- **Denied means not applied.** Do not retry a denied edit by another route;
+  after a failed or partial patch re-read the files, and report applied versus
+  attempted changes separately, naming destructive actions literally.
 - **Every retrieved document lives in `step1_scope_and_research/references/`**
   (per-source subfolders); converted figures in the task's `figures/`. Never
   write task files outside the task folder.
@@ -425,6 +446,7 @@ lean:
 ## 1-10 ── DETAILED WORKFLOW (loaded from the `neqsim-task-workflow` skill)
 
 Loaded skills: neqsim-task-workflow, neqsim-setup, neqsim-document-intelligence-extraction, neqsim-api-patterns, neqsim-notebook-patterns, neqsim-professional-reporting, neqsim-troubleshooting, neqsim-input-validation, neqsim-capability-map, neqsim-platform-modeling, neqsim-technical-document-reading, neqsim-trapped-liquid-fire-rupture, neqsim-pid-process-operations, neqsim-water-hammer, neqsim-autonomous-investigation, neqsim-root-cause-analysis
+Also load when the task touches their topic: neqsim-physics-explanations.
 
 On demand (Phase 3, report): the `process-study-report` skill (one-step command `neqsim process-report`, agent `@process-study-report`, how-to `docs/development/PROCESS_STUDY_REPORT.md`) builds the complete process-study package (basis, all-stream tables per case, balances, BFD/PFD, standards register, validation report) from a solved model; load it when the task asks for a process study, stream tables or PFDs.
 

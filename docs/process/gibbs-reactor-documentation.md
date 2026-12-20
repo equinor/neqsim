@@ -5,6 +5,19 @@ description: "Comprehensive reference for NeqSim's Gibbs free energy minimisatio
 
 # GibbsReactor and GibbsReactorCO2 — Reference Documentation
 
+## Isothermal heat duty
+
+For a converged isothermal `GibbsReactor`, `getEnthalpyOfReactions()` is the
+outlet minus inlet enthalpy rate in kW. Both streams are evaluated on copies
+with the ideal-gas formation reference enabled. This includes the EOS residual
+enthalpy once and preserves the connected streams' reference settings.
+
+The existing `getPower()` convention gives heat **released** in W, so an
+endothermic reformer reports negative power. Use `-getPower("kW")` for the
+required heat input. An unconverged isothermal solve or an unavailable
+formation reference gives NaN. Check `hasConverged()` and
+`getElementMassBalanceConverged()` before using duty. For adiabatic service, see the energy modes below.
+
 ## 1. Overview
 
 NeqSim provides two reactor classes for computing **chemical equilibrium** via Gibbs free energy minimisation:
@@ -141,7 +154,20 @@ $$
 n_j^{(m+1)} = n_j^{(m)} + \alpha \cdot n_j^{(m)} \cdot \Delta\ln n_j
 $$
 
-This removes the $1/n_i$ singularity from the diagonal, dramatically improving convergence for systems spanning many orders of magnitude in concentration.
+The fixed-damping isothermal solver starts with a lower bound of 1e-6 mol on
+the amount used in the Jacobian diagonal. This lets trace products grow. If
+the full step falls below the default 1e-3 threshold after the minimum iteration
+count and the requested tolerance still requires refinement, the solver switches
+to the logarithmic derivative at the updated amount (minimum 1e-15 mol).
+It scales only columns for species below 1e-6 mol, including their element
+balance entries. Convergence still uses the full unscaled Newton step, including
+the Lagrange multiplier changes. Adaptive, Armijo, regularized and adiabatic
+runs keep their existing treatment.
+
+The [steam reforming regression](../../src/test/java/neqsim/process/equipment/reactor/GibbsReactorTraceReformingTest.java)
+checks a 3e-5 tolerance at 25 bara and independently counts C, H, O and N atoms
+in both streams. A small step alone does not establish agreement with experimental
+equilibrium compositions.
 
 **References:**
 - Gordon, S. and McBride, B. J. (1994). *Computer Program for Calculation of Complex Chemical Equilibrium Compositions and Applications.* NASA Reference Publication 1311.
@@ -149,7 +175,7 @@ This removes the $1/n_i$ singularity from the diagonal, dramatically improving c
 
 ### 2.5 Adiabatic Mode
 
-In adiabatic mode, the temperature is updated at each iteration to satisfy the enthalpy balance:
+With the formation balance enabled, the adiabatic temperature target is
 
 $$
 H_\text{outlet}(T^{(m+1)}) = H_\text{inlet}
@@ -161,7 +187,7 @@ $$
 \Delta T = \frac{H_\text{inlet} - H_\text{outlet}(T^{(m)})}{\overline{C}_p}
 $$
 
-where $\overline{C}_p$ is the mixture heat capacity. The inlet enthalpy is calculated from the Gibbs database polynomial correlations for $H_i(T)$.
+where $\overline{C}_p$ is the mixture heat capacity. The formation balance uses the same EOS reference for both streams.
 
 ---
 
@@ -193,8 +219,36 @@ reactor.setEnergyMode("adiabatic");
 
 | Mode | Behaviour |
 |------|-----------|
-| `ISOTHERMAL` | Temperature fixed at inlet value; reactor reports heat duty |
-| `ADIABATIC` | Temperature adjusts to satisfy $H_\text{out} = H_\text{in}$; no external heat |
+| `ISOTHERMAL` | Temperature fixed at inlet value. Reactor reports power released to the surroundings. |
+| `ADIABATIC` | No external heat. Select the fixed formation-basis target explicitly. |
+
+The default adiabatic calculation retains the incremental reaction-enthalpy
+update for compatibility. Its power diagnostic does not measure heat transfer
+across the adiabatic boundary.
+
+For adiabatic `GibbsReactor` studies with reviewed formation data, select
+`setUseFormationEnthalpyBalance(true)` before running. Check `hasConverged()`,
+`getAdiabaticEnergyResidual()` in W and each element balance. A passing
+element-derived mass check can coexist with a failed stream-mass check
+when component molar masses are rounded. Report both.
+
+The opt-in balance holds the actual feed enthalpy fixed before adding any
+species seeds. It evaluates each Newton composition in a separate homogeneous
+fluid with the same EOS and ideal-gas formation reference. The step is
+$(H_{feed}-H_{trial})/C_{p,trial}$ at fixed pressure and trial amounts.
+The composition criterion and a temperature correction within $10^{-6}$ K
+must both pass. The flashed outlet must also satisfy that temperature-equivalent
+energy tolerance. The signed residual is outlet minus inlet in W. It is NaN
+if no final balance was evaluated. Missing formation data raise an error.
+A converged run reports zero external power. A failed solve reports NaN.
+
+For example, feed 1 mol/s methane and 3 mol/s water at 1000 K and 10 bara with
+SRK, classic mixing and zero initial hydrogen, CO and CO2. Restrict the species
+to those five, use damping 0.05, 3000 maximum iterations and composition
+tolerance $10^{-7}$. The formation balance gives 789.856 K, matching the root
+of the isothermal equilibrium outlet enthalpy minus the original feed enthalpy.
+The legacy update gives 799.41 K. This comparison checks energy consistency,
+not experimental conversion or reactor sizing.
 
 #### Solver Parameters
 
@@ -322,12 +376,35 @@ physical conservation. It converts the conserved C/H/O/N/S/Ar inventories to
 mass with one consistent set of atomic molar masses. The legacy stream-based
 diagnostic uses component molar masses, which are rounded independently and can
 show a small apparent imbalance even when every element is conserved exactly.
-The legacy methods remain unchanged for compatibility.
+The legacy stream mass criterion remains unchanged. The element diagnostics use
+the actual stream after its outlet flash. A change in species amounts across that
+flash or a change in an inert feed rate invalidates solver convergence. Check the
+separate element criterion too, since a small Newton step alone need not meet the
+0.001% element-derived mass limit.
+
+#### Choosing the fugacity basis
+
+The default isothermal iteration retains the initial fugacity coefficients while
+updating mole fractions. This is a fixed-coefficient approximation. For an EOS
+evaluation at each accepted homogeneous composition, enable
+`setReconcileCompositionBeforeFugacity(true)` before running the reactor.
+For example, in SRK methanol synthesis the equilibrium reaction quotient for
+CO + 2 H₂ ⇌ CH₃OH depends only on temperature. Use $a_i = y_i \phi_i P/(1\,\mathrm{bar})$ and
+compare $a_{\mathrm{CH_3OH}}/(a_{\mathrm{CO}} a_{\mathrm{H_2}}^2)$ at two
+pressures with a common temperature, species set and thermodynamic reference.
+
+`getFugacityCoefficient(0)` returns an array in component order for the
+homogeneous reaction state. Its argument selects a phase. A component name
+such as `methanol` is not a component selector. The outlet stream then performs
+a separate TP flash. If it splits, use each outlet phase's own composition
+and fugacity coefficients together. Combining bulk fractions with one phase's
+coefficients gives an inconsistent quotient. This sequential calculation does
+not solve simultaneous chemical and multiphase equilibrium.
 
 ### 3.5 Results — Thermodynamic Quantities
 
 ```java
-double dH = reactor.getEnthalpyOfReactions();     // Cumulative ΔH (kJ)
+double dH = reactor.getEnthalpyOfReactions();     // Isothermal heat input (kW)
 double dT = reactor.getTemperatureChange();        // Cumulative ΔT (K, adiabatic mode)
 double power = reactor.getPower();                 // Power in W
 double powerKW = reactor.getPower("kW");           // Power in kW
@@ -639,7 +716,7 @@ double so2_ppm = outlet.getComponent("SO2").getz() * 1e6;
 
 - All phases in the inlet contribute their **total component inventory**. The cloned working fluid is consolidated into one homogeneous phase before reaction iterations. The final outlet stream is flashed.
 - Immediately before the outlet flash, the working fluid's bulk and phase mole fractions are reconciled with its component inventories. This makes `getz()` in the flashed stream describe the reported component moles. Check `hasConverged()` and the element-balance diagnostics separately before treating those amounts as an equilibrium prediction.
-- The `GibbsReactorCO2` wrapper also refreshes the working composition and fugacity properties after each iteration. Absolute Newton-vector amounts are synchronized into every stored phase slot before deriving bulk fractions. This prevents incremental trace-species updates beside a large CO₂ inventory, or later reactivation of an inactive slot, from feeding a non-normalized composition to the outlet flash. Components outside the Gibbs database retain their feed inventory. The generic `GibbsReactor` retains its previous iteration behavior while its adiabatic numerical baselines are reviewed. Some acid-gas cases can still exhaust the iteration limit; matching selected ppm assertions is not proof of convergence.
+- The `GibbsReactorCO2` wrapper also refreshes the working composition and fugacity properties after each iteration. Absolute Newton-vector amounts are synchronized into every stored phase slot before deriving bulk fractions. This prevents incremental trace-species updates beside a large CO₂ inventory, or later reactivation of an inactive slot, from feeding a non-normalized composition to the outlet flash. Components outside the Gibbs database retain their feed inventory. Generic reactors opt into this iterative update with `setReconcileCompositionBeforeFugacity(true)`. Both modes synchronize bulk inventory before the outlet flash. Some acid-gas cases can still exhaust the iteration limit; matching selected ppm assertions is not proof of convergence.
 - This is a homogeneous reaction calculation followed by a phase flash, not simultaneous multiphase reactive equilibrium. A condensed feed does not by itself establish validity of the homogeneous reaction model.
 - For solid sulfur (S₈) precipitation, use `ThermodynamicOperations.TPSolidflash()` on the outlet.
 

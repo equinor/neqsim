@@ -236,7 +236,7 @@ public class PhaseTransitionInitiationTest {
     node.initFlowCalc();
 
     // The method should run without error
-    boolean transitionOccurred = node.checkAndInitiatePhaseTransition();
+    node.checkAndInitiatePhaseTransition();
 
     // Result depends on whether conditions favor condensation
     // Just verify the method executes without exception
@@ -273,7 +273,7 @@ public class PhaseTransitionInitiationTest {
     node.initFlowCalc();
 
     // Check if gas phase dominant
-    double gasFraction = node.getPhaseFraction(0);
+    node.getPhaseFraction(0);
 
     // Now simulate cooling (lower temperature)
     hotGas.setTemperature(280.0); // Cool below likely dew point
@@ -288,7 +288,7 @@ public class PhaseTransitionInitiationTest {
     node.initFlowCalc();
 
     // After cooling, should have condensed liquid
-    double newLiquidFraction = node.getPhaseFraction(1);
+    node.getPhaseFraction(1);
 
     // System should now be two-phase (or at least not purely gas)
     assertTrue(node.getPhaseFraction(0) >= 0, "Phase fractions should be defined");
@@ -326,7 +326,7 @@ public class PhaseTransitionInitiationTest {
     node.initFlowCalc();
 
     // Check initial liquid fraction
-    double initialLiquidFraction = node.getPhaseFraction(1);
+    node.getPhaseFraction(1);
 
     // Now simulate heating and pressure drop (conditions favoring bubble formation)
     coldOil.setTemperature(350.0); // Heat above likely bubble point

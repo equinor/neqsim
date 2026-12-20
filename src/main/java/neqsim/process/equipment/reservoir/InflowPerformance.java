@@ -3,22 +3,19 @@ package neqsim.process.equipment.reservoir;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
+import org.apache.commons.math3.stat.regression.SimpleRegression;
 
 /**
- * InflowPerformance class - liquid inflow performance relationships (IPR) for oil wells.
+ * Inflow performance relationships (IPR) for oil and gas wells.
  *
  * <p>
- * The IPR models already available through {@link WellFlow} are all gas forms: they work in squared pressures and
- * MSm3/day. An oil well needs the liquid forms, in which the rate is proportional to the pressure drawdown itself
- * rather than to the difference of its square, and in which the rate is a stock-tank liquid volume in Sm3/day. This
- * class supplies those, as a small self-contained calculation object that can be evaluated from either end - rate from
- * pressure, or pressure from rate - and attached to a {@link WellFlow} through
- * {@link WellFlow#setInflowPerformance(InflowPerformance)}.
+ * Evaluate rate from pressure or pressure from rate. When attaching a relationship through
+ * {@link WellFlow#setInflowPerformance(InflowPerformance)}, use a stock-tank liquid rate basis.
  * </p>
  *
  * <h2>Models</h2>
  * <table>
- * <caption>Liquid inflow performance relationships implemented by this class</caption>
+ * <caption>Inflow performance relationships implemented by this class</caption>
  * <tr>
  * <th>Model</th>
  * <th>Relationship</th>
@@ -46,12 +43,18 @@ import java.util.List;
  * <td>a horizontal drain whose productivity should follow from permeability, net pay and drain length rather than being
  * assumed</td>
  * </tr>
+ * <tr>
+ * <td>BACKPRESSURE</td>
+ * <td>q = C (Pr&sup2; - Pwf&sup2;)^n</td>
+ * <td>gas deliverability described by a back-pressure test</td>
+ * </tr>
  * </table>
  *
  * <h2>Units</h2>
  * <p>
- * Rates are stock-tank liquid Sm3/day, pressures are bara and the productivity index is Sm3/(day&middot;bar). The Darcy
- * productivity helpers additionally take permeability in mD, lengths in m and viscosity in cP.
+ * Rates are stock-tank liquid Sm3/day (or the rate basis of C for back-pressure inflow), pressures are bara and the
+ * productivity index is Sm3/(day&middot;bar). The Darcy productivity helpers additionally take permeability in mD,
+ * lengths in m and viscosity in cP.
  * </p>
  *
  * <h2>Usage</h2>
@@ -98,7 +101,7 @@ public class InflowPerformance implements Serializable {
    */
   public static final double DARCY_PI_CONSTANT = 0.053577;
 
-  /** Liquid inflow performance relationship types. */
+  /** Inflow performance relationship types. */
   public enum Model {
     /** Straight-line inflow, valid above the bubble point only. */
     LINEAR,
@@ -107,7 +110,9 @@ public class InflowPerformance implements Serializable {
     /** Linear above the bubble point, Vogel below it. */
     COMPOSITE,
     /** Composite inflow with a Joshi horizontal-well productivity index. */
-    JOSHI_HORIZONTAL
+    JOSHI_HORIZONTAL,
+    /** Rawlins-Schellhardt (Fetkovich) gas-well deliverability. */
+    BACKPRESSURE
   }
 
   /** Selected inflow relationship. */
@@ -120,19 +125,26 @@ public class InflowPerformance implements Serializable {
   private double bubblePointPressure = 0.0;
   /** Inputs used when the productivity index came from the Joshi solution, may be null. */
   private double[] joshiInputs = null;
+  /** Flow coefficient in the selected rate units per bar^(2n). */
+  private double backPressureCoefficient;
+  /** Dimensionless back-pressure exponent. */
+  private double backPressureExponent;
 
   /**
    * Constructor for InflowPerformance.
    *
-   * @param model inflow relationship to use, must not be null
+   * @param model productivity-index model; for gas deliverability use {@link #backPressure(double, double, double)}
    * @param productivityIndex productivity index in Sm3/(day.bar), must be greater than zero
    * @param reservoirPressure average reservoir pressure in bara, must be greater than zero
    * @param bubblePointPressure bubble point pressure in bara, zero or greater; ignored by {@link Model#LINEAR} and
    * {@link Model#VOGEL}
-   * @throws IllegalArgumentException if the productivity index or the reservoir pressure is not positive
+   * @throws IllegalArgumentException for a back-pressure model or a nonpositive index or pressure
    */
   public InflowPerformance(Model model, double productivityIndex, double reservoirPressure,
       double bubblePointPressure) {
+    if (model == Model.BACKPRESSURE) {
+      throw new IllegalArgumentException("use backPressure(C, n, reservoirPressure) for gas deliverability");
+    }
     if (productivityIndex <= 0.0) {
       throw new IllegalArgumentException("productivity index must be greater than zero, got " + productivityIndex);
     }
@@ -143,6 +155,87 @@ public class InflowPerformance implements Serializable {
     this.productivityIndex = productivityIndex;
     this.reservoirPressure = reservoirPressure;
     this.bubblePointPressure = Math.max(bubblePointPressure, 0.0);
+  }
+
+  /**
+   * Construct a gas-well relationship without a liquid productivity index.
+   *
+   * @param coefficient flow coefficient in rate units per bar^(2n)
+   * @param exponent dimensionless exponent
+   * @param reservoirPressure reservoir pressure in bara
+   */
+  private InflowPerformance(double coefficient, double exponent, double reservoirPressure) {
+    model = Model.BACKPRESSURE;
+    backPressureCoefficient = coefficient;
+    backPressureExponent = exponent;
+    this.reservoirPressure = reservoirPressure;
+  }
+
+  /**
+   * Create a gas-well back-pressure relationship. C defines the rate basis, for example gas Sm3/day. For
+   * FlowlineWellGroup use total liquid Sm3/day: C_liq = C_gas / (GOR * (1 - waterCut)) with positive gas/oil ratio and
+   * fractional water cut below one. No conversion is performed here.
+   *
+   * @param coefficient positive C in rate units per bar^(2n)
+   * @param exponent positive dimensionless n, typically 0.5 to 1
+   * @param reservoirPressure average reservoir pressure in bara
+   * @return a back-pressure relationship
+   * @throws IllegalArgumentException if any argument is nonpositive or nonfinite
+   */
+  public static InflowPerformance backPressure(double coefficient, double exponent, double reservoirPressure) {
+    if (!Double.isFinite(reservoirPressure) || reservoirPressure <= 0.0) {
+      throw new IllegalArgumentException("reservoir pressure must be positive and finite");
+    }
+    if (!Double.isFinite(coefficient) || coefficient <= 0.0 || !Double.isFinite(exponent) || exponent <= 0.0) {
+      throw new IllegalArgumentException("back-pressure coefficient and exponent must be positive and finite");
+    }
+    return new InflowPerformance(coefficient, exponent, reservoirPressure);
+  }
+
+  /**
+   * Fit C and n by least squares of log(rate) against log(Pr squared minus Pwf squared) at one reservoir pressure. Each
+   * test has equal weight in log space.
+   *
+   * @param reservoirPressure average reservoir pressure in bara
+   * @param bottomHolePressures two or more nonnegative flowing pressures in bara below reservoir pressure
+   * @param rates corresponding positive rates on a single basis
+   * @return fitted relationship in the supplied rate units
+   * @throws IllegalArgumentException for invalid data, no drawdown variation or a nonphysical fit
+   */
+  public static InflowPerformance fitBackPressure(double reservoirPressure, double[] bottomHolePressures,
+      double[] rates) {
+    if (bottomHolePressures == null || rates == null || rates.length < 2
+        || bottomHolePressures.length != rates.length) {
+      throw new IllegalArgumentException("back-pressure fit requires at least two paired pressures and rates");
+    }
+    SimpleRegression regression = new SimpleRegression();
+    for (int i = 0; i < rates.length; i++) {
+      double pwf = bottomHolePressures[i];
+      if (!Double.isFinite(pwf) || pwf < 0.0 || pwf >= reservoirPressure || !Double.isFinite(rates[i])
+          || rates[i] <= 0.0) {
+        throw new IllegalArgumentException("invalid flowing pressure or rate at test index " + i);
+      }
+      regression.addData(Math.log((reservoirPressure - pwf) * (reservoirPressure + pwf)), Math.log(rates[i]));
+    }
+    if (!Double.isFinite(regression.getSlope())) {
+      throw new IllegalArgumentException(
+          "back-pressure fit requires distinct drawdowns at a finite reservoir pressure");
+    }
+    return backPressure(Math.exp(regression.getIntercept()), regression.getSlope(), reservoirPressure);
+  }
+
+  /**
+   * Copy the current relationship for independent calibration or depletion.
+   *
+   * @return a separate inflow with the same model, coefficients, pressures and optional Joshi inputs
+   */
+  public InflowPerformance copy() {
+    InflowPerformance result = model == Model.BACKPRESSURE
+        ? backPressure(backPressureCoefficient, backPressureExponent, reservoirPressure)
+        : new InflowPerformance(model, productivityIndex, reservoirPressure, bubblePointPressure);
+    result.bubblePointPressure = bubblePointPressure;
+    result.joshiInputs = getJoshiInputs();
+    return result;
   }
 
   /**
@@ -289,10 +382,44 @@ public class InflowPerformance implements Serializable {
   }
 
   /**
-   * Stock-tank liquid rate delivered at a bottom-hole flowing pressure.
+   * Evaluate the back-pressure law in a consistent unit system, including Pa and kg/s for pipe networks.
+   *
+   * @param coefficient positive C in rate units per pressure unit raised to 2n
+   * @param exponent positive dimensionless n
+   * @param reservoirPressure absolute reservoir pressure
+   * @param bottomHolePressure absolute flowing pressure in the same units
+   * @return production rate in the units of C, zero at shut-in or reverse drawdown
+   */
+  public static double backPressureRate(double coefficient, double exponent, double reservoirPressure,
+      double bottomHolePressure) {
+    double pwf = Math.max(bottomHolePressure, 0.0);
+    double drawdown = (reservoirPressure - pwf) * (reservoirPressure + pwf);
+    return coefficient * Math.pow(Math.max(drawdown, 0.0), exponent);
+  }
+
+  /**
+   * Invert the back-pressure law in a consistent unit system.
+   *
+   * @param coefficient positive C in rate units per pressure unit raised to 2n
+   * @param exponent positive dimensionless n
+   * @param reservoirPressure absolute reservoir pressure
+   * @param rate production rate on the same basis as C
+   * @return flowing pressure in reservoir pressure units, zero at or beyond open flow
+   */
+  public static double backPressureBottomHolePressure(double coefficient, double exponent, double reservoirPressure,
+      double rate) {
+    if (rate >= backPressureRate(coefficient, exponent, reservoirPressure, 0.0)) {
+      return 0.0;
+    }
+    double drawdown = Math.pow(Math.max(rate, 0.0) / coefficient, 1.0 / exponent);
+    return Math.sqrt(Math.max(reservoirPressure * reservoirPressure - drawdown, 0.0));
+  }
+
+  /**
+   * Production rate delivered at a bottom-hole flowing pressure.
    *
    * @param bottomHolePressure bottom-hole flowing pressure in bara, zero or greater
-   * @return liquid rate in Sm3/day, never negative
+   * @return nonnegative liquid Sm3/day, or the rate basis of C for back-pressure inflow
    */
   public double rate(double bottomHolePressure) {
     double pwf = Math.max(bottomHolePressure, 0.0);
@@ -300,6 +427,8 @@ public class InflowPerformance implements Serializable {
       return 0.0;
     }
     switch (model) {
+    case BACKPRESSURE:
+      return backPressureRate(backPressureCoefficient, backPressureExponent, reservoirPressure, pwf);
     case LINEAR:
       return productivityIndex * (reservoirPressure - pwf);
     case VOGEL:
@@ -318,14 +447,16 @@ public class InflowPerformance implements Serializable {
   }
 
   /**
-   * Bottom-hole flowing pressure required to deliver a stock-tank liquid rate.
+   * Bottom-hole flowing pressure required to deliver a production rate.
    *
-   * @param liquidRate liquid rate in Sm3/day, zero or greater
+   * @param liquidRate nonnegative liquid Sm3/day, or the rate basis of C for back-pressure inflow
    * @return bottom-hole flowing pressure in bara; zero when the rate is at or above the absolute open flow
    */
   public double bottomHolePressure(double liquidRate) {
     double rate = Math.max(liquidRate, 0.0);
     switch (model) {
+    case BACKPRESSURE:
+      return backPressureBottomHolePressure(backPressureCoefficient, backPressureExponent, reservoirPressure, rate);
     case LINEAR:
       return Math.max(reservoirPressure - rate / productivityIndex, 0.0);
     case VOGEL:
@@ -346,7 +477,7 @@ public class InflowPerformance implements Serializable {
   /**
    * Absolute open flow: the rate the well would deliver at zero bottom-hole pressure.
    *
-   * @return absolute open flow potential in Sm3/day
+   * @return absolute open flow on the same basis as {@link #rate(double)}
    */
   public double absoluteOpenFlow() {
     return rate(0.0);
@@ -356,7 +487,7 @@ public class InflowPerformance implements Serializable {
    * The inflow performance curve, from the reservoir pressure down to zero.
    *
    * @param points number of points on the curve, at least two
-   * @return a list of two-element arrays holding bottom-hole pressure in bara and rate in Sm3/day
+   * @return pairs of bottom-hole pressure in bara and rate on the basis of {@link #rate(double)}
    * @throws IllegalArgumentException if fewer than two points are requested
    */
   public List<double[]> curve(int points) {
@@ -448,12 +579,30 @@ public class InflowPerformance implements Serializable {
   }
 
   /**
+   * Get the back-pressure flow coefficient.
+   *
+   * @return C in rate units per bar^(2n), or NaN for a productivity-index model
+   */
+  public double getBackPressureCoefficient() {
+    return model == Model.BACKPRESSURE ? backPressureCoefficient : Double.NaN;
+  }
+
+  /**
+   * Get the back-pressure exponent.
+   *
+   * @return dimensionless n, or NaN for a productivity-index model
+   */
+  public double getBackPressureExponent() {
+    return model == Model.BACKPRESSURE ? backPressureExponent : Double.NaN;
+  }
+
+  /**
    * Get the productivity index.
    *
-   * @return productivity index in Sm3/(day.bar)
+   * @return productivity index in Sm3/(day.bar), or NaN for back-pressure inflow
    */
   public double getProductivityIndex() {
-    return productivityIndex;
+    return model == Model.BACKPRESSURE ? Double.NaN : productivityIndex;
   }
 
   /**
@@ -472,10 +621,89 @@ public class InflowPerformance implements Serializable {
    * @throws IllegalArgumentException if the pressure is not positive
    */
   public void setReservoirPressure(double reservoirPressure) {
-    if (reservoirPressure <= 0.0) {
+    if (!Double.isFinite(reservoirPressure) || reservoirPressure <= 0.0) {
       throw new IllegalArgumentException("reservoir pressure must be greater than zero, got " + reservoirPressure);
     }
     this.reservoirPressure = reservoirPressure;
+  }
+
+  /**
+   * Reservoir pressure that reproduces a measured flowing point with the current model and coefficients.
+   *
+   * <p>
+   * Typical use is to reset the reservoir pressure of a well from a downhole gauge and a measured rate before checking
+   * a network model. Back-pressure inflow is inverted analytically, other models by bisection; this object is not
+   * changed.
+   * </p>
+   *
+   * @param bottomHolePressure measured bottom-hole flowing pressure in bara, greater than zero
+   * @param liquidRate measured rate on the basis of {@link #rate(double)}; zero or less returns the flowing pressure
+   * itself
+   * @return reservoir pressure in bara, never below the flowing pressure
+   * @throws IllegalArgumentException if the flowing pressure is not positive, measurements are nonfinite or the
+   * required pressure cannot be found
+   */
+  public double reservoirPressureFor(double bottomHolePressure, double liquidRate) {
+    if (!Double.isFinite(liquidRate) || !Double.isFinite(bottomHolePressure) || bottomHolePressure <= 0.0) {
+      throw new IllegalArgumentException("expected finite rate and positive finite bottom-hole pressure");
+    }
+    if (liquidRate <= 0.0) {
+      return bottomHolePressure;
+    }
+    if (model == Model.BACKPRESSURE) {
+      double drawdown = Math.pow(liquidRate / backPressureCoefficient, 1.0 / backPressureExponent);
+      double pressure = Math.sqrt(bottomHolePressure * bottomHolePressure + drawdown);
+      if (!Double.isFinite(pressure)) {
+        throw new IllegalArgumentException("required reservoir pressure is outside the finite range");
+      }
+      return pressure;
+    }
+    double lo = bottomHolePressure;
+    double hi = bottomHolePressure + liquidRate / productivityIndex + 1.0;
+    double limit = 1000.0 * bottomHolePressure;
+    while (rateAtReservoirPressure(hi, bottomHolePressure) < liquidRate) {
+      hi *= 2.0;
+      if (hi > limit) {
+        throw new IllegalArgumentException("no reservoir pressure up to " + limit + " bara delivers " + liquidRate
+            + " Sm3/day at " + bottomHolePressure + " bara");
+      }
+    }
+    for (int i = 0; i < 100 && hi - lo > 1.0e-9 * hi; i++) {
+      double mid = 0.5 * (lo + hi);
+      if (rateAtReservoirPressure(mid, bottomHolePressure) < liquidRate) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    return 0.5 * (lo + hi);
+  }
+
+  /**
+   * Set the reservoir pressure so that the inflow reproduces a measured flowing point.
+   *
+   * @param bottomHolePressure measured bottom-hole flowing pressure in bara, greater than zero
+   * @param liquidRate measured rate on the basis of {@link #rate(double)}
+   * @return the new reservoir pressure in bara
+   * @throws IllegalArgumentException if the flowing pressure is not positive or the rate cannot be delivered
+   * @see #reservoirPressureFor(double, double)
+   */
+  public double calibrateReservoirPressure(double bottomHolePressure, double liquidRate) {
+    double pr = reservoirPressureFor(bottomHolePressure, liquidRate);
+    setReservoirPressure(pr);
+    return pr;
+  }
+
+  /**
+   * Rate of a copy of this relationship at another reservoir pressure.
+   *
+   * @param trialReservoirPressure reservoir pressure in bara, greater than zero
+   * @param bottomHolePressure flowing pressure in bara
+   * @return stock-tank liquid rate in Sm3/day
+   */
+  private double rateAtReservoirPressure(double trialReservoirPressure, double bottomHolePressure) {
+    return new InflowPerformance(model, productivityIndex, trialReservoirPressure, bubblePointPressure)
+        .rate(bottomHolePressure);
   }
 
   /**

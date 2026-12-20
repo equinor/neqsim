@@ -168,6 +168,10 @@ public class PipelineEvaporationStudyTest {
     EvaporationProfilePoint outlet = result.getProfile().get(1);
 
     assertEquals(PhaseType.AQUEOUS, result.getOutletSystem().getPhase(1).getType());
+    // Ranz-Marshall screening scale for this inlet: Sh ~ 58, D ~ 1.16e-9 m2/s,
+    // d = 0.5 mm, delta C ~ 1181 mol/m3. Allow for the coupled film model.
+    double fluxScale = 58.0 * 1.16e-9 / 0.50e-3 * 1181.0;
+    assertEquals(fluxScale, outlet.getComponentMolarFluxes()[0], 0.35 * fluxScale);
     assertTrue(outlet.getRemainingTrackedPhaseFraction() >= 0.0);
     assertTrue(outlet.getRemainingTrackedPhaseFraction() < 1.0);
     assertTrue(result.getMaximumComponentMolarBalanceError() < 1.0e-10);
@@ -305,8 +309,8 @@ public class PipelineEvaporationStudyTest {
     system.init_x_y();
     system.init(3);
     system.initPhysicalProperties();
-    system.setPhaseType(1, PhaseType.AQUEOUS);
-    system.getPhase(1).setType(PhaseType.AQUEOUS);
+    assertEquals(PhaseType.AQUEOUS, system.getPhase(1).getType());
+    assertEquals(1000.0, system.getPhase(1).getDensity("kg/m3"), 15.0);
     return system;
   }
 }

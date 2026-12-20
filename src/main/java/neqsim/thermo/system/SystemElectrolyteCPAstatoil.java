@@ -3,6 +3,7 @@ package neqsim.thermo.system;
 import neqsim.chemicalreactions.chemicalreaction.ChemicalReactionConcentrationBasis;
 import neqsim.chemicalreactions.chemicalreaction.ChemicalReactionDataSource;
 import neqsim.thermo.phase.PhaseElectrolyteCPAstatoil;
+import neqsim.thermo.phase.PhaseType;
 
 /**
  * This class defines a thermodynamic system using the electrolyte CPA EoS Statoil model.
@@ -13,6 +14,10 @@ import neqsim.thermo.phase.PhaseElectrolyteCPAstatoil;
 public class SystemElectrolyteCPAstatoil extends SystemFurstElectrolyteEos {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+
+  /** Water and carbonate products, the NaCl pair and the light gas feed covered by the standard inventory solve. */
+  private static final java.util.List<String> STANDARD_BRINE_COMPONENTS = java.util.Arrays.asList("water", "Na+", "Cl-",
+      "H3O+", "OH-", "CO2", "HCO3-", "CO3--", "methane", "ethane", "propane", "nitrogen");
 
   /** Whether carbonate chemistry uses the molality-based reaction data. */
   private boolean useMolalCarbonateChemistry;
@@ -34,16 +39,60 @@ public class SystemElectrolyteCPAstatoil extends SystemFurstElectrolyteEos {
    * @param P The pressure in unit bara (absolute pressure)
    */
   public SystemElectrolyteCPAstatoil(double T, double P) {
+    this(T, P, null);
+  }
+
+  /**
+   * Construct a fluid with automatic selection or a specific liquid calibration for comparison.
+   *
+   * @param T temperature in K
+   * @param P pressure in bara
+   * @param profile explicit liquid profile, or null for automatic selection
+   */
+  SystemElectrolyteCPAstatoil(double T, double P, StatoilElectrolyteProfile profile) {
     super(T, P);
     modelName = "Electrolyte-CPA-EOS-statoil";
     attractiveTermNumber = 15;
 
     for (int i = 0; i < numberOfPhases; i++) {
-      phaseArray[i] = new PhaseElectrolyteCPAstatoil();
+      phaseArray[i] = new PhaseElectrolyteCPAstatoil(profile);
       phaseArray[i].setTemperature(T);
       phaseArray[i].setPressure(P);
     }
     this.useVolumeCorrection(true);
+  }
+
+  /**
+   * Select the experimental nonreactive CO2 solubility fit for NaCl, KCl, CaCl2 and MgCl2 in water. See
+   * docs/thermo/ElectrolyteCPAModel.md for the transfer tests and limits.
+   *
+   * @param temperature temperature in K
+   * @param pressure total pressure in bara
+   * @return empty fluid with automatic CPA mixing rule selection
+   */
+  public static SystemElectrolyteCPAstatoil forCO2ChlorideBrine(double temperature, double pressure) {
+    return new SystemElectrolyteCPAstatoil(temperature, pressure, StatoilElectrolyteProfile.CO2_CHLORIDE);
+  }
+
+  /** Select CPA interactions after the feed has been built, unless the caller selected a rule. */
+  private void ensureCpaMixingRule() {
+    if (getMixingRule() == null && getNumberOfComponents() > 0) {
+      autoSelectMixingRule();
+    }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void init(int initType) {
+    ensureCpaMixingRule();
+    super.init(initType);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void init(int initType, int phaseNumber) {
+    ensureCpaMixingRule();
+    super.init(initType, phaseNumber);
   }
 
   /**
@@ -82,6 +131,37 @@ public class SystemElectrolyteCPAstatoil extends SystemFurstElectrolyteEos {
     }
 
     return clonedSystem;
+  }
+
+  /**
+   * Check whether an existing gas and NaCl brine split can use the conservative aqueous inventory with standard
+   * mole-fraction reactions. The phase check excludes single-liquid states and duplicate aqueous stability seeds.
+   * Evaluate before the multiphase stability trial temporarily strips ions from the feed.
+   *
+   * @return true for a reactive methane and CO2 gas over NaCl brine, optionally containing ethane, propane or nitrogen
+   */
+  public boolean supportsStandardBrineInventory() {
+    if (useMolalCarbonateChemistry || !isChemicalSystem() || getHydrateCheck() || !doMultiPhaseCheck()
+        || getNumberOfPhases() != 2 || !hasPhaseType(PhaseType.GAS) || !hasPhaseType(PhaseType.AQUEOUS)) {
+      return false;
+    }
+    for (String name : getComponentNames()) {
+      if (!STANDARD_BRINE_COMPONENTS.contains(name)) {
+        return false;
+      }
+    }
+    return hasComponent("HCO3-") && hasPositiveFeed("water") && hasPositiveFeed("Na+") && hasPositiveFeed("Cl-")
+        && hasPositiveFeed("CO2") && hasPositiveFeed("methane");
+  }
+
+  /**
+   * Check that a named feed component is present in a material amount.
+   *
+   * @param name component name
+   * @return true when the overall mole fraction exceeds the numerical trace threshold
+   */
+  private boolean hasPositiveFeed(String name) {
+    return hasComponent(name) && getComponent(name).getz() > 1.0e-30;
   }
 
   /**

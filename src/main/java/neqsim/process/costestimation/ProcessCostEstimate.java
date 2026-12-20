@@ -9,6 +9,7 @@ import com.google.gson.GsonBuilder;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.mechanicaldesign.MechanicalDesign;
 import neqsim.process.mechanicaldesign.SystemMechanicalDesign;
+import neqsim.process.mechanicaldesign.compressor.CompressorMechanicalDesign;
 import neqsim.process.processmodel.ProcessSystem;
 
 /**
@@ -168,6 +169,7 @@ public class ProcessCostEstimate implements java.io.Serializable {
     private double grassRootsCost;
     private double installationManHours;
     private double weight;
+    private String sizingWarning;
     private double locationFactor = 1.0;
     private CostEstimateBasis estimateBasis = new CostEstimateBasis();
 
@@ -477,6 +479,10 @@ public class ProcessCostEstimate implements java.io.Serializable {
       summary.setGrassRootsCost(costEst.getGrassRootsCost());
       summary.setInstallationManHours(costEst.getInstallationManHours());
       summary.setWeight(mecDesign.getWeightTotal());
+      // Costs can be calculated independently of the system design. Capture the same basis as this weight.
+      if (mecDesign instanceof CompressorMechanicalDesign) {
+        summary.sizingWarning = ((CompressorMechanicalDesign) mecDesign).getImpellerSizingWarning();
+      }
       summary.setLocationFactor(locationFactor);
       summary.setEstimateBasis(costEst.getEstimateBasis());
       equipmentCosts.add(summary);
@@ -758,6 +764,9 @@ public class ProcessCostEstimate implements java.io.Serializable {
       }
     }
     for (EquipmentCostSummary summary : equipmentCosts) {
+      if (summary.sizingWarning != null && !summary.sizingWarning.isEmpty()) {
+        result.addQualityFlag(summary.sizingWarning);
+      }
       result.addMaterialQuantity(summary.getName(), summary.getType(), summary.getWeight(), "kg",
           summary.getLocatedPurchasedEquipmentCost());
     }
@@ -864,6 +873,19 @@ public class ProcessCostEstimate implements java.io.Serializable {
   // ============================================================================
 
   /**
+   * Keep qualifications visible in both summary and per-equipment text exports.
+   *
+   * @param report destination report
+   */
+  private void appendSizingWarnings(StringBuilder report) {
+    for (EquipmentCostSummary item : equipmentCosts) {
+      if (item.sizingWarning != null && !item.sizingWarning.isEmpty()) {
+        report.append("WARNING: ").append(item.sizingWarning).append("\n");
+      }
+    }
+  }
+
+  /**
    * Generate a summary report as text.
    *
    * @return formatted summary report
@@ -877,6 +899,7 @@ public class ProcessCostEstimate implements java.io.Serializable {
     sb.append("Process: ").append(processName).append("\n");
     sb.append("======================================================================\n\n");
 
+    appendSizingWarnings(sb);
     sb.append("CAPITAL COST SUMMARY\n");
     sb.append("----------------------------------------------------------------------\n");
     sb.append(String.format(Locale.US, "Purchased Equipment Cost (PEC):    $%,.0f%n", totalPurchasedEquipmentCost));
@@ -933,6 +956,7 @@ public class ProcessCostEstimate implements java.io.Serializable {
 
     sb.append("======================================================================\n");
     sb.append("EQUIPMENT COST LIST\n");
+    appendSizingWarnings(sb);
     sb.append("======================================================================\n\n");
     sb.append(String.format(Locale.US, "%-20s %-15s %15s %15s %12s%n", "Name", "Type", "PEC (USD)", "TMC (USD)",
         "Man-Hours"));

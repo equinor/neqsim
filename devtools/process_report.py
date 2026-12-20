@@ -626,6 +626,19 @@ def run(args):
         if not os.path.isfile(args.basis):
             raise ReportError("basis file not found: %s" % args.basis)
         basis = psr_basis.load_structured(args.basis)
+        # Stop early with a readable message when structural items the report builder needs are missing
+        # (previously a missing 'conventions' block crashed the Word builder with a KeyError).
+        structural = [
+            f
+            for f in psr_basis.check_basis(basis)
+            if f.get("code") in ("BASIS-TYPE", "BASIS-CONVENTION")
+            or (f.get("code") == "BASIS-MISSING" and f.get("where") in ("conventions", "model", "document"))
+        ]
+        if structural:
+            raise ReportError(
+                "the basis %s lacks items the report needs: %s (copy them from the draft basis written by --init)"
+                % (args.basis, "; ".join(f.get("message", "") for f in structural))
+            )
         basis_cases = basis.get("operating_cases") or []
         if not cases_given and source_type != "data":
             if len(basis_cases) > 1:
@@ -775,6 +788,12 @@ def run(args):
         )
         return 0
 
+    if getattr(args, "single_sheet", False):
+        basis["pfd_single_sheet"] = True
+    if getattr(args, "colour", False):
+        basis["pfd_colour"] = True
+    if getattr(args, "sheet_size", None):
+        basis["pfd_sheet_size"] = args.sheet_size
     summary = psr.run_pipeline(
         data,
         basis,
@@ -943,6 +962,9 @@ def build_parser():
         default=psr_extract.DEFAULT_STD_P_BARA,
         help="standard pressure in bara (default 1.01325)",
     )
+    p.add_argument("--single-sheet", action="store_true", help="Require one PFD sheet")
+    p.add_argument("--sheet-size", choices=["A3", "A2", "A1"], help="PFD paper format")
+    p.add_argument("--colour", action="store_true", help="Colour PFD streams by phase")
     p.add_argument("--quiet", action="store_true", help="print only errors")
     return p
 

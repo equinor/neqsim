@@ -58,7 +58,9 @@ phase-equilibrium residuals do not apply to those timings.
 `solver-work-counts.json` records entry counts for the PR-HV flash harness with
 40 warmup and 10 measurement batches. Baseline and candidate are identical:
 2,122,200 gamma calls, 530,750 volume calls, 3,050 analytical fallbacks,
-2,478,700 dFdV calls, and 3,050 TP flashes. The helpers in `work-counter/` use ASM9
+2,478,700 dFdV calls, and 3,050 TP flashes. To reproduce these counts, use the
+`work-counter/` helpers from `6caba994e2`; the current helper targets the renamed
+`PhaseEos.solveMonicCubic` method. The helpers use ASM9
 method-entry instrumentation on copies of five classes; the selected class-name
 mapping is explicit. Copy the .java.txt sources to their package paths, compile
 against ASM9 and the same target classpath, run Instrument on each named class,

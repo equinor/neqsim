@@ -3,7 +3,11 @@ package neqsim.statistics.parameterfitting;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import neqsim.statistics.parameterfitting.nonlinearparameterfitting.LevenbergMarquardt;
 import neqsim.statistics.parameterfitting.nonlinearparameterfitting.LevenbergMarquardtFunction;
 
@@ -134,6 +138,32 @@ class StatisticsBaseClassTest {
     LevenbergMarquardt optimizer = createOptimizer();
 
     assertEquals(1.25, optimizer.calcChiSquare(), 1.0e-12);
+  }
+
+  /**
+   * Batch fits call calcAbsDev even when no report was requested. The two residuals are -1 and +1, so the relative
+   * deviations cancel in the bias and each contributes 25 percent in absolute terms.
+   *
+   * @throws java.io.UnsupportedEncodingException if UTF-8 is unavailable
+   */
+  @Test
+  @ResourceLock(Resources.SYSTEM_OUT)
+  void calculatesDeviationsWithoutWritingToStandardOutput() throws java.io.UnsupportedEncodingException {
+    StatisticsBaseClass optimizer = createOptimizer();
+    ByteArrayOutputStream output = new ByteArrayOutputStream();
+    PrintStream original = System.out;
+    try (PrintStream capture = new PrintStream(output, true, "UTF-8")) {
+      System.setOut(capture);
+      try {
+        optimizer.calcAbsDev();
+      } finally {
+        System.setOut(original);
+      }
+    }
+    assertEquals(0, output.size(), "Deviation diagnostics must not leak into notebook output");
+    assertEquals(1.25, optimizer.chiSquare, 1.0e-12);
+    assertEquals(0.0, optimizer.biasdev, 1.0e-12);
+    assertEquals(25.0, optimizer.absStdDev, 1.0e-12);
   }
 
   /**

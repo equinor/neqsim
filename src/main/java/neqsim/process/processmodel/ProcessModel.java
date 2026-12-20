@@ -2479,27 +2479,6 @@ public class ProcessModel implements Runnable, Serializable {
   }
 
   /**
-   * Runs all ProcessSystems, using parallel execution for independent systems.
-   *
-   * <p>
-   * If there are multiple independent ProcessSystems (no shared streams between them), they are executed concurrently
-   * using the NeqSim thread pool. Systems that depend on each other are executed sequentially in insertion order.
-   * </p>
-   */
-  private void runAllProcesses() {
-    runAllProcesses(null);
-  }
-
-  /**
-   * Runs runnable ProcessSystems, using parallel execution for independent systems.
-   *
-   * @param runnableAreas process areas to run, or {@code null} to run every area
-   */
-  private void runAllProcesses(java.util.Set<ProcessSystem> runnableAreas) {
-    runAllProcesses(runnableAreas, getAreaExecutionPlan());
-  }
-
-  /**
    * Runs runnable ProcessSystems using a caller-supplied area execution plan.
    *
    * @param runnableAreas process areas to run, or {@code null} to run every area
@@ -2707,27 +2686,6 @@ public class ProcessModel implements Runnable, Serializable {
   }
 
   /**
-   * Runs all ProcessSystems with listener hooks, firing before/after area callbacks sequentially. For dependent
-   * processes (shared streams), runs sequentially with hooks. For independent processes without a listener, delegates
-   * to the parallel strategy.
-   *
-   * @param iterationNumber current outer iteration number (starts at 1)
-   */
-  private void runAllProcessesWithHooks(int iterationNumber) {
-    runAllProcessesWithHooks(iterationNumber, null);
-  }
-
-  /**
-   * Runs all ProcessSystems with listener hooks and optional dirty-area filtering.
-   *
-   * @param iterationNumber current outer iteration number (starts at 1)
-   * @param runnableAreas process areas to run, or {@code null} to run every area
-   */
-  private void runAllProcessesWithHooks(int iterationNumber, java.util.Set<ProcessSystem> runnableAreas) {
-    runAllProcessesWithHooks(iterationNumber, runnableAreas, getAreaExecutionPlan());
-  }
-
-  /**
    * Runs all ProcessSystems with listener hooks using a caller-supplied area plan.
    *
    * @param iterationNumber current outer iteration number (starts at 1)
@@ -2859,74 +2817,6 @@ public class ProcessModel implements Runnable, Serializable {
       }
       return 1;
     }
-  }
-
-  /**
-   * Finds groups of independent ProcessSystems that can run in parallel.
-   *
-   * <p>
-   * Two ProcessSystems are dependent if any outlet stream of one is used as an inlet stream of another. Independent
-   * systems have no shared stream references.
-   * </p>
-   *
-   * @return list of groups, where systems within each group are independent of each other
-   */
-  private List<List<ProcessSystem>> findIndependentProcessGroups() {
-    List<ProcessSystem> allProcesses = new ArrayList<>(processes.values());
-
-    if (allProcesses.size() <= 1) {
-      List<List<ProcessSystem>> result = new ArrayList<>();
-      result.add(allProcesses);
-      return result;
-    }
-
-    // Collect all stream objects for each process
-    List<java.util.Set<Object>> processStreams = new ArrayList<>();
-    for (ProcessSystem process : allProcesses) {
-      java.util.Set<Object> streams = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-      for (Object unit : process.getUnitOperations()) {
-        if (unit instanceof StreamInterface) {
-          streams.add(unit);
-        }
-      }
-      processStreams.add(streams);
-    }
-
-    // Check if any two processes share stream objects
-    boolean hasSharedStreams = false;
-    for (int i = 0; i < allProcesses.size() && !hasSharedStreams; i++) {
-      for (int j = i + 1; j < allProcesses.size() && !hasSharedStreams; j++) {
-        for (Object stream : processStreams.get(i)) {
-          if (processStreams.get(j).contains(stream)) {
-            hasSharedStreams = true;
-            break;
-          }
-        }
-      }
-    }
-
-    List<List<ProcessSystem>> result = new ArrayList<>();
-    if (!hasSharedStreams) {
-      // All independent - single group with all processes
-      result.add(allProcesses);
-    } else {
-      // Has dependencies - each process is its own group (sequential execution)
-      for (ProcessSystem process : allProcesses) {
-        List<ProcessSystem> single = new ArrayList<>();
-        single.add(process);
-        result.add(single);
-      }
-    }
-    return result;
-  }
-
-  /**
-   * Gets cached inter-area execution levels, rebuilding only after topology invalidation.
-   *
-   * @return ordered list of execution levels; each level contains areas that can run in parallel
-   */
-  private List<List<ProcessSystem>> getAreaExecutionLevels() {
-    return getAreaExecutionPlan().levels;
   }
 
   /**
@@ -3236,16 +3126,6 @@ public class ProcessModel implements Runnable, Serializable {
   }
 
   /**
-   * Collect the identity-set of streams that cross area boundaries in the current {@link ProcessModel}. A stream is a
-   * boundary stream if it appears in at least two {@link ProcessSystem}s.
-   *
-   * @return identity-based set of boundary streams (may be empty)
-   */
-  private java.util.Set<Object> collectBoundaryStreams() {
-    return getAreaExecutionPlan().boundaryStreams;
-  }
-
-  /**
    * Capture current boundary stream states by stream object identity.
    *
    * @param boundaryStreams identity-set of streams to capture
@@ -3301,16 +3181,6 @@ public class ProcessModel implements Runnable, Serializable {
       }
     }
     return changed;
-  }
-
-  /**
-   * Selects areas to rerun on the next outer iteration based on changed boundary streams.
-   *
-   * @param changedBoundaryStreams streams that changed beyond convergence tolerance
-   * @return areas to run on the next iteration, or {@code null} to run every area
-   */
-  private java.util.Set<ProcessSystem> getDirtyAreasForNextIteration(java.util.Set<Object> changedBoundaryStreams) {
-    return getDirtyAreasForNextIteration(getAreaExecutionPlan(), changedBoundaryStreams);
   }
 
   /**

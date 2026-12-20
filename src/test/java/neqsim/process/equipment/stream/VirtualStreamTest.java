@@ -38,11 +38,6 @@ public class VirtualStreamTest {
   }
 
   @Test
-  void testRun() {
-    virtStream.run();
-  }
-
-  @Test
   void testSetComposition() {
     virtStream.setComposition(new double[] {0.6, 0.4}, "molefrac");
     virtStream.run();

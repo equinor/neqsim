@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -16,6 +17,7 @@ import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.util.monitor.SeparatorResponse;
 import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
@@ -31,6 +33,61 @@ public class ThreePhaseSeparator extends Separator {
   private static final long serialVersionUID = 1000;
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(ThreePhaseSeparator.class);
+  private transient boolean warnedEfficiency;
+  private transient boolean warnedCarryover;
+  private transient boolean warnedCarryunder;
+
+  /**
+   * Stores the legacy efficiency without changing the three-phase split.
+   *
+   * @param efficiency separator efficiency
+   */
+  @Override
+  public void setEfficiency(double efficiency) {
+    super.setEfficiency(efficiency);
+    if (!warnedEfficiency) {
+      warnedEfficiency = true;
+      warnStoredSetting("setEfficiency");
+    }
+  }
+
+  /**
+   * Stores the liquid carry-over fraction without changing the three-phase split.
+   *
+   * @param liquidCarryoverFraction liquid fraction
+   */
+  @Override
+  public void setLiquidCarryoverFraction(double liquidCarryoverFraction) {
+    super.setLiquidCarryoverFraction(liquidCarryoverFraction);
+    if (!warnedCarryover) {
+      warnedCarryover = true;
+      warnStoredSetting("setLiquidCarryoverFraction");
+    }
+  }
+
+  /**
+   * Stores the gas carry-under fraction without changing the three-phase split.
+   *
+   * @param gasCarryunderFraction gas fraction
+   */
+  @Override
+  public void setGasCarryunderFraction(double gasCarryunderFraction) {
+    super.setGasCarryunderFraction(gasCarryunderFraction);
+    if (!warnedCarryunder) {
+      warnedCarryunder = true;
+      warnStoredSetting("setGasCarryunderFraction");
+    }
+  }
+
+  /**
+   * Identifies the supported phase-transfer API.
+   *
+   * @param setter stored-only setter
+   */
+  private void warnStoredSetting(String setter) {
+    logger.warn("{} does not change the ThreePhaseSeparator '{}' outlet split. Use setEntrainment(value, basis, "
+        + "\"feed\", phaseFrom, phaseTo) for carry-over.", setter, getName());
+  }
 
   StreamInterface waterOutStream = new Stream("waterOutStream", waterSystem);
 
@@ -139,31 +196,40 @@ public class ThreePhaseSeparator extends Separator {
    */
   @Override
   public void setEntrainment(double val, String specType, String specifiedStream, String phaseFrom, String phaseTo) {
-    this.specifiedStream = specifiedStream;
+    boolean changed;
     if (phaseFrom.equals("gas") && phaseTo.equals("aqueous")) {
+      changed = val != gasInAqueous || !Objects.equals(specType, gasInAqueousSpec);
       gasInAqueous = val;
       gasInAqueousSpec = specType;
-    }
-    if (phaseFrom.equals("gas") && phaseTo.equals("oil")) {
+    } else if (phaseFrom.equals("gas") && phaseTo.equals("oil")) {
+      changed = val != gasInOil || !Objects.equals(specType, gasInOilSpec);
       gasInOil = val;
       gasInOilSpec = specType;
-    }
-    if (phaseFrom.equals("oil") && phaseTo.equals("aqueous")) {
+    } else if (phaseFrom.equals("oil") && phaseTo.equals("aqueous")) {
+      changed = val != oilInAqueous || !Objects.equals(specType, oilInAqueousSpec);
       oilInAqueous = val;
       oilInAqueousSpec = specType;
-    }
-    if (phaseFrom.equals("oil") && phaseTo.equals("gas")) {
+    } else if (phaseFrom.equals("oil") && phaseTo.equals("gas")) {
+      changed = val != oilInGas || !Objects.equals(specType, oilInGasSpec);
       oilInGas = val;
       oilInGasSpec = specType;
-    }
-    if (phaseFrom.equals("aqueous") && phaseTo.equals("gas")) {
+    } else if (phaseFrom.equals("aqueous") && phaseTo.equals("gas")) {
+      changed = val != aqueousInGas || !Objects.equals(specType, aqueousInGasSpec);
       aqueousInGas = val;
       aqueousInGasSpec = specType;
-    }
-    if (phaseFrom.equals("aqueous") && phaseTo.equals("oil")) {
+    } else if (phaseFrom.equals("aqueous") && phaseTo.equals("oil")) {
+      changed = val != aqueousInOil || !Objects.equals(specType, aqueousInOilSpec);
       aqueousInOil = val;
       aqueousInOilSpec = specType;
+    } else {
+      return;
     }
+    // A transfer can change the split at constant feed. Reapplying the same settings, as a
+    // subsea station does on every run, must not force a new vessel flash.
+    if (changed || !Objects.equals(this.specifiedStream, specifiedStream)) {
+      invalidateRunCache();
+    }
+    this.specifiedStream = specifiedStream;
   }
 
   /**
@@ -261,10 +327,18 @@ public class ThreePhaseSeparator extends Separator {
   @Override
   public void setInletStream(StreamInterface inletStream) {
     super.setInletStream(inletStream);
+    if (waterOutStream != null && waterOutStream.getFluid() != null) {
+      return;
+    }
 
-    thermoSystem = inletStream.getThermoSystem().clone();
-    waterSystem = thermoSystem.phaseToSystem(thermoSystem.getPhases()[1]);
-    waterOutStream = new Stream("waterOutStream", waterSystem);
+    // Name-only construction creates a placeholder that downstream equipment can already reference.
+    SystemInterface seed = inletStream.getFluid().clone();
+    waterSystem = seed.getTotalNumberOfMoles() == 0.0 ? seed : seed.phaseToSystem(seed.getPhases()[1]);
+    if (waterOutStream == null) {
+      waterOutStream = new Stream("waterOutStream", waterSystem);
+    } else {
+      waterOutStream.setThermoSystem(waterSystem);
+    }
   }
 
   /**
@@ -277,9 +351,9 @@ public class ThreePhaseSeparator extends Separator {
   }
 
   /**
-   * getOilOutStream.
+   * Returns the oil product. A dry feed can yield two distinct oil phases in this stream.
    *
-   * @return a {@link neqsim.process.equipment.stream.StreamInterface} object
+   * @return the oil outlet stream
    */
   public StreamInterface getOilOutStream() {
     return liquidOutStream;
@@ -484,9 +558,9 @@ public class ThreePhaseSeparator extends Separator {
       setCalculationIdentifier(id);
       return;
     }
-    lastEnthalpy = inletStreamMixer.getOutletStream().getFluid().getEnthalpy();
-    lastFlowRate = inletStreamMixer.getOutletStream().getFlowRate("kg/hr");
-    lastPressure = inletStreamMixer.getOutletStream().getPressure();
+    lastEnthalpy = enthalpy;
+    lastFlowRate = flow;
+    lastPressure = pres;
     lastPressureDrop = getPressureDrop();
     thermoSystem2 = inletStreamMixer.getOutletStream().getThermoSystem().clone();
 
@@ -496,8 +570,8 @@ public class ThreePhaseSeparator extends Separator {
       thermoSystem2.setPressure(thermoSystem2.getPressure() - getPressureDrop());
     }
 
-    if (!thermoSystem2.doMultiPhaseCheck()) {
-      useTempMultiPhaseCheck = true;
+    useTempMultiPhaseCheck = !thermoSystem2.doMultiPhaseCheck();
+    if (useTempMultiPhaseCheck) {
       thermoSystem2.setMultiPhaseCheck(true);
     }
 
@@ -527,21 +601,19 @@ public class ThreePhaseSeparator extends Separator {
       updateThreePhaseEntrainment();
     }
 
-    // thermoSystem.display();
-    thermoSystem2.addPhaseFractionToPhase(gasInAqueous, gasInAqueousSpec, specifiedStream, "gas", "aqueous");
-    thermoSystem2.addPhaseFractionToPhase(gasInOil, gasInOilSpec, specifiedStream, "gas", "oil");
-    thermoSystem2.addPhaseFractionToPhase(oilInAqueous, oilInAqueousSpec, specifiedStream, "oil", "aqueous");
-    thermoSystem2.addPhaseFractionToPhase(oilInGas, oilInGasSpec, specifiedStream, "oil", "gas");
-    thermoSystem2.addPhaseFractionToPhase(aqueousInGas, aqueousInGasSpec, specifiedStream, "aqueous", "gas");
-    thermoSystem2.addPhaseFractionToPhase(aqueousInOil, aqueousInOilSpec, specifiedStream, "aqueous", "oil");
-    // thermoSystem.init_x_y();
-    // thermoSystem.display();
-    // thermoSystem.init(3);
-    // thermoSystem.setMultiPhaseCheck(false);
+    // Entrainment redistributes material between existing phases without changing the active
+    // phase map. Reuse the presence checks for extraction and reflash only receiving products.
+    boolean hasGas = thermoSystem2.hasPhaseType(PhaseType.GAS);
+    boolean hasOil = thermoSystem2.hasPhaseType(PhaseType.OIL);
+    boolean hasAqueous = thermoSystem2.hasPhaseType(PhaseType.AQUEOUS);
+    transferEntrainment(gasInAqueous, gasInAqueousSpec, "gas", "aqueous");
+    transferEntrainment(gasInOil, gasInOilSpec, "gas", "oil");
+    transferEntrainment(oilInAqueous, oilInAqueousSpec, "oil", "aqueous");
+    transferEntrainment(oilInGas, oilInGasSpec, "oil", "gas");
+    transferEntrainment(aqueousInGas, aqueousInGasSpec, "aqueous", "gas");
+    transferEntrainment(aqueousInOil, aqueousInOilSpec, "aqueous", "oil");
 
-    // //gasSystem = thermoSystem.phaseToSystem(0);
-    // //gasOutStream.setThermoSystem(gasSystem);
-    if (thermoSystem2.hasPhaseType("gas")) {
+    if (hasGas) {
       gasOutStream.setThermoSystemFromPhase(thermoSystem2, "gas");
     } else {
       // No gas phase - set empty system with very low flow
@@ -551,12 +623,10 @@ public class ThreePhaseSeparator extends Separator {
       gasOutStream.setThermoSystem(emptyGasSystem);
     }
 
-    // quidSystem = thermoSystem.phaseToSystem(1);
-    // liquidOutStream.setThermoSystem(liquidSystem);
-    if (thermoSystem2.hasPhaseType("oil")) {
-      // thermoSystem.display();
-      liquidOutStream.setThermoSystemFromPhase(thermoSystem2, "oil");
-      // thermoSystem.display();
+    if (hasOil) {
+      // A dry CO2-rich feed can split into two OIL phases. The liquid selector retains both by
+      // index, whereas a name lookup selects only the first. Keep free water on its own outlet.
+      liquidOutStream.setThermoSystemFromPhase(thermoSystem2, hasAqueous ? "oil" : "liquid");
     } else {
       // No oil phase - set empty system with very low flow
       SystemInterface emptyOilSystem = thermoSystem2.getEmptySystemClone();
@@ -565,9 +635,7 @@ public class ThreePhaseSeparator extends Separator {
       liquidOutStream.setThermoSystem(emptyOilSystem);
     }
 
-    // waterSystem = thermoSystem.phaseToSystem(2);
-    // waterOutStream.setThermoSystem(waterSystem);
-    if (thermoSystem2.hasPhaseType("aqueous")) {
+    if (hasAqueous) {
       waterOutStream.setThermoSystemFromPhase(thermoSystem2, "aqueous");
     } else {
       // No aqueous phase - set empty system with very low flow
@@ -576,19 +644,18 @@ public class ThreePhaseSeparator extends Separator {
       emptyAqueousSystem.init(0);
       waterOutStream.setThermoSystem(emptyAqueousSystem);
     }
-    if (thermoSystem2.hasPhaseType("gas") && thermoSystem2.getNumberOfComponents() > 1
-        && (oilInGas != 0.0 || aqueousInGas != 0.0)) {
+    boolean mixture = thermoSystem2.getNumberOfComponents() > 1;
+    if (hasGas && mixture && ((hasOil && oilInGas > 0.0) || (hasAqueous && aqueousInGas > 0.0))) {
       gasOutStream.run(id);
     } else {
       finalizePhaseOutlet(gasOutStream, id);
     }
-    if (thermoSystem2.hasPhaseType("oil") && thermoSystem2.getNumberOfComponents() > 1
-        && (gasInOil != 0.0 || aqueousInOil != 0.0)) {
+    if (hasOil && mixture && ((hasGas && gasInOil > 0.0) || (hasAqueous && aqueousInOil > 0.0))) {
       liquidOutStream.run(id);
     } else {
       finalizePhaseOutlet(liquidOutStream, id);
     }
-    if (thermoSystem2.hasPhaseType("aqueous") && thermoSystem2.getNumberOfComponents() > 1) {
+    if (hasAqueous && mixture) {
       waterOutStream.run(id);
     } else {
       finalizePhaseOutlet(waterOutStream, id);
@@ -599,6 +666,20 @@ public class ThreePhaseSeparator extends Separator {
       initializeTransientCalculation();
     }
     setCalculationIdentifier(id);
+  }
+
+  /**
+   * Skips the system's phase lookups for inactive entrainment paths, including all six by default.
+   *
+   * @param fraction specified entrainment fraction
+   * @param basis mole, mass or volume basis
+   * @param from donor phase
+   * @param to receiving phase
+   */
+  private void transferEntrainment(double fraction, String basis, String from, String to) {
+    if (fraction > 0.0) {
+      thermoSystem2.addPhaseFractionToPhase(fraction, basis, specifiedStream, from, to);
+    }
   }
 
   /**
@@ -1202,49 +1283,6 @@ public class ThreePhaseSeparator extends Separator {
 
   /** {@inheritDoc} */
   @Override
-  public double getMassBalance(String unit) {
-    double inletFlow = 0.0;
-    for (int i = 0; i < numberOfInputStreams; i++) {
-      if (inletStreamMixer.getStream(i).getFlowRate(unit) > 1e-10) {
-        inletStreamMixer.getStream(i).getFluid().init(3);
-        inletFlow += inletStreamMixer.getStream(i).getFluid().getFlowRate(unit);
-      }
-    }
-
-    // Only initialize and get flow rates for phases that actually exist
-    double waterFlow = 0.0;
-    double oilFlow = 0.0;
-    double gasFlow = 0.0;
-
-    if (thermoSystem.hasPhaseType("aqueous")) {
-      getWaterOutStream().getThermoSystem().init(3);
-      waterFlow = getWaterOutStream().getThermoSystem().getFlowRate(unit);
-      if (waterFlow < 1e-10) {
-        waterFlow = 0.0;
-      }
-    }
-
-    if (thermoSystem.hasPhaseType("oil")) {
-      getOilOutStream().getThermoSystem().init(3);
-      oilFlow = getOilOutStream().getThermoSystem().getFlowRate(unit);
-      if (oilFlow < 1e-10) {
-        oilFlow = 0.0;
-      }
-    }
-
-    if (thermoSystem.hasPhaseType("gas")) {
-      getGasOutStream().getThermoSystem().init(3);
-      gasFlow = getGasOutStream().getThermoSystem().getFlowRate(unit);
-      if (gasFlow < 1e-10) {
-        gasFlow = 0.0;
-      }
-    }
-
-    return waterFlow + oilFlow + gasFlow + getHeldBackMercuryFlow(unit) - inletFlow;
-  }
-
-  /** {@inheritDoc} */
-  @Override
   protected void invalidateRunCache() {
     super.invalidateRunCache();
     lastEnthalpy = Double.NaN;
@@ -1298,90 +1336,6 @@ public class ThreePhaseSeparator extends Separator {
   // ====================
 
   /**
-   * {@inheritDoc}
-   *
-   * <p>
-   * For three-phase separator, oil retention time is calculated for the oil layer between the water-oil interface (NIL)
-   * and the oil surface (NLL).
-   * </p>
-   */
-  @Override
-  public double calcOilRetentionTime() {
-    if (thermoSystem == null || !thermoSystem.hasPhaseType("oil")) {
-      return Double.POSITIVE_INFINITY; // No oil - infinite retention
-    }
-
-    double nll = getMechanicalDesign().getNLL();
-    double nil = getMechanicalDesign().getNIL();
-    double effLiquidLength = getMechanicalDesign().getEffectiveLengthLiquid();
-    double id = getInternalDiameter();
-
-    if (nll <= 0) {
-      nll = id * 0.50; // Default 50% of ID
-    }
-    if (nil <= 0) {
-      nil = id * 0.20; // Default 20% of ID (water-oil interface)
-    }
-    if (effLiquidLength <= 0) {
-      effLiquidLength = getSeparatorLength() * 0.82;
-    }
-
-    // Oil volume between NIL (water-oil interface) and NLL (oil surface)
-    double oilArea = calcSegmentArea(id, nll) - calcSegmentArea(id, nil);
-    double oilVolume = oilArea * effLiquidLength; // m³
-
-    // Oil flow rate
-    int oilIndex = thermoSystem.getPhaseNumberOfPhase("oil");
-    double oilFlowRate = thermoSystem.getPhase(oilIndex).getFlowRate("m3/hr") / 60.0; // m³/min
-
-    if (oilFlowRate <= 0) {
-      return Double.POSITIVE_INFINITY;
-    }
-
-    return oilVolume / oilFlowRate; // minutes
-  }
-
-  /**
-   * {@inheritDoc}
-   *
-   * <p>
-   * For three-phase separator, water retention time is calculated for the water layer below the water-oil interface
-   * (NIL).
-   * </p>
-   */
-  @Override
-  public double calcWaterRetentionTime() {
-    if (thermoSystem == null || !thermoSystem.hasPhaseType("aqueous")) {
-      return Double.POSITIVE_INFINITY; // No water - infinite retention
-    }
-
-    double nil = getMechanicalDesign().getNIL();
-    double effLiquidLength = getMechanicalDesign().getEffectiveLengthLiquid();
-    double id = getInternalDiameter();
-
-    if (nil <= 0) {
-      nil = id * 0.20; // Default 20% of ID (water-oil interface)
-    }
-    if (effLiquidLength <= 0) {
-      effLiquidLength = getSeparatorLength() * 0.82;
-    }
-
-    // Water volume below NIL (water-oil interface)
-    double waterArea = calcSegmentArea(id, nil);
-    double waterVolume = waterArea * effLiquidLength; // m³
-
-    // Water flow rate
-    int waterIndex = thermoSystem.getPhaseNumberOfPhase("aqueous");
-    double waterFlowRate = thermoSystem.getPhase(waterIndex).getFlowRate("m3/hr") / 60.0; // m³/min
-
-    if (waterFlowRate <= 0) {
-      return Double.POSITIVE_INFINITY;
-    }
-
-    return waterVolume / waterFlowRate; // minutes
-  }
-
-  /**
    * Calculate the oil-water interface settling time. This is the time for oil droplets to rise through the water layer
    * and water droplets to settle through the oil layer.
    *
@@ -1410,7 +1364,6 @@ public class ThreePhaseSeparator extends Separator {
     // Oil layer thickness
     double oilLayerThickness = nll - nil;
     // Water layer thickness
-    double waterLayerThickness = nil;
 
     // Get densities and viscosity
     double oilDensity = thermoSystem.getPhase("oil").getDensity("kg/m3");

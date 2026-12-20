@@ -249,7 +249,10 @@ public class PhaseSrkCPA extends PhaseSrkEos implements PhaseCPAInterface {
   public void init(double totalNumberOfMoles, int numberOfComponents, int initType, PhaseType pt, double beta) {
     boolean changedAssosiationStatus = false;
 
-    if (initType == 0) {
+    // Explicit non-equilibrium phases can enter directly at init(1..3). Build the
+    // association sites before calcDelta on first use. Calling system.init(0) here
+    // would replace the imposed phase compositions with the feed composition.
+    if (initType == 0 || activeAccosComp == null || activeAccosComp.length != numberOfComponents) {
       activeAccosComp = new int[numberOfComponents];
       for (int i = 0; i < numberOfComponents; i++) {
         if (PhaseCPAInterface.hasNegligibleAssociation(componentArray[i], totalNumberOfMoles)) {
@@ -1536,7 +1539,13 @@ public class PhaseSrkCPA extends PhaseSrkEos implements PhaseCPAInterface {
     loadSiteScratch(n);
     final ComponentSrkCPA[] comps = siteComps;
     final int[] siteIdx = assSiteNumber;
-    System.arraycopy(siteMoles, 0, m, 0, n);
+    // A component can have active sites from the feed but exactly zero moles in this phase.
+    // The extensive Hessian then has a zero row and the amount derivatives divide by zero.
+    // Take the dilute limit only in the matrix weights. Keep positive traces, the mass-action
+    // iteration and all component inventories unchanged.
+    for (int k = 0; k < n; k++) {
+      m[k] = siteMoles[k] == 0.0 ? numberOfMolesInPhase * 1.0e-50 : siteMoles[k];
+    }
 
     final double totvolume = getTotalVolume();
     for (int i = 0; i < n; i++) {

@@ -47,7 +47,6 @@ public class ConstantMassExpansion extends BasePVTsimulation {
   private double[] gasVolume = null;
   boolean saturationConditionFound = false;
   private double saturationIsoThermalCompressibility = 0.0;
-  double[] temperatures = null;
 
   /**
    * Constructor for ConstantMassExpansion.
@@ -62,6 +61,9 @@ public class ConstantMassExpansion extends BasePVTsimulation {
    * calcSaturationConditions.
    */
   public void calcSaturationConditions() {
+    if (!Double.isNaN(temperature)) {
+      getThermoSystem().setTemperature(temperature, temperatureUnit);
+    }
     getThermoSystem().setPressure(1.0);
     do {
       getThermoSystem().setPressure(getThermoSystem().getPressure() + 10.0);
@@ -172,9 +174,6 @@ public class ConstantMassExpansion extends BasePVTsimulation {
     viscosityOil = new double[pressures.length];
     oilDensity = new double[pressures.length];
     gasExpensionFactor = new double[pressures.length];
-    if (!Double.isNaN(temperature)) {
-      getThermoSystem().setTemperature(temperature, temperatureUnit);
-    }
     if (!saturationConditionFound) {
       calcSaturationConditions();
       try {
@@ -195,8 +194,7 @@ public class ConstantMassExpansion extends BasePVTsimulation {
     saturationVolume = correctedVolume(getThermoSystem());
     saturationPressure = getThermoSystem().getPressure();
     Zsaturation = getThermoSystem().getZvolcorr();
-    saturationIsoThermalCompressibility = -1.0 / getThermoSystem().getPhase(0).getVolume()
-        / getThermoSystem().getPhase(0).getdPdVTn();
+    saturationIsoThermalCompressibility = getThermoSystem().getPhase(0).getCorrectedIsothermalCompressibility();
 
     for (int i = 0; i < pressures.length; i++) {
       // getThermoSystem().init(0);
@@ -226,8 +224,7 @@ public class ConstantMassExpansion extends BasePVTsimulation {
       Zgas[i] = getThermoSystem().getPhase(0).getZvolcorr();
       if (getThermoSystem().getNumberOfPhases() == 1) {
         viscosity[i] = getThermoSystem().getPhase(0).getViscosity();
-        isoThermalCompressibility[i] = -1.0 / getThermoSystem().getPhase(0).getVolume()
-            / getThermoSystem().getPhase(0).getdPdVTn();
+        isoThermalCompressibility[i] = getThermoSystem().getPhase(0).getCorrectedIsothermalCompressibility();
         Yfactor[i] = Double.NaN;
         liquidRelativeVolume[i] = Double.NaN;
       }
@@ -444,7 +441,7 @@ public class ConstantMassExpansion extends BasePVTsimulation {
   /**
    * Getter for the field <code>isoThermalCompressibility</code>.
    *
-   * @return the isoThermalCompressibility
+   * @return single-phase compressibility in 1/bar on the cell volume basis, or NaN for multiphase rows
    */
   public double[] getIsoThermalCompressibility() {
     return isoThermalCompressibility;
@@ -453,21 +450,30 @@ public class ConstantMassExpansion extends BasePVTsimulation {
   /**
    * Getter for the field <code>saturationIsoThermalCompressibility</code>.
    *
-   * @return the saturationIsoThermalCompressibility
+   * @return single-phase saturation compressibility in 1/bar on the cell volume basis
    */
   public double getSaturationIsoThermalCompressibility() {
     return saturationIsoThermalCompressibility;
   }
 
   /**
-   * setTemperaturesAndPressures.
+   * Configures one isothermal expansion. The cell and its saturation reference must share the same temperature.
    *
-   * @param temperature an array of type double
-   * @param pressure an array of type double
+   * @param temperature common experiment temperature repeated at each pressure, in K
+   * @param pressure pressure schedule in bara
+   * @throws IllegalArgumentException for missing, empty or unequal arrays or a non-isothermal or invalid temperature
    */
   public void setTemperaturesAndPressures(double[] temperature, double[] pressure) {
+    if (temperature == null || pressure == null || temperature.length == 0 || temperature.length != pressure.length) {
+      throw new IllegalArgumentException("CCE requires one temperature per pressure and at least one pressure");
+    }
+    for (double value : temperature) {
+      if (!Double.isFinite(value) || value <= 0.0 || value != temperature[0]) {
+        throw new IllegalArgumentException("CCE requires one common positive finite temperature in K");
+      }
+    }
+    setTemperature(temperature[0], "K");
     this.pressures = pressure;
-    this.temperatures = temperature;
     experimentalData = new double[temperature.length][1];
   }
 

@@ -6,6 +6,8 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 DOCS = Path(__file__).resolve().parent
+FIELD_DEVELOPMENT_OVERVIEW = DOCS / "fielddevelopment/README.md"
+REFERENCE_MANUAL_INDEX = DOCS / "REFERENCE_MANUAL_INDEX.md"
 HOST_TIE_IN_PAGE = DOCS / "fielddevelopment/HOST_TIE_IN_CAPACITY.md"
 HOST_TIE_IN_TEST = (
     DOCS.parent
@@ -38,6 +40,8 @@ SCOPE_PAGES = (
     DOCS / "fielddevelopment/LATE_LIFE_OPERATIONS.md",
     DOCS / "fielddevelopment/MATHEMATICAL_REFERENCE.md",
     DOCS / "fielddevelopment/MULTI_SCENARIO_PRODUCTION_OPTIMIZATION.md",
+    DOCS / "fielddevelopment/PUBLISHED_ARRIVAL_TEMPERATURE_ACCEPTANCE.md",
+    DOCS / "fielddevelopment/SURF_LINE_DESIGN_OPTIMIZATION.md",
     DOCS / "fielddevelopment/README.md",
     DOCS / "process/DESIGN_FRAMEWORK.md",
     DOCS / "process/design/templates_guide.md",
@@ -161,7 +165,7 @@ class EngineeringSafetyFieldDocumentationContractTest(unittest.TestCase):
     """Protect the frozen rotation-scope-4 documentation surface."""
 
     def test_frozen_scope_exists(self):
-        self.assertEqual(44, len(SCOPE_PAGES))
+        self.assertEqual(46, len(SCOPE_PAGES))
         for page in SCOPE_PAGES:
             with self.subTest(page=page):
                 self.assertTrue(page.is_file())
@@ -184,14 +188,6 @@ class EngineeringSafetyFieldDocumentationContractTest(unittest.TestCase):
                 rendered = remove_fenced_code(body)
                 headings = re.findall(r"^#\s+(.+?)\s*$", rendered, re.MULTILINE)
                 self.assertEqual([], headings)
-
-    def test_pages_have_balanced_fenced_code(self):
-        for page in SCOPE_PAGES:
-            with self.subTest(page=page):
-                _title, _description, body = parse_front_matter(
-                    page.read_text(encoding="utf-8")
-                )
-                remove_fenced_code(body)
 
     def test_pages_use_supported_math_delimiters(self):
         unsupported = re.compile(r"\\\[|\\\]|\\\(|\\\)")
@@ -221,6 +217,25 @@ class EngineeringSafetyFieldDocumentationContractTest(unittest.TestCase):
                         any(candidate.exists() for candidate in candidates),
                         "Unresolved repository-relative target",
                     )
+
+    def test_surf_thermal_design_guides_are_indexed(self):
+        overview = FIELD_DEVELOPMENT_OVERVIEW.read_text(encoding="utf-8")
+        reference_index = REFERENCE_MANUAL_INDEX.read_text(encoding="utf-8")
+        routes = (
+            (
+                "SURF_LINE_DESIGN_OPTIMIZATION",
+                "fielddevelopment/SURF_LINE_DESIGN_OPTIMIZATION.md",
+            ),
+            (
+                "PUBLISHED_ARRIVAL_TEMPERATURE_ACCEPTANCE",
+                "fielddevelopment/PUBLISHED_ARRIVAL_TEMPERATURE_ACCEPTANCE.md",
+            ),
+        )
+
+        for overview_route, reference_route in routes:
+            with self.subTest(overview_route=overview_route):
+                self.assertEqual(overview.count(f"]({overview_route})"), 1)
+                self.assertEqual(reference_index.count(f"]({reference_route})"), 1)
 
     def test_host_tie_in_nameplate_quickstart_is_executable(self):
         page = HOST_TIE_IN_PAGE.read_text(encoding="utf-8")
@@ -253,10 +268,14 @@ class EngineeringSafetyFieldDocumentationContractTest(unittest.TestCase):
         regression = FIELD_LIFECYCLE_TEST.read_text(encoding="utf-8")
 
         for source_link in (
-            "../../src/main/java/neqsim/process/fielddevelopment/lifecycle/"
-            "NorwegianOilFieldCase.java",
-            "../../src/test/java/neqsim/process/fielddevelopment/lifecycle/"
-            "NorwegianOilFieldLifecycleTest.java",
+            (
+                "../../src/main/java/neqsim/process/fielddevelopment/lifecycle/"
+                "NorwegianOilFieldCase.java"
+            ),
+            (
+                "../../src/test/java/neqsim/process/fielddevelopment/lifecycle/"
+                "NorwegianOilFieldLifecycleTest.java"
+            ),
         ):
             with self.subTest(source_link=source_link):
                 self.assertIn(source_link, page)
@@ -286,10 +305,14 @@ class EngineeringSafetyFieldDocumentationContractTest(unittest.TestCase):
         self.assertNotIn("System.out", page)
         self.assertNotIn("System.err", page)
         for source_link in (
-            "../../src/test/java/neqsim/process/util/example/"
-            "ESDBlowdownSystemExample.java",
-            "../../src/test/java/neqsim/process/equipment/valve/"
-            "BlowdownValveESDSystemTest.java",
+            (
+                "../../src/test/java/neqsim/process/util/example/"
+                "ESDBlowdownSystemExample.java"
+            ),
+            (
+                "../../src/test/java/neqsim/process/equipment/valve/"
+                "BlowdownValveESDSystemTest.java"
+            ),
         ):
             with self.subTest(source_link=source_link):
                 self.assertIn(source_link, page)

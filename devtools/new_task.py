@@ -2313,7 +2313,7 @@ def _docx_to_markdown(path):
         from docx.text.paragraph import Paragraph
     except ImportError:
         raise ValueError(
-            "Reading a .docx prompt file needs python-docx " "(pip install python-docx)"
+            "Reading a .docx prompt file needs python-docx (pip install python-docx)"
         )
     document = docx.Document(path)
     blocks = []
@@ -2594,6 +2594,15 @@ def create_task(
                 f.write(ui)
         except Exception as e:
             print(f"  WARNING: could not seed user_input.md ({e})")
+        else:
+            # Fingerprint the seeded prompt so the validator can tell when the
+            # append-only audit log was overwritten or recreated.
+            try:
+                from validate_task_results import record_prompt_fingerprint
+
+                record_prompt_fingerprint(task_dir)
+            except Exception as e:
+                print(f"  WARNING: could not fingerprint user_input.md ({e})")
 
     # Pull controlled documents automatically when a retrieval backend is
     # configured (same zero-argument path agents use in chat). Non-fatal.
@@ -2703,7 +2712,9 @@ def main():
     options, remaining = parser.parse_known_args()
     try:
         if options.set_base_folder is not None:
-            print(f"Saved base folder: {save_default_base_folder(options.set_base_folder)}")
+            print(
+                f"Saved base folder: {save_default_base_folder(options.set_base_folder)}"
+            )
             return
         if options.reset_base_folder:
             clear_default_base_folder()

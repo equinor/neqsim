@@ -104,6 +104,9 @@ Default is a clean PFD. Choose the detail the reader needs:
 | `INSTRUMENTED` | also every measurement device added to the process (`process.add(transmitter)`): PT, PDT, TT, LT, FT, AT, gas/fire detectors, connected to the vessel or line measured |
 | `SAFETY` | also PSV set pressures, HIPPS closure times, ESD/PSD/HIPPS/blowdown valves as actuated valves, rupture discs, and the logic passed to `addSafetyLogic(...)` (ESDLogic, HIPPSLogic, SafetyInstrumentedFunction, ShutdownLogic) as SIS interlocks with signal lines to their final elements |
 
+When control loops are requested, check `getWarnings()` after export. A drawing with no controller bubbles
+raises one warning across all areas. Check controller attachments or use `PROCESS` when loops are out of scope.
+
 Standards: ISA 5.1 symbols and identification letters by default (field circle, BPCS circle-in-square, SIS
 diamond-in-square, loop number from the device tag); `IEC_62424` gives PCE-request ovals. Process systems do not store
 safety logic, so pass the logic objects of the safety simulation. Tag devices and controllers with project tags
@@ -232,3 +235,10 @@ reserve room for the label under each symbol.
   `drawio_preview.py --library` and look at it.
 - Related: `professional-process-overview` (one-sheet A3 PDF/SVG overview), `neqsim-pfd-layout-review` (layout gate),
   `neqsim-dexpi-conformance-validation` (DEXPI P&IDs). Docs: `docs/process/processmodel/drawio_pfd_export.md`.
+
+For MCP, set `includeDrawio` to true inside the `runProcess` definition. Read the per-sheet verdicts before using the compressed editable drawing. The server withholds XML on a failed or unavailable check.
+
+For a working copy, explicitly set both `includeDrawio` and `allowDrawioWarnings`
+to true. A WARN result is an editable review copy only. Keep the findings with
+the file. Correct them, repeat strict checking and inspect the rendered sheets
+before issue. FAIL and UNAVAILABLE still withhold the drawing.

@@ -291,7 +291,15 @@ public class LeachmanTest {
     assertEquals(Leachmancompressor.getOutletStream().getTemperature("C"),
         SRKcompressor.getOutletStream().getTemperature("C"), 1e-5);
     assertEquals(Leachmancompressor.getPower("MW"), SRKcompressor.getPower("MW"), 1e-8);
-    assertEquals(Leachmancompressor.getPolytropicHead(), SRKcompressor.getPolytropicHead());
+    // Both runs use the default unit isentropic efficiency. Head must match specific work,
+    // allowing the same 1e-8 MW residual as the independent power comparison above.
+    double massRate = Leachmanstream.getFlowRate("kg/sec");
+    double headTolerance = 1e-8 * 1000.0 / massRate;
+    double specificWork = Leachmancompressor.getPower("kW") / massRate;
+    assertTrue(specificWork > 0.0);
+    assertEquals(specificWork, Leachmancompressor.getPolytropicHead(), headTolerance);
+    assertEquals(specificWork, SRKcompressor.getPolytropicHead(), headTolerance);
+    assertEquals(Leachmancompressor.getPolytropicHead(), SRKcompressor.getPolytropicHead(), headTolerance);
   }
 
   @Test

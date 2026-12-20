@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 import pfd_layout_check as chk
-import ppo_examples
+from examples import ppo_examples
 import ppo_graph
 import ppo_layout
 import ppo_render
@@ -179,6 +179,14 @@ def test_dense_supporting_slide_is_blocked_before_export(tmp_path):
             dense_area_data(), str(tmp_path), detail_sheets="none", png_dpi=40
         )
     assert not list(tmp_path.glob("overview_16x9_detail_*.pdf"))
+
+
+def test_single_block_without_details_is_blocked_before_export(tmp_path):
+    with pytest.raises(process_overview.OverviewError, match="one block"):
+        process_overview.build_overview(
+            dense_area_data(), str(tmp_path), presentation=False, detail_sheets="none"
+        )
+    assert not list(tmp_path.glob("overview_A3*.pdf"))
 
 
 def test_main_overviews_can_omit_support_but_keep_a3_details(tmp_path):

@@ -84,6 +84,7 @@ and point the tool at `<user-home>/.neqsim/export/generic/manifest.json` or the 
 | `neqsim-api-patterns`                              | Core NeqSim API patterns — EOS selection, fluid creation, flash, property access, equipment setup                                             | All agents                                  |
 | `neqsim-capability-map`                            | Structured inventory of NeqSim capabilities by engineering discipline, gap identification                                                     | capability.scout, solve.task                |
 | `neqsim-ccs-hydrogen`                              | CO2 capture/transport/storage and hydrogen systems — phase behavior, impurity management, injection wells                                     | ccs.hydrogen                                |
+| `neqsim-well-sand-erosion` | Well-to-separator sand balance, cumulative erosion and well-equivalent limits | well-sand-erosion |
 | `neqsim-sand-management`                           | DNV-RP-O501 sand erosion models, tolerable sand rate, erosion probe and acoustic sand detector quantification, sand transport screening       | sand-management, flow.assurance, solve.task |
 | `neqsim-choke-valve-practice`                      | Choke Cv/orifice/Cd conversion, operating-range, clean-up, sand and collapse-capacity screening, bean-up, Cv condition monitoring             | choke-valve, process.model, solve.task      |
 | `neqsim-controllability-operability`               | Operability — operating envelope mapping, turndown, control-valve sizing (ISA-75), startup/shutdown sequencing, recycle stability             | control.system, process.model, solve.task   |
@@ -182,15 +183,14 @@ Every code example must work against NeqSim's actual API. Test by:
 **4. Register the skill:**
 
 - Add an entry to the **Skill Index** table in this README
-- Do **not** add it to `AGENTS.md` or `.github/copilot-instructions.md`: those are resent on
-  every model call and stay lean. VS Code lists skills from their frontmatter, and
-  `devtools/skill_search.py` indexes them; reference the skill from the agents that use it.
+- Reference the skill from the agents that use it, and keep `AGENTS.md` focused on repository-wide rules.
+  VS Code lists skills from their frontmatter, and `devtools/skill_search.py` indexes them.
 
 **5. Submit a PR:**
 
 - One skill per PR
 - Title: `[Skill] Add neqsim-my-topic skill`
-- AI-assisted PRs are welcome — mark as `[AI-Assisted]` in the title
+- AI-assisted PRs are welcome
 
 ### What makes a great skill?
 
@@ -204,7 +204,7 @@ Every code example must work against NeqSim's actual API. Test by:
 
 ### When to contribute to core vs. keep personal
 
-See `VISION_AGENTS.md` for the full policy. Quick rule:
+See [Contributing skills and agents](../../CONTRIBUTING.md#contributing-skills-and-agents) for the full policy. Quick rule:
 
 - **Core skill** — references NeqSim Java classes, useful to multiple users, verified
 - **Community skill** — public, reusable workflow guidance that does not need to live in core
@@ -336,8 +336,7 @@ neqsim skill list                          # community skills (catalog)
 1. Run `neqsim new-skill "name"` to scaffold
 2. Edit `.github/skills/neqsim-<name>/SKILL.md`
 3. Test all code patterns against the actual API
-4. Register in this README and in the agents that load it (not in `AGENTS.md` /
-   `copilot-instructions.md`, which are kept lean)
+4. Register in this README and in the agents that load it
 5. Submit PR with `[Skill]` prefix
 
 ### Skill File Format

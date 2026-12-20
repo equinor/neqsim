@@ -405,7 +405,6 @@ public class Vega {
     // Define reduced variables
     double tau = Tc / T; // Reduced temperature
     double delta = D / Dc; // Reduced density
-    double lntau = Math.log(tau);
 
     a0[0].val = a1 + a2 * tau + Math.log(delta) + 1.5 * Math.log(tau);
     a0[1].val = a2 + 1.5 / tau;
@@ -541,7 +540,6 @@ public class Vega {
     Dcx.val = Dc; // Assign the pre-initialized critical density
 
     // Optionally calculate Vcx if needed
-    double Vcx = 1 / Dcx.val;
   }
 
   // The following routine must be called once before any other routine.

@@ -233,6 +233,7 @@ public abstract class FlowNode implements FlowNodeInterface, ThermodynamicConsta
     clonedSystem.bulkSystem = bulkSystem.clone();
     clonedSystem.pipe = pipe.clone();
     clonedSystem.velocity = new double[2];
+    clonedSystem.superficialVelocity = superficialVelocity.clone();
     clonedSystem.volumetricFlowRate = new double[2];
     clonedSystem.reynoldsNumber = new double[2];
     clonedSystem.wallFrictionFactor = new double[2];

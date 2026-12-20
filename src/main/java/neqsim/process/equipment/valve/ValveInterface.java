@@ -17,6 +17,9 @@ import neqsim.thermo.system.SystemInterface;
  * @version $Id: $Id
  */
 public interface ValveInterface extends ProcessEquipmentInterface, TwoPortInterface {
+  /** Preserves the 3.30.0 serialization descriptor for this interface's class token. */
+  long serialVersionUID = -3964978349961133881L;
+
   /**
    * isIsoThermal.
    *

@@ -536,31 +536,44 @@ boolean gasDetected = gasDetector.isGasDetected(20.0);
 
 ### FireDetector
 
-Simulates fire detection for safety systems.
+Simulates a normalized local fire signal for safety-system studies. Direct reads retain the legacy
+immediate threshold behaviour by default.
 
 ```java
+import java.util.UUID;
 import neqsim.process.measurementdevice.FireDetector;
 
 FireDetector fireDetector = new FireDetector("Fire Detector 1");
 fireDetector.setDetectionThreshold(0.8);
+fireDetector.setDetectionDelay(2.0);
+fireDetector.setTransientSamplingEnabled(true);
 fireDetector.setSignalLevel(0.9);
-boolean fireDetected = fireDetector.isFireDetected();
+fireDetector.sampleTransient(0.5, UUID.randomUUID());
+boolean fireConfirmed = fireDetector.isFireDetected(); // false until 2.0 s is accumulated
 ```
 
+For an enabled physical scan, every unique physical-step UUID advances consecutive
+above-threshold duration once. A below-threshold sample before confirmation resets that duration.
+When the duration reaches `detectionDelay`, the intrinsic binary state latches until
+`reset()`. The inherited fault, noise, first-order filter and discrete sample delay are then
+applied once to that binary state; controllers, process history and alarm evaluation consume the
+same held `binary` value. `detectFire()` and `setSignalLevel(...)` set the raw local input
+while sampling is enabled. With sampling disabled they preserve immediate legacy behaviour.
 
 When concrete local `GasDetector` and `FireDetector` instances are registered in a
 `ProcessSystem`, their complete detector and inherited alarm/measurement state participates in
-transient-step transactions. This includes gas type, concentration, species, location, LEL and
-response-time configuration, plus the fire latch, signal, threshold, configured delay and location.
-Scheduled event actions that change these detectors can therefore be rolled back and replayed
-deterministically together with scheduler pending/fired bookkeeping. Concrete descendants and
-online-signal bindings remain fail-closed.
+transient-step transactions. Gas state includes type, concentration, species, location, LEL,
+response-time configuration, intrinsic response and held sample. Fire state includes the latch,
+signal, threshold, configured delay, consecutive confirmation duration, held sample/unit and
+physical-step provenance. Scheduled actions can therefore be rolled back and replayed with
+scheduler pending/fired bookkeeping; Java serialization preserves continuation. Concrete
+descendants and online-signal bindings remain fail-closed.
 
-This is an in-memory numerical rollback contract, not fire-and-gas detector certification. An
-opt-in physical scan can integrate the gas detector's declared T90 response time; direct reads and
-the fire detector's configured detection delay retain their legacy immediate/metadata behaviour.
-External I/O, voting logic, ESD action, detector coverage, reliability and safety-integrity
-qualification remain outside this support.
+This is an in-memory numerical and signal-chain contract, not fire-and-gas detector certification.
+The normalized signal is an explicit project or synthetic local input. NeqSim does not calculate
+fire growth, radiation/smoke/heat transport, detector placement or coverage, obscuration,
+cross-sensitivity, poisoning, voting/reliability, ESD action, external I/O, SIL/SRS or accountable
+approval on this path.
 
 ### PushButton transaction boundary
 
@@ -763,7 +776,7 @@ Base class for stream-based measurement devices.
 ## Physical-step sample and hold
 
 `PressureTransmitter`, `DifferentialPressureTransmitter`, `TemperatureTransmitter`, `CompositionAnalyzer`,
-`GasDetector`, `VolumeFlowTransmitter` and the total-vessel-level `LevelTransmitter` support an additive
+`FlowRatioMeter`, `GasDetector`, `VolumeFlowTransmitter` and the total-vessel-level `LevelTransmitter` support an additive
 physical-step sampling mode
 that is disabled by default. When explicitly enabled and registered with a `ProcessSystem`, each advances its fault,
 noise, first-order filter and discrete-delay state once per physical-step UUID using the actual timestep. Controllers,
@@ -826,6 +839,14 @@ proof-test, voting, independence or SIL claim remain outside the numerical contr
 sampling likewise does not model release dispersion, local cloud transport, placement/coverage,
 cross-sensitivity, poisoning, environmental dependence, calibration, voting, reliability or ESD
 action; the fire-detector delay remains outside this physical-scan contract.
+
+`FlowRatioMeter` holds the numerator-to-denominator ratio on its declared `MASS`, `MOLE` or `VOLUME` basis. The held
+value is explicitly dimensionless; `getTransientSample(String)` accepts the empty unit, `1` and `dimensionless` only.
+The denominator must be finite and positive and both flows must be finite. An invalid binding therefore rejects the scan
+before replacing the last accepted held sample. The ratio then traverses the inherited fault, noise, exact first-order
+filter and discrete-delay chain once per unique physical-step UUID. The model does not add meter-run inventory,
+density compensation, vendor uncertainty or numerator/denominator transport alignment; those remain study inputs or
+separate equipment models.
 
 The scan occurs after scheduled events and INPUT field values and before equipment/controller execution. A controller
 therefore consumes the start-of-step held value while process inventories advance during that step. Use declared

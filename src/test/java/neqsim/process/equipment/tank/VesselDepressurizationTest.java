@@ -43,6 +43,22 @@ public class VesselDepressurizationTest {
   }
 
   @Test
+  void sparseMassHistoryStartsAtInitializationAndDoesNotIncludeUnrecordedSteps() {
+    VesselDepressurization vessel = new VesselDepressurization("sparse", createTestStream(300.0, 50.0));
+    vessel.setVolume(1.0);
+    vessel.setOrificeDiameter(0.01);
+    vessel.setBackPressure(1.0);
+    vessel.setCalculationType(VesselDepressurization.CalculationType.ISOTHERMAL);
+
+    VesselDepressurization.SimulationResult history = vessel.runSimulation(1.5, 0.5, 2);
+    assertEquals(2, history.getMass().size());
+    assertEquals(0.0, history.getTime().get(0), 1e-10);
+    assertEquals(1.0, history.getTime().get(1), 1e-10);
+    assertTrue(history.getMass().get(0) > history.getMass().get(1));
+    assertTrue(history.getMass().get(1) > vessel.getMass());
+  }
+
+  @Test
   void testConstructor() {
     Stream feed = createTestStream(300.0, 50.0);
     VesselDepressurization vessel = new VesselDepressurization("testVessel", feed);
@@ -595,12 +611,16 @@ public class VesselDepressurizationTest {
     vessel.setCalculationType(VesselDepressurization.CalculationType.ISOTHERMAL);
     vessel.run();
 
+    double initialMass = vessel.getMass();
     // Use new runSimulation API
     VesselDepressurization.SimulationResult result = vessel.runSimulation(10.0, 0.5);
 
     // Verify result object
     assertNotNull(result, "Result should not be null");
     assertTrue(result.size() > 1, "Should have multiple data points");
+    assertEquals(initialMass, result.getMass().get(0), 1e-10);
+    assertEquals(vessel.getMass(), result.getMass().get(result.size() - 1), 1e-10);
+    assertTrue(vessel.getMass() < initialMass);
     assertEquals(10.0, result.getEndTime(), 0.001, "End time should match");
     assertEquals(0.5, result.getTimeStep(), 0.001, "Time step should match");
 
@@ -760,7 +780,7 @@ public class VesselDepressurizationTest {
     vessel.setOrificeDiameter(0.02);
     vessel.run();
 
-    double initialTemp = vessel.getTemperature();
+    vessel.getTemperature();
 
     // Enable fire case with typical pool fire heat flux (25 kW/m²)
     vessel.setFireCase(true);
@@ -792,8 +812,6 @@ public class VesselDepressurizationTest {
 
     // Set with kW/m² unit
     vessel.setFireHeatFlux(25.0, "kW/m2");
-    double expectedFlux = 25000.0; // W/m²
-    double area = Math.PI * 1.0 * 3.18 + Math.PI * 1.0 * 1.0; // cylinder + ends (approx)
 
     assertTrue(vessel.getFireHeatInput("W") > 0, "Fire heat should be positive");
     assertTrue(vessel.getFireHeatInput("kW") > 0, "Fire heat in kW should be positive");
@@ -897,7 +915,7 @@ public class VesselDepressurizationTest {
     vessel.run();
 
     // Test methods don't crash
-    boolean hasLiquid = vessel.hasLiquidRainout();
+    vessel.hasLiquidRainout();
     double liquidFrac = vessel.getOutletLiquidFraction();
 
     // Values should be in valid range
@@ -953,7 +971,7 @@ public class VesselDepressurizationTest {
 
     // Test hydrate methods don't crash (may return -1 if no water/hydrate formers)
     double hydrateTemp = vessel.getHydrateFormationTemperature();
-    double hydrateTempC = vessel.getHydrateFormationTemperature("C");
+    vessel.getHydrateFormationTemperature("C");
 
     // Methods should return valid values or -1
     assertTrue(hydrateTemp == -1.0 || hydrateTemp > 0, "Hydrate temp should be -1 (failed) or positive K");
@@ -964,7 +982,7 @@ public class VesselDepressurizationTest {
     assertTrue(Math.abs(subcooling) < 1000, "Subcooling should be reasonable");
 
     // Test risk check
-    boolean hasRisk = vessel.hasHydrateRisk();
+    vessel.hasHydrateRisk();
     // Just verify method works
   }
 
@@ -1016,8 +1034,8 @@ public class VesselDepressurizationTest {
     assertTrue(lowPFreezeTemp < freezeTempC, "Lower pressure should have lower CO2 freeze temp");
 
     // Test subcooling and risk
-    double subcooling = vessel.getCO2FreezingSubcooling();
-    boolean hasRisk = vessel.hasCO2FreezingRisk();
+    vessel.getCO2FreezingSubcooling();
+    vessel.hasCO2FreezingRisk();
   }
 
   @Test
@@ -1137,7 +1155,7 @@ public class VesselDepressurizationTest {
     vessel.run();
 
     // Run simulation with very long end time - should stop at target pressure
-    VesselDepressurization.SimulationResult result = vessel.runSimulation(100000.0, 1.0, 100);
+    vessel.runSimulation(100000.0, 1.0, 100);
 
     assertTrue(vessel.isTargetPressureReached(), "Target pressure should be reached");
     assertTrue(vessel.getPressure("bar") >= 49.0,
@@ -1378,7 +1396,7 @@ public class VesselDepressurizationTest {
     assertTrue(vessel.isFireCase(), "Fire case should be enabled");
 
     double initialP = vessel.getPressure("bar");
-    double initialT = vessel.getTemperature();
+    vessel.getTemperature();
 
     UUID id = UUID.randomUUID();
     for (int i = 0; i < 300; i++) {

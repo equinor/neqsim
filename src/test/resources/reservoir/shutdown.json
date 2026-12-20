@@ -1,0 +1,23 @@
+{
+  "analysis": "shutInRestart",
+  "model": "SRK",
+  "components": {
+    "methane": 0.95,
+    "n-heptane": 0.05
+  },
+  "sections": 5,
+  "pressure_bara": 90,
+  "temperature_C": 50,
+  "flow_kg_s": 5,
+  "internalDiameter_m": 0.2,
+  "length_m": 500,
+  "ambientTemperature_C": 4,
+  "overallUValue_W_m2K": 5,
+  "shutIn_s": 0.2,
+  "restart_s": 0.2,
+  "restart_kg_s": 5,
+  "restartPressure_bara": 89.9,
+  "sample_s": 0.1,
+  "hydrate_C": 15,
+  "wax_C": 51
+}

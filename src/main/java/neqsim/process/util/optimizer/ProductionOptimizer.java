@@ -86,7 +86,7 @@ import neqsim.process.processmodel.ProcessSystem;
  * </p>
  *
  * <pre>{@code
- * from neqsim.neqsimpython import jneqsim
+ * from neqsim import jneqsim
  *
  * # Import classes
  * ProductionOptimizer = jneqsim.process.util.optimizer.ProductionOptimizer
@@ -1009,6 +1009,7 @@ public class ProductionOptimizer {
     private double capacityPercentile = 0.5;
     private double capacityRangeSpreadFraction = 0.0;
     private SearchMode searchMode = SearchMode.BINARY_FEASIBILITY;
+    private boolean probeInteriorWindow;
     private boolean enableCaching = true;
     private boolean rejectInvalidSimulations = true;
     private boolean parallelEvaluations = false;
@@ -1141,6 +1142,11 @@ public class ProductionOptimizer {
 
     public OptimizationConfig searchMode(SearchMode mode) {
       this.searchMode = mode;
+      return this;
+    }
+
+    OptimizationConfig probeInteriorWindow(boolean enabled) {
+      this.probeInteriorWindow = enabled;
       return this;
     }
 
@@ -3525,6 +3531,35 @@ public class ProductionOptimizer {
     recordIteration(iterationHistory, low, unit, lowerEvaluation, lowerFeasible);
     if (lowerFeasible) {
       bestResult = toResult(low, unit, iteration, lowerEvaluation, iterationHistory);
+    }
+
+    // A compressor can fail at both ends (surge below, power above). Until a point passes, probe successive
+    // dyadic grids instead of discarding the whole upper half. Each new midpoint has a previously rejected
+    // right neighbour or the original upper bound. Count every probe against the normal iteration budget.
+    if (!lowerFeasible && config.probeInteriorWindow) {
+      double span = high - low;
+      for (int divisions = 2; divisions <= 16 && bestResult == null && iteration < config.maxIterations
+          && span / (divisions / 2.0) > config.tolerance; divisions *= 2) {
+        double step = span / divisions;
+        for (int index = 1; index < divisions && iteration < config.maxIterations; index += 2) {
+          double rate = low + index * step;
+          Evaluation trial = evaluateCandidate(process, variables, config, objectives, constraints, new double[] {rate},
+              cache);
+          boolean feasible = isFeasible(trial);
+          recordIteration(iterationHistory, rate, unit, trial, feasible);
+          iteration++;
+          if (feasible) {
+            bestResult = toResult(rate, unit, iteration, trial, iterationHistory);
+            high = Math.min(variable.getUpperBound(), low + (index + 1) * step);
+            low = rate;
+            break;
+          }
+        }
+        if (bestResult == null) {
+          // Preserve the original low-end bisection path for windows narrower than the scan spacing.
+          high = low + step;
+        }
+      }
     }
 
     while (iteration < config.maxIterations && Math.abs(high - low) > config.tolerance) {

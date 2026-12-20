@@ -25,7 +25,6 @@ book chapters, benchmark notes, or review articles.
 
 Read these sources when they exist:
 
-- `CHANGELOG_AGENT_NOTES.md`
 - `docs/development/TASK_LOG.md`
 - `neqsim-paperlab/papers/*/plan.json`
 - `neqsim-paperlab/books/*/book.yaml`

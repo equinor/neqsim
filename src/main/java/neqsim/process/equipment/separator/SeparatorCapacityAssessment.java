@@ -144,8 +144,7 @@ public final class SeparatorCapacityAssessment implements Serializable {
     } else if (fluid.hasPhaseType("aqueous")) {
       liquidDensity = fluid.getPhase("aqueous").getPhysicalProperties().getDensity();
     }
-    double totalArea = Math.PI * diameter * diameter / 4.0;
-    double gasArea = "horizontal".equals(orientation) ? totalArea * (1.0 - liquidLevel) : totalArea;
+    double gasArea = separator.gasAreaForRating();
     double maximumVelocity = separator.getMaxAllowableGasVelocity();
     double currentFlow = fluid.getPhase("gas").getFlowRate("m3/sec");
     double soudersBrownMaximumFlow = separator.getMaxAllowableGasFlowRate();

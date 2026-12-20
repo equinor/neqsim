@@ -396,7 +396,6 @@ class TwoFluidPipeValidationTest {
       double lowPointHoldup = holdupProfile[midIndex];
       double startHoldup = holdupProfile[1];
       double endHoldup = holdupProfile[holdupProfile.length - 2];
-      double avgHighPointHoldup = (startHoldup + endHoldup) / 2;
 
       logger.info("\n=== Terrain Tracking: Low Point Accumulation ===");
       logger.info("Profile: V-shaped with 30m dip in middle");

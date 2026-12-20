@@ -145,6 +145,58 @@ Common aliases accepted by the builder and validator:
 | Splitter/manifold | `Splitter.split0`, `Splitter.split1`, `Splitter.splitStream_0`, `Splitter.splitStream_1` |
 | Heat exchanger | `HX.outlet`, `HX.outlet0`, `HX.outlet1`, `HX.hx0`, `HX.hx1` |
 
+For a `Splitter` or `ComponentSplitter`, use zero-based `.splitN` or `.splitStream_N`.
+An explicit unknown or out-of-range port such as `Feed Splitter.1` fails the build
+with `INVALID_SPLITTER_PORT` before the process runs. A bare unit name or a generic
+outlet alias still selects branch zero. Check both branch rates before closing a recycle.
+
+### Compressor maps in single-process JSON
+
+Use explicit `speeds`, `flows`, `heads` and `polytropicEfficiencies` for a measured map.
+For an early screening study, `runProcess` and `ProcessSystem.fromJsonAndRun` can
+instead generate a map from the solved operating point. For example, put the
+following object in a compressor's `properties` with a connected feed below 60 bara.
+
+```json
+{
+  "outletPressure": [60, "bara"],
+  "polytropicEfficiency": 0.8,
+  "solveSpeed": true,
+  "compressorChart": {
+    "generate": {
+      "ratedSpeed": 9000,
+      "designPoint": "operating",
+      "numberOfSpeeds": 7,
+      "option": "normal curves"
+    }
+  }
+}
+```
+
+The builder solves the duties first, then anchors each map to actual inlet flow
+(m³/h), polytropic head (kJ/kg) and efficiency. A second run uses all generated
+maps together. A failed duty or mapped run returns `INVALID_COMPRESSOR_CHART`.
+The extra solve applies only to requests for generated maps.
+
+- `ratedSpeed` defaults to the configured shaft speed in rpm. Keep it positive and
+  within the compressor's speed limits. An explicit `speed` sets the operating
+  speed or the initial guess when `solveSpeed` is true.
+- `numberOfSpeeds` defaults to 5 and accepts integers from 1 to 100. The options
+  are `normal curves` (default) and `mid range`. Only `operating` is supported as
+  the design point. The generator includes a rated line even for uneven spacing.
+- To scale an existing curve shape, replace the chart object with
+  `{"template":"PIPELINE"}`. Use a name from
+  `CompressorCurveTemplate.getAvailableTemplates()`. This uses five lines and
+  the configured speed. Template efficiencies may change the achieved duty.
+- Use only one of generation, template or explicit map data. Leave global
+  `autoSizing` disabled. Build-only calls retain their unsupported-key warnings
+  because they have no solved duty. Use explicit maps for multi-area definitions.
+
+Check the resulting speed, flow range, discharge pressure and power. The returned
+`processDefinition` contains explicit curves for replay. Keep their screening
+provenance with the exported file. Replace them with qualified vendor data
+before drawing equipment performance or surge protection conclusions.
+
 ### Standalone sources and connected product streams
 
 A `Stream` without `inlet` or `inlets` is a standalone source. This assumes there is no
@@ -317,6 +369,18 @@ stored tabular power points, but the builder accepts `kW`, `MW`, or `W` in `powe
   ]
 }
 ```
+
+**Recycle outlet wiring.** A tear stream carries the initial guess for a recycle loop. For example,
+with a stream named `tear` and a recycle named `rcy`, set `"outlet": "tear"` on the recycle.
+The upstream mixer can use either `"inlets": ["feed", "rcy.outlet"]` or
+`"inlets": ["feed", "tear"]`. Both refer to the same stream, even when the mixer appears
+first. Use only one of these references per return path. An unresolved explicit outlet raises
+`INVALID_RECYCLE_OUTLET` before simulation. Omit `outlet` to seed the loop from the default
+fluid at near-zero flow.
+
+Check the external mass balance as well as convergence. With a 10,000 kg/h fresh feed and 0.5%
+of the mixed flow returned, a lossless loop should circulate 10,000 / 0.995 = 10,050.25 kg/h
+and send 10,000 kg/h to product. Use `split1` for the second branch of a 99.5/0.5% splitter.
 
 ### 4.1 Optional explicit `connections` metadata
 

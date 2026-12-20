@@ -2,10 +2,14 @@
 
 ## Source and reuse
 
-- Mousavi, Chapoy and Burgass (2024), *Fluid Phase Equilibria* 592,
-  114158, DOI `10.1016/j.fluid.2024.114158`, Tables A11--A13.
-- The article is distributed under CC BY 4.0. The existing repository fixture
-  retains only the factual state values and source identifiers.
+- Ramin Mousavi, Antonin Chapoy and Rod Burgass (2024), “CO2 solubility in
+  aqueous solution of salts: Experimental study and thermodynamic modelling,”
+  *Greenhouse Gases: Science and Technology* 14, 791--828,
+  DOI `10.1002/ghg.2298`, Tables A11--A13.
+- The canonical transcription and license record is
+  `co2_kcl_solubility_mousavi_chapoy_burgass2024.md`. The article is
+  distributed under CC BY, and the existing repository fixture retains only
+  the factual state values and source identifiers.
 - The diagnostic does not alter those values or derive an empirical hydrate
   temperature correction.
 

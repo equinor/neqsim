@@ -632,6 +632,62 @@ rebased acceptance bounds and the comparison has to be repeated before it means 
 results indicate a remaining closure or regime-transition limitation rather than a stiff-source
 instability.
 
+##### Deformation and interface mobility
+
+For dilute bubbles in a heavier, continuous liquid, the corrected source can use the
+[Tomiyama et al. (1998) correlations](https://doi.org/10.1299/jsmeb.41.472). Select the
+interface condition explicitly. NeqSim does not infer contamination from composition.
+
+```java
+import neqsim.process.equipment.pipeline.twophasepipe.closure.InterfacialFriction.BubbleDragModel;
+
+// On a configured TwoFluidPipe, use a measured 4 mm equivalent diameter.
+pipe.setEnableStiffBubbleDrag(true);
+pipe.setBubbleDragModel(BubbleDragModel.TOMIYAMA_CONTAMINATED);
+pipe.getBubbleSizeClosure().setPrescribedDiameter(0.004);
+pipe.setUseLocalBubbleSurfaceTension(true);
+```
+
+The model setting affects only corrected bubble and dispersed-bubble forces. Schiller–Naumann
+remains the default. A prescribed diameter affects both force scalings and the interfacial area,
+and is capped at the configured fraction of pipe diameter. Set it to zero to restore the
+algebraic estimate. This distinction matters because the uncapped algebraic estimate implies
+a constant Eötvös number of 2.9. Use measured sizes to vary deformation independently.
+
+For slip $w=u_G-u_L$, use the liquid dynamic viscosity $\mu_L$ in Pa s, equivalent diameter
+$d_b$ in m, and the same fixed or local surface tension $\sigma$ in N/m as the size closure.
+
+$$
+Re_b=\rho_L |w| d_b / \mu_L,\qquad Eo=g(\rho_L-\rho_G)d_b^2/\sigma,
+$$
+
+$$
+C_D Re_b=\max\left[\min\left(K(1+0.15 Re_b^{0.687}), B\right),
+\frac{8}{3}\frac{Eo}{Eo+4} Re_b\right].
+$$
+
+| Model | K | B |
+|---|---:|---:|
+| `TOMIYAMA_PURE` | 16 | 48 |
+| `TOMIYAMA_SLIGHTLY_CONTAMINATED` | 24 | 72 |
+| `TOMIYAMA_CONTAMINATED` | 24 | No cap |
+
+Evaluating shear as $\mu_L (C_D Re_b)w/(8d_b)$ gives a linear viscous limit and exactly
+zero force at rest. The implicit step brackets the new slip magnitude between zero and its
+initial value. The resistance is nonnegative and nondecreasing in slip magnitude, so the
+backward Euler residual is strictly increasing. Bisection stops when the midpoint rounds to
+an endpoint or after 100 iterations. The momentum exchange is internal to the cell.
+
+**Evidence and limits.** The [single air-bubble seawater experiments](https://www.witpress.com/Secure/elibrary/papers/MT03/MT03014FU.pdf#page=12)
+in *Marine Technology V* (2003), p. 156, series SC-1 through SC-21, report rounded
+$Re_b$, $Eo$ and $C_D$. At those 21 points, mean absolute drag-coefficient error is 0.560
+for Schiller–Naumann and 0.271 for the contaminated model. Both underestimate the mean
+drag. The comparison uses the reported dimensionless inputs without fitting. It tests
+the drag law only. It does not validate predicted bubble sizes, dense swarms, hydrocarbon
+pipeline pressure losses or severe slugging. The implementation uses gravity magnitude
+and omits effective acceleration corrections, breakup and coalescence.
+
+
 #### Optional virtual-mass coupling
 
 `setEnableVirtualMassForce(true)` enables a local added-inertia coupling between gas and combined
@@ -724,9 +780,10 @@ kg·m/s. Exactly absent phases contribute zero and cannot carry momentum. Phase 
 the supported forced-phase EOS at that phase's own composition. A bulk equilibrium VU flash
 must not restore hidden phases or redistribute finite-rate phase inventories.
 The conservative slot explicitly reapplies its requested gas/liquid root at every nonlinear trial.
-The cubic EOS diagnostic type can change at its internal $V/B=1.75$ classification boundary even
-while the selected dense root is continuous; that label is not used as a branch guard. Positive
-isothermal compressibility, a nonsingular volume/energy Jacobian, finite properties and a decreasing
+The diagnostic label can change along a continuous dense root. For example, dry SRK can retain
+the oil label beyond the generic $V/B=1.75$ cutoff, then label the same branch gas on a
+supercritical isotherm. The solver therefore uses the transported phase slot to choose the branch.
+Positive isothermal compressibility, a nonsingular volume/energy Jacobian, finite properties and a decreasing
 Newton residual remain mandatory.
 
 The energy equation owns total-enthalpy and phase kinetic-energy face transport, including the
@@ -2492,6 +2549,48 @@ pipe.setTimeIntegrationMethod(TimeIntegrator.Method.IMEX_PRESSURE_CORRECTION); /
 TimeIntegrator.Method current = pipe.getTimeIntegrationMethod(); // query
 ```
 
+### Checking transient cell volumes after a rate change
+
+A small mass-balance residual verifies the accounting of boundary flows. It cannot show whether
+the phase inventories at the published densities still fill each cell. Primitive recovery normalizes
+the holdups, which can hide both underfilling and overfilling. For gas, oil and water, compute
+the occupied area from each phase mass per unit length divided by its density. The diagnostic
+`getMaximumRelativeCellVolumeResidual()` returns the largest absolute difference between
+the occupied fraction and one. It examines the current cells on demand, without advancing the
+solution. Check it after each output interval to catch errors that later subside.
+
+After a transient interval, `isSimulationValid()` flags a mismatch above 10% in any cell
+and `getSimulationValidationErrors()` reports the maximum error. This is a coarse warning
+threshold. Smaller errors can still matter. The check leaves the solver, its convergence
+tolerances and the boundary fluxes unchanged. A fresh steady run clears the transient screen.
+
+A small volume error can still accompany clipped phase velocities. For legacy primitive
+recovery the same validity check also flags a phase at its velocity bound when it carries at
+least 5% of the cell mass. The bounds are 100 m/s for gas and 50 m/s for oil and water in
+either direction. The message identifies the position, phase and speed before clipping, so
+it can differ from the bounded profile. Conservative energy recovery uses a different
+velocity reconstruction and is exempt from this limiter check.
+
+Inspect each output interval. These checks describe the current endpoint only. A rejected
+adaptive trial that recovered on retry does not invalidate a later clean endpoint. If the
+check fails, review the time step, pressure profile and inventories before interpreting a
+shutdown time or a peak rate.
+
+In [Colab issue 426, case 1](https://github.com/EvenSol/NeqSim-Colab/issues/426), the default
+pressure march on a 600 m horizontal line gave a maximum mismatch of 10.75% at 70 s, before the
+rate returned from 2.5 to 1.5 kg/s. By 100 s the mismatch was 39.46%. For this one-way outlet,
+`TwoFluidPipeCellVolumeTest` checks an alternative with the same boundary conditions.
+Set these options before the initial steady run.
+
+```java
+pipe.setEnableInterfacialPressure(true);
+pipe.setImplicitInterfacialPressureCoupling(true);
+pipe.setEnableCoupledPressureMomentum(true);
+```
+
+On this 24-cell case the outlet returned to 1.51 kg/s at 150 s. This numerical replay does
+not qualify the peak flow, other meshes, risers or terrain-driven transients against measurements.
+
 ### Coupled pressure-momentum transient correction
 
 The historical transient path advances conservative phase mass and momentum and then reconstructs
@@ -3125,17 +3224,9 @@ These failures retain the same nonlinear and independent tolerances and discard 
 progress. Fixing the terrain integral does not qualify the transient transition dynamics. The
 180/600 s sequence and experimental slug statistics remain blocked.
 
-An exact-head replay on master `3c1c5dda4` and the interior-reconstruction candidate keeps this
-gate failed, but does not hide the nearby-point effect. At 16/0.1 the failure time is effectively
-unchanged (1.101171875 versus 1.1 s). At 16/0.05 it moves from 1.15625 to 1.5080078125 s, and at
-24/0.05 from 0.57265625 to 0.5884765625 s. All six runs fail line search at the unchanged
-`1e-9` nonlinear tolerance, so none is a passing five-second or physical qualification result.
-
-The preceding `477964b5` component-publication, component-transaction,
-bubble-domain and face-terrain update passed **365 tests in 53 classes**: 362 affected
-fast tests plus three existing slow component/phase/thermal/reference tests. The maintained
-30/60-cell three-phase steady convergence gate is included. The nine explicit five-second riser
-qualification cases are separate failing evidence and are not included in that passing count.
+Interior hydrostatic reconstruction alone does not qualify the five-second flowing riser.
+Qualification of that transient is separate from the steady convergence checks and requires
+completion of the full interval at the stated nonlinear and conservation tolerances.
 
 ```bash
 ./mvnw -q -Dtest=TwoFluidCellFaceTerrainTest,TwoFluidCellFaceTengesdalPreparationTest test

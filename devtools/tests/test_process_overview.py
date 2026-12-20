@@ -1,6 +1,6 @@
 """Tests for the professional process overview toolkit (ppo_graph, ppo_layout, ppo_render, ppo_validate, process_overview).
 
-All tests run on the synthetic two-train gas plant (:mod:`ppo_examples`); no JVM is needed.
+All tests run on the synthetic two-train gas plant (:mod:`examples.ppo_examples`); no JVM is needed.
 """
 
 import json
@@ -11,7 +11,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import ppo_examples
+from examples import ppo_examples
 import ppo_graph
 import ppo_layout
 import ppo_render

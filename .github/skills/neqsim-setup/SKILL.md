@@ -1,7 +1,7 @@
 ---
 name: neqsim-setup
 description: "Configure and verify the NeqSim task environment: shared base folder, task/document roots, Word report template, and health of Java, the NeqSim JAR, the MCP server and the neqsim CLI. USE WHEN: a user runs /neqsim-setup, asks to set or show the task/document folder, work path or report template, asks 'is my NeqSim setup working', does first-time setup after installing the plugin, or @solve-task cannot resolve a task root. Settings live in <user-home>/.neqsim/task_defaults.json."
-last_verified: "2026-12-08"
+last_verified: "2026-12-09"
 ---
 
 # NeqSim setup (`/neqsim-setup`)
@@ -221,6 +221,11 @@ Doctor detects its installation mode:
 - **toolkit** (pip / plugin, no checkout): Java (>= 8 for NeqSim, **>= 21 for
   the MCP server**), the packaged NeqSim JAR starts and flashes, MCP server jar
   cache, `neqsim` CLI, base/task/document roots, template.
+
+Both modes report whether `uv` runs. It is optional, so missing or unusable
+`uv` is a warning, not a health-check failure. When available, `uv venv <path>`
+can create an isolated environment for the CLI and skill packages; doctor does
+not create environments or install packages.
 
 Report the pass count and the `[!!]` and `[??]` lines with their fix hints. If
 `--verbose` was supplied or the user needs more setup context, run

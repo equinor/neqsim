@@ -311,6 +311,17 @@ consistency checks are missing, `python step3_report/generate_report.py` prints
 warnings and includes them in the generated report. Treat required warnings as
 blockers unless the task owner explicitly accepts the limitation.
 
+Quality gates are protections, not settings an agent tunes to make a task pass.
+A gate is weakened (`skip`, `optional` for a required gate, `minimum_figures:
+0`) only with the task owner's explicit approval, recorded in `results.json` as
+`gate_waivers: [{"gate", "reason", "approved_by"}]`; `validate_task_results`
+warns about any weakened gate without one. It also warns when a script-backed
+study (`notebooks.required: false`) keeps `notebook_execution: required` without
+declared `analysis.scripts`, and when the original prompt that `neqsim new-task`
+seeded into the append-only `user_input.md` has been edited or the log deleted
+(fingerprint in `.user_input_fingerprint.json`). Corrections to the log go to
+its section 6 (Corrections).
+
 By default, task notebooks use **NeqSim Runner** (`execution_engine:
 neqsim_runner`) instead of a shared VS Code/Jupyter kernel. Each notebook run is
 submitted through `neqsim_runner.agent_bridge.AgentBridge`, executed in an
@@ -686,7 +697,7 @@ Key patterns:
 
 | Aspect | Detail |
 |--------|--------|
-| Pattern | Mechanical Design section in `.github/copilot-instructions.md` |
+| Pattern | [Mechanical Design & Well Design](AGENT_REFERENCE.md#mechanical-design--well-design-mandatory) |
 | Design data | `src/main/resources/designdata/` |
 | AI agent | `@mechanical-design` |
 
@@ -810,7 +821,7 @@ The AI reads actual Java source files, so it:
 - Verifies method signatures before calling them (no hallucinated APIs)
 - Reads existing tests to match coding style
 - Checks `TASK_LOG.md` for prior solutions
-- Follows `copilot-instructions.md` rules (Java 8, JavaDoc, checkstyle)
+- Uses the rules in `AGENTS.md` (Java 8, JavaDoc, Checkstyle)
 - Can run `mvnw.cmd test` and read the output
 
 ### What the AI Cannot Do (Limitations)
@@ -1834,4 +1845,4 @@ gh pr create --title "Add [description]" --body "From task-solving workflow"
 | `docs/development/extending_thermodynamic_models.md` | Adding new EOS |
 | `docs/development/extending_physical_properties.md` | Adding property models |
 | `docs/development/jupyter_development_workflow.md` | Jupyter + Java dev loop |
-| `.github/copilot-instructions.md` | Full AI coding rules |
+| [AGENTS.md](../../AGENTS.md) | Shared agent instructions |

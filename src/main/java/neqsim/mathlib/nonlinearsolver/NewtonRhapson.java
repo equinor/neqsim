@@ -130,24 +130,34 @@ public class NewtonRhapson implements java.io.Serializable {
     xNew = x;
     xNew2 = x;
 
+    double residual;
     do {
-      // System.out.println("x " + xNew);
       iterations++;
 
-      // System.out.println("Z : " + x);
-      if (Math.abs(funkValue(xNew)) < Math.abs(funkValue(xNew2))) {
+      double first = funkValue(xNew);
+      double second = xNew == xNew2 ? first : funkValue(xNew2);
+      if (Math.abs(first) < Math.abs(second)) {
         x = xNew;
+        residual = first;
       } else {
         x = xNew2;
+        residual = second;
       }
-      if (derivValue(x) * derivValue(x) - 2.0 * funkValue(x) * dubDerivValue(x) > 0) {
-        xNew = x - derivValue(x) / dubDerivValue(x)
-            + Math.sqrt(derivValue(x) * derivValue(x) - 2 * funkValue(x) * dubDerivValue(x)) / dubDerivValue(x);
-        xNew2 = x - derivValue(x) / dubDerivValue(x)
-            - Math.sqrt(derivValue(x) * derivValue(x) - 2 * funkValue(x) * dubDerivValue(x)) / dubDerivValue(x);
+      double derivative = derivValue(x);
+      // With two distinct roots, the lower-residual trial can be the other branch. Preserve the
+      // established quadratic root selection unless a stationary root would give a zero over zero step.
+      if (residual == 0.0 && derivative == 0.0) {
+        return x;
+      }
+      double curvature = dubDerivValue(x);
+      double discriminant = derivative * derivative - 2.0 * residual * curvature;
+      if (curvature != 0.0 && discriminant > 0.0) {
+        double center = x - derivative / curvature;
+        double offset = Math.sqrt(discriminant) / curvature;
+        xNew = center + offset;
+        xNew2 = center - offset;
       } else {
-        // System.out.println("using first order newton-rhapson...........");
-        xNew = x - funkValue(x) / derivValue(x);
+        xNew = x - residual / derivative;
         xNew2 = xNew;
       }
 
@@ -159,7 +169,7 @@ public class NewtonRhapson implements java.io.Serializable {
         xNew = 1;
         // System.out.println("x--...........");
       }
-    } while (Math.abs(funkValue(x)) > EPS && iterations <= maxIterations);
+    } while (Math.abs(residual) > EPS && iterations <= maxIterations);
 
     if (iterations == maxIterations) {
       System.out.println("Too many iterations...");
@@ -182,12 +192,17 @@ public class NewtonRhapson implements java.io.Serializable {
     xNew = x;
     xNew2 = x;
 
+    double residual;
     do {
       iterations++;
       x = xNew;
-      xNew = x - funkValue(x) / derivValue(x);
+      residual = funkValue(x);
+      if (residual == 0.0) {
+        return x;
+      }
+      xNew = x - residual / derivValue(x);
       xNew2 = xNew;
-    } while (Math.abs(funkValue(x)) > EPS && iterations <= maxIterations);
+    } while (Math.abs(residual) > EPS && iterations <= maxIterations);
 
     if (iterations == maxIterations) {
       System.out.println("Too many iterations...");

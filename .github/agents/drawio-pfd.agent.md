@@ -60,7 +60,8 @@ agents and skills, the diagram package `neqsim.process.processmodel.diagram`, an
    `neqsim pfd-check` must show no ERROR; render with the preview
    script (or `drawio_render.mjs` / the render workflow for real draw.io) and look at the PNGs: nozzle sides (gas top, oil
    side, water bottom), recycles, overlaps, reciprocal off-page connectors with equal stream numbers, legend,
-   title block, and stream tables against the simulation. `getWarnings()` must be empty or explained. Fix by
+   title block, and stream tables against the simulation. `getWarnings()` must be empty or explained. If no controllers were drawn, verify the model attachments or
+   use PROCESS for an intentionally uncontrolled drawing. Fix by
    changing the export settings or the model naming and re-export; do not hand-edit numbers. Loop until the
    quality report and pfd-check are clean or the defects left are explained (at most three re-exports).
    When the same defect would hit any model (a label clipped by its neighbour, a line routed through a symbol,
@@ -80,3 +81,10 @@ agents and skills, the diagram package `neqsim.process.processmodel.diagram`, an
   `DrawioSymbolClassifier` and a test, then update the skill and docs in the same change.
 - When you change symbols, layout rules or options, update `docs/process/processmodel/drawio_pfd_export.md` and the
   skill in the same change.
+
+For a solved MCP process, `runProcess` can return strict-checked process sheets when the definition includes `includeDrawio: true`. Inspect the returned verdict and review the rendered drawing before issue.
+
+For a working copy, explicitly set both `includeDrawio` and `allowDrawioWarnings`
+to true. A WARN result is an editable review copy only. Keep the findings with
+the file. Correct them, repeat strict checking and inspect the rendered sheets
+before issue. FAIL and UNAVAILABLE still withhold the drawing.

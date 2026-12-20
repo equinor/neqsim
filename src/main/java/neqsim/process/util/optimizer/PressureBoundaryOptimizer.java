@@ -479,7 +479,15 @@ public class PressureBoundaryOptimizer implements Serializable {
    * Finds the maximum flow rate at given pressure boundary conditions.
    *
    * <p>
-   * Uses bisection search to find the highest feasible flow rate where:
+   * Uses bisection search to find the highest feasible flow rate in a single operating window. If a compressor is
+   * present and the minimum fails, up to 15 interior probes refine the interval to sixteenths before low-end bisection.
+   * The probes share the iteration budget and use the same pressure, equipment and hard constraints. Narrow or disjoint
+   * windows can be missed. Supply a known feasible minimum for higher resolution. When no feasible point is found,
+   * inspect the returned minimum-rate constraint statuses.
+   *
+   * <p>
+   * Feasibility requires:
+   * </p>
    * <ul>
    * <li>Inlet pressure matches the specified value</li>
    * <li>Outlet pressure matches the specified target (within tolerance)</li>
@@ -514,7 +522,8 @@ public class PressureBoundaryOptimizer implements Serializable {
     // Configure optimization
     OptimizationConfig config = new OptimizationConfig(minFlowRate, maxFlowRate).rateUnit(rateUnit)
         .tolerance(tolerance * (maxFlowRate - minFlowRate)).maxIterations(maxIterations)
-        .searchMode(SearchMode.BINARY_FEASIBILITY).defaultUtilizationLimit(maxUtilization);
+        .searchMode(SearchMode.BINARY_FEASIBILITY).probeInteriorWindow(!compressors.isEmpty())
+        .defaultUtilizationLimit(maxUtilization);
 
     // Set inlet pressure before optimization
     double originalInletPressure = feedStream.getPressure(pressureUnit);

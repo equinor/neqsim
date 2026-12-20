@@ -992,6 +992,32 @@ the P&ID topology (nozzle/connection graph), instantiates real NeqSim equipment 
 compressors, valves, heat exchangers, etc.) with sizing attributes from DEXPI GenericAttributes,
 and wires them into a runnable `ProcessSystem`.
 
+### Equipment data in the Proteus round trip
+
+For a standard isentropic compressor, the writer stores the specified efficiency
+as `NeqSimIsentropicEfficiencyFraction` in the `NeqSimPerformance` attribute set.
+This is a NeqSim extension. Supply a fraction greater than zero and at most one.
+For example, 75% efficiency is stored as 0.75. The builder checks this input
+before applying the outlet pressure. A missing or invalid value leaves the
+default efficiency at 1.0 and adds `DEXPI_BUILD_PERFORMANCE_DEFAULT_APPLIED`
+to `getDiagnostics()` with the equipment identifier. Check power and discharge
+temperature against the equipment register. Polytropic methods and compressor
+maps require separate configuration.
+
+A HIPPS final element rebuilt as a throttling valve produces
+`DEXPI_BUILD_HIPPS_NOT_SIMULATED`. Rebuild and verify trip logic and closure
+dynamics separately before using the model for a safety study.
+
+The equipment data bar prefers the declared `DesignConditions` nameplate.
+The writer keeps actual outlet conditions separate from mechanical limits.
+Unset 100 bara and 100 K placeholders and their derived 110 bara pressure
+are omitted. Explicit maxima, including 100 bara, retain their mechanical
+basis. A declared nameplate and a supplied sizing envelope can differ and
+should be reconciled before approval. Older serialized designs cannot
+distinguish an explicitly supplied 100 from an unset default.
+
+### Building a process
+
 ```java
 SystemInterface fluid = new SystemSrkEos(298.15, 50.0);
 fluid.addComponent("methane", 0.9);

@@ -1,10 +1,14 @@
 package neqsim.process.equipment.separator;
 
+import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.apache.logging.log4j.core.appender.WriterAppender;
+import org.apache.logging.log4j.core.layout.PatternLayout;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
@@ -31,6 +35,56 @@ class ThreePhaseSeparatorTest {
 
   static neqsim.thermo.system.SystemInterface testSystem = null;
   static ThermodynamicOperations testOps = null;
+
+  /** Stored settings warn once each while preserving both the supplied values and the outlet rates. */
+  @Test
+  void storedSettingsWarnWithoutChangingProducts() {
+    testSystem.addComponent("nC10", 20.0);
+    testSystem.addComponent("water", 15.0);
+    testSystem.setMixingRule("classic");
+    testSystem.setMultiPhaseCheck(true);
+    testSystem.setTemperature(310.0);
+    testSystem.setPressure(50.0);
+    Stream feed = new Stream("feed", testSystem);
+    feed.run();
+    ThreePhaseSeparator sep = new ThreePhaseSeparator("HP test", feed);
+    sep.run();
+    double oil = sep.getOilOutStream().getFlowRate("kg/hr");
+    double water = sep.getWaterOutStream().getFlowRate("kg/hr");
+    double gas = sep.getGasOutStream().getFlowRate("kg/hr");
+    Assertions.assertTrue(oil > 0 && water > 0 && gas > 0);
+    org.apache.logging.log4j.core.Logger target = (org.apache.logging.log4j.core.Logger) ThreePhaseSeparator.logger;
+    Level original = target.getLevel();
+    StringWriter output = new StringWriter();
+    WriterAppender capture = WriterAppender.newBuilder().setName("separatorWarnings").setTarget(output)
+        .setLayout(PatternLayout.newBuilder().withPattern("%level %msg%n").build()).build();
+    capture.start();
+    target.addAppender(capture);
+    try {
+      target.setLevel(Level.WARN);
+      for (int i = 0; i < 2; i++) {
+        sep.setEfficiency(0.95);
+        sep.setLiquidCarryoverFraction(0.02);
+        sep.setGasCarryunderFraction(0.03);
+      }
+    } finally {
+      target.setLevel(original);
+      target.removeAppender(capture);
+      capture.stop();
+    }
+    for (String setter : new String[] {"setEfficiency", "setLiquidCarryoverFraction", "setGasCarryunderFraction"}) {
+      String message = "WARN " + setter + " does not change the ThreePhaseSeparator 'HP test'";
+      Assertions.assertTrue(output.toString().contains(message), output::toString);
+      Assertions.assertEquals(output.toString().indexOf(message), output.toString().lastIndexOf(message));
+    }
+    Assertions.assertEquals(0.95, sep.getEfficiency());
+    Assertions.assertEquals(0.02, sep.getLiquidCarryoverFraction());
+    Assertions.assertEquals(0.03, sep.getGasCarryunderFraction());
+    sep.run();
+    Assertions.assertEquals(oil, sep.getOilOutStream().getFlowRate("kg/hr"), 1e-6);
+    Assertions.assertEquals(water, sep.getWaterOutStream().getFlowRate("kg/hr"), 1e-6);
+    Assertions.assertEquals(gas, sep.getGasOutStream().getFlowRate("kg/hr"), 1e-6);
+  }
 
   /**
    * Set up fluid for testing.
@@ -171,35 +225,6 @@ class ThreePhaseSeparatorTest {
     return -1; // Component not found
   }
 
-  /**
-   * Test method for run method.
-   */
-  @Disabled
-  void testRun2() {
-    /*
-     * XStream xstream = new XStream(); xstream.addPermission(AnyTypePermission.ANY); // Specify the file path to read
-     * Path filePath = Paths.get(
-     * "/workspaces/neqsim/src/test/java/neqsim/thermodynamicOperations/flashOps/my_process.xml" ); String xmlContents =
-     * ""; try { xmlContents = new String(Files.readAllBytes(filePath), StandardCharsets.UTF_8); } catch (IOException e)
-     * { logger.error(e.getMessage()); }
-     *
-     * // Deserialize from xml neqsim.processSimulation.processSystem.ProcessSystem operationsCopy =
-     * (neqsim.processSimulation.processSystem.ProcessSystem) xstream.fromXML(xmlContents); operationsCopy.run();
-     * neqsim.processSimulation.processEquipment.separator.Separator VD02Separator =
-     * (neqsim.processSimulation.processEquipment.separator.Separator) operationsCopy
-     * .getUnit("Separator after CFU gas"); neqsim.processSimulation.processEquipment.separator.Separator VD01Separator
-     * = (neqsim.processSimulation.processEquipment.separator.Separator) operationsCopy
-     * .getUnit("Separator after degasser gas"); neqsim.processSimulation.processEquipment.separator.Separator Degasser
-     * = (neqsim.processSimulation.processEquipment.separator.Separator) operationsCopy .getUnit("Degasser");
-     * System.out. println("The gas flow rate should be < 200 kg/hr, the actual value is " +
-     * Degasser.getGasOutStream().getFlowRate("kg/hr")); System.out.
-     * println("The gas flow rate should be < 200 kg/hr, the actual value is " +
-     * VD01Separator.getGasOutStream().getFlowRate("kg/hr")); VD02Separator.getGasOutStream().run(); System.out.
-     * println("The gas flow rate should be < 200 kg/hr, the actual value is " +
-     * VD02Separator.getGasOutStream().getFlowRate("kg/hr"));
-     */
-  }
-
   @ParameterizedTest
   @ValueSource(strings = {"volume", "mass", "mole"})
   void testEntrainmentSep(String specification) {
@@ -329,7 +354,7 @@ class ThreePhaseSeparatorTest {
     entrainSep2.run();
 
     // Gas outlet should have oil-origin components entrained
-    double gasOutMoles2 = entrainSep2.getGasOutStream().getFluid().getPhase("gas").getNumberOfMolesInPhase();
+    entrainSep2.getGasOutStream().getFluid().getPhase("gas").getNumberOfMolesInPhase();
     // Oil outlet should still have flow
     double oilOutMass2 = entrainSep2.getOilOutStream().getFlowRate("kg/hr");
     Assertions.assertTrue(oilOutMass2 > 0.0, "Oil outlet should have flow when gas is entrained into oil");

@@ -14,6 +14,7 @@ REQUIRED_GUIDES = {
     "reading_fluid_properties.md",
     "henry_law_reference.md",
     "empirical_solid_fugacity.md",
+    "ElectrolyteBornDerivatives.md",
 }
 MARKDOWN_LINK = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 SCOPE_NAVIGATION_PAGES = (

@@ -312,13 +312,13 @@ Before requesting engineering review:
 
 The core workflow is covered by `EngineeringCompilerFoundationTest`, including design cases, calculation cycles,
 topology, schemas, registers, approval invalidation, DEXPI round-trip qualification and automation plans. The
-dependency-light renderer is covered by `devtools/tests/test_render_engineering_pid.py` using the controlled native DEXPI 2.0
+dependency-light renderer is covered by `devtools/tests/diagrams/test_render_engineering_pid.py` using the controlled native DEXPI 2.0
 golden fixture and a Proteus connection fixture. Documentation completeness and executed-notebook state are covered by
 `devtools/tests/test_engineering_documentation.py`. Run the focused checks with:
 
 ```bash
 ./mvnw -Dtest=EngineeringCompilerFoundationTest test
-uv run --project devtools --locked --group test python -m unittest devtools.tests.test_render_engineering_pid devtools.tests.test_engineering_documentation -v
+uv run --project devtools --locked --group test python -m unittest devtools.tests.diagrams.test_render_engineering_pid devtools.tests.test_engineering_documentation -v
 uv run --project devtools --locked devtools/verify_notebooks.py examples/notebooks/dexpi_pid_visualization.ipynb
 ```
 

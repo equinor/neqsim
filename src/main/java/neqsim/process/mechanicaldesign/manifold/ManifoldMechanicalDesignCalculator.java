@@ -402,7 +402,6 @@ public class ManifoldMechanicalDesignCalculator implements Serializable {
    * @return required reinforcement area in m2
    */
   public double calculateBranchReinforcement() {
-    double Dh = headerOuterDiameter;
     double th = headerWallThickness;
     double Db = branchOuterDiameter;
     double tb = branchWallThickness;

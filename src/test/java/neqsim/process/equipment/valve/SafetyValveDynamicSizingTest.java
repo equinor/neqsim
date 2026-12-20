@@ -244,60 +244,59 @@ class SafetyValveDynamicSizingTest extends neqsim.NeqSimTest {
   }
 
   /**
-   * Simplified dynamic test for PSV response characteristics.
+   * Exercise the actual transient valve at each pressure with an independent upstream supply.
    *
-   * This test validates that the PSV opens at the correct pressure and modulates properly.
+   * @param full full-lift pressure in bara
+   * @param blowdown percentage below 60 bara at reseat
+   * @param pressures inlet pressure samples in bara
+   * @return valve opening percentages
    */
+  private double[] openings(double full, double blowdown, double... pressures) {
+    SystemInterface gas = new SystemSrkEos(303.15, 50.0);
+    gas.addComponent("methane", 0.9);
+    gas.addComponent("ethane", 0.1);
+    gas.setMixingRule(2);
+    Stream feed = new Stream("Feed", gas);
+    feed.setFlowRate(2000.0, "kg/hr");
+    feed.run();
+    SafetyValve valve = new SafetyValve("PSV", feed);
+    valve.setPressureSpec(60.0);
+    valve.setFullOpenPressure(full);
+    valve.setBlowdown(blowdown);
+    valve.setOutletPressure(1.0, "bara");
+    valve.setCv(10.0);
+    valve.setCalculateSteadyState(false);
+    double[] result = new double[pressures.length];
+    for (int i = 0; i < pressures.length; i++) {
+      feed.setFlowRate(2000.0, "kg/hr");
+      feed.setPressure(pressures[i], "bara");
+      feed.run();
+      valve.runTransient(1.0, UUID.randomUUID());
+      result[i] = valve.getPercentValveOpening();
+    }
+    return result;
+  }
+
+  /** Full lift closes along a single line across the set pressure, including the reported 61 to 58 bara drop. */
   @Test
   void testPSVOpeningCharacteristics() {
-    // Create simple gas system
-    SystemInterface gasFluid = new SystemSrkEos(273.15 + 30.0, 45.0);
-    gasFluid.addComponent("methane", 90.0);
-    gasFluid.addComponent("ethane", 10.0);
-    gasFluid.setMixingRule(2);
+    double[] actual = openings(66, 7, 50, 59, 60, 63, 66, 68, 66, 64, 61, 60, 58, 56.5, 55.8, 55, 59, 63);
+    Assertions.assertArrayEquals(new double[] {0, 0, 0, 50, 100, 100, 100, 80.39215686, 50.98039216, 41.17647059,
+        21.56862745, 6.86274510, 0, 0, 0, 50}, actual, 1e-6);
+  }
 
-    Stream gasStream = new Stream("Gas Stream", gasFluid);
-    gasStream.setFlowRate(2000.0, "kg/hr");
-    gasStream.setPressure(45.0, "bara");
-    gasStream.setTemperature(30.0, "C");
-    gasStream.run();
+  /** A partial lift must not jump to full lift on reversal or chatter at a repeated pressure. */
+  @Test
+  void partialLiftAndReversal() {
+    double[] actual = openings(66, 10, 60, 59, 63, 60, 60, 57, 60, 63, 66, 60, 54, 57);
+    Assertions.assertArrayEquals(new double[] {0, 0, 50, 100.0 / 3, 100.0 / 3, 50.0 / 3, 100.0 / 3, 50, 100, 50, 0, 0},
+        actual, 1e-6);
+  }
 
-    // Create PSV
-    SafetyValve psv = new SafetyValve("PSV-Test", gasStream);
-    double setPressure = 50.0; // bara
-    double fullOpenPressure = 55.0; // bara
-    psv.setPressureSpec(setPressure);
-    psv.setFullOpenPressure(fullOpenPressure);
-    psv.setOutletPressure(1.0, "bara");
-    psv.setCalculateSteadyState(false);
-
-    // Test PSV opening at different pressures
-    double[] testPressures = {45.0, 49.0, 50.0, 52.5, 55.0, 57.0};
-    double[] expectedOpenings = {0.0, 0.0, 0.0, 50.0, 100.0, 100.0};
-
-    for (int i = 0; i < testPressures.length; i++) {
-      gasStream.setPressure(testPressures[i], "bara");
-      gasStream.run();
-
-      // Calculate opening based on pressure
-      double pressure = testPressures[i];
-      double opening;
-      if (pressure < setPressure) {
-        opening = 0.0;
-      } else if (pressure >= fullOpenPressure) {
-        opening = 100.0;
-      } else {
-        opening = 100.0 * (pressure - setPressure) / (fullOpenPressure - setPressure);
-      }
-
-      psv.setPercentValveOpening(opening);
-      psv.run();
-
-      logger.printf(org.apache.logging.log4j.Level.INFO,
-          "Pressure: %.1f bara | Expected Opening: %.1f %% | Actual Opening: %.1f %%%n", testPressures[i],
-          expectedOpenings[i], opening);
-
-      Assertions.assertEquals(expectedOpenings[i], opening, 1.0, "PSV opening at " + testPressures[i] + " bara");
-    }
+  /** Zero lift span and zero blowdown have defined limiting behavior without division by zero. */
+  @Test
+  void limitingLiftCurves() {
+    Assertions.assertArrayEquals(new double[] {0, 100, 50, 0}, openings(60, 10, 59, 60, 57, 54), 1e-6);
+    Assertions.assertArrayEquals(new double[] {0, 50, 100, 50, 0, 0}, openings(66, 0, 60, 63, 66, 63, 60, 59), 1e-6);
   }
 }

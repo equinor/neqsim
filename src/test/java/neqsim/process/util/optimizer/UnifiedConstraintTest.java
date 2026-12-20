@@ -299,6 +299,12 @@ class UnifiedConstraintTest {
     Assertions.assertTrue(penalized < 0, "Penalized should be negative (infeasible)");
   }
 
+  private static void assertPowerConstraints(List<ProcessConstraint> constraints, boolean expected) {
+    for (String name : new String[] {"compressor/power", "compressor/ratedPower"}) {
+      Assertions.assertEquals(expected, constraints.stream().anyMatch(pc -> name.equals(pc.getName())), name);
+    }
+  }
+
   /**
    * Tests penalty calculator auto-discovery of equipment capacity constraints.
    */
@@ -307,8 +313,11 @@ class UnifiedConstraintTest {
     ConstraintPenaltyCalculator calc = new ConstraintPenaltyCalculator();
     calc.addEquipmentCapacityConstraints(process);
 
-    // Should have discovered at least compressor constraints
-    Assertions.assertTrue(calc.getConstraintCount() > 0, "Should discover equipment capacity constraints");
+    assertPowerConstraints(calc.getConstraints(), false);
+
+    compressor.updatePowerConstraint(100.0);
+    calc.addEquipmentCapacityConstraints(process);
+    assertPowerConstraints(calc.getConstraints(), true);
 
     // All constraints should be ProcessConstraint instances
     for (ProcessConstraint pc : calc.getConstraints()) {
@@ -365,11 +374,12 @@ class UnifiedConstraintTest {
   @Test
   void testEvaluatorEquipmentConstraintDiscovery() {
     ProcessSimulationEvaluator evaluator = new ProcessSimulationEvaluator(process);
-    int before = evaluator.getConstraintCount();
-
     evaluator.addEquipmentCapacityConstraints();
+    assertPowerConstraints(evaluator.getAllProcessConstraints(), false);
 
-    Assertions.assertTrue(evaluator.getConstraintCount() > before, "Should add equipment constraints");
+    compressor.updatePowerConstraint(100.0);
+    evaluator.addEquipmentCapacityConstraints();
+    assertPowerConstraints(evaluator.getAllProcessConstraints(), true);
 
     // Verify they're accessible as ProcessConstraint
     List<ProcessConstraint> unified = evaluator.getAllProcessConstraints();

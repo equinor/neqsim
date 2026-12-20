@@ -5,8 +5,16 @@ import org.apache.logging.log4j.Logger;
 import org.ejml.data.DMatrixRMaj;
 import org.ejml.dense.row.CommonOps_DDRM;
 import org.ejml.dense.row.NormOps_DDRM;
+import neqsim.fluidmechanics.flownode.FlowNodeInterface;
+import neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfercalc.nonequilibriumfluidboundary.NonEquilibriumFluidBoundary;
+import neqsim.fluidmechanics.flownode.twophasenode.twophasepipeflownode.BubbleFlowNode;
 import neqsim.fluidmechanics.flowsystem.FlowSystemInterface;
+import neqsim.fluidmechanics.flowsystem.twophaseflowsystem.twophasepipeflowsystem.TwoPhasePipeFlowSystem;
 import neqsim.mathlib.generalmath.TDMAsolve;
+import neqsim.physicalproperties.PhysicalPropertyType;
+import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * TwoPhaseFixedStaggeredGridSolver class.
@@ -116,6 +124,9 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
     }
   }
 
+  /** Resolve steep inlet gradients by transferring at most one percent of each component per internal step. */
+  private static final double MAX_FILM_STEP_FRACTION = 0.01;
+
   /** Current mass transfer mode. */
   private MassTransferMode massTransferMode = MassTransferMode.BIDIRECTIONAL;
 
@@ -204,13 +215,14 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
    * Gets the cumulative mass transfer for a component.
    *
    * @param componentIndex component index
-   * @return cumulative moles transferred (positive = to liquid)
+   * @return net transfer in mol/s (positive to liquid) for a steady march
    */
   public double getCumulativeMassTransfer(int componentIndex) {
-    if (cumulativeMassTransfer != null && componentIndex < cumulativeMassTransfer.length) {
+    if (cumulativeMassTransfer != null && cumulativeMassTransfer.length > 0 && componentIndex >= 0
+        && componentIndex < cumulativeMassTransfer[0].length) {
       double total = 0;
-      for (int i = 0; i < cumulativeMassTransfer[componentIndex].length; i++) {
-        total += cumulativeMassTransfer[componentIndex][i];
+      for (int i = 0; i < cumulativeMassTransfer.length; i++) {
+        total += cumulativeMassTransfer[i][componentIndex];
       }
       return total;
     }
@@ -286,6 +298,10 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
    * initProfiles.
    */
   public void initProfiles() {
+    initProfiles(false);
+  }
+
+  private void initProfiles(boolean steadyBubbleFlow) {
     pipe.getNode(0).getBulkSystem().initBeta();
     pipe.getNode(0).getBulkSystem().init_x_y();
     pipe.getNode(0).initFlowCalc();
@@ -307,6 +323,10 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
             pipe.getNode(i).getBulkSystem().getPhases()[phase].addMoles(comp, delta);
           }
         }
+      }
+
+      if (steadyBubbleFlow) {
+        updateNodePressureFromMomentumBalance(i, true);
       }
 
       // Re-initialize beta and x,y based on updated moles
@@ -515,6 +535,12 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
       double minMolesThreshold = Math.max(massTransferConfig.getAbsoluteMinMoles(),
           totalSystemMoles * massTransferConfig.getMinMolesFraction());
 
+      SystemInterface fluid = pipe.getNode(i).getBulkSystem();
+      boolean dispersedPhasePresent = fluid.getPhase(0).getNumberOfMolesInPhase() > minMolesThreshold;
+      SystemInterface equilibrium = steadyBubbleFlow && dispersedPhasePresent
+          ? localFilmEquilibrium(fluid, numComponents)
+          : null;
+
       // Calculate and apply mass transfer from this node
       for (int componentNumber = 0; componentNumber < numComponents; componentNumber++) {
         double transferToLiquid = pipe.getNode(i).getFluidBoundary().getInterphaseMolarFlux(componentNumber)
@@ -599,6 +625,12 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
           }
         }
 
+        if (steadyBubbleFlow) {
+          transferToLiquid = dispersedPhasePresent
+              ? limitFilmTransfer(fluid, componentNumber, transferToLiquid, equilibrium, minMolesThreshold)
+              : 0.0;
+        }
+
         // Apply mass transfer: gas loses, liquid gains
         pipe.getNode(i).getBulkSystem().getPhases()[0].addMoles(componentNumber, -transferToLiquid);
         pipe.getNode(i).getBulkSystem().getPhases()[1].addMoles(componentNumber, transferToLiquid);
@@ -609,19 +641,8 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
         }
       }
 
-      // Ensure no negative moles with configurable threshold
-      for (int phase = 0; phase < 2; phase++) {
-        for (int comp = 0; comp < numComponents; comp++) {
-          double moles = pipe.getNode(i).getBulkSystem().getPhase(phase).getComponent(comp).getNumberOfMolesInPhase();
-          double absMinMoles = massTransferConfig.getAbsoluteMinMoles();
-          if (moles < absMinMoles) {
-            double currentMoles = pipe.getNode(i).getBulkSystem().getPhase(phase).getComponent(comp)
-                .getNumberOfMolesInPhase();
-            if (currentMoles < absMinMoles) {
-              pipe.getNode(i).getBulkSystem().getPhases()[phase].addMoles(comp, absMinMoles - currentMoles);
-            }
-          }
-        }
+      if (!steadyBubbleFlow) {
+        floorComponentMoles(i, numComponents);
       }
 
       // Track phase presence for diagnostics
@@ -656,6 +677,10 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
       }
     }
 
+    if (steadyBubbleFlow) {
+      updateNodePressureFromMomentumBalance(lastNode, true);
+    }
+
     // Save temperature before init(3) - temperature was set during loop
     double savedLastGasTemp = pipe.getNode(lastNode).getBulkSystem().getPhase(0).getTemperature();
     double savedLastLiqTemp = pipe.getNode(lastNode).getBulkSystem().getPhase(1).getTemperature();
@@ -682,6 +707,64 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
     } catch (Exception e) {
       logger.debug("Last node flow calc failed");
     }
+  }
+
+  private void floorComponentMoles(int node, int numComponents) {
+    double minMoles = massTransferConfig.getAbsoluteMinMoles();
+    SystemInterface fluid = pipe.getNode(node).getBulkSystem();
+    for (int phase = 0; phase < 2; phase++) {
+      for (int comp = 0; comp < numComponents; comp++) {
+        double moles = fluid.getPhase(phase).getComponent(comp).getNumberOfMolesInPhase();
+        if (moles < minMoles) {
+          fluid.getPhase(phase).addMoles(comp, minMoles - moles);
+        }
+      }
+    }
+  }
+
+  /**
+   * Calculates a local transfer bound at the continuous liquid temperature and local pressure. The flash operates on a
+   * copy and leaves the finite-rate phase split in the pipe node intact.
+   *
+   * @param fluid local fluid with separate phase flows
+   * @param numComponents number of components
+   * @return flashed reference fluid
+   */
+  private SystemInterface localFilmEquilibrium(SystemInterface fluid, int numComponents) {
+    double[] feed = new double[numComponents];
+    for (int comp = 0; comp < numComponents; comp++) {
+      feed[comp] = fluid.getPhase(0).getComponent(comp).getNumberOfMolesInPhase()
+          + fluid.getPhase(1).getComponent(comp).getNumberOfMolesInPhase();
+    }
+    SystemInterface equilibrium = fluid.clone();
+    equilibrium.setMolarFlowRates(feed);
+    equilibrium.setTemperature(fluid.getTemperature(1));
+    new ThermodynamicOperations(equilibrium).TPflash();
+    return equilibrium;
+  }
+
+  /**
+   * Bound a signed film rate by donor availability and distance to the local equilibrium split.
+   *
+   * @param fluid current phase inventories
+   * @param comp component index
+   * @param transferToLiquid proposed flow into the liquid in mol/s
+   * @param equilibrium equilibrium reference at the local pressure
+   * @param floor minimum donor inventory in mol/s
+   * @return permitted flow into the liquid in mol/s
+   */
+  private double limitFilmTransfer(SystemInterface fluid, int comp, double transferToLiquid,
+      SystemInterface equilibrium, double floor) {
+    double gasMoles = fluid.getPhase(0).getComponent(comp).getNumberOfMolesInPhase();
+    double liquidMoles = fluid.getPhase(1).getComponent(comp).getNumberOfMolesInPhase();
+    double equilibriumGasMoles = equilibrium.hasPhaseType(PhaseType.GAS)
+        ? equilibrium.getPhase(PhaseType.GAS).getComponent(comp).getNumberOfMolesInPhase()
+        : 0.0;
+    double equilibriumTransfer = gasMoles - equilibriumGasMoles;
+    if (transferToLiquid > 0.0) {
+      return Math.min(transferToLiquid, Math.max(0.0, Math.min(equilibriumTransfer, gasMoles - floor)));
+    }
+    return Math.max(transferToLiquid, Math.min(0.0, Math.max(equilibriumTransfer, floor - liquidMoles)));
   }
 
   /**
@@ -757,75 +840,86 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
    * </p>
    */
   private void updatePressureFromMomentumBalance() {
-    final double minPressureBar = 1e-3;
-
     for (int i = 1; i < numberOfNodes; i++) {
-      double dz = pipe.getNode(i).getVerticalPositionOfNode() - pipe.getNode(i - 1).getVerticalPositionOfNode();
-      double dx = pipe.getNode(i - 1).getGeometry().getNodeLength();
-      double diameter = pipe.getNode(i - 1).getGeometry().getDiameter();
-      double circumference = pipe.getNode(i - 1).getGeometry().getCircumference();
-
-      double dpFricPa = 0.0;
-      double rhoMix = 0.0;
-
-      int numPhases = pipe.getNode(i - 1).getBulkSystem().getNumberOfPhases();
-
-      if (numPhases < 2) {
-        // Single-phase flow - use simple Darcy-Weisbach friction
-        int phaseNum = 0; // Only phase 0 exists
-        double rho = pipe.getNode(i - 1).getBulkSystem().getPhase(phaseNum).getPhysicalProperties().getDensity();
-        double vel = pipe.getNode(i - 1).getVelocity(phaseNum);
-        double viscosity = pipe.getNode(i - 1).getBulkSystem().getPhase(phaseNum).getPhysicalProperties()
-            .getViscosity();
-        rhoMix = rho;
-
-        // Calculate friction factor using Haaland equation for turbulent flow
-        double Re = rho * Math.abs(vel) * diameter / viscosity;
-        double roughness = 1e-5; // Default pipe roughness in meters
-        double f;
-        if (Re < 2300) {
-          // Laminar flow
-          f = (Re > 0) ? 64.0 / Re : 0.0;
-        } else {
-          // Turbulent flow - Haaland equation
-          double term = -1.8 * Math.log10(Math.pow(roughness / diameter / 3.7, 1.11) + 6.9 / Re);
-          f = (term != 0) ? 1.0 / (term * term) : 0.01;
-        }
-
-        if (Double.isFinite(diameter) && diameter > 1e-20) {
-          dpFricPa = f * rho * vel * Math.abs(vel) / diameter / 2.0 * dx;
-        }
-      } else {
-        // Two-phase flow - use phase-weighted friction
-        for (int phaseNum = 0; phaseNum < 2; phaseNum++) {
-          double rho = pipe.getNode(i - 1).getBulkSystem().getPhase(phaseNum).getPhysicalProperties().getDensity();
-          double vel = pipe.getNode(i - 1).getVelocity(phaseNum);
-          double f = pipe.getNode(i - 1).getWallFrictionFactor(phaseNum);
-          double alpha = pipe.getNode(i - 1).getPhaseFraction(phaseNum);
-          rhoMix += alpha * rho;
-
-          if (Double.isFinite(circumference) && circumference > 1e-20 && Double.isFinite(diameter)
-              && diameter > 1e-20) {
-            double wallContactRatio = pipe.getNode(i - 1).getWallContactLength(phaseNum) / circumference;
-            dpFricPa += wallContactRatio * f * rho * vel * vel / diameter / 2.0 * dx;
-          }
-        }
-      }
-
-      double dpGravPa = rhoMix * gravity * dz;
-      double upstreamPbar = pipe.getNode(i - 1).getBulkSystem().getPressure();
-      double newPbar = upstreamPbar - (dpFricPa + dpGravPa) / 1e5;
-
-      if (!Double.isFinite(newPbar)) {
-        newPbar = upstreamPbar;
-      } else if (newPbar < minPressureBar) {
-        newPbar = minPressureBar;
-      }
-
-      pipe.getNode(i).getBulkSystem().setPressure(newPbar);
+      updateNodePressureFromMomentumBalance(i, false);
       pipe.getNode(i).initFlowCalc();
       pipe.getNode(i).init();
     }
+  }
+
+  private void updateNodePressureFromMomentumBalance(int i, boolean continuousLiquid) {
+    final double minPressureBar = 1e-3;
+    double dz = pipe.getNode(i).getVerticalPositionOfNode() - pipe.getNode(i - 1).getVerticalPositionOfNode();
+    double dx = usesSteadyVerticalMarch() ? dz : pipe.getNode(i - 1).getGeometry().getNodeLength();
+    double diameter = pipe.getNode(i - 1).getGeometry().getDiameter();
+    double circumference = pipe.getNode(i - 1).getGeometry().getCircumference();
+
+    double dpFricPa = 0.0;
+    double rhoMix = 0.0;
+
+    SystemInterface upstreamFluid = pipe.getNode(i - 1).getBulkSystem();
+    upstreamFluid.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
+    int numPhases = upstreamFluid.getNumberOfPhases();
+
+    if (numPhases < 2) {
+      // Single-phase flow - use simple Darcy-Weisbach friction
+      upstreamFluid.initPhysicalProperties(PhysicalPropertyType.DYNAMIC_VISCOSITY);
+      int phaseNum = 0; // Only phase 0 exists
+      double rho = upstreamFluid.getPhase(phaseNum).getPhysicalProperties().getDensity();
+      double vel = pipe.getNode(i - 1).getVelocity(phaseNum);
+      double viscosity = upstreamFluid.getPhase(phaseNum).getPhysicalProperties().getViscosity();
+      rhoMix = rho;
+
+      // Calculate friction factor using Haaland equation for turbulent flow
+      double Re = rho * Math.abs(vel) * diameter / viscosity;
+      double roughness = 1e-5; // Default pipe roughness in meters
+      double f;
+      if (Re < 2300) {
+        // Laminar flow
+        f = (Re > 0) ? 64.0 / Re : 0.0;
+      } else {
+        // Turbulent flow - Haaland equation
+        double term = -1.8 * Math.log10(Math.pow(roughness / diameter / 3.7, 1.11) + 6.9 / Re);
+        f = (term != 0) ? 1.0 / (term * term) : 0.01;
+      }
+
+      if (Double.isFinite(diameter) && diameter > 1e-20) {
+        dpFricPa = f * rho * vel * Math.abs(vel) / diameter / 2.0 * dx;
+      }
+    } else {
+      // Two-phase flow - use phase-weighted friction
+      for (int phaseNum = 0; phaseNum < 2; phaseNum++) {
+        double rho = upstreamFluid.getPhase(phaseNum).getPhysicalProperties().getDensity();
+        double vel = pipe.getNode(i - 1).getVelocity(phaseNum);
+        double f = pipe.getNode(i - 1).getWallFrictionFactor(phaseNum);
+        double alpha = pipe.getNode(i - 1).getPhaseFraction(phaseNum);
+        rhoMix += alpha * rho;
+
+        if (Double.isFinite(circumference) && circumference > 1e-20 && Double.isFinite(diameter) && diameter > 1e-20
+            && (!continuousLiquid || phaseNum == 1)) {
+          double wallContactRatio = continuousLiquid ? 1.0
+              : pipe.getNode(i - 1).getWallContactLength(phaseNum) / circumference;
+          dpFricPa += wallContactRatio * f * rho * vel * vel / diameter / 2.0 * dx;
+        }
+      }
+    }
+
+    double dpGravPa = rhoMix * gravity * dz;
+    double upstreamPbar = upstreamFluid.getPressure();
+    double newPbar = upstreamPbar - (dpFricPa + dpGravPa) / 1e5;
+
+    if ((!Double.isFinite(newPbar) || newPbar <= minPressureBar) && !dynamic && dz > 0.0
+        && pipe.getNode(0).getFluidBoundary() instanceof NonEquilibriumFluidBoundary) {
+      throw new IllegalStateException("Vertical upflow pressure at node " + i + " would be " + newPbar + " bara from "
+          + upstreamPbar + " bara. Check inlet pressure, lift rate and elevation.");
+    }
+    if (!Double.isFinite(newPbar)) {
+      newPbar = upstreamPbar;
+    } else if (newPbar < minPressureBar) {
+      newPbar = minPressureBar;
+    }
+
+    pipe.getNode(i).getBulkSystem().setPressure(newPbar);
   }
 
   /**
@@ -1704,9 +1798,225 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
     }
   }
 
+  /**
+   * Whether this solve uses the pressure and component-flow march for steady non-equilibrium bubble flow.
+   *
+   * @return true for the steady default solver with a two-phase bubble-flow inlet and film mass transfer
+   */
+  public boolean usesSteadyBubbleMarch() {
+    return !dynamic && solverTypeEnum == SolverType.DEFAULT && pipe.getNode(0) instanceof BubbleFlowNode
+        && !usesSteadyVerticalMarch() && pipe.getNode(0).getBulkSystem().getNumberOfPhases() == 2
+        && pipe.getNode(0).getFluidBoundary() instanceof NonEquilibriumFluidBoundary;
+  }
+
+  /**
+   * Identify a straight rising tube from its physical endpoints, independently of the initial film pattern.
+   *
+   * @return true for a steady nonreactive film with a common bulk temperature
+   */
+  public boolean usesSteadyVerticalMarch() {
+    if (dynamic || solverTypeEnum != SolverType.DEFAULT || !(pipe instanceof TwoPhasePipeFlowSystem)
+        || pipe.getNumberOfLegs() != 1 || length <= 0.0) {
+      return false;
+    }
+    FlowNodeInterface inlet = pipe.getNode(0);
+    double rise = pipe.getNode(numberOfNodes - 1).getVerticalPositionOfNode() - inlet.getVerticalPositionOfNode();
+    return Math.abs(rise - length) < 1e-9 * length && inlet.getBulkSystem().getNumberOfPhases() == 2
+        && inlet.getBulkSystem().getNumberOfComponents() > 1 && !inlet.getBulkSystem().isChemicalSystem()
+        && inlet.getFluidBoundary() instanceof NonEquilibriumFluidBoundary
+        && !inlet.getFluidBoundary().isHeatTransferCalc();
+  }
+
+  /**
+   * Determine whether the solver marches component rates with a bounded film step.
+   *
+   * @return true when transfer diagnostics must use the applied phase flow changes
+   */
+  public boolean usesConservativeMarch() {
+    return usesSteadyVerticalMarch() || usesSteadyBubbleMarch();
+  }
+
+  /**
+   * Set slip from the vertical Taylor-bubble drift relation used by TubingPerformance. Phase rates are the independent
+   * variables. Reconstruct both velocities before init() derives mass flows from velocities and cross sections.
+   *
+   * @param node current tubing node
+   */
+  private void initVerticalFlow(FlowNodeInterface node) {
+    node.initBulkSystem();
+    SystemInterface fluid = node.getBulkSystem();
+    double rhoGas = fluid.getPhase(0).getDensity("kg/m3");
+    double rhoLiquid = fluid.getPhase(1).getDensity("kg/m3");
+    double area = node.getGeometry().getArea();
+    double gas = fluid.getPhase(0).getFlowRate("kg/sec") / (rhoGas * area);
+    double liquid = fluid.getPhase(1).getFlowRate("kg/sec") / (rhoLiquid * area);
+    double drift = 0.35 * Math.sqrt(gravity * node.getGeometry().getDiameter() * (rhoLiquid - rhoGas) / rhoLiquid);
+    double gasVelocity = 1.2 * (gas + liquid) + drift;
+    double alpha = gas / gasVelocity;
+    if (!(alpha > 0.0 && alpha < 1.0 && liquid > 0.0) || !Double.isFinite(gasVelocity)) {
+      throw new IllegalStateException("Invalid gas/liquid rates or densities at elevation "
+          + node.getVerticalPositionOfNode() + " m. Vertical lift requires a flowing gas and liquid.");
+    }
+    node.setPhaseFraction(0, alpha);
+    node.setPhaseFraction(1, 1.0 - alpha);
+    node.setVelocity(0, gasVelocity);
+    node.setVelocity(1, liquid / (1.0 - alpha));
+    node.init();
+    node.setVelocityOut(0, node.getVelocity(0));
+    node.setVelocityOut(1, node.getVelocity(1));
+  }
+
+  /**
+   * Solve the sensible and latent enthalpy balance at fixed phase inventories. A PH flash would erase the film split.
+   *
+   * @param fluid fluid at the new pressure and composition
+   * @param target enthalpy flow after heat exchange and elevation work in W
+   * @param index node being solved
+   */
+  private void balanceVerticalEnergy(SystemInterface fluid, double target, int index) {
+    fluid.initBeta();
+    fluid.init_x_y();
+    for (int iteration = 0; iteration < 12; iteration++) {
+      fluid.init(2);
+      double residual = target - fluid.getEnthalpy();
+      if (Math.abs(residual) < 1e-6 + 1e-10 * Math.abs(target)) {
+        return;
+      }
+      double step = residual / fluid.getCp();
+      if (!Double.isFinite(step) || Math.abs(step) > massTransferConfig.getMaxTemperatureChangePerNode()) {
+        break;
+      }
+      fluid.setTemperature(fluid.getTemperature() + step);
+    }
+    throw new IllegalStateException("Vertical upflow energy balance failed at node " + index);
+  }
+
+  /**
+   * Apply the interface rate over the distance between adjacent stations, including half cells at both ends. The flash
+   * is a bound on a copy, never a replacement for the bulk phase inventories.
+   *
+   * @param node upstream film
+   * @param next downstream fluid at its new pressure
+   * @param dz vertical distance in m
+   * @param index downstream node
+   * @return fraction of the remaining distance advanced
+   */
+  private double advanceVerticalFilm(FlowNodeInterface node, SystemInterface next, double dz, int index) {
+    SystemInterface upstream = node.getBulkSystem();
+    int components = upstream.getNumberOfComponents();
+    double floor = Math.max(massTransferConfig.getAbsoluteMinMoles(),
+        upstream.getTotalNumberOfMoles() * massTransferConfig.getMinMolesFraction());
+    double area = node.getInterphaseContactArea() * dz / node.getLengthOfNode();
+    if (!(area > 0.0) || !Double.isFinite(area)) {
+      throw new IllegalStateException("Invalid vertical upflow film area at node " + (index - 1));
+    }
+    // Cloned nodes can still hold the inlet film when the caller uses the default boundary.
+    if (node.getFluidBoundary().getBulkSystem() != upstream) {
+      node.setInterphaseModelType(1);
+    }
+    node.calcFluxes();
+    if (!(node.getFluidBoundary() instanceof NonEquilibriumFluidBoundary)
+        || !((NonEquilibriumFluidBoundary) node.getFluidBoundary()).isSegregatedMassTransferConverged()) {
+      throw new IllegalStateException("Vertical upflow film failed to converge at node " + (index - 1));
+    }
+    SystemInterface equilibrium = localFilmEquilibrium(upstream, components);
+    double fraction = massTransferMode == MassTransferMode.BIDIRECTIONAL
+        ? massTransferConfig.getMaxTransferFractionBidirectional()
+        : massTransferConfig.getMaxTransferFractionDirectional();
+    fraction = Math.min(fraction, massTransferConfig.getMaxPhaseDepletionPerNode());
+    double step = 1.0;
+    double[] rates = new double[components];
+    for (int c = 0; c < components; c++) {
+      double rate = node.getFluidBoundary().getInterphaseMolarFlux(c) * area;
+      if (!Double.isFinite(rate)) {
+        throw new IllegalStateException("Non-finite film rate at node " + index + " component " + c);
+      }
+      if (massTransferMode == MassTransferMode.DISSOLUTION_ONLY) {
+        rate = Math.max(0, rate);
+      } else if (massTransferMode == MassTransferMode.EVAPORATION_ONLY) {
+        rate = Math.min(0, rate);
+      }
+      double gas = upstream.getPhase(0).getComponent(c).getNumberOfMolesInPhase();
+      double liquid = upstream.getPhase(1).getComponent(c).getNumberOfMolesInPhase();
+      rates[c] = rate;
+      // Only refine for a physically available transfer. Near equilibrium a large raw film flux can be harmless.
+      if (massTransferConfig.isUseAdaptiveLimiting()) {
+        double maxChange = MAX_FILM_STEP_FRACTION * (gas + liquid);
+        double bounded = limitFilmTransfer(upstream, c, rate, equilibrium, floor);
+        if (Math.abs(bounded) > maxChange) {
+          step = Math.min(step, maxChange / Math.abs(rate));
+        }
+      }
+    }
+    for (int c = 0; c < components; c++) {
+      double gas = upstream.getPhase(0).getComponent(c).getNumberOfMolesInPhase();
+      double liquid = upstream.getPhase(1).getComponent(c).getNumberOfMolesInPhase();
+      double allowed = Math.max(-fraction * liquid, Math.min(fraction * gas, rates[c] * step));
+      double rate = limitFilmTransfer(upstream, c, allowed, equilibrium, floor);
+      next.getPhase(0).addMoles(c, gas - rate - next.getPhase(0).getComponent(c).getNumberOfMolesInPhase());
+      next.getPhase(1).addMoles(c, liquid + rate - next.getPhase(1).getComponent(c).getNumberOfMolesInPhase());
+      cumulativeMassTransfer[index][c] += rate;
+    }
+    return step;
+  }
+
+  /** March vertically from the inlet, preserving phase-specific component rates and a common temperature. */
+  private void marchVerticalFlow() {
+    TwoPhasePipeFlowSystem tubing = (TwoPhasePipeFlowSystem) pipe;
+    SystemInterface feed = pipe.getNode(0).getBulkSystem();
+    cumulativeMassTransfer = new double[numberOfNodes][feed.getNumberOfComponents()];
+    initVerticalFlow(pipe.getNode(0));
+    for (int i = 1; i < numberOfNodes; i++) {
+      FlowNodeInterface upstream = pipe.getNode(i - 1);
+      FlowNodeInterface node = pipe.getNode(i);
+      double dz = node.getVerticalPositionOfNode() - upstream.getVerticalPositionOfNode();
+      updateNodePressureFromMomentumBalance(i, true);
+      SystemInterface fluid = node.getBulkSystem();
+      SystemInterface previous = upstream.getBulkSystem();
+      fluid.setTemperature(previous.getTemperature());
+      double heat = tubing.calculateWallHeatFlux(i - 1) * upstream.getGeometry().getCircumference() * dz;
+      double mass = upstream.getMassFlowRate(0) + upstream.getMassFlowRate(1);
+      previous.init(2);
+      double inletEnthalpy = previous.getEnthalpy();
+      double pressureDrop = previous.getPressure() - fluid.getPressure();
+      double remaining = 1.0;
+      for (int step = 0; remaining > 0; step++) {
+        if (step >= massTransferConfig.getMaxIterations()) {
+          throw new IllegalStateException(
+              "Vertical film integration failed at node " + i + ". Refine the tubing grid.");
+        }
+        FlowNodeInterface start = step == 0 ? upstream : node;
+        remaining *= 1.0 - advanceVerticalFilm(start, fluid, dz * remaining, i);
+        fluid.setPressure(previous.getPressure() - pressureDrop * (1.0 - remaining));
+        balanceVerticalEnergy(fluid, inletEnthalpy + (heat - mass * gravity * dz) * (1.0 - remaining), i);
+        initVerticalFlow(node);
+      }
+      for (int c = 0; c < feed.getNumberOfComponents(); c++) {
+        double gas = fluid.getPhase(0).getComponent(c).getNumberOfMolesInPhase();
+        double liquid = fluid.getPhase(1).getComponent(c).getNumberOfMolesInPhase();
+        double total = feed.getPhase(0).getComponent(c).getNumberOfMolesInPhase()
+            + feed.getPhase(1).getComponent(c).getNumberOfMolesInPhase();
+        if (!(gas >= 0 && liquid >= 0 && Math.abs(gas + liquid - total) <= 1e-10 * Math.max(1.0, total))) {
+          throw new IllegalStateException("Vertical upflow component balance failed at node " + i + " component " + c);
+        }
+      }
+    }
+  }
+
   /** {@inheritDoc} */
   @Override
   public void solveTDMA() {
+    if (usesSteadyVerticalMarch()) {
+      marchVerticalFlow();
+      return;
+    }
+    if (usesSteadyBubbleMarch()) {
+      // March component flows, pressure and temperature together. The staggered-grid iteration
+      // writes its trial velocity and holdup back into the node's component flow rates.
+      initProfiles(true);
+      return;
+    }
+
     double[] d;
     int iter = 0;
     int iterTop = 0;
@@ -1875,7 +2185,7 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
   /**
    * Get the total mass transfer summary for all components. Useful for validating complete dissolution or evaporation.
    *
-   * @return Array containing [totalDissolution, totalEvaporation, netTransfer] in moles
+   * @return array containing total dissolution, evaporation and net transfer in mol/s for a steady march
    */
   public double[] getMassTransferSummary() {
     if (cumulativeMassTransfer == null) {
@@ -1900,7 +2210,7 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
    * Get the mass transfer for a specific component across all nodes.
    *
    * @param componentNumber The component index
-   * @return Array of transfer values for each node [mol]
+   * @return applied transfer for each step in mol/s for a steady march
    */
   public double[] getComponentMassTransferProfile(int componentNumber) {
     if (cumulativeMassTransfer == null) {
@@ -1982,6 +2292,9 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
   public double getNodeMassTransferRate(int nodeIndex, int componentNumber) {
     if (pipe == null || nodeIndex < 0 || nodeIndex >= numberOfNodes) {
       return 0.0;
+    }
+    if (usesSteadyVerticalMarch() && cumulativeMassTransfer != null) {
+      return cumulativeMassTransfer[nodeIndex][componentNumber];
     }
     // Mass transfer rate = flux * area
     return pipe.getNode(nodeIndex).getFluidBoundary().getInterphaseMolarFlux(componentNumber)

@@ -54,6 +54,9 @@ public class Standard_EN16726 extends neqsim.standards.Standard {
   /** H2S content in mg/m3. */
   private double h2sContent = 0.0;
 
+  /** Carbonyl sulfide compound concentration in mg/m3. */
+  private double cosContent = 0.0;
+
   /** Total sulfur content in mg/m3. */
   private double totalSulfur = 0.0;
 
@@ -173,12 +176,10 @@ public class Standard_EN16726 extends neqsim.standards.Standard {
       double molarVolumeStd = 22.414; // L/mol at 0C, 1 atm
       h2sContent = h2sMolFrac * 34.08 / molarVolumeStd * 1e6; // mg/m3 at 0C
 
-      // Total sulfur (H2S + mercaptans + COS + SO2)
-      totalSulfur = h2sContent;
-      double cosMolFrac = getMoleFraction("COS");
-      if (cosMolFrac > 0.0) {
-        totalSulfur += cosMolFrac * 60.07 / molarVolumeStd * 1e6;
-      }
+      // Preserve the existing sum of compound masses at 0 C and 1 atm. COS uses
+      // the same mole fraction to mg/m3 conversion as H2S with 60.07 g/mol.
+      cosContent = getMoleFraction("COS") * 60.07 / molarVolumeStd * 1e6;
+      totalSulfur = h2sContent + cosContent;
 
       // Water content in mg/m3
       double waterMolFrac = getMoleFraction("water");
@@ -195,56 +196,91 @@ public class Standard_EN16726 extends neqsim.standards.Standard {
     return getValue(returnParameter);
   }
 
-  /** {@inheritDoc} */
-  @Override
-  public double getValue(String returnParameter) {
-    if ("WobbeIndex".equals(returnParameter) || "WI".equals(returnParameter)) {
-      return wobbeIndex;
+  /**
+   * Resolve aliases identically for values and units. Keep existing keys case-sensitive.
+   *
+   * @param key requested result name
+   * @return canonical result key
+   * @throws IllegalArgumentException for a missing key
+   */
+  private static String resultKey(String key) {
+    if (key == null) {
+      throw new IllegalArgumentException("Missing EN 16726 result key");
     }
-    if ("GCV".equals(returnParameter) || "grossCalorificValue".equals(returnParameter)) {
-      return grossCalorificValue;
+    switch (key) {
+    case "WI":
+    case "SuperiorWobbeIndex":
+      return "WobbeIndex";
+    case "grossCalorificValue":
+    case "SuperiorCalorificValue":
+      return "GCV";
+    case "RelativeDensity":
+      return "relativeDensity";
+    case "oxygen":
+      return "O2";
+    default:
+      return key;
     }
-    if ("relativeDensity".equals(returnParameter)) {
-      return relativeDensity;
-    }
-    if ("CO2".equals(returnParameter)) {
-      return co2Content;
-    }
-    if ("H2S".equals(returnParameter)) {
-      return h2sContent;
-    }
-    if ("totalSulfur".equals(returnParameter)) {
-      return totalSulfur;
-    }
-    if ("O2".equals(returnParameter)) {
-      return o2Content;
-    }
-    if ("H2".equals(returnParameter)) {
-      return h2Content;
-    }
-    if ("water".equals(returnParameter)) {
-      return waterContent;
-    }
-    return wobbeIndex;
   }
 
-  /** {@inheritDoc} */
+  /**
+   * {@inheritDoc}
+   *
+   * @throws IllegalArgumentException for an unknown result key
+   */
+  @Override
+  public double getValue(String returnParameter) {
+    switch (resultKey(returnParameter)) {
+    case "WobbeIndex":
+      return wobbeIndex;
+    case "GCV":
+      return grossCalorificValue;
+    case "relativeDensity":
+      return relativeDensity;
+    case "CO2":
+      return co2Content;
+    case "H2S":
+      return h2sContent;
+    case "COS":
+      return cosContent;
+    case "totalSulfur":
+      return totalSulfur;
+    case "O2":
+      return o2Content;
+    case "H2":
+      return h2Content;
+    case "water":
+      return waterContent;
+    default:
+      throw new IllegalArgumentException("Unknown EN 16726 result key: " + returnParameter);
+    }
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * @throws IllegalArgumentException for an unknown result key
+   */
   @Override
   public String getUnit(String returnParameter) {
-    if ("WobbeIndex".equals(returnParameter) || "WI".equals(returnParameter) || "GCV".equals(returnParameter)
-        || "grossCalorificValue".equals(returnParameter)) {
+    switch (resultKey(returnParameter)) {
+    case "WobbeIndex":
+    case "GCV":
       return "MJ/m3";
-    }
-    if ("relativeDensity".equals(returnParameter)) {
+    case "relativeDensity":
       return "-";
-    }
-    if ("CO2".equals(returnParameter) || "O2".equals(returnParameter) || "H2".equals(returnParameter)) {
+    case "CO2":
+    case "O2":
+    case "H2":
       return "mol%";
-    }
-    if ("H2S".equals(returnParameter) || "totalSulfur".equals(returnParameter) || "water".equals(returnParameter)) {
+    case "H2S":
+    case "COS":
+    case "totalSulfur":
+    case "water":
       return "mg/m3";
+    default:
+      throw new IllegalArgumentException("Unknown EN 16726 result key: " + returnParameter);
     }
-    return "MJ/m3";
   }
 
   /** {@inheritDoc} */

@@ -14,6 +14,8 @@ on:
       - release/*
     paths:
       - 'pom*.xml'
+      - 'neqsim-agentic/**'
+      - 'neqsim-distribution/pom*.xml'
       - 'neqsim-mcp-server/**'
 
 jobs:
@@ -36,13 +38,21 @@ jobs:
           java-version: '21'
           cache: 'maven'
 
+      # Package an inventory that matches this commit; the generator is stdlib-only.
+      - name: Regenerate engineering capability inventory for this commit
+        run: python3 devtools/build_engineering_coverage.py
+
       - name: Install NeqSim core to local Maven repo
         run: mvn -B install -DskipTests -Dmaven.javadoc.skip=true -ntp
 
       - name: Build MCP server uber-jar
         run: |
-          NEQSIM_VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
+          NEQSIM_VERSION=$(mvn -N help:evaluate -Dexpression=project.version -q -DforceStdout)
           cd neqsim-mcp-server && mvn -B package -Dneqsim.version="$NEQSIM_VERSION" -DskipTests -Dmaven.javadoc.skip=true -ntp
+
+      - name: Verify the packaged engineering capability inventory
+        working-directory: neqsim-mcp-server
+        run: python3 tests/protocol/test_capability_protocol.py
 
       - name: Run MCP JSON-RPC integration tests
         run: cd neqsim-mcp-server && python tests/protocol/test_mcp_server.py
@@ -52,12 +62,12 @@ jobs:
         run: |
           VERSION=$(mvn -f neqsim-mcp-server/pom.xml help:evaluate -Dexpression=project.version -q -DforceStdout)
           echo "version=$VERSION" >> $GITHUB_OUTPUT
-          NEQSIM_VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
+          NEQSIM_VERSION=$(mvn -N help:evaluate -Dexpression=project.version -q -DforceStdout)
           echo "neqsim_version=$NEQSIM_VERSION" >> $GITHUB_OUTPUT
 
       - name: Rename and checksum MCP jar
         run: |
-          NEQSIM_VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
+          NEQSIM_VERSION=$(mvn -N help:evaluate -Dexpression=project.version -q -DforceStdout)
           cd neqsim-mcp-server/target
           cp neqsim-mcp-server-*-runner.jar "neqsim-mcp-server-${NEQSIM_VERSION}-runner.jar"
           sha256sum "neqsim-mcp-server-${NEQSIM_VERSION}-runner.jar" > "neqsim-mcp-server-${NEQSIM_VERSION}-runner.jar.sha256"
@@ -82,6 +92,13 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+
+      - name: Reject unqualified modular release
+        run: |
+          if [[ -f pom-process.xml || -f pom-processJava8.xml ]]; then
+            echo "::error::Modular NeqSim release is blocked until reactor-wide packaging and publication are qualified."
+            exit 1
+          fi
 
       - name: Download MCP server jar from build job
         uses: actions/download-artifact@v8

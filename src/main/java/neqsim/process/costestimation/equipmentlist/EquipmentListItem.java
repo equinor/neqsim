@@ -101,6 +101,10 @@ public class EquipmentListItem implements java.io.Serializable {
   int installed = 1;
   String sparing = "1 x 100%";
   String orientation = "";
+  double moduleLengthM = Double.NaN;
+  double moduleWidthM = Double.NaN;
+  double moduleHeightM = Double.NaN;
+  boolean reviewGeometry;
   String fluid = "";
   double massFlowKgPerHour = Double.NaN;
   double operatingPressureBarg = Double.NaN;
@@ -127,6 +131,7 @@ public class EquipmentListItem implements java.io.Serializable {
   DriverType compressorDriverType;
   String capacity = "";
   String keyData = "";
+  final Map<String, Object> packedColumnDesign = new LinkedHashMap<String, Object>();
   double dryWeightTonnes = Double.NaN;
   double operatingWeightTonnes = Double.NaN;
   double testWeightTonnes = Double.NaN;
@@ -701,6 +706,11 @@ public class EquipmentListItem implements java.io.Serializable {
     map.put("installed", installed);
     map.put("sparing", sparing);
     map.put("orientation", orientation);
+    put(map, "moduleLength_m", moduleLengthM);
+    put(map, "moduleWidth_m", moduleWidthM);
+    put(map, "moduleHeight_m", moduleHeightM);
+    if (innerDiameterMm > 0 && wallThicknessMm > 0)
+      put(map, "outsideDiameter_mm", innerDiameterMm + 2 * wallThicknessMm);
     map.put("fluid", fluid);
     put(map, "massFlow_kg_per_h", massFlowKgPerHour);
     put(map, "operatingPressure_barg", operatingPressureBarg);
@@ -725,6 +735,9 @@ public class EquipmentListItem implements java.io.Serializable {
     map.put("driver", driver);
     map.put("capacity", capacity);
     map.put("keyData", keyData);
+    if (packedColumnDesign != null && !packedColumnDesign.isEmpty()) {
+      map.put("packedColumnDesign", new LinkedHashMap<String, Object>(packedColumnDesign));
+    }
     put(map, "dryWeight_t", dryWeightTonnes);
     put(map, "operatingWeight_t", operatingWeightTonnes);
     put(map, "testWeight_t", testWeightTonnes);

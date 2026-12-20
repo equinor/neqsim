@@ -83,7 +83,7 @@ Consequence for oil/gas facilities (this repository's convention, built on the r
 `PfdDiagram.phase_bands(weights=(gas, oil, water))` creates the three lanes (tinted background and lane label) and returns
 `{band: (y_top, y_bottom, y_centre)}`; give every equipment node `band="gas"|"oil"|"water"` and place it on the band centre line or on
 a row inside the band. The spec then carries `bands`, and `neqsim pfd-check` reports `BAND_NODE`, `BAND_EDGE`, `BAND_ORDER`. A worked,
-checked example (gas train, separator, oil export pump, produced water; PASS) is `devtools/pfd_band_example.py`; the full Oseberg Sor
+checked example (gas train, separator, oil export pump, produced water; PASS) is `devtools/examples/pfd_band_example.py`; the full Oseberg Sor
 version with utilisation fill was generated the same way. Tips that decided the layout:
 
 - Count the width first: a gas stage (cooler 6.6 + scrubber 6.6 + compressor 11.5 units + three links of >= 4.4 units for number bubbles)
@@ -112,14 +112,16 @@ arrow segment and the legend entry are drawn in that style (`fluid_dash`), so sh
 distinguishable. Mixed styles for one fluid keep its legend entry solid.
 Norwegian reports: `PfdDiagram(..., language="no", fluid_labels={"other": "tiltak"})` gives the legend and phase-band texts in Norwegian
 (`FLUID_LABELS_NO`, `BAND_LABELS`) with optional per-diagram overrides; do not patch `FLUID_LABELS` in the process
-(test: `devtools/tests/test_pfd_diagram_language.py`). Text must be at least 7 pt at the width the diagram has in the report: set
+(test: `devtools/tests/diagrams/test_pfd_diagram_language.py`). Text must be at least 7 pt at the width the diagram has in the report: set
 `intended_width_mm` to that width and split a dense diagram instead of shrinking the fonts.
 
 Spec schema (`neqsim.pfd_layout.v1`): `canvas {width,height,unit,intended_width_mm}`, `nodes[] {id, kind, tag,
 bbox[x,y,w,h], texts[], style}`, `edges[] {id, from, to, points[], arrow_end, fluid, stream, label{text,bbox}, role,
 style}`, `labels[]`, `junctions[]`, `title`, `legend`, `footer`, `flow_direction`, `waivers`, `options`.
-SVG written by `psr_diagrams` (`data-tag`/`data-block` node groups, `data-stream`/`data-edge` edge groups) is parsed
-directly; other SVG is read as free shapes and text (limited checks).
+SVG written by `psr_diagrams` or `NativeEngineeringDiagramRenderer` (`data-tag`/`data-block` node groups,
+`data-stream`/`data-edge` edge groups) is parsed directly. A non-empty root SVG `title` satisfies the title
+presence check; visible drawing-title placement is still part of visual review. Other SVG is read as free shapes and
+text (limited checks).
 External utility/driver text uses `data-layout-kind="outside"` on its SVG text element. This identifies
 intentional outside-symbol placement; it does not waive label collisions, line-through-text, font-size
 or arrowhead checks. Keep this metadata in generated SVG rather than suppressing overflow codes globally.

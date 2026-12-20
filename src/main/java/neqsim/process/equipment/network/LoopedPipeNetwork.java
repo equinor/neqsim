@@ -1,5 +1,6 @@
 package neqsim.process.equipment.network;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -34,6 +35,7 @@ import neqsim.process.equipment.pipeline.VfpTable;
 import neqsim.fluidmechanics.util.FrictionFactorCalculator;
 import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.pump.PumpChartInterface;
+import neqsim.process.equipment.reservoir.InflowPerformance;
 import neqsim.process.equipment.reservoir.SimpleReservoir;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -654,6 +656,18 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
 
     /** Explicit evidence for the last edge hydraulic evaluation. */
     private String hydraulicModelStatus = "NOT_RUN";
+    private String fallbackReason;
+
+    /**
+     * Give the hydraulic exception associated with the most recent model fallback.
+     *
+     * @return diagnostic for a fallback, otherwise null
+     */
+    public String getFallbackReason() {
+      return hydraulicModelStatus.contains("FALLBACK") || tubingModelStatus.contains("FALLBACK") ? fallbackReason
+          : null;
+    }
+
     private double[] elevationProfileDistanceM;
     private double[] elevationProfileM;
     private double[] ambientTemperatureProfileDistanceM;
@@ -726,7 +740,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     private boolean pumpOutsideReferenceCurve;
     private String pumpOperatingStatus = "NOT_RUN";
     private transient Pump pumpModel;
+    private boolean checkValve;
     private boolean checkValveClosed;
+    private double solvedLiquidDensity = Double.NaN;
     private double pumpDischargePressurePa = Double.NaN;
     private double checkValveDifferentialPa = Double.NaN;
 
@@ -1647,6 +1663,19 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       }
       this.chokeKv = kv;
       chokeModelStatus = "NOT_EVALUATED";
+    }
+
+    /**
+     * Make this simplified liquid Kv valve a non-return valve. Positive flow is from the declared inlet to outlet. In a
+     * series discharge line this locates a curve pump's check valve at the valve edge.
+     *
+     * @param enabled true to prevent reverse flow, false for the ordinary bidirectional Kv relation
+     */
+    public void setCheckValve(boolean enabled) {
+      if (enabled && (elementType != NetworkElementType.CHOKE || chokeUseValveModel)) {
+        throw new IllegalArgumentException("Check valve requires a simplified Kv choke: " + name);
+      }
+      checkValve = enabled;
     }
 
     /**
@@ -2696,12 +2725,99 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
   private SolverType solverType = SolverType.HARDY_CROSS;
   private PipeModelType pipeModelType = PipeModelType.DARCY_WEISBACH;
   private double tolerance = 1e-6; // Pa for head loss balance
+
+  /** Smallest element pressure-loss slope accepted by the Newton linearisation, in Pa/(kg/s). */
+  private static final double MINIMUM_HEAD_LOSS_SLOPE = 1.0;
   private int maxIterations = 100;
   private double relaxationFactor = 1.0;
 
   // Solution state
   private List<NetworkLoop> loops;
   private int iterationCount = 0;
+
+  /** Sum over all hydraulic solves inside the current thermal or composition run. */
+  private transient long hydraulicIterations;
+
+  /**
+   * Count all hydraulic iterations including intermediate composition passes.
+   *
+   * @return number of iterations in the latest run
+   */
+  synchronized long hydraulicIterationsInRun() {
+    return hydraulicIterations;
+  }
+
+  /** Optional per-solve callback, excluded from persisted networks. */
+  private transient java.util.function.BooleanSupplier cancelled;
+  private transient String residualElement;
+  private transient String residualNode;
+
+  /**
+   * Return the element with the largest head imbalance in the last Newton iteration.
+   *
+   * @return element name or null before residual evaluation
+   */
+  String residualElement() {
+    return residualElement;
+  }
+
+  /**
+   * Return the junction with the largest mass imbalance in the last Newton iteration.
+   *
+   * @return junction name or null before residual evaluation
+   */
+  String residualNode() {
+    return residualNode;
+  }
+
+  /**
+   * A local state could not be established for a JSON thermal solve.
+   *
+   * @author NeqSim contributors
+   * @version 1.0
+   */
+  static final class NetworkFlashException extends IllegalStateException {
+    private static final long serialVersionUID = 1L;
+    final String element;
+    final String node;
+
+    /**
+     * Capture the physical node and edge at the failed flash.
+     *
+     * @param element edge name
+     * @param node physical node name
+     * @param cause underlying flash or property failure
+     */
+    NetworkFlashException(String element, String node, Exception cause) {
+      super("Thermal state failed for " + element + " at " + node + ": " + cause.getMessage(), cause);
+      this.element = element;
+      this.node = node;
+    }
+  }
+
+  private transient boolean strictThermalStates;
+
+  /** Reject local flash failures rather than reporting a thermal solution with stale properties. */
+  void requireThermalStates() {
+    strictThermalStates = true;
+  }
+
+  /**
+   * Set a cooperative cancellation check on a network owned by a background worker.
+   *
+   * @param check callback returning true when work must stop
+   */
+  void setCancellationCheck(java.util.function.BooleanSupplier check) {
+    cancelled = check;
+  }
+
+  /** Check between hydraulic and composition iterations without interrupting a flash. */
+  private void checkCancellation() {
+    if (cancelled != null && cancelled.getAsBoolean()) {
+      throw new java.util.concurrent.CancellationException("Network solve cancelled");
+    }
+  }
+
   private double maxResidual = 0.0;
   private boolean converged = false;
   private SystemInterface fluidTemplate;
@@ -3857,7 +3973,6 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     }
 
     // Calculate per-pipe sand concentration and erosion
-    double pipeMaterialDensity = 7800.0; // kg/m3 carbon steel
     double particleDiameter = 0.0003; // m (300 micron default sand)
 
     for (NetworkPipe pipe : pipes.values()) {
@@ -4700,7 +4815,8 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Get pressure at a node in bara.
+   * Get the solved node pressure in bara. In a liquid network this is total pressure, except at a terminal with a
+   * configured static-pressure bore. See {@link #getNodeStaticPressure(String, String)} for gauge readings.
    *
    * @param nodeName node name
    * @return pressure in bara
@@ -4711,6 +4827,65 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       throw new IllegalArgumentException("Node '" + nodeName + "' not found");
     }
     return node.getPressure() / 1e5; // Convert to bara
+  }
+
+  /**
+   * Read static pressure in the bore of an adjacent edge using its solved liquid density and mass flow. A configured
+   * static-pressure terminal returns its specified pressure.
+   *
+   * @param nodeName name of the pressure tapping
+   * @param edgeName adjacent edge defining the bore at the tapping
+   * @return absolute static pressure in bara
+   * @throws IllegalArgumentException if the node or adjacent edge is unknown
+   * @throws IllegalStateException if a converged liquid result or a positive bore is unavailable
+   */
+  public double getNodeStaticPressure(String nodeName, String edgeName) {
+    double pressure = getNodePressure(nodeName);
+    NetworkPipe edge = pipes.get(edgeName);
+    if (edge == null || !(nodeName.equals(edge.fromNode) || nodeName.equals(edge.toNode))) {
+      throw new IllegalArgumentException("Edge '" + edgeName + "' is not adjacent to node '" + nodeName + "'");
+    }
+    if (!converged || !(edge.solvedLiquidDensity > 0.0)) {
+      throw new IllegalStateException("Static pressure at '" + nodeName + "' requires a converged liquid result");
+    }
+    double flow = edge.getFlowRate();
+    if (nodes.get(nodeName).staticBoundaryBoreM > 0.0 || Math.abs(flow) < STAGNANT_FLOW_KG_S) {
+      return pressure;
+    }
+    double bore = edge.getDiameter();
+    if (!(bore > 0.0) || !Double.isFinite(bore)) {
+      throw new IllegalStateException("Static pressure at '" + nodeName + "' requires a positive bore on " + edgeName);
+    }
+    return pressure - 0.5 * flow * flow * inverseAreaSquared(bore) / (edge.solvedLiquidDensity * 1e5);
+  }
+
+  /**
+   * Read static pressure in the unique incoming bore, or at a configured fixed static-pressure terminal.
+   *
+   * @param nodeName name of the pressure tapping
+   * @return absolute static pressure in bara
+   * @throws IllegalArgumentException if the node is unknown
+   * @throws IllegalStateException if the incoming edge is ambiguous or a solved liquid reading is unavailable
+   */
+  public double getNodeStaticPressure(String nodeName) {
+    double pressure = getNodePressure(nodeName);
+    if (converged && nodes.get(nodeName).staticBoundaryBoreM > 0.0) {
+      return pressure;
+    }
+    NetworkPipe inlet = null;
+    for (NetworkPipe edge : pipes.values()) {
+      if (edge.getFlowRate() >= STAGNANT_FLOW_KG_S && nodeName.equals(edge.toNode)
+          || edge.getFlowRate() <= -STAGNANT_FLOW_KG_S && nodeName.equals(edge.fromNode)) {
+        if (inlet != null) {
+          throw new IllegalStateException("Multiple edges deliver flow to node '" + nodeName + "'. Specify the edge.");
+        }
+        inlet = edge;
+      }
+    }
+    if (inlet == null) {
+      throw new IllegalStateException("No edge delivers flow to node '" + nodeName + "'. Specify the edge.");
+    }
+    return getNodeStaticPressure(nodeName, inlet.name);
   }
 
   /**
@@ -4860,7 +5035,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       }
       fluid.initProperties();
       double density = fluid.getDensity("kg/m3");
-      double viscosity = fluid.getViscosity("kg/msec");
+      fluid.getViscosity("kg/msec");
 
       for (NetworkPipe pipe : pipes.values()) {
         NetworkNode fromNode = nodes.get(pipe.getFromNode());
@@ -4889,8 +5064,8 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
               pRes = fromNode.getPressure();
             }
             double pWf = Math.max(pRes - absDp, pRes * 0.5);
-            double p2d = pRes * pRes - pWf * pWf;
-            qEstimate = pipe.getFetkovichC() * Math.pow(Math.max(p2d, 0.0), pipe.getFetkovichN()) * Math.signum(dP);
+            qEstimate = InflowPerformance.backPressureRate(pipe.getFetkovichC(), pipe.getFetkovichN(), pRes, pWf)
+                * Math.signum(dP);
             break;
           case PRODUCTIVITY_INDEX:
           default:
@@ -5247,6 +5422,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       operations.TPflash();
       localFluid.initProperties();
     } catch (Exception ex) {
+      if (strictThermalStates) {
+        throw new NetworkFlashException(pipe.getName(), upstreamNodeName, ex);
+      }
       logger.warn("Failed to initialize local fluid for edge {}, using the supplied state: {}", pipe.getName(),
           ex.getMessage());
     }
@@ -5301,6 +5479,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
         outletFluid.initProperties();
       }
     } catch (Exception ex) {
+      if (strictThermalStates) {
+        throw new NetworkFlashException(pipe.getName(), downstreamNodeName, ex);
+      }
       logger.warn("Failed to update thermodynamic state for edge {}: {}", pipe.getName(), ex.getMessage());
     }
 
@@ -5560,12 +5741,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       if (cCoeff < 1e-20) {
         return 0.0;
       }
-      double p2diff = Math.pow(flowKgs / cCoeff, 1.0 / nExp);
-      double pwf2 = pRes * pRes - p2diff;
-      if (pwf2 < 0) {
-        pwf2 = 0.0; // Beyond AOF
-      }
-      dP = pRes - Math.sqrt(pwf2);
+      dP = pRes - InflowPerformance.backPressureBottomHolePressure(cCoeff, nExp, pRes, flowKgs);
       break;
 
     case PRODUCTIVITY_INDEX:
@@ -5628,7 +5804,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     }
     double kvEff = liquid ? pipe.liquidKv() : kv * opening;
     pipe.chokeCapacityKgS = Double.NaN;
-    if (liquid && kvEff == 0.0 && solverType == SolverType.NEWTON_RAPHSON) {
+    if ((liquid && pipe.checkValveClosed || kvEff == 0.0) && solverType == SolverType.NEWTON_RAPHSON) {
       pipe.chokeModelStatus = "CLOSED";
       pipe.setFlowRegime("Closed");
       pipe.setVelocity(0.0);
@@ -5824,8 +6000,8 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     pipe.setFrictionFactor(ff);
     pipe.setFlowRegime("Tubing-" + (reynolds < 2300 ? "Laminar" : "Turbulent"));
 
-    double totalLoss = gravityLoss + frictionLoss;
-    return Math.signum(pipe.getFlowRate()) * totalLoss;
+    // The static head acts bottom-to-top for either flow direction. Only friction follows the flow sign.
+    return gravityLoss + Math.signum(pipe.getFlowRate()) * frictionLoss;
   }
 
   /**
@@ -5892,6 +6068,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     } catch (Exception ex) {
       logger.warn("Tubing correlation {} failed for {}, falling back to simplified model: {}", model, pipe.getName(),
           ex.getMessage());
+      pipe.fallbackReason = ex.toString();
       pipe.tubingModelStatus = "TUBING_" + model.name() + "_FALLBACK_SIMPLIFIED";
       return calculateHeadLossTubingSimplified(pipe, fluid);
     }
@@ -6227,9 +6404,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       String downstreamNodeName = forward ? pipe.getToNode() : pipe.getFromNode();
       NetworkNode upstreamNode = nodes.get(upstreamNodeName);
       NetworkNode downstreamNode = nodes.get(downstreamNodeName);
-      SystemInterface pipeFluid = fluid.clone();
-      pipeFluid.setPressure(upstreamNode.getPressure() / 1.0e5, "bara");
-      pipeFluid.setTemperature(upstreamNode.getTemperature(), "K");
+      SystemInterface pipeFluid = beggsBrillInletFluid(fluid, upstreamNode);
 
       PipeBeggsAndBrills bbPipe = pipe.getBBModel();
       Stream inletStream;
@@ -6286,11 +6461,29 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     } catch (Exception ex) {
       logger.warn("Beggs-Brill calculation failed for {}, falling back to Darcy-Weisbach: {}", pipe.getName(),
           ex.getMessage());
+      pipe.fallbackReason = ex.toString();
       pipe.hydraulicModelStatus = "BEGGS_BRILL_FALLBACK_DARCY";
       double fallbackHeadLoss = calculateHeadLossDarcyWeisbach(pipe, fluid);
       updateGenericEdgeThermodynamicState(pipe, fluid);
       return fallbackHeadLoss;
     }
+  }
+
+  /**
+   * Prepare the actual upstream state for both uniform and profiled Beggs-Brill pipes.
+   *
+   * @param fluid edge-local fluid selected for the current flow direction
+   * @param upstream upstream node for that direction
+   * @return independent inlet state at the upstream pressure and temperature
+   */
+  private SystemInterface beggsBrillInletFluid(SystemInterface fluid, NetworkNode upstream) {
+    SystemInterface inlet = fluid.clone();
+    inlet.setPressure(upstream.getPressure() / 1.0e5, "bara");
+    if ((!compositionalHydraulicsEnabled && !thermalHydraulicsEnabled)
+        || !nodeFluidMap.containsKey(upstream.getName())) {
+      inlet.setTemperature(upstream.getTemperature(), "K");
+    }
+    return inlet;
   }
 
   /**
@@ -6305,8 +6498,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     boolean forward = pipe.getFlowRate() > 0.0;
     String upstreamNodeName = forward ? pipe.getFromNode() : pipe.getToNode();
     NetworkNode upstreamNode = nodes.get(upstreamNodeName);
-    SystemInterface currentFluid = fluid.clone();
-    currentFluid.setPressure(upstreamNode.getPressure() / 1.0e5, "bara");
+    SystemInterface currentFluid = beggsBrillInletFluid(fluid, upstreamNode);
     SystemInterface inletFluid = currentFluid.clone();
     List<Double> breakpoints = getRouteBreakpoints(pipe);
     List<PipeBeggsAndBrills> solvedSegments = new ArrayList<PipeBeggsAndBrills>();
@@ -6362,6 +6554,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     } catch (Exception ex) {
       logger.warn("Profiled Beggs-Brill calculation failed for {}, falling back to unprofiled Darcy-Weisbach: {}",
           pipe.getName(), ex.getMessage());
+      pipe.fallbackReason = ex.toString();
       pipe.hydraulicModelStatus = "BEGGS_BRILL_FALLBACK_DARCY";
       double fallbackHeadLoss = calculateHeadLossDarcyWeisbach(pipe, fluid);
       updateGenericEdgeThermodynamicState(pipe, fluid);
@@ -6740,8 +6933,10 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       pipe.pumpHeadM = 0.0;
       pipe.pumpPowerResidualKW = 0.0;
       pipe.pumpMinimumFlowResidualKgS = pipe.getPumpMinimumFlowKgS();
-      pipe.pumpDischargePressurePa = Double.NaN;
-      pipe.checkValveDifferentialPa = Double.NaN;
+      if (!pipe.checkValveClosed) {
+        pipe.pumpDischargePressurePa = Double.NaN;
+        pipe.checkValveDifferentialPa = Double.NaN;
+      }
       pipe.pumpNpshaM = Double.NaN;
       pipe.pumpNpshrM = Double.NaN;
       pipe.pumpNpshResidualM = Double.NaN;
@@ -6932,11 +7127,6 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
    * @return dh/dQ in Pa/(kg/s)
    */
   private double calculateHeadLossDerivative(NetworkPipe pipe, SystemInterface fluid) {
-    double flowKgs = Math.abs(pipe.getFlowRate());
-    if (flowKgs < 1e-10) {
-      flowKgs = 1e-10;
-    }
-
     if ((pipe.getElementType() == NetworkElementType.PIPE
         || pipe.getElementType() == NetworkElementType.MULTIPHASE_PIPE)
         && getEffectiveHydraulicModelType(pipe.getName()) == PipeModelType.TWO_FLUID) {
@@ -6988,10 +7178,46 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     case REGULATOR:
       return calculateHeadLossDerivativeRegulator(pipe, fluid);
     default:
-      // For pipes, tubing, and multiphase: h ~ Q^2, so dh/dQ = 2h/Q
-      double headLoss = Math.abs(calculateHeadLoss(pipe, fluid));
-      return 2.0 * headLoss / flowKgs;
+      return calculateHeadLossDerivativeFiniteDifference(pipe, fluid);
     }
+  }
+
+  /**
+   * Calculate dh/dQ for pipe, tubing and multiphase elements from a one-sided finite difference.
+   *
+   * <p>
+   * The pressure loss of these elements is the sum of a static head and a flow-dependent part. The former secant
+   * estimate 2h/Q is only exact for a pure friction element. For a well tubing or riser the static head dominates, so
+   * that estimate was one to two orders of magnitude too large and became unbounded at zero flow. Newton steps were
+   * then much too short, and an element could not pass through zero flow. The finite difference removes the static head
+   * from the slope. The perturbation moves away from zero flow, and the element state is evaluated again at the
+   * original flow so reported profiles and statuses belong to the accepted trial.
+   * </p>
+   *
+   * @param pipe the pipe, tubing or multiphase element
+   * @param fluid fluid properties at the element
+   * @return dh/dQ in Pa/(kg/s), never below {@link #MINIMUM_HEAD_LOSS_SLOPE}
+   */
+  private double calculateHeadLossDerivativeFiniteDifference(NetworkPipe pipe, SystemInterface fluid) {
+    double original = pipe.getFlowRate();
+    double step = Math.max(Math.abs(original) * 5.0e-3, 1.0e-4);
+    double perturbed = original >= 0.0 ? original + step : original - step;
+    double perturbedLoss;
+    double baseLoss;
+    try {
+      pipe.setFlowRate(perturbed);
+      perturbedLoss = calculateHeadLoss(pipe, fluid);
+    } finally {
+      pipe.setFlowRate(original);
+      baseLoss = calculateHeadLoss(pipe, fluid);
+    }
+    double slope = (perturbedLoss - baseLoss) / (perturbed - original);
+    if (Double.isNaN(slope) || Double.isInfinite(slope)) {
+      return 2.0 * Math.abs(baseLoss) / Math.max(Math.abs(original), 1.0e-10);
+    }
+    // A lift curve left of its minimum has a negative slope. The linearised system needs a positive element
+    // resistance, so the slope magnitude is used there and the iteration behaves as a damped fixed-point step.
+    return Math.max(Math.abs(slope), MINIMUM_HEAD_LOSS_SLOPE);
   }
 
   /**
@@ -7025,16 +7251,14 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       }
       // Pwf^2 = Pr^2 - (q/C)^(1/n)
       // dPwf/dq = -(1/(2*n*C)) * (q/C)^(1/n - 1) / sqrt(Pr^2 - (q/C)^(1/n))
-      double p2diff = Math.pow(flowKgs / cCoeff, 1.0 / nExp);
-      double pwf2 = pRes * pRes - p2diff;
-      if (pwf2 < pRes * pRes * 0.01) {
+      double pwf = InflowPerformance.backPressureBottomHolePressure(cCoeff, nExp, pRes, flowKgs);
+      if (pwf < pRes * 0.1) {
         // Near or beyond AOF: Pwf ~ 0, derivative singular
         // Use secant approximation: d(dP)/dQ ≈ 2*dP/Q
         // dP is approximately pRes when near AOF
-        double dPApprox = pRes - Math.sqrt(Math.max(pwf2, 0.0));
+        double dPApprox = pRes - pwf;
         return 2.0 * dPApprox / flowKgs;
       }
-      double pwf = Math.sqrt(pwf2);
       double dPwf_dq = (1.0 / (2.0 * nExp * cCoeff)) * Math.pow(flowKgs / cCoeff, 1.0 / nExp - 1.0) / pwf;
       return dPwf_dq;
 
@@ -7219,7 +7443,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     converged = false;
 
     while (iterationCount < maxIterations && !converged) {
+      checkCancellation();
       iterationCount++;
+      countHydraulicIteration();
       maxResidual = 0.0;
 
       // Update head losses for all pipes
@@ -7405,6 +7631,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
 
   @Override
   public void run(UUID id) {
+    resetHydraulicIterations();
     converged = false;
     viscosityTemplate = null;
     for (NetworkPipe pipe : pipes.values()) {
@@ -7418,6 +7645,12 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
           && nodes.get(pipe.getFromNode()).getElevation() != nodes.get(pipe.getToNode()).getElevation()) {
         throw new IllegalStateException(
             "Model the elevation change of '" + pipe.getName() + "' in an adjacent pipe for this equipment model");
+      }
+      if (pipe.checkValve && (solverType != SolverType.NEWTON_RAPHSON || pipe.isChokeUseValveModel()
+          || pipe.elementType != NetworkElementType.CHOKE || thermalHydraulicsEnabled
+          || compositionalHydraulicsEnabled)) {
+        throw new IllegalStateException(
+            "Check valve '" + pipe.name + "' requires a simplified Kv valve and uncoupled Newton hydraulics");
       }
       if (pipe.isStoppedCurvePump() && solverType != SolverType.NEWTON_RAPHSON) {
         throw new IllegalStateException("Stopped curve pump '" + pipe.getName() + "' requires NEWTON_RAPHSON");
@@ -7437,6 +7670,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
         throw new IllegalStateException("IEC gas choke '" + pipe.getName() + "' requires NEWTON_RAPHSON");
       }
     }
+    requireSolverSupportsTopology();
     // Pull conditions from connected feed streams
     applyFeedStreams();
 
@@ -7495,6 +7729,38 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
 
     // Populate outlet streams at sink nodes for downstream equipment
     updateOutletStreams();
+  }
+
+  /**
+   * Reject a Hardy Cross or sequential solve of a network those solvers do not model.
+   *
+   * <p>
+   * Both legacy solvers distribute prescribed source and sink rates through passive pipes. They have no equations for
+   * inflow performance, tubing lift or choke elements, and they cannot determine rates between fixed-pressure
+   * boundaries. Such a network previously ended in a NaN flash or, when it contained a loop, was reported as converged
+   * with rates and pressures that did not satisfy mass balance.
+   * </p>
+   *
+   * @throws IllegalStateException if the selected solver cannot represent the configured elements or boundaries
+   */
+  private void requireSolverSupportsTopology() {
+    if (solverType == SolverType.NEWTON_RAPHSON) {
+      return;
+    }
+    for (NetworkPipe pipe : pipes.values()) {
+      NetworkElementType type = pipe.getElementType();
+      if (type == NetworkElementType.WELL_IPR || type == NetworkElementType.TUBING
+          || type == NetworkElementType.CHOKE) {
+        throw new IllegalStateException("Element '" + pipe.getName() + "' of type " + type + " requires "
+            + "setSolverType(SolverType.NEWTON_RAPHSON); " + solverType + " only solves passive pipes");
+      }
+    }
+    for (NetworkNode node : nodes.values()) {
+      if (node.getType() == NodeType.SINK && node.isPressureFixed()) {
+        throw new IllegalStateException("Fixed-pressure sink '" + node.getName() + "' requires "
+            + "setSolverType(SolverType.NEWTON_RAPHSON); " + solverType + " needs a prescribed sink rate");
+      }
+    }
   }
 
   /**
@@ -7636,6 +7902,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       SystemInterface pipeFluid = getHydraulicFluid(pipe, fluid);
       double headLoss = calculateHeadLoss(pipe, pipeFluid);
       pipe.setHeadLoss(headLoss);
+      pipe.solvedLiquidDensity = isLiquidOnly(pipeFluid) ? hydraulicDensity(pipe, pipeFluid) : Double.NaN;
       if (pipe.getElementType() == NetworkElementType.PUMP && (!Double.isFinite(pipe.getPumpPowerKW())
           || pipe.getPumpReverseFlowPolicy() == PumpReverseFlowPolicy.CHECK_VALVE && pipe.getFlowRate() < 0.0)) {
         valid = false;
@@ -7708,6 +7975,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     double finalComponentMassResidual = 0.0;
 
     for (int iteration = 1; iteration <= compositionMaxIterations; iteration++) {
+      checkCancellation();
       Map<String, SystemInterface> next = new LinkedHashMap<String, SystemInterface>(current);
       Map<String, NetworkMixingResult> iterationResults = new LinkedHashMap<String, NetworkMixingResult>();
       double maxCompositionResidual = 0.0;
@@ -9150,10 +9418,8 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
               bhp = pRes * pwfRatio;
               break;
             case FETKOVICH:
-              double cCoeff = pipe.getFetkovichC();
-              double nExp = pipe.getFetkovichN();
-              double p2d = Math.pow(Math.abs(qKgs) / cCoeff, 1.0 / nExp);
-              bhp = Math.sqrt(Math.max(pRes * pRes - p2d, 0.0));
+              bhp = InflowPerformance.backPressureBottomHolePressure(pipe.getFetkovichC(), pipe.getFetkovichN(), pRes,
+                  Math.abs(qKgs));
               break;
             default:
               double pi = pipe.getProductivityIndex();
@@ -9800,10 +10066,8 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       double pwfRatio = (-0.2 + Math.sqrt(0.04 + 3.2 * (1.0 - qRatio))) / 1.6;
       return pResPa * Math.max(pwfRatio, 0.0);
     case FETKOVICH:
-      double cCoeff = iprPipe.getFetkovichC();
-      double nExp = iprPipe.getFetkovichN();
-      double p2diff = Math.pow(Math.abs(qKgs) / cCoeff, 1.0 / nExp);
-      return Math.sqrt(Math.max(pResPa * pResPa - p2diff, 0.0));
+      return InflowPerformance.backPressureBottomHolePressure(iprPipe.getFetkovichC(), iprPipe.getFetkovichN(), pResPa,
+          Math.abs(qKgs));
     default:
       if (iprPipe.isGasIPR()) {
         return Math.sqrt(Math.max(pResPa * pResPa - Math.abs(qKgs) / pi, 0.0));
@@ -9919,7 +10183,6 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     double[] pressures = new double[flowRates_kghr.length];
 
     // Save original state
-    Map<String, Double> origSourceFlows = new LinkedHashMap<>();
     Map<String, Double> origSourcePressures = new LinkedHashMap<>();
     for (NetworkNode node : nodes.values()) {
       if (node.getType() == NodeType.SOURCE) {
@@ -10360,6 +10623,11 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       headToPa = density * ("meter".equals(chart.getHeadUnit()) ? ThermodynamicConstantsInterface.gravity : 1000.0)
           * edge.getAvailability();
       double densityFactor = chart.hasDensityCorrection() ? chart.getReferenceDensity() / density : 1.0;
+      if (speed == 0.0) {
+        shutoffPa = 0.0;
+        flatCurveSlope = 1.0;
+        return;
+      }
       shutoffPa = chart.getShutoffHead(speed) * densityFactor * headToPa;
       double referenceFlow = chart.getRepresentativeFlowRate(speed) * density / 3600.0;
       double secant = referenceFlow > 0.0 ? (shutoffPa - rise(referenceFlow)) / referenceFlow : 0.0;
@@ -10373,7 +10641,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
      * @return pressure rise in Pa
      */
     private double rise(double flow) {
-      return flow <= 0.0 && Double.isFinite(shutoffPa) ? shutoffPa
+      return speed == 0.0 || flow <= 0.0 && Double.isFinite(shutoffPa) ? shutoffPa
           : chart.getCorrectedHead(Math.max(0.0, flow) * 3600.0 / density, speed, density) * headToPa;
     }
 
@@ -10384,6 +10652,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
      * @return head-loss slope in Pa per kg/s
      */
     private double slope(double flow) {
+      if (speed == 0.0) {
+        return flatCurveSlope;
+      }
       double forward = Math.max(0.0, flow);
       double step = Math.max(1.0e-3, forward * 1.0e-4);
       double lower = Math.max(step, forward - step);
@@ -10425,6 +10696,96 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
   }
 
   /**
+   * Find the curve pump discharging into a non-return valve through an unbranched, zero-demand pipe run. At a tee or a
+   * pressure boundary the valve controls only its own branch and the pump keeps its integral check valve.
+   *
+   * @param valve configured non-return valve
+   * @return upstream pump or null for a standalone valve
+   */
+  private NetworkPipe seriesDischargePump(NetworkPipe valve) {
+    String nodeName = valve.fromNode;
+    NetworkPipe previous = valve;
+    while (!nodes.get(nodeName).isPressureFixed() && nodes.get(nodeName).getDemand() == 0.0) {
+      NetworkPipe next = null;
+      for (NetworkPipe edge : pipes.values()) {
+        if (edge != previous && (nodeName.equals(edge.fromNode) || nodeName.equals(edge.toNode))) {
+          if (next != null) {
+            return null;
+          }
+          next = edge;
+        }
+      }
+      if (next == null || next.getAvailability() == 0.0) {
+        return null;
+      }
+      if (next.elementType == NetworkElementType.PUMP && nodeName.equals(next.toNode)
+          && next.pumpOperatingMode == PumpOperatingMode.CURVE
+          && next.pumpReverseFlowPolicy == PumpReverseFlowPolicy.CHECK_VALVE) {
+        return next;
+      }
+      if (next.elementType != NetworkElementType.PIPE) {
+        return null;
+      }
+      nodeName = nodeName.equals(next.fromNode) ? next.toNode : next.fromNode;
+      previous = next;
+    }
+    return null;
+  }
+
+  /**
+   * Reject a section isolated from all absolute pressure references by a closed valve.
+   *
+   * @param activePipeNames edges included in the Newton solve
+   * @param isolatingValves external check valves and fully closed screening chokes
+   * @throws IllegalStateException if either side of a closed valve has no fixed-pressure reference
+   */
+  private void requirePressureReferencesForClosedValves(List<String> activePipeNames,
+      List<NetworkPipe> isolatingValves) {
+    if (isolatingValves.stream().allMatch(valve -> valve.checkValve && !valve.checkValveClosed)) {
+      return;
+    }
+
+    Map<String, List<String>> pressureConnections = new HashMap<>();
+    for (String name : activePipeNames) {
+      NetworkPipe edge = pipes.get(name);
+      boolean closedKv = edge.elementType == NetworkElementType.CHOKE && !edge.isChokeUseValveModel()
+          && edge.liquidKv() == 0.0;
+      if (!edge.checkValveClosed && !closedKv) {
+        pressureConnections.computeIfAbsent(edge.fromNode, key -> new ArrayList<>()).add(edge.toNode);
+        pressureConnections.computeIfAbsent(edge.toNode, key -> new ArrayList<>()).add(edge.fromNode);
+      }
+    }
+
+    Set<String> referenced = new HashSet<>();
+    ArrayDeque<String> queue = new ArrayDeque<>();
+    for (NetworkNode node : nodes.values()) {
+      if (node.isPressureFixed()) {
+        referenced.add(node.getName());
+        queue.add(node.getName());
+      }
+    }
+    while (!queue.isEmpty()) {
+      for (String neighbor : pressureConnections.getOrDefault(queue.remove(), Collections.emptyList())) {
+        if (referenced.add(neighbor)) {
+          queue.add(neighbor);
+        }
+      }
+    }
+
+    for (NetworkPipe valve : isolatingValves) {
+      if (valve.checkValve && !valve.checkValveClosed) {
+        continue;
+      }
+      if (!referenced.contains(valve.fromNode) || !referenced.contains(valve.toNode)) {
+        String nodeName = referenced.contains(valve.fromNode) ? valve.toNode : valve.fromNode;
+        String equipment = valve.checkValve ? "check valve" : "choke";
+        throw new IllegalStateException("Undetermined pressure at node '" + nodeName + "' beside closed " + equipment
+            + " '" + valve.name + "': the isolated section has no fixed-pressure reference");
+      }
+    }
+  }
+
+  /**
    * Run Newton-Raphson Global Gradient Algorithm (Todini-Pilati, 1988).
    *
    * <p>
@@ -10454,11 +10815,33 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     // This initialized template is held fixed throughout the inner Newton iterations.
     viscosityTemplate = fluid;
 
+    Map<NetworkPipe, NetworkPipe> dischargeValves = new HashMap<>();
+    List<NetworkPipe> isolatingValves = new ArrayList<>();
+    for (NetworkPipe edge : pipes.values()) {
+      if (edge.checkValve) {
+        isolatingValves.add(edge);
+        if (!isLiquidOnly(fluid)) {
+          throw new IllegalStateException("Check valve '" + edge.name + "' requires a liquid-only fluid");
+        }
+        NetworkPipe pump = seriesDischargePump(edge);
+        if (pump != null) {
+          dischargeValves.put(pump, edge);
+        }
+        // Isolate a stopped branch at its physical valve, retaining the zero-head link to suction.
+        edge.checkValveClosed = edge.getAvailability() == 0.0 || pump != null && pump.isStoppedCurvePump();
+      }
+    }
+
     // Build ordered lists for matrix indexing
     List<String> pipeList = new ArrayList<String>();
     for (String pipeName : pipeNames) {
       NetworkPipe pipe = pipes.get(pipeName);
-      if (pipe.getAvailability() == 0.0 || pipe.isStoppedCurvePump()) {
+      boolean closedChoke = isClosedScreeningChoke(pipe, fluid);
+      if (closedChoke) {
+        isolatingValves.add(pipe);
+      }
+      if (pipe.getAvailability() == 0.0 || pipe.checkValve && pipe.checkValveClosed
+          || pipe.isStoppedCurvePump() && !dischargeValves.containsKey(pipe) || closedChoke) {
         // A zero availability is an exact closed line-up, not an extremely high resistance. Keeping
         // a closed edge in the Newton system couples otherwise independent fixed-pressure boundaries
         // through a badly conditioned derivative and can prevent a valid alternative route from
@@ -10482,8 +10865,15 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     int np = pipeList.size(); // number of pipes/elements
     int nn = freeNodeList.size(); // number of free nodes (unknown pressures)
     LiquidPumpCurve[] curves = new LiquidPumpCurve[np];
+    NetworkPipe[] externalValve = new NetworkPipe[np];
     for (int i = 0; i < np; i++) {
-      curves[i] = fixedSuctionCurve(pipes.get(pipeList.get(i)), fluid);
+      NetworkPipe edge = pipes.get(pipeList.get(i));
+      curves[i] = fixedSuctionCurve(edge, fluid);
+      externalValve[i] = dischargeValves.get(edge);
+      if (externalValve[i] != null && curves[i] == null) {
+        throw new IllegalStateException(
+            "External discharge check valve on '" + edge.name + "' requires a fixed-suction liquid pump curve");
+      }
     }
 
     // When nn == 0 (all pressures fixed), the Schur complement is empty and
@@ -10498,7 +10888,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     iterationCount = 0;
     converged = false;
     while (iterationCount < maxIterations && !converged) {
+      checkCancellation();
       iterationCount++;
+      countHydraulicIteration();
 
       // --- Step 1: Calculate h(Q) and dh/dQ for each element ---
       // For standard pipes: h = r*Q*|Q| and dh/dQ = 2*r*|Q|
@@ -10511,12 +10903,19 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
 
       for (int i = 0; i < np; i++) {
         NetworkPipe pipe = pipes.get(pipeList.get(i));
+        if (strictThermalStates) {
+          checkCancellation();
+        }
         pipeFlowsSI[i] = pipe.getFlowRate(); // Already in kg/s
 
         // Calculate head loss using the element-specific model
         SystemInterface pipeFluid = getHydraulicFluid(pipe, fluid);
         double deltaP = nodes.get(pipe.getFromNode()).getPressure() - nodes.get(pipe.getToNode()).getPressure();
         LiquidPumpCurve curve = curves[i];
+        if (pipe.checkValve) {
+          double hydrostatic = elevationLoss(pipe, hydraulicDensity(pipe, pipeFluid));
+          pipe.checkValveClosed = pipe.liquidKv() == 0.0 || pipeFlowsSI[i] <= 0.0 && deltaP < hydrostatic;
+        }
         if (curve != null) {
           double flow = pipeFlowsSI[i];
           double rise = curve.rise(flow);
@@ -10525,7 +10924,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
           // Test the inactive bound only after the momentum step reaches zero/reverse flow.
           // A positive demand can fix the pump flow while the discharge pressure still
           // comes from a previous speed. Closing on that trial pressure isolates the demand.
-          pipe.checkValveClosed = flow <= 0.0 && staticDrop - rise - deltaP >= 0.0;
+          pipe.checkValveClosed = externalValve[i] == null && flow <= 0.0 && staticDrop - rise - deltaP >= 0.0;
           if (pipe.checkValveClosed) {
             pipe.pumpHeadM = curve.shutoffPa / (curve.density * ThermodynamicConstantsInterface.gravity);
             pipe.pumpDischargePressurePa = nodes.get(pipe.getFromNode()).getPressure() + curve.shutoffPa - staticDrop;
@@ -10539,7 +10938,8 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
             pressureToDerivative[i] = -1.0;
           }
         } else if (pipe.getElementType() == NetworkElementType.CHOKE && !pipe.isChokeUseValveModel()
-            && (liquidPropertyTable != null || isLiquidOnly(pipeFluid)) && pipe.liquidKv() == 0.0) {
+            && (liquidPropertyTable != null || isLiquidOnly(pipeFluid))
+            && (pipe.liquidKv() == 0.0 || pipe.checkValveClosed)) {
           elementHeadLoss[i] = deltaP + 1.0e5 * pipeFlowsSI[i];
           elementDerivative[i] = 1.0e5;
         } else if (pipe.getElementType() == NetworkElementType.CHOKE && pipe.isChokeUseValveModel()) {
@@ -10643,6 +11043,24 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       // --- Step 3: Adaptive relaxation ---
       // Use under-relaxation when residuals are large (early iterations) to prevent
       // overshooting, especially for mixed element networks (IPR + choke + pipe).
+      // Limit this Newton step using its own residual, including the first step of a fresh solve.
+      maxResidual = 0.0;
+      residualElement = null;
+      residualNode = null;
+      for (int i = 0; i < np; i++) {
+        if (Math.abs(f1[i]) > maxResidual) {
+          residualElement = pipeList.get(i);
+        }
+        maxResidual = Math.max(maxResidual, Math.abs(f1[i]));
+      }
+      double largestImbalance = 0.0;
+      for (int j = 0; j < nn; j++) {
+        if (Math.abs(f2[j]) > largestImbalance) {
+          largestImbalance = Math.abs(f2[j]);
+          residualNode = freeNodeList.get(j);
+        }
+        maxResidual = Math.max(maxResidual, Math.abs(f2[j]) * 1e5);
+      }
       double stepRelax = relaxationFactor;
       if (iterationCount <= 5 && maxResidual > 1e6) {
         stepRelax = Math.min(relaxationFactor, 0.3);
@@ -10662,7 +11080,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       }
 
       // --- Step 5: Back-substitute for new flows ---
-      boolean projectedPumpFlow = false;
+      boolean projectedFlow = false;
       for (int i = 0; i < np; i++) {
         NetworkPipe pipe = pipes.get(pipeList.get(i));
         int jFrom = freeNodeList.indexOf(pipe.getFromNode());
@@ -10678,24 +11096,20 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
 
         double dQ = a11inv[i] * (-f1[i] + atDh);
         double newFlowKgs = pipeFlowsSI[i] + stepRelax * dQ;
-        if (curves[i] != null && !pipe.checkValveClosed && newFlowKgs < 0.0) {
+        if ((pipe.checkValve || curves[i] != null && externalValve[i] == null) && !pipe.checkValveClosed
+            && newFlowKgs < 0.0) {
           // Put the trial on the flow bound, then re-evaluate its shutoff pressure and continuity.
           newFlowKgs = 0.0;
-          projectedPumpFlow = true;
+          projectedFlow = true;
         }
         pipe.setFlowRate(pipe.checkValveClosed ? 0.0 : newFlowKgs);
       }
 
       // --- Step 5: Check convergence ---
-      maxResidual = 0.0;
-      for (int i = 0; i < np; i++) {
-        maxResidual = Math.max(maxResidual, Math.abs(f1[i]));
-      }
-      for (int j = 0; j < nn; j++) {
-        maxResidual = Math.max(maxResidual, Math.abs(f2[j]) * 1e5);
-      }
-
-      if (!projectedPumpFlow && maxResidual < tolerance) {
+      if (!projectedFlow && maxResidual < tolerance) {
+        if (!isolatingValves.isEmpty()) {
+          requirePressureReferencesForClosedValves(pipeList, isolatingValves);
+        }
         converged = true;
       }
 
@@ -10704,12 +11118,44 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       }
     }
 
+    for (int i = 0; i < np; i++) {
+      NetworkPipe valve = externalValve[i];
+      if (valve != null && valve.checkValveClosed) {
+        NetworkPipe pump = pipes.get(pipeList.get(i));
+        LiquidPumpCurve curve = curves[i];
+        pump.checkValveClosed = true;
+        pump.setFlowRate(0.0);
+        pump.pumpHeadM = curve.shutoffPa / (curve.density * ThermodynamicConstantsInterface.gravity);
+        pump.pumpDischargePressurePa = nodes.get(pump.fromNode).getPressure() + curve.shutoffPa
+            - elevationLoss(pump, hydraulicDensity(pump, fluid));
+        pump.checkValveDifferentialPa = Math.max(0.0, nodes.get(valve.toNode).getPressure()
+            - nodes.get(valve.fromNode).getPressure() + elevationLoss(valve, hydraulicDensity(valve, fluid)));
+      }
+    }
     viscosityTemplate = null;
     if (converged) {
       logger.info("Newton-Raphson GGA converged in " + iterationCount + " iterations");
     } else {
       logger.warn("Newton-Raphson GGA did not converge after " + iterationCount + " iterations");
     }
+  }
+
+  /**
+   * Check whether a screening choke on a gas or multiphase fluid is fully closed.
+   *
+   * <p>
+   * A fully closed choke is an exact closed line-up. It is removed from the Newton system in the same way as an edge
+   * with zero availability, so a shut-in well leaves the rest of the network solvable. Liquid-only valves keep their
+   * dedicated closed-valve and check-valve treatment.
+   * </p>
+   *
+   * @param pipe network element to check
+   * @param fluid initialized fluid used for the liquid-only test
+   * @return true for a closed screening choke that carries a gas or multiphase fluid
+   */
+  private boolean isClosedScreeningChoke(NetworkPipe pipe, SystemInterface fluid) {
+    return pipe.getElementType() == NetworkElementType.CHOKE && !pipe.isChokeUseValveModel() && !pipe.checkValve
+        && pipe.liquidKv() == 0.0 && liquidPropertyTable == null && !isLiquidOnly(fluid);
   }
 
   /**
@@ -10828,10 +11274,10 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       double totalFlowKgs = 0.0;
       for (NetworkPipe pipe : pipes.values()) {
         if (pipe.getToNode().equals(node.getName())) {
-          totalFlowKgs += Math.abs(pipe.getFlowRate());
+          totalFlowKgs += pipe.getFlowRate();
         }
         if (pipe.getFromNode().equals(node.getName())) {
-          totalFlowKgs -= Math.abs(pipe.getFlowRate());
+          totalFlowKgs -= pipe.getFlowRate();
         }
       }
       if (totalFlowKgs < 0) {
@@ -11207,6 +11653,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
         pipeJson.addProperty("regulatorSetPoint_bara", pipe.getRegulatorSetPoint() / 1e5);
       }
       if (pipe.getElementType() == NetworkElementType.CHOKE) {
+        if (pipe.checkValve) {
+          pipeJson.addProperty("checkValve", true);
+        }
         pipeJson.addProperty("chokeKv", pipe.getChokeKv());
         pipeJson.addProperty("chokeOpening_pct", pipe.getChokeOpening());
         if (pipe.chokeCharacteristic != null) {
@@ -11219,6 +11668,16 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       if (pipe.getElementType() == NetworkElementType.WELL_IPR) {
         pipeJson.addProperty("iprType", pipe.getIprType().name());
         pipeJson.addProperty("reservoirPressure_bara", pipe.getReservoirPressure() / 1e5);
+        pipeJson.addProperty("gasIPR", pipe.isGasIPR());
+        pipeJson.addProperty("productivityIndex_kgsPa", pipe.getProductivityIndex());
+        pipeJson.addProperty("vogelQmax_kgs", pipe.getVogelQmax());
+        pipeJson.addProperty("fetkovichC", pipe.getFetkovichC());
+        pipeJson.addProperty("fetkovichN", pipe.getFetkovichN());
+      }
+      if (pipe.getElementType() == NetworkElementType.TUBING) {
+        pipeJson.addProperty("tubingInclination_deg", pipe.getTubingInclination());
+        pipeJson.addProperty("tubingModel", pipe.getTubingModel().name());
+        pipeJson.addProperty("tubingSegments", pipe.getTubingSegments());
       }
 
       // Erosional velocity data
@@ -11563,7 +12022,24 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       pipe.setPumpMinimumFlowKgS(json.get("pumpMinimumFlow_kgs").getAsDouble());
     } else if (pipe.getElementType() == NetworkElementType.REGULATOR && json.has("regulatorSetPoint_bara")) {
       pipe.setRegulatorSetPoint(json.get("regulatorSetPoint_bara").getAsDouble() * 1.0e5);
+    } else if (pipe.getElementType() == NetworkElementType.WELL_IPR) {
+      restoreInflowConfiguration(pipe, json);
+    } else if (pipe.getElementType() == NetworkElementType.TUBING) {
+      if (json.has("tubingInclination_deg")) {
+        pipe.setTubingInclination(json.get("tubingInclination_deg").getAsDouble());
+      }
+      if (json.has("tubingSegments")) {
+        pipe.setTubingSegments(json.get("tubingSegments").getAsInt());
+      }
+      // A lift table is runtime data that the definition does not carry. A VFP element keeps the reader default
+      // until addTubingVfp binds the table again.
+      if (json.has("tubingModel") && !TubingModel.VFP_TABLE.name().equals(json.get("tubingModel").getAsString())) {
+        pipe.setTubingModel(TubingModel.valueOf(json.get("tubingModel").getAsString()));
+      }
     } else if (pipe.getElementType() == NetworkElementType.CHOKE) {
+      if (json.has("checkValve")) {
+        pipe.setCheckValve(json.get("checkValve").getAsBoolean());
+      }
       if (json.has("chokeKv")) {
         pipe.setChokeKv(json.get("chokeKv").getAsDouble());
       }
@@ -11575,6 +12051,40 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       if (json.has("chokeOpening_pct")) {
         pipe.setChokeOpening(json.get("chokeOpening_pct").getAsDouble());
       }
+    }
+  }
+
+  /**
+   * Restore the inflow performance parameters of a well element.
+   *
+   * <p>
+   * Definitions written before these keys existed keep the builder defaults, as before.
+   * </p>
+   *
+   * @param pipe well inflow element being restored
+   * @param json element definition
+   */
+  private static void restoreInflowConfiguration(NetworkPipe pipe, JsonObject json) {
+    if (json.has("iprType")) {
+      pipe.setIprType(IPRType.valueOf(json.get("iprType").getAsString()));
+    }
+    if (json.has("reservoirPressure_bara")) {
+      pipe.setReservoirPressure(json.get("reservoirPressure_bara").getAsDouble() * 1.0e5);
+    }
+    if (json.has("gasIPR")) {
+      pipe.setGasIPR(json.get("gasIPR").getAsBoolean());
+    }
+    if (json.has("productivityIndex_kgsPa")) {
+      pipe.setProductivityIndex(json.get("productivityIndex_kgsPa").getAsDouble());
+    }
+    if (json.has("vogelQmax_kgs")) {
+      pipe.setVogelQmax(json.get("vogelQmax_kgs").getAsDouble());
+    }
+    if (json.has("fetkovichC")) {
+      pipe.setFetkovichC(json.get("fetkovichC").getAsDouble());
+    }
+    if (json.has("fetkovichN")) {
+      pipe.setFetkovichN(json.get("fetkovichN").getAsDouble());
     }
   }
 
@@ -12584,5 +13094,13 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
    */
   public static List<NetworkValidationBenchmarks.BenchmarkResult> runValidationBenchmarks() {
     return NetworkValidationBenchmarks.runAllBenchmarks();
+  }
+
+  private synchronized void resetHydraulicIterations() {
+    hydraulicIterations = 0;
+  }
+
+  private synchronized void countHydraulicIteration() {
+    hydraulicIterations++;
   }
 }

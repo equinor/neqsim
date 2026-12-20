@@ -54,7 +54,11 @@ import com.thoughtworks.xstream.io.ReaderWrapper;
 import com.thoughtworks.xstream.mapper.CannotResolveClassException;
 import com.thoughtworks.xstream.mapper.Mapper;
 import com.thoughtworks.xstream.mapper.MapperWrapper;
-import com.thoughtworks.xstream.security.AnyTypePermission;
+import com.thoughtworks.xstream.security.AbstractSecurityException;
+import com.thoughtworks.xstream.security.NoTypePermission;
+import com.thoughtworks.xstream.security.NullPermission;
+import com.thoughtworks.xstream.security.PrimitiveTypePermission;
+import com.thoughtworks.xstream.security.TypePermission;
 
 /**
  * NeqSimXtream class for serializing and deserializing NeqSim objects.
@@ -72,6 +76,8 @@ import com.thoughtworks.xstream.security.AnyTypePermission;
  * <li>ZIP compression for compact storage, written atomically (a failed save never leaves a truncated file)</li>
  * <li>Full object graph preservation with ID references</li>
  * <li>A {@code neqsim-meta.properties} entry recording the NeqSim and Java versions that wrote the file</li>
+ * <li>A type allowlist ({@code NeqSimTypePermission}): loading refuses any type outside the NeqSim model graph and
+ * passive JDK/numerical data types, so opening a crafted file cannot instantiate arbitrary classes (CWE-502)</li>
  * <li>Cross-version loading: unknown classes and fields are skipped, renamed fields are mapped, and files written
  * without the metadata entry (NeqSim versions before it was introduced) are loaded in legacy mode</li>
  * </ul>
@@ -155,6 +161,13 @@ public class NeqSimXtream {
       LAST_LOAD_REPORT.set(report);
       report.log();
       return result;
+    } catch (RuntimeException e) {
+      AbstractSecurityException refused = findSecurityCause(e);
+      if (refused == null) {
+        throw e;
+      }
+      throw new IOException("Refused to load " + filename
+          + ": it names a type that is not permitted in a .neqsim file (" + refused.getMessage() + ")", refused);
     } catch (ExceptionInInitializerError e) {
       throw new IOException("Failed to deserialize: a class static initializer failed. "
           + "Ensure JVM has --add-opens flags for java.base modules. Caused by: "
@@ -162,6 +175,22 @@ public class NeqSimXtream {
     } catch (NoClassDefFoundError e) {
       throw new IOException("Failed to deserialize: required class not found: " + e.getMessage(), e);
     }
+  }
+
+  /**
+   * Returns the type-permission refusal that caused a deserialization failure, if any.
+   *
+   * @param failure the failure raised by XStream
+   * @return the security exception in the cause chain, or null if the failure has another cause
+   */
+  private static AbstractSecurityException findSecurityCause(Throwable failure) {
+    Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
+    for (Throwable cause = failure; cause != null && seen.add(cause); cause = cause.getCause()) {
+      if (cause instanceof AbstractSecurityException) {
+        return (AbstractSecurityException) cause;
+      }
+    }
+    return null;
   }
 
   /**
@@ -301,8 +330,11 @@ public class NeqSimXtream {
       }
     };
     xstream.setMode(XStream.ID_REFERENCES);
-    xstream.addPermission(AnyTypePermission.ANY);
-    xstream.allowTypesByWildcard(new String[] {"neqsim.**"});
+    // Never use AnyTypePermission here: it clears the list and turns any later allowance into a no-op (CWE-502).
+    xstream.addPermission(NoTypePermission.NONE);
+    xstream.addPermission(NullPermission.NULL);
+    xstream.addPermission(PrimitiveTypePermission.PRIMITIVES);
+    xstream.addPermission(NeqSimTypePermission.INSTANCE);
 
     FieldWriteRecorder recorder = new FieldWriteRecorder(xstream.getReflectionProvider());
     SerializableConverter serializableConverter = new SerializableConverter(xstream.getMapper(), recorder,
@@ -310,6 +342,80 @@ public class NeqSimXtream {
     xstream.registerConverter(new NeqSimObjectConverter(xstream.getMapper(), recorder, serializableConverter, report),
         XStream.PRIORITY_NORMAL);
     return xstream;
+  }
+
+  /**
+   * Type allowlist for .neqsim files.
+   *
+   * <p>
+   * A .neqsim file is exchanged like a document, so the types it may name are restricted to the NeqSim model graph and
+   * the passive data types that graph is built from: NeqSim classes, JDK collections, maps, numbers, strings, enums and
+   * date/time values, and the matrix and math data classes of the numerical libraries NeqSim stores. Dynamic proxies,
+   * invocation handlers, process and class-loading types and every other library class are refused before they are
+   * instantiated, which is what keeps opening a crafted file from running code (CWE-502).
+   * </p>
+   */
+  static final class NeqSimTypePermission implements TypePermission {
+    /** Shared stateless instance. */
+    static final NeqSimTypePermission INSTANCE = new NeqSimTypePermission();
+
+    /** Package prefixes whose classes are all permitted. */
+    private static final String[] ALLOWED_PACKAGES = {"neqsim.", "org.ejml.", "org.apache.commons.math3.",
+        "com.google.gson.", "java.time.", "java.math.", "java.text.", "java.util.concurrent.atomic.",
+        "java.util.concurrent.locks."};
+
+    /** JDK packages whose collection, map, number, enum and throwable types are permitted. */
+    private static final String[] JDK_HIERARCHY_PACKAGES = {"java.lang.", "java.util."};
+
+    /** Base types whose JDK subtypes are permitted. */
+    private static final Class<?>[] JDK_HIERARCHIES = {Collection.class, Map.class, Map.Entry.class, Number.class,
+        Enum.class, Throwable.class, java.util.Calendar.class, java.util.TimeZone.class, java.util.Date.class};
+
+    /** Individual JDK types that are permitted. */
+    private static final Set<String> ALLOWED_TYPES = new HashSet<String>(
+        java.util.Arrays.asList("java.lang.Object", "java.lang.String", "java.lang.Boolean", "java.lang.Character",
+            "java.lang.StringBuilder", "java.lang.StringBuffer", "java.lang.StackTraceElement",
+            "java.lang.String$CaseInsensitiveComparator", "java.util.UUID", "java.util.Locale", "java.util.Currency",
+            "java.util.BitSet", "java.util.Random", "java.util.Optional", "java.util.OptionalDouble",
+            "java.util.OptionalInt", "java.util.OptionalLong", "java.util.regex.Pattern", "java.io.File"));
+
+    /** {@inheritDoc} */
+    @Override
+    public boolean allows(Class type) {
+      if (type == null) {
+        return false;
+      }
+      if (type.isArray()) {
+        return allows(type.getComponentType());
+      }
+      if (type.isPrimitive()) {
+        return true;
+      }
+      if (Proxy.isProxyClass(type)) {
+        return false;
+      }
+      String name = type.getName();
+      for (String prefix : ALLOWED_PACKAGES) {
+        if (name.startsWith(prefix)) {
+          return true;
+        }
+      }
+      if (ALLOWED_TYPES.contains(name) || name.startsWith("java.util.Collections$")
+          || name.startsWith("java.util.Comparators$")) {
+        return true;
+      }
+      for (String prefix : JDK_HIERARCHY_PACKAGES) {
+        if (name.startsWith(prefix)) {
+          for (Class<?> base : JDK_HIERARCHIES) {
+            if (base.isAssignableFrom(type)) {
+              return true;
+            }
+          }
+          return false;
+        }
+      }
+      return false;
+    }
   }
 
   /**
@@ -670,6 +776,16 @@ public class NeqSimXtream {
      * @return the constructor template, or null if none was needed or could be constructed
      */
     private Object restoreMissingFields(Object result, Set<String> written, Class<?> declaringClass) {
+      if (result instanceof neqsim.thermo.phase.PhaseElectrolyteCPAMM) {
+        Class<?> phaseClass = neqsim.thermo.phase.PhaseElectrolyteCPAMM.class;
+        String model = fieldKey(phaseClass, "ionSolventModel");
+        String automatic = fieldKey(phaseClass, "ionSolventModelAutomatic");
+        if (!written.contains(model) && !written.contains(automatic)) {
+          // The phase's readResolve migrates absent model fields using the legacy short-range state.
+          written.add(model);
+          written.add(automatic);
+        }
+      }
       List<Field> missing = new ArrayList<Field>();
       for (Field field : cachedFields(result.getClass())) {
         if ((declaringClass != null && field.getDeclaringClass() != declaringClass)

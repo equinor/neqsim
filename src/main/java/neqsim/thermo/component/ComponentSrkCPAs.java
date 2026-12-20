@@ -23,6 +23,31 @@ public class ComponentSrkCPAs extends ComponentSrkCPA {
    */
   public ComponentSrkCPAs(String name, double moles, double molesInPhase, int compIndex, PhaseInterface phase) {
     super(name, moles, molesInPhase, compIndex, phase);
+    if (getClass() == ComponentSrkCPAs.class && "ammonia".equals(name) && hasLegacyMethanolParameters()) {
+      // Aasen et al., Fluid Phase Equilibria 584 (2024) 114125, doi:10.1016/j.fluid.2024.114125.
+      // Simplified radial distribution and two sites (2B). With internal volume in 1e-5 m3/mol
+      // and pressure in bar, multiply both SI a0 and b by 1e5. Keep epsilon in J/mol.
+      aCPA = 21956.0;
+      bCPA = 2.0137;
+      mCPA = 1.0899;
+      associationEnergy = 5823.0;
+      associationVolume = 0.71921;
+      a = aCPA;
+      b = bCPA;
+      getAttractiveTerm().setm(mCPA);
+    }
+  }
+
+  /**
+   * The stock ammonia row duplicates the methanol fit. Match the whole set so an independently fitted database row is
+   * preserved. The shared association energy also serves other EOS families.
+   *
+   * @return true for the original methanol parameters and site scheme
+   */
+  private boolean hasLegacyMethanolParameters() {
+    return numberOfAssociationSites == 2 && "2B".equals(getAssociationScheme()) && Double.compare(aCPA, 40531.0) == 0
+        && Double.compare(bCPA, 3.0978) == 0 && Double.compare(mCPA, 0.43102) == 0
+        && Double.compare(associationEnergy, 24591.0) == 0 && Double.compare(associationVolume, 0.0161) == 0;
   }
 
   /**

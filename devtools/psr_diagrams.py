@@ -449,6 +449,7 @@ LEGEND_NAMES = {
     "sep3": "Three-phase separator (weir)",
     "scrubber": "Gas scrubber (vertical, demister)",
     "compressor": "Compressor (centrifugal)",
+    "gas_turbine": "Gas turbine driver",
     "expander": "Expander",
     "pump": "Pump",
     "heater": "Heater (heating utility)",
@@ -475,6 +476,8 @@ class _Sym:
         self.h = h
         self.shape = shape
         self.extra = extra  # 'heating utility' | 'cooling utility' | 'utility side' | 'power' | None
+        self.shaft_label = "driver (not modelled)"
+        self.loads = []
 
     def edge_half(self, dy):
         """Half-width of the symbol outline at vertical offset ``dy`` from its centre."""
@@ -509,8 +512,15 @@ class _Sym:
                 return [-0.25 * self.h if ranks[0] == 0 else 0.25 * self.h]
             top = self.h / 2.0 - 2.5
             return [-top + i * (2 * top) / (m - 1) for i in range(m)]
+        if self.key == "exchanger" and m > 1:
+            # two-stream exchanger: spread the hot and cold side ports over the shell height so that they do not
+            # crowd (pfd-check PORT_CROWDED needs > 5.1 units; PORT_PITCH alone gives 4.5)
+            top = max(self.h / 2.0 - 2.5, (m - 1) * PORT_PITCH / 2.0 + 0.8)
+            return [-top + i * (2 * top) / (m - 1) for i in range(m)]
         if m == 1:
             return [0.0]
+        if self.key == "gas_turbine" and m == 2:
+            return [-3.0, 3.0]
         return [(i - (m - 1) / 2.0) * PORT_PITCH for i in range(m)]
 
     def draw(self, cx, cy):
@@ -541,7 +551,7 @@ class _Sym:
                     e.append(_line(cx - w / 2, y, cx + w * 0.15, y))
                 else:
                     e.append(_line(cx - w * 0.15, y, cx + w / 2, y))
-        elif k in ("compressor", "expander"):
+        elif k in ("compressor", "expander", "gas_turbine"):
             r = w / 2.0
             e.append(_circle(cx, cy, r))
             sg = 1.0 if k == "compressor" else -1.0
@@ -647,7 +657,8 @@ class _Sym:
         """Width (mm) of the text used by the utility / driver interface."""
         if self.extra == "power":
             return max(
-                text_w("driver (not modelled)", DESC_FS),
+                sum(text_w(tag, DESC_FS) + 4 for tag in self.loads),
+                text_w(self.shaft_label, DESC_FS),
                 2 * (3.3 + text_w("shaft power", DESC_FS)),
             )
         if self.extra:
@@ -662,6 +673,20 @@ class _Sym:
         e = []
         if self.extra == "power":
             top = cy + self.edge_below(0.0)
+            if self.loads:
+                widths = [text_w(tag, DESC_FS) + 4 for tag in self.loads]
+                x = cx - sum(widths) / 2
+                y = b + 2
+                e.append(_line(cx, top, cx, y))
+                e.append(_line(x, y, x + sum(widths), y))
+                for tag, width in zip(self.loads, widths):
+                    mid = x + width / 2
+                    e.append(_line(mid, y, mid, y + 1.6))
+                    e.append(_text(mid, b + 6, tag, DESC_FS, "middle"))
+                    x += width
+                e.append(_text(cx, b + 9.8, self.shaft_label, DESC_FS, "middle"))
+                wd = self.extra_width()
+                return e, (cx - wd / 2, b, cx + wd / 2, b + 10.5)
             e.append(_dashed_poly([(cx, top), (cx, b + 3.6)]))
             e.append(_circle(cx, b + 5.4, 1.8))
             external = ' data-layout-kind="outside"'
@@ -681,7 +706,7 @@ class _Sym:
                 _text(
                     cx,
                     b + 9.8,
-                    "driver (not modelled)",
+                    self.shaft_label,
                     DESC_FS,
                     "middle",
                     fill=GREY,
@@ -755,6 +780,8 @@ def make_symbol(category, java_class="", scale=1.0, n_in=1, n_out=1):
         return _Sym("column", 12 * s, max(36 * s, need), "rect")
     if cat == "compressor":
         return _Sym("compressor", 14 * s, 14 * s, "circle", "power")
+    if cat == "gas_turbine":
+        return _Sym("gas_turbine", 14 * s, 14 * s, "circle", "power")
     if cat == "expander":
         return _Sym("expander", 14 * s, 14 * s, "circle", "power")
     if cat == "pump":
@@ -764,7 +791,11 @@ def make_symbol(category, java_class="", scale=1.0, n_in=1, n_out=1):
     if cat == "cooler":
         return _Sym("cooler", 14 * s, 14 * s, "circle", "cooling utility")
     if cat == "exchanger":
-        return _Sym("exchanger", 18 * s, max(12 * s, need), "rect", "utility side")
+        # Both sides connected (two process streams in): no generic utility interface is drawn, the second side is
+        # a real stream on the sheet.
+        two_stream = n_in >= 2
+        h = max(12 * s, need + (2.0 if two_stream else 0.0))
+        return _Sym("exchanger", 18 * s, h, "rect", None if two_stream else "utility side")
     if cat == "valve":
         return _Sym("valve", 10 * s, max(7 * s, need if nmax > 1 else 0), "valve")
     if cat == "mixer":
@@ -807,6 +838,11 @@ class _Node:
         self.cy = 0.0
         self.fixed_out = False
         self.out_rank = {}
+        # Signed vertical nozzle direction. The layout routes from the elbow,
+        # while the drawing and layout spec start at the physical nozzle.
+        self.vertical_out = {}
+        self.nozzle_dx = {}
+        self.top_clearance = self.bottom_clearance = 0.0
         self.port_dy = {}
         self.order = {"in": [], "out": []}
 
@@ -830,6 +866,13 @@ class _Node:
     def pxy(self, side, key):
         """Absolute (x, y) of the port used by stream ``key``."""
         dy = self.port_dy.get((side, key), 0.0)
+        if side == "out" and key in self.vertical_out:
+            dx = self.nozzle_dx.get(key, 0.0)
+            height = self.sym.h / 2
+            if self.sym.key == "scrubber":
+                radius = self.sym.w / 2
+                height -= radius - math.sqrt(max(0.0, radius**2 - dx**2))
+            return self.cx + dx, self.cy + self.vertical_out[key] * height
         return self.port_x(side, dy), self.cy + dy
 
 
@@ -1328,6 +1371,10 @@ def _assign_ports(layout, final=False):
             else:
                 offs = [0.0]
             for k, o in zip(order, offs):
+                if side == "out" and k in n.vertical_out:
+                    o = n.vertical_out[k] * (n.sym.h / 2 + NOZZLE_STUB)
+                    if n.vertical_out[k] < 0:
+                        o -= order.index(k) * PORT_PITCH
                 n.port_dy[(side, k)] = o
 
 
@@ -1722,7 +1769,7 @@ def _route(layout):
             xd_ = chx.get((e.eid, "bd"))
             p0 = s.pxy("out", e.key)
             p1 = d.pxy("in", e.key)
-            pts = [p0, (xs_, p0[1]), (xs_, e.lane_y), (xd_, e.lane_y), (xd_, p1[1]), p1]
+            pts = [p0, (xs_, s.port_y("out", e.key)), (xs_, e.lane_y), (xd_, e.lane_y), (xd_, p1[1]), p1]
         else:
             x0, y0 = s.pxy("out", e.key)
             pts = [(x0, y0)]
@@ -1737,6 +1784,8 @@ def _route(layout):
                     pts.append((b.cx - b.w / 2, yb))
             xe, ye = d.pxy("in", e.key)
             pts.append((xe, ye))
+        if e.key in s.vertical_out:
+            pts.insert(1, (pts[0][0], s.port_y("out", e.key)))
         e.pts = _simplify(pts)
 
 
@@ -2066,6 +2115,8 @@ class _Unit:
         self.category = e.get("category") or "other"
         self.ins = list(e.get("inlet_streams") or [])
         self.outs = list(e.get("outlet_streams") or [])
+        self.outlet_phases = e.get("outlet_phases") or {}
+        self.loads = e.get("driven_tags") or []
 
 
 class _Stream:
@@ -2169,32 +2220,34 @@ class _Model:
                 if st.id not in self.unit_in[c]:
                     self.unit_in[c].append(st.id)
 
-    def phase_rank(self, sid):
-        """Dominant phase rank of a stream: 0 gas, 1 oil/other, 2 aqueous."""
+    def outlet_phase(self, unit, sid):
+        """Use outlet metadata for empty streams and same-case densities for liquids."""
         st = self.stream[sid]
-        res = (
-            (st.results or {}).get(self.case0)
-            or next(iter((st.results or {}).values()), None)
-            or {}
-        )
-        phases = res.get("phases") or []
-        best = None
-        for ph in phases:
-            v = ph.get("mass_fraction")
-            if v is None:
-                v = ph.get("mole_fraction")
-            if v is None:
+        declared = unit.outlet_phases.get(sid)
+        results = st.results or {}
+        for case in dict.fromkeys([self.case0, *results]):
+            res = results.get(case)
+            if not res or not res.get("available", True):
                 continue
-            if best is None or v > best[0]:
-                best = (v, ph.get("type"))
-        if best is not None:
-            return {"gas": 0, "oil": 1, "aqueous": 2}.get(best[1], 1)
-        state = str(res.get("state") or "")
-        if state == "gas":
-            return 0
-        if state in ("aqueous", "water"):
-            return 2
-        return 1
+            mass = res.get("mass_kg_h")
+            if mass is not None and abs(mass) < 1e-9:
+                continue
+            phases = res.get("phases") or []
+            # Prefer a nominal outlet over a flashed mixture at the report state.
+            if len(phases) > 1 and declared:
+                return declared, None
+            phase = max(
+                phases,
+                key=lambda ph: ph.get("mass_fraction") if ph.get("mass_fraction") is not None
+                else ph.get("mole_fraction") or 0,
+                default={},
+            )
+            kind = str(phase.get("type") or res.get("state") or "").lower()
+            kind = {"water": "aqueous", "vapour": "gas", "vapor": "gas"}.get(kind, kind)
+            if kind in ("gas", "oil", "aqueous", "liquid"):
+                density = phase.get("density_kg_m3") or res.get("density_kg_m3")
+                return kind, density if case == self.case0 else None
+        return declared, None
 
 
 class _Plan:
@@ -2230,6 +2283,8 @@ def _desc_word(u):
         return "separator"
     if u.category == "recycle":
         return "recycle (numerical)"
+    if u.category == "gas_turbine":
+        return "gas turbine"
     if u.category == "other":
         return "%s (generic symbol)" % _short(u.java_class or "equipment", 26)
     return u.category
@@ -2259,6 +2314,52 @@ def _clean_equipment_data(equipment_data):
     return out
 
 
+NOZZLE_STUB = 3.0
+
+
+def _vessel_ports(model, u, n):
+    """Draw the overhead vertically and the densest liquid as bottoms.
+
+    This is a PFD convention, not a mechanical nozzle location. Use density
+    only when comparable values exist for all liquids. Otherwise use the
+    aqueous outlet as the conventional heavy phase. Keep unknowns lateral.
+    """
+    products = {sid: model.outlet_phase(u, sid) for sid in model.unit_out[u.tag]}
+    gas = [sid for sid, (kind, _) in products.items() if kind == "gas"]
+    liquids = [sid for sid, (kind, _) in products.items() if kind in ("oil", "liquid", "aqueous")]
+    if gas:
+        # The leftmost riser clears the other gas elbows from above.
+        width = n.sym.w
+        if n.sym.key in ("sep2", "sep3"):
+            width = max(0.0, width - n.sym.h)
+        span = min(width * 0.65, (len(gas) - 1) * PORT_PITCH)
+        for i, sid in enumerate(gas):
+            n.vertical_out[sid] = -1
+            n.nozzle_dx[sid] = span * (i / max(len(gas) - 1, 1) - 0.5)
+        n.top_clearance = NOZZLE_STUB + 1.5 + (len(gas) - 1) * PORT_PITCH
+        n.above += n.top_clearance
+    bottom = None
+    if liquids:
+        if all(products[k][1] is not None and products[k][1] > 0 for k in liquids):
+            bottom = max(liquids, key=lambda k: products[k][1])
+        else:
+            bottom = next((k for k in liquids if products[k][0] == "aqueous"), None)
+            if len(liquids) == 1:
+                bottom = liquids[0]
+        if bottom:
+            n.vertical_out[bottom] = 1
+            n.bottom_clearance = NOZZLE_STUB + 1.5
+            n.below += n.bottom_clearance
+    for sid, (phase, _) in products.items():
+        if phase is None or (sid in liquids and len(liquids) > 1 and not bottom):
+            warning = f"{u.tag}: verify outlet phase or liquid density for {sid}"
+            if warning not in model.warnings:
+                model.warnings.append(warning)
+    n.fixed_out = True
+    for sid in products:
+        n.out_rank[sid] = 1 + n.vertical_out.get(sid, 0)
+
+
 def _unit_node(model, u, scale):
     sym = make_symbol(
         u.category,
@@ -2267,6 +2368,9 @@ def _unit_node(model, u, scale):
         len(model.unit_in[u.tag]),
         len(model.unit_out[u.tag]),
     )
+    if u.tag in model.shaft_labels:
+        sym.shaft_label = model.shaft_labels[u.tag]
+        sym.loads = u.loads
     lines = _wrap(u.tag, TAG_FS, 26.0, bold=True)
     tag_w = max(text_w(t, TAG_FS, True) for t, _ in lines)
     desc = _desc_word(u)
@@ -2297,10 +2401,8 @@ def _unit_node(model, u, scale):
             "data_lines": data_lines,
         },
     )
-    if u.category == "separator":
-        n.fixed_out = True
-        for sid in model.unit_out[u.tag]:
-            n.out_rank[sid] = model.phase_rank(sid)
+    if u.category in ("separator", "column"):
+        _vessel_ports(model, u, n)
     return n
 
 
@@ -2397,6 +2499,7 @@ def _layout_sheet(model, tags, k, plan, scale, sheet_labels):
     cfg = {
         "stack_pitch": DIAMOND + 0.6,
         "gap_base": 10.0,
+        "max_stretch": 32.0 if scale > SCALES[0] else 12.0,
         "ordering": mode,
         "stretch_components": getattr(model, "stretch_components", False),
         "feeds_left": getattr(model, "feeds_left", False),
@@ -2462,8 +2565,21 @@ def _split_parts(model, parts, idx):
     lo, hi = max(1, int(round(0.3 * n))), min(n - 1, int(round(0.7 * n)))
     if hi < lo:
         lo = hi = max(1, n // 2)
+    # A return line spans the stage it protects. Prefer cutting between stages
+    # even if the only intact stage boundary falls outside the middle 40 %.
+    positions = {tag: i for i, tag in enumerate(order)}
+    inside_loop = set()
+    for st in model.streams:
+        if st.producer in positions:
+            for dst in st.consumers:
+                if dst in positions:
+                    inside_loop.update(range(positions[dst] + 1, positions[st.producer] + 1))
+    cuts = [k for k in range(lo, hi + 1) if k not in inside_loop]
+    if not cuts:
+        cuts = [k for k in range(1, n) if k not in inside_loop]
     h = min(
-        range(lo, hi + 1), key=lambda k: (_cut_cost(model, order, k), abs(k - n / 2.0))
+        cuts or range(lo, hi + 1),
+        key=lambda k: (_cut_cost(model, order, k), abs(k - n / 2.0)),
     )
     a = {"tags": order[:h], "title": p["title"], "areas": p.get("areas", [])}
     b = {"tags": order[h:], "title": p["title"], "areas": p.get("areas", [])}
@@ -2520,17 +2636,6 @@ def _plan_sheets(model, sheets, max_units):
             parts = _split_parts(model, parts, i)
         else:
             i += 1
-    # a tiny last sheet is merged into its predecessor when the result stays close to the limit
-    if (
-        len(parts) > 1
-        and len(parts[-1]["tags"]) <= max(2, max_units // 4)
-        and len(parts[-2]["tags"]) + len(parts[-1]["tags"]) <= int(max_units * 1.25)
-    ):
-        last = parts.pop()
-        parts[-1]["tags"].extend(last["tags"])
-        parts[-1]["areas"] = list(parts[-1].get("areas", [])) + [
-            a for a in last.get("areas", []) if a not in parts[-1].get("areas", [])
-        ]
     for p in parts:
         p["title"] = _area_title(p["areas"])
     return parts
@@ -2547,24 +2652,26 @@ def _area_title(names):
     return t if len(t) <= 80 else t[:77] + "..."
 
 
-def _fit_partition(model, parts, warnings):
+def _fit_partition(model, parts, warnings, max_units):
     """Split sheets until every sheet fits the drawing area at a readable scale."""
 
     def label(other):
         return str(other + 1)
+
+    def fit(i, p, plan):
+        scales = (2.5, 2.0) + SCALES if len(p["tags"]) <= 7 else SCALES
+        for scale in scales:
+            layout = _layout_sheet(model, p["tags"], i, plan, scale, label)
+            if _fits(layout, scale):
+                return scale, layout
+        return None, layout
 
     for _round in range(12):
         plan = _Plan(model, parts)
         bad = []
         layouts = []
         for i, p in enumerate(parts):
-            chosen = None
-            lay = None
-            for s in SCALES:
-                lay = _layout_sheet(model, p["tags"], i, plan, s, label)
-                if _fits(lay, s):
-                    chosen = s
-                    break
+            chosen, lay = fit(i, p, plan)
             layouts.append((chosen if chosen is not None else SCALES[-1], lay))
             if chosen is None:
                 if len(p["tags"]) > 1:
@@ -2574,6 +2681,27 @@ def _fit_partition(model, parts, warnings):
                         "sheet %d does not fit at the minimum readable scale" % (i + 1)
                     )
         if not bad:
+            # Recheck connector geometry with the new sheet numbers. Never
+            # collapse user-selected sheet boundaries or exceed the tag cap.
+            i = 0
+            while i + 1 < len(parts):
+                left, right = parts[i : i + 2]
+                tags = left["tags"] + right["tags"]
+                if len(tags) <= max_units and not (left.get("explicit") or right.get("explicit")):
+                    areas = list(dict.fromkeys(left["areas"] + right["areas"]))
+                    merged = {"tags": tags, "areas": areas, "title": _area_title(areas)}
+                    trial = parts[:i] + [merged] + parts[i + 2 :]
+                    trial_plan = _Plan(model, trial)
+                    candidate = fit(i, merged, trial_plan)
+                    if candidate[0] is not None:
+                        fitted = [
+                            candidate if j == i else fit(j, part, trial_plan)
+                            for j, part in enumerate(trial)
+                        ]
+                        if all(scale is not None for scale, _ in fitted):
+                            parts, layouts, plan = trial, fitted, trial_plan
+                            continue
+                i += 1
             return parts, layouts, plan
         for i in reversed(bad):
             parts = _split_parts(model, parts, i)
@@ -2826,6 +2954,7 @@ def _mini_symbol(key):
         "sep3": ("separator", "ThreePhaseSeparator"),
         "scrubber": ("separator", "GasScrubber"),
         "compressor": ("compressor", ""),
+        "gas_turbine": ("gas_turbine", ""),
         "expander": ("expander", ""),
         "pump": ("pump", ""),
         "heater": ("heater", ""),
@@ -2885,7 +3014,7 @@ def _render_unit(n):
     els = sym.draw(cx, cy)
     rects = [(cx - sym.w / 2, cy - sym.h / 2, cx + sym.w / 2, cy + sym.h / 2)]
     lines = n.payload["lines"]
-    y_last = cy - sym.h / 2.0 - 0.9
+    y_last = cy - sym.h / 2.0 - 0.9 - n.top_clearance
     y0 = y_last - (len(lines) - 1) * 3.1
     els.append(_text_lines(cx, y0, lines, TAG_FS, 3.1, "middle", bold=True))
     tw = n.payload["tag_w"]
@@ -2894,7 +3023,7 @@ def _render_unit(n):
     els.extend(ex)
     if er:
         rects.append(er)
-    dy = cy + sym.h / 2.0 + sym.extra_below() + 3.0
+    dy = cy + sym.h / 2.0 + sym.extra_below() + 3.0 + n.bottom_clearance
     els.append(_text(cx, dy, n.payload["desc"], DESC_FS, "middle", fill=GREY))
     dw = text_w(n.payload["desc"], DESC_FS)
     rects.append((cx - dw / 2, dy - 1.8, cx + dw / 2, dy + 0.6))
@@ -2956,7 +3085,7 @@ def _legend_entries(model, tags, nodes):
             (
                 "line",
                 "utility",
-                "Utility / shaft-power interface (dashed, not modelled)",
+                "Utility / shaft-power interface (match named shafts by tag)",
             )
         )
     return entries
@@ -3041,6 +3170,11 @@ def _render_sheet(sh, tb, n_sheets, model, warnings):
     out.extend(_frame_els())
     heading = "%s  %s" % (sh["drawing_number"], sh["title"])
     out.append(_text(12.0, 13.6, heading, 3.6, bold=True))
+    if getattr(model, "colour", False):
+        for x, label, ink in [(287, "Gas", "#D55E00"), (312, "Oil", "#009E73"), (334, "Water", "#0072B2"), (364, "Mixed / unknown", INK)]:
+            out.append(_text(x, 13.6, label, 3.0, fill=ink, bold=True))
+    zoom = sh.get("zoom", 1.0)
+    out.append('<g transform="translate(210 120.5) scale(%s) translate(-210 -120.5)">' % zoom)
     stream_g = []
     for k, edges in by_key.items():
         ch = []
@@ -3054,6 +3188,16 @@ def _render_sheet(sh, tb, n_sheets, model, warnings):
         for ax, ay, ux, uy, key in arrows:
             if key == k:
                 ch.append(_arrowhead(ax, ay, ux, uy))
+        if getattr(model, "colour", False) and k in model.stream:
+            results = model.stream[k].results or {}
+            state = results.get(model.case0) or {}
+            phases = state.get("phases") or []
+            phase = state.get("state")
+            if phases:
+                dominant = max(phases, key=lambda p: p.get("mass_fraction") or p.get("mole_fraction") or 0)
+                phase = dominant.get("type") if (dominant.get("mass_fraction") or dominant.get("mole_fraction") or 0) >= 0.99 else None
+            ink = {"gas": "#D55E00", "oil": "#009E73", "aqueous": "#0072B2", "water": "#0072B2"}.get(phase, INK)
+            ch = [part.replace(INK, ink) for part in ch]
         stream_g.append(_g(ch, data_stream=k))
     out.append(_g(stream_g, id="streams"))
     out.append(_g(node_els, id="equipment"))
@@ -3063,6 +3207,7 @@ def _render_sheet(sh, tb, n_sheets, model, warnings):
             _g(_diamond_els(x, y, k, attrs=k, size=sh["mark_sizes"][k]), data_stream=k)
         )
     out.append(_g(diamonds, id="stream-numbers"))
+    out.append("</g>")
     if tb["readiness_note"]:
         out.append(
             _text(
@@ -3269,6 +3414,11 @@ def build_pfd(
     stretch_components=False,
     feeds_left=False,
     boundary_label_chars=36,
+    sheet_size="A3",
+    single_sheet=False,
+    colour=False,
+    register=None,
+    velocity=None,
 ):
     """Build the PFD drawing set (A3 landscape SVG sheets, PDF, PNG previews, layout spec).
 
@@ -3293,7 +3443,9 @@ def build_pfd(
     Returns:
         Manifest dict with sheets, pdf, spec, unplaced_units, unplaced_streams, warnings.
     """
+    paper = {"A3": (420, 297), "A2": (594, 420), "A1": (841, 594)}[sheet_size]
     model = _Model(data)
+    model.colour = colour
     model.stretch_components = bool(stretch_components)
     model.feeds_left = bool(feeds_left)
     model.label_chars = int(boundary_label_chars)
@@ -3304,6 +3456,18 @@ def build_pfd(
         for t, v in _clean_equipment_data(equipment_data).items()
         if t in model.unit
     }
+    model.shaft_labels = {}
+    for e in data["equipment"]:
+        if e.get("category") != "gas_turbine":
+            continue
+        tag = e["tag"]
+        model.shaft_labels[tag] = "shaft " + tag
+        for load in e.get("driven_tags", []):
+            model.shaft_labels[load] = "shaft " + tag
+        for case, result in e.get("results", {}).items():
+            load = result.get("extras", {}).get("load_fraction")
+            if load is not None:
+                eq_data.setdefault(tag, []).append(f"{case}: load {100 * load:.1f}%")
     model.eq_data = eq_data
     model.ordering = ordering
     model.dn_fn = lambda number: "%s-%s-%02d" % (
@@ -3315,6 +3479,8 @@ def build_pfd(
     prev_dir = os.path.join(out_dir, "previews")
     os.makedirs(sheets_dir, exist_ok=True)
     os.makedirs(prev_dir, exist_ok=True)
+    if single_sheet:
+        sheets, max_units_per_sheet = None, max(1, len(model.unit))
     parts = _plan_sheets(model, sheets, max_units_per_sheet)
     warnings.extend(w for w in model.warnings if w not in warnings)
     manifest = {
@@ -3328,7 +3494,22 @@ def build_pfd(
     if not parts:
         warnings.append("no equipment to draw")
         return manifest
-    parts, layouts, _plan = _fit_partition(model, parts, warnings)
+    if single_sheet:
+        plan = _Plan(model, parts)
+        for scale in SCALES:
+            layout = _layout_sheet(model, parts[0]["tags"], 0, plan, scale, str)
+            zoom = min(1.0, AREA[2] / max(1, layout.width), AREA[3] / max(1, layout.height))
+            if zoom * paper[1] >= 296:
+                break
+        if zoom * paper[1] < 296:
+            raise ValueError("Single PFD would be unreadable. Use larger paper or multiple sheets.")
+        layouts = [(scale, layout)]
+    else:
+        zoom = 1.0
+        parts, layouts, _plan = _fit_partition(model, parts, warnings, max_units_per_sheet)
+    tb["format"] = sheet_size + " landscape"
+    manifest["sheet_size"] = sheet_size
+    manifest["drawing_zoom"] = zoom
     # unique sheet titles
     counts = {}
     for p in parts:
@@ -3363,7 +3544,10 @@ def build_pfd(
             "layout": layout,
             "scale": scale,
         }
-        svg = _render_sheet(sh, tb, n_sheets, model, warnings)
+        sh["zoom"] = zoom
+        svg = _render_sheet(sh, tb, n_sheets, model, warnings).replace(
+            'width="420mm" height="297mm"', 'width="%dmm" height="%dmm"' % paper
+        )
         fname = _safe_name(dn)
         svg_path = os.path.join(sheets_dir, fname + ".svg")
         png_path = os.path.join(prev_dir, fname + ".png")
@@ -3424,6 +3608,9 @@ def build_pfd(
     )
     spec_path = os.path.join(out_dir, "pfd_layout_spec.json")
     _write(spec_path, json.dumps(spec, indent=1, ensure_ascii=True))
+    import psr_views
+
+    manifest["html"] = psr_views.write_views(data, manifest["sheets"], out_dir, register, velocity)
     manifest["pdf"] = pdf_path
     manifest["spec"] = spec_path
     manifest["crossings_total"] = sum(s["crossings"] for s in manifest["sheets"])
@@ -3648,16 +3835,16 @@ def _bfd_blocks(model, blocks):
     if blocks:
         used = set()
         for b in blocks:
-            tags = []
+            tags = list(dict.fromkeys(t for t in b.get("tags", []) if t in model.unit and t not in used))
             for an in b.get("areas", []):
                 for a in model.areas:
                     if a[0] == an:
-                        tags.extend(t for t in a[1] if t not in used)
+                        tags.extend(t for t in a[1] if t not in used and t not in tags)
             used.update(tags)
             if tags:
                 out.append(
                     {
-                        "name": b.get("name") or ", ".join(b.get("areas", [])),
+                        "name": b.get("name") or ", ".join(b.get("areas", [])) or tags[0],
                         "tags": tags,
                         "description": b.get("description", ""),
                     }
@@ -3918,7 +4105,7 @@ def build_bfd(data, out_dir, title_block=None, blocks=None, case=None):
         out_dir: output directory (created if missing).
         title_block: optional title-block fields (see module docs); ``omitted_systems``
             is printed in a dashed 'Not modelled' box.
-        blocks: optional ``[{'name', 'areas', 'description'}]``.
+        blocks: optional list of blocks with name, areas and/or tags, and description.
         case: case id whose mass flows are shown (default: first case).
 
     Returns:

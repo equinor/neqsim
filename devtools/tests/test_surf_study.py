@@ -8,6 +8,7 @@ import copy
 import json
 import math
 import os
+import shutil
 import sys
 
 import pytest
@@ -51,6 +52,26 @@ def test_demo_specification_has_no_errors_and_three_concepts(demo):
     assert set(model["cases"]) == {"BASE", "TURNDOWN", "LATE"}
 
 
+def test_cooldown_warning_uses_active_production_trunk_and_criterion_quantity():
+    spec = load_demo()
+    criterion = next(
+        c for c in spec["acceptance_criteria"] if c["quantity"] == "cooldown_time_h"
+    )
+    criterion["id"] = "CUSTOM-COOL"
+    concept = next(c for c in spec["concepts"] if c["id"] == "C")
+    concept["edge_overrides"]["FL-TRUNK"]["kind"] = "flowline"
+    findings, _ = surf_spec.check_spec(spec)
+    warnings = [f for f in findings if f["code"] == "COOLDOWN-NO-TRUNK"]
+    assert [f["where"] for f in warnings] == ["C"]
+    assert warnings[0]["level"] == "warning"
+    assert "CUSTOM-COOL" in warnings[0]["message"]
+    assert "NOT ASSESSED" in warnings[0]["message"]
+
+    spec["acceptance_criteria"].remove(criterion)
+    findings, _ = surf_spec.check_spec(spec)
+    assert "COOLDOWN-NO-TRUNK" not in codes(findings, "warning")
+
+
 def test_hydraulic_id_is_od_minus_two_walls_and_route_length_is_the_3d_polyline(demo):
     spec, _f, model = demo
     e = model["edges"]["FL-TRUNK"]
@@ -79,9 +100,9 @@ def test_allowance_is_applied_once_and_needs_a_basis():
     next(e for e in spec["edges"] if e["id"] == "FL-TRUNK")["allowance_fraction"] = 0.05
     f, _m = surf_spec.check_spec(spec)
     assert "ALLOWANCE" in codes(f)
-    next(e for e in spec["edges"] if e["id"] == "FL-TRUNK")[
-        "allowance_basis"
-    ] = "synthetic as-laid allowance"
+    next(e for e in spec["edges"] if e["id"] == "FL-TRUNK")["allowance_basis"] = (
+        "synthetic as-laid allowance"
+    )
     f, m = surf_spec.check_spec(spec)
     assert not codes(f)
     e = m["edges"]["FL-TRUNK"]
@@ -432,6 +453,114 @@ def mini_run(tmp_path_factory):
     }
 
 
+@pytest.mark.parametrize(
+    "field",
+    [
+        "required_margin_bar",
+        "chemical_supply_pressure_bara",
+        "terminations",
+        "services",
+    ],
+)
+def test_umbilical_report_inputs_checked_before_solving(field):
+    spec = mini_spec()
+    del spec["umbilical"][field]
+    findings, _ = surf_spec.check_spec(spec)
+    assert "UMBILICAL-FIELD" in codes(findings)
+
+
+def test_e2e_no_umbilical(tmp_path, mini_run):
+    spec = mini_spec()
+    del spec["umbilical"]
+    spec["acceptance_criteria"] = [
+        c for c in spec["acceptance_criteria"] if c["id"] != "CR-UMB"
+    ]
+    source = tmp_path / "no_umbilical.yaml"
+    source.write_text(yaml.safe_dump(spec, sort_keys=False), encoding="utf-8")
+    # Reuse only the independent hydraulic solves, never the generated package.
+    out = tmp_path / "out"
+    shutil.copytree(mini_run["out"] / "cache", out / "cache")
+    _, summary = surf_study.run_pipeline(
+        str(source), str(out), "all", quiet=True, use_word=False
+    )
+    ds = json.loads((out / "dataset" / "surf_study.json").read_text(encoding="utf-8"))
+    assert ds["facts"]["umbilical_length_km"] is None
+    assert not ds["umbilical"]["results"] and not ds["umbilical"]["services"]
+    for cost in ds["cost"].values():
+        assert "umbilicals" not in cost["capital_usd"]
+        assert cost["total_usd"] == pytest.approx(sum(cost["capital_usd"].values()))
+        assert not any(
+            "Umbilical" in item["item"] for item in cost["material_take_off"]
+        )
+    assert summary["n_sheets"] == 14
+    assert summary["validation_checks"]["V-DWG-ASSETS"] == "PASS"
+    assert summary["validation_checks"]["V-DOC-SECTIONS"] == "PASS"
+    assert summary["validation_checks"]["V-DOC-BADTOKENS"] == "PASS"
+    text, _ = surf_validate._docx_text(summary["docx"])
+    assert "No umbilical specified" in text
+    assert "DWG-10" not in text
+
+
+def test_e2e_ring_parallel_drawings_and_optional_spare(tmp_path):
+    """The public synthetic reproducer from EvenSol/NeqSim-Colab#527."""
+    import fa_draw
+    import surf_sheets_a
+    from docx import Document
+
+    pytest.importorskip("jpype")
+    try:
+        surf_model.start_jvm()
+    except surf_model.ModelError as exc:
+        pytest.skip(str(exc))
+    with open(
+        os.path.join(os.path.dirname(__file__), "surf_ring_parallel.yaml"),
+        encoding="utf-8",
+    ) as fh:
+        spec = yaml.safe_load(fh)
+    del spec["umbilical"]["spare"]
+    spec["solver"].pop("mesh_sensitivity")
+    source = tmp_path / "ring.yaml"
+    source.write_text(yaml.safe_dump(spec, sort_keys=False), encoding="utf-8")
+    out = tmp_path / "out"
+    _, summary = surf_study.run_pipeline(
+        str(source), str(out), "all", quiet=True, use_word=False
+    )
+    assert any(
+        "Umbilical service register and allocation (not specified)" in p.text
+        for p in Document(summary["docx"]).paragraphs
+    )
+    layout = json.loads(
+        (out / "drawings" / "layout_spec.json").read_text(encoding="utf-8")
+    )
+    assert len(layout["sheets"]) == 13
+    for sheet in layout["sheets"]:
+        assert sheet["qa"]["status"] == "PASS", (sheet["code"], sheet["qa"])
+        if sheet["code"] in ("DWG-02", "DWG-03"):
+            labels = {a.get("text") for a in sheet["annotations"]}
+            assert {"FL-201 (LW1)", "FL-202 (LW2)", "TIE-M"} <= labels
+    # Cost ranking can select the alternative without F2. Exercise the ring
+    # explicitly even when the report shows the simpler concept.
+    ds = json.loads((out / "dataset" / "surf_study.json").read_text(encoding="utf-8"))
+    ds["reference_concept"] = "A"
+    for number, draw in [
+        (2, surf_sheets_a.network_schematic),
+        (3, surf_sheets_a.production_process),
+    ]:
+        drawing = fa_draw.Sheet(
+            f"DWG-{number:02d}",
+            number,
+            13,
+            "Network",
+            spec["document"],
+            "",
+            "",
+            min_text=2.2,
+        )
+        draw(drawing, ds, surf_dataset.SurfResolver(ds), {})
+        assert drawing.qa()["status"] == "PASS", drawing.qa()
+        assert "FL-102 (F2)" in {a.get("text") for a in drawing.annotations}
+
+
 def test_e2e_generates_and_solves_the_network_with_closed_balances(mini_run):
     ds = mini_run["ds"]
     for cid in ds["concepts"]:
@@ -542,9 +671,9 @@ def test_e2e_report_stage_refuses_a_stale_dataset(mini_run, tmp_path):
 
 def test_e2e_strict_mode_exits_nonzero_when_a_gate_fails(mini_run, tmp_path):
     spec = mini_spec()
-    spec["acceptance_criteria"][4][
-        "value"
-    ] = 5.0  # host inlet limit far below the solved rate: both concepts infeasible
+    spec["acceptance_criteria"][4]["value"] = (
+        5.0  # host inlet limit far below the solved rate: both concepts infeasible
+    )
     p = tmp_path / "strict.yaml"
     p.write_text(yaml.safe_dump(spec, sort_keys=False), encoding="utf-8")
     out = tmp_path / "out"
@@ -554,9 +683,12 @@ def test_e2e_strict_mode_exits_nonzero_when_a_gate_fails(mini_run, tmp_path):
     ds = json.load(open(out / "dataset" / "surf_study.json", encoding="utf-8"))
     assert ds["selected_concept"] is None
     assert {r["feasibility"] for r in ds["comparison"]["rows"]} == {"infeasible"}
-    assert code in (
-        0,
-        1,
+    assert (
+        code
+        in (
+            0,
+            1,
+        )
     )  # an infeasible concept set is a result, not a gate failure; strict fails only on validation FAIL
     assert ds["validation"]["status"] in ("PASS", "FAIL")
 
@@ -756,11 +888,12 @@ def test_e2e_pseudo_component_fluid_and_tubing_well_solve():
     assert all(w["status"] == "FLOWING" for w in rec["wells"])
     rate = sum(w["applied_rate_kg_s"] for w in rec["wells"])
     rate_ref = sum(w["applied_rate_kg_s"] for w in base["wells"])
-    assert (
-        0.0 < rate < rate_ref
-    ), "the tubing pressure drop must reduce the rate (%s against %s)" % (
-        rate,
-        rate_ref,
+    assert 0.0 < rate < rate_ref, (
+        "the tubing pressure drop must reduce the rate (%s against %s)"
+        % (
+            rate,
+            rate_ref,
+        )
     )
     assert rec["nodes"]["P1"]["pressure_bara"] < base["nodes"]["P1"]["pressure_bara"]
 
@@ -785,6 +918,7 @@ def test_e2e_e300_fluid_is_read_and_cloned(tmp_path):
         fluid.addComponent(name, x)
     fluid.setMixingRule("classic")
     path = str(tmp_path / "fluid.e300")
+    fluid.init(0)
     C("neqsim.thermo.util.readwrite.EclipseFluidReadWrite").write(fluid, path)
     fdef = {
         "id": "prod_early",
@@ -805,3 +939,416 @@ def test_e2e_e300_fluid_is_read_and_cloned(tmp_path):
         abs(float(a.getPressure()) - 100.0) < 1e-9
         and abs(float(b.getPressure()) - 50.0) < 1e-9
     )
+
+    # read(path, True) adds a water component with zero moles. This is a
+    # valid production deck, but it cannot supply liquid injection wells.
+    spec = mini_spec()
+    spec["fluids"]["injection_water"].pop("components")
+    spec["fluids"]["injection_water"].update(e300_file=path, eos="E300")
+    findings, model = surf_spec.check_spec(spec)
+    assert not codes(findings), findings
+    plan = surf_model.build_plan(spec, model, "A", "BASE", "injection")
+    with pytest.raises(surf_model.ModelError, match="contains no water"):
+        surf_model.execute_plan(plan, jp)
+
+    # Replace the file in place. Neither the solved case nor the Java fluid
+    # cached from the previous contents may be reused.
+    fluid.addComponent("water", 1.0)
+    fluid.setMixingRule("classic")
+    fluid.init(0)
+    C("neqsim.thermo.util.readwrite.EclipseFluidReadWrite").write(fluid, path)
+    updated = surf_model.build_plan(spec, model, "A", "BASE", "injection")
+    assert surf_run.cache_key(plan, "injection", 1) != surf_run.cache_key(
+        updated, "injection", 1
+    )
+    with pytest.raises(surf_model.ModelError, match="changed since model generation"):
+        surf_model.execute_plan(plan, jp)
+    wet = surf_model.make_fluid(C, updated[0]["fluid"], 30.0, 100.0)
+    assert wet.getComponent("water").getNumberOfmoles() > 0
+
+
+def test_dry_gas_injection_fails_preflight():
+    spec = mini_spec()
+    spec["fluids"]["injection_water"]["components"] = {
+        "methane": 0.86,
+        "ethane": 0.07,
+        "propane": 0.03,
+        "CO2": 0.02,
+        "nitrogen": 0.02,
+    }
+    findings, _ = surf_spec.check_spec(spec)
+    assert "INJECTION-WATER" in codes(findings)
+
+
+def test_production_only_satellite_plan_preserves_drawing_numbers():
+    import surf_diagrams
+
+    spec = mini_spec()
+    spec["structures"] = []
+    for key in ("nodes", "edges"):
+        spec[key] = [x for x in spec[key] if x["service"] != "injection"]
+    for node in spec["nodes"]:
+        node.pop("structure", None)
+    del spec["fluids"]["injection_water"]
+    for case in spec["cases"]:
+        del (
+            case["injection_reservoir_pressure_bara"],
+            case["injection_pump_discharge_bara"],
+        )
+    spec["acceptance_criteria"] = [
+        x for x in spec["acceptance_criteria"] if x["id"] != "CR-FRAC"
+    ]
+    findings, model = surf_spec.check_spec(spec)
+    assert not codes(findings), findings
+    assert surf_model.build_plan(spec, model, "A", "BASE", "injection") == []
+    ds = {
+        "reference_concept": "A",
+        "structures": [],
+        "umbilical": {"spec": spec["umbilical"]},
+        "registers": {
+            "A": {
+                "equipment": spec["nodes"],
+                "lines": surf_quantities.line_register(spec, model, "A"),
+            }
+        },
+    }
+    assert [row[0] for row in surf_diagrams.sheet_plan(ds)] == [
+        f"DWG-{i:02d}" for i in range(1, 16) if i not in (4, 6, 8)
+    ]
+
+
+@pytest.mark.parametrize("flow", [None, 0.0, -1.0])
+def test_stopped_injector_skips_forward_flow_checks_but_keeps_source_balance(flow):
+    spec = yaml.safe_load(
+        yaml.safe_dump(mini_spec())
+        .replace("INJ-SRC", "WI-SRC")
+        .replace("INJ-PUMP", "WI-PUMP")
+        .replace("RI-INJ", "WI-RISER")
+    )
+    findings, model = surf_spec.check_spec(spec)
+    assert not codes(findings), findings
+    prod = {"wells": [], "host": {"mass_rate_kg_s": 0.0}, "node_balance": {}}
+    inj = {
+        "wells": [{"applied_rate_kg_s": 1.0}],
+        "edges": {
+            "WI-PUMP": {"flow_kg_s": 2.0},
+            "WI-RISER": {"flow_kg_s": flow, "outlet_fluid": {"density_kg_m3": 1000.0}},
+        },
+    }
+    checks = surf_design.hand_checks(spec, model, "A", "BASE", prod, inj, {})
+    assert {c["id"]: c["status"] for c in checks} == {
+        "HC-MASS-INJ": "FAIL",
+        "HC-MASS-PROD": "PASS",
+    }
+
+
+def test_study_version_uses_loaded_jar(tmp_path, monkeypatch):
+    import neqsim_dev_setup
+
+    jar = tmp_path / "neqsim-3.31.0.jar"
+    jar.touch()
+    monkeypatch.setattr(neqsim_dev_setup, "loaded_neqsim_source", lambda probe: jar)
+    assert surf_model.neqsim_version() == jar.name
+
+
+@pytest.mark.parametrize("eid", ["FL-TRUNK", "INJ-PUMP"])
+def test_missing_edge_service_is_an_input_error(eid):
+    spec = mini_spec()
+    del next(e for e in spec["edges"] if e["id"] == eid)["service"]
+    assert "SERVICE-MISMATCH" in codes(surf_spec.check_spec(spec)[0])
+
+
+@pytest.mark.parametrize("amount", [-0.1, None, "NaN", True, float("inf")])
+def test_invalid_component_fraction_is_an_input_error(amount):
+    spec = mini_spec()
+    spec["fluids"]["injection_water"]["components"] = {
+        "water": 1.1 if amount == -0.1 else 1.0,
+        "methane": amount,
+    }
+    assert "FLUID-FRACTION" in codes(surf_spec.check_spec(spec)[0])
+
+
+def test_injection_accepts_water_alias_and_zero_methane():
+    spec = mini_spec()
+    spec["fluids"]["injection_water"]["components"] = {"H2O": 1.0, "methane": 0.0}
+    assert not codes(surf_spec.check_spec(spec)[0])
+
+
+@pytest.mark.parametrize(
+    "source, demand", [(None, 1.0), (float("nan"), 1.0), (1.0, None)]
+)
+def test_missing_rate_cannot_pass_or_remove_injection_mass_check(demo, source, demand):
+    spec, _, model = demo
+    prod = {"wells": [], "host": {"mass_rate_kg_s": 0.0}, "node_balance": {}}
+    inj = {
+        "wells": [{"applied_rate_kg_s": demand}],
+        "edges": {"INJ-PUMP": {"flow_kg_s": source}},
+    }
+    checks = surf_design.hand_checks(spec, model, "A", "BASE", prod, inj, {})
+    mass = next(c for c in checks if c["id"] == "HC-MASS-INJ")
+    assert mass["status"] == "FAIL"
+    assert mass["model"] is None or mass["hand"] is None
+
+
+def test_flowline_uses_concept_roughness_and_reports_incomplete_thermal_result():
+    spec = mini_spec()
+    spec["concepts"][0]["edge_overrides"] = {"IFL-1": {"roughness_mm": 0.5}}
+    findings, model = surf_spec.check_spec(spec)
+    assert not codes(findings), findings
+    prod = {"wells": [], "host": {"mass_rate_kg_s": 0.0}, "node_balance": {}}
+    # Darcy-Weisbach with Swamee-Jain friction at 100 kg/s and 1 mPa s.
+    # The demo IFL-1 has D = 0.2445 m. Using 0.05 mm instead gives 10.117 bar.
+    line = {
+        "flow_kg_s": 100.0,
+        "inlet_pressure_bara": 220.0,
+        "outlet_pressure_bara": 220.0 - 17.991668,
+        "outlet_fluid": {"density_kg_m3": 1000.0, "cp_j_kgk": None},
+        "profile": {"temperature_c": [30.0, 30.0]},
+        "outlet_temperature_c": 30.0,
+        "u_value_w_m2k": 0.0,
+    }
+    inj = {
+        "wells": [{"applied_rate_kg_s": 100.0}],
+        "edges": {"INJ-PUMP": {"flow_kg_s": 100.0}, "IFL-1": line},
+    }
+    checks = surf_design.hand_checks(spec, model, "A", "BASE", prod, inj, {})
+    by_id = {c["id"]: c for c in checks}
+    assert by_id["HC-HYDRO-IFL-1"]["hand"] == pytest.approx(17.991668)
+    assert by_id["HC-THERMAL-IFL-1"]["status"] == "FAIL"
+    assert by_id["HC-THERMAL-IFL-1"]["hand"] is None
+    cp = next(c for c in surf_design.water_property_check(inj) if c["unit"] == "J/kgK")
+    assert cp["status"] == "WARN" and cp["deviation"] is None
+    line["outlet_fluid"]["cp_j_kgk"] = 4189.0
+    line["outlet_temperature_c"] = None
+    checks = surf_design.hand_checks(spec, model, "A", "BASE", prod, inj, {})
+    assert next(c for c in checks if c["id"] == "HC-THERMAL-IFL-1")["status"] == "FAIL"
+
+
+def test_ring_profile_preserves_parallel_legs_and_handles_reversed_outlet():
+    import fa_draw
+    import surf_diagrams
+    import surf_sheets_a as sheets
+
+    kinds = {"W": "production_well", "H": "host"}
+    nodes = [
+        {"id": n, "tag": n, "kind": kinds.get(n, "junction"), "service": "production"}
+        for n in "HCBAW"
+    ]
+    lines = [
+        {
+            "id": leg,
+            "tag": leg,
+            "kind": "flowline",
+            "service": "production",
+            "from": leg[0],
+            "to": leg[1],
+            "installed_length_m": 500.0,
+            "id_mm": 200.0,
+        }
+        for leg in ("WA", "AB", "BC", "CA", "CH")
+    ]
+    ds = {
+        "reference_concept": "A",
+        "registers": {"A": {"equipment": nodes, "lines": lines}},
+        "cases": [{"id": "BASE", "role": "design"}],
+        "results": {"A": {"BASE": {"production": {}}}},
+        "structures": [],
+        "umbilical": {"spec": {}},
+    }
+    sheet = fa_draw.Sheet(
+        "DWG-02", 2, 15, "Network", {"document_number": "S"}, "", "", min_text=2.2
+    )
+    lines.append(dict(lines[1], id="AB2", tag="AB2", installed_length_m=700.0))
+    sheets.network_schematic(sheet, ds, None, {})
+    assert sheet.qa()["status"] == "PASS"
+    labels = {a["text"] for a in sheet.annotations if a["type"] == "text"}
+    assert {"AB (AB)", "AB2 (AB2)", "CA (CA)"} <= labels
+    assert {s[0] for s in surf_diagrams.sheet_plan(ds)} == {
+        f"DWG-{i:02d}" for i in (1, 2, 3, 5, 11, 12, 13, 14, 15)
+    }
+
+    assert sheets._paths(ds, "A", "production", ("production_well",), "host") == [
+        (2200.0, ["WA", "AB2", "BC", "CH"]),
+        (2000.0, ["WA", "AB", "BC", "CH"]),
+    ]
+    lines[4].update({"from": "H", "to": "C"})
+    pos, _, _ = sheets.graph_layout(ds, "A", "production", (30, 385), (50, 120))
+    assert pos["W"][0] < pos["C"][0] < pos["H"][0]
+    path, label = sheets.profile_route(ds, "A", "production")
+    assert path == ["AB2"]
+    assert "no directed end-to-end route" in label
+
+
+def test_mixed_template_and_satellite_detail_on_a_translated_grid():
+    import fa_draw
+    import surf_sheets_a as sheets
+
+    spec = mini_spec()
+    spec["structures"] = spec["structures"][:1]
+    for node in spec["nodes"] + spec["structures"]:
+        if node.get("structure") == "T2":
+            del node["structure"]
+        node["x_m"] += 600000
+    for edge in spec["edges"]:
+        for point in edge.get("route_points", []):
+            point[0] += 600000
+    findings, model = surf_spec.check_spec(spec)
+    assert not codes(findings), findings
+    register = {
+        "equipment": surf_quantities.equipment_register(spec, model, "A"),
+        "lines": surf_quantities.line_register(spec, model, "A"),
+    }
+    ds = {
+        "reference_concept": "A",
+        "registers": {"A": register},
+        "geometry": {"A": surf_spec.case_for_concept(model, spec, "A")},
+        "concepts": model["concepts"],
+        "structures": spec["structures"],
+        "umbilical": {"spec": spec["umbilical"]},
+    }
+    sheet = fa_draw.Sheet(
+        "DWG-01", 1, 15, "Plan", spec["document"], "", "", min_text=2.2
+    )
+    sheets.field_plan(sheet, ds, None, {})
+    assert sheet.qa()["status"] == "PASS"
+    wells = {a["id"]: a["bbox"] for a in sheet.annotations if a["type"] == "well"}
+    assert set(wells) == {"P1", "P2", "P3", "P4", "I1", "I2"}
+    labels = {a["text"] for a in sheet.annotations if a["type"] == "text"}
+    assert {"P3", "P4", "I2"} <= labels
+    for x0, y0, x1, y1 in wells.values():
+        assert 22 <= x0 < x1 <= 400
+        assert 132 <= y0 < y1 <= 206
+
+    # Removing only one template changes the ordering of the well branches.
+    # Long jumper labels must clear the intermediate manifold in the schematic.
+    register["pumps"] = [
+        dict(
+            edge,
+            discharge_pressure_bara=spec["cases"][0]["injection_pump_discharge_bara"],
+        )
+        for edge in spec["edges"]
+        if edge["kind"] == "pump"
+    ]
+    ds.update(
+        cases=spec["cases"],
+        results={"A": {"BASE": {"production": {}, "injection": {}}}},
+    )
+    network = fa_draw.Sheet(
+        "DWG-02", 2, 15, "Network", spec["document"], "", "", min_text=2.2
+    )
+    sheets.network_schematic(network, ds, None, {})
+    assert network.qa()["status"] == "PASS"
+
+
+def test_report_uses_service_kinds_instead_of_list_positions():
+    from surf_report import _control_requirements
+
+    services = [
+        {"kind": "signal", "channels": 2},
+        {"kind": "power", "demand_kw": 12.5},
+        {"kind": "chemical"},
+        {"kind": "signal", "channels": 3},
+        {"kind": "power", "demand_kw": 1.5},
+    ]
+    assert _control_requirements(services) == "14 kW demand, 5 channels"
+    assert _control_requirements(services[:1]) == "2 channels"
+    assert "no power" in _control_requirements([])
+
+
+def test_e2e_unconverged_injection_report_preserves_missing_evidence(
+    mini_run, tmp_path
+):
+    from docx import Document
+
+    # Replay the retained data as a failed solve. No second network run is needed.
+    ds = copy.deepcopy(mini_run["ds"])
+    spec = mini_spec()
+    for criterion in spec["acceptance_criteria"]:
+        criterion["id"] = criterion["id"].replace("CR-", "PROJECT-")
+    ds["criteria_spec"] = spec["acceptance_criteria"]
+    ds["umbilical"]["services"].reverse()
+    for cid, cases in ds["results"].items():
+        rec = cases["BASE"]
+        rec["injection"]["coupling"]["converged"] = False
+        rec["injection"]["pump_power_kw"] = None
+        rec["derived"].update(converged=False, problems=["injection did not converge"])
+        ds["criteria"][cid] = surf_design.evaluate_criteria(
+            spec, {"BASE": rec["derived"]}
+        )
+        mass = next(h for h in ds["hand_checks"][cid] if h["id"] == "HC-MASS-INJ")
+        mass.update(model=None, status="FAIL")
+    ds["fluid_checks"] = surf_design.water_property_check({"edges": {"pipe": {}}})
+    ds["comparison"] = surf_design.concept_comparison(
+        spec, list(ds["concepts"]), ds["criteria"], ds["cost"]
+    )
+    ds["selected_concept"] = ds["comparison"]["selected"]
+    ds["facts"] = surf_dataset.compute_facts(ds)
+    summary = surf_study.report_stage(
+        ds, spec, str(tmp_path), lambda _: None, use_word=False, strict=True
+    )
+    assert summary["strict_failure"]
+    checks = summary["validation_checks"]
+    assert checks["V-CONVERGE"] == checks["V-HAND"] == "FAIL"
+    assert checks["V-FLUID"] == "WARN"
+    assert checks["V-DOC-TOKENS"] == "PASS"
+    document = Document(summary["docx"])
+    assert any(
+        cell.text == "Pump power unavailable"
+        for table in document.tables
+        for row in table.rows
+        for cell in row.cells
+    )
+    text = "\n".join(p.text for p in document.paragraphs)
+    assert "PROJECT-UMB FAIL" in text and "PROJECT-HYD FAIL" in text
+    assert "HC-MASS-INJ" in text and "unconfirmed" in text
+    assert "Mass closes below" not in text
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_single_well_structures_share_detail_labels(reverse):
+    """One footprint per well must retain both IDs without colliding at field scale."""
+    import fa_draw
+    import surf_sheets_a as sheets
+
+    spec = mini_spec()
+    template = spec["structures"][0]
+    spec["structures"] = []
+    labels = set()
+    for node in spec["nodes"]:
+        node.pop("structure", None)
+        if not node["kind"].endswith("_well"):
+            continue
+        structure = "S-" + node["id"]
+        node["structure"] = structure
+        labels.add(f"{node['id']} / {structure}")
+        spec["structures"].append(
+            dict(template, id=structure, name=structure,
+                 x_m=node["x_m"], y_m=node["y_m"], z_m=node["z_m"],
+                 length_m=10.0, width_m=10.0, slots=1)
+        )
+    if reverse:
+        spec["nodes"].reverse()
+        spec["structures"].reverse()
+    findings, model = surf_spec.check_spec(spec)
+    assert not codes(findings), findings
+    register = {
+        "equipment": surf_quantities.equipment_register(spec, model, "A"),
+        "lines": surf_quantities.line_register(spec, model, "A"),
+    }
+    ds = {
+        "reference_concept": "A",
+        "registers": {"A": register},
+        "geometry": {"A": surf_spec.case_for_concept(model, spec, "A")},
+        "concepts": model["concepts"],
+        "structures": spec["structures"],
+        "umbilical": {"spec": spec["umbilical"]},
+    }
+    sheet = fa_draw.Sheet(
+        "DWG-01", 1, 15, "Plan", spec["document"], "", "", min_text=2.2
+    )
+    sheets.field_plan(sheet, ds, None, {})
+    assert sheet.qa()["status"] == "PASS"
+    texts = {a["text"] for a in sheet.annotations if a["type"] == "text"}
+    assert len(labels) == 6
+    assert labels <= texts
+    assets = {item["id"]: item["members"] for item in sheet.items if item.get("kind") == "template"}
+    assert assets == {s["id"]: [s["id"][2:]] for s in spec["structures"]}

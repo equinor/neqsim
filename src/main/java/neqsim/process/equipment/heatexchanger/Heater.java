@@ -933,7 +933,19 @@ public class Heater extends TwoPortEquipment
   // ============================================================================
 
   /** Flag indicating if heater has been auto-sized. */
-  private boolean autoSized = false;
+  private volatile boolean autoSized = false;
+
+  /**
+   * Records a thermal capacity in watts for exchangers that do not have the single utility side used by the heater
+   * mechanical design. Refresh the duty constraint without dropping other configured constraints.
+   *
+   * @param designDuty positive, finite design heat load in W
+   */
+  protected final void recordAutoSizedDuty(double designDuty) {
+    getMechanicalDesign().setMaxDesignDuty(designDuty);
+    initializeDutyConstraint();
+    autoSized = true;
+  }
 
   /** Minimum default design duty in Watts when current duty is zero. */
   private static final double MIN_DEFAULT_DESIGN_DUTY = 100000.0; // 100 kW
@@ -1099,10 +1111,8 @@ public class Heater extends TwoPortEquipment
   /** Storage for capacity constraints. */
   private final java.util.Map<String, neqsim.process.equipment.capacity.CapacityConstraint> capacityConstraints = new java.util.LinkedHashMap<>();
 
-  /**
-   * Initializes default capacity constraints for the heater.
-   */
-  protected void initializeCapacityConstraints() {
+  /** Refreshes the heat load limit using the current design duty. */
+  private void initializeDutyConstraint() {
     // Duty constraint (HARD limit) - only add if maxDesignDuty is set
     double maxDuty = getMechanicalDesign().maxDesignDuty;
     if (maxDuty > 0.0) {
@@ -1110,6 +1120,13 @@ public class Heater extends TwoPortEquipment
           neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.HARD).setDesignValue(maxDuty)
           .setWarningThreshold(0.9).setValueSupplier(() -> Math.abs(getDuty())));
     }
+  }
+
+  /**
+   * Initializes default capacity constraints for the heater.
+   */
+  protected void initializeCapacityConstraints() {
+    initializeDutyConstraint();
 
     // Pressure drop constraint (DESIGN limit) - only add if maxDesignPressureDrop
     // is set

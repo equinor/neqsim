@@ -10,6 +10,23 @@ import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 class BlackOilConverterTest {
+  /** Reject reversed stock-tank arguments before a flash can produce a misleading table. */
+  @Test
+  void rejectsReversedStandardConditions() {
+    SystemInterface oil = new neqsim.thermo.system.SystemSrkEos(379.15, 300.0);
+    oil.addComponent("methane", 0.4);
+    oil.addComponent("nC10", 0.6);
+    double[] grid = {20, 50, 100, 150, 200, 400};
+    IllegalArgumentException error = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+        () -> BlackOilConverter.convert(oil, 379.15, grid, 288.15, 1.01325));
+    assertTrue(error.getMessage().contains("Pstd"));
+    BlackOilConverter.Result converted = BlackOilConverter.convert(oil, 379.15, grid, 1.01325, 288.15);
+    assertTrue(converted.rho_g_sc > 0 && converted.rho_g_sc < 5);
+    assertTrue(converted.pvt.Rs(100) > converted.pvt.Rs(20));
+    org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+        () -> BlackOilConverter.convertLiveOil(oil, 379.15, new double[] {20, 50}));
+  }
+
   @Test
   void testConvertOilProducesFinitePvtProperties() {
     SystemInterface oil = new SystemPrEos(373.15, 300.0);

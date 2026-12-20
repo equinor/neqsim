@@ -98,9 +98,9 @@ tolerance must be finite and between zero and one. The lower search bound is the
 1 kg/hr and the initial rate. Forward pressure mode clears the last flow report. A report is
 evidence of the last attempted solve; changing settings does not perform a new solve.
 
-For the methane/n-decane reproducer in issue #4258, use `setMaxFlowIterations(1)` to exercise
-the failure contract, catch the exception and inspect `getFlowSolveReport()`, then restore the
-normal budget and rerun before using the capacity. The executable Java example/regression is
+To exercise the failure contract, use `setMaxFlowIterations(1)`, catch the
+exception, and inspect `getFlowSolveReport()`. Restore the normal budget and
+rerun before using the capacity. The executable Java example/regression is
 `PipeBeggsAndBrillsFlowSolveTest`; the Python/JSON example is
 [`validate_beggs_brill_flow_solve_jpype.py`](../../devtools/validate_beggs_brill_flow_solve_jpype.py).
 Run that script with `--classpath-file` pointing to a Maven dependency classpath file after
@@ -234,14 +234,9 @@ above $10^{-6}$. The blending weight has zero slope at both ends. The liquid pha
 Beggs–Brill holdup and hydrostatic density remain in the calculation.
 
 This numerical extension prevents round-off-scale phase appearance at a gas
-dew point from causing a finite pressure jump, as reported in
-[issue #4654](https://github.com/equinor/neqsim/issues/4654). It is not an
-independently validated friction correlation for trace condensate. Pressure
-continuity is regression-tested with the reported separator gas in both default
-adiabatic and isothermal modes, using 1, 5 and 20 increments. This continuity
-check does not establish grid convergence or experimental pressure-drop accuracy.
-The associated multiphase-flash fix also solves aqueous trial phases added after
-the initial beta loop, so an unsolved trial fraction cannot enter the hydraulics.
+dew point from causing a finite pressure jump. Pressure continuity alone does
+not establish grid convergence, experimental pressure-drop accuracy, or the
+accuracy of the friction correlation for trace condensate.
 
 ### Holdup correction and calibration multipliers
 
@@ -386,7 +381,14 @@ Q_wall = ṁ × Cp × (T_out - T_in)
 
 ### 2. Joule-Thomson Effect
 
-Temperature change due to gas expansion:
+The downstream PH flash evaluates the expansion response once. At fixed enthalpy,
+the local derivative is μ_JT = (∂T/∂P)ₕ. For a small positive pressure loss, the
+following estimate helps check the sign and size of the temperature change.
+It does not add a heat duty to the steady-flow balance. This applies equally
+when the wall exchanges heat. The legacy flag is retained for configuration
+round trips. Isothermal mode continues to prescribe temperature.
+
+
 ```
 ΔT_JT = -μ_JT × ΔP
 
@@ -416,9 +418,6 @@ where V̇ is the volumetric flow rate
 ### Enabling Energy Components
 
 ```java
-// Enable Joule-Thomson effect
-pipe.setIncludeJouleThomsonEffect(true);
-
 // Enable friction heating
 pipe.setIncludeFrictionHeating(true);
 ```
@@ -585,7 +584,6 @@ gasLine.setElevation(0.0);
 
 // Adiabatic with JT effect
 gasLine.setHeatTransferMode(HeatTransferMode.ADIABATIC);
-gasLine.setIncludeJouleThomsonEffect(true);
 
 gasLine.run();
 
@@ -700,7 +698,7 @@ System.out.println("Average liquid holdup: " + pipe.getLiquidHoldup());
 | `setHeatTransferMode(HeatTransferMode mode)` | Set heat transfer calculation mode |
 | `setHeatTransferCoefficient(double U)` | Set overall U-value [W/(m²·K)] |
 | `setConstantSurfaceTemperature(double T, String unit)` | Set ambient/wall temperature |
-| `setIncludeJouleThomsonEffect(boolean)` | Enable/disable JT cooling |
+| `setIncludeJouleThomsonEffect(boolean)` | Legacy preference only. The PH flash already includes expansion. |
 | `setIncludeFrictionHeating(boolean)` | Enable/disable friction heating |
 | `run()` | Execute steady-state simulation |
 | `runTransient(double dt)` | Execute one transient time step |
@@ -728,11 +726,31 @@ System.out.println("Average liquid holdup: " + pipe.getLiquidHoldup());
 | `getFIVAnalysis()` | Map<String, Object> | Complete vibration analysis |
 | `getFIVAnalysisJson()` | String (JSON) | Vibration analysis as JSON |
 
+### Erosional velocity and API RP 14E units
+
+The `API_RP_14E` method name identifies the correlation. The default remains
+**SI C = 100** for compatibility, equivalent to about 82 in US customary units.
+To select API C = 100 explicitly, call `pipe.setApiRp14eCFactor(100.0)`.
+The setter accepts US customary C and converts it once. For no-slip mixture
+density in kg/m³ and velocity in m/s, the conversion from ft/s and lb/ft³ is
+
+$$C_{SI} = C_{US} \sqrt{0.45359237/0.3048}, \qquad v_e=C_{SI}/\sqrt{\rho_m}.$$
+
+For example, at 116.666 kg/m³ the legacy screen gives 9.26 m/s and API C = 100
+gives 11.29 m/s. API RP 14E (1991), section 2.5(a), gives the customary-unit
+equation and service guidance. Check the applicability of the selected factor
+to the service, especially with solids or corrosion.
+
+* `getErosionalCFactorSI()` and the `erosionalCFactorSI` entry in `getFIVAnalysis()` show the effective SI coefficient.
+* `getErosionalVelocity()` uses the last increment. `getMaxErosionalVelocityRatio()` screens the full profile with the same coefficient.
+* The overloads with an explicit coefficient still take **SI** values and leave the setting unchanged.
+* `getMaxAllowableVelocity()` uses the erosional screen unless Rhone-Poulenc is active and gives a positive limit.
+
 ### Vibration Design Limits
 
 | Method | Default | Description |
 |--------|---------|-------------|
-| `setMaxDesignVelocity(double)` | 15 m/s | Maximum erosional velocity |
+| `setMaxDesignVelocity(double)` | 20 m/s | Design velocity, separate from the erosional limit |
 | `setMaxDesignLOF(double)` | 0.6 | Maximum LOF for two-phase |
 | `setMaxDesignFRMS(double)` | 500 N/m | Maximum RMS force |
 | `setMaxDesignAIV(double)` | 25 kW | Maximum acoustic power |

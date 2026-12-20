@@ -55,7 +55,7 @@ correlation. The generator fixes the methane/heavy interaction parameter at
 0.04 for oil and 0.025 for condensate. The demos start their fits at 0.03 and
 0.0248 respectively and check the held-out temperature, depletion and viscosity
 results against the frozen observations. The two `*_reference.json` files in
-`devtools/pvt_examples/` record the generating revision and acceptance limits.
+Examples in `devtools/examples/pvt_examples/` record the generating revision and acceptance limits.
 
 <!-- parse -->
 ```powershell
@@ -85,8 +85,8 @@ and label it the new final model.
 
 ## Input and evidence contract
 
-Use the generated definition and `devtools/pvt_examples/oil.yaml` or
-`devtools/pvt_examples/condensate.yaml` as executable schema examples. Preserve
+Use the generated definition and `devtools/examples/pvt_examples/oil.yaml` or
+`devtools/examples/pvt_examples/condensate.yaml` as executable schema examples. Preserve
 the source laboratory documents outside the public code repository.
 
 | Record | Required meaning |
@@ -106,6 +106,39 @@ unsupported experiment/fitting routes and missing sample/analysis basis.
 The study retains its raw input and transformation findings. An accepted fluid
 still needs a stated validity envelope; successful parsing does not establish
 reservoir-wide representativeness.
+
+### Plus-fraction method
+
+Under `fluid.characterization`, `plus_fraction_model` defaults to `Pedersen`.
+For a shifted gamma distribution use the exact selector and supply both inputs:
+
+<!-- parse -->
+```yaml
+fluid:
+  characterization:
+    plus_fraction_model: Whitson Gamma Model
+    gamma_alpha: 1.5
+    gamma_eta_g_mol: 126.0
+    lumps: 3
+```
+
+This fragment illustrates the synthetic oil example's C10+ (0.200 kg/mol);
+it does not establish appropriate parameters for another sample. `gamma_alpha`
+is dimensionless, positive and capped at 170 for numerical safety.
+`gamma_eta_g_mol` is a positive lower bound in **g/mol**, strictly below the
+single positive plus cut's mean. Java computes the scale
+$\beta=(1000 M_{+}-\eta)/\alpha$ in g/mol for $M_{+}$ in kg/mol.
+Gamma inputs are invalid for Pedersen. Neither method fits these inputs.
+
+The report's Characterization audit and dataset `characterization.method`
+show the requested and effective split, the Java gamma parameters and density
+correlation where applicable, and the requested, effective and generated lump
+counts. `PVTlumpingModel` may increase the count above `lumps` (default 3,
+range 1–30) to meet its total pseudo-component count. An unexpected split
+model, an unsplit cut, or failed mole or mass closure stops the study.
+The mixture and generated plus cuts are audited separately against
+`mass_relative_tolerance` (default $10^{-6}$). Additive liquid volume is
+reported, not imposed as a density fit.
 
 ## Execution and scientific boundaries
 

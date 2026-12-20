@@ -170,7 +170,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  *
  * <h2>Energy Equation Components</h2>
  * <p>
- * The energy balance can include three optional components:
+ * The following effects influence outlet temperature:
  * </p>
  * <ul>
  * <li><b>Wall heat transfer</b> - Heat exchange with surroundings using NTU-effectiveness method</li>
@@ -180,7 +180,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  *
  * <h3>Joule-Thomson Coefficient</h3>
  * <p>
- * The JT coefficient is calculated from rigorous thermodynamics (mass-weighted average across phases). Typical values:
+ * The pressure-enthalpy flash captures the expansion response directly. Typical local coefficients:
  * </p>
  * <ul>
  * <li>Methane: ~4×10⁻⁶ K/Pa (0.4 K/bar)</li>
@@ -263,7 +263,6 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * <pre>{@code
  * // High-pressure gas expansion
  * pipe.setHeatTransferMode(HeatTransferMode.ADIABATIC);
- * pipe.setIncludeJouleThomsonEffect(true);
  * pipe.run();
  *
  * // For natural gas with ~20 bar pressure drop:
@@ -724,8 +723,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
 
   private HeatTransferMode heatTransferMode = HeatTransferMode.ESTIMATED_INNER_H;
 
-  // Joule-Thomson effect: temperature change during gas expansion
-  // When enabled, JT coefficient is calculated from gas phase thermodynamics
+  // Retained for serialized configurations and bean accessors.
   private boolean includeJouleThomsonEffect = false;
 
   // Friction heating parameters for viscous dissipation
@@ -977,6 +975,38 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     if (runIsothermal) {
       this.heatTransferMode = HeatTransferMode.ISOTHERMAL;
     }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void setAmbientTemperature(double temperature) {
+    super.setAmbientTemperature(temperature);
+    constantSurfaceTemperature = temperature;
+  }
+
+  /**
+   * Set the surrounding temperature used by the pipe energy balance.
+   *
+   * @param temperature ambient temperature
+   * @param unit temperature unit (K, C, F or R)
+   */
+  public void setAmbientTemperature(double temperature, String unit) {
+    setAmbientTemperature(neqsim.util.unit.TemperatureUnit.convert(temperature, unit, "K"));
+  }
+
+  /**
+   * Set the overall heat transfer coefficient and select specified U.
+   *
+   * @param coefficient overall heat transfer coefficient
+   * @param unit W/m2K or W/(m2 K)
+   * @throws IllegalArgumentException for an unsupported unit
+   */
+  public void setHeatTransferCoefficient(double coefficient, String unit) {
+    String key = unit.trim().replace("²", "2").replace(" ", "").replace("·", "");
+    if (!"W/m2K".equals(key) && !"W/(m2K)".equals(key) && !"W/m2/K".equals(key)) {
+      throw new IllegalArgumentException("Unsupported heat transfer coefficient unit: " + unit);
+    }
+    setHeatTransferCoefficient(coefficient);
   }
 
   /**
@@ -1546,6 +1576,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     }
     hydrostaticPressureDrop = mixtureDensity * 32.2 * elevation; // 32.2 - g
 
+    liquidHoldup = El;
     liquidHoldupProfile.add(El);
 
     return hydrostaticPressureDrop;
@@ -2679,7 +2710,6 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
    * <ul>
    * <li>Gravitational potential energy, with static enthalpy decreasing as elevation increases</li>
    * <li>Wall heat transfer (LMTD method) - when not adiabatic</li>
-   * <li>Joule-Thomson effect - cooling/heating due to pressure change (calculated from thermodynamics)</li>
    * <li>Friction heating - viscous dissipation</li>
    * </ul>
    *
@@ -2712,35 +2742,11 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
       enthalpy = enthalpy + directElectricalHeatingPowerPerMeter * length;
     }
 
-    // 2. Joule-Thomson effect: temperature change due to pressure drop
-    // JT coefficient calculated from mixture thermodynamics (mass-weighted average)
-    // dH_JT = m_dot * Cp * μ_JT * dP (where dP is pressure drop, positive value)
-    if (includeJouleThomsonEffect) {
-      try {
-        double jouleThomsonCoeff = 0.0;
-        double totalMassFlow = system.getFlowRate("kg/sec");
+    // The downstream PH flash already evaluates (dT/dP)_h = mu_JT through the EOS.
+    // A temperature change at constant enthalpy is not a heat source. Adding m Cp mu_JT dP
+    // here would count expansion twice, even when the wall also exchanges heat.
 
-        // Calculate mass-weighted average JT coefficient across all phases
-        for (int phaseNum = 0; phaseNum < system.getNumberOfPhases(); phaseNum++) {
-          double phaseMassFlow = system.getPhase(phaseNum).getFlowRate("kg/sec");
-          double phaseFraction = phaseMassFlow / totalMassFlow;
-          double phaseJT = system.getPhase(phaseNum).getJouleThomsonCoefficient("K/Pa");
-          if (!Double.isNaN(phaseJT) && !Double.isInfinite(phaseJT)) {
-            jouleThomsonCoeff += phaseFraction * phaseJT;
-          }
-        }
-
-        if (jouleThomsonCoeff > 0) {
-          double pressureDropPa = pressureDrop * 1e5; // bar to Pa
-          double dT_JT = -jouleThomsonCoeff * pressureDropPa; // Cooling for expansion
-          enthalpy = enthalpy + massFlowRate * Cp * dT_JT;
-        }
-      } catch (Exception ex) {
-        // Skip JT effect if calculation fails
-      }
-    }
-
-    // 3. Friction heating: viscous dissipation adds energy to the fluid
+    // 2. Friction heating: viscous dissipation adds energy to the fluid
     // Q_friction = dP_friction * volumetric_flow_rate
     // Note: Use only friction pressure drop, not total (which includes hydrostatic)
     // Hydrostatic pressure change is reversible work, not dissipation
@@ -2762,38 +2768,19 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   }
 
   /**
-   * Sets whether to include Joule-Thomson effect in energy calculations.
+   * Stores the legacy Joule-Thomson flag for configuration round trips. The pressure-enthalpy flash includes the
+   * thermodynamic response to pressure changes for either setting. Isothermal operation holds temperature fixed.
    *
-   * <p>
-   * The Joule-Thomson effect accounts for temperature change during gas expansion. For natural gas, this typically
-   * results in cooling during pressure drop. The JT coefficient is automatically calculated from the gas phase
-   * thermodynamics using NeqSim's rigorous equation of state, providing accurate values for the actual fluid
-   * composition and conditions.
-   * </p>
-   *
-   * <p>
-   * Typical Joule-Thomson coefficients (calculated automatically):
-   * <ul>
-   * <li>Methane: ~4×10⁻⁶ K/Pa (0.4 K/bar)</li>
-   * <li>Natural gas: 3-5×10⁻⁶ K/Pa</li>
-   * <li>CO2: ~10⁻⁵ K/Pa (1 K/bar)</li>
-   * </ul>
-   *
-   * @param include true to include JT effect, false otherwise
+   * @param include legacy preference, with no additional heat term
    */
   public void setIncludeJouleThomsonEffect(boolean include) {
     this.includeJouleThomsonEffect = include;
   }
 
   /**
-   * Gets whether Joule-Thomson effect is included in energy calculations.
+   * Returns the stored legacy preference, independent of the selected thermal boundary condition.
    *
-   * <p>
-   * When enabled, the energy equation accounts for temperature change due to gas expansion, typically resulting in
-   * cooling for natural gas flows. The JT coefficient is automatically calculated from the gas phase thermodynamics.
-   * </p>
-   *
-   * @return true if JT effect is included in the energy balance
+   * @return the last configured flag
    * @see #setIncludeJouleThomsonEffect(boolean)
    */
   public boolean isIncludeJouleThomsonEffect() {
@@ -2897,6 +2884,69 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
       throw new IllegalArgumentException("friction multiplier must be positive and finite: " + multiplier);
     }
     this.frictionMultiplier = multiplier;
+  }
+
+  /**
+   * Calibrate the friction multiplier so that the calculated outlet pressure matches a measured one.
+   *
+   * <p>
+   * The outlet pressure falls monotonically as the multiplier rises, so the multiplier is found by bisection on the
+   * logarithm of the multiplier. A run that fails because the pressure reaches zero counts as an outlet pressure of
+   * zero (multiplier too large). The pipe is left run with the calibrated multiplier.
+   * </p>
+   *
+   * @param targetOutletPressureBara measured outlet pressure in bara
+   * @param minMultiplier lowest multiplier to consider, positive
+   * @param maxMultiplier highest multiplier to consider, greater than {@code minMultiplier}
+   * @param toleranceBar accepted outlet pressure error in bar, positive
+   * @return the calibrated friction multiplier
+   * @throws IllegalArgumentException if the arguments are invalid or the target pressure lies outside the pressures
+   * obtained with the lowest and highest multiplier
+   */
+  public double calibrateFrictionMultiplier(double targetOutletPressureBara, double minMultiplier, double maxMultiplier,
+      double toleranceBar) {
+    if (!(minMultiplier > 0.0) || !(maxMultiplier > minMultiplier) || !(toleranceBar > 0.0)) {
+      throw new IllegalArgumentException("invalid calibration bounds or tolerance");
+    }
+    double lo = minMultiplier;
+    double hi = maxMultiplier;
+    double pLo = outletPressureForFrictionMultiplier(lo);
+    double pHi = outletPressureForFrictionMultiplier(hi);
+    if (targetOutletPressureBara > pLo + toleranceBar || targetOutletPressureBara < pHi - toleranceBar) {
+      throw new IllegalArgumentException("target outlet pressure " + targetOutletPressureBara
+          + " bara is outside the range " + pHi + " to " + pLo + " bara reachable with the multiplier bounds");
+    }
+    double mid = lo;
+    for (int i = 0; i < 60; i++) {
+      mid = Math.sqrt(lo * hi);
+      double p = outletPressureForFrictionMultiplier(mid);
+      if (Math.abs(p - targetOutletPressureBara) <= toleranceBar) {
+        break;
+      }
+      if (p > targetOutletPressureBara) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    outletPressureForFrictionMultiplier(mid);
+    return mid;
+  }
+
+  /**
+   * Run the pipe with a friction multiplier and return the outlet pressure.
+   *
+   * @param multiplier friction multiplier to apply, positive
+   * @return outlet pressure in bara, zero when the calculation fails because the pressure reaches zero
+   */
+  private double outletPressureForFrictionMultiplier(double multiplier) {
+    setFrictionMultiplier(multiplier);
+    try {
+      run();
+      return getOutletStream().getPressure("bara");
+    } catch (RuntimeException ex) {
+      return 0.0;
+    }
   }
 
   /**
@@ -3651,7 +3701,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   /**
    * Getter for the field <code>mixtureViscosityProfile</code>.
    *
-   * @return list of mixture viscosity
+   * @return no-slip mixture viscosity by segment in cP (mPa s)
    */
   public List<Double> getMixtureViscosityProfile() {
     return new ArrayList<>(mixtureViscosityProfile);
@@ -3776,10 +3826,10 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   }
 
   /**
-   * getSegmentMixtureViscosity.
+   * Get the no-slip mixture viscosity.
    *
    * @param index segment number
-   * @return Double
+   * @return viscosity in cP (mPa s)
    */
   public Double getSegmentMixtureViscosity(int index) {
     if (index >= 0 && index < mixtureViscosityProfile.size()) {
@@ -3898,6 +3948,9 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
    */
   private RhonePoulencVelocity rhonePoulencVelocity = null;
 
+  /** SI coefficient for the no-slip screen. Zero preserves the legacy default on older serialized pipes. */
+  private volatile double erosionalCFactorSI;
+
   /**
    * Get support arrangement for FIV calculations.
    *
@@ -3914,6 +3967,34 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
    */
   public void setSupportArrangement(String arrangement) {
     this.supportArrangement = arrangement;
+  }
+
+  /**
+   * Set C in the US customary units of API RP 14E, section 2.5(a)(1). For example, use 100 for a continuous-service
+   * screen or 125 for intermittent service where applicable. The explicit velocity and profile overloads still take SI
+   * coefficients. Rhone-Poulenc retains priority when enabled.
+   *
+   * @param cFactor coefficient for velocity in ft/s and no-slip density in lb/ft3
+   * @throws IllegalArgumentException if the converted coefficient is non-positive or non-finite
+   */
+  public void setApiRp14eCFactor(double cFactor) {
+    // Convert both ft/s and lb/ft3. With the exact foot and pound definitions the multiplier
+    // simplifies to sqrt(kg per lb / metres per ft), approximately 1.2199.
+    double converted = cFactor * Math.sqrt(0.45359237 / 0.3048);
+    if (!Double.isFinite(converted) || converted <= 0.0) {
+      throw new IllegalArgumentException("API RP 14E C-factor must be positive and finite in SI units");
+    }
+    erosionalCFactorSI = converted;
+    clearCapacityConstraints();
+  }
+
+  /**
+   * Get the effective coefficient for the erosional velocity and profile ratio.
+   *
+   * @return SI coefficient for m/s and kg/m3, default 100 (about 82 in US customary units)
+   */
+  public double getErosionalCFactorSI() {
+    return erosionalCFactorSI > 0.0 ? erosionalCFactorSI : 100.0;
   }
 
   /**
@@ -4004,12 +4085,22 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   }
 
   /**
-   * Calculate erosional velocity with default C-factor of 100.
+   * Get the maximum profile ratio with the same coefficient as {@link #getErosionalVelocity()}.
+   *
+   * @return maximum velocity ratio along the pipe, or NaN when no profile is available
+   */
+  public double getMaxErosionalVelocityRatio() {
+    return getMaxErosionalVelocityRatio(getErosionalCFactorSI());
+  }
+
+  /**
+   * Calculate erosional velocity using the configured SI coefficient (legacy default 100). Use
+   * {@link #setApiRp14eCFactor(double)} to specify C in US customary units.
    *
    * @return erosional velocity in m/s
    */
   public double getErosionalVelocity() {
-    return getErosionalVelocity(100.0);
+    return getErosionalVelocity(getErosionalCFactorSI());
   }
 
   /**
@@ -4302,6 +4393,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
 
     result.put("supportArrangement", supportArrangement);
     result.put("mixtureVelocity_m_s", getMixtureVelocity());
+    result.put("erosionalCFactorSI", getErosionalCFactorSI());
     result.put("erosionalVelocity_m_s", getErosionalVelocity());
     result.put("velocityRatio",
         getErosionalVelocity() > 0 ? getMixtureVelocity() / getErosionalVelocity() : Double.NaN);
@@ -4454,7 +4546,8 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
    * Get the effective maximum allowable velocity using the currently configured method.
    *
    * <p>
-   * Returns Rhone-Poulenc max velocity if enabled, otherwise the API RP 14E erosional velocity.
+   * Returns Rhone-Poulenc max velocity if enabled, otherwise the erosional velocity with the configured
+   * {@link #getErosionalCFactorSI() SI coefficient}. The legacy default is SI 100, about 82 in US customary units.
    * </p>
    *
    * @return maximum allowable velocity in m/s
@@ -4469,6 +4562,8 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
 
   /**
    * Get the name of the currently active maximum velocity method.
+   *
+   * The method identifies the correlation. See {@link #getErosionalCFactorSI()} for its coefficient.
    *
    * @return "RHONE_POULENC" or "API_RP_14E"
    */

@@ -57,6 +57,21 @@ this workflow. Do not improvise your own folder layout or report format.
    `neqsim file-issue <task>` for NeqSim gaps; file only with the user's authorization and remove private
    task data first.
 
+## Protect quality gates and the audit trail
+
+- **Never weaken `study_config.yaml` `quality_gates` to make a task pass** (no `skip`/`optional`, no lower
+  `minimum_figures`, no removed keys). A gate is waived only on the user's explicit request or approval,
+  asked for before the edit, and recorded in `results.json` `gate_waivers` (`gate`, `reason`,
+  `approved_by`). A gate that cannot be met is a limitation to report, not a setting to change.
+- Keep the configuration consistent: a script-backed study (`notebooks.required: false`) still has
+  `quality_gates.notebook_execution`; surface that conflict to the user instead of relaxing the gate.
+- **`user_input.md` is append-only.** Never delete, recreate or overwrite it, and never edit the seeded
+  original prompt. Append corrections to its section 6 (Corrections) with the wrong text, the verbatim
+  correct text, who corrected it and when.
+- A denied edit is not applied: do not retry it by another route. After a failed or partly denied
+  patch, re-read the files to see what landed. In the answer, list applied and attempted-but-not-applied
+  changes separately, name destructive actions literally, and report remaining inconsistencies.
+
 ## Without a NeqSim checkout
 
 `AGENTS.md`, `CONTEXT.md` and `docs/...` are not installed; this file and the `neqsim-task-workflow`

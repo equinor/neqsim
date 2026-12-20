@@ -18,6 +18,7 @@ on:
       - '.github/workflows/ai-production-restart-qualification.yml'
   pull_request:
     paths:
+      - 'devtools/pyproject.toml'
       - 'examples/production-decision/**'
       - 'src/main/java/neqsim/process/equipment/pipeline/TwoFluidPipe.java'
       - 'src/main/java/neqsim/process/equipment/pipeline/CompositionalLinePackPipe.java'
@@ -55,21 +56,21 @@ jobs:
           cache-dependency-glob: devtools/uv.lock
       - name: Compile the PR physics and resolve its runtime classpath
         id: compile
-        run: ./mvnw -B -ntp -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/restart-classpath.txt
+        run: ./mvnw -B -ntp -pl :neqsim-process -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/restart-classpath.txt
       - name: Qualify integrated compositional and two-fluid inventory contracts
         run: >-
-          ./mvnw -B -ntp
+          ./mvnw -B -ntp -pl :neqsim-process
           -Dtest=CompositionalLinePackPipeTest#twoFluidPipeLiquidMassIncludesDenseBrine+twoFluidPipeLiquidInventoryRejectsUnknownUnit+blowdownFormsRetrogradeLiquidAndGuardStaysShut,StratifiedLiquidMomentumTest,TwoFluidUnsplitModelAdapterTest,RusanovConservativeFluxTest,DirectionalPhaseFaceFluxTest,UnsplitTransientSolverTest#lineSearchFailureDiagnosticReportsPredictionAndDominantColumns+reportsExhaustedLineSearchAndCountsRejectedProbes
           test
       - name: Qualify public geometry and metered phase-feed smoke test
         run: >-
-          ./mvnw -B -ntp
+          ./mvnw -B -ntp -pl :neqsim-process
           -Dtest=TwoFluidUnsplitTengesdalPreparationTest#publicReplayPreservesFacilityGeometryAndMeteredFeed
           test
       - name: Qualify the tracked-force five-second mesh and time-step matrix
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: >-
-          ./mvnw -B -ntp
+          ./mvnw -B -ntp -pl :neqsim-process
           -Dtest=TwoFluidUnsplitTengesdalPreparationTest#fiveSecondTrackedSubcellForceRiserQualificationMustCompleteTheWholeInterval
           -Dgroups=slow
           -DexcludedTestGroups=
@@ -121,7 +122,7 @@ jobs:
           EOF
       - name: Qualify the complete mesh and time-step matrix
         run: >-
-          ./mvnw -B -ntp -Djacoco.skip=true
+          ./mvnw -B -ntp -pl :neqsim-process -Djacoco.skip=true
           -Dlog4j.configurationFile="file:$RUNNER_TEMP/restart-log4j2.properties"
           -Dtest=TwoFluidUnsplitTengesdalPreparationTest#${{ matrix.method }}
           -Dgroups=slow
@@ -142,7 +143,7 @@ jobs:
           cache: maven
       - name: Control signed-face complementarity on the five-second matrix
         run: >-
-          ./mvnw -B -ntp -Djacoco.skip=true
+          ./mvnw -B -ntp -pl :neqsim-process -Djacoco.skip=true
           -Dtest=TwoFluidUnsplitTengesdalPreparationTest#fiveSecondTrackedSubcellForceRiserQualificationMustCompleteTheWholeInterval
           -Dgroups=slow
           -DexcludedTestGroups=
@@ -151,7 +152,7 @@ jobs:
           test
       - name: Control signed-face complementarity on the 180 second matrix
         run: >-
-          ./mvnw -B -ntp -Djacoco.skip=true
+          ./mvnw -B -ntp -pl :neqsim-process -Djacoco.skip=true
           -Dtest=TwoFluidUnsplitTengesdalPreparationTest#trackedSubcellForceLongIntervalMustCompleteConservatively
           -Dgroups=slow
           -DexcludedTestGroups=
@@ -160,7 +161,7 @@ jobs:
           test
       - name: Control signed-face complementarity on the 600 second matrix
         run: >-
-          ./mvnw -B -ntp -Djacoco.skip=true
+          ./mvnw -B -ntp -pl :neqsim-process -Djacoco.skip=true
           -Dtest=TwoFluidUnsplitTengesdalPreparationTest#trackedSubcellForceSustainedIntervalMustCompleteConservatively
           -Dgroups=slow
           -DexcludedTestGroups=
@@ -198,7 +199,7 @@ jobs:
           EOF
       - name: Qualify sustained public pressure and liquid-production cycles
         run: >-
-          ./mvnw -B -ntp -Djacoco.skip=true
+          ./mvnw -B -ntp -pl :neqsim-process -Djacoco.skip=true
           -Dlog4j.configurationFile="file:$RUNNER_TEMP/public-replay-log4j2.properties"
           -Dtest=TwoFluidUnsplitTengesdalPreparationTest#sustainedPublishedTrajectoryMatchesPublicLimitCycle
           -Dgroups=slow

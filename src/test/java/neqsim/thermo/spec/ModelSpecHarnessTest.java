@@ -877,7 +877,7 @@ class ModelSpecHarnessTest {
     assertTrue(job.contains("-Dtest=ModelSpec*Test,ComponentCorrelationSpecTest"));
     assertTrue(job.contains("-DfailIfNoTests=true"));
     assertTrue(job.contains("-Dsurefire.failIfNoSpecifiedTests=true"));
-    assertTrue(job.contains("pomJava8.xml"));
+    assertTrue(job.contains("- java: '21'"));
     assertTrue(job.contains("pom.xml"));
     assertTrue(!job.contains("continue-on-error") && !job.contains("failIfNoTests=false"));
   }

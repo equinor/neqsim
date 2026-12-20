@@ -66,6 +66,7 @@ public class EclipseFluidReadWriteBicPrecisionTest {
     int methane = back.getPhase(0).getComponent("methane").getComponentNumber();
     int ethane = back.getPhase(0).getComponent("ethane").getComponentNumber();
     int co2 = back.getPhase(0).getComponent("CO2").getComponentNumber();
+    assertEquals(0.8, back.getComponent("methane").getz(), 1.0e-10);
     assertEquals(4.7251e-4, eos.getEosMixingRule().getBinaryInteractionParameter(methane, ethane), 1.0e-15);
     assertEquals(0.1234567891234, eos.getEosMixingRule().getBinaryInteractionParameter(methane, co2), 1.0e-15);
   }

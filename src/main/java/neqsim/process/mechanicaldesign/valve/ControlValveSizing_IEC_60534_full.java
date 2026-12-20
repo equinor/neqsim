@@ -464,7 +464,7 @@ public class ControlValveSizing_IEC_60534_full extends ControlValveSizing_IEC_60
   // === PRIVATE HELPERS FOR CONSISTENT CALCULATIONS ===
 
   /**
-   * Numerically solves for liquid flow rate using a bisection search.
+   * Uses the direct turbulent inverse without fittings and bisection for the installed valve model.
    *
    * @param adjustedKv valve flow coefficient
    * @param inletStream inlet stream to the valve
@@ -476,10 +476,16 @@ public class ControlValveSizing_IEC_60534_full extends ControlValveSizing_IEC_60
     double effectiveKv = adjustedKv;
 
     double rho = inletStream.getThermoSystem().getDensity("kg/m3");
-    double Psat = inletStream.getThermoSystem().getPhase(0).getPressure("Pa");
-    double Pc = inletStream.getThermoSystem().getPhase(0).getPseudoCriticalPressure() * 1e5;
+    LiquidPressures pressures = liquidFlowPressures(inletStream.getThermoSystem());
     double P1 = inletStream.getPressure("Pa");
     double P2 = outletStream.getPressure("Pa");
+
+    // Match the no-fittings branch of sizeControlValveLiquid. The explicit inverse avoids
+    // bisection error at small flows and evaluates the limiting pressure drop only once.
+    if ((getD1() == 0.0 || getD() == 0.0) && P1 >= P2 && effectiveKv >= 0.0) {
+      return calculateFlowRateFromValveOpeningLiquid(effectiveKv, rho, pressures.saturationPa, pressures.criticalPa, P1,
+          P2);
+    }
 
     // Bisection search for the flow rate Q
     double Q_low = 0.0;
@@ -496,7 +502,8 @@ public class ControlValveSizing_IEC_60534_full extends ControlValveSizing_IEC_60
       }
 
       // For this guessed flow rate (Q_mid), what Kv would our full model require?
-      Map<String, Object> result = sizeControlValveLiquid(rho, Psat, Pc, P1, P2, Q_mid, 100.0);
+      Map<String, Object> result = sizeControlValveLiquid(rho, pressures.saturationPa, pressures.criticalPa, P1, P2,
+          Q_mid, 100.0);
       double requiredKv = (double) result.get("Kv");
 
       if (requiredKv < effectiveKv) {

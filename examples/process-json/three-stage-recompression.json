@@ -1,0 +1,360 @@
+{
+  "name": "Three-stage separation with heated condensate flash",
+  "includeOperatingReport": true,
+  "fluid": {
+    "model": "SRK",
+    "temperature": 306.15,
+    "pressure": 60,
+    "mixingRule": "classic",
+    "components": {
+      "methane": 0.66,
+      "ethane": 0.08,
+      "propane": 0.07,
+      "n-butane": 0.04,
+      "nC10": 0.15
+    }
+  },
+  "process": [
+    {
+      "type": "Stream",
+      "name": "Feed",
+      "properties": {
+        "flowRate": [
+          50000,
+          "kg/hr"
+        ]
+      }
+    },
+    {
+      "type": "ESDValve",
+      "name": "Inlet ESDV",
+      "inlet": "Feed",
+      "properties": {
+        "outletPressure": 55,
+        "strokeTime": 2
+      }
+    },
+    {
+      "type": "Separator",
+      "name": "HP",
+      "inlet": "Inlet ESDV.outlet",
+      "properties": {
+        "internalDiameter": 2.4,
+        "separatorLength": 6.0
+      }
+    },
+    {
+      "type": "ThrottlingValve",
+      "name": "IP letdown",
+      "inlet": "HP.liquidOut",
+      "properties": {
+        "outletPressure": 18,
+        "cv": 150
+      }
+    },
+    {
+      "type": "Separator",
+      "name": "IP",
+      "inlet": "IP letdown.outlet"
+    },
+    {
+      "type": "ThrottlingValve",
+      "name": "LP letdown",
+      "inlet": "IP.liquidOut",
+      "properties": {
+        "outletPressure": 5,
+        "cv": 100
+      }
+    },
+    {
+      "type": "Separator",
+      "name": "LP",
+      "inlet": "LP letdown.outlet"
+    },
+    {
+      "type": "Heater",
+      "name": "Reboiler",
+      "inlet": "LP.liquidOut",
+      "properties": {
+        "outTemperature": [
+          353.15,
+          "K"
+        ]
+      }
+    },
+    {
+      "type": "Separator",
+      "name": "Stabiliser flash",
+      "inlet": "Reboiler.outlet"
+    },
+    {
+      "type": "Mixer",
+      "name": "LP suction",
+      "inlets": [
+        "LP.gasOut",
+        "Stabiliser flash.gasOut",
+        "LP recycle.outlet"
+      ]
+    },
+    {
+      "type": "Compressor",
+      "name": "LP compressor",
+      "inlet": "LP suction.outlet",
+      "properties": {
+        "outletPressure": 18,
+        "polytropicEfficiency": 0.78,
+        "transientCalculationMode": "QUASI_STEADY",
+        "compressorChart": {
+          "chartType": "interpolate and extrapolate",
+          "useCompressorChart": true,
+          "headUnit": "kJ/kg",
+          "useRealKappa": false,
+          "chartConditions": [],
+          "speeds": [2000.0, 2250.0, 2500.0, 2750.0, 3000.0],
+          "flows": [
+            [146.67264652, 166.43723011, 187.24188387, 208.04653764, 223.23383738],
+            [167.58126668, 187.24179246, 210.64693653, 234.05240055, 257.45754462, 264.47902385],
+            [196.60391487, 208.04635707, 234.0523097, 260.05794634, 286.06389897, 308.68903668],
+            [230.27164004, 257.44628653, 286.05150145, 314.65671637, 343.26193129, 349.83989027],
+            [270.876527, 280.86282581, 312.06980646, 343.27516199, 374.48376775, 388.83998641]
+          ],
+          "heads": [
+            [54.35085432, 52.37829201, 49.56260422, 46.09173767, 43.15045931],
+            [69.46148152, 67.49561462, 64.29065585, 60.19041917, 55.20341483, 53.51157786],
+            [85.92959536, 84.73502191, 81.212732, 76.58386362, 70.80441927, 64.45051709],
+            [103.42475562, 99.6372965, 94.36206275, 87.68800689, 78.95147329, 76.34219914],
+            [122.14956, 120.67057739, 114.93468938, 107.37905555, 97.08941171, 90.6772668]
+          ],
+          "polytropicEfficiencies": [
+            [78.3, 78.2, 77.2, 75.4, 73.4],
+            [78.2, 78.4, 77.7, 76.1, 73.5, 72.5],
+            [78.3, 78.4, 78.0, 76.7, 74.5, 71.2],
+            [78.4, 78.1, 77.1, 75.0, 71.4, 70.2],
+            [78.2, 78.2, 77.3, 75.5, 72.2, 69.6]
+          ],
+          "surgeCurve": {
+            "active": true,
+            "flow": [146.67264652375619, 167.5812666775276, 196.60391486910933, 230.27164003713332, 270.8765270001632],
+            "head": [54.3508543204672, 69.46148151903874, 85.92959536299841, 103.42475561573731, 122.14955999998739]
+          },
+          "stoneWallCurve": {
+            "active": true,
+            "flow": [223.23383737889046, 264.4790238535569, 308.68903667765767, 349.83989026813566, 388.83998641322427],
+            "head": [43.150459311193245, 53.51157785907595, 64.45051708780115, 76.34219913657108, 90.6772668017335]
+          }
+        },
+        "speed": 3000.0,
+        "surgeControlMargin": 0.1
+      }
+    },
+    {
+      "type": "Cooler",
+      "name": "LP aftercooler",
+      "inlet": "LP compressor.outlet",
+      "properties": {
+        "outTemperature": [
+          298.15,
+          "K"
+        ]
+      }
+    },
+    {
+      "type": "Separator",
+      "name": "LP KO",
+      "inlet": "LP aftercooler.outlet"
+    },
+    {
+      "type": "Splitter",
+      "name": "LP split",
+      "inlet": "LP KO.gasOut",
+      "properties": {
+        "splitFactors": [0.98, 0.02]
+      }
+    },
+    {
+      "type": "ThrottlingValve",
+      "name": "LP recycle valve",
+      "inlet": "LP split.split1",
+      "properties": {
+        "outletPressure": 5,
+        "percentValveOpening": 50
+      }
+    },
+    {
+      "type": "Recycle",
+      "name": "LP recycle",
+      "inlet": "LP recycle valve.outlet"
+    },
+    {
+      "type": "Mixer",
+      "name": "IP suction",
+      "inlets": [
+        "LP split.split0",
+        "IP.gasOut",
+        "IP recycle.outlet"
+      ]
+    },
+    {
+      "type": "Compressor",
+      "name": "IP compressor",
+      "inlet": "IP suction.outlet",
+      "properties": {
+        "outletPressure": 55,
+        "polytropicEfficiency": 0.78,
+        "transientCalculationMode": "QUASI_STEADY",
+        "compressorChart": {
+          "chartType": "interpolate and extrapolate",
+          "useCompressorChart": true,
+          "headUnit": "kJ/kg",
+          "useRealKappa": false,
+          "chartConditions": [],
+          "speeds": [2000.0, 2250.0, 2500.0, 2750.0, 3000.0],
+          "flows": [
+            [71.57834971, 81.22374924, 91.37671789, 101.52968655, 108.94130608],
+            [81.78205545, 91.37667328, 102.79871841, 114.22091967, 125.6429648, 129.06954711],
+            [95.94552294, 101.52959843, 114.22087533, 126.91199803, 139.60327494, 150.6446658],
+            [112.37585445, 125.63747068, 139.59722477, 153.55697886, 167.51673295, 170.72687103],
+            [132.19162016, 137.06507684, 152.29452982, 167.52318972, 182.75343578, 189.75947586]
+          ],
+          "heads": [
+            [57.70772715, 55.61333344, 52.62374027, 48.93850253, 45.81556194],
+            [73.7516323, 71.66434753, 68.26144084, 63.90796116, 58.61294437, 56.81661445],
+            [91.23686657, 89.96851265, 86.22867548, 81.31391422, 75.17751395, 68.43117558],
+            [109.81258074, 105.79119671, 100.1901486, 93.1038829, 83.82775462, 81.05732381],
+            [129.69388556, 128.12355653, 122.03340276, 114.01111017, 103.08594686, 96.27776853]
+          ],
+          "polytropicEfficiencies": [
+            [78.3, 78.2, 77.2, 75.4, 73.4],
+            [78.2, 78.4, 77.7, 76.1, 73.5, 72.5],
+            [78.3, 78.4, 78.0, 76.7, 74.5, 71.2],
+            [78.4, 78.1, 77.1, 75.0, 71.4, 70.2],
+            [78.2, 78.2, 77.3, 75.5, 72.2, 69.6]
+          ],
+          "surgeCurve": {
+            "active": true,
+            "flow": [71.57834970722206, 81.78205544740395, 95.945522944053, 112.37585445466047, 132.19162015976232],
+            "head": [57.70772715485308, 73.7516323043899, 91.23686657244461, 109.81258073587946, 129.69388556437386]
+          },
+          "stoneWallCurve": {
+            "active": true,
+            "flow": [108.9413060792036, 129.06954710569306, 150.64466580358686, 170.72687103312742, 189.75947586197867],
+            "head": [45.815561938631994, 56.81661444564183, 68.43117558303825, 81.05732381313622, 96.27776853126147]
+          }
+        },
+        "speed": 3000.0,
+        "surgeControlMargin": 0.1
+      }
+    },
+    {
+      "type": "Cooler",
+      "name": "IP aftercooler",
+      "inlet": "IP compressor.outlet",
+      "properties": {
+        "outTemperature": [
+          298.15,
+          "K"
+        ]
+      }
+    },
+    {
+      "type": "Separator",
+      "name": "IP KO",
+      "inlet": "IP aftercooler.outlet"
+    },
+    {
+      "type": "Splitter",
+      "name": "IP split",
+      "inlet": "IP KO.gasOut",
+      "properties": {
+        "splitFactors": [0.98, 0.02]
+      }
+    },
+    {
+      "type": "ThrottlingValve",
+      "name": "IP recycle valve",
+      "inlet": "IP split.split1",
+      "properties": {
+        "outletPressure": 18,
+        "percentValveOpening": 50
+      }
+    },
+    {
+      "type": "Recycle",
+      "name": "IP recycle",
+      "inlet": "IP recycle valve.outlet"
+    },
+    {
+      "type": "Mixer",
+      "name": "Export",
+      "inlets": [
+        "HP.gasOut",
+        "IP split.split0"
+      ]
+    }
+  ],
+  "highPressureTrip": {
+    "stream": "Feed",
+    "setpoint_bara": 63,
+    "esdValve": "Inlet ESDV"
+  },
+  "controlPhilosophy": {
+    "description": "HP and IP liquid-level controllers manipulate the letdown valves. Two anti-surge controllers use native suction-flow margins from synthetic compressor maps and manipulate the recycle valves. A high feed pressure latches the inlet ESD valve.",
+    "loops": [
+      {
+        "tag": "LIC-HP",
+        "measurement": "levelFraction",
+        "source": "HP",
+        "setpoint": 0.5,
+        "actuator": "IP letdown",
+        "kp": 25,
+        "ti_seconds": 60,
+        "reverseActing": false,
+        "minOutput": 0,
+        "maxOutput": 100
+      },
+      {
+        "tag": "LIC-IP",
+        "measurement": "levelFraction",
+        "source": "IP",
+        "setpoint": 0.5,
+        "actuator": "LP letdown",
+        "kp": 25,
+        "ti_seconds": 60,
+        "reverseActing": false,
+        "minOutput": 0,
+        "maxOutput": 100
+      },
+      {
+        "tag": "ASC-LP",
+        "measurement": "surgeMargin",
+        "source": "LP compressor",
+        "actuator": "LP recycle valve",
+        "setpoint": 0.1,
+        "kp": 40,
+        "ti_seconds": 6,
+        "reverseActing": true,
+        "minOutput": 0,
+        "maxOutput": 100
+      },
+      {
+        "tag": "ASC-IP",
+        "measurement": "surgeMargin",
+        "source": "IP compressor",
+        "actuator": "IP recycle valve",
+        "setpoint": 0.1,
+        "kp": 40,
+        "ti_seconds": 6,
+        "reverseActing": true,
+        "minOutput": 0,
+        "maxOutput": 100
+      }
+    ],
+    "recordEquipment": [
+      "LP recycle valve",
+      "IP recycle valve",
+      "Inlet ESDV",
+      "HP",
+      "LP compressor"
+    ]
+  }
+}

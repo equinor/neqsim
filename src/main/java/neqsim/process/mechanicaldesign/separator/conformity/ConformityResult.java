@@ -89,8 +89,6 @@ public class ConformityResult implements Serializable {
    * @return a ConformityResult with NOT_APPLICABLE status
    */
   public static ConformityResult notApplicable(String checkName, String standard, String reason) {
-    ConformityResult result = new ConformityResult(checkName, standard, "", Double.NaN, Double.NaN, "",
-        LimitDirection.MAXIMUM, reason);
     return new ConformityResult(checkName, standard, "", Double.NaN, Double.NaN, "", LimitDirection.MAXIMUM, reason) {
       private static final long serialVersionUID = 1L;
 

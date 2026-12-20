@@ -43,11 +43,59 @@ neqsim doctor              # detailed environment health check
 > **`neqsim` not found?** Your Python Scripts directory may not be on PATH.
 > See [devtools/README.md](devtools/README.md#troubleshooting-neqsim-not-found) for fix instructions.
 
-See [VISION_AGENTS.md](VISION_AGENTS.md) for what belongs in the core repo vs. community contributions.
+## Contributing skills and agents
 
-**Not sure which repository a new agent or skill belongs in?** See the
-[Where Does This Go? placement guide](https://github.com/equinor/neqsim-community-skills/blob/main/docs/where-does-this-go.md)
-— one decision tree for core vs. community vs. enterprise, and skill vs. agent.
+Skills document reusable methods, API patterns, and troubleshooting guidance.
+Agents select skills and coordinate a class of tasks. For catalog discovery,
+installation, and tool exports, see the [Skills and Agents Guide](docs/integration/skills_guide.md).
+
+### Where new work belongs
+
+Choose the repository based on what the contribution implements and who can
+access its inputs. Use the [Where Does This Go? placement guide](https://github.com/equinor/neqsim-community-skills/blob/main/docs/where-does-this-go.md)
+for the full decision tree.
+
+| Home | What belongs there |
+| --- | --- |
+| **Core** ([`equinor/neqsim`](https://github.com/equinor/neqsim)) | Validated NeqSim Java engineering functionality with JUnit tests, and the co-located skills or agents that directly use those APIs. Update the guidance in the same PR when the API changes. |
+| **Community** ([`equinor/neqsim-community-skills`](https://github.com/equinor/neqsim-community-skills) / [`equinor/neqsim-community-agents`](https://github.com/equinor/neqsim-community-agents)) | Public screening methods, Python helpers, file readers, adapters, report helpers, and agents that compose existing capabilities. |
+| **Enterprise** ([skills repository setup](docs/integration/enterprise_agent_skill_repos.md#step-1-create-the-enterprise-skills-repository) / [agents repository setup](docs/integration/enterprise_agent_skill_repos.md#step-2-create-the-enterprise-agents-repository)) | Private, company-specific repositories for policy, internal tools and integrations, and data approved for sharing within the company. A company TEG sizing procedure or plant historian integration belongs here when approved for internal reuse. |
+| **Private or local workspace** | Personal workflows or restricted project and facility material that cannot be shared in the enterprise repositories. |
+
+Enterprise workflows can build on core and community capabilities. Public
+workflows must work with public or synthetic inputs and public dependencies.
+Maintain each skill or agent in its owning repository.
+
+### Authoring and review
+
+Check for an existing skill or agent before adding one. Extend an existing
+entry when it covers the same task. Put reusable methods in skills or the
+engine, and add an agent when users need a distinct task entry point.
+
+- **Core skills:** `neqsim new-skill "name"` scaffolds a core `SKILL.md`. Use a
+  kebab-case `name` that matches the directory and write a `description` that
+  tells agents when to load it. Document verified patterns and common mistakes.
+  Add the skill to the [core skill index](.github/skills/README.md#skill-index)
+  and reference it from the agents that use it.
+- **Core agents:** Use a kebab-case filename and include `name` and `description`
+  in the YAML frontmatter. Use `argument-hint` for the user-facing input hint
+  and `required_skills` for the skill dependencies (`[]` when there are none).
+  Add the agent to the [core agent index](.github/agents/README.md#available-agents).
+- **Shared instructions:** Discuss changes in a GitHub issue first. Keep
+  [AGENTS.md](AGENTS.md) focused on repository-wide rules and verify changes in
+  the tools that load it.
+
+Verify API references and run code examples against the target NeqSim version.
+Update `last_verified` when rechecking the guidance. Label screening methods
+and support engineering validation claims with independent benchmark evidence
+for the cases tested. The [capability discovery guide](docs/development/AGENT_CAPABILITY_DISCOVERY.md#distinguish-evidence-levels)
+explains the evidence levels, and the [skills and agents lint workflow](.github/workflows/ai-skills-and-agents-lint.yml)
+checks frontmatter, skill dependencies, NeqSim class references, and the core
+plugin build.
+
+Keep each PR focused and record what you tested. See
+[AI-assisted contributions](#ai-assisted-contributions-welcome) and
+[Governance](GOVERNANCE.md) for disclosure and review requirements.
 
 ## GitHub Actions Workflows
 
@@ -85,12 +133,11 @@ git commit -m "Apply Spotless formatting"
 
 ### Optional: automate it with pre-commit hooks
 
-To format automatically on every commit (and verify on push), install the local
+To format and check Java on every commit (and verify formatting on push), install the local
 [pre-commit](https://pre-commit.com/) hooks from `.pre-commit-config.yaml`:
 
 - `pre-commit` stage: `spotless:apply` (auto-format Java files on commit)
-- `pre-commit` stage: regenerate engineering capability coverage when related
-   Java, catalog, skill, or agent files change (`uv run --project devtools --locked devtools/build_engineering_coverage.py`)
+- `pre-commit` stage: `pmd-unused-locals` (check both Java source sets when committing Java changes)
 - `pre-push` stage: `spotless:check` (verify formatting before push)
 
 ```bash
@@ -104,10 +151,10 @@ Run the hooks manually across the whole repository:
 pre-commit run --all-files
 ```
 
-> These hooks require `uv`, a local JDK, and Maven. Python devtools commands run through the
-> `devtools` project and its lockfile. Java formatting invokes the Maven wrapper through
-> `devtools/run_spotless.py`, which selects `mvnw.cmd` on Windows and `./mvnw` elsewhere, so the
-> hooks work on Windows, macOS, and Linux. They are **not** run by pre-commit.ci, which has no JVM —
+> The Python hooks require `uv` and use the `devtools` project and its lockfile. The Java hooks
+> use the Maven wrapper and a local JDK (Java 17 or newer for PMD). The PMD hook runs
+> `pmd:check` with one rule, without compiling Java or running tests. The Java hooks are
+> **not** run by pre-commit.ci, which has no JVM —
 > formatting is checked by the `Pre-commit checks` GitHub Action instead.
 
 The `uv` hooks use [a shared launcher](.github/hooks/run_uv.sh) because GUI Git clients
@@ -144,12 +191,11 @@ NeqSim embraces AI-assisted development. PRs generated with the help of AI codin
 
 **When submitting an AI-assisted PR:**
 
-1. **Mark it** — add `[AI-Assisted]` to the PR title or note it in the description.
-2. **Note testing level** — state whether tests were run locally (`mvnw test`),
+1. **Note testing level** — state whether tests were run locally (`mvnw test`),
    which specific tests passed, and whether static analysis was checked.
-3. **Confirm understanding** — briefly confirm you understand what the code does
+2. **Confirm understanding** — briefly confirm you understand what the code does
    and why the change is appropriate, even if AI generated the initial draft.
-4. **Include prompts (optional)** — if you used a specific prompt or agent workflow
+3. **Include prompts (optional)** — if you used a specific prompt or agent workflow
    that produced the result, sharing it helps reviewers and future contributors.
 
 **What makes a great AI-assisted PR:**
@@ -180,49 +226,55 @@ for the quick contribution guide, and [community-skills.yaml](community-skills.y
 
 This project uses Google Java style formatting rules.
 
-### Visual Studio Code:
+### Visual Studio Code
 
-Install extensions [Language Support for Java(TM) by Red Hat](https://marketplace.visualstudio.com/items?itemName=redhat.java) and [Checkstyle for Java
-](https://marketplace.visualstudio.com/items?itemName=shengchen.vscode-checkstyle) and add the following to settings.json.
- ```
-  "java.configuration.updateBuildConfiguration": "interactive",
-  "[java]": {
-    "editor.defaultFormatter": "redhat.java",
-    "editor.formatOnSave": true,
-    "editor.tabSize": 2,
-    "editor.insertSpaces": true,
-    "editor.detectIndentation": false
+The checked-in `.vscode/settings.json` already configures the Red Hat Java and Checkstyle
+extensions for this repository. Its Java section deliberately disables format-on-save because the
+extension's bundled Eclipse formatter can produce output that differs from the Eclipse 4.35 engine
+pinned by Spotless. Organize-imports on save remains enabled.
+
+The relevant settings are:
+
+```jsonc
+"java.configuration.updateBuildConfiguration": "automatic",
+"[java]": {
+  "editor.codeActionsOnSave": {
+    "source.organizeImports": "explicit"
   },
-  "java.format.settings.url": "https://raw.githubusercontent.com/google/styleguide/gh-pages/eclipse-java-google-style.xml",
-  "java.saveActions.organizeImports": true,
-  "java.checkstyle.version": "14.4.0",
-  "java.checkstyle.configuration": "${workspaceFolder}/.config/checkstyle_neqsim.xml",
-  "java.debug.settings.hotCodeReplace": "never",
-  "[xml]": {
-    "editor.tabSize": 4,
-    "editor.insertSpaces": false
-  },
-  "[json]": {
-    "editor.tabSize": 4,
-    "editor.insertSpaces": true
-  }
+  "editor.defaultFormatter": "redhat.java",
+  "editor.formatOnSave": false,
+  "editor.tabSize": 2,
+  "editor.insertSpaces": true,
+  "editor.detectIndentation": false
+},
+"java.format.settings.url": "${workspaceFolder}/.config/neqsim_formatter.xml",
+"java.format.settings.profile": "neqsim_formatter",
+"java.checkstyle.version": "12.3.1",
+"java.checkstyle.configuration": "${workspaceFolder}/.config/checkstyle_neqsim.xml"
 ```
 
-Note: workspace/project specific settings are located in folder .vscode.
+Code Health runs on Java 17. Keep the Checkstyle version in this example,
+`pom-process.xml` and `.vscode/settings.json` aligned. Checkstyle 13 and later
+[require Java 21](https://checkstyle.org/#JRE_and_JDK). Before upgrading, run
+`./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process checkstyle:check pmd:check`
+on Java 17.
 
-### Eclipse:
+Use `./mvnw spotless:apply` (Windows: `mvnw.cmd spotless:apply`) as the formatting
+authority, then run `spotless:check` before pushing. Do not re-enable Java format-on-save as a
+substitute for the repository formatter.
 
-Follow the instructions in http://www.practicesofmastery.com/post/eclipse-google-java-style-guide/
+### Eclipse
+
+Import the repository as an existing Maven project. For editor assistance, import
+`.config/neqsim_formatter.xml` under **Window → Preferences → Java → Code Style → Formatter**.
+The IDE profile is a convenience only: Spotless pins the formatter engine and remains the
+authoritative formatter, so run `spotless:apply` and `spotless:check` before pushing.
 
 ## Static analysis
 
-Checkstyle, SpotBugs, and PMD run as part of the Maven build to catch formatting and common coding issues. Before submitting a pull request, verify your changes with:
-
-```bash
-./mvnw checkstyle:check spotbugs:check pmd:check
-```
-
-These checks are configured not to fail the build by default, but contributions should address any reported problems.
+Run the [Code Health Maven commands](docs/development/CODE_HEALTH.md#run-the-checks)
+before submitting a pull request. CI uses the same native Checkstyle, PMD and
+SpotBugs goals for blocking rules and uploads broader reports for review.
 
 ## Project structure and package layout
 

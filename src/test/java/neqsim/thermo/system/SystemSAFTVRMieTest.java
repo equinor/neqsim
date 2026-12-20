@@ -557,9 +557,9 @@ public class SystemSAFTVRMieTest {
         double a3 = phase.getA3Disp();
         double ghs = phase.getGhsSAFT();
         double mbar = phase.getmSAFT();
-        double mmin1 = phase.getMmin1SAFT();
+        phase.getMmin1SAFT();
         double aHS = phase.getAHSSAFT();
-        double nMoles = phase.getNumberOfMolesInPhase();
+        phase.getNumberOfMolesInPhase();
         double Vm = phase.getMolarVolume();
         ComponentSAFTVRMie comp = (ComponentSAFTVRMie) phase.getComponent(0);
         double dFdN = comp.dFdN(phase, phase.getNumberOfComponents(), phase.getTemperature(), phase.getPressure());
@@ -899,7 +899,6 @@ public class SystemSAFTVRMieTest {
     double NA = 6.02214076e23;
 
     double C = ComponentSAFTVRMie.calcMiePrefactor(lr, la);
-    double kB = 1.380649e-23; // J/K
 
     logger.info("\n=== Pressure at NIST Liquid Density ===");
 
@@ -1144,8 +1143,6 @@ public class SystemSAFTVRMieTest {
 
     double[] etas = {0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.376, 0.40, 0.427, 0.45};
     double m = 1.0;
-    double MW = 16.04e-3;
-    double NA = 6.02214076e23;
 
     for (double eta : etas) {
       double x03 = x0 * x0 * x0;
@@ -1263,7 +1260,7 @@ public class SystemSAFTVRMieTest {
       // F at V
       phase.setMolarVolume(Vm_neqsim);
       phase.volInit();
-      double F0 = phase.getF();
+      phase.getF();
       double dFdV_analytical = phase.dFdV();
 
       // F at V + dV
@@ -1353,7 +1350,7 @@ public class SystemSAFTVRMieTest {
       double pCalc = phase.calcPressure();
       double F = phase.getF();
       double F_HC = phase.F_HC_SAFT();
-      double F_DISP = phase.F_DISP_SAFT();
+      phase.F_DISP_SAFT();
       double pErr = (Math.abs(teqpP[i]) > 0.1) ? (pCalc - teqpP[i]) / Math.abs(teqpP[i]) * 100 : 0;
 
       logger.printf(org.apache.logging.log4j.Level.INFO,
@@ -1386,7 +1383,6 @@ public class SystemSAFTVRMieTest {
     // teqp VLE at 260K: VmL=6.9292e-5, VmV=9.876e-4, Psat=17.1734 bar
     double VmLiq_teqp = 6.9292e-5; // m3/mol
     double VmVap_teqp = 9.876e-4; // m3/mol
-    double Psat_teqp = 17.1734;
 
     logger.info("\n=== Fugacity check at teqp VLE volumes ===");
     for (double Vm_SI : new double[] {VmLiq_teqp, VmVap_teqp}) {
@@ -2985,7 +2981,7 @@ public class SystemSAFTVRMieTest {
     double F = phase.getF();
     double dFdV = phase.dFdV();
     double dFdVdV = phase.dFdVdV();
-    double dFdT = phase.dFdT();
+    phase.dFdT();
 
     // Breakdown: individual contributions
     double hcF = phase.F_HC_SAFT();
@@ -3294,7 +3290,6 @@ public class SystemSAFTVRMieTest {
 
     // teqp reference: ethane at T=250K
     double[] rhos = {100, 500, 1000, 5000, 10000, 14000};
-    double[] teqp_alphar = {-0.02299173, -0.11533694, -0.23049466, -1.05441146, -1.82919942, -2.29649029};
     double[] teqp_mono = {-0.02246116, -0.11131852, -0.22035669, -1.01976762, -1.79020015, -2.18623052};
     double[] teqp_chain = {-0.00053058, -0.00401843, -0.01013798, -0.03464384, -0.03899927, -0.11025977};
 
@@ -3466,7 +3461,6 @@ public class SystemSAFTVRMieTest {
       double F = Math.exp(epsHB_Jmol / (R * T)) - 1.0;
       double deltaMol = F * K_HB * I; // molecular delta [m3]
       // Solve XA for 4C: 1/X = 1 + 2*rho*delta*X where rho = NA/V = 1/Vm * NA
-      double rhoNum = NA / Vm;
       // For 1 mol: sum_j nj = 1, so solver: 1/X = 1 + 2*(1/Vm)*deltaMolar*X
       // where deltaMolar = NA * deltaMol
       double deltaMolar = NA * deltaMol;
@@ -3649,7 +3643,7 @@ public class SystemSAFTVRMieTest {
       double Tr = T / epsK;
       double I = PhaseSAFTVRMie.calcDufalI(Tr, rhoStar);
       double dIdRhoStar = PhaseSAFTVRMie.calcDufalIdRhoStar(Tr, rhoStar);
-      double dIdTr = PhaseSAFTVRMie.calcDufalIdTr(Tr, rhoStar);
+      PhaseSAFTVRMie.calcDufalIdTr(Tr, rhoStar);
 
       double epsHB_Jmol = comp.getAssociationEnergySAFTVRMie();
       double K_HB = comp.getAssociationVolumeSAFTVRMie();
@@ -3909,6 +3903,49 @@ public class SystemSAFTVRMieTest {
       }
       if (bubP[i] > 0) {
         assertTrue(bubP[i] < 200, "Bubble P should be < 200 bar, got: " + bubP[i]);
+      }
+    }
+  }
+
+  private static SystemInterface caloricState(String component, double temperature) {
+    SystemInterface fluid = new SystemSAFTVRMie(temperature, 10.0);
+    fluid.addComponent(component, 1.0);
+    fluid.setMixingRule("classic");
+    new ThermodynamicOperations(fluid).TPflash();
+    fluid.initProperties();
+    return fluid;
+  }
+
+  @Test
+  void liquidHeatCapacityMatchesIsobaricEnthalpySlope() {
+    for (String component : new String[] {"water", "n-hexane"}) {
+      for (double temperature : new double[] {300.0, 350.0}) {
+        SystemInterface fluid = caloricState(component, temperature);
+        double cp = fluid.getCp("J/molK");
+        double slope = caloricState(component, temperature + 0.5).getEnthalpy("J")
+            - caloricState(component, temperature - 0.5).getEnthalpy("J");
+        assertEquals(slope, cp, 0.05, component + " at " + temperature);
+        if ("water".equals(component)) {
+          assertTrue(cp > 60.0 && cp < 80.0, "liquid water heat capacity: " + cp);
+        }
+      }
+    }
+  }
+
+  @Test
+  void waterHeatingAndRepeatInitialization() {
+    SystemInterface water = caloricState("water", 300.0);
+    double inlet = water.getEnthalpy("J");
+    double cp = water.getCp("J/molK");
+    for (double temperature : new double[] {450.0, 300.0}) {
+      water.setTemperature(temperature);
+      new ThermodynamicOperations(water).TPflash();
+      water.initProperties();
+      if (temperature > 400.0) {
+        assertEquals(10761.0, water.getEnthalpy("J") - inlet, 5.0);
+      } else {
+        assertEquals(cp, water.getCp("J/molK"), 0.02);
+        assertEquals(inlet, water.getEnthalpy("J"), 0.02);
       }
     }
   }

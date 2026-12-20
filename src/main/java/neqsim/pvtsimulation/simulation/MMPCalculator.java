@@ -365,7 +365,6 @@ public class MMPCalculator extends BasePVTsimulation {
 
     double lowPRecovery = recoveries[1];
     double midPRecovery = recoveries[numberOfPressurePoints / 2];
-    double highPRecovery = recoveries[numberOfPressurePoints - 2];
 
     if (lowPRecovery < 0.3 && midPRecovery < 0.6) {
       return MiscibilityMechanism.VAPORIZING;

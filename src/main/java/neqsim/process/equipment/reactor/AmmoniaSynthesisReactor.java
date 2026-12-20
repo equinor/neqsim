@@ -5,11 +5,13 @@ import java.util.List;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.process.mechanicaldesign.reactor.ReactorMechanicalDesign;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.EnergyPortDirection;
 import neqsim.process.equipment.stream.EnergyPortMode;
 import neqsim.process.equipment.stream.EnergyType;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -98,6 +100,22 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 public class AmmoniaSynthesisReactor extends TwoPortEquipment {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /** Mechanical design basis and latest result. */
+  private ReactorMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public ReactorMechanicalDesign getMechanicalDesign() {
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new ReactorMechanicalDesign(this));
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    getMechanicalDesign();
+  }
 
   /** Logger object for class. */
   private static final Logger logger = LogManager.getLogger(AmmoniaSynthesisReactor.class);
@@ -189,17 +207,15 @@ public class AmmoniaSynthesisReactor extends TwoPortEquipment {
     // Determine conversion
     double conversion = perPassConversion;
     if (useEquilibriumConversion) {
-      double tempK = outSystem.getTemperature();
-      double pressureBar = outSystem.getPressure();
-      conversion = calculateEquilibriumConversion(tempK, pressureBar, n2Moles, h2Moles);
+      conversion = calculateEquilibriumConversion(outSystem, n2Moles, h2Moles);
     }
 
     // Stoichiometry: N2 + 3H2 -> 2NH3
     // Limit by both N2 and H2 availability
     double n2Reacted = n2Moles * conversion;
     double h2Required = n2Reacted * 3.0;
-    if (h2Required > h2Moles * 0.99) {
-      // H2 limited
+    if (!useEquilibriumConversion && h2Required > h2Moles * 0.99) {
+      // Keep the historical hydrogen reserve for specified conversions only.
       n2Reacted = h2Moles * 0.99 / 3.0;
       h2Required = n2Reacted * 3.0;
     }
@@ -249,36 +265,47 @@ public class AmmoniaSynthesisReactor extends TwoPortEquipment {
   }
 
   /**
-   * Calculate equilibrium conversion using simplified Kp correlation.
+   * Calculate the forward ideal-gas synthesis limit at inlet conditions.
    *
    * <p>
-   * Uses the Gillespie-Beattie correlation for the equilibrium constant: log10(Kp) = -2.691122 * log10(T) - 5.519265e-5
-   * * T + 1.848863e-7 * T^2 + 2001.6 / T + 2.6899
+   * Gillespie and Beattie, Phys. Rev. 36, 743 (1930), doi:10.1103/PhysRev.36.743. The temperature term gives K for
+   * forming one mole of NH3 from half a mole of N2 and 1.5 moles of H2. Using partial pressures in atmospheres,
+   * equilibrium requires yNH3 = K (P / atm) sqrt(yN2 yH2^3). The exponent on pressure is one for this reaction basis.
    * </p>
    *
-   * @param tempK temperature [K]
-   * @param pressureBar pressure [bar]
-   * @param n2Moles moles of N2
-   * @param h2Moles moles of H2
-   * @return equilibrium conversion of N2 [0-1]
+   * @param feed inlet gas including any recycled ammonia and inerts
+   * @param n2Moles nitrogen feed in mol/s
+   * @param h2Moles hydrogen feed in mol/s
+   * @return fraction of inlet nitrogen consumed, zero if the feed is already product rich
    */
-  private double calculateEquilibriumConversion(double tempK, double pressureBar, double n2Moles, double h2Moles) {
-    // Simplified Kp using Gillespie-Beattie
+  private double calculateEquilibriumConversion(SystemInterface feed, double n2Moles, double h2Moles) {
+    double tempK = feed.getTemperature();
     double logKp = -2.691122 * Math.log10(tempK) - 5.519265e-5 * tempK + 1.848863e-7 * tempK * tempK + 2001.6 / tempK
         + 2.6899;
-    double kp = Math.pow(10.0, logKp);
+    double kpPressure = Math.pow(10.0, logKp) * feed.getPressure() / ThermodynamicConstantsInterface.referencePressure;
 
-    // Pressure effect (higher pressure favors products)
-    // Kp in terms of pressure: Kp * P^2 (since delta_n = -2)
-    double kpAdjusted = kp * pressureBar * pressureBar;
-
-    // Simplified equilibrium conversion estimate
-    // For 3:1 H2:N2, alpha ~ sqrt(Kp * P^2) / (1 + sqrt(Kp * P^2))
-    double sqrtKpP2 = Math.sqrt(Math.max(0.0, kpAdjusted));
-    double alphaEq = sqrtKpP2 / (1.0 + sqrtKpP2);
-
-    // Limit to reasonable range
-    return Math.min(0.50, Math.max(0.01, alphaEq));
+    // Normalize by inlet moles so flow units and scale cancel. Per mole of N2 consumed the
+    // total decreases by two moles. Cross multiplication avoids division by a depleted reactant.
+    double total = feed.getTotalNumberOfMoles();
+    double nitrogen = n2Moles / total;
+    double hydrogen = h2Moles / total;
+    double ammonia = feed.getComponent("ammonia").getNumberOfmoles() / total;
+    double lower = 0.0;
+    double upper = Math.min(nitrogen, hydrogen / 3.0);
+    // The reaction quotient increases monotonically with extent. If the inlet already exceeds
+    // equilibrium the lower bound stays zero, consistent with a synthesis-only reactor.
+    for (int i = 0; i < 54; i++) {
+      double extent = 0.5 * (lower + upper);
+      double remainingHydrogen = hydrogen - 3.0 * extent;
+      double reactants = kpPressure * remainingHydrogen * Math.sqrt((nitrogen - extent) * remainingHydrogen);
+      double products = (ammonia + 2.0 * extent) * (1.0 - 2.0 * extent);
+      if (products < reactants) {
+        lower = extent;
+      } else {
+        upper = extent;
+      }
+    }
+    return lower / nitrogen;
   }
 
   /**
@@ -365,7 +392,8 @@ public class AmmoniaSynthesisReactor extends TwoPortEquipment {
   }
 
   /**
-   * Set whether to use equilibrium conversion calculation.
+   * Select the forward ideal-gas equilibrium limit at inlet temperature and pressure. In adiabatic mode, the heat
+   * balance follows the conversion calculation without re-equilibrating at the outlet temperature.
    *
    * @param useEquilibrium true to use equilibrium, false for fixed per-pass
    */

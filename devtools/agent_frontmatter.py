@@ -49,6 +49,28 @@ def strip_yaml_scalar(value: str) -> str:
     return value
 
 
+def _split_inline_list(value: str) -> list[str]:
+    """Split an inline list without splitting commas inside quoted scalars."""
+    items = []
+    start = 0
+    quote = None
+    escaped = False
+    for index, char in enumerate(value):
+        if escaped:
+            escaped = False
+        elif quote == '"' and char == "\\":
+            escaped = True
+        elif quote and char == quote:
+            quote = None
+        elif not quote and char in "\"'":
+            quote = char
+        elif not quote and char == ",":
+            items.append(value[start:index])
+            start = index + 1
+    items.append(value[start:])
+    return items
+
+
 def split_frontmatter(text: str):
     """Return ``(frontmatter_text, body_text)``; frontmatter is ``None`` if absent."""
     match = FRONT_MATTER_RE.match(text)
@@ -105,7 +127,9 @@ def parse_frontmatter(text: str) -> dict[str, str | list[str]]:
             continue
         if value.startswith("[") and value.endswith("]"):
             out[key] = [
-                strip_yaml_scalar(v) for v in value[1:-1].split(",") if v.strip()
+                strip_yaml_scalar(v)
+                for v in _split_inline_list(value[1:-1])
+                if v.strip()
             ]
         else:
             out[key] = strip_yaml_scalar(value)

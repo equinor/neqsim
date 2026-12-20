@@ -157,6 +157,39 @@ public class InhibitorInjectionPoint extends TwoPortEquipment {
     return injectionRateKgPerHour;
   }
 
+  /**
+   * Rates the metering pump using the calculated mass demand and the neat chemical's density.
+   *
+   * @param capacityFactor project design flow divided by the simulated injection flow, at least one
+   * @return design pump flow in litre/h at the supplied neat-product density
+   * @throws IllegalStateException if the chemical density or solved injection demand is unavailable
+   */
+  public double sizeMeteringPumpLitresPerHour(double capacityFactor) {
+    if (!Double.isFinite(capacityFactor) || capacityFactor < 1.0) {
+      throw new IllegalArgumentException("Specify a finite capacity factor of at least one");
+    }
+    if (chemical == null || !Double.isFinite(chemical.getDensityKgM3()) || chemical.getDensityKgM3() <= 0.0
+        || !Double.isFinite(injectionRateKgPerHour) || injectionRateKgPerHour <= 0.0) {
+      throw new IllegalStateException("Solve a positive dosing demand and supply the neat-product density");
+    }
+    return 1000.0 * injectionRateKgPerHour / chemical.getDensityKgM3() * capacityFactor;
+  }
+
+  /**
+   * Sizes a chemical day tank from the normal solved injection rate and the usable level range.
+   *
+   * @param autonomyHours required operating hours between refills
+   * @param usableFraction working volume divided by total tank volume
+   * @return gross vessel volume in cubic metres, before rounding to an available tank size
+   */
+  public double sizeDayTankM3(double autonomyHours, double usableFraction) {
+    if (!Double.isFinite(autonomyHours) || autonomyHours <= 0.0 || !Double.isFinite(usableFraction)
+        || usableFraction <= 0.0 || usableFraction > 1.0) {
+      throw new IllegalArgumentException("Specify positive autonomy and a working fraction in (0, 1]");
+    }
+    return sizeMeteringPumpLitresPerHour(1.0) / 1000.0 * autonomyHours / usableFraction;
+  }
+
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {

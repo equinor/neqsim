@@ -1284,6 +1284,17 @@ and the [dynamic compressor good maps notebook](https://github.com/equinor/neqsi
 
 ### Surge Control Factor
 
+For a fixed-speed chart, the built-in steady-state recycle assumes the returned
+gas has the suction composition, pressure and temperature. When the point crosses
+the surge line, the compressor looks up head and efficiency again at the
+protected flow. Supply the surge curve in the same head units as the map.
+
+If `r = getAntiSurge().getCurrentSurgeFraction()`, the impeller handles
+`(1 + r)` times the feed rate. The external outlet carries only the feed rate.
+The shaft supplies `(1 + r)` times the external enthalpy rise. The head in
+kJ/kg is per kg through the impeller. For a hot return or a recycle cooler
+with finite duty, model the return stream and mixing explicitly.
+
 The anti-surge system adds a safety margin to the surge limit:
 
 ```java
@@ -1776,6 +1787,11 @@ same compressor.
 | `getStoneWallFlowAtSpeed(speed)` | Get stone wall flow at given speed |
 | `getStoneWallHeadAtSpeed(speed)` | Get stone wall head at given speed |
 
+For the base `CompressorChart`, [speed-based map limits](compression_train_assessment.md#public-map-queries)
+interpolate endpoint flow against rpm and its corresponding head against rpm squared.
+Outside the map the nearest line is retained. To read an explicit surge curve at an
+operating head, use `getSurgeCurve().getSurgeFlow(head)`.
+
 ### SafeSplineSurgeCurve
 
 | Method | Description |
@@ -2071,6 +2087,20 @@ print(f"Polytropic head: {compressor.getPolytropicHead('kJ/kg'):.2f} kJ/kg")
 ---
 
 ## Automatic Curve Generation
+
+`generateCompressorChartFromDesignPoint` includes the requested speed and suction
+flow. For the default fan-law chart it translates the fitted reduced head and
+efficiency quadratics through that point, preserving their slopes. This changes
+off-design predictions too. It does not change the fit for ordinary `setCurves`
+imports or enforce exact discharge pressure in a separate thermodynamic solve.
+Regenerate from the design specification rather than refitting the raw grid to
+retain the anchor.
+
+`Compressor.getChartFlowStatus()` compares the current inlet volume flow in actual m³/h
+and shaft speed with the chart limits. Use the same suction conditions for an explicit
+design point. After a pressure rise the discharge volume flow can fall below the lowest
+chart flow even at the design point. A status of `IN_RANGE` only establishes chart
+coverage. Check the surge and stonewall margins separately.
 
 When you don't have manufacturer performance data, NeqSim can **automatically generate realistic compressor curves** using the `CompressorChartGenerator` class and predefined curve templates.
 

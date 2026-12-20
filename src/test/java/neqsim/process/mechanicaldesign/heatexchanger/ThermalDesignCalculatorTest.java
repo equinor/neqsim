@@ -196,7 +196,6 @@ public class ThermalDesignCalculatorTest {
     double mu = 1.5e-5;
     double cp = 2200.0;
     double k = 0.03;
-    double tubePitch = 0.02381;
 
     double h = BellDelawareMethod.calcIdealCrossflowHTC(massFlux, tubeOD, mu, cp, k, mu, 1.0);
     assertTrue(h > 0, "Ideal crossflow HTC should be positive: " + h);

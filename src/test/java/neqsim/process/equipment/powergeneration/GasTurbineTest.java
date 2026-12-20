@@ -71,10 +71,6 @@ public class GasTurbineTest extends neqsim.NeqSimTest {
   }
 
   @Test
-  void testGetMechanicalDesign() {
-  }
-
-  @Test
   void testRun() {
     gasStream.run();
     GasTurbine gasturb = new GasTurbine("turbine", gasStream);
@@ -139,6 +135,46 @@ public class GasTurbineTest extends neqsim.NeqSimTest {
       }
       previousPower = turbine.getPower();
     }
+  }
+
+  /** The detailed efficiency is an output and must never turn the next run into a specified-efficiency run. */
+  @Test
+  void methaneExhaustIncludesAirAndReportsDetailedEfficiency() {
+    SystemInterface fluid = new SystemSrkEos(298.15, 30.0);
+    fluid.addComponent("methane", 1.0);
+    fluid.setMixingRule("classic");
+    Stream fuel = new Stream("Fuel", fluid);
+    GasTurbine turbine = new GasTurbine("GT", fuel);
+    assertEquals(0.0, turbine.getThermalEfficiency(), 0.0);
+    Assertions.assertTrue(Double.isNaN(turbine.getHeatRate()));
+    for (double massFlow : new double[] {1.0, 2.0}) {
+      fuel.setFlowRate(massFlow, "kg/sec");
+      fuel.run();
+      turbine.run();
+      SystemInterface air = turbine.airStream.getFluid();
+      SystemInterface exhaust = turbine.getOutletStream().getFluid();
+      double methane = fuel.getFlowRate("mole/sec");
+      assertEquals(methane, exhaust.getComponent("CO2").getNumberOfmoles() - air.getComponent("CO2").getNumberOfmoles(),
+          1.0e-6);
+      assertEquals(2.0 * methane,
+          exhaust.getComponent("water").getNumberOfmoles() - air.getComponent("water").getNumberOfmoles(), 1.0e-6);
+      double inletMass = massFlow + air.getFlowRate("kg/sec");
+      assertEquals(inletMass, exhaust.getFlowRate("kg/sec"), inletMass * 1.0e-5);
+      Standard_ISO6976 lhv = fuel.getISO6976("molar", 0.0, 0.0);
+      lhv.calculate();
+      double fuelHeat = lhv.getValue("InferiorCalorificValue") * 1000.0 * methane;
+      assertEquals(0.0, turbine.getSpecifiedThermalEfficiency(), 0.0);
+      assertEquals(turbine.getPower() / fuelHeat, turbine.getThermalEfficiency(), 1.0e-9);
+      assertEquals(3600.0 * fuelHeat / turbine.getPower(), turbine.getHeatRate(), 1.0e-5);
+    }
+    turbine.setThermalEfficiency(0.35);
+    turbine.run();
+    assertEquals(0.35, turbine.getThermalEfficiency(), 1.0e-9);
+    turbine.setThermalEfficiency(0.0);
+    assertEquals(0.0, turbine.getThermalEfficiency(), 0.0);
+    Assertions.assertTrue(Double.isNaN(turbine.getHeatRate()));
+    turbine.run();
+    Assertions.assertTrue(turbine.getThermalEfficiency() > 0.0 && turbine.getThermalEfficiency() < 0.35);
   }
 
   @Test

@@ -305,3 +305,77 @@ cost correlations. A reciprocating engine uses the gas-engine proxy with a fuel-
 A variable-frequency motor package requires a vendor quote for the drive and motor. A directly
 expander-driven compressor lists the compressor body, with the expander costed separately.
 A turboexpander uses its own mechanical design and the expander correlation for its configured shaft load.
+
+### Packed absorbers from equilibrium stages
+
+Use `EquipmentList.addPackedColumn(PackedColumnSpecification)` to combine solved
+equilibrium separators into one physical packed tower. Supply a unique equipment
+name and tag, unambiguous bottom-to-top stage names in the same process area,
+the registered metal packing, the project HETP in m/stage, the allowable fraction
+of flood, the combined end allowance in m, and the design-to-operating flow
+ratio. The equivalent hydraulic calculation rates every stage, selects one
+shell diameter at the governing load, and reports packing height, shell tangent
+length, wall, calculated pressure drop and a minimum wetting check. Each member
+is recorded in the scope reconciliation. The report calculates boundary mass
+flow from top gas and bottom liquid products.
+
+For the median-of-methods estimate the three methods benchmark the carbon-steel
+shell. Each carries the same absorber-estimator allowance for packing, liquid
+distributor and mist eliminator before material and installation factors. The
+purchase estimate excludes a separate condenser or reboiler. Confirm HETP,
+liquid distribution and turndown against project or supplier data.
+
+### Packed absorbers, strippers and equivalent equilibrium stages
+
+The packed-tower mechanical design sizes one physical shell from the simultaneous vapour and liquid loads. With a
+`SimpleTEGAbsorber` or `WaterStripperColumn`, configure the persistent `getMechanicalDesign()` and call
+`calcDesign()`, or call `autoSize()` to apply the result. The legacy `SimpleAbsorber` uses its configured stage count
+only as a mechanical design input. For a tower built from distinct solved `Separator` stages, pass the ordered list to
+`AbsorberMechanicalDesign.forEquilibriumStages(stages)`. This creates a separate physical design object and preserves
+the stage vessels' geometry. Sizing each equilibrium stage as a vessel would count the same tower several times.
+
+`configurePacking(preset, hetpM, designFloodFraction, endAllowanceM)` sets the physical packing and height basis.
+The preliminary defaults are metal Mellapak-250Y, 0.60 m per theoretical stage, a 0.70 flooding fraction,
+2.0 m total tangent-to-tangent end allowance and a simultaneous flow factor of 1.10. These are screening assumptions.
+Specify a service-specific HETP, end clearances for feed distribution, disengagement and sump volume, material and
+weld efficiency at design temperature, corrosion allowance and project design pressure before refining the estimate.
+`setMinimumDesignPressureBarg` accepts a design-pressure floor, and `setShellMaterialBasis` accepts allowable stress
+in MPa and weld joint efficiency.
+
+For `SimpleAmineAbsorber`, specify HTU and NTU with `calcPackingHeight(htuM, ntu)`. Sizing compares the two terminal
+vapour and solvent loads and retains the required bed height from that mass-transfer calculation. The legacy
+`RateBasedAbsorber` uses the solved mass rates and properties of its individual segments and its physical bed height,
+specific surface and void fraction. Select a mechanical packing preset with a hydraulic factor representative of the
+process packing.
+
+For `RateBasedPackedColumn`, the mechanical design uses the process model's own packing, active bed height and
+converged segment loads. Changing its discretization does not multiply the packing height. Re-run the process after
+applying a new diameter and assess the resulting profile. For `SimpleAmineRegenerator`, its lumped overhead after
+condensation cannot establish internal steam traffic. Supply `configureRegeneratorLoads(vapor, liquid, bedHeightM)`
+with internal operating streams including stripping steam and reflux, and the project's mass-transfer height. Sizing
+rejects absent phase flow, invalid properties and an incomplete operating basis.
+
+The existing NeqSim packing hydraulics calculate each section's GPDC flooding capacity. The largest rounded-up
+diameter is rated across all sections. `getFloodingPercent()`, `getGoverningStage()`,
+`isWettingAdequate()` and `getPackedBedPressureDropPa()` describe the design throughput. The pressure drop covers
+packing only. The gas/liquid distribution, operating/turndown wetting, foaming, outlet demisting and high-pressure
+vendor hydraulic and mass-transfer performance need separate confirmation. GPDC is a preliminary screening method
+for structured packing. Product data and vendor rating requirements are available in the
+[Sulzer structured packing brochure](https://www.sulzer.com/en/-/media/files/products/separation-technology/brochures/english/structured_packings_e10686_en_web.pdf).
+
+The pressure-vessel standard calculates the shell at the selected inside diameter and positive internal differential
+design pressure, including corrosion allowance. A practical minimum wall is applied before rounding up to a millimetre.
+Dry weight uses the cylindrical shell, two 2:1 ellipsoidal heads at screening shell thickness, metal packing solid
+fraction and a 10% allowance on shell and heads for supports and attachments. The native absorber cost estimate
+receives the actual vessel dimensions, active packing volume and internal type. External pressure, supports, wind,
+seismic loads, local stresses, nozzle reinforcement, actual head thickness, shipping and framing require further
+mechanical design. The results are conceptual sizing and estimating outputs.
+
+### Preliminary process sizes and referenced packages
+
+A reactor model that sizes only a chamber, process tube, solids inventory or
+utility reports that scope and its native engineering quantity. Complete package
+weight and purchase cost remain open. A configured vendor-module bank reports
+the project reference, installed net envelope, duty and standby counts, and
+dry mass per unit. The dry-weight total includes every installed unit once.
+A project quote is required for the purchase cost.

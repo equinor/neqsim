@@ -13,6 +13,7 @@ import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.expander.Expander;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.pump.Pump;
+import neqsim.process.mechanicaldesign.compressor.CompressorMechanicalDesign;
 import neqsim.process.processmodel.ProcessSystem;
 
 /**
@@ -135,6 +136,7 @@ public class SystemMechanicalDesign implements java.io.Serializable {
     private String name;
     private String type;
     private double weight;
+    private String sizingWarning;
     private double designPressure;
     private double designTemperature;
     private double power;
@@ -164,6 +166,7 @@ public class SystemMechanicalDesign implements java.io.Serializable {
       this.name = source.name;
       this.type = source.type;
       this.weight = source.weight;
+      this.sizingWarning = source.sizingWarning;
       this.designPressure = source.designPressure;
       this.designTemperature = source.designTemperature;
       this.power = source.power;
@@ -429,6 +432,7 @@ public class SystemMechanicalDesign implements java.io.Serializable {
     List<EquipmentDesignOutcome> outcomes = new ArrayList<EquipmentDesignOutcome>();
     for (int i = 0; i < names.size(); i++) {
       ProcessEquipmentInterface equipment = null;
+      EquipmentDesignOutcome withoutSizing = null;
       try {
         equipment = this.processSystem.getUnit(names.get(i));
         if (equipment == null) {
@@ -439,7 +443,22 @@ public class SystemMechanicalDesign implements java.io.Serializable {
         if (mecDesign == null) {
           throw new IllegalStateException("Mechanical design is not available for " + equipment.getName());
         }
+        if (mecDesign.getClass() == MechanicalDesign.class) {
+          boolean physical = !MechanicalDesignScope.isModelObject(equipment);
+          withoutSizing = EquipmentDesignOutcome.withoutSizing(equipment.getName(), equipment.getClass().getName(),
+              physical);
+          if (physical && executionMode == SystemDesignExecutionMode.FAIL_FAST) {
+            throw new UnsupportedOperationException("No native mechanical sizing method for " + equipment.getName());
+          }
+          outcomes.add(withoutSizing);
+          continue;
+        }
         mecDesign.calcDesign();
+        if (mecDesign instanceof PartialEquipmentDesign) {
+          outcomes.add(EquipmentDesignOutcome.partial(equipment.getName(), equipment.getClass().getName(),
+              (PartialEquipmentDesign) mecDesign));
+          continue;
+        }
 
         // Accumulate totals
         double plotSpace = mecDesign.getModuleWidth() * mecDesign.getModuleLength();
@@ -471,7 +490,8 @@ public class SystemMechanicalDesign implements java.io.Serializable {
 
       } catch (Exception ex) {
         String equipmentType = equipment == null ? "" : equipment.getClass().getName();
-        outcomes.add(EquipmentDesignOutcome.failed(names.get(i), equipmentType, ex));
+        outcomes.add(
+            withoutSizing == null ? EquipmentDesignOutcome.failed(names.get(i), equipmentType, ex) : withoutSizing);
         logger.error("Mechanical design failed for equipment " + names.get(i) + ": " + ex.getMessage(), ex);
         if (executionMode == SystemDesignExecutionMode.FAIL_FAST) {
           for (int j = i + 1; j < names.size(); j++) {
@@ -664,6 +684,9 @@ public class SystemMechanicalDesign implements java.io.Serializable {
     String type = classifyEquipment(equipment);
     EquipmentDesignSummary summary = new EquipmentDesignSummary(equipment.getName(), type);
     summary.setWeight(mecDesign.getWeightTotal());
+    if (mecDesign instanceof CompressorMechanicalDesign) {
+      summary.sizingWarning = ((CompressorMechanicalDesign) mecDesign).getImpellerSizingWarning();
+    }
     summary.setDesignPressure(mecDesign.getMaxDesignPressure());
     summary.setDesignTemperature(mecDesign.getMaxOperationTemperature("C") + 30.0);
 
@@ -722,6 +745,21 @@ public class SystemMechanicalDesign implements java.io.Serializable {
    */
   public double getTotalVolume() {
     return totalVolume;
+  }
+
+  /**
+   * Return the sizing warnings captured alongside the equipment weights in the latest system calculation.
+   *
+   * @return independent list of warnings, including failed compressor impeller limits
+   */
+  public List<String> getSizingWarnings() {
+    List<String> warnings = new ArrayList<String>();
+    for (EquipmentDesignSummary item : equipmentList) {
+      if (item.sizingWarning != null && !item.sizingWarning.isEmpty()) {
+        warnings.add(item.sizingWarning);
+      }
+    }
+    return warnings;
   }
 
   /**
@@ -924,6 +962,10 @@ public class SystemMechanicalDesign implements java.io.Serializable {
     sb.append(String.format("Heating Duty:              %.0f kW\n", totalHeatingDuty));
     sb.append(String.format("Cooling Duty:              %.0f kW\n", totalCoolingDuty));
     sb.append("\n");
+
+    for (String warning : getSizingWarnings()) {
+      sb.append("WARNING: ").append(warning).append("\n");
+    }
 
     // Weight by Equipment Type
     sb.append("WEIGHT BY EQUIPMENT TYPE\n");
@@ -1162,6 +1204,7 @@ public class SystemMechanicalDesign implements java.io.Serializable {
     // Mechanical design summary
     Map<String, Object> mecSummary = new LinkedHashMap<String, Object>();
     mecSummary.put("totalWeight_kg", totalWeight);
+    mecSummary.put("sizingWarnings", getSizingWarnings());
     mecSummary.put("totalVolume_m3", totalVolume);
     mecSummary.put("totalPlotSpace_m2", totalPlotSpace);
     mecSummary.put("equipmentCount", equipmentList.size());

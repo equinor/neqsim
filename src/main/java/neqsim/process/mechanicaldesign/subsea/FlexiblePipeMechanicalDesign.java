@@ -278,7 +278,6 @@ public class FlexiblePipeMechanicalDesign extends MechanicalDesign {
    * Calculate weight.
    */
   private void calculateWeight() {
-    double length = flexPipe.getLength();
     double outerDiameter = flexPipe.getOuterDiameterMm() / 1000; // meters
     double innerDiameter = flexPipe.getInnerDiameterInches() * 0.0254; // meters
 
@@ -299,8 +298,6 @@ public class FlexiblePipeMechanicalDesign extends MechanicalDesign {
     double submergedWeightPerMeter = dryWeightPerMeter - displacedVolume * seawaterDensity;
 
     // Flooded weight
-    double internalVolume = Math.PI * innerDiameter * innerDiameter / 4;
-    double floodedWeightPerMeter = dryWeightPerMeter + internalVolume * seawaterDensity;
 
     flexPipe.setDryWeightPerMeter(dryWeightPerMeter);
     flexPipe.setSubmergedWeightPerMeter(submergedWeightPerMeter);

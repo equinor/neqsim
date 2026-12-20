@@ -442,10 +442,11 @@ public abstract class Phase implements PhaseInterface {
         comp[compNumb] = getWtFrac(compNumb);
       }
       if (unit.equals("molespersec")) {
-        comp[compNumb] = getWtFrac(compNumb);
+        comp[compNumb] = getComponent(compNumb).getNumberOfMolesInPhase();
       }
       if (unit.equals("volumefraction")) {
-        comp[compNumb] = getComponent(compNumb).getVoli() / getVolume();
+        ComponentInterface component = getComponent(compNumb);
+        comp[compNumb] = component.getNumberOfMolesInPhase() * component.getVoli() / getVolume();
       }
     }
     return comp;

@@ -159,7 +159,7 @@ class TwoPhasePipeFlowSystemBuilderTest {
   @Test
   void testUnsupportedTemperatureUnitThrows() {
     assertThrows(IllegalArgumentException.class,
-        () -> TwoPhasePipeFlowSystem.builder().withWallTemperature(20.0, "degC"));
+        () -> TwoPhasePipeFlowSystem.builder().withWallTemperature(20.0, "degQ"));
   }
 
   @Test

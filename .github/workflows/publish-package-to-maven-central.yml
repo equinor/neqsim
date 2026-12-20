@@ -10,6 +10,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Reject unqualified modular release
+        run: |
+          if [[ -f pom-process.xml || -f pom-processJava8.xml ]]; then
+            echo "::error::Modular NeqSim release is blocked until reactor-wide Maven Central deployment, signing and attachments are qualified."
+            exit 1
+          fi
       - name: Determine release version
         id: release_version
         run: |
@@ -45,16 +51,19 @@ jobs:
         run: |
           rm -rf ~/.m2/repository/org/ejml
           echo "Cleaned EJML from Maven cache to ensure fresh download"
+      # Package an inventory that matches this commit; the generator is stdlib-only.
+      - name: Regenerate engineering capability inventory for this release
+        run: python3 devtools/build_engineering_coverage.py
       # --- Java 8 artifact ---
       - name: Publish package (Java 8)
-        run: ./mvnw -f pomJava8.xml -P release --batch-mode clean deploy -DskipTests -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }} -ntp
+        run: ./mvnw -f pomJava8.xml -P release --batch-mode clean deploy -Dtest=GeneralCapabilityRunnerTest -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }} -ntp
         env:
           MAVEN_USERNAME: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
           MAVEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_SIGNING_KEY_PASSWORD }}
       # --- Java 17 artifact ---
       - name: Publish package
-        run: ./mvnw -P release --batch-mode clean deploy -DskipTests -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }} -ntp
+        run: ./mvnw -P release --batch-mode clean deploy -Dtest=GeneralCapabilityRunnerTest -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }} -ntp
         env:
           MAVEN_USERNAME: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
           MAVEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}

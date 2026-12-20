@@ -274,6 +274,16 @@ public class RateBasedAbsorber extends SimpleAbsorber {
     return packedHeight;
   }
 
+  /** @return process packing area in square metres per cubic metre */
+  public double getPackingSpecificArea() {
+    return packingSpecificArea;
+  }
+
+  /** @return process packing void fraction */
+  public double getPackingVoidFraction() {
+    return packingVoidFraction;
+  }
+
   /**
    * Set the packing specific surface area.
    *
@@ -460,7 +470,6 @@ public class RateBasedAbsorber extends SimpleAbsorber {
     // Liquid flows downward (stage 1 = top, stage N = bottom)
     // We solve from bottom to top for gas, tracking transferred moles
 
-    double totalMolesTransferred = 0.0;
     double avgKGa = 0.0;
     double avgKLa = 0.0;
     double avgWettedArea = 0.0;
@@ -469,7 +478,6 @@ public class RateBasedAbsorber extends SimpleAbsorber {
       StageResult result = calculateStage(gasPhase, liquidPhase, stageHeight, stage);
       stageResults.add(result);
 
-      totalMolesTransferred += result.molesTransferred;
       avgKGa += result.kGa;
       avgKLa += result.kLa;
       avgWettedArea += result.wettedArea;
@@ -523,6 +531,12 @@ public class RateBasedAbsorber extends SimpleAbsorber {
     double rhoL = liquidPhase.getDensity("kg/m3");
     double muG = gasPhase.getPhase(0).getViscosity("kg/msec");
     double muL = liquidPhase.getPhase(0).getViscosity("kg/msec");
+    result.gasMassFlowKgPerSec = gasPhase.getFlowRate("kg/sec");
+    result.liquidMassFlowKgPerSec = liquidPhase.getFlowRate("kg/sec");
+    result.gasDensityKgPerM3 = rhoG;
+    result.liquidDensityKgPerM3 = rhoL;
+    result.gasViscosityPaS = muG;
+    result.liquidViscosityPaS = muL;
     double sigmaL = gasPhase.getInterphaseProperties().getSurfaceTension(0, 1);
     if (sigmaL <= 0.0) {
       sigmaL = 0.03; // Default if not available
@@ -748,7 +762,6 @@ public class RateBasedAbsorber extends SimpleAbsorber {
 
     // Schmidt numbers
     double scG = muG / (rhoG * dG);
-    double scL = muL / (rhoL * dL);
 
     // Billet-Schultes gas-side MTC
     double kG = billetCV / Math.pow(dh, 0.5) * Math.sqrt(dG) * Math.pow(Math.max(reG, 0.01), 0.75)
@@ -842,6 +855,19 @@ public class RateBasedAbsorber extends SimpleAbsorber {
 
     /** Stage pressure [Pa]. */
     public double pressure;
+
+    /** Gas mass flow in kg/s. */
+    public double gasMassFlowKgPerSec;
+    /** Liquid mass flow in kg/s. */
+    public double liquidMassFlowKgPerSec;
+    /** Gas density in kg/m3. */
+    public double gasDensityKgPerM3;
+    /** Liquid density in kg/m3. */
+    public double liquidDensityKgPerM3;
+    /** Gas dynamic viscosity in Pa.s. */
+    public double gasViscosityPaS;
+    /** Liquid dynamic viscosity in Pa.s. */
+    public double liquidViscosityPaS;
 
     /** Gas-side KGa [1/s]. */
     public double kGa;

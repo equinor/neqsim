@@ -45,3 +45,7 @@ temperature dependence is material.
 - [Separators](separators) — compositional two- and three-phase process separators
 - [ProcessSystem](../processmodel/process_system) — flowsheet execution and reporting
 - [Complete equipment catalog](equipment_catalog) — every concrete equipment implementation
+
+## Preliminary horizontal vessel sizing
+
+The solved black-oil flash supplies actual phase volumes and densities. Specify the time represented by the input standard volumes and the hydraulic and pressure design criteria on `getMechanicalDesign().setSizingBasis(...)`, then call `calcDesign()`. Get the shell ID, tangent length and thickness in metres and shell-and-head mass in kg from the resulting design. The method also identifies a missing time basis or unsupported phase regime. See [process-duty sizing](../mechanical_design/process_duty_sizing.md) for assumptions and scope.

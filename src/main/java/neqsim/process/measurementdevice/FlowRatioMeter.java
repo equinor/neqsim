@@ -1,6 +1,7 @@
 package neqsim.process.measurementdevice;
 
 import java.io.Serializable;
+import java.util.Locale;
 import java.util.UUID;
 import neqsim.process.dynamics.TransientStateParticipant;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -19,7 +20,7 @@ import neqsim.util.ExcludeFromJacocoGeneratedReport;
  * @version 1.0
  */
 public class FlowRatioMeter extends MeasurementDeviceBaseClass
-    implements TransientStateParticipant<FlowRatioMeter.FlowRatioMeterState> {
+    implements TransientMeasurementDevice, TransientStateParticipant<FlowRatioMeter.FlowRatioMeterState> {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
   /** Persistent identity used only for transient transaction provenance. */
@@ -38,6 +39,10 @@ public class FlowRatioMeter extends MeasurementDeviceBaseClass
   private StreamInterface numeratorStream;
   private StreamInterface denominatorStream;
   private FlowBasis flowBasis;
+  private boolean transientSamplingEnabled = false;
+  private UUID lastTransientSampleIdentifier;
+  private double transientSampleValue = Double.NaN;
+  private String transientSampleUnit = "";
 
   /**
    * Constructor with default name.
@@ -118,15 +123,117 @@ public class FlowRatioMeter extends MeasurementDeviceBaseClass
     }
   }
 
+  /**
+   * Calculates the unmodified dimensionless flow ratio and rejects unavailable inputs.
+   *
+   * @return finite numerator-to-denominator flow ratio
+   * @throws IllegalStateException if either flow is unavailable or the denominator is not positive
+   */
+  private double rawFlowRatio() {
+    double numerator = flowOf(numeratorStream);
+    double denominator = flowOf(denominatorStream);
+    if (!Double.isFinite(numerator) || !Double.isFinite(denominator) || denominator <= 0.0) {
+      throw new IllegalStateException(
+          "Flow-ratio meter requires finite flows and a positive denominator on the configured basis");
+    }
+    double ratio = numerator / denominator;
+    if (!Double.isFinite(ratio)) {
+      throw new IllegalStateException("Flow-ratio meter produced a non-finite dimensionless ratio");
+    }
+    return ratio;
+  }
+
   /** {@inheritDoc} */
   @Override
   public double getMeasuredValue(String unit) {
     double num = flowOf(numeratorStream);
     double den = flowOf(denominatorStream);
-    if (Double.isNaN(num) || Double.isNaN(den) || den <= 0.0) {
+    if (!Double.isFinite(num) || !Double.isFinite(den) || den <= 0.0) {
       return Double.NaN;
     }
     return applySignalModifiers(num / den);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void setTransientSamplingEnabled(boolean enabled) {
+    transientSamplingEnabled = enabled;
+    if (!enabled) {
+      clearTransientSample();
+    }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean isTransientSamplingEnabled() {
+    return transientSamplingEnabled;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void sampleTransient(double dt, UUID physicalStepIdentifier) {
+    if (!transientSamplingEnabled) {
+      return;
+    }
+    if (physicalStepIdentifier == null) {
+      throw new IllegalArgumentException("Flow-ratio physical-step identifier must not be null");
+    }
+    if (!Double.isFinite(dt) || dt <= 0.0) {
+      throw new IllegalArgumentException("Flow-ratio sample interval must be finite and positive: " + dt);
+    }
+    if (physicalStepIdentifier.equals(lastTransientSampleIdentifier)) {
+      return;
+    }
+    String sampleUnit = getUnit();
+    requireDimensionlessUnit(sampleUnit);
+    double sample = applySignalModifiers(rawFlowRatio(), dt);
+    if (!Double.isFinite(sample)) {
+      throw new IllegalStateException("Flow-ratio signal chain produced a non-finite sample");
+    }
+    transientSampleValue = sample;
+    transientSampleUnit = sampleUnit;
+    lastTransientSampleIdentifier = physicalStepIdentifier;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean hasTransientSample(UUID physicalStepIdentifier) {
+    return transientSamplingEnabled && physicalStepIdentifier != null
+        && physicalStepIdentifier.equals(lastTransientSampleIdentifier);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getTransientSample(String unit) {
+    requireDimensionlessUnit(unit);
+    if (lastTransientSampleIdentifier == null || !Double.isFinite(transientSampleValue)) {
+      throw new IllegalStateException("Flow-ratio meter has no held physical-step sample");
+    }
+    requireDimensionlessUnit(transientSampleUnit);
+    return transientSampleValue;
+  }
+
+  /** Clears held physical-step sample state. */
+  private void clearTransientSample() {
+    lastTransientSampleIdentifier = null;
+    transientSampleValue = Double.NaN;
+    transientSampleUnit = getUnit();
+  }
+
+  /**
+   * Validates the explicit dimensionless unit contract.
+   *
+   * @param unit requested unit
+   * @throws IllegalArgumentException if the unit is null or dimensional
+   */
+  private static void requireDimensionlessUnit(String unit) {
+    if (unit == null) {
+      throw new IllegalArgumentException("Flow-ratio unit must not be null");
+    }
+    String normalized = unit.trim().toLowerCase(Locale.ROOT);
+    if (!normalized.isEmpty() && !"1".equals(normalized) && !"dimensionless".equals(normalized)) {
+      throw new IllegalArgumentException("Flow-ratio unit must be empty, '1', or 'dimensionless': " + unit);
+    }
   }
 
   /** {@inheritDoc} */
@@ -163,7 +270,8 @@ public class FlowRatioMeter extends MeasurementDeviceBaseClass
   @Override
   public FlowRatioMeterState captureTransientState() {
     return new FlowRatioMeterState(getTransientStateIdentity(), numeratorStream, denominatorStream, flowBasis,
-        captureMeasurementDeviceTransientState());
+        captureMeasurementDeviceTransientState(), transientSamplingEnabled, lastTransientSampleIdentifier,
+        transientSampleValue, transientSampleUnit);
   }
 
   /** {@inheritDoc} */
@@ -180,6 +288,10 @@ public class FlowRatioMeter extends MeasurementDeviceBaseClass
     denominatorStream = snapshot.denominatorStream;
     flowBasis = snapshot.flowBasis;
     restoreMeasurementDeviceTransientState(snapshot.measurementState);
+    transientSamplingEnabled = snapshot.transientSamplingEnabled;
+    lastTransientSampleIdentifier = snapshot.lastTransientSampleIdentifier;
+    transientSampleValue = snapshot.transientSampleValue;
+    transientSampleUnit = snapshot.transientSampleUnit;
   }
 
   /** Immutable flow-ratio-meter rollback point. */
@@ -190,14 +302,24 @@ public class FlowRatioMeter extends MeasurementDeviceBaseClass
     private final StreamInterface denominatorStream;
     private final FlowBasis flowBasis;
     private final MeasurementDeviceTransientState measurementState;
+    private final boolean transientSamplingEnabled;
+    private final UUID lastTransientSampleIdentifier;
+    private final double transientSampleValue;
+    private final String transientSampleUnit;
 
     private FlowRatioMeterState(String stateIdentity, StreamInterface numeratorStream,
-        StreamInterface denominatorStream, FlowBasis flowBasis, MeasurementDeviceTransientState measurementState) {
+        StreamInterface denominatorStream, FlowBasis flowBasis, MeasurementDeviceTransientState measurementState,
+        boolean transientSamplingEnabled, UUID lastTransientSampleIdentifier, double transientSampleValue,
+        String transientSampleUnit) {
       this.stateIdentity = stateIdentity;
       this.numeratorStream = numeratorStream;
       this.denominatorStream = denominatorStream;
       this.flowBasis = flowBasis;
       this.measurementState = measurementState;
+      this.transientSamplingEnabled = transientSamplingEnabled;
+      this.lastTransientSampleIdentifier = lastTransientSampleIdentifier;
+      this.transientSampleValue = transientSampleValue;
+      this.transientSampleUnit = transientSampleUnit;
     }
   }
 }

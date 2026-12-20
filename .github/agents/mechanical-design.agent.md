@@ -1,6 +1,7 @@
 ---
 name: mechanical-design
 description: "Performs mechanical design and CAPEX for process equipment and systems - wall thickness, pipeline limit states, free span/VIV, pipe-soil, global buckling, corroded-pipe screening, materials, weight, equipment datasheets and AACE-class cost per ASME, API, DNV, ISO and NORSOK. Covers separators, pipelines, exchangers, compressors, valves, vessels, topsides, SURF, subsea and well rollups, with company TR requirements."
+last_verified: "2026-12-19"
 required_skills:
 - neqsim-api-patterns
 - neqsim-standards-lookup
@@ -30,6 +31,11 @@ required submerged weight without claiming NeqSim calculated it; the public
 StableLines comparison qualifies only the equation and evidence-receipt interface.
 
 ## Equipment list deliverable
+
+For JSON use `includeEquipmentList:true` and review the assumed offshore class 5
+basis in `neqsim-equipment-cost-estimation`. Transfer vessel dimensions with
+`runDynamic` preparation (`autoSize:true`, `vesselBasis:"SIZED"`); verify the
+proposed speed, driver, Cv and controls before reusing the returned definition.
 
 For a cost estimate of a process, issue the equipment list first. `EquipmentList` (package
 `neqsim.process.costestimation.equipmentlist`) takes a solved `ProcessSystem` or `ProcessModel` and exports `.xlsx`,
@@ -118,6 +124,11 @@ sepDesign.calcDesign();
 // 6. Get JSON report
 String report = sepDesign.toJson();
 ```
+
+For a sized separator, report the pressure source, allowable stress, joint efficiency,
+corrosion allowance and governing thickness from `wallThicknessBasis` in the JSON.
+If it is null, mark the basis unavailable. Do not infer the pressure used from
+`maxDesignPressure`. See [Auditing separator wall thickness](../../docs/process/mechanical_design.md#auditing-separator-wall-thickness).
 
 ### Separation-efficiency report (separators & gas scrubbers)
 

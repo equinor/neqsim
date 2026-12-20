@@ -9,6 +9,7 @@ Documentation for pipeline network modeling in NeqSim.
 - [Overview](#overview)
 - [PipeFlowNetwork](#pipeflownetwork)
 - [WellFlowlineNetwork](#wellflowlinenetwork)
+- [FlowlineWellGroup](#flowlinewellgroup)
 - [Network Architecture](#network-architecture)
 - [Usage Examples](#usage-examples)
 - [Advanced Features](#advanced-features)
@@ -260,6 +261,63 @@ A simplified network model using Beggs-Brill correlations instead of the full TD
 | Use Case | Detailed analysis | Quick screening |
 
 ---
+
+## FlowlineWellGroup
+
+`FlowlineWellGroup` solves the steady-state operating point of wells that commingle in one flowline, the way a GAP-style
+production network is set up and tuned to plant data. Each well is an inflow relationship on a stock-tank liquid basis, an
+equivalent tubing, a fixed-pressure-drop tree choke and a jumper; the wells share a flowline and riser with a fixed-pressure-drop
+topside choke, and the discharge pressure is fixed. Pipes are isothermal Beggs and Brill passes on a wellstream recombined
+from a characterized fluid with `WellstreamRecombiner`.
+
+For an existing sample or process stream, `WellstreamRecombiner.Wellstream.fromFluid` preserves the composition
+and flashes a copy at 15 °C and 1.01325 bara to determine dry GOR, water cut and total moles per standard cubic
+metre of oil. A stream without stock-tank oil cannot define this basis. For a gas-condensate well using
+`InflowPerformance.backPressure`, convert a gas-rate coefficient to the group's liquid basis:
+$C_{liq}=C_{gas}/[GOR(1-WC)]$ for a fixed positive formation GOR and fractional water cut. The exponent is unchanged.
+
+For metered gas, use the formation composition **without lift** and set `Well.setFixedLiftGas` after setting
+the tubing. Supply the rate in Sm3/day, a gas fluid whose components exist in the well, and measured depth
+from the wellhead in metres. The solver assumes uniform tubing inclination and sufficient injection pressure.
+Only the tubing above the injection point, the jumper and the shared line carry added gas. Active wells
+with zero formation flow still contribute their metered gas to the line; masking a well stops both flows.
+`Result.getFlowlineMolarRate` includes injection (mol/s). The ratio-based recombination remains available
+for lift proportional to oil rate; do not count the same gas by both routes.
+
+```java
+WellstreamRecombiner recombiner = new WellstreamRecombiner(reservoirFluid);
+FlowlineWellGroup group = new FlowlineWellGroup("PA11");
+group.setFlowline(Arrays.asList(new FlowlineWellGroup.PipeSegment(3000.0, 0.0, 0.25, 4.5e-5),
+    new FlowlineWellGroup.PipeSegment(300.0, 120.0, 0.25, 4.5e-5)), 335.0, 1.0, 1.0);
+group.setTopsideChokePressureDrop(3.0);
+FlowlineWellGroup.Well well = group.addWell("A", recombiner.recombine(150.0, 0.1),
+    InflowPerformance.linear(40.0, 260.0));
+well.setTubing(2300.0, 2000.0, 0.1, 3.0e-5);
+well.setTreeChokePressureDrop(4.0);
+FlowlineWellGroup.Result result = group.solve(60.0);
+double rate = result.getWellResult("A").getRate();
+```
+
+Calibration controls: `Well.setActive(false)` masks a shut-in well; `setTreeChokePressureDrop` and
+`setTopsideChokePressureDrop` apply a measured choke drop; `setTubingMultipliers` and the flowline multipliers tune the
+friction and holdup of the Beggs and Brill pipes (`PipeBeggsAndBrills.calibrateFrictionMultiplier` fits a friction multiplier to a
+measured outlet pressure); `Well.calibrateReservoirPressure(pwf, rate)` (backed by
+`InflowPerformance.calibrateReservoirPressure`) resets the reservoir pressure from a
+downhole gauge and a measured rate; `Well.setReferenceRate` picks the lift-curve intersection nearest a measured rate when the
+curve is non-monotonic. A flowline whose wells only just fail to reach the discharge pressure is solved at the best attainable
+point and flagged by `Result.isMarginal()`.
+
+Check `Result.getStatus()` before using rates. `CONVERGED` meets the pressure tolerance, `MARGINAL` identifies
+a near-tangent maximum, and `NOT_CONVERGED` indicates an unresolved numerical balance. `ALL_DEAD` means
+no wells produced liquid at the evaluated point or all were masked. `NO_OPERATING_POINT` means the pressure
+range or the flowing scan could not establish a balance; rates are zero and manifold pressure is NaN.
+`isConverged()` retains the one-bar tolerance, so check marginal status separately.
+
+Validation: on a 2026 Njord A case (11 flowlines, 14 wells, rates, wellhead, flowing bottom-hole and manifold pressures tuned
+to plant data), the class reproduced the rates of an independent Python reference implementation of the same model to
+0.0 % for every well. This shows the Java port is faithful to the reference; it is not a validation of the model against GAP or
+plant data. `FlowlineWellGroup` is a standalone solver and is not yet coupled to `FieldNetworkTopology`, so it does not
+switch HP/LP/test routing.
 
 ## Advanced Features
 

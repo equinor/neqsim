@@ -1,6 +1,7 @@
 package neqsim.thermodynamicoperations.flashops;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +21,38 @@ class TVFlashTest {
   static neqsim.thermo.system.SystemInterface testSystem = null;
   static neqsim.thermo.system.SystemInterface testSystem2 = null;
   static ThermodynamicOperations testOps = null;
+
+  /** Recover the same gas state from both molar and extensive specifications. */
+  @Test
+  void volumeUnitsRoundTrip() {
+    neqsim.thermo.system.SystemInterface gas = new neqsim.thermo.system.SystemSrkEos(288.15, 70.0);
+    gas.addComponent("methane", 1.76);
+    gas.addComponent("ethane", 0.12);
+    gas.addComponent("propane", 0.05);
+    gas.addComponent("n-butane", 0.014);
+    gas.addComponent("i-butane", 0.01);
+    gas.addComponent("n-pentane", 0.004);
+    gas.addComponent("nitrogen", 0.02);
+    gas.addComponent("CO2", 0.022);
+    gas.setMixingRule("classic");
+    ThermodynamicOperations ops = new ThermodynamicOperations(gas);
+    ops.TPflash();
+    double volume = gas.getVolume("m3");
+    String[] units = {"m3", "m3/mol", "L", "cm3"};
+    double[] targets = {volume, volume / 2, volume * 1000, volume * 1e6};
+    for (int i = 0; i < units.length; i++) {
+      gas.setPressure(30.0);
+      ops.TVflash(targets[i], units[i]);
+      assertEquals(70.0, gas.getPressure(), 1e-5, units[i]);
+      gas.setTemperature(300.0);
+      ops.PVflash(targets[i], units[i]);
+      assertEquals(288.15, gas.getTemperature(), 1e-4, units[i]);
+    }
+    assertThrows(IllegalArgumentException.class, () -> ops.TVflash(volume, "unknown"));
+    assertThrows(IllegalArgumentException.class, () -> ops.PVflash(volume, "unknown"));
+    assertThrows(IllegalArgumentException.class, () -> ops.TVflash(Double.NaN, "m3"));
+    assertThrows(IllegalStateException.class, () -> ops.TVflash(1e-10, "m3"));
+  }
 
   /**
    * Sets up test system.

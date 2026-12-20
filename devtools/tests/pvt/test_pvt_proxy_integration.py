@@ -22,7 +22,7 @@ from pvt_proxy.calibrate import Calibrator, run_references
 from pvt_proxy.config import parse_config
 from pvt_proxy.fluids import generate_ensemble
 
-EXAMPLES = HERE / "pvt_proxy" / "examples"
+EXAMPLES = HERE / "examples" / "pvt_proxy"
 
 
 @pytest.fixture(scope="module", autouse=True)

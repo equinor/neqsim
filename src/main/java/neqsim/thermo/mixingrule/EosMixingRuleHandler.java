@@ -8,6 +8,7 @@ package neqsim.thermo.mixingrule;
 
 import java.awt.BorderLayout;
 import java.awt.Container;
+import java.sql.PreparedStatement;
 import javax.swing.JFrame;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
@@ -341,7 +342,11 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
     String hvEosSuffix = mr == 3 || mr == 4 ? getHuronVidalEosSuffix(phase) : "";
     int[] hvOverrideColumns = null;
     int[] directionalTemperatureColumns = null;
-    try (neqsim.util.database.NeqSimDataBase database = new neqsim.util.database.NeqSimDataBase()) {
+    try (NeqSimDataBase database = new NeqSimDataBase()) {
+      // The fast query uses H2's _ROWID_ and the index on INTER. Temporary-table mode reads INTERTEMP.
+      boolean useIndexedLookup = !NeqSimDataBase.createTemporaryTables()
+          && database.getConnection() instanceof org.h2.jdbc.JdbcConnection;
+      PreparedStatement pairs = null;
       for (int k = 0; k < phase.getNumberOfComponents(); k++) {
         String component_name = phase.getComponent(k).getComponentName();
 
@@ -372,13 +377,33 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
               int templ = l;
               int tempk = k;
 
-              if (NeqSimDataBase.createTemporaryTables()) {
+              if (useIndexedLookup) {
+                try {
+                  if (pairs == null) {
+                    database.getStatement().close();
+                    // Use the pair index while preserving the first row returned by a table scan.
+                    pairs = database.getConnection().prepareStatement(
+                        "SELECT * FROM inter WHERE (comp1, comp2) IN ((?, ?), (?, ?)) ORDER BY _ROWID_");
+                    database.setStatement(pairs);
+                  }
+                  pairs.setString(1, component_name);
+                  pairs.setString(2, component_name2);
+                  pairs.setString(3, component_name2);
+                  pairs.setString(4, component_name);
+                  dataSet = pairs.executeQuery();
+                } catch (java.sql.SQLException ex) {
+                  // Fall back to the original lookup for custom schemas without row IDs or a failed prepare.
+                  useIndexedLookup = false;
+                  logger.error("Error reading indexed interaction parameters for {} and {}", component_name,
+                      component_name2, ex);
+                  database.getStatement().close();
+                }
+              }
+              if (!useIndexedLookup) {
+                String table = NeqSimDataBase.createTemporaryTables() ? "intertemp" : "inter";
                 dataSet = database.getResultSet(
-                    "SELECT * FROM intertemp WHERE (comp1='" + component_name + "' AND comp2='" + component_name2
+                    "SELECT * FROM " + table + " WHERE (comp1='" + component_name + "' AND comp2='" + component_name2
                         + "') OR (comp1='" + component_name2 + "' AND comp2='" + component_name + "')");
-              } else {
-                dataSet = database.getResultSet("SELECT * FROM inter WHERE (comp1='" + component_name + "' AND comp2='"
-                    + component_name2 + "') OR (comp1='" + component_name2 + "' AND comp2='" + component_name + "')");
               }
               dataSet.next();
               if (dataSet.getString("comp1").trim().equals(component_name2)) {
@@ -4258,34 +4283,6 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
       ComponentEosInterface[] compArray = (ComponentEosInterface[]) phase.getcomponentArray();
       int numbcomp = phase.getNumberOfComponents();
       boolean useCpaParameters = phase instanceof PhaseCPAInterface;
-
-      // Calculate solvent mole fractions for composition-dependent blending
-      double totalSolventMoles = 0.0;
-      double waterMoles = 0.0;
-      double megMoles = 0.0;
-      double meohMoles = 0.0;
-
-      for (int k = 0; k < numbcomp; k++) {
-        String name = compArray[k].getComponentName();
-        double moles = compArray[k].getNumberOfMolesInPhase();
-        if (compArray[k].getIonicCharge() == 0) { // Only count neutral solvents
-          totalSolventMoles += moles;
-          if (name.equals("water")) {
-            waterMoles = moles;
-          } else if (name.equals("MEG") || name.equals("ethylene glycol")) {
-            megMoles = moles;
-          } else if (name.equals("methanol")) {
-            meohMoles = moles;
-          } else if (name.equals("TEG") || name.equals("triethylene glycol")) {
-            megMoles += moles; // Treat TEG like MEG
-          }
-        }
-      }
-
-      // Calculate mole fractions in solvent (excluding ions)
-      double xWater = (totalSolventMoles > 0) ? waterMoles / totalSolventMoles : 1.0;
-      double xMEG = (totalSolventMoles > 0) ? megMoles / totalSolventMoles : 0.0;
-      double xMeOH = (totalSolventMoles > 0) ? meohMoles / totalSolventMoles : 0.0;
 
       for (int i = 0; i < numbcomp; i++) {
         // Handle cations

@@ -1,7 +1,9 @@
 package neqsim.process.safety.risk;
 
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
 import com.google.gson.GsonBuilder;
@@ -59,6 +61,30 @@ public class OperationalRiskResult implements Serializable {
    */
   public OperationalRiskResult() {
     this.equipmentAvailability = new HashMap<String, Double>();
+  }
+
+  /** Equipment whose saleable rate could not be established, including failed analyses. */
+  private List<String> unresolvedEquipment;
+
+  /**
+   * Records a trip for which the simulation grants no verified production credit.
+   *
+   * @param name tripped equipment
+   */
+  void addUnresolvedEquipment(String name) {
+    if (unresolvedEquipment == null) {
+      unresolvedEquipment = new ArrayList<String>();
+    }
+    unresolvedEquipment.add(name);
+  }
+
+  /**
+   * Lists unresolved consequences so conservative zero credit can be distinguished from confirmed loss.
+   *
+   * @return a copy of the equipment names requiring review
+   */
+  public List<String> getUnresolvedEquipment() {
+    return unresolvedEquipment == null ? new ArrayList<String>() : new ArrayList<String>(unresolvedEquipment);
   }
 
   // Statistics calculation
@@ -338,7 +364,7 @@ public class OperationalRiskResult implements Serializable {
    */
   public double getProductionEfficiency() {
     if (maxPossibleProduction > 0) {
-      return (meanProduction / maxPossibleProduction) * 100;
+      return Math.min(100.0, (meanProduction / maxPossibleProduction) * 100);
     }
     return 0;
   }
@@ -401,6 +427,7 @@ public class OperationalRiskResult implements Serializable {
 
     // Failure statistics
     Map<String, Object> failures = new HashMap<String, Object>();
+    failures.put("unresolvedEquipment", getUnresolvedEquipment());
     failures.put("meanFailureCount", meanFailureCount);
     failures.put("meanDowntimeHours", meanDowntimeHours);
     failures.put("maxDowntimeHours", maxDowntimeHours);

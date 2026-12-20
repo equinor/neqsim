@@ -3,10 +3,8 @@ package neqsim.process.equipment.separator;
 import java.util.ArrayList;
 import java.util.UUID;
 import neqsim.process.equipment.separator.sectiontype.SeparatorSection;
-import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.mechanicaldesign.separator.GasScrubberMechanicalDesign;
-import neqsim.thermo.system.SystemInterface;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 
 /**
@@ -18,18 +16,6 @@ import neqsim.util.ExcludeFromJacocoGeneratedReport;
 public class NeqGasScrubber extends Separator {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
-
-  /** Working thermodynamic system. */
-  SystemInterface thermoSystem;
-
-  /** Gas-phase thermodynamic system. */
-  SystemInterface gasSystem;
-  /** Water-phase thermodynamic system. */
-  SystemInterface waterSystem;
-  /** Liquid-phase thermodynamic system. */
-  SystemInterface liquidSystem;
-  /** Cloned thermodynamic system. */
-  SystemInterface thermoSystemCloned;
 
   /** Scrubber inlet stream. */
   StreamInterface inletStream;
@@ -102,15 +88,10 @@ public class NeqGasScrubber extends Separator {
    */
   @Override
   public void setInletStream(StreamInterface inletStream) {
+    super.setInletStream(inletStream);
     this.inletStream = inletStream;
-
-    thermoSystem = inletStream.getThermoSystem().clone();
-    gasSystem = thermoSystem.phaseToSystem(thermoSystem.getPhases()[0]);
-    gasOutStream = new Stream("gasOutStream", gasSystem);
-
-    thermoSystem = inletStream.getThermoSystem().clone();
-    liquidSystem = thermoSystem.phaseToSystem(thermoSystem.getPhases()[1]);
-    liquidOutStream = new Stream("liquidOutStream", liquidSystem);
+    gasOutStream = super.gasOutStream;
+    liquidOutStream = super.liquidOutStream;
   }
 
   /**
@@ -149,18 +130,8 @@ public class NeqGasScrubber extends Separator {
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
-    thermoSystem = inletStream.getThermoSystem().clone();
-    gasSystem = thermoSystem.phaseToSystem(thermoSystem.getPhases()[0]);
-    gasSystem.setNumberOfPhases(1);
-    gasSystem.initProperties();
-    gasOutStream.setThermoSystem(gasSystem);
-
-    thermoSystem = inletStream.getThermoSystem().clone();
-    liquidSystem = thermoSystem.phaseToSystem(thermoSystem.getPhases()[1]);
-    liquidSystem.setNumberOfPhases(1);
-    liquidSystem.initProperties();
-    liquidOutStream.setThermoSystem(liquidSystem);
-    setCalculationIdentifier(id);
+    restoreScrubberPorts(inletStream, gasOutStream, liquidOutStream);
+    super.run(id);
   }
 
   /** {@inheritDoc} */

@@ -4,6 +4,7 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import com.google.gson.GsonBuilder;
 import neqsim.process.costestimation.CostEstimateBasis;
@@ -448,18 +449,32 @@ public class SURFCostEstimator {
       /**
        * Select an existing legacy screening code.
        *
-       * @param value one of the constants on {@link PipeMechanicalDesignCalculator}
+       * <p>
+       * The constants on {@link PipeMechanicalDesignCalculator} are accepted together with their usual written forms,
+       * for example {@code "DNV-OS-F101"} or {@code "ASME B31.8"}. The current DNV-ST-F101 limit states are not a
+       * legacy screening code. Attach them with {@link #dnvStF101Input(DnvStF101PipelineDesignInput)}.
+       * </p>
+       *
+       * @param value one of the constants on {@link PipeMechanicalDesignCalculator} or its written form
        * @return this builder
+       * @throws IllegalArgumentException if the code is not a supported legacy screening code
        */
       public Builder designCode(String value) {
         String checked = requireLineDesignText(value, "design code");
-        if (!PipeMechanicalDesignCalculator.ASME_B31_3.equals(checked)
-            && !PipeMechanicalDesignCalculator.ASME_B31_4.equals(checked)
-            && !PipeMechanicalDesignCalculator.ASME_B31_8.equals(checked)
-            && !PipeMechanicalDesignCalculator.DNV_OS_F101.equals(checked)) {
+        String normalized = checked.trim().toUpperCase(Locale.ROOT).replaceAll("[\\s.\\-]+", "_");
+        if ("DNV_ST_F101".equals(normalized)) {
+          throw new IllegalArgumentException("DNV-ST-F101 limit states are assessed from dnvStF101Input(...); "
+              + "designCode selects a legacy screening code: " + PipeMechanicalDesignCalculator.DNV_OS_F101 + ", "
+              + PipeMechanicalDesignCalculator.ASME_B31_3 + ", " + PipeMechanicalDesignCalculator.ASME_B31_4 + " or "
+              + PipeMechanicalDesignCalculator.ASME_B31_8);
+        }
+        if (!PipeMechanicalDesignCalculator.ASME_B31_3.equals(normalized)
+            && !PipeMechanicalDesignCalculator.ASME_B31_4.equals(normalized)
+            && !PipeMechanicalDesignCalculator.ASME_B31_8.equals(normalized)
+            && !PipeMechanicalDesignCalculator.DNV_OS_F101.equals(normalized)) {
           throw new IllegalArgumentException("Unsupported line-design screening code '" + checked + "'");
         }
-        designCode = checked;
+        designCode = normalized;
         return this;
       }
 
@@ -1582,21 +1597,21 @@ public class SURFCostEstimator {
         + "whatever the estimate class label says");
     if (routeSegments.isEmpty()) {
       if (exportPipelineLengthKm > 0.0) {
-        warnings
-            .add("The aggregate path includes an export pipeline of " + String.format("%.1f", exportPipelineLengthKm)
-                + " km, " + String.format("%.0f", exportPipelineDiameterInches)
-                + " in; set the export pipeline length to 0 or add route segments if there is none");
+        warnings.add(String.format(Locale.ROOT,
+            "The aggregate path includes an export pipeline of %.1f km, %.0f in; "
+                + "set the export pipeline length to 0 or add route segments if there is none",
+            exportPipelineLengthKm, exportPipelineDiameterInches));
       }
       if (infieldFlowlineLengthKm > 0.0) {
-        warnings
-            .add("The aggregate path includes an infield flowline of " + String.format("%.1f", infieldFlowlineLengthKm)
-                + " km, " + String.format("%.0f", infieldFlowlineDiameterInches)
-                + " in; replace it with route segments when the routes are known");
+        warnings.add(String.format(Locale.ROOT,
+            "The aggregate path includes an infield flowline of %.1f km, %.0f in; "
+                + "replace it with route segments when the routes are known",
+            infieldFlowlineLengthKm, infieldFlowlineDiameterInches));
       }
     }
     if (Double.isNaN(treeUnitCostUSD)) {
-      warnings.add("Christmas tree cost is the library rate (" + String.format("%.0f", treePressureRatingPsi) + " psi, "
-          + String.format("%.1f", treeBoreSizeInches) + " in bore); set a project unit cost with setTreeUnitCostUSD");
+      warnings.add(String.format(Locale.ROOT, "Christmas tree cost is the library rate (%.0f psi, %.1f in bore); "
+          + "set a project unit cost with setTreeUnitCostUSD", treePressureRatingPsi, treeBoreSizeInches));
     }
     return warnings;
   }

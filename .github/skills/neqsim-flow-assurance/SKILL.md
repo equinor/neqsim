@@ -1,7 +1,7 @@
 ---
 name: neqsim-flow-assurance
 description: "Flow assurance patterns for NeqSim. USE WHEN: predicting hydrate, wax, asphaltene, CO2/H2S corrosion (NORSOK M-506), mineral scale and brine mixing, valve scale drift and remediation, sulfur S8 deposition, metal-loss screening, pipeline hydraulics, DNV-RP-F109/F105/F104/F110/F114 screening, water hammer, slug flow, thermal analysis or inhibitor dosing. Code patterns plus the governing standards for every threat."
-last_verified: "2026-12-06"
+last_verified: "2026-12-15"
 ---
 
 # Flow Assurance Analysis with NeqSim
@@ -566,6 +566,18 @@ m.calculateArnOnsetPH(); m.calculateCalciumSoapOnsetPH();
 - Guide: `docs/pvtsimulation/flowassurance/naphthenate_precipitation.md`.
 
 ## 4. Pipeline Hydraulics
+
+For Mukherjee-Brill holdup, compare the final segment with the local gas and liquid
+velocity numbers. Horizontal and uphill flow share coefficients. Downhill flow
+uses separate stratified and non-stratified sets. In wet condensate with both
+oil and water present, this correlation uses gas and oil only. Treat the result
+as a two-phase screen. Beggs-Brill mixture viscosity profiles use cP.
+
+For a steady, source-free thermal `OnePhasePipeLine`, check the inlet and outlet
+mass rates and each cell's density times velocity times local area under mesh
+refinement. Cell velocities use the physical density at the local pressure and
+temperature. Staggered face velocities serve the finite-volume equations.
+During transients, include inventory change in the mass balance.
 
 ### Retrograde condensation in long gas lines (shutdown, depressurisation, restart)
 
@@ -1275,6 +1287,16 @@ for (double qgMSm3d : gasRates) {
 > riser and a closed top the cells at the riser show velocity differences of about
 > 10 m/s within 5 s and pressure spikes after about 30 min: do not report
 > closed-riser-top pressures from the model.
+
+### Vertical gas lift with finite-rate mass transfer
+
+For a steady, straight upward leg with separate gas and oil flows, follow the
+[vertical gas-lift setup](../../../docs/fluidmechanics/TwoPhasePipeFlowModel.md#steady-vertical-gas-lift).
+Flash the reservoir stream before adding the injected gas. Keep the combined inlet phase split.
+Use `TwoPhasePipeFlowSystem` with the default solver, common temperature and bidirectional
+film transfer. Compare per-component transfer as well as pressure on two grids. The synthetic
+300 m case in `VerticalGasLiftTest` checks both transfer directions and conservation. Discard
+profiles on failure and report the assumed slip and film geometry to the flow-assurance agent.
 
 ### Gray (1974) Correlation — Gas / Gas-Condensate Vertical Wells
 
@@ -2143,6 +2165,14 @@ impact; `neqsim-electrolyte-systems` for the aqueous-phase corrosivity of wet su
 | 5.5-inch tubing shows no feasible rate for a 1-3 MSm3/d gas-condensate well | Use 7-inch (ID 0.159 m) as the screening tubing and check the liquid-loading minimum before blaming the flowline |
 | A new tie-back looks feasible on its own line but is routed through a shared trunk | Compute the back-pressure the added rate puts on the trunk inlet and compare it with the choke dP of the existing wells (Trestakk: +23/+51/+93 bar for +1.5/+3/+5 kSm3/d on a 12-in trunk against 14-95 bar of headroom); beyond the headroom the existing wells are throttled out or a dedicated line is needed |
 | Trunk ID and host arrival pressure are unknown | Calibrate the arrival pressure to measured wellhead/choke data for each plausible ID (10 and 12 in), show both, and bracket the arrival pressure with the host PSD window instead of reporting one number |
+
+### TransientPipe initialization and stability
+
+For a constant-feed `TransientPipe` check, reconstruct each inlet phase mass rate
+from density, holdup, cross-sectional area and phase velocity at zero time.
+Inspect the full pressure and velocity profiles after advancing. The inherited
+`isSimulationValid()` check alone cannot establish numerical stability. Compare
+CFL 0.5 with 0.1. Values below 0.1 are clamped to 0.1.
 
 ### TwoFluidPipe static terrain initialization
 

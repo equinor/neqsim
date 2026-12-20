@@ -505,16 +505,49 @@ print(summary["validation"])
 
 | What | How |
 |------|-----|
-| Sheet size | `--max-units-per-sheet N`; sheets are split at the cut with the fewest crossing streams |
+| Sheet size | `--max-units-per-sheet N`; automatic cuts favour intact recycle loops, adjacent sheets merge when they fit within the limit and drawing area, and short trains use larger symbols when space permits |
 | Which areas on which sheet | `pfd_sheets: [{title, areas}]` in the basis |
-| BFD blocks | `bfd_blocks: [{name, areas, description}]` in the basis |
+| BFD blocks | `bfd_blocks: [{name, areas, tags, description}]`; select areas, exact unit tags or both. First block wins; unassigned units appear in Other units. |
 | Symbol positions | `layout_overrides: {tag: {x: mm, y: mm}}` in the basis (positions are in the layout spec) |
 | Equipment without a symbol | Drawn as a generic box with the NeqSim class under the tag, listed in the legend, flagged `EQ-GENERIC-SYMBOL` |
 | Balance tolerances | `tolerances: {mass_rel: ..., energy_rel: ...}` in the basis (defaults in `psr_balances.DEFAULT_TOLERANCES`) |
 | Known balance exceptions | `known_balance_exceptions: [{id, explanation}]` in the basis |
+| Idle streams | `known_zero_flow_exceptions: [{id, case, state, explanation}]`; see below |
 | Readiness label | `document.readiness` (SCREENING, CONCEPT, ISSUED FOR REVIEW, ...) and `readiness_note`; a draft basis is capped at SCREENING |
 | Standards | `--standards my_register.yaml`; requirement matrices in `requirement_matrices` of the basis |
 | Standard conditions | `--std-temperature`, `--std-pressure` (or `conventions.standard_conditions` in a given basis) |
+
+### Single-area stages and expected idle streams
+
+```yaml
+bfd_blocks:
+  - {name: Stage 1, tags: [M-1, K-1, E-1]}
+  - {name: Stage 2, tags: [M-2, K-2, E-2]}
+known_zero_flow_exceptions:
+  - {id: S002, case: A, state: closed, explanation: Anti-surge bypass idle at design flow}
+```
+
+Inter-block recycles follow the stream connections and appear as return arrows. For a particular PFD grouping,
+use `pfd_sheets` with `tags`; explicit sheets are not merged, but may split to maintain legibility.
+
+Use one entry per stream. Omit `case` only if the explanation applies in every case. Specify `state: closed`
+only for a confirmed closure; otherwise the stream table says “no flow”. Compositions remain n/a. `DATA-ZERO-FLOW`
+passes with explanations only when every flagged stream/case has a documented, numerically empty flow.
+Unexplained pairs and invalid compositions at nonzero flow still warn.
+
+### Narrative result keys
+
+Use `[[unit:K-1:extras.speed_rpm:B|.0f]]` for compressor speed in case B. `power_kw`, `duty_kw` and `dp_bar`
+are direct keys; prefix the following equipment-specific keys with `extras.`:
+
+| Category | Optional keys under `extras` |
+|---|---|
+| Compressor | `speed_rpm`, `pressure_ratio`, `isentropic_efficiency`, `polytropic_efficiency`, `polytropic_head_kj_kg` |
+| Pump | `isentropic_efficiency` |
+| Valve | `opening_percent` |
+
+Other categories provide no extras. Only available results are included. Check the unit or stream's `results`
+for the requested case in `process_data.json`; `DOC-REFS-RESOLVED` suggests nearby available paths on failure.
 
 ## Accessible PFD line styles
 

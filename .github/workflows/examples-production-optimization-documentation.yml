@@ -19,8 +19,10 @@ on:
       - 'docs/test_convert_notebooks.py'
       - 'examples/notebooks/**'
       - 'devtools/*optimization*'
+      - 'devtools/pyproject.toml'
+      - 'devtools/uv.lock'
       - 'devtools/tests/*optimization*'
-      - 'devtools/tests/test_optimizer_guide_examples.py'
+      - 'devtools/tests/optimization/**'
       - 'devtools/tests/test_field_to_facility_living_workflow.py'
       - 'devtools/optimization_java_fragments/**'
       - 'devtools/neqsim_dev_setup.py'
@@ -56,7 +58,7 @@ jobs:
           cache-dependency-glob: devtools/uv.lock
       - name: Compile and execute documentation and affected Java regressions
         run: >-
-          ./mvnw -B -ntp
+          ./mvnw -B -ntp -pl :neqsim-process
           -Dtest=PracticalOptimizationDocumentationTest,OptimizationEntryDocumentationTest,ProductionOptimizationGuideExamplesTest,ProcessModelOptimizationOverviewDocumentationTest,OptimizationGuideExamplesTest,CapacityOptimizationDocumentationTest,OptimizationIntegrationDocumentationTest,ProcessOptimizationEngineOperatingPointTest,ProcessOptimizationEngineTest,ProductionOptimizerSelectedPointTest,ProductionOptimizerTest,ProductionOptimizerAdvancedTest,FlowRateOptimizerTest,ProcessModelOptimizationViewTest,BatchStudyTest,BatchStudyDocumentationRegressionTest,PressureBoundaryOptimizerTest,PressureBoundaryCapacityIntegrationTest,SteadyStateDetectorTest,SteadyStateDocumentationRegressionTest,SQPoptimizerTest,SQPDocumentationRegressionTest,CompressorCapacityPowerUnitsTest,StreamFlowRateInvalidationTest,StreamTest,StreamPerformanceOptionsTest,StreamTransientStateTransactionTest,FluidMagicInputTest,RecombinationFlashGeneratorTest,RecombinationFlashGeneratorRateConsistencyTest,LoopDetectorFlowConservationTest,LoopedPipeNetworkOperatingPointTest,LoopedPipeNetworkTest,NetworkValidationBenchmarkTest
           test dependency:build-classpath -Dmdep.outputFile=target/optimization-classpath.txt
       - name: Install latest NeqSim and documented Python dependencies
@@ -67,18 +69,18 @@ jobs:
         env:
           MPLBACKEND: Agg
         run: |
-          uv run --project devtools --locked --group test --group optimization-docs python -m unittest devtools.tests.test_practical_optimization_examples -v
-          uv run --project devtools --locked --group test --group optimization-docs python -m unittest devtools.tests.test_optimization_entry_examples -v
+          uv run --project devtools --locked --group test --group optimization-docs python -m unittest devtools.tests.optimization.test_practical_optimization_examples -v
+          uv run --project devtools --locked --group test --group optimization-docs python -m unittest devtools.tests.optimization.test_optimization_entry_examples -v
       - name: Execute Python documentation against current Java source
         env:
           MPLBACKEND: Agg
         run: |
           export NEQSIM_TEST_CLASSPATH="$PWD/target/classes:$PWD/target/test-classes:$(cat target/optimization-classpath.txt)"
-          uv run --project devtools --locked --group test --group optimization-docs python -m unittest devtools.tests.test_practical_optimization_examples -v
-          uv run --project devtools --locked --group test --group optimization-docs python -m unittest devtools.tests.test_optimization_entry_examples -v
+          uv run --project devtools --locked --group test --group optimization-docs python -m unittest devtools.tests.optimization.test_practical_optimization_examples -v
+          uv run --project devtools --locked --group test --group optimization-docs python -m unittest devtools.tests.optimization.test_optimization_entry_examples -v
           uv run --project devtools --locked --group test --group optimization-docs python src/test/python/test_production_optimization_guides.py
-          uv run --project devtools --locked --group test --group optimization-docs devtools/tests/test_optimizer_guide_examples.py
-          uv run --project devtools --locked --group test --group optimization-docs devtools/tests/test_optimization_integration_examples.py
+          uv run --project devtools --locked --group test --group optimization-docs devtools/tests/optimization/test_optimizer_guide_examples.py
+          uv run --project devtools --locked --group test --group optimization-docs devtools/tests/optimization/test_optimization_integration_examples.py
           uv run --project devtools --locked --group test --group optimization-docs python -m unittest devtools.tests.test_field_to_facility_living_workflow -v
       - name: Verify notebook conversion and documentation search
         run: |
@@ -108,7 +110,7 @@ jobs:
           cache-dependency-glob: devtools/uv.lock
       - name: Compile workspace classes and prepare notebook classpath
         run: >-
-          ./mvnw -B -ntp -DskipTests compile dependency:build-classpath
+          ./mvnw -B -ntp -pl :neqsim-process -DskipTests compile dependency:build-classpath
           -Dmdep.outputFile=target/neqsim-dev-classpath.txt
       - name: Install notebook dependencies
         run: uv sync --project devtools --group optimization-notebooks --upgrade-package neqsim

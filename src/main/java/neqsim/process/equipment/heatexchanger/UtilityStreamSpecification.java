@@ -22,6 +22,21 @@ public class UtilityStreamSpecification implements Serializable {
   private double overallHeatTransferCoefficient = Double.NaN; // W/(m^2*K)
 
   /**
+   * Copies the utility-side design conditions, including any unspecified values.
+   *
+   * @return independent utility specification in the same units
+   */
+  public UtilityStreamSpecification copy() {
+    UtilityStreamSpecification result = new UtilityStreamSpecification();
+    result.supplyTemperature = getSupplyTemperature();
+    result.returnTemperature = getReturnTemperature();
+    result.approachTemperature = getApproachTemperature();
+    result.heatCapacityRate = getHeatCapacityRate();
+    result.overallHeatTransferCoefficient = getOverallHeatTransferCoefficient();
+    return result;
+  }
+
+  /**
    * Returns the utility supply temperature in Kelvin.
    *
    * @return supply temperature in Kelvin

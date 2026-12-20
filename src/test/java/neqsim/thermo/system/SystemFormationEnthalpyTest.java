@@ -187,18 +187,32 @@ class SystemFormationEnthalpyTest {
     assertTrue(fluid.getTemperature() > 700.0);
     assertTrue(fluid.getComponent("CO2").getNumberOfMolesInPhase() > initialCO2);
     assertEquals(inlet, fluid.getEnthalpy(), Math.abs(inlet) * 1.0e-7);
-    // Independent integration of each species' polynomial from 298.15 K plus departure.
+    // Independently integrate Cp rather than assuming one polynomial across the 800 K join.
     double independent = fluid.getPhase(0).getHresTP();
     for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
       ComponentInterface c = fluid.getComponent(i);
-      double t = fluid.getTemperature();
-      double tr = 298.15;
-      double sensible = c.getCpA() * (t - tr) + c.getCpB() / 2 * (t * t - tr * tr)
-          + c.getCpC() / 3 * (Math.pow(t, 3) - Math.pow(tr, 3)) + c.getCpD() / 4 * (Math.pow(t, 4) - Math.pow(tr, 4))
-          + c.getCpE() / 5 * (Math.pow(t, 5) - Math.pow(tr, 5));
+      double sensible = integrateHeatCapacity(c, fluid.getTemperature());
       independent += c.getNumberOfMolesInPhase() * (c.getIdealGasEnthalpyOfFormation() + sensible);
     }
     assertEquals(inlet, independent, Math.abs(inlet) * 1.0e-7);
+  }
+
+  /**
+   * Composite Simpson quadrature of the ideal molar heat capacity. This tests the analytic enthalpy primitives
+   * independently, including the transition from the database polynomial to the Shomate fit.
+   *
+   * @param component species in the flashed mixture
+   * @param temperature final temperature in K
+   * @return sensible enthalpy change from 298.15 K in J/mol
+   */
+  private static double integrateHeatCapacity(ComponentInterface component, double temperature) {
+    int panels = 2048;
+    double step = (temperature - 298.15) / panels;
+    double sum = component.getCp0(298.15) + component.getCp0(temperature);
+    for (int i = 1; i < panels; i++) {
+      sum += (i % 2 == 0 ? 2.0 : 4.0) * component.getCp0(298.15 + i * step);
+    }
+    return sum * step / 3.0;
   }
 
   private void flash(SystemInterface fluid) {

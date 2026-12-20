@@ -382,6 +382,53 @@ def test_bfd(tmp_path):
     assert pd._import_mupdf().open(man["pdf"]).page_count == 1
 
 
+def test_single_area_blocks_preserve_recycle_direction(tmp_path):
+    data = _demo()
+    tags = [u["tag"] for u in data["equipment"]]
+    data["areas"] = [{"name": "train", "units": tags}]
+    for unit in data["equipment"]:
+        unit["area"] = "train"
+    blocks = [{"name": "Inlet", "tags": tags[:2]}, {"name": "Compression", "tags": tags[2:]}]
+    manifest = pd.build_bfd(data, str(tmp_path), blocks=blocks)
+    assert len(manifest["blocks"]) == 2
+    spec = json.load(open(manifest["spec"], encoding="utf-8"))
+    assert [e["streams"] for e in spec["edges"] if e["back_edge"]] == [["S010"]]
+
+
+def test_short_linear_train_uses_sheet_without_whitespace_warning(tmp_path):
+    import pfd_layout_check
+    from psr_layout_fixtures import synthetic_data
+
+    data = synthetic_data(3, 1, cross_prob=0)
+    sheet, = pd.build_pfd(data, str(tmp_path))["sheets"]
+    review = pfd_layout_check.review(sheet["svg"], kind="pfd")
+    assert review.status == "PASS", review.to_markdown()
+
+
+def test_merge_neighbouring_sheet_after_area_split(tmp_path):
+    from psr_layout_fixtures import synthetic_data
+
+    data = synthetic_data(12, 1, cross_prob=0)
+    tags = data["areas"][0]["units"]
+    data["areas"] = [{"name": "train", "units": tags[:9]}, {"name": "end", "units": tags[9:]}]
+    sheets = pd.build_pfd(data, str(tmp_path), max_units_per_sheet=8)["sheets"]
+    assert [s["units"] for s in sheets] == [tags[:4], tags[4:]]
+    assert sheets[0]["connectors"][0]["other_sheet"] == 2
+
+
+def test_cut_between_recycle_stages_outside_middle_band(tmp_path):
+    from psr_layout_fixtures import synthetic_data
+
+    data = synthetic_data(10, 1, cross_prob=0)
+    tags = data["areas"][0]["units"]
+    for sid, start, end in (("S012", 0, 1), ("S013", 2, 9)):
+        data["streams"].append(_stream(sid, "return", "internal", tags[end], tags[start], 10))
+        data["equipment"][end]["outlet_streams"].append(sid)
+        data["equipment"][start]["inlet_streams"].append(sid)
+    sheets = pd.build_pfd(data, str(tmp_path), max_units_per_sheet=8)["sheets"]
+    assert [s["units"] for s in sheets] == [tags[:2], tags[2:]]
+
+
 def test_bfd_custom_blocks_and_case(tmp_path):
     data = _demo()
     man = pd.build_bfd(
@@ -548,3 +595,94 @@ def test_stream_diamond_size(built):
     ]
     assert sizes and min(sizes) >= 1.5
     assert pd.DIAMOND >= 5.6
+
+
+def test_single_colour_sheet(tmp_path):
+    from pathlib import Path
+
+    manifest = pd.build_pfd(_demo(), str(tmp_path), single_sheet=True,
+                            sheet_size="A1", colour=True, max_units_per_sheet=2)
+    assert len(manifest["sheets"]) == 1
+    svg = Path(manifest["sheets"][0]["svg"]).read_text(encoding="utf-8")
+    assert 'width="841mm" height="594mm"' in svg
+    for ink in ("#D55E00", "#009E73", "#0072B2"):
+        assert 'stroke="' + ink + '"' in svg
+        assert 'fill="' + ink + '"' in svg
+    assert "Mixed / unknown" in svg
+
+
+def test_linked_views(tmp_path):
+    from pathlib import Path
+    import math
+    data = _demo()
+    data["streams"][0]["results"]["A"]["vol_actual_m3_h"] = 360
+    register = {"equipment": [{"tag": "MIX-100", "moduleLength_m": 4,
+                                "moduleHeight_m": 2, "moduleWidth_m": 3}]}
+    man = pd.build_pfd(data, str(tmp_path), register=register, velocity=10)
+    layout = json.loads((tmp_path/"geometry.json").read_text())
+    assert layout["units_m"]["MIX-100"]["centreElevation"] == 1
+    assert "SEP-100" in layout["unplaced"]
+    assert math.isclose(layout["lines"][0]["bore_m"], math.sqrt(0.04/math.pi))
+    assert "MIX-100" in (tmp_path/"layout.svg").read_text()
+    assert 'data-stream="S001"' in Path(man["html"]).read_text()
+
+
+@pytest.mark.parametrize(
+    "category,java_class,liquids,bottom",
+    [
+        ("separator", "GasScrubber", [("oil", 740)], "L0"),
+        ("separator", "Separator", [("liquid", None)], "L0"),
+        ("column", "DistillationColumn", [("oil", 800)], "L0"),
+        ("column", "SimpleTEGAbsorber", [("aqueous", None)], "L0"),
+        ("separator", "ThreePhaseSeparator", [("oil", None), ("aqueous", None)], "L1"),
+        ("separator", "ThreePhaseSeparator", [("aqueous", 980), ("oil", 1100)], "L1"),
+    ],
+)
+def test_vessel_nozzles_and_first_segments(tmp_path, category, java_class, liquids, bottom):
+    """Test actual path endpoints, including empty gas and reversed liquid density."""
+    products = [
+        _stream("G", "unknown", "product", "V", None, 0.0),
+    ]
+    for i, (phase, density) in enumerate(liquids):
+        products.append(
+            _stream(f"L{i}", "out", "product", "V", None, 1.0,
+                    [{"type": phase, "mass_fraction": 1.0, "density_kg_m3": density}])
+        )
+    unit = _unit("V", category, java_class, "a", ["F"], [s["id"] for s in reversed(products)])
+    unit["outlet_phases"] = {"G": "gas"}
+    data = {
+        "equipment": [unit],
+        "streams": [_stream("F", "feed", "feed", None, "V", len(liquids)), *products],
+    }
+    manifest = pd.build_pfd(data, str(tmp_path), title_block=TB)
+    with open(manifest["spec"], encoding="utf-8") as fp:
+        sheet = json.load(fp)["sheets"][0]
+    vessel = sheet["units"][0]
+    paths = {path["stream"]: path["points"] for path in sheet["paths"]}
+    for port in vessel["ports"]["out"]:
+        sid = port["stream"]
+        (x, y), (x1, y1) = paths[sid][:2]
+        assert [x, y] == [port["x"], port["y"]]
+        if sid in ("G", bottom):
+            sign = -1 if sid == "G" else 1
+            assert x == x1 == vessel["x"]
+            assert y == pytest.approx(vessel["y"] + sign * vessel["h"] / 2, abs=0.02)
+            assert sign * (y1 - y) > 0
+        else:
+            assert y == y1 and x1 > x
+            assert x == pytest.approx(vessel["x"] + vessel["w"] / 2, abs=0.02)
+
+
+def test_two_gas_products_have_distinct_top_nozzles(tmp_path):
+    data = _demo()
+    data["streams"][3]["results"]["A"]["phases"] = [{"type": "gas"}]
+    manifest = pd.build_pfd(data, str(tmp_path), title_block=TB)
+    with open(manifest["spec"], encoding="utf-8") as fp:
+        sheet = json.load(fp)["sheets"][0]
+    vessel = next(u for u in sheet["units"] if u["tag"] == "SEP-100")
+    gas = [v for v in vessel["ports"]["out"] if v["stream"] in ("S003", "S004")]
+    assert len({v["x"] for v in gas}) == 2
+    for port in gas:
+        assert port["y"] == pytest.approx(vessel["y"] - vessel["h"] / 2, abs=0.02)
+        path = next(r for r in sheet["paths"] if r["stream"] == port["stream"])
+        assert path["points"][1][1] < port["y"]

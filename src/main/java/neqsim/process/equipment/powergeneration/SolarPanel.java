@@ -1,5 +1,6 @@
 package neqsim.process.equipment.powergeneration;
 
+import neqsim.process.mechanicaldesign.powergeneration.ElectricalSupplyMechanicalDesign;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -14,6 +15,22 @@ import neqsim.process.equipment.ProcessEquipmentBaseClass;
  * @author esol
  */
 public class SolarPanel extends ProcessEquipmentBaseClass {
+  /** Persistent mechanical design basis for this unit. */
+  private ElectricalSupplyMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public ElectricalSupplyMechanicalDesign getMechanicalDesign() {
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new ElectricalSupplyMechanicalDesign(this));
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    getMechanicalDesign();
+  }
+
   private static final long serialVersionUID = 1000;
   static Logger logger = LogManager.getLogger(SolarPanel.class);
 
@@ -88,6 +105,33 @@ public class SolarPanel extends ProcessEquipmentBaseClass {
    */
   public double getPower() {
     return power;
+  }
+
+  /**
+   * Returns the active panel area.
+   *
+   * @return active panel area in square metres
+   */
+  public double getPanelArea() {
+    return panelArea;
+  }
+
+  /**
+   * Returns the incident irradiance.
+   *
+   * @return incident irradiance in W/m2
+   */
+  public double getIrradiance() {
+    return irradiance;
+  }
+
+  /**
+   * Returns the electrical conversion efficiency.
+   *
+   * @return electrical conversion efficiency in fractional units
+   */
+  public double getEfficiency() {
+    return efficiency;
   }
 
   /** {@inheritDoc} */

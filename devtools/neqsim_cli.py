@@ -293,13 +293,19 @@ def _print_usage():
     print("  (TASK is a folder path, or a folder name inside the task root)")
     print()
     print("Task destination:")
-    print("  folder-status      Show effective folder sources and preview saving a base (--base PATH)")
-    print("  setup-migration    Show configured roots or move approved folder contents (--help)")
+    print(
+        "  folder-status      Show effective folder sources and preview saving a base (--base PATH)"
+    )
+    print(
+        "  setup-migration    Show configured roots or move approved folder contents (--help)"
+    )
     print(
         "  --set-task-root P  Create new tasks in folder P ('cwd' follows the terminal)"
     )
     print("  --show-task-root   Print the task folder")
-    print("                     Default: installed setup profile or checkout/toolkit default")
+    print(
+        "                     Default: installed setup profile or checkout/toolkit default"
+    )
     print(
         "  --reset-task-root  Remove the saved setting (existing tasks are unchanged)"
     )
@@ -319,7 +325,9 @@ def _print_usage():
         "  --set-document-root P    Read documents from folder P and all its subfolders"
     )
     print("  --show-document-root     Print the document folder")
-    print("                           Default: installed setup profile or not configured")
+    print(
+        "                           Default: installed setup profile or not configured"
+    )
     print("  --reset-document-root    Remove the saved document root")
     print("  documents [PATTERN]      List documents under the document root")
     print("  documents --index [DIR]  Refresh a task's document_root_index.md")
@@ -761,7 +769,10 @@ def _handle_base_folder(argv):
             print(f"Could not save base folder: {error}")
             sys.exit(2)
         print(f"Base folder: {stored}")
-        for label, key in (("Task folders", "task_root"), ("Source documents", "document_root")):
+        for label, key in (
+            ("Task folders", "task_root"),
+            ("Source documents", "document_root"),
+        ):
             path, source = new_task.root_choice(key, {"base_folder": stored})
             print(f"{label}: {path} ({source})")
         for key in ("task_root", "task_roots", "document_root"):

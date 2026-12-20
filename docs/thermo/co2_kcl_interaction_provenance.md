@@ -1919,7 +1919,7 @@ scientific tolerance changes in this increment.
 derivative-complete dielectric mixing rule can explain the single-salt CO2
 discrepancy without changing an equation or fitting a coefficient. The source is
 Mousavi, Chapoy and Burgass (2024), DOI
-[10.1016/j.fluid.2024.114158](https://doi.org/10.1016/j.fluid.2024.114158),
+[10.1002/ghg.2298](https://doi.org/10.1002/ghg.2298),
 Tables A11--A13, retained under CC BY 4.0 in
 `co2_kcl_solubility_mousavi_chapoy_burgass2024.csv`. Tables A11 and A13 (10 and
 22 wt% KCl) are the predeclared identification families; Table A12 (15 wt% KCl)
@@ -2161,4 +2161,89 @@ fit had an implied scale inside 0.5–1.0. The evidence collector requires 146
 data rows, including one fit in each calibration direction. The number of
 converged sensitivity states and the numerical fit values come from the CSV
 for each run. [CI shard and evidence](https://github.com/equinor/neqsim/actions/runs/48019577650/job/147318323914)
+
+## Independent Mackenzie absolute-Bunsen diagnostic (2026-12-12)
+
+`KClCO2Mackenzie1877BunsenAssessmentTest` retains twelve preferred
+IUPAC-NIST SDS values from Mackenzie's 1877 KCl/CO2 family at 281, 288 and
+295 K and 0.864--3.895 mol KCl/kg water. This is an absolute-solubility
+diagnostic, distinct from the pure-water-normalized Markham-Kobe salt-effect
+holdout. It is not calibration data. The compilation's replicate dispersion,
+outlier choices, corrected high-salt density, historical Bunsen-definition
+ambiguity and marginal-quality qualification are retained beside the fixture.
+
+The no-fit comparison maps calculated CO2 molality to the source Bunsen
+coefficient using the source relative density, 22.41397 L/mol at STP, and the
+calculated CO2 partial pressure. The production Furst scale gives log-RMSE
+`0.166462` and signed mean log residual `-0.165624`; the complete CO2-ion
+Furst ablation gives log-RMSE `0.483708` and signed mean log residual
+`+0.371305`. Production is closer in 8/12 states and is strongly preferred
+at moderate and high KCl, while the ablation is closer at all three lowest-salt
+states. Every state retains GAS+AQUEOUS topology. Maximum component imbalance
+is `7.11e-15` mol and maximum molecular log-fugacity residual is `2.21e-13`.
+
+**Disposition.** This independent historical family confirms that the complete
+existing Furst block is materially active and generally directionally necessary
+as KCl concentration rises. The production result nevertheless underpredicts
+the absolute coefficient systematically. Because this source has no matched
+pure-water row and the compiler flags an observable-definition ambiguity, that
+bias cannot be assigned uniquely to the pure-water reference or KCl response.
+It therefore supports neither a parameter update nor an equation change.
+
+The missing evidence is a modern, license-compatible absolute KCl/CO2 family
+with a matched pure-water reference, reported equilibrium CO2 partial pressure,
+row-level uncertainty and an unambiguous observable definition (or licensed
+row-level Zhao et al. data). The Mousavi A11+A13 calibration/identifiability
+split, A12 holdout, Markham-Kobe family, Table A.24 mixed brine and independent
+hydrate and adjacent-salt controls remain frozen. No production equation,
+database parameter, hydrate term, empirical temperature offset or tolerance is
+changed.
+
+## Independent pure-water normalization of Mackenzie KCl (2026-12-12)
+
+`KClCO2MackenzieWaterNormalizedAssessmentTest` pairs the twelve retained
+Mackenzie KCl states with independent IUPAC-NIST pure-water Bunsen controls at
+281.15, 288.15 and 294.90 K. The model evaluates pure water and KCl at the
+Mackenzie temperatures 281, 288 and 295 K; the source separations are therefore
+0.15, 0.15 and 0.10 K and are not interpolated. The first two pure-water values
+are the compiler values 1.2809 and 1.0020 from
+[NIST SRD 106 system 62-3](https://srdata.nist.gov/solubility/sol_detail.aspx?sysID=62_3).
+The 295 K pair uses the predeclared arithmetic mean 0.8250 of Sechenov's two
+294.90 K observations, 0.823 and 0.827, from
+[NIST SRD 106 system 62-8](https://srdata.nist.gov/solubility/sol_detail.aspx?sysID=62_8).
+
+For each paired state, the retained diagnostic forms
+
+$$
+R_{\mathrm{source}} =
+\frac{\alpha_{\mathrm{KCl,source}}}{\alpha_{\mathrm{water,source}}},
+\qquad
+R_{\mathrm{model}} =
+\frac{\alpha_{\mathrm{KCl,model}}}{\alpha_{\mathrm{water,model}}},
+\qquad
+r = \ln\left(\frac{R_{\mathrm{model}}}{R_{\mathrm{source}}}\right).
+$$
+
+The production pure-water Bunsen coefficients are 0.970575, 0.802073 and
+0.672937, with absolute log residuals -0.277430, -0.222554 and -0.203731.
+After pure-water normalization, production gives log-RMSE `0.0746933` and
+signed mean log residual `+0.0689477`. Complete CO2-ion Furst ablation gives
+log-RMSE `0.681145` and signed mean log residual `+0.605877`. Production is
+closer in all 12 states. Every production and ablated state retains
+GAS+AQUEOUS topology; maximum component imbalance is below `7.11e-15` mol
+and maximum molecular log-fugacity residual is below `1.67e-12`.
+
+**Root-cause disposition.** Most of the earlier absolute negative bias is
+already present in the independent pure-water comparison. The existing
+CO2-ion Furst block is necessary for the KCl salt response; removing it makes
+all twelve normalized states materially worse. Production retains a smaller
+positive normalized bias, corresponding to slightly too weak salting-out over
+this historical family, but the cross-source pairing, 0.10--0.15 K mismatch
+and historical observable limitations do not identify a defensible parameter
+change. The smallest supported next model target is therefore the pure-water
+CO2 aqueous standard-state or fugacity formulation. No production equation,
+database parameter, hydrate term, empirical temperature offset, solver
+tolerance or calibration role changes in this increment. Mousavi A11+A13 and
+A12, Markham-Kobe, Table A.24, Dholabhai/Burgass and adjacent-salt controls
+remain frozen.
 

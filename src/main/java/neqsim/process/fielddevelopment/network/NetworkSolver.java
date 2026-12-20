@@ -319,7 +319,6 @@ public class NetworkSolver implements Serializable {
    */
   private void solveFixedManifoldPressure() {
     for (int iter = 0; iter < maxIterations; iter++) {
-      double totalRate = 0;
       double maxChange = 0;
 
       for (WellNode node : wellNodes) {
@@ -343,7 +342,6 @@ public class NetworkSolver implements Serializable {
         node.wellheadPressure = whpRequired;
         node.flowlinePressureDrop = estimateFlowlinePressureDrop(node);
 
-        totalRate += node.allocatedRate;
       }
 
       lastIterations = iter + 1;

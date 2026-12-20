@@ -371,6 +371,15 @@ The subset remains qualified for aqueous activity and water/osmotic targets only
 `GAS_AQUEOUS_VLE` fails closed through the observable-specific gate. No Pitzer coefficient, Henry
 correlation, Poynting correction, or reaction row is changed to fit these six points.
 
+For a per-solute runtime report, use `SystemPitzer.getGasSolubilityDiagnostic("CO2")` after
+initializing the current component amounts. It reports the actual Henry reference, the separate
+IAPWS temperature-range status, any insoluble numerical limit, the current pressure in bara,
+and the existing ionic and neutral coverage records. It explicitly reports no aqueous pressure
+correction and no qualified gas-solubility state. Complete sulfate interactions and qualified
+aqueous activities therefore remain distinguishable from the rejected gas-aqueous observable.
+The report is also available for H2/CH4 compatibility paths without adding missing parameters
+or changing the flash equations. See [Henry reference diagnostics](henry_law_reference.md#inspecting-a-pitzer-gas-solubility-request).
+
 ### Qualified public-domain Na-K-Cl subset
 
 `PitzerParameterDatasets.applyPhreeqcSodiumPotassiumChloride` installs the coherent subset

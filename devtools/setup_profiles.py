@@ -30,7 +30,9 @@ def profile_defaults():
             raise ValueError(f"Setup profile {entry.name!r} must return a mapping")
         for key, value in values.items():
             if key not in PROFILE_KEYS:
-                raise ValueError(f"Setup profile {entry.name!r} has unknown key {key!r}")
+                raise ValueError(
+                    f"Setup profile {entry.name!r} has unknown key {key!r}"
+                )
             if not isinstance(value, str):
                 raise ValueError(
                     f"Setup profile {entry.name!r} must give an absolute path for {key}"

@@ -49,6 +49,24 @@ Published reference-EOS formulations can represent density, speed of sound, and 
 ### Application
 GERG-2008 is the standard reference equation for **natural gas** transport, processing, and custody transfer. It covers 21 components typical of natural gas.
 
+### Checking impurity coverage
+
+When you add a new database component, `SystemGERG2008Eos` and `SystemEOSCGEos`
+warn if the selected model has no explicit slot for it. For example, NO and
+methanol can be omitted during normalization, while standard GERG can treat
+SO2 and MEA as hydrocarbons. Select a model with suitable fluid and binary
+parameters before interpreting density or compressibility.
+
+For GERG with ammonia, call `useAmmoniaExtendedModel()` before adding ammonia
+to avoid the warning. Selecting the extension after adding ammonia still works.
+EOS-CG has named slots for ammonia, SO2 and MEA. A named slot alone does not
+establish the accuracy of a particular mixture.
+
+The compatibility mapping below still applies. The default Log4j2 configuration
+sends warnings to standard error once per new component per system. If your
+application supplies its own logging configuration, enable WARN for
+`neqsim.thermo.util.gerg.ReferenceFluidMapping`.
+
 ### Supported Components (21)
 Methane, Nitrogen, Carbon Dioxide, Ethane, Propane, Butanes, Pentanes, Hexane, Heptane, Octane, Nonane, Decane, Hydrogen, Oxygen, Carbon Monoxide, Water, Helium, Argon.
 
@@ -83,6 +101,27 @@ and global phase stability require additional calculations.
 
 Density results are reused at identical states. The cache is isolated by model,
 thread and phase branch.
+
+#### Pure CO₂ on an SRK phase
+
+Calling `phase.getDensity_GERG2008()` on an SRK phase evaluates the GERG density
+at the current temperature, pressure and composition. The phase type selects the
+density branch. For example, pure CO₂ at 20 °C gives the following values after
+`TPflash()` and `initProperties()`:
+
+| Pressure (bara) | SRK type | SRK density (kg/m³) | GERG density (kg/m³) |
+| ---: | --- | ---: | ---: |
+| 55 | GAS | 170.43 | 172.93 |
+| 58 | OIL | 663.09 | 775.83 |
+| 60 | OIL | 673.70 | 782.51 |
+
+Here `OIL` denotes the nonaqueous liquid phase. Below the critical temperature,
+standard SRK classifies the solved pure CO₂ root using its unshifted critical
+molar volume $RT_c/(3P_c)$. The generic volume-to-covolume threshold can label
+this dense root as gas and send the GERG lookup to the low-density branch.
+
+Use a GERG flash when the equilibrium itself must follow GERG. The phase-level
+lookup inherits the SRK phase choice even where the two saturation curves differ.
 
 ### Fugacity derivatives
 
@@ -316,35 +355,20 @@ unlumped 130 g/mol fraction and the molar-mass match after lumping.
 
 ## 3. GERG-2008-H2 (Hydrogen Enhanced)
 
-**Full Name:** Extension of the equation of state for natural gases GERG-2008 with improved hydrogen parameters.
-**Authors:** R. Beckmüller, M. Thol, I. Sampson, E.W. Lemmon, R. Span (Ruhr-Universität Bochum, NIST).
+This option uses Tables 1–3 of [Beckmüller et al. (2021)](https://doi.org/10.1063/5.0040533).
+It combines the GERG pure-fluid equations for methane, nitrogen, carbon monoxide and carbon dioxide
+with Leachman normal hydrogen (33.145 K, 15.508 mol/L). Each of the four hydrogen binaries has
+its own reducing parameters and departure function. The supplementary parameter set requires
+different pure-fluid equations and is incompatible with this combination.
 
-### Application
-GERG-2008-H2 is an extension of GERG-2008 with **improved hydrogen binary interaction parameters**. This extension is particularly important for:
-- Hydrogen-rich natural gas blends (power-to-gas applications)
-- Hydrogen transport in existing natural gas pipelines
-- CO₂-H₂ mixtures in CCS with hydrogen
+Other pairs, including ethane and propane with hydrogen, retain their GERG binary parameters.
+Their calculated properties can still change because the hydrogen equation and critical point change.
+The hydrogen energy and entropy reference also changes, so use the same model on both sides of an energy balance.
 
-### Key Improvements
-The GERG-2008-H2 model includes:
-- Updated binary reducing parameters for hydrogen with methane, nitrogen, CO₂, and other hydrocarbons
-- **New departure function** for N₂-H₂ (Model 8)
-- **New departure function** for CO₂-H₂ (Model 9)
-- Extended validation range for hydrogen-containing mixtures
-
-### Expected Differences from GERG-2008
-
-| Binary System | Typical Density Difference |
-|---------------|---------------------------|
-| CH₄-H₂        | ~0.1-0.25%               |
-| N₂-H₂         | ~0.05-0.5%               |
-| CO₂-H₂        | ~1-1.5% (largest)        |
-| C₂H₆-H₂       | ~0.5-0.8%                |
-
-Differences increase with:
-- Higher hydrogen content
-- Higher pressure
-- Lower temperature
+The regression test checks pressure, heat capacity, speed of sound, enthalpy, entropy and Helmholtz
+energy at all 16 states in Table 12 (40 mol% hydrogen). For example, 60 mol% CO₂ and 40 mol% H₂
+at 400 K and 2000 mol/m³ give 6.489091224 MPa. Agreement with the paper verifies the implementation.
+Accuracy relative to standard GERG depends on composition, conditions and property.
 
 ### Usage in NeqSim
 
@@ -477,11 +501,8 @@ The EOS-CG-2021 publication defines a 16-component CCS model: CO₂, water, N₂
 
 Recent updates refreshed the EOS-CG component tables with the EOS-CG-2021 gas constant, MDEA pure-fluid parameters, and binary reducing parameters, improving consistency with the current CCS-mixture model.
 
-The [CO2/SO2 mixture example and numerical validation boundary](eoscg_co2_so2)
-document the initialization-order repair for issue #3702. With that repair, the
-95 mol% CO2 / 5 mol% SO2 flash at 298.15 K and 50 bara converges to gas and liquid;
-the earlier density-root limitation applies to versions without this repair.
-The linked example checks each phase's pressure and the component inventories.
+The [CO2/SO2 mixture example](eoscg_co2_so2) shows how to check phase pressure
+and component inventories in a two-phase flash.
 
 For a requested liquid density, EOS-CG uses the same Chebyshev refinement as
 GERG-2008, with pressure and slope evaluated by the EOS-CG kernel. A positive-
@@ -507,10 +528,6 @@ To use EOS-CG in NeqSim, use the `SystemEOSCGEos` class. This introductory examp
 uses pure CO2 gas at 298.15 K and 10 bara, also covered by the repository's CO2
 density regression. Mixture flashes require separate convergence and accuracy
 validation for the intended composition and operating range.
-
-The previously shown 95 mol% CO2 / 5 mol% SO2 flash at 298.15 K and 50 bara
-fails density-root convergence in the current implementation. The reproducible
-limitation is tracked in [issue #3702](https://github.com/equinor/neqsim/issues/3702).
 
 ```java
 import org.apache.logging.log4j.LogManager;
@@ -545,7 +562,7 @@ public final class EosCgExample {
 ## 6. Literature References
 
 1.  **GERG-2008:** Kunz, O., & Wagner, W. (2012). *The GERG-2008 Wide-Range Equation of State for Natural Gases and Other Mixtures: An Expansion of GERG-2004*. Journal of Chemical & Engineering Data, 57(11), 3032–3091.
-2.  **GERG-2008-H2:** Beckmüller, R., Thol, M., Sampson, I., Lemmon, E.W., & Span, R. (2022). *Extension of the equation of state for natural gases GERG-2008 with improved hydrogen parameters*. Fluid Phase Equilibria, 557, 113411.
+2.  **GERG-2008-H2:** Beckmüller, R., Thol, M., Bell, I.H., Lemmon, E.W., & Span, R. (2021). [New Equations of State for Binary Hydrogen Mixtures Containing Methane, Nitrogen, Carbon Monoxide, and Carbon Dioxide](https://doi.org/10.1063/5.0040533). J. Phys. Chem. Ref. Data, 50, 013102.
 3.  **EOS-CG:** Gernert, J., & Span, R. (2016). *EOS-CG: A Helmholtz energy equation of state for combustion gases and CCS mixtures*. The Journal of Chemical Thermodynamics, 93, 274–293.
 4.  **EOS-CG-2021:** Neumann, T., Herrig, S., Bell, I.H., Beckmüller, R., Lemmon, E.W., Thol, M., & Span, R. (2023). *EOS-CG-2021: A Mixture Model for the Calculation of Thermodynamic Properties of CCS Mixtures*. International Journal of Thermophysics, 44, 178.
 5.  **MDEA Pure-Fluid EOS:** Neumann, T., Baumhögger, E., Span, R., Vrabec, J., & Thol, M. (2022). *Thermodynamic Properties of Methyl Diethanolamine*. International Journal of Thermophysics, 43, 10.

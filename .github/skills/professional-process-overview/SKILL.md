@@ -2,7 +2,7 @@
 name: professional-process-overview
 version: "1.0.0"
 description: "Generates a professional one-sheet A3 process flow diagram (colour + monochrome, ISO 5457 / 7200 / 10628-2 conventions, embedded fonts, PDF + editable SVG) and a coordinated 16:9 presentation version from a solved NeqSim model or process_data.json, with detail sheets, a structured process graph and automatic validation. USE WHEN: a report, review or presentation needs the complete process on one overview sheet, a section-level process picture with traceable grouping, or a slide version of a PFD."
-last_verified: "2026-11-01"
+last_verified: "2026-12-09"
 requires:
   python_packages: [pymupdf, matplotlib, fonttools, pyyaml]
 ---
@@ -18,7 +18,7 @@ simulation model is modified.
 Toolkit (flat `devtools/` modules, shared with the process-study report): `ppo_graph` (structured graph
 and reductions), `ppo_layout` (hierarchical layout, routing, annotations, `neqsim.pfd_layout.v1` spec),
 `ppo_render` (styles, symbol library, sheet furniture, SVG/PDF/PNG exporters), `ppo_validate`
-(validation record), `process_overview` (orchestrator + CLI), `ppo_examples` (synthetic test plant).
+(validation record), `process_overview` (orchestrator + CLI), `examples.ppo_examples` (synthetic test plant).
 Layout engine, symbol geometry, label placement and detail sheets are reused from `psr_diagrams`;
 the layout gate is `pfd_layout_check` (skill `neqsim-pfd-layout-review`).
 

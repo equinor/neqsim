@@ -101,6 +101,9 @@ public final class DexpiMetadata {
   /** Generic attribute for vessel orientation (Horizontal or Vertical). */
   public static final String ORIENTATION = "Orientation";
 
+  /** NeqSim Proteus extension for the isentropic compressor specification, expressed as a fraction. */
+  static final String ISENTROPIC_EFFICIENCY_FRACTION = "NeqSimIsentropicEfficiencyFraction";
+
   /** Generic attribute for valve flow coefficient (Cv). */
   public static final String VALVE_CV = "Cv";
 

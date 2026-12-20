@@ -3,8 +3,6 @@ package neqsim.process.util.monitor;
 import java.util.HashMap;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import neqsim.thermo.component.ComponentInterface;
-import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -45,32 +43,10 @@ public class FluidComponentResponse {
    */
   public FluidComponentResponse(String fluidname, SystemInterface fluid) {
     this(fluidname);
-    name = fluidname;
-    SystemInterface inputFluid = fluid.clone();
-    inputFluid.init(0);
-
-    HashMap<String, Value> newdata = new HashMap<String, Value>();
-
-    for (int i = 0; i < inputFluid.getNumberOfComponents(); i++) {
-      String name = inputFluid.getPhase(0).getComponent(i).getComponentName();
-      ComponentInterface component = inputFluid.getPhase(0).getComponent(i);
-      PhaseInterface phase = inputFluid.getPhase(0);
-      newdata = new HashMap<String, Value>();
-      newdata.put("Acentric Factor", new Value(Double.toString(component.getAcentricFactor()), "-"));
-      newdata.put("Mole Fraction", new Value(Double.toString(component.getz()), "-"));
-      newdata.put("Weigth Fraction", new Value(Double.toString(phase.getWtFrac(i)), "-"));
-      newdata.put("Critical Temperature",
-          new Value(Double.toString(component.getTC(neqsim.util.unit.Units.getSymbol("temperature"))),
-              neqsim.util.unit.Units.getSymbol("temperature")));
-      newdata.put("Critical Pressure",
-          new Value(Double.toString(component.getPC(neqsim.util.unit.Units.getSymbol("pressure"))),
-              neqsim.util.unit.Units.getSymbol("pressure")));
-      newdata.put("Normal Liquid Density",
-          new Value(Double.toString(component.getNormalLiquidDensity(neqsim.util.unit.Units.getSymbol("density"))),
-              neqsim.util.unit.Units.getSymbol("density")));
-
-      properties.put(name, newdata);
-    }
+    neqsim.thermo.util.readwrite.FluidComponentResponse response = new neqsim.thermo.util.readwrite.FluidComponentResponse(
+        fluidname, fluid);
+    name = response.name;
+    properties = Value.copyFromThermo(response.properties);
   }
 
   /**

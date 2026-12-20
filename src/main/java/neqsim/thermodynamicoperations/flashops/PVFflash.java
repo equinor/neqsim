@@ -95,7 +95,6 @@ public class PVFflash extends Flash {
 
     double tempLow = estimateLowTemperature();
     double tempHigh = estimateHighTemperature();
-    double temperature = system.getTemperature();
 
     // Bisection + secant method hybrid for robustness
     double betaLow = computeBeta(tempLow);

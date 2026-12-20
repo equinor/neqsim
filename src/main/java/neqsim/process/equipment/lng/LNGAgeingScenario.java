@@ -204,6 +204,8 @@ public class LNGAgeingScenario extends ProcessEquipmentBaseClass {
     initialResult.setTimeHours(0);
     initialResult.setTemperature(tankModel.getBulkTemperature());
     initialResult.setPressure(tankPressure);
+    initialResult.setLiquidVolume(initialLiquidVolume);
+    initialResult.setLiquidMass(initialLiquidVolume * tankModel.getBulkDensity());
     initialResult.setDensity(tankModel.getBulkDensity());
     initialResult.setLiquidMoles(tankModel.getTotalLiquidMoles());
     initialResult.setLiquidComposition(new LinkedHashMap<String, Double>(tankModel.getBulkLiquidComposition()));
@@ -238,8 +240,7 @@ public class LNGAgeingScenario extends ProcessEquipmentBaseClass {
           .setRolloverRisk(rollover.getRiskLevel().ordinal() >= LNGRolloverDetector.RolloverRiskLevel.MEDIUM.ordinal());
 
       // BOG handling disposition
-      LNGBOGHandlingNetwork.BOGDisposition disposition = bogNetwork
-          .calculateDisposition(stepResult.getBogMassFlowRate());
+      bogNetwork.calculateDisposition(stepResult.getBogMassFlowRate());
 
       results.add(stepResult);
 

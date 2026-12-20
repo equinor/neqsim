@@ -24,7 +24,7 @@ import neqsim.process.equipment.stream.StreamInterface;
  * @author NeqSim team
  * @version 1.0
  */
-public class PressureFilter extends SolidsSeparator {
+public class PressureFilter extends SolidsSeparator implements CakeFilterSizing {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 

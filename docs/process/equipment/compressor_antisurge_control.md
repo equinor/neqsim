@@ -31,6 +31,28 @@ NeqSim reports distance-to-surge with `Compressor.getDistanceToSurge()`. Positiv
 
 ### Anti-surge control line and recycle energy penalty
 
+Use `AntiSurgeRecycleCalculator.solve()` rather than the deprecated, non-solving
+`Compressor.solveAntiSurge()`. Each call starts from the supplied fresh stream,
+not the previous mixed suction. Check convergence and the returned recycle mass
+flow (kg/h). This ideal cooled return does not calculate valve travel.
+
+For common-shaft turndown, use `CompressorShaft.solveSpeed` with a callback
+that solves each stage in order at each trial speed, passing **net** mass
+and floating discharge pressure to the next intercooled stage. The bracket
+selects one solution, not necessarily the lowest-power solution. Nonlinear
+flowsheets can have multiple roots; compare independent starts and smaller
+brackets. `AntiSurgeRecycleCalculatorTest` compares 100/85/70/55/40% with a
+70-to-40% jump at 150 bara and 10% margin for three ideal cold returns.
+Agreement for this synthetic train does not establish uniqueness for physical
+valve loops with different inventories or starting states.
+
+In `runDynamic`, a declared `surgeMargin` loop on a valve directly downstream
+of a splitter raises a warning for a prescribed split or an open valve with
+no forward flow at a transient sample. Inspect `warnings` and the quality
+gate even on a successful run. A zero initial branch flow can prevent valve
+flow from starting; check the split, pressure difference and valve sizing.
+The diagnostic does not change hydraulic boundary conditions.
+
 The anti-surge **control line** sits a fixed flow margin to the right of the surge
 line — it is the line the controller actually acts on. NeqSim exposes it as a
 first-class concept on `Compressor` (operating-point schema `1.1`):
@@ -210,7 +232,30 @@ The class includes:
 | Advanced control policies | `setAlgorithm(...)` with `PI`, `PREDICTIVE_PI`, `FUZZY_SCREENING`, or `MPC_SCREENING` | Compare classical PI, predicted-margin PI, rule-based fuzzy screening, and one-step screening MPC valve demand. |
 | Surge oscillation screening | `stepSurgeOscillation(...)` | Run a lumped two-state oscillation indicator for educational controller tests. |
 
-Example supervisory calculation:
+### Low-flow screening from Python
+
+The normalized oscillator uses `dP/dt = compressorFlow - throttleDemand - recycleFlow`.
+Positive recycle leaves the discharge plenum. Remove any previous workaround that negated the valve flow.
+Explicit Euler updates pressure first, so compressor flow responds on the following step.
+
+The following synthetic example uses the conventions in [NeqSim-Colab #212](https://github.com/EvenSol/NeqSim-Colab/pull/212).
+With a running NeqSim JVM, use suction flow in m³/s and head in kJ/kg at one speed.
+
+```python
+from jpype import JClass
+
+model = JClass("neqsim.process.equipment.compressor.AdvancedAntiSurgeControlSystem")
+head = model.lowFlowHead(1.0, 2.0, 40.0, 60.0, -4.0, 2.0)  # 51 kJ/kg
+b = model.greitzerParameter(170.0, 340.0, 1.0, 2.0, 0.125)  # 0.5
+```
+
+Above surge flow, switch to the normal chart. Convert chart slopes to the same flow basis before
+joining the curves. A negative tangent at surge gives a local maximum before the join.
+The reverse coefficient and shutoff head require independent calibration.
+The parameter B is a separate diagnostic and does not modify the normalized oscillator.
+The notebook integrates its own dimensional equations with head lag and rotor dynamics.
+
+### Supervisory calculation
 
 ```java
 AdvancedAntiSurgeControlSystem supervisor = new AdvancedAntiSurgeControlSystem();

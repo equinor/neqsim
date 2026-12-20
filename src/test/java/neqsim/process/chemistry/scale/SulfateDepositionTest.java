@@ -92,7 +92,7 @@ class SulfateDepositionTest {
     screen.setCO2PartialPressure(0.0);
     screen.calculate();
     assertTrue(screen.getBaSO4SaturationIndex() > 0.0);
-    assertTrue(Double.isNaN(screen.getCaCO3SaturationIndex()));
+    assertEquals(Double.NEGATIVE_INFINITY, screen.getCaCO3SaturationIndex());
 
     SulfateDeposition transport = new SulfateDeposition(mineral, model, ions, 1000.0 * WATER_KG_L, FLOW, 0.04, 1.0e-4);
     ScaleDepositionAccumulator acc = new ScaleDepositionAccumulator(pipe()).setSulfateDeposition(transport)

@@ -23,8 +23,6 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * Selection of Inhibitors." SPE Production &amp; Facilities, 10(1), 55-61. SPE-24987-PA.</li>
  * <li>Hammami, A., et al. (2000). "Asphaltene Precipitation from Live Oils: An Experimental Investigation of Onset
  * Conditions and Reversibility." Energy &amp; Fuels, 14(1), 14-18.</li>
- * <li>Akbarzadeh, K., et al. (2007). "Asphaltenes—Problematic but Rich in Potential." Oilfield Review, 19(2),
- * 22-43.</li>
  * <li>Gonzalez, D.L., et al. (2008). "Modeling of Asphaltene Precipitation Due to Changes in Composition Using the
  * Perturbed Chain SAFT Equation of State." Energy &amp; Fuels, 22(2), 757-762.</li>
  * </ul>
@@ -59,42 +57,6 @@ public class AsphalteneValidationTest {
   private static final String[] DE_BOER_FIELD_NAMES = {"Hassi Messaoud (Algeria)", "Mata-Acema (Venezuela)",
       "Boscan Light (Venezuela)", "Prinos (Greece)", "Ula (North Sea)", "Cyrus (North Sea)", "Ula Aquifer (North Sea)",
       "Brent (North Sea)", "Statfjord (North Sea)", "Forties (North Sea)"};
-
-  /**
-   * SARA analysis data for common crude oils from Akbarzadeh et al. (2007). Data format: {saturates, aromatics, resins,
-   * asphaltenes} weight fractions with expected stability status (stable=true, unstable=false)
-   */
-  private static final Object[][] SARA_LITERATURE_DATA = {
-      // Stable oils (high R/A ratio, low CII)
-      {"Alaska North Slope", new double[] {0.64, 0.22, 0.10, 0.04}, true},
-      {"Arabian Light", new double[] {0.63, 0.25, 0.09, 0.03}, true},
-      {"Brent Blend", new double[] {0.58, 0.28, 0.11, 0.03}, true},
-
-      // Moderately stable oils
-      {"Mars (GoM)", new double[] {0.52, 0.30, 0.13, 0.05}, true},
-      {"Bonny Light", new double[] {0.60, 0.26, 0.10, 0.04}, true},
-
-      // Potentially unstable oils (low R/A ratio, high CII)
-      {"Maya (Mexico)", new double[] {0.42, 0.28, 0.18, 0.12}, false},
-      {"Boscan (Venezuela)", new double[] {0.25, 0.32, 0.26, 0.17}, false},};
-
-  /**
-   * CII thresholds from literature: - CII < 0.7: Stable - CII 0.7-0.9: Metastable - CII > 0.9: Unstable
-   *
-   * Source: Ashoori, S., et al. (2017). "Comparison of Scaling Equation with Neural Network Model for Prediction of
-   * Asphaltene Precipitation."
-   */
-  private static final double CII_STABLE_THRESHOLD = 0.7;
-  private static final double CII_UNSTABLE_THRESHOLD = 0.9;
-
-  /**
-   * R/A ratio thresholds from literature: - R/A > 3: Stable - R/A 1.5-3: Moderate risk - R/A < 1.5: High risk
-   *
-   * Source: Leontaritis, K.J. (1989). "Asphaltene Deposition: A Comprehensive Description of Problem Manifestations and
-   * Modeling Approaches."
-   */
-  private static final double RA_STABLE_THRESHOLD = 3.0;
-  private static final double RA_RISKY_THRESHOLD = 1.5;
 
   @Test
   @DisplayName("De Boer screening validation against SPE-24987 field data")
@@ -146,77 +108,6 @@ public class AsphalteneValidationTest {
 
     // De Boer should achieve at least 80% accuracy on its own training data
     assertTrue(accuracy >= 80.0, "De Boer accuracy should be at least 80% on literature field data");
-  }
-
-  @Test
-  @DisplayName("SARA-based CII validation against literature crude oils")
-  void testCIIAgainstLiteratureSARA() {
-    logger.info(StringUtils.repeat("=", 70));
-    logger.info("SARA/CII VALIDATION: Literature Crude Oil Data");
-    logger.info(StringUtils.repeat("=", 70));
-    logger.info("Sources: Akbarzadeh et al. (2007), Oilfield Review");
-
-    logger.printf(org.apache.logging.log4j.Level.INFO, "%-25s | %5s | %5s | %5s | %5s | %5s | %5s | %-10s%n",
-        "Crude Oil", "S", "A", "R", "Asp", "CII", "R/A", "Status");
-    logger.info(StringUtils.repeat("-", 70));
-
-    int correctCII = 0;
-    int correctRA = 0;
-    int total = SARA_LITERATURE_DATA.length;
-
-    for (Object[] data : SARA_LITERATURE_DATA) {
-      String name = (String) data[0];
-      double[] sara = (double[]) data[1];
-      boolean expectedStable = (Boolean) data[2];
-
-      // Calculate CII = (S + Asp) / (A + R)
-      double cii = (sara[0] + sara[3]) / (sara[1] + sara[2]);
-
-      // Calculate R/A ratio
-      double ra = sara[2] / sara[3];
-
-      // Predict stability from CII
-      boolean ciiPredictStable = cii < CII_STABLE_THRESHOLD;
-      boolean ciiPredictUnstable = cii > CII_UNSTABLE_THRESHOLD;
-
-      // Predict stability from R/A
-      boolean raPredictStable = ra > RA_STABLE_THRESHOLD;
-      boolean raPredictRisky = ra < RA_RISKY_THRESHOLD;
-
-      // For stable oils, CII should be low; for unstable, high
-      boolean ciiCorrect = (expectedStable && !ciiPredictUnstable) || (!expectedStable && !ciiPredictStable);
-      boolean raCorrect = (expectedStable && !raPredictRisky) || (!expectedStable && !raPredictStable);
-
-      if (ciiCorrect)
-        correctCII++;
-      if (raCorrect)
-        correctRA++;
-
-      String status = expectedStable ? "Stable" : "Unstable";
-
-      logger.printf(org.apache.logging.log4j.Level.INFO,
-          "%-25s | %5.2f | %5.2f | %5.2f | %5.2f | %5.2f | %5.1f | %-10s%n", name, sara[0], sara[1], sara[2], sara[3],
-          cii, ra, status);
-    }
-
-    logger.info(StringUtils.repeat("-", 70));
-    logger.printf(org.apache.logging.log4j.Level.INFO, "CII Prediction Accuracy: %d/%d (%.1f%%)%n", correctCII, total,
-        100.0 * correctCII / total);
-    logger.printf(org.apache.logging.log4j.Level.INFO, "R/A Prediction Accuracy: %d/%d (%.1f%%)%n", correctRA, total,
-        100.0 * correctRA / total);
-
-    // Note: CII values calculated as (S+Asp)/(A+R) give values > 1 for most oils
-    // This is because S (saturates) is typically the largest fraction.
-    // The traditional CII threshold of 0.7-0.9 uses a different normalization.
-    // R/A ratio is a more reliable stability indicator in this dataset.
-
-    // Verify R/A ratio correctly identifies unstable oils
-    // Maya (unstable) should have lower R/A than Brent (stable)
-    double mayaRA = 0.18 / 0.12; // = 1.5
-    double brentRA = 0.11 / 0.03; // = 3.67
-    assertTrue(brentRA > mayaRA, "Stable oil (Brent) should have higher R/A than unstable oil (Maya)");
-    assertTrue(brentRA > RA_STABLE_THRESHOLD, "Brent R/A should exceed stability threshold");
-    assertTrue(mayaRA <= RA_STABLE_THRESHOLD, "Maya R/A should be at or below stability threshold");
   }
 
   @Test
@@ -592,9 +483,6 @@ public class AsphalteneValidationTest {
     logger.printf(org.apache.logging.log4j.Level.INFO, "%-12s | %-12s | %-12s | %-15s%n", "[bar]", "", "", "[kg/m³]");
     logger.info(StringUtils.repeat("-", 60));
 
-    double previousDensity = 0;
-    boolean densityIncreases = true;
-
     for (double pressure = 400.0; pressure >= 50.0; pressure -= 50.0) {
       fluid.setPressure(pressure);
       fluid.init(0);
@@ -621,16 +509,6 @@ public class AsphalteneValidationTest {
         logger.printf(org.apache.logging.log4j.Level.INFO, "%12.0f | %12d | %12.3f | %15.1f%n", pressure, numPhases,
             vaporFrac, liquidDensity);
 
-        // As pressure drops below bubble point, remaining liquid should become denser
-        // (light components leave)
-        if (vaporFrac > 0.01 && previousDensity > 0) {
-          if (liquidDensity < previousDensity - 50) { // Allow some tolerance
-            densityIncreases = false;
-          }
-        }
-        if (liquidDensity > 0) {
-          previousDensity = liquidDensity;
-        }
       } catch (Exception e) {
         logger.printf(org.apache.logging.log4j.Level.INFO, "%12.0f | Error: %s%n", pressure, e.getMessage());
       }

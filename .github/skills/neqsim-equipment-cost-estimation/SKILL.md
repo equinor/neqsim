@@ -2,12 +2,18 @@
 name: neqsim-equipment-cost-estimation
 version: "1.2.0"
 description: "Equipment and process CAPEX estimation - Turton/Peters/Seider correlations, CEPCI escalation, material/pressure factors, bare-module to grass-roots, AACE class 1-5, location and currency factors, mechanical-design-driven topsides/SURF/well rollups. USE WHEN: a task needs a Class 3/4 estimate for equipment, a flowsheet, topsides, SURF, wells or reservoir-to-market CAPEX. Anchors on CostEstimationCalculator and ProcessCostEstimate."
-last_verified: "2026-12-04"
+last_verified: "2026-12-19"
 requires:
   java_packages: [neqsim.process.costestimation]
 ---
 
 # NeqSim Equipment Cost Estimation Skill
+
+`runProcess` with `includeEquipmentList:true` defaults to SIZED, NORSOK P-002,
+1.10 design flow, CEPCI 810 (2025), assumed Norway offshore 1.30 and class 5.
+Override `equipmentListOptions.costBasis` for other locations. Review utility holds,
+unpriced packages and balance failures separately. Use `runDynamic` with
+`dynamicPreparation` (`autoSize:true`, `vesselBasis:"SIZED"`) for JSON handoff.
 
 Class-3/4 (AACE 18R-97) order-of-magnitude to study estimates for individual
 process equipment and early process/facility CAPEX rollups - the bridge between

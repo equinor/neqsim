@@ -144,6 +144,11 @@ def build_diagrams(data, basis, out_dir, max_units_per_sheet=14, dpi=220):
             "Equipment data shown for operating case %s (%s)" % (case, label),
         ),
         sheets=basis.get("pfd_sheets"),
+        sheet_size=basis.get("pfd_sheet_size", "A3"),
+        single_sheet=bool(basis.get("pfd_single_sheet")),
+        colour=bool(basis.get("pfd_colour")),
+        register=basis.get("equipment_register"),
+        velocity=basis.get("line_velocity_m_s"),
         max_units_per_sheet=max_units_per_sheet,
         layout_overrides=basis.get("layout_overrides"),
         stretch_components=bool(basis.get("pfd_stretch_components")),
@@ -316,6 +321,7 @@ def run_pipeline(
         "diagrams": {
             "bfd": diagrams["bfd"]["svg"],
             "pfd_pdf": diagrams["pfd"]["pdf"],
+            "flowsheet_html": diagrams["pfd"].get("html"),
             "pfd_sheets": [s["svg"] for s in diagrams["pfd"]["sheets"]],
             "pfd_spec": diagrams["pfd"]["spec"],
             "crossings_total": diagrams["pfd"].get("crossings_total", 0),
@@ -423,14 +429,18 @@ def main(argv=None):
             merge_into_results(args.results, json.load(fh))
         return 0
     if args.cmd == "demo":
-        import psr_demo
+        from examples import psr_demo
 
         model = psr_demo.build_demo_model()
         data = psr_extract.extract_process(
             model, "A", "Demo case", model_name="synthetic demo flowsheet"
         )
         src = psr_basis.templates_dir()
-        basis = psr_basis.load_structured(os.path.join(src, "basis_demo.yaml"))
+        basis = psr_basis.load_structured(
+            os.path.join(
+                os.path.dirname(__file__), "examples", "psr_examples", "basis_demo.yaml"
+            )
+        )
         standards = psr_basis.load_structured(
             os.path.join(src, "standards_register_template.yaml")
         )["standards"]

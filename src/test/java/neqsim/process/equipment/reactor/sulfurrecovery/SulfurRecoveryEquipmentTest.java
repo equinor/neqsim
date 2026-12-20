@@ -3,6 +3,7 @@ package neqsim.process.equipment.reactor.sulfurrecovery;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
@@ -34,6 +35,36 @@ public class SulfurRecoveryEquipmentTest extends neqsim.NeqSimTest {
     assertTrue(furnace.getFurnaceTemperature() > feed.getTemperature());
     assertEquals(0.0, furnace.getSulfurBalanceError(), 1.0e-10);
     assertNotNull(furnace.getOutletStream());
+  }
+
+  /** Both recovery services retain a specified service coefficient and size at the signed terminal approaches. */
+  @Test
+  void tubularHeatRecoveryUsesSolvedDutyAndUtilityBasis() {
+    SystemInterface feed = createAcidGas(1.0);
+    feed.addComponent("S8", 0.1);
+    feed.setTemperature(700.0);
+    Stream stream = new Stream("hot gas", feed);
+    stream.run();
+    for (SulfurHeatRecoveryEquipment unit : new SulfurHeatRecoveryEquipment[] {new SulfurCondenser("condenser", stream),
+        new ReactiveWasteHeatBoiler("boiler", stream)}) {
+      unit.run();
+      assertThrows(IllegalStateException.class, () -> unit.getMechanicalDesign().calcDesign());
+      unit.getUtilitySpecification().setSupplyTemperature(320.0);
+      unit.getUtilitySpecification().setReturnTemperature(320.0);
+      unit.getUtilitySpecification().setOverallHeatTransferCoefficient(200.0);
+      unit.getMechanicalDesign().calcDesign();
+      double hot = stream.getTemperature() - 320.0;
+      double cold = unit.getOutletStream().getTemperature() - 320.0;
+      double lmtd = (hot - cold) / Math.log(hot / cold);
+      double area = -unit.getHeatDuty("W") / (200.0 * lmtd);
+      assertEquals(area, unit.getMechanicalDesign().getHeatTransferArea(), area * 1.0e-8);
+      assertEquals(200.0, unit.getMechanicalDesign().getSelectedSizingResult().getOverallHeatTransferCoefficient(),
+          1.0e-8);
+      assertTrue(unit.getMechanicalDesign().getWeightTotal() > 0.0);
+      unit.getUtilitySpecification().setReturnTemperature(710.0);
+      assertThrows(IllegalStateException.class, () -> unit.getMechanicalDesign().calcDesign());
+      assertEquals(0.0, unit.getMechanicalDesign().getHeatTransferArea(), 0.0);
+    }
   }
 
   /** A colder sulfur condenser removes at least as much elemental sulfur as a hotter unit. */

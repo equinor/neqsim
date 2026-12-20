@@ -143,6 +143,28 @@ System.out.println("Ideal air/fuel ratio: " + turbine.calcIdealAirFuelRatio());
 > The optional specified-efficiency and power-demand modes retain their separate
 > fuel-sizing convention and are not detailed-cycle performance predictions.
 
+### Exhaust inventory and heat rate
+
+Use both inlets for the balance. The default `combustion air` recipe includes CO₂
+and water. Its relative molar amounts are 0.78084 N₂, 0.20946 O₂, 0.033 CO₂
+and 0.1 H₂O before normalization. This mixture is enriched in CO₂ and water.
+It is unsuitable as a dry ambient air assumption. Read the actual inlet from
+`turbine.airStream` or supply the intended air composition before running.
+
+For complete methane combustion, subtract the air inlet CO₂ rate from the
+exhaust CO₂ rate to obtain the CO₂ formed from methane. Likewise the net water
+production is twice the methane molar rate. Compare exhaust mass with the sum
+of fuel and actual air mass rates. A dry 79/21 assumption based on nitrogen
+alone misses both incoming CO₂ and water.
+
+After a successful detailed run, `getThermalEfficiency()` gives the net shaft
+power divided by the same fuel LHV rate used by the combustor. For positive
+efficiency, `getHeatRate()` returns 3600 divided by that efficiency in kJ/kWh.
+Before a result is available in detailed mode these return zero and NaN.
+Use `getSpecifiedThermalEfficiency()` to read the input alone. It remains
+zero in detailed mode, so rerunning the turbine cannot activate a simple-cycle
+override. A positive specified efficiency or heat rate retains precedence.
+
 ---
 
 ## Steam Turbine
@@ -202,6 +224,24 @@ System.out.println("Power output: " + turbine.getPower("MW") + " MW");
 ```
 
 ---
+
+### Checking combined-cycle balances
+
+- For complete oxidation, `CombustionEmissionsCalculator.getMeasuredValue("kg/hr")` reports total flue-gas CO2.
+  Each mole of feed carbon contributes one mole of CO2, including CO2 already present.
+  The result is NaN if a component with nonzero abundance lacks elemental data.
+- When modelling a steam generator with a two-stream `HeatExchanger`, call
+  `setThermalEffectiveness(0.8)` to transfer 80% of the limiting duty in the steady
+  effectiveness-NTU calculation. Calling `setUAvalue(...)` restores UA-based calculation.
+  The entropy generation rate is the sum of both outlet entropy rates minus both inlet rates.
+  Heat passes between streams inside this boundary, so adding a separate duty term counts it twice.
+- For an adiabatic `SteamTurbine`, check that positive shaft power equals the enthalpy rate drop.
+  The entropy rate increase gives entropy generation, and the stream exergy change is
+  minus shaft power minus ambient temperature in kelvin times entropy generation.
+  Read the calculated outlet directly. At saturation, temperature and pressure alone cannot determine quality.
+- `GibbsReactor` lacks a common reference for reacting entropy and chemical exergy.
+  Its entropy production, exergy change and exergy destruction return NaN, which propagates
+  through summed plant balances. Check for finite totals before reporting plant efficiency.
 
 ## HRSG
 
@@ -294,6 +334,12 @@ The pinch, energy-balance and no-steam cases are verified in `HRSGTest`.
 ---
 
 ## Combined Cycle System
+
+The combined cycle uses the fuel power already calculated by its gas turbine. The detailed
+combustor multiplies the ISO 6976 molar lower heating value at the 0 °C combustion reference
+by 1000 J/kJ and the fuel flow in mol/s. For 1 kg/s of methane this gives about 50.04 MW.
+`getOverallEfficiency()` divides total net power by this input. The volumetric `Stream.LCV()`
+requires a matching reference volume flow and cannot be multiplied by a molar rate.
 
 The `CombinedCycleSystem` class integrates a `GasTurbine`, `HRSG`, and `SteamTurbine` into a single equipment unit. It models the full gas turbine combined cycle (GTCC) workflow:
 
@@ -552,6 +598,39 @@ double co2Tph  = gt.getCO2EmissionKgPerS() * 3.6;
 ```
 
 ### Linking turbine shaft to compressor demand
+
+For a direct transient train, first run a steady case with equal compressor
+speeds and the driver after its loads. Call `configureShaft` with rated,
+minimum and maximum rpm, **driver-only** inertia (kg m²), fractional droop
+and full valve strokes per second. Set the turbine's `calculateSteadyState`
+to false. Keep the loads algebraic and disable independent speed solvers
+and speed controllers. Each transient step uses the latest compressor power,
+adds rotor inertias, integrates kinetic energy on `MechanicalShaft`, then
+broadcasts one speed for the next step. The normalized fuel command limits
+map load; available torque is constant below rated speed and power is
+constant above rated speed at fixed ambient. This is a screening model,
+not a vendor governor or an anti-surge controller. Resolve the governor
+and trip crossings with short steps. `trip()` or crossing either speed
+limit cuts fuel until reconfiguration; coastdown is not clamped at minimum.
+
+For `JsonProcessBuilder`, use unit type `GasTurbineUnit`, `inlet` for fuel,
+`catalogModel`, and optional `compressors` (array of preceding machine names).
+A name and type alone declare an unconfigured unit for `autoRun: false`;
+provide the catalogue model before running and at least one compressor for a shaft.
+Optional unit-level `shaft` enables dynamics with numeric `ratedRpm`,
+`minRpm`, `maxRpm`, `inertiaKgM2`, `droop` and `strokeRatePerS`.
+
+Use `getExhaustStream()` for heat recovery, **not** the legacy consumed-fuel
+`getOutletStream()`. `getAirInletStream()` returns calculated 21 mol % oxygen
+dry air. Wet exhaust assumes complete CHON combustion, no trace pollutants,
+ambient pressure and catalogue exhaust mass and temperature. Size the inlet
+to `getFuelMassFlowKgPerHr()`; the unit never changes a shared feed.
+Process reports show actual supply mismatches and use negative shaft work
+for generation. Matching shaft tags identify common drives across sheets.
+`getUnrecoveredPowerW()` is the signed LHV remainder after work and sensible
+exhaust heat (configured constant Cp); a negative value flags inconsistent
+map assumptions. The reported combustion duty uses the simulator enthalpy
+reference and is inferred, not an independent heat-rate check.
 
 Each `GasTurbineUnit` sums the live shaft demand from any number of
 `Compressor` objects in the same flowsheet — the dispatcher reads it on
@@ -1059,3 +1138,40 @@ print(gt.getSizingReport())
 - [Sustainability](../sustainability/) - Emissions tracking
 - [Gas Turbine 20-Year Right-Sizing and Retrofit Notebook](https://nbviewer.org/github/equinor/neqsim/blob/master/examples/notebooks/gas_turbine_rightsizing_20yr.ipynb) - End-to-end late-life study using `GasTurbineUnit`, `TurbineDispatchOptimizer`, `LateLifeRetrofitStudy`, and reservoir-driven demand
 - [Gas Turbine & Compressor Driver Coupling Notebook](https://nbviewer.org/github/equinor/neqsim/blob/master/examples/notebooks/gas_turbine_compressor_driver.ipynb) - Focused intro to `GasTurbine`, `GasTurbineUnit`, and `GasTurbineDriver` with ambient derating
+
+## Preliminary power-equipment sizing
+
+`getMechanicalDesign().calcDesign()` calculates the following equipment sizes. Call
+`setMaxDesignPower(kW)` on the same design object to specify a target. Without a
+target, a positive operating duty or installed rating supplies the basis. For
+solar, turbine, wind farm and battery models, `setDesign()` also applies the
+calculated area, unit count or storage capacity to the process unit. The unit
+keeps the design basis across calls. Functional dimensions and their units are
+in `getMechanicalDesign().toJson()`.
+
+| Equipment | Inputs | Result and applicability |
+| --- | --- | --- |
+| SolarPanel | Design irradiance in W/m² and DC conversion efficiency | Active area = DC power / (irradiance × efficiency). At 800 W/m² and 20%, 80 kW needs 500 m². Array spacing and access need a site layout. |
+| WindTurbine | Wind speed in m/s, air density in kg/m³ and power coefficient | Swept area = power / (½ × density × wind speed³ × coefficient), rotor diameter = √(4 × area / π). The model checks the ideal rotor limit on the coefficient. Blade, tower and foundation loads need a separate structural design. |
+| WindFarm | Target installed capacity and rated power per turbine | Minimum whole turbine count, rounded up. This nameplate criterion precedes wake, availability and wind-resource calculations. |
+| BatteryStorage | Delivered discharge power, discharge efficiency, duration and usable state-of-charge window | Required installed energy in Wh = bus power in W × hours / (discharge efficiency × usable fraction). A 500 W load for 2 h at 80% discharge efficiency and a 50% usable window needs 2,500 Wh. Set the window and duration with `setDischargeService(hours, fraction)`. Charging duty, degradation and reserve require separate case assumptions. |
+| FuelCell and CO2Electrolyzer | Loaded cell voltage in V and current density from a matched vendor operating point in A/m² | Total active electrode area in m² = stack DC power / (cell voltage × current density). Call `setElectrodeCurrentDensity` on the design. For a fuel cell also supply `setFuelCellVoltage`. The CO₂ unit uses the cell voltage on the process equipment. |
+| GasTurbine | Rated shaft power, otherwise operating power or fuel flow | The normal mechanical design method returns gas turbine package dimensions and weight. Its retained turbine-specific view is available through `getTurbineMechanicalDesign()`; a fuel stream is required to include waste heat recovery. |
+| GasTurbineUnit with vendor specification | Required shaft power in W, site ambient temperature in K and standby count | `selectInstalledUnitCount` counts identical machines based on available shaft power at site temperature and pressure, with degradation, installation pressure losses and exhaust temperature limits. Check minimum stable operating load separately for actual duty and dispatch. |
+| EnergyConverter and its generator, inverter, transformer, gearbox and prime-mover subclasses | Peak useful power in W, output design factor, offered input real-power ratings in W | `selectInputPowerRatingW` finds the smallest qualifying rating using the unit’s inverse efficiency model and idle loss. For a transformer’s apparent-power rating, use `sizeForLoad(peakSecondaryW, powerFactor, primaryVoltageV)`. That method returns the existing transformer component design with standard kVA selection, losses, preliminary mass and cost. |
+| ElectricMotor | Design shaft power in kW or attached drive nameplate, otherwise calculated operating shaft power | The unit's mechanical design returns the established motor calculation, including envelope, motor dry mass and foundation load. Installation parameters are available through `getMotorDesign()`. |
+| SubseaPowerCable | Candidate conductor sections in mm², design current margin and permitted voltage drop in percent | `selectConductorArea` evaluates the installed cable type and selects the smallest passing section. Selection leaves operating model and calculation results intact. The route, seabed thermal resistance, AC charging and independent vendor cable rating need project verification. |
+
+For the hydrogen fuel cell, the solved DC power equals electrical efficiency
+times the LHV input of the hydrogen actually consumed. Oxygen supply limits
+that reaction to two moles of hydrogen per mole of oxygen. The hydrogen LHV
+is 241.826 kJ/mol at 298.15 K on the water-vapour basis.
+[NIST Chemistry WebBook, gas-phase water thermochemistry](https://webbook.nist.gov/cgi/cbook.cgi?ID=C7732185&Mask=1).
+
+The active-area and storage-capacity methods require vendor package dimensions,
+mass and price for an installed equipment estimate. `OffshoreEnergySystem`
+dispatches the physical component units as a system. Its installed design and
+cost scope belongs with the component equipment.
+
+The wind calculation uses the wind-power relationship described in the
+[US Department of Energy Small Wind Guidebook](https://www.energy.gov/cmei/systems/windexchange/small-wind-guidebook).

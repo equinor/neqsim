@@ -53,6 +53,12 @@ import neqsim.util.unit.TemperatureUnit;
  * </ul>
  *
  * <p>
+ * For sensitivity studies, {@link #setUseIsentropicNozzle(boolean)} selects the local nozzle law for NEUMANN.
+ * {@link #setMartinVermesFlowCoefficient(double)} selects the Martin pressure factor for VERMES. The five original
+ * formulations remain the defaults.
+ * </p>
+ *
+ * <p>
  * Each closed-form result is limited to the critical flow of the clearance, {@code m_crit = A sqrt(1000 rho p0 k phi)}
  * with {@code phi = (2/(k+1))^((k+1)/(k-1))} (Egli uses the equivalent form
  * {@code A rho sqrt(1000 R T/M) sqrt(k phi)}); for Kearton the limit is the lower of this and the Kearton peak.
@@ -119,6 +125,14 @@ public class LabyrinthSealFlowCalculator implements Serializable {
   private double[] toothTemperaturesK = new double[0];
   private double[] toothDensities = new double[0];
   private boolean criticalFlowSearched = false;
+  /** NEUMANN flux selection. False preserves the workbook law, including when reading older serialized cases. */
+  private boolean useIsentropicNozzle;
+  /** Null selects the workbook formula. Other values are single-restriction coefficients for Martin-Vermes. */
+  private Double martinVermesFlowCoefficient;
+  /** One-based index in the retained tooth profile, zero for no multiphase recovery. */
+  private int firstWetTooth;
+  /** Limiting profile exit pressure, shared with the lazy critical-flow search. */
+  private double criticalBackPressureBara = Double.NaN;
 
   /**
    * Creates a calculator.
@@ -174,6 +188,63 @@ public class LabyrinthSealFlowCalculator implements Serializable {
     }
     this.method = method;
     calculated = false;
+  }
+
+  /**
+   * Selects the tooth flux law for NEUMANN only, including its entry in {@link #calculateAllMethods()}. The default is
+   * the pressure-squared law. The optional law uses a local isentropic nozzle followed by isenthalpic recovery. It
+   * requires dry gas with local exponents between one and two. Changing laws discards cached marches.
+   *
+   * @param enabled true for nozzle flux, false for the original Neumann formulation
+   */
+  public void setUseIsentropicNozzle(boolean enabled) {
+    if (useIsentropicNozzle != enabled) {
+      useIsentropicNozzle = enabled;
+      neumannSolver = null;
+      calculated = false;
+    }
+  }
+
+  /**
+   * Reports the configured NEUMANN flux law independently of the selected method.
+   *
+   * @return true for the optional local nozzle law
+   */
+  public boolean isUsingIsentropicNozzle() {
+    return useIsentropicNozzle;
+  }
+
+  /**
+   * Selects Martin's pressure function with Vermes carry-over for VERMES only, including its entry in
+   * {@link #calculateAllMethods()}. Supply an orifice flow coefficient for the actual Reynolds number and
+   * tip-width/clearance ratio. A whole-seal discharge coefficient includes other losses and is unsuitable.
+   *
+   * @param coefficient dimensionless single-restriction flow coefficient in (0, 1]
+   * @throws IllegalArgumentException if the coefficient is outside (0, 1]
+   */
+  public void setMartinVermesFlowCoefficient(double coefficient) {
+    if (!(coefficient > 0.0 && coefficient <= 1.0)) {
+      throw new IllegalArgumentException("Martin-Vermes flow coefficient must be in (0, 1]");
+    }
+    martinVermesFlowCoefficient = coefficient;
+    calculated = false;
+  }
+
+  /**
+   * Restores the original workbook VERMES correlation.
+   */
+  public void clearMartinVermesFlowCoefficient() {
+    martinVermesFlowCoefficient = null;
+    calculated = false;
+  }
+
+  /**
+   * Returns the single-restriction flow coefficient for the optional Martin-Vermes calculation.
+   *
+   * @return the configured coefficient or NaN for the workbook correlation
+   */
+  public double getMartinVermesFlowCoefficient() {
+    return martinVermesFlowCoefficient == null ? Double.NaN : martinVermesFlowCoefficient;
   }
 
   /**
@@ -383,7 +454,8 @@ public class LabyrinthSealFlowCalculator implements Serializable {
   private NeumannLabyrinthSolver neumannSolver() {
     if (neumannSolver == null) {
       evaluateInletProperties();
-      neumannSolver = new NeumannLabyrinthSolver(inletGasState, inletDensity, inletKappa, geometry);
+      neumannSolver = new NeumannLabyrinthSolver(inletGasState, inletDensity, inletKappa, geometry,
+          NeumannLabyrinthSolver.defaultIsenthalpicFlash(inletGasState), useIsentropicNozzle);
     }
     return neumannSolver;
   }
@@ -464,6 +536,11 @@ public class LabyrinthSealFlowCalculator implements Serializable {
         return new double[] {Double.NaN, orificeCriticalFlow};
       }
       double carryOver = Math.sqrt(1.0 / (1.0 - alpha));
+      if (martinVermesFlowCoefficient != null) {
+        double scale = area * Math.sqrt(inletDensity * p0 * 1000.0) * carryOver * martinVermesFlowCoefficient;
+        return martinVermesFlows(n, ratio, scale, orificeCriticalFlow, violations);
+      }
+      // Preserve the workbook convention. The published Martin denominator uses the opposite log sign.
       double denominator = n + Math.log(ratio);
       if (denominator <= 0.0) {
         logger.debug("Vermes term n + ln(pn/p0) = {} is not positive; flow is choked", denominator);
@@ -487,6 +564,45 @@ public class LabyrinthSealFlowCalculator implements Serializable {
     default:
       throw new IllegalStateException("Unsupported labyrinth flow method " + flowMethod);
     }
+  }
+
+  /**
+   * Martin pressure factor with Vermes carry-over. See Castelli et al. (2023), Experimental Assessment of Correlative
+   * Approaches for the Prediction of Leakage Flow through Labyrinth Seals,
+   * <a href="https://doi.org/10.3390/app13126863">Eqs. 2 and 4, section 2.1.2</a>. The inlet density generalization and
+   * constant-flow extension below the peak are engineering approximations. The peak follows by differentiating
+   * (1-r^2)/(n-ln r). Its stationary equation increases strictly from -1 to 2n for 0 &lt; r &lt; 1.
+   *
+   * @param n tooth count
+   * @param ratio absolute outlet to inlet pressure ratio
+   * @param scale area times sqrt(inlet pressure in Pa times density) times carry-over and flow coefficient, kg/s
+   * @param sonicLimit ideal sonic capacity of the first clearance in kg/s
+   * @param violations destination for range errors
+   * @return leakage, maximum flow in kg/s and optional peak flag
+   */
+  private static double[] martinVermesFlows(int n, double ratio, double scale, double sonicLimit,
+      List<String> violations) {
+    if (n < 3 || n > 34) {
+      violations.add("VERMES: Martin-Vermes carry-over requires 3 to 34 teeth");
+      return new double[] {Double.NaN, Double.NaN};
+    }
+    double lower = 0.0;
+    double upper = 1.0;
+    // 48 halvings resolve the peak ratio to within 4e-15 without evaluating log(0).
+    for (int i = 0; i < 48; i++) {
+      double r = 0.5 * (lower + upper);
+      if (r * r * (2.0 * (n - Math.log(r)) + 1.0) < 1.0) {
+        lower = r;
+      } else {
+        upper = r;
+      }
+    }
+    double peak = 0.5 * (lower + upper);
+    double limit = Math.min(sonicLimit, scale * Math.sqrt((1.0 - peak * peak) / (n - Math.log(peak))));
+    if (ratio <= peak) {
+      return new double[] {limit, limit, 1.0};
+    }
+    return new double[] {scale * Math.sqrt((1.0 - ratio) * (1.0 + ratio) / (n - Math.log(ratio))), limit};
   }
 
   /**
@@ -567,6 +683,8 @@ public class LabyrinthSealFlowCalculator implements Serializable {
    * @param violations list receiving validity violations
    */
   private void applyMethod(LabyrinthFlowMethod flowMethod, List<String> violations) {
+    firstWetTooth = 0;
+    criticalBackPressureBara = Double.NaN;
     if (flowMethod == LabyrinthFlowMethod.NEUMANN) {
       applyNeumann(violations);
       return;
@@ -611,6 +729,17 @@ public class LabyrinthSealFlowCalculator implements Serializable {
       }
       toothTemperaturesK = result.profile.temperatureK.clone();
       toothDensities = result.profile.density.clone();
+      firstWetTooth = result.profile.firstWetTooth;
+      if (result.choked) {
+        criticalBackPressureBara = toothPressuresBara[points - 1];
+      }
+      if (useIsentropicNozzle && (liquidAtInlet || firstWetTooth > 0)) {
+        violations.add("NEUMANN: local nozzle requires single-phase gas throughout the seal");
+        massFlowKgPerSec = Double.NaN;
+        criticalMassFlowKgPerSec = Double.NaN;
+        criticalBackPressureBara = Double.NaN;
+        choked = false;
+      }
     } else {
       toothPressuresBara = new double[0];
       toothTemperaturesK = new double[0];
@@ -753,8 +882,43 @@ public class LabyrinthSealFlowCalculator implements Serializable {
       NeumannLabyrinthSolver.Result critical = neumannSolver().chokedFlow(massFlowKgPerSec);
       criticalMassFlowKgPerSec = critical.massFlow;
       validityViolations.addAll(critical.violations);
+      if (critical.profile != null) {
+        if (useIsentropicNozzle && critical.profile.firstWetTooth > 0) {
+          criticalMassFlowKgPerSec = Double.NaN;
+          validityViolations.add("NEUMANN: critical-flow search reached a multiphase cavity");
+        } else {
+          criticalBackPressureBara = critical.profile.outletPressurePa() * 1.0e-5;
+        }
+      }
     }
     return convertMassFlow(criticalMassFlowKgPerSec, unit);
+  }
+
+  /**
+   * Returns the limiting backpressure at the end of the last feasible NEUMANN march. Lower receiver pressures do not
+   * reduce this limiting profile pressure. Shares the lazy search with {@link #getCriticalMassFlowRate(String)}.
+   *
+   * @param unit pressure unit, for example "bara" or "Pa"
+   * @return critical backpressure, or NaN for other methods or an unresolved limit
+   */
+  public double getCriticalBackPressure(String unit) {
+    requireResult();
+    if (method != LabyrinthFlowMethod.NEUMANN || !Double.isFinite(getCriticalMassFlowRate("kg/sec"))
+        || !(criticalBackPressureBara > 0.0)) {
+      return Double.NaN;
+    }
+    return new PressureUnit(criticalBackPressureBara, "bara").getValue(unit);
+  }
+
+  /**
+   * Locates the first multiphase recovery in the selected NEUMANN profile. Check {@link #hasLiquidAtInlet()} separately
+   * for liquid removed before the gas march.
+   *
+   * @return one-based tooth number, zero for a dry profile or -1 if no profile is available
+   */
+  public int getFirstWetTooth() {
+    requireResult();
+    return toothPressuresBara.length == 0 ? -1 : firstWetTooth;
   }
 
   /**
@@ -919,6 +1083,13 @@ public class LabyrinthSealFlowCalculator implements Serializable {
     requireResult();
     Map<String, Object> map = new LinkedHashMap<String, Object>();
     map.put("method", method.name());
+    if (method == LabyrinthFlowMethod.NEUMANN) {
+      map.put("toothFluxLaw", useIsentropicNozzle ? "ISENTROPIC_NOZZLE" : "PRESSURE_SQUARED");
+      map.put("criticalBackPressure_bara", finiteOrNull(getCriticalBackPressure("bara")));
+      map.put("firstWetTooth", getFirstWetTooth());
+    } else if (method == LabyrinthFlowMethod.VERMES && martinVermesFlowCoefficient != null) {
+      map.put("martinVermesFlowCoefficient", martinVermesFlowCoefficient);
+    }
     map.put("massFlowRate_kg_s", finiteOrNull(massFlowKgPerSec));
     map.put("massFlowRate_kg_hr", finiteOrNull(getMassFlowRate("kg/hr")));
     map.put("criticalMassFlowRate_kg_s", finiteOrNull(getCriticalMassFlowRate("kg/sec")));

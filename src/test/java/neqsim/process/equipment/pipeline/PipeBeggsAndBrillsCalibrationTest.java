@@ -189,6 +189,27 @@ class PipeBeggsAndBrillsCalibrationTest {
   }
 
   @Test
+  void calibrateFrictionMultiplierMatchesMeasuredOutletPressure() {
+    PipeBeggsAndBrills reference = run(0.0, PipeBeggsAndBrills.HoldupCorrection.NONE, 1.0, 1.6);
+    double measured = reference.getOutletStream().getPressure("bara");
+    Stream inlet = new Stream("inlet", fluid());
+    inlet.run();
+    PipeBeggsAndBrills pipe = new PipeBeggsAndBrills("pipe", inlet);
+    pipe.setLength(2000.0);
+    pipe.setElevation(0.0);
+    pipe.setDiameter(0.2195);
+    pipe.setPipeWallRoughness(4.5e-5);
+    pipe.setNumberOfIncrements(10);
+    pipe.setRunIsothermal(true);
+    double multiplier = pipe.calibrateFrictionMultiplier(measured, 0.2, 5.0, 0.01);
+    assertEquals(1.6, multiplier, 0.05);
+    assertEquals(measured, pipe.getOutletStream().getPressure("bara"), 0.02);
+    assertEquals(multiplier, pipe.getFrictionMultiplier(), 0.0);
+    assertThrows(IllegalArgumentException.class,
+        () -> pipe.calibrateFrictionMultiplier(measured + 50.0, 0.2, 5.0, 0.01));
+  }
+
+  @Test
   void invalidMultipliersAreRejected() {
     Stream inlet = new Stream("inlet", fluid());
     PipeBeggsAndBrills pipe = new PipeBeggsAndBrills("pipe", inlet);

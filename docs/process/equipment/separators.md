@@ -34,6 +34,34 @@ Without an explicit retention-time setter, sizing enforces the loaded oil retent
 and the water minimum when an aqueous phase is present. These are preliminary cylindrical-volume
 checks; detailed level geometry and separation performance still require their dedicated methods.
 
+### Calculate a wall and weight at specified separator dimensions
+
+For a standard two- or three-phase separator, `calcDesign()` selects new dimensions.
+For a single calculation at supplied dimensions, set the diameter and tangent length
+on the separator and call `calcDesignForSpecifiedGeometry()`. Both objects share the
+same dimensions, so set them again if a sizing pass has already replaced them.
+
+```java
+separator.setInternalDiameter(2.8); // m
+separator.setSeparatorLength(11.2); // m
+separator.run();
+SeparatorMechanicalDesign design = separator.getMechanicalDesign();
+design.setMaxOperationPressure(60.0, "bara");
+design.setMaxOperationTemperature(70.0, "C");
+design.calcDesignForSpecifiedGeometry();
+```
+
+Supply the project operating envelope explicitly. The example values are illustrative.
+Check `wallThicknessBasis` in `design.toJson()` for the pressure, material stress, joint
+efficiency and allowance used by the standard calculation. The method recalculates the
+wall even if one was imported. It uses the horizontal design liquid area fraction for
+gas capacity and the full cross-section for vertical gas capacity. It skips liquid
+retention sizing, so verify retention, operating levels and separation separately.
+
+The option applies to this call only. Running `calcDesign()`, automatic sizing or a
+system design and cost pass afterwards can replace the dimensions. Specialised equipment
+such as gas scrubbers uses its own design routines.
+
 ## Table of Contents
 
 - [Overview](#overview)
@@ -70,6 +98,14 @@ checks; detailed level geometry and separation performance still require their d
 ## Separator Types
 
 ### Two-Phase Separator
+
+`Separator` has one gas outlet and one combined liquid outlet. A flash can
+produce two distinct liquids with the same phase type, for example a
+hydrocarbon-rich liquid and a CO₂-rich liquid both labelled `oil`. Both
+contribute to the liquid outlet, even with multiphase checking disabled.
+If no gas forms, the liquid outlet carries the entire feed. Use the outlet's
+total flow for the liquid balance. Looking up a phase by name returns only
+the first matching phase.
 
 ```java
 import neqsim.process.equipment.separator.Separator;
@@ -112,6 +148,13 @@ double producedLiquidWaterMassFraction =
 
 ### Gas Scrubber
 
+The gas product from `GasScrubberSimple` and `NeqGasScrubber` contains the gas phase.
+Their single liquid product collects both oil and aqueous phases. Product stream references
+remain connected when the feed flow changes. For a `GasScrubberSimple` with separator sections,
+the fraction of liquid carried into gas is the product of the section penetration fractions
+(one minus each efficiency). Gas carryunder is applied to the inlet gas before the two products
+are summed. Both transfers conserve each component.
+
 ```java
 import neqsim.process.equipment.separator.GasScrubber;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -135,7 +178,14 @@ StreamInterface condensate = scrubber.getLiquidOutStream();
 
 The `ThreePhaseSeparator` extends `Separator` and separates a multiphase feed into three outlet streams: gas, oil, and water (aqueous). During `run()`, it temporarily enables the thermodynamic multiphase check for its internal flash and restores the cloned fluid setting afterward. Calling `setMultiPhaseCheck(true)` on the feed is therefore not a separator prerequisite; use it when the upstream feed itself must be initialized or inspected as multiphase. Distinct oil and aqueous phases still depend on the selected thermodynamic model, composition, temperature, and pressure.
 
-The steady three-phase separator initializes the separated oil outlet directly when it receives neither gas nor aqueous entrainment. For a hybrid EOS–GE fluid, the extracted oil retains its EOS oil role during initialization. It reflashes the oil outlet when either phase enters it, so any entrained inventory can equilibrate at the outlet conditions.
+A dry feed can separate into two liquids that both have phase type `OIL`, for example
+a hydrocarbon-rich liquid and a CO₂-rich liquid. The steady-state oil product retains
+both phases, with their individual compositions and amounts. Use the flow of
+`getOilOutStream()` for the total oil rate. For a phase breakdown, iterate over
+the active phases by index. A lookup by the name `oil` returns only the first match.
+Free aqueous liquid goes to the water outlet.
+
+The steady three-phase separator initializes the separated oil outlet directly when it receives neither gas nor aqueous entrainment. For a hybrid EOS–GE fluid, the extracted oil retains its EOS oil role during initialization. It reflashes the oil outlet when either phase enters it, so any entrained inventory can equilibrate at the outlet conditions. Changing an entrainment specification forces the next run to update the products even at unchanged inlet conditions.
 
 With entrainment, an outlet's name identifies its destination rather than a guaranteed single thermodynamic phase. For example, water entrained into the oil outlet can form a separate aqueous phase when that outlet is flashed. Retaining this split conserves the entrained component inventory and determines the outlet enthalpy used by downstream valves and other equipment.
 
@@ -283,10 +333,34 @@ void setEntrainment(double val, String specType, String specifiedStream,
 
 ### Specified Stream (`specifiedStream`)
 
-- **`"feed"`** - The fraction is relative to the feed stream composition
+- **`"feed"`** - The fraction is taken from the source phase present at transfer, not from the total mixed feed.
 - **`"product"`** - The fraction is relative to the outlet product stream composition
 
 > **Note:** When `specifiedStream` is `"product"`, `val` is clamped to the physical range: a value of `0` or less transfers nothing, and a value of `1` or more transfers the entire source phase. Use `"product"` when you want the entrainment expressed as a fraction of the receiving outlet stream (e.g., 0.5 mass% water-in-oil in the oil product).
+
+### Carry-over into produced water
+
+For a `ThreePhaseSeparator`, `setEntrainment(0.01, "mole", "feed", "oil", "aqueous")`
+transfers 1% of the oil-phase moles with their phase composition. Reverse the
+last two arguments for water in oil. Both phases must exist. All transfers on
+one vessel share `specifiedStream`; do not mix feed and product references.
+On the default three-phase path `setEfficiency`, `setLiquidCarryoverFraction`
+and `setGasCarryunderFraction` do not specify this split. Each stores its value
+and logs a warning on first use per three-phase separator.
+
+In process JSON use an array of objects under the separator's `properties`:
+
+```json
+{"entrainment":[{"value":0.01,"specType":"mole","specifiedStream":"feed",
+                 "phaseFrom":"oil","phaseTo":"aqueous"}]}
+```
+
+This models mechanical carry-over, not an increase in equilibrium solubility.
+The outlet does not retain a droplet tracer. Track the transferred oil separately
+from dissolved hydrocarbons; neither total aqueous hydrocarbons nor a feed
+fraction is a measured discharge concentration. For hydrocyclone and flotation
+feeds report dispersed oil in mg/L, the water flow, and the measurement source
+or the assumed transfer and its basis. Check treated and reject flows separately.
 
 ### Two-Phase Separator Entrainment
 
@@ -983,6 +1057,24 @@ double kFactor = separator.getGasLoadFactor();
 separator.setDesignGasLoadFactor(0.10);  // Typical for horizontal separator
 separator.setDesignGasLoadFactor(0.07);  // Typical for vertical scrubber
 ```
+
+### Operating height and design area
+
+On a horizontal vessel, `setLiquidLevel(0.7)` places the liquid surface at 70% of the
+diameter. Gas flows through the circular segment above it (about 25.2% of the section).
+The gas load, allowable flow, capacity assessment and superficial velocity use that area.
+Without an explicit height, the design **area fraction** still sets the available gas
+area. A vertical vessel uses its full cross-section. Sizing inputs remain unchanged.
+
+For a horizontal three-phase vessel the operating height replaces NLL in oil retention.
+The normal interface (NIL) stays fixed unless the liquid surface drops below it. Water
+then occupies all remaining liquid, with zero oil holdup. Both calculations use the
+effective liquid length. With only one liquid present it occupies the entire liquid
+segment. These are steady rating calculations, not a dynamic interface prediction.
+
+`calcKValueAtHLL()` continues to evaluate the separate high-level design case. The
+`gasLoadFactor` and `kValue` constraints can still have different limits. Compare
+the actual K values at the same height before comparing utilisation percentages.
 
 ### Dry Gas Handling
 

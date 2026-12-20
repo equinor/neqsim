@@ -19,6 +19,7 @@ import neqsim.process.equipment.separator.entrainment.SeparatorPerformanceCalcul
 import neqsim.process.equipment.separator.sectiontype.SeparatorSection;
 import neqsim.process.mechanicaldesign.MechanicalDesign;
 import neqsim.process.mechanicaldesign.data.ProcessDesignParameters;
+import neqsim.process.mechanicaldesign.designstandards.JointEfficiencyPlateStandard;
 import neqsim.process.mechanicaldesign.designstandards.MaterialPlateDesignStandard;
 import neqsim.process.mechanicaldesign.designstandards.PressureVesselDesignStandard;
 import neqsim.process.mechanicaldesign.designstandards.SeparatorDesignStandard;
@@ -34,6 +35,9 @@ import neqsim.thermo.system.SystemInterface;
 public class SeparatorMechanicalDesign extends MechanicalDesign {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+  /** Basis for the last calculated wall, absent for imported geometry. */
+  private WallThicknessBasis wallThicknessBasis;
+
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(SeparatorMechanicalDesign.class);
   /**
@@ -260,6 +264,7 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
   /** {@inheritDoc} */
   @Override
   public void readDesignSpecifications() {
+    wallThicknessBasis = null;
     super.readDesignSpecifications();
     if (getDesignStandard().containsKey("material plate design codes")) {
       ((MaterialPlateDesignStandard) getDesignStandard().get("material plate design codes"))
@@ -337,14 +342,58 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
     dialog.setVisible(true);
   }
 
+  /**
+   * Loads the mechanical design basis before applying equipment-specific hydraulics.
+   */
+  protected void prepareVesselDesign() {
+    super.calcDesign();
+  }
+
   /** {@inheritDoc} */
   @Override
   public void calcDesign() {
-    super.calcDesign();
+    calculateVesselDesign(true);
+  }
+
+  /**
+   * Calculates the pressure wall, weight and gas capacity using the current internal diameter and tangent length in
+   * metres. Use this on a solved two- or three-phase separator with a specified operating envelope. The wall
+   * calculation replaces any imported wall thickness. It does not verify liquid residence time or vessel fitness. A
+   * subsequent {@link #calcDesign()} sizes the vessel again.
+   *
+   * @throws IllegalArgumentException for invalid dimensions or horizontal liquid area fraction
+   * @throws UnsupportedOperationException for equipment with a specialized mechanical design
+   */
+  public void calcDesignForSpecifiedGeometry() {
+    if (getClass() != SeparatorMechanicalDesign.class) {
+      throw new UnsupportedOperationException("Specified geometry requires the standard separator design");
+    }
+    if (!Double.isFinite(innerDiameter) || innerDiameter <= 0.0 || !Double.isFinite(tantanLength)
+        || tantanLength <= 0.0) {
+      throw new IllegalArgumentException("Specify finite positive separator diameter and tangent length in metres");
+    }
+    Separator separator = (Separator) getProcessEquipment();
+    double liquidFraction = separator.getDesignLiquidLevelFraction();
+    if ("horizontal".equals(separator.getOrientation())
+        && (!Double.isFinite(liquidFraction) || liquidFraction < 0.0 || liquidFraction > 1.0)) {
+      throw new IllegalArgumentException("Horizontal separator design liquid area fraction must be in [0, 1]");
+    }
+    calculateVesselDesign(false);
+  }
+
+  /**
+   * Uses one final geometry for the pressure wall, internals, volume and weight correlations.
+   *
+   * @param sizeGeometry true to determine dimensions hydraulically, false to retain the supplied dimensions
+   */
+  private void calculateVesselDesign(boolean sizeGeometry) {
+    prepareVesselDesign();
 
     Separator separator = (Separator) getProcessEquipment();
     separator.getThermoSystem().initPhysicalProperties();
-    separator.setDesignLiquidLevelFraction(1.0 - Fg);
+    if (sizeGeometry) {
+      separator.setDesignLiquidLevelFraction(1.0 - Fg);
+    }
 
     double emptyVesselWeight = 0.0;
     double internalsWeight = 0.0;
@@ -355,7 +404,6 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
     double totalSkidWeight = 0.0;
 
     // double moduleWidth = 0.0, moduleHeight = 0.0, moduleLength = 0.0;
-    double materialsCost = 0.0;
     double gasDensity = ((SeparatorInterface) getProcessEquipment()).getThermoSystem().getPhase(0)
         .getPhysicalProperties().getDensity();
 
@@ -379,27 +427,36 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
     double gasAreaFraction = "horizontal".equals(separator.getOrientation()) ? Fg : 1.0;
     double liquidAreaFraction = "horizontal".equals(separator.getOrientation()) ? 1.0 - Fg : 1.0;
 
-    innerDiameter = Math.sqrt(4.0 * (getMaxDesignVolumeFlow() / 3600.0)
-        / (neqsim.thermo.ThermodynamicConstantsInterface.pi * allowableGasVelocity * gasAreaFraction));
+    if (sizeGeometry) {
+      innerDiameter = Math.sqrt(4.0 * (getMaxDesignVolumeFlow() / 3600.0)
+          / (neqsim.thermo.ThermodynamicConstantsInterface.pi * allowableGasVelocity * gasAreaFraction));
 
-    // Calculate max allowable gas volume flow based on sized diameter
-    // This is the design capacity used for capacity utilization calculations
-    double crossSectionalArea = Math.PI * Math.pow(innerDiameter / 2.0, 2);
-    maxDesignGassVolumeFlow = allowableGasVelocity * crossSectionalArea * gasAreaFraction * 3600.0;
+      // Calculate max allowable gas volume flow based on sized diameter
+      // This is the design capacity used for capacity utilization calculations
+      double crossSectionalArea = Math.PI * Math.pow(innerDiameter / 2.0, 2);
+      maxDesignGassVolumeFlow = allowableGasVelocity * crossSectionalArea * gasAreaFraction * 3600.0;
 
-    // alternative design
-    double bubbleDiameter = 250.0e-6;
-    double bubVelocity = 9.82 * Math.pow(bubbleDiameter, 2.0) * (liqDensity - gasDensity) / 18.0 / liqViscosity;
-    double Ar = ((SeparatorInterface) getProcessEquipment()).getThermoSystem().getLiquidVolume() / 1e5 / bubVelocity;
-    double Daim = Math.sqrt(Ar / 4.0);
-    double Length2 = 4.0 * Daim;
+      // alternative design
+      double bubbleDiameter = 250.0e-6;
+      double bubVelocity = 9.82 * Math.pow(bubbleDiameter, 2.0) * (liqDensity - gasDensity) / 18.0 / liqViscosity;
+      double Ar = ((SeparatorInterface) getProcessEquipment()).getThermoSystem().getLiquidVolume() / 1e5 / bubVelocity;
+      double Daim = Math.sqrt(Ar / 4.0);
+      double Length2 = 4.0 * Daim;
 
-    if (Daim > innerDiameter) {
-      innerDiameter = Daim;
-      tantanLength = Length2;
+      if (Daim > innerDiameter) {
+        innerDiameter = Daim;
+        tantanLength = Length2;
+      }
+      gasAreaFraction = sizeForLiquidHoldup(separator, liquidAreaFraction, maxDesignVolumeFlow / 3600.0,
+          allowableGasVelocity);
+    } else {
+      // The installed geometry supplies area. No liquid holdup sizing or level adjustment in this pass.
+      sizedAsScrubber = false;
+      scrubberCyclones = false;
+      if ("horizontal".equals(separator.getOrientation())) {
+        gasAreaFraction = 1.0 - separator.getDesignLiquidLevelFraction();
+      }
     }
-    gasAreaFraction = sizeForLiquidHoldup(separator, liquidAreaFraction, maxDesignVolumeFlow / 3600.0,
-        allowableGasVelocity);
     maxDesignGassVolumeFlow = allowableGasVelocity * Math.PI * innerDiameter * innerDiameter / 4.0 * gasAreaFraction
         * 3600.0;
     maxDesignVolumeFlow = maxDesignGassVolumeFlow;
@@ -423,7 +480,6 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
     structualWeight = Wv * 0.1;
     electricalWeight = Wv * 0.08;
     totalSkidWeight = Wv + pipingWeight + structualWeight + electricalWeight;
-    materialsCost = totalSkidWeight / 1000.0 * (1000 * 6.0) / 1000.0; // kNOK
     moduleWidth = innerDiameter * 2;
     moduleLength = tantanLength * 1.5;
     moduleHeight = innerDiameter * 2 + 1.0;
@@ -487,12 +543,74 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
    * internals and module weights. Without a pressure-vessel standard, retains the specified wall thickness.
    */
   protected void updateWallThicknessForSizedDiameter() {
+    wallThicknessBasis = null;
     if (getDesignStandard().containsKey("pressure vessel design code")) {
-      wallThickness = ((PressureVesselDesignStandard) getDesignStandard().get("pressure vessel design code"))
-          .calcWallThickness(innerDiameter);
-      wallThickness = Math.max(wallThickness, minimumPracticalWallThickness(innerDiameter));
+      PressureVesselDesignStandard code = (PressureVesselDesignStandard) getDesignStandard()
+          .get("pressure vessel design code");
+      double pressureWall = code.calcWallThickness(innerDiameter);
+      double minimumWall = minimumPracticalWallThickness(innerDiameter);
+      wallThickness = Math.max(pressureWall, minimumWall);
+      // An override may use a different pressure or material model. Only describe the known implementation.
+      if (code.getClass() == PressureVesselDesignStandard.class) {
+        wallThicknessBasis = new WallThicknessBasis(code, "maxOperatingPressure", innerDiameter, pressureWall,
+            minimumWall);
+      }
     }
     outerDiameter = innerDiameter + 2.0 * wallThickness;
+  }
+
+  /**
+   * Returns the sizing snapshot only while it still describes the reported shell geometry.
+   *
+   * @return captured basis or null for a specified or subsequently modified shell
+   */
+  WallThicknessBasis getWallThicknessBasis() {
+    return wallThicknessBasis != null && wallThicknessBasis.innerDiameterM == innerDiameter && wallThickness == Math
+        .max(wallThicknessBasis.pressureThicknessM, wallThicknessBasis.minimumPracticalThicknessM) ? wallThicknessBasis
+            : null;
+  }
+
+  /**
+   * Inputs and competing wall thicknesses at the final diameter. The design standards are mutable, so a later JSON
+   * export cannot reliably reconstruct the calculation from their current settings.
+   */
+  static final class WallThicknessBasis implements java.io.Serializable {
+    private static final long serialVersionUID = 1L;
+    final String standard;
+    final String pressureSource;
+    final double pressureBar;
+    final double innerDiameterM;
+    final double allowableStressMPa;
+    final double jointEfficiency;
+    final double corrosionAllowanceMm;
+    final double pressureThicknessM;
+    final double minimumPracticalThicknessM;
+
+    /**
+     * Captures the values read by {@link PressureVesselDesignStandard#calcWallThickness(double)}. Its one-argument
+     * overload passes maximum operating pressure directly to the differential-pressure calculation.
+     *
+     * @param code pressure vessel standard used for this sizing pass
+     * @param pressureSource response field supplying pressure for this sizing path
+     * @param diameter sized inside diameter in metres
+     * @param pressureWall code result including corrosion allowance in metres
+     * @param minimumWall practical lower bound in metres
+     */
+    WallThicknessBasis(PressureVesselDesignStandard code, String pressureSource, double diameter, double pressureWall,
+        double minimumWall) {
+      MechanicalDesign design = code.getEquipment();
+      standard = code.getStandardName();
+      this.pressureSource = pressureSource;
+      pressureBar = design.getMaxOperationPressure();
+      innerDiameterM = diameter;
+      allowableStressMPa = ((MaterialPlateDesignStandard) design.getDesignStandard().get("material plate design codes"))
+          .getDivisionClass();
+      jointEfficiency = ((JointEfficiencyPlateStandard) design.getDesignStandard()
+          .get("plate Joint Efficiency design codes")).getJEFactor();
+      corrosionAllowanceMm = design.getCorrosionAllowance();
+      pressureThicknessM = pressureWall;
+      minimumPracticalThicknessM = minimumWall;
+    }
   }
 
   /**
@@ -517,6 +635,7 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
    * design specs have been read and any user overrides have been applied.
    */
   public void performSizingCalculations() {
+    wallThicknessBasis = null;
     Separator separator = (Separator) getProcessEquipment();
     separator.getThermoSystem().initPhysicalProperties();
 
@@ -527,15 +646,12 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
     double structualWeight = 0.0;
     double electricalWeight = 0.0;
     double totalSkidWeight = 0.0;
-    double materialsCost = 0.0;
 
     double gasDensity = separator.getThermoSystem().getPhase(0).getPhysicalProperties().getDensity();
 
     double liqDensity = getDefaultLiquidDensity();
-    double liqViscosity = getDefaultLiquidViscosity();
     if (separator.getThermoSystem().getNumberOfPhases() > 1) {
       liqDensity = separator.getThermoSystem().getPhase(1).getPhysicalProperties().getDensity();
-      liqViscosity = separator.getThermoSystem().getPhase(1).getPhysicalProperties().getViscosity();
     }
 
     // Apply safety factor to flow. Stored in m3/hr (see calcDesign) so the derived
@@ -582,7 +698,6 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
     structualWeight = Wv * 0.1;
     electricalWeight = Wv * 0.08;
     totalSkidWeight = Wv + pipingWeight + structualWeight + electricalWeight;
-    materialsCost = totalSkidWeight / 1000.0 * (1000 * 6.0) / 1000.0;
     moduleWidth = innerDiameter * 2;
     moduleLength = tantanLength * 1.5;
     moduleHeight = innerDiameter * 2 + 1.0;
@@ -1494,6 +1609,7 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
    * @param wallThick Wall thickness in meters
    */
   public void setFromExistingDesign(double id, double tanTanLength, double wallThick) {
+    wallThicknessBasis = null;
     this.innerDiameter = id;
     this.tantanLength = tanTanLength;
     this.wallThickness = wallThick;

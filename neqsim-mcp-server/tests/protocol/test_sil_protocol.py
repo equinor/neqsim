@@ -337,14 +337,14 @@ def test_inventory_promotes_contract_atomically(client):
     require(
         inventory.get("inventoryVersion") == "1.50"
         and limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 1
+        and limitations.get("confirmedGapToolCount") == 4
         and record.get("coverageStatus") == "CONTRACT_TESTED"
         and record.get("benchmarkApplicability")
         == "NOT_APPLICABLE_BOUNDED_SIF_PFD_SCREENING_SOFTWARE_CONTRACT"
         and record.get("contractEvidenceCount") == 8
         and "src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java"
         in record.get("contractEvidenceSources", [])
-        and "src/test/java/neqsim/mcp/runners/SILRunnerTest.java"
+        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/SILRunnerTest.java"
         in record.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_sil_protocol.py"
         in record.get("contractEvidenceSources", [])

@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import neqsim_doctor as doctor
 import java_locator
 import pytest
+from neqsim_doctor import check_uv
 
 pytestmark = pytest.mark.ci
 
@@ -95,6 +96,34 @@ def test_java_nonzero_exit_is_a_health_failure(monkeypatch):
     assert not installed["passed"]
 
 
+def test_discovered_jdk_without_path_or_java_home_is_a_warning(monkeypatch, capsys):
+    """A discovered JDK is not a hard Java failure just because the shell lacks config."""
+    monkeypatch.setattr(doctor, "_results", [])
+    monkeypatch.setattr(doctor, "TOOLKIT_MODE", True)
+    monkeypatch.setattr(doctor.shutil, "which", lambda name: None)
+    monkeypatch.setattr(doctor, "_java_home_is_valid", lambda: (False, ""))
+    monkeypatch.setattr(
+        doctor,
+        "_discovered_java_hint",
+        lambda: "Use `neqsim java --set-user-home` to configure the discovered JDK.",
+    )
+    monkeypatch.setattr(
+        java_locator,
+        "find_jdk_installs",
+        lambda min_major=21: [SimpleNamespace(major=21, home="/jdk-21")],
+    )
+    monkeypatch.delenv("JAVA_HOME", raising=False)
+
+    doctor.check_java()
+
+    installed = next(
+        result for result in doctor._results if result["name"] == "Java installed"
+    )
+    assert installed["passed"]
+    assert installed["message"].startswith("WARN:")
+    assert "[??] Java installed:" in capsys.readouterr().out
+
+
 def test_java_21_runtime_without_standalone_jdk_does_not_pass_mcp_check(monkeypatch):
     """A Java 21 JRE on PATH is not enough to satisfy the MCP JDK requirement."""
     monkeypatch.setattr(doctor, "_results", [])
@@ -134,6 +163,7 @@ def isolated_doctor(tmp_path, monkeypatch):
     monkeypatch.setattr(doctor, "check_plugin_snapshots", lambda: None)
     for name in (
         "check_java",
+        "check_uv",
         "check_maven",
         "check_python_neqsim",
         "check_agent_files",
@@ -147,6 +177,55 @@ def isolated_doctor(tmp_path, monkeypatch):
     ):
         monkeypatch.setattr(doctor, name, lambda: None)
     return tmp_path
+
+
+@pytest.mark.parametrize("toolkit_mode", [False, True])
+@pytest.mark.parametrize("available", [False, True])
+def test_doctor_checks_uv_without_making_it_required(
+    isolated_doctor, monkeypatch, capsys, toolkit_mode, available
+):
+    monkeypatch.setattr(doctor, "TOOLKIT_MODE", toolkit_mode)
+    monkeypatch.setattr(doctor, "check_uv", check_uv)
+    monkeypatch.setattr(
+        doctor.shutil, "which", lambda name: "/tools/uv" if available else None
+    )
+    monkeypatch.setattr(
+        doctor.subprocess,
+        "run",
+        lambda command, **kwargs: subprocess.CompletedProcess(
+            command, 0, "uv 1.0\n", ""
+        ),
+    )
+    monkeypatch.setattr(doctor, "check_packaged_jar", lambda: None)
+    monkeypatch.setattr(doctor, "check_mcp_launcher", lambda *args: None)
+    monkeypatch.setattr(doctor, "_active_mcp_host", lambda: None)
+
+    assert doctor.main(["--skip-jar"]) == 0
+    output = capsys.readouterr().out
+    if available:
+        assert "[OK] uv: uv 1.0 (/tools/uv)" in output
+        assert "uv venv" in output
+    else:
+        assert "[??] uv: Not found on PATH (optional)" in output
+
+
+@pytest.mark.parametrize("failure", ["exit", "timeout", "oserror"])
+def test_unusable_uv_is_an_optional_warning(monkeypatch, capsys, failure):
+    monkeypatch.setattr(doctor, "_results", [])
+    monkeypatch.setattr(doctor.shutil, "which", lambda name: "/tools/uv")
+
+    def run(command, **kwargs):
+        if failure == "timeout":
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+        if failure == "oserror":
+            raise OSError("permission denied")
+        return subprocess.CompletedProcess(command, 1, "", "broken executable")
+
+    monkeypatch.setattr(doctor.subprocess, "run", run)
+    doctor.check_uv()
+
+    assert doctor._results[0]["passed"]
+    assert "[??] uv:" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("build_state", ["missing", "empty", "sources_only"])

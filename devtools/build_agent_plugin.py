@@ -62,6 +62,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agent_frontmatter as af
 import install_agent
 
+try:
+    from pip._vendor.packaging.requirements import InvalidRequirement, Requirement
+except ImportError:
+    from packaging.requirements import InvalidRequirement, Requirement
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKSPACE = REPO_ROOT.parent
 PLUGIN_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
@@ -391,6 +396,57 @@ def copy_skill(name: str, source: Path, dest_root: Path, errors: list[str]) -> N
     localize_markdown_tree(dest)
 
 
+SKILL_BLOCK_HEADING = "## Skills for this agent"
+
+
+def _context_skills(content: str) -> list[str]:
+    value = af.parse_frontmatter(content).get("context_skills")
+    if isinstance(value, str):
+        value = [value] if value else []
+    return [s for s in (af.strip_yaml_scalar(v) for v in value or []) if s]
+
+
+def _mentions(body: str, skill: str) -> bool:
+    return re.search(r"(?<![\w-])" + re.escape(skill) + r"(?![\w-])", body) is not None
+
+
+def add_skill_loading_block(content: str) -> str:
+    """Make front-matter-only skill declarations visible to the running agent.
+
+    VS Code ignores ``required_skills`` and ``context_skills`` in agent front
+    matter, so a skill named only there is never opened. When any declared
+    skill is missing from the body, insert one generated section after the
+    front matter that lists every declared skill. The wording avoids the
+    ``Loaded skills`` forms that ``agent_frontmatter`` parses as required.
+    """
+    front, body = af.split_frontmatter(content)
+    if front is None or SKILL_BLOCK_HEADING in body:
+        return content
+    required = af.extract_required_skills(content)
+    context = [s for s in _context_skills(content) if s not in required]
+    if all(_mentions(body, s) for s in required + context):
+        return content
+    lines = [
+        SKILL_BLOCK_HEADING,
+        "",
+        "Generated from this agent's front matter. Open each skill by name"
+        " with the skill tool.",
+        "",
+    ]
+    if required:
+        lines.append(
+            "- Load before starting: " + ", ".join(f"`{s}`" for s in required) + "."
+        )
+    if context:
+        lines.append(
+            "- Also load when the task touches their topic: "
+            + ", ".join(f"`{s}`" for s in context)
+            + "."
+        )
+    head = content[: len(content) - len(body)]
+    return head + "\n".join(lines) + "\n\n" + body.lstrip("\r\n")
+
+
 def write_agent(
     agent_id: str,
     source: Path,
@@ -412,6 +468,12 @@ def write_agent(
             warnings.append(
                 f"{agent_id}: required skill '{skill}' not in any bundled plugin"
             )
+    for skill in _context_skills(content):
+        if skill not in known_skills:
+            warnings.append(
+                f"{agent_id}: context skill '{skill}' not in any bundled plugin"
+            )
+    content = add_skill_loading_block(content)
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(content, encoding="utf-8")
 
@@ -809,11 +871,8 @@ def _declared_skill_packages(skill: Path) -> list[str]:
         if isinstance(declared, str):
             declared = [declared]
         for item in declared if isinstance(declared, list) else []:
-            without_notes = re.sub(r"\s*\([^)]*\)", "", item)
-            for package in re.split(r"\s+and\s+|,\s*", without_notes):
-                package = package.strip()
-                if _REQ_NAME_RE.match(package):
-                    requirements.add(package)
+            if item.strip():
+                requirements.add(item.strip())
     return sorted(requirements, key=str.lower)
 
 
@@ -835,7 +894,9 @@ def _declared_skill_dependencies(skill: Path) -> list[str]:
 
 
 def skill_runtime_checks(
-    skill_dirs: Iterable[Path], all_skill_dirs: Iterable[Path] | None = None
+    skill_dirs: Iterable[Path],
+    all_skill_dirs: Iterable[Path] | None = None,
+    warnings: list[str] | None = None,
 ) -> dict[str, dict[str, list[str]]]:
     """Map each skill to imports and transitive requirements from required skills."""
     skill_dirs = list(skill_dirs)
@@ -854,15 +915,26 @@ def skill_runtime_checks(
     for skill in all_skill_dirs:
         skill_by_name.setdefault(skill.name, skill)
         pyproject = skill / "pyproject.toml"
-        if not pyproject.is_file():
-            dependencies_by_skill[skill.name] = _declared_skill_packages(skill)
-        else:
+        dependencies = _declared_skill_packages(skill)
+        if pyproject.is_file():
             distribution = _project_name(pyproject)
             if distribution:
                 skill_by_distribution[_norm_name(distribution)] = skill.name
-            dependencies_by_skill[skill.name] = (
-                skill_required_dependencies(pyproject) + _declared_skill_packages(skill)
-            )
+            dependencies += skill_required_dependencies(pyproject)
+        dependencies_by_skill[skill.name] = []
+        for spec in dependencies:
+            try:
+                Requirement(spec)
+            except InvalidRequirement:
+                message = (
+                    f"{skill.name}: invalid Python requirement {spec!r}; not checked"
+                )
+                if warnings is None:
+                    print(f"WARNING: {message}", file=sys.stderr)
+                else:
+                    warnings.append(message)
+            else:
+                dependencies_by_skill[skill.name].append(spec)
         required_skills_by_skill[skill.name] = _declared_skill_dependencies(skill)
 
     checks = {}
@@ -885,10 +957,12 @@ def skill_runtime_checks(
                 match = _REQ_NAME_RE.match(spec.strip())
                 if not match:
                     continue
-                requirements.add(spec.strip())
                 dependency = skill_by_distribution.get(_norm_name(match.group(1)))
-                if dependency and dependency not in visited:
-                    pending.append(dependency)
+                if dependency:
+                    if dependency not in visited:
+                        pending.append(dependency)
+                    continue
+                requirements.add(spec.strip())
             for dependency in required_skills_by_skill.get(name, []):
                 if dependency not in skill_by_name:
                     missing_skills.add(dependency)
@@ -907,11 +981,12 @@ def write_skill_runtime_checks(
     dest_root: Path,
     skill_dirs: Iterable[Path],
     all_skill_dirs: Iterable[Path] | None = None,
+    warnings: list[str] | None = None,
 ) -> None:
     """Write the runtime checks used to determine per-skill installation readiness."""
     data = {
         "schema_version": 2,
-        "skills": skill_runtime_checks(skill_dirs, all_skill_dirs),
+        "skills": skill_runtime_checks(skill_dirs, all_skill_dirs, warnings),
     }
     (dest_root / SKILL_RUNTIME_CHECKS_FILE).write_text(
         json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8"
@@ -1221,7 +1296,7 @@ def build_plugin(
     if spec.pip_install_roots:
         live_count = write_live_requirements(staging, skill_sources)
         live_requirements = LIVE_REQUIREMENTS_FILE
-        write_skill_runtime_checks(staging, skill_sources, all_skill_dirs)
+        write_skill_runtime_checks(staging, skill_sources, all_skill_dirs, warnings)
         if write_session_warmups(staging, skill_sources, errors):
             warmup_file = WARMUP_PLUGIN_FILE
     write_hooks(

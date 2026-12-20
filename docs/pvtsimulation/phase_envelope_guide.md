@@ -54,6 +54,24 @@ form a second liquid, the bubble curve continues as a liquid-liquid boundary tha
 limit and `calcPTphaseEnvelope()` throws `IllegalStateException`; the traced segments remain available from the
 operation.
 
+### Retaining the initial dew branch
+
+For gas-quality screening, `ThermodynamicOperations.calcPTphaseEnvelopeUntilDewTurn()`
+starts on the dew side at 1 bara using a copy of the feed. Inspect the returned
+tracer’s `isStoppedAtDewTurn()`. When true, `getEnvelopeSegments()` on the
+operations object retains the dew trace through the last sample where both
+temperature and pressure fell before both rose. The first rising step is excluded.
+A turn in only one coordinate leaves continuation unchanged.
+
+This is a sampling criterion. The location depends on step size and does not
+identify a critical point or establish phase stability. On this partial result,
+`isEnvelopeClosed()` is false and the critical point and global extrema are
+unavailable (NaN). Use the retained temperatures (K) and pressures (bara) for
+screening and verify the warm dew branch with separate dew-temperature flashes
+at the pressures of interest. If the flag is false, apply the usual convergence
+checks below. Pressure and point limits still raise an exception.
+Use the default `calcPTphaseEnvelope()` to follow additional folds.
+
 ### Convergence and UMR-PRU
 
 The `SystemUMRPRUMCEosNew` tracer uses the current phase composition and phase
@@ -85,25 +103,13 @@ have met. The critical point is interpolated between accepted envelope points
 and does not change their temperature, pressure, compositions or properties.
 
 Branch getters refer to the physical dew and bubble curves regardless of
-which side starts the trace. This corrects older bubble-first calls whose
-branch names were reversed. Remove manual getter-swapping workarounds.
+which side starts the trace. Remove any manual getter-swapping workaround.
 
-The issue #3739 regression covers the 90/7/3 mol% methane/ethane/propane gas,
-both starting directions, and mixtures with 1 mol% n-heptane or toluene and
-0.5, 1, or 5 mol% cumene. Dry gas and n-heptane cases check finite physical ranges, branch identity
-against separate saturation calculations, fugacity closure and material
-balance. The aromatic cases still reach the configured pressure bound: their
-regressions require explicit failure with unavailable extrema, not a claim of
-a complete aromatic phase envelope. Resolving their remaining branch topology
-and stability is outside this numerical repair. These are numerical consistency checks, not experimental validation
-of the UMR-PRU parameters.
-
-The same explicit limit behavior applies to the SRK 95/5 mol% methane/n-decane
-and 5/85/10 mol% hydrogen/methane/ethane regression cases. They reach the
-default 1,000 bara bound without completing the trace; the returned diagnostic
-segments do not establish global extrema or stable phase topology. For a
-dew temperature at one pressure, use `dewPointTemperatureFlash()` directly;
-completion of an entire envelope is not required for that calculation.
+Some aromatic UMR-PRU feeds and SRK mixtures with a large volatility contrast
+can reach the default 1,000 bara pressure limit before the trace closes.
+Treat the partial segments as diagnostic data. A numerically closed trace
+alone does not validate model parameters against experiments. For a dew
+temperature at one pressure, use `dewPointTemperatureFlash()` directly.
 
 ### Data Structure
 

@@ -6,7 +6,7 @@ description: "Generate, solve, assess and document a subsea SURF system with `ne
 # SURF design study workflow
 
 `neqsim surf-study` turns a structured study specification (`surf_study.v1`) into a generated and solved NeqSim field
-network, a concept comparison, 15 A3 drawings, quantities and cost, and a 20-chapter report with a fail-closed validation
+network, a concept comparison, up to 15 A3 drawings, quantities and cost, and a 20-chapter report with a fail-closed validation
 report. The toolkit reuses `FieldNetworkTopology` over `LoopedPipeNetwork`, `FieldWellNetworkCoupler`,
 `FieldWellNetworkProcessUnit`, `SubseaProductionSystem` and `SURFCostEstimator` (see
 [SURF network integration](../fielddevelopment/SURF_NETWORK_INTEGRATION.md)) and the shared report kit of the
@@ -40,14 +40,61 @@ the generated plan), `report` (dataset, drawings, document, validation) and `all
 import sys
 sys.path.insert(0, "devtools")
 import surf_spec
-spec, findings, model = surf_spec.load_spec("devtools/surf_examples/four_well_tieback/study.yaml")
+spec, findings, model = surf_spec.load_spec("devtools/examples/surf_examples/four_well_tieback/study.yaml")
 assert not [f for f in findings if f["level"] == "error"]
 assert len(spec["concepts"]) >= 2
 ```
 
 Units are in key suffixes (`_barg` is rejected; use absolute `_bara`). Missing, `unavailable` or non-finite values stop the run
-before anything is solved. The specification must contain at least two concepts, three cases, flexible-line supplier U-values and
-acceptance criteria with sources.
+before anything is solved. Supply at least two concepts, a design case, supplier U-values for flexible lines and
+acceptance criteria with sources. The example also includes turndown and late-life cases.
+
+The `cooldown_time_h` criterion uses the first active production trunkline in each
+concept. `COOLDOWN-NO-TRUNK` warns before simulation if a concept has none after
+overrides. Cooldown remains `NOT ASSESSED` and that concept cannot enter the cost
+ranking. Check the topology; do not relabel a flowline just to obtain a ranking.
+
+### Service and layout limits
+
+When the umbilical is outside scope, omit `umbilical` and the associated margin criterion.
+The input warning remains visible. Chemical distribution is not assessed, the estimate excludes
+the umbilical package (including terminations), and the register skips DWG-10. A retained margin
+criterion has no result and cannot pass. For a specified umbilical, `spare` is optional descriptive
+text and defaults to “not specified”.
+
+DWG-02 and the functional sheets order branches by their upstream connections and use separate
+lanes across intermediate columns. Inspect parallel runs and ring closures visually as well as
+checking layout QA: crowded bands can still require review.
+
+Production-only studies can omit injection nodes, edges, water, pump and reservoir settings and the fracture
+criterion. The drawing register omits DWG-04 and DWG-06 in that case. For satellite wells without a template,
+use `structures: []` and omit the node structure references. The plan then uses well positions for its detail
+view and skips DWG-08. A mixed layout includes both template and satellite wells.
+When a structure serves only one well, DWG-01 marks the structure on the overview and labels the well and
+structure together on the detail map (`well ID / structure ID`). The footprint stays at the detail map scale.
+Review the drawing QA for long identifiers and closely spaced wells.
+Without risers or jumpers,
+the register omits DWG-07 or DWG-09 respectively. The remaining drawings keep their original numbers.
+
+Route profiles follow the longest directed path without repeating a node. Parallel lines remain distinct.
+When the specified edge directions prevent an end-to-end profile, the drawing and report identify the longest
+individual line instead. Arrows show the positive flow convention. Negative rates indicate reverse flow.
+
+The injection model requires liquid water. Enter numeric mole fractions between zero and one.
+Preflight rejects explicit dry compositions. Model generation checks the actual amount of water in an
+imported E300 deck before solving, since the reader can add a water component with zero moles. Rebuild
+the plan after editing a deck. A content change invalidates the cached fluid and domain solve even if the
+filename stays the same. Check the downhole phase independently. Gas injection and gas lift remain outside
+this workflow.
+
+The hydraulic hand check uses the line's specified roughness, including concept overrides. The hydraulic
+and thermal checks require forward flow and a positive density. Missing source or well rates fail the mass
+check. An unconverged reference case gives a diagnostic report marked `NOT_READY` and a nonzero exit with
+`--strict`. Missing pump duty appears as `N/A`. The report matches criteria by quantity and power and signal
+services by kind, so project-specific criterion IDs and service order are supported.
+
+A sparse checkout with only the root POM and devtools can use the installed NeqSim package. The study records
+the loaded JAR name when available. A checkout with Java sources still uses the workspace build by default.
 
 ## Output layout
 

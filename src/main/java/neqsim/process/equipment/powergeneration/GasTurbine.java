@@ -24,6 +24,8 @@ import neqsim.process.equipment.stream.EnergyType;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.mechanicaldesign.compressor.CompressorMechanicalDesign;
+import neqsim.process.mechanicaldesign.compressor.CompressorMechanicalDesignResponse;
+import neqsim.process.mechanicaldesign.powergeneration.PowerGenerationMechanicalDesign;
 import neqsim.standards.gasquality.Standard_ISO6976;
 import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.system.SystemInterface;
@@ -66,9 +68,25 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
    * screening studies independent of the detailed air-compressor / expander pressure-ratio assumptions. The default of
    * 0 keeps the detailed Brayton-cycle power balance.
    */
-  private double thermalEfficiency = 0.0;
+  private volatile double thermalEfficiency = 0.0;
+
+  /** Last successful detailed-cycle result, kept separate from the simple-cycle input. */
+  private volatile double calculatedThermalEfficiency;
 
   public double power = 0.0;
+
+  /** Fuel lower heating value rate used by the current turbine calculation, in W. */
+  private volatile double fuelEnergyInput;
+
+  /**
+   * Returns the fuel input on the same basis as the turbine efficiency, without another ISO 6976 calculation. The
+   * detailed combustor uses the 0 C reference, while specified efficiency and power demand use 15.55 C.
+   *
+   * @return lower heating value rate in W
+   */
+  public double getFuelEnergyInput() {
+    return fuelEnergyInput;
+  }
 
   /**
    * Required net shaft/electric power in Watts for the inverse (power-demand) mode. When {@link #powerDemandMode} is
@@ -115,7 +133,6 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
     super(name);
     registerEnergyPort("shaftPower", EnergyType.SHAFT_WORK, EnergyPortDirection.OUTPUT, EnergyPortMode.CALCULATED);
     registerEnergyPort("exhaustHeat", EnergyType.HEAT, EnergyPortDirection.OUTPUT, EnergyPortMode.CALCULATED);
-    // needs to be changed to gas tubing mechanical design
     SystemInterface airThermoSystem = new neqsim.thermo.Fluid().create("combustion air");
     airThermoSystem.createDatabase(true);
     // airThermoSystem.display();
@@ -165,10 +182,126 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
     }
   }
 
+  private PowerGenerationMechanicalDesign turbineDesign;
+  private CompressorMechanicalDesign compatibleDesign;
+
+  /**
+   * Returns the package calculation for the turbine and optional waste-heat recovery unit.
+   *
+   * @return retained gas turbine package design
+   */
+  public PowerGenerationMechanicalDesign getTurbineMechanicalDesign() {
+    return getOrCreateMechanicalDesign(() -> turbineDesign,
+        () -> turbineDesign = new PowerGenerationMechanicalDesign(this));
+  }
+
   /** {@inheritDoc} */
   @Override
+  public void initMechanicalDesign() {
+    getMechanicalDesign();
+  }
+
+  /**
+   * Returns the turbine package sizing through the original compressor-typed method signature.
+   *
+   * @return package design exposed through the legacy mechanical-design interface
+   * @see #getTurbineMechanicalDesign()
+   */
+  @Override
   public CompressorMechanicalDesign getMechanicalDesign() {
-    return new CompressorMechanicalDesign(this);
+    return getOrCreateMechanicalDesign(() -> compatibleDesign,
+        () -> compatibleDesign = new TurbinePackageAdapter(this));
+  }
+
+  /**
+   * Preserves the public return type of the legacy turbine method while routing normal mechanical design to its
+   * package.
+   *
+   * @author NeqSim contributors
+   * @version 1.0
+   */
+  private static class TurbinePackageAdapter extends CompressorMechanicalDesign {
+    private static final long serialVersionUID = 1000L;
+
+    /**
+     * Links the legacy method to the turbine package.
+     *
+     * @param turbine owner of both mechanical design views
+     */
+    TurbinePackageAdapter(GasTurbine turbine) {
+      super(turbine);
+      costEstimate = turbine.getTurbineMechanicalDesign().getCostEstimate();
+    }
+
+    /**
+     * Returns the turbine attached to the inherited design.
+     *
+     * @return owning gas turbine
+     */
+    private GasTurbine turbine() {
+      return (GasTurbine) getProcessEquipment();
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public boolean equals(Object other) {
+      return this == other;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public int hashCode() {
+      return System.identityHashCode(this);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void setMaxDesignPower(double powerKW) {
+      turbine().getTurbineMechanicalDesign().setMaxDesignPower(powerKW);
+      super.setMaxDesignPower(powerKW);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void calcDesign() {
+      PowerGenerationMechanicalDesign design = turbine().getTurbineMechanicalDesign();
+      design.calcDesign();
+      super.setMaxDesignPower(design.getPower());
+      setWeightTotal(design.getWeightTotal());
+      setModuleLength(design.getModuleLength());
+      setModuleWidth(design.getModuleWidth());
+      setModuleHeight(design.getModuleHeight());
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void setDesign() {
+      calcDesign();
+      if (getPower() > 0.0) {
+        turbine().setRatedPower(getPower(), "kW");
+      }
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public CompressorMechanicalDesignResponse getResponse() {
+      CompressorMechanicalDesignResponse response = new CompressorMechanicalDesignResponse();
+      response.populateFromMechanicalDesign(this);
+      response.addSpecificParameter("turbineClass", turbine().getTurbineMechanicalDesign().getTurbineClass());
+      response.addSpecificParameter("ratedShaftPower_kW", getPower());
+      return response;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public CompressorValidationResult validateDesign() {
+      CompressorValidationResult result = new CompressorValidationResult();
+      if (getPower() <= 0.0 || getWeightTotal() <= 0.0) {
+        result.setValid(false);
+        result.addIssue("No turbine package sizing result; calculate a case with fuel or a specified nameplate");
+      }
+      return result;
+    }
   }
 
   /**
@@ -218,6 +351,8 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    calculatedThermalEfficiency = 0.0;
+    fuelEnergyInput = 0.0;
     EnergyPort shaftPowerPort = getEnergyPort("shaftPower");
     if (shaftPowerPort.isConnected() && shaftPowerPort.getMode() == EnergyPortMode.SPECIFICATION) {
       requiredPower = shaftPowerPort.getPowerMagnitude();
@@ -257,6 +392,7 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
     calorificValue.calculate();
     double heatOfCombustion = calorificValue.getValue("InferiorCalorificValue") * 1000.0
         * inStream.getFlowRate("mole/sec");
+    fuelEnergyInput = heatOfCombustion;
     thermoSystem.init(2);
     double targetEnthalpy = airCompressor.getOutletStream().getFluid().getEnthalpy() + thermoSystem.getEnthalpy()
         + heatOfCombustion;
@@ -308,11 +444,16 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
     // Use the legacy 15.55 C combustion reference on a molar basis.
     if (thermalEfficiency > 0.0) {
       double fuelHeat = getFuelMolarLCV() * inStream.getFlowRate("mole/sec");
+      fuelEnergyInput = fuelHeat;
       power = thermalEfficiency * fuelHeat;
       this.heat = fuelHeat - power;
     }
     publishEnergyPorts();
     setCalculationIdentifier(id);
+    if (thermalEfficiency == 0.0 && Double.isFinite(heatOfCombustion) && heatOfCombustion > 0.0
+        && Double.isFinite(power)) {
+      calculatedThermalEfficiency = power / heatOfCombustion;
+    }
   }
 
   /**
@@ -343,6 +484,7 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
     inStream.run(id);
     double lcvMolar = getFuelMolarLCV(); // J/mol
     double fuelHeat = requiredPower / thermalEfficiency; // W
+    fuelEnergyInput = fuelHeat;
     double requiredMolarFlow = lcvMolar > 0.0 ? fuelHeat / lcvMolar : 0.0; // mol/s
     inStream.setFlowRate(requiredMolarFlow, "mole/sec");
     inStream.run(id);
@@ -666,11 +808,21 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
   }
 
   /**
-   * Get the simple-cycle thermal efficiency used to report net shaft power.
+   * Returns the specified efficiency or the net shaft power divided by fuel LHV from the detailed run. Use
+   * {@link #getSpecifiedThermalEfficiency()} to inspect the configuration.
    *
-   * @return thermal efficiency (0 = disabled, detailed Brayton-cycle balance used)
+   * @return net thermal efficiency, or zero before a detailed result is available
    */
   public double getThermalEfficiency() {
+    return thermalEfficiency > 0.0 ? thermalEfficiency : calculatedThermalEfficiency;
+  }
+
+  /**
+   * Returns the simple-cycle input without substituting a calculated result.
+   *
+   * @return specified efficiency, or zero for detailed operation
+   */
+  public double getSpecifiedThermalEfficiency() {
     return thermalEfficiency;
   }
 
@@ -685,16 +837,18 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
     if (thermalEfficiency < 0.0 || thermalEfficiency > 1.0) {
       throw new IllegalArgumentException("thermal efficiency must be between 0 and 1");
     }
+    calculatedThermalEfficiency = 0.0;
     this.thermalEfficiency = thermalEfficiency;
   }
 
   /**
-   * Get the heat rate implied by the current simple-cycle thermal efficiency.
+   * Get the heat rate implied by the specified or calculated net thermal efficiency.
    *
-   * @return heat rate in kJ of fuel (LHV) per kWh of net shaft power, or {@link Double#NaN} when no efficiency is set
+   * @return heat rate in kJ of fuel (LHV) per kWh of net shaft power, or {@link Double#NaN} without positive efficiency
    */
   public double getHeatRate() {
-    return thermalEfficiency > 0.0 ? 3600.0 / thermalEfficiency : Double.NaN;
+    double efficiency = getThermalEfficiency();
+    return efficiency > 0.0 ? 3600.0 / efficiency : Double.NaN;
   }
 
   /**
@@ -707,6 +861,7 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
     if (heatRateKJperKWh <= 0.0) {
       throw new IllegalArgumentException("heat rate must be positive");
     }
+    calculatedThermalEfficiency = 0.0;
     this.thermalEfficiency = 3600.0 / heatRateKJperKWh;
   }
 

@@ -1,9 +1,13 @@
 package neqsim.thermo.system;
 
+import neqsim.thermo.component.ComponentInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.phase.PhaseGERG2008Eos;
+import neqsim.util.exception.IsNaNException;
 import neqsim.thermo.phase.PhaseHydrate;
 import neqsim.thermo.phase.PhasePureComponentSolid;
 import neqsim.thermo.util.gerg.GERG2008Type;
+import neqsim.thermo.util.gerg.ReferenceFluidMapping;
 
 /**
  * This class defines a thermodynamic system using the GERG2008Eos equation of state.
@@ -56,6 +60,7 @@ public class SystemGERG2008Eos extends SystemEos {
   public SystemGERG2008Eos(double T, double P, boolean checkForSolids) {
     super(T, P, checkForSolids);
     modelName = "GERG2008-EOS";
+    setDirectTpdStabilitySeedSupported(getClass() == SystemGERG2008Eos.class);
 
     for (int i = 0; i < numberOfPhases; i++) {
       phaseArray[i] = new PhaseGERG2008Eos();
@@ -80,6 +85,81 @@ public class SystemGERG2008Eos extends SystemEos {
     }
     this.useVolumeCorrection(false);
     commonInitialization();
+  }
+
+  /**
+   * Solve the pure-fluid bubble pressure by equating the fugacities of two distinct GERG density roots. The residual
+   * uses the GERG-2008 Helmholtz model of Kunz and Wagner (2012), doi:10.1021/je300655b.
+   *
+   * @param fixedTemperature true for a pressure calculation at specified temperature
+   * @return true when the pure-fluid pressure solve was handled here
+   * @throws IsNaNException if no distinct, mechanically stable saturation roots can be resolved
+   */
+  @Override
+  public boolean tryDirectBubblePoint(boolean fixedTemperature) throws IsNaNException {
+    if (!fixedTemperature || getNumberOfComponents() != 1 || gergModelType != GERG2008Type.STANDARD
+        || !(getPhase(0) instanceof PhaseGERG2008Eos)) {
+      return false;
+    }
+    ComponentInterface component = getComponent(0);
+    double temperature = getTemperature();
+    if (!(temperature > 0.0 && temperature < component.getTC())) {
+      throw new IsNaNException(this, "tryDirectBubblePoint", "A subcritical temperature is required");
+    }
+    // Wilson's K correlation at K = 1 supplies only the starting pressure. The database vapor-pressure
+    // extrapolation can already be outside the two-root interval (e.g. propane at 313.15 K).
+    double pressureGuess = component.getPC()
+        * Math.exp(5.373 * (1.0 + component.getAcentricFactor()) * (1.0 - component.getTC() / temperature));
+    init(0);
+    setBeta(1.0e-10);
+    PhaseGERG2008Eos vapor = (PhaseGERG2008Eos) getPhase(0);
+    PhaseGERG2008Eos liquid = (PhaseGERG2008Eos) getPhase(1);
+    vapor.getComponent(0).setK(1.0);
+    liquid.getComponent(0).setK(1.0);
+    double low = 0.0;
+    // Leave a margin above the tabulated critical pressure for differences between database and EOS constants.
+    double high = 1.1 * component.getPC();
+    for (int iteration = 0; iteration < 40 && pressureGuess > low && pressureGuess < high; iteration++) {
+      setPressure(pressureGuess);
+      init(1);
+      double gap = vapor.getZ() - liquid.getZ();
+      double next = Double.NaN;
+      if (gap > 1.0e-8 && liquid.getZ() > 0.0 && vapor.getdPdVTn() < 0.0 && liquid.getdPdVTn() < 0.0) {
+        // At fixed T, d(mu)/dP = V. Thus d ln(phiL/phiV) / d ln(P) = ZL - ZV.
+        // Require a small pressure correction as well as equal fugacity when the roots approach one another.
+        double residual = liquid.getComponent(0).getLogFugacityCoefficient()
+            - vapor.getComponent(0).getLogFugacityCoefficient();
+        if (!Double.isFinite(residual)) {
+          break;
+        }
+        if (Math.abs(residual) <= 1.0e-9 * Math.min(1.0, gap)) {
+          return true;
+        }
+        if (residual > 0.0) {
+          low = pressureGuess;
+        } else {
+          high = pressureGuess;
+        }
+        next = pressureGuess * Math.exp(residual / gap);
+      } else if (vapor.getConfirmedFluidRootType() == PhaseType.LIQUID) {
+        // Near Tc even the Wilson seed may have only one root. A dense root reproduced by both requests
+        // places the trial above saturation, a vapor root below. Neither is a converged bubble point.
+        high = pressureGuess;
+      } else if (liquid.getConfirmedFluidRootType() == PhaseType.GAS) {
+        low = pressureGuess;
+      } else {
+        break;
+      }
+      pressureGuess = next > low && next < high ? next : 0.5 * (low + high);
+    }
+    throw new IsNaNException(this, "tryDirectBubblePoint", "Could not resolve two GERG saturation roots");
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  protected void validateNewDatabaseComponent(String name) {
+    super.validateNewDatabaseComponent(name);
+    ReferenceFluidMapping.checkGergComponent(name, gergModelType);
   }
 
   /** {@inheritDoc} */
@@ -118,13 +198,14 @@ public class SystemGERG2008Eos extends SystemEos {
    *
    * <p>
    * Use {@link GERG2008Type#STANDARD} for the original GERG-2008 model, or {@link GERG2008Type#HYDROGEN_ENHANCED} for
-   * the GERG-2008-H2 model with improved hydrogen parameters from Beckmüller et al. (2022).
+   * the GERG-2008-H2 model with improved hydrogen parameters from Beckmüller et al. (2021).
    * </p>
    *
    * @param modelType the GERG model type to use
    */
   public void setGergModelType(GERG2008Type modelType) {
     this.gergModelType = modelType;
+    setDirectTpdStabilitySeedSupported(getClass() == SystemGERG2008Eos.class && modelType == GERG2008Type.STANDARD);
     if (modelType == GERG2008Type.HYDROGEN_ENHANCED) {
       modelName = "GERG2008-H2-EOS";
     } else if (modelType == GERG2008Type.AMMONIA_EXTENDED) {
@@ -148,8 +229,7 @@ public class SystemGERG2008Eos extends SystemEos {
    * </p>
    *
    * <p>
-   * Reference: Beckmüller, R., Thol, M., Sampson, I., Lemmon, E.W., Span, R. (2022). "Extension of the equation of
-   * state for natural gases GERG-2008 with improved hydrogen parameters". Fluid Phase Equilibria, 557, 113411.
+   * Reference: Beckmüller et al., J. Phys. Chem. Ref. Data 50, 013102 (2021), doi:10.1063/5.0040533.
    * </p>
    */
   public void useHydrogenEnhancedModel() {

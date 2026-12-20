@@ -206,6 +206,9 @@ public abstract class SystemThermo implements SystemInterface {
   /** Name of the thermodynamic model. */
   protected String modelName = "Default";
 
+  /** Whether direct incipient-VLE tangent-plane seeding is qualified for this exact model. */
+  private boolean directTpdStabilitySeedSupported = false;
+
   /** Whether additional fluid phases are checked. */
   protected boolean multiPhaseCheck = false;
   /** Whether the enhanced multiphase check is enabled. */
@@ -372,19 +375,47 @@ public abstract class SystemThermo implements SystemInterface {
       logger.error("componentIndex higher than number of components in system");
       return;
     }
-    double k = 1.0;
-
-    for (int i = 0; i < getMaxNumberOfPhases(); i++) {
-      if (phaseNumber == i) {
-        k = 1.0;
-      } else {
-        k = 0.0;
+    PhaseInterface target = componentChangePhase(phaseNumber, moles);
+    double change = moles;
+    if (moles < 0.0) {
+      // Bound the debit before any write. Phase and Component each clamp their own local inventory,
+      // but neither can correct an excessive overall change already applied to another slot.
+      double componentMoles = target.getComponent(index).getNumberOfMolesInPhase();
+      double available = Math.min(target.getNumberOfMolesInPhase(), componentMoles);
+      if (available <= 0.0) {
+        return;
       }
-      phaseArray[phaseIndex[i]].addMolesChemReac(index, moles * k, moles);
+      change = Math.max(moles, -available);
     }
 
-    setTotalNumberOfMolesRaw(getTotalNumberOfMoles() + moles);
-    // TODO: isInitialized = false;
+    // Inactive logical indices can repeat an active slot after a flash. Update each physical copy
+    // of the overall amount once, changing the phase inventory only in the selected slot.
+    for (PhaseInterface phase : phaseArray) {
+      if (phase != null && index < phase.getNumberOfComponents()) {
+        phase.addMolesChemReac(index, phase == target ? change : 0.0, change);
+      }
+    }
+    setTotalNumberOfMolesRaw(getTotalNumberOfMoles() + change);
+  }
+
+  /**
+   * Resolves a phase before changing any component or system inventory. Additions can seed a configured phase, while
+   * withdrawals require an active phase.
+   *
+   * @param phaseNumber logical phase number
+   * @param moles signed change in mol or mol/s
+   * @return phase whose local inventory will change
+   * @throws IllegalArgumentException if the amount is non-finite or the phase is unavailable
+   */
+  private PhaseInterface componentChangePhase(int phaseNumber, double moles) {
+    if (!Double.isFinite(moles)) {
+      throw new IllegalArgumentException("Phase component change must be finite");
+    }
+    int limit = moles < 0.0 ? getNumberOfPhases() : getMaxNumberOfPhases();
+    if (phaseNumber < 0 || phaseNumber >= limit) {
+      throw new IllegalArgumentException("Invalid phase number for component change: " + phaseNumber);
+    }
+    return getPhase(phaseNumber);
   }
 
   /** {@inheritDoc} */
@@ -499,20 +530,19 @@ public abstract class SystemThermo implements SystemInterface {
       throw new RuntimeException(new neqsim.util.exception.InvalidInputException(this, "addComponent", "moles", msg));
     }
 
+    PhaseInterface target = componentChangePhase(phaseNumber, moles);
     validateNewDatabaseComponent(componentName);
     componentNames.add(componentName);
-    double k = 1.0;
     setTotalNumberOfMolesRaw(getTotalNumberOfMoles() + moles);
 
-    for (int i = 0; i < getMaxNumberOfPhases(); i++) {
-      if (phaseNumber == i) {
-        k = 1.0;
-      } else {
-        k = 1.0e-30;
+    for (PhaseInterface phase : phaseArray) {
+      if (phase == null || phase.getNumberOfComponents() != numberOfComponents) {
+        continue;
       }
-      getPhase(i).addComponent(componentName, moles, moles * k, numberOfComponents);
-      getPhase(i).getComponent(numberOfComponents).setUseIdealGasEnthalpyOfFormation(useIdealGasEnthalpyOfFormation);
-      getPhase(i).setAttractiveTerm(attractiveTermNumber);
+      double phaseMoles = phase == target ? moles : moles * 1.0e-30;
+      phase.addComponent(componentName, moles, phaseMoles, numberOfComponents);
+      phase.getComponent(numberOfComponents).setUseIdealGasEnthalpyOfFormation(useIdealGasEnthalpyOfFormation);
+      phase.setAttractiveTerm(attractiveTermNumber);
     }
     numberOfComponents++;
     markChemicalReactionStateStale();
@@ -632,6 +662,9 @@ public abstract class SystemThermo implements SystemInterface {
   /** {@inheritDoc} */
   @Override
   public void addGasToLiquid(double fraction) {
+    if (getNumberOfPhases() < 2) {
+      return;
+    }
     for (int i = 0; i < getPhase(0).getNumberOfComponents(); i++) {
       double change = getPhase(0).getComponent(i).getNumberOfMolesInPhase() * fraction;
       addComponent(i, -change, 0);
@@ -710,6 +743,9 @@ public abstract class SystemThermo implements SystemInterface {
   /** {@inheritDoc} */
   @Override
   public void addLiquidToGas(double fraction) {
+    if (getNumberOfPhases() < 2) {
+      return;
+    }
     for (int i = 0; i < getPhase(0).getNumberOfComponents(); i++) {
       double change = getPhase(1).getComponent(i).getNumberOfMolesInPhase() * fraction;
       addComponent(i, change, 0);
@@ -876,7 +912,7 @@ public abstract class SystemThermo implements SystemInterface {
   @Override
   public void addPlusFraction(String componentName, double numberOfMoles, double molarMass, double density) {
     addTBPfraction(componentName, numberOfMoles, molarMass, density);
-    componentName = (componentName + "_" + "PC"); // getFluidName());
+    componentName = componentName.split("_PC")[0] + "_PC";
     // A later flash may activate an oil or other configured role that is currently inactive.
     for (int i = 0; i < getMaxNumberOfPhases(); i++) {
       // System.out.println("comp " + componentName);
@@ -3390,6 +3426,21 @@ public abstract class SystemThermo implements SystemInterface {
 
   /** {@inheritDoc} */
   @Override
+  public final boolean supportsDirectTpdStabilitySeed() {
+    return directTpdStabilitySeedSupported;
+  }
+
+  /**
+   * Records whether the exact thermodynamic model has qualified direct incipient-VLE tangent-plane seeding.
+   *
+   * @param supported {@code true} only for a qualified model and parameterization
+   */
+  protected void setDirectTpdStabilitySeedSupported(boolean supported) {
+    directTpdStabilitySeedSupported = supported;
+  }
+
+  /** {@inheritDoc} */
+  @Override
   public double[] getMolarComposition() {
     PhaseInterface phase = this.getPhase(0);
     double[] comp = new double[phase.getNumberOfComponents()];
@@ -4341,10 +4392,6 @@ public abstract class SystemThermo implements SystemInterface {
     double[][] liqnumericDfugdt = new double[2][getPhases()[0].getNumberOfComponents()];
     double[][] gasnumericDfugdp = new double[2][getPhases()[0].getNumberOfComponents()];
     double[][] liqnumericDfugdp = new double[2][getPhases()[0].getNumberOfComponents()];
-    double[][][] gasnumericDfugdn = new double[2][getPhases()[0].getNumberOfComponents()][getPhases()[0]
-        .getNumberOfComponents()];
-    double[][][] liqnumericDfugdn = new double[2][getPhases()[0].getNumberOfComponents()][getPhases()[0]
-        .getNumberOfComponents()];
 
     double dt = getTemperature() / 1e5;
     setTemperature(getTemperature() + dt);
@@ -4393,12 +4440,14 @@ public abstract class SystemThermo implements SystemInterface {
     setPressure(getPressure() + dp);
     init(1);
 
-    for (int phaseNum = 0; phaseNum < 2; phaseNum++) {
+    // Only active phases have inventories that can be perturbed and restored.
+    for (int phaseNum = 0; phaseNum < Math.min(2, getNumberOfPhases()); phaseNum++) {
       for (int k = 0; k < getPhases()[0].getNumberOfComponents(); k++) {
-        double dn = getPhase(phaseNum).getComponent(k).getNumberOfMolesInPhase() / 1.0e6;
-        if (dn < 1e-12) {
-          dn = 1e-12;
-        }
+        double amount = getPhase(phaseNum).getComponent(k).getNumberOfMolesInPhase();
+        double dn = Math.max(amount / 1.0e6, 1.0e-12);
+        // At the nonnegative boundary use a forward difference. A clipped central step would leave
+        // extra moles after restoration and divide by the wrong interval.
+        double backward = amount >= dn ? dn : 0.0;
 
         addComponent(k, dn, phaseNum);
         // initBeta();
@@ -4409,7 +4458,7 @@ public abstract class SystemThermo implements SystemInterface {
           liqfug[0][i] = Math.log(getPhase(phaseNum).getComponent(i).getFugacityCoefficient());
         }
 
-        addComponent(k, -2.0 * dn, phaseNum);
+        addComponent(k, -(dn + backward), phaseNum);
         // initBeta();
         init_x_y();
         init(1);
@@ -4420,26 +4469,16 @@ public abstract class SystemThermo implements SystemInterface {
           liqfug[1][i] = Math.log(getPhase(phaseNum).getComponent(i).getFugacityCoefficient());
         }
 
-        for (int i = 0; i < getPhases()[0].getNumberOfComponents(); i++) {
-          if (phaseNum == 0) {
-            gasnumericDfugdn[0][k][i] = (liqfug[0][i] - liqfug[1][i]) / (2 * dn);
-            phaseArray[0].getComponent(i).setdfugdn(k, gasnumericDfugdn[0][k][i]);
-            phaseArray[0].getComponent(i).setdfugdx(k,
-                gasnumericDfugdn[0][k][i] * phaseArray[0].getNumberOfMolesInPhase());
-          }
-
-          if (phaseNum == 1) {
-            liqnumericDfugdn[0][k][i] = (liqfug[0][i] - liqfug[1][i]) / (2 * dn);
-            phaseArray[1].getComponent(i).setdfugdn(k, liqnumericDfugdn[0][k][i]);
-            phaseArray[1].getComponent(i).setdfugdx(k,
-                liqnumericDfugdn[0][k][i] * phaseArray[1].getNumberOfMolesInPhase());
-          }
-        }
-
-        addComponent(k, dn, phaseNum);
-        // initBeta();
+        addComponent(k, backward, phaseNum);
         init_x_y();
         init(1);
+        // Scale at the restored state and write back to the logical phase that was perturbed.
+        PhaseInterface phase = getPhase(phaseNum);
+        for (int i = 0; i < phase.getNumberOfComponents(); i++) {
+          double derivative = (liqfug[0][i] - liqfug[1][i]) / (dn + backward);
+          phase.getComponent(i).setdfugdn(k, derivative);
+          phase.getComponent(i).setdfugdx(k, derivative * phase.getNumberOfMolesInPhase());
+        }
       }
     }
   }
@@ -4516,9 +4555,12 @@ public abstract class SystemThermo implements SystemInterface {
       init(1);
 
       if (initType == 3) {
-        for (int phaseNum = 0; phaseNum < 2; phaseNum++) {
+        for (int phaseNum = 0; phaseNum < Math.min(2, getNumberOfPhases()); phaseNum++) {
           for (int k = 0; k < getPhases()[0].getNumberOfComponents(); k++) {
-            double dn = getPhase(phaseNum).getComponent(k).getNumberOfMolesInPhase() / 1.0e6;
+            // Match initNumeric() at zero and trace concentrations. Never withdraw from an inactive phase.
+            double amount = getPhase(phaseNum).getComponent(k).getNumberOfMolesInPhase();
+            double dn = Math.max(amount / 1.0e6, 1.0e-12);
+            double backward = amount >= dn ? dn : 0.0;
 
             addComponent(k, dn, phaseNum);
             // initBeta();
@@ -4529,7 +4571,7 @@ public abstract class SystemThermo implements SystemInterface {
               liqfug[0][i] = Math.log(getPhase(phaseNum).getComponent(i).getFugacityCoefficient());
             }
 
-            addComponent(k, -2.0 * dn, phaseNum);
+            addComponent(k, -(dn + backward), phaseNum);
             // initBeta();
             init_x_y();
             init(1);
@@ -4539,14 +4581,14 @@ public abstract class SystemThermo implements SystemInterface {
               // Math.log(getPhases()[0].getComponent(i).getFugacityCoefficient());
               liqfug[1][i] = Math.log(getPhase(phaseNum).getComponent(i).getFugacityCoefficient());
             }
-            addComponent(k, dn, phaseNum);
+            addComponent(k, backward, phaseNum);
             init_x_y();
             init(1);
 
             for (int i = 0; i < getPhases()[0].getNumberOfComponents(); i++) {
-              getPhase(phaseNum).getComponent(k).setdfugdn(i, (liqfug[0][i] - liqfug[1][i]) / (2 * dn));
+              getPhase(phaseNum).getComponent(k).setdfugdn(i, (liqfug[0][i] - liqfug[1][i]) / (dn + backward));
               getPhase(phaseNum).getComponent(k).setdfugdx(i,
-                  (liqfug[0][i] - liqfug[1][i]) / (2 * dn) * getPhase(phaseNum).getNumberOfMolesInPhase());
+                  (liqfug[0][i] - liqfug[1][i]) / (dn + backward) * getPhase(phaseNum).getNumberOfMolesInPhase());
             }
             // initBeta();
           }
@@ -6482,13 +6524,13 @@ public abstract class SystemThermo implements SystemInterface {
   /** {@inheritDoc} */
   @Override
   public String toJson() {
-    return new GsonBuilder().create().toJson(new neqsim.process.util.monitor.FluidResponse(this));
+    return new GsonBuilder().create().toJson(new neqsim.thermo.util.readwrite.FluidResponse(this));
   }
 
   /** {@inheritDoc} */
   @Override
   public String toCompJson() {
-    return new GsonBuilder().create().toJson(new neqsim.process.util.monitor.FluidComponentResponse(this));
+    return new GsonBuilder().create().toJson(new neqsim.thermo.util.readwrite.FluidComponentResponse(this));
   }
 
   /** {@inheritDoc} */

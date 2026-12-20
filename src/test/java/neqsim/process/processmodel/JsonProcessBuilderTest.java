@@ -10,8 +10,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonObject;
+import neqsim.process.equipment.absorber.SimpleTEGAbsorber;
+import neqsim.process.equipment.mixer.Mixer;
+import neqsim.process.equipment.separator.ThreePhaseSeparator;
+import neqsim.process.equipment.splitter.Splitter;
+import neqsim.process.equipment.util.Recycle;
+import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.compressor.CompressorDriver;
 import neqsim.process.equipment.compressor.DriverType;
@@ -37,6 +44,24 @@ import neqsim.thermo.system.SystemSrkEos;
  * @author Even Solbraa
  */
 class JsonProcessBuilderTest {
+
+  private static String embeddedE300Deck() {
+    return "METRIC\n\nNCOMPS\n3 /\n\nEOS\nPR /\nPRLKCORR\n\n" + "CNAMES\nC1\nOilPseudo*\nC7plus /\n\n"
+        + "TCRIT\n190.560\n640.000\n700.000 /\n\n" + "PCRIT\n45.9900\n20.0000\n18.0000 /\n\n"
+        + "ACF\n0.011000\n0.720000\n0.850000 /\n\n" + "MW\n16.043\n180.000\n230.000 /\n\n"
+        + "PARACHOR\n77.000\n240.000\n290.000 /\n\n" + "SSHIFT\n0.000000\n0.045000\n0.055000 /\n\n"
+        + "ZI\n0.8000000000\n0.1500000000\n0.0500000000 /\n\n" + "BIC\n0.0200\n0.0250 0.0150 /\n";
+  }
+
+  private static String embeddedE300Sha256(String text) throws Exception {
+    byte[] digest = MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+    StringBuilder result = new StringBuilder(64);
+    for (byte item : digest) {
+      result.append(Character.forDigit((item >>> 4) & 0x0f, 16));
+      result.append(Character.forDigit(item & 0x0f, 16));
+    }
+    return result.toString();
+  }
 
   @Test
   void testBuildSimpleStream() {
@@ -108,6 +133,28 @@ class JsonProcessBuilderTest {
         "Nearly-pure H2O stream should have molar mass ~0.018 kg/mol");
   }
 
+  /** Both material outlets must be available to downstream equipment. */
+  @Test
+  void tegAbsorberWiresGasAndSolvent() {
+    String json = "{\"fluid\":{\"model\":\"CPA\",\"temperature\":308.15,\"pressure\":85,\"mixingRule\":10,"
+        + "\"components\":{\"methane\":0.999,\"water\":0.001,\"TEG\":0}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"gas\"},"
+        + "{\"type\":\"Stream\",\"name\":\"lean\",\"composition\":{\"TEG\":0.97,\"water\":0.03}},"
+        + "{\"type\":\"SimpleTEGAbsorber\",\"name\":\"Abs\",\"inlets\":[\"gas\",\"lean\"]},"
+        + "{\"type\":\"Cooler\",\"name\":\"dry\",\"inlet\":\"Abs.gasOut\"},"
+        + "{\"type\":\"Cooler\",\"name\":\"rich\",\"inlet\":\"Abs.liquidOut\"}]}";
+    SimulationResult result = new JsonProcessBuilder().build(json);
+    assertTrue(result.isSuccess(), () -> result.getErrors().toString());
+    ProcessSystem ps = result.getProcessSystem();
+    SimpleTEGAbsorber absorber = (SimpleTEGAbsorber) ps.getUnit("Abs");
+    assertSame(ps.getUnit("gas"), absorber.getGasInStream());
+    assertSame(ps.getUnit("lean"), absorber.getSolventInStream());
+    assertNotNull(absorber.getGasOutStream());
+    assertNotNull(absorber.getSolventOutStream());
+    assertSame(absorber.getGasOutStream(), ((Cooler) ps.getUnit("dry")).getInletStream());
+    assertSame(absorber.getSolventOutStream(), ((Cooler) ps.getUnit("rich")).getInletStream());
+  }
+
   @Test
   void testDistillationColumnConfigFromJson() {
     // A DistillationColumn defined in JSON must pick up its tray count, feed tray, operating
@@ -121,15 +168,48 @@ class JsonProcessBuilderTest {
         + "     \"pressure\": [10.0, \"bara\"]}},"
         + "  {\"type\": \"DistillationColumn\", \"name\": \"deC3\", \"inlet\": \"feed\","
         + "   \"properties\": {\"numberOfTrays\": 6, \"hasReboiler\": true, \"hasCondenser\": true,"
+        + "     \"condenserTemperature\": [100,\"C\"], \"reboilerTemperature\": [200,\"C\"],"
         + "     \"feedTray\": 3, \"refluxRatio\": 1.5, \"topPressure\": 10.0, \"bottomPressure\": 10.5}}" + "]" + "}";
 
     SimulationResult result = new JsonProcessBuilder().build(json);
     DistillationColumn col = (DistillationColumn) result.getProcessSystem().getUnit("deC3");
     assertNotNull(col, "DistillationColumn should be built from JSON");
+    assertEquals(10.0, col.getTopPressure(), 1e-9);
+    assertEquals(10.5, col.getBottomPressure(), 1e-9);
+    assertEquals(373.15, col.getCondenser().getOutletTemperature(), 1e-9);
+    assertEquals(473.15, col.getReboiler().getOutletTemperature(), 1e-9);
+    assertFalse(new JsonProcessBuilder().build(json.replace("\"C\"], \"reboiler", "\"bad\"], \"reboiler")).isSuccess());
     // The reflux-ratio spec (nested on the condenser) must have been applied — this is the spec the
     // generic property applier cannot reach and the new configureDistillationColumn handles.
     assertEquals(1.5, col.getCondenser().getRefluxRatio(), 1e-9,
         "Reflux-ratio spec from JSON must be applied to the column condenser");
+  }
+
+  /** Pressure pairs must not prevent downstream equipment from finding either product. */
+  @Test
+  void columnPressureUnitsAndProductPorts() {
+    String json = "{\"fluid\":{\"model\":\"SRK\",\"temperature\":350,\"pressure\":5,"
+        + "\"components\":{\"propane\":0.4,\"n-butane\":0.35,\"n-pentane\":0.25}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"feed\"},"
+        + "{\"type\":\"DistillationColumn\",\"name\":\"stab\",\"inlet\":\"feed\",\"properties\":{"
+        + "\"numberOfTrays\":8,\"feedTray\":4,\"hasCondenser\":true,\"hasReboiler\":true,"
+        + "\"refluxRatio\":0.5,\"topPressure\":[3,\"bara\"],\"bottomPressure\":[350,\"kPa\"]}},"
+        + "{\"type\":\"Cooler\",\"name\":\"gas\",\"inlet\":\"stab.gasOut\"},"
+        + "{\"type\":\"Cooler\",\"name\":\"oil\",\"inlet\":\"stab.liquidOut\"}]}";
+    SimulationResult result = new JsonProcessBuilder().build(json);
+    assertTrue(result.isSuccess(), () -> result.getErrors().toString());
+    ProcessSystem ps = result.getProcessSystem();
+    DistillationColumn column = (DistillationColumn) ps.getUnit("stab");
+    assertEquals(3.0, column.getTopPressure(), 1e-9);
+    assertEquals(3.5, column.getBottomPressure(), 1e-9);
+    assertSame(column.getGasOutStream(), ((Cooler) ps.getUnit("gas")).getInletStream());
+    assertSame(column.getLiquidOutStream(), ((Cooler) ps.getUnit("oil")).getInletStream());
+    for (String invalid : new String[] {"[350,\"bad\"]", "[350]", "0"}) {
+      SimulationResult bad = new JsonProcessBuilder().build(json.replace("[350,\"kPa\"]", invalid));
+      assertFalse(bad.isSuccess());
+      assertTrue(bad.getErrors().stream().anyMatch(error -> "INVALID_COLUMN_PRESSURE".equals(error.getCode())
+          && error.getMessage().contains("bottomPressure") && error.getMessage().contains("stab")));
+    }
   }
 
   @Test
@@ -443,6 +523,44 @@ class JsonProcessBuilderTest {
   }
 
   @Test
+  void testBuildWithChecksumVerifiedEmbeddedE300() throws Exception {
+    String deck = embeddedE300Deck();
+    JsonObject asset = new JsonObject();
+    asset.addProperty("text", deck);
+    asset.addProperty("sha256", embeddedE300Sha256(deck));
+    JsonObject fluid = new JsonObject();
+    fluid.addProperty("temperature", 310.15);
+    fluid.addProperty("pressure", 50.0);
+    fluid.add("e300", asset);
+    JsonObject root = new JsonObject();
+    root.add("fluid", fluid);
+    root.add("process",
+        com.google.gson.JsonParser.parseString("[{\"type\":\"Stream\",\"name\":\"feed\"}]").getAsJsonArray());
+
+    SimulationResult result = new JsonProcessBuilder().build(root.toString());
+
+    assertTrue(result.isSuccess(), "Build should succeed: " + result);
+    Stream feed = (Stream) result.getProcessSystem().getUnit("feed");
+    assertEquals(3, feed.getFluid().getNumberOfComponents());
+    assertEquals(0.045, feed.getFluid().getPhase(0).getComponent(1).getVolumeCorrectionConst(), 1e-12);
+    assertEquals(50.0, feed.getFluid().getPressure("bara"), 1e-12);
+  }
+
+  @Test
+  void testEmbeddedE300RejectsChecksumMismatchAndCompetingPath() throws Exception {
+    String deck = embeddedE300Deck();
+    String json = "{\"fluid\":{\"e300\":{\"text\":" + new com.google.gson.Gson().toJson(deck)
+        + ",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000"
+        + "\"}},\"process\":[{\"type\":\"Stream\",\"name\":\"feed\"}]}";
+    assertFalse(new JsonProcessBuilder().build(json).isSuccess());
+
+    JsonObject root = com.google.gson.JsonParser.parseString(json).getAsJsonObject();
+    root.getAsJsonObject("fluid").addProperty("e300FilePath", "must-not-open.e300");
+    root.getAsJsonObject("fluid").getAsJsonObject("e300").addProperty("sha256", embeddedE300Sha256(deck));
+    assertFalse(new JsonProcessBuilder().build(root.toString()).isSuccess());
+  }
+
+  @Test
   void testBuildWithSpreadsheetBlock() {
     String json = "{" + "\"fluid\": {" + "  \"model\": \"SRK\"," + "  \"temperature\": 298.15,"
         + "  \"pressure\": 50.0," + "  \"components\": {\"methane\": 1.0}" + "}," + "\"process\": ["
@@ -596,6 +714,115 @@ class JsonProcessBuilderTest {
     SimulationResult result = new JsonProcessBuilder().build(json);
     assertTrue(result.isSuccess(), "Build should succeed: " + result);
     assertNotNull(result.getProcessSystem().getUnit("splitter1"));
+  }
+
+  private SimulationResult splitterBranch(String port) {
+    String json = "{\"autoRun\":true,\"fluid\":{\"model\":\"SRK\",\"temperature\":298.15,\"pressure\":50.0,"
+        + "\"components\":{\"methane\":1.0}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[10000,\"kg/hr\"]}},"
+        + "{\"type\":\"Splitter\",\"name\":\"spl\",\"inlet\":\"feed\",\"properties\":{\"splitFactors\":[0.995,0.005]}},"
+        + "{\"type\":\"Heater\",\"name\":\"branch\",\"inlet\":\"spl." + port + "\","
+        + "\"properties\":{\"outTemperature\":[25,\"C\"]}}]}";
+    return new JsonProcessBuilder().build(json);
+  }
+
+  @Test
+  void invalidSplitterPortsAreNotRoutedToTheFirstOutlet() {
+    for (String port : new String[] {"0", "1", "split", "split-1", "split2", "splitStream_bad", "gas", "bad", ""}) {
+      SimulationResult result = splitterBranch(port);
+      assertTrue(result.isError(), port);
+      assertEquals("INVALID_SPLITTER_PORT", result.getErrors().get(0).getCode(), port);
+      assertTrue(result.getErrors().get(0).getMessage().contains("spl." + port));
+    }
+  }
+
+  @Test
+  void indexedAndLegacySplitterPortsKeepBranchFlows() {
+    for (String port : new String[] {"split0", "split1", "splitStream_1", "outlet"}) {
+      SimulationResult result = splitterBranch(port);
+      assertTrue(result.isSuccess(), port + result.getErrors());
+      Heater branch = (Heater) result.getProcessSystem().getUnit("branch");
+      assertEquals(port.endsWith("1") ? 50.0 : 9950.0, branch.getInletStream().getFlowRate("kg/hr"), 1e-5);
+    }
+  }
+
+  private static String chartProcess(String chart, boolean solveSpeed) {
+    return "{\"fluid\":{\"model\":\"SRK\",\"temperature\":298.15,\"pressure\":40.0,"
+        + "\"components\":{\"methane\":0.95,\"ethane\":0.05}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[5000.0,\"kg/hr\"]}},"
+        + "{\"type\":\"Compressor\",\"name\":\"K1\",\"inlet\":\"feed\",\"properties\":{"
+        + "\"outletPressure\":[60,\"bara\"],\"polytropicEfficiency\":0.8,\"solveSpeed\":" + solveSpeed
+        + ",\"compressorChart\":" + chart + "}}]}";
+  }
+
+  @Test
+  void templateUsesConfiguredSpeedAndDoesNotMutateInput() {
+    String input = chartProcess("{\"template\":\"PIPELINE\"}", false).replace("\"solveSpeed\"",
+        "\"speed\":8100,\"solveSpeed\"");
+    JsonObject root = com.google.gson.JsonParser.parseString(input).getAsJsonObject();
+    root.addProperty("autoRun", true);
+    String before = root.toString();
+    JsonProcessBuilder builder = new JsonProcessBuilder();
+    SimulationResult result = builder.buildFromJsonObject(root);
+    assertTrue(result.isSuccess(), result.getErrors().toString());
+    Compressor compressor = (Compressor) result.getProcessSystem().getUnit("K1");
+    assertTrue(compressor.getCompressorChart().isUseCompressorChart());
+    assertEquals(5, compressor.getCompressorChart().getSpeeds().length);
+    assertEquals(8100.0, compressor.getSpeed(), 1e-8);
+    assertTrue(result.getWarnings().stream().anyMatch(w -> w.contains("screening") && w.contains("K1")));
+    assertEquals(before, root.toString());
+    SimulationResult next = builder.build(input);
+    assertFalse(((Compressor) next.getProcessSystem().getUnit("K1")).getCompressorChart().isUseCompressorChart());
+  }
+
+  @Test
+  void invalidGenerationDoesNotFallBackToUnmappedCompression() {
+    for (String chart : new String[] {"{\"template\":\"unknown\"}", "{\"generate\":{\"ratedSpeed\":-20}}",
+        "{\"generate\":{\"numberOfSpeeds\":2.5}}", "{\"generate\":{\"numberOfSpeeds\":101}}",
+        "{\"generate\":{\"numberOfSpeeds\":0}}", "{\"generate\":null}", "{\"generate\":{\"ratedSpeed\":\"9000\"}}",
+        "{\"generate\":{\"designPoint\":\"unknown\"}}", "{\"generate\":{},\"speeds\":[9000]}",
+        "{\"generate\":{},\"template\":\"PIPELINE\"}", "{\"generate\":{\"unknown\":true}}",
+        "{\"generate\":{\"option\":\"typo\"}}"}) {
+      SimulationResult result = ProcessSystem.fromJsonAndRun(chartProcess(chart, false));
+      assertTrue(result.isError(), chart);
+      assertEquals("INVALID_COMPRESSOR_CHART", result.getErrors().get(0).getCode(), chart);
+    }
+  }
+
+  @Test
+  void generatedRatedLineIsPresentWhenOperatingOffDesign() {
+    String input = chartProcess("{\"generate\":{\"ratedSpeed\":9000,\"numberOfSpeeds\":5}}", false)
+        .replace("\"solveSpeed\"", "\"speed\":8100,\"solveSpeed\"");
+    SimulationResult result = ProcessSystem.fromJsonAndRun(input);
+    assertTrue(result.isSuccess(), result.getErrors().toString());
+    Compressor compressor = (Compressor) result.getProcessSystem().getUnit("K1");
+    assertEquals(8100.0, compressor.getSpeed(), 1e-8);
+    assertTrue(java.util.Arrays.stream(compressor.getCompressorChart().getSpeeds()).anyMatch(speed -> speed == 9000.0));
+    assertTrue(compressor.getOutletStream().getPressure("bara") < 59.0);
+  }
+
+  @Test
+  void generatedChartRejectsConflictingAutoSizingAndZeroHead() {
+    String input = chartProcess("{\"generate\":{\"ratedSpeed\":9000}}", true);
+    String sizing = input.replace("\"fluid\":", "\"autoSizing\":{\"enabled\":true},\"fluid\":");
+    for (String json : new String[] {sizing, input.replace("[60,", "[40,")}) {
+      SimulationResult result = ProcessSystem.fromJsonAndRun(json);
+      assertTrue(result.isError());
+      assertEquals("INVALID_COMPRESSOR_CHART", result.getErrors().get(0).getCode());
+    }
+  }
+
+  @Test
+  void buildOnlyStillWarnsAboutUnsupportedCompressorChartKeys() {
+    String json = "{\"fluid\":{\"model\":\"SRK\",\"components\":{\"methane\":1.0}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"feed\"},"
+        + "{\"type\":\"Compressor\",\"name\":\"K1\",\"inlet\":\"feed\",\"properties\":{"
+        + "\"compressorChart\":{\"generate\":{\"ratedSpeed\":9000},\"template\":\"test\"},\"unknownSetting\":123}}]}";
+    SimulationResult result = new JsonProcessBuilder().build(json);
+    assertTrue(result.isSuccess(), result.getErrors().toString());
+    for (String key : new String[] {"compressorChart.generate", "compressorChart.template", "unknownSetting"}) {
+      assertTrue(result.getWarnings().stream().anyMatch(w -> w.contains(key) && w.contains("K1")), key);
+    }
   }
 
   @Test
@@ -817,6 +1044,31 @@ class JsonProcessBuilderTest {
     assertNotNull(process.getUnit("comp"));
   }
 
+  /** Each transfer is relative to the source phase rather than the total inlet. */
+  @Test
+  void feedEntrainmentMovesSourcePhaseMass() {
+    String json = "{\"autoRun\":true,\"fluid\":{\"model\":\"SRK\",\"temperature\":298.15,\"pressure\":50,"
+        + "\"mixingRule\":\"classic\",\"multiPhaseCheck\":true,\"components\":{\"methane\":0.7,\"nC10\":0.2,\"water\":0.1}},"
+        + "\"process\":[{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[50000,\"kg/hr\"]}},"
+        + "{\"type\":\"ThreePhaseSeparator\",\"name\":\"HP\",\"inlet\":\"feed\",\"properties\":{\"entrainment\":[]}}]}";
+    ThreePhaseSeparator base = (ThreePhaseSeparator) new JsonProcessBuilder().build(json).getProcessSystem()
+        .getUnit("HP");
+    double oil = base.getOilOutStream().getFlowRate("kg/hr");
+    double water = base.getWaterOutStream().getFlowRate("kg/hr");
+    assertTrue(oil > 0 && water > 0);
+    for (boolean oilToWater : new boolean[] {true, false}) {
+      String pair = oilToWater ? "\"phaseFrom\":\"oil\",\"phaseTo\":\"aqueous\""
+          : "\"phaseFrom\":\"aqueous\",\"phaseTo\":\"oil\"";
+      String spec = "[{\"value\":0.01,\"specType\":\"mole\",\"specifiedStream\":\"feed\"," + pair + "}]";
+      SimulationResult result = new JsonProcessBuilder().build(json.replace("[]", spec));
+      assertTrue(result.isSuccess(), () -> result.getErrors().toString());
+      ThreePhaseSeparator sep = (ThreePhaseSeparator) result.getProcessSystem().getUnit("HP");
+      double transfer = 0.01 * (oilToWater ? oil : -water);
+      assertEquals(oil - transfer, sep.getOilOutStream().getFlowRate("kg/hr"), 1e-5);
+      assertEquals(water + transfer, sep.getWaterOutStream().getFlowRate("kg/hr"), 1e-5);
+    }
+  }
+
   @Test
   void testBuildWithEntrainment() {
     String json = "{" + "\"fluid\": {" + "  \"model\": \"SRK\"," + "  \"temperature\": 298.15,"
@@ -832,6 +1084,69 @@ class JsonProcessBuilderTest {
     SimulationResult result = new JsonProcessBuilder().build(json);
     assertTrue(result.isSuccess(), "Build should succeed: " + result);
     assertNotNull(result.getProcessSystem().getUnit("3PS"));
+  }
+
+  /**
+   * Build a compression loop whose mixer is defined before its recycle. The named tear stream is deliberately declared
+   * last to exercise forward references.
+   *
+   * @param mixerReturn inlet reference for the returning gas
+   * @param outlet optional tear stream name, or null to use the builder's initial guess
+   * @return result of building and running the loop
+   */
+  private SimulationResult compressionLoop(String mixerReturn, String outlet) {
+    String tear = outlet == null ? "" : ",\"outlet\":\"" + outlet + "\"";
+    String json = "{\"autoRun\":true,\"fluid\":{\"model\":\"SRK\",\"temperature\":298.15,\"pressure\":50,"
+        + "\"mixingRule\":\"classic\",\"components\":{\"methane\":0.9,\"ethane\":0.1}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[10000,\"kg/hr\"]}},"
+        + "{\"type\":\"Mixer\",\"name\":\"mix\",\"inlets\":[\"feed\",\"" + mixerReturn + "\"]},"
+        + "{\"type\":\"Compressor\",\"name\":\"comp\",\"inlet\":\"mix.outlet\","
+        + "\"properties\":{\"outletPressure\":70,\"isentropicEfficiency\":0.75}},"
+        + "{\"type\":\"Splitter\",\"name\":\"spl\",\"inlet\":\"comp.outlet\","
+        + "\"properties\":{\"splitFactors\":[0.995,0.005]}},"
+        + "{\"type\":\"ThrottlingValve\",\"name\":\"valve\",\"inlet\":\"spl.split1\","
+        + "\"properties\":{\"outletPressure\":50}},"
+        + "{\"type\":\"Recycle\",\"name\":\"rcy\",\"inlet\":\"valve.outlet\"" + tear
+        + ",\"properties\":{\"accelerationMethod\":\"WEGSTEIN\",\"tolerance\":1e-7}},"
+        + "{\"type\":\"Stream\",\"name\":\"tear\",\"properties\":{\"flowRate\":[1e-6,\"kg/hr\"]}}]}";
+    return new JsonProcessBuilder().build(json);
+  }
+
+  /** Check the actual stream identity and the steady mass balance independently of the convergence flag. */
+  @Test
+  void explicitRecycleOutletReachesForwardMixer() {
+    for (String ref : new String[] {"rcy.outlet", "tear"}) {
+      SimulationResult result = compressionLoop(ref, "tear");
+      assertTrue(result.isSuccess(), result.getErrors().toString());
+      ProcessSystem process = result.getProcessSystem();
+      Mixer mixer = (Mixer) process.getUnit("mix");
+      Recycle recycle = (Recycle) process.getUnit("rcy");
+      assertSame(process.getUnit("tear"), recycle.getOutletStream());
+      assertSame(recycle.getOutletStream(), mixer.getInletStreams().get(1), ref);
+      // At steady state the 99.5% product must carry the entire fresh feed.
+      double circulation = 10000.0 / 0.995;
+      assertEquals(circulation, mixer.getOutletStream().getFlowRate("kg/hr"), 1e-4, ref);
+      assertEquals(0.005 * circulation, recycle.getOutletStream().getFlowRate("kg/hr"), 1e-4, ref);
+      assertEquals(10000.0, ((Splitter) process.getUnit("spl")).getSplitStream(0).getFlowRate("kg/hr"), 1e-4, ref);
+    }
+  }
+
+  /** An implicit tear still closes the same loop without a user-supplied outlet. */
+  @Test
+  void implicitRecycleOutletStillClosesCompressionLoop() {
+    SimulationResult result = compressionLoop("rcy.outlet", null);
+    assertTrue(result.isSuccess(), result.getErrors().toString());
+    Mixer mixer = (Mixer) result.getProcessSystem().getUnit("mix");
+    assertEquals(10000.0 / 0.995, mixer.getOutletStream().getFlowRate("kg/hr"), 1e-4);
+  }
+
+  /** A missing explicit outlet must not leave a successful process wired to an unused guess. */
+  @Test
+  void missingRecycleOutletFailsBeforeSimulation() {
+    SimulationResult result = compressionLoop("rcy.outlet", "typo");
+    assertTrue(result.isError());
+    assertTrue(result.getErrors().stream().anyMatch(e -> "INVALID_RECYCLE_OUTLET".equals(e.getCode())
+        && e.getMessage().contains("typo") && e.getMessage().contains("rcy")));
   }
 
   @Test

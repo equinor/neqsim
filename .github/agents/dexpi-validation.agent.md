@@ -19,7 +19,7 @@ Read [the validation workflow](../skills/neqsim-dexpi-conformance-validation/SKI
 
 1. Identify the exact file(s) and the claimed version/profile. Never trust names or namespaces alone.
 2. Run `neqsim dexpi-check <file> --expect-version <v> --output <task>/dexpi-check.json` for each file.
-   If `pydexpi` is missing, tell the user to run `uv tool install "pydexpi>=2.1"`; do not install it yourself.
+   If `pydexpi` is missing, tell the user to run `uv tool install "pydexpi[cli]>=2.1"`; do not install it yourself.
 3. Interpret the layers separately. Group pyDEXPI findings by rule id; for each, open the XML at the
    reported line and name the exporter class and condition that produced it.
 4. When the defect is in a NeqSim exporter, hand off to `@engineering-deliverables` or `@process-model`

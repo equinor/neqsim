@@ -83,8 +83,9 @@ class InterfacialPropertiesDocumentationContractTest(unittest.TestCase):
         self.assertIn("return val;", self.interface_source)
         self.assertIn("does not convert", self.guide)
         self.assertIn("sigmaNPerM * 1000.0", self.guide)
-        self.assertIn("pass the gas phase first", self.guide)
-        self.assertIn("Do not enumerate arbitrary `i, j`", self.guide)
+        self.assertIn("either order for gas-oil, gas-aqueous and oil-aqueous", self.guide)
+        self.assertIn("Only query distinct, active phases", self.guide)
+        self.assertIn("Use ordered names for model configuration", self.guide)
         self.assertNotIn('getSurfaceTension(0, 1, "mN/m")', self.guide)
 
     def test_missing_phase_behavior_and_safe_example_match_system_api(self):

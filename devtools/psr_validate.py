@@ -7,6 +7,7 @@ function never raises for a failed check; callers decide on the exit code.
 
 import csv
 import datetime
+import difflib
 import json
 import os
 import re
@@ -48,6 +49,53 @@ def _check(cid, description, status, detail=""):
         "status": status,
         "detail": _readable(detail),
     }
+
+
+def _reference_detail(ref, data):
+    """Suggest case-specific result paths without changing the raw facts record."""
+    parts = ref.split(":")
+    if len(parts) != 4 or parts[0] not in ("unit", "stream"):
+        return ref
+    kind, name, key, case = parts
+    group, field = ("equipment", "tag") if kind == "unit" else ("streams", "id")
+    results = next((r["results"] for r in data[group] if r[field] == name), {})
+
+    def paths(obj, prefix=""):
+        for k, value in obj.items():
+            if isinstance(value, dict):
+                yield from paths(value, prefix + k + ".")
+            elif value is not None and not isinstance(value, list):
+                yield prefix + k
+
+    keys = sorted(paths(results.get(case) or {}))
+    if not keys:
+        return ref
+    matches = difflib.get_close_matches(key, keys, cutoff=0.4)
+    return f"{ref} (available keys: {', '.join(matches or keys[:8])})"
+
+
+def _zero_flow_check(data, basis, cases):
+    documented = psr_basis.documented_zero_flows(basis, data["streams"], cases)
+    unexpected = [
+        f"{s['id']}/{case}"
+        for s in data["streams"]
+        for case in cases
+        if (s["results"].get(case) or {}).get("zero_flow")
+        and (s["id"], case) not in documented
+    ]
+    details = []
+    if unexpected:
+        details.append(f"{len(unexpected)} unexplained: {', '.join(unexpected[:12])}")
+    details.extend(
+        f"{sid}/{case} documented {state}: {reason}"
+        for (sid, case), (state, reason) in documented.items()
+    )
+    return _check(
+        "DATA-ZERO-FLOW",
+        "Streams with undefined composition are documented and composition is shown as n/a",
+        "WARN" if unexpected else "PASS",
+        "; ".join(details) or "none",
+    )
 
 
 def _docx_inventory(path):
@@ -318,6 +366,22 @@ def validate_all(
         )
     )
 
+    rises = []
+    for unit in data["equipment"]:
+        if unit["category"] == "valve":
+            for case, result in unit["results"].items():
+                drop = result.get("dp_bar")
+                if drop is not None and drop < -1e-6:
+                    rises.append(f"{unit['tag']} ({case}) pressure rise {-drop:g} bar")
+    checks.append(
+        _check(
+            "EQ-VALVE-DP",
+            "Valve outlet pressure does not exceed inlet pressure",
+            "FAIL" if rises else "PASS",
+            ", ".join(rises),
+        )
+    )
+
     generic = [u["tag"] for u in data["equipment"] if u["category"] == "other"]
     checks.append(
         _check(
@@ -396,25 +460,7 @@ def validate_all(
             "max |sum-1| = %.2e at %s" % (worst, where),
         )
     )
-    zero = [
-        (s["id"], c)
-        for s in data["streams"]
-        for c in cases
-        if (s["results"].get(c) or {}).get("zero_flow")
-    ]
-    checks.append(
-        _check(
-            "DATA-ZERO-FLOW",
-            "Streams with an undefined composition (no moles in the solver fluid) are reported as n/a, not as zero",
-            "WARN" if zero else "PASS",
-            (
-                "%d stream/case pairs: %s"
-                % (len(zero), sorted({z[0] for z in zero})[:12])
-                if zero
-                else "none"
-            ),
-        )
-    )
+    checks.append(_zero_flow_check(data, basis, cases))
     raw_bad = [
         (s["id"], c)
         for s in data["streams"]
@@ -812,7 +858,8 @@ def validate_all(
                     "DOC-REFS-RESOLVED",
                     "All [[...]] data references resolved",
                     "FAIL" if facts["unresolved_references"] else "PASS",
-                    str(facts["unresolved_references"][:5]),
+                    "; ".join(_reference_detail(ref, data) for ref in facts["unresolved_references"][:5])
+                    or "none",
                 )
             )
     else:

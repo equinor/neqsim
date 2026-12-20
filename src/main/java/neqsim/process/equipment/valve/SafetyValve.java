@@ -21,7 +21,10 @@ public class SafetyValve extends ThrottlingValve {
   private double pressureSpec = 10.0;
   private double fullOpenPressure = 10.0;
   private double blowdownPressure = 0.0; // Pressure at which PSV reseats (closes)
-  private boolean isValveOpen = false; // Track if valve has opened (for hysteresis)
+  /** Highest fractional lift reached on the opening curve since the last reseat. */
+  private double peakLift;
+  /** Pre-3.32 streams stored only this flag. Retain their opening law until lift history is known. */
+  private boolean isValveOpen;
   private final List<RelievingScenario> relievingScenarios = new ArrayList<>();
   private String activeScenarioName;
 
@@ -212,60 +215,50 @@ public class SafetyValve extends ThrottlingValve {
     this.blowdownPressure = pressureSpec * (1.0 - blowdownPercent / 100.0);
   }
 
+  /**
+   * Calculate the idealized lift using the highest point reached on the rising characteristic. Below that point, follow
+   * a straight line to reseat, including during a partial recovery. A pressure overshoot beyond full lift does not
+   * change the closing line.
+   *
+   * @param pressure absolute inlet pressure in bara
+   * @return opening in percent
+   */
+  private double transientOpening(double pressure) {
+    double reseat = blowdownPressure > 0.0 ? blowdownPressure : pressureSpec * 0.93;
+    double full = Math.max(pressureSpec, fullOpenPressure);
+    if (pressure >= full) {
+      isValveOpen = false;
+      peakLift = 1.0;
+      return 100.0;
+    }
+    if (pressure <= reseat) {
+      isValveOpen = false;
+      peakLift = 0.0;
+      return 0.0;
+    }
+    double span = full - pressureSpec;
+    if (isValveOpen) {
+      return pressure < pressureSpec ? 100.0 * (pressure - reseat) / (pressureSpec - reseat)
+          : 100.0 * (pressure - pressureSpec) / span;
+    }
+    double peakPressure = pressureSpec + peakLift * span;
+    if (pressure > peakPressure) {
+      // This branch is reachable only for a positive lift span.
+      peakLift = (pressure - pressureSpec) / span;
+      return 100.0 * peakLift;
+    }
+    if (peakLift == 0.0) {
+      return 0.0;
+    }
+    return 100.0 * peakLift * (pressure - reseat) / (peakPressure - reseat);
+  }
+
   /** {@inheritDoc} */
   @Override
   public void runTransient(double dt, java.util.UUID id) {
-    // Automatically adjust valve opening based on inlet pressure with hysteresis
     if (!getCalculateSteadyState()) {
-      double inletPressure = getInletStream().getPressure("bara");
-      double opening;
-
-      // Set default blowdown pressure if not set (typically 90-95% of set pressure)
-      double reseatPressure = blowdownPressure;
-      if (reseatPressure <= 0.0) {
-        reseatPressure = pressureSpec * 0.93; // Default 7% blowdown
-      }
-
-      // Hysteresis logic: different behavior when opening vs closing
-      if (!isValveOpen) {
-        // Valve is currently closed - check if it should open
-        if (inletPressure < pressureSpec) {
-          // Below set pressure - stay closed
-          opening = 0.0;
-        } else if (inletPressure >= fullOpenPressure) {
-          // Fully open
-          opening = 100.0;
-          isValveOpen = true;
-        } else {
-          // Proportional opening between set and full open pressure
-          opening = 100.0 * (inletPressure - pressureSpec) / (fullOpenPressure - pressureSpec);
-          isValveOpen = true;
-        }
-      } else {
-        // Valve is currently open - check if it should close
-        if (inletPressure <= reseatPressure) {
-          // Pressure dropped to reseat pressure - close valve
-          opening = 0.0;
-          isValveOpen = false;
-        } else if (inletPressure >= fullOpenPressure) {
-          // Fully open
-          opening = 100.0;
-        } else if (inletPressure < pressureSpec) {
-          // Between reseat and set pressure - maintain minimum opening
-          // Gradually reduce opening as pressure drops
-          opening = 100.0 * (inletPressure - reseatPressure) / (pressureSpec - reseatPressure);
-          opening = Math.max(opening, 0.0);
-        } else {
-          // Between set and full open pressure
-          opening = 100.0 * (inletPressure - pressureSpec) / (fullOpenPressure - pressureSpec);
-        }
-      }
-
-      // Set the calculated opening
-      setPercentValveOpening(opening);
+      setPercentValveOpening(transientOpening(getInletStream().getPressure("bara")));
     }
-
-    // Call parent runTransient to perform the actual valve calculations
     super.runTransient(dt, id);
   }
 

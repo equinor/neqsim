@@ -1127,27 +1127,118 @@ Remaining stability, process and strict-gradient compatibility is tracked in
 
 ### Cubic fallback precision and cost
 
-The cubic fallback obtains the largest root with Cardano's formula and recovers
-the other roots by stable quadratic deflation. For largest root $r$, the remaining
-quadratic has constant coefficient $v=-c_0/r$ and linear coefficient
-$u=(v-c_1)/r$. Computing $u$ this way avoids subtracting two numbers near unity
-at dilute pressures. A stable quadratic formula then retains the small liquid
-roots. Roots inside the excluded volume are rejected. The trigonometric branch
-needs only the largest root, saving two redundant cosine evaluations.
+At fixed temperature, pressure and composition, the gas request needs the
+**largest** finite compressibility factor above $B=bP/(RT)$. The liquid
+request needs the **smallest** one above $B$. Positive roots below $B$
+would put the molar volume inside the covolume. With just one admissible
+root both requests give the same volume. The root choice alone does not
+determine phase equilibrium. Fugacity and stability calculations remain
+responsible for that decision.
+
+The normal volume iteration uses $b/v$. If it needs the analytical cubic
+fallback, `PhaseEos` forms the monic cubic and solves for the requested
+endpoint. Well-separated states use scalar arithmetic. In the three-root
+case the gas branch stops after the first cosine, using the angular ordering
+in [Monroy-Loperena (2026), Appendix C.4](https://doi.org/10.1016/j.nxcen.2026.100054).
+The liquid branch uses backward deflation to avoid cancellation at low
+pressure. The package-level diagnostic method still returns all real roots,
+including the middle root, to check the numerical solver independently.
+
+The fallback uses Cardano's real cube-root formula for one root and Viète's
+trigonometric solution for three distinct real roots
+([Nickalls, 1993, sections 2.1, 2.2 and 2.4](https://www.nickalls.org/dick/papers/maths/cubic1993.pdf)).
+For a positive radicand, the two real cube-root terms have product $-p/3$,
+where $p$ is the linear coefficient after shifting to the inflection point.
+For like signs the solver calculates one cube root and obtains the other
+by division. For opposite signs it keeps the direct sum to preserve the
+rounding behaviour of incipient-vapour calculations.
+If the constant term is zero, the solver factors out zero and solves the
+remaining quadratic. For a sole nonzero root, it evaluates the original
+cubic $F(z)$ at the Cardano estimate $z$ using nested multiplication
+(Horner's rule). It compares the size of the residual $|F(z)|$ with the sizes of
+the individual terms before they cancel:
+
+$$S(z) = |z|^3 + |c_2| |z|^2 + |c_1| |z| + |c_0|.$$
+
+This sum sets the scale for roundoff in [Higham's analysis of Horner's rule, section 5.1, equation (5.3)](https://epubs.siam.org/doi/10.1137/1.9780898718027).
+The ratio $|F(z)|/S(z)$ measures the smallest relative change allowed in the
+coefficients that would make $z$ an exact root
+([Tisseur and Van Barel, equation (2.4)](https://arxiv.org/html/2001.05281v1#S2.E4)).
+NeqSim returns the Cardano estimate directly when the finite scale gives
+$|F(z)| \le 8\,\mathrm{ulp}(1.0)\, S(z)$. This avoids refinement when the
+estimate already satisfies the equation to within the roundoff allowance.
+Otherwise the solver uses $-c_0/c_1$ if the higher-order terms are negligible
+([Kahan, sections 8 and 9](https://people.eecs.berkeley.edu/~wkahan/Math128/Cubic.pdf#page=16)),
+or accepts [Newton steps](https://people.eecs.berkeley.edu/~wkahan/Math128/Cubic.pdf#page=4)
+that reduce the residual. The other two entries in the root array are `NaN`.
+
+For a clearly negative radicand, the liquid request recovers the other
+roots using backward deflation and a
+cancellation-avoiding quadratic formula ([Kahan, 1986, sections 3 and 4](https://people.eecs.berkeley.edu/~wkahan/Math128/Cubic.pdf#page=6)).
+For a finite, nonzero first root $r$, the quadratic has constant coefficient
+$v=-c_0/r$ and linear coefficient $u=(v-c_1)/r$. Computing $u$ this way avoids
+subtracting two numbers near unity at dilute pressures. The quadratic solve
+recovers the smaller-magnitude root from the product $v$. Roots inside the
+excluded volume are rejected. Evaluating only the largest root in the
+trigonometric branch saves two cosine evaluations.
+
+#### Close roots and spinodals
+
+For $F(Z)=Z^3+c_2Z^2+c_1Z+c_0$, write the shifted polynomial as
+$y^3+py+q$. Forming either $p$ or $q$ can lose digits before the addition
+in $D=q^2/4+p^3/27$. NeqSim scales its uncertainty test with the original
+coefficients. With $L=c_2^2+|c_1|$, the scale is $L^3+2c_0^2$. This is a
+roundoff screen. It avoids assuming that a small computed $p$ or $q$ also
+has a small absolute error.
+
+Inside the uncertainty band, the two stationary points $Z_-$ and $Z_+$
+give a second way to evaluate the radicand. Substitution in the shifted
+cubic yields $4D=F(Z_-)F(Z_+)$. When these values involve strong
+cancellation, [compensated Horner evaluation, Algorithms 5 and 6](https://arxiv.org/abs/cs/0610122)
+retains the low parts of products and sums using
+[Ogita, Rump and Oishi (2005), Algorithms 3.1–3.3](https://doi.org/10.1137/030601818).
+An unresolved sign calls for the exact polynomial discriminant of the
+stored binary64 coefficients. This certifies the sign for those inputs.
+It cannot recover information lost when the EOS coefficients were formed.
+
+A small residual at two copies of the same root gives no evidence that
+the two volumes should coincide. For a close pair the solver uses the
+trigonometric half-gap and checks distinctness and Viète's three coefficient
+identities. A failed check triggers a single higher-precision reconstruction.
+[Monroy-Loperena (2024), section 5](https://doi.org/10.1016/j.fluid.2024.114123)
+and [Ganti, Annamareddi and Gopinathan (online 2026)](https://doi.org/10.1016/j.fluid.2026.114854)
+describe selective refinement using symmetric functions. NeqSim uses this
+detection principle with a real-root reconstruction specific to the EOS.
+It does not solve the full coupled Lagrange system for complex roots.
+
+#### Validation and scope
+
+The test suite compares both requested endpoints with the admissible
+extrema across 2,340 points near positive-volume SRK and PR spinodals.
+A separate 5,110-point panel checks algebraic root counts, including
+roots outside the volume domain. The
+[worked propane example and numerical laboratory](https://github.com/EvenSol/NeqSim-Colab/blob/master/notebooks/thermodynamics/CubicEOSVolumeRoots.ipynb)
+compare pinned historical solver versions. The
+[volume benchmark](../../src/test/resources/neqsim/thermo/phase/cubic-root-deflation/performance/endpoint-selection/README.md)
+measures root selection, full TP flashes and a small flowsheet separately.
 
 `CubicAnalyticalRootPressureTest` checks SRK/PR water, CO2, methane and hexadecane
 from $10^{-10}$ to 200 bara at three molar inventory scales. It checks pressure,
 excluded volume, mechanical stability and root order through both direct fallback
-and public forced-root initialization. Low-pressure liquid branches may be
-metastable; this is EOS root qualification, not saturation or measurement accuracy.
-The previous fallback failed pressure closure in 25 of 128 direct checks; the
-repaired roots agree with independent 80-digit Decimal calculations to about
-$3.5\times10^{-15}$ relative volume error for the saved scalar inputs. Full
-baseline/input/reference data and the standalone reproduction script are under
+and public forced-root initialization. It also checks a sole real root near zero
+and an exact double root whose computed Cardano radicand rounds slightly positive.
+Low-pressure liquid branches may be metastable; this is EOS root qualification,
+not saturation or measurement accuracy.
+In the earlier dilute-pressure qualification, the original fallback failed
+pressure closure in 25 of 128 direct checks. Backward deflation brought those
+roots into agreement with independent 80-digit Decimal calculations to about
+$3.5\times10^{-15}$ relative volume error for the saved scalar inputs. The
+baseline, inputs, reference data and standalone reproduction script are under
 `src/test/resources/neqsim/thermo/phase/cubic-root-deflation/`.
 
-The change uses local primitive arithmetic and the existing three-root array;
-it adds no shared cache or per-call allocation. Complete-flash cost must still
+The ordinary branch request needs no root array or shared cache. Ambiguous
+cubics can allocate a three-root workspace and, when necessary, exact
+arithmetic objects. Complete-flash cost must still
 be distinguished from isolated root evaluation and from changed phase equilibria.
 Matched classical-rule/HV timing evidence and remaining compatibility failures
 are tracked in [issue #4579](https://github.com/equinor/neqsim/issues/4579).

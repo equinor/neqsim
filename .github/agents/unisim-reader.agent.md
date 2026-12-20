@@ -399,7 +399,7 @@ and `note` fields. The strategies are:
 
 When adding support for a new UniSim type, update the registry first, then add
 conversion logic only where the selected strategy needs it. Validate with
-`<python-executable> devtools/tests/test_unisim_outputs.py` and inspect `_unisim_operation_mapping`
+`<python-executable> devtools/tests/unisim/test_unisim_outputs.py` and inspect `_unisim_operation_mapping`
 in generated JSON.
 
 ### Forward Reference Placeholders for Separators and HeatExchangers
@@ -525,7 +525,7 @@ UniSim R510 sample library (66 cases), not just one model:
 <python-executable> devtools/unisim_run_generated.py --dir %TEMP%\unisim_batch\runN --out runs.json
 ```
 
-Then run the converter regression tests in `devtools/tests/test_unisim_outputs.py`
+Then run the converter regression tests in `devtools/tests/unisim/test_unisim_outputs.py`
 (pure Python, no COM required) through the shared executable's pytest module.
 
 Two hard rules:

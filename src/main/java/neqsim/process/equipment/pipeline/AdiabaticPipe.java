@@ -14,10 +14,11 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 
 /**
- * Single-phase adiabatic pipe model.
+ * Single-phase hydraulic pipe model.
  *
  * <p>
- * This class models a simple adiabatic (no heat transfer) pipe for single-phase flow. It calculates pressure drop from
+ * The default TP flash retains the inlet temperature unless an outlet temperature is specified. For an adiabatic
+ * enthalpy balance, use {@link PipeBeggsAndBrills} with its adiabatic heat transfer mode. Pressure drop follows from
  * friction and elevation changes and is phase-aware: a gas phase uses the compressible general flow equation (P₁² − P₂²
  * form) while an incompressible liquid phase uses the Darcy-Weisbach equation. Both share the same Haaland friction
  * factor, giving results consistent with the Beggs and Brills single-phase limit.

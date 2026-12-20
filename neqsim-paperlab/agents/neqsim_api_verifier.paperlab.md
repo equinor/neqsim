@@ -28,7 +28,6 @@ Read these files before analysis when they exist:
 
 - chapter markdown files with NeqSim snippets
 - chapter notebooks
-- `CHANGELOG_AGENT_NOTES.md`
 - relevant Java source files under `src/main/java/neqsim/`
 - relevant tests under `src/test/java/neqsim/`
 

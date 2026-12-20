@@ -90,7 +90,8 @@ public class ElectrolyzerCostEstimate extends UnitCostEstimateBaseClass {
     if (technology == null) {
       throw new IllegalArgumentException("technology must not be null");
     }
-    this.technology = technology.toUpperCase();
+    this.technology = technology.toUpperCase(java.util.Locale.ROOT);
+    invalidateCosts();
   }
 
   /**
@@ -110,6 +111,15 @@ public class ElectrolyzerCostEstimate extends UnitCostEstimateBaseClass {
    */
   public void setIncludeBalanceOfPlant(boolean include) {
     this.includeBalanceOfPlant = include;
+    invalidateCosts();
+  }
+
+  /** Clears stored module and purchase costs when the mechanical sizing basis is regenerated. */
+  private void invalidateCosts() {
+    purchasedEquipmentCost = 0.0;
+    bareModuleCost = 0.0;
+    totalModuleCost = 0.0;
+    grassRootsCost = 0.0;
   }
 
   /**

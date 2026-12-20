@@ -3,7 +3,6 @@ package neqsim.thermodynamicoperations.flashops;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -286,25 +285,6 @@ public class StabilityAnalysisBenchmarkTest {
         + " components");
     logger.info("Ion overhead: " + String.format("%.2f", withIonsMs - withoutIonsMs) + " ms ("
         + String.format("%.1f", (withIonsMs / withoutIonsMs - 1) * 100) + "% slower)");
-  }
-
-  /**
-   * Profile where time is spent in TPmultiflash by counting iterations.
-   */
-  @Test
-  @DisplayName("Analyze TPmultiflash iteration behavior")
-  @Disabled("This test requires code instrumentation - run manually")
-  @Tag("benchmark")
-  public void analyzeTPmultiflashIterations() {
-    // This test would need instrumentation in TPmultiflash to count iterations
-    // and measure time per component trial
-    logger.info("=== TPmultiflash Iteration Analysis ===");
-    logger.info("This test requires code instrumentation.");
-    logger.info("Key areas to profile:");
-    logger.info("1. Number of stability analysis iterations per component");
-    logger.info("2. Time spent in clonedSystem.init(1,1) calls");
-    logger.info("3. Time spent in clonedSystem.init(3,1) calls (with derivatives)");
-    logger.info("4. Number of components used as trial phases");
   }
 
   /**

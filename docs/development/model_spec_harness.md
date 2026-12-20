@@ -19,9 +19,9 @@ From the repository root:
 ./mvnw test "-Dtest=ModelSpec*Test,ComponentCorrelationSpecTest" -Djacoco.skip=true
 ```
 
-The Java 8 dependency profile can be selected with `-f pomJava8.xml`.
-These tests also belong to the ordinary fast suite. The dedicated CI job runs Java 8
-and Java 21, fails if tests are not discovered, and retains Surefire and
+The Java 8 dependency profile can be selected locally with `-f pomJava8.xml`.
+These tests also belong to the ordinary fast suite. The dedicated CI job runs Java 21,
+fails if tests are not discovered, and retains Surefire and
 `target/model-spec/results.tsv` and `coverage.tsv` evidence. The job summary reports
 partial coverage, unsupported contracts and temporary debt separately. Production component-data and test-resource
 changes select the build/test workflow, including changes containing only CSV or TSV data.

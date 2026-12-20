@@ -350,7 +350,6 @@ public class UtilityAirSystem extends ProcessEquipmentBaseClass {
     receiverVolume = (totalAirDemand / 60.0) * (1.0 + 1.013 / (dischargePressure + 1.013));
 
     // Determine number of compressors (N+1)
-    double compressorCapacity = requiredCapacity / 2.0; // 2 duty compressors
     numberOfCompressors = 3; // 2 duty + 1 standby
 
     logger.info("Auto-sized utility air system: {} Nm³/hr capacity", requiredCapacity);

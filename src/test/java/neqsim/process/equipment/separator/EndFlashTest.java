@@ -45,8 +45,8 @@ class EndFlashTest {
     assertNotNull(endFlash.getLiquidOutStream());
 
     // N2 should be enriched in flash gas vs LNG product
-    double n2Gas = endFlash.getN2InFlashGasMolFrac();
-    double n2Liq = endFlash.getN2InLNGMolFrac();
+    endFlash.getN2InFlashGasMolFrac();
+    endFlash.getN2InLNGMolFrac();
 
     // Flash gas ratio should be between 0 and 1
     double ratio = endFlash.getFlashGasRatio();

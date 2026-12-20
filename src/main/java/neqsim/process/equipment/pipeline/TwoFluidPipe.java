@@ -30,6 +30,7 @@ import neqsim.process.equipment.pipeline.twophasepipe.HydrocarbonPoolTransfer;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidConservationEquations;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidSection;
 import neqsim.process.equipment.pipeline.twophasepipe.closure.BubbleSizeClosure;
+import neqsim.process.equipment.pipeline.twophasepipe.closure.InterfacialFriction.BubbleDragModel;
 import neqsim.process.equipment.pipeline.twophasepipe.closure.InterfacialFriction;
 import neqsim.process.equipment.pipeline.twophasepipe.closure.OilWaterFlowRegimeDetector.OilWaterFlowRegime;
 import neqsim.process.equipment.pipeline.twophasepipe.closure.SlugForceBalance;
@@ -2498,9 +2499,6 @@ public class TwoFluidPipe extends Pipeline {
           double rhoWater = flash.getPhase("aqueous").getDensity("kg/m3");
           double muOil = flash.getPhase("oil").getViscosity("kg/msec");
           double muWater = flash.getPhase("aqueous").getViscosity("kg/msec");
-          double waterCut = sec.getWaterCut();
-          double oilFraction = 1.0 - waterCut;
-
           // Use the same in-situ oil/water property closure as the hydraulic split.
           // A separate Brinkman formula here imposed a different viscosity every flash
           // and prevented the intervening momentum sweeps from reaching a fixed point.
@@ -3691,7 +3689,6 @@ public class TwoFluidPipe extends Pipeline {
     double rhoL = sec.getLiquidDensity();
     double sigma = sec.getSurfaceTension();
     double inclination = sec.getInclination(); // radians
-    double g = 9.81;
 
     // Conservative phase state owns phase presence. Flow direction does not determine phase
     // presence, so closures use mass-flow magnitudes while momentum transport retains its sign.
@@ -4769,7 +4766,6 @@ public class TwoFluidPipe extends Pipeline {
     // ========== UPHILL LIQUID FALLBACK ==========
     else if (isUphill) {
       double sinTheta = Math.sin(inclination);
-      double cosTheta = Math.cos(inclination);
 
       // Critical gas velocity for liquid carryover (Turner droplet model + film flow)
       // For film flow: vG_crit = C * sqrt(g * D * (rhoL - rhoG) * sin(theta) / rhoG)
@@ -4848,44 +4844,6 @@ public class TwoFluidPipe extends Pipeline {
     // 11.0 times the median of the same profile, which is far beyond what the momentum balance
     // alone produces on that terrain.
     return baseHoldup;
-  }
-
-  /**
-   * Check for and handle terrain-induced slug events.
-   *
-   * <p>
-   * Called during transient simulation to detect when accumulated liquid in low points reaches critical level and
-   * triggers a terrain-induced slug.
-   * </p>
-   *
-   * @param dt Time step (s)
-   */
-  private void checkTerrainSlugEvents(double dt) {
-    if (!enableTerrainTracking || !enableSevereSlugModel || sections == null || sections.length == 0) {
-      return;
-    }
-
-    for (int i = 0; i < sections.length; i++) {
-      TwoFluidSection sec = sections[i];
-      if (sec == null) {
-        continue;
-      }
-      if (sec.isTerrainSlugPending() && sec.getLiquidHoldup() > terrainSlugCriticalHoldup) {
-        // Initiate terrain-induced slug
-        if (slugTracker != null) {
-          // Create a new slug starting at this position
-          double slugVolume = sec.getArea() * sec.getLength() * sec.getLiquidHoldup();
-          double slugLength = sec.getLength() * sec.getLiquidHoldup() / 0.7; // Assume 70%
-                                                                             // holdup in
-          // slug
-
-          // Log terrain slug event
-          logger.debug("Terrain-induced slug initiated at section {} (position {} m), " + "volume {} m³", i,
-              sec.getPosition(), slugVolume);
-        }
-        sec.setTerrainSlugPending(false);
-      }
-    }
   }
 
   /**
@@ -8619,7 +8577,6 @@ public class TwoFluidPipe extends Pipeline {
           double volLiquid = volOil + volWater;
 
           double waterCut = volLiquid > 0 ? volWater / volLiquid : 0;
-          double oilFraction = 1.0 - waterCut;
           sec.setInputWaterVolumeFraction(waterCut);
 
           // Update individual phase properties for three-phase tracking
@@ -9773,7 +9730,6 @@ public class TwoFluidPipe extends Pipeline {
     // Incoming characteristic from boundary (J- carries back-pressure data)
     // Back-pressure determines the target pressure at outlet
     double Ptarget = outletPressureSet ? outletPressure : outlet.getPressure();
-    double rhoOutlet = Math.max(outlet.getGasDensity(), 0.1);
 
     // Sound speed at target pressure (isentropic relation)
     double cTarget = cInt
@@ -9973,6 +9929,105 @@ public class TwoFluidPipe extends Pipeline {
   }
 
   // ============ Result access methods ============
+
+  /** Gross inconsistency screen for published transient results, independent of solver convergence tolerances. */
+  private static final double TRANSIENT_VOLUME_ERROR_LIMIT = 0.10;
+
+  /**
+   * Measure cell filling directly from the current conservative inventories and phase densities.
+   *
+   * <p>
+   * In a finite volume of length L and area A the phase volumes must sum to A L. The common length cancels when using
+   * mass per unit length. The normalized holdups returned by primitive recovery lose this information. Unlike
+   * {@link #getCoupledPressureMomentumVolumeResidual()}, this check also covers the legacy pressure march and measures
+   * the published state, not an internal pressure iteration.
+   * </p>
+   *
+   * @return largest absolute fractional volume mismatch over all cells, NaN before initialization, or positive infinity
+   * for an invalid inventory, occupied-phase density or area
+   */
+  public synchronized double getMaximumRelativeCellVolumeResidual() {
+    if (sections == null || sections.length == 0) {
+      return Double.NaN;
+    }
+    double maximum = 0.0;
+    for (TwoFluidSection cell : sections) {
+      double area = cell.getArea();
+      double occupied = occupiedArea(cell.getGasMassPerLength(), cell.getGasDensity())
+          + occupiedArea(cell.getOilMassPerLength(), cell.getOilDensity())
+          + occupiedArea(cell.getWaterMassPerLength(), cell.getWaterDensity());
+      if (!(area > 0.0) || !Double.isFinite(area) || !Double.isFinite(occupied)) {
+        return Double.POSITIVE_INFINITY;
+      }
+      maximum = Math.max(maximum, Math.abs(occupied / area - 1.0));
+    }
+    return maximum;
+  }
+
+  private static double occupiedArea(double massPerLength, double density) {
+    if (massPerLength == 0.0) {
+      return 0.0;
+    }
+    if (!(massPerLength > 0.0) || !(density > 0.0) || !Double.isFinite(density)) {
+      return Double.POSITIVE_INFINITY;
+    }
+    return massPerLength / density;
+  }
+
+  /**
+   * Legacy primitive recovery can clip a published velocity even when pressure coupling closes the cell volume. Reuse
+   * the adaptive acceptance test with the unclipped momentum and phase masses. Check the published speed first to avoid
+   * allocating a state vector for ordinary cells. Conservative energy recovery does not impose these caps.
+   *
+   * @return the first resolved phase at a recovery bound, or null for an unclipped endpoint
+   */
+  private String transientVelocityWarning() {
+    if (useConservativeEnergyRecovery || sections == null) {
+      return null;
+    }
+    for (TwoFluidSection cell : sections) {
+      if (Math.abs(cell.getGasVelocity()) >= GAS_VELOCITY_RECOVERY_BOUND
+          || Math.abs(cell.getOilVelocity()) >= LIQUID_VELOCITY_RECOVERY_BOUND
+          || Math.abs(cell.getWaterVelocity()) >= LIQUID_VELOCITY_RECOVERY_BOUND) {
+        String warning = describeEngagedVelocityLimiter(cell.getStateVector(), cell.getPosition());
+        if (warning != null) {
+          return warning;
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Screen the current transient endpoint for a gross volume mismatch above 10% or a resolved phase at its velocity
+   * recovery bound. This diagnostic does not change the step, reject the result or certify transient accuracy.
+   *
+   * @return true if the inherited checks and both transient screens pass
+   */
+  @Override
+  public synchronized boolean isSimulationValid() {
+    return super.isSimulationValid()
+        && (lastMassBalanceReport == null || (getMaximumRelativeCellVolumeResidual() <= TRANSIENT_VOLUME_ERROR_LIMIT
+            && transientVelocityWarning() == null));
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public synchronized List<String> getSimulationValidationErrors() {
+    List<String> errors = super.getSimulationValidationErrors();
+    if (lastMassBalanceReport != null) {
+      double residual = getMaximumRelativeCellVolumeResidual();
+      if (!Double.isFinite(residual) || residual > TRANSIENT_VOLUME_ERROR_LIMIT) {
+        errors.add(getName() + ": transient cell-volume mismatch (maximum relative error " + residual + ", limit "
+            + TRANSIENT_VOLUME_ERROR_LIMIT + "). Check pressure coupling and phase inventories.");
+      }
+      String warning = transientVelocityWarning();
+      if (warning != null) {
+        errors.add(getName() + ": " + warning + " (velocity before clipping).");
+      }
+    }
+    return errors;
+  }
 
   /**
    * Get the total gas, oil, and water mass stored in the computational domain.
@@ -11443,7 +11498,6 @@ public class TwoFluidPipe extends Pipeline {
     // Compute desired section density (inverse of desired dx) along the pipe
     // Higher gradient → shorter sections
     double[] density = new double[baseSections];
-    double totalDensity = 0;
     double baseDx = length / baseSections;
     for (int i = 0; i < baseSections; i++) {
       double pos = (i + 0.5) * baseDx;
@@ -11454,7 +11508,6 @@ public class TwoFluidPipe extends Pipeline {
       double localGrad = gradients[idx] * (1 - frac) + gradients[idx + 1] * frac;
       // Refinement: scale by 1 to refinementFactor based on gradient
       density[i] = 1.0 + (refinementFactor - 1.0) * (localGrad / maxGrad);
-      totalDensity += density[i];
     }
 
     // Convert density to section lengths: higher density → shorter section
@@ -11983,8 +12036,8 @@ public class TwoFluidPipe extends Pipeline {
    *
    * <p>
    * The treatment is opt-in because the corrected closure is not yet quantitatively validated by the public Tengesdal
-   * severe-slugging benchmark. Enabling it selects the dimensionally correct Schiller-Naumann force and the local
-   * implicit source solve together.
+   * severe-slugging benchmark. Enabling it selects the configured bubble force (Schiller-Naumann by default) and the
+   * local implicit source solve together.
    * </p>
    *
    * @param enable true to use the local stiff source solve
@@ -12000,6 +12053,20 @@ public class TwoFluidPipe extends Pipeline {
    */
   public boolean isStiffBubbleDragEnabled() {
     return equations.isStiffBubbleDragEnabled();
+  }
+
+  /**
+   * Select a correlation for the corrected bubble force. Enable stiff bubble drag separately to activate it.
+   *
+   * @param model drag correlation for bubble and dispersed-bubble regimes
+   */
+  public void setBubbleDragModel(BubbleDragModel model) {
+    equations.getInterfacialFriction().setBubbleDragModel(model);
+  }
+
+  /** @return configured correlation for the stiff dispersed-bubble source */
+  public BubbleDragModel getBubbleDragModel() {
+    return equations.getInterfacialFriction().getBubbleDragModel();
   }
 
   /**
@@ -14423,7 +14490,7 @@ public class TwoFluidPipe extends Pipeline {
   /**
    * Calculate the cooldown time of the coldest section to the hydrate formation temperature.
    *
-   * @return Cooldown time in hours, or infinity if the hydrate temperature is not set
+   * @return Cooldown time in hours, or infinity for an unset or unreachable threshold
    * @see #calculateColdestSectionCooldownTime(double, String)
    */
   public double calculateColdestSectionHydrateCooldownTime() {
@@ -14441,6 +14508,14 @@ public class TwoFluidPipe extends Pipeline {
    * @return Cooldown time in hours
    */
   private double calculateCooldownTimeFrom(double initialTemp, double targetK) {
+    if (targetK >= initialTemp) {
+      return 0.0;
+    }
+    double ambient = useMultilayerThermalModel && thermalCalculator != null ? thermalCalculator.getAmbientTemperature()
+        : surfaceTemperature;
+    if (targetK <= ambient) {
+      return Double.POSITIVE_INFINITY;
+    }
     if (useMultilayerThermalModel && thermalCalculator != null) {
       double configuredInnerHtc = thermalCalculator.getInnerHTC();
       thermalCalculator.setFluidTemperature(initialTemp);
@@ -14477,16 +14552,14 @@ public class TwoFluidPipe extends Pipeline {
     double dT0 = fluidTemp - ambientTemp;
     double dT_target = targetK - ambientTemp;
 
-    if (dT0 <= 0 || dT_target <= 0 || dT_target >= dT0) {
-      return 0.0;
-    }
-
     double cooldownSeconds = -tau * Math.log(dT_target / dT0);
     return cooldownSeconds / 3600.0;
   }
 
   /**
-   * Calculate cooldown time to hydrate formation temperature.
+   * Estimate inlet-based cooldown to hydrate formation. Use {@link #calculateColdestSectionHydrateCooldownTime()} for
+   * the flowing profile after a run. An already reached threshold gives zero hours. An unreachable target gives
+   * positive infinity.
    *
    * @return Cooldown time in hours, or infinity if hydrate temp not set
    */
@@ -14505,24 +14578,30 @@ public class TwoFluidPipe extends Pipeline {
   public String getThermalSummary() {
     StringBuilder sb = new StringBuilder();
     sb.append("Pipeline Thermal Configuration:\n");
-    sb.append(String.format("  Pipe ID: %.1f mm\n", diameter * 1000));
-    sb.append(String.format("  Wall thickness: %.1f mm\n", wallThickness * 1000));
-    sb.append(String.format("  Heat transfer enabled: %s\n", enableHeatTransfer));
+    sb.append(String.format("  Pipe ID: %.1f mm%n", diameter * 1000));
+    sb.append(String.format("  Wall thickness: %.1f mm%n", wallThickness * 1000));
+    sb.append(String.format("  Heat transfer enabled: %s%n", enableHeatTransfer));
 
     if (useMultilayerThermalModel && thermalCalculator != null) {
       sb.append("\nMulti-layer model enabled:\n");
-      sb.append(String.format("  Closed-flow inner HTC: %.1f W/(m²·K) (independent)\n",
+      sb.append(String.format("  Closed-flow inner HTC: %.1f W/(m²·K) (independent)%n",
           stagnantInnerHeatTransferCoefficient));
       sb.append(thermalCalculator.getSummary());
     } else {
-      sb.append(String.format("  U-value: %.2f W/(m²·K)\n", heatTransferCoefficient));
-      sb.append(String.format("  Insulation type: %s\n", insulationType));
-      sb.append(String.format("  Surface temperature: %.1f °C\n", surfaceTemperature - 273.15));
+      sb.append(String.format("  U-value: %.2f W/(m²·K)%n", heatTransferCoefficient));
+      sb.append(String.format("  Insulation type: %s%n", insulationType));
+      sb.append(String.format("  Surface temperature: %.1f °C%n", surfaceTemperature - 273.15));
     }
 
     if (hydrateFormationTemperature > 0) {
-      sb.append(String.format("\nHydrate formation temperature: %.1f °C\n", hydrateFormationTemperature - 273.15));
-      sb.append(String.format("Cooldown time to hydrate: %.1f hours\n", calculateHydrateCooldownTime()));
+      sb.append(String.format("%nHydrate formation temperature: %.1f °C%n", hydrateFormationTemperature - 273.15));
+      sb.append(String.format("Inlet cooldown to hydrate: %.1f hours%n", calculateHydrateCooldownTime()));
+      sb.append(String.format("Coldest section cooldown: %.1f hours%n", calculateColdestSectionHydrateCooldownTime()));
+    } else {
+      sb.append("Hydrate threshold unset. Risk has not been assessed.\n");
+    }
+    if (!(waxAppearanceTemperature > 0)) {
+      sb.append("Wax threshold unset. Risk has not been assessed.\n");
     }
 
     return sb.toString();
@@ -14568,11 +14647,80 @@ public class TwoFluidPipe extends Pipeline {
   }
 
   /**
+   * Distinguish missing hydrate input from an assessed line with no flagged sections.
+   *
+   * @return true when a positive threshold in kelvin has been supplied
+   */
+  public boolean hasHydrateFormationTemperature() {
+    return hydrateFormationTemperature > 0.0;
+  }
+
+  /**
+   * Estimate cooldown from the coldest flowing section using the configured hydrate threshold. Positive infinity means
+   * unreachable under the selected heat-loss model.
+   *
+   * @param unit h, min or s
+   * @return time from the coldest section, or the inlet before a run
+   */
+  public double getHydrateCooldownTime(String unit) {
+    if (!hasHydrateFormationTemperature()) {
+      throw new IllegalStateException("Hydrate formation temperature is unset");
+    }
+    double hours = calculateColdestSectionHydrateCooldownTime();
+    if ("h".equals(unit)) {
+      return hours;
+    }
+    if ("min".equals(unit)) {
+      return hours * 60;
+    }
+    if ("s".equals(unit)) {
+      return hours * 3600;
+    }
+    throw new IllegalArgumentException("Expected h, min or s");
+  }
+
+  /**
+   * Evaluate local hydrate temperatures using the inlet composition, including dissolved inhibitor, at each section
+   * pressure. The calculation leaves the live fluid and risk threshold unchanged.
+   *
+   * @return formation temperatures in Celsius, in section order
+   */
+  public double[] calculateHydrateProfileC() {
+    double[] pressure = getPressureProfile();
+    double[] temperature = getTemperatureProfile();
+    if (pressure.length == 0 || pressure.length != temperature.length
+        || !getInletStream().getFluid().hasComponent("water")) {
+      throw new IllegalStateException(
+          "Run a pipe with an explicit water component before checking hydrate equilibrium");
+    }
+    neqsim.pvtsimulation.flowassurance.HydrateRiskMapper mapper = new neqsim.pvtsimulation.flowassurance.HydrateRiskMapper(
+        getInletStream().getFluid());
+    for (int i = 0; i < pressure.length; i++) {
+      mapper.addProfilePoint(i * length / pressure.length / 1000.0, pressure[i] / 1e5, temperature[i] - 273.15);
+    }
+    double[] result = new double[pressure.length];
+    int index = 0;
+    for (neqsim.pvtsimulation.flowassurance.HydrateRiskMapper.RiskPoint point : mapper.calculate().getPoints()) {
+      if (!Double.isFinite(point.hydrateTemperatureC)) {
+        throw new IllegalStateException("Hydrate boundary unresolved at section " + index);
+      }
+      result[index++] = point.hydrateTemperatureC;
+    }
+    if (index != pressure.length) {
+      throw new IllegalStateException("Incomplete hydrate profile");
+    }
+    return result;
+  }
+
+  /**
    * Get hydrate formation temperature.
    *
    * @return Hydrate formation temperature [K], or 0 if not set
    */
   public double getHydrateFormationTemperature() {
+    if (!(hydrateFormationTemperature > 0)) {
+      logger.warn("{}: hydrateFormationTemperature unset. Zero kelvin is a sentinel and risk is unassessed", getName());
+    }
     return hydrateFormationTemperature;
   }
 
@@ -14598,6 +14746,9 @@ public class TwoFluidPipe extends Pipeline {
    * @return Wax appearance temperature [K], or 0 if not set
    */
   public double getWaxAppearanceTemperature() {
+    if (!(waxAppearanceTemperature > 0)) {
+      logger.warn("{}: waxAppearanceTemperature unset. Zero kelvin is a sentinel and risk is unassessed", getName());
+    }
     return waxAppearanceTemperature;
   }
 

@@ -351,20 +351,6 @@ class S8ManifestTransitionChainTransitionLedgerTransitionChainCheckpointTransiti
     return AqueousHydrogenSulfideOxidationS8TransferBatch.create(Collections.singletonList(transfer), batchIdentifier);
   }
 
-  /** Serialize and restore one checkpoint-transition-chain checkpoint-transition receipt. */
-  private static S8ManifestTransitionChainTransitionLedgerTransitionChainCheckpointTransitionChainCheckpointTransition.Result serializeTransition(
-      S8ManifestTransitionChainTransitionLedgerTransitionChainCheckpointTransitionChainCheckpointTransition.Result result)
-      throws Exception {
-    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-    try (ObjectOutputStream output = new ObjectOutputStream(bytes)) {
-      output.writeObject(result);
-    }
-    try (ObjectInputStream input = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
-      return (S8ManifestTransitionChainTransitionLedgerTransitionChainCheckpointTransitionChainCheckpointTransition.Result) input
-          .readObject();
-    }
-  }
-
   /** Adjacent ledger-transition receipts. */
   private static final class TransitionFixtures {
     private final S8ManifestTransitionChainTransitionLedgerTransition.Result firstTransition;

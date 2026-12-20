@@ -3,6 +3,10 @@ package neqsim.process.fielddevelopment.screening;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
+import neqsim.thermo.ThermodynamicConstantsInterface;
+import neqsim.util.unit.LengthUnit;
+import neqsim.util.unit.PressureUnit;
+import neqsim.util.unit.TemperatureUnit;
 
 /**
  * Gas lift design and optimization calculator.
@@ -94,7 +98,8 @@ public class GasLiftCalculator implements Serializable {
   private double valvePressureDrop = 3.0; // bar per valve
   private int maxValves = 8;
   private double compressorEfficiency = 0.75;
-  private double compressionRatio = 3.0; // typical
+  /** Null preserves the 5 bara supply assumption for existing and previously serialized screens. */
+  private Double compressorSuctionBara;
 
   // Calculated results
   private double optimalGLR = 0.0;
@@ -496,10 +501,8 @@ public class GasLiftCalculator implements Serializable {
       valveNumber++;
 
       // Calculate valve depth based on available injection pressure
-      double pressureAtDepth;
       if (valveNumber == 1) {
         // First valve: unload from static conditions
-        pressureAtDepth = wellheadPressure + killFluidGradient * currentDepth;
         double availablePressure = surfaceInjPressure * safetyFactor;
 
         // Find depth where injection can overcome kill fluid
@@ -552,30 +555,56 @@ public class GasLiftCalculator implements Serializable {
   }
 
   /**
-   * Calculates compression power for gas lift injection.
+   * Estimate single-stage ideal gas compressor power in kW at standard suction temperature. See NASA Glenn,
+   * <a href="https://www.grc.nasa.gov/www/k-12/airplane/compth.html">Compressor Thermodynamics</a>, specific work
+   * equation. With constant heat capacity ratio k, cp = kR/(k-1). For this screening assumption the inlet pressure
+   * times actual volume flow equals the standard pressure times standard volume flow. Suction pressure therefore enters
+   * only the pressure ratio.
    */
   private void calculateCompressionPower() {
-    if (injectionRateAtOptimal <= 0) {
-      this.compressionPower = 0.0;
+    double suctionBara = compressorSuctionBara == null ? 5.0 : compressorSuctionBara;
+    if (injectionRateAtOptimal <= 0.0 || injectionPressure <= suctionBara) {
+      compressionPower = 0.0;
       return;
     }
 
-    // Convert MSm3/day to Sm3/s
-    double gasRateSm3s = injectionRateAtOptimal * 1e6 / 86400.0;
+    double standardFlow = injectionRateAtOptimal * 1e6 / 86400.0; // MSm3/day to Sm3/s
+    double standardPressurePa = ThermodynamicConstantsInterface.referencePressure * 1e5;
+    double k = 1.3;
+    double exponent = (k - 1.0) / k;
+    // expm1 retains precision when only a small pressure boost is needed.
+    double temperatureRiseRatio = Math.expm1(exponent * Math.log(injectionPressure / suctionBara));
+    double isentropicWatts = standardPressurePa * standardFlow * temperatureRiseRatio / exponent;
+    compressionPower = isentropicWatts / (compressorEfficiency * 1000.0);
+  }
 
-    // Isentropic compression power
-    // P = (n/(n-1)) * P1 * Q * ((P2/P1)^((n-1)/n) - 1)
+  /**
+   * Convert and validate the gas supply pressure for both lift screens.
+   *
+   * @param pressure suction pressure
+   * @param unit pressure unit
+   * @return absolute pressure in bar
+   * @throws IllegalArgumentException if the absolute pressure is nonpositive or nonfinite
+   */
+  static double suctionPressureBara(double pressure, String unit) {
+    double bara = PressureUnit.convert(pressure, unit, "bara");
+    if (!Double.isFinite(bara) || bara <= 0.0) {
+      throw new IllegalArgumentException("Compressor suction pressure must be finite and positive in bara");
+    }
+    return bara;
+  }
 
-    double p1 = 5.0 * 1e5; // Suction pressure (Pa) - assume low pressure source
-    double p2 = injectionPressure * 1e5; // Discharge pressure (Pa)
-
-    double n = 1.3; // Polytropic exponent for natural gas
-    double ratio = Math.pow(p2 / p1, (n - 1) / n) - 1;
-
-    double isentropicPower = (n / (n - 1)) * p1 * gasRateSm3s * ratio;
-
-    // Account for efficiency
-    this.compressionPower = isentropicPower / compressorEfficiency / 1000.0; // kW
+  /**
+   * Set the lift-gas compressor inlet pressure independently of the producing wellhead. Default is 5 bara.
+   *
+   * @param pressure gas supply pressure
+   * @param unit pressure unit
+   * @return this for chaining
+   * @throws IllegalArgumentException if the absolute pressure is nonpositive or nonfinite
+   */
+  public GasLiftCalculator setCompressorSuctionPressure(double pressure, String unit) {
+    compressorSuctionBara = suctionPressureBara(pressure, unit);
+    return this;
   }
 
   // ===================== Setters =====================
@@ -588,7 +617,7 @@ public class GasLiftCalculator implements Serializable {
    * @return this for chaining
    */
   public GasLiftCalculator setReservoirPressure(double pressure, String unit) {
-    this.reservoirPressure = convertPressure(pressure, unit);
+    this.reservoirPressure = PressureUnit.convert(pressure, unit, "bara");
     return this;
   }
 
@@ -600,7 +629,7 @@ public class GasLiftCalculator implements Serializable {
    * @return this for chaining
    */
   public GasLiftCalculator setReservoirTemperature(double temperature, String unit) {
-    this.reservoirTemperature = convertTemperature(temperature, unit);
+    this.reservoirTemperature = TemperatureUnit.convert(temperature, unit, "K");
     return this;
   }
 
@@ -612,7 +641,7 @@ public class GasLiftCalculator implements Serializable {
    * @return this for chaining
    */
   public GasLiftCalculator setWellheadPressure(double pressure, String unit) {
-    this.wellheadPressure = convertPressure(pressure, unit);
+    this.wellheadPressure = PressureUnit.convert(pressure, unit, "bara");
     return this;
   }
 
@@ -624,7 +653,7 @@ public class GasLiftCalculator implements Serializable {
    * @return this for chaining
    */
   public GasLiftCalculator setWellDepth(double depth, String unit) {
-    this.wellDepth = convertLength(depth, unit);
+    this.wellDepth = LengthUnit.convert(depth, unit, "m");
     return this;
   }
 
@@ -636,7 +665,7 @@ public class GasLiftCalculator implements Serializable {
    * @return this for chaining
    */
   public GasLiftCalculator setTubingID(double diameter, String unit) {
-    this.tubingID = convertLength(diameter, unit);
+    this.tubingID = LengthUnit.convert(diameter, unit, "m");
     return this;
   }
 
@@ -697,7 +726,7 @@ public class GasLiftCalculator implements Serializable {
    * @return this for chaining
    */
   public GasLiftCalculator setInjectionPressure(double pressure, String unit) {
-    this.injectionPressure = convertPressure(pressure, unit);
+    this.injectionPressure = PressureUnit.convert(pressure, unit, "bara");
     return this;
   }
 
@@ -709,7 +738,7 @@ public class GasLiftCalculator implements Serializable {
    * @return this for chaining
    */
   public GasLiftCalculator setBubblePointPressure(double pressure, String unit) {
-    this.bubblePointPressure = convertPressure(pressure, unit);
+    this.bubblePointPressure = PressureUnit.convert(pressure, unit, "bara");
     return this;
   }
 
@@ -722,61 +751,6 @@ public class GasLiftCalculator implements Serializable {
   public GasLiftCalculator setCompressorEfficiency(double efficiency) {
     this.compressorEfficiency = Math.max(0.1, Math.min(efficiency, 1.0));
     return this;
-  }
-
-  // ===================== Unit Conversions =====================
-
-  private double convertPressure(double value, String unit) {
-    if (unit == null) {
-      return value;
-    }
-    switch (unit.toLowerCase()) {
-    case "bara":
-    case "bar":
-      return value;
-    case "psia":
-      return value * 0.0689476;
-    case "kpa":
-      return value / 100.0;
-    case "mpa":
-      return value * 10.0;
-    default:
-      return value;
-    }
-  }
-
-  private double convertTemperature(double value, String unit) {
-    if (unit == null) {
-      return value;
-    }
-    switch (unit.toUpperCase()) {
-    case "K":
-      return value;
-    case "C":
-      return value + 273.15;
-    case "F":
-      return (value - 32) * 5.0 / 9.0 + 273.15;
-    default:
-      return value;
-    }
-  }
-
-  private double convertLength(double value, String unit) {
-    if (unit == null) {
-      return value;
-    }
-    switch (unit.toLowerCase()) {
-    case "m":
-      return value;
-    case "ft":
-      return value * 0.3048;
-    case "in":
-      return value * 0.0254;
-    case "mm":
-      return value / 1000.0;
-    default:
-      return value;
-    }
   }
 
   // ===================== Result Classes =====================

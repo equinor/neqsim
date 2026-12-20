@@ -1,10 +1,32 @@
 ---
 name: neqsim-dynamic-simulation
 description: "Dynamic simulation guidance for NeqSim. USE WHEN: running transient simulations, modeling startup/shutdown, tuning PID controllers, analyzing pressure/level dynamics, performing blowdown/depressurization, or setting up measurement devices and control loops. Covers runTransient, DynamicProcessHelper, controller tuning, and dynamic equipment configuration."
-last_verified: "2026-12-04"
+last_verified: "2026-12-19"
 ---
 
 # Dynamic Simulation Guidance
+
+Check `data.dynamicCapabilities`, `warnings` and `qualityGate` even on success.
+`runDynamic` calls `prepareDryGasStartup()` on solved separators before instrumentation.
+Direct Java callers opt in; explicit levels are retained. Review
+pressure excursions, level limits and bounded AUTO loop saturation before using trends.
+
+For a steady single-area JSON handoff use `runDynamic.dynamicPreparation`
+with `autoSize:true`, optionally `vesselBasis:"SIZED"` and `proposeControls:true`.
+Review missing actuators, speed screening and utility holds before reusing
+`data.dynamicPreparation.processJson`. First replay with no disturbance, then
+apply `events` beside `boundarySchedule`; check `eventOpening_percent` and
+`vessels` (sampled only). See [preparation and timing](../../../docs/integration/web_api_json_process_builder.md#preparing-a-single-area-dynamic-model).
+For native replay solve the prepared steady model first, bind measurements and
+controllers, switch equipment out of steady mode, initialize vessel inventories,
+then call `storeInitialState()` before stepping with fresh physical UUIDs.
+`QUASI_STEADY` is a reduced model, not compressor map validation.
+
+For JSON studies use the same process definition with `runProcess` and inside
+`runDynamic.processJson`. Declare named PID loops and pressure protection in
+`controlPhilosophy`. Inspect actual valve travel, measured surge margin and
+controller command on the same time grid. See the
+[JSON separation and control example](../../../docs/integration/web_api_json_process_builder.md#dynamic-separation-anti-surge-control-and-pressure-protection).
 
 Guide for transient/dynamic process simulation in NeqSim.
 
@@ -69,7 +91,11 @@ physical/model abstraction requires a written rationale. Keep the same streams, 
 design data, controllers and DEXPI/P&ID bindings. Preserve default steady behavior and test
 initialization, both mode transitions, cache invalidation, conservation, repeated-step identity,
 rollback and serialized continuation. For the heat exchanger automation workflow, configure the
-existing `HeatExchanger` and call `setDynamicModelEnabled(true)` before its initial run. See
+existing `HeatExchanger` and call `setDynamicModelEnabled(true)` before its initial run. For a
+counterflow exchanger select cells with `setThermalCellCount(n)` and the second-order scheme with
+`setThermalSecondOrderCellsEnabled(true)`; a stream that condenses or evaporates also needs
+`setThermalPhaseEquilibriumEnabled(true)` (homogeneous equilibrium at fixed composition, no slip
+or liquid holdup). See
 [the coordinated workflow](../../../docs/process/equipment/heat_exchanger_automation.md).
 
 ## Pipeline phase-contact pressure balance
@@ -124,7 +150,9 @@ Each timestep:
 1. Flowsheet-wide settings are applied. Each setter unit receives exactly one
    transient call, applying its specification and advancing its own clock once.
 2. Simulation time advances, then due events and field inputs are applied.
-3. Equipment updates, including its thermodynamic calculations, run in insertion
+3. Opt-in physical-step measurement devices are sampled once with the process UUID.
+   Their held values are reused by controllers, history, and alarm evaluation.
+4. Equipment updates, including its thermodynamic calculations, run in insertion
    order or dependency-aware graph levels when parallel transient execution is
    enabled. Setter units are excluded from these explicit, semi-implicit, and
    parallel equipment passes.
@@ -132,7 +160,11 @@ Each timestep:
    but its local clock advances once per non-null timestep calculation identifier.
    Reusing an identifier may refine a recycle without advancing physical time;
    use a new identifier for the next physical timestep.
-4. Standalone controllers run; controllers actually executed inside equipment
+5. Explicitly registered control structures run in registration order after
+   equipment and before standalone controllers. Duplicate registrations are
+   coalesced by object identity and the process UUID is passed through unchanged.
+6. Standalone controllers run; controllers actually executed inside equipment or
+   by a registered control structure
    retain their equipment-specific timing for compatibility. Execution is
    coalesced by object identity and the timestep calculation identifier. Merely
    attaching a controller to equipment that does not execute it must not suppress
@@ -141,7 +173,8 @@ Each timestep:
    idempotent, including semi-implicit equipment passes. Custom controllers
    integrated by equipment must implement the same identifier contract through
    `hasRunTransient(UUID)`.
-5. Measurement devices are sampled, alarms are evaluated, and history is stored.
+7. History and alarms consume the held sample when present; otherwise they use the
+   legacy direct measurement path.
 
 A non-null UUID therefore identifies **one physical timestep**, not an entire
 outer time-marching simulation. Refinements of that physical step reuse the
@@ -1317,6 +1350,51 @@ CompositionAnalyzer ax = new CompositionAnalyzer("AX-1", sweetGas, "methane",
 FlowRatioMeter rxn = new FlowRatioMeter("FR-1", recycleStream, feedStream,
     FlowRatioMeter.FlowBasis.MASS);
 ```
+
+For physical-step ratio control, enable sampling on the meter, bind it to a
+`ControllerDeviceBaseClass`, create `RatioControllerStructure(name, controller, meter)`,
+and register all three with `ProcessSystem`. The structure multiplies the held
+dimensionless sample by its configured ratio, sets the PID setpoint, and advances
+the PID with the same process UUID. Managed dependencies are included in transaction
+preflight once by identity. The concrete ratio structure supports exact rollback/replay
+and serialized continuation.
+
+For physical-step cascade control, create
+`CascadeControllerStructure(name, outerController, innerController)` and register it with
+`ProcessSystem`. The outer response becomes the inner setpoint, and both controllers execute
+once with the same UUID before the standalone-controller scan. The structure exposes both
+controllers and their transmitters for identity-coalesced transaction preflight and supports
+exact rollback/replay and serialized continuation. Require distinct non-null controllers,
+finite responses, a positive finite timestep, and a new UUID for each accepted scan. This
+contract qualifies orchestration and state recovery, not tuning or safety integrity.
+
+For physical-step override control, create
+`OverrideControllerStructure(name, primaryController, overrideController, selectionType)` and
+register it with `ProcessSystem`. Both controllers execute once with the same UUID before strict
+HIGH-select or LOW-select logic publishes their common normalized output. Equal demands retain the
+primary. The structure exposes both controllers and their non-null transmitters for
+identity-coalesced transaction preflight and supports exact rollback/replay and serialized
+continuation. Require distinct non-null controllers, a non-null selection type, finite outputs, a
+positive finite timestep, and a new UUID for each accepted scan. This contract qualifies selector
+orchestration and state recovery, not tuning, actuator physics, fail action, or safety integrity.
+For physical-step feed-forward control, create
+`FeedForwardControllerStructure(name, controller, disturbanceMeasurement)` and register the
+controller and measurements with `ProcessSystem`. The structure advances the controller once on
+the shared UUID and adds `gain * heldDisturbance` to its response. Declare the gain unit explicitly
+as controller-output unit per disturbance-measurement unit. No unit conversion or clamping is
+performed. Finite-value checks, identity-coalesced dependencies, rollback/replay, and serialized
+continuation are covered.
+
+For physical-step split-range control, create
+`SplitRangeControllerStructure(name, controller, numberOfElements)` for equal ranges or pass
+explicit lower and upper arrays. Every range must satisfy finite `0 <= low < high <= 100`.
+Overlaps and gaps are preserved as declared. The UUID-aware path advances the controller once,
+maps its normalized output deterministically, and supports exact rollback/replay and serialized
+continuation. This qualifies signal mapping, not actuator lag, stiction, valve fail action, or flow.
+
+The minimum-speed/recycle structure remains legacy/non-transactional pending compressor-owned
+qualification. Feed-forward and split-range results do not establish tuning quality, alarm or trip
+margins, SIL, voting, independence, or safety integrity.
 
 
 ### Use one physical pressure-, temperature- or flow-transmitter sample per control scan

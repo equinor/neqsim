@@ -562,6 +562,9 @@ public final class DrawioPfdExporter {
     /** Stream object. */
     private final StreamInterface stream;
 
+    /** Original equipment outlet used to select its physical nozzle. */
+    private StreamInterface portStream;
+
     /** Line passed a recycle block. */
     private final boolean recycle;
 
@@ -577,6 +580,7 @@ public final class DrawioPfdExporter {
      * @param recycle recycle flag
      */
     Loose(Area area, Node node, StreamInterface stream, boolean recycle) {
+      this.portStream = stream;
       this.area = area;
       this.node = node;
       this.stream = stream;
@@ -1202,6 +1206,42 @@ public final class DrawioPfdExporter {
   }
 
   /**
+   * Checks for remaining defects on any process sheet after layout and automatic repairs.
+   *
+   * @return true if any checked process sheet still contains a drawing defect
+   */
+  public boolean hasLayoutDefects() {
+    for (Area area : areas) {
+      for (Sheet sheet : area.sheets) {
+        if (!sheet.defects.isEmpty()) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Tests whether an editable review copy would contain anything beyond crossings and stream-number collisions. Unknown
+   * defects block export. This does not replace the strict {@link #hasLayoutDefects()} check or the external sheet
+   * review.
+   *
+   * @return true for blocking geometry on any process sheet
+   */
+  public boolean hasBlockingLayoutDefects() {
+    for (Area area : areas) {
+      for (Sheet sheet : area.sheets) {
+        for (String defect : sheet.defects) {
+          if (!defect.startsWith("CROSSING: ") && !defect.startsWith("NUMBER_OVERLAP: ")) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
    * Returns warnings collected during the last export (unmapped equipment, missing stream data).
    *
    * @return warnings
@@ -1368,6 +1408,7 @@ public final class DrawioPfdExporter {
     }
     connectBoundaries(outs, ins);
     int logical = 0;
+    boolean drewControllers = false;
     for (Area area : areas) {
       for (Link link : area.links) {
         link.logical = ++logical;
@@ -1385,7 +1426,9 @@ public final class DrawioPfdExporter {
         addInstruments(area);
       }
       if (showControlLoops) {
+        int before = area.nodes.size();
         addControlLoops(area);
+        drewControllers |= area.nodes.size() > before;
       }
       if (showSafetySystems) {
         addSafetyLogicNodes(area);
@@ -1400,6 +1443,9 @@ public final class DrawioPfdExporter {
           improveSheet(sheet);
         }
       }
+    }
+    if (showControlLoops && !drewControllers) {
+      warnings.add("No controllers were drawn. Check the controllers attached to the displayed equipment.");
     }
     List<String[]> pages = new ArrayList<String[]>();
     int page = multiArea && includeOverview ? 1 : 0;
@@ -1514,7 +1560,9 @@ public final class DrawioPfdExporter {
             Collections.newSetFromMap(new IdentityHashMap<ProcessNode, Boolean>()), targets);
         for (Target target : targets) {
           if (target.node == null) {
-            outs.add(new Loose(area, from, target.stream, target.recycle));
+            Loose outlet = new Loose(area, from, target.stream, target.recycle);
+            outlet.portStream = stream;
+            outs.add(outlet);
             continue;
           }
           Node to = drawn.get(target.node);
@@ -1677,11 +1725,12 @@ public final class DrawioPfdExporter {
           if (in.area == out.area) {
             if (in.node.kind == Kind.FEED) {
               in.node.kind = Kind.OFFPAGE_IN;
-              Link link = new Link(out.node, in.node, out.stream, out.stream, out.stream, out.recycle, false);
+              Link link = new Link(out.node, in.node, out.stream, out.portStream, out.stream, out.recycle, false);
               out.area.links.add(link);
               redirectFeed(in.node, out.node);
             } else {
-              out.area.links.add(new Link(out.node, in.node, out.stream, out.stream, out.stream, out.recycle, false));
+              out.area.links
+                  .add(new Link(out.node, in.node, out.stream, out.portStream, out.stream, out.recycle, false));
             }
             continue;
           }
@@ -1689,7 +1738,7 @@ public final class DrawioPfdExporter {
           connectorOut.stream = out.stream;
           connectorOut.symbol = "offpage_connector";
           addNode(out.area, connectorOut);
-          out.area.links.add(new Link(out.node, connectorOut, out.stream, out.stream, out.stream, false, false));
+          out.area.links.add(new Link(out.node, connectorOut, out.stream, out.portStream, out.stream, false, false));
           Node connectorIn;
           if (in.node.kind == Kind.FEED) {
             connectorIn = in.node;
@@ -1715,7 +1764,7 @@ public final class DrawioPfdExporter {
       product.stream = out.stream;
       product.symbol = "terminal";
       addNode(out.area, product);
-      out.area.links.add(new Link(out.node, product, out.stream, out.stream, out.stream, false, false));
+      out.area.links.add(new Link(out.node, product, out.stream, out.portStream, out.stream, false, false));
     }
     for (Loose in : ins) {
       if (in.matched || in.node.kind != Kind.EQUIPMENT || in.stream == null) {
@@ -3285,7 +3334,9 @@ public final class DrawioPfdExporter {
         total += w;
       }
       if (total <= availableWidth && attempt == 0 && total < availableWidth * 0.75) {
-        gapX = Math.max(gapX, Math.min(GAP_X * 1.6 * sheet.spacing, GAP_X + (availableWidth * 0.85 - total) / cols));
+        // A short train still needs enough horizontal separation to read clearly on the printed sheet.
+        double limit = availableWidth / (2.0 * cols);
+        gapX = Math.max(gapX, Math.min(limit, gapX + (availableWidth * 0.75 - total) / cols));
         continue;
       }
       if (total <= availableWidth || gapX <= GAP_X * 0.5) {
@@ -5090,8 +5141,8 @@ public final class DrawioPfdExporter {
       writeLink(sb, link);
     }
     List<String> notes = new ArrayList<String>();
-    notes.add("Pressures absolute (bara), temperatures in deg C, flows in kg/h. Stream numbers refer to the stream"
-        + " data sheet.");
+    notes.add("Pressures absolute (bara), temperatures in deg C, flows in kg/h."
+        + (includeStreamTables ? " Stream numbers refer to the stream data sheet." : ""));
     notes.add("Symbols drawn close to ISO 10628-2; conformity is not certified. Lines: ISO 10628-1 conventions.");
     if (!caseName.isEmpty()) {
       notes.add("Operating case: " + caseName + ".");

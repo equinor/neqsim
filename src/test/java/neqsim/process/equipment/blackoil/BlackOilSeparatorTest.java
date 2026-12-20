@@ -202,4 +202,31 @@ class BlackOilSeparatorTest {
     assertNotNull(copy, "copy() should produce a non-null clone");
     assertEquals("Test Sep", copy.getName());
   }
+
+  /** The volume time basis and gas and liquid loads constrain the horizontal separator barrel. */
+  @Test
+  void designUsesActualFlashedVolumesAndTimeBasis() {
+    SystemBlackOil inlet = new SystemBlackOil(pvt, 800.0, 1.2, 1000.0);
+    inlet.setStdTotals(100.0, 100000.0, 20.0);
+    BlackOilSeparator separator = new BlackOilSeparator("BO", inlet, 100.0, 350.0);
+    separator.run();
+    neqsim.process.mechanicaldesign.separator.BlackOilSeparatorMechanicalDesign design = separator
+        .getMechanicalDesign();
+    org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, design::calcDesign);
+    design.setSizingBasis(86400.0, 0.08, 180.0, 300.0, 3.0, 110.0);
+    separator.initMechanicalDesign();
+    design.calcDesign();
+    double firstDiameter = design.getInnerDiameter();
+    assertTrue(firstDiameter > 0.0 && design.getWallThickness() > 0.0 && design.getWeightTotal() > 0.0);
+    assertEquals(3.0 * firstDiameter, design.getTantanLength(), 1e-10);
+    assertTrue(design.getVolumeTotal()
+        / 2.0 >= (separator.getLastFlashResult().V_o * 180.0 + separator.getLastFlashResult().V_w * 300.0) / 86400.0
+            - 1e-8);
+    design.setSizingBasis(43200.0, 0.08, 180.0, 300.0, 3.0, 110.0);
+    design.calcDesign();
+    assertTrue(design.getInnerDiameter() > firstDiameter);
+    separator.setOutletPressure(80.0);
+    org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, design::calcDesign);
+  }
+
 }

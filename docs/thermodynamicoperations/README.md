@@ -81,6 +81,20 @@ Common state flashes exposed by the facade include:
 lightest phase. It is not a general molar vapour-fraction specification; inspect
 the resulting phase types before interpreting the fraction.
 
+## SAFT-VR Mie heat capacities
+
+For associating fluids, the temperature derivatives use the full reduced
+association Helmholtz energy with the site fractions solved at each perturbed
+temperature and fixed volume. The phase reuses the two trial states for the
+mixed derivative. The pressure and volume terms use SI volume internally.
+
+Check single-phase heat capacities against the constant-pressure enthalpy
+slope. At 300 K and 10 bara, the packaged water parameters give about
+66 J/(mol K), compared with about 75 J/(mol K) from IF97. Use the water
+reference formulation when accurate pure-water utility duties are required.
+Agreement with the model's enthalpy slope does not establish experimental
+accuracy for other associating fluids or mixtures.
+
 ## PS flash convergence
 
 `PSflash(S)`, the unit-qualified `PSflash(S, unit)` overload and `PSflash2(S)`
@@ -126,17 +140,6 @@ place: after an exception, restore a saved inlet or reinitialize before retrying
 These semantics concern the standard EOS PS methods above; specialized GERG2008,
 Leachman and Vega PS methods have their own implementations.
 
-Regression coverage is in `PSFlashEntropyClosureTest`: fresh and continuation
-starts for CO2/nitrogen and CO2/hydrogen, pure-CO2 phase entry, independent cold
-TP-root comparisons, component inventory and phase checks, entropy units and
-system amounts, and explicit failure behavior.
-`PSFlashTraceLiquidTest` adds the issue #4828 PR78 heavy-end reproducer, an
-independent TP-only root, the complete 216-point compression and amount sweep,
-and a gas-only control. It checks the tighter iteration tolerance, independent
-cold-TP agreement, pressure, phase fractions and component conservation.
-Deterministic evaluation-count checks also guard smooth trace-liquid and CO2
-cold recovery and confirm that ordinary gas compression does not enter it.
-
 ## Fixed-temperature entropy and fixed-pressure enthalpy
 
 The standard `TSflash(S)` takes total entropy in J/K. The unit-qualified
@@ -155,13 +158,18 @@ raise `IllegalArgumentException`. The pressure iteration raises
 `IllegalStateException` if it cannot close entropy. Restore a saved fluid
 before retrying a failed in-place flash.
 
-For the standard `PHflash(H)`, slow temperature iterations can switch to an
-enthalpy bracket after 20 iterations. This helps narrow boiling mixtures
-such as propane and n-butane across a throttling valve. For large heat inputs
+For mixtures, the standard `PHflash(H)` saves temperatures where the equilibrium
+enthalpy falls below and above the target. Once both bounds are available,
+an unresolved step that reaches or crosses either bound uses Illinois
+interpolation inside the bracket. This avoids repeating the same two
+temperatures when liquid flashes across a throttling valve. Interior Newton
+and secant steps continue until the delayed bracket takeover after 20 iterations.
+The solver checks convergence against the measured enthalpy residual and
+keeps the final confirmation step. For large heat inputs
 (e.g. compressor work), a heating step that would take the inverse absolute
 temperature to zero or below is limited to a 10 K rise before the next
-equilibrium calculation. The existing stall tolerance
-and the early bracket option still apply. A non-finite residual or exhaustion
+equilibrium calculation. The existing stall tolerance and the optional
+single-residual criterion still apply. A non-finite residual or exhaustion
 of the iteration budget outside the accepted tolerance raises
 `PHflash.ConvergenceException` (an `IllegalStateException`). A failed
 iteration can modify the fluid. Restore the inlet before a fresh calculation.

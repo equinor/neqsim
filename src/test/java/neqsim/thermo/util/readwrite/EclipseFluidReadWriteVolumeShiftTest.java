@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.thermo.component.ComponentEosInterface;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemPrEos1978;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -209,5 +210,39 @@ public class EclipseFluidReadWriteVolumeShiftTest {
     fluid.setPressure(1.01325);
     new ThermodynamicOperations(fluid).TPflash();
     fluid.initProperties();
+  }
+
+  @Test
+  void uninitializedTbpExportsTheSameShiftsAsInitializedFluid(@TempDir Path tempDir) throws IOException {
+    SystemInterface fluid = new SystemPrEos(343.15, 60.0);
+    for (String component : new String[] {"nitrogen", "CO2", "methane", "ethane", "propane"}) {
+      fluid.addComponent(component, 1.0);
+    }
+    fluid.addTBPfraction("C7", 1.0, 0.098, 0.718);
+    fluid.setMixingRule("classic");
+    double originalB = ((ComponentEosInterface) fluid.getComponent(5)).getb();
+    SystemInterface reference = fluid.clone();
+    reference.init(0);
+    String expected = EclipseFluidReadWrite.toE300String(reference, 112.3);
+    Path output = tempDir.resolve("fresh.e300");
+    EclipseFluidReadWrite.write(fluid, output, 112.3);
+    String file = new String(Files.readAllBytes(output), StandardCharsets.UTF_8);
+    String inline = EclipseFluidReadWrite.toE300String(fluid, 112.3);
+    for (String keyword : new String[] {"SSHIFT", "SSHIFTS"}) {
+      String shifts = shiftBlock(expected, keyword);
+      assertEquals(shifts, shiftBlock(file, keyword));
+      assertEquals(shifts, shiftBlock(inline, keyword));
+    }
+    SystemInterface restored = EclipseFluidReadWrite.read(output.toString());
+    assertEquals(6, restored.getNumberOfComponents());
+    assertEquals(reference.getComponent(5).getVolumeCorrection(), restored.getComponent(5).getVolumeCorrection(),
+        1.0e-5);
+    assertEquals(originalB, ((ComponentEosInterface) fluid.getComponent(5)).getb(), 0.0);
+  }
+
+  private static String shiftBlock(String deck, String keyword) {
+    int start = deck.indexOf("\n" + keyword + "\n");
+    assertTrue(start >= 0);
+    return deck.substring(start, deck.indexOf('/', start));
   }
 }

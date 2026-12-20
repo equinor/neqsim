@@ -1,7 +1,7 @@
 """
 Comprehensive MCP Server Tests for NeqSim
 ==========================================
-Tests all 71 MCP tools through the real JSON-RPC protocol, verifying
+Tests all 74 MCP tools through the real JSON-RPC protocol, verifying
 correctness against known values from the NeqSim JUnit test suite.
 
 Tier 1 — Trusted Core (24 tools):
@@ -35,7 +35,7 @@ Tier 2 — Engineering Advanced (32 tools):
   - Parametric studies
     - Relief, LOPA, SIL, risk matrix, flare, HAZOP, barrier register, safety performance
 
-Tier 3 — Experimental (15 tools):
+Tier 3 — Experimental (18 tools):
   - Session management
   - Task solver, workflow composition
   - Report generation, visualization
@@ -56,7 +56,7 @@ from pathlib import Path
 
 from test_artifact_version_contract import (
     assert_default_mcp_revision_matches_core,
-    assert_packaged_core_version_matches,
+    assert_packaged_modules_match,
 )
 
 JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
@@ -301,7 +301,7 @@ def test_protocol():
     r = recv()
     tools = r.get("result", {}).get("tools", [])
     tool_names = sorted([t["name"] for t in tools])
-    check("71 tools registered", len(tools) == 71, f"got {len(tools)}: {tool_names}")
+    check("74 tools registered", len(tools) == 74, f"got {len(tools)}: {tool_names}")
 
     # Tier 1 — Trusted Core (24 tools)
     tier1 = [
@@ -393,8 +393,11 @@ def test_protocol():
         sil_description,
     )
 
-    # Tier 3 — Experimental (15 tools)
+    # Tier 3 — Experimental (18 tools)
     tier3 = [
+        "characterizeFluid",
+        "runOptimization",
+        "checkProductSpecs",
         "manageSession",
         "solveTask",
         "composeWorkflow",
@@ -527,8 +530,8 @@ def test_examples_and_schemas():
         schema_catalog.get("_protocolError", ""),
     )
     check(
-        "schema catalog has 71 tools",
-        len(schema_catalog) == 71,
+        "schema catalog has 74 tools",
+        len(schema_catalog) == 74,
         f"got {len(schema_catalog)}",
     )
 
@@ -555,12 +558,12 @@ def test_examples_and_schemas():
                 schema_resource_errors.append(f"{tool_name}/{schema_type}")
 
     check(
-        "all 142 catalog schema URIs are canonical",
+        "all 148 catalog schema URIs are canonical",
         not schema_uri_errors,
         "; ".join(schema_uri_errors),
     )
     check(
-        "all 142 catalog schemas resolve as JSON objects",
+        "all 148 catalog schemas resolve as JSON objects",
         not schema_resource_errors,
         f"invalid: {schema_resource_errors}",
     )
@@ -572,8 +575,8 @@ def test_examples_and_schemas():
         example_catalog.get("_protocolError", ""),
     )
     check(
-        "example catalog has 24 categories",
-        len(example_catalog) == 24,
+        "example catalog has 25 categories",
+        len(example_catalog) == 25,
         f"got {len(example_catalog)}",
     )
     example_count = sum(
@@ -581,8 +584,11 @@ def test_examples_and_schemas():
         for examples in example_catalog.values()
         if isinstance(examples, dict)
     )
+    expected_examples = 123
     check(
-        "example catalog has 114 entries", example_count == 114, f"got {example_count}"
+        f"example catalog has {expected_examples} entries",
+        example_count == expected_examples,
+        f"got {example_count}",
     )
 
     tool_examples = example_catalog.get("tool", {})
@@ -603,7 +609,7 @@ def test_examples_and_schemas():
             if "_protocolError" in example or not isinstance(example, dict):
                 example_resource_errors.append(f"{category}/{name}")
     check(
-        "all 114 catalog examples resolve as JSON objects",
+        f"all {expected_examples} catalog examples resolve as JSON objects",
         not example_resource_errors,
         f"invalid: {example_resource_errors}",
     )
@@ -1872,13 +1878,13 @@ def test_capabilities():
         str(coverage),
     )
     check(
-        "capability coverage reports 71 published tools",
-        coverage.get("publishedToolCount") == 71,
+        "capability coverage reports 74 published tools",
+        coverage.get("publishedToolCount") == 74,
         str(coverage),
     )
     check(
-        "capability coverage reports 71 described tools",
-        coverage.get("describedToolCount") == 71,
+        "capability coverage reports 74 described tools",
+        coverage.get("describedToolCount") == 74,
         str(coverage),
     )
     check(
@@ -1895,13 +1901,13 @@ def test_capabilities():
         str(implementation),
     )
     check(
-        "implementation inventory binds 71 tools",
-        implementation.get("toolBindingCount") == 71 and len(bindings) == 71,
+        "implementation inventory binds 74 tools",
+        implementation.get("toolBindingCount") == 74 and len(bindings) == 74,
         str(implementation),
     )
     check(
-        "implementation inventory resolves 60 classes",
-        implementation.get("implementationClassCount") == 60,
+        "implementation inventory resolves 62 classes",
+        implementation.get("implementationClassCount") == 62,
         str(implementation),
     )
     equipment_types = implementation.get("supportedEquipmentTypes", [])
@@ -1941,8 +1947,8 @@ def test_capabilities():
     guides = evidence.get("guides", {})
     limitations = evidence.get("knownLimitations", {})
     check(
-        "evidence inventory freezes 76 Java test classes",
-        tests.get("javaTestClassCount") == 76,
+        "evidence inventory freezes 87 Java test classes",
+        tests.get("javaTestClassCount") == 87,
         str(tests),
     )
     check(
@@ -2069,7 +2075,7 @@ def test_capabilities():
         "fifty bounded software contracts have direct evidence",
         evidence.get("inventoryVersion") == "1.50"
         and limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 1
+        and limitations.get("confirmedGapToolCount") == 4
         and set(limitations.get("contractTestedTools", [])) == contract_tools
         and all(
             coverage_records.get(tool, {}).get("coverageStatus") == "CONTRACT_TESTED"
@@ -2343,9 +2349,9 @@ def test_capabilities():
         and streaming.get("benchmarkApplicability")
         == "NOT_APPLICABLE_NON_NUMERICAL_BOUNDED_STREAMING_SIMULATION"
         and streaming.get("contractEvidenceCount") == 7
-        and "src/test/java/neqsim/mcp/runners/StreamingRunnerTest.java"
+        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/StreamingRunnerTest.java"
         in streaming.get("contractEvidenceSources", [])
-        and "src/test/java/neqsim/mcp/runners/McpPrincipalScopingTest.java"
+        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/McpPrincipalScopingTest.java"
         in streaming.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_streaming_protocol.py"
         in streaming.get("contractEvidenceSources", [])
@@ -2363,7 +2369,7 @@ def test_capabilities():
         and multi_server_composition.get("benchmarkApplicability")
         == "NOT_APPLICABLE_NON_NUMERICAL_BOUNDED_MULTI_SERVER_COMPOSITION_METADATA"
         and multi_server_composition.get("contractEvidenceCount") == 6
-        and "src/test/java/neqsim/mcp/runners/CompositionRunnerTest.java"
+        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/CompositionRunnerTest.java"
         in multi_server_composition.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_composition_protocol.py"
         in multi_server_composition.get("contractEvidenceSources", [])
@@ -2384,7 +2390,7 @@ def test_capabilities():
         and risk_matrix.get("contractEvidenceCount") == 7
         and "src/main/java/neqsim/process/safety/risk/RiskMatrix.java"
         in risk_matrix.get("contractEvidenceSources", [])
-        and "src/test/java/neqsim/mcp/runners/RiskMatrixRunnerTest.java"
+        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/RiskMatrixRunnerTest.java"
         in risk_matrix.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_risk_matrix_protocol.py"
         in risk_matrix.get("contractEvidenceSources", [])
@@ -2404,7 +2410,7 @@ def test_capabilities():
         and lopa.get("contractEvidenceCount") == 7
         and "src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java"
         in lopa.get("contractEvidenceSources", [])
-        and "src/test/java/neqsim/mcp/runners/LOPARunnerTest.java"
+        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/LOPARunnerTest.java"
         in lopa.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_lopa_protocol.py"
         in lopa.get("contractEvidenceSources", [])
@@ -2421,13 +2427,13 @@ def test_capabilities():
         and sil.get("benchmarkApplicability")
         == "NOT_APPLICABLE_BOUNDED_SIF_PFD_SCREENING_SOFTWARE_CONTRACT"
         and sil.get("contractEvidenceCount") == 8
-        and "src/main/java/neqsim/mcp/runners/SILRunner.java"
+        and "neqsim-agentic/src/main/java/neqsim/mcp/runners/SILRunner.java"
         in sil.get("contractEvidenceSources", [])
         and "src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java"
         in sil.get("contractEvidenceSources", [])
         and "src/main/java/neqsim/process/safety/risk/sis/SILVerificationResult.java"
         in sil.get("contractEvidenceSources", [])
-        and "src/test/java/neqsim/mcp/runners/SILRunnerTest.java"
+        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/SILRunnerTest.java"
         in sil.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_sil_protocol.py"
         in sil.get("contractEvidenceSources", [])
@@ -2455,10 +2461,10 @@ def test_capabilities():
     )
     check(
         "uncovered tool-specific trust remains an explicit Phase 0 gap",
-        limitations.get("publishedToolCount") == 71
+        limitations.get("publishedToolCount") == 74
         and limitations.get("explicitTrustToolCount") == 20
-        and limitations.get("genericTrustToolCount") == 51
-        and limitations.get("confirmedGapToolCount") == 1
+        and limitations.get("genericTrustToolCount") == 54
+        and limitations.get("confirmedGapToolCount") == 4
         and limitations.get("unsupportedConditionCount") == 0
         and limitations.get("complete") is False
         and evidence.get("complete") is False,
@@ -2553,8 +2559,8 @@ def test_run_capability_search_and_invoke():
 # --- PVT tools ---
 
 
-def test_pvt_saturation_pressure():
-    """Run a PVT saturation pressure experiment."""
+def test_pvt_experiments():
+    """Check saturation pressure and the schedules published for runPVT."""
     print("\n=== PVT: Saturation Pressure ===")
     r = call_tool(
         "runPVT",
@@ -2569,6 +2575,40 @@ def test_pvt_saturation_pressure():
         },
     )
     check("pvt satP status=success", r.get("status") == "success", r.get("message", ""))
+    print("\n=== PVT: Published experiment schedules ===")
+    for name in ("cme-oil", "cvd", "separator-test", "swelling"):
+        request = read_json_resource(f"neqsim://examples/pvt/{name}")
+        config = request.get("experimentConfig", {})
+        check(f"{name} has experimentConfig", bool(config), str(request))
+        if not config:
+            continue
+        result = call_tool("runPVT", request)
+        check(f"{name} succeeds", result.get("status") == "success", str(result))
+        data = result.get("data") or {}
+        if name == "swelling":
+            schedule = "cumulativeMolePercInjected"
+            expected = config[schedule]
+            column = "saturationPressures_bara"
+        elif name == "separator-test":
+            schedule = "pressures_bara"
+            expected = [stage["pressure_bara"] for stage in config["stages"]]
+            column = "GOR"
+        else:
+            schedule = "pressures_bara"
+            expected = config[schedule]
+            column = "relativeVolume"
+        check(
+            f"{name} preserves the requested {schedule}",
+            bool(expected) and data.get(schedule) == expected,
+            f"expected {expected}, got {data.get(schedule)}",
+        )
+        values = data.get(column) or []
+        check(
+            f"{name} returns one finite {column} per schedule point",
+            len(values) == len(expected)
+            and all(isinstance(v, (float, int)) and math.isfinite(v) for v in values),
+            str(values),
+        )
 
 
 # --- Flow assurance tools ---
@@ -2771,6 +2811,62 @@ def test_dynamic_separator():
         },
     )
     check("dynamic status=success", r.get("status") == "success", r.get("message", ""))
+
+    protected = {
+        "fluid": {"model": "SRK", "temperature": 300, "pressure": 60,
+                  "components": {"methane": 0.9, "nC10": 0.1}},
+        "process": [
+            {"type": "Stream", "name": "feed", "properties": {"flowRate": [1000, "kg/hr"]}},
+            {"type": "ESDValve", "name": "XV", "inlet": "feed",
+             "properties": {"strokeTime": 2, "outletPressure": 50}},
+            {"type": "Separator", "name": "V", "inlet": "XV.outlet"},
+        ],
+        "controlPhilosophy": {"recordEquipment": ["XV"]},
+        "highPressureTrip": {"stream": "feed", "setpoint_bara": 63, "esdValve": "XV"},
+    }
+    result = call_tool(
+        "runDynamic",
+        {"processJson": protected, "duration_seconds": 4.5, "timeStep_seconds": 1,
+         "boundarySchedule": {"stream": "feed", "time_seconds": [0, 2, 4],
+                              "pressure_bara": [60, 64, 60]}},
+    )
+    data = result.get("data", {})
+    trip = data.get("highPressureTrip", {})
+    check("dynamic high-pressure demand", trip.get("tripTime_seconds") == 2)
+    check("dynamic actual ESD closure", abs((trip.get("opening_percent") or [100])[-1]) < 1e-8)
+    check("dynamic equipment time grid", len(data.get("equipmentHistory", {}).get("XV", [])) == 6)
+
+    regular_grid = [0, 0.3, 0.6, 0.9, 1.2, 1.5, 1.8, 2.1]
+    for duration, expected_times in ((2.1, regular_grid), (2.15, [*regular_grid, 2.15])):
+        result = call_tool(
+            "runDynamic",
+            {
+                "processJson": protected,
+                "duration_seconds": duration,
+                "timeStep_seconds": 0.3,
+                "boundarySchedule": {
+                    "stream": "feed",
+                    "time_seconds": [0, 2, 4],
+                    "pressure_bara": [60, 64, 60],
+                },
+            },
+        )
+        data = result.get("data", {})
+        check(
+            f"dynamic decimal {duration} s intervals",
+            result.get("status") == "success"
+            and data.get("time_seconds") == expected_times
+            and data.get("totalSteps") == len(expected_times) - 1,
+            str(result.get("errors", [])),
+        )
+        transmitters = data.get("transmitters", {})
+        check(
+            f"dynamic decimal {duration} s aligned history",
+            len(data.get("equipmentHistory", {}).get("XV", [])) == len(expected_times)
+            and len(data.get("boundarySchedule", {}).get("pressure_bara", [])) == len(expected_times)
+            and bool(transmitters)
+            and all(len(tag["values"]) == len(expected_times) for tag in transmitters.values()),
+        )
 
 
 # --- Bioprocess tools ---
@@ -3910,7 +4006,7 @@ if __name__ == "__main__":
     print("=" * 60)
 
     assert_default_mcp_revision_matches_core()
-    assert_packaged_core_version_matches()
+    assert_packaged_modules_match()
     start_server()
 
     try:
@@ -3994,7 +4090,7 @@ if __name__ == "__main__":
         test_run_capability_search_and_invoke()
 
         # ── Tier 2: Engineering Advanced tools ──
-        test_pvt_saturation_pressure()
+        test_pvt_experiments()
         test_flow_assurance_hydrate()
         test_calculate_standard_iso6976()
         test_pipeline_single_phase_gas()

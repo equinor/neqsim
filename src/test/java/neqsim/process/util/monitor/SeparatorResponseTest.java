@@ -2,6 +2,7 @@ package neqsim.process.util.monitor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.Test;
+import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
@@ -10,9 +11,37 @@ import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.separator.ThreePhaseSeparator;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.standards.oilquality.Standard_ASTM_D6377;
+import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkEos;
 
 public class SeparatorResponseTest {
+  /** Compare the serialized oil properties against the standard on the identical PR liquid. */
+  @Test
+  void oilVaporPressureBasisMatchesStandard() {
+    SystemPrEos fluid = new SystemPrEos(298.15, 3.0);
+    fluid.addComponent("propane", 0.1);
+    fluid.addComponent("n-heptane", 0.9);
+    fluid.setMixingRule("classic");
+    Stream liquid = new Stream("LP liquid", fluid);
+    liquid.run();
+    Standard_ASTM_D6377 standard = new Standard_ASTM_D6377(liquid.getFluid().clone());
+    standard.calculate();
+    JsonObject oil = JsonParser.parseString(liquid.toJson()).getAsJsonObject().getAsJsonObject("properties")
+        .getAsJsonObject("oil");
+    assertEquals("VPCR4", oil.getAsJsonObject("RVP method").get("value").getAsString());
+    assertEquals("two-phase bubble pressure", oil.getAsJsonObject("TVP method").get("value").getAsString());
+    assertEquals("overall stream", oil.getAsJsonObject("vapor pressure composition").get("value").getAsString());
+    JsonObject reference = oil.getAsJsonObject("vapor pressure reference temperature");
+    assertEquals(37.8, reference.get("value").getAsDouble(), 1e-9);
+    assertEquals("C", reference.get("unit").getAsString());
+    for (String key : new String[] {"RVP", "TVP"}) {
+      JsonObject reading = oil.getAsJsonObject(key);
+      assertEquals(standard.getValue(key, reading.get("unit").getAsString()), reading.get("value").getAsDouble(), 1e-5);
+    }
+    assertEquals(3.0, liquid.getPressure("bara"), 1e-8);
+  }
+
   @Test
   void testWrite() {
     SystemSrkEos testSystem = new SystemSrkEos(298.0, 10.0);
@@ -34,6 +63,8 @@ public class SeparatorResponseTest {
 
     ThreePhaseSeparator separator3phase = new ThreePhaseSeparator("three phase separator", inletStream);
     separator3phase.setInternalDiameter(0.05);
+    separator3phase.setEntrainment(0.01, "mass", "product", "oil", "aqueous");
+    separator3phase.setEntrainment(0.02, "mass", "product", "aqueous", "oil");
 
     HeatExchanger hx1 = new HeatExchanger("E-100", separator3phase.getGasOutStream());
     hx1.setGuessOutTemperature(273.15 + 35.0);
@@ -51,13 +82,39 @@ public class SeparatorResponseTest {
     processOps.add(pump1);
     processOps.run();
 
-    String sepjson = separator.toJson();
+    separator.toJson();
     String sep3json = separator3phase.toJson();
-    String hxjson = hx1.toJson();
-    String pumpjson = pump1.toJson();
+    hx1.toJson();
+    pump1.toJson();
     JsonObject jsonObject = JsonParser.parseString(sep3json).getAsJsonObject();
+    JsonObject quality = jsonObject.getAsJsonObject("liquidQuality");
+    org.junit.jupiter.api.Assertions.assertTrue(quality.get("oilInWaterPpmMass").getAsDouble() > 0);
+    org.junit.jupiter.api.Assertions.assertTrue(quality.get("waterInOilPpmMass").getAsDouble() > 0);
+    double waterRate = separator3phase.getWaterOutStream().getFlowRate("m3/hr");
+    double oilRate = separator3phase.getOilOutStream().getFlowRate("m3/hr");
+    assertEquals(waterRate / (waterRate + oilRate), quality.get("outletWaterCut").getAsDouble(), 1e-8);
     Double reldens = jsonObject.getAsJsonObject("feed").getAsJsonObject("properties").getAsJsonObject("oil")
         .getAsJsonObject("relative density").get("value").getAsDouble();
     assertEquals(0.688292615281, reldens, 0.01);
+
+    // A compiled legacy client casts these map entries to the monitor Value class.
+    StreamResponse streamResponse = new StreamResponse(inletStream);
+    Value temperature = streamResponse.conditions.get("overall").get("temperature");
+    assertEquals(Value.class, temperature.getClass());
+
+    ThreePhaseSeparatorResponse legacy = new ThreePhaseSeparatorResponse(separator3phase);
+    assertEquals(FluidResponse.class, legacy.gasFluid.getClass());
+    assertEquals(FluidResponse.class, legacy.oilFluid.getClass());
+    Value gasPressure = legacy.gasFluid.conditions.get("overall").get("pressure");
+    assertEquals(Value.class, gasPressure.getClass());
+
+    // The independent thermo DTOs must preserve the same JSON wire values.
+    Gson gson = new Gson();
+    assertEquals(
+        gson.toJsonTree(new neqsim.thermo.util.readwrite.FluidResponse(separator3phase.getGasOutStream().getFluid())),
+        gson.toJsonTree(legacy.gasFluid));
+    FluidComponentResponse components = new FluidComponentResponse(inletStream.getFluid());
+    assertEquals(gson.toJsonTree(new neqsim.thermo.util.readwrite.FluidComponentResponse(inletStream.getFluid())),
+        gson.toJsonTree(components));
   }
 }

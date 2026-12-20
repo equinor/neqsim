@@ -23,6 +23,11 @@ import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerMechanicalDesi
 import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerSizingResult;
 import neqsim.process.mechanicaldesign.membrane.MembraneMechanicalDesign;
 import neqsim.process.mechanicaldesign.pipeline.PipelineMechanicalDesign;
+import neqsim.process.mechanicaldesign.reactor.QuenchMechanicalDesign;
+import neqsim.process.mechanicaldesign.reactor.ReactionChamberMechanicalDesign;
+import neqsim.process.mechanicaldesign.reactor.ReactorMechanicalDesign;
+import neqsim.process.mechanicaldesign.reactor.SolidsReactorMechanicalDesign;
+import neqsim.process.mechanicaldesign.reactor.TubularReactorMechanicalDesign;
 import neqsim.process.mechanicaldesign.pump.PumpMechanicalDesign;
 import neqsim.process.mechanicaldesign.separator.SeparatorMechanicalDesign;
 import neqsim.process.mechanicaldesign.valve.ValveMechanicalDesign;
@@ -231,6 +236,33 @@ public final class MechanicalDesignData implements Serializable {
       }
       limitations.add(
           "Exchanger dimensions may be equivalent envelope dimensions; consult the selected exchanger type before meshing.");
+    } else if (design instanceof TubularReactorMechanicalDesign) {
+      geometryKind = "parallel_reaction_tubes";
+      put(geometry, "activeInternalVolume", design.getVolumeTotal(), "m3", "getVolumeTotal", true);
+      put(geometry, "insideHeatTransferArea", ((TubularReactorMechanicalDesign) design).getInsideAreaM2(), "m2",
+          "getInsideAreaM2", true);
+      limitations.add(
+          "Diameter and length describe one tube. Total active volume and inside area include all tubes. Tube mass requires specified stock.");
+    } else if (design instanceof ReactorMechanicalDesign) {
+      geometryKind = "reaction_vessel";
+      ReactorMechanicalDesign vessel = (ReactorMechanicalDesign) design;
+      pressureAndTemperature(vessel.getDesignPressureBara(), vessel.getDesignTemperatureC());
+      put(geometry, "catalystBedVolume", vessel.getCatalystVolume(), "m3", "getCatalystVolume", true);
+      put(geometry, "shellVolume", design.getVolumeTotal(), "m3", "getVolumeTotal", true);
+    } else if (design instanceof ReactionChamberMechanicalDesign) {
+      geometryKind = "hot_reaction_chamber";
+      put(geometry, "clearChamberVolume", design.getVolumeTotal(), "m3", "getVolumeTotal", true);
+      limitations.add("Hot-zone capacity excludes refractory, burner hardware and the pressure shell.");
+    } else if (design instanceof QuenchMechanicalDesign) {
+      geometryKind = "direct_contact_quench";
+      put(designBasis, "requiredCoolantMassFlow", ((QuenchMechanicalDesign) design).getCoolantMassFlowKgS(), "kg/s",
+          "getCoolantMassFlowKgS", false);
+    } else if (design instanceof SolidsReactorMechanicalDesign) {
+      geometryKind = "active_solids_bed";
+      put(geometry, "activeBedVolume", design.getVolumeTotal(), "m3", "getVolumeTotal", true);
+      put(designBasis, "solidsInventory", ((SolidsReactorMechanicalDesign) design).getSolidsInventoryKg(), "kg",
+          "getSolidsInventoryKg", true);
+      limitations.add("Active bed dimensions exclude freeboard, refractory and the pressure shell.");
     } else if (design instanceof DistillationColumnMechanicalDesign) {
       geometryKind = "column_envelope";
       put(geometry, "height", ((DistillationColumnMechanicalDesign) design).getColumnHeight(), "m", "getColumnHeight",
@@ -288,13 +320,15 @@ public final class MechanicalDesignData implements Serializable {
    * @return m, mm, or null when the unit is not qualified
    */
   public static String wallThicknessUnit(MechanicalDesign design) {
-    if (design instanceof PumpMechanicalDesign || design instanceof PipelineMechanicalDesign
-        || design instanceof DistillationColumnMechanicalDesign || design instanceof MembraneMechanicalDesign) {
+    if (design instanceof ReactorMechanicalDesign || design instanceof PumpMechanicalDesign
+        || design instanceof PipelineMechanicalDesign || design instanceof DistillationColumnMechanicalDesign
+        || design instanceof MembraneMechanicalDesign) {
       return "mm";
     }
-    if (design instanceof SeparatorMechanicalDesign || design instanceof CompressorMechanicalDesign
-        || design instanceof HeatExchangerMechanicalDesign || design instanceof ValveMechanicalDesign
-        || design instanceof FilterMechanicalDesign || design instanceof AdsorberMechanicalDesign) {
+    if (design instanceof TubularReactorMechanicalDesign || design instanceof SeparatorMechanicalDesign
+        || design instanceof CompressorMechanicalDesign || design instanceof HeatExchangerMechanicalDesign
+        || design instanceof ValveMechanicalDesign || design instanceof FilterMechanicalDesign
+        || design instanceof AdsorberMechanicalDesign) {
       return "m";
     }
     return null;

@@ -305,6 +305,79 @@ public class SystemMechanicalDesignTest {
     assertEquals("failed equipment", restoredResult.getEquipmentOutcomes().get(1).getEquipmentName());
   }
 
+  /** A documented repeatable physical package can supply real dimensions and weights on the standard system route. */
+  @Test
+  void vendorReferenceUsesCeilingCapacityAndInstalledStandby() {
+    ProcessEquipmentBaseClass unit = new ProcessEquipmentBaseClass("package bank") {
+      private static final long serialVersionUID = 1L;
+
+      /** {@inheritDoc} */
+      @Override
+      public void run(UUID id) {
+        setCalculationIdentifier(id);
+      }
+    };
+    VendorModuleMechanicalDesign design = new VendorModuleMechanicalDesign(unit, "Reference SK-57 rev 2", "m3/h", 10.0,
+        4.0, 2.0, 1.5, 880.0);
+    unit.setVendorModuleDesign(design);
+    assertThrows(IllegalStateException.class, design::calcDesign);
+    design.setDesignLoad(20.1, 1);
+    neqsim.process.processmodel.ProcessSystem system = new neqsim.process.processmodel.ProcessSystem();
+    system.add(unit);
+    assertTrue(system.getSystemMechanicalDesign().calculate(SystemDesignExecutionMode.FAIL_FAST).isComplete());
+    assertEquals(3, design.getDutyPackages());
+    assertEquals(3520.0, system.getSystemMechanicalDesign().getTotalWeight(), 0.0);
+    assertEquals(32.0, system.getSystemMechanicalDesign().getTotalPlotSpace(), 0.0);
+    design.setDesignLoad(20.0, 0);
+    design.calcDesign();
+    assertEquals(2, design.getDutyPackages());
+    assertEquals(1760.0, design.getWeightTotal(), 0.0);
+  }
+
+  /** Checks the cavern working-volume identity and delegates the flowline to the actual pipe design. */
+  @Test
+  void configuredCavernVolumeAndFlowlinePayloadRemainTraceable() {
+    neqsim.process.equipment.tank.MountainCavern cavern = new neqsim.process.equipment.tank.MountainCavern("store");
+    assertEquals(2000.0, cavern.sizeForWorkingLiquidInventory(1120000.0, 800.0, 0.1, 0.8), 1.0e-9);
+    assertEquals(2000.0, cavern.getTotalVolume(), 1.0e-9);
+    assertThrows(IllegalArgumentException.class, () -> cavern.sizeForWorkingLiquidInventory(1.0, 800.0, 0.8, 0.1));
+    Stream inlet = new Stream("inlet", new SystemSrkEos(295.0, 10.0));
+    neqsim.process.equipment.subsea.SimpleFlowLine line = new neqsim.process.equipment.subsea.SimpleFlowLine("line",
+        inlet);
+    PipelineMechanicalDesign design = line.getMechanicalDesign();
+    line.initMechanicalDesign();
+    assertSame(design, line.getPipeline().getMechanicalDesign());
+    assertSame(design, line.getMechanicalDesign());
+  }
+
+  /** Known model objects and base placeholders never contribute fabricated mechanical modules. */
+  @Test
+  void planDistinguishesPhysicalCoverageGapsFromProcessStreams() {
+    neqsim.process.processmodel.ProcessSystem process = new neqsim.process.processmodel.ProcessSystem();
+    process.add(new Stream("boundary", new SystemSrkEos(290.0, 1.0)));
+    process.add(new ProcessEquipmentBaseClass("unimplemented physical unit") {
+      private static final long serialVersionUID = 1L;
+
+      /** {@inheritDoc} */
+      @Override
+      public void run(UUID id) {
+        setCalculationIdentifier(id);
+      }
+    });
+    process.add(new PersistentTestEquipment("sized"));
+    SystemMechanicalDesign system = process.getSystemMechanicalDesign();
+    SystemMechanicalDesignResult result = system.calculate(SystemDesignExecutionMode.BEST_EFFORT);
+    assertEquals(1, result.getNotApplicableCount());
+    assertEquals(1, result.getUnsupportedCount());
+    assertEquals(1, result.getCalculatedCount());
+    assertFalse(result.isComplete());
+    assertEquals(120.0, system.getTotalWeight(), 0.0);
+    SystemMechanicalDesignException stopped = assertThrows(SystemMechanicalDesignException.class,
+        () -> system.calculate(SystemDesignExecutionMode.FAIL_FAST));
+    assertEquals(1, stopped.getPartialResult().getUnsupportedCount());
+    assertEquals(1, stopped.getPartialResult().getSkippedCount());
+  }
+
   @Test
   void failFastCalculationThrowsWithPartialResultAndSkippedEquipment() {
     neqsim.process.processmodel.ProcessSystem process = new neqsim.process.processmodel.ProcessSystem();

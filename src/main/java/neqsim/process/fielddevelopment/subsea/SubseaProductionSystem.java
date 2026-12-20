@@ -167,6 +167,22 @@ public class SubseaProductionSystem implements Serializable {
   private double flowlineDiameterInches = 12.0;
   private double flowlineWallThicknessMm = 25.0;
   private double seabedTemperatureC = 4.0;
+  private double flowlineU;
+
+  /**
+   * Configure heat exchange on generated flowlines before building the system.
+   *
+   * @param coefficient overall U in W/(m2 K) based on inside diameter, zero for adiabatic
+   * @return this system
+   */
+  public SubseaProductionSystem setFlowlineHeatTransferCoefficient(double coefficient) {
+    if (!Double.isFinite(coefficient) || coefficient < 0) {
+      throw new IllegalArgumentException("Expected nonnegative flowline U in W/(m2 K)");
+    }
+    flowlineU = coefficient;
+    return this;
+  }
+
   private double insulationThicknessMm = 50.0;
   private String flowlineMaterial = "Carbon Steel"; // CRA, Flexible, etc.
 
@@ -320,7 +336,7 @@ public class SubseaProductionSystem implements Serializable {
   /**
    * Sets production rate per well.
    *
-   * @param rateSm3d rate in Sm3/day
+   * @param rateSm3d stream rate in gas-equivalent Sm3/day, not stock-tank oil rate
    * @return this for chaining
    */
   public SubseaProductionSystem setRatePerWell(double rateSm3d) {
@@ -654,7 +670,7 @@ public class SubseaProductionSystem implements Serializable {
 
       // Create subsea choke
       ThrottlingValve choke = new ThrottlingValve(wellName + " choke", tree.getOutletStream());
-      choke.setOutletPressure(wellheadPressureBara - 5.0, "bara"); // 5 bar choke dP
+      choke.setDeltaPressure(5.0, "bara"); // 5 bar choke dP
       subseaChokes.add(choke);
 
       SubseaJumper jumper = createJumper(wellName + " jumper", choke.getOutletStream());
@@ -710,7 +726,7 @@ public class SubseaProductionSystem implements Serializable {
 
         // Create subsea choke
         ThrottlingValve choke = new ThrottlingValve(wellName + " choke", tree.getOutletStream());
-        choke.setOutletPressure(wellheadPressureBara - 5.0, "bara");
+        choke.setDeltaPressure(5.0, "bara");
         subseaChokes.add(choke);
 
         SubseaJumper jumper = createJumper(wellName + " jumper", choke.getOutletStream());
@@ -774,7 +790,7 @@ public class SubseaProductionSystem implements Serializable {
 
       // Create choke
       ThrottlingValve choke = new ThrottlingValve(wellName + " choke", tree.getOutletStream());
-      choke.setOutletPressure(wellheadPressureBara - 5.0 - (i * 2.0), "bara");
+      choke.setDeltaPressure(5.0 + (i * 2.0), "bara");
       subseaChokes.add(choke);
 
       SubseaJumper jumper = createJumper(wellName + " jumper", choke.getOutletStream());
@@ -846,7 +862,8 @@ public class SubseaProductionSystem implements Serializable {
     pipe.setDiameter(flowlineDiameterInches * 0.0254); // Convert to meters
     pipe.setLength(lengthKm * 1000.0); // Convert to meters
     pipe.setInletElevation(-waterDepthM);
-    pipe.setOutletElevation(-waterDepthM); // Assuming flat seabed for simplicity
+    pipe.setOutletElevation(-waterDepthM);
+    flowline.configureHeatLoss(flowlineU, seabedTemperatureC);
   }
 
   /**

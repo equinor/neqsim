@@ -4,6 +4,9 @@ This directory is the Python project for NeqSim development scripts, CLI tools,
 and Jupyter helpers. Use `uv` to resolve its dependencies and run its commands
 from the repository root.
 
+Runnable examples and synthetic test inputs are grouped under
+[`examples/`](examples/README.md); see its README for the contents.
+
 ## Repeated steady-state process calculations
 
 `process_workflow` provides three opt-in Python helpers. None modifies NeqSim
@@ -100,7 +103,8 @@ uv run --project devtools --locked --group test python -m unittest discover -s d
 
 Docker, Java locator and quiet-subprocess tests are grouped in
 `devtools/tests/runtime/`; shared reporting tests are in
-`devtools/tests/reporting/`.
+`devtools/tests/reporting/`; Huron-Vidal audit and benchmark tests are in
+`devtools/tests/huron_vidal/`.
 
 Run Ruff on the Python development tools with the locked lint dependency group:
 
@@ -123,6 +127,23 @@ when `uv.lock` is stale.
 
 ## Plugin installer
 
+To refresh an already-installed toolkit from a NeqSim plugin, run
+`neqsim doctor --update`. Older toolkit installations that do not yet support
+this option need a one-time manual installation from the plugin's `toolkit/`
+directory. The command uses the Python interpreter running it
+and reinstalls only `neqsim-dev-setup` without changing dependencies. If the
+plugin cannot be selected unambiguously, use `--plugin-root PATH` with the
+core plugin directory (the directory containing `plugin.json` and `toolkit/`).
+`neqsim doctor --verbose --plugin-root PATH` reports the interpreter, versions,
+SHA-256 fingerprints of installed files and bundled installable files, and
+synchronization status. The comparison also checks the Python requirement and
+declared dependencies; it does not support editable installs or missing RECORD
+metadata. `--update` skips installation when already synchronized, otherwise
+reinstalls and verifies the selected bundle, even if the package version has
+not changed. It runs `pip check` without changing dependencies and reports
+conflicts, including any from unrelated packages. Run `neqsim doctor` again
+after the update.
+
 `build_agent_plugin.py` generates a configured `install_skill_packages.py`
 entry point and bundles `plugin_installer.py` alongside it in each plugin.
 Maintain the shared installer logic in `devtools/plugin_installer.py`, not in
@@ -133,8 +154,15 @@ the completed staging tree as the build source if the rename remains blocked.
 Skill bundles also include `skill-runtime-checks.json`, generated from each
 skill's mandatory project dependencies, frontmatter package declarations, and
 the transitive dependency closure of required skills. Missing required skills
-fail readiness. The installer verifies distribution versions as well as package
-imports before marking a skill ready. Its registry is scoped to the plugin
+fail readiness. Invalid PEP 508 declarations are omitted with a build warning;
+the installer also logs and skips invalid requirements in older manifests.
+Skipped declarations are not verified and should be corrected at their source.
+The installer verifies distribution versions as well as package
+imports before marking a skill ready. For legacy requirements naming a bundled
+skill, it checks that the skill's discovered packages import in the selected
+interpreter instead of checking individual distribution metadata. If no packages
+can be discovered, it checks the distribution normally. An import check does not
+verify the bundled skill's version. Its registry is scoped to the plugin
 root, version, and selected interpreter. Install and refresh workers atomically
 claim an ownership-token lock; a registry refresh is refused unless the matching
 installation stamp is still valid.
@@ -151,6 +179,16 @@ for backward-compatible features, and major for breaking changes. Before
 publishing, build and test the package from the updated project metadata; the
 generated `devtools/neqsim_dev_setup.egg-info/` files are local build artifacts
 and should not be committed.
+
+Before refreshing the core plugin from NeqSim, compare its vendored toolkit
+with the devtools files that will be shipped. If those files have changed
+without a corresponding package-version change, prepare a devtools package
+release using the policy above, update `pyproject.toml` and `uv.lock`, and
+merge and push it to the default branch before generating the plugin update.
+If the shipped toolkit is unchanged or already has a new version, do not bump
+it again. The toolkit package version is separate from the plugin's
+`plugin.json` version and its content-change version gate. Publication of a
+package release requires its own authorization.
 
 The `install.sh` and `install.ps1` scripts remain available for users who need
 to install the CLI into an existing Python environment. For repository
@@ -483,12 +521,17 @@ neqsim new-task TITLE    # create a task-solving workspace
 neqsim process-report MODEL   # process-study report (stream tables, BFD/PFD, balances, validation) from a Python/JSON/.neqsim model; see docs/development/PROCESS_STUDY_REPORT.md
 neqsim process-overview SRC --out DIR  # one-sheet A3 process overview (colour + mono) and 16:9 slide from process_data.json or a model; see docs/development/PROCESS_OVERVIEW.md
 neqsim flow-assurance-report ROUTE --basis B --cases C   # flow-assurance report + A3 pipeline drawings (--init DIR scaffolds inputs, --demo runs the synthetic example); see docs/development/FLOW_ASSURANCE_STUDY_REPORT.md
-neqsim surf-study STUDY.yaml --out DIR                    # SURF design study: generated and solved NeqSim network, concept comparison, 15 A3 sheets, 20-chapter report (--init DIR scaffolds, --demo runs the synthetic example, --stage build-model|run|report); see docs/development/SURF_DESIGN_STUDY.md
+neqsim surf-study STUDY.yaml --out DIR                    # SURF design study: generated and solved NeqSim network, concept comparison, up to 15 A3 sheets, 20-chapter report (--init DIR scaffolds, --demo runs the synthetic example, --stage build-model|run|report); see docs/development/SURF_DESIGN_STUDY.md
 neqsim file-issue TASK   # offer to file a recorded NeqSim gap as an issue (and PR)
 neqsim new-skill NAME    # scaffold a new AI skill
 neqsim skill CMD         # manage community/private skills (list/search/install/export/doctor)
 neqsim agent CMD         # manage community/private agents (list/search/install/export/doctor/validate/schema)
 ```
+
+`neqsim doctor` also checks whether `uv` is available. It is optional: a missing
+or unusable `uv` produces a warning, not a failed health check. When available,
+`uv venv <path>` can create an isolated Python environment for the CLI and skill
+packages; doctor does not create an environment or install packages.
 
 Flow-assurance report and solver tests are in `devtools/tests/flow_assurance/`.
 

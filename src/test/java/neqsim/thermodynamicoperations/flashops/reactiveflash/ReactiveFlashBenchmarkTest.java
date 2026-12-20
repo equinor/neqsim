@@ -226,7 +226,6 @@ public class ReactiveFlashBenchmarkTest {
 
     double xNH3 = system.getPhase(0).getComponent("ammonia").getx();
     double xN2 = system.getPhase(0).getComponent("nitrogen").getx();
-    double xH2 = system.getPhase(0).getComponent("hydrogen").getx();
 
     // At 500 K and 300 bar, some NH3 should form
     // The direction should show NH3 > initial trace amount
@@ -515,8 +514,6 @@ public class ReactiveFlashBenchmarkTest {
     assertTrue(flash.isConverged(), "Should converge for 6-component system");
 
     // At 1200 K, 1 bar: equilibrium should heavily favor H2 and CO (syngas)
-    double xH2 = system.getPhase(0).getComponent("hydrogen").getx();
-    double xCO = system.getPhase(0).getComponent("CO").getx();
     double xCH4 = system.getPhase(0).getComponent("methane").getx();
 
     // At high T and low P, methane cracking is favored
@@ -776,26 +773,10 @@ public class ReactiveFlashBenchmarkTest {
     system.init(0);
     system.init(1);
 
-    // Compute initial Gibbs energy (non-equilibrium state)
-    double Ginit = 0;
-    for (int i = 0; i < 4; i++) {
-      double xi = system.getPhase(0).getComponent(i).getx();
-      double lnPhi = system.getPhase(0).getComponent(i).getLogFugacityCoefficient();
-      Ginit += xi * (Math.log(xi) + lnPhi);
-    }
-
     ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(system);
     flash.run();
 
     assertTrue(flash.isConverged(), "WGS should converge");
-
-    // Compute final Gibbs energy
-    double Gfinal = 0;
-    for (int i = 0; i < 4; i++) {
-      double xi = system.getPhase(0).getComponent(i).getx();
-      double lnPhi = system.getPhase(0).getComponent(i).getLogFugacityCoefficient();
-      Gfinal += xi * (Math.log(xi) + lnPhi);
-    }
 
     // Note: the Gibbs energy used here excludes g0 terms. The mixing/fugacity part
     // should still decrease (more products formed = more entropy)

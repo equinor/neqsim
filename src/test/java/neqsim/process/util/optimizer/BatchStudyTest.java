@@ -107,9 +107,4 @@ public class BatchStudyTest {
     assertEquals(0, result.getFailureCount());
   }
 
-  @Test
-  void testObjectiveDirections() {
-    assertEquals(BatchStudy.Objective.MINIMIZE, BatchStudy.Objective.MINIMIZE);
-    assertEquals(BatchStudy.Objective.MAXIMIZE, BatchStudy.Objective.MAXIMIZE);
-  }
 }

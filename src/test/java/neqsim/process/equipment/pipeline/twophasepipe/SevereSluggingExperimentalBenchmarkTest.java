@@ -522,11 +522,6 @@ class SevereSluggingExperimentalBenchmarkTest {
     return new LowProductionCycleMetrics(sum / completedCycleCount, completedCycleCount);
   }
 
-  private static double percentile(List<Double> sortedValues, double fraction) {
-    int index = (int) Math.round(fraction * (sortedValues.size() - 1));
-    return sortedValues.get(Math.max(0, Math.min(sortedValues.size() - 1, index)));
-  }
-
   private static double mean(List<Double> values) {
     double sum = 0.0;
     for (double value : values) {

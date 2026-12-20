@@ -300,19 +300,6 @@ public class CompressorChartGenerator {
    */
   private CompressorChartInterface scaleTemplateWithSpeeds(CompressorCurveTemplate template, double designSpeed,
       double designFlow, double designHead, double[] targetSpeeds) {
-    // Get template's speed ratios to find the design point
-    double[] templateRatios = template.getSpeedRatios();
-    double refRatio = 1.0;
-    int refIndex = 0;
-    double minDiff = Double.MAX_VALUE;
-    for (int i = 0; i < templateRatios.length; i++) {
-      double diff = Math.abs(templateRatios[i] - refRatio);
-      if (diff < minDiff) {
-        minDiff = diff;
-        refIndex = i;
-      }
-    }
-
     // Scale the template to match design point, then use the specified speeds
     CompressorChartInterface baseChart = template.scaleToDesignPoint(designSpeed, designFlow, designHead,
         targetSpeeds.length, chartType);
@@ -422,7 +409,12 @@ public class CompressorChartGenerator {
       }
       speeds[nearest] = designSpeed;
     }
-    return generateChartCore(generationOption, speeds, designSpeed, designFlowM3hr, designHeadKJkg, designPolyEff);
+    CompressorChartInterface chart = generateChartCore(generationOption, speeds, designSpeed, designFlowM3hr,
+        designHeadKJkg, designPolyEff);
+    if (chart.getClass() == CompressorChart.class) {
+      ((CompressorChart) chart).anchorDesignPoint(designSpeed, designFlowM3hr, designHeadKJkg, designPolyEff);
+    }
+    return chart;
   }
 
   /**

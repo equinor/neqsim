@@ -1,6 +1,8 @@
 ---
 name: emissions-environmental
 description: "Calculates greenhouse gas emissions, flaring/venting quantities, energy efficiency, carbon intensity, and environmental compliance for oil & gas facilities. Covers CO2 equivalent calculations, fuel gas consumption, flare/vent inventories, emission factors, regulatory reporting (EU ETS, Norwegian CO2 tax), and ESG metrics using NeqSim process simulation results."
+context_skills:
+- neqsim-tank-gas-freeing-emissions
 required_skills:
 - neqsim-api-patterns
 - neqsim-power-generation
@@ -11,6 +13,7 @@ required_skills:
 argument-hint: "Describe the emissions calculation — e.g., 'calculate CO2 emissions from gas turbine compressor driver', 'flare gas inventory for HP/LP separation', 'carbon intensity of LNG production', or 'methane slip from gas engine power generation'."
 ---
 Loaded skills: neqsim-api-patterns, neqsim-power-generation, neqsim-standards-lookup, neqsim-field-economics, neqsim-professional-reporting, neqsim-energy-systems-and-electrification
+Also load when the task touches their topic: neqsim-tank-gas-freeing-emissions.
 
 ## Skills to Load
 

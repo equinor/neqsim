@@ -28,7 +28,6 @@ import neqsim.process.util.uncertainty.SensitivityMatrix;
  * <ul>
  * <li>Fluent API for defining input/output pairs</li>
  * <li>Automatic integration with Broyden convergence Jacobians (FREE sensitivities)</li>
- * <li>Chain rule optimization through tear stream structure</li>
  * <li>Direct property access for any equipment via reflection</li>
  * </ul>
  *
@@ -266,7 +265,6 @@ public class ProcessSensitivityAnalyzer implements java.io.Serializable {
    * This method automatically:
    * <ol>
    * <li>Checks if Broyden Jacobian is available for tear stream variables</li>
-   * <li>Uses chain rule to extend to non-tear variables where possible</li>
    * <li>Falls back to finite differences only for variables not covered</li>
    * </ol>
    *
@@ -293,12 +291,7 @@ public class ProcessSensitivityAnalyzer implements java.io.Serializable {
       computeFromBroyden(result, computed);
     }
 
-    // Step 2: Use chain rule for outputs connected to tear streams
-    if (cachedBroydenJacobian != null) {
-      computeViaChainRule(result, computed);
-    }
-
-    // Step 3: Fall back to finite differences for remaining sensitivities
+    // Step 2: Fall back to finite differences for remaining sensitivities
     computeViaFiniteDifferences(result, computed);
 
     return result;
@@ -414,73 +407,6 @@ public class ProcessSensitivityAnalyzer implements java.io.Serializable {
           result.setSensitivity(outName, inName, sensitivity);
           computed[i][j] = true;
           logger.debug("Used Broyden Jacobian for {} -> {}", inName, outName);
-        }
-      }
-    }
-  }
-
-  /**
-   * Computes sensitivities using chain rule through tear streams.
-   *
-   * @param result the sensitivity matrix to populate
-   * @param computed boolean matrix tracking which entries have been computed
-   */
-  private void computeViaChainRule(SensitivityMatrix result, boolean[][] computed) {
-    // For non-tear outputs, we can use:
-    // dy/dx = (dy/dt) * (dt/dx)
-    // where t are tear stream variables
-    //
-    // This requires computing dy/dt via single FD evaluations
-    // and then using the Broyden Jacobian for dt/dx
-
-    // Build mapping
-    Map<String, Integer> varToIndex = new HashMap<>();
-    for (int i = 0; i < cachedTearStreamVars.size(); i++) {
-      varToIndex.put(cachedTearStreamVars.get(i), i);
-    }
-
-    // Find outputs that are NOT tear stream variables
-    for (int i = 0; i < outputSpecs.size(); i++) {
-      String outName = outputSpecs.get(i).getFullName();
-      if (varToIndex.containsKey(outName)) {
-        continue; // Already handled by direct Broyden
-      }
-
-      // Find inputs that ARE tear stream variables
-      for (int j = 0; j < inputSpecs.size(); j++) {
-        if (computed[i][j]) {
-          continue;
-        }
-
-        String inName = inputSpecs.get(j).getFullName();
-        Integer inIdx = varToIndex.get(inName);
-        if (inIdx == null) {
-          continue; // Input is not a tear stream variable
-        }
-
-        // Compute dy/dt for each tear stream variable t
-        // Then use chain rule: dy/dx = sum_t (dy/dt) * (dt/dx)
-        double sensitivity = 0.0;
-        boolean usedChainRule = false;
-
-        for (int k = 0; k < cachedTearStreamVars.size(); k++) {
-          String tearVar = cachedTearStreamVars.get(k);
-
-          // Get dt_k/dx from Broyden (for tear variable k w.r.t. input x)
-          if (inIdx < cachedBroydenJacobian.length && k < cachedBroydenJacobian[inIdx].length) {
-            double dtdx = -cachedBroydenJacobian[k][inIdx];
-
-            // Would need dy/dt_k - this requires FD unless output is also tear
-            // variable
-            // For now, mark as needing FD if chain rule isn't directly applicable
-            // In future: cache dy/dt from process Jacobian structure
-          }
-        }
-
-        // If we can't use chain rule effectively, leave for FD
-        if (usedChainRule) {
-          result.setSensitivity(outName, inName, sensitivity);
-          computed[i][j] = true;
         }
       }
     }

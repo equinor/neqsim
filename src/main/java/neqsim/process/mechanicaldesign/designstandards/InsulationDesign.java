@@ -128,24 +128,19 @@ public class InsulationDesign implements Serializable {
       InsulationPurpose purpose, double windSpeedMS) {
 
     double targetSurfaceTemp;
-    double maxHeatLossWm2;
 
     switch (purpose) {
     case PERSONNEL_PROTECTION:
       targetSurfaceTemp = MAX_PERSONNEL_PROTECTION_TEMP_C;
-      maxHeatLossWm2 = Double.MAX_VALUE;
       break;
     case HEAT_CONSERVATION:
       targetSurfaceTemp = ambientTempC + 5.0; // aim for near-ambient surface
-      maxHeatLossWm2 = 40.0; // typical limit W/m2
       break;
     case FROST_PROTECTION:
       targetSurfaceTemp = 5.0; // keep above freezing
-      maxHeatLossWm2 = Double.MAX_VALUE;
       break;
     default:
       targetSurfaceTemp = ambientTempC + 10.0;
-      maxHeatLossWm2 = 60.0;
       break;
     }
 

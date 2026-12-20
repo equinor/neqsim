@@ -1,0 +1,8 @@
+point_id,gas,temperature_K,total_pressure_kPa,nacl_molality_mol_per_kg_water,base10_molality_salt_coefficient_kg_per_mol,source_role
+MB1952-H2-286,hydrogen,285.75,101.325,1.0,0.097,temperature_control
+MB1952-H2-303,hydrogen,303.15,101.325,1.0,0.092,existing_default_calibration
+MB1952-H2-323,hydrogen,322.55,101.325,1.0,0.082,temperature_control
+MB1952-CH4-286,methane,285.75,101.325,1.0,0.153,qualification_reference
+MB1952-CH4-303,methane,303.15,101.325,1.0,0.127,qualification_reference
+MB1952-CH4-323,methane,322.55,101.325,1.0,0.111,qualification_reference
+MB1952-CH4-345,methane,344.85,101.325,1.0,0.102,qualification_reference

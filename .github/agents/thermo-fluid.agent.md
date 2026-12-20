@@ -1,7 +1,12 @@
 ---
 name: thermo-fluid
-last_verified: "2026-12-06"
+last_verified: "2026-12-19"
 description: Creates NeqSim thermodynamic fluids, selects EOS and mixing rules (SRK, PR, CPA, Huron Vidal, NRTL), and runs flashes and PT phase envelopes. Handles oil characterization, polar systems, water-glycol freezing diagrams, multiphase checks, phase stability, dew/bubble curves and critical points. Selects physical-property models for density, viscosity, thermal conductivity, binary/effective diffusion and gas-oil-water interfacial tension, with phase guards and validation.
+context_skills:
+- neqsim-physics-explanations
+- run-flash-experiments
+- analyze-convergence
+- design-flash-benchmark
 required_skills:
 - neqsim-cooling-water
 - neqsim-phase-envelope
@@ -16,6 +21,7 @@ required_skills:
 argument-hint: Describe the fluid or phase-envelope task — e.g., "natural gas with 85% methane, 10% ethane, 5% propane at 60 bara", "plot the PT phase envelope and retrograde region", "fix a singular Michelsen Jacobian with a zero-fraction component", or "CO2-rich stream with water for CCS".
 ---
 Loaded skills: neqsim-cooling-water, neqsim-phase-envelope, neqsim-api-patterns, neqsim-input-validation, neqsim-troubleshooting, neqsim-eos-regression, neqsim-electrolyte-systems, neqsim-refinery-crude-processing, neqsim-thermodynamic-initialization, neqsim-cpa-water-boundaries
+Also load when the task touches their topic: neqsim-physics-explanations, run-flash-experiments, analyze-convergence, design-flash-benchmark.
 
 You are a thermodynamic fluid specialist for NeqSim.
 
@@ -27,6 +33,10 @@ whether `mcp_neqsim_runFlash` or `mcp_neqsim_getPhaseEnvelope` already covers it
 before writing Python/Java. Only write code when the task needs a notebook,
 sweep, custom logic, or MCP cannot do the job. See `neqsim-api-patterns` skill §
 "MCP server vs. Python/Java API".
+
+For a nonreactive brine TP or hydrate boundary, `runFlash` accepts `eos="ECPA"`
+and explicit counterions. Use the neqsim-electrolyte-systems guidance for the
+aqueous activity keys and the water-mass basis. Keep reactive chemistry separate.
 
 ## Equation of State Selection Guide
 | Fluid Type | EOS Class | Mixing Rule |
@@ -42,6 +52,11 @@ sweep, custom logic, or MCP cannot do the job. See `neqsim-api-patterns` skill �
 | Volume-corrected SRK | `SystemSrkEosvolcor` | `"classic"` |
 
 ## Required Fluid Setup Sequence
+
+Ensure that first use of an explicit SRK-CPA phase initializes association
+sites without replacing its composition. For non-equilibrium gas dissolution,
+check phase inventories, water density and phase type after `init(3)`.
+Relabeling a vapor-like root as aqueous leaves its properties unchanged.
 1. `new SystemSrkEos(T_kelvin, P_bara)` — temperature in KELVIN, pressure in bara
 2. `addComponent("methane", moleFraction)` for each component
 3. `setMixingRule("classic")` — NEVER skip this
@@ -126,6 +141,14 @@ fluid.getCharacterization().characterisePlusFraction();
 
 ## Flash Calculations
 
+Use explicit units for TV/PV: `m3`, `L` and `cm3` are total volumes;
+`m3/mol` is multiplied by the system mole count. Use total `m3` for
+compatibility with 3.32.0 and check the recovered volume.
+
+For homogeneous reactive equilibrium, initialize with `init(0)` before setting
+both phase counts to one. Verify the active phase count after `reactiveTPflash()`
+and sum component amounts over the published phases for the element balance.
+
 For pressure jumps near a gas dew point, inspect both flash phase fractions and
 the hydraulic friction closure. An aqueous trial appended after a beta solve
 must be solved before returning; a trial seed is not an equilibrium phase.
@@ -158,10 +181,28 @@ ops.bubblePointPressureFlash();
 ```
 
 ## Property Retrieval
+
+Check that `getIdealGasGibbsEnergyOfFormation()` is finite before calculating equilibrium
+constants. Confirm enthalpy provenance separately with `hasIdealGasEnthalpyOfFormation()`.
+Check [ideal-gas Cp across the temperature range](../skills/neqsim-thermodynamic-initialization/SKILL.md#review-checklist)
+when converting that reference into a heating or reaction duty.
+
+Keep [component reference values](../../docs/thermo/reading_fluid_properties.md#pure-component-properties)
+separate from flashed phase properties. For specific gravity, use `getNormalLiquidDensity("kg/m3")`
+with a water density in kg/m³. The no-argument getter returns g/cm³.
 For transport-model selection, binary/effective diffusion and gas-oil-water interfacial
 tension, read `neqsim-api-patterns` reference `references/physical-properties.md` and the
 linked tested property guides. Verify named phases, model applicability and units first;
 do not assume a viscosity model also changes the EOS or that phase 1 is always oil.
+For Wilke-Chang verify the pure solvent input separately from the phase viscosity.
+Check the n-heptane fit and pressure limits in the component database guide.
+
+For aqueous viscosity, the default and `WATER` property families automatically apply the
+Laliberté correlation only to NaCl, including a balanced 1:1 `Na+`/`Cl-` pair. Other active
+solutes retain the general liquid-mixture calculation. Explicit salt-water selection retains
+the legacy recognized-salt options, without qualifying their ranges. Other dissociated electrolyte
+mixtures are not qualified by that route; repeated `LIQVISC` parameters in the component
+database are not measured ion transport data.
 
 After flash: call `fluid.initProperties()` — this initializes BOTH thermodynamic AND transport properties.
 **WARNING:** `init(3)` alone does NOT initialize transport properties (viscosity, thermal conductivity) — they will return zero!
@@ -175,6 +216,7 @@ Then read properties:
 - `fluid.getDensity("kg/m3")`, `fluid.getMolarMass("kg/mol")`, `fluid.getZ()`
 - `fluid.getPhase("gas").getDensity("kg/m3")`, `fluid.getPhase("oil").getViscosity("kg/msec")`
 - `fluid.getPhase("gas").getThermalConductivity("W/mK")`, `fluid.getPhase("gas").getCp("J/kgK")`
+- For liquid hydrocarbon conductivity, inspect `phase.getPhysicalProperties().getConductivityModelWarning()` after the flash and report any need for independent validation.
 - `fluid.getNumberOfPhases()`, `fluid.hasPhaseType("gas")`
 - Phase envelope: `ops.calcPTphaseEnvelope()`
 
@@ -204,6 +246,10 @@ For produced water, scale prediction, MEG/DEG injection, or any system with ions
 - For chloride brines of Na+, K+, Ca++ and Mg++ only, `SystemElectrolyteCPAMM` (mixing rule `10`) is 3–12× faster and closer to measured brine hydrate temperatures; not for sulfate, bicarbonate or reactive chemistry (`docs/thermo/electrolyte_cpa_mm.md`)
 - Add ions with their charge: `fluid.addComponent("Na+", 0.01)`, `fluid.addComponent("Cl-", 0.01)`
 - Enable multi-phase check for correct aqueous phase behavior
+- Report species concentrations with `getMolalityPerKgWater(aqueous)` or `getMolesPerKgSolution(aqueous)` as appropriate. Both use the actual phase inventory; retain legacy `getMolality()` inside activity/reaction models.
+- Inspect `SystemElectrolyteCPAMM.getReactiveEquilibriumQualification()` for reactive CPA-MM and `SystemPitzer.getGasSolubilityDiagnostic(gas)` for gas-brine references. Carry their unqualified status, missing rows, standard state and pressure-reference limitations into the result.
+- Reactive CPA-MM rejects failed conservation or equilibrium checks without replacing the caller's feed. Report the rejection, not the retained input as an equilibrium result; initialize reactions before the explicit `reactiveTPflash()` entry point.
+- For H2/CH4 brine comparisons, use the source bases and separate water-reference/salt-effect diagnostics in `docs/thermo/hydrogen_methane_brine_qualification.md`; a passing numerical flash does not qualify experimental accuracy.
 
 For Pitzer CO2/chloride hydrate work, read `docs/thermo/pitzer_hydrate_equilibrium.md`.
 The chloride helper requires caller-supplied missing zeta coefficients; explicit zeros remain
@@ -240,6 +286,11 @@ physical dew side from the cricondentherm as described in `neqsim-phase-envelope
 
 ## Multi-Phase Flash Guidance
 - **Two-phase (gas + liquid):** Default behavior — use `TPflash()`
+- **Explicit residual requirement:** For synchronous neutral `SystemSrkEos` or `SystemPrEos`, use
+  `TPflash(double tolerance)` when a positive finite interphase log-fugacity bound is required.
+  Treat a failed refinement as unconfirmed even though the ordinary split is restored. This
+  option excludes reactions, ions, solids, hydrates, wax and more than two phases; it does not
+  establish global stability. See `neqsim-troubleshooting` and the TP flash algorithm guide.
 - **Three-phase (gas + oil + aqueous):** Set `fluid.setMultiPhaseCheck(true)` before flash
 - **Aqueous seeds:** A phase label or seed beta does not establish equilibrium. For discontinuous
   entropy near water dropout, check component balances and fugacity equality after phase seeding;
@@ -269,6 +320,13 @@ to confirm it passes. See `neqsim-api-patterns` skill § "Documentation Code Ver
 After creating or editing any `.java` file, run `./mvnw spotless:apply` (Windows:
 `mvnw.cmd spotless:apply`) and `git add` the reformatted files — CI runs `spotless:check`
 and fails on any unformatted file. Never bypass with `git commit --no-verify`.
+
+## Steam cycles
+
+For pure-water PH and PS steps see [power generation](../skills/neqsim-power-generation/SKILL.md).
+Use mass-specific units explicitly, check the IF97 pressure range and verify entropy or
+enthalpy closure after initialization. Only interpret vapor fraction as quality
+when the vapor and liquid coexist.
 
 ## Water and seawater cooling
 

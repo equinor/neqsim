@@ -137,6 +137,29 @@ The reboiler and condenser that a `DistillationColumn` draws beside itself are a
 dashed supply line into and a dashed return line out of the symbol (on the side without process lines), each with the
 medium name; nothing is drawn unless `setUtility` names a medium, because the model has no utility network.
 
+## Tags, services and utilities
+
+Name the units in the model after the plant: a unit named `VA20300 crude flash drum` is drawn with the bold tag
+`VA20300` and the service `crude flash drum`; `HB20300 A-M` and `HA20301 A/B` keep their train suffix in the tag. The
+tag is read from the start of the name (letters, digits, optional `A/B` or `A-M`, optional `20-` prefix) and the rest
+is the service. `setTag`, `setService(unitName, service)` and `setTagFromUnitName(false)` override or switch this off;
+without a tag in the name the generic symbol description is shown. A service text longer than about 26 characters
+is broken into several label lines so it does not widen the column of the symbol.
+
+```java
+new DrawioPfdExporter(process)
+    .setUtility("HA20301 A/B crude / hot oil heater", "Hot oil")             // dashed supply and return, "Q = ..., Hot oil"
+    .setTag("VE24300 deethaniser reboiler", "HA24301")                       // column reboiler: "<column name> reboiler"
+    .setUtility("VE24300 deethaniser reboiler", "Hot oil")
+    .setLongRecycleConnectors(6)
+    .export(Paths.get("scup.drawio"));
+```
+
+The reboiler and condenser that a `DistillationColumn` draws beside itself are addressed as
+`"<column name> reboiler"` and `"<column name> condenser"`; they show their duty (`Q = 2.44 MW`). A utility is drawn as a
+dashed supply line into and a dashed return line out of the symbol (on the side without process lines), each with the
+medium name; nothing is drawn unless `setUtility` names a medium, because the model has no utility network.
+
 ## Instrumentation, control loops and safety systems
 
 The default drawing is a PFD: equipment and process lines only. Add detail with one switch:
@@ -152,6 +175,9 @@ exporter.setDetail(DrawioPfdExporter.Detail.SAFETY)          // PROCESS < CONTRO
 | `CONTROL` | Controllers attached to equipment (`setController`) as BPCS bubbles (LIC, PIC, ...) with dashed signal lines to the final element, and to the transmitter they use |
 | `INSTRUMENTED` | Every measurement device of the process system (`process.add(transmitter)`): PT, PDT, TT, LT, FT, AT, gas and fire detectors, connected to the vessel or the line they measure |
 | `SAFETY` | Safety data on the equipment (PSV set pressure, HIPPS closure time; ESD, PSD, HIPPS and blowdown valves drawn as actuated valves) and the safety logic passed to `addSafetyLogic` as SIS interlock symbols with signal lines to every final element |
+
+If control loops are enabled and no controller bubbles appear anywhere in the drawing, `getWarnings()`
+reports this once per export. Check the controller attachments or select `PROCESS` for a process-only drawing.
 
 Anti-surge: bind each anti-surge valve with `asv.setController(new AntiSurgeController("UIC-4101", compressor, asv))`.
 From `CONTROL` up, the valve gets a UIC bubble (ISA 5.1: U = multivariable) with a dashed signal from the compressor.
@@ -226,3 +252,35 @@ geometric: nozzle sides, flow direction and symbol choice still need a look at t
 
 - [PFD diagram export (Graphviz, native SVG/PDF)](diagram_export)
 - Agent and skill: `.github/agents/drawio-pfd.agent.md`, `.github/skills/neqsim-drawio-pfd/SKILL.md`
+
+### Strict Draw.io output through the MCP server
+
+Set the top-level boolean `includeDrawio` to `true` in the process definition passed to
+`runProcess`. The server reuses the final calculated process and returns a top-level
+`drawio` object. This option covers single-area and multi-area models. Each returned
+page is a process sheet. Request `includeFullReport` for the accompanying tabular data.
+
+For `drawio.status = PASS`, base64-decode `drawio.content`, decompress it with gzip and
+save the resulting UTF-8 XML as `process.drawio`. The server runs its packaged
+`pfd-check --strict` on the geometry of every sheet and also checks the exporter's
+own label, symbol, numbering and routing diagnostics. A failed layout returns
+`drawio.status = FAIL` with sheet findings. An unavailable checker or unsolved process
+returns `UNAVAILABLE`. Both cases withhold the drawing and preserve the calculation.
+Layout PASS covers automated geometry. Visually review the result before issue.
+
+For an editable working copy, also set `allowDrawioWarnings` to `true`. This
+option alone does not request a drawing. With both options enabled, a warning-only
+layout returns `drawio.status = WARN`, `reviewOnly = true` and gzip+base64
+`content` for `process-review.drawio`. Inspect `sheets[].findings` and
+`nativeReview`. The checker reports warnings separately in this mode. The native
+review permits only crossings and stream-number collisions. Line overlaps,
+other native defects, exporter warnings, checker errors, incomplete reviews
+and unsolved processes still withhold the entire file, including in multi-area
+models. Clean drawings keep their ordinary PASS response.
+
+A WARN file is for editing. Correct the findings, repeat the strict layout check
+and visually inspect all sheets before issuing the drawing.
+
+The optional check uses Python 3, included in the server Docker image. A standalone
+server may select an installed interpreter with `-Dneqsim.mcp.pfdPython=/path/to/python`.
+Ordinary process runs do not start the interpreter.

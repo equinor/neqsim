@@ -21,12 +21,22 @@ class WellSystemTest {
 
   @BeforeEach
   void setUp() {
-    // Create a typical gas well fluid
+    prepareFluid(0.85, "n-butane", 0.02);
+  }
+
+  /**
+   * Prepare the gas or rich condensate fixture.
+   *
+   * @param methane methane mole fraction
+   * @param heavy heavy component
+   * @param fraction heavy mole fraction
+   */
+  private void prepareFluid(double methane, String heavy, double fraction) {
     gasFluid = new SystemSrkEos(85.0, 250.0);
-    gasFluid.addComponent("methane", 0.85);
+    gasFluid.addComponent("methane", methane);
     gasFluid.addComponent("ethane", 0.08);
     gasFluid.addComponent("propane", 0.04);
-    gasFluid.addComponent("n-butane", 0.02);
+    gasFluid.addComponent(heavy, fraction);
     gasFluid.addComponent("CO2", 0.01);
     gasFluid.setMixingRule("classic");
     gasFluid.init(0);
@@ -236,15 +246,6 @@ class WellSystemTest {
   }
 
   @Test
-  void testPressureDropCorrelationEnum() {
-    assertNotNull(TubingPerformance.PressureDropCorrelation.BEGGS_BRILL);
-    assertNotNull(TubingPerformance.PressureDropCorrelation.HAGEDORN_BROWN);
-    assertNotNull(TubingPerformance.PressureDropCorrelation.GRAY);
-    assertNotNull(TubingPerformance.PressureDropCorrelation.HASAN_KABIR);
-    assertNotNull(TubingPerformance.PressureDropCorrelation.DUNS_ROS);
-  }
-
-  @Test
   void testTemperatureModelEnum() {
     assertNotNull(TubingPerformance.TemperatureModel.ISOTHERMAL);
     assertNotNull(TubingPerformance.TemperatureModel.LINEAR_GRADIENT);
@@ -330,5 +331,209 @@ class WellSystemTest {
       }
       assertEquals(referenceFlow, referenceStream.getFlowRate("Sm3/day"), referenceFlow * 1.0e-12);
     }
+  }
+
+  /** A mass PI can be configured before the fluid and must agree with the actual outlet. */
+  @Test
+  void massProductivityUsesLinearDrawdown() {
+    WellSystem well = new WellSystem("mass PI");
+    well.setProductionIndex(20.0, "kg/hr/bar");
+    well.setReservoirStream(reservoirStream);
+    well.setWellheadPressure(120.0, "bara");
+    well.setInclination(0.0);
+    well.run();
+    assertTrue(well.isOperatingPointConverged());
+    double expected = 20.0 * (250.0 - well.getBottomHolePressure("bara"));
+    assertEquals(expected, well.getOperatingFlowRate("kg/hr"), 1e-6);
+    assertEquals(expected, well.getOutletStream().getFlowRate("kg/hr"), 1e-6);
+    org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+        () -> well.setProductionIndex(20.0, "unknown"));
+  }
+
+  /** Exercise multiphase holdup in addition to the dry gas limit. */
+  @Test
+  void richGasTubingClosesWellheadPressure() {
+    prepareFluid(0.80, "n-heptane", 0.07);
+    checkTubing();
+  }
+
+  /** Check the single-phase limit without fictitious liquid holdup. */
+  @Test
+  void fullTubingClosesWellheadPressure() {
+    checkTubing();
+  }
+
+  /** Compare both inclinations and replay each operating point through the standalone tubing. */
+  private void checkTubing() {
+    WellSystem well = new WellSystem("lift", reservoirStream);
+    well.setReservoirPressure(300.0, "bara");
+    well.setProductionIndex(500.0, "Sm3/day/bar");
+    well.setTubingLength(3500.0, "m");
+    well.setTubingDiameter(0.1016, "m");
+    well.setBottomHoleTemperature(120.0, "C");
+    well.setWellheadTemperature(80.0, "C");
+    well.setWellheadPressure(120.0, "bara");
+    for (WellSystem.VLPSolverMode mode : new WellSystem.VLPSolverMode[] {WellSystem.VLPSolverMode.HAGEDORN_BROWN,
+        WellSystem.VLPSolverMode.BEGGS_BRILL}) {
+      well.setVLPSolverMode(mode);
+      double horizontal = 0.0;
+      for (double angle : new double[] {0.0, 90.0}) {
+        well.setInclination(angle);
+        well.run();
+        assertTrue(well.isOperatingPointConverged(), mode.name());
+        double bhp = well.getBottomHolePressure("bara");
+        double rate = well.getOperatingFlowRate("Sm3/day");
+        assertEquals(500.0 * (300.0 - bhp), rate, 1e-6);
+        assertEquals(well.getOutletStream().getFlowRate("kg/hr"), well.getOperatingFlowRate("kg/hr"), 1e-6);
+        if (angle == 0.0) {
+          horizontal = bhp;
+        } else {
+          assertTrue(bhp > horizontal + 25.0, mode.name());
+        }
+        Stream bottom = new Stream("bottom", gasFluid.clone());
+        bottom.setFlowRate(rate, "Sm3/day");
+        bottom.setPressure(bhp, "bara");
+        bottom.setTemperature(120.0, "C");
+        bottom.run();
+        TubingPerformance tubing = new TubingPerformance("tubing", bottom);
+        tubing.setTubingLength(3500.0, "m");
+        tubing.setTubingDiameter(0.1016, "m");
+        tubing.setWallRoughness(2.5e-5, "m");
+        tubing.setInclination(angle);
+        tubing.setPressureDropCorrelation(TubingPerformance.PressureDropCorrelation.valueOf(mode.name()));
+        tubing.setTemperatureModel(TubingPerformance.TemperatureModel.LINEAR_GRADIENT);
+        tubing.setBottomHoleTemperature(120.0, "C");
+        tubing.setWellheadTemperature(80.0, "C");
+        tubing.run();
+        assertEquals(120.0, tubing.getWellheadPressure("bara"), 0.1);
+        assertEquals(bhp, well.generateVLPCurve(new double[] {rate})[1][0], 0.25);
+      }
+    }
+  }
+
+  /**
+   * Prepare the SRK condensate in NeqSim-Colab issue 423.
+   *
+   * @param pressure inlet pressure in bara
+   * @param rate standard gas rate in Sm3/day
+   * @return flashed inlet at bottom-hole temperature
+   */
+  private Stream gasInlet(double pressure, double rate) {
+    SystemInterface feed = new SystemSrkEos(358.15, pressure);
+    String[] names = {"methane", "ethane", "propane", "i-butane", "n-butane", "n-pentane", "n-hexane"};
+    double[] amounts = {0.84, 0.08, 0.04, 0.01, 0.015, 0.01, 0.005};
+    for (int i = 0; i < names.length; i++) {
+      feed.addComponent(names[i], amounts[i]);
+    }
+    feed.setMixingRule("classic");
+    feed.setMultiPhaseCheck(true);
+    Stream inlet = new Stream("gas", feed);
+    inlet.setFlowRate(rate, "Sm3/day");
+    inlet.run();
+    return inlet;
+  }
+
+  /**
+   * Configure the independent forward replay for the vertical gas well.
+   *
+   * @param pressure flowing bottom-hole pressure in bara
+   * @param rate standard gas rate in Sm3/day
+   * @return configured tubing
+   */
+  private TubingPerformance gasTubing(double pressure, double rate) {
+    TubingPerformance tubing = new TubingPerformance("tubing", gasInlet(pressure, rate));
+    tubing.setTubingLength(2800.0, "m");
+    tubing.setTubingDiameter(4.5, "in");
+    tubing.setWallRoughness(2.5e-5, "m");
+    tubing.setInclination(90.0);
+    tubing.setNumberOfSegments(50);
+    tubing.setPressureDropCorrelation(TubingPerformance.PressureDropCorrelation.GRAY);
+    tubing.setTemperatureModel(TubingPerformance.TemperatureModel.LINEAR_GRADIENT);
+    tubing.setBottomHoleTemperature(85.0, "C");
+    tubing.setWellheadTemperature(25.0, "C");
+    return tubing;
+  }
+
+  /** Check both fast models against independently bracketed forward Gray pressures. */
+  @Test
+  void fastGasWellUsesTubingConditionsAndRoughness() {
+    WellSystem well = new WellSystem("gas well", gasInlet(250.0, 4e6));
+    well.setProductionIndex(80.0, "Sm3/day/bar2");
+    well.setIPRModel(WellSystem.IPRModel.PRODUCTION_INDEX);
+    well.setTubingLength(2800.0, "m");
+    well.setTubingDiameter(4.5, "in");
+    well.setInclination(90.0);
+    well.setBottomHoleTemperature(85.0, "C");
+    well.setWellheadTemperature(25.0, "C");
+    well.setWellheadPressure(50.0, "bara");
+    double[] rates = {0.75e6, 2.25e6, 3.25e6};
+    double[] reference = {81.85, 164.92, 227.46};
+    for (WellSystem.VLPSolverMode mode : new WellSystem.VLPSolverMode[] {WellSystem.VLPSolverMode.SIMPLIFIED,
+        WellSystem.VLPSolverMode.DRIFT_FLUX}) {
+      well.setVLPSolverMode(mode);
+      well.setTubingRoughness(2.5e-5);
+      double[] bhp = well.generateVLPCurve(rates)[1];
+      for (int i = 0; i < rates.length; i++) {
+        assertEquals(reference[i], bhp[i], 0.01 * reference[i], mode.name());
+      }
+      well.run();
+      assertTrue(well.isOperatingPointConverged());
+      assertEquals(2.464, well.getOperatingFlowRate("MSm3/day"), 0.02);
+      well.setTubingRoughness(1.0e-4);
+      assertTrue(well.generateVLPCurve(rates)[1][2] > bhp[2]);
+    }
+  }
+
+  /** A returned BHP must reproduce the specified pressure, even past the old fixed-point oscillation. */
+  @Test
+  void tubingInverseClosesOnFreshForwardRuns() {
+    TubingPerformance tubing = gasTubing(250.0, 1e6);
+    tubing.run();
+    double original = tubing.getWellheadPressure("bara");
+    double[] rates = {0.75e6, 2.25e6, 3.25e6};
+    double[][] curve = tubing.generateVLPCurve(rates, "Sm3/day", "bara", 50.0);
+    for (int i = 0; i < rates.length; i++) {
+      TubingPerformance replay = gasTubing(curve[1][i], rates[i]);
+      replay.run();
+      assertEquals(50.0, replay.getWellheadPressure("bara"), 0.01);
+    }
+    assertEquals(original, tubing.getWellheadPressure("bara"), 0.0);
+  }
+
+  /** A clipped wellhead pressure and an unbracketed target are not solutions. */
+  @Test
+  void tubingInverseRejectsFloorAndUnreachableTarget() {
+    TubingPerformance tubing = gasTubing(250.0, 1e6);
+    for (double target : new double[] {1.0, 999.0}) {
+      double[][] curve = tubing.generateVLPCurve(new double[] {2.25}, "MSm3/day", "bara", target);
+      assertTrue(Double.isNaN(curve[1][0]));
+    }
+  }
+
+  /** A single dense phase should not create a fictitious gas-liquid interface or a zero gas Reynolds number. */
+  @Test
+  void denseGasRemainsAboveThePressureFloor() {
+    for (TubingPerformance.PressureDropCorrelation mode : TubingPerformance.PressureDropCorrelation.values()) {
+      TubingPerformance tubing = gasTubing(600.0, 0.25e6);
+      tubing.setPressureDropCorrelation(mode);
+      tubing.run();
+      double pressure = tubing.getWellheadPressure("bara");
+      assertTrue(pressure > 450.0 && pressure < 600.0, mode.name());
+    }
+  }
+
+  /** Converting a mass rate must preserve the trial composition and the Ramey relaxation length. */
+  @Test
+  void inverseUsesTrialMassRateForHeatTransfer() {
+    TubingPerformance tubing = gasTubing(250.0, 1e6);
+    tubing.setTemperatureModel(TubingPerformance.TemperatureModel.RAMEY);
+    double mass = gasInlet(180.0, 2.25e6).getFlowRate("kg/sec");
+    double pressure = tubing.generateVLPCurve(new double[] {mass}, "kg/sec", "bara", 50.0)[1][0];
+    double standard = tubing.generateVLPCurve(new double[] {2.25}, "MSm3/day", "bara", 50.0)[1][0];
+    assertEquals(standard, pressure, 0.01);
+    TubingPerformance replay = gasTubing(pressure, 2.25e6);
+    replay.setTemperatureModel(TubingPerformance.TemperatureModel.RAMEY);
+    replay.run();
+    assertEquals(50.0, replay.getWellheadPressure("bara"), 0.01);
   }
 }

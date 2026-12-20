@@ -92,7 +92,6 @@ public class VibrationAssessment implements Serializable {
     double p1 = upstreamPressureBar * 1.0e5;
     double p2 = Math.max(downstreamPressureBar * 1.0e5, 1.0e3);
     double rho = p1 * molecularWeight / (8314.0 * temperatureK);
-    double c = Math.sqrt(1.3 * 8314.0 * temperatureK / molecularWeight);
 
     // Mechanical stream power
     double deltaP = p1 - p2;
@@ -150,8 +149,6 @@ public class VibrationAssessment implements Serializable {
    */
   public static VibrationRisk fivHeatExchangerScreening(double crossFlowVelocityMS, double tubePitchMm, double tubeODMm,
       double tubeNaturalFreqHz, double shellFluidDensityKgM3, double tubeMassPerLengthKgM) {
-
-    double pitchRatio = tubePitchMm / Math.max(tubeODMm, 1.0);
 
     // Connors' instability constant (typical 2.4-4.0, use 3.0)
     double connorsK = 3.0;

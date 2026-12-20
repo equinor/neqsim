@@ -61,34 +61,6 @@ public class SoreideWhitsonSystemThermoTest {
   }
 
   /**
-   * testCompressibility.
-   */
-  @Disabled("No assertions")
-  @Test
-  @DisplayName("test compressibility of gas phase")
-  public void testCompressibility() {
-    testSystem = new neqsim.thermo.system.SystemSoreideWhitson(298, 10);
-    testSystem.addComponent("nitrogen", 0.7);
-    testSystem.addComponent("ethane", 0.3);
-    testSystem.setMixingRule(11);
-    testSystem.init(0);
-    testSystem.init(3);
-    logger.info("molar volume gas+oil is " + testSystem.getMolarVolume());
-    logger.info("molar volume gas is " + testSystem.getPhase(0).getMolarVolume());
-    logger.info("molar volume liquid is " + testSystem.getPhase(1).getMolarVolume());
-  }
-
-  /**
-   * testTPflash2.
-   */
-  @Disabled
-  @Test
-  @DisplayName("test a TPflash2")
-  public void testTPflash2() {
-    assertEquals(2, testSystem.getNumberOfPhases());
-  }
-
-  /**
    * testTPflash.
    */
   @Disabled

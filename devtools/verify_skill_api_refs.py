@@ -9,7 +9,7 @@ not exist.
 
 Checks performed:
   1. Fully-qualified NeqSim class references resolve to a class in
-     ``src/main/java/neqsim/`` (error when they do not).
+     the core or MCP Java source trees (error when they do not).
   2. Skills record ``last_verified`` in their front matter (warning when absent).
   3. ``last_verified`` is not older than ``--max-age-days`` (warning, or error
      with ``--strict``).
@@ -40,6 +40,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SOURCE_DIR = REPO_ROOT / "src" / "main" / "java" / "neqsim"
 TEST_SOURCE_DIR = REPO_ROOT / "src" / "test" / "java" / "neqsim"
+MCP_SOURCE_DIR = REPO_ROOT / "neqsim-agentic" / "src" / "main" / "java" / "neqsim"
+MCP_TEST_SOURCE_DIR = REPO_ROOT / "neqsim-agentic" / "src" / "test" / "java" / "neqsim"
 SCAN_DIRS = (
     REPO_ROOT / ".github" / "skills",
     REPO_ROOT / ".github" / "agents",
@@ -74,7 +76,7 @@ def collect_java_classes() -> set[str]:
         Fully-qualified class names, e.g. ``neqsim.thermo.system.SystemSrkEos``.
     """
     classes: set[str] = set()
-    for root in (SOURCE_DIR, TEST_SOURCE_DIR):
+    for root in (SOURCE_DIR, TEST_SOURCE_DIR, MCP_SOURCE_DIR, MCP_TEST_SOURCE_DIR):
         if not root.is_dir():
             continue
         package_root = root.parent

@@ -26,7 +26,13 @@ public final class EquipmentDesignOutcome implements Serializable {
     FAILED,
 
     /** The equipment was not attempted because fail-fast execution had stopped. */
-    SKIPPED
+    SKIPPED,
+    /** The model object has no standalone physical equipment to size. */
+    NOT_APPLICABLE,
+    /** The equipment has no calculation through its native mechanical design entry point. */
+    UNSUPPORTED,
+    /** A useful component or process rating exists; complete equipment mass and footprint are outside scope. */
+    PARTIAL
   }
 
   /** Name of the equipment item. */
@@ -84,6 +90,34 @@ public final class EquipmentDesignOutcome implements Serializable {
     }
     return new EquipmentDesignOutcome(equipmentName, equipmentType, Status.FAILED, exception.getClass().getName(),
         failureMessage);
+  }
+
+  /**
+   * Records a confirmed computational object or an equipment type requiring another design method.
+   *
+   * @param equipmentName process name
+   * @param equipmentType fully qualified runtime class
+   * @param physical whether the object requires mechanical sizing
+   * @return classification excluded from the mechanical aggregates
+   */
+  static EquipmentDesignOutcome withoutSizing(String equipmentName, String equipmentType, boolean physical) {
+    return new EquipmentDesignOutcome(equipmentName, equipmentType,
+        physical ? Status.UNSUPPORTED : Status.NOT_APPLICABLE, null,
+        physical ? "No equipment-specific calculation through getMechanicalDesign(); check the equipment design basis"
+            : "This process model object has no standalone mechanical equipment");
+  }
+
+  /**
+   * Records an explicit partial equipment boundary supplied by its calculation.
+   *
+   * @param equipmentName model identifier
+   * @param equipmentType fully qualified class name
+   * @param design calculator with a documented scope
+   * @return partial result with the engineering quantity and its scope
+   */
+  static EquipmentDesignOutcome partial(String equipmentName, String equipmentType, PartialEquipmentDesign design) {
+    return new EquipmentDesignOutcome(equipmentName, equipmentType, Status.PARTIAL, null,
+        design.getSizeDescription() + " | " + design.getScopeDescription());
   }
 
   /**

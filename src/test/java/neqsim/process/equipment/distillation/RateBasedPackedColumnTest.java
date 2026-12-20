@@ -65,6 +65,14 @@ public class RateBasedPackedColumnTest {
     Assertions.assertTrue(column.getComponentTransferTotals().get("CO2") > 0.0,
         "Positive CO2 transfer means gas-to-liquid absorption");
     Assertions.assertEquals(4, column.getSegmentResults().size());
+    neqsim.process.mechanicaldesign.absorber.AbsorberMechanicalDesign mechanical = column.getMechanicalDesign();
+    mechanical.calcDesign();
+    Assertions.assertEquals(6.0, mechanical.getPackingHeight(), 1e-9);
+    Assertions.assertEquals("Pall-Ring-50", mechanical.getPackingPreset());
+    Assertions.assertTrue(mechanical.getFloodingPercent() > 0.0 && mechanical.getFloodingPercent() <= 70.0);
+    Assertions.assertTrue(mechanical.getGoverningStage().startsWith("Segment "));
+    Assertions.assertTrue(column.getSegmentResults().get(0).getGasMassFlowKgPerSec() > 0.0);
+    Assertions.assertTrue(column.getSegmentResults().get(0).getLiquidMassFlowKgPerSec() > 0.0);
     Assertions.assertTrue(column.getSegmentResults().get(0).getGasDiffusivity() > 0.0);
     assertComponentBalance(gas.getThermoSystem(), liquid.getThermoSystem(), column.getGasOutStream().getThermoSystem(),
         column.getLiquidOutStream().getThermoSystem(), "CO2", 1.0e-5);

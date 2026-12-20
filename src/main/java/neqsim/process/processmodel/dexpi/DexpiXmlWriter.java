@@ -956,6 +956,18 @@ public final class DexpiXmlWriter {
       element.appendChild(genericAttributes);
     }
 
+    // Preserve the scalar specification only. A polytropic or map result is not an isentropic input.
+    if (unit.getClass() == Compressor.class) {
+      Compressor compressor = (Compressor) unit;
+      if (!compressor.usePolytropicCalc() && !compressor.getCompressorChart().isUseCompressorChart()) {
+        Element performance = document.createElement("GenericAttributes");
+        performance.setAttribute("Set", "NeqSimPerformance");
+        appendGenericAttribute(document, performance, DexpiMetadata.ISENTROPIC_EFFICIENCY_FRACTION,
+            Double.toString(compressor.getIsentropicEfficiency()));
+        element.appendChild(performance);
+      }
+    }
+
     // Export mechanical design attributes
     appendMechanicalDesignAttributes(document, element, unit);
 
@@ -1147,15 +1159,17 @@ public final class DexpiXmlWriter {
     if (material != null && !material.trim().isEmpty()) {
       appendGenericAttribute(document, attrs, "ConstructionMaterial", material);
     }
-    if (md.getMaxOperationPressure() > 0) {
+    if (md.hasMaxOperationPressure() && md.getMaxOperationPressure() > 0) {
       appendNumericAttribute(document, attrs, "MaxOperationPressure", md.getMaxOperationPressure(), "bara");
+      if (md.getMaxDesignPressure() > 0) {
+        appendNumericAttribute(document, attrs, "MaxDesignPressure", md.getMaxDesignPressure(), "bara");
+      }
     }
-    if (md.getMaxDesignPressure() > 0 && md.getMaxOperationPressure() > 0) {
-      appendNumericAttribute(document, attrs, "MaxDesignPressure", md.getMaxDesignPressure(), "bara");
-    }
-    if (md.getMaxOperationTemperature() > 0) {
-      // MechanicalDesign stores the maximum operating/design temperature in degrees Celsius.
-      appendNumericAttribute(document, attrs, "DesignTemperature", md.getMaxOperationTemperature(),
+    neqsim.process.mechanicaldesign.DesignConditions dc = unit.getDesignConditions();
+    if (md.hasMaxOperationTemperature() && md.getMaxOperationTemperature() > 0
+        && (dc == null || !dc.isMaxDesignTemperatureSet())) {
+      appendNumericAttribute(document, attrs, DexpiMetadata.DESIGN_TEMPERATURE,
+          md.getMaxOperationTemperature(DexpiMetadata.DEFAULT_TEMPERATURE_UNIT),
           DexpiMetadata.DEFAULT_TEMPERATURE_UNIT);
     }
     if (md.getWeightTotal() > 0) {
@@ -1272,6 +1286,19 @@ public final class DexpiXmlWriter {
   private static List<String[]> collectMechanicalDesignRows(ProcessEquipmentInterface unit) {
     List<String[]> rows = new ArrayList<>();
     neqsim.process.mechanicaldesign.MechanicalDesign md = unit.getMechanicalDesign();
+    // Nameplate values take precedence over the sizing margin. Operating stream values are separate.
+    neqsim.process.mechanicaldesign.DesignConditions dc = unit.getDesignConditions();
+    if (dc != null && dc.isDesignPressureSet()) {
+      rows.add(new String[] {"Design P.", formatMechValue(dc.getDesignPressure()) + " bara"});
+    } else if (md != null && md.hasMaxOperationPressure() && md.getMaxOperationPressure() > 0
+        && md.getMaxDesignPressure() > 0) {
+      rows.add(new String[] {"Design P.", formatMechValue(md.getMaxDesignPressure()) + " bara"});
+    }
+    if (dc != null && dc.isMaxDesignTemperatureSet()) {
+      rows.add(new String[] {"Design T.", formatMechValue(dc.getMaxDesignTemperature()) + " \u00B0C"});
+    } else if (md != null && md.hasMaxOperationTemperature() && md.getMaxOperationTemperature() > 0) {
+      rows.add(new String[] {"Design T.", formatMechValue(md.getMaxOperationTemperature("C")) + " \u00B0C"});
+    }
     if (md == null) {
       return rows;
     }
@@ -1290,18 +1317,6 @@ public final class DexpiXmlWriter {
     String material = md.getConstrutionMaterial();
     if (material != null && !material.trim().isEmpty() && !"steel".equals(material)) {
       rows.add(new String[] {"Material", material});
-    }
-    boolean designPressureSet = md.getMaxDesignPressure() > 0 && md.getMaxOperationPressure() > 0;
-    if (designPressureSet) {
-      rows.add(new String[] {"Design P.", formatMechValue(md.getMaxDesignPressure()) + " bara"});
-    }
-    // Only emit a design temperature when it has been meaningfully set. The field defaults to the
-    // placeholder value 100.0 K (-173.1 C); emitting that for every unmodified unit produced a
-    // misleading constant on the P&ID, so it is suppressed unless a real design basis exists.
-    boolean designTemperatureSet = Math.abs(md.getMaxOperationTemperature() - 100.0) > 0.5;
-    if (designTemperatureSet) {
-      double designTempC = md.getMaxOperationTemperature() - 273.15;
-      rows.add(new String[] {"Design T.", formatMechValue(designTempC) + " \u00B0C"});
     }
     if (md.getWeightTotal() > 0) {
       rows.add(new String[] {"Weight", formatMechValue(md.getWeightTotal()) + " kg"});

@@ -89,7 +89,6 @@ public class MixerMechanicalDesign extends MechanicalDesign {
 
     // Get number of inlet streams
     numberOfBranches = mixer.getNumberOfInputStreams();
-    double totalMassFlow = 0.0;
     double totalVolumeFlow = 0.0;
     double maxBranchVolumeFlow = 0.0;
 
@@ -97,9 +96,8 @@ public class MixerMechanicalDesign extends MechanicalDesign {
     for (int i = 0; i < numberOfBranches; i++) {
       StreamInterface stream = mixer.getStream(i);
       if (stream != null && stream.getFluid() != null) {
-        double massFlow = stream.getFlowRate("kg/hr");
+        stream.getFlowRate("kg/hr");
         double volumeFlow = stream.getFlowRate("m3/hr");
-        totalMassFlow += massFlow;
         totalVolumeFlow += volumeFlow;
         maxBranchVolumeFlow = Math.max(maxBranchVolumeFlow, volumeFlow);
       }
@@ -130,11 +128,9 @@ public class MixerMechanicalDesign extends MechanicalDesign {
 
     // Calculate wall thickness based on pressure vessel code
     double designPressure = getMaxOperationPressure() * 1.1; // 10% margin
-    double designTemperature = getMaxOperationTemperature();
 
     // ASME B31.3 wall thickness for pipe: t = PD / (2SE + 2YP)
     double S = getTensileStrength() * 0.4; // Allowable stress (40% of tensile)
-    double E = getJointEfficiency();
     double Y = 0.4; // Temperature coefficient
 
     double tMin = (designPressure * headerDiameter * 1000) / (2.0 * S + 2.0 * Y * designPressure);

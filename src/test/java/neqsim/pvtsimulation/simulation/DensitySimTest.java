@@ -25,8 +25,6 @@ public class DensitySimTest {
     sepSim.setExperimentalData(expData);
     // sepSim.runTuning();
     sepSim.runCalc();
-    double a = sepSim.getGasDensity()[0];
-    double a2 = sepSim.getOilDensity()[0];
     assertEquals(720.9457066787991, sepSim.getOilDensity()[0], 0.01);
   }
 }

@@ -109,7 +109,7 @@ class NetworkOptimizerTest {
   void testOptimizationImprovesOverBaseline() {
     // Run with default choke openings
     network.run();
-    double baselineFlow = network.getTotalSinkFlow();
+    network.getTotalSinkFlow();
 
     // Run NLP optimizer
     NetworkOptimizer optimizer = network.createOptimizer();

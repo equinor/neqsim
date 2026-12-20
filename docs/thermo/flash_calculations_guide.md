@@ -273,12 +273,26 @@ for i in range(fluid.getNumberOfPhases()):
 2. If `doMultiPhaseCheck()` is true, `TPmultiflash` is invoked
 3. `TPmultiflash` performs additional stability analysis against existing phases and adds/removes phases to seek a lower-Gibbs equilibrium
 
+For application code, keep the public `ThermodynamicOperations.TPflash()` call and enable
+`setMultiPhaseCheck(true)` when liquid-liquid or vapor-liquid-liquid equilibrium is required.
+Calling `new TPmultiflash(system).run()` directly is an expert/internal path: it expects
+initialized active phases and refines the supplied phase map. Stability analysis alone does not
+finalize that phase map.
+
+A direct neutral flash can otherwise finish with two fresh slots that describe the same
+homogeneous root. The final duplicate cleanup is deliberately narrower than ordinary
+trace-phase or density cleanup: it considers only two OIL, GAS, or AQUEOUS slots of the same
+type, requires finite positive molar volumes to match within a relative `1e-12`, and requires
+each phase composition to match exactly and reproduce the overall feed within `1e-12`.
+Chemical, ionic, solid-check, and wax-check systems are excluded. When all guards pass, the
+second slot is removed, the survivor receives `beta = 1.0`, and the full feed inventory is
+reinitialized. A genuine GAS/OIL split has different phase types and is retained.
+
 For an ordinary SRK or PR flash of a dry hydrocarbon/inert mixture with
-normalized, nonnegative overall mole fractions, a final single-phase result with component-balance error greater than `1e-10` is rechecked
-on a clone using a cold multiphase stability calculation. This addresses phase
-removal leaving the retained composition different from the overall feed
-(issue #4202). The recovered state must conserve the feed within `1e-10`, satisfy
-phase normalization and log-fugacity equality within `1e-8`, and have no higher
+normalized, nonnegative overall mole fractions, a final single-phase result with
+component-balance error greater than `1e-10` is rechecked on a clone using a cold
+multiphase stability calculation. The recovered state must conserve the feed
+within `1e-10`, satisfy phase normalization and log-fugacity equality within `1e-8`, and have no higher
 Gibbs energy than the better homogeneous root at the conserved feed. A recovered
 two-phase split must strictly lower that Gibbs energy. A failed recovery throws
 an `IllegalStateException`; assigning the feed composition alone is not accepted
@@ -286,16 +300,6 @@ as a stability repair. The user's multiphase setting is preserved. Balanced,
 phase-constrained, aqueous, reactive, ionic, solid, wax and specialized-model
 calculations retain their existing paths. These numerical checks do not establish
 experimental accuracy or prove global stability against every possible phase set.
-
-The synthetic incipient-vapor regression at 253.46685189059752 K and
-77.53775411226596 bara uses an independent high-precision SRK equation reference,
-$\beta_v = 3.508682096277057 \times 10^{-5}$. The stored scalar inputs and a
-standard-library Decimal reproduction are in
-`src/test/resources/neqsim/thermodynamicoperations/flashops/incipient-srk-reference/`.
-Six solutions at 60/80 digits and perturbed initial estimates agree. This replaces
-a legacy iterative reference while retaining the absolute $10^{-10}$ vapor-fraction
-tolerance and the material, fugacity, repeatability and algorithm-agreement checks.
-It qualifies the equations for this synthetic fixture, rather than measured accuracy.
 
 The recovery check is gated by actual removal of a negligible phase during that
 flash. Results without final phase removal skip all recovery component scans,
@@ -338,14 +342,10 @@ already-aqueous endpoints, and genuine three-phase states do not run this trial.
 The bounded recovery does not prove global stability against every possible
 phase set.
 
-The public-API regression for issue #3955 retains water at all 81 points from
-11–31 °C and 1.8–5.0 bara. For its 3781.0149 kg/h pump inlet at 298.15 K and
-2.67 bara, compression to 19 bara gives approximately 2.824 kW and 298.669 K.
-The inlet EOS-volume estimate `Q * deltaP` is 2.829 kW. Using the separately
-volume-corrected physical density gives a different hydraulic estimate; the
-EOS volume is the consistent comparison for this enthalpy/entropy calculation.
-The regression also checks component balance, phase fugacities, repeated flashes,
-warm starts, and the pump entropy balance.
+When cross-checking isentropic pump work against $Q\Delta P$, use the EOS
+volumetric flow for consistency with the enthalpy and entropy calculation.
+A flow based on separately volume-corrected physical density gives a different
+hydraulic estimate.
 
 When restarting a process from a saved fluid, run a TP flash before taking
 its inlet entropy if the saved phase split may have been computed with an older
@@ -360,6 +360,15 @@ For robust three-phase detection in complex systems (sour gas, CO₂-rich stream
 - **Amplified K-value trials** — catch near-critical VLE instability near the cricondenbar where standard Wilson K-values converge to trivial solutions
 - **Pure-component stability trials** — catch LLE instability at temperatures well below the lightest component's critical temperature, where Wilson K-values are ineffective
 - **Cosine-similarity trivial-solution filtering** — rejects spurious two-phase results where both phases have nearly identical composition
+
+For dry vapor–liquid flashes, standard SRK can retain a small phase using a
+[direct tangent-plane test](../thermodynamicoperations/TPflash_algorithm.md#23-stationary-points-and-stability-criterion).
+For example, 67.321748 mol% methane in propane at 188.98 K and 29.533 bara
+with classic mixing yields about 0.265 kg/h of vapor per 1000 kg/h of feed.
+Above the bubble pressure the vapor disappears. The SRK model identifies
+[compressed liquid roots](mathematical_models.md#dense-roots-in-standard-srk)
+even if the gas and liquid trials reach the same volume. The stability tolerance
+sets the resolution of phase appearance. There is no universal vapor mass cutoff.
 
 Wilson stability trials reject failed EOS initializations and nonfinite log-fugacity coefficients instead of interpreting skipped updates as convergence. Rejected trials leave the current phase set intact so the remaining stability trials can still test phase appearance.
 
@@ -466,6 +475,25 @@ fluid.initProperties();
 When the maximum phase count is one, pure-fluid PH and PS flashes solve for temperature
 in the permitted phase. The saturation calculation requires gas and liquid endpoints
 and applies when at least two phases are allowed.
+
+An initial temperature above the critical temperature can still lead to a two-phase
+target at subcritical pressure. If the standard PH iteration fails to converge, it
+rechecks whether a pure fluid can reach the specified enthalpy between its saturated
+liquid and vapor endpoints at that pressure. A recovered split must close the
+enthalpy balance to within 1e-8 times the larger of 1 J and the absolute target.
+Mixture convergence failures continue to propagate.
+
+**Produced-water letdown.** Entrained oil and dissolved gas can separate from
+water as pressure falls. For a gas, oil and water feed, enable
+`fluid.setMultiPhaseCheck(true)` before the inlet TP flash, calculate the inlet
+enthalpy on that basis, then set the outlet pressure and run the PH flash.
+
+After a two-phase convergence failure with multiphase checking off, the
+standard solver can check a copy at the last trial temperature and pressure.
+If the TP flash finds gas, oil and aqueous phases, the exception includes
+the setting above. The original residual and phase policy are preserved.
+This diagnostic does not establish a converged PH result. Successful PH
+flashes incur no extra equilibrium calculation.
 
 Given pressure and total enthalpy, find temperature and phase split. Essential for:
 - Valve/throttling calculations (isenthalpic expansion)
@@ -656,8 +684,8 @@ vessel. Repeated TV flashes therefore do not accumulate trace-phase inventory lo
 
 **Method signatures:**
 ```java
-void TVflash(double Vspec)                    // V in cm³
-void TVflash(double Vspec, String unit)       // Supported: m3
+void TVflash(double Vspec)                    // internal total volume, 1e5 per m3
+void TVflash(double Vspec, String unit)       // m3, L, cm3 (total) or m3/mol
 ```
 
 **Example - Fixed volume vessel:**
@@ -802,8 +830,8 @@ Given pressure and volume, find temperature and phase split. Uses the Q-function
 
 **Method signatures:**
 ```java
-void PVflash(double Vspec)                    // V in m³
-void PVflash(double Vspec, String unit)       // Supported: m3
+void PVflash(double Vspec)                    // internal total volume, 1e5 per m3
+void PVflash(double Vspec, String unit)       // m3, L, cm3 (total) or m3/mol
 ```
 
 **Example:**
@@ -822,7 +850,7 @@ double V_target = fluid.getVolume("m3");
 fluid.setPressure(100.0, "bara");
 
 // Find temperature that gives same volume at new pressure
-ops.PVflash(V_target);
+ops.PVflash(V_target, "m3");
 System.out.println("Temperature for same V at new P: " + fluid.getTemperature("C") + " °C");
 ```
 
@@ -1115,7 +1143,11 @@ restart from a Wilson bubble-temperature estimate. Wilson values only initialize
 iteration; the selected EOS still determines the final equilibrium. A failed restart
 remains an error, so callers such as total condensers cannot silently use the trivial root.
 The non-derivative bubble-pressure solver similarly retries a trivial mixture root from
-half the Wilson pressure estimate. For nonreactive, water-free mixtures, the
+half the Wilson pressure estimate. For nonreactive SRK and PR mixtures close to
+critical conditions this can fall outside the two-root region. If that retry
+fails, the solver tries the full Wilson pressure once. A trivial dew-pressure
+root can likewise trigger one retry from the reciprocal Wilson sum. Both
+operations still require EOS convergence. For nonreactive, water-free mixtures, the
 non-derivative dew-temperature solver can retry from the Wilson temperature estimate
 and two nearby lower temperatures (95% and 90% of the estimate). These bounded retries
 do not suppress exceptions or accept failed equilibrium calculations.
@@ -1125,6 +1157,14 @@ do not suppress exceptions or accept failed equilibrium calculations.
 void bubblePointTemperatureFlash()
 ```
 
+For a pure fluid, equal compositions and a K value of one cannot distinguish saturation
+from two copies of a single phase. The bubble and dew temperature calls check that the
+vapor molar volume exceeds the liquid molar volume and that both fugacities agree at
+the final temperature. If this check fails, the solver retries once from the Wilson
+estimate. An unresolved root is reported as a failed flash. For example, pure SRK
+propane at 30.63 bara gives about 351.34 K. A separate `bubblePointPressureFlash(false)`
+at that temperature should recover 30.63 bara.
+
 **Pressure flash (find P at given T):**
 ```java
 void bubblePointPressureFlash()
@@ -1133,6 +1173,28 @@ void bubblePointPressureFlash(boolean derivatives)
 
 The derivative pressure solver retries with successive substitution if its pressure step is
 invalid or its final composition fails the bubble-point closure check.
+
+All three pressure calls (no argument, false or true) first ask the model for a direct solution.
+For a pure component in standard GERG-2008, the Wilson estimate initializes a pressure
+iteration. Equality of the liquid and vapor fugacities determines saturation. Both density
+roots must be distinct and mechanically stable. The pressure iteration uses
+$d\ln(\phi_l/\phi_v)/d\ln P=Z_l-Z_v$ at fixed temperature. If both density requests
+reach the same root, its confirmed type guides bisection.
+
+For pure CO2 in `SystemSpanWagnerEos`, the pressure comes from the Span–Wagner
+vapor-pressure ancillary used by the phase selector. Its range is 216.592 K up to,
+but excluding, 304.1282 K. The reported pressure follows the correlation, so the
+two EOS fugacities agree to the accuracy of that correlation. At saturation both
+roots are retained, with an incipient gas mole fraction of 1e-10. Very near the
+critical point, a reference model can raise `IsNaNException` when it cannot resolve
+separate roots. Temperature flashes and mixture pressure flashes keep their existing routes.
+
+For pure CO2 in `SystemEOSCGEos`, the same ancillary supplies the initial pressure.
+The solver then corrects the pressure with EOS-CG fugacities using the log-pressure
+derivative above. It requires distinct, mechanically stable vapor and liquid roots.
+For example, at 28 °C the result is about 68.908 bara. A single liquid root returned
+for both phase requests cannot establish coexistence. Other EOS-CG components and
+mixtures use the general pressure solver.
 
 **Example:**
 ```java
@@ -1171,23 +1233,94 @@ void dewPointTemperatureFlash(boolean derivatives)
 void dewPointPressureFlash()
 ```
 
-**Example:**
-```java
-// Natural gas dew point
-SystemInterface gas = new SystemSrkEos(298.15, 50.0);
-gas.addComponent("methane", 0.85);
-gas.addComponent("ethane", 0.08);
-gas.addComponent("propane", 0.04);
-gas.addComponent("n-butane", 0.02);
-gas.addComponent("n-pentane", 0.01);
-gas.setMixingRule("classic");
+#### Selecting the upper dew pressure of a dry gas condensate
 
-ThermodynamicOperations ops = new ThermodynamicOperations(gas);
+An isotherm can cross the dew curve twice. During depletion from high pressure,
+the first liquid appears at the **upper** crossing. The initial pressure passed
+to `dewPointPressureFlash()` does not select the nearest crossing. For the
+[80 °C SRK example](https://github.com/EvenSol/NeqSim-Colab/issues/417), a start
+at 119 bara returns the lower crossing near 25.004 bara. On NeqSim 3.31.0 a
+start at 140 bara raises an exception even though two crossings exist.
 
-// Find dew point at 50 bar
-ops.dewPointTemperatureFlash();
-System.out.println("Hydrocarbon dew point: " + gas.getTemperature("C") + " °C");
+For the upper crossing, set the temperature on the fluid itself and use the
+checked saturation search below. It works on a clone and requires no depletion
+schedule or gas withdrawal. The pressure is in bara and the temperature in K.
+
+<!-- flash-guide-upper-dew-python:start -->
+```python
+from neqsim import jneqsim
+
+gas = jneqsim.thermo.system.SystemSrkEos(353.15, 140.0)
+fractions = {
+    "nitrogen": 0.010, "CO2": 0.020, "methane": 0.760, "ethane": 0.080,
+    "propane": 0.050, "i-butane": 0.015, "n-butane": 0.020, "i-pentane": 0.010,
+    "n-pentane": 0.010, "n-hexane": 0.010, "n-heptane": 0.008, "n-octane": 0.007,
+}
+for name, fraction in fractions.items():
+    gas.addComponent(name, fraction)
+gas.setMixingRule("classic")
+gas.init(0)
+
+cell = jneqsim.pvtsimulation.simulation.ConstantVolumeDepletion(gas.clone())
+cell.setRefineSaturationConditions(True)
+cell.calcSaturationConditions()
+upper_bara = cell.getSaturationPressure()
+assert abs(upper_bara - 120.292) < 0.01
+
+# Independent phase checks for this mixture, just inside and outside the envelope.
+for pressure, expected in [(120.29, {"gas", "oil"}), (120.30, {"gas"})]:
+    sample = gas.clone()
+    sample.setPressure(pressure, "bara")
+    jneqsim.thermodynamicoperations.ThermodynamicOperations(sample).TPflash()
+    phases = {str(sample.getPhase(i).getType()).lower()
+              for i in range(sample.getNumberOfPhases())}
+    assert phases == expected
 ```
+<!-- flash-guide-upper-dew-python:end -->
+
+The [CVD refinement](../pvtsimulation/depletion_pvt_generation.md) checks a
+gas/oil-to-gas bracket and the incipient phase equilibrium. Its 10 bar scan can
+miss a narrow two-phase interval. Use only for dry mixtures with a distinct
+upper gas boundary below 1000 bara. If refinement fails, inspect the phase
+envelope and phase identities before assigning a dew pressure. A failed scan
+alone cannot rule out a dew point.
+
+
+**Example:**
+
+<!-- flash-guide-direct-dew-java:start -->
+```java
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.util.exception.IsNaNException;
+
+public final class HydrocarbonDewPointExample {
+  private HydrocarbonDewPointExample() {}
+
+  public static void main(String[] args) throws IsNaNException {
+    SystemInterface gas = new SystemSrkEos(298.15, 50.0);
+    gas.addComponent("methane", 0.85);
+    gas.addComponent("ethane", 0.08);
+    gas.addComponent("propane", 0.04);
+    gas.addComponent("n-butane", 0.02);
+    gas.addComponent("n-pentane", 0.01);
+    gas.setMixingRule("classic");
+
+    ThermodynamicOperations operations = new ThermodynamicOperations(gas);
+    operations.dewPointTemperatureFlash();
+    double dewPointCelsius = gas.getTemperature("C");
+    if (!Double.isFinite(dewPointCelsius)) {
+      throw new IllegalStateException("Hydrocarbon dew-point flash did not converge");
+    }
+  }
+}
+```
+<!-- flash-guide-direct-dew-java:end -->
+
+The example propagates `IsNaNException` and rejects a non-finite temperature. The same API calls and the
+upper-dew pressure checks are exercised by
+`DocExamplesCompilationTest.testFlashCalculationsGuideDewPointExamples()`.
 
 ---
 
@@ -1323,6 +1456,13 @@ solver supports one pure solid alongside the fluid phases and rejects multiple
 precipitating candidates with `UnsupportedOperationException` before adding a solid
 phase. See the [sulfur precipitation guide](../chemicalreactions/sulfur_deposition_analysis.md#2-tpsolidflash--sulfur-solubility-and-precipitation)
 for a selected-S8 example and component-balance checks.
+
+For trace CO2 in LNG, explicitly select `setSolidPhaseCheck("CO2")`. Check
+the solid fraction against the feed inventory and compare fluid and solid CO2
+fugacities below the freezing onset. At ppm concentrations, even a small
+absolute error in composition can leave a large relative fugacity error.
+The scalar solve requires log-fugacity closure and continues bisecting while
+the bracket has a representable interior point, subject to the iteration limit.
 
 When precipitation leaves one fluid carrier phase, `SolidFlash1` solves the selected
 component fugacity equality with a bracketed scalar solve and obtains the fluid fraction

@@ -23,3 +23,4 @@ neqsim-dynamic-model-identification equinor/neqsim-community-skills
 neqsim-flare-helideck-dispersion  equinor/neqsim-community-skills
 neqsim-asset-scene                equinor/neqsim-community-skills
 neqsim-unisim-flare-automation   equinor/neqsim-community-skills
+neqsim-reservoir-surface-coupling equinor/neqsim-community-skills

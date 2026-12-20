@@ -58,7 +58,6 @@ PROJECT_ROOT = os.path.dirname(DEVTOOLS_DIR)
 
 DEFAULT_REPO = "equinor/neqsim"
 DEFAULT_ISSUE_LABELS = ["nip", "enhancement"]
-DEFAULT_PR_LABELS = ["ai-assisted"]
 
 NIP_HEADING_RE = re.compile(r"^###\s+(NIP-\S+):\s*(.+?)\s*$", re.MULTILINE)
 ISSUE_MARKER_RE = re.compile(r"^\*\*GitHub issue:\*\*\s*(\S+)\s*$", re.MULTILINE)
@@ -533,15 +532,7 @@ def create_pull_request(project_root, repo, branch, base, title, body, files, dr
         "--body",
         body,
     ]
-    for label in DEFAULT_PR_LABELS:
-        cmd += ["--label", label]
     code, out, err = run_command(cmd, cwd=project_root)
-    if code != 0:
-        # Retry without labels -- a missing label must not block the PR.
-        cmd_no_labels = [
-            part for part in cmd if part not in DEFAULT_PR_LABELS and part != "--label"
-        ]
-        code, out, err = run_command(cmd_no_labels, cwd=project_root)
     if code != 0:
         print(f"  ERROR creating PR: {err.strip() or out.strip()}")
         return None

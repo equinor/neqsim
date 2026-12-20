@@ -28,7 +28,7 @@ public class TVflash extends Flash {
   /** Logger object for class. */
   private static final Logger logger = LogManager.getLogger(TVflash.class);
 
-  /** Specified volume in cm³. */
+  /** Specified total volume in internal units. */
   private double Vspec = 0;
   /** TPflash operation used for phase equilibrium. */
   private Flash tpFlash;
@@ -41,7 +41,7 @@ public class TVflash extends Flash {
    * Constructor for TVflash.
    *
    * @param system a {@link neqsim.thermo.system.SystemInterface} object
-   * @param Vspec specified volume in cm³
+   * @param Vspec total volume in internal units (100000 per cubic metre)
    */
   public TVflash(SystemInterface system, double Vspec) {
     this.system = system;
@@ -58,7 +58,7 @@ public class TVflash extends Flash {
    * For multiphase systems, the total derivative is the sum of individual phase derivatives.
    * </p>
    *
-   * @return dV/dP in cm³/bar
+   * @return dV/dP in internal volume units per bar
    */
   public double calcdQdVdP() {
     double dQdVP = 0.0;
@@ -75,7 +75,7 @@ public class TVflash extends Flash {
   /**
    * Calculate volume residual (current volume - specified volume).
    *
-   * @return volume residual in cm³
+   * @return volume residual in internal units
    */
   public double calcdQdV() {
     return system.getVolume() - Vspec;
@@ -224,9 +224,13 @@ public class TVflash extends Flash {
       }
     }
 
+    if (system.getPressure() >= maxPressure && Math.abs(calcdQdV()) > TOLERANCE) {
+      throw new IllegalStateException(
+          "TVflash reached the pressure limit of " + maxPressure + " bara without matching the specified volume");
+    }
     if (iterations >= MAX_ITERATIONS && error > TOLERANCE) {
-      logger.warn("TVflash did not converge after {} iterations. Final error: {}, P: {} bar, V: {} cm³", iterations,
-          error, nyPres, system.getVolume());
+      logger.warn("TVflash did not converge after {} iterations. Final error: {}, P: {} bar, V: {} internal units",
+          iterations, error, nyPres, system.getVolume());
     }
 
     return nyPres;
