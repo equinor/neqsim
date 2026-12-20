@@ -115,10 +115,19 @@ qualify solid-phase stability.
 ## Pure-water Henry controls
 
 The Java assessment calls the existing `IapwsHenryLaw` implementation of
-IAPWS G7-04 at 298.15, 323.15, 373.15 and 423.15 K for each gas. These are
-**reference-correlation values**, not newly measured observations:
+IAPWS G7-04 at 298.15, 323.15, 373.15, 423.15, 473.15, 523.15 and
+573.15 K for each gas. These are **reference-correlation values**, not newly
+measured observations:
 
 <https://iapws.org/public/documents/yW0H3/HenGuide.pdf>
+
+The three added temperatures overlap the 464.75--565.45 K McGee holdout
+range. They test whether the molecular pure-water standard state already
+explains the high-temperature residual before introducing pressure or gas-ion
+parameters. The methane correlation is supported by high-temperature
+experimental literature including Crovetto, Fernandez-Prini and Japas (1982),
+*Solubilities of inert gases and methane in H2O and D2O in the temperature
+range of 300 to 600 K*, <https://doi.org/10.1063/1.443074>.
 
 The native CPA quantity is `lim(x_guest -> 0) phi_guest * P` in the forced
 aqueous phase. The pressure is IAPWS water saturation pressure from the existing
@@ -130,6 +139,9 @@ reference is examined before attributing all error to salt coefficients.
 The IAPWS guideline permits reproduction with attribution. Its Henry constant
 is defined at the solvent saturation pressure, not at arbitrary reservoir
 pressure. No high-pressure accuracy is inferred from this comparison alone.
+Ou et al. (2015), <https://doi.org/10.1016/j.fluid.2015.01.025>, remains a
+prospective independent high-pressure pure-water holdout; no numerical row from
+that paper is copied, fitted or qualified in this increment.
 
 ## Reproducible computation and current limits
 
