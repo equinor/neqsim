@@ -1,4 +1,4 @@
-package neqsim.mcp.runners;
+package neqsim.integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.mcp.catalog.SchemaCatalog;
+import neqsim.mcp.runners.ProcessRunner;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.mixer.Mixer;
@@ -33,7 +34,8 @@ import neqsim.thermo.system.SystemSrkEos;
 
 /** Qualifies synthetic engineering inputs against independently wired Java flowsheets. */
 class EngineeringIntakeTest {
-  private static final Path OUTPUT = Paths.get("target", "engineering-intake");
+  // Surefire runs from the repository root. Keep the schema beside the XML files where the offline checker reads it.
+  private static final Path OUTPUT = Paths.get("neqsim-agentic", "target", "engineering-intake");
 
   private static Stream feed(boolean wet, String name, double rate) {
     SystemSrkEos fluid = new SystemSrkEos(298.15, 40.0);
@@ -95,14 +97,14 @@ class EngineeringIntakeTest {
   private static StreamInterface[] products(ProcessSystem process, boolean wet) {
     if (wet) {
       ThreePhaseSeparator vessel = (ThreePhaseSeparator) process.getUnit("V101");
-      return new StreamInterface[] { vessel.getGasOutStream(), vessel.getOilOutStream(), vessel.getWaterOutStream() };
+      return new StreamInterface[] {vessel.getGasOutStream(), vessel.getOilOutStream(), vessel.getWaterOutStream()};
     }
     Recycle recycle = (Recycle) process.getUnit("returnGas");
     assertTrue(recycle.solved());
     assertSame(process.getUnit("tear"), recycle.getOutletStream());
     assertSame(recycle.getOutletStream(), ((Mixer) process.getUnit("mix")).getInletStreams().get(1));
-    return new StreamInterface[] { ((Separator) process.getUnit("HP")).getGasOutStream(),
-        ((Separator) process.getUnit("LP")).getLiquidOutStream() };
+    return new StreamInterface[] {((Separator) process.getUnit("HP")).getGasOutStream(),
+        ((Separator) process.getUnit("LP")).getLiquidOutStream()};
   }
 
   private static void balance(ProcessSystem process, StreamInterface[] outlets, boolean wet) {
@@ -153,12 +155,12 @@ class EngineeringIntakeTest {
     if (!wet) {
       double returned = ((Stream) baseline.getUnit("tear")).getFlowRate("kg/hr");
       assertTrue(returned > 0.0);
-      for (ProcessSystem model : new ProcessSystem[] { imported, replay }) {
+      for (ProcessSystem model : new ProcessSystem[] {imported, replay}) {
         assertEquals(returned, ((Stream) model.getUnit("tear")).getFlowRate("kg/hr"), returned * 1e-6);
       }
       assertEquals(returned, reported(result.getAsJsonObject("report"), "LP.gas"), returned * 1e-6);
     }
-    for (ProcessSystem model : new ProcessSystem[] { baseline, imported, replay }) {
+    for (ProcessSystem model : new ProcessSystem[] {baseline, imported, replay}) {
       StreamInterface[] actual = products(model, wet);
       balance(model, actual, wet);
       for (int i = 0; i < ports.length; i++) {

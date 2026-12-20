@@ -15,11 +15,12 @@ Version 1.0 restricts input to an explicit fluid, temperature in K, pressure in 
 From the repository root with Maven and Python with jsonschema 4.18 or newer installed, run
 
 ```sh
-./mvnw -pl neqsim-agentic -am -Dtest=EngineeringIntakeTest -Dsurefire.failIfNoSpecifiedTests=false test
+./mvnw -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
+./mvnw -pl :neqsim-agentic test -Dtest=EngineeringIntakeTest -Dsurefire.failIfNoSpecifiedTests=true
 python devtools/check_engineering_intake.py
 ```
 
-The JUnit test generates process-input.json and both DEXPI 2.0.1 Process XML files under neqsim-agentic/target/engineering-intake. It checks each XML against NeqSim's schema and profile assessment. These are generated Process exports. Partner-authored Plant P&IDs, native import, external SDK acceptance and live MCP transport remain separate tests. The Python check validates both envelopes and rejects unsupported versions, nonpositive pressure and duplicate names with field paths.
+Surefire runs the cross-module test from the repository root. The JUnit test generates process-input.json and both DEXPI 2.0.1 Process XML files under neqsim-agentic/target/engineering-intake. It checks each XML against NeqSim's schema and profile assessment. These are generated Process exports. Partner-authored Plant P&IDs, native import, external SDK acceptance and live MCP transport remain separate tests. The Python check validates both envelopes and rejects unsupported versions, nonpositive pressure and duplicate names with field paths.
 
 ## Reference cases
 
