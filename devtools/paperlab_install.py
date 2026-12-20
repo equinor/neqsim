@@ -21,6 +21,7 @@ PROJECT_ROOT = DEVTOOLS_DIR.parent
 PAPERLAB_DIR = PROJECT_ROOT / "neqsim-paperlab"
 PAPERLAB_AGENTS_DIR = PAPERLAB_DIR / "agents"
 PAPERLAB_SKILLS_DIR = PAPERLAB_DIR / "skills"
+CORE_SKILLS_DIR = PROJECT_ROOT / ".github" / "skills"
 PAPERLAB_GATEWAY_AGENT = PROJECT_ROOT / ".github" / "agents" / "paperlab.agent.md"
 
 
@@ -136,21 +137,38 @@ def iter_paperlab_agents(include_internal=False):
             yield name, agent_file
 
 
+def shared_skill_ids(skills_dir: Path) -> set[str]:
+    """Read the IDs of PaperLab skills defined under .github/skills."""
+    path = skills_dir / "core-skills.txt"
+    if not path.is_file():
+        return set()
+    names = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        name = line.partition("#")[0].strip()
+        if not name:
+            continue
+        if not af.KEBAB_RE.fullmatch(name):
+            raise SystemExit(f"{path}: invalid skill ID {name!r}")
+        names.add(name)
+    return names
+
+
 def iter_paperlab_skills(include_internal=False):
     """Yield PaperLab skills required by the selected PaperLab export surface.
 
     @param include_internal when True, include all canonical PaperLab skills
     @return an iterator of (name, source_dir) tuples
     """
-    if not PAPERLAB_SKILLS_DIR.exists():
-        return
     required = set(_extract_loaded_skills(PAPERLAB_GATEWAY_AGENT))
-    for skill_dir in sorted(PAPERLAB_SKILLS_DIR.iterdir()):
-        skill_file = skill_dir / "SKILL.md"
-        if skill_dir.is_dir() and skill_file.exists():
-            name = _frontmatter_name(skill_file, skill_dir.name)
-            if include_internal or name in required:
-                yield name, skill_dir
+    sources = {path.parent.name: path for path in PAPERLAB_SKILLS_DIR.glob("*/SKILL.md")}
+    for name in shared_skill_ids(PAPERLAB_SKILLS_DIR):
+        sources[name] = CORE_SKILLS_DIR / name / "SKILL.md"
+    for folder, skill_file in sorted(sources.items()):
+        if not skill_file.is_file():
+            raise SystemExit(f"PaperLab skill not found: {skill_file}")
+        name = _frontmatter_name(skill_file, folder)
+        if include_internal or name in required:
+            yield name, skill_file.parent
 
 
 def _export_agents(args):
@@ -200,8 +218,12 @@ def _export_skills(args):
 
     count = 0
     for name, source_dir in iter_paperlab_skills(args.include_internal):
+        dest = target_dir / name
+        if dest.resolve() == source_dir.resolve():
+            print(f"[OK] Skill already available: {name} -> {dest}")
+            continue
         if args.dry_run:
-            print(f"[DRY] skill {name} -> {target_dir / name}")
+            print(f"[DRY] skill {name} -> {dest}")
         else:
             dest = install_skill.export_skill_to_vscode(name, source_dir, target_dir)
             _ensure_skill_frontmatter(dest, name)

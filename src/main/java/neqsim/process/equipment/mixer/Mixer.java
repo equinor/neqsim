@@ -31,6 +31,7 @@ import neqsim.thermo.mixingrule.EosMixingRuleType;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.tracer.AqueousTracerState;
 import neqsim.thermo.system.SystemSoreideWhitson;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
@@ -229,7 +230,7 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
     highestInletPressure = Double.NEGATIVE_INFINITY;
     boolean hasAddedNewComponent = false;
     for (int k = 0; k < streams.size(); k++) {
-      if (streams.get(k).getFlowRate("kg/hr") <= getMinimumFlow()) {
+      if (!hasTransportableMaterial(streams.get(k))) {
         continue;
       }
       double p = streams.get(k).getThermoSystem().getPhase(0).getPressure();
@@ -281,7 +282,7 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
         continue;
       }
       // Skip streams with negligible flow to avoid mixing in zero/negative moles
-      if (streams.get(k).getFlowRate("kg/hr") <= getMinimumFlow()) {
+      if (!hasTransportableMaterial(streams.get(k))) {
         continue;
       }
 
@@ -351,6 +352,25 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
   }
 
   /**
+   * Keeps any positive passive inventory on the active material path, without a tracer-size cutoff.
+   *
+   * @param inlet candidate material stream
+   * @return whether its carrier must participate in the physical mix
+   */
+  private boolean hasTransportableMaterial(StreamInterface inlet) {
+    if (inlet.getFlowRate("kg/hr") > getMinimumFlow()) {
+      return true;
+    }
+    if (!inlet.getFluid().getAqueousTracerState().hasPositiveMass()) {
+      return false;
+    }
+    if (inlet.getFluid().getTotalNumberOfMoles() <= 0.0) {
+      throw new IllegalStateException("Mixer cannot transport positive tracer without carrier inventory");
+    }
+    return true;
+  }
+
+  /**
    * Return inlet indices in a deterministic thermodynamic order.
    *
    * <p>
@@ -365,7 +385,7 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
   private List<Integer> getCanonicalStreamIndices(boolean activeOnly) {
     List<Integer> indices = new ArrayList<Integer>();
     for (int streamIndex = 0; streamIndex < streams.size(); streamIndex++) {
-      if (!activeOnly || streams.get(streamIndex).getFlowRate("kg/hr") > getMinimumFlow()) {
+      if (!activeOnly || hasTransportableMaterial(streams.get(streamIndex))) {
         indices.add(streamIndex);
       }
     }
@@ -804,9 +824,11 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
     final PhaseType phase;
     final boolean multiPhaseCheck;
     final double enthalpy;
+    final AqueousTracerState aqueousTracers;
 
     InletState(SystemInterface fluid, boolean adiabatic) {
       this.fluid = fluid;
+      aqueousTracers = fluid.getAqueousTracerState();
       phase = fluid.getPhase(0).getType();
       multiPhaseCheck = fluid.doMultiPhaseCheck();
       enthalpy = adiabatic ? initializedEnthalpy(fluid) : 0.0;
@@ -818,8 +840,8 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
     }
 
     boolean matches(SystemInterface current, boolean adiabatic) {
-      return current == fluid && phase == current.getPhase(0).getType()
-          && multiPhaseCheck == current.doMultiPhaseCheck()
+      return current == fluid && aqueousTracers.equals(current.getAqueousTracerState())
+          && phase == current.getPhase(0).getType() && multiPhaseCheck == current.doMultiPhaseCheck()
           && (!adiabatic || (Double.isFinite(enthalpy) && Double.compare(enthalpy, initializedEnthalpy(current)) == 0));
     }
   }
@@ -917,6 +939,14 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
    * @param id calculation identifier
    */
   private void finishRun(UUID id) {
+    AqueousTracerState tracers = AqueousTracerState.empty();
+    for (StreamInterface inlet : streams) {
+      tracers = tracers.plus(inlet.getFluid().getAqueousTracerState());
+    }
+    if (!tracers.isEmpty()) {
+      mixedStream.getFluid().setAqueousTracerState(tracers);
+    }
+
     updateRecalculationState();
     mixedStream.setCalculationIdentifier(id);
     setCalculationIdentifier(id);
@@ -972,7 +1002,7 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
     // thermoSystem2.display();
     if (streams.size() >= 2) {
       mixStream();
-      if (mixedStream.getFlowRate("kg/hr") > getMinimumFlow()) {
+      if (hasTransportableMaterial(mixedStream)) {
         mixedStream.setPressure(lowestPressure);
         enthalpy = calcMixStreamEnthalpy();
         // System.out.println("temp guess " + guessTemperature());
@@ -1010,7 +1040,7 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
         isActive(false);
       }
     } else {
-      if (mixedStream.getFlowRate("kg/hr") > getMinimumFlow()) {
+      if (hasTransportableMaterial(mixedStream)) {
         // testOps.TPflash();
         mixedStream.getThermoSystem().init(2);
       } else {

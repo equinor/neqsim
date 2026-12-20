@@ -1,5 +1,6 @@
 ---
 name: book-author
+last_verified: "2026-12-20"
 description: >
   Creates and manages scientific book projects in PaperLab. Handles the full
   lifecycle: project scaffolding, chapter writing with LaTeX equations, notebook
@@ -27,7 +28,7 @@ LaTeX equations, and publication-quality rendering.
 
 Before ANY book-related work, load and read the book creation skill:
 ```
-neqsim-paperlab/skills/book-creation/SKILL.md
+.github/skills/book-creation/SKILL.md
 ```
 
 This contains the complete reference for book.yaml structure, equation handling,
@@ -37,7 +38,7 @@ When the book contains any quantitative claim derived from a NeqSim
 simulation (i.e., almost always for NeqSim-related books), ALSO load:
 
 ```
-neqsim-paperlab/skills/neqsim-in-writing/SKILL.md
+.github/skills/neqsim-in-writing/SKILL.md
 ```
 
 It defines the dual-boot setup cell, claim-to-test linkage, equation-to-Java
@@ -47,9 +48,9 @@ results-table injection.
 For student-facing textbook release work, load these skills as needed:
 
 ```
-neqsim-paperlab/skills/paperlab-student-readability/SKILL.md
+.github/skills/paperlab-student-readability/SKILL.md
 neqsim-paperlab/skills/paperlab-chapter-flow-editor/SKILL.md
-neqsim-paperlab/skills/paperlab-scientific-traceability-audit/SKILL.md
+.github/skills/paperlab-scientific-traceability-audit/SKILL.md
 neqsim-paperlab/skills/paperlab-book-typesetting-release/SKILL.md
 ```
 
@@ -199,7 +200,7 @@ that produces a publisher-quality book. You are responsible for verifying the
 final PDF meets professional typesetting standards. Load
 `skills/paperlab-book-typesetting-release/SKILL.md` for the final release
 checklist and see section "7a. Professional Typesetting" of
-`skills/book-creation/SKILL.md` for the renderer details.
+`.github/skills/book-creation/SKILL.md` for the renderer details.
 
 After running `book-render --format pdf`, open `submission/book.pdf` and
 verify ALL of the following:
@@ -231,8 +232,8 @@ by hand.
 
 Every numeric value, equation prediction, or qualitative behavioral claim that
 depends on NeqSim must trace to a runnable artifact. See
-`skills/neqsim-in-writing/SKILL.md` and
-`skills/paperlab-scientific-traceability-audit/SKILL.md` for the full pattern.
+`.github/skills/neqsim-in-writing/SKILL.md` and
+`.github/skills/paperlab-scientific-traceability-audit/SKILL.md` for the full pattern.
 Minimum acceptance criteria for every chapter:
 
 - [ ] Notebook starts with the dual-boot setup cell.

@@ -79,8 +79,8 @@ Those files are intentionally not exposed as individual VS Code Chat agents; use
 as the clean entry point.
 
 To refresh the VS Code export, run `neqsim paperlab install --vscode`. Power users who need
-the legacy direct specialist-agent surface can run `neqsim paperlab install --vscode --include-internal`;
-the canonical sources still remain under `neqsim-paperlab/`.
+the legacy direct specialist-agent surface can run `neqsim paperlab install --vscode --include-internal`.
+See [PaperLab's export guide](../../neqsim-paperlab/README.md#vs-code-agent-export) for the skill sources.
 
 **Examples:**
 ```

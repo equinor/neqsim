@@ -4110,7 +4110,11 @@ public class TPflash extends Flash {
         || system.doSolidPhaseCheck() || system.isMultiphaseWaxCheck() || !isBalancedEquilibriumCandidate(system)) {
       return null;
     }
-    if (!system.hasPhaseType(PhaseType.AQUEOUS)
+    // A wet gas/oil split can lose its gas while testing for free water. Retain the already verified
+    // split so the single-phase Gibbs comparison can reject that collapse without a second flash.
+    boolean wetGasOil = system.hasPhaseType(PhaseType.GAS) && system.hasPhaseType(PhaseType.OIL)
+        && system.hasComponent("water") && system.getComponent("water").getz() > 0.0;
+    if (!wetGasOil && !system.hasPhaseType(PhaseType.AQUEOUS)
         && !hasPotentialAsymmetricNeutralInstability(MULTIPHASE_ENDPOINT_CRITICAL_TEMPERATURE_MARGIN)) {
       return null;
     }

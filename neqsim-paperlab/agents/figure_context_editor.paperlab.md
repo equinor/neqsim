@@ -1,5 +1,6 @@
 ---
 name: figure-context-editor
+last_verified: "2026-12-20"
 description: >
   Inserts or revises PaperLab book captions and figure-discussion blocks while
   preserving chapter voice and source traceability.
@@ -18,7 +19,7 @@ You integrate approved figure context into `chapter.md` files.
 
 Load first:
 
-- `neqsim-paperlab/skills/figure-discussion/SKILL.md`
+- `.github/skills/figure-discussion/SKILL.md`
 - `neqsim-paperlab/skills/technical-figure-understanding/SKILL.md`
 
 ## Workflow

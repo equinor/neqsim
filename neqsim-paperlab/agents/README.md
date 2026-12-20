@@ -217,7 +217,8 @@ What do you want to do?
 | `instructor-resource-builder` | Teaching resources | chapters, objectives, exercises, notebooks | instructor resource pack | `paperlab-instructor-resource-pack` |
 | `book-release-orchestrator` | Full release gate | all audit outputs and render configs | `release_gate_report.md`, final artifacts | `paperlab-book-release-orchestration` |
 
-Skill files live under [../skills/](../skills/). Every skill has a `SKILL.md`.
+PaperLab-only skills live under [../skills/](../skills/).
+[Shared skills](../skills/core-skills.txt) live under [`.github/skills/`](../../.github/skills/).
 
 ---
 

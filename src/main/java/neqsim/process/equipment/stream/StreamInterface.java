@@ -9,6 +9,7 @@ package neqsim.process.equipment.stream;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.standards.gasquality.Standard_ISO6976;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.tracer.AqueousTracerState;
 
 /**
  * StreamInterface interface.
@@ -17,6 +18,98 @@ import neqsim.thermo.system.SystemInterface;
  * @version $Id: $Id
  */
 public interface StreamInterface extends ProcessEquipmentInterface {
+  /**
+   * Supplies a passive aqueous tracer with the conventional kg/hr stream API.
+   *
+   * @param name tracer identity, independent of EOS species
+   * @param kgPerHour nonnegative finite tracer mass flow in kg/hr
+   */
+  default void setAqueousTracer(String name, double kgPerHour) {
+    setAqueousTracer(name, kgPerHour, "kg/hr", "EXPLICIT_STREAM_INPUT:" + getName());
+  }
+
+  /**
+   * Replaces one tracer's amount and original provenance without modifying EOS composition.
+   *
+   * @param name nonblank tracer identity
+   * @param value nonnegative finite mass flow
+   * @param unit kg/s, kg/sec, kg/h, kg/hr, g/s, g/hr, mg/s, mg/hr or lb/hr
+   * @param source nonblank measurement or explicit project-assumption reference
+   */
+  default void setAqueousTracer(String name, double value, String unit, String source) {
+    double mass = AqueousTracerReport.toKgPerSecond(value, unit);
+    SystemInterface fluid = getFluid();
+    if (fluid == null || (mass > 0.0 && fluid.getTotalNumberOfMoles() <= 0.0)) {
+      throw new IllegalStateException("A positive tracer requires a nonempty native carrier fluid");
+    }
+    fluid.setAqueousTracerState(fluid.getAqueousTracerState().with(name, mass, source));
+  }
+
+  /**
+   * Reads one passive tracer mass flow, returning zero for an absent identity.
+   *
+   * @param name tracer identity
+   * @param unit supported mass-flow unit
+   * @return tracer mass flow in the requested unit
+   */
+  default double getAqueousTracer(String name, String unit) {
+    return AqueousTracerReport.fromKgPerSecond(getFluid().getAqueousTracerState().getMassKg(name), unit);
+  }
+
+  /**
+   * Removes a tracer identity explicitly; zeroing its amount would instead retain its provenance.
+   *
+   * @param name tracer identity
+   */
+  default void removeAqueousTracer(String name) {
+    getFluid().setAqueousTracerState(getFluid().getAqueousTracerState().without(name));
+  }
+
+  /** Removes all passive tracer identities from this native stream material. */
+  default void clearAqueousTracers() {
+    getFluid().setAqueousTracerState(AqueousTracerState.empty());
+  }
+
+  /**
+   * Recharacterizes the carrier using a cloned replacement while retaining this stream's tracers.
+   *
+   * <p>
+   * Ordinary setFluid/setThermoSystem adopts the replacement's complete tracer state, including an empty state. This
+   * explicitly named operation instead preserves extensive tracer amounts; it does not scale them to the replacement
+   * flow or mutate the supplied replacement object.
+   * </p>
+   *
+   * @param replacement replacement EOS carrier fluid, cloned before tracer assignment
+   */
+  default void replaceFluidPreservingAqueousTracers(SystemInterface replacement) {
+    if (replacement == null) {
+      throw new IllegalArgumentException("Replacement fluid is required");
+    }
+    SystemInterface copy = replacement.clone();
+    AqueousTracerState retained = getFluid().getAqueousTracerState();
+    if (retained.hasPositiveMass() && copy.getTotalNumberOfMoles() <= 0.0) {
+      throw new IllegalArgumentException("A positive tracer requires a nonempty replacement carrier");
+    }
+    copy.setAqueousTracerState(retained);
+    setFluid(copy);
+  }
+
+  /** @return immutable concentrations on explicitly named carrier mass bases, without assumed PTB conditions */
+  default AqueousTracerReport getAqueousTracerReport() {
+    return AqueousTracerReport.capture(this);
+  }
+
+  /**
+   * Captures concentrations including PTB on an explicitly flashed reference-liquid basis.
+   *
+   * @param referenceTemperatureK reference temperature in K
+   * @param referencePressurePa reference pressure in Pa
+   * @return immutable report with reference conditions and denominator labels
+   */
+  default AqueousTracerReport getAqueousTracerReport(double referenceTemperatureK, double referencePressurePa) {
+    return AqueousTracerReport.capture(this, referenceTemperatureK, referencePressurePa);
+  }
+
   /** {@inheritDoc} */
   @Override
   public SystemInterface getThermoSystem();

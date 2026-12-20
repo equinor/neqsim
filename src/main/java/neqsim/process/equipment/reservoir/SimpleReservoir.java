@@ -350,7 +350,13 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * setReservoirFluid.
+   * Initializes the tank from phase volumes at reservoir conditions.
+   *
+   * <p>
+   * If a positive water volume requires a new water component, the configured mixing rule is rebuilt for the expanded
+   * component list. For custom binary interaction parameters, include water before setting the rule and tuning the
+   * parameters so that the tank does not need to rebuild the interaction matrices.
+   * </p>
    *
    * @param thermoSystem a {@link neqsim.thermo.system.SystemInterface} object
    * @param gasVolume initial gas volume in untranslated EOS m3 at reservoir conditions
@@ -368,7 +374,12 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     ops.TPflash();
 
     if (waterVolume > 1e-10 && !thermoSystem.hasPhaseType("aqueous")) {
+      boolean newComponent = !thermoSystem.hasComponent("water");
       thermoSystem.addComponent("water", thermoSystem.getTotalNumberOfMoles());
+      if (newComponent) {
+        // The first flash sized the binary interaction matrices for the dry component list.
+        thermoSystem.setMixingRule(thermoSystem.getMixingRule());
+      }
       ops.TPflash();
     }
 

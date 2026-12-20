@@ -38,7 +38,7 @@ jobs:
       - name: Set up Maven Central Repository
         uses: actions/setup-java@v6
         with:
-          java-version: '21'
+          java-version: '8'
           distribution: 'temurin'
           server-id: central
           server-username: MAVEN_USERNAME
@@ -54,16 +54,35 @@ jobs:
       # Package an inventory that matches this commit; the generator is stdlib-only.
       - name: Regenerate engineering capability inventory for this release
         run: python3 devtools/build_engineering_coverage.py
+      - name: Test Java 8 process flash
+        run: ./mvnw -B -ntp -f pomJava8.xml -pl :neqsim-process test '-Dtest=ThermodynamicOperationsTest#testFlash' -Dsurefire.failIfNoSpecifiedTests=true -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }}
       # --- Java 8 artifact ---
       - name: Publish package (Java 8)
-        run: ./mvnw -f pomJava8.xml -P release --batch-mode clean deploy -Dtest=GeneralCapabilityRunnerTest -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }} -ntp
+        run: ./mvnw -f pomJava8.xml -P release --batch-mode clean deploy -DskipTests -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }} -ntp
         env:
           MAVEN_USERNAME: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
           MAVEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_SIGNING_KEY_PASSWORD }}
       # --- Java 17 artifact ---
+      - name: Set up Java 21 environment
+        uses: actions/setup-java@v6
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          server-id: central
+          server-username: MAVEN_USERNAME
+          server-password: MAVEN_PASSWORD
+          gpg-private-key: ${{ secrets.GPG_SIGNING_KEY }}
+          gpg-passphrase: MAVEN_GPG_PASSPHRASE
+          cache: 'maven'
+      - name: Test Java 17 process flash
+        run: ./mvnw -B -ntp -pl :neqsim-process test '-Dtest=ThermodynamicOperationsTest#testFlash' -Dsurefire.failIfNoSpecifiedTests=true -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }}
+      - name: Install MCP library for its test
+        run: ./mvnw -B -ntp -pl :neqsim-agentic -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }}
+      - name: Test MCP library
+        run: ./mvnw -B -ntp -pl :neqsim-agentic test -Dtest=GeneralCapabilityRunnerTest -Dsurefire.failIfNoSpecifiedTests=true -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }}
       - name: Publish package
-        run: ./mvnw -P release --batch-mode clean deploy -Dtest=GeneralCapabilityRunnerTest -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }} -ntp
+        run: ./mvnw -P release --batch-mode clean deploy -DskipTests -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }} -ntp
         env:
           MAVEN_USERNAME: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
           MAVEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}

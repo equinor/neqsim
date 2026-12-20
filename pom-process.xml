@@ -33,8 +33,9 @@
 		<checkstyle.version>14.5.0</checkstyle.version>
 		<skipFlattening>false</skipFlattening>
 		<argLine></argLine>
-		<!-- Exclude slow and benchmark tests by default. Run with -DexcludedTestGroups= to include all tests.
-		     "benchmark" marks assertion-free profiling classes that only emit reports; they are never run in CI. -->
+		<!-- Exclude slow and benchmark tests by default. Run with -DexcludedTestGroups= to include
+		all tests. "benchmark" marks assertion-free profiling classes that only emit reports; they are
+		never run in CI. -->
 		<excludedTestGroups>slow,benchmark</excludedTestGroups>
 		<surefire.forkCount>1</surefire.forkCount>
 		<!-- Keep Maven PMD's default rules and report locations for full Code Health runs. -->
@@ -109,7 +110,8 @@
 			<scope>test</scope>
 		</dependency>
 		<dependency>
-			<!-- Layering rules for the planned module split; see src/test/java/neqsim/ArchitectureLayeringTest.java. -->
+			<!-- Layering rules for the planned module split; see
+			src/test/java/neqsim/ArchitectureLayeringTest.java. -->
 			<groupId>com.tngtech.archunit</groupId>
 			<artifactId>archunit</artifactId>
 			<version>1.5.1</version>
@@ -225,16 +227,19 @@
 						<groupId>com.github.spotbugs</groupId>
 						<artifactId>spotbugs-maven-plugin</artifactId>
 						<configuration>
-							<!-- This reporting profile analyzes the canonical archive, including NeqSim rules. -->
+							<!-- This reporting profile analyzes the canonical archive, including
+							NeqSim rules. -->
 							<failOnError>true</failOnError>
 							<maxHeap>2048</maxHeap>
 							<jvmArgs>-XX:ActiveProcessorCount=2</jvmArgs>
 							<!-- Sorted archive entries avoid filesystem-dependent inference order. -->
 							<classFilesDirectory>${project.build.directory}/code-health-input</classFilesDirectory>
 							<nested>true</nested>
-							<!-- Native spotbugsXml.xml is always retained; omit the duplicate XDoc report. -->
+							<!-- Native spotbugsXml.xml is always retained; omit the duplicate XDoc
+							report. -->
 							<xmlOutput>false</xmlOutput>
-							<!-- NeqSim rules from devtools/spotbugs-neqsim-rules; install that project first. -->
+							<!-- NeqSim rules from devtools/spotbugs-neqsim-rules; install that
+							project first. -->
 							<plugins>
 								<plugin>
 									<groupId>com.equinor.neqsim</groupId>
@@ -269,12 +274,16 @@
 					<execution>
 						<id>generate-s8-compatibility-api</id>
 						<phase>generate-sources</phase>
-						<goals><goal>run</goal></goals>
+						<goals>
+							<goal>run</goal>
+						</goals>
 						<configuration>
 							<target>
-								<ant antfile="${project.basedir}/devtools/s8-compat.xml" inheritAll="false">
-									<property name="source" location="${project.basedir}/src/main/java/neqsim/process/equipment/reactor"/>
-									<property name="output" location="${project.build.directory}/s8"/>
+								<ant antfile="${project.basedir}/devtools/s8-compat.xml"
+									inheritAll="false">
+									<property name="source"
+										location="${project.basedir}/src/main/java/neqsim/process/equipment/reactor" />
+									<property name="output" location="${project.build.directory}/s8" />
 								</ant>
 							</target>
 						</configuration>
@@ -289,8 +298,14 @@
 					<execution>
 						<id>include-s8-compatibility-api</id>
 						<phase>generate-sources</phase>
-						<goals><goal>add-source</goal></goals>
-						<configuration><sources><source>${project.build.directory}/s8</source></sources></configuration>
+						<goals>
+							<goal>add-source</goal>
+						</goals>
+						<configuration>
+							<sources>
+								<source>${project.build.directory}/s8</source>
+							</sources>
+						</configuration>
 					</execution>
 				</executions>
 			</plugin>
@@ -363,7 +378,8 @@
 				<artifactId>maven-compiler-plugin</artifactId>
 				<version>3.16.0</version>
 				<configuration>
-					<release>17</release> <!-- The modern build requires JDK 21; output targets Java 17. -->
+					<release>17</release> <!-- The modern build requires JDK 21; output targets Java
+					17. -->
 					<encoding>${project.build.sourceEncoding}</encoding>
 					<!-- Uncomment below to get compiler warnings
 					<compilerArgs>
@@ -394,11 +410,17 @@
 				<artifactId>maven-surefire-plugin</artifactId>
 				<version>3.7.0</version>
 				<configuration>
-					<!-- Preserve any Jacoco agent injection (@{argLine}) and add required module opens for XStream reflection when running tests on JDK >= 11 -->
-					<argLine>@{argLine} -Xmx3g --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED</argLine>
-					<!-- Keep class execution order identical across filesystems and operating systems. -->
+					<!-- Preserve any Jacoco agent injection (@{argLine}) and add required module
+					opens for XStream reflection when running tests on JDK >= 11 -->
+					<argLine>@{argLine} -Xmx3g --add-opens=java.base/java.util=ALL-UNNAMED
+						--add-opens=java.base/java.lang=ALL-UNNAMED
+						--add-opens=java.base/java.io=ALL-UNNAMED
+						--add-opens=java.base/java.lang.reflect=ALL-UNNAMED</argLine>
+					<!-- Keep class execution order identical across filesystems and operating
+					systems. -->
 					<runOrder>alphabetical</runOrder>
-					<!-- Test classes run in one JVM by default. CI sets -Dsurefire.forkCount=3 to run
+					<!-- Test classes run in one JVM by default. CI sets -Dsurefire.forkCount=3 to
+					run
 					     classes in parallel JVMs (each with its own static state); reuseForks keeps JVM start-up cost low. -->
 					<forkCount>${surefire.forkCount}</forkCount>
 					<reuseForks>true</reuseForks>
@@ -410,8 +432,12 @@
 				<artifactId>maven-failsafe-plugin</artifactId>
 				<version>3.7.0</version>
 				<configuration>
-					<!-- Preserve any Jacoco agent injection (@{argLine}) and add required module opens for XStream reflection when running tests on JDK >= 11 -->
-					<argLine>@{argLine} -Xmx3g --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED</argLine>
+					<!-- Preserve any Jacoco agent injection (@{argLine}) and add required module
+					opens for XStream reflection when running tests on JDK >= 11 -->
+					<argLine>@{argLine} -Xmx3g --add-opens=java.base/java.util=ALL-UNNAMED
+						--add-opens=java.base/java.lang=ALL-UNNAMED
+						--add-opens=java.base/java.io=ALL-UNNAMED
+						--add-opens=java.base/java.lang.reflect=ALL-UNNAMED</argLine>
 				</configuration>
 			</plugin>
 			<plugin>

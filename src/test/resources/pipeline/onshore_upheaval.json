@@ -1,0 +1,27 @@
+{
+  "caseId": "route-doc-case",
+  "geometry": {
+    "outsideDiameterM": 0.6,
+    "wallThicknessM": 0.012,
+    "coverDepthM": 1.2,
+    "soilPrismWidthM": 0.65,
+    "reference": "Survey"
+  },
+  "elasticModel": {
+    "profileBasis": "ELASTIC_HALF_SINE_FROM_STRAIGHT_PIPE",
+    "youngsModulusPa": 207000000000,
+    "reference": "Elastic pinned model"
+  },
+  "forceAndProfile": {
+    "effectiveCompressiveForceN": 6000000,
+    "imperfectionHeightM": 0.15,
+    "imperfectionSpanM": 25,
+    "reference": "Force analysis and survey"
+  },
+  "resistance": {
+    "effectiveSoilUnitWeightNPerM3": 10000,
+    "effectivePipeWeightNPerM": 500,
+    "loadFactor": 1.2,
+    "reference": "Weight prism"
+  }
+}

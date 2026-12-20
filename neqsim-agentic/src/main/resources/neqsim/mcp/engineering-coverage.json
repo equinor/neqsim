@@ -255,6 +255,79 @@
       }
     },
     {
+      "id": "buried-pipe-restraint",
+      "title": "Buried-pipe friction, virtual anchor, movement and load-case assessment",
+      "domain": "mechanical-design",
+      "tool": "runCapability",
+      "apis": [
+        "neqsim.process.mechanicaldesign.pipeline.BuriedPipeRestraintAnalysis"
+      ],
+      "skills": [
+        "neqsim-standards-lookup",
+        "neqsim-capability-map"
+      ],
+      "agents": [
+        "mechanical-design"
+      ],
+      "testSources": [
+        "src/test/java/neqsim/process/mechanicaldesign/pipeline/BuriedPipeRestraintAnalysisTest.java",
+        "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+      ],
+      "limitations": "Straight elastic axial restraint with a constant-friction soil envelope, explicit sourced material and stress criteria, actual operating/test/shut-in/cold load cases and signed force/movement. Zero friction and insufficient embedded length retain null or referral results. No curved route, nonlinear soil, bending, detailed anchor sizing or fully qualified code stress analysis is implied. Engineering review remains required.",
+      "operations": [
+        {
+          "id": "buried-pipe-load-cases",
+          "classification": "supported",
+          "api": "neqsim.process.mechanicaldesign.pipeline.BuriedPipeRestraintAnalysis",
+          "method": "calculateJson",
+          "signature": "String neqsim.process.mechanicaldesign.pipeline.BuriedPipeRestraintAnalysis.calculateJson(String)",
+          "units": {
+            "inputs": {
+              "geometry": "m",
+              "stress": "MPa",
+              "temperature": "degC",
+              "unitWeight": "N/m3",
+              "density": "kg/m3"
+            },
+            "outputs": {
+              "stress": "MPa",
+              "axialForce": "N",
+              "friction": "N/m",
+              "virtualAnchorLength": "m or null",
+              "movement": "m or null"
+            }
+          },
+          "applicability": "Straight elastic axial restraint with a constant-friction soil envelope, explicit sourced material and stress criteria, actual operating/test/shut-in/cold load cases and signed force/movement. Zero friction and insufficient embedded length retain null or referral results. No curved route, nonlinear soil, bending, detailed anchor sizing or fully qualified code stress analysis is implied. Engineering review remains required.",
+          "route": "runCapability action=invoke",
+          "example": {
+            "arguments": [
+              "{\n  \"pipe\": {\n    \"outsideDiameterM\": 0.6096,\n    \"wallThicknessM\": 0.01031,\n    \"smysMPa\": 448.0,\n    \"youngsModulusMPa\": 207000.0,\n    \"poissonRatio\": 0.3,\n    \"thermalExpansionPerK\": 1.17e-05,\n    \"steelDensityKgM3\": 7850.0,\n    \"reference\": \"Synthetic worked route geometry and elastic material basis\"\n  },\n  \"soil\": {\n    \"centrelineDepthM\": 1.2,\n    \"unitWeightNPerM3\": 18000.0,\n    \"overburdenMultiplier\": 2.0,\n    \"lowerFrictionCoefficient\": 0.3,\n    \"upperFrictionCoefficient\": 0.6,\n    \"coatingFactor\": 1.0,\n    \"reference\": \"Synthetic constant-friction project envelope; geotechnical review required\"\n  },\n  \"limits\": {\n    \"code\": \"ASME_B31_8\",\n    \"edition\": \"project-screening\",\n    \"longitudinalFactor\": 0.9,\n    \"combinedFactor\": 0.9,\n    \"combinedCriterion\": \"TRESCA\",\n    \"reference\": \"Explicit illustrative project limits; licensed table verification open\"\n  },\n  \"cases\": [\n    {\n      \"id\": \"operation\",\n      \"pressureMPa\": 10.0,\n      \"operatingTemperatureC\": 50.0,\n      \"installationTemperatureC\": 5.0,\n      \"contentsDensityKgM3\": 80.0,\n      \"strengthTemperatureFactor\": 1.0,\n      \"reference\": \"Synthetic maximum-temperature operating case\"\n    },\n    {\n      \"id\": \"hydrotest\",\n      \"pressureMPa\": 12.5,\n      \"operatingTemperatureC\": 5.0,\n      \"installationTemperatureC\": 5.0,\n      \"contentsDensityKgM3\": 1000.0,\n      \"strengthTemperatureFactor\": 1.0,\n      \"reference\": \"Synthetic ambient water test\"\n    },\n    {\n      \"id\": \"shutin\",\n      \"pressureMPa\": 10.0,\n      \"operatingTemperatureC\": 8.0,\n      \"installationTemperatureC\": 5.0,\n      \"contentsDensityKgM3\": 80.0,\n      \"strengthTemperatureFactor\": 1.0,\n      \"reference\": \"Synthetic ground-temperature shut-in\"\n    },\n    {\n      \"id\": \"cold\",\n      \"pressureMPa\": 0.0,\n      \"operatingTemperatureC\": -20.0,\n      \"installationTemperatureC\": 5.0,\n      \"contentsDensityKgM3\": 0.0,\n      \"strengthTemperatureFactor\": 1.0,\n      \"reference\": \"Synthetic minimum-temperature tensile case\"\n    }\n  ],\n  \"anchorForceThresholdN\": 2000000.0,\n  \"endMovementThresholdM\": 0.1,\n  \"availableBuriedLengthM\": 1000.0\n}\n"
+            ],
+            "parameterTypes": [
+              "String"
+            ],
+            "expected": {
+              "status": "CALCULATED_REVIEW_REQUIRED",
+              "engineeringApprovalRequired": true,
+              "codeConformityStatus": "NOT_VERIFIED"
+            },
+            "comparison": "Selected fields after decoding result JSON text",
+            "absoluteTolerance": 1e-10
+          },
+          "evidenceSources": [
+            "src/test/java/neqsim/process/mechanicaldesign/pipeline/BuriedPipeRestraintAnalysisTest.java",
+            "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+          ]
+        }
+      ],
+      "evidence": {
+        "route": "declared",
+        "testSources": "present",
+        "execution": "not_recorded",
+        "engineeringQualification": "not_assessed"
+      }
+    },
+    {
       "id": "compositional-reservoir-history",
       "title": "Frozen-EOS compositional tank replay and bounded volume matching",
       "domain": "reservoir",
@@ -1626,6 +1699,477 @@
       }
     },
     {
+      "id": "onshore-b31-pipeline-design",
+      "title": "Typed B31.4/B31.8 explicit-factor pipeline screening",
+      "domain": "mechanical-design",
+      "tool": "runCapability",
+      "apis": [
+        "neqsim.process.mechanicaldesign.pipeline.AsmePipelineDesignInput",
+        "neqsim.process.mechanicaldesign.pipeline.AsmePipelineDesignCalculator",
+        "neqsim.process.mechanicaldesign.pipeline.AsmePipelineAssessment",
+        "neqsim.process.mechanicaldesign.pipeline.OnshorePipelineScreening",
+        "neqsim.process.engineering.calculation.AsmeB314PipelineDesignKernel",
+        "neqsim.process.engineering.calculation.AsmeB318PipelineDesignKernel"
+      ],
+      "skills": [
+        "neqsim-standards-lookup",
+        "neqsim-capability-map"
+      ],
+      "agents": [
+        "mechanical-design"
+      ],
+      "testSources": [
+        "src/test/java/neqsim/process/engineering/calculation/AsmePipelineDesignKernelTest.java",
+        "src/test/java/neqsim/process/mechanicaldesign/pipeline/OnshorePipelineScreeningTest.java",
+        "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+      ],
+      "limitations": "Straight elastic pipe on explicit project/code/company factors and declared wall/test bases. Equation adapters for unamended 2022/2025; licensed factor tables and conformity are not verified. Preserve CALCULATED_REVIEW_REQUIRED, independent failed checks and specialist referrals. Bends, supports, fatigue, fracture, geohazards and complete load cases require their own assessments.",
+      "operations": [
+        {
+          "id": "b318-project-basis-screen",
+          "classification": "supported",
+          "api": "neqsim.process.mechanicaldesign.pipeline.OnshorePipelineScreening",
+          "method": "calculateB318Json",
+          "signature": "String neqsim.process.mechanicaldesign.pipeline.OnshorePipelineScreening.calculateB318Json(String)",
+          "units": {
+            "inputs": {
+              "geometry": "m",
+              "pressure": "MPa differential",
+              "temperature": "degC",
+              "factor": "dimensionless with source"
+            },
+            "outputs": {
+              "stress": "MPa",
+              "wall": "m",
+              "weight": "kg/m",
+              "utilization": "dimensionless"
+            }
+          },
+          "applicability": "Straight elastic pipe on explicit project/code/company factors and declared wall/test bases. Equation adapters for unamended 2022/2025; licensed factor tables and conformity are not verified. Preserve CALCULATED_REVIEW_REQUIRED, independent failed checks and specialist referrals. Bends, supports, fatigue, fracture, geohazards and complete load cases require their own assessments.",
+          "route": "runCapability action=invoke",
+          "example": {
+            "arguments": [
+              "{\n  \"edition\": \"2025\",\n  \"caseId\": \"synthetic-X65\",\n  \"geometry\": {\n    \"outsideDiameterM\": 0.6096,\n    \"nominalWallM\": 0.01031,\n    \"corrosionAllowanceM\": 0.0,\n    \"fabricationToleranceFraction\": 0.0,\n    \"wallBasis\": \"NOMINAL_LESS_ALLOWANCE\"\n  },\n  \"material\": {\n    \"grade\": \"X65; illustrative 448 MPa basis\",\n    \"smysMPa\": 448.0,\n    \"youngsModulusMPa\": 207000.0,\n    \"poissonRatio\": 0.3,\n    \"thermalExpansionPerK\": 1.17e-05,\n    \"steelDensityKgM3\": 7850.0\n  },\n  \"pressures\": {\n    \"designPressureMPa\": 10.0,\n    \"operatingPressureMPa\": 10.0,\n    \"testPressureMPa\": 12.5,\n    \"testPressureBasis\": \"DESIGN_PRESSURE\"\n  },\n  \"temperatures\": {\n    \"installationTemperatureC\": 5.0,\n    \"operatingTemperatureC\": 50.0\n  },\n  \"site\": {\n    \"locationClass\": 1,\n    \"classDivision\": 2,\n    \"facility\": \"LINE_PIPE\"\n  },\n  \"restraint\": \"RESTRAINED\",\n  \"stressCriterion\": \"VON_MISES\",\n  \"bendRadiusM\": 0.0,\n  \"factors\": {\n    \"DESIGN_FACTOR\": {\n      \"value\": 0.72,\n      \"origin\": \"PROJECT\",\n      \"reference\": \"Synthetic project example; licensed table verification remains open\"\n    },\n    \"JOINT_FACTOR\": {\n      \"value\": 1.0,\n      \"origin\": \"PROJECT\",\n      \"reference\": \"Synthetic project example; licensed table verification remains open\"\n    },\n    \"TEMPERATURE_FACTOR\": {\n      \"value\": 1.0,\n      \"origin\": \"PROJECT\",\n      \"reference\": \"Synthetic project example; licensed table verification remains open\"\n    },\n    \"LONGITUDINAL_LIMIT\": {\n      \"value\": 0.9,\n      \"origin\": \"PROJECT\",\n      \"reference\": \"Synthetic project example; licensed table verification remains open\"\n    },\n    \"COMBINED_LIMIT\": {\n      \"value\": 0.9,\n      \"origin\": \"PROJECT\",\n      \"reference\": \"Synthetic project example; licensed table verification remains open\"\n    },\n    \"MINIMUM_TEST_RATIO\": {\n      \"value\": 1.25,\n      \"origin\": \"PROJECT\",\n      \"reference\": \"Synthetic project example; licensed table verification remains open\"\n    },\n    \"MAXIMUM_TEST_STRESS_FACTOR\": {\n      \"value\": 0.95,\n      \"origin\": \"PROJECT\",\n      \"reference\": \"Synthetic project example; licensed table verification remains open\"\n    },\n    \"TEST_TEMPERATURE_FACTOR\": {\n      \"value\": 1.0,\n      \"origin\": \"PROJECT\",\n      \"reference\": \"Synthetic project example; licensed table verification remains open\"\n    },\n    \"MINIMUM_BEND_RADIUS_RATIO\": {\n      \"value\": 40.0,\n      \"origin\": \"PROJECT\",\n      \"reference\": \"Synthetic project example; licensed table verification remains open\"\n    },\n    \"MAXIMUM_DIAMETER_WALL_RATIO\": {\n      \"value\": 100.0,\n      \"origin\": \"PROJECT\",\n      \"reference\": \"Synthetic project example; licensed table verification remains open\"\n    }\n  },\n  \"standardWallsM\": [\n    0.01191,\n    0.00953,\n    0.01031,\n    0.01113\n  ],\n  \"wallCatalogueReference\": \"Illustrative NPS24 availability; verify project catalogue\",\n  \"projectFacts\": {\n    \"SOUR_SERVICE\": false,\n    \"HYDROGEN_SERVICE\": false,\n    \"CO2_SERVICE\": false,\n    \"FAULT_CROSSING\": false,\n    \"LANDSLIDE_CROSSING\": false,\n    \"HDD_CROSSING\": false,\n    \"RIVER_CROSSING\": false,\n    \"AC_INTERFERENCE\": false,\n    \"PLANNED_CLASS_CHANGE\": false,\n    \"DECOMPRESSION_LIQUID\": false\n  }\n}\n"
+            ],
+            "parameterTypes": [
+              "String"
+            ],
+            "expected": {
+              "status": "CALCULATED_REVIEW_REQUIRED",
+              "value.longitudinalStressMPa": -20.2949083414161
+            },
+            "comparison": "Selected fields after decoding result JSON text",
+            "absoluteTolerance": 1e-10
+          },
+          "evidenceSources": [
+            "src/test/java/neqsim/process/engineering/calculation/AsmePipelineDesignKernelTest.java",
+            "src/test/java/neqsim/process/mechanicaldesign/pipeline/OnshorePipelineScreeningTest.java",
+            "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+          ]
+        },
+        {
+          "id": "b314-project-basis-screen",
+          "classification": "supported",
+          "api": "neqsim.process.mechanicaldesign.pipeline.OnshorePipelineScreening",
+          "method": "calculateB314Json",
+          "signature": "String neqsim.process.mechanicaldesign.pipeline.OnshorePipelineScreening.calculateB314Json(String)",
+          "units": {
+            "inputs": {
+              "geometry": "m",
+              "pressure": "MPa differential",
+              "temperature": "degC",
+              "factor": "dimensionless with source"
+            },
+            "outputs": {
+              "stress": "MPa",
+              "wall": "m",
+              "weight": "kg/m",
+              "utilization": "dimensionless"
+            }
+          },
+          "applicability": "Straight elastic pipe on explicit project/code/company factors and declared wall/test bases. Equation adapters for unamended 2022/2025; licensed factor tables and conformity are not verified. Preserve CALCULATED_REVIEW_REQUIRED, independent failed checks and specialist referrals. Bends, supports, fatigue, fracture, geohazards and complete load cases require their own assessments.",
+          "route": "runCapability action=invoke",
+          "example": {
+            "arguments": [
+              "{\n  \"edition\": \"2025\",\n  \"caseId\": \"synthetic-X65\",\n  \"geometry\": {\n    \"outsideDiameterM\": 0.6096,\n    \"nominalWallM\": 0.01031,\n    \"corrosionAllowanceM\": 0.0,\n    \"fabricationToleranceFraction\": 0.0,\n    \"wallBasis\": \"NOMINAL_LESS_ALLOWANCE\"\n  },\n  \"material\": {\n    \"grade\": \"X65; illustrative 448 MPa basis\",\n    \"smysMPa\": 448.0,\n    \"youngsModulusMPa\": 207000.0,\n    \"poissonRatio\": 0.3,\n    \"thermalExpansionPerK\": 1.17e-05,\n    \"steelDensityKgM3\": 7850.0\n  },\n  \"pressures\": {\n    \"designPressureMPa\": 10.0,\n    \"operatingPressureMPa\": 10.0,\n    \"testPressureMPa\": 12.5,\n    \"testPressureBasis\": \"DESIGN_PRESSURE\"\n  },\n  \"temperatures\": {\n    \"installationTemperatureC\": 5.0,\n    \"operatingTemperatureC\": 50.0\n  },\n  \"site\": {\n    \"locationClass\": 1,\n    \"classDivision\": 2,\n    \"facility\": \"LINE_PIPE\"\n  },\n  \"restraint\": \"RESTRAINED\",\n  \"stressCriterion\": \"VON_MISES\",\n  \"bendRadiusM\": 0.0,\n  \"factors\": {\n    \"DESIGN_FACTOR\": {\n      \"value\": 0.72,\n      \"origin\": \"PROJECT\",\n      \"reference\": \"Synthetic project example; licensed table verification remains open\"\n    },\n    \"JOINT_FACTOR\": {\n      \"value\": 1.0,\n      \"origin\": \"PROJECT\",\n      \"reference\": \"Synthetic project example; licensed table verification remains open\"\n    },\n    \"TEMPERATURE_FACTOR\": {\n      \"value\": 1.0,\n      \"origin\": \"PROJECT\",\n      \"reference\": \"Synthetic project example; licensed table verification remains open\"\n    },\n    \"LONGITUDINAL_LIMIT\": {\n      \"value\": 0.9,\n      \"origin\": \"PROJECT\",\n      \"reference\": \"Synthetic project example; licensed table verification remains open\"\n    },\n    \"COMBINED_LIMIT\": {\n      \"value\": 0.9,\n      \"origin\": \"PROJECT\",\n      \"reference\": \"Synthetic project example; licensed table verification remains open\"\n    },\n    \"MINIMUM_TEST_RATIO\": {\n      \"value\": 1.25,\n      \"origin\": \"PROJECT\",\n      \"reference\": \"Synthetic project example; licensed table verification remains open\"\n    },\n    \"MAXIMUM_TEST_STRESS_FACTOR\": {\n      \"value\": 0.95,\n      \"origin\": \"PROJECT\",\n      \"reference\": \"Synthetic project example; licensed table verification remains open\"\n    },\n    \"TEST_TEMPERATURE_FACTOR\": {\n      \"value\": 1.0,\n      \"origin\": \"PROJECT\",\n      \"reference\": \"Synthetic project example; licensed table verification remains open\"\n    },\n    \"MINIMUM_BEND_RADIUS_RATIO\": {\n      \"value\": 40.0,\n      \"origin\": \"PROJECT\",\n      \"reference\": \"Synthetic project example; licensed table verification remains open\"\n    },\n    \"MAXIMUM_DIAMETER_WALL_RATIO\": {\n      \"value\": 100.0,\n      \"origin\": \"PROJECT\",\n      \"reference\": \"Synthetic project example; licensed table verification remains open\"\n    }\n  },\n  \"standardWallsM\": [\n    0.01191,\n    0.00953,\n    0.01031,\n    0.01113\n  ],\n  \"wallCatalogueReference\": \"Illustrative NPS24 availability; verify project catalogue\",\n  \"projectFacts\": {\n    \"SOUR_SERVICE\": false,\n    \"HYDROGEN_SERVICE\": false,\n    \"CO2_SERVICE\": false,\n    \"FAULT_CROSSING\": false,\n    \"LANDSLIDE_CROSSING\": false,\n    \"HDD_CROSSING\": false,\n    \"RIVER_CROSSING\": false,\n    \"AC_INTERFERENCE\": false,\n    \"PLANNED_CLASS_CHANGE\": false,\n    \"DECOMPRESSION_LIQUID\": false\n  }\n}\n"
+            ],
+            "parameterTypes": [
+              "String"
+            ],
+            "expected": {
+              "status": "CALCULATED_REVIEW_REQUIRED",
+              "value.longitudinalStressMPa": -20.2949083414161
+            },
+            "comparison": "Selected fields after decoding result JSON text",
+            "absoluteTolerance": 1e-10
+          },
+          "evidenceSources": [
+            "src/test/java/neqsim/process/engineering/calculation/AsmePipelineDesignKernelTest.java",
+            "src/test/java/neqsim/process/mechanicaldesign/pipeline/OnshorePipelineScreeningTest.java",
+            "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+          ]
+        }
+      ],
+      "evidence": {
+        "route": "declared",
+        "testSources": "present",
+        "execution": "not_recorded",
+        "engineeringQualification": "not_assessed"
+      }
+    },
+    {
+      "id": "onshore-route-screening",
+      "title": "Road/rail crossing, buoyancy restraint and upheaval screening",
+      "domain": "mechanical-design",
+      "tool": "runCapability",
+      "apis": [
+        "neqsim.process.mechanicaldesign.pipeline.OnshoreCrossingInput",
+        "neqsim.process.mechanicaldesign.pipeline.OnshoreBuoyancyInput",
+        "neqsim.process.mechanicaldesign.pipeline.OnshoreUpheavalInput",
+        "neqsim.process.mechanicaldesign.pipeline.OnshoreRouteAssessment",
+        "neqsim.process.mechanicaldesign.pipeline.OnshoreRouteScreeningCalculator",
+        "neqsim.process.mechanicaldesign.pipeline.OnshoreRouteScreening"
+      ],
+      "skills": [
+        "neqsim-standards-lookup",
+        "neqsim-capability-map"
+      ],
+      "agents": [
+        "mechanical-design"
+      ],
+      "testSources": [
+        "src/test/java/neqsim/process/mechanicaldesign/pipeline/OnshoreRouteScreeningTest.java",
+        "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+      ],
+      "limitations": "Uncased API RP 1102 equation screening with caller-supplied sourced chart factors and acceptance limits, not a verified chart-table implementation. Fully submerged empty/water-filled buoyancy and closed-form coating/restraint sizing retain infeasible/null results. Upheaval is a small-deflection half-sine beam/soil-prism screen, not site-specific geotechnical or DNV-F110 qualification. All calculated results require review.",
+      "operations": [
+        {
+          "id": "onshore-road-rail-crossing",
+          "classification": "supported",
+          "api": "neqsim.process.mechanicaldesign.pipeline.OnshoreRouteScreening",
+          "method": "calculateCrossingJson",
+          "signature": "String neqsim.process.mechanicaldesign.pipeline.OnshoreRouteScreening.calculateCrossingJson(String)",
+          "units": {
+            "inputs": {
+              "geometry": "m",
+              "stress": "MPa",
+              "force": "N",
+              "unitWeight": "N/m3",
+              "density": "kg/m3"
+            },
+            "outputs": {
+              "stress": "MPa",
+              "forcePerLength": "N/m",
+              "coating": "m or null when infeasible",
+              "utilization": "dimensionless"
+            }
+          },
+          "applicability": "Uncased API RP 1102 equation screening with caller-supplied sourced chart factors and acceptance limits, not a verified chart-table implementation. Fully submerged empty/water-filled buoyancy and closed-form coating/restraint sizing retain infeasible/null results. Upheaval is a small-deflection half-sine beam/soil-prism screen, not site-specific geotechnical or DNV-F110 qualification. All calculated results require review.",
+          "route": "runCapability action=invoke",
+          "example": {
+            "arguments": [
+              "{\n  \"caseId\": \"route-doc-case\",\n  \"crossingType\": \"HIGHWAY\",\n  \"equationBasis\": \"API-RP-1102-7-2007-ERRATA5-2014\",\n  \"geometry\": {\n    \"outsideDiameterM\": 0.32385,\n    \"wallThicknessM\": 0.00635,\n    \"coverDepthM\": 1.8288,\n    \"boredDiameterM\": 0.37592,\n    \"reference\": \"Geometry\"\n  },\n  \"material\": {\n    \"smysMPa\": 289.58,\n    \"youngsModulusMPa\": 206842.7,\n    \"poissonRatio\": 0.3,\n    \"thermalExpansionPerK\": 1.17e-05,\n    \"reference\": \"Steel\"\n  },\n  \"loads\": {\n    \"internalPressureMPa\": 6.894757293,\n    \"temperatureChangeK\": 0,\n    \"liveLoadN\": 44482.2,\n    \"contactAreaM2\": 0.09290304,\n    \"reference\": \"Footprint\"\n  },\n  \"soil\": {\n    \"description\": \"Loose sand\",\n    \"unitWeightNPerM3\": 18729,\n    \"reactionModulusMPa\": 3.447,\n    \"resilientModulusMPa\": 68.947,\n    \"reference\": \"Survey\"\n  },\n  \"earthFactors\": {\n    \"KHe\": 3024,\n    \"Be\": 1.09,\n    \"Ee\": 1.11,\n    \"reference\": \"Charts 3-5\"\n  },\n  \"liveLoadFactors\": {\n    \"KH\": 14.3,\n    \"GH\": 0.99,\n    \"KL\": 9.9,\n    \"GL\": 1.01,\n    \"impactFactor\": 1.47,\n    \"reference\": \"Charts 7,14-17\"\n  },\n  \"configurationFactors\": {\n    \"pavementFactor\": 1.0,\n    \"axleFactor\": 1.0,\n    \"reference\": \"Tandem asphalt\"\n  },\n  \"limits\": {\n    \"designFactor\": 0.72,\n    \"jointFactor\": 1,\n    \"temperatureDeratingFactor\": 1,\n    \"girthFatigueLimitMPa\": 82.737,\n    \"longitudinalFatigueLimitMPa\": 144.79,\n    \"reference\": \"Reviewed limits\"\n  }\n}\n"
+            ],
+            "parameterTypes": [
+              "String"
+            ],
+            "expected": {
+              "status": "CALCULATED_REVIEW_REQUIRED"
+            },
+            "comparison": "Selected fields after decoding result JSON text",
+            "absoluteTolerance": 1e-10
+          },
+          "evidenceSources": [
+            "src/test/java/neqsim/process/mechanicaldesign/pipeline/OnshoreRouteScreeningTest.java",
+            "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+          ]
+        },
+        {
+          "id": "onshore-buoyancy-restraint",
+          "classification": "supported",
+          "api": "neqsim.process.mechanicaldesign.pipeline.OnshoreRouteScreening",
+          "method": "calculateBuoyancyJson",
+          "signature": "String neqsim.process.mechanicaldesign.pipeline.OnshoreRouteScreening.calculateBuoyancyJson(String)",
+          "units": {
+            "inputs": {
+              "geometry": "m",
+              "stress": "MPa",
+              "force": "N",
+              "unitWeight": "N/m3",
+              "density": "kg/m3"
+            },
+            "outputs": {
+              "stress": "MPa",
+              "forcePerLength": "N/m",
+              "coating": "m or null when infeasible",
+              "utilization": "dimensionless"
+            }
+          },
+          "applicability": "Uncased API RP 1102 equation screening with caller-supplied sourced chart factors and acceptance limits, not a verified chart-table implementation. Fully submerged empty/water-filled buoyancy and closed-form coating/restraint sizing retain infeasible/null results. Upheaval is a small-deflection half-sine beam/soil-prism screen, not site-specific geotechnical or DNV-F110 qualification. All calculated results require review.",
+          "route": "runCapability action=invoke",
+          "example": {
+            "arguments": [
+              "{\n  \"caseId\": \"route-doc-case\",\n  \"geometry\": {\n    \"outsideDiameterM\": 0.5,\n    \"wallThicknessM\": 0.01,\n    \"coatingThicknessM\": 0.003,\n    \"concreteThicknessM\": 0,\n    \"maximumConcreteThicknessM\": 0.15,\n    \"reference\": \"Synthetic geometry\"\n  },\n  \"materials\": {\n    \"steelDensityKgM3\": 7850,\n    \"coatingDensityKgM3\": 950,\n    \"concreteDensityKgM3\": 3000,\n    \"reference\": \"Synthetic densities\"\n  },\n  \"water\": {\n    \"externalDensityKgM3\": 1000,\n    \"fillDensityKgM3\": 1000,\n    \"reference\": \"Freshwater\"\n  },\n  \"safetyFactor\": {\n    \"value\": 1.1,\n    \"reference\": \"Synthetic criterion\"\n  },\n  \"restraints\": {\n    \"setOnWeightMassKg\": 5000,\n    \"setOnWeightDensityKgM3\": 2400,\n    \"anchorDesignResistanceN\": 20000,\n    \"reference\": \"Synthetic options\"\n  }\n}\n"
+            ],
+            "parameterTypes": [
+              "String"
+            ],
+            "expected": {
+              "status": "CALCULATED_REVIEW_REQUIRED"
+            },
+            "comparison": "Selected fields after decoding result JSON text",
+            "absoluteTolerance": 1e-10
+          },
+          "evidenceSources": [
+            "src/test/java/neqsim/process/mechanicaldesign/pipeline/OnshoreRouteScreeningTest.java",
+            "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+          ]
+        },
+        {
+          "id": "onshore-upheaval-screen",
+          "classification": "supported",
+          "api": "neqsim.process.mechanicaldesign.pipeline.OnshoreRouteScreening",
+          "method": "calculateUpheavalJson",
+          "signature": "String neqsim.process.mechanicaldesign.pipeline.OnshoreRouteScreening.calculateUpheavalJson(String)",
+          "units": {
+            "inputs": {
+              "geometry": "m",
+              "stress": "MPa",
+              "force": "N",
+              "unitWeight": "N/m3",
+              "density": "kg/m3"
+            },
+            "outputs": {
+              "stress": "MPa",
+              "forcePerLength": "N/m",
+              "coating": "m or null when infeasible",
+              "utilization": "dimensionless"
+            }
+          },
+          "applicability": "Uncased API RP 1102 equation screening with caller-supplied sourced chart factors and acceptance limits, not a verified chart-table implementation. Fully submerged empty/water-filled buoyancy and closed-form coating/restraint sizing retain infeasible/null results. Upheaval is a small-deflection half-sine beam/soil-prism screen, not site-specific geotechnical or DNV-F110 qualification. All calculated results require review.",
+          "route": "runCapability action=invoke",
+          "example": {
+            "arguments": [
+              "{\n  \"caseId\": \"route-doc-case\",\n  \"geometry\": {\n    \"outsideDiameterM\": 0.6,\n    \"wallThicknessM\": 0.012,\n    \"coverDepthM\": 1.2,\n    \"soilPrismWidthM\": 0.65,\n    \"reference\": \"Survey\"\n  },\n  \"elasticModel\": {\n    \"profileBasis\": \"ELASTIC_HALF_SINE_FROM_STRAIGHT_PIPE\",\n    \"youngsModulusPa\": 207000000000,\n    \"reference\": \"Elastic pinned model\"\n  },\n  \"forceAndProfile\": {\n    \"effectiveCompressiveForceN\": 6000000,\n    \"imperfectionHeightM\": 0.15,\n    \"imperfectionSpanM\": 25,\n    \"reference\": \"Force analysis and survey\"\n  },\n  \"resistance\": {\n    \"effectiveSoilUnitWeightNPerM3\": 10000,\n    \"effectivePipeWeightNPerM\": 500,\n    \"loadFactor\": 1.2,\n    \"reference\": \"Weight prism\"\n  }\n}\n"
+            ],
+            "parameterTypes": [
+              "String"
+            ],
+            "expected": {
+              "status": "CALCULATED_REVIEW_REQUIRED"
+            },
+            "comparison": "Selected fields after decoding result JSON text",
+            "absoluteTolerance": 1e-10
+          },
+          "evidenceSources": [
+            "src/test/java/neqsim/process/mechanicaldesign/pipeline/OnshoreRouteScreeningTest.java",
+            "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+          ]
+        }
+      ],
+      "evidence": {
+        "route": "declared",
+        "testSources": "present",
+        "execution": "not_recorded",
+        "engineeringQualification": "not_assessed"
+      }
+    },
+    {
+      "id": "pipeline-class-location-study",
+      "title": "Route class-location, development scenarios and segmented wall selection",
+      "domain": "mechanical-design",
+      "tool": "runCapability",
+      "apis": [
+        "neqsim.process.mechanicaldesign.pipeline.ClassLocationStudy",
+        "neqsim.process.mechanicaldesign.pipeline.ClassLocationRouteDesign",
+        "neqsim.process.mechanicaldesign.pipeline.ClassLocationScreening"
+      ],
+      "skills": [
+        "neqsim-standards-lookup",
+        "neqsim-capability-map"
+      ],
+      "agents": [
+        "mechanical-design"
+      ],
+      "testSources": [
+        "src/test/java/neqsim/process/mechanicaldesign/pipeline/ClassLocationStudyTest.java",
+        "src/test/java/neqsim/process/mechanicaldesign/pipeline/ClassLocationRouteDesignTest.java",
+        "src/test/java/neqsim/process/mechanicaldesign/pipeline/ClassLocationScreeningTest.java",
+        "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+      ],
+      "limitations": "Exact critical-event route geometry with explicit project window, corridor, thresholds, division and boundary policy. Public-assembly and multistorey extents require reviewed survey inputs; absent inputs remain referrals. Facility and class factors are source-labelled project inputs passed to the typed wall kernel. No built-in licensed ASME tables or regulatory class-location equivalence is claimed. All results require survey and code review.",
+      "operations": [
+        {
+          "id": "pipeline-route-class-location",
+          "classification": "supported",
+          "api": "neqsim.process.mechanicaldesign.pipeline.ClassLocationScreening",
+          "method": "calculateJson",
+          "signature": "String neqsim.process.mechanicaldesign.pipeline.ClassLocationScreening.calculateJson(String)",
+          "units": {
+            "inputs": {
+              "chainage": "m",
+              "offset": "m",
+              "occupancyUnits": "count"
+            },
+            "outputs": {
+              "affectedLength": "m",
+              "selectedWall": "m",
+              "steelMass": "kg"
+            }
+          },
+          "applicability": "Exact critical-event route geometry with explicit project window, corridor, thresholds, division and boundary policy. Public-assembly and multistorey extents require reviewed survey inputs; absent inputs remain referrals. Facility and class factors are source-labelled project inputs passed to the typed wall kernel. No built-in licensed ASME tables or regulatory class-location equivalence is claimed. All results require survey and code review.",
+          "route": "runCapability action=invoke",
+          "example": {
+            "arguments": [
+              "{\n  \"routeLengthM\": 5000.0,\n  \"rules\": {\n    \"windowLengthM\": 1600.0,\n    \"corridorHalfWidthM\": 200.0,\n    \"class1MaximumBuildings\": 10,\n    \"class2MaximumBuildings\": 45,\n    \"class1Division\": 2,\n    \"boundaryPolicy\": \"CONSERVATIVE_WINDOW\",\n    \"clusterBufferM\": 200.0,\n    \"publicAssemblyRadiusM\": 91.0,\n    \"multistoreyInfluenceHalfLengthM\": 200.0,\n    \"source\": \"Synthetic metric project interpretation; thresholds informed by 49 CFR 192.5; ASME edition-specific review remains open\"\n  },\n  \"buildings\": [\n    {\"id\": \"housing-a\", \"chainageM\": 1100.0, \"offsetM\": 20.0, \"occupancyUnits\": 5, \"source\": \"Synthetic existing survey\"},\n    {\"id\": \"housing-b\", \"chainageM\": 1200.0, \"offsetM\": 200.0, \"occupancyUnits\": 5, \"source\": \"Synthetic existing survey\"}\n  ],\n  \"plannedBuildings\": [\n    {\"id\": \"planned-unit\", \"chainageM\": 1250.0, \"offsetM\": -10.0, \"occupancyUnits\": 1, \"source\": \"Synthetic planned dwelling scenario\"}\n  ],\n  \"queryStationsM\": [0.0, 1200.0, 2700.0, 5000.0]\n}\n"
+            ],
+            "parameterTypes": [
+              "String"
+            ],
+            "expected": {
+              "status": "GEOMETRY_SCREENING_REQUIRES_CODE_AND_SURVEY_REVIEW",
+              "development": {
+                "changedLengthM": 2700.0
+              }
+            },
+            "comparison": "Selected fields after decoding result JSON text",
+            "absoluteTolerance": 1e-10
+          },
+          "evidenceSources": [
+            "src/test/java/neqsim/process/mechanicaldesign/pipeline/ClassLocationStudyTest.java",
+            "src/test/java/neqsim/process/mechanicaldesign/pipeline/ClassLocationRouteDesignTest.java",
+            "src/test/java/neqsim/process/mechanicaldesign/pipeline/ClassLocationScreeningTest.java",
+            "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+          ]
+        }
+      ],
+      "evidence": {
+        "route": "declared",
+        "testSources": "present",
+        "execution": "not_recorded",
+        "engineeringQualification": "not_assessed"
+      }
+    },
+    {
+      "id": "pipeline-decompression-fracture-screening",
+      "title": "Equilibrium decompression curve and bounded ductile-fracture screening",
+      "domain": "mechanical-design",
+      "tool": "runCapability",
+      "apis": [
+        "neqsim.process.mechanicaldesign.pipeline.PipelineDecompressionCurve",
+        "neqsim.process.mechanicaldesign.pipeline.DuctileFractureArrestScreening",
+        "neqsim.process.mechanicaldesign.pipeline.PipelineFractureScreening"
+      ],
+      "skills": [
+        "neqsim-standards-lookup",
+        "neqsim-capability-map"
+      ],
+      "agents": [
+        "mechanical-design"
+      ],
+      "testSources": [
+        "src/test/java/neqsim/process/mechanicaldesign/pipeline/PipelineDecompressionCurveTest.java",
+        "src/test/java/neqsim/process/mechanicaldesign/pipeline/DuctileFractureArrestScreeningTest.java",
+        "src/test/java/neqsim/process/mechanicaldesign/pipeline/PipelineFractureScreeningTest.java",
+        "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+      ],
+      "limitations": "Homogeneous equilibrium PSflash acoustic derivative and simple-wave quadrature, with phase-entry bracket and EOS/step-size sensitivity requiring engineering review. Explicit Battelle inputs, SI backfill coefficient and correction source; unsupported CO2, hydrogen, high-strength or incomplete curves do not yield qualified arrest toughness. Scalar route limited to supplied single initial state, 8-96 intervals, 16KB input, 4s cooperative budget inside existing generic MCP timeout.",
+      "operations": [
+        {
+          "id": "pipeline-equilibrium-decompression",
+          "classification": "supported",
+          "api": "neqsim.process.mechanicaldesign.pipeline.PipelineFractureScreening",
+          "method": "calculateDecompressionJson",
+          "signature": "String neqsim.process.mechanicaldesign.pipeline.PipelineFractureScreening.calculateDecompressionJson(String)",
+          "units": {
+            "inputs": {
+              "pressure": "Pa absolute",
+              "temperature": "K",
+              "geometry": "m",
+              "CharpyEnergy": "J",
+              "ligamentArea": "m2"
+            },
+            "outputs": {
+              "pressure": "Pa absolute",
+              "temperature": "K",
+              "speed": "m/s",
+              "toughness": "J, or explicit null outside applicability"
+            }
+          },
+          "applicability": "Homogeneous equilibrium PSflash acoustic derivative and simple-wave quadrature, with phase-entry bracket and EOS/step-size sensitivity requiring engineering review. Explicit Battelle inputs, SI backfill coefficient and correction source; unsupported CO2, hydrogen, high-strength or incomplete curves do not yield qualified arrest toughness. Scalar route limited to supplied single initial state, 8-96 intervals, 16KB input, 4s cooperative budget inside existing generic MCP timeout.",
+          "route": "runCapability action=invoke",
+          "example": {
+            "arguments": [
+              "{\n  \"fluid\": {\n    \"eos\": \"SRK\",\n    \"temperatureK\": 315.0,\n    \"pressurePa\": 4000000.0,\n    \"mixingRuleNumber\": 2,\n    \"components\": {\"methane\": 1.0}\n  },\n  \"minimumPressurePa\": 500000.0,\n  \"intervals\": 16,\n  \"derivativeRelativeStep\": 0.0001\n}\n"
+            ],
+            "parameterTypes": [
+              "String"
+            ],
+            "expected": {
+              "engineeringApprovalRequired": true
+            },
+            "comparison": "Selected fields after decoding result JSON text",
+            "absoluteTolerance": 1e-10
+          },
+          "evidenceSources": [
+            "src/test/java/neqsim/process/mechanicaldesign/pipeline/PipelineDecompressionCurveTest.java",
+            "src/test/java/neqsim/process/mechanicaldesign/pipeline/DuctileFractureArrestScreeningTest.java",
+            "src/test/java/neqsim/process/mechanicaldesign/pipeline/PipelineFractureScreeningTest.java",
+            "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+          ]
+        },
+        {
+          "id": "pipeline-battelle-arrest-screen",
+          "classification": "supported",
+          "api": "neqsim.process.mechanicaldesign.pipeline.PipelineFractureScreening",
+          "method": "calculateFractureArrestJson",
+          "signature": "String neqsim.process.mechanicaldesign.pipeline.PipelineFractureScreening.calculateFractureArrestJson(String)",
+          "units": {
+            "inputs": {
+              "pressure": "Pa absolute",
+              "temperature": "K",
+              "geometry": "m",
+              "CharpyEnergy": "J",
+              "ligamentArea": "m2"
+            },
+            "outputs": {
+              "pressure": "Pa absolute",
+              "temperature": "K",
+              "speed": "m/s",
+              "toughness": "J, or explicit null outside applicability"
+            }
+          },
+          "applicability": "Homogeneous equilibrium PSflash acoustic derivative and simple-wave quadrature, with phase-entry bracket and EOS/step-size sensitivity requiring engineering review. Explicit Battelle inputs, SI backfill coefficient and correction source; unsupported CO2, hydrogen, high-strength or incomplete curves do not yield qualified arrest toughness. Scalar route limited to supplied single initial state, 8-96 intervals, 16KB input, 4s cooperative budget inside existing generic MCP timeout.",
+          "route": "runCapability action=invoke",
+          "example": {
+            "arguments": [
+              "{\n  \"fluid\": {\n    \"eos\": \"SRK\",\n    \"temperatureK\": 315.0,\n    \"pressurePa\": 4000000.0,\n    \"mixingRuleNumber\": 2,\n    \"components\": {\"methane\": 1.0}\n  },\n  \"minimumPressurePa\": 500000.0,\n  \"intervals\": 16,\n  \"parameters\": {\n    \"outsideDiameterM\": 0.6,\n    \"wallThicknessM\": 0.01,\n    \"yieldStrengthPa\": 359000000.0,\n    \"flowStressPa\": 420000000.0,\n    \"youngsModulusPa\": 207000000000.0,\n    \"charpyEnergyJ\": 40.0,\n    \"specimenLigamentAreaM2\": 0.00008,\n    \"backfillCoefficientM2PerSqrtKg\": 0.000275,\n    \"correctionFactor\": 1.0,\n    \"externalPressurePa\": 101325.0,\n    \"service\": \"HYDROCARBON_GAS\",\n    \"parameterSource\": \"Synthetic regression fixture; SI equations Aursand et al. 2013, soil-backfill C APGA 2021 section 3.4\",\n    \"correctionSource\": \"Explicit uncorrected low-toughness regression case; no project qualification\"\n  }\n}\n"
+            ],
+            "parameterTypes": [
+              "String"
+            ],
+            "expected": {
+              "engineeringApprovalRequired": true
+            },
+            "comparison": "Selected fields after decoding result JSON text",
+            "absoluteTolerance": 1e-10
+          },
+          "evidenceSources": [
+            "src/test/java/neqsim/process/mechanicaldesign/pipeline/PipelineDecompressionCurveTest.java",
+            "src/test/java/neqsim/process/mechanicaldesign/pipeline/DuctileFractureArrestScreeningTest.java",
+            "src/test/java/neqsim/process/mechanicaldesign/pipeline/PipelineFractureScreeningTest.java",
+            "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+          ]
+        }
+      ],
+      "evidence": {
+        "route": "declared",
+        "testSources": "present",
+        "execution": "not_recorded",
+        "engineeringQualification": "not_assessed"
+      }
+    },
+    {
       "id": "pipeline-film-transfer",
       "title": "Experimental post-pigging gas/aqueous film transfer",
       "domain": "flow-assurance",
@@ -1671,6 +2215,182 @@
         "neqsim-agentic/src/test/java/neqsim/mcp/runners/PipelineRunnerTest.java"
       ],
       "limitations": "Select the applicable solver and closures; transient behavior needs case-specific validation.",
+      "evidence": {
+        "route": "declared",
+        "testSources": "present",
+        "execution": "not_recorded",
+        "engineeringQualification": "not_assessed"
+      }
+    },
+    {
+      "id": "pipeline-hydrotest-planning",
+      "title": "Native hydrotest partition, transition evidence and sealed hold",
+      "domain": "mechanical-design",
+      "tool": "runCapability",
+      "apis": [
+        "neqsim.process.mechanicaldesign.pipeline.PipelineHydrotestPlan",
+        "neqsim.process.mechanicaldesign.pipeline.OnshorePipelineScreening"
+      ],
+      "skills": [
+        "neqsim-standards-lookup",
+        "neqsim-capability-map"
+      ],
+      "agents": [
+        "mechanical-design"
+      ],
+      "testSources": [
+        "src/test/java/neqsim/process/mechanicaldesign/pipeline/PipelineHydrotestPlanTest.java",
+        "src/test/java/neqsim/process/mechanicaldesign/pipeline/OnshorePipelineScreeningTest.java",
+        "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+      ],
+      "limitations": "Minimum count on supplied test-head grid with piecewise-linear elevations, constant liquid density and both sides of every material transition. Explicit minimum pressures and per-grade maximum hoop fractions; no automatic standard tables. Sealed hold uses a small uniform temperature change, fully liquid elastic pipe, consistent volume derivatives and fixed initial hydrostatic gradient; no gas pockets, phase change or relief model.",
+      "operations": [
+        {
+          "id": "hydrotest-minimum-section-plan",
+          "classification": "supported",
+          "api": "neqsim.process.mechanicaldesign.pipeline.OnshorePipelineScreening",
+          "method": "calculateHydrotestJson",
+          "signature": "String neqsim.process.mechanicaldesign.pipeline.OnshorePipelineScreening.calculateHydrotestJson(String)",
+          "units": {
+            "inputs": {
+              "route": "m",
+              "pressure": "MPa gauge",
+              "density": "kg/m3"
+            },
+            "outputs": {
+              "pressure": "MPa gauge",
+              "fillVolume": "m3",
+              "sectionCount": "integer"
+            }
+          },
+          "applicability": "Minimum count on supplied test-head grid with piecewise-linear elevations, constant liquid density and both sides of every material transition. Explicit minimum pressures and per-grade maximum hoop fractions; no automatic standard tables. Sealed hold uses a small uniform temperature change, fully liquid elastic pipe, consistent volume derivatives and fixed initial hydrostatic gradient; no gas pockets, phase change or relief model.",
+          "route": "runCapability action=invoke",
+          "example": {
+            "arguments": [
+              "{\n  \"liquidDensityKgM3\": 1000.0,\n  \"chainageM\": [\n    0.0,\n    1000.0\n  ],\n  \"elevationM\": [\n    0.0,\n    0.0\n  ],\n  \"pipeSegments\": [\n    {\n      \"firstSpan\": 0,\n      \"endSpanExclusive\": 1,\n      \"id\": \"hold\",\n      \"grade\": \"X65; illustrative 448 MPa\",\n      \"outsideDiameterM\": 0.6,\n      \"nominalWallM\": 0.012,\n      \"assessmentWallM\": 0.012,\n      \"smysMPa\": 448.0,\n      \"minimumPressureMPa\": 8.0,\n      \"maximumHoopFraction\": 0.95,\n      \"reference\": \"Synthetic thermal-hold project; code factors externally supplied\"\n    }\n  ]\n}\n"
+            ],
+            "parameterTypes": [
+              "String"
+            ],
+            "expected": {
+              "minimumSectionCount": 1
+            },
+            "comparison": "Selected fields after decoding result JSON text",
+            "absoluteTolerance": 1e-10
+          },
+          "evidenceSources": [
+            "src/test/java/neqsim/process/mechanicaldesign/pipeline/PipelineHydrotestPlanTest.java",
+            "src/test/java/neqsim/process/mechanicaldesign/pipeline/OnshorePipelineScreeningTest.java",
+            "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+          ]
+        },
+        {
+          "id": "hydrotest-endpoint-evidence-page",
+          "classification": "supported",
+          "api": "neqsim.process.mechanicaldesign.pipeline.OnshorePipelineScreening",
+          "method": "calculateHydrotestEndpointsJson",
+          "signature": "String neqsim.process.mechanicaldesign.pipeline.OnshorePipelineScreening.calculateHydrotestEndpointsJson(String,int,int,int)",
+          "units": {
+            "inputs": {
+              "route": "m",
+              "pressure": "MPa gauge",
+              "density": "kg/m3"
+            },
+            "outputs": {
+              "pressure": "MPa gauge",
+              "fillVolume": "m3",
+              "sectionCount": "integer"
+            }
+          },
+          "applicability": "Minimum count on supplied test-head grid with piecewise-linear elevations, constant liquid density and both sides of every material transition. Explicit minimum pressures and per-grade maximum hoop fractions; no automatic standard tables. Sealed hold uses a small uniform temperature change, fully liquid elastic pipe, consistent volume derivatives and fixed initial hydrostatic gradient; no gas pockets, phase change or relief model.",
+          "route": "runCapability action=invoke",
+          "example": {
+            "arguments": [
+              "{\n  \"liquidDensityKgM3\": 1000.0,\n  \"chainageM\": [\n    0.0,\n    1000.0\n  ],\n  \"elevationM\": [\n    0.0,\n    0.0\n  ],\n  \"pipeSegments\": [\n    {\n      \"firstSpan\": 0,\n      \"endSpanExclusive\": 1,\n      \"id\": \"hold\",\n      \"grade\": \"X65; illustrative 448 MPa\",\n      \"outsideDiameterM\": 0.6,\n      \"nominalWallM\": 0.012,\n      \"assessmentWallM\": 0.012,\n      \"smysMPa\": 448.0,\n      \"minimumPressureMPa\": 8.0,\n      \"maximumHoopFraction\": 0.95,\n      \"reference\": \"Synthetic thermal-hold project; code factors externally supplied\"\n    }\n  ]\n}\n",
+              0,
+              0,
+              1
+            ],
+            "parameterTypes": [
+              "String",
+              "int",
+              "int",
+              "int"
+            ],
+            "expected": {
+              "0.pressureMPa": 8.0
+            },
+            "comparison": "Selected fields after decoding result JSON text",
+            "absoluteTolerance": 1e-10
+          },
+          "evidenceSources": [
+            "src/test/java/neqsim/process/mechanicaldesign/pipeline/PipelineHydrotestPlanTest.java",
+            "src/test/java/neqsim/process/mechanicaldesign/pipeline/OnshorePipelineScreeningTest.java",
+            "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+          ]
+        },
+        {
+          "id": "hydrotest-sealed-hold-response",
+          "classification": "supported",
+          "api": "neqsim.process.mechanicaldesign.pipeline.OnshorePipelineScreening",
+          "method": "calculateHydrotestThermalJson",
+          "signature": "String neqsim.process.mechanicaldesign.pipeline.OnshorePipelineScreening.calculateHydrotestThermalJson(String,int,double,double,double,double,double,double,double,boolean,String)",
+          "units": {
+            "inputs": {
+              "pressure": "MPa gauge",
+              "temperatureChange": "K",
+              "liquidExpansion": "1/K",
+              "compressibility": "1/Pa",
+              "youngsModulus": "Pa",
+              "steelExpansion": "1/K"
+            },
+            "outputs": {
+              "pressureRise": "MPa/K",
+              "finalPressure": "MPa gauge"
+            }
+          },
+          "applicability": "Minimum count on supplied test-head grid with piecewise-linear elevations, constant liquid density and both sides of every material transition. Explicit minimum pressures and per-grade maximum hoop fractions; no automatic standard tables. Sealed hold uses a small uniform temperature change, fully liquid elastic pipe, consistent volume derivatives and fixed initial hydrostatic gradient; no gas pockets, phase change or relief model.",
+          "route": "runCapability action=invoke",
+          "example": {
+            "arguments": [
+              "{\n  \"liquidDensityKgM3\": 1000.0,\n  \"chainageM\": [\n    0.0,\n    1000.0\n  ],\n  \"elevationM\": [\n    0.0,\n    0.0\n  ],\n  \"pipeSegments\": [\n    {\n      \"firstSpan\": 0,\n      \"endSpanExclusive\": 1,\n      \"id\": \"hold\",\n      \"grade\": \"X65; illustrative 448 MPa\",\n      \"outsideDiameterM\": 0.6,\n      \"nominalWallM\": 0.012,\n      \"assessmentWallM\": 0.012,\n      \"smysMPa\": 448.0,\n      \"minimumPressureMPa\": 8.0,\n      \"maximumHoopFraction\": 0.95,\n      \"reference\": \"Synthetic thermal-hold project; code factors externally supplied\"\n    }\n  ]\n}\n",
+              0,
+              12.0,
+              5.0,
+              0.00021,
+              4.5e-10,
+              200000000000.0,
+              0.3,
+              1.2e-05,
+              true,
+              "Synthetic liquid/material reference"
+            ],
+            "parameterTypes": [
+              "String",
+              "int",
+              "double",
+              "double",
+              "double",
+              "double",
+              "double",
+              "double",
+              "double",
+              "boolean",
+              "String"
+            ],
+            "expected": {
+              "pressureRiseMPaPerK": 0.26391143911439113
+            },
+            "comparison": "Selected fields after decoding result JSON text",
+            "absoluteTolerance": 1e-10
+          },
+          "evidenceSources": [
+            "src/test/java/neqsim/process/mechanicaldesign/pipeline/PipelineHydrotestPlanTest.java",
+            "src/test/java/neqsim/process/mechanicaldesign/pipeline/OnshorePipelineScreeningTest.java",
+            "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+          ]
+        }
+      ],
       "evidence": {
         "route": "declared",
         "testSources": "present",
@@ -3324,6 +4044,8 @@
     {"id":"neqsim.process.engineering.calculation.Api526OrificeSelectionKernel","kind":"class","source":"src/main/java/neqsim/process/engineering/calculation/Api526OrificeSelectionKernel.java","domain":"process","skills":["neqsim-standard-equipment-sizes"],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.engineering.calculation.Api617CompressorAssessment","kind":"class","source":"src/main/java/neqsim/process/engineering/calculation/Api617CompressorAssessment.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.engineering.calculation.Api617CompressorDesignKernel","kind":"class","source":"src/main/java/neqsim/process/engineering/calculation/Api617CompressorDesignKernel.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.process.engineering.calculation.AsmeB314PipelineDesignKernel","kind":"class","source":"src/main/java/neqsim/process/engineering/calculation/AsmeB314PipelineDesignKernel.java","domain":"process","skills":["neqsim-capability-map","neqsim-standards-lookup"],"agents":["capability-scout","ccs-hydrogen","consequence-analysis","control-system","emissions-environmental","engineering-deliverables","flow-assurance","flow-assurance-study-report","gas-quality","literature-scout","lng-value-chain","mechanical-design","plant-layout-review","plant-layout-study","process-model","process-study-report","production-chemistry","pvt-fluid-study-report","reaction-engineering","rotating-equipment","solve-task","standards-review","surf-design-study","utilities-design-report"],"capabilities":["onshore-b31-pipeline-design"],"disposition":"registered_anchor"},
+    {"id":"neqsim.process.engineering.calculation.AsmeB318PipelineDesignKernel","kind":"class","source":"src/main/java/neqsim/process/engineering/calculation/AsmeB318PipelineDesignKernel.java","domain":"process","skills":["neqsim-capability-map","neqsim-standards-lookup"],"agents":["capability-scout","ccs-hydrogen","consequence-analysis","control-system","emissions-environmental","engineering-deliverables","flow-assurance","flow-assurance-study-report","gas-quality","literature-scout","lng-value-chain","mechanical-design","plant-layout-review","plant-layout-study","process-model","process-study-report","production-chemistry","pvt-fluid-study-report","reaction-engineering","rotating-equipment","solve-task","standards-review","surf-design-study","utilities-design-report"],"capabilities":["onshore-b31-pipeline-design"],"disposition":"registered_anchor"},
     {"id":"neqsim.process.engineering.calculation.CalculationReadiness","kind":"class","source":"src/main/java/neqsim/process/engineering/calculation/CalculationReadiness.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.engineering.calculation.DnvRpC203FatigueAssessment","kind":"class","source":"src/main/java/neqsim/process/engineering/calculation/DnvRpC203FatigueAssessment.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.engineering.calculation.DnvRpC203FatigueDesignKernel","kind":"class","source":"src/main/java/neqsim/process/engineering/calculation/DnvRpC203FatigueDesignKernel.java","domain":"process","skills":["neqsim-standards-lookup"],"agents":["capability-scout","ccs-hydrogen","consequence-analysis","control-system","emissions-environmental","engineering-deliverables","flow-assurance","flow-assurance-study-report","gas-quality","literature-scout","lng-value-chain","mechanical-design","plant-layout-review","plant-layout-study","process-model","process-study-report","production-chemistry","pvt-fluid-study-report","reaction-engineering","rotating-equipment","standards-review","surf-design-study","utilities-design-report"],"capabilities":[],"disposition":"review_required"},
@@ -4225,6 +4947,7 @@
     {"id":"neqsim.process.equipment.splitter.ComponentSplitter","kind":"class","source":"src/main/java/neqsim/process/equipment/splitter/ComponentSplitter.java","domain":"process","skills":["neqsim-api-patterns","neqsim-capability-map","neqsim-flow-assurance","neqsim-platform-modeling","neqsim-unisim-reader"],"agents":["capability-scout","ccs-hydrogen","control-system","documentation","dynamic-equipment","emissions-environmental","engineering-deliverables","field-development","flow-assurance","flow-assurance-study-report","gas-processing-refining","gas-quality","lng-value-chain","mechanical-design","mercury-distribution","neqsim-test","network-energy-systems","notebook-example","optimize","optimize-processmodel","process-model","production-chemistry","pvt-simulation","reaction-engineering","rotating-equipment","sand-management","solve-process","solve-task","surf-design-study","thermo-fluid","unisim-reader","utility-design"],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.equipment.splitter.Splitter","kind":"class","source":"src/main/java/neqsim/process/equipment/splitter/Splitter.java","domain":"process","skills":["neqsim-agentic-process-optimization","neqsim-api-patterns","neqsim-capability-map","neqsim-compressor-antisurge-recycle","neqsim-drawio-pfd","neqsim-dynamic-simulation","neqsim-notebook-patterns","neqsim-platform-modeling","neqsim-power-generation","neqsim-process-extraction","neqsim-process-modeling","neqsim-relief-flare-network","neqsim-unisim-reader"],"agents":["capability-scout","capacity-increase-screening","ccs-hydrogen","choke-valve","consequence-analysis","continuous-improvement","control-system","documentation","drawio-pfd","dynamic-equipment","emissions-environmental","emulsion-separation","engineering-deliverables","extract-process","gas-processing-refining","gas-quality","lng-value-chain","mechanical-design","mercury-distribution","neqsim-test","network-energy-systems","notebook-example","optimize","optimize-processmodel","process-model","process-study-report","pvt-forward-proxy","pvt-simulation","reaction-engineering","rotating-equipment","safety-depressuring","sand-management","solve-process","solve-task","thermo-fluid","unisim-reader","utility-design"],"capabilities":["native-pressure-relief-pid-feedback"],"disposition":"registered_anchor"},
     {"id":"neqsim.process.equipment.splitter.SplitterInterface","kind":"interface","source":"src/main/java/neqsim/process/equipment/splitter/SplitterInterface.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.process.equipment.stream.AqueousTracerReport","kind":"class","source":"src/main/java/neqsim/process/equipment/stream/AqueousTracerReport.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.equipment.stream.EnergyAllocation","kind":"class","source":"src/main/java/neqsim/process/equipment/stream/EnergyAllocation.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.equipment.stream.EnergyBus","kind":"class","source":"src/main/java/neqsim/process/equipment/stream/EnergyBus.java","domain":"process","skills":["neqsim-capability-map","neqsim-energy-systems-and-electrification","neqsim-rotating-equipment-design"],"agents":["capability-scout","emissions-environmental","engineering-deliverables","mechanical-design","network-energy-systems","root-cause","rotating-equipment","solve-task","utility-design"],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.equipment.stream.EnergyDispatchStrategy","kind":"enum","source":"src/main/java/neqsim/process/equipment/stream/EnergyDispatchStrategy.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
@@ -4728,20 +5451,40 @@
     {"id":"neqsim.process.mechanicaldesign.motor.DriveMotorMechanicalDesign","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/motor/DriveMotorMechanicalDesign.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.mechanicaldesign.motor.MotorMechanicalDesign","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/motor/MotorMechanicalDesign.java","domain":"process","skills":["neqsim-capability-map"],"agents":["capability-scout","engineering-deliverables","mechanical-design","solve-task"],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.mechanicaldesign.pipeline.Api5LGrade","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/Api5LGrade.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.process.mechanicaldesign.pipeline.AsmePipelineAssessment","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/AsmePipelineAssessment.java","domain":"process","skills":[],"agents":[],"capabilities":["onshore-b31-pipeline-design"],"disposition":"registered_anchor"},
+    {"id":"neqsim.process.mechanicaldesign.pipeline.AsmePipelineDesignCalculator","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/AsmePipelineDesignCalculator.java","domain":"process","skills":[],"agents":[],"capabilities":["onshore-b31-pipeline-design"],"disposition":"registered_anchor"},
+    {"id":"neqsim.process.mechanicaldesign.pipeline.AsmePipelineDesignInput","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/AsmePipelineDesignInput.java","domain":"process","skills":["neqsim-standards-lookup"],"agents":["capability-scout","ccs-hydrogen","consequence-analysis","control-system","emissions-environmental","engineering-deliverables","flow-assurance","flow-assurance-study-report","gas-quality","literature-scout","lng-value-chain","mechanical-design","plant-layout-review","plant-layout-study","process-model","process-study-report","production-chemistry","pvt-fluid-study-report","reaction-engineering","rotating-equipment","standards-review","surf-design-study","utilities-design-report"],"capabilities":["onshore-b31-pipeline-design"],"disposition":"registered_anchor"},
     {"id":"neqsim.process.mechanicaldesign.pipeline.AviffScreeningCalculator","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/AviffScreeningCalculator.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.process.mechanicaldesign.pipeline.BuriedPipeRestraintAnalysis","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/BuriedPipeRestraintAnalysis.java","domain":"process","skills":["neqsim-capability-map","neqsim-standards-lookup"],"agents":["capability-scout","ccs-hydrogen","consequence-analysis","control-system","emissions-environmental","engineering-deliverables","flow-assurance","flow-assurance-study-report","gas-quality","literature-scout","lng-value-chain","mechanical-design","plant-layout-review","plant-layout-study","process-model","process-study-report","production-chemistry","pvt-fluid-study-report","reaction-engineering","rotating-equipment","solve-task","standards-review","surf-design-study","utilities-design-report"],"capabilities":["buried-pipe-restraint"],"disposition":"registered_anchor"},
+    {"id":"neqsim.process.mechanicaldesign.pipeline.ClassLocationRouteDesign","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/ClassLocationRouteDesign.java","domain":"process","skills":["neqsim-capability-map"],"agents":["capability-scout","engineering-deliverables","mechanical-design","solve-task"],"capabilities":["pipeline-class-location-study"],"disposition":"registered_anchor"},
+    {"id":"neqsim.process.mechanicaldesign.pipeline.ClassLocationScreening","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/ClassLocationScreening.java","domain":"process","skills":["neqsim-capability-map"],"agents":["capability-scout","engineering-deliverables","mechanical-design","solve-task"],"capabilities":["pipeline-class-location-study"],"disposition":"registered_anchor"},
+    {"id":"neqsim.process.mechanicaldesign.pipeline.ClassLocationStudy","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/ClassLocationStudy.java","domain":"process","skills":["neqsim-capability-map","neqsim-standards-lookup"],"agents":["capability-scout","ccs-hydrogen","consequence-analysis","control-system","emissions-environmental","engineering-deliverables","flow-assurance","flow-assurance-study-report","gas-quality","literature-scout","lng-value-chain","mechanical-design","plant-layout-review","plant-layout-study","process-model","process-study-report","production-chemistry","pvt-fluid-study-report","reaction-engineering","rotating-equipment","solve-task","standards-review","surf-design-study","utilities-design-report"],"capabilities":["pipeline-class-location-study"],"disposition":"registered_anchor"},
     {"id":"neqsim.process.mechanicaldesign.pipeline.DnvStF101LimitStateCheck","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/DnvStF101LimitStateCheck.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.mechanicaldesign.pipeline.DnvStF101PipelineAssessment","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/DnvStF101PipelineAssessment.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.mechanicaldesign.pipeline.DnvStF101PipelineDesignCalculator","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/DnvStF101PipelineDesignCalculator.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.mechanicaldesign.pipeline.DnvStF101PipelineDesignInput","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/DnvStF101PipelineDesignInput.java","domain":"process","skills":["neqsim-pipeline-and-terminal-networks","neqsim-standards-lookup"],"agents":["capability-scout","ccs-hydrogen","consequence-analysis","control-system","emissions-environmental","engineering-deliverables","field-development","flow-assurance","flow-assurance-study-report","gas-quality","literature-scout","lng-value-chain","mechanical-design","network-energy-systems","plant-layout-review","plant-layout-study","process-model","process-study-report","production-chemistry","pvt-fluid-study-report","reaction-engineering","rotating-equipment","standards-review","surf-design-study","utilities-design-report"],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.process.mechanicaldesign.pipeline.DuctileFractureArrestScreening","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/DuctileFractureArrestScreening.java","domain":"process","skills":["neqsim-capability-map","neqsim-standards-lookup"],"agents":["capability-scout","ccs-hydrogen","consequence-analysis","control-system","emissions-environmental","engineering-deliverables","flow-assurance","flow-assurance-study-report","gas-quality","literature-scout","lng-value-chain","mechanical-design","plant-layout-review","plant-layout-study","process-model","process-study-report","production-chemistry","pvt-fluid-study-report","reaction-engineering","rotating-equipment","solve-task","standards-review","surf-design-study","utilities-design-report"],"capabilities":["pipeline-decompression-fracture-screening"],"disposition":"registered_anchor"},
     {"id":"neqsim.process.mechanicaldesign.pipeline.HydrogenPipelineDesign","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/HydrogenPipelineDesign.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.mechanicaldesign.pipeline.LineList","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/LineList.java","domain":"process","skills":["neqsim-api-patterns"],"agents":["capability-scout","ccs-hydrogen","control-system","documentation","dynamic-equipment","emissions-environmental","engineering-deliverables","gas-processing-refining","gas-quality","lng-value-chain","mechanical-design","mercury-distribution","neqsim-test","network-energy-systems","notebook-example","optimize","optimize-processmodel","process-model","pvt-simulation","reaction-engineering","rotating-equipment","sand-management","solve-process","solve-task","thermo-fluid","unisim-reader","utility-design"],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.mechanicaldesign.pipeline.LineListItem","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/LineListItem.java","domain":"process","skills":["neqsim-api-patterns"],"agents":["capability-scout","ccs-hydrogen","control-system","documentation","dynamic-equipment","emissions-environmental","engineering-deliverables","gas-processing-refining","gas-quality","lng-value-chain","mechanical-design","mercury-distribution","neqsim-test","network-energy-systems","notebook-example","optimize","optimize-processmodel","process-model","pvt-simulation","reaction-engineering","rotating-equipment","sand-management","solve-process","solve-task","thermo-fluid","unisim-reader","utility-design"],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.mechanicaldesign.pipeline.LineSizingLofCalculator","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/LineSizingLofCalculator.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.mechanicaldesign.pipeline.NorsokP002LineSizingValidator","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/NorsokP002LineSizingValidator.java","domain":"process","skills":["neqsim-api-patterns","neqsim-standards-lookup"],"agents":["capability-scout","ccs-hydrogen","consequence-analysis","control-system","documentation","dynamic-equipment","emissions-environmental","engineering-deliverables","flow-assurance","flow-assurance-study-report","gas-processing-refining","gas-quality","literature-scout","lng-value-chain","mechanical-design","mercury-distribution","neqsim-test","network-energy-systems","notebook-example","optimize","optimize-processmodel","plant-layout-review","plant-layout-study","process-model","process-study-report","production-chemistry","pvt-fluid-study-report","pvt-simulation","reaction-engineering","rotating-equipment","sand-management","solve-process","solve-task","standards-review","surf-design-study","thermo-fluid","unisim-reader","utilities-design-report","utility-design"],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.process.mechanicaldesign.pipeline.OnshoreBuoyancyInput","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/OnshoreBuoyancyInput.java","domain":"process","skills":[],"agents":[],"capabilities":["onshore-route-screening"],"disposition":"registered_anchor"},
+    {"id":"neqsim.process.mechanicaldesign.pipeline.OnshoreCrossingInput","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/OnshoreCrossingInput.java","domain":"process","skills":[],"agents":[],"capabilities":["onshore-route-screening"],"disposition":"registered_anchor"},
+    {"id":"neqsim.process.mechanicaldesign.pipeline.OnshorePipelineScreening","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/OnshorePipelineScreening.java","domain":"process","skills":["neqsim-capability-map"],"agents":["capability-scout","engineering-deliverables","mechanical-design","solve-task"],"capabilities":["onshore-b31-pipeline-design","pipeline-hydrotest-planning"],"disposition":"registered_anchor"},
+    {"id":"neqsim.process.mechanicaldesign.pipeline.OnshoreRouteAssessment","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/OnshoreRouteAssessment.java","domain":"process","skills":[],"agents":[],"capabilities":["onshore-route-screening"],"disposition":"registered_anchor"},
+    {"id":"neqsim.process.mechanicaldesign.pipeline.OnshoreRouteScreening","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/OnshoreRouteScreening.java","domain":"process","skills":["neqsim-capability-map"],"agents":["capability-scout","engineering-deliverables","mechanical-design","solve-task"],"capabilities":["onshore-route-screening"],"disposition":"registered_anchor"},
+    {"id":"neqsim.process.mechanicaldesign.pipeline.OnshoreRouteScreeningCalculator","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/OnshoreRouteScreeningCalculator.java","domain":"process","skills":["neqsim-capability-map","neqsim-standards-lookup"],"agents":["capability-scout","ccs-hydrogen","consequence-analysis","control-system","emissions-environmental","engineering-deliverables","flow-assurance","flow-assurance-study-report","gas-quality","literature-scout","lng-value-chain","mechanical-design","plant-layout-review","plant-layout-study","process-model","process-study-report","production-chemistry","pvt-fluid-study-report","reaction-engineering","rotating-equipment","solve-task","standards-review","surf-design-study","utilities-design-report"],"capabilities":["onshore-route-screening"],"disposition":"registered_anchor"},
+    {"id":"neqsim.process.mechanicaldesign.pipeline.OnshoreUpheavalInput","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/OnshoreUpheavalInput.java","domain":"process","skills":[],"agents":[],"capabilities":["onshore-route-screening"],"disposition":"registered_anchor"},
     {"id":"neqsim.process.mechanicaldesign.pipeline.PipeDesign","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/PipeDesign.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.mechanicaldesign.pipeline.PipeMechanicalDesignCalculator","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/PipeMechanicalDesignCalculator.java","domain":"process","skills":["neqsim-pipeline-and-terminal-networks","neqsim-task-workflow"],"agents":["field-development","flow-assurance","network-energy-systems","solve-task","surf-design-study"],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.process.mechanicaldesign.pipeline.PipelineDecompressionCurve","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/PipelineDecompressionCurve.java","domain":"process","skills":["neqsim-capability-map","neqsim-standards-lookup"],"agents":["capability-scout","ccs-hydrogen","consequence-analysis","control-system","emissions-environmental","engineering-deliverables","flow-assurance","flow-assurance-study-report","gas-quality","literature-scout","lng-value-chain","mechanical-design","plant-layout-review","plant-layout-study","process-model","process-study-report","production-chemistry","pvt-fluid-study-report","reaction-engineering","rotating-equipment","solve-task","standards-review","surf-design-study","utilities-design-report"],"capabilities":["pipeline-decompression-fracture-screening"],"disposition":"registered_anchor"},
+    {"id":"neqsim.process.mechanicaldesign.pipeline.PipelineFractureScreening","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/PipelineFractureScreening.java","domain":"process","skills":["neqsim-capability-map"],"agents":["capability-scout","engineering-deliverables","mechanical-design","solve-task"],"capabilities":["pipeline-decompression-fracture-screening"],"disposition":"registered_anchor"},
+    {"id":"neqsim.process.mechanicaldesign.pipeline.PipelineHydrotestPlan","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/PipelineHydrotestPlan.java","domain":"process","skills":["neqsim-capability-map","neqsim-standards-lookup"],"agents":["capability-scout","ccs-hydrogen","consequence-analysis","control-system","emissions-environmental","engineering-deliverables","flow-assurance","flow-assurance-study-report","gas-quality","literature-scout","lng-value-chain","mechanical-design","plant-layout-review","plant-layout-study","process-model","process-study-report","production-chemistry","pvt-fluid-study-report","reaction-engineering","rotating-equipment","solve-task","standards-review","surf-design-study","utilities-design-report"],"capabilities":["pipeline-hydrotest-planning"],"disposition":"registered_anchor"},
     {"id":"neqsim.process.mechanicaldesign.pipeline.PipelineMechanicalDesign","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/PipelineMechanicalDesign.java","domain":"process","skills":["neqsim-capability-map","neqsim-field-economics","neqsim-subsea-and-wells"],"agents":["capability-scout","capacity-increase-screening","ccs-hydrogen","choke-valve","emissions-environmental","engineering-deliverables","field-development","flow-assurance","lng-value-chain","mechanical-design","solve-task","surf-design-study"],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.mechanicaldesign.pipeline.PipelineMechanicalDesignDataSource","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/PipelineMechanicalDesignDataSource.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.process.mechanicaldesign.pipeline.PipelineScreeningCheck","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/PipelineScreeningCheck.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.process.mechanicaldesign.pipeline.PipelineSpecialistReferral","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/PipelineSpecialistReferral.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.mechanicaldesign.pipeline.RiserMechanicalDesign","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/RiserMechanicalDesign.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.mechanicaldesign.pipeline.RiserMechanicalDesignCalculator","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/RiserMechanicalDesignCalculator.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.mechanicaldesign.pipeline.RiserMechanicalDesignDataSource","kind":"class","source":"src/main/java/neqsim/process/mechanicaldesign/pipeline/RiserMechanicalDesignDataSource.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
@@ -5531,6 +6274,7 @@
     {"id":"neqsim.process.util.topology.DependencyAnalyzer","kind":"class","source":"src/main/java/neqsim/process/util/topology/DependencyAnalyzer.java","domain":"process","skills":["neqsim-root-cause-analysis"],"agents":["emulsion-separation","root-cause","solve-task"],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.util.topology.FunctionalLocation","kind":"class","source":"src/main/java/neqsim/process/util/topology/FunctionalLocation.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.util.topology.ProcessTopologyAnalyzer","kind":"class","source":"src/main/java/neqsim/process/util/topology/ProcessTopologyAnalyzer.java","domain":"process","skills":["neqsim-root-cause-analysis"],"agents":["emulsion-separation","root-cause","solve-task"],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.process.util.tracer.AqueousTracerProcessSupport","kind":"class","source":"src/main/java/neqsim/process/util/tracer/AqueousTracerProcessSupport.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.util.uncertainty.SensitivityMatrix","kind":"class","source":"src/main/java/neqsim/process/util/uncertainty/SensitivityMatrix.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.util.uncertainty.UncertaintyAnalyzer","kind":"class","source":"src/main/java/neqsim/process/util/uncertainty/UncertaintyAnalyzer.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.util.uncertainty.UncertaintyResult","kind":"class","source":"src/main/java/neqsim/process/util/uncertainty/UncertaintyResult.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
@@ -6107,6 +6851,9 @@
     {"id":"neqsim.thermo.system.SystemVanLaarActivitySRK","kind":"class","source":"src/main/java/neqsim/thermo/system/SystemVanLaarActivitySRK.java","domain":"thermo","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.thermo.system.SystemVegaEos","kind":"class","source":"src/main/java/neqsim/thermo/system/SystemVegaEos.java","domain":"thermo","skills":["neqsim-capability-map"],"agents":["capability-scout","engineering-deliverables","mechanical-design","solve-task"],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.thermo.system.SystemWaterIF97","kind":"class","source":"src/main/java/neqsim/thermo/system/SystemWaterIF97.java","domain":"thermo","skills":["neqsim-capability-map","neqsim-cooling-water","neqsim-power-generation"],"agents":["capability-scout","emissions-environmental","engineering-deliverables","mechanical-design","network-energy-systems","process-model","rotating-equipment","solve-task","thermo-fluid","utility-design"],"capabilities":["reference-cooling-water"],"disposition":"registered_anchor"},
+    {"id":"neqsim.thermo.tracer.AqueousTracerBalance","kind":"class","source":"src/main/java/neqsim/thermo/tracer/AqueousTracerBalance.java","domain":"thermo","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.thermo.tracer.AqueousTracerPartition","kind":"class","source":"src/main/java/neqsim/thermo/tracer/AqueousTracerPartition.java","domain":"thermo","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.thermo.tracer.AqueousTracerState","kind":"class","source":"src/main/java/neqsim/thermo/tracer/AqueousTracerState.java","domain":"thermo","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.thermo.util.EquilibriumSoundSpeed","kind":"class","source":"src/main/java/neqsim/thermo/util/EquilibriumSoundSpeed.java","domain":"thermo","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.thermo.util.FluidClassifier","kind":"class","source":"src/main/java/neqsim/thermo/util/FluidClassifier.java","domain":"thermo","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.thermo.util.ProducedWaterFluidBuilder","kind":"class","source":"src/main/java/neqsim/thermo/util/ProducedWaterFluidBuilder.java","domain":"thermo","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},

@@ -138,6 +138,40 @@ public class GasLiftPerformanceCurve implements Serializable {
   }
 
   /**
+   * Returns a private copy of lift breakpoints including the zero-injection option, or an empty array for smooth
+   * curves.
+   */
+  double[] allocationKnots() {
+    if (parametric) {
+      if (!Double.isFinite(qBase) || !Double.isFinite(coeffA) || !Double.isFinite(coeffB)
+          || !Double.isFinite(maxLiftRate) || qBase < 0.0 || coeffA < 0.0 || coeffB < 0.0 || maxLiftRate < 0.0) {
+        throw new IllegalArgumentException("Smooth response parameters must be finite and nonnegative");
+      }
+      return new double[0];
+    }
+    int offset = liftRates[0] > 0.0 ? 1 : 0;
+    double[] knots = new double[liftRates.length + offset];
+    for (int i = 0; i < liftRates.length; i++) {
+      if (!Double.isFinite(liftRates[i]) || liftRates[i] < 0.0 || !Double.isFinite(oilRates[i])
+          || (i > 0 && liftRates[i] <= liftRates[i - 1])) {
+        throw new IllegalArgumentException("Require finite oil rates and strictly increasing nonnegative lift rates");
+      }
+      knots[i + offset] = liftRates[i];
+    }
+    return knots;
+  }
+
+  /** Returns smooth-curve demand at a marginal oil price in Sm3 oil per Sm3 gas. */
+  double smoothDemand(double price) {
+    // Invert dq/dL = a/(2 sqrt(L)) - b and respect the physical injection cap.
+    if (coeffA == 0.0) {
+      return 0.0;
+    }
+    double root = 0.5 * coeffA / (price + coeffB);
+    return Math.min(maxLiftRate, root * root);
+  }
+
+  /**
    * Returns the produced oil rate at a given lift-gas rate.
    *
    * @param liftRateSm3PerDay lift-gas rate in Sm3/day

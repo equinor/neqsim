@@ -144,6 +144,18 @@ not changed. It runs `pip check` without changing dependencies and reports
 conflicts, including any from unrelated packages. Run `neqsim doctor` again
 after the update.
 
+On Windows, `neqsim doctor --repair-python` explicitly prepares a separate
+environment under the resolved NeqSim base, installs and verifies the selected
+core plugin and any co-located community and enterprise plugins, and asks
+before saving `NEQSIM_PYTHON` for the user. It never moves the old environment or changes
+folder permissions. Use `--plugin-root PATH` when the core plugin is
+ambiguous. Package installation may require network access; if it fails, or the
+folder is not writable, the existing selection remains unchanged. Ask IT for
+an approved writable folder or select an existing approved interpreter. To
+use a different approved base for the new environment without changing the
+task/document base, pass `--repair-base PATH`.
+Restart VS Code/Copilot after accepting the new selection.
+
 `build_agent_plugin.py` generates a configured `install_skill_packages.py`
 entry point and bundles `plugin_installer.py` alongside it in each plugin.
 Maintain the shared installer logic in `devtools/plugin_installer.py`, not in
@@ -531,7 +543,8 @@ neqsim agent CMD         # manage community/private agents (list/search/install/
 `neqsim doctor` also checks whether `uv` is available. It is optional: a missing
 or unusable `uv` produces a warning, not a failed health check. When available,
 `uv venv <path>` can create an isolated Python environment for the CLI and skill
-packages; doctor does not create an environment or install packages.
+packages. The normal health check does not create an environment or install
+packages; the explicit Windows `--repair-python` option does both.
 
 Flow-assurance report and solver tests are in `devtools/tests/flow_assurance/`.
 

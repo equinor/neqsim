@@ -30,6 +30,15 @@ An explicit pipeline location class also survives company reloads, including whe
 mechanical-design facade before its calculator exists. The calculator's
 `clearLocationClassOverride()` restores the last loaded company class.
 
+Calculated results stay tied to the current inputs. Geometry-only weights, areas and joint counts
+use current inputs on every read. After a buoyancy, support, span, expansion, cost or labor
+calculation has been requested, its getters and exports refresh it when inputs change. The calculator retains the supplied contents density, support-deflection limit,
+current velocity and expansion-loop case; their values are included in the exported result.
+Unrequested optional calculations retain their initial zero/default values. Cost estimation and
+the bill of materials preserve an explicitly selected flange class and support-deflection limit.
+Nominal wall, insulation thickness and concrete coating thickness remain selected design inputs:
+call their sizing methods again when a new sizing decision is required.
+
 ## Table of Contents
 
 - [Overview](#overview)
@@ -104,7 +113,7 @@ PipelineMechanicalDesign extends MechanicalDesign
 
 | Standard | Application | Key Features |
 |----------|-------------|--------------|
-| **ASME B31.3** | Process Piping | Allowable stress = SMYS/3 |
+| **ASME B31.3** | Process Piping | Explicit reviewed allowable stress at the selected material and temperature |
 | **ASME B31.4** | Liquid Pipelines | Design factor 0.72 |
 | **ASME B31.8** | Gas Transmission | Location classes 1-4 |
 | **DNV-OS-F101 (legacy screen)** | Submarine Pipelines | Preliminary resistance calculations; use the typed kernel for current DNV-ST-F101 work |
@@ -135,18 +144,23 @@ for material-reader failure behavior and specification-loading precedence.
 
 | Class | Description | Design Factor (F) |
 |-------|-------------|-------------------|
-| Class 1 | Rural, <10 buildings | 0.72 |
+| Class 1, Division 1 | Explicitly selected applicable division | 0.80 |
+| Class 1, Division 2 | Default Class 1 division | 0.72 |
 | Class 2 | Semi-developed, 10-46 buildings | 0.60 |
 | Class 3 | Developed, >46 buildings | 0.50 |
 | Class 4 | High-density, multi-story | 0.40 |
 
-### DNV-OS-F101 Safety Classes
+These factors are calculator screening ceilings. A route study must establish the class and
+division under the applicable jurisdiction and edition. Select Division 1 using
+`setClass1Division(1)` before requesting `setDesignFactor(0.80)`; a conflicting explicit
+factor now raises an exception rather than being silently ignored. A later code/class/division
+change that conflicts with the explicit factor is rejected before changing the selection.
 
-| Safety Class | Description | γSC Factor |
-|--------------|-------------|------------|
-| Low | Minor environmental impact | 0.96 |
-| Medium | Regional impact | 1.04 |
-| High | Major environmental impact | 1.14 |
+### Legacy DNV-OS-F101 Factor Scope
+
+The legacy calculator uses a fixed `1.04` safety-class factor and `1.15` material factor.
+It does not implement selectable safety classes or the complete current pressure-containment
+equations. Use the typed DNV-ST-F101 path for those checks.
 
 ---
 
@@ -163,7 +177,7 @@ Where:
 - $P$ = design pressure (MPa)
 - $D$ = outside diameter (m)
 - $S$ = SMYS (MPa)
-- $F$ = design factor (0.4-0.72)
+- $F$ = selected class/division design factor (0.4-0.80)
 - $E$ = longitudinal joint factor (1.0 for seamless)
 - $T$ = temperature derating factor
 
@@ -185,23 +199,36 @@ System.out.println("Minimum wall thickness: " + (tMin * 1000) + " mm");
 $$t = \frac{P \cdot D}{2 \cdot (S \cdot E + P \cdot Y)}$$
 
 Where:
-- $S$ = allowable stress = SMYS/3
+- $S$ = reviewed allowable stress at the selected material and design temperature
 - $E$ = weld joint efficiency
-- $Y$ = coefficient (0.4 for temperatures ≤ 482°C)
+- $Y$ = retained screening coefficient 0.4; verify the applicable material/temperature domain separately
+
+```java
+calc.setDesignCode(PipeMechanicalDesignCalculator.ASME_B31_3);
+calc.setDesignTemperature(50.0);
+calc.setAllowableStress(177.0, "Synthetic project example: reviewed allowable at 50 C");
+double wall = calc.calculateMinimumWallThickness();
+```
+
+The example's 177 MPa is a supplied project input, not an embedded licensed table lookup.
+Changing the material or temperature requires a matching new allowable stress. No `SMYS/3`
+fallback is used. The MAOP screen algebraically inverts the same equation using
+`2*S*E*t / (D - 2*Y*t)` and the same effective wall.
+Specialized calculators such as `TopsidePipingMechanicalDesignCalculator` retain their existing
+validated material/temperature lookup through `calculateAllowableStress()`; inherited pressure
+sizing uses that lookup when no explicit project allowable overrides it. Test stress ratios remain
+bound to the material and design temperature even when that specialized lookup updates automatically.
 
 ### DNV-OS-F101 (Submarine Pipelines)
 
-$$t_1 = \frac{P_{li} - P_e}{p_b}$$
+The legacy path calculates the preliminary pressure wall as
 
-$$p_b = \frac{2 \cdot t \cdot f_y \cdot \alpha_U}{\sqrt{3} \cdot (D - t) \cdot \gamma_m \cdot \gamma_{SC}}$$
+$$t = \frac{P D\,(1.04)}{2(SMYS/1.15)F}.$$
 
-Where:
-- $P_{li}$ = local incidental pressure
-- $P_e$ = external pressure
-- $f_y$ = yield strength
-- $\alpha_U$ = material strength factor
-- $\gamma_m$ = material resistance factor (1.15)
-- $\gamma_{SC}$ = safety class resistance factor
+Its pressure-capacity calculation is now the algebraic inverse of this expression, with the
+same corrosion allowance and remaining-wall factor. That consistency does not qualify the
+formula as a current DNV-ST-F101 assessment. External pressure, incidental pressure, fabrication
+route and safety-class selection are not included in this legacy pressure-wall expression.
 
 **Code:**
 ```java
@@ -218,7 +245,20 @@ $$t_{nom} = \frac{t_{min} + t_{corr}}{f_{fab}}$$
 
 Where:
 - $t_{corr}$ = corrosion allowance (typically 3mm)
-- $f_{fab}$ = remaining-wall factor (0.875 when the specified negative mill tolerance is 12.5%)
+- $f_{fab}$ = remaining-wall factor under the selected code/project wall convention
+
+The standalone **B31.4 and B31.8 defaults use nominal wall**, `f_fab = 1.0`. They do not apply an
+extra blanket 12.5% reduction. B31.3 retains its `0.875` default, and the legacy DNV screen retains
+its existing convention. An additional project allowance must be explicit:
+
+```java
+calc.setFabricationTolerance(0.875, "Project purchase specification: additional 12.5% wall allowance");
+// Return to the selected code's default wall convention when this override no longer applies.
+calc.clearFabricationToleranceOverride();
+```
+
+Pressure and stress use `t_effective = f_fab * t_nominal - corrosionAllowance`. Mass and contents
+volume always use the selected nominal geometry. Corrosion and tolerance must not exhaust the wall.
 
 Database `FabricationTolerance` / `fabricationTolerance` records use the negative
 wall-tolerance fraction: 0.125 means a 12.5% reduction from nominal wall. The
@@ -228,7 +268,10 @@ for both company data and design-standard overrides. It also accepts explicit
 `remaining_wall_factor` and `%` units; legacy `-` rows mean negative tolerance
 fractions. Invalid units or fractions raise `IllegalArgumentException` rather
 than entering a pressure-containment calculation. The calculator's
-`setFabricationTolerance(double)` API continues to take a remaining-wall factor.
+`setFabricationTolerance(double)` API continues to take an explicit remaining-wall factor,
+reported as `EXPLICIT_PROJECT_OVERRIDE` unless the source-labelled overload is used. Existing
+database/company loading also supplies an explicit factor; inspect the loaded project specification
+before retaining it for B31.4/B31.8.
 For example, a required pressure wall of 11.8 mm plus a 3 mm corrosion allowance
 requires `(11.8 + 3) / 0.875 = 16.91 mm` nominal wall at 12.5% tolerance.
 These are database and API conventions, not a statement that one tolerance
@@ -253,17 +296,44 @@ System.out.println("Hoop stress: " + hoopStress + " MPa (" + ratio + "% SMYS)");
 
 The stress screen initially assumes design pressure, full restraint and zero temperature
 change. Pass the actual temperature change from installation and the restraint condition
-to `calculateVonMisesStress`. A pressure setter updates the case pressure and retains those
+to `calculateVonMisesStress` or `calculateLongitudinalStress`. Both retain the full case for later
+stress getters and exports. A pressure setter updates the case pressure and retains those
 two inputs. A separate hoop-only probe does not replace the equivalent-stress case.
-The report records the case used. The safety flag compares equivalent stress with
-90% of yield strength. The reported margin measures headroom to yield itself.
+The report records the case used. `isDesignSafe()` and `calculateSafetyMargin()` require
+`setStressLimits(longitudinalFactor, equivalentFactor, source)`. They compare absolute
+longitudinal stress and von Mises stress independently with the supplied factors times
+SMYS and the applicable temperature factor. The margin is headroom to the governing supplied
+limit. No fixed 90%-of-yield acceptance is inferred when these inputs are absent.
 
-The default wall factor of 0.875, test multipliers, temperature bands and B31.3
-screening stress require project review. The B31.3 pressure calculation inverts
-the same simplified wall equation. No test plan or code conformity follows from
-these estimates. Inspect the requested and effective design factors and the
-unbounded deflection span in the JSON report. A lower spacing bound can exceed
-the deflection-based span.
+The result remains a bounded stress screen. Code edition, load category, hoop criteria, material
+qualification and other applicable checks remain separate. Inspect the requested/effective factors
+and the unbounded deflection span in JSON; a lower spacing bound can exceed the calculated span.
+
+### Test-pressure basis and temperature range
+
+Supply a reviewed minimum test factor, medium, edition and source using `setTestPressureBasis`.
+The default pressure basis follows **design pressure**. The overload with a second numeric argument
+uses an explicit intended MOP. Neither form derives operating intent from installed-wall capacity.
+Changing the selected code or B31.8 class/division requires a matching new test basis.
+
+```java
+calc.setTestPressureBasis(1.25, "water", "project-screening", "Synthetic project minimum test factor");
+double minimumTestPressure = calc.calculateTestPressure();
+// A separate intended-MOP case, in MPa:
+calc.setTestPressureBasis(1.25, 8.0, "water", "project-screening", "Synthetic intended-MOP test case");
+```
+
+For B31.3 also supply `setTestAllowableStressRatio(testAllowable/designAllowable, source)` after
+the matching design allowable. These are explicit reviewed/project factors; the API does not
+infer a licensed code table from an edition string. Upper test-pressure limits, test-temperature
+strength, component ratings, static head, sectioning and hold/thermal effects require a test plan.
+Exports report the upper-limit status as `NOT_EVALUATED`.
+
+B31.8 retains unity derating through 121 C unless a reviewed table is supplied. Above that range,
+use `setTemperatureDeratingTable(temperaturesC, factors, source)`. It linearly interpolates only
+inside that supplied table's finite, ordered domain and never extrapolates. B31.4 uses its independent
+unity screening range through 120 C and requires another reviewed method above it; it never borrows
+the B31.8 table. These ranges do not establish material suitability or an edition-qualified design.
 
 ### Longitudinal Stress
 
@@ -303,8 +373,9 @@ $$\sigma_{vm} = \sqrt{\sigma_h^2 + \sigma_L^2 - \sigma_h \cdot \sigma_L}$$
 **Code:**
 ```java
 double vonMises = calc.calculateVonMisesStress(designPressure, deltaT, true);
-boolean safe = calc.isDesignSafe();  // von Mises < 0.9 × SMYS
-double margin = calc.calculateSafetyMargin();  // (SMYS - σvm) / SMYS
+calc.setStressLimits(0.9, 0.9, "Synthetic project operating-case limits");
+boolean safe = calc.isDesignSafe();  // Both supplied stress criteria pass
+double margin = calc.calculateSafetyMargin();  // Headroom to the governing supplied limit
 ```
 
 ---
@@ -388,12 +459,24 @@ calc.calculateWeightsAndAreas();
 
 // Results per meter
 double steelWeight = calc.getSteelWeightPerMeter();      // kg/m
+Map<?, ?> weights = (Map<?, ?>) calc.toMap().get("weightAndBuoyancy");
+double coatingWeight = (double) weights.get("coatingWeight_kgm");
+double concreteWeight = (double) weights.get("concreteWeight_kgm");
 double totalDry = calc.getTotalDryWeightPerMeter();      // kg/m
 ```
+
+Steel mass uses the selected nominal-wall annulus, while each coating layer adds its own annular
+mass. `calculateSubmergedWeight(contentDensity)` adds contents mass and subtracts displaced
+seawater mass; its result is in kg/m, including negative values for a buoyant pipe. Geometry and
+coating setters preserve that density case, including zero for empty contents. Weight getters and
+JSON/map exports then use the updated geometry without requiring another explicit weight call.
 
 ### Submerged Weight
 
 $$W_{sub} = W_{dry} + W_{contents} - \rho_{sw} \cdot V_{disp}$$
+
+These API quantities are mass per length in kg/m. Multiply the complete expression by gravity
+when a force per length in N/m is required.
 
 **Code:**
 ```java
@@ -441,9 +524,24 @@ int numLoops = calc.getNumberOfExpansionLoops();
 
 ### Minimum Bend Radius
 
-The deprecated method returns 18 times the outside diameter for every size. Treat it as
-a historical layout estimate. Check size, bend method, qualification and the applicable
-edition before selecting a field bend.
+`calculateMinimumBendRadius()` requires a reviewed bend-method requirement. The former
+unconditional 18-diameter estimate is no longer used. Supply either an explicit method/radius
+ratio with `setBendRadiusRequirement`, or a size-dependent field-cold-bend table:
+
+```java
+calc.setFieldColdBendTable(
+    new double[] {0.3239, 0.3556, 0.4064, 0.4572, 1.2192},
+    new double[] {18.0, 21.0, 24.0, 27.0, 30.0},
+    "Synthetic project cold-bend table; edition verification remains external");
+double minimumRadius = calc.calculateMinimumBendRadius();
+```
+
+The first row covers positive outside diameters through its upper bound; subsequent rows cover
+diameters above the previous bound through their own bound. Values are not interpolated or
+extrapolated. This supplied example yields 18D, 24D, 30D and 30D for NPS 12, 16, 24 and 42.
+It is a regression/project example, not a licensed table or fabrication qualification. Induction
+and factory bends require their own method-specific input. Changing the design code invalidates
+the recorded bend basis. JSON reports the method, source, radius and geometric angle per diameter.
 
 ### Flange Class Selection
 
@@ -583,74 +681,65 @@ design.getCalculator().calculateProjectCost();
 String json = design.toJson();
 ```
 
-### JSON Structure
+### Result status and migration
+
+`toMap()`, `toJson()` and `generateDesignReport()` retain usable results when a reviewed basis is
+missing. Affected calculated fields are `null` in JSON, with `NOT_EVALUATED` and an actionable
+reason. Invalid scalar/material selections still raise an exception. Geometry-only weights, areas
+and joint counts are calculated immediately. Optional load cases and cost/labor estimates must
+first be requested; their direct getters retain zero/default values until then. Once requested,
+they refresh on later reads after input changes.
+
+For example, a B31.3 calculator with explicit nominal geometry but no reviewed allowable/test/stress
+inputs retains physical stresses and geometry-only weights while emitting this **partial export**:
 
 ```json
 {
-  "equipmentType": "Pipeline",
-  "designCode": "ASME_B31_8",
-  "materialGrade": "X65",
-  "pipelineLength_m": 50000.0,
-
-  "designParameters": {
-    "designPressure_MPa": 15.0,
-    "designPressure_bar": 150.0,
-    "designTemperature_C": 80.0,
-    "outerDiameter_mm": 508.0,
-    "corrosionAllowance_mm": 3.0
-  },
-
-  "materialProperties": {
-    "smys_MPa": 448.0,
-    "smts_MPa": 531.0,
-    "youngsModulus_MPa": 207000.0,
-    "steelDensity_kgm3": 7850.0
-  },
-
-  "designFactors": {
-    "designFactor_F": 0.60,
-    "jointFactor_E": 1.0,
-    "temperatureDerating_T": 1.0,
-    "locationClass": 2
-  },
-
+  "designCode": "ASME_B31_3",
   "calculatedResults": {
-    "minimumWallThickness_mm": 18.5,
-    "maop_MPa": 14.2,
-    "hoopStress_MPa": 287.0,
-    "vonMisesStress_MPa": 265.0,
-    "safetyMargin_percent": 40.8,
-    "designIsSafe": true
+    "minimumWallThickness_mm": null,
+    "maop_MPa": null,
+    "testPressure_MPa": null,
+    "safetyMargin_percent": null,
+    "designIsSafe": null
   },
-
-  "weightAndBuoyancy": {
-    "steelWeight_kgm": 185.0,
-    "totalDryWeight_kgm": 210.0,
-    "submergedWeight_kgm": 120.0,
-    "totalPipelineWeight_kg": 10500000.0
+  "calculationStatus": {
+    "pressureDesign": "NOT_EVALUATED",
+    "stress": "EVALUATED",
+    "testPressure": "NOT_EVALUATED",
+    "stressLimits": "NOT_EVALUATED",
+    "weights": "EVALUATED"
   },
-
-  "detailedDesignResults": {
-    "collapsePressure_MPa": 25.0,
-    "propagationBucklingPressure_MPa": 8.5,
-    "minimumBendRadius_m": 9.14,
-    "allowableSpanLength_m": 45.0
-  },
-
-  "costEstimation": {
-    "steelMaterialCost_USD": 15750000.0,
-    "coatingCost_USD": 2000000.0,
-    "weldingCost_USD": 10250000.0,
-    "installationCost_USD": 40000000.0,
-    "totalDirectCost_USD": 70000000.0,
-    "totalProjectCost_USD": 91000000.0
-  },
-
-  "laborEstimation": {
-    "totalLaborManhours": 125000.0
-  }
+  "codeConformityStatus": "NOT_VERIFIED",
+  "engineeringApprovalRequired": true
 }
 ```
+
+The complete export also includes sources and cases in `testPressureBasis`, `stressLimitBasis`,
+`designFactors`, `weightAndBuoyancy`, `supportsAndExpansion` and `detailedDesignResults`.
+`EVALUATED` means that the bounded calculation ran with its inputs; it is not engineering approval.
+
+Current Java serialization preserves requested families and their density, support, expansion,
+current-velocity and stress cases. When reading an older calculator stream, the migration discards
+optional cached snapshots whose input cases were never stored. It preserves known inputs and
+stress/support cases and sets `legacySerializedResultsDiscarded=true`. Streams written after the
+quantity-refresh change also retain their saved contents, expansion and span cases, and cost/labor
+request flags. Geometry-only quantities rebuild immediately. Reapply any optional cases absent
+from an older stream; unreviewed legacy bend estimates are always discarded. Old default `0.875` tolerance is treated
+as the new code default because the old stream cannot distinguish that default from an explicit
+identical override; reapply a reviewed source-labelled allowance when needed. Other old explicit
+factor values survive with `MIGRATED_LEGACY_EXPLICIT_VALUE` provenance. Class 1 migrates to Division 2.
+When the stream did not record an automatic flange selection, its stored flange class is retained
+as a fixed, unverified selection because its original selection provenance is unavailable. The export labels it `LEGACY_STORED_SELECTION_UNVERIFIED`.
+Review the new pressure/temperature case and deliberately call `selectFlangeClass()` or
+`setFlangeClass(...)`; later setters do not silently replace that migrated selection.
+
+The strict migration APIs are `setAllowableStress`, `setTestPressureBasis`,
+`setTestAllowableStressRatio`, `setStressLimits`, `setTemperatureDeratingTable`,
+`setBendRadiusRequirement`/`setFieldColdBendTable`, and `setClass1Division`. For the integrated
+`PipelineMechanicalDesign` wrapper, configure these through `getCalculator()` before invoking the
+corresponding calculation. Confirm the calculator's material and temperature match the wrapper's
+final synchronized inputs before supplying an allowable stress.
 
 ---
 
@@ -792,7 +881,9 @@ calc.setPipelineLength(100000.0);  // 100 km
 
 // Set design code
 calc.setDesignCode(PipeMechanicalDesignCalculator.ASME_B31_8);
-calc.setLocationClass(2);  // Semi-developed area
+calc.setLocationClass(2);  // Route-study class supplied by the project
+calc.setTestPressureBasis(1.25, "water", "project-screening", "Synthetic project Class 2 test factor");
+calc.setStressLimits(0.9, 0.9, "Synthetic project operating-case stress limits");
 
 // Calculate
 double tMin = calc.calculateMinimumWallThickness();
@@ -810,7 +901,7 @@ double vonMises = calc.calculateVonMisesStress(calc.getDesignPressure(), 40.0, t
 
 System.out.println("Hoop stress: " + hoop + " MPa (" + (100*hoop/calc.getSmys()) + "% SMYS)");
 System.out.println("Von Mises stress: " + vonMises + " MPa");
-System.out.println("Design is safe: " + calc.isDesignSafe());
+System.out.println("Supplied stress limits pass: " + calc.isDesignSafe());
 ```
 
 ### Example 2: Subsea Pipeline (DNV-OS-F101)

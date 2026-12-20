@@ -1,7 +1,7 @@
 ---
 name: neqsim-setup
 description: "Configure and verify the NeqSim task environment: shared base folder, task/document roots, Word report template, and health of Java, the NeqSim JAR, the MCP server and the neqsim CLI. USE WHEN: a user runs /neqsim-setup, asks to set or show the task/document folder, work path or report template, asks 'is my NeqSim setup working', does first-time setup after installing the plugin, or @solve-task cannot resolve a task root. Settings live in <user-home>/.neqsim/task_defaults.json."
-last_verified: "2026-12-09"
+last_verified: "2026-12-20"
 ---
 
 # NeqSim setup (`/neqsim-setup`)
@@ -224,8 +224,17 @@ Doctor detects its installation mode:
 
 Both modes report whether `uv` runs. It is optional, so missing or unusable
 `uv` is a warning, not a health-check failure. When available, `uv venv <path>`
-can create an isolated environment for the CLI and skill packages; doctor does
-not create environments or install packages.
+can create an isolated environment for the CLI and skill packages; the normal
+doctor check does not create environments or install packages.
+
+On Windows, an explicitly requested `neqsim doctor --repair-python` prepares
+a new environment under the resolved NeqSim base, installs and verifies the
+selected core plugin and any co-located skill plugins, and asks before saving
+the user-level `NEQSIM_PYTHON`. Use `--plugin-root PATH` when the plugin is ambiguous. It
+does not move the old environment or alter security settings. On a write failure,
+use `--repair-base PATH` with an approved writable folder or seek IT assistance;
+this option does not change task/document settings. This repair is never
+part of `/neqsim-setup --check` or a normal `neqsim doctor`.
 
 Report the pass count and the `[!!]` and `[??]` lines with their fix hints. If
 `--verbose` was supplied or the user needs more setup context, run
