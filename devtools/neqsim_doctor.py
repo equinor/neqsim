@@ -630,6 +630,7 @@ def repair_python_environment(plugin_root=None, repair_base=None):
             print(f"Verifying plugin: {plugin}", flush=True)
             result = subprocess.run(
                 command,
+                cwd=str(target),
                 env={**env, "PLUGIN_ROOT": str(plugin)},
                 timeout=1800,
                 check=False,
