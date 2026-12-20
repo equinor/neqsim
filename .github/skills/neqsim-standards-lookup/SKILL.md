@@ -156,9 +156,26 @@ the supported edition or StableLines response methods.
 
 Supply the installation-to-operating temperature difference and restraint explicitly
 when calculating equivalent stress. Record the case and effective wall basis. Review the
-reported design factor and any support spacing limit. The fixed yield screen, test
-multipliers, derating bands and 18-diameter bend estimate cannot establish compliance.
+reported design factor and any support spacing limit. The calculator requires source-labelled
+`setStressLimits`, `setTestPressureBasis`, B31.3 `setAllowableStress`, and bend requirements
+before those criteria can be evaluated. B31.3 test pressure additionally requires a reviewed
+allowable-stress ratio. Minimum test pressure follows design pressure or explicit intended MOP,
+not installed-wall capacity; upper test limits remain a separate test-plan check.
+Standalone B31.4/B31.8 use nominal wall unless an extra project/company tolerance is explicit.
+Select B31.8 Class 1 Division 1 explicitly before requesting factor 0.80. B31.8 temperature
+tables interpolate only within their supplied domain; B31.4 must not borrow that table.
+Missing reviewed inputs produce null/`NOT_EVALUATED` fields with reasons in exports while
+unaffected geometry and stress outputs remain available. Inspect `calculationStatus` and
+`notEvaluatedReasons`; source labels do not qualify licensed code tables or establish conformity.
 For collapse and propagation, avoid the deprecated pipe calculator shortcuts.
+For mutable pipeline screening, call each optional calculation with its intended load case before
+reading it. Subsequent getters and exports refresh previously requested weights, buoyancy and
+dependent estimates from current inputs. Preserve the exported contents density, support-deflection
+limit, current velocity and expansion case. Explicit flange and thickness selections remain inputs;
+rerun a sizing/selection method deliberately when a new selection is required. These state-refresh
+rules do not qualify the legacy engineering equations. Older serialized snapshots discard optional
+cached results whose load cases were not recorded; inspect `legacySerializedResultsDiscarded`
+and explicitly request those calculations again after migration.
 
 ### DNV-ST-F101 pipeline screening
 

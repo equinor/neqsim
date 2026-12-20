@@ -1,15 +1,19 @@
 package neqsim.process.mechanicaldesign.pipeline;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
 import java.io.Serializable;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
- * Calculator for pipeline mechanical design based on industry standards.
+ * Preliminary pipeline mechanical-design calculations with explicit reviewed engineering inputs.
  *
  * <p>
- * This class provides methods to calculate wall thickness, pressure ratings, and stress analysis according to various
- * pipeline design codes including:
+ * This class provides bounded wall-thickness, pressure-capacity and stress screens associated with the following
+ * design-code families. A calculated value does not establish code conformity; exports retain that distinction and
+ * identify missing reviewed inputs with NOT_EVALUATED results.
  * </p>
  * <ul>
  * <li>ASME B31.3 - Process Piping</li>
@@ -84,6 +88,74 @@ public class PipeMechanicalDesignCalculator implements Serializable {
   private double corrosionAllowance = 0.003; // 3mm default
   /** Fabrication tolerance factor (typically 0.875 for seamless). */
   private double fabricationTolerance = 0.875;
+  /** Source of an explicit remaining-wall override, or null for the selected code's wall convention. */
+  private String fabricationToleranceSource;
+  /** ASME B31.8 Class 1 division; Division 2 preserves the historical 0.72 design factor. */
+  private int class1Division = 2;
+  /** Reviewed B31.3 allowable stress in MPa at the specified temperature. */
+  private Double allowableStress;
+  /** Temperature in Celsius of the reviewed B31.3 allowable stress. */
+  private double allowableStressTemperature;
+  /** Material identity for the reviewed allowable-stress selection. */
+  private String allowableStressMaterial;
+  /** Source of the reviewed allowable stress. */
+  private String allowableStressSource;
+  /** Explicit minimum test-pressure multiplier on intended operating/design pressure. */
+  private Double testPressureFactor;
+  /** Explicit MOP basis in MPa, or null to follow the current design pressure. */
+  private Double testOperatingPressure;
+  /** Reviewed test-to-design allowable-stress ratio, used only by the B31.3 branch. */
+  private Double testAllowableStressRatio;
+  /** Source of the B31.3 test allowable-stress ratio. */
+  private String testAllowableStressRatioSource;
+  /** Design temperature in Celsius associated with the reviewed test allowable-stress ratio. */
+  private double testAllowableStressRatioTemperature;
+  /** Material identity associated with the reviewed test allowable-stress ratio. */
+  private String testAllowableStressRatioMaterial;
+  /** Selected test medium. */
+  private String testMedium;
+  /** Edition identified by the caller's test-pressure basis. */
+  private String testCodeEdition;
+  /** Source of the reviewed test-pressure multiplier. */
+  private String testPressureSource;
+  /** Code to which the test-pressure factor belongs. */
+  private String testBasisCode;
+  /** Location class to which the test-pressure factor belongs. */
+  private int testBasisClass;
+  /** Class 1 division to which the test-pressure factor belongs. */
+  private int testBasisDivision;
+  /** Reviewed temperatures in Celsius, strictly increasing. */
+  private double[] temperaturePoints;
+  /** Factors at the reviewed temperature points. */
+  private double[] temperatureFactors;
+  /** Code associated with the reviewed temperature table. */
+  private String temperatureTableCode;
+  /** Source of the reviewed temperature table. */
+  private String temperatureTableSource;
+  /** Reviewed bend method. */
+  private String bendMethod;
+  /** Code associated with the reviewed bend requirement. */
+  private String bendBasisCode;
+  /** Source of the reviewed bend requirement. */
+  private String bendSource;
+  /** Explicit minimum bend-radius ratio to diameter. */
+  private Double bendRadiusFactor;
+  /** Upper outer-diameter limits in meters for a field-cold-bend table. */
+  private double[] bendMaximumDiameters;
+  /** Minimum radius ratios corresponding to the upper-diameter limits. */
+  private double[] bendRadiusFactors;
+  /** Longitudinal-stress limit as a fraction of SMYS times temperature factor. */
+  private Double longitudinalLimitFactor;
+  /** Equivalent-stress limit as a fraction of SMYS times temperature factor. */
+  private Double equivalentLimitFactor;
+  /** Source of the reviewed stress limits. */
+  private String stressLimitSource;
+  /** Code associated with the reviewed stress limits. */
+  private String stressLimitCode;
+  /** Versioned result metadata distinguishes old serialized snapshots from recorded load cases. */
+  private int resultStateVersion = 1;
+  /** True when loading an old stream required discarding optional result snapshots. */
+  private boolean legacySerializedResultsDiscarded;
 
   // ============ Material Properties ============
   /** Material grade (e.g., "X52", "X65", "X70"). */
@@ -201,6 +273,36 @@ public class PipeMechanicalDesignCalculator implements Serializable {
   private Double supportDeflection;
   private double deflectionSpan;
   private boolean hoopCalculated;
+  /** Whether weights have been requested; zero mass is still a calculated result. */
+  private boolean weightsCalculated;
+  /** Last contents-density load case in kg/m3, or null until buoyancy is requested. */
+  private Double submergedContentDensity;
+  /** Whether joints and welds have been requested. */
+  private boolean jointsCalculated;
+  /** Last expansion-loop temperature change in K. */
+  private double expansionDeltaT;
+  /** Last expansion-loop geometry, or null until a loop calculation is requested. */
+  private String expansionLoopType;
+  /** Last free-span current velocity in m/s, or null until a span calculation is requested. */
+  private Double spanCurrentVelocity;
+  /** Whether flange selection has been requested. */
+  private boolean flangeClassCalculated;
+  /** Whether the flange class was explicitly supplied instead of selected by this calculator. */
+  private boolean flangeClassSpecified;
+  /** An older stream stored a flange class without recording how it had been selected. */
+  private boolean legacyFlangeSelection;
+  /** Whether external pressure has been requested. */
+  private boolean externalPressureCalculated;
+  /** Whether the legacy collapse calculation has been requested. */
+  private boolean collapseCalculated;
+  /** Whether the legacy propagation calculation has been requested. */
+  private boolean propagationCalculated;
+  /** Whether the legacy bend-radius calculation has been requested. */
+  private boolean bendRadiusCalculated;
+  /** Whether a project cost estimate has been requested. */
+  private boolean projectCostCalculated;
+  /** Whether a labor estimate has been requested. */
+  private boolean laborCalculated;
   // Shared by the legacy B31.3 forward and inverse screens. No temperature-dependent table lookup.
   private static final double B313_Y = 0.4;
 
@@ -429,7 +531,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
     }
 
     // Add corrosion allowance and apply fabrication tolerance
-    minimumWallThickness = (tMin + corrosionAllowance) / fabricationTolerance;
+    minimumWallThickness = (tMin + corrosionAllowance) / getFabricationTolerance();
     innerDiameter = outerDiameter - 2.0 * (nominalWallThickness > 0 ? nominalWallThickness : minimumWallThickness);
 
     return minimumWallThickness;
@@ -457,11 +559,11 @@ public class PipeMechanicalDesignCalculator implements Serializable {
       if (denominator <= 0.0) {
         throw new IllegalArgumentException("Wall outside the B31.3 pressure screen geometry");
       }
-      maop = 2.0 * (smys / 3.0) * weldJointEfficiency * t / denominator;
+      maop = 2.0 * pressureAllowableStress() * weldJointEfficiency * t / denominator;
     } else if (DNV_OS_F101.equals(designCode)) {
-      // DNV uses characteristic wall thickness
-      double t1 = t * 0.95; // 5% percentile
-      maop = 2.0 * t1 * smys * designFactor / (outerDiameter - t1);
+      // Algebraic inverse of the legacy forward screen, including both partial factors.
+      // This is not the typed DNV-ST-F101 pressure-containment assessment.
+      maop = 2.0 * (smys / 1.15) * t * designFactor / (outerDiameter * 1.04);
     } else {
       maop = 2.0 * smys * t * 0.72 / outerDiameter;
     }
@@ -470,26 +572,30 @@ public class PipeMechanicalDesignCalculator implements Serializable {
   }
 
   /**
-   * Estimate test pressure using legacy MAOP multipliers. This screen does not select a test medium, class division,
-   * elevation profile or edition-specific test limits.
+   * Calculate minimum test pressure on an explicit project basis. Selected wall capacity does not determine intended
+   * operating pressure. Hydrostatic head, sectioning and upper test limits need a separate test plan.
    *
    * @return test pressure in MPa
+   * @throws IllegalStateException if the factor, medium, edition or B31.3 stress ratio has not been supplied
    */
   public double calculateTestPressure() {
-    double calcMaop = getMaop();
-
-    if (ASME_B31_8.equals(designCode)) {
-      // Class 1: 1.25 × MAOP, Class 2-4: 1.40 × MAOP
-      return locationClass == 1 ? calcMaop * 1.25 : calcMaop * 1.40;
-    } else if (ASME_B31_4.equals(designCode)) {
-      return calcMaop * 1.25;
-    } else if (ASME_B31_3.equals(designCode)) {
-      return calcMaop * 1.50;
-    } else if (DNV_OS_F101.equals(designCode)) {
-      return calcMaop * 1.15; // System pressure test
-    } else {
-      return calcMaop * 1.25;
+    if (testPressureFactor == null || !designCode.equals(testBasisCode) || (ASME_B31_8.equals(designCode)
+        && (locationClass != testBasisClass || class1Division != testBasisDivision))) {
+      throw new IllegalStateException(
+          "Supply setTestPressureBasis for the selected code, class/division, medium and edition");
     }
+    effectiveWall();
+    double stressRatio = 1.0;
+    if (ASME_B31_3.equals(designCode)) {
+      pressureAllowableStress();
+      if (testAllowableStressRatio == null || !materialGrade.equals(testAllowableStressRatioMaterial)
+          || Double.compare(designTemperature, testAllowableStressRatioTemperature) != 0) {
+        throw new IllegalStateException(
+            "Supply setTestAllowableStressRatio for the B31.3 test and design temperatures");
+      }
+      stressRatio = testAllowableStressRatio;
+    }
+    return (testOperatingPressure == null ? designPressure : testOperatingPressure) * testPressureFactor * stressRatio;
   }
 
   // ============================================================================
@@ -520,7 +626,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * <p>
    * For thin-wall plane stress, zero axial strain gives (σL - ν σh) / E + α ΔT = 0. The restraint reaction already
    * balances the pressure thrust. Only a free closed end uses σL = σh / 2. See D. Roylance, Mechanics of Materials,
-   * §2.2, Pressure Vessels.
+   * §2.2, Pressure Vessels. This call records its pressure, temperature change and restraint for later stress exports.
    * </p>
    *
    * @param pressure internal pressure in MPa
@@ -531,6 +637,9 @@ public class PipeMechanicalDesignCalculator implements Serializable {
   public double calculateLongitudinalStress(double pressure, double deltaT, boolean restrained) {
     double hoop = calculateHoopStress(pressure);
     longitudinalStress = restrained ? poissonsRatio * hoop - youngsModulus * thermalExpansion * deltaT : hoop / 2.0;
+    stressPressure = pressure;
+    stressDeltaT = deltaT;
+    stressUnrestrained = !restrained;
     return longitudinalStress;
   }
 
@@ -549,35 +658,38 @@ public class PipeMechanicalDesignCalculator implements Serializable {
   public double calculateVonMisesStress(double pressure, double deltaT, boolean restrained) {
     double longitudinal = calculateLongitudinalStress(pressure, deltaT, restrained);
     double hoop = hoopStress;
-    stressPressure = pressure;
-    stressDeltaT = deltaT;
-    stressUnrestrained = !restrained;
-
     vonMisesStress = Math.sqrt(hoop * hoop + longitudinal * longitudinal - hoop * longitudinal);
 
     return vonMisesStress;
   }
 
   /**
-   * Screen the last equivalent-stress case against 90% of SMYS. The initial case is restrained at design pressure with
-   * zero temperature change. Setting design pressure replaces the case pressure while keeping the specified temperature
-   * change and restraint. This is not a code compliance check.
+   * Screen the last stress case against explicit longitudinal and equivalent-stress limits. The initial case is
+   * restrained at design pressure with zero temperature change. Setting design pressure replaces the case pressure
+   * while keeping the specified temperature change and restraint. This is not a code compliance check.
    *
-   * @return true if von Mises stress is within 90% of SMYS
+   * @return true if both stress utilisations are at most one
+   * @throws IllegalStateException if the reviewed stress-limit basis is missing
    */
   public boolean isDesignSafe() {
-    refreshStress();
-    return vonMisesStress < (0.9 * smys);
+    return calculateSafetyMargin() >= 0.0;
   }
 
   /**
-   * Calculate fractional headroom to SMYS. The screening threshold in {@link #isDesignSafe()} is lower.
+   * Calculate fractional headroom to the governing explicitly supplied stress limit.
    *
    * @return safety margin (e.g., 0.2 means 20% margin)
+   * @throws IllegalStateException if the reviewed stress-limit basis is missing
    */
   public double calculateSafetyMargin() {
     refreshStress();
-    return (smys - vonMisesStress) / smys;
+    if (longitudinalLimitFactor == null || equivalentLimitFactor == null || !designCode.equals(stressLimitCode)) {
+      throw new IllegalStateException("Supply setStressLimits with reviewed longitudinal and combined-stress factors");
+    }
+    updateTemperatureDerating();
+    double strength = smys * temperatureDerating;
+    return Math.min(1.0 - Math.abs(longitudinalStress) / (longitudinalLimitFactor * strength),
+        1.0 - vonMisesStress / (equivalentLimitFactor * strength));
   }
 
   // ============================================================================
@@ -588,8 +700,9 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * Calculate all weight and surface area values.
    *
    * <p>
-   * This method calculates steel weight, coating weight, insulation weight, concrete weight, surface areas, and
-   * buoyancy for subsea applications.
+   * This method calculates steel weight, coating weight, insulation weight, concrete weight and surface areas. If
+   * {@link #calculateSubmergedWeight(double)} has been called, it also refreshes buoyancy with that contents density.
+   * Later getters and exports refresh requested results from current geometry without choosing a new load case.
    * </p>
    */
   public void calculateWeightsAndAreas() {
@@ -642,6 +755,10 @@ public class PipeMechanicalDesignCalculator implements Serializable {
 
     // Total pipeline weight
     totalPipelineWeight = totalDryWeightPerMeter * pipelineLength;
+    weightsCalculated = true;
+    if (submergedContentDensity != null) {
+      updateSubmergedWeight(id, submergedContentDensity);
+    }
   }
 
   /**
@@ -651,11 +768,19 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return submerged weight per meter in kg/m (negative = buoyant)
    */
   public double calculateSubmergedWeight(double contentDensity) {
+    submergedContentDensity = contentDensity;
     calculateWeightsAndAreas();
+    return submergedWeightPerMeter;
+  }
 
-    double wallThick = nominalWallThickness > 0 ? nominalWallThickness : minimumWallThickness;
-    double id = outerDiameter - 2.0 * wallThick;
-
+  /**
+   * Apply the supplied contents load and Archimedes' displaced-water mass to the current dry mass. Quantities are
+   * expressed as mass per unit length (kg/m), so no gravitational acceleration factor is required.
+   *
+   * @param id current internal diameter in meters
+   * @param contentDensity contents density in kg/m3
+   */
+  private void updateSubmergedWeight(double id, double contentDensity) {
     // Content weight
     double contentArea = Math.PI * id * id / 4.0;
     contentWeightPerMeter = contentArea * contentDensity;
@@ -671,7 +796,6 @@ public class PipeMechanicalDesignCalculator implements Serializable {
     // Submerged weight = dry weight + contents - buoyancy
     submergedWeightPerMeter = totalDryWeightPerMeter + contentWeightPerMeter - buoyancyPerMeter;
 
-    return submergedWeightPerMeter;
   }
 
   /**
@@ -705,6 +829,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
   public void calculateJointsAndWelds() {
     numberOfJoints = (int) Math.ceil(pipelineLength / STANDARD_JOINT_LENGTH);
     numberOfFieldWelds = numberOfJoints - 1; // One less weld than joints
+    jointsCalculated = true;
   }
 
   // ============================================================================
@@ -779,19 +904,36 @@ public class PipeMechanicalDesignCalculator implements Serializable {
     // Calculate number of expansion loops
     numberOfExpansionLoops = (int) Math.ceil(pipelineLength / anchorSpacing);
     numberOfAnchors = numberOfExpansionLoops + 1;
+    expansionDeltaT = deltaT;
+    expansionLoopType = loopType;
 
     return expansionLoopLength;
   }
 
   /**
-   * Return the historical 18-diameter layout estimate.
+   * Calculate minimum bend radius from the reviewed method and size-dependent project requirement.
    *
-   * @return estimated radius in meters
-   * @deprecated This fixed ratio cannot select a field bend. Verify size, method, qualification and code edition.
+   * @return minimum radius in meters
+   * @throws IllegalStateException if no reviewed bend basis covers the selected method, code or diameter
    */
-  @Deprecated
   public double calculateMinimumBendRadius() {
-    minimumBendRadius = 18.0 * outerDiameter;
+    if (bendSource == null || !designCode.equals(bendBasisCode)) {
+      throw new IllegalStateException("Supply setBendRadiusRequirement or setFieldColdBendTable for the selected code");
+    }
+    double ratio = bendRadiusFactor == null ? Double.NaN : bendRadiusFactor;
+    if (bendMaximumDiameters != null) {
+      for (int i = 0; i < bendMaximumDiameters.length; i++) {
+        if (outerDiameter <= bendMaximumDiameters[i]) {
+          ratio = bendRadiusFactors[i];
+          break;
+        }
+      }
+    }
+    if (!Double.isFinite(ratio)) {
+      throw new IllegalStateException("Outer diameter is outside the supplied field-cold-bend table");
+    }
+    minimumBendRadius = ratio * outerDiameter;
+    bendRadiusCalculated = true;
     return minimumBendRadius;
   }
 
@@ -801,6 +943,9 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return selected flange class per ASME B16.5
    */
   public int selectFlangeClass() {
+    flangeClassCalculated = true;
+    flangeClassSpecified = false;
+    legacyFlangeSelection = false;
     // Find minimum class that meets pressure requirement
     int[] classes = {150, 300, 400, 600, 900, 1500, 2500};
 
@@ -824,6 +969,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
   public double calculateExternalPressure() {
     // P = rho * g * h
     externalPressure = seawaterDensity * 9.81 * waterDepth / 1e6; // MPa
+    externalPressureCalculated = true;
     return externalPressure;
   }
 
@@ -837,8 +983,8 @@ public class PipeMechanicalDesignCalculator implements Serializable {
   @Deprecated
   public double calculateCollapsePressure() {
     validateMaterialGrade(materialGrade);
-    double wallThick = nominalWallThickness > 0 ? nominalWallThickness : minimumWallThickness;
-    double t = wallThick * fabricationTolerance;
+    double wallThick = nominalWallThickness > 0 ? nominalWallThickness : getMinimumWallThickness();
+    double t = wallThick * getFabricationTolerance();
     double dOverT = outerDiameter / t;
 
     // Elastic collapse pressure
@@ -858,6 +1004,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
       collapsePressure = 0.85 * Math.sqrt(Pel * Pp);
     }
 
+    collapseCalculated = true;
     return collapsePressure;
   }
 
@@ -871,12 +1018,13 @@ public class PipeMechanicalDesignCalculator implements Serializable {
   @Deprecated
   public double calculatePropagationBucklingPressure() {
     validateMaterialGrade(materialGrade);
-    double wallThick = nominalWallThickness > 0 ? nominalWallThickness : minimumWallThickness;
-    double t = wallThick * fabricationTolerance;
+    double wallThick = nominalWallThickness > 0 ? nominalWallThickness : getMinimumWallThickness();
+    double t = wallThick * getFabricationTolerance();
 
     // Propagation pressure per DNV-OS-F101
     // Pp = 35 * SMYS * (t/D)^2.5
     propagationBucklingPressure = 35.0 * smys * Math.pow(t / outerDiameter, 2.5);
+    propagationCalculated = true;
 
     return propagationBucklingPressure;
   }
@@ -923,6 +1071,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
       allowableSpanLength = 100.0;
     }
 
+    spanCurrentVelocity = currentVelocity;
     return allowableSpanLength;
   }
 
@@ -1005,11 +1154,14 @@ public class PipeMechanicalDesignCalculator implements Serializable {
     // Ensure weights and quantities are calculated
     calculateWeightsAndAreas();
     calculateJointsAndWelds();
-    selectFlangeClass();
+    if (!flangeClassSpecified) {
+      selectFlangeClass();
+    }
+    refreshSupportsAndExpansion();
 
     // Support spacing if above ground
     if ("Onshore".equalsIgnoreCase(installationMethod) && waterDepth <= 0) {
-      calculateSupportSpacing(0.01); // 10mm deflection limit
+      calculateSupportSpacing(supportDeflection == null ? 0.01 : supportDeflection);
     }
 
     // Material costs
@@ -1053,6 +1205,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
 
     // Total project cost
     totalProjectCost = totalDirectCost + engineeringCost + testingCost + contingencyCost;
+    projectCostCalculated = true;
 
     return totalProjectCost;
   }
@@ -1090,6 +1243,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    */
   public double calculateLaborManhours() {
     calculateJointsAndWelds();
+    refreshSupportsAndExpansion();
 
     double weldingHours = numberOfFieldWelds * weldingManhoursPerJoint;
     double installationHours = pipelineLength * installationManhoursPerMeter;
@@ -1097,6 +1251,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
     double testingHours = pipelineLength * 0.5; // 0.5 hours per meter
 
     totalLaborManhours = weldingHours + installationHours + supportHours + testingHours;
+    laborCalculated = true;
 
     return totalLaborManhours;
   }
@@ -1132,10 +1287,8 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return list of BOM items as maps
    */
   public java.util.List<Map<String, Object>> generateBillOfMaterials() {
-    calculateWeightsAndAreas();
-    calculateJointsAndWelds();
-    selectFlangeClass();
-    calculateSupportSpacing(0.01);
+    calculateSupportSpacing(supportDeflection == null ? 0.01 : supportDeflection);
+    calculateProjectCost();
 
     java.util.List<Map<String, Object>> bom = new java.util.ArrayList<Map<String, Object>>();
 
@@ -1271,7 +1424,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return minimum wall thickness in meters
    */
   private double calculateWallThicknessASMEB313() {
-    double S = smys / 3.0; // Legacy screening stress, not a table lookup
+    double S = pressureAllowableStress();
     return designPressure * outerDiameter / (2.0 * (S * weldJointEfficiency + designPressure * B313_Y));
   }
 
@@ -1289,7 +1442,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
     double gammaM = 1.15;
     // Safety class factor (Medium = 1.04)
     double gammaSC = 1.04;
-    // Use 2/3 of SMYS as characteristic strength
+    // Retain the legacy characteristic-strength convention; this is not a current ST-F101 assessment.
     double fy = smys / gammaM;
 
     return designPressure * outerDiameter * gammaSC / (2.0 * fy * designFactor);
@@ -1320,65 +1473,139 @@ public class PipeMechanicalDesignCalculator implements Serializable {
       smts = props[1];
     }
 
-    updateTemperatureDerating();
   }
 
+  /** Select the current code's independent temperature basis without borrowing another code's table. */
   private void updateTemperatureDerating() {
-    // Legacy temperature bands shared across code paths.
-    if (designTemperature > 121) {
-      if (designTemperature <= 149) {
-        temperatureDerating = 0.967;
-      } else if (designTemperature <= 177) {
-        temperatureDerating = 0.933;
-      } else if (designTemperature <= 204) {
-        temperatureDerating = 0.900;
-      } else if (designTemperature <= 232) {
-        temperatureDerating = 0.867;
-      } else {
-        temperatureDerating = 0.833;
+    temperatureDerating = 1.0;
+    if (ASME_B31_4.equals(designCode)) {
+      if (designTemperature > 120.0) {
+        throw new IllegalStateException(
+            "B31.4 screening is limited to 120 C; supply an applicable reviewed design method");
       }
-    } else {
-      temperatureDerating = 1.0;
+      return;
     }
+    if (!ASME_B31_8.equals(designCode)) {
+      return;
+    }
+    if (temperaturePoints != null && designCode.equals(temperatureTableCode)) {
+      temperatureDerating = interpolateTemperatureFactor();
+    } else if (designTemperature > 121.0) {
+      throw new IllegalStateException(
+          "Supply setTemperatureDeratingTable for B31.8 above 121 C; extrapolation is not allowed");
+    }
+  }
+
+  /**
+   * Interpolate the reviewed B31.8 factor table without extrapolation.
+   *
+   * @return factor at the current design temperature
+   * @throws IllegalStateException if the temperature is outside the supplied table domain
+   */
+  private double interpolateTemperatureFactor() {
+    int last = temperaturePoints.length - 1;
+    if (designTemperature < temperaturePoints[0] || designTemperature > temperaturePoints[last]) {
+      throw new IllegalStateException("Design temperature is outside the supplied B31.8 temperature-factor table");
+    }
+    for (int i = 1; i <= last; i++) {
+      if (designTemperature <= temperaturePoints[i]) {
+        double fraction = (designTemperature - temperaturePoints[i - 1])
+            / (temperaturePoints[i] - temperaturePoints[i - 1]);
+        return temperatureFactors[i - 1] + fraction * (temperatureFactors[i] - temperatureFactors[i - 1]);
+      }
+    }
+    return temperatureFactors[last];
+  }
+
+  /**
+   * Read the allowable stress selected for the current material and temperature.
+   *
+   * @return reviewed allowable stress in MPa
+   * @throws IllegalStateException if a matching reviewed allowable stress is unavailable
+   */
+  private double requireAllowableStress() {
+    if (allowableStress == null || !materialGrade.equals(allowableStressMaterial)
+        || Double.compare(designTemperature, allowableStressTemperature) != 0) {
+      throw new IllegalStateException(
+          "Supply setAllowableStress for the current B31.3 material and design temperature");
+    }
+    return allowableStress;
+  }
+
+  /**
+   * Preserve a specialized calculator's validated material lookup while giving a supplied project allowable priority.
+   *
+   * @return current pressure-design allowable stress in MPa
+   */
+  private double pressureAllowableStress() {
+    return allowableStress == null ? calculateAllowableStress() : requireAllowableStress();
   }
 
   /**
    * Update design factors based on design code and location class.
    */
   private void updateDesignFactors() {
-    if (ASME_B31_8.equals(designCode)) {
-      // Design factor F based on location class
-      switch (locationClass) {
-      case 1:
-        designFactor = 0.72;
-        break;
-      case 2:
-        designFactor = 0.60;
-        break;
-      case 3:
-        designFactor = 0.50;
-        break;
-      case 4:
-        designFactor = 0.40;
-        break;
-      default:
-        designFactor = 0.72;
-      }
-    } else if (ASME_B31_4.equals(designCode)) {
-      designFactor = 0.72; // Standard for liquid lines
-    } else if (ASME_B31_3.equals(designCode)) {
-      designFactor = 1.0; // Uses allowable stress approach
-    } else if (DNV_OS_F101.equals(designCode)) {
-      // Usage factor based on safety class
-      designFactor = 0.77; // Medium safety class
-    }
+    designFactor = codeDesignFactorCeiling(designCode, locationClass, class1Division);
     Double requested = projectDesignFactor != null ? projectDesignFactor : companyDesignFactor;
     effectiveDesignFactorSource = "CODE_LOCATION";
+    if (projectDesignFactor != null && projectDesignFactor > designFactor) {
+      throw new IllegalStateException(
+          "Project factor exceeds the class/division ceiling; review setClass1Division or clearDesignFactorOverride");
+    }
     if (requested != null && requested <= designFactor) {
       designFactor = requested;
       effectiveDesignFactorSource = projectDesignFactor != null ? "USER_OVERRIDE" : companyDesignFactorSource;
     }
+  }
 
+  /**
+   * Return the selected code/location ceiling independently of any project override.
+   *
+   * @param code selected code identifier
+   * @param selectedClass selected B31.8 location class
+   * @param division selected B31.8 Class 1 division
+   * @return maximum screening design factor for the selected class and division
+   */
+  private double codeDesignFactorCeiling(String code, int selectedClass, int division) {
+    if (ASME_B31_8.equals(code)) {
+      switch (selectedClass) {
+      case 1:
+        return division == 1 ? 0.80 : 0.72;
+      case 2:
+        return 0.60;
+      case 3:
+        return 0.50;
+      case 4:
+        return 0.40;
+      default:
+        throw new IllegalArgumentException("Location class must be between 1 and 4");
+      }
+    }
+    if (ASME_B31_3.equals(code)) {
+      return 1.0;
+    }
+    if (DNV_OS_F101.equals(code)) {
+      return 0.77;
+    }
+    if (ASME_B31_4.equals(code)) {
+      return 0.72;
+    }
+    throw new IllegalArgumentException("Unsupported pipeline design code: " + code);
+  }
+
+  /**
+   * Validate a prospective code/class selection before mutating the current input state.
+   *
+   * @param code prospective code identifier
+   * @param selectedClass prospective B31.8 location class
+   * @param division prospective B31.8 Class 1 division
+   * @throws IllegalArgumentException if the selection conflicts with an explicit factor
+   */
+  private void validateDesignSelection(String code, int selectedClass, int division) {
+    double ceiling = codeDesignFactorCeiling(code, selectedClass, division);
+    if (projectDesignFactor != null && projectDesignFactor > ceiling) {
+      throw new IllegalArgumentException("Clear or reduce the project factor before changing code/class/division");
+    }
   }
 
   private String spacingLimit() {
@@ -1386,6 +1613,17 @@ public class PipeMechanicalDesignCalculator implements Serializable {
       return "PRACTICAL_MAXIMUM";
     }
     return deflectionSpan < 1.0 ? "PRACTICAL_MINIMUM" : "NONE";
+  }
+
+  /** @return provenance of the retained flange selection, including an unrecoverable legacy origin */
+  private String flangeClassSource() {
+    if (legacyFlangeSelection) {
+      return "LEGACY_STORED_SELECTION_UNVERIFIED";
+    }
+    if (flangeClassSpecified) {
+      return "EXPLICIT_SELECTION";
+    }
+    return flangeClassCalculated ? "AUTOMATIC_SCREEN" : "UNCALCULATED_DEFAULT";
   }
 
   /**
@@ -1413,7 +1651,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
 
   private double effectiveWall() {
     double wall = nominalWallThickness == 0.0 ? getMinimumWallThickness() : nominalWallThickness;
-    double effective = wall * fabricationTolerance - corrosionAllowance;
+    double effective = wall * getFabricationTolerance() - corrosionAllowance;
     if (!Double.isFinite(effective) || effective <= 0.0 || wall <= 0.0) {
       throw new IllegalArgumentException("Effective wall after fabrication tolerance and corrosion must be positive");
     }
@@ -1426,10 +1664,100 @@ public class PipeMechanicalDesignCalculator implements Serializable {
         !stressUnrestrained);
   }
 
-  private void refreshDesignReport() {
-    getMinimumWallThickness();
-    getMaop();
-    refreshStress();
+  /** Refresh requested mass and area results, retaining the uncalculated getter defaults. */
+  private void refreshWeightsAndAreas() {
+    if (weightsCalculated) {
+      calculateWeightsAndAreas();
+    }
+  }
+
+  /** Reuse the caller's support and expansion cases when geometry, material or length changes. */
+  private void refreshSupportsAndExpansion() {
+    if (supportDeflection != null) {
+      calculateSupportSpacing(supportDeflection);
+    }
+    if (expansionLoopType != null) {
+      calculateExpansionLoopLength(expansionDeltaT, expansionLoopType);
+    }
+  }
+
+  /**
+   * Refresh optional result families that the caller has requested. These are inexpensive algebraic calculations;
+   * recomputing avoids a setter-dependent cache-validity list. A result's sign cannot indicate whether it is current:
+   * empty contents and zero seabed pressure are valid cases, and submerged weight can be negative.
+   *
+   * @param unavailable missing-basis reasons collected for the export
+   */
+  private void refreshDetailedResults(Map<String, String> unavailable) {
+    if (weightsCalculated) {
+      evaluateResult("weights", () -> {
+        calculateWeightsAndAreas();
+        return Boolean.TRUE;
+      }, unavailable);
+    }
+    if (jointsCalculated) {
+      calculateJointsAndWelds();
+    }
+    getFlangeClass();
+    evaluateResult("supportsAndExpansion", () -> {
+      refreshSupportsAndExpansion();
+      return Boolean.TRUE;
+    }, unavailable);
+    if (externalPressureCalculated) {
+      calculateExternalPressure();
+    }
+    if (collapseCalculated) {
+      evaluateResult("collapse", this::calculateCollapsePressure, unavailable);
+    }
+    if (propagationCalculated) {
+      evaluateResult("propagation", this::calculatePropagationBucklingPressure, unavailable);
+    }
+    if (bendRadiusCalculated) {
+      evaluateResult("bend", this::calculateMinimumBendRadius, unavailable);
+    }
+    if (spanCurrentVelocity != null) {
+      evaluateResult("freeSpan", () -> calculateAllowableSpanLength(spanCurrentVelocity), unavailable);
+    }
+    if (projectCostCalculated) {
+      evaluateResult("costs", this::calculateProjectCost, unavailable);
+    }
+    if (laborCalculated) {
+      evaluateResult("labor", this::calculateLaborManhours, unavailable);
+    }
+  }
+
+  /**
+   * Keep missing engineering basis local to its result family during export. Invalid scalar/material inputs still raise
+   * IllegalArgumentException; a missing reviewed basis produces null with an actionable reason.
+   *
+   * @param <T> result type
+   * @param name result-family identifier
+   * @param calculation calculation to evaluate
+   * @param unavailable missing-basis reasons collected for the export
+   * @return current result, or null when its reviewed basis is unavailable
+   */
+  private <T> T evaluateResult(String name, Supplier<T> calculation, Map<String, String> unavailable) {
+    try {
+      return calculation.get();
+    } catch (IllegalStateException exception) {
+      unavailable.put(name, exception.getMessage());
+      return null;
+    }
+  }
+
+  /**
+   * Hide a stale optional snapshot when a changed input made its required engineering basis unavailable.
+   *
+   * @param values calculated-only fields for a result family
+   * @param family result-family identifier
+   * @param unavailable missing-basis reasons for this export
+   */
+  private void maskUnavailable(Map<String, Object> values, String family, Map<String, String> unavailable) {
+    if (unavailable.containsKey(family)) {
+      for (Map.Entry<String, Object> entry : values.entrySet()) {
+        entry.setValue(null);
+      }
+    }
   }
 
   /**
@@ -1438,40 +1766,37 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return formatted design summary string
    */
   public String generateDesignReport() {
-    refreshDesignReport();
+    Map<String, Object> report = toMap();
+    Map<?, ?> results = (Map<?, ?>) report.get("calculatedResults");
     StringBuilder sb = new StringBuilder();
     sb.append("=== Pipeline Mechanical Design Report ===\n");
     sb.append(String.format("Design Code: %s\n", designCode));
-    sb.append(String.format("Design Factor Source: %s\n", getDesignFactorSource()));
+    sb.append(String.format("Design Factor Source: %s\n", effectiveDesignFactorSource));
     sb.append(String.format("Material Grade: %s (API 5L)\n", materialGrade));
-    sb.append("\n--- Design Parameters ---\n");
     sb.append(String.format("Design Pressure: %.2f MPa (%.1f bar)\n", designPressure, designPressure * 10));
-    sb.append(String.format("Design Temperature: %.1f °C\n", designTemperature));
+    sb.append(String.format("Design Temperature: %.1f C\n", designTemperature));
     sb.append(String.format("Outer Diameter: %.1f mm\n", outerDiameter * 1000));
-    sb.append(String.format("Corrosion Allowance: %.1f mm\n", corrosionAllowance * 1000));
-    sb.append("\n--- Material Properties ---\n");
-    sb.append(String.format("SMYS: %.0f MPa\n", smys));
-    sb.append(String.format("SMTS: %.0f MPa\n", smts));
-    sb.append("\n--- Design Factors ---\n");
-    sb.append(String.format("Design Factor (F): %.2f\n", designFactor));
-    sb.append(String.format("Joint Factor (E): %.2f\n", jointFactor));
-    sb.append(String.format("Temperature Derating (T): %.3f\n", temperatureDerating));
-    sb.append(String.format("Fabrication Tolerance: %.3f\n", fabricationTolerance));
-    sb.append("\n--- Results ---\n");
-    sb.append(String.format("Minimum Wall Thickness: %.2f mm\n", minimumWallThickness * 1000));
-    sb.append(String.format("MAOP: %.2f MPa (%.1f bar)\n", maop, maop * 10));
-    sb.append(
-        String.format("Test Pressure: %.2f MPa (%.1f bar)\n", calculateTestPressure(), calculateTestPressure() * 10));
-    sb.append(String.format("Stress case: %.2f MPa, delta T %.1f K, restrained %b%n", stressPressure, stressDeltaT,
-        !stressUnrestrained));
-    if (vonMisesStress > 0) {
-      sb.append(String.format("Hoop Stress: %.1f MPa (%.1f%% SMYS)\n", hoopStress, 100 * hoopStress / smys));
-      sb.append(
-          String.format("Von Mises Stress: %.1f MPa (%.1f%% SMYS)\n", vonMisesStress, 100 * vonMisesStress / smys));
-      sb.append(String.format("Safety Margin: %.1f%%\n", 100 * calculateSafetyMargin()));
-    }
-    sb.append("==========================================\n");
+    sb.append("Minimum Wall Thickness: ").append(formatResult(results.get("minimumWallThickness_mm"), "%.2f mm"));
+    sb.append("\nMAOP: ").append(formatResult(results.get("maop_MPa"), "%.2f MPa"));
+    sb.append("\nTest Pressure: ").append(formatResult(results.get("testPressure_MPa"), "%.2f MPa"));
+    sb.append("\nHoop Stress: ").append(formatResult(results.get("hoopStress_MPa"), "%.1f MPa"));
+    sb.append("\nVon Mises Stress: ").append(formatResult(results.get("vonMisesStress_MPa"), "%.1f MPa"));
+    sb.append("\nSafety Margin: ").append(formatResult(results.get("safetyMargin_percent"), "%.1f%%"));
+    sb.append("\nCalculation status: ").append(report.get("calculationStatus"));
+    sb.append("\nNot evaluated: ").append(report.get("notEvaluatedReasons"));
+    sb.append("\nCode conformity: NOT_VERIFIED; engineering approval is required.\n");
     return sb.toString();
+  }
+
+  /**
+   * Format one available result without turning a missing basis into a numeric result.
+   *
+   * @param value current numeric value, or null
+   * @param format numeric format including units
+   * @return formatted value or NOT_EVALUATED
+   */
+  private String formatResult(Object value, String format) {
+    return value == null ? "NOT_EVALUATED" : String.format(format, value);
   }
 
   // ============================================================================
@@ -1671,7 +1996,8 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return fabrication tolerance factor
    */
   public double getFabricationTolerance() {
-    return fabricationTolerance;
+    return fabricationToleranceSource == null && (ASME_B31_4.equals(designCode) || ASME_B31_8.equals(designCode)) ? 1.0
+        : fabricationTolerance;
   }
 
   /**
@@ -1680,7 +2006,28 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @param fabricationTolerance fabrication tolerance factor (e.g., 0.875 for seamless pipe)
    */
   public void setFabricationTolerance(double fabricationTolerance) {
+    setFabricationTolerance(fabricationTolerance, "EXPLICIT_PROJECT_OVERRIDE");
+  }
+
+  /**
+   * Set a reviewed remaining-wall factor. B31.4/B31.8 use nominal wall by default; this method explicitly selects an
+   * additional project requirement. B31.3 retains its default 0.875 remaining-wall factor.
+   *
+   * @param fabricationTolerance remaining-wall fraction in (0, 1]
+   * @param source project specification or reviewed material tolerance reference
+   * @throws IllegalArgumentException if the factor or source is invalid
+   */
+  public void setFabricationTolerance(double fabricationTolerance, String source) {
+    validateDesignFactor(fabricationTolerance);
+    fabricationToleranceSource = requireSource(source);
     this.fabricationTolerance = fabricationTolerance;
+    invalidateDesignResults();
+  }
+
+  /** Restore the selected code's default wall convention after an explicit project override. */
+  public void clearFabricationToleranceOverride() {
+    fabricationToleranceSource = null;
+    fabricationTolerance = 0.875;
     invalidateDesignResults();
   }
 
@@ -1786,6 +2133,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @param designCode design code (use constants like ASME_B31_8)
    */
   public void setDesignCode(String designCode) {
+    validateDesignSelection(designCode, locationClass, class1Division);
     this.designCode = designCode;
     invalidateDesignResults();
     updateDesignFactors();
@@ -1807,6 +2155,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    */
   public void setLocationClass(int locationClass) {
     validateLocationClass(locationClass);
+    validateDesignSelection(designCode, locationClass, class1Division);
     locationClassExplicitlySet = true;
     this.locationClass = locationClass;
     invalidateDesignResults();
@@ -1820,6 +2169,9 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    */
   public void setCompanyLocationClass(int locationClass) {
     validateLocationClass(locationClass);
+    if (!locationClassExplicitlySet) {
+      validateDesignSelection(designCode, locationClass, class1Division);
+    }
     companyLocationClass = locationClass;
     if (!locationClassExplicitlySet) {
       this.locationClass = companyLocationClass;
@@ -1830,6 +2182,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
 
   /** Restore the last company location class after a project override. */
   public void clearLocationClassOverride() {
+    validateDesignSelection(designCode, companyLocationClass, class1Division);
     locationClassExplicitlySet = false;
     setCompanyLocationClass(companyLocationClass);
   }
@@ -1850,9 +2203,258 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    */
   public void setDesignFactor(double designFactor) {
     validateDesignFactor(designFactor);
+    if (designFactor > codeDesignFactorCeiling(designCode, locationClass, class1Division)) {
+      throw new IllegalArgumentException(
+          "Design factor exceeds the selected class/division ceiling; select Class 1 Division 1 explicitly for 0.80");
+    }
     projectDesignFactor = designFactor;
     invalidateDesignResults();
     updateDesignFactors();
+  }
+
+  /**
+   * Select Class 1 Division 1 (0.80 ceiling) or Division 2 (0.72 ceiling) for B31.8 screening.
+   *
+   * @param division Class 1 division, either 1 or 2
+   * @throws IllegalArgumentException if the division is unsupported or conflicts with an explicit factor
+   */
+  public void setClass1Division(int division) {
+    if (division != 1 && division != 2) {
+      throw new IllegalArgumentException("Class 1 division must be 1 or 2");
+    }
+    validateDesignSelection(designCode, locationClass, division);
+    class1Division = division;
+    invalidateDesignResults();
+    updateDesignFactors();
+  }
+
+  /** @return selected B31.8 Class 1 division */
+  public int getClass1Division() {
+    return class1Division;
+  }
+
+  /**
+   * Supply a reviewed B31.3 allowable stress for the current material and design temperature.
+   *
+   * @param stress allowable stress in MPa
+   * @param source reviewed table, material certificate or explicit project screening basis
+   * @throws IllegalArgumentException if stress or source is invalid
+   */
+  public void setAllowableStress(double stress, String source) {
+    requirePositive(stress, "Allowable stress");
+    allowableStressSource = requireSource(source);
+    allowableStress = stress;
+    allowableStressTemperature = designTemperature;
+    allowableStressMaterial = materialGrade;
+    testAllowableStressRatio = null;
+    testAllowableStressRatioSource = null;
+    invalidateDesignResults();
+  }
+
+  /**
+   * Return the reviewed allowable stress for the current selection. Specialized calculators may override this method
+   * with their existing validated material/temperature lookup; the base calculator requires an explicit input.
+   *
+   * @return allowable stress in MPa
+   * @throws IllegalStateException if the base calculator has no matching reviewed allowable
+   */
+  public double calculateAllowableStress() {
+    return requireAllowableStress();
+  }
+
+  /**
+   * Supply a minimum test-pressure factor on the current design pressure. The factor is tied to the selected code and
+   * class/division; this method does not infer a normative table from the edition label.
+   *
+   * @param factor minimum test-pressure multiplier, at least one
+   * @param medium test medium
+   * @param edition code edition identified by the reviewed basis
+   * @param source project specification or reviewed factor-table reference
+   * @throws IllegalArgumentException if an input is invalid
+   */
+  public void setTestPressureBasis(double factor, String medium, String edition, String source) {
+    requirePositive(factor, "Test-pressure factor");
+    if (factor < 1.0) {
+      throw new IllegalArgumentException("Test-pressure factor must be at least one");
+    }
+    String validMedium = requireSource(medium);
+    String validEdition = requireSource(edition);
+    String validSource = requireSource(source);
+    testPressureFactor = factor;
+    testMedium = validMedium;
+    testCodeEdition = validEdition;
+    testPressureSource = validSource;
+    testBasisCode = designCode;
+    testBasisClass = locationClass;
+    testBasisDivision = class1Division;
+    testOperatingPressure = null;
+  }
+
+  /**
+   * Supply the same test-pressure basis with an explicitly intended maximum operating pressure instead of following
+   * design-pressure changes.
+   *
+   * @param factor minimum test-pressure multiplier
+   * @param maximumOperatingPressure intended MOP in MPa
+   * @param medium test medium
+   * @param edition code edition
+   * @param source project specification or reviewed factor-table reference
+   * @throws IllegalArgumentException if an input is invalid
+   */
+  public void setTestPressureBasis(double factor, double maximumOperatingPressure, String medium, String edition,
+      String source) {
+    requirePositive(maximumOperatingPressure, "Test operating-pressure basis");
+    setTestPressureBasis(factor, medium, edition, source);
+    testOperatingPressure = maximumOperatingPressure;
+  }
+
+  /**
+   * Supply the reviewed B31.3 test-to-design allowable-stress ratio.
+   *
+   * @param ratio allowable stress at test temperature divided by allowable stress at design temperature
+   * @param source reviewed stresses, temperatures and governing project/code reference
+   * @throws IllegalArgumentException if ratio or source is invalid
+   * @throws IllegalStateException if the design allowable stress has not been selected
+   */
+  public void setTestAllowableStressRatio(double ratio, String source) {
+    pressureAllowableStress();
+    requirePositive(ratio, "Test allowable-stress ratio");
+    testAllowableStressRatioSource = requireSource(source);
+    testAllowableStressRatio = ratio;
+    testAllowableStressRatioTemperature = designTemperature;
+    testAllowableStressRatioMaterial = materialGrade;
+  }
+
+  /**
+   * Supply a reviewed B31.8 temperature-factor table. Linear interpolation is bounded by the supplied temperatures;
+   * switching to B31.4 never reuses this table.
+   *
+   * @param temperatures strictly increasing temperatures in Celsius
+   * @param factors corresponding remaining-strength fractions in (0, 1]
+   * @param source reviewed table/edition or explicit project screening assumption
+   * @throws IllegalArgumentException if the code, arrays or source are invalid
+   */
+  public void setTemperatureDeratingTable(double[] temperatures, double[] factors, String source) {
+    if (!ASME_B31_8.equals(designCode)) {
+      throw new IllegalArgumentException("Temperature-factor tables in this API apply only to ASME_B31_8");
+    }
+    validateTable(temperatures, factors);
+    if (temperatures.length < 2) {
+      throw new IllegalArgumentException("A temperature table needs at least two points");
+    }
+    for (double factor : factors) {
+      validateDesignFactor(factor);
+    }
+    temperatureTableSource = requireSource(source);
+    temperaturePoints = temperatures.clone();
+    temperatureFactors = factors.clone();
+    temperatureTableCode = designCode;
+    invalidateDesignResults();
+  }
+
+  /**
+   * Supply a reviewed bend requirement for the selected manufacturing/installation method.
+   *
+   * @param method field cold, induction, factory, or a project-defined method identifier
+   * @param radiusFactor minimum centerline radius divided by outside diameter
+   * @param source reviewed manufacturing qualification or project requirement
+   * @throws IllegalArgumentException if an input is invalid
+   */
+  public void setBendRadiusRequirement(String method, double radiusFactor, String source) {
+    requirePositive(radiusFactor, "Bend-radius factor");
+    String validMethod = requireSource(method);
+    bendSource = requireSource(source);
+    bendMethod = validMethod;
+    bendRadiusFactor = radiusFactor;
+    bendMaximumDiameters = null;
+    bendRadiusFactors = null;
+    bendBasisCode = designCode;
+  }
+
+  /**
+   * Supply a reviewed size-dependent field-cold-bend table. Each row covers diameters above the previous row's upper
+   * bound through its own upper bound; the first row starts at zero. No interpolation or extrapolation is performed.
+   *
+   * @param maximumDiameters strictly increasing upper outer-diameter bounds in meters
+   * @param radiusFactors minimum centerline-radius ratios for the rows
+   * @param source reviewed code/edition/table or explicit project screening assumption
+   * @throws IllegalArgumentException if the arrays or source are invalid
+   */
+  public void setFieldColdBendTable(double[] maximumDiameters, double[] radiusFactors, String source) {
+    validateTable(maximumDiameters, radiusFactors);
+    for (double diameter : maximumDiameters) {
+      requirePositive(diameter, "Bend table diameter");
+    }
+    bendSource = requireSource(source);
+    bendMethod = "FIELD_COLD";
+    bendRadiusFactor = null;
+    bendMaximumDiameters = maximumDiameters.clone();
+    bendRadiusFactors = radiusFactors.clone();
+    bendBasisCode = designCode;
+  }
+
+  /**
+   * Supply reviewed longitudinal and von-Mises limits for the selected load case. Each factor multiplies SMYS and the
+   * applicable temperature factor; the library does not infer which code limits apply to the case.
+   *
+   * @param longitudinalFactor allowable absolute longitudinal stress divided by SMYS times temperature factor
+   * @param equivalentFactor allowable von-Mises stress divided by SMYS times temperature factor
+   * @param source reviewed code/edition/load-case or explicit project screening basis
+   * @throws IllegalArgumentException if an input is invalid
+   */
+  public void setStressLimits(double longitudinalFactor, double equivalentFactor, String source) {
+    requirePositive(longitudinalFactor, "Longitudinal limit factor");
+    requirePositive(equivalentFactor, "Equivalent-stress limit factor");
+    stressLimitSource = requireSource(source);
+    stressLimitCode = designCode;
+    longitudinalLimitFactor = longitudinalFactor;
+    equivalentLimitFactor = equivalentFactor;
+  }
+
+  /**
+   * Validate a reviewed table without retaining mutable caller arrays.
+   *
+   * @param coordinates strictly increasing finite row coordinates
+   * @param values positive finite row values
+   * @throws IllegalArgumentException if the arrays are empty, mismatched or invalid
+   */
+  private void validateTable(double[] coordinates, double[] values) {
+    if (coordinates == null || values == null || coordinates.length == 0 || coordinates.length != values.length) {
+      throw new IllegalArgumentException("Reviewed table arrays must be nonempty and have equal length");
+    }
+    for (int i = 0; i < coordinates.length; i++) {
+      if (!Double.isFinite(coordinates[i]) || (i > 0 && coordinates[i] <= coordinates[i - 1])) {
+        throw new IllegalArgumentException("Reviewed table coordinates must be finite and strictly increasing");
+      }
+      requirePositive(values[i], "Reviewed table value");
+    }
+  }
+
+  /**
+   * Require a traceable project or reviewed-code source.
+   *
+   * @param source supplied source label
+   * @return trimmed source
+   * @throws IllegalArgumentException if the source is missing
+   */
+  private String requireSource(String source) {
+    if (source == null || source.trim().isEmpty()) {
+      throw new IllegalArgumentException("A nonblank reviewed or explicit project source is required");
+    }
+    return source.trim();
+  }
+
+  /**
+   * Reject nonphysical positive scalar requirements.
+   *
+   * @param value scalar value
+   * @param description quantity name for diagnostics
+   * @throws IllegalArgumentException if the value is not finite and positive
+   */
+  private void requirePositive(double value, String description) {
+    if (!Double.isFinite(value) || value <= 0.0) {
+      throw new IllegalArgumentException(description + " must be finite and positive");
+    }
   }
 
   /**
@@ -2281,6 +2883,9 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return flange class per ASME B16.5
    */
   public int getFlangeClass() {
+    if (flangeClassCalculated) {
+      selectFlangeClass();
+    }
     return flangeClass;
   }
 
@@ -2291,6 +2896,9 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    */
   public void setFlangeClass(int flangeClass) {
     this.flangeClass = flangeClass;
+    flangeClassSpecified = true;
+    flangeClassCalculated = false;
+    legacyFlangeSelection = false;
   }
 
   /**
@@ -2455,6 +3063,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return steel weight in kg/m
    */
   public double getSteelWeightPerMeter() {
+    refreshWeightsAndAreas();
     return steelWeightPerMeter;
   }
 
@@ -2464,6 +3073,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return total dry weight in kg/m
    */
   public double getTotalDryWeightPerMeter() {
+    refreshWeightsAndAreas();
     return totalDryWeightPerMeter;
   }
 
@@ -2473,6 +3083,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return submerged weight in kg/m (negative = buoyant)
    */
   public double getSubmergedWeightPerMeter() {
+    refreshWeightsAndAreas();
     return submergedWeightPerMeter;
   }
 
@@ -2482,6 +3093,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return total pipeline dry weight in kg
    */
   public double getTotalPipelineWeight() {
+    refreshWeightsAndAreas();
     return totalPipelineWeight;
   }
 
@@ -2491,6 +3103,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return total external surface area in m2
    */
   public double getTotalExternalSurfaceArea() {
+    refreshWeightsAndAreas();
     return totalExternalSurfaceArea;
   }
 
@@ -2500,6 +3113,9 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return number of pipe joints
    */
   public int getNumberOfJoints() {
+    if (jointsCalculated) {
+      calculateJointsAndWelds();
+    }
     return numberOfJoints;
   }
 
@@ -2509,6 +3125,9 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return number of field welds
    */
   public int getNumberOfFieldWelds() {
+    if (jointsCalculated) {
+      calculateJointsAndWelds();
+    }
     return numberOfFieldWelds;
   }
 
@@ -2518,6 +3137,9 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return support spacing in meters
    */
   public double getSupportSpacing() {
+    if (supportDeflection != null) {
+      calculateSupportSpacing(supportDeflection);
+    }
     return supportSpacing;
   }
 
@@ -2527,6 +3149,9 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return number of supports
    */
   public int getNumberOfSupports() {
+    if (supportDeflection != null) {
+      calculateSupportSpacing(supportDeflection);
+    }
     return numberOfSupports;
   }
 
@@ -2537,6 +3162,9 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    */
   public double getCollapsePressure() {
     validateMaterialGrade(materialGrade);
+    if (collapseCalculated) {
+      calculateCollapsePressure();
+    }
     return collapsePressure;
   }
 
@@ -2555,6 +3183,9 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return total project cost in USD
    */
   public double getTotalProjectCost() {
+    if (projectCostCalculated) {
+      calculateProjectCost();
+    }
     return totalProjectCost;
   }
 
@@ -2564,6 +3195,9 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return total direct cost in USD
    */
   public double getTotalDirectCost() {
+    if (projectCostCalculated) {
+      calculateProjectCost();
+    }
     return totalDirectCost;
   }
 
@@ -2573,6 +3207,9 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return total labor manhours
    */
   public double getTotalLaborManhours() {
+    if (laborCalculated) {
+      calculateLaborManhours();
+    }
     return totalLaborManhours;
   }
 
@@ -2594,6 +3231,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
     com.google.gson.GsonBuilder builder = new com.google.gson.GsonBuilder();
     builder.setPrettyPrinting();
     builder.serializeSpecialFloatingPointValues();
+    builder.serializeNulls();
     return builder.create().toJson(toMap());
   }
 
@@ -2605,6 +3243,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
   public String toCompactJson() {
     com.google.gson.GsonBuilder builder = new com.google.gson.GsonBuilder();
     builder.serializeSpecialFloatingPointValues();
+    builder.serializeNulls();
     return builder.create().toJson(toMap());
   }
 
@@ -2614,10 +3253,17 @@ public class PipeMechanicalDesignCalculator implements Serializable {
    * @return Map containing design data
    */
   public Map<String, Object> toMap() {
-    refreshDesignReport();
-    if (supportDeflection != null) {
-      calculateSupportSpacing(supportDeflection);
-    }
+    Map<String, String> unavailable = new java.util.LinkedHashMap<String, String>();
+    Double appliedTemperature = evaluateResult("temperatureBasis", () -> {
+      updateTemperatureDerating();
+      return temperatureDerating;
+    }, unavailable);
+    Double wallResult = evaluateResult("pressureDesign", this::getMinimumWallThickness, unavailable);
+    Double pressureResult = evaluateResult("pressureDesign", this::getMaop, unavailable);
+    Double stressResult = evaluateResult("stress", this::getVonMisesStress, unavailable);
+    refreshDetailedResults(unavailable);
+    Double testPressure = evaluateResult("testPressure", this::calculateTestPressure, unavailable);
+    Double safetyMargin = evaluateResult("stressLimits", this::calculateSafetyMargin, unavailable);
     Map<String, Object> result = new java.util.LinkedHashMap<String, Object>();
 
     // Equipment identification
@@ -2634,7 +3280,9 @@ public class PipeMechanicalDesignCalculator implements Serializable {
     designParams.put("outerDiameter_m", outerDiameter);
     designParams.put("outerDiameter_mm", outerDiameter * 1000);
     designParams.put("corrosionAllowance_mm", corrosionAllowance * 1000);
-    designParams.put("fabricationTolerance", fabricationTolerance);
+    designParams.put("fabricationTolerance", getFabricationTolerance());
+    designParams.put("fabricationToleranceSource",
+        fabricationToleranceSource == null ? "CODE_WALL_CONVENTION" : fabricationToleranceSource);
     result.put("designParameters", designParams);
 
     // Material properties
@@ -2656,32 +3304,39 @@ public class PipeMechanicalDesignCalculator implements Serializable {
     factors.put("designFactorSource", effectiveDesignFactorSource);
     factors.put("designFactor_F", designFactor);
     factors.put("jointFactor_E", jointFactor);
-    factors.put("temperatureDerating_T", temperatureDerating);
+    factors.put("temperatureDerating_T", appliedTemperature);
+    factors.put("temperatureDeratingSource",
+        designCode.equals(temperatureTableCode) ? temperatureTableSource : "UNITY_WITHIN_SCREENING_TEMPERATURE_RANGE");
+    factors.put("class1Division", class1Division);
+    factors.put("reviewedAllowableStress_MPa", allowableStress);
+    factors.put("allowableStressTemperature_C", allowableStressTemperature);
+    factors.put("allowableStressMaterial", allowableStressMaterial);
+    factors.put("allowableStressSource", allowableStressSource);
     factors.put("weldJointEfficiency", weldJointEfficiency);
     factors.put("locationClass", locationClass);
     result.put("designFactors", factors);
 
     // Calculated results - Basic Design
     Map<String, Object> results = new java.util.LinkedHashMap<String, Object>();
-    results.put("minimumWallThickness_mm", minimumWallThickness * 1000);
+    results.put("minimumWallThickness_mm", wallResult == null ? null : wallResult * 1000);
     results.put("nominalWallThickness_mm", nominalWallThickness * 1000);
-    results.put("innerDiameter_mm", innerDiameter * 1000);
-    results.put("maop_MPa", maop);
-    results.put("maop_bar", maop * 10);
-    results.put("testPressure_MPa", calculateTestPressure());
-    results.put("testPressure_bar", calculateTestPressure() * 10);
+    results.put("innerDiameter_mm", nominalWallThickness > 0 || wallResult != null ? innerDiameter * 1000 : null);
+    results.put("maop_MPa", pressureResult);
+    results.put("maop_bar", pressureResult == null ? null : pressureResult * 10);
+    results.put("testPressure_MPa", testPressure);
+    results.put("testPressure_bar", testPressure == null ? null : testPressure * 10);
     results.put("stressPressure_MPa", stressPressure);
     results.put("stressDeltaT_K", stressDeltaT);
     results.put("restrained", !stressUnrestrained);
-    results.put("hoopStress_MPa", hoopStress);
-    results.put("longitudinalStress_MPa", longitudinalStress);
-    results.put("vonMisesStress_MPa", vonMisesStress);
+    results.put("hoopStress_MPa", stressResult == null ? null : hoopStress);
+    results.put("longitudinalStress_MPa", stressResult == null ? null : longitudinalStress);
+    results.put("vonMisesStress_MPa", stressResult);
     if (smys > 0) {
-      results.put("hoopStressRatio_percentSMYS", 100 * hoopStress / smys);
-      results.put("vonMisesRatio_percentSMYS", 100 * vonMisesStress / smys);
-      results.put("safetyMargin_percent", 100 * calculateSafetyMargin());
+      results.put("hoopStressRatio_percentSMYS", stressResult == null ? null : 100 * hoopStress / smys);
+      results.put("vonMisesRatio_percentSMYS", stressResult == null ? null : 100 * vonMisesStress / smys);
+      results.put("safetyMargin_percent", safetyMargin == null ? null : 100 * safetyMargin);
     }
-    results.put("designIsSafe", isDesignSafe());
+    results.put("designIsSafe", safetyMargin == null ? null : safetyMargin >= 0.0);
     result.put("calculatedResults", results);
 
     // Coating and Insulation
@@ -2703,6 +3358,10 @@ public class PipeMechanicalDesignCalculator implements Serializable {
     weightData.put("contentWeight_kgm", contentWeightPerMeter);
     weightData.put("submergedWeight_kgm", submergedWeightPerMeter);
     weightData.put("totalPipelineWeight_kg", totalPipelineWeight);
+    maskUnavailable(weightData, "weights", unavailable);
+    if (submergedContentDensity != null) {
+      weightData.put("contentDensity_kgm3", submergedContentDensity);
+    }
     result.put("weightAndBuoyancy", weightData);
 
     // Surface Areas
@@ -2710,6 +3369,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
     surfaceData.put("externalSurfaceArea_m2m", externalSurfaceAreaPerMeter);
     surfaceData.put("internalSurfaceArea_m2m", internalSurfaceAreaPerMeter);
     surfaceData.put("totalExternalSurfaceArea_m2", totalExternalSurfaceArea);
+    maskUnavailable(surfaceData, "weights", unavailable);
     result.put("surfaceAreas", surfaceData);
 
     // Joints and Welds
@@ -2722,6 +3382,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
     // Flanges and Connections
     Map<String, Object> connectionsData = new java.util.LinkedHashMap<String, Object>();
     connectionsData.put("flangeClass", flangeClass);
+    connectionsData.put("flangeClassSource", flangeClassSource());
     connectionsData.put("numberOfFlangePairs", numberOfFlangePairs);
     connectionsData.put("numberOfValves", numberOfValves);
     connectionsData.put("valveType", valveType);
@@ -2730,6 +3391,7 @@ public class PipeMechanicalDesignCalculator implements Serializable {
     // Supports and Expansion
     Map<String, Object> supportsData = new java.util.LinkedHashMap<String, Object>();
     if (supportDeflection != null) {
+      supportsData.put("maxDeflection_m", supportDeflection);
       supportsData.put("deflectionSpan_m", deflectionSpan);
       supportsData.put("spacingLimit", spacingLimit());
     }
@@ -2739,16 +3401,39 @@ public class PipeMechanicalDesignCalculator implements Serializable {
     supportsData.put("numberOfExpansionLoops", numberOfExpansionLoops);
     supportsData.put("anchorSpacing_m", anchorSpacing);
     supportsData.put("numberOfAnchors", numberOfAnchors);
+    if (expansionLoopType != null) {
+      supportsData.put("expansionDeltaT_K", expansionDeltaT);
+      supportsData.put("expansionLoopType", expansionLoopType);
+    }
+    maskUnavailable(supportsData, "supportsAndExpansion", unavailable);
+    supportsData.put("anchorSpacing_m", anchorSpacing);
+    if (supportDeflection != null) {
+      supportsData.put("maxDeflection_m", supportDeflection);
+    }
+    if (expansionLoopType != null) {
+      supportsData.put("expansionDeltaT_K", expansionDeltaT);
+      supportsData.put("expansionLoopType", expansionLoopType);
+    }
     result.put("supportsAndExpansion", supportsData);
 
     // Detailed Design Results
     Map<String, Object> detailedDesign = new java.util.LinkedHashMap<String, Object>();
-    detailedDesign.put("minimumBendRadius_m", minimumBendRadius);
+    detailedDesign.put("minimumBendRadius_m",
+        bendRadiusCalculated && !unavailable.containsKey("bend") ? minimumBendRadius : null);
     detailedDesign.put("externalPressure_MPa", externalPressure);
-    detailedDesign.put("collapsePressure_MPa", collapsePressure);
-    detailedDesign.put("propagationBucklingPressure_MPa", propagationBucklingPressure);
-    detailedDesign.put("allowableSpanLength_m", allowableSpanLength);
+    detailedDesign.put("collapsePressure_MPa", unavailable.containsKey("collapse") ? null : collapsePressure);
+    detailedDesign.put("propagationBucklingPressure_MPa",
+        unavailable.containsKey("propagation") ? null : propagationBucklingPressure);
+    detailedDesign.put("allowableSpanLength_m", unavailable.containsKey("freeSpan") ? null : allowableSpanLength);
+    if (spanCurrentVelocity != null) {
+      detailedDesign.put("currentVelocity_ms", spanCurrentVelocity);
+    }
     detailedDesign.put("fatigueLife_years", fatigueLife);
+    detailedDesign.put("bendMethod", bendMethod);
+    detailedDesign.put("bendRequirementSource", bendSource);
+    detailedDesign.put("bendDeflectionDegreesPerDiameter",
+        bendRadiusCalculated && !unavailable.containsKey("bend") ? Math.toDegrees(outerDiameter / minimumBendRadius)
+            : null);
     result.put("detailedDesignResults", detailedDesign);
 
     // Installation Parameters
@@ -2775,13 +3460,14 @@ public class PipeMechanicalDesignCalculator implements Serializable {
     costData.put("testingCost_USD", testingCost);
     costData.put("contingencyCost_USD", contingencyCost);
     costData.put("totalProjectCost_USD", totalProjectCost);
+    maskUnavailable(costData, "costs", unavailable);
     result.put("costEstimation", costData);
 
     // Labor Estimation
     Map<String, Object> laborData = new java.util.LinkedHashMap<String, Object>();
     laborData.put("weldingManhoursPerJoint", weldingManhoursPerJoint);
     laborData.put("installationManhoursPerMeter", installationManhoursPerMeter);
-    laborData.put("totalLaborManhours", totalLaborManhours);
+    laborData.put("totalLaborManhours", unavailable.containsKey("labor") ? null : totalLaborManhours);
     result.put("laborEstimation", laborData);
 
     // Cost Rate Assumptions
@@ -2801,7 +3487,132 @@ public class PipeMechanicalDesignCalculator implements Serializable {
     rateData.put("contingencyPercentage", contingencyPercentage);
     result.put("costRateAssumptions", rateData);
 
+    Map<String, Object> testBasis = new java.util.LinkedHashMap<String, Object>();
+    testBasis.put("minimumPressureFactor", testPressureFactor);
+    testBasis.put("pressureBasis", testOperatingPressure == null ? "DESIGN_PRESSURE" : "INTENDED_MOP");
+    testBasis.put("pressureBasis_MPa", testOperatingPressure == null ? designPressure : testOperatingPressure);
+    testBasis.put("medium", testMedium);
+    testBasis.put("codeEdition", testCodeEdition);
+    testBasis.put("source", testPressureSource);
+    testBasis.put("designCode", testBasisCode);
+    testBasis.put("locationClass", testBasisClass);
+    testBasis.put("class1Division", testBasisDivision);
+    testBasis.put("allowableStressRatio", testAllowableStressRatio);
+    testBasis.put("allowableStressRatioSource", testAllowableStressRatioSource);
+    testBasis.put("allowableStressRatioTemperature_C",
+        testAllowableStressRatio == null ? null : testAllowableStressRatioTemperature);
+    testBasis.put("allowableStressRatioMaterial", testAllowableStressRatioMaterial);
+    testBasis.put("upperTestLimitStatus", "NOT_EVALUATED");
+    testBasis.put("upperTestLimitReason",
+        "Review test-temperature wall strength, component ratings and hydrostatic head in a section test plan");
+    result.put("testPressureBasis", testBasis);
+
+    Map<String, Object> stressBasis = new java.util.LinkedHashMap<String, Object>();
+    stressBasis.put("longitudinalLimitFactor", longitudinalLimitFactor);
+    stressBasis.put("equivalentLimitFactor", equivalentLimitFactor);
+    stressBasis.put("source", stressLimitSource);
+    stressBasis.put("designCode", stressLimitCode);
+    result.put("stressLimitBasis", stressBasis);
+
+    Map<String, String> status = new java.util.LinkedHashMap<String, String>();
+    status.put("pressureDesign", wallResult != null && pressureResult != null ? "EVALUATED" : "NOT_EVALUATED");
+    status.put("stress", stressResult == null ? "NOT_EVALUATED" : "EVALUATED");
+    status.put("testPressure", testPressure == null ? "NOT_EVALUATED" : "EVALUATED");
+    status.put("stressLimits", safetyMargin == null ? "NOT_EVALUATED" : "EVALUATED");
+    status.put("weights", weightsCalculated && !unavailable.containsKey("weights") ? "EVALUATED" : "NOT_EVALUATED");
+    status.put("buoyancy",
+        submergedContentDensity != null && !unavailable.containsKey("weights") ? "EVALUATED" : "NOT_EVALUATED");
+    status.put("costs", projectCostCalculated && !unavailable.containsKey("costs") ? "EVALUATED" : "NOT_EVALUATED");
+    status.put("bend", bendRadiusCalculated && !unavailable.containsKey("bend") ? "EVALUATED" : "NOT_EVALUATED");
+    if (!weightsCalculated) {
+      unavailable.put("weights", "Call calculateWeightsAndAreas to request mass and surface-area results");
+    }
+    if (submergedContentDensity == null) {
+      unavailable.put("buoyancy", "Call calculateSubmergedWeight with the intended contents density");
+    }
+    if (!bendRadiusCalculated) {
+      unavailable.put("bend", "Supply a reviewed bend requirement and call calculateMinimumBendRadius");
+    }
+    if (!projectCostCalculated) {
+      unavailable.put("costs", "Call calculateProjectCost to request the cost screening estimate");
+    }
+    result.put("calculationStatus", status);
+    result.put("notEvaluatedReasons", unavailable);
+    result.put("legacySerializedResultsDiscarded", legacySerializedResultsDiscarded);
+    result.put("codeConformityStatus", "NOT_VERIFIED");
+    result.put("engineeringApprovalRequired", true);
+
     return result;
+  }
+
+  /**
+   * Restore serialized inputs. Older streams did not record optional calculation requests or buoyancy/expansion/span
+   * cases, so their cached snapshots cannot safely be reused. Discard those snapshots and expose the migration flag;
+   * callers must request those calculations again. Inputs and the previously recorded stress/support cases survive.
+   *
+   * @param input serialized calculator stream
+   * @throws IOException if reading the stream fails
+   * @throws ClassNotFoundException if a serialized field type cannot be resolved
+   */
+  private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
+    input.defaultReadObject();
+    if (resultStateVersion == 0) {
+      class1Division = 2;
+      legacySerializedResultsDiscarded = true;
+      weightsCalculated = false;
+      jointsCalculated = false;
+      projectCostCalculated = false;
+      laborCalculated = false;
+      flangeClassCalculated = false;
+      flangeClassSpecified = true;
+      legacyFlangeSelection = true;
+      externalPressureCalculated = false;
+      collapseCalculated = false;
+      propagationCalculated = false;
+      bendRadiusCalculated = false;
+      steelWeightPerMeter = 0.0;
+      coatingWeightPerMeter = 0.0;
+      insulationWeightPerMeter = 0.0;
+      concreteWeightPerMeter = 0.0;
+      totalDryWeightPerMeter = 0.0;
+      contentWeightPerMeter = 0.0;
+      submergedWeightPerMeter = 0.0;
+      totalPipelineWeight = 0.0;
+      externalSurfaceAreaPerMeter = 0.0;
+      internalSurfaceAreaPerMeter = 0.0;
+      totalExternalSurfaceArea = 0.0;
+      numberOfJoints = 0;
+      numberOfFieldWelds = 0;
+      supportSpacing = 6.0;
+      numberOfSupports = 0;
+      deflectionSpan = 0.0;
+      expansionLoopLength = 0.0;
+      numberOfExpansionLoops = 0;
+      numberOfAnchors = 0;
+      minimumBendRadius = 0.0;
+      externalPressure = 0.0;
+      allowableSpanLength = 0.0;
+      steelMaterialCost = 0.0;
+      coatingCost = 0.0;
+      insulationCost = 0.0;
+      concreteCost = 0.0;
+      weldingCost = 0.0;
+      flangesAndFittingsCost = 0.0;
+      valvesCost = 0.0;
+      supportsAndAnchorsCost = 0.0;
+      installationCost = 0.0;
+      totalDirectCost = 0.0;
+      engineeringCost = 0.0;
+      testingCost = 0.0;
+      contingencyCost = 0.0;
+      totalProjectCost = 0.0;
+      totalLaborManhours = 0.0;
+      if (fabricationTolerance != 0.875) {
+        fabricationToleranceSource = "MIGRATED_LEGACY_EXPLICIT_VALUE";
+      }
+      invalidateDesignResults();
+      resultStateVersion = 1;
+    }
   }
 
   // ============================================================================
