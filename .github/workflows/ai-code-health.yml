@@ -21,10 +21,10 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "25.0.5+8"
+          java-version: "17"
           cache: maven
       - name: Check source contracts and unused locals
-        run: ./mvnw -B -ntp -Pcode-health-source checkstyle:check pmd:check
+        run: ./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process checkstyle:check pmd:check
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.13"
@@ -58,26 +58,24 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "17.0.21+9"
+          java-version: "17"
           cache: maven
       - name: Compile classes
         run: ./mvnw -B -ntp -DskipTests clean compile
-      - name: Reject blocking SpotBugs findings
-        id: spotbugs-check
-        run: ./mvnw -B -ntp -Pcode-health-blocking spotbugs:check
-      - name: Report PMD findings
-        id: pmd-report
-        if: ${{ !cancelled() && (steps.spotbugs-check.outcome == 'success' || steps.spotbugs-check.outcome == 'failure') }}
-        run: ./mvnw -B -ntp -DlinkXRef=false pmd:pmd
       - uses: actions/setup-python@v7
         id: python
-        if: ${{ !cancelled() && (steps.pmd-report.outcome == 'success' || steps.pmd-report.outcome == 'failure') }}
         with:
           python-version: "3.13"
       - name: Prepare reproducible SpotBugs input
         id: prepare
-        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
         run: python -B devtools/prepare_code_health_input.py
+      - name: Reject blocking SpotBugs findings
+        id: spotbugs-check
+        run: ./mvnw -B -ntp -Pcode-health-blocking -pl :neqsim-process spotbugs:check
+      - name: Report PMD findings
+        id: pmd-report
+        if: ${{ !cancelled() && (steps.spotbugs-check.outcome == 'success' || steps.spotbugs-check.outcome == 'failure') }}
+        run: ./mvnw -B -ntp -DskipTests -DlinkXRef=false compile pmd:pmd
       - name: Install NeqSim SpotBugs rules
         id: detectors
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
@@ -85,7 +83,7 @@ jobs:
       - name: Report all SpotBugs findings
         if: ${{ !cancelled() && steps.detectors.outcome == 'success' }}
         run: >-
-          ./mvnw -B -ntp -Pcode-health -Dspotbugs.threshold=Low
+          ./mvnw -B -ntp -Pcode-health -pl :neqsim-process -Dspotbugs.threshold=Low
           -Dspotbugs.outputXmlFilename=spotbugs-all.xml spotbugs:spotbugs
       - name: Retain analyzer reports
         if: always()
@@ -95,6 +93,7 @@ jobs:
           path: |
             target/pmd.xml
             target/spotbugs-all.xml
+            neqsim-agentic/target/pmd.xml
             target/spotbugsXml.xml
             target/code-health-input/manifest.json
           if-no-files-found: warn

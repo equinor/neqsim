@@ -1,5 +1,6 @@
 ---
 name: solve-process
+last_verified: "2026-12-19"
 description: "Builds and validates executable NeqSim oil and gas process models and notebooks: separator trains, multi-stage compression with intercooling (compressor power, discharge temperature) and recycle, gas treatment, and export pipelines. Preserves reusable ProcessSystem/ProcessModel objects, stream topology, model basis, convergence evidence and balances. Fast path for a simulation deliverable; use solve-task for a full engineering study."
 required_skills:
 - neqsim-process-modeling
@@ -56,6 +57,9 @@ consent to the proposed change. Never fall back to a global install.
    Prefer automatic recycle insertion for supported mixer/manifold feedback.
    Check `runUntilConverged(n)` for coupled models; preserve convergence evidence.
    Do not require exactly one run or print success merely because `run()` returned.
+   For JSON/MCP cases, require closure evidence for each recycle even when the
+   quality gate passes. Investigate jumps in internal circulation across cases
+   before accepting or optimizing the result.
 5. Accept results only after the contract's total/component mass balance, energy,
    phase, constraint, repeat-run and nearby-point checks. An unconnected scrubber
    liquid must be routed physically or declared as an external drain/product.

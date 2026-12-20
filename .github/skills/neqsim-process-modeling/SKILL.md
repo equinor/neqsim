@@ -44,6 +44,12 @@ specialists such as mechanical design, safety, plant data, and reporting.
    `makeRecycles()` or `setAutoRecycles(true)` for supported mixer/manifold loops.
    For coupled models, check the boolean from `runUntilConverged(n)` and retain
    residual/iteration evidence. A returned `run()` call is not convergence proof.
+   A passing `runProcess` quality gate or external mass balance cannot prove
+   internal recycle closure. Compare each calculated return with the tear guess
+   used in that iteration (component rates, temperature and pressure). Do not
+   compare two aliases of the updated stream. If evidence is unavailable, mark
+   closure unverified. For abrupt circulation changes, repeat from an independent
+   initialization and check equipment capacity before accepting the point.
 6. **Validate each accepted case**: external total/component balances, energy
    closure where heat/work matters, phase identity, feasible equipment limits,
    independent benchmark and repeat/nearby-point behavior. Missing evidence
@@ -59,6 +65,9 @@ identify missing decision-critical data. A thermodynamic operating-point model
 can answer duties without establishing installed capacity or safe operation.
 
 ## Modeling Choices
+
+Use `waterOut` for the three-phase separator water product. Repeated references
+share the same stream after JSON reload; use a splitter to allocate flow.
 
 | Situation | Recommended Pattern |
 |-----------|---------------------|

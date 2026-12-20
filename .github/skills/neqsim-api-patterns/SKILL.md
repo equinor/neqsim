@@ -66,6 +66,11 @@ report, task folder). See `neqsim-task-workflow` skill §0.6 for the matrix by
 
 ## MCP Runtime Capability Routing
 
+For ISO 6976 on `calculateStandard`, specify `volumeReferenceTemperature_C`,
+`energyReferenceTemperature_C` and `calculationType` together in `standardConfig`.
+Check `edition` and `energyUnit` before selecting a result key. Older 3.32.0
+servers ignore the 2016 reference options; use the four-argument Java constructor there.
+
 When a calculation is not exposed by a curated MCP domain tool, use the generic runtime index
 before proposing a new tool:
 

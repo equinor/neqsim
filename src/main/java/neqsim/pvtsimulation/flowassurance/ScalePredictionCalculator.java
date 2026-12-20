@@ -1164,13 +1164,13 @@ public class ScalePredictionCalculator implements Serializable {
    * Extracts measured species inventories in mg/L of solution from a solved aqueous phase. Missing species are omitted,
    * not inferred. Free species do not include dissolved complexes.
    *
-   * @param stream solved process water stream
+   * @param fluid solved water-bearing fluid
    * @return species concentrations keyed by NeqSim component name
    */
-  public static Map<String, Double> aqueousSpeciesMgL(neqsim.process.equipment.stream.StreamInterface stream) {
-    if (!stream.getFluid().hasPhaseType("aqueous"))
+  public static Map<String, Double> aqueousSpeciesMgL(neqsim.thermo.system.SystemInterface fluid) {
+    if (!fluid.hasPhaseType("aqueous"))
       throw new IllegalArgumentException("No aqueous phase");
-    neqsim.thermo.phase.PhaseInterface phase = stream.getFluid().getPhase("aqueous");
+    neqsim.thermo.phase.PhaseInterface phase = fluid.getPhase("aqueous");
     double litres = phase.getCorrectedVolume() * 1000;
     if (!Double.isFinite(litres) || litres <= 0)
       throw new IllegalArgumentException("Missing aqueous volume");

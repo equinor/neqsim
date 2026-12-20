@@ -40,7 +40,7 @@ runner error code as `causeCode`.
 ## Direct evidence
 
 The focused Java contract in
-`src/test/java/neqsim/mcp/runners/TaskSolverRunnerTest.java` covers:
+`neqsim-mcp/src/test/java/neqsim/mcp/runners/TaskSolverRunnerTest.java` covers:
 
 - a real PVT saturation-pressure calculation using a shared canonical fluid;
 - deterministic task classification and fixed-plan accounting;

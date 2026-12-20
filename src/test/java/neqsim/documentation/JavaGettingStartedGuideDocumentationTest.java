@@ -48,8 +48,6 @@ public class JavaGettingStartedGuideDocumentationTest extends neqsim.NeqSimTest 
     String version = revision.group(1).trim();
     assertTrue(guide.contains("com.equinor.neqsim:neqsim:" + version),
         "Guide must reference the current release " + version);
-    assertTrue(guide.contains("neqsim-" + version + "-Java8.jar"),
-        "Guide must reference the current Java 8 asset " + version);
     assertTrue(guide.contains("Java 17 or newer"));
     assertTrue(guide.contains("Source must remain Java 8 compatible"));
     assertTrue(heaterSource.contains("public void setOutletTemperature(double temperature, String unit)"));

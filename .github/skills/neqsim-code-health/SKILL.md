@@ -1,12 +1,14 @@
 ---
 name: neqsim-code-health
 description: "Assess NeqSim maintainability, technical debt, dependency boundaries, complexity hotspots, duplication and new static-analysis findings. Use for code-health triage, a maintenance backlog, or planning a bounded refactoring with evidence."
-last_verified: "2026-12-16"
+last_verified: "2026-12-19"
 ---
 
 # Assess code health
 
 Read `docs/development/CODE_HEALTH.md` for native checks, report scope and limitations.
+Prepare the combined process and agentic class archive before either SpotBugs check;
+the PMD reactor invocation includes `compile` to resolve the process dependency.
 Use current source and the exact base/head revisions. Discover existing implementations
 with `devtools/capability_search.py` before proposing new APIs.
 In connector-only sessions, inspect current GitHub source and CI artifacts; mark

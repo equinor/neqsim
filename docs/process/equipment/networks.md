@@ -270,6 +270,20 @@ equivalent tubing, a fixed-pressure-drop tree choke and a jumper; the wells shar
 topside choke, and the discharge pressure is fixed. Pipes are isothermal Beggs and Brill passes on a wellstream recombined
 from a characterized fluid with `WellstreamRecombiner`.
 
+For an existing sample or process stream, `WellstreamRecombiner.Wellstream.fromFluid` preserves the composition
+and flashes a copy at 15 °C and 1.01325 bara to determine dry GOR, water cut and total moles per standard cubic
+metre of oil. A stream without stock-tank oil cannot define this basis. For a gas-condensate well using
+`InflowPerformance.backPressure`, convert a gas-rate coefficient to the group's liquid basis:
+$C_{liq}=C_{gas}/[GOR(1-WC)]$ for a fixed positive formation GOR and fractional water cut. The exponent is unchanged.
+
+For metered gas, use the formation composition **without lift** and set `Well.setFixedLiftGas` after setting
+the tubing. Supply the rate in Sm3/day, a gas fluid whose components exist in the well, and measured depth
+from the wellhead in metres. The solver assumes uniform tubing inclination and sufficient injection pressure.
+Only the tubing above the injection point, the jumper and the shared line carry added gas. Active wells
+with zero formation flow still contribute their metered gas to the line; masking a well stops both flows.
+`Result.getFlowlineMolarRate` includes injection (mol/s). The ratio-based recombination remains available
+for lift proportional to oil rate; do not count the same gas by both routes.
+
 ```java
 WellstreamRecombiner recombiner = new WellstreamRecombiner(reservoirFluid);
 FlowlineWellGroup group = new FlowlineWellGroup("PA11");
@@ -292,6 +306,12 @@ measured outlet pressure); `Well.calibrateReservoirPressure(pwf, rate)` (backed 
 downhole gauge and a measured rate; `Well.setReferenceRate` picks the lift-curve intersection nearest a measured rate when the
 curve is non-monotonic. A flowline whose wells only just fail to reach the discharge pressure is solved at the best attainable
 point and flagged by `Result.isMarginal()`.
+
+Check `Result.getStatus()` before using rates. `CONVERGED` meets the pressure tolerance, `MARGINAL` identifies
+a near-tangent maximum, and `NOT_CONVERGED` indicates an unresolved numerical balance. `ALL_DEAD` means
+no wells produced liquid at the evaluated point or all were masked. `NO_OPERATING_POINT` means the pressure
+range or the flowing scan could not establish a balance; rates are zero and manifold pressure is NaN.
+`isConverged()` retains the one-bar tolerance, so check marginal status separately.
 
 Validation: on a 2026 Njord A case (11 flowlines, 14 wells, rates, wellhead, flowing bottom-hole and manifold pressures tuned
 to plant data), the class reproduced the rates of an independent Python reference implementation of the same model to

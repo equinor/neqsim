@@ -80,6 +80,20 @@ outlet_oiw_mg_l = train.getOilInWaterMgL()
 within_built_in_limit = train.isDischargeCompliant()
 ```
 
+### Norwegian offshore discharge to sea
+
+Check [Activities Regulations section 60](https://www.havtil.no/en/regulations/all-acts/the-activities-regulations3/XI/60/)
+and the field permit for the study date. Use dispersed oil in undiluted discharge
+on the section 70 measurement basis. Report dissolved BTEX separately, or mark
+it unavailable. Label inlet dispersed oil as measured, estimated or assumed.
+
+For 2025-2027 screen **both** 30 mg/L per calendar month and 15 mg/L per
+calendar year. From 1 January 2028 the scheduled section 60 change retains only
+the annual limit. Weight each concentration by its represented discharge volume
+within the period. Report period, volume, coverage, limit and margin. Missing
+coverage or zero total volume means `NOT ASSESSED`, not a pass. A steady outlet
+is a design screen only. See the [worked example](../../../docs/process/equipment/water_treatment.md#regulatory-compliance).
+
 ### Analyzer and monthly-monitor pattern
 
 Use the analyzer model to expose measurement bias and drift, then pass a corrected or conservative measured value and its sampled water volume to the monthly monitor. This is a monitoring calculation, not a chemical-dose recommendation.

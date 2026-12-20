@@ -331,6 +331,10 @@ The `inlet` field on each equipment definition uses dot-notation to specify whic
 | `"Comp.outlet"` | `Comp.getOutletStream()` |
 
 Port aliases are case-insensitive: `gasOut`, `gas`, `liquidOut`, `liquid`, `oilOut`, `oil`, `waterOut`, `water`, `outlet`.
+
+For a three-phase separator, `waterOut` is initialized when the feed is connected.
+After a JSON round trip, consumers of that port share one stream. Connecting
+multiple consumers does not divide the flow; use a splitter for physical branches.
 Additional aliases accepted by the builder include `out`, `outStream`, `gasOutStream`,
 `liquidOutStream`, `split0`, `split1`, `splitStream_0`, `splitStream_1`, `outlet0`, `outlet1`,
 `hx0`, and `hx1`.

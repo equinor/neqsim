@@ -3124,6 +3124,7 @@ public class NeqSimTools {
   private static final com.google.gson.Gson GSON_PRETTY = new com.google.gson.GsonBuilder()
       .setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
+
   /** Contract fields that should not be duplicated into the canonical data block. */
   private static final java.util.Set<String> CONTRACT_FIELDS =
       new java.util.HashSet<String>(java.util.Arrays.asList("apiVersion", "status", "tool", "data",
@@ -3215,7 +3216,13 @@ public class NeqSimTools {
         return neqsim.mcp.runners.ResponseSizeGuard.compactJson(result);
       }
       // Preserve explicit null oil properties when only the component split is available.
-      return "characterizeFluid".equals(toolName) ? result.toString() : GSON_PRETTY.toJson(result);
+      if ("characterizeFluid".equals(toolName)) {
+        return result.toString();
+      }
+      String pretty = GSON_PRETTY.toJson(result);
+      int maxBytes = neqsim.mcp.runners.ResponseSizeGuard.getMaxBytes();
+      return maxBytes > 0 && pretty.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > maxBytes
+          ? neqsim.mcp.runners.ResponseSizeGuard.compactJson(result) : pretty;
     } catch (Exception e) {
       JsonObject error = new JsonObject();
       error.addProperty("apiVersion", ApiEnvelope.API_VERSION);
@@ -3229,7 +3236,8 @@ public class NeqSimTools {
       error.add("qualityGate",
           ApiEnvelope.qualityGate("failed", "Response standardization failed", true));
       error.add("warnings", new JsonArray());
-      return GSON_PRETTY.toJson(error);
+      neqsim.mcp.runners.ResponseSizeGuard.enforce(error, toolName);
+      return neqsim.mcp.runners.ResponseSizeGuard.compactJson(error);
     }
   }
 

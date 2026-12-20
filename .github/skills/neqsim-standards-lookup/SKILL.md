@@ -1,7 +1,7 @@
 ---
 name: neqsim-standards-lookup
 description: "Industry standards lookup and compliance tracking for NeqSim engineering tasks. USE WHEN: any engineering task requires standards compliance (API, ISO, NORSOK, DNV, ASME, EN, ASTM), ISO 18453 / GERG-water water dew point, risk assessment, or safety analysis. Provides equipment-to-standards mapping, calculation setup rules, database query patterns, results.json schema for standards_applied, and risk standards quick-reference."
-last_verified: "2026-12-14"
+last_verified: "2026-12-19"
 ---
 
 # NeqSim Standards Lookup
@@ -535,7 +535,7 @@ In `neqsim.standards.oilquality`:
 | ASTM D86 | `Standard_ASTM_D86` | Distillation of petroleum products |
 | ASTM D1160 | `Standard_ASTM_D1160` | Vacuum distillation |
 | ASTM D2887 | `Standard_ASTM_D2887` | Simulated distillation (GC) |
-| ASTM D6377 | `Standard_ASTM_D6377` | Reid vapor pressure (VPCR4) |
+| ASTM D6377 | `Standard_ASTM_D6377` | Stream report RVP is raw VPCR4 at 37.8 C, not correlated RVPE. Match the overall stream composition and EOS. |
 
 ## Typical Standards by Task Type
 
