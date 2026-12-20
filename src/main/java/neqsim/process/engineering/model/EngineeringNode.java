@@ -60,8 +60,27 @@ public final class EngineeringNode implements Serializable {
     if (value == null) {
       throw new IllegalArgumentException("provenance must not be null");
     }
+    EngineeringAssetIdentity asset = value.getAssetIdentity();
+    if (asset != null && (!id.equals(asset.getNodeId()) || getAssetIdentity() != null)) {
+      throw new IllegalArgumentException("Conflicting asset identity for " + id);
+    }
     provenance.add(value);
     return this;
+  }
+
+  /**
+   * Returns an explicit register mapping. A tag alone never establishes asset identity.
+   *
+   * @return read-only mapping or null for nodes without a registered identity
+   */
+  public EngineeringAssetIdentity getAssetIdentity() {
+    for (EngineeringProvenance record : provenance) {
+      EngineeringAssetIdentity asset = record.getAssetIdentity();
+      if (asset != null) {
+        return asset;
+      }
+    }
+    return null;
   }
 
   public String getId() {

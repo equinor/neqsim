@@ -1,7 +1,7 @@
 ---
 name: neqsim-engineering-design-package
 description: "Guides agents through NeqSim EngineeringProject, EngineeringDesignLoop, PidDesignSynthesizer, DexpiEngineeringExporter, EngineeringDeliverableCompiler, and EngineeringApprovalLedger. USE WHEN: building a governed engineering design basis, producing equipment datasheets and weight registers, iterating equipment design modules over cases, synthesizing and checking P&IDs, exporting DEXPI or CFIHOS handovers, validating package numerics, assessing change impact, or recording review decisions."
-last_verified: "2026-10-03"
+last_verified: "2026-12-20"
 ---
 
 # Engineering Design Package
@@ -18,6 +18,10 @@ Run stages in this order:
 4. Export native DEXPI and compatibility artifacts; separately qualify internal structural round-trip and any named external CAE import/export.
 5. Compile the coordinated package; inspect schema/topology and numerical-health results rather than treating generated files as proof of fitness.
 6. Diff the controlled revisions, propagate impact actions, then build the approval ledger with revision-aware invalidation.
+   For explicit register mappings use `EngineeringAssetIdentity` with the issuing namespace and persistent key.
+   Record drawing occurrences and case-local bindings before calling `toNode`. Check `validateAssetOccurrences()`
+   and `affectedDesignCaseIds` across revisions. Report missing mappings separately. Never infer register
+   identity from a normalized tag or silently rebind a replacement to an earlier case.
 
 For process topology construction, operating actions, and DEXPI context, use `neqsim-pid-process-operations` and `neqsim-process-modeling`. This skill adds the typed design loop, package coordination, qualification, change, and approval APIs; it does not replace those workflows.
 
