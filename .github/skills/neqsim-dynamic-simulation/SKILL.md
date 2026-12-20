@@ -1,7 +1,7 @@
 ---
 name: neqsim-dynamic-simulation
 description: "Dynamic simulation guidance for NeqSim. USE WHEN: running transient simulations, modeling startup/shutdown, tuning PID controllers, analyzing pressure/level dynamics, performing blowdown/depressurization, or setting up measurement devices and control loops. Covers runTransient, DynamicProcessHelper, controller tuning, and dynamic equipment configuration."
-last_verified: "2026-12-19"
+last_verified: "2026-12-20"
 ---
 
 # Dynamic Simulation Guidance
@@ -27,6 +27,15 @@ For JSON studies use the same process definition with `runProcess` and inside
 `controlPhilosophy`. Inspect actual valve travel, measured surge margin and
 controller command on the same time grid. See the
 [JSON separation and control example](../../../docs/integration/web_api_json_process_builder.md#dynamic-separation-anti-surge-control-and-pressure-protection).
+
+For a top-level `areas` definition, `runDynamic` retains the initialized
+`ProcessModel` and advances every area with one transactional physical step.
+The compact request accepts `processJson`, `duration_seconds` and
+`timeStep_seconds`, including a registered `modelId`. Automatic instrumentation
+and tool-level preparation, events, tuning and scenarios remain single-area
+features; multi-area requests containing those fields fail closed until their
+equipment references are area-qualified. Check `data.areaTime_seconds` and the
+area-qualified `data.dynamicCapabilities` before accepting a run.
 
 Guide for transient/dynamic process simulation in NeqSim.
 
