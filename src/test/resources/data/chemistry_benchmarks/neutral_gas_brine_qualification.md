@@ -311,8 +311,7 @@ The primary report gives temperature in degrees Celsius, total pressure in MPa,
 NaCl in mass percent and methane molality in mol/kg water. The report states
 pressure accuracy within 1 psi and methane precision within 0.0005 mol/kg.
 
-The fixture is transcribed from GasBrineBench v1.2.2
-([version DOI 10.5281/zenodo.23243941](https://doi.org/10.5281/zenodo.23243941)),
+The fixture is transcribed from the exact GasBrineBench `v1.2.2` Git tag,
 file `transcriptions_v1_2/10.3133_ofr811294/table_1.csv`, Git blob
 `4bc066e4a43f56ab3ca2924837bfbad316b6bf29`. GasBrineBench data and
 documentation are CC-BY-4.0. The fixture retains the published mass-percent
