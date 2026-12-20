@@ -169,8 +169,8 @@ unaffected geometry and stress outputs remain available. Inspect `calculationSta
 `notEvaluatedReasons`; source labels do not qualify licensed code tables or establish conformity.
 For collapse and propagation, avoid the deprecated pipe calculator shortcuts.
 For mutable pipeline screening, call each optional calculation with its intended load case before
-reading it. Subsequent getters and exports refresh previously requested weights, buoyancy and
-dependent estimates from current inputs. Preserve the exported contents density, support-deflection
+reading it. Geometry-only weights, areas and joints use current inputs immediately. Subsequent
+getters and exports refresh requested buoyancy cases and dependent estimates from current inputs. Preserve the exported contents density, support-deflection
 limit, current velocity and expansion case. Explicit flange and thickness selections remain inputs;
 rerun a sizing/selection method deliberately when a new selection is required. These state-refresh
 rules do not qualify the legacy engineering equations. Older serialized snapshots discard optional

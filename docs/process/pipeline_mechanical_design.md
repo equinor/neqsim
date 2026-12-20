@@ -30,9 +30,9 @@ An explicit pipeline location class also survives company reloads, including whe
 mechanical-design facade before its calculator exists. The calculator's
 `clearLocationClassOverride()` restores the last loaded company class.
 
-Calculated results stay tied to the current inputs. After a weight, buoyancy, support, span,
-expansion, cost or labor calculation has been requested, its getters and exports refresh it when
-inputs change. The calculator retains the supplied contents density, support-deflection limit,
+Calculated results stay tied to the current inputs. Geometry-only weights, areas and joint counts
+use current inputs on every read. After a buoyancy, support, span, expansion, cost or labor
+calculation has been requested, its getters and exports refresh it when inputs change. The calculator retains the supplied contents density, support-deflection limit,
 current velocity and expansion-loop case; their values are included in the exported result.
 Unrequested optional calculations retain their initial zero/default values. Cost estimation and
 the bill of materials preserve an explicitly selected flange class and support-deflection limit.
@@ -434,6 +434,21 @@ triggers without claiming a safe span or DNV acceptance. See the
 
 ### Weight Components
 
+The weight and area getters, map and both JSON exports use the current
+geometry. For example, at 609.6 mm OD and a steel density of 7850 kg/m³,
+increasing the nominal wall from 15.9 to 25.4 mm changes the steel mass
+from 232.80 to 365.94 kg/m. This follows directly from the annulus
+area $\pi t(D-t)$ times density. With no nominal wall, the calculator
+uses the current minimum wall. The layer contributions are available in
+the map under `weightAndBuoyancy`.
+
+The calculator remembers the last contents density, support deflection,
+expansion loop and span load case. An explicit contents density of zero
+requests an empty pipe. Without a submerged calculation the reported
+content and submerged values remain zero. When reopening a serialized
+calculator from an older version, run the optional load cases and estimates
+again to supply inputs the older file did not retain.
+
 ```java
 calc.setPipelineLength(50000.0);  // 50 km
 calc.setCoatingType("3LPE");
@@ -583,6 +598,13 @@ double insThickness = calc.calculateInsulationThickness(
 
 ## Cost Estimation
 
+Once requested, cost and labor estimates refresh when read. Generating
+the bill of materials also calculates costs. An explicit support deflection
+takes precedence over the 10 mm costing default. That default applies
+only to onshore lines at zero or negative water depth. Moving to a subsea
+installation drops the automatic supports. Separate support studies retain
+the specified deflection limit.
+
 ### Cost Components
 
 | Component | Basis |
@@ -663,12 +685,13 @@ String json = design.toJson();
 
 `toMap()`, `toJson()` and `generateDesignReport()` retain usable results when a reviewed basis is
 missing. Affected calculated fields are `null` in JSON, with `NOT_EVALUATED` and an actionable
-reason. Invalid scalar/material selections still raise an exception. Optional calculations must
-first be requested with their load case; their direct getters retain historical zero/default
-values until then. Once requested, they refresh on later reads after input changes.
+reason. Invalid scalar/material selections still raise an exception. Geometry-only weights, areas
+and joint counts are calculated immediately. Optional load cases and cost/labor estimates must
+first be requested; their direct getters retain zero/default values until then. Once requested,
+they refresh on later reads after input changes.
 
 For example, a B31.3 calculator with explicit nominal geometry but no reviewed allowable/test/stress
-inputs retains physical stresses and requested weights while emitting this **partial export**:
+inputs retains physical stresses and geometry-only weights while emitting this **partial export**:
 
 ```json
 {
@@ -699,13 +722,15 @@ The complete export also includes sources and cases in `testPressureBasis`, `str
 Current Java serialization preserves requested families and their density, support, expansion,
 current-velocity and stress cases. When reading an older calculator stream, the migration discards
 optional cached snapshots whose input cases were never stored. It preserves known inputs and
-stress/support cases and sets `legacySerializedResultsDiscarded=true`. Request weights, buoyancy,
-expansion, spans and costs again with the intended cases. Old default `0.875` tolerance is treated
+stress/support cases and sets `legacySerializedResultsDiscarded=true`. Streams written after the
+quantity-refresh change also retain their saved contents, expansion and span cases, and cost/labor
+request flags. Geometry-only quantities rebuild immediately. Reapply any optional cases absent
+from an older stream; unreviewed legacy bend estimates are always discarded. Old default `0.875` tolerance is treated
 as the new code default because the old stream cannot distinguish that default from an explicit
 identical override; reapply a reviewed source-labelled allowance when needed. Other old explicit
 factor values survive with `MIGRATED_LEGACY_EXPLICIT_VALUE` provenance. Class 1 migrates to Division 2.
-An old stored flange class is retained as a fixed, unverified selection because its original
-selection provenance is unavailable. The export labels it `LEGACY_STORED_SELECTION_UNVERIFIED`.
+When the stream did not record an automatic flange selection, its stored flange class is retained
+as a fixed, unverified selection because its original selection provenance is unavailable. The export labels it `LEGACY_STORED_SELECTION_UNVERIFIED`.
 Review the new pressure/temperature case and deliberately call `selectFlangeClass()` or
 `setFlangeClass(...)`; later setters do not silently replace that migrated selection.
 

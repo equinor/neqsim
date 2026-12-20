@@ -17,3 +17,13 @@ flags; it did serialize the stress and support cases.
 unrecoverable optional snapshots are discarded, known input cases survive, and new calculations
 remain fresh after setters. It does not emulate an old stream by writing the new class and
 changing a version field. No project or user data is present.
+
+`pipe-calculator-16cd5f2.ser.b64` was written by the unmodified quantity-refresh calculator from
+commit `16cd5f29a6b6332ad0c7efd7fe62eaa7274cd25a`, source blob
+`67cbb834b61bc7b0e9ce13472108fceba31634fd`. It uses the same synthetic geometry and load cases,
+but lets the cost estimate select automatic onshore supports and the flange class. It also
+requests external pressure and the old 18D bend estimate. This upstream version records the
+contents/expansion/span cases and cost/labor request flags. The regression verifies that they
+survive migration and follow changed inputs, while moving offshore drops automatic supports
+and the unreviewed legacy bend estimate is discarded. Both fixtures were generated with JDK 21
+from their exact upstream sources, compiled with `--release 8`.

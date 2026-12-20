@@ -91,15 +91,39 @@ class PipeDerivedResultFreshnessTest {
     assertEquals(0.0, (double) weights.get("concreteWeight_kgm"), 0.0);
   }
 
-  /** Preserve zero/default getter values until the corresponding calculation is requested. */
+  /** Current geometry is available immediately without inventing contents or estimate load cases. */
   @Test
-  void unrelatedReadsDoNotInventWeightOrBuoyancyLoadCases() {
+  void geometryReadsDoNotInventBuoyancyOrEstimateLoadCases() {
     PipeMechanicalDesignCalculator pipe = pipe();
-    assertEquals(0.0, pipe.getSteelWeightPerMeter(), 0.0);
+    assertEquals(232.80038954622182, pipe.getSteelWeightPerMeter(), 1e-10);
     assertEquals(0.0, pipe.getSubmergedWeightPerMeter(), 0.0);
     pipe.calculateWeightsAndAreas();
     pipe.setNominalWallThickness(0.0254);
     assertEquals(0.0, pipe.getSubmergedWeightPerMeter(), 0.0);
+  }
+
+  /** Keep automatic costing supports distinct from an explicitly requested support study. */
+  @Test
+  void automaticSupportsFollowInstallationAndEmptyLinesHaveNoConnections() {
+    PipeMechanicalDesignCalculator pipe = pipe();
+    pipe.calculateProjectCost();
+    assertTrue(pipe.getNumberOfSupports() > 0);
+    pipe.setInstallationMethod("S-lay");
+    pipe.setWaterDepth(100.0);
+    pipe.generateBillOfMaterials();
+    assertEquals(0, pipe.getNumberOfSupports());
+    assertEquals(6.0, pipe.getSupportSpacing(), 0.0);
+
+    pipe.calculateSupportSpacing(0.001);
+    assertTrue(pipe.getNumberOfSupports() > 0);
+    pipe.calculateExpansionLoopLength(45.0, "U-loop");
+    pipe.setPipelineLength(0.0);
+    Map<String, Object> report = pipe.toMap();
+    assertEquals(0, pipe.getNumberOfJoints());
+    assertEquals(0, pipe.getNumberOfFieldWelds());
+    assertEquals(0, pipe.getNumberOfSupports());
+    assertEquals(0, ((Map<?, ?>) report.get("supportsAndExpansion")).get("numberOfAnchors"));
+    assertEquals(0.0, pipe.getTotalPipelineWeight(), 0.0);
   }
 
   /** Verify automatically sized wall changes propagate through mass calculations. */
@@ -237,6 +261,51 @@ class PipeDerivedResultFreshnessTest {
   }
 
   /**
+   * Preserve the load cases and estimate requests recorded by the upstream quantity-refresh version.
+   *
+   * @throws IOException if reading the upstream-binary fixture fails
+   * @throws ClassNotFoundException if the serialized class cannot be resolved
+   */
+  @Test
+  void quantityRefreshSerializedCasesSurviveReviewedBasisUpgrade() throws IOException, ClassNotFoundException {
+    InputStream fixture = getClass().getResourceAsStream("pipe-calculator-16cd5f2.ser.b64");
+    assertNotNull(fixture);
+    PipeMechanicalDesignCalculator restored;
+    try (ObjectInputStream input = new ObjectInputStream(Base64.getMimeDecoder().wrap(fixture))) {
+      restored = (PipeMechanicalDesignCalculator) input.readObject();
+    }
+    restored.setNominalWallThickness(0.0254);
+    restored.setPipelineLength(2400.0);
+    restored.setInstallationMethod("S-lay");
+    restored.setWaterDepth(200.0);
+    restored.setDesignPressure(15.0);
+
+    PipeMechanicalDesignCalculator fresh = pipe();
+    fresh.setNominalWallThickness(0.0254);
+    fresh.setPipelineLength(2400.0);
+    fresh.setInstallationMethod("S-lay");
+    fresh.setWaterDepth(200.0);
+    fresh.setDesignPressure(15.0);
+    fresh.calculateExpansionLoopLength(45.0, "U-loop");
+    assertEquals(fresh.calculateSubmergedWeight(800.0), restored.getSubmergedWeightPerMeter(), 1e-10);
+    assertEquals(fresh.calculateProjectCost(), restored.getTotalProjectCost(), 1e-8);
+    assertEquals(fresh.calculateLaborManhours(), restored.getTotalLaborManhours(), 1e-10);
+    assertEquals(0, restored.getNumberOfSupports());
+    assertEquals(900, restored.getFlangeClass());
+
+    Map<String, Object> report = restored.toMap();
+    Map<?, ?> supports = (Map<?, ?>) report.get("supportsAndExpansion");
+    assertFalse(supports.containsKey("maxDeflection_m"));
+    assertEquals(45.0, supports.get("expansionDeltaT_K"));
+    assertEquals("U-loop", supports.get("expansionLoopType"));
+    Map<?, ?> details = (Map<?, ?>) report.get("detailedDesignResults");
+    assertEquals(fresh.calculateExternalPressure(), (double) details.get("externalPressure_MPa"), 1e-12);
+    assertEquals(fresh.calculateAllowableSpanLength(0.5), (double) details.get("allowableSpanLength_m"), 1e-12);
+    assertEquals("NOT_EVALUATED", ((Map<?, ?>) report.get("calculationStatus")).get("bend"));
+    assertEquals("AUTOMATIC_SCREEN", ((Map<?, ?>) report.get("flangesAndConnections")).get("flangeClassSource"));
+  }
+
+  /**
    * An actual old stream cannot retain stale optional results when the corresponding load cases were not serialized.
    *
    * @throws IOException if reading the upstream-binary fixture fails
@@ -251,7 +320,7 @@ class PipeDerivedResultFreshnessTest {
       restored = (PipeMechanicalDesignCalculator) input.readObject();
     }
     restored.setNominalWallThickness(0.0254);
-    assertEquals(0.0, restored.getSteelWeightPerMeter(), 0.0);
+    assertEquals(365.94414140421287, restored.getSteelWeightPerMeter(), 1e-10);
     assertEquals(0.0, restored.getSubmergedWeightPerMeter(), 0.0);
     assertEquals(0.0, restored.getTotalProjectCost(), 0.0);
     assertEquals(2, restored.getClass1Division());
