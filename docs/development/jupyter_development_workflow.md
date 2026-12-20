@@ -73,13 +73,12 @@ fluid.setMixingRule("classic")
 
 `neqsim_init()` starts a JVM with this classpath (in priority order):
 
-1. **`target/classes/`** — your latest compiled `.class` files
-2. **`src/main/resources/`** — database files, CSV data, component tables
-3. **`target/neqsim-*.jar`** — the shaded JAR with all third-party dependencies (EJML, Commons Math, etc.)
-   The Maven shade plugin produces this as the main artifact; `original-neqsim-*.jar`, `*-sources.jar`, and `*-javadoc.jar` are excluded automatically.
+1. **`neqsim-agentic/target/classes/`** and its source resources — agentic classes
+2. **`target/classes/`** and **`src/main/resources/`** — process classes and resources
+3. **Maven runtime dependencies** — third-party libraries resolved from the process POM
 
-Because `target/classes/` comes first, any class you recompile immediately
-shadows the version inside the shaded JAR.
+Packaged NeqSim JARs are not placed on the source-checkout classpath. Restart the
+kernel after recompiling so the JVM loads the new classes.
 
 ### The JVM lifecycle
 

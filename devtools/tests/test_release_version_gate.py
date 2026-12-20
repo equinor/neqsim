@@ -190,6 +190,67 @@ class ReleaseVersionGateTest(unittest.TestCase):
             names.index("Build and push Docker image"),
         )
 
+    def test_release_mcp_install_skips_unused_jacoco_reports(self):
+        mcp_workflow = WORKFLOW.with_name("publish-build-mcp-server-release.yml")
+        mcp_jobs = yaml.safe_load(mcp_workflow.read_text(encoding="utf-8"))["jobs"]
+        for steps in (
+            self.jobs["compile_mcp_server"]["steps"],
+            mcp_jobs["build_mcp_server"]["steps"],
+        ):
+            install = next(
+                step
+                for step in steps
+                if step.get("name") == "Install MCP library and process dependency"
+            )
+            self.assertIn("-Djacoco.skip=true", install["run"])
+
+    def test_mcp_docker_artifact_contains_only_the_versioned_runner(self):
+        mcp_workflow = WORKFLOW.with_name("publish-build-mcp-server-release.yml")
+        jobs = yaml.safe_load(mcp_workflow.read_text(encoding="utf-8"))["jobs"]
+        upload = next(
+            step
+            for step in jobs["build_mcp_server"]["steps"]
+            if step.get("uses", "").startswith("actions/upload-artifact@")
+        )
+        base = (
+            "neqsim-mcp-server/target/neqsim-mcp-server-"
+            "${{ steps.mcp_version.outputs.neqsim_version }}-runner.jar"
+        )
+        self.assertEqual(upload["with"]["path"].splitlines(), [base, base + ".sha256"])
+
+    def test_release_builds_skip_unused_coverage_and_use_matching_jdks(self):
+        central_workflow = WORKFLOW.with_name("publish-package-to-maven-central.yml")
+        steps = yaml.safe_load(central_workflow.read_text(encoding="utf-8"))["jobs"][
+            "publish"
+        ]["steps"]
+        java_setups = [
+            (index, step["with"]["java-version"])
+            for index, step in enumerate(steps)
+            if step.get("uses", "").startswith("actions/setup-java@")
+        ]
+        java8_build = next(
+            index
+            for index, step in enumerate(steps)
+            if step.get("name") == "Publish package (Java 8)"
+        )
+        modern_build = next(
+            index for index, step in enumerate(steps) if step.get("name") == "Publish package"
+        )
+        self.assertEqual([version for _, version in java_setups], ["8", "21"])
+        self.assertLess(java_setups[0][0], java8_build)
+        self.assertLess(java8_build, java_setups[1][0])
+        self.assertLess(java_setups[1][0], modern_build)
+        for step in steps:
+            if "./mvnw" in step.get("run", ""):
+                with self.subTest(step=step.get("name")):
+                    self.assertIn("-Djacoco.skip=true", step["run"])
+        for job in ("compile_java", "compile_java_8", "compile_mcp_server"):
+            for step in self.jobs[job]["steps"]:
+                command = step.get("run", "")
+                if "mvn -B" in command and "cd neqsim-mcp-server" not in command:
+                    with self.subTest(job=job, step=step.get("name")):
+                        self.assertIn("-Djacoco.skip=true", command)
+
     def test_all_release_builds_require_gate_and_matching_versions(self):
         expected = (
             "needs.get_versions.outputs.release_requested == 'true' && "

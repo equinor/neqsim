@@ -21,7 +21,7 @@
     <module>pom-processJava8.xml</module>
     <module>neqsim-distribution/pomJava8.xml</module>
   </modules>
-  <build><plugins><plugin>
+  <build><directory>${project.basedir}/target-parent</directory><plugins><plugin>
     <groupId>org.codehaus.mojo</groupId><artifactId>flatten-maven-plugin</artifactId><version>1.10.0</version>
     <configuration><updatePomFile>true</updatePomFile><flattenMode>oss</flattenMode><outputDirectory>${project.basedir}</outputDirectory><flattenedPomFilename>.flattened-${project.artifactId}-pom.xml</flattenedPomFilename></configuration>
     <executions>
@@ -29,4 +29,45 @@
       <execution><id>flatten.clean</id><phase>clean</phase><goals><goal>clean</goal></goals></execution>
     </executions>
   </plugin></plugins></build>
+  <profiles><profile>
+    <id>release</id>
+    <build>
+      <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-javadoc-plugin</artifactId>
+        <version>3.12.0</version>
+        <configuration><doclint>none</doclint></configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.sonatype.central</groupId>
+        <artifactId>central-publishing-maven-plugin</artifactId>
+        <version>0.12.0</version>
+        <extensions>true</extensions>
+        <configuration>
+          <publishingServerId>central</publishingServerId>
+          <autoPublish>true</autoPublish>
+          <waitUntil>published</waitUntil>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-gpg-plugin</artifactId>
+        <version>3.2.8</version>
+        <executions><execution>
+          <id>sign-artifacts</id>
+          <phase>verify</phase>
+          <goals>
+          <goal>sign</goal>
+          </goals>
+        </execution></executions>
+        <configuration>
+        <gpgArguments>
+        <arg>--pinentry-mode</arg>
+        <arg>loopback</arg>
+        </gpgArguments>
+        </configuration>
+      </plugin>
+    </plugins></build>
+  </profile></profiles>
 </project>

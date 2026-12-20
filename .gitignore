@@ -163,3 +163,4 @@ benchmark_results.txt
 
 # Local OTS SDK authentication cache (credentials)
 /ots_sdk_auth.json
+/target-parent/

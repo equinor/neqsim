@@ -96,7 +96,7 @@ direction between them:
 |--------|-----------------|----------|------------|---------|
 | Process | `pom-process.xml` / `pom-processJava8.xml` (sources in `src/`) | `neqsim-process` | - | Thermodynamics, PVT, fluid mechanics, process equipment and flowsheet solver, `ValidationResult` |
 | Agentic | `neqsim-agentic/` | `neqsim-agentic` | `neqsim-process` | MCP runners and catalogs (`neqsim.mcp`), agent benchmark tooling (`neqsim.util.agentic`, `ControlsBenchmarkSuite`), the `SimulationValidator`/`AIIntegrationHelper` facade and module contracts (`neqsim.util.validation`), cross-model validation (`neqsim.integration`) |
-| Distribution | `neqsim-distribution/` | `neqsim` | all library modules (Java 17); process only (Java 8) | Shaded single JAR at the historic coordinates; what neqsim-python ships. The Java 17 distribution includes agentic; the Java 8 distribution does not. |
+| Distribution | `neqsim-distribution/` | `neqsim` | `neqsim-process` | Java 17 main JAR contains process classes without bundled third-party dependencies; a standalone `-shaded.jar` is also built. The Java 8 JAR remains shaded. Neither includes agentic. |
 | MCP server | `neqsim-mcp-server/` (profile `-Pserver`) | `neqsim-mcp-server` | `neqsim-agentic` | Quarkus, JDK 21 deployment; not part of the Java 8 build |
 
 The former `com.equinor.neqsim:neqsim-core` coordinate is now
@@ -109,8 +109,17 @@ the parent and process module, which share a directory, from invalidating each
 other's formatting cache. A clean build removes these indexes.
 
 `neqsim.util.validation` is a split package: `ValidationResult` stays in process because every
-`validateSetup()` returns it; the facade classes live in `neqsim-agentic`. The shaded
-Java 17 `neqsim` artifact merges them again; the Java 8 artifact contains only the process part.
+`validateSetup()` returns it; the facade classes live in `neqsim-agentic`. Maven consumers
+requiring agentic APIs must declare `com.equinor.neqsim:neqsim-agentic` separately.
+Standalone Java 17 users should use `target/neqsim-<version>-shaded.jar`; the main
+`neqsim` JAR requires its Maven dependencies on the runtime classpath. Java 8
+continues to use `target/neqsim-<version>-Java8.jar`.
+
+The modern `neqsim` JAR embeds process classes, while `neqsim-agentic` depends on
+`neqsim-process`. Using both coordinates therefore puts two copies of those classes
+on the classpath. When using both, exclude the transitive `neqsim-process` dependency
+from `neqsim-agentic` and keep the two declared versions aligned. Eliminating the
+default duplication is a release qualification issue.
 
 `neqsim.process.util.monitor.FluidResponse` has been removed. Migrate imports to
 `neqsim.thermo.util.readwrite.FluidResponse` and recompile clients: the types of
@@ -263,7 +272,7 @@ Output: `target/neqsim-<version>.jar`
 
 ### Create JAR with Dependencies (Fat JAR)
 ```bash
-./mvnw package -P shade
+./mvnw package
 ```
 Output: `target/neqsim-<version>-shaded.jar`
 
@@ -317,18 +326,19 @@ See [CONTRIBUTING.md](../../CONTRIBUTING.md) for detailed IDE setup.
 
 ## Updating Python Package
 
-After building, copy the JAR to the Python neqsim package:
+For an explicitly requested Python package update, copy the standalone shaded JAR,
+not the thin Maven artifact. The standalone JAR does not include agentic APIs:
 
 ```powershell
 # Windows
 .\mvnw.cmd package -DskipTests
-Copy-Item target\neqsim-3.5.0.jar $env:APPDATA\Python\Python312\site-packages\neqsim\lib\ -Force
+Copy-Item target\neqsim-3.5.0-shaded.jar $env:APPDATA\Python\Python312\site-packages\neqsim\lib\ -Force
 ```
 
 ```bash
 # Linux/Mac
 ./mvnw package -DskipTests
-cp target/neqsim-3.5.0.jar $HOME/.local/lib/python3.12/site-packages/neqsim/lib/
+cp target/neqsim-3.5.0-shaded.jar $HOME/.local/lib/python3.12/site-packages/neqsim/lib/
 ```
 
 **Note**: Adjust Python version and path as needed. The runtime loads `lib/*` (flat), so copy the JAR directly into `neqsim/lib/`, not a `java11`/`java8` subfolder.
@@ -374,7 +384,7 @@ export MAVEN_OPTS="-Xmx2g -XX:MaxPermSize=512m"
 **Solution**: Force copy and restart Python/Jupyter:
 ```powershell
 .\mvnw.cmd package -DskipTests
-Copy-Item target\neqsim-3.5.0.jar <path-to-python-neqsim> -Force
+Copy-Item target\neqsim-3.5.0-shaded.jar <path-to-python-neqsim> -Force
 # Restart Jupyter kernel or Python interpreter
 ```
 
