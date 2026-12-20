@@ -5,6 +5,10 @@ description: "Documentation for NeqSim's process simulation capabilities includi
 
 {% include_relative README.md %}
 
+## Component accounting
+
+- [Component fate across a process boundary](component_fate_report.md): automatic feed/product discovery, independently measured component and phase mass rates, and trace-species closure reporting.
+
 ## Flowline operation models
 
 - [Safety Shutdown acoustic valve travel](../wiki/water_hammer_implementation.md#safety-shutdown-with-prescribed-actual-valve-travel): absolute liquid capacity, prescribed actual travel, conservative cell inventory and analytical evidence limits.
