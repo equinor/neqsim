@@ -6,7 +6,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.UUID;
 import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 /** Tests the legacy fluid database wrapper and its inherited connection lifecycle. */
@@ -45,14 +44,4 @@ public class NeqSimFluidDataBaseTest {
     }
   }
 
-  @Disabled("Requires a locally registered FluidDatabase source")
-  @Test
-  void testMain() throws Exception {
-    try (NeqSimFluidDataBase database = new NeqSimFluidDataBase();
-        Connection connection = database.getConnection();
-        ResultSet dataSet = database.getResultSet("SELECT * FROM comp where name='water'")) {
-      Assertions.assertTrue(connection.isValid(1));
-      Assertions.assertTrue(dataSet.next());
-    }
-  }
 }
