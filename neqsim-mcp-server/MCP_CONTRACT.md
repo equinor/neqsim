@@ -120,6 +120,27 @@ industrial validation.
 | `runRootCauseAnalysis` | CALCULATION | v1.6 | Bayesian root cause analysis integrating OREDA, historian, STID, and simulation for ranked failure hypotheses |
 | `runProcessLoop` | CALCULATION | v1.7 | Build a process once, then sweep many setpoint trials through the cached `ProcessAutomation.evaluate()` primitive (per-trial convergence gating, feasibility flag, objective read-backs) for closed-loop optimization |
 
+### Root-cause analysis contract
+
+`runRootCauseAnalysis` requires `equipmentName` and `processJson`. Its `symptom` is optional:
+omitting it or supplying `AUTO` or `AUTONOMOUS` selects historian-driven autonomous inference,
+while a named symptom selects the existing symptom-directed analysis. Existing named-symptom
+requests remain compatible.
+
+The optional `diagnosisCase` carries a caller-defined case ID, paired
+`windowStartEpochSeconds`/`windowEndEpochSeconds`, canonical process-model identity and revision,
+and string-valued `dataSources`, `operatingContext`, and `dataQuality` maps. Missing case fields
+are derived when possible. The optional string-valued `tagToEquipment` map classifies historian
+relationships against equipment from the submitted process model during autonomous analysis.
+The response identifies the selected `mode`, inferred symptom, diagnosis case, anomalies,
+relationships, and topology-classified causal edges in addition to the established ranked
+hypotheses.
+
+These fields carry evidence and identity supplied by the caller; they do not authenticate a data
+source, retrieve plant data, or grant asset access. The tool analyzes an in-memory model copy and
+does not write plant tags, sessions, or control setpoints. Results are diagnostic advice and must
+be reviewed by a qualified engineer before operational use.
+
 ## Multi-area dynamic execution
 
 `runDynamic` accepts the same compact top-level `areas` object as `runProcess`, both inline and through a

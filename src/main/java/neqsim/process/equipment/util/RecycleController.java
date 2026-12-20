@@ -285,6 +285,7 @@ public class RecycleController implements Serializable {
    */
   private static boolean hasReusableAcceptedState(Recycle recycle) {
     return recycle.getIterations() > 1 && recycle.solved()
+        && recycle.getMaxNormalizedComponentError() <= ACCEPTED_STATE_TOLERANCE_FRACTION
         && isWithinReuseTolerance(recycle.getErrorFlow(), recycle.getFlowTolerance())
         && isWithinReuseTolerance(recycle.getErrorComposition(), recycle.getCompositionTolerance())
         && isWithinReuseTolerance(recycle.getErrorTemperature(), recycle.getTemperatureTolerance())
@@ -305,9 +306,9 @@ public class RecycleController implements Serializable {
 
   /**
    * Compute the maximum tolerance-normalized error across all registered recycles. Each recycle contributes the largest
-   * of its flow, composition, temperature and pressure errors divided by the corresponding tolerance. A value below 1.0
-   * means every recycle is within its tolerances. Used by the process solver to detect a stalled (non-improving)
-   * recycle set so it can stop early instead of iterating to the cap.
+   * of its flow, composition, temperature, pressure and selected component errors divided by their tolerances. A value
+   * below 1.0 means every recycle is within its tolerances. Used by the process solver to detect a stalled
+   * (non-improving) recycle set so it can stop early instead of iterating to the cap.
    *
    * @return the maximum normalized recycle error, or 0.0 when there are no recycles
    */
@@ -317,6 +318,7 @@ public class RecycleController implements Serializable {
       if (isDeactivated(recyc)) {
         continue;
       }
+      maxNorm = Math.max(maxNorm, recyc.getMaxNormalizedComponentError());
       maxNorm = Math.max(maxNorm, normalizedError(recyc.getErrorFlow(), recyc.getFlowTolerance()));
       maxNorm = Math.max(maxNorm, normalizedError(recyc.getErrorComposition(), recyc.getCompositionTolerance()));
       maxNorm = Math.max(maxNorm, normalizedError(recyc.getErrorTemperature(), recyc.getTemperatureTolerance()));

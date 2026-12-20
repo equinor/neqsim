@@ -383,8 +383,9 @@ public class PipelineMechanicalDesign extends MechanicalDesign {
    * @param locationClass location class 1-4
    */
   public void setLocationClass(int locationClass) {
+    PipeMechanicalDesignCalculator.validateLocationClass(locationClass);
     locationClassExplicitlySet = true;
-    this.locationClass = Math.max(1, Math.min(4, locationClass));
+    this.locationClass = locationClass;
     if (calculator != null) {
       calculator.setLocationClass(this.locationClass);
     }

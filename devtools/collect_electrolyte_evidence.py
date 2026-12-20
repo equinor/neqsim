@@ -26,11 +26,18 @@ FIXTURE_DIR = "src/test/resources/data/chemistry_benchmarks/"
 KAMPS_SENSITIVITY_CSV = "co2-kcl-kamps2007-furst-loading-sensitivity-assessment.csv"
 NEUTRAL_GAS_PRODUCER = "NeutralGasBrineQualificationAssessmentTest"
 METHANE_CANDIDATE_PRODUCER = "MethaneNaClCandidateAssessmentTest"
+METHANE_WATER_TEMPERATURE_PRODUCER = "MethaneWaterCpaTemperatureAssessmentTest"
 REFERENCE_CORRELATIONS_BY_OUTPUT = {
     "neutral-gas-pure-water-iapws-henry.csv": (
         "src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
     ),
     "neutral-gas-pure-water-iapws-henry-summary.csv": (
+        "src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
+    ),
+    "methane-water-cpa-temperature-calibration.csv": (
+        "src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
+    ),
+    "methane-water-cpa-temperature-calibration-summary.csv": (
         "src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
     ),
 }
@@ -404,6 +411,30 @@ ASSESSMENTS = (
         "ch4_nacl_solubility_mcgee1981.csv",
     ),
     (
+        METHANE_WATER_TEMPERATURE_PRODUCER,
+        "methane-water-cpa-temperature-calibration.csv",
+        14,
+        None,
+    ),
+    (
+        METHANE_WATER_TEMPERATURE_PRODUCER,
+        "methane-water-cpa-temperature-calibration-summary.csv",
+        2,
+        None,
+    ),
+    (
+        METHANE_WATER_TEMPERATURE_PRODUCER,
+        "methane-water-cpa-temperature-mcgee1981-holdout.csv",
+        60,
+        "ch4_nacl_solubility_mcgee1981.csv",
+    ),
+    (
+        METHANE_WATER_TEMPERATURE_PRODUCER,
+        "methane-water-cpa-temperature-mcgee1981-holdout-summary.csv",
+        4,
+        "ch4_nacl_solubility_mcgee1981.csv",
+    ),
+    (
         METHANE_CANDIDATE_PRODUCER,
         "methane-nacl-candidate-morrison-billett1952.csv",
         4,
@@ -435,6 +466,10 @@ PROVENANCE_BY_PRODUCER = {
         "neutral_gas_brine_qualification.md"
     ),
     METHANE_CANDIDATE_PRODUCER: (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "neutral_gas_brine_qualification.md"
+    ),
+    METHANE_WATER_TEMPERATURE_PRODUCER: (
         "src/test/resources/data/chemistry_benchmarks/"
         "neutral_gas_brine_qualification.md"
     ),

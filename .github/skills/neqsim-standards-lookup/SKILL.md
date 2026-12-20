@@ -1,7 +1,7 @@
 ---
 name: neqsim-standards-lookup
 description: "Industry standards lookup and compliance tracking for NeqSim engineering tasks. USE WHEN: any engineering task requires standards compliance (API, ISO, NORSOK, DNV, ASME, EN, ASTM), ISO 18453 / GERG-water water dew point, risk assessment, or safety analysis. Provides equipment-to-standards mapping, calculation setup rules, database query patterns, results.json schema for standards_applied, and risk standards quick-reference."
-last_verified: "2026-12-19"
+last_verified: "2026-12-20"
 ---
 
 # NeqSim Standards Lookup
@@ -151,6 +151,14 @@ and retain `engineeringApprovalRequired=true`. The DNV StableLines v1.7 public-e
 regressions check the 2017-era static-flotation equation and import its KP 0 required weights
 through the external-evidence route. They qualify the equation and evidence interface only, not
 the supported edition or StableLines response methods.
+
+### Pipeline stress and pressure screening
+
+Supply the installation-to-operating temperature difference and restraint explicitly
+when calculating equivalent stress. Record the case and effective wall basis. Review the
+reported design factor and any support spacing limit. The fixed yield screen, test
+multipliers, derating bands and 18-diameter bend estimate cannot establish compliance.
+For collapse and propagation, avoid the deprecated pipe calculator shortcuts.
 
 ### DNV-ST-F101 pipeline screening
 

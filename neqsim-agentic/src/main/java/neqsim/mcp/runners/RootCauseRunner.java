@@ -120,12 +120,12 @@ public final class RootCauseRunner {
       if (input.has("diagnosisCase") && input.get("diagnosisCase").isJsonObject()) {
         JsonObject caseJson = input.getAsJsonObject("diagnosisCase");
         DiagnosisCase diagnosisCase = new DiagnosisCase(equipmentName);
-        if (caseJson.has("caseId")) {
-          diagnosisCase.setCaseId(caseJson.get("caseId").getAsString());
-        }
         if (caseJson.has("windowStartEpochSeconds") && caseJson.has("windowEndEpochSeconds")) {
           diagnosisCase.setTimeWindow(caseJson.get("windowStartEpochSeconds").getAsDouble(),
               caseJson.get("windowEndEpochSeconds").getAsDouble());
+        }
+        if (caseJson.has("caseId")) {
+          diagnosisCase.setCaseId(caseJson.get("caseId").getAsString());
         }
         String modelId = caseJson.has("processModelId") ? caseJson.get("processModelId").getAsString()
             : process.getClass().getName();

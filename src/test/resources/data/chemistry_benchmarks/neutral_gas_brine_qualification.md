@@ -338,3 +338,57 @@ domain and above the audited 0--200 degrees Celsius Burgoyne-Nielsen brine
 validation range. Results are therefore diagnostic extrapolations, never a
 parameter fit, promotion or qualification.
 
+
+
+## Bounded methane-water CPA temperature-slope model selection
+
+`MethaneWaterCpaTemperatureAssessmentTest` isolates the molecular interaction
+identified by the high-temperature IAPWS diagnostic. The bundled INTER row 6933
+uses
+
+```
+k_water,methane(T) = -0.827413423 + 0.0026055 T
+```
+
+with `T` in kelvin. The study preserves its 298.15 K effective value,
+`k_anchor = -0.050583598`, and varies only one shared slope `b`:
+
+```
+k_candidate(T) = k_anchor + b (T - 298.15)
+0 <= b <= 0.0026055 K^-1
+```
+
+The nonnegative lower bound prevents inversion of the existing temperature
+trend; the upper bound is the current production coefficient. Both directional
+composition limits retain the same base and slope, because the water-rich
+infinite-dilution data cannot identify four directional Tx parameters.
+
+Calibration uses only IAPWS G7-04 methane Henry values at 323.15, 373.15,
+423.15, 473.15, 523.15 and 573.15 K, evaluated at water saturation pressure.
+The objective is the unweighted mean squared logarithmic residual,
+
+```
+mean_i [ln(H_model(T_i) / H_IAPWS(T_i))]^2
+```
+
+and a deterministic 48-step golden-section search selects the bounded minimum.
+The 298.15 K point is reported as an anchor control, not included in the
+objective. IAPWS G7-04 and Crovetto, Fernandez-Prini and Japas (1982),
+<https://doi.org/10.1063/1.443074>, define this reference basis. The detailed
+report also evaluates the objective at slopes one fiftieth of the full bound
+below and above the selected value, clipped to the bounds, as a local
+sensitivity check.
+
+All 30 McGee et al. (1981) rows remain independent holdouts: seven pure-water
+and twenty-three NaCl-brine states at 464.75--565.45 K and 102.4--179.8 bara.
+Neither family enters the objective. Baseline and candidate use the same total
+pressure, final kg-aqueous-water basis, gas-ion terms, flash tolerances and
+closure checks. The reports retain actual methane fugacity, salt molality,
+phase topology, material balance, charge and molecular fugacity residuals.
+
+The candidate is applied only through each test system's mixing-rule setters.
+Fresh default systems, H2 controls, cloning and a changed-state return verify
+isolation. No database coefficient, production default, pressure term, gas-ion
+term, solver tolerance or public API changes. The selected value remains a
+`MODEL_SELECTION_DIAGNOSTIC` until independent scientific review and the
+remaining Ou et al. high-pressure pure-water evidence are available.

@@ -1027,6 +1027,16 @@ public abstract class SystemThermo implements SystemInterface {
   }
 
   /**
+   * Creates the isolated, single-cut fluid used by both TBP overloads at 15 degrees Celsius.
+   *
+   * @return empty reference fluid, normally of the same type as the mixture
+   * @throws ReflectiveOperationException if the fluid cannot be constructed
+   */
+  SystemInterface newTbpReferenceSystem() throws ReflectiveOperationException {
+    return getClass().getDeclaredConstructor().newInstance();
+  }
+
+  /**
    * {@inheritDoc}
    *
    * <p>
@@ -1066,7 +1076,7 @@ public abstract class SystemThermo implements SystemInterface {
     componentName = (componentName.split("_PC")[0]) + "_PC"; // + getFluidName());
 
     try {
-      refSystem = this.getClass().getDeclaredConstructor().newInstance();
+      refSystem = newTbpReferenceSystem();
       refSystem.setTemperature(273.15 + 15.0);
       refSystem.setPressure(ThermodynamicConstantsInterface.referencePressure);
       refSystem.addComponent("default", 1.0, 273.15, 50.0, 0.1);
@@ -1250,7 +1260,7 @@ public abstract class SystemThermo implements SystemInterface {
     componentName = (componentName.split("_PC")[0]) + "_PC"; // + getFluidName());
 
     try {
-      refSystem = this.getClass().getDeclaredConstructor().newInstance();
+      refSystem = newTbpReferenceSystem();
       refSystem.setTemperature(273.15 + 15.0);
       refSystem.setPressure(ThermodynamicConstantsInterface.referencePressure);
       refSystem.addComponent("default", 1.0, 273.15, 50.0, 0.1);
