@@ -48,7 +48,6 @@ public final class UnsplitTransientSolver implements Serializable {
   private static final double MINIMUM_PRESSURE_SCALE = 1.0e5;
   private static final int DEFAULT_MAXIMUM_ACTIVE_SET_UPDATES = 20;
   private static final int MAXIMUM_OWNER_PRESERVING_PROBE_REFINEMENTS = 4;
-  private static final int MAXIMUM_OWNER_EVENT_LOCALIZATION_STEPS = 12;
   private static final double OWNER_PRESERVING_PROBE_REDUCTION = 0.1;
 
   private int maximumIterations = 20;
@@ -507,19 +506,6 @@ public final class UnsplitTransientSolver implements Serializable {
     }
   }
 
-  /** Evaluated changed-owner side of a localized Newton event. */
-  private static final class OwnerEventRestart {
-    private final double[][] state;
-    private final double[] pressure;
-    private final ResidualEvaluation evaluation;
-
-    private OwnerEventRestart(double[][] state, double[] pressure, ResidualEvaluation evaluation) {
-      this.state = state;
-      this.pressure = pressure;
-      this.evaluation = evaluation;
-    }
-  }
-
   private static final class ActiveSetEvaluation {
     private final ResidualEvaluation evaluation;
     private final boolean stable;
@@ -680,8 +666,6 @@ public final class UnsplitTransientSolver implements Serializable {
       double[][] restartState = null;
       double[] restartPressure = null;
       ResidualEvaluation restart = null;
-      double restartStepLength = Double.NaN;
-      boolean restartChangesOwner = false;
       double lastRejectedStepLength = Double.NaN;
       for (int lineSearch = 0; lineSearch < maximumLineSearchSteps && stepLength > 0.0; lineSearch++) {
         lastRejectedStepLength = stepLength;
@@ -691,22 +675,10 @@ public final class UnsplitTransientSolver implements Serializable {
         trial = evaluateResidual(previousState, previousPressure, trialState, trialPressure, cellAreas, timeStep,
             startTime, outletPressure, outletPressureFixed, countedModel, timeWeight);
         double trialNorm = maximumAbsolute(trial.residual);
-        boolean ownerChanged = changesLinearizationOwner(current.modelEvaluation, trial.modelEvaluation, 0,
-            state.length - 1);
         if (restartAvailable && iterations < maximumIterations && lineSearch == 0 && Double.isFinite(trialNorm)) {
           restart = trial;
           restartState = trialState;
           restartPressure = trialPressure;
-          restartStepLength = stepLength;
-          restartChangesOwner = ownerChanged;
-        }
-        if (restartAvailable && iterations < maximumIterations && ownerChanged && Double.isFinite(trialNorm)
-            && (!restartChangesOwner || stepLength < restartStepLength)) {
-          restart = trial;
-          restartState = trialState;
-          restartPressure = trialPressure;
-          restartStepLength = stepLength;
-          restartChangesOwner = true;
         }
         if (trialNorm <= residualNorm * (1.0 - 1.0e-4 * stepLength) || trialNorm < solveTolerance) {
           accepted = true;
@@ -729,14 +701,6 @@ public final class UnsplitTransientSolver implements Serializable {
         }
       }
       if (!accepted) {
-        if (restart != null && restartChangesOwner) {
-          OwnerEventRestart localized = localizeOwnerEventRestart(previousState, previousPressure, state, pressure,
-              cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, countedModel, timeWeight, current,
-              variableScale, normalizedUpdate, restartStepLength, restartState, restartPressure, restart);
-          restartState = localized.state;
-          restartPressure = localized.pressure;
-          restart = localized.evaluation;
-        }
         if (restart == null) {
           rejectedTrialState = trialState;
           rejectedTrialPressure = trialPressure;
@@ -754,9 +718,8 @@ public final class UnsplitTransientSolver implements Serializable {
           terminationReason = TerminationReason.LINE_SEARCH_FAILED;
           break;
         }
-        // A closure switch can block descent from the current side. When the model reports that switch, restart
-        // immediately across the localized owner event; otherwise retain the first admissible trial. In both cases,
-        // require convergence of the original equations before preparing an endpoint.
+        // A closure switch can block descent from the current side. Use the first admissible trial only as a
+        // new linearization point and require convergence of the original equations before preparing an endpoint.
         restartAvailable = false;
         trialState = restartState;
         trialPressure = restartPressure;
@@ -1524,48 +1487,6 @@ public final class UnsplitTransientSolver implements Serializable {
    * @param lastCell last cell whose closure can affect the colored column
    * @return true when any explicitly reported owner differs
    */
-  /**
-   * Localize the first reported owner change along a failed Newton direction.
-   *
-   * <p>
-   * The lower bracket remains on the current owner and the upper bracket retains an actually evaluated changed-owner
-   * state. Returning the upper side crosses the event without freezing a closure or accepting a modified residual. The
-   * bounded search is used only by the existing one-time restart after the full line search has failed.
-   *
-   * @return evaluated state immediately across the localized owner event
-   */
-  private OwnerEventRestart localizeOwnerEventRestart(double[][] previousState, double[] previousPressure,
-      double[][] state, double[] pressure, double[] cellAreas, double timeStep, double startTime, double outletPressure,
-      boolean outletPressureFixed, CountingModel model, double timeWeight, ResidualEvaluation base,
-      double[] variableScale, double[] normalizedUpdate, double ownerChangingStep, double[][] ownerChangingState,
-      double[] ownerChangingPressure, ResidualEvaluation ownerChangingEvaluation) {
-    double lowerStep = 0.0;
-    double upperStep = ownerChangingStep;
-    double[][] upperState = ownerChangingState;
-    double[] upperPressure = ownerChangingPressure;
-    ResidualEvaluation upperEvaluation = ownerChangingEvaluation;
-    for (int localization = 0; localization < MAXIMUM_OWNER_EVENT_LOCALIZATION_STEPS; localization++) {
-      double midpointStep = 0.5 * (lowerStep + upperStep);
-      if (!(midpointStep > lowerStep) || !(midpointStep < upperStep)) {
-        break;
-      }
-      double[][] midpointState = copyMatrixArray(state);
-      double[] midpointPressure = pressure.clone();
-      applyUpdate(midpointState, midpointPressure, variableScale, normalizedUpdate, midpointStep);
-      ResidualEvaluation midpointEvaluation = evaluateResidual(previousState, previousPressure, midpointState,
-          midpointPressure, cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
-      if (changesLinearizationOwner(base.modelEvaluation, midpointEvaluation.modelEvaluation, 0, state.length - 1)) {
-        upperStep = midpointStep;
-        upperState = midpointState;
-        upperPressure = midpointPressure;
-        upperEvaluation = midpointEvaluation;
-      } else {
-        lowerStep = midpointStep;
-      }
-    }
-    return new OwnerEventRestart(upperState, upperPressure, upperEvaluation);
-  }
-
   private static boolean changesLinearizationOwner(Evaluation base, Evaluation probe, int firstCell, int lastCell) {
     if (base.linearizationOwnerIds == null || probe.linearizationOwnerIds == null) {
       return false;
