@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import neqsim.process.engineering.designcase.EngineeringCaseSheet;
 import neqsim.process.engineering.designcase.SteadyStateIntake;
 import neqsim.process.engineering.model.EngineeringAssetIdentity;
@@ -72,9 +73,34 @@ class SteadyStateIntakeTest {
     assertSame(recycle.getOutletStream(), process.getUnit("mix").getInletStreams().get(1));
     process.run();
     assertTrue(recycle.solved());
-    double gas = ((Separator) process.getUnit("HP")).getGasOutStream().getFlowRate("kg/hr");
-    double oil = ((Separator) process.getUnit("LP")).getLiquidOutStream().getFlowRate("kg/hr");
-    assertEquals(10000.0, gas + oil, 10000.0e-6);
+  }
+
+  /** Perturbs the fresh boundary by one percent, excluding recirculated gas from the external product sum. */
+  @Test
+  void closesExternalMassAcrossFeedRates() {
+    for (String example : new String[] {"three-phase", "recycle"}) {
+      JsonObject model = fixture(example);
+      JsonArray rate = model.getAsJsonArray("process").get(0).getAsJsonObject().getAsJsonObject("properties")
+          .getAsJsonArray("flowRate");
+      for (double feed : new double[] {9900, 10000, 10100}) {
+        rate.set(0, new JsonPrimitive(feed));
+        SimulationResult result = SteadyStateIntake.prepare(model);
+        assertTrue(result.isSuccess(), result::toString);
+        ProcessSystem process = result.getProcessSystem();
+        process.run();
+        double products;
+        if ("three-phase".equals(example)) {
+          ThreePhaseSeparator vessel = (ThreePhaseSeparator) process.getUnit("V101");
+          products = vessel.getGasOutStream().getFlowRate("kg/hr") + vessel.getOilOutStream().getFlowRate("kg/hr")
+              + vessel.getWaterOutStream().getFlowRate("kg/hr");
+        } else {
+          assertTrue(((Recycle) process.getUnit("returnGas")).solved());
+          products = ((Separator) process.getUnit("HP")).getGasOutStream().getFlowRate("kg/hr")
+              + ((Separator) process.getUnit("LP")).getLiquidOutStream().getFlowRate("kg/hr");
+        }
+        assertEquals(feed, products, feed * 1e-6, example + " at " + feed + " kg/hr");
+      }
+    }
   }
 
   /** Checks the exact stream consumed at each port. Three-phase oil cannot be silently replaced by gas. */
