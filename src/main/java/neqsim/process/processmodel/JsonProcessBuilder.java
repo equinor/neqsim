@@ -1265,6 +1265,18 @@ public class JsonProcessBuilder {
         if (entry.has("kijT1")) {
           eosRule.setBinaryInteractionParameterT1(first, second, kijT1);
         }
+        if (ruleType == EosMixingRuleType.CLASSIC_TX_CPA) {
+          // A compact scalar entry is symmetric even for the composition-dependent CPA rule. Keep the
+          // legacy shared matrix for API compatibility and override both active composition limits so
+          // the requested value affects thermodynamics rather than only surviving as dormant metadata.
+          eosRule.setBinaryInteractionParameterij(first, second, kij);
+          eosRule.setBinaryInteractionParameterji(first, second, kij);
+          if (entry.has("kijT1")) {
+            eosRule.setBinaryInteractionParameterijT1(first, second, kijT1);
+            eosRule.setBinaryInteractionParameterjiT1(first, second, kijT1);
+          }
+          phase.resetMixingRule(EosMixingRuleType.CLASSIC_TX_CPA);
+        }
       }
     }
   }
