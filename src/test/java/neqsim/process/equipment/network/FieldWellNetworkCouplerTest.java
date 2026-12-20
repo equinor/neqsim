@@ -534,7 +534,8 @@ class FieldWellNetworkCouplerTest {
         assertEquals(lowWell.getNodePressureBara(), highWell.getNodePressureBara(), 2.0e-4);
         assertEquals(lowWell.getAppliedRateKgS(),
             lowStart.topology.getHydraulicNetwork().getPipe("branch-" + (wellIndex + 1)).getFlowRate(), 1.0e-8);
-        ratesKgS[wellIndex] = lowWell.getTargetRateKgS();
+        // The hydraulic balance uses applied rates. VLP targets can differ by the outer solver tolerance.
+        ratesKgS[wellIndex] = lowWell.getAppliedRateKgS();
       }
 
       double sharedRiserRate = lowStart.topology.getHydraulicNetwork().getPipe("shared-riser").getFlowRate();
