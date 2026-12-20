@@ -152,9 +152,12 @@ $$\sigma_h = \frac{P \cdot (D - 2t)}{2 \cdot t}$$
 
 ### Longitudinal Stress - Restrained Pipe
 
-$$\sigma_L = \nu \cdot \sigma_h - E \cdot \alpha \cdot \Delta T + \sigma_{press}$$
+For full axial restraint, thermal and elastic axial strains sum to zero.
 
-$$\sigma_{press} = \frac{P \cdot D}{4 \cdot t}$$ (end-cap effect)
+$$\epsilon_L = \frac{\sigma_L-\nu\sigma_h}{E}+\alpha\Delta T = 0
+\quad\Rightarrow\quad \sigma_L = \nu\sigma_h-E\alpha\Delta T$$
+
+Use the free end-cap expression only for an unrestrained closed end.
 
 ### Longitudinal Stress - Unrestrained Pipe
 
@@ -199,31 +202,22 @@ Convert to MPa: $P_e = \frac{\rho_{sw} \cdot g \cdot h}{10^6}$
 
 $$P_{el} = \frac{2 \cdot E}{1 - \nu^2} \cdot \left(\frac{t}{D}\right)^3$$
 
-### Plastic Collapse Pressure
+### Plastic collapse and propagation buckling
 
-$$P_p = 2 \cdot f_y \cdot \frac{t}{D}$$
+The [typed screening calculator](dnv_st_f101_pipeline_screening.md) uses the derated
+yield strength $f_y$, fabrication factor $\alpha_{fab}$ and distinct reviewed
+wall thicknesses $t_c$ and $t_p$. Use $t_c$ for the elastic pressure above.
 
-### Combined Collapse Pressure (DNV)
+$$P_p = 2 f_y \alpha_{fab} t_c/D$$
 
-Solving the quartic equation:
+For ovality $f_o$, solve the cubic on $[0,\min(P_{el}, P_p)]$.
 
-$$(P_c^2 - P_{el}^2)(P_c - P_p) = P_c \cdot P_{el} \cdot P_p \cdot f_o$$
+$$(P_c-P_{el})(P_c^2-P_p^2) = P_c P_{el} P_p f_o D/t_c$$
 
-where $f_o$ is the ovality factor.
+$$P_{pr} = 35 f_y \alpha_{fab} (t_p/D)^{2.5}$$
 
-**Simplified approximation:**
-
-$$P_c = \frac{P_{el} \cdot P_p}{\sqrt{P_{el}^2 + P_p^2}}$$
-
-### Propagation Buckling Pressure
-
-$$P_{pr} = 35 \cdot f_y \cdot \left(\frac{t}{D}\right)^{2.5}$$
-
-### External Pressure Check
-
-$$P_e \leq \frac{P_c}{\gamma_m \cdot \gamma_{SC}}$$
-
-If $P_e > P_{pr}$, buckle arrestors required.
+These are characteristic values before resistance factors. The deprecated piecewise
+collapse and propagation estimates in the legacy pipe calculator use different assumptions.
 
 ---
 
@@ -360,17 +354,8 @@ where $\Delta L = \alpha \cdot \Delta T \cdot L_{anchor}$
 
 ### Minimum Bend Radius
 
-**Cold bend (API 5L):**
-
-$$R_{min} = 18 \cdot D$$
-
-**Hot bend:**
-
-$$R_{min} = 5 \cdot D$$
-
-**Induction bend:**
-
-$$R_{min} = 3 \cdot D$$
+The legacy 18-diameter estimate is deprecated. Bend selection depends on pipe size,
+forming method, qualification and the applicable project requirements.
 
 ### Natural Frequency (Simply Supported)
 

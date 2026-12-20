@@ -249,11 +249,31 @@ double ratio = hoopStress / calc.getSmys() * 100;
 System.out.println("Hoop stress: " + hoopStress + " MPa (" + ratio + "% SMYS)");
 ```
 
+### Stress and pressure screening limits
+
+The stress screen initially assumes design pressure, full restraint and zero temperature
+change. Pass the actual temperature change from installation and the restraint condition
+to `calculateVonMisesStress`. A pressure setter updates the case pressure and retains those
+two inputs. A separate hoop-only probe does not replace the equivalent-stress case.
+The report records the case used. The safety flag compares equivalent stress with
+90% of yield strength. The reported margin measures headroom to yield itself.
+
+The default wall factor of 0.875, test multipliers, temperature bands and B31.3
+screening stress require project review. The B31.3 pressure calculation inverts
+the same simplified wall equation. No test plan or code conformity follows from
+these estimates. Inspect the requested and effective design factors and the
+unbounded deflection span in the JSON report. A lower spacing bound can exceed
+the deflection-based span.
+
 ### Longitudinal Stress
 
-For restrained pipe:
+Under full axial restraint the net axial strain is zero. For a thin wall in plane stress,
 
-$$\sigma_L = \nu \cdot \sigma_h - E \cdot \alpha \cdot \Delta T + \frac{P \cdot D}{4 \cdot t}$$
+$$0 = (\sigma_L - \nu \sigma_h)/E + \alpha \Delta T,\qquad
+\sigma_L = \nu \sigma_h - E \alpha \Delta T.$$
+
+The restraint reaction balances the pressure thrust. Adding the free closed-end stress here
+would count that load twice. See D. Roylance, *Mechanics of Materials*, §2.2, *Pressure Vessels*.
 
 Where:
 - $\nu$ = Poisson's ratio (0.3)
@@ -306,30 +326,12 @@ calc.setWaterDepth(350.0);
 double Pe = calc.calculateExternalPressure();  // MPa
 ```
 
-### Collapse Pressure (DNV-OS-F101)
+### Collapse and propagation buckling
 
-**Elastic Collapse:**
-
-$$P_{el} = \frac{2 \cdot E \cdot (t/D)^3}{1 - \nu^2}$$
-
-**Plastic Collapse:**
-
-$$P_p = \frac{2 \cdot f_y \cdot t}{D}$$
-
-**Combined Collapse:**
-```java
-double Pc = calc.calculateCollapsePressure();
-```
-
-### Propagation Buckling Pressure
-
-$$P_{pr} = 35 \cdot f_y \cdot (t/D)^{2.5}$$
-
-**Code:**
-```java
-double Ppr = calc.calculatePropagationBucklingPressure();
-// Buckle arrestors required if Ppr < Pe
-```
+Use the [DNV-ST-F101 screening kernel](dnv_st_f101_pipeline_screening.md) with reviewed wall
+bases, ovality and fabrication inputs. The deprecated legacy collapse method jumps at
+diameter-to-thickness ratios of 15 and 30. The deprecated propagation estimate omits
+the fabrication factor. They remain available to reproduce historical calculations.
 
 ### Legacy Allowable Free Span Estimate
 
@@ -426,16 +428,9 @@ int numLoops = calc.getNumberOfExpansionLoops();
 
 ### Minimum Bend Radius
 
-Per API 5L:
-
-$$R_{min} = 18 \cdot D$$ (cold bends)
-
-$$R_{min} = 5 \cdot D$$ (hot bends)
-
-**Code:**
-```java
-double bendRadius = calc.calculateMinimumBendRadius();  // For cold bends
-```
+The deprecated method returns 18 times the outside diameter for every size. Treat it as
+a historical layout estimate. Check size, bend method, qualification and the applicable
+edition before selecting a field bend.
 
 ### Flange Class Selection
 
@@ -825,16 +820,12 @@ calc.setConcreteCoatingThickness(0.050);  // 50mm CWC
 double tMin = calc.calculateMinimumWallThickness();
 calc.setNominalWallThickness(Math.ceil(tMin * 1000) / 1000.0 + 0.002);  // Round up + 2mm
 
-// External pressure and buckling
+// Hydrostatic external pressure only
 double Pe = calc.calculateExternalPressure();
-double Pc = calc.calculateCollapsePressure();
-double Ppr = calc.calculatePropagationBucklingPressure();
 
 System.out.println("=== DNV-OS-F101 Design ===");
 System.out.println("Minimum wall thickness: " + (tMin * 1000) + " mm");
 System.out.println("External pressure: " + Pe + " MPa");
-System.out.println("Collapse pressure: " + Pc + " MPa");
-System.out.println("Propagation pressure: " + Ppr + " MPa");
 
 // Weight and buoyancy
 calc.calculateWeightsAndAreas();
