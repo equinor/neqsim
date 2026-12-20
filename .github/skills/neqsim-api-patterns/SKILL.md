@@ -613,6 +613,8 @@ sep.run();
   `gas→oil`, `gas→aqueous`, `oil→aqueous`, `aqueous→oil`.
 - With `specifiedStream="product"`, `val` is clamped: `≤0` transfers nothing,
   `≥1` transfers the entire source phase.
+  For a product target, check the available free phase before interpreting the result.
+  A 1 vol% water target requires 1 volume of free water per 99 volumes of oil.
 
 **Typical screening values** (indicative only — always defer to the project
 separation spec / datasheet; for rigorous physics use the enhanced entrainment
