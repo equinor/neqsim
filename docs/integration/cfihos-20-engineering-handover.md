@@ -3,8 +3,6 @@ title: Controlled CFIHOS 2.0 engineering handover
 description: Deterministic staging files, verified RDL mappings, gap registers, and fail-closed readiness evidence for CFIHOS 2.0 handover.
 ---
 
-# Controlled CFIHOS 2.0 engineering handover
-
 See [Engineering Deliverables and Handover](../engineering/deliverables-and-handover) for how CFIHOS staging fits with
 the canonical engineering graph, DEXPI exchanges, registers, package validation, approvals, and revision control.
 
