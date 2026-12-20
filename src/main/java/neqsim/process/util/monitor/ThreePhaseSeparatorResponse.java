@@ -2,6 +2,7 @@ package neqsim.process.util.monitor;
 
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.separator.ThreePhaseSeparator;
+import neqsim.thermo.util.readwrite.FluidResponse;
 
 /**
  * ThreePhaseSeparatorResponse class.

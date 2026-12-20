@@ -7,6 +7,7 @@ import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
 import neqsim.standards.gasquality.Standard_ISO6976;
+import neqsim.thermo.util.readwrite.Value;
 
 /**
  * StreamResponse class.

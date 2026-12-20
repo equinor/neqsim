@@ -5,13 +5,16 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
-import java.util.List;
+import java.util.HashMap;
 import org.junit.jupiter.api.Test;
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
 import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.FlashRequest;
 import neqsim.mcp.model.FlashResult;
 import neqsim.mcp.model.ValueWithUnit;
-import neqsim.process.util.monitor.FluidResponse;
+import neqsim.thermo.util.readwrite.FluidResponse;
+import neqsim.thermo.util.readwrite.Value;
 
 /**
  * Tests for {@link FlashRunner#runTyped(FlashRequest)}.
@@ -22,13 +25,16 @@ import neqsim.process.util.monitor.FluidResponse;
 class FlashRunnerTypedTest {
 
   @Test
-  void preservesMonitorFluidResponseApi() throws Exception {
-    assertEquals(FluidResponse.class, FlashResult.class
-        .getConstructor(String.class, String.class, int.class, List.class, FluidResponse.class).getParameterTypes()[4]);
-    assertEquals(FluidResponse.class, FlashResult.class.getMethod("getFluidResponse").getReturnType());
-    FluidResponse response = new FluidResponse("legacy");
+  void exposesThermodynamicResponseWithExistingJsonShape() {
+    FluidResponse response = new FluidResponse("thermo");
+    response.properties.put("overall", new HashMap<String, Value>());
+    response.properties.get("overall").put("density", new Value("1.1", "kg/m3"));
     FlashResult result = new FlashResult("SRK", "TP", 1, new ArrayList<String>(), response);
     assertEquals(response, result.getFluidResponse());
+    JsonObject json = new Gson().toJsonTree(result).getAsJsonObject();
+    assertEquals("1.1", json.getAsJsonObject("fluidResponse").getAsJsonObject("properties").getAsJsonObject("overall")
+        .getAsJsonObject("density").get("value").getAsString());
+    assertFalse(json.has("thermoFluidResponse"));
   }
 
   @Test
