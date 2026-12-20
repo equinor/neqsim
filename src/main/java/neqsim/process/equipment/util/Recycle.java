@@ -582,6 +582,18 @@ public class Recycle extends ProcessEquipmentBaseClass
   }
 
   /**
+   * Publishes an already flashed coordinated estimate and seeds the next comparison with the same material. The
+   * residuals measured on the raw physical pass remain authoritative.
+   *
+   * @param candidate thermodynamically consistent tear estimate
+   */
+  void publishCoordinatedEstimate(SystemInterface candidate) {
+    mixedStream.setThermoSystem(candidate);
+    lastIterationStream = mixedStream.clone();
+    outletStream.setThermoSystem(candidate);
+  }
+
+  /**
    * Advances this recycle by one transient process evaluation.
    *
    * <p>
