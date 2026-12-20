@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -495,7 +496,7 @@ public class FieldProductionScheduler implements Serializable {
       sb.append("CumGas_GSm3,CumOil_MSm3,Pressure_bara,Utilization,LimitingFactor,Revenue\n");
 
       for (ScheduleStep step : steps) {
-        sb.append(String.format("%s,%.3f,%.4f,%.2f,%.2f,%.6f,%.6f,%.2f,%.3f,%s,%.0f\n", step.getDate(),
+        sb.append(String.format(Locale.ROOT, "%s,%.3f,%.4f,%.2f,%.2f,%.6f,%.6f,%.2f,%.3f,%s,%.0f\n", step.getDate(),
             step.getTimeYears(), step.getGasRate() / 1.0e6, step.getOilRate(), step.getWaterRate(),
             step.getCumulativeGas() / 1.0e9, step.getCumulativeOil() / 1.0e6, step.getReservoirPressure(),
             step.getFacilityUtilization(), step.getLimitingFactor(), step.getRevenue()));

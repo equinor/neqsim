@@ -109,9 +109,12 @@ the bounded depletion calculation does not predict dispersion, impingement, rain
 jet-velocity, jet-momentum, and droplet-size arrays. It also reports total released mass, peak mass flow, time to
 empty, initial and final inventory, and released energy.
 
-The `exportToCSV(...)` and `exportToJSON(...)` methods serialize NeqSim's own source-term contract. The named
-`exportToPHAST(...)`, `exportToFLACS(...)`, `exportToKFX(...)`, and `exportToOpenFOAM(...)` helpers create NeqSim
-handoff files; their names do not establish compatibility with every version or import profile of those products.
+The `exportToCSV(...)` and `exportToJSON(...)` methods serialize NeqSim's own source-term contract as UTF-8,
+using a decimal point regardless of the JVM locale. JSON preserves the numeric precision of the result and
+escapes scenario names.
+
+The `exportToPHAST(...)`, `exportToFLACS(...)`, `exportToKFX(...)`, and `exportToOpenFOAM(...)` helpers create
+NeqSim handoff files; their names do not establish compatibility with every version or import profile of those products.
 Qualify the exact receiving tool, version, units, coordinate convention, and required fields before relying on an
 import.
 
