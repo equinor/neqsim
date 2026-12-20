@@ -206,6 +206,22 @@ be complete and the schema/tolerances must remain fixed across all trial states.
 The caller remains responsible for auditing that the declared variables cover
 the relevant physical and control state.
 
+For concrete equilibrium separators, use `SeparatorTransientErrorStateProvider`
+after inventory initialization. Supply explicit positive scales for `mol`,
+`mol/s`, `m3`, `J`, `W`, `Pa`, `K` and `1`, plus a nonnegative relative tolerance.
+It reads component/phase inventories, energy and outlet transport as well as
+pressure/temperature. Feed, valve and controller bindings remain separate.
+When initial oil/water pads are known, configure
+`ThreePhaseSeparator.setInitialLiquidPhaseVolumes(oilM3, aqueousM3)` before
+initialization. The default still allocates liquid holdup proportionally to
+equilibrium throughput phase volumes. Explicit pads change the initial component
+inventory while preserving global-equilibrium VU dynamics; finite-rate phase
+transfer is outside this option. The CPA MEG regression requires breakthrough
+and common-grid recovery refinement; pressure/level agreement alone is insufficient.
+The bounded local evidence completes the composition-only case; pressure-disturbed
+adaptive qualification remains open. Do not infer it from the fixed-step references.
+Read [separator inventory and error-state guidance](../../../docs/process/equipment/separators.md#independent-initial-oil-and-aqueous-inventories).
+
 The overload compares one full step with two half steps using maximum normalized
 error, restores rejected trials in place, and commits the actual two-half-step
 state. Distinct deterministic physical child UUIDs prevent idempotent controllers

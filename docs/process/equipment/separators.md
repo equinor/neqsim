@@ -989,6 +989,128 @@ and the separator then rejects the step with a message saying the vessel is liqu
 level control can make the liquid outflow exceed the inflow: setpoint below the maximum level, an inlet
 valve minimum opening that passes less than the liquid outlet capacity.
 
+### Independent initial oil and aqueous inventories
+
+By default, `ThreePhaseSeparator.initializeTransientCalculation()` divides the
+selected total liquid volume between oil and water in proportion to their steady
+equilibrium phase volume rates. Both liquid phases therefore start with the same
+hydraulic residence time. A mechanical-design interface height alone does not
+replace those dynamic component inventories.
+
+For a known initial oil/water pad, select both volumes before transient
+initialization:
+
+```java
+separator.setInternalDiameter(3.6);       // m
+separator.setSeparatorLength(14.0);       // m
+separator.run();                         // solve the steady throughput first
+separator.setCalculateSteadyState(false);
+separator.setInitialLiquidPhaseVolumes(45.0, 33.0); // oil, aqueous; m3
+separator.initializeTransientCalculation();
+```
+
+The gas volume is the remaining cylindrical vessel volume. The initial inventory
+uses the equilibrium phase compositions and EOS phase volumes at the solved
+pressure and temperature. For component $i$, it forms
+
+$$n_{i,0}=\sum_{p\in\{gas,oil,aqueous\}}
+\frac{V_{p,0}}{\dot V_{p,feed}}\dot n_{i,p,feed}.$$
+
+Here the feed terms are the solved throughput system's phase quantities. Use
+those same phase volumes to calculate $\tau_p=V_{p,0}/\dot V_{p,feed}$;
+independently flashed outlet-stream volumetric rates use a different basis.
+The common pressure/temperature flash then establishes the initial equilibrium
+inventory. All subsequent steps retain the existing component and internal-energy
+balances and global equilibrium VU flash. The selected pad volumes are initial
+conditions; they do not hold the liquid levels fixed during the trajectory.
+
+Both inputs must be finite and nonnegative. A zero pad is allowed. Their sum must
+leave the existing minimum gas space, and a positive pad requires that phase in
+the solved feed. Only horizontal and vertical cylindrical vessels with one phase
+of each present gas/oil/aqueous type are covered. Invalid explicit initialization
+restores the previous vessel, outlets and initialization state and throws an
+actionable exception. After correcting the configuration, initialization may be
+retried. `clearInitialLiquidPhaseVolumes()` restores the original allocation
+before initialization; selecting or clearing pad volumes after initialization is
+rejected to prevent an implicit inventory replacement.
+
+`getInitialOilVolumeM3()` and `getInitialAqueousVolumeM3()` return the selected
+values, or `null` for the default. The selection participates in serialization
+and transient snapshots. Existing serialized objects without these fields retain
+the default allocation.
+
+### Component-aware adaptive error state
+
+`SeparatorTransientErrorStateProvider` supplies read-only numerical state for an
+initialized concrete `Separator` or `ThreePhaseSeparator`. It includes every
+component's total and gas/oil/aqueous inventory, phase volumes, internal energy,
+pressure, temperature, geometry volumes, outlet component/phase molar rates,
+outlet enthalpy rates and three-phase outlet flow fractions. Expected absent
+phases/components remain in the vector at zero; unexpected component identities
+or phase families are rejected.
+
+The caller supplies a positive absolute tolerance for each of eight units and
+one nonnegative relative tolerance. This example uses the explicit scales from
+the MEG refinement regression; each engineering study must select and validate
+its own scales:
+
+```java
+java.util.Map<String, Double> scales = new java.util.LinkedHashMap<>();
+scales.put("mol", 0.05);
+scales.put("mol/s", 1.0e-5);
+scales.put("m3", 1.0e-4);
+scales.put("J", 1000.0);
+scales.put("W", 100.0);
+scales.put("Pa", 10.0);
+scales.put("K", 1.0e-3);
+scales.put("1", 1.0e-5);
+SeparatorTransientErrorStateProvider provider =
+    new SeparatorTransientErrorStateProvider(separator, scales, 1.0e-4);
+TransientErrorStateBinding separatorBinding = provider.asBinding();
+```
+
+Add that binding to the existing three-argument
+`process.runTransientAdaptive(requestedDt, parentId, options)` policy. Every
+other participant, including feed streams, valves and attached controllers,
+still needs its own complete numerical provider. The provider changes no flash,
+timestep or automatic subdivision setting. The coordinator may accept less than
+the requested interval; advance scenario bookkeeping using its accepted duration.
+See the [numerical acceptance contract](../dynamic-capability-contract.md#opt-in-numerical-adaptive-acceptance)
+for rejection, rollback, event timing and cost.
+
+Pressure and level agreement alone cannot qualify composition transport.
+`ThreePhaseSeparatorMegAdaptiveTest` uses the six-unit CPA feed/valve/vessel case
+from [Colab issue 581](https://github.com/EvenSol/NeqSim-Colab/issues/581), with
+45 m3 oil and 33 m3 aqueous initial volumes. It compares a 1-to-500 kg/h MEG step
+at constant total mass flow, both with and without an upstream pressure step,
+against independently advanced 0.25 and 0.125 s references. Outlet breakthrough
+and recovery use common 0/20/40/60 s sampling, so integration-grid differences do
+not masquerade as a transport improvement. The regression records accepted and
+rejected steps and measured runtime; adaptive speedup is not assumed.
+
+The bounded local run completed all composition-only comparisons. Its 0.25 and
+0.125 s outlet MEG results differed by 0.00760%. Against the 0.125 s reference,
+the 20 s coarse result was 1.22863% high; numerical adaptive stepping was
+0.11166% high in outlet flow and 0.10294% high in common-grid recovery. The latter
+accepted 16 intervals and rejected two trials. The original automatic
+subdivision gave a 0.04309% outlet-flow difference with 72 internal substeps.
+These are accuracy/cost observations for this fixture and these explicit scales.
+
+The pressure-step fixed references also completed: 43.304111 kg/h at 0.25 s and
+43.300581 kg/h at 0.125 s, compared with 43.940203 kg/h for the 20 s coarse run.
+The local adaptive pressure trajectory remained incomplete at its bounded run
+limit; its accuracy and runtime are **not qualified by these results**. The full
+slow regression remains enabled for CI, and
+[qualification issue 6175](https://github.com/equinor/neqsim/issues/6175) stays
+open for the outstanding pressure-adaptive and physical-domain evidence.
+
+The inventory tests independently check component and energy balances, empty and
+tiny initial pads, vertical geometry, serialization, and rejected-step rollback.
+These cases cover an equilibrium CPA MEG transport model. Finite-rate interphase
+mass transfer, non-equilibrium phase compartments, severe drainage, reversed
+flow, other thermodynamic models and whole-plant adaptive coverage require their
+own physical and refinement evidence.
+
 ---
 
 ## Separation Efficiency

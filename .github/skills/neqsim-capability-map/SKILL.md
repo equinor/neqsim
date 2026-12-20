@@ -144,7 +144,8 @@ transport properties (viscosity, thermal conductivity, density).
 | Class | Type | Package |
 |-------|------|---------|
 | `Separator` | 2-phase (gas/liquid) | `process.equipment.separator` |
-| `ThreePhaseSeparator` | 3-phase (gas/oil/water) | `process.equipment.separator` |
+| `ThreePhaseSeparator` | 3-phase (gas/oil/water); optional initial oil/aqueous volumes through `setInitialLiquidPhaseVolumes`, retaining global-equilibrium VU dynamics | `process.equipment.separator` |
+| `SeparatorTransientErrorStateProvider` | Read-only component/phase inventory, energy and outlet-transport vector for existing numerical adaptive stepping; explicit physical scales and other participant bindings required | `process.equipment.separator` |
 | `GasScrubber` | Gas scrubbing | `process.equipment.separator` |
 | `GasScrubberSimple` | Simplified scrubber | `process.equipment.separator` |
 | `NeqGasScrubber` | Non-equilibrium (mass-transfer) gas scrubber | `process.equipment.separator` |

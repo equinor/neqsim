@@ -2401,7 +2401,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    *
    * @return cross-sectional area * length
    */
-  private double getSeparatorVolume() {
+  protected double getSeparatorVolume() {
     return getSepCrossArea() * getSeparatorLength();
   }
 
@@ -3323,7 +3323,12 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     return getInternalDiameter();
   }
 
-  private double getMinGasVolume() {
+  /**
+   * Returns the minimum gas space required by the existing vessel geometry policy.
+   *
+   * @return minimum gas volume in cubic meters
+   */
+  protected double getMinGasVolume() {
     if (getSeparatorVolume() <= 0.0) {
       return 0.0;
     }
