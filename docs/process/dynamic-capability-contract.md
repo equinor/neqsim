@@ -285,6 +285,15 @@ and a smaller retry within the configured bounds. Nonfinite state, changed cover
 execution failures restore the original model and propagate an error rather than being reported as accepted progress.
 Minimum-step or attempt exhaustion also leaves the requested step uncommitted.
 
+Concrete initialized equilibrium separators can use `SeparatorTransientErrorStateProvider` for component/phase
+inventories, energy, pressure, temperature and outlet transport rates. Its eight absolute physical-unit scales and
+relative tolerance are explicit caller inputs; it performs no flash or timestep selection. The bounded CPA MEG
+regression includes complete test-owned providers for the feed and four valves and compares actual outlet breakthrough
+and common-grid recovery against independent fixed-step references. It does not qualify arbitrary attached controllers
+or other equipment automatically. Local evidence completed the composition-only comparisons; the pressure-disturbed
+adaptive trajectory remains unqualified after a bounded incomplete run. See [separator initial inventories and numerical state](equipment/separators.md#independent-initial-oil-and-aqueous-inventories)
+for the API, physical volume basis and operating limits.
+
 `AdaptiveTransientException` distinguishes `MINIMUM_STEP`, `ATTEMPT_LIMIT` and `UNREPRESENTABLE_INTERVAL` termination.
 Its getters expose the reason, number of attempted trials, attempted interval in seconds, last normalized error and
 limiting-variable evidence when available. A `NaN` error means that no valid comparison was available; positive
