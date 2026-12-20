@@ -116,21 +116,32 @@ class ProcessDesignLookupTest extends neqsim.NeqSimTest {
     assertEquals(0.000264, design.getFoulingResistanceShellWater(), 1e-12);
   }
 
-  /** Restrictive project factors survive repeated wall and MAOP calculations. */
+  /** Project factors survive sizing and incompatible location changes fail without mutating the design. */
   @Test
   void pipelineFactorSurvivesSizingAndRespectsLocationCeiling() {
     PipeMechanicalDesignCalculator calc = new PipeMechanicalDesignCalculator(0.508, 15.0, 20.0);
     calc.setDesignFactor(0.60);
+    double nominalWall = 15.0 * 0.508 / (2.0 * 448.0 * 0.60) + 0.003;
+    assertEquals(1.0, calc.getFabricationTolerance(), 1e-12);
+    assertEquals(nominalWall, calc.calculateMinimumWallThickness(), 1e-12);
+    // A project allowance remains explicit while design-factor precedence is exercised below.
+    calc.setFabricationTolerance(0.875, "ProcessDesignLookupTest explicit project allowance");
     double wall = calc.calculateMinimumWallThickness();
-    double analyticalWall = (15.0 * 0.508 / (2.0 * 448.0 * 0.60) + 0.003) / 0.875;
+    double analyticalWall = nominalWall / 0.875;
     assertEquals(analyticalWall, wall, 1e-12);
     assertEquals(0.60, calc.getDesignFactor(), 1e-12);
     calc.setNominalWallThickness(wall);
     assertEquals(15.0, calc.calculateMAOP(), 1e-9);
+    assertThrows(IllegalArgumentException.class, () -> calc.setLocationClass(4));
+    assertEquals(1, calc.getLocationClass());
+    assertEquals(0.60, calc.getDesignFactor(), 1e-12);
+    assertEquals(wall, calc.calculateMinimumWallThickness(), 1e-12);
+    calc.clearDesignFactorOverride();
     calc.setLocationClass(4);
     assertEquals(0.40, calc.getDesignFactor(), 1e-12);
     assertTrue(calc.calculateMinimumWallThickness() > wall);
     calc.setLocationClass(1);
+    calc.setDesignFactor(0.60);
     assertEquals(0.60, calc.getDesignFactor(), 1e-12);
   }
 

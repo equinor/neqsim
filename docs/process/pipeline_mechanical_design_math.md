@@ -48,14 +48,17 @@ Complete mathematical reference for pipeline mechanical design calculations in N
 
 | Code | Factor | Value | Condition |
 |------|--------|-------|-----------|
-| ASME B31.8 | $F$ | 0.72 | Class 1 (rural) |
+| ASME B31.8 | $F$ | 0.80 | Class 1 Division 1, explicitly selected |
+| ASME B31.8 | $F$ | 0.72 | Class 1 Division 2, default |
 | ASME B31.8 | $F$ | 0.60 | Class 2 (semi-developed) |
 | ASME B31.8 | $F$ | 0.50 | Class 3 (developed) |
 | ASME B31.8 | $F$ | 0.40 | Class 4 (high-density) |
 | DNV-OS-F101 | $\gamma_m$ | 1.15 | Material factor |
-| DNV-OS-F101 | $\gamma_{SC}$ | 0.96 | Low safety class |
-| DNV-OS-F101 | $\gamma_{SC}$ | 1.04 | Medium safety class |
-| DNV-OS-F101 | $\gamma_{SC}$ | 1.14 | High safety class |
+| Legacy DNV-OS-F101 screen | $\gamma_{SC}$ | 1.04 | Fixed screening assumption |
+
+These are implementation inputs/ceilings, not edition-qualified code-table evidence. Project
+applicability and factor-table verification remain external. Source-labelled stress, test-pressure,
+bend and high-temperature factors must be supplied explicitly; missing bases remain `NOT_EVALUATED`.
 
 ---
 
@@ -72,19 +75,26 @@ $$t_{min} = \frac{P_d \cdot D}{2 \cdot S_y \cdot F \cdot E \cdot T}$$
 | $P_d$ | Design pressure | MPa |
 | $D$ | Outside diameter | m |
 | $S_y$ | SMYS | 290-827 MPa |
-| $F$ | Design factor | 0.40-0.72 |
+| $F$ | Design factor | 0.40-0.80 |
 | $E$ | Joint factor | 1.0 (seamless) |
-| $T$ | Temperature derating | 1.0 (<120°C) |
+| $T$ | Temperature derating | 1.0 through 121 C, or interpolation inside an explicit B31.8 table |
 
 **Maximum Allowable Operating Pressure:**
 
-$$MAOP = \frac{2 \cdot S_y \cdot t_{nom} \cdot F \cdot E \cdot T}{D}$$
+$$MAOP = \frac{2 \cdot S_y \cdot t_{eff} \cdot F \cdot E \cdot T}{D}$$
+
+Here $t_{eff}=f_{fab}t_{nom}-t_{corr}$. B31.4/B31.8 default to nominal wall with
+$f_{fab}=1$; an extra wall allowance requires an explicit project override.
 
 **Test Pressure:**
 
-$$P_{test} = 1.25 \times MAOP$$ (Class 1)
+$$P_{test,min} = k_{test}\,P_{basis}.$$
 
-$$P_{test} = 1.40 \times MAOP$$ (Class 2-4)
+$P_{basis}$ is design pressure or an explicitly supplied intended MOP, not the calculated installed-wall
+capacity. `setTestPressureBasis` records the reviewed factor, code/class/division, medium, edition
+and source. B31.3 additionally multiplies by a reviewed test-to-design allowable-stress ratio.
+The calculator does not infer a licensed table from the source label. Upper test limits and a
+hydrotest section plan are separate checks and remain unevaluated here.
 
 ### ASME B31.3 - Process Piping
 
@@ -94,8 +104,14 @@ $$t_{min} = \frac{P_d \cdot D}{2 \cdot (S_a \cdot E + P_d \cdot Y)}$$
 
 | Symbol | Description | Value |
 |--------|-------------|-------|
-| $S_a$ | Allowable stress | $S_y / 3$ |
-| $Y$ | Coefficient | 0.4 (T ≤ 482°C) |
+| $S_a$ | Allowable stress | Explicit reviewed material/temperature input |
+| $Y$ | Screening coefficient | 0.4; applicability requires project review |
+
+No yield-strength fraction substitutes for the reviewed allowable stress. The pressure inverse is
+
+$$MAOP = \frac{2 S_a E t_{eff}}{D-2Yt_{eff}},$$
+
+with a positive denominator and the same allowance/tolerance convention as the forward calculation.
 
 ### ASME B31.4 - Liquid Pipelines
 
@@ -103,29 +119,25 @@ $$t_{min} = \frac{P_d \cdot D}{2 \cdot (S_a \cdot E + P_d \cdot Y)}$$
 
 $$t_{min} = \frac{P_d \cdot D}{2 \cdot S_y \cdot F \cdot E \cdot T}$$
 
-Default design factor $F = 0.72$.
+Default design factor $F = 0.72$. The independent B31.4 temperature screen uses $T=1$ through
+120 C and refuses higher temperatures without another reviewed method. It does not reuse the
+B31.8 table. A B31.8 supplied table interpolates linearly between adjacent points,
+
+$$T(\theta)=T_i+\frac{\theta-\theta_i}{\theta_{i+1}-\theta_i}(T_{i+1}-T_i),$$
+
+only inside its supplied domain. No extrapolation or stepwise temperature bands are used.
 
 ### DNV-OS-F101 - Submarine Pipelines
 
-**Pressure containment wall thickness:**
+The legacy implementation uses this preliminary forward/inverse pair:
 
-$$t_1 = \frac{(P_{li} - P_e) \cdot (D - t_1)}{2 \cdot f_y \cdot \alpha_U / (\gamma_m \cdot \gamma_{SC})}$$
+$$t_{min}=\frac{P_dD\,(1.04)}{2(S_y/1.15)F},\qquad
+P_{capacity}=\frac{2(S_y/1.15)Ft_{eff}}{D\,(1.04)}.$$
 
-Iterative solution required.
-
-**Design pressure:**
-
-$$P_d = P_{inc} + \Delta P_{cont}$$
-
-$$P_{inc} = \gamma_{inc} \cdot P_{mop}$$
-
-| Symbol | Description |
-|--------|-------------|
-| $P_{li}$ | Local incidental pressure |
-| $P_e$ | External pressure |
-| $f_y$ | Yield strength |
-| $\alpha_U$ | Material strength factor (0.96) |
-| $\gamma_{inc}$ | Incidental factor (1.1) |
+The inverse now preserves both fixed factors and the same wall convention. This legacy path
+does not implement current DNV-ST-F101 pressure containment, incidental/external pressure,
+fabrication routes or safety-class selection. Use the [typed current screening kernel](dnv_st_f101_pipeline_screening)
+for those inputs and its separate limitations.
 
 ### Nominal Wall Thickness
 
@@ -136,7 +148,10 @@ $$t_{nom} = \frac{t_{min} + t_{corr}}{f_{fab}}$$
 | Symbol | Description | Typical Value |
 |--------|-------------|---------------|
 | $t_{corr}$ | Corrosion allowance | 3 mm |
-| $f_{fab}$ | Fabrication tolerance | 0.875 (12.5%) |
+| $f_{fab}$ | Remaining-wall factor | B31.4/B31.8: 1.0; B31.3 and legacy DNV: 0.875 unless explicitly overridden |
+
+Mass and contents volume use $t_{nom}$, not $t_{eff}$. An explicit company/database/project
+factor continues to override the standalone default and is reported with its input source.
 
 ---
 
@@ -146,9 +161,8 @@ $$t_{nom} = \frac{t_{min} + t_{corr}}{f_{fab}}$$
 
 $$\sigma_h = \frac{P \cdot D}{2 \cdot t}$$
 
-or for internal diameter:
-
-$$\sigma_h = \frac{P \cdot (D - 2t)}{2 \cdot t}$$
+This calculator uses outside diameter and the effective pressure wall. It does not switch
+to an internal-diameter convention between sizing and stress calculations.
 
 ### Longitudinal Stress - Restrained Pipe
 
@@ -173,20 +187,17 @@ $$\sigma_{vm} = \sqrt{\sigma_1^2 + \sigma_2^2 + \sigma_3^2 - \sigma_1\sigma_2 - 
 
 $$\sigma_{vm} = \sqrt{\sigma_h^2 + \sigma_L^2 - \sigma_h \cdot \sigma_L}$$
 
-### Allowable Stress
+### Explicit Stress Acceptance and Margin
 
-$$\sigma_{allow} = \eta \cdot S_y$$
+`setStressLimits(k_L, k_VM, source)` supplies the two reviewed load-case limits:
 
-| Code | $\eta$ |
-|------|--------|
-| ASME B31.8 | 0.72-0.90 |
-| DNV-OS-F101 | 0.87 |
+$$U_L=\frac{|\sigma_L|}{k_L S_y T},\qquad
+U_{VM}=\frac{\sigma_{vm}}{k_{VM}S_yT},\qquad
+margin=1-\max(U_L,U_{VM}).$$
 
-### Stress Utilization
-
-$$U = \frac{\sigma_{vm}}{\sigma_{allow}}$$
-
-Design is safe when $U < 1.0$.
+The boolean stress screen passes when both utilisations are at most one. Missing reviewed
+limits produce `NOT_EVALUATED`, not an implicit 90%-of-yield acceptance. This screen excludes
+other applicable criteria and does not establish code conformity.
 
 ---
 
@@ -285,6 +296,11 @@ where $D_{total} = D_i + 2t_{conc}$
 ### Submerged Weight
 
 $$w_{sub} = w_{dry} + w_{cont} - \rho_{sw} \cdot V_{disp}$$
+
+All these API values are in kg/m. Multiply the complete expression by $g$ to obtain N/m.
+Insulation, when present, contributes its annular mass and thickness to the displaced diameter.
+Mass and area reads use current geometry immediately. After a buoyancy calculation, subsequent
+reads retain the supplied contents density. Empty contents and negative submerged mass remain valid.
 
 - $w_{sub} > 0$: Pipeline sinks
 - $w_{sub} < 0$: Pipeline is buoyant
