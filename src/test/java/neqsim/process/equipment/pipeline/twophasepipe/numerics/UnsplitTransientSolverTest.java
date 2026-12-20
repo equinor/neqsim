@@ -213,6 +213,34 @@ class UnsplitTransientSolverTest {
   }
 
   @Test
+  void ownerPreservingProbeNeverReflectsAnAbsentPhaseBelowZero() {
+    double[][] state = filledState(1);
+    state[0][2] = 0.0;
+    double[] pressure = {5.0e6};
+    final int[] evaluations = {0};
+    UnsplitTransientSolver.Model model = (midpointState, midpointPressure, closureState, closurePressure, time,
+        outletPressure, outletPressureFixed) -> {
+      evaluations[0]++;
+      for (int phase = 0; phase < 3; phase++) {
+        assertTrue(midpointState[0][phase] >= 0.0, "Midpoint phase mass must remain admissible");
+        assertTrue(closureState[0][phase] >= 0.0, "Closure phase mass must remain admissible");
+      }
+      int owner = midpointState[0][2] > 0.0 ? 1 : 0;
+      double[][] rates = new double[1][6];
+      rates[0][2] = 2.0 * midpointState[0][2];
+      return new UnsplitTransientSolver.Evaluation(rates, constantDensities(1), null, null, null, new int[] {owner});
+    };
+
+    double[][] jacobian = new UnsplitTransientSolver().scaledJacobian(state, pressure, state, pressure, unitAreas(1),
+        0.1, 0.0, Double.NaN, false, model);
+
+    assertEquals(0.9, jacobian[2][2], 1.0e-8,
+        "The zero-inventory boundary requires the admissible one-sided derivative");
+    assertEquals(13, evaluations[0],
+        "Initial and frozen bases, seven colored probes and four admissible contractions");
+  }
+
+  @Test
   void rejectsInvalidAcceptedStateAndFixedBoundary() {
     UnsplitTransientSolver solver = new UnsplitTransientSolver();
     double[][] state = filledState(1);

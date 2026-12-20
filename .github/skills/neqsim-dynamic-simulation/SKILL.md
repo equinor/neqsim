@@ -61,9 +61,10 @@ conservation and the 15% gas-inventory refinement gate. Treat that as numerical 
 evidence only.
 
 If a finite-difference Newton probe crosses a discrete flow-regime or closure owner, preserve the
-model-reported owner while constructing that Jacobian column: reflect the probe first, then reduce
-only that column by 0.1 up to four times when both directions cross. Keep the later Newton trial live;
-never freeze the residual row or momentum variable. Re-run the unchanged five-second 16/0.1,
+model-reported owner while constructing that Jacobian column. Reflect only when phase masses stay
+nonnegative and pressure respects its configured minimum; otherwise contract the original admissible
+side. Reduce only that column by 0.1 up to four times when it still crosses. Keep the later Newton
+trial live; never freeze the residual row or momentum variable. Re-run the unchanged five-second 16/0.1,
 16/0.05 and 24/0.05 gate. This is numerical generalized-Jacobian evidence only.
 
 The separate public Tengesdal gate uses complete cycles from the final 300 s and runs the same

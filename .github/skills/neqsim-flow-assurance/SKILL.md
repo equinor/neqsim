@@ -33,9 +33,10 @@ numerical gate. Do not advance to tracking-enabled 180/600 s publication or the 
 gates until it passes; completion and an enforced sign alone are not physical qualification.
 
 When a finite-difference Newton probe crosses a discrete flow-regime or closure owner, use the
-owner identifier published by the model. Reflect the affected probe first and reduce only that
-column by 0.1, at most four times, if both directions still cross. Do not freeze a residual row,
-momentum variable or the later Newton trial. Re-run the unchanged five-second mesh/time-step matrix;
+owner identifier published by the model. Reflect the affected probe only when phase masses remain
+nonnegative and pressure respects its configured minimum; otherwise contract the original admissible
+side. Reduce only that column by 0.1, at most four times, if it still crosses. Do not freeze a
+residual row, momentum variable or the later Newton trial. Re-run the unchanged five-second mesh/time-step matrix;
 this is numerical generalized-Jacobian evidence, not experimental slugging qualification.
 
 > A complete study report with pipeline drawings (route, profiles, hydrate margin, threat matrix,

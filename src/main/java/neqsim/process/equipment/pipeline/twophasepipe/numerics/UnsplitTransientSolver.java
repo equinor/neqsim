@@ -183,7 +183,8 @@ public final class UnsplitTransientSolver implements Serializable {
      *
      * <p>
      * Owner identifiers are compared only while constructing a finite-difference column. A probe that changes an
-     * identifier is shortened toward the current owner; no owner is frozen into a later Newton trial. This is a NeqSim
+     * identifier is shortened toward the current owner; reflection is used only when it remains inside the nonnegative
+     * phase-mass and configured pressure domain. No owner is frozen into a later Newton trial. This is a NeqSim
      * one-sided active-owner realization of the generalized-Jacobian idea in Qi and Sun (1993), <i>A nonsmooth version
      * of Newton's method</i>, Mathematical Programming 58, 353-367,
      * <a href="https://doi.org/10.1007/BF01581275">doi:10.1007/BF01581275</a>. The paper supplies the nonsmooth Newton
@@ -1420,7 +1421,8 @@ public final class UnsplitTransientSolver implements Serializable {
                 lastRowCell)) {
               continue;
             }
-            if (!reflected[cell]) {
+            if (!reflected[cell] && canReflectFiniteDifferenceProbe(candidateState, candidatePressure,
+                cell, variable, increments[cell])) {
               increments[cell] = -increments[cell];
               reflected[cell] = true;
             } else if (refinement < MAXIMUM_OWNER_PRESERVING_PROBE_REFINEMENTS) {
@@ -1475,9 +1477,9 @@ public final class UnsplitTransientSolver implements Serializable {
    *
    * <p>
    * A changed owner means that a forward difference spans two constitutive residuals. The caller first reflects the
-   * affected column to obtain a same-owner one-sided derivative. If reflection also changes owner, only that column is
-   * reduced by a factor of 0.1, at most four times. This retains the configured scale for smooth columns and never
-   * freezes the later Newton trial.
+   * affected column when that reflected state remains physically admissible. If reflection is inadmissible or also
+   * changes owner, only the original admissible side is reduced by a factor of 0.1, at most four times. This retains
+   * the configured scale for smooth columns and never freezes the later Newton trial.
    *
    * @param base residual evaluation at the current Newton iterate
    * @param probe finite-difference residual evaluation
@@ -1495,6 +1497,33 @@ public final class UnsplitTransientSolver implements Serializable {
       }
     }
     return false;
+  }
+
+  /**
+   * Return whether reflecting a finite-difference column remains inside the solver state domain.
+   *
+   * <p>
+   * Momentum is signed. Phase masses must stay nonnegative, and pressure must respect the configured lower bound.
+   * When reflection is inadmissible, the caller contracts the already admissible one-sided probe instead.
+   *
+   * @param candidateState state at the current Newton iterate
+   * @param candidatePressure pressure at the current Newton iterate
+   * @param cell perturbed cell
+   * @param variable local block variable
+   * @param increment current finite-difference increment
+   * @return true when the reflected probe is admissible
+   */
+  private boolean canReflectFiniteDifferenceProbe(double[][] candidateState, double[] candidatePressure, int cell,
+      int variable, double increment) {
+    if (variable < PHASE_COUNT) {
+      double reflectedMass = candidateState[cell][variable] - increment;
+      return reflectedMass >= 0.0 && Double.isFinite(reflectedMass);
+    }
+    if (variable == CONSERVATIVE_VARIABLE_COUNT) {
+      double reflectedPressure = candidatePressure[cell] - increment;
+      return reflectedPressure >= minimumPressure && Double.isFinite(reflectedPressure);
+    }
+    return true;
   }
 
   /**
