@@ -162,8 +162,10 @@ that `neqsim_cli` is available in `NEQSIM_PYTHON` (or the running interpreter
 when unset) and prints a session-only function that invokes that interpreter.
 The doctor process cannot change its parent shell; this does not change PATH,
 replace `neqsim.exe`, or persist after the shell closes. Existing aliases can
-take precedence. CMD is not supported. An inactive virtual environment is not
-selected automatically by an executable elsewhere on PATH.
+take precedence in PowerShell. For POSIX shells the printed first line removes
+an existing `neqsim` alias before the function is defined. CMD is not supported.
+An inactive virtual environment is not selected automatically by an executable
+elsewhere on PATH.
 Use `neqsim doctor --help` to list the supported options. Unknown or abbreviated
 options fail without running the diagnostic; legacy `--fix` only runs checks.
 

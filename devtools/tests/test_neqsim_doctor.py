@@ -386,8 +386,10 @@ def test_fix_cli_fails_without_falling_back_if_configured_python_is_missing(
     assert "Cannot check the selected Python" in capsys.readouterr().out
 
 
+@pytest.mark.skipif(os.name == "nt", reason="requires a POSIX shell")
+@pytest.mark.parametrize("existing_alias", [False, True])
 def test_fix_cli_printed_posix_function_runs_selected_python(
-    monkeypatch, tmp_path, capsys
+    monkeypatch, tmp_path, capsys, existing_alias
 ):
     import sys
 
@@ -399,9 +401,15 @@ def test_fix_cli_printed_posix_function_runs_selected_python(
     monkeypatch.setenv("PYTHONPATH", str(tmp_path))
     assert doctor.main(["--fix-cli"]) == 0
     output = capsys.readouterr().out
+    unalias = next(line for line in output.splitlines() if line.startswith("unalias "))
     function = next(line for line in output.splitlines() if line.startswith("neqsim()"))
+    setup = "alias neqsim='echo OLD'\n" if existing_alias else ""
     result = subprocess.run(
-        ["/bin/sh", "-c", function + "; neqsim 'argument with spaces'"],
+        [
+            "/bin/sh",
+            "-c",
+            setup + unalias + "\n" + function + "\nneqsim 'argument with spaces'",
+        ],
         capture_output=True,
         text=True,
         check=True,

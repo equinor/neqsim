@@ -2107,9 +2107,13 @@ def fix_cli_interpreter():
             "can take precedence over this function. CMD is not supported."
         )
     else:
-        print("Run this in the current POSIX shell:")
+        print(
+            "Run these on separate lines in the current POSIX shell "
+            "(the first removes any existing neqsim alias):"
+        )
+        print("unalias neqsim 2>/dev/null || true")
         print(f'neqsim() {{ {shlex.quote(python)} -m neqsim_cli "$@"; }}')
-        print("Use `type neqsim` to check precedence; an alias can take precedence.")
+        print("Use `type neqsim` to verify the function.")
     print(
         "The function is session-only; PATH and the installed executables are unchanged."
     )
