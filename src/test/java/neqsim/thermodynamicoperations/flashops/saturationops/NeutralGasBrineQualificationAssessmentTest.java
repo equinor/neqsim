@@ -171,10 +171,10 @@ class NeutralGasBrineQualificationAssessmentTest {
    * Separates molecular water/gas behavior from salt effects at the IAPWS Henry reference state.
    *
    * <p>
-   * The 473.15--573.15 K points overlap the independent McGee methane/water/NaCl holdout temperature range. IAPWS
-   * G7-04 defines this Henry constant on the pure-water saturation boundary, so this comparison isolates the
-   * molecular aqueous standard state before adding a high-pressure or gas-ion term. It is not itself a
-   * high-pressure-solubility qualification.
+   * The 473.15--573.15 K points overlap the independent McGee methane/water/NaCl holdout temperature range. IAPWS G7-04
+   * defines this Henry constant on the pure-water saturation boundary, so this comparison isolates the molecular
+   * aqueous standard state before adding a high-pressure or gas-ion term. It is not itself a high-pressure-solubility
+   * qualification.
    *
    * @throws Exception if an output report cannot be written
    */
