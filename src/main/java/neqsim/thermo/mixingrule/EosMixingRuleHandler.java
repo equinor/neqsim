@@ -1804,39 +1804,63 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
       // Pre-compute sqrt(aT) once per component and skip zero-mole components
       double[] sqrtAT = new double[numbcomp];
       double[] n = new double[numbcomp];
-      int[] active = new int[numbcomp];
+      int[] active = null;
       int m = 0;
       for (int i = 0; i < numbcomp; i++) {
         double ni = comp[i].getNumberOfMolesInPhase();
         if (ni >= 1e-100) {
           n[i] = ni;
           sqrtAT[i] = Math.sqrt(comp[i].getaT());
-          active[m++] = i;
+          if (active != null) {
+            active[m] = i;
+          }
+          m++;
+        } else if (active == null) {
+          // The first gap ends the identity mapping. Preserve the original indices for kij.
+          active = new int[numbcomp];
+          for (int j = 0; j < m; j++) {
+            active[j] = j;
+          }
         }
       }
 
-      if (m == 0) {
-        A = 0.0;
-        Atot = 0.0;
-        return 0.0;
-      }
-
-      // Sum upper triangle and double off-diagonals (k_ij == k_ji)
+      // Soave (1972), doi:10.1016/0009-2509(72)80096-4. Count each unlike pair twice.
       double sum = 0.0;
-      for (int ii = 0; ii < m; ii++) {
-        int i = active[ii];
-        for (int jj = ii; jj < m; jj++) {
-          int j = active[jj];
-          double kij = getkij(temperature, i, j);
-          double aij = sqrtAT[i] * sqrtAT[j] * (1.0 - kij);
-          double term = n[i] * n[j] * aij;
-          sum += (ii == jj) ? term : 2.0 * term;
+      if (active == null) {
+        for (int i = 0; i < numbcomp; i++) {
+          for (int j = i; j < numbcomp; j++) {
+            sum += pairContribution(i, j, n, sqrtAT, temperature);
+          }
+        }
+      } else {
+        for (int ii = 0; ii < m; ii++) {
+          int i = active[ii];
+          for (int jj = ii; jj < m; jj++) {
+            int j = active[jj];
+            sum += pairContribution(i, j, n, sqrtAT, temperature);
+          }
         }
       }
 
       A = sum;
       Atot = sum;
       return sum;
+    }
+
+    /**
+     * Evaluates one upper-triangle term of the classical quadratic mixing rule.
+     *
+     * @param i row component
+     * @param j column component
+     * @param n phase mole amounts
+     * @param sqrtAT square roots of pure attraction parameters
+     * @param temperature phase temperature in K
+     * @return contribution including the symmetric term for unlike components
+     */
+    private double pairContribution(int i, int j, double[] n, double[] sqrtAT, double temperature) {
+      double aij = sqrtAT[i] * sqrtAT[j] * (1.0 - getkij(temperature, i, j));
+      double term = n[i] * n[j] * aij;
+      return i == j ? term : 2.0 * term;
     }
 
     @Override
