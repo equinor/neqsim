@@ -300,3 +300,30 @@ Do not count these rows as independent validation for that model.
 The original evidence roles for the other candidates remain unchanged.
 The 40 coupled calculations reuse the same measurements. The numerical
 sweep adds no new observations.
+
+## McGee et al. (1981) Table 1 methane holdout
+
+The retained 30-row matrix comes from K. A. McGee, N. J. Susak, A. J. Sutton
+and J. L. Haas, Jr., *The solubility of methane in sodium chloride brines*,
+U.S. Geological Survey Open-File Report 81-1294 (1981),
+[doi:10.3133/ofr811294](https://doi.org/10.3133/ofr811294), Table 1.
+The primary report gives temperature in degrees Celsius, total pressure in MPa,
+NaCl in mass percent and methane molality in mol/kg water. The report states
+pressure accuracy within 1 psi and methane precision within 0.0005 mol/kg.
+
+The fixture is transcribed from GasBrineBench v1.2.2
+([version DOI 10.5281/zenodo.23243941](https://doi.org/10.5281/zenodo.23243941)),
+file `transcriptions_v1_2/10.3133_ofr811294/table_1.csv`, Git blob
+`4bc066e4a43f56ab3ca2924837bfbad316b6bf29`. GasBrineBench data and
+documentation are CC-BY-4.0. The fixture retains the published mass-percent
+column and adds temperature in kelvin, pressure in bar and NaCl molality using
+the compilation's verified conversion. The original USGS source and the
+compilation are both attributed.
+
+All 30 rows are frozen evaluation evidence: seven pure-water references and
+twenty-three brines. They were not used in the Morrison-Billett candidate fit.
+The 464.75--565.45 K range is outside the low-pressure candidate's calibration
+domain and above the audited 0--200 degrees Celsius Burgoyne-Nielsen brine
+validation range. Results are therefore diagnostic extrapolations, never a
+parameter fit, promotion or qualification.
+
