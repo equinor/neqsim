@@ -210,6 +210,12 @@ in one `getSimulationVariable` call. Follow the batch example in the
   `mole`, `feed`, `oil` to `aqueous` transfers a fraction of the source oil phase;
   reverse the pair for water in oil. Follow `neqsim-produced-water-and-solids-separation`
   for dispersed versus dissolved inlet accounting.
+- Passive aqueous tracers: verify installed `Stream.setAqueousTracer` support, run
+  `AqueousTracerProcessSupport.requireSupported(process)`, then inspect native
+  per-outlet tracer/water balances and raw recycle tracer residuals. Follow the
+  [native tracer guide](../../docs/process/aqueous_tracer_transport.md) for
+  dry residue, rewetting and explicit mg/kg/PTB bases. An external ledger is not
+  engine transport; dynamic vessel tracer inventories and density coupling remain unqualified.
 - Recycles: prefer `makeRecycles()` / `setAutoRecycles(true)` for supported mixer/manifold loops. Use explicit tears only when required, with documented physical routing and convergence evidence.
 - Recompression: route every scrubber liquid to an appropriate pressure section or explicit terminal drain/product. Include physical letdown/pumping for pressure mismatch and account for its heat/work. Never use a TP setter to imply free pressure rise. Prefer automatic tears through mixer/manifold inlets; consult `neqsim-platform-modeling` and the model-build contract for initialization and validation.
 - Adjusters: `Adjuster("name")` → `setAdjustedVariable(equipment, "methodName")` → `setTargetVariable(stream, "methodName", targetValue)`
