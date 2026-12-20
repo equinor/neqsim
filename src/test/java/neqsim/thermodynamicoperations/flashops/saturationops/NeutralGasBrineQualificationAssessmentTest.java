@@ -777,14 +777,11 @@ class NeutralGasBrineQualificationAssessmentTest {
       double salt = reference.number("nacl_molality_mol_per_kg_water");
       double measured = reference.number("methane_molality_mol_per_kg_water");
       State baseline = flash("methane", temperature, pressure, false, salt, 10.0);
-      State candidate =
-          MethaneNaClCandidateAssessmentTest.candidate(temperature, pressure, false, salt, 10.0);
+      State candidate = MethaneNaClCandidateAssessmentTest.candidate(temperature, pressure, false, salt, 10.0);
       for (int index = 0; index < 2; index++) {
         State state = index == 0 ? baseline : candidate;
-        Map<String, Object> row =
-            record(reference.id(), "McGee-Susak-Sutton-Haas-1981-Table1", "methane", temperature);
-        row.put("model",
-            index == 0 ? "STATOIL_ECPA" : "STATOIL_ECPA_CH4_NACL_LOW_PRESSURE_CANDIDATE");
+        Map<String, Object> row = record(reference.id(), "McGee-Susak-Sutton-Haas-1981-Table1", "methane", temperature);
+        row.put("model", index == 0 ? "STATOIL_ECPA" : "STATOIL_ECPA_CH4_NACL_LOW_PRESSURE_CANDIDATE");
         row.put("observable", salt == 0.0 ? "pure_water_molality" : "brine_molality");
         row.put("source_role", reference.value("source_role"));
         row.put("source_pressure_basis", "total");
