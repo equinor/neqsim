@@ -176,6 +176,10 @@ before building and select the relevant
 5. Accept only cases with external total/component balances, energy evidence
    where heat/work matters, correct phases and applicable equipment checks.
    Verify repeat execution and nearby-point robustness before scenario studies.
+   Use `ComponentFateReport.forProcess` to capture independently sampled boundary
+   component/phase rates, and inspect its topology coverage diagnostics. See the
+   [component fate guide](../../docs/process/component_fate_report.md); an external
+   balance does not replace the internal recycle residual check.
 6. Run scenarios from independent verified baselines; report failures and gaps.
    Pass the reusable model and validation evidence to specialists. A thermodynamic
    operating point alone cannot establish installed capacity or a safe operating limit.
