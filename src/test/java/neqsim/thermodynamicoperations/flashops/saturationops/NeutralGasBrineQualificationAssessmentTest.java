@@ -753,14 +753,13 @@ class NeutralGasBrineQualificationAssessmentTest {
     writeReport("neutral-gas-pressure-controls", rows);
   }
 
-
   /**
    * Evaluates the frozen McGee et al. Table 1 methane series without refitting either model.
    *
    * <p>
-   * The seven water rows and twenty-three brine rows are an independent, high-temperature
-   * evaluation. Both the production model and the low-pressure candidate are extrapolated
-   * outside their fitted or qualified range and remain diagnostic only.
+   * The seven water rows and twenty-three brine rows are an independent, high-temperature evaluation. Both the
+   * production model and the low-pressure candidate are extrapolated outside their fitted or qualified range and remain
+   * diagnostic only.
    *
    * @throws Exception if source or report access fails
    */
