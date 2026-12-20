@@ -371,6 +371,34 @@ The subset remains qualified for aqueous activity and water/osmotic targets only
 `GAS_AQUEOUS_VLE` fails closed through the observable-specific gate. No Pitzer coefficient, Henry
 correlation, Poynting correction, or reaction row is changed to fit these six points.
 
+Before fitting any aqueous pressure term, an identifiability screen retains all six Bermejo states as
+holdouts and transforms only the frozen total-pressure residuals:
+
+$
+\delta_i=\ln\left(\frac{P_i^{\mathrm{exp}}}{P_i^{\mathrm{model}}}\right),\qquad
+V_{\mathrm{eq},i}=\frac{R T_i\delta_i}{P_i^{\mathrm{exp}}-P_{\mathrm{ref}}},
+\quad P_{\mathrm{ref}}=1.01325\ \mathrm{bara}.
+$
+
+Pressure differences are converted to pascals, so the second quantity has molar-volume units.
+
+| Point | $\delta_i$ | $V_{\mathrm{eq},i}$, cm³/mol |
+| --- | ---: | ---: |
+| B2005-01 | 0.39497 | 237.89 |
+| B2005-02 | 0.39385 | 170.11 |
+| B2005-03 | 0.42172 | 140.29 |
+| B2005-04 | 0.46777 | 112.87 |
+| B2005-05 | 0.40587 | 157.05 |
+| B2005-06 | 0.57570 | 145.98 |
+
+`V_eq` is deliberately named an equivalent, not an infinite-dilution partial molar volume: replacing
+the required fugacity correction by a total-pressure ratio leaves gas EOS fugacity, liquid
+composition, the Henry reference and neutral-ion interactions coupled. Its 112.87–237.89 cm³/mol
+range spans a factor above two. These holdouts therefore do not identify a constant aqueous pressure
+term, and no bounded fit of such a term is promoted. The next model check requires same-state CO2
+fugacity decomposition plus an independent pure-water pressure series and a separate electrolyte
+family before calibration and source-family holdouts can be frozen.
+
 For a per-solute runtime report, use `SystemPitzer.getGasSolubilityDiagnostic("CO2")` after
 initializing the current component amounts. It reports the actual Henry reference, the separate
 IAPWS temperature-range status, any insoluble numerical limit, the current pressure in bara,
