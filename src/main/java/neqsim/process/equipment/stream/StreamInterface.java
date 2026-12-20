@@ -171,7 +171,9 @@ public interface StreamInterface extends ProcessEquipmentInterface {
   public double CCB(String unit);
 
   /**
-   * getFlowRate. Wrapper for SystemInterface.getFlowRate().
+   * On ordinary streams Sm3/day is an ideal-gas equivalent, including for liquid feeds. For density-based stock-tank
+   * rates see {@link #getStandardLiquidFlowRate(String, String)}. Liquid well boundaries have their own phase-specific
+   * convention described by {@link Stream#liquidWellBoundary(String, String)}.
    *
    * @param unit Supported units are kg/sec, kg/min, kg/hr, kg/day, m3/sec, Am3/sec, m3/min, Am3/min, m3/hr, Am3/hr,
    * m3/day, Am3/day, idSm3/sec, idSm3/min, idSm3/hr, idSm3/day, Sm3/sec, Sm3/min, Sm3/hr, Sm3/day, MSm3/day, MSm3/hr,
@@ -181,6 +183,28 @@ public interface StreamInterface extends ProcessEquipmentInterface {
    */
   public default double getFlowRate(String unit) {
     return this.getFluid().getFlowRate(unit);
+  }
+
+  /**
+   * Flash a copy of the entire stream at 15 °C and 1.01325 bara, the reference conditions used by
+   * {@link Stream#liquidWellBoundary(String, String)}. Sum the selected liquid mass rates divided by their physical
+   * densities. The fluid's phase settings are retained. Enable multiphase checking for free water alongside oil. This
+   * is a single equilibrium stage, not a multistage stabilization train.
+   *
+   * @param phase "oil" for all non-aqueous liquids or "aqueous" for free water
+   * @param unit Sm3/sec, Sm3/min, Sm3/hr or Sm3/day
+   * @return reference liquid volume per requested interval, zero if the phase is absent
+   * @throws IllegalArgumentException for unsupported phases or units
+   */
+  default double getStandardLiquidFlowRate(String phase, String unit) {
+    if (!"oil".equals(phase) && !"aqueous".equals(phase)) {
+      throw new IllegalArgumentException("Expected oil or aqueous");
+    }
+    double seconds = Stream.liquidInterval(unit);
+    if (seconds == 0.0) {
+      throw new IllegalArgumentException("Expected Sm3/sec, Sm3/min, Sm3/hr or Sm3/day");
+    }
+    return ReferenceLiquidFlow.volumeRate(getFluid(), 288.15, 101325.0, "aqueous".equals(phase)) * seconds;
   }
 
   /**

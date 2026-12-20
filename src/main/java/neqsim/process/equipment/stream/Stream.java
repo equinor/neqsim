@@ -601,7 +601,7 @@ public class Stream extends ProcessEquipmentBaseClass
    * @param unit flow rate unit
    * @return seconds per interval or zero for ordinary conversions
    */
-  private static double liquidInterval(String unit) {
+  static double liquidInterval(String unit) {
     if ("Sm3/day".equals(unit)) {
       return 86400.0;
     }

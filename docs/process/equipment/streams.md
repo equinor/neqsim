@@ -257,6 +257,21 @@ double volFlow = stream.getFlowRate("m3/hr");
 double stdVolFlow = stream.getFlowRate("Sm3/day");
 ```
 
+### Stock-tank liquid rates
+
+On an ordinary stream, `getFlowRate("Sm3/day")` gives the ideal-gas equivalent even for a liquid
+export. Use `getStandardLiquidFlowRate("oil", "Sm3/day")` for non-aqueous liquid or
+`getStandardLiquidFlowRate("aqueous", "Sm3/hr")` for free water. Each call flashes a copy of
+the complete stream at 15 °C and 1.01325 bara and sums the selected phase mass rates divided
+by physical density. The result excludes liberated gas and is zero when the selected liquid
+is absent. Enable multiphase checking on wet oil to resolve free water. This single flash
+does not simulate upstream separation stages.
+
+The method accepts `Sm3/sec`, `Sm3/min`, `Sm3/hr` and `Sm3/day`. For a density-consistent
+volume at the **current** phase conditions use `getCorrectedVolume()`. The phase method
+`getVolume("m3")` returns the untranslated EOS volume. Existing liquid well boundary
+rate conventions are unchanged.
+
 ### Flow Rate Unit Reference
 
 | Unit           | Description          | Basis      |

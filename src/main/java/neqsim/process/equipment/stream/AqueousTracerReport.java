@@ -9,7 +9,6 @@ import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.phase.StateOfMatter;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.tracer.AqueousTracerState;
-import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * Immutable aqueous-tracer concentrations with explicit carrier and reference-volume bases.
@@ -73,26 +72,7 @@ public final class AqueousTracerReport implements Serializable {
           || pressurePa <= 0.0) {
         throw new IllegalArgumentException("PTB requires explicit positive finite reference K and Pa");
       }
-      SystemInterface reference = fluid.clone();
-      reference.setTemperature(temperatureK);
-      reference.setPressure(pressurePa, "Pa");
-      if (reference.getTotalNumberOfMoles() > 0.0) {
-        new ThermodynamicOperations(reference).TPflashForModel();
-        reference.initPhysicalProperties();
-      }
-      double volume = 0.0;
-      for (int phase = 0; phase < reference.getNumberOfPhases(); phase++) {
-        PhaseInterface material = reference.getPhase(phase);
-        if (StateOfMatter.isLiquid(material.getType()) && material.getType() != PhaseType.AQUEOUS
-            && material.getMass() > 0.0) {
-          double density = material.getPhysicalProperties().getDensity();
-          if (!Double.isFinite(density) || density <= 0.0) {
-            throw new IllegalStateException("PTB reference liquid requires positive finite density");
-          }
-          volume += material.getMass() / density;
-        }
-      }
-      referenceLiquidM3PerSecond = validMass(volume);
+      referenceLiquidM3PerSecond = validMass(ReferenceLiquidFlow.volumeRate(fluid, temperatureK, pressurePa, false));
     }
   }
 
