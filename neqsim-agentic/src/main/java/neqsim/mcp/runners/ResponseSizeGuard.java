@@ -47,10 +47,11 @@ public final class ResponseSizeGuard {
   private static final Gson GSON = new GsonBuilder().serializeSpecialFloatingPointValues().create();
 
   /**
-   * Default maximum serialized response size in bytes; accommodates the protected discovery inventories and coverage
-   * summary.
+   * Default maximum serialized response size in bytes. Both copies of the protected discovery inventories must fit
+   * alongside the response envelope and truncation metadata; inventory 1.51 needs approximately 282 KiB even after all
+   * optional discovery sections have been removed.
    */
-  private static final int DEFAULT_MAX_BYTES = 280 * 1024;
+  private static final int DEFAULT_MAX_BYTES = 300 * 1024;
 
   /** Configured maximum serialized response size in bytes; 0 disables trimming. */
   private static final int MAX_BYTES = readLimit();

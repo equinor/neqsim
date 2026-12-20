@@ -29,7 +29,7 @@ public final class McpEvidenceInventory {
    */
   public static JsonObject build() {
     JsonObject inventory = new JsonObject();
-    inventory.addProperty("inventoryVersion", "1.50");
+    inventory.addProperty("inventoryVersion", "1.51");
     inventory.add("tests", buildTests());
     inventory.add("guides", buildGuides());
     inventory.add("mergedFoundations", buildMergedFoundations());
@@ -241,10 +241,10 @@ public final class McpEvidenceInventory {
     limitations.addProperty("contractPromotionCandidateCount", promotionCandidates.size());
     limitations.add("contractPromotionCandidates", promotionCandidates);
     limitations.addProperty("promotionBoundary",
-        "CONTRACT_TESTED evidence: generateReport, bridgeTaskWorkflow, manageSecurity, setSimulationVariable, saveSimulationState, compareSimulationStates, generateVisualization, runPlugin, runCapability, composeWorkflow, solveTask, streamSimulation, composeMultiServerWorkflow, runRiskMatrix, runLOPA, runSIL, runBarrierRegister, runRelief, runOperationalStudy, compareProcesses, runProcessLoop, designUtilities, runChemistry, runFlareNetwork, runHazopScenario, runSafetySystemPerformance, runOpenDrainReview, runNorsokS001Clause10Review. Inventory 1.50 has no candidate.");
+        "CONTRACT_TESTED evidence: generateReport, bridgeTaskWorkflow, manageSecurity, setSimulationVariable, saveSimulationState, compareSimulationStates, generateVisualization, runPlugin, runCapability, composeWorkflow, solveTask, streamSimulation, composeMultiServerWorkflow, runRiskMatrix, runLOPA, runSIL, runBarrierRegister, runRelief, runOperationalStudy, compareProcesses, runProcessLoop, designUtilities, runChemistry, runFlareNetwork, runHAZOP, runHazopScenario, runSafetySystemPerformance, runOpenDrainReview, runNorsokS001Clause10Review. Inventory 1.51 has no candidate.");
     limitations.addProperty("complete", genericTools.isEmpty());
     limitations.addProperty("gapBoundary",
-        "All 74 tools have coverage records. 50 are CONTRACT_TESTED and 4 remain CONFIRMED_GAP.");
+        "All 74 tools have coverage records. 51 are CONTRACT_TESTED and 3 remain CONFIRMED_GAP.");
     limitations.addProperty("resultBoundary",
         "Executed-case provenance, convergence, warnings, assumptions, units and limitations remain authoritative");
     return limitations;
@@ -702,6 +702,16 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/SAFETY_SYSTEM_PERFORMANCE_CONTRACT.md"};
       evidenceBoundary = "Catalog-example execution, deterministic active/passive safety-system performance summaries, assessment reporting, standards and STID-extraction template presence, fail-closed invalid inputs, MCP access enforcement, response evidence and packaged transport tested; does not establish source-document/tag extraction fidelity, hazard/demand completeness, barrier/safeguard adequacy, SIL/PFD validity, independence, common-cause, proof-test/lifecycle evidence, process/facility fidelity, standards applicability or conformance, safe operating limits, plant or control authority, certification, or accountable functional-safety and process-safety approval";
+      break;
+    case "runHAZOP":
+      benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_SIMULATION_BACKED_HAZOP_STUDY_SOFTWARE_CONTRACT";
+      evidenceSources = new String[] {"neqsim-agentic/src/main/java/neqsim/mcp/runners/HAZOPStudyRunner.java",
+          "neqsim-agentic/src/test/java/neqsim/mcp/runners/HAZOPStudyRunnerTest.java",
+          "neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimTools.java",
+          "neqsim-mcp-server/tests/protocol/test_hazop_study_protocol.py",
+          "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
+          "neqsim-mcp-server/docs/evidence/HAZOP_STUDY_CONTRACT.md"};
+      evidenceBoundary = "Canonical ProcessSystem build and baseline execution, deterministic HAZOP-node and failure-mode worksheet generation, optional copied-model scenario execution, structured rows, quality gates, barrier-register handoff, fail-closed empty/malformed/missing-process inputs, MCP access enforcement, response evidence and packaged transport tested; does not establish source-document or tag fidelity, hazard-identification, node, deviation, cause, consequence, safeguard or scenario completeness, process-model, thermodynamic or numerical accuracy, risk acceptance, governing-standard applicability or conformance, safe operating limits, plant or control authority, certification, workshop completion, or accountable HAZOP and process-safety approval";
       break;
     case "runHazopScenario":
       benchmarkApplicability = "NOT_APPLICABLE_SIMULATION_BACKED_HAZOP_SCENARIO_SOFTWARE_CONTRACT";

@@ -2673,7 +2673,9 @@ public class NeqSimTools {
       + "definition. Accepts STID/P&ID-extracted nodes, safeguards, evidence references, "
       + "failure modes, and an optional barrier register. Runs generated safety scenarios "
       + "against copied ProcessSystem models and returns IEC 61882 rows, simulation evidence, "
-      + "quality gates, barrier handoff, and report markdown.",
+      + "quality gates, barrier handoff, and report markdown. This is first-pass preparation: "
+      + "it does not establish hazard or scenario completeness, standards conformance, safe "
+      + "operating limits, or accountable HAZOP/process-safety approval.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run HAZOP", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))

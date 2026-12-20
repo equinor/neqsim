@@ -434,13 +434,13 @@ def test_inventory_promotion(client):
     limitations = inventory.get("knownLimitations", {})
     record = limitations.get("coverageRecords", {}).get("runCapability", {})
     require(
-        inventory.get("inventoryVersion") == "1.50",
+        inventory.get("inventoryVersion") == "1.51",
         "inventory version drifted",
         inventory,
     )
     require(
-        limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 4,
+        limitations.get("contractTestedToolCount") == 51
+        and limitations.get("confirmedGapToolCount") == 3,
         "runtime-capability promotion accounting drifted",
         limitations,
     )

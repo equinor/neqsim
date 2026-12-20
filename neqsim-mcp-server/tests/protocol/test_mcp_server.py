@@ -2096,6 +2096,7 @@ def test_capabilities():
         "designUtilities",
         "runChemistry",
         "runFlareNetwork",
+        "runHAZOP",
         "runHazopScenario",
         "runSafetySystemPerformance",
         "runOpenDrainReview",
@@ -2105,10 +2106,10 @@ def test_capabilities():
     }
     coverage_records = limitations.get("coverageRecords", {})
     check(
-        "fifty bounded software contracts have direct evidence",
-        evidence.get("inventoryVersion") == "1.50"
-        and limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 4
+        "fifty-one bounded software contracts have direct evidence",
+        evidence.get("inventoryVersion") == "1.51"
+        and limitations.get("contractTestedToolCount") == 51
+        and limitations.get("confirmedGapToolCount") == 3
         and set(limitations.get("contractTestedTools", [])) == contract_tools
         and all(
             coverage_records.get(tool, {}).get("coverageStatus") == "CONTRACT_TESTED"
@@ -2216,6 +2217,19 @@ def test_capabilities():
         and "canonical NeqSim Flare delegation" in flare.get("evidenceBoundary", "")
         and "standards or regulatory compliance" in flare.get("evidenceBoundary", ""),
         str(flare),
+    )
+
+    hazop_study = coverage_records.get("runHAZOP", {})
+    check(
+        "HAZOP study has bounded simulation-backed preparation evidence",
+        hazop_study.get("coverageStatus") == "CONTRACT_TESTED"
+        and hazop_study.get("benchmarkApplicability")
+        == "NOT_APPLICABLE_BOUNDED_SIMULATION_BACKED_HAZOP_STUDY_SOFTWARE_CONTRACT"
+        and "neqsim-mcp-server/tests/protocol/test_hazop_study_protocol.py"
+        in hazop_study.get("contractEvidenceSources", [])
+        and "Canonical ProcessSystem" in hazop_study.get("evidenceBoundary", "")
+        and "workshop completion" in hazop_study.get("evidenceBoundary", ""),
+        str(hazop_study),
     )
 
     hazop_scenario = coverage_records.get("runHazopScenario", {})
@@ -2497,7 +2511,7 @@ def test_capabilities():
         limitations.get("publishedToolCount") == 74
         and limitations.get("explicitTrustToolCount") == 20
         and limitations.get("genericTrustToolCount") == 54
-        and limitations.get("confirmedGapToolCount") == 4
+        and limitations.get("confirmedGapToolCount") == 3
         and limitations.get("unsupportedConditionCount") == 0
         and limitations.get("complete") is False
         and evidence.get("complete") is False,

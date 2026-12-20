@@ -233,10 +233,10 @@ engineering approval.
 `phase0EvidenceInventory` adds source-counted Java and real-protocol test inventories, eight MCP
 guide paths, acceptance fixtures and their bounded baseline contract, the campaign matrix, and a
 runtime reconciliation of `getBenchmarkTrust`. Its `complete` flag remains false: all 74 tools
-have coverage records, but only 20 have tool-specific trust pages; 50 generic-fallback tools have
-bounded `CONTRACT_TESTED` evidence and 4 remain `CONFIRMED_GAP`. Test presence is not test
+have coverage records, but only 20 have tool-specific trust pages; 51 generic-fallback tools have
+bounded `CONTRACT_TESTED` evidence and 3 remain `CONFIRMED_GAP`. Test presence is not test
 execution, and generic `TESTED` maturity is not a benchmark, accuracy,
-applicability, or no-limitations claim. The default 280 KiB transport response-size guard retains both
+applicability, or no-limitations claim. The default 300 KiB transport response-size guard retains both
 `implementationInventory` and `phase0EvidenceInventory` when larger capability-catalog sections
 must be omitted.
 
@@ -374,6 +374,16 @@ models, and returns HAZOP rows with simulation evidence.
 
 Use `getExample` with category `safety` and name `hazop-study` for a complete
 template. Use `getSchema` with tool name `run_hazop` for JSON Schema.
+
+Inventory 1.51 classifies this surface as `CONTRACT_TESTED` for bounded
+first-pass HAZOP preparation through the canonical `ProcessSystem`, existing
+failure-mode/worksheet machinery, normal access enforcement, and packaged MCP
+transport. The classification does not establish source/tag/model fidelity;
+hazard, node, deviation, cause, consequence, safeguard, action, or scenario
+completeness; numerical or risk accuracy; standards applicability or
+conformance; safe operating limits; plant or control authority; certification;
+workshop completion; or accountable HAZOP/process-safety approval. See
+`docs/evidence/HAZOP_STUDY_CONTRACT.md`.
 
 ---
 
