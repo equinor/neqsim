@@ -770,7 +770,6 @@ class UnsplitTransientSolverTest {
     assertEquals(0.0, state[0][3], 0.0);
   }
 
-
   /** A reported closure-owner event is localized before the one-time live-residual restart. */
   @Test
   void boundedRestartLocalizesTheReportedClosureOwnerEvent() {

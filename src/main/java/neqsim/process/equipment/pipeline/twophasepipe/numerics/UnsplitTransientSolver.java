@@ -1529,16 +1529,16 @@ public final class UnsplitTransientSolver implements Serializable {
    *
    * <p>
    * The lower bracket remains on the current owner and the upper bracket retains an actually evaluated changed-owner
-   * state. Returning the upper side crosses the event without freezing a closure or accepting a modified residual.
-   * The bounded search is used only by the existing one-time restart after the full line search has failed.
+   * state. Returning the upper side crosses the event without freezing a closure or accepting a modified residual. The
+   * bounded search is used only by the existing one-time restart after the full line search has failed.
    *
    * @return evaluated state immediately across the localized owner event
    */
   private OwnerEventRestart localizeOwnerEventRestart(double[][] previousState, double[] previousPressure,
-      double[][] state, double[] pressure, double[] cellAreas, double timeStep, double startTime,
-      double outletPressure, boolean outletPressureFixed, CountingModel model, double timeWeight,
-      ResidualEvaluation base, double[] variableScale, double[] normalizedUpdate, double ownerChangingStep,
-      double[][] ownerChangingState, double[] ownerChangingPressure, ResidualEvaluation ownerChangingEvaluation) {
+      double[][] state, double[] pressure, double[] cellAreas, double timeStep, double startTime, double outletPressure,
+      boolean outletPressureFixed, CountingModel model, double timeWeight, ResidualEvaluation base,
+      double[] variableScale, double[] normalizedUpdate, double ownerChangingStep, double[][] ownerChangingState,
+      double[] ownerChangingPressure, ResidualEvaluation ownerChangingEvaluation) {
     double lowerStep = 0.0;
     double upperStep = ownerChangingStep;
     double[][] upperState = ownerChangingState;
