@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "neqsim-dev-setup"
-version = "0.3.0"
+version = "0.4.0"
 description = "NeqSim task-solving toolkit: JVM bootstrap, task folders, runner, validators, report generator"
 requires-python = ">=3.11"
 # `neqsim` supplies the packaged JAR that neqsim_dev_setup falls back to when
