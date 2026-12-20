@@ -416,7 +416,7 @@ See the [property method alignment audit](physical_properties/method_alignment_a
 | Venturi                       | [docs/wiki/venturi_calculation.md](wiki/venturi_calculation.md)                                   | Venturi calculations                                                                                                                                                   |
 | Tanks                         | [docs/process/equipment/tanks.md](process/equipment/tanks.md)                                     | Tank models                                                                                                                                                            |
 | **Vessel Depressurization**   | [docs/process/equipment/vessel_depressurization.md](process/equipment/vessel_depressurization.md) | **Filling, blowdown, fire cases, transient wall HT, composite vessels, CNG/H2 tanks, flow assurance, real-gas beta, Biot correction, Rohsenow boiling, API reference** |
-| **Measurement Devices**       | [docs/process/equipment/measurement_devices.md](process/equipment/measurement_devices.md)         | **CO2 emissions, FIV analysis, NMVOC, dew points, safety detectors**                                                                                                   |
+| **Measurement Devices**       | [docs/process/equipment/measurement_devices.md](process/equipment/measurement_devices.md)         | **Three-phase interface level (`OilLevelTransmitter` total liquid/oil-gas and `WaterLevelTransmitter` water-oil), CO2 emissions, FIV analysis, NMVOC, dew points, safety detectors**                                                                                                   |
 
 ### Chapter 18: Special Equipment
 
