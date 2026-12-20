@@ -156,6 +156,19 @@ use a different approved base for the new environment without changing the
 task/document base, pass `--repair-base PATH`.
 Restart VS Code/Copilot after accepting the new selection.
 
+If `neqsim` resolves to an unwanted interpreter, run `neqsim doctor --fix-cli`
+and copy its command into the current PowerShell or POSIX shell. It verifies
+that `neqsim_cli` is available in `NEQSIM_PYTHON` (or the running interpreter
+when unset) and prints a session-only function that invokes that interpreter.
+The doctor process cannot change its parent shell; this does not change PATH,
+replace `neqsim.exe`, or persist after the shell closes. Existing aliases can
+take precedence in PowerShell. For POSIX shells the printed first line removes
+an existing `neqsim` alias before the function is defined. CMD is not supported.
+An inactive virtual environment is not selected automatically by an executable
+elsewhere on PATH.
+Use `neqsim doctor --help` to list the supported options. Unknown or abbreviated
+options fail without running the diagnostic; legacy `--fix` only runs checks.
+
 `neqsim doctor --update-neqsim` upgrades the `neqsim` Python package, including
 its packaged JAR, in the interpreter running the command. It verifies the
 installed JAR against the newest locally known NeqSim release when available;
