@@ -7,6 +7,7 @@ agentic workflows. Reports issues with actionable fix suggestions.
 Usage:
     neqsim doctor          # run all checks
     neqsim doctor --fix    # legacy flag; currently runs checks without fixes
+    neqsim doctor --update-neqsim  # update the Python package and packaged JAR
     neqsim doctor --repair-python  # explicitly prepare a new Windows environment
     neqsim doctor --skip-jar  # check a CLI installation before the Java build
     neqsim doctor --verbose  # include setup settings and runtime details
@@ -1366,7 +1367,81 @@ def _jar_upgrade_hint():
     """Command that replaces the packaged NeqSim JAR with the current release."""
     if os.environ.get("NEQSIM_JAR"):
         return "Point NEQSIM_JAR at a current neqsim-<version>.jar, or unset it"
-    return f'"{sys.executable}" -m pip install -U neqsim'
+    executable = (
+        "& '" + sys.executable.replace("'", "''") + "'"
+        if sys.platform == "win32"
+        else shlex.quote(sys.executable)
+    )
+    return f"{executable} -m neqsim_cli doctor --update-neqsim"
+
+
+def update_neqsim_package():
+    """Upgrade the packaged engine in the current interpreter and verify its JAR."""
+    print(f"Target Python: {sys.executable}", flush=True)
+    if os.environ.get("NEQSIM_JAR"):
+        print(
+            "NEQSIM_JAR is set: updating the Python package will not update "
+            "or replace that override.",
+            flush=True,
+        )
+    command = [sys.executable, "-m", "pip", "install", "--upgrade", "neqsim"]
+    try:
+        result = subprocess.run(command, timeout=1800)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"NeqSim package update failed: {error}")
+        return 1
+    if result.returncode:
+        print(f"NeqSim package update failed (pip exit {result.returncode}).")
+        return 1
+
+    probe = (
+        "import importlib.util,json,pathlib; "
+        "spec=importlib.util.find_spec('neqsim'); "
+        "locations=spec.submodule_search_locations if spec else None; "
+        "print(json.dumps([str(p) for loc in (locations or []) "
+        "for p in pathlib.Path(loc).glob('lib/neqsim-*.jar')]))"
+    )
+    try:
+        result = subprocess.run(
+            [sys.executable, "-c", probe],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"Could not verify the updated NeqSim package: {error}")
+        return 1
+    if result.returncode:
+        print(f"Could not verify the updated NeqSim package: {result.stderr.strip()}")
+        return 1
+    try:
+        jars = json.loads(result.stdout)
+        if not isinstance(jars, list) or not all(isinstance(j, str) for j in jars):
+            raise ValueError("unexpected JAR list")
+    except ValueError as error:
+        print(f"Could not verify the updated NeqSim package: {error}")
+        return 1
+    jars = [jar for jar in jars if _NEQSIM_JAR_VERSION.match(os.path.basename(jar))]
+    if len(jars) != 1:
+        print(f"Expected one packaged NeqSim JAR, found {len(jars)}: {jars}")
+        return 1
+    jar = jars[0]
+    latest = _latest_known_neqsim_version()
+    installed = _version_tuple(
+        _NEQSIM_JAR_VERSION.match(os.path.basename(jar)).group(1)
+    )
+    if latest and installed < _version_tuple(latest[0]):
+        print(
+            f"Packaged JAR remains older than the newest known release "
+            f"({os.path.basename(jar)} vs {latest[0]}, {latest[1]}). "
+            "The Python package may not yet contain that release."
+        )
+        return 1
+    print(f"Verified packaged NeqSim JAR: {jar}")
+    if not latest:
+        print("Newest release is unknown; currency could not be verified.")
+    print("Restart Python or the notebook kernel before using the updated JAR.")
+    return 0
 
 
 def check_packaged_jar():
@@ -2228,6 +2303,11 @@ def main(argv=None):
         "--update", action="store_true", help="reinstall the plugin toolkit"
     )
     parser.add_argument(
+        "--update-neqsim",
+        action="store_true",
+        help="upgrade the NeqSim Python package and verify its packaged JAR",
+    )
+    parser.add_argument(
         "--plugin-root", metavar="PATH", help="select the NeqSim plugin root"
     )
     parser.add_argument("--skip-jar", action="store_true")
@@ -2247,16 +2327,18 @@ def main(argv=None):
         "--mcp-config", metavar="FILE", help="Active host configuration to inspect"
     )
     args = parser.parse_args(argv)
+    if sum((args.update, args.update_neqsim, args.repair_python)) > 1:
+        parser.error("--update, --update-neqsim and --repair-python cannot be combined")
     if args.plugin_root and not (args.update or args.verbose or args.repair_python):
         parser.error("--plugin-root requires --update, --verbose or --repair-python")
     if args.repair_base and not args.repair_python:
         parser.error("--repair-base requires --repair-python")
     if args.repair_python:
-        if args.update:
-            parser.error("--repair-python cannot be combined with --update")
         return repair_python_environment(args.plugin_root, args.repair_base)
     if args.update:
         return update_plugin_toolkit(args.plugin_root)
+    if args.update_neqsim:
+        return update_neqsim_package()
     _results.clear()
     print("=" * 60)
     print("  NeqSim Doctor - Environment Diagnostic")

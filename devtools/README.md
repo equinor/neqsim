@@ -156,6 +156,14 @@ use a different approved base for the new environment without changing the
 task/document base, pass `--repair-base PATH`.
 Restart VS Code/Copilot after accepting the new selection.
 
+`neqsim doctor --update-neqsim` upgrades the `neqsim` Python package, including
+its packaged JAR, in the interpreter running the command. It verifies the
+installed JAR against the newest locally known NeqSim release when available;
+the Python package may lag that release. It does not repair or switch Python
+environments, update the plugin toolkit, or replace `NEQSIM_JAR`. To target a
+specific interpreter, run `<python> -m neqsim_cli doctor --update-neqsim`.
+Restart Python or the notebook kernel after updating.
+
 `build_agent_plugin.py` generates a configured `install_skill_packages.py`
 entry point and bundles `plugin_installer.py` alongside it in each plugin.
 Maintain the shared installer logic in `devtools/plugin_installer.py`, not in
