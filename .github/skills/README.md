@@ -9,8 +9,9 @@ This folder is the **core NeqSim workspace discovery layer**. Core NeqSim skills
 Installed community/private skills are canonical under `<user-home>/.neqsim/skills/` and should not be
 committed here. For VS Code, `neqsim skill export <name> --target vscode` defaults to the user's private
 prompts skills folder; use `--vscode-scope workspace` only when a maintainer intentionally wants a
-generated workspace copy. PaperLab keeps its full canonical library under `neqsim-paperlab/skills/`;
-only the `@paperlab` gateway's public skills are exported for VS Code by default.
+generated workspace copy. The [shared PaperLab skills](../../neqsim-paperlab/skills/core-skills.txt)
+live here; PaperLab-only skills live under `neqsim-paperlab/skills/`. The PaperLab installer
+exports the `@paperlab` gateway's declared skills for VS Code by default.
 
 ## Code Maintenance
 
