@@ -316,7 +316,7 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
 
         for marker in (
             "| Python 3.11+ |",
-            "| Java JDK 17+ |",
+            "| Java JDK 21+ |",
             "Source compatibility is not the same as the runtime prerequisite.",
         ):
             with self.subTest(prerequisite=marker):
@@ -325,7 +325,9 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
         self.assertIn('requires-python = ">=3.11"', pyproject)
         self.assertIn("requires Java 17 or newer", quickstart)
         self.assertIn("neqsim report .", report)
-        self.assertIn("Install JDK 17+ and set `JAVA_HOME`", page)
+        self.assertIn(
+            "Install JDK 21+ for source builds and set `JAVA_HOME`", page
+        )
         self.assertIn(
             "neqsim_init(project_root=project_root, recompile=False)", page
         )
