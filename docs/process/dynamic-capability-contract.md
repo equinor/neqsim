@@ -644,11 +644,10 @@ one process system and coordinated multi-area process models, and restart eviden
 its closed snapshot. Concrete descendants and online-signal operation remain fail-closed.
 
 Transaction coverage applies to local instruments whose measured-value path calls
-`applySignalModifiers(...)`. `VolumeFlowTransmitter` is covered separately by the opt-in physical-scan contract below;
-its legacy direct-read path intentionally remains raw for compatibility. The total/oil/water level-transmitter families
-still return raw values without advancing inherited signal state, so they are intentionally not presented as
-transaction participants. Other state-owning analysers remain unaudited until all device-specific iteration, cache,
-configuration and binding state is covered.
+`applySignalModifiers(...)`. `VolumeFlowTransmitter` and the total/oil/water level-transmitter families are covered
+separately by opt-in physical-scan contracts below; their legacy direct-read paths intentionally remain raw for
+compatibility. Other state-owning analysers remain unaudited until all device-specific iteration, cache, configuration
+and binding state is covered.
 
 Passing this rollback gate does not qualify laboratory or online analyser accuracy, phase-sampling fidelity, wet-gas or
 metering standards, allocation, emissions or export-spec decisions, alarm/trip integrity, external I/O, safety action,
@@ -880,10 +879,11 @@ fail-closed in-memory orchestration and deterministic replay only; it does not q
 side-effect compensation, safety action, virtual commissioning, OTS behavior or adaptive timestep rejection.
 
 
-## Opt-in physical transmitter and flow-ratio scans
+## Opt-in physical transmitter, interface-level and flow-ratio scans
 
-A registered concrete `PressureTransmitter`, `TemperatureTransmitter`, `VolumeFlowTransmitter` or `FlowRatioMeter` can
-opt into one sample-and-hold update per physical transient step. The devices are disabled by default for compatibility. When enabled,
+A registered concrete `PressureTransmitter`, `TemperatureTransmitter`, `VolumeFlowTransmitter`, `FlowRatioMeter`,
+`LevelTransmitter`, `OilLevelTransmitter` or `WaterLevelTransmitter` can opt into one sample-and-hold update per physical
+transient step. The devices are disabled by default for compatibility. When enabled,
 `ProcessSystem` samples them after due events and INPUT field values have been applied and before equipment and controller
 execution. An equipment-owned or standalone controller, the measurement-history row and alarm evaluation then consume
 the same held value for that physical-step UUID.
@@ -909,8 +909,24 @@ with 1440.835 kg/hr peak, 123 s settling, 10836.375 kg/hr-s IAE and 22.298 perce
 mass, component and relative enthalpy-rate residuals are respectively 2.274e-13 kg/hr, 3.553e-15 mol/s and 1.054e-14.
 Changing the scan from 1.0 s to 0.5 s changes the 60 s flow by 0.653 kg/hr and opening by 0.023 percentage points.
 
+The three-phase interface pair binds to one `ThreePhaseSeparator`: `WaterLevelTransmitter` samples the water/oil
+interface and `OilLevelTransmitter` samples the total liquid height (oil/gas interface), both in metres from the vessel
+bottom. Each owns an independent stable transaction identity and held sample while both snapshots preserve the shared
+separator reference. With a 2 s signal-filter time constant and a 1 s step, a 0.4-to-0.8 m water-interface change gives
+0.557387736115 m and a 1.2-to-1.8 m total-liquid change gives 1.436081604172 m from the exact constant-input exponential.
+Two 0.5 s scans agree with each 1 s result within 1e-12 m. A 0.5 s scan with declared linear drifts of +0.02 and
+-0.01 m/s gives 0.360 and 1.095 m respectively. Tests also cover same-UUID idempotence, coordinated two-area
+`ProcessModel` rollback/replay with noise/filter/delay/drift, complete `ProcessSystem` transaction coverage, foreign
+snapshot rejection, fail-closed subclasses and shared-binding Java restart continuation.
+
+These interface signals reuse the separator's existing lumped phase inventories; they add no instrument chamber,
+bridle, displacer, nozzle-elevation, impulse-line or wet-leg inventory. The numerical contract therefore qualifies scan
+ordering and deterministic signal/transaction mechanics, not vendor technology, installation response, calibration,
+range selection, alarm/trip margins, voting, independence or SIL credit.
+
 Legacy direct `getMeasuredValue(...)` calls retain their prior behavior: pressure, temperature and flow ratio use the
-historical one-second-per-read modifier path, while flow remains an unmodified raw reading. Other instrument families
+historical one-second-per-read modifier path, while flow and all three level families remain unmodified raw readings.
+Other instrument families
 remain on their existing paths until separately audited. The device must be registered in the process measurement list to
 participate in the shared scan. Sample delay is a discrete scan delay, not a continuous transport delay. The synthetic
 stuck-FT case demonstrates that a frozen sensor can hide more than 300 kg/hr of actual error; it is a failed-control
