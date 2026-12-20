@@ -95,7 +95,9 @@
 						<groupId>org.apache.maven.plugins</groupId>
 						<artifactId>maven-javadoc-plugin</artifactId>
 						<version>3.12.0</version>
-						<configuration><doclint>none</doclint></configuration>
+						<configuration>
+							<doclint>none</doclint>
+						</configuration>
 					</plugin>
 					<plugin>
 						<groupId>org.sonatype.central</groupId>
@@ -116,11 +118,16 @@
 							<execution>
 								<id>sign-artifacts</id>
 								<phase>verify</phase>
-								<goals><goal>sign</goal></goals>
+								<goals>
+									<goal>sign</goal>
+								</goals>
 							</execution>
 						</executions>
 						<configuration>
-							<gpgArguments><arg>--pinentry-mode</arg><arg>loopback</arg></gpgArguments>
+							<gpgArguments>
+								<arg>--pinentry-mode</arg>
+								<arg>loopback</arg>
+							</gpgArguments>
 						</configuration>
 					</plugin>
 				</plugins>

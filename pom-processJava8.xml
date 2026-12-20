@@ -33,8 +33,9 @@
 		<skipFlattening>false</skipFlattening>
 		<argLine></argLine>
 		<jvm.module.opens.argLine></jvm.module.opens.argLine>
-		<!-- Exclude slow and benchmark tests by default. Run with -DexcludedTestGroups= to include all tests.
-		     "benchmark" marks assertion-free profiling classes that only emit reports; they are never run in CI. -->
+		<!-- Exclude slow and benchmark tests by default. Run with -DexcludedTestGroups= to include
+		all tests."benchmark" marks assertion-free profiling classes that only emit reports; they are never
+		run in CI. -->
 		<excludedTestGroups>slow,benchmark</excludedTestGroups>
 	</properties>
 	<licenses>
@@ -103,7 +104,8 @@
 			<scope>test</scope>
 		</dependency>
 		<dependency>
-			<!-- Layering rules for the planned module split; see src/test/java/neqsim/ArchitectureLayeringTest.java. -->
+			<!-- Layering rules for the planned module split; see
+			src/test/java/neqsim/ArchitectureLayeringTest.java. -->
 			<groupId>com.tngtech.archunit</groupId>
 			<artifactId>archunit</artifactId>
 			<version>1.5.1</version>
@@ -181,12 +183,16 @@
 					<execution>
 						<id>generate-s8-compatibility-api</id>
 						<phase>generate-sources</phase>
-						<goals><goal>run</goal></goals>
+						<goals>
+							<goal>run</goal>
+						</goals>
 						<configuration>
 							<target>
-								<ant antfile="${project.basedir}/devtools/s8-compat.xml" inheritAll="false">
-									<property name="source" location="${project.basedir}/src/main/java/neqsim/process/equipment/reactor"/>
-									<property name="output" location="${project.build.directory}/s8"/>
+								<ant antfile="${project.basedir}/devtools/s8-compat.xml"
+									inheritAll="false">
+									<property name="source"
+										location="${project.basedir}/src/main/java/neqsim/process/equipment/reactor" />
+									<property name="output" location="${project.build.directory}/s8" />
 								</ant>
 							</target>
 						</configuration>
@@ -201,8 +207,14 @@
 					<execution>
 						<id>include-s8-compatibility-api</id>
 						<phase>generate-sources</phase>
-						<goals><goal>add-source</goal></goals>
-						<configuration><sources><source>${project.build.directory}/s8</source></sources></configuration>
+						<goals>
+							<goal>add-source</goal>
+						</goals>
+						<configuration>
+							<sources>
+								<source>${project.build.directory}/s8</source>
+							</sources>
+						</configuration>
 					</execution>
 				</executions>
 			</plugin>
@@ -301,10 +313,12 @@
 				<artifactId>maven-surefire-plugin</artifactId>
 				<version>3.5.6</version>
 				<configuration>
-					<!-- Add test heap and required module opens for XStream reflection when running tests on JDK
+					<!-- Add test heap and required module opens for XStream reflection when running
+					tests on JDK
 					>= 17 -->
 					<argLine>${argLine} -Xmx3g ${jvm.module.opens.argLine}</argLine>
-					<!-- Keep class execution order identical across filesystems and operating systems. -->
+					<!-- Keep class execution order identical across filesystems and operating
+					systems. -->
 					<runOrder>alphabetical</runOrder>
 					<excludedGroups>${excludedTestGroups}</excludedGroups>
 				</configuration>
@@ -313,7 +327,8 @@
 				<artifactId>maven-failsafe-plugin</artifactId>
 				<version>3.5.6</version>
 				<configuration>
-					<!-- Add test heap and required module opens for XStream reflection when running tests on JDK
+					<!-- Add test heap and required module opens for XStream reflection when running
+					tests on JDK
 					>= 17 -->
 					<argLine>${argLine} -Xmx3g ${jvm.module.opens.argLine}</argLine>
 				</configuration>
