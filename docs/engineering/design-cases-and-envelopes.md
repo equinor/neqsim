@@ -126,6 +126,46 @@ a vessel on two sheets, an outlet-pressure valve and an omitted pressure indicat
 already merged inputs. It does not parse native drawings, prove a full equation rank, bind controllers
 or qualify dynamic and safety studies.
 
+### Derive inlets from a complete material register
+
+Use `SteadyStateIntake.prepareFromGraph(template, sheet, graph, omissions)` when the merged graph
+is authoritative for **every** material connection. Keep the equipment list, fluid definitions,
+stream conditions, ordered mixer references and recycle tear in the canonical template. Single inlets
+may be absent. If present, they must agree with the drawing. Pass the original case sheet so that a
+phase choice conflicting with a nozzle stops preparation. The template and graph remain unchanged.
+
+Each runtime unit needs one registered owner for this case. Bind a stream to a line or equipment
+asset. Map a pressure-changing valve to a `ThrottlingValve` and specify either a pressure drop or
+an outlet pressure. An omitted isolation valve needs a reason and must be outside the material path.
+Removing an in-line valve would change the pressure constraints, so this check never bypasses one.
+
+For example, the synthetic turndown case connects the HP separator to the letdown valve over two
+sheets. These are the direct `CONNECTS_TO` edges of the existing `EngineeringGraph`.
+
+| Edge ID | Source | Target | Role |
+| --- | --- | --- | --- |
+| HP-tie | HP | tie | `MATERIAL:liquidOut:inlet` |
+| tie-pipe | tie | pipe | `MATERIAL:outlet:inlet` |
+| pipe-letdown | pipe | letdown | `MATERIAL:outlet:inlet` |
+
+The excluded boundary `tie` has `resolved=true`, a nonblank `connectedDocumentReference` and
+registered occurrences on the two sheets. The excluded line `pipe` has negligible pressure loss
+in this study. Each continuation has exactly one incoming and one outgoing link. With no storage,
+loss or mixing along that path, the same material stream reaches the downstream valve. Preparation
+therefore assigns `HP.liquidOut` to `letdown.inlet`. A branch requires explicit equipment outside
+this profile. Detailed port and pipe-segment edges, when present, must agree with the direct links.
+
+Inspect `result.getMetadata().getAsJsonObject("engineeringIntake")` on success. The
+`materialPaths` entry keyed by `HP-tie` contains the ordered edge IDs, source reference and consumer.
+A pressure indicator attached through `HAS_PORT` to a process tap that `MEASURES` the line appears
+in `measurements` under its register ID with the value `HP.liquidOut`. It consumes no flow.
+This records the measurement location only. Signal and energy coupling require separate qualification.
+
+Run `SteadyMaterialProjectionTest` in the agentic module for the complete examples. The tests compare
+the two-sheet model at 2.5 kg/s with explicit canonical wiring and check gas, oil and water ports on
+the three-phase case. The graph must already be merged and use explicit material roles. This method
+does not pair raw off-page symbols, infer hydraulic losses, or infer controller actions.
+
 ## Complete executable example
 
 This Java 8 example creates a controlled methane feed, evaluates normal and maximum absolute-pressure cases, and

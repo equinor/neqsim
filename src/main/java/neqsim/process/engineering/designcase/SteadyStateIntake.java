@@ -78,6 +78,33 @@ public final class SteadyStateIntake {
   }
 
   /**
+   * Projects a complete registered material graph onto a detached single-area equipment list. Explicit inlets and case
+   * phase choices must agree with the graph. Use the ordinary prepare overload for partial registers.
+   *
+   * @param topology canonical units, fluid definitions, specifications and ordered mixer inlets
+   * @param sheet case values with provenance
+   * @param graph merged asset graph with material links
+   * @param omissions registered exclusions including passive lines and indicators
+   * @return unrun process and path evidence or diagnostics without a process
+   */
+  public static SimulationResult prepareFromGraph(JsonObject topology, EngineeringCaseSheet sheet,
+      EngineeringGraph graph, Map<String, String> omissions) {
+    try {
+      check(topology != null && sheet != null && graph != null && omissions != null,
+          "Supply equipment, case, graph and omissions");
+      JsonObject model = topology.deepCopy();
+      SteadyMaterialProjection projection = new SteadyMaterialProjection(model, graph);
+      JsonObject evidence = evidence(graph, sheet, omissions, projection.names());
+      JsonObject resolved = projection.resolve(sheet, evidence);
+      SimulationResult result = prepare(resolved);
+      return result.isSuccess() ? withEvidence(result, evidence) : result;
+    } catch (RuntimeException ex) {
+      return SimulationResult.error("MATERIAL_PROJECTION", "Cannot project graph: " + ex.getMessage(),
+          "Check registered paths and case specifications");
+    }
+  }
+
+  /**
    * Runs the shared validator, engineering checks and exact live wiring comparison in that order.
    *
    * @param topology canonical input
@@ -107,23 +134,34 @@ public final class SteadyStateIntake {
       check(!model.has("fluid") || !model.getAsJsonObject("fluid").has("e300FilePath"), "Embed E300 data");
       index(model);
       checkNetwork(model);
-      JsonObject evidence = graph == null ? null : evidence(graph, sheet, omissions);
+      JsonObject evidence = graph == null ? null : evidence(graph, sheet, omissions, units.keySet());
+      if (evidence != null) {
+        verifyLinks(graph, evidence.getAsJsonObject("bindings"));
+      }
       SimulationResult result = new JsonProcessBuilder().buildFromJsonObject(model);
       if (!result.isSuccess()) {
         return SimulationResult.failure(result.getErrors(), result.getWarnings());
       }
       check(!result.hasWarnings(), result.getWarnings().toString());
       checkLive(result.getProcessSystem());
-      if (evidence == null) {
-        return result;
-      }
-      JsonObject metadata = result.hasMetadata() ? result.getMetadata() : new JsonObject();
-      metadata.add("engineeringIntake", evidence);
-      return SimulationResult.success(result.getProcessSystem(), null, result.getWarnings(), metadata);
+      return evidence == null ? result : withEvidence(result, evidence);
     } catch (RuntimeException ex) {
       return SimulationResult.error("STEADY_INTAKE", "Cannot prepare model: " + ex.getMessage(),
           "Resolve the indicated specification or connection before running");
     }
+  }
+
+  /**
+   * Retains the builder metadata alongside the evidence for the selected study.
+   *
+   * @param result successful preparation
+   * @param evidence detached mapping record
+   * @return successful result including the mapping record
+   */
+  private static SimulationResult withEvidence(SimulationResult result, JsonObject evidence) {
+    JsonObject metadata = result.hasMetadata() ? result.getMetadata() : new JsonObject();
+    metadata.add("engineeringIntake", evidence);
+    return SimulationResult.success(result.getProcessSystem(), null, result.getWarnings(), metadata);
   }
 
   /**
@@ -451,9 +489,11 @@ public final class SteadyStateIntake {
    * @param graph merged graph
    * @param sheet resolved case
    * @param omissions explicit reasons keyed by registered node id
+   * @param names canonical runtime names in the selected model
    * @return retained case evidence
    */
-  private JsonObject evidence(EngineeringGraph graph, EngineeringCaseSheet sheet, Map<String, String> omissions) {
+  private static JsonObject evidence(EngineeringGraph graph, EngineeringCaseSheet sheet, Map<String, String> omissions,
+      Set<String> names) {
     graph.validateAssetOccurrences();
     JsonObject result = new JsonObject();
     result.addProperty("projectId", graph.getProjectId());
@@ -480,7 +520,7 @@ public final class SteadyStateIntake {
       for (Map<String, String> entry : identity.getBindings()) {
         if (sheet.getCaseId().equals(entry.get("designCaseId"))) {
           String target = entry.get("runtimeId");
-          check(units.containsKey(target), node.getId() + ": missing runtime object " + target);
+          check(names.contains(target), node.getId() + ": missing runtime object " + target);
           targets.add(target);
         }
       }
@@ -493,7 +533,6 @@ public final class SteadyStateIntake {
       }
     }
     check(excluded.size() == omissions.size(), "Unknown or already mapped omission");
-    verifyLinks(graph, included);
     result.add("bindings", included);
     result.add("omissions", excluded);
     return result;
@@ -567,7 +606,7 @@ public final class SteadyStateIntake {
    * @param key member name
    * @return nonblank identifier
    */
-  private static String text(JsonObject object, String key) {
+  static String text(JsonObject object, String key) {
     JsonElement item = object.get(key);
     check(item != null && item.isJsonPrimitive() && item.getAsJsonPrimitive().isString()
         && !item.getAsString().trim().isEmpty(), "Missing " + key);
@@ -580,7 +619,7 @@ public final class SteadyStateIntake {
    * @param valid condition to require
    * @param message diagnostic
    */
-  private static void check(boolean valid, String message) {
+  static void check(boolean valid, String message) {
     if (!valid) {
       throw new IllegalArgumentException(message);
     }
