@@ -118,9 +118,9 @@ class JavaDocLinksDocumentationTest(unittest.TestCase):
         release_notes = RELEASE_NOTES.read_text(encoding="utf-8")
 
         self.assertIn("JDK 21+ for the modern Maven build", guide)
-        self.assertRegex(
+        self.assertIn(
+            "The standard artifact and supported Python gateway use Java 17 or newer.",
             guide,
-            r"All current\s+artifacts require Java 17 or newer at runtime",
         )
         self.assertIn("Python 3.11+ (for repository tooling", guide)
         self.assertNotIn("Python 3.8+", guide)

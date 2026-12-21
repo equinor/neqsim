@@ -123,6 +123,14 @@ Verify the packaged library on Java 17 and the executable on Java 21.
 The [release workflows](../../.github/WORKFLOWS.md) block publication until
 reactor-wide Maven Central deployment, signing and attachments are qualified.
 
+`neqsim.util.validation` is split across the artifacts: `ValidationResult` stays
+in process because every `validateSetup()` returns it; the facade classes are
+packaged with the MCP server. The server embeds process and runner classes from
+the same reactor revision. The core distribution remains independent of the MCP
+server. Standalone Java 17 users should use
+`target/neqsim-<version>-shaded.jar`; the main `neqsim` JAR requires its Maven
+dependencies on the runtime classpath.
+
 `neqsim.process.util.monitor.FluidResponse` has been removed. Migrate imports to
 `neqsim.thermo.util.readwrite.FluidResponse` and recompile clients: the types of
 `FlashResult.getFluidResponse()` and `ThreePhaseSeparatorResponse` fluid fields

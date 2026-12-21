@@ -71,21 +71,17 @@ hooks being installed:
 - NEVER bypass the gate with `git commit --no-verify`.
 - Run `spotless:apply`, then `git add` the reformatted files, then commit.
 
-### MCP-First Calculation Policy (when an MCP server is available)
+### Calculation routing (when an MCP server is available)
 
 For any single NeqSim calculation (flash, PVT, process, standards, sizing, flow
-assurance, ...), check first whether a curated `mcp_neqsim_*` tool covers it
+assurance, ...), prefer a suitable curated `mcp_neqsim_*` tool when it covers it
 (`runFlash`, `runProcess`, `runPVT`, `getPhaseEnvelope`, `sizeEquipment`,
-`calculateStandard`, `runFlowAssurance`, `runBatch`, ...) and use it directly —
-confirm field names with `getSchema`/`validateInput` first. If no curated tool
-matches, try the generic `runCapability` route (`search` -> `inspectApi` ->
-invoke) before writing code. Only fall back to the Python API (`import
-neqsim`) or Java in a checkout when MCP genuinely cannot do the job
-(`runCapability` reports `inspect-only`, or the task needs loops, plotting,
-state, notebooks, or reports), or when the task lives inside `/solve-task`
-(task folders, validators, report generation are Python-only). If NeqSim
-itself lacks the capability, implement it in Java with tests rather than
-working around the gap in Python. See the `neqsim-api-patterns` skill §
+`calculateStandard`, `runFlowAssurance`, `runBatch`, ...); confirm field names
+with `getSchema`/`validateInput` first. The generic `runCapability` route
+(`search` -> `inspectApi` -> invoke) is another option. Use reproducible Python
+or Java when better suited, especially to verify source-checkout behavior when
+the MCP server runs a different version. State the calculation source and version
+and preserve the checkout-class requirements below. See the `neqsim-api-patterns` skill §
 "MCP server vs. Python/Java API" for the full decision matrix.
 
 ### Continuous Improvement of Agents & Skills (always-on default)
@@ -1746,7 +1742,7 @@ When writing documentation that includes Java or Python code examples:
 ---
 
 - **Mission Focus**: NeqSim is a Java toolkit for thermodynamics and process simulation; changes usually affect physical property models (`src/main/java/neqsim/thermo`) or process equipment (`src/main/java/neqsim/process`).
-- **MCP-First Calculation Policy (MANDATORY when an MCP server is available)**: For any single NeqSim calculation (flash, PVT, process, standards, sizing, ...), check first whether a curated `mcp_neqsim_*` tool covers it and use it. If no curated tool matches, try the generic `runCapability` route (`search` → `inspectApi` → invoke) before writing code. Only fall back to the Python API (`import neqsim`) or Java in a checkout when MCP cannot do the job (inspect-only route, needs loops/plotting/state/notebooks/reports) or the task lives inside `/solve-task`. If NeqSim itself lacks the capability, implement it in Java (+ tests) rather than working around the gap in Python. See `neqsim-api-patterns` skill § "MCP server vs. Python/Java API".
+- **Calculation routing:** Prefer a suitable curated `mcp_neqsim_*` tool for a single calculation, or consider `runCapability` (`search` → `inspectApi` → invoke). Reproducible Python or Java is also appropriate when it better fits the request, especially when testing checkout behavior against a different MCP version. State the calculation source and version. If NeqSim itself lacks the capability, implement it in Java (+ tests) rather than working around the gap in Python. See `neqsim-api-patterns` skill § "MCP server vs. Python/Java API".
 - **Architecture Overview**: Packages map to the seven base modules in docs/modules.md; keep new code within the existing package boundaries so thermodynamic, property, and process layers stay decoupled.
 - **Property Initialization After Flash (CRITICAL)**: After any flash calculation (`TPflash`, `PHflash`, `PSflash`, etc.), you MUST call `fluid.initProperties()` before reading physical/transport properties. `init(3)` alone does NOT initialize transport properties (viscosity, thermal conductivity). Use `fluid.initProperties()` which calls both `init(2)` + `initPhysicalProperties()`. Without this, `getViscosity()`, `getThermalConductivity()`, and `getDensity()` may return **zero**.
 - **Phase Envelope Branch Labels (CRITICAL)**: When using `calcPTphaseEnvelope(true, 1.0)` (bubblePointFirst=true), `getBubblePointTemperatures()` returns physically DEW curve data and `getDewPointTemperatures()` returns physically BUBBLE curve data (labels are swapped). **Always classify branches by physical reasoning**: the branch with the higher maximum temperature is the dew curve (contains cricondentherm). See `neqsim-api-patterns` skill for the correct pattern.

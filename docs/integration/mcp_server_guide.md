@@ -42,6 +42,11 @@ The core JARs contain the public simulation and validation APIs. Access the
 MCP runners through the server over STDIO or HTTP. See the
 [4.0 migration guide](../development/BUILD.md#migrating-to-neqsim-40).
 
+Runners, schemas, examples, capability descriptors, and response contracts have
+focused JUnit coverage. The runners remain separate from the Quarkus transport,
+so they can be reused by another interface. The server is included in the reactor
+only with the `server` profile; the core distribution remains independent.
+
 ### Build and release version contract
 
 The server has its own executable artifact version. Its fallback core

@@ -81,8 +81,9 @@ UID alone.
    `neqsim-mcp-server/pom.xml`. The MCP server's own artifact version is
    separate; do not change it as part of a NeqSim core version bump. MCP CI
    checks that the MCP POM fallback revision matches the root core revision
-   and that the server embeds matching `neqsim-process` metadata and classes
-   alongside the runner classes compiled from this checkout. Run
+   and that the server resolves the matching `neqsim-process` revision and
+   embeds its metadata and classes alongside the runner classes compiled from
+   this checkout. Run
    `python neqsim-mcp-server/tests/protocol/test_artifact_version_contract.py`
    after packaging when validating this contract.
 2. Classify all included changes by the decision table and choose the
