@@ -130,6 +130,15 @@
             <version>${neqsim.version}</version>
         </dependency>
 
+        <!-- The combined SpotBugs input includes annotations from core classes. -->
+        <dependency>
+            <groupId>com.github.spotbugs</groupId>
+            <artifactId>spotbugs-annotations</artifactId>
+            <version>4.10.5</version>
+            <scope>provided</scope>
+            <optional>true</optional>
+        </dependency>
+
         <!-- OpenTelemetry tracing — distributed observability/governance for the
              HTTP transport. Tool invocations are traced and exportable to an OTLP
              collector. Disabled by default (see application.properties) so STDIO /

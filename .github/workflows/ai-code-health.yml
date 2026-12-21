@@ -26,6 +26,7 @@ jobs:
       - name: Check source contracts and unused locals
         run: |
           ./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process validate checkstyle:check pmd:check
+          ./mvnw -B -ntp -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
           ./mvnw -B -ntp -f neqsim-mcp-server/pom.xml -Pcode-health-source validate checkstyle:check pmd:check
       - uses: astral-sh/setup-uv@v10.4.2
         with:

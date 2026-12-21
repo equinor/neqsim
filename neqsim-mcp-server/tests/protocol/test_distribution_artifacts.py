@@ -6,7 +6,10 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
-from test_artifact_version_contract import compiled_classes
+if __package__:
+    from .test_artifact_version_contract import compiled_classes
+else:
+    from test_artifact_version_contract import compiled_classes
 
 ROOT = Path(__file__).resolve().parents[3]
 VERSION = os.environ.get("NEQSIM_DISTRIBUTION_VERSION") or ET.parse(

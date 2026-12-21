@@ -152,6 +152,29 @@ def test_legacy_embedded_mcp_output_forces_compile_even_when_modules_exist(
     assert captured == [tmp_path]
 
 
+def test_transport_only_mcp_output_forces_compile(monkeypatch, tmp_path):
+    for name in (
+        "target/classes/neqsim/thermo/System.class",
+        "neqsim-mcp-server/target/classes/neqsim/mcp/server/Server.class",
+    ):
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    compiled = []
+    monkeypatch.setattr(neqsim_dev_setup, "_is_source_checkout", lambda root: True)
+    monkeypatch.setattr(neqsim_dev_setup, "_ensure_checkout_jdk", lambda: "/jdk21/libjvm")
+    monkeypatch.setattr(neqsim_dev_setup.jpype, "isJVMStarted", lambda: False)
+    monkeypatch.setattr(neqsim_dev_setup, "_run_compile", lambda root: compiled.append(root))
+    monkeypatch.setattr(neqsim_dev_setup, "_jvm_args", lambda: [])
+    monkeypatch.setattr(neqsim_dev_setup, "_build_dependency_classpath", lambda root: [])
+    monkeypatch.setattr(neqsim_dev_setup.jpype, "startJVM", lambda *args, **kwargs: None)
+    monkeypatch.setattr(neqsim_dev_setup, "_attach_source", lambda *args, **kwargs: None)
+
+    neqsim_dev_setup.neqsim_init(project_root=tmp_path, verbose=False)
+
+    assert compiled == [tmp_path]
+
+
 def test_checkout_rejects_running_old_jvm(monkeypatch, tmp_path):
     monkeypatch.setattr(neqsim_dev_setup, "_is_source_checkout", lambda root: True)
     monkeypatch.setattr(neqsim_dev_setup, "_ensure_checkout_jdk", lambda: "/jdk21/libjvm")
