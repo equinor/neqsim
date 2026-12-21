@@ -85,9 +85,17 @@ def assert_packaged_modules_match() -> None:
         f"neqsim-mcp-server-{server_version}-runner.jar"
     )
     assert_jar_modules_match(jar_path, core_revision)
+    classes_dir = MCP_SERVER_ROOT / "target" / "classes"
+    if not (classes_dir / "neqsim/mcp/runners/FlashRunner.class").is_file():
+        raise AssertionError(f"MCP runners are missing from {classes_dir}")
     with zipfile.ZipFile(jar_path) as archive:
-        if "neqsim/mcp/runners/FlashRunner.class" not in archive.namelist():
-            raise AssertionError(f"MCP runners are missing from {jar_path}")
+        packaged_names = set(archive.namelist())
+        for path in sorted((classes_dir / "neqsim").rglob("*.class")):
+            name = path.relative_to(classes_dir).as_posix()
+            if name.startswith("neqsim/mcp/server/"):
+                continue  # Quarkus transport is outside the relocated runner layer.
+            if name not in packaged_names or archive.read(name) != path.read_bytes():
+                raise AssertionError(f"{jar_path} is missing the current MCP class {name}")
     for module, directory in (("neqsim-process", REPOSITORY_ROOT / "target"),):
         module_jar = directory / f"{module}-{core_revision}.jar"
         assert_jar_contains_module(jar_path, module_jar)
