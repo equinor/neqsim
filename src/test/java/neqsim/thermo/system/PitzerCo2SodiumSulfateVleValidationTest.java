@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.thermodynamicoperations.flashops.saturationops.ElectrolytePhaseBoundaryResult;
@@ -96,6 +97,76 @@ class PitzerCo2SodiumSulfateVleValidationTest extends neqsim.NeqSimTest {
     assertTrue(maximumEquivalentMolarVolume / minimumEquivalentMolarVolume > 2.0);
   }
 
+  /**
+   * Separates gas- and aqueous-phase pressure responses without changing the converged compositions.
+   *
+   * <p>
+   * Each retained boundary state is reinitialized at the experimental pressure without flashing. The exact fugacity
+   * identity then separates the SRK gas response from the current Pitzer aqueous response. This diagnostic does not fit
+   * a pressure correction or treat total pressure as gas fugacity.
+   * </p>
+   *
+   * @throws IOException if the reviewed validation fixture cannot be read
+   */
+  @Test
+  void sameCompositionPressureStepSeparatesGasAndAqueousFugacityResponses() throws IOException {
+    double minimumGasLogFugacityChange = Double.POSITIVE_INFINITY;
+    double maximumGasLogFugacityChange = Double.NEGATIVE_INFINITY;
+    double minimumAqueousLogFugacityChange = Double.POSITIVE_INFINITY;
+    double maximumAqueousLogFugacityChange = Double.NEGATIVE_INFINITY;
+    double minimumRemainingLogFugacityMismatch = Double.POSITIVE_INFINITY;
+    double maximumRemainingLogFugacityMismatch = Double.NEGATIVE_INFINITY;
+
+    for (ReferenceState state : readReferenceStates()) {
+      SystemPitzer system = createSystem(state);
+      ElectrolytePhaseBoundaryResult result = calculateBubblePressure(system);
+      PhaseInterface boundaryGas = system.getPhase(PhaseType.GAS);
+      PhaseInterface boundaryAqueous = system.getPhase(PhaseType.AQUEOUS);
+      double[] gasComposition = moleFractions(boundaryGas);
+      double[] aqueousComposition = moleFractions(boundaryAqueous);
+      double boundaryGasFugacity = boundaryGas.getFugacity("CO2");
+      double boundaryAqueousFugacity = boundaryAqueous.getFugacity("CO2");
+      double boundaryLogFugacityResidual = Math.log(boundaryGasFugacity / boundaryAqueousFugacity);
+      double boundaryWaterActivity = waterActivity(boundaryAqueous);
+
+      system.setPressure(state.pressureBara);
+      system.init(1);
+
+      PhaseInterface measuredPressureGas = system.getPhase(PhaseType.GAS);
+      PhaseInterface measuredPressureAqueous = system.getPhase(PhaseType.AQUEOUS);
+      assertCompositionUnchanged(gasComposition, measuredPressureGas, state.pointId + " gas");
+      assertCompositionUnchanged(aqueousComposition, measuredPressureAqueous, state.pointId + " aqueous");
+      assertEquals(boundaryWaterActivity, waterActivity(measuredPressureAqueous), 1.0e-12, state.pointId);
+      assertTrue(result.getMaximumMaterialBalanceResidual() <= 1.0e-7, state.pointId);
+      assertTrue(Math.abs(result.getAqueousChargeMolality()) <= 1.0e-8, state.pointId);
+      assertTrue(result.getMaximumIonMoleFractionOutsideAqueous() <= 1.0e-30, state.pointId);
+      assertTrue(Math.abs(boundaryLogFugacityResidual) <= 1.0e-5, state.pointId);
+
+      double gasLogFugacityChange = Math.log(measuredPressureGas.getFugacity("CO2") / boundaryGasFugacity);
+      double aqueousLogFugacityChange = Math.log(measuredPressureAqueous.getFugacity("CO2") / boundaryAqueousFugacity);
+      double remainingLogFugacityMismatch = Math
+          .log(measuredPressureGas.getFugacity("CO2") / measuredPressureAqueous.getFugacity("CO2"));
+
+      assertEquals(gasLogFugacityChange - aqueousLogFugacityChange + boundaryLogFugacityResidual,
+          remainingLogFugacityMismatch, 1.0e-12, state.pointId);
+      assertTrue(gasLogFugacityChange > 0.0, state.pointId);
+      assertTrue(remainingLogFugacityMismatch > 0.0, state.pointId);
+      minimumGasLogFugacityChange = Math.min(minimumGasLogFugacityChange, gasLogFugacityChange);
+      maximumGasLogFugacityChange = Math.max(maximumGasLogFugacityChange, gasLogFugacityChange);
+      minimumAqueousLogFugacityChange = Math.min(minimumAqueousLogFugacityChange, aqueousLogFugacityChange);
+      maximumAqueousLogFugacityChange = Math.max(maximumAqueousLogFugacityChange, aqueousLogFugacityChange);
+      minimumRemainingLogFugacityMismatch = Math.min(minimumRemainingLogFugacityMismatch, remainingLogFugacityMismatch);
+      maximumRemainingLogFugacityMismatch = Math.max(maximumRemainingLogFugacityMismatch, remainingLogFugacityMismatch);
+    }
+
+    assertEquals(0.28645019, minimumGasLogFugacityChange, 1.0e-8);
+    assertEquals(0.32381171, maximumGasLogFugacityChange, 1.0e-8);
+    assertEquals(0.0, minimumAqueousLogFugacityChange, 1.0e-12);
+    assertEquals(0.0, maximumAqueousLogFugacityChange, 1.0e-12);
+    assertEquals(0.28645019, minimumRemainingLogFugacityMismatch, 1.0e-8);
+    assertEquals(0.32381171, maximumRemainingLogFugacityMismatch, 1.0e-8);
+  }
+
   @Test
   void malformedReferenceStateReportsPointContext() {
     String[] fields = {"invalid-point", "not-a-number", "0.01", "323.15", "75.0", "1.0", "50.0"};
@@ -108,6 +179,15 @@ class PitzerCo2SodiumSulfateVleValidationTest extends neqsim.NeqSimTest {
   }
 
   private static ElectrolytePhaseBoundaryResult calculateBubblePressure(ReferenceState state) {
+    return calculateBubblePressure(createSystem(state));
+  }
+
+  private static ElectrolytePhaseBoundaryResult calculateBubblePressure(SystemPitzer system) {
+    return new ThermodynamicOperations(system).electrolytePhaseBoundaryPressureFlash(PhaseType.GAS, 1.0, 200.0, 0.02,
+        30);
+  }
+
+  private static SystemPitzer createSystem(ReferenceState state) {
     double saltFormulaMoles = state.saltMolality;
     double carbonDioxideMoles = state.carbonDioxideLiquidMoleFraction / (1.0 - state.carbonDioxideLiquidMoleFraction)
         * (WATER_MOLES_PER_KILOGRAM + saltFormulaMoles);
@@ -120,8 +200,28 @@ class PitzerCo2SodiumSulfateVleValidationTest extends neqsim.NeqSimTest {
     system.applyPhreeqcCo2SodiumSulfateParameters();
     system.setMixingRule("classic");
     system.setMultiPhaseCheck(true);
-    return new ThermodynamicOperations(system).electrolytePhaseBoundaryPressureFlash(PhaseType.GAS, 1.0, 200.0, 0.02,
-        30);
+    return system;
+  }
+
+  private static double[] moleFractions(PhaseInterface phase) {
+    double[] composition = new double[phase.getNumberOfComponents()];
+    for (int component = 0; component < composition.length; component++) {
+      composition[component] = phase.getComponent(component).getx();
+    }
+    return composition;
+  }
+
+  private static void assertCompositionUnchanged(double[] expected, PhaseInterface phase, String context) {
+    assertEquals(expected.length, phase.getNumberOfComponents(), context);
+    for (int component = 0; component < expected.length; component++) {
+      assertEquals(expected[component], phase.getComponent(component).getx(), 1.0e-14,
+          context + " " + phase.getComponent(component).getComponentName());
+    }
+  }
+
+  private static double waterActivity(PhaseInterface aqueousPhase) {
+    int water = aqueousPhase.getComponent("water").getComponentNumber();
+    return aqueousPhase.getActivityCoefficient(water, water) * aqueousPhase.getComponent(water).getx();
   }
 
   private static List<ReferenceState> readReferenceStates() throws IOException {
