@@ -99,6 +99,16 @@ class RoutingTest(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(self.routes([path])[1])
 
+    def test_documentation_job_installs_core_before_running_mcp_tests(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        job = workflow.split("  test_documentation:\n", 1)[1].split(
+            "\n  test_javadoc:", 1
+        )[0]
+        self.assertLess(
+            job.index("-pl :neqsim-process -am install"),
+            job.index("-pl :neqsim-mcp-server -am test"),
+        )
+
 
 class SelectionTest(unittest.TestCase):
     """Fail closed on stale, duplicate or empty inventories."""

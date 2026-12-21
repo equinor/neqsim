@@ -113,6 +113,9 @@ jobs:
           set -euo pipefail
           core_tests=$(python3 .github/scripts/documentation_junit_tests.py core)
           mcp_tests=$(python3 .github/scripts/documentation_junit_tests.py mcp)
+          # Quarkus resolves the process artifact from the local Maven repository.
+          ./mvnw -B -ntp -pl :neqsim-process -am install \
+            -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
           ./mvnw -B -ntp -Pserver -pl :neqsim-mcp-server -am test \
             "-Dtest=$core_tests,$mcp_tests" \
             "-DexcludedTestGroups=" -Djacoco.skip=true -Dsurefire.failIfNoSpecifiedTests=true

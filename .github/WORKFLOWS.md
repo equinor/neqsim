@@ -33,6 +33,8 @@ also run. When adding or changing a documentation-reading test, update this inve
 The selector checks that every entry exists in exactly one module, but cannot discover
 an indirect documentation read automatically. The normal full suites continue to run
 these classes on Java changes; the inventory does not remove coverage from them.
+The job installs the current process module before running the MCP tests because
+Quarkus resolves that dependency from the local Maven repository.
 
 The model-specification and slow-test steps retry Maven once after 10 seconds only
 when it reports a plugin or dependency resolution failure, such as a Maven Central
@@ -91,7 +93,7 @@ requests publication. Manual dispatch remains available for releases and repairs
 
 | Workflow | Actions Display Name | Events | Responsibility and Side Effects |
 |---|---|---|---|
-| [ai-code-health.yml](workflows/ai-code-health.yml) | [AI] Code Health | PR, push, manual | Native Checkstyle, PMD and SpotBugs gates for blocking rules; broader analyzer reports and coding-grader smoke tests. |
+| [ai-code-health.yml](workflows/ai-code-health.yml) | [AI] Code Health | PR, push, manual | Native Checkstyle, PMD and SpotBugs gates for blocking rules; broader analyzer reports and coding-grader smoke tests. The static-analysis compile step has a 3 GiB Maven heap for Quarkus packaging; analysis steps retain the 1 GiB limit. |
 | [ai-devtools-python-tests.yml](workflows/ai-devtools-python-tests.yml) | [AI] Devtools Python Tests | PR, push | Python toolkit, hermetic agent installation/discovery, production guard, and ledger tests. |
 | [ai-pvt-study-qualification.yml](workflows/ai-pvt-study-qualification.yml) | [AI] PVT Study Qualification | PR, master push, manual | Compiled-source forward proxy, strict oil and condensate CLI studies, and numerical holdout. |
 | [ai-skills-and-agents-lint.yml](workflows/ai-skills-and-agents-lint.yml) | [AI] Skills and Agents Lint | PR, push | Agent/skill structure, API references, and mapping consistency. |
