@@ -26,7 +26,10 @@ public class TransportPropertyCapabilityTest {
   @Test
   void evidenceInventoryMatchesCurrentTestSources() throws IOException {
     try (Stream<Path> sources = Files.walk(Paths.get("neqsim-mcp-server/src/test/java/neqsim/mcp"))) {
-      long count = sources.filter(path -> path.getFileName().toString().endsWith("Test.java")).count();
+      long count = sources.filter(path -> {
+        String name = path.getFileName().toString();
+        return name.endsWith("Test.java") || name.endsWith("Tests.java");
+      }).count();
       JsonObject tests = McpEvidenceInventory.build().getAsJsonObject("tests");
       assertEquals(count, tests.get("javaTestClassCount").getAsLong());
     }
