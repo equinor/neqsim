@@ -2217,28 +2217,28 @@ void testBasicCase() {
 **Estimated complexity:** Small (1-2 days) / Medium (3-5 days) / Large (1-2 weeks)
 ```
 
-### 6.3 — Implementation During Task (MANDATORY, not optional)
+### 6.3 — Implementation During Task (when appropriate)
 
-A gap that blocked or slowed THIS task is closed in THIS task. Deferring it to a
-proposal is only acceptable when the fix is genuinely larger than the task
-itself — and then the NIP must say why.
+Assess whether implementing a gap is appropriate within the task and authorized
+scope. Otherwise record its impact, any workaround and proposed follow-up.
+Do not present an unvalidated workaround as a validated result.
 
-For a NeqSim gap:
+When implementing a NeqSim gap:
 
 1. **Implement the Java class** under the appropriate package (Java 8 only)
 2. **Write complete JavaDoc** (per MANDATORY requirements)
 3. **Add a JUnit 5 test** with physical validation
 4. **Format**: `./mvnw spotless:apply` (Windows: `mvnw.cmd spotless:apply`), then verify `./mvnw test -Dtest=...`. CI runs `spotless:check` and fails on any unformatted file; use the wrapper, never bare `mvn`.
 5. **Use the new class** in the task notebook — a class nothing calls is not evidence
-6. **Include in the PR** as a NeqSim contribution before the task closes
+6. Prepare a NeqSim contribution when authorized and appropriate.
 
-For an agent or skill gap (a wrong/missing API recipe, an undocumented gotcha, a
+When fixing an agent or skill gap (a wrong/missing API recipe, an undocumented gotcha, a
 missing hand-off between two skills, a useful new composition): edit the
 `SKILL.md` / `*.agent.md` in the right repo — community content stays
 plant-agnostic, site-specific detail goes to the enterprise repos — and update
 the "Loaded skills" / router guidance if the pipeline changed.
 
-Then record it in **both** places, every task:
+Record identified gaps and changes in **both** places:
 
 - `step1_scope_and_research/neqsim_improvements.md` → section 1 "Delivered"
 - `results.json` → `improvements` array, e.g.
@@ -2254,7 +2254,7 @@ Then record it in **both** places, every task:
 
 If nothing needed changing, say so explicitly — `validate_task_results.py`
 warns on a silent record, because silence means the question was never asked.
-Never ask the user for permission to do this step.
+Publishing changes requires the user's authorization.
 
 This turns every task into a potential NeqSim enhancement — the development
 flywheel: **task → gap → implementation → better next task**.
@@ -2472,7 +2472,7 @@ Add these sections to the report (as `manual_sections` entries in
 18. **After first draft, always self-review calculations.** Before delivering, re-read every formula cell and check: correct signs (revenue positive, cost negative in cash flow), no double-counting (CAPEX in both investment and operating cost), correct time indexing (year-0 vs year-1), tax model matches the jurisdiction's actual law.
 19. **Units matter.** Kelvin for constructors, unit strings for setters. Always state units in output.
 20. **No `pip install neqsim` for local task notebooks or runner scripts.** Use `neqsim_dev_setup.py` and `ns.*`/`ns.JClass(...)` so runner jobs use workspace Java classes.
-21. **Extend NeqSim when gaps are found.** When a task needs a capability NeqSim lacks, don't just work around it — write a NIP in `neqsim_improvements.md`, and when feasible within the session, implement the new Java class with complete JavaDoc and JUnit tests. This is a primary output of the agent, not a side activity. For minor one-off gaps, document the limitation and Python workaround used.
+21. **Record NeqSim gaps.** Document material gaps, limitations and workarounds in `neqsim_improvements.md`. Implement an improvement with JavaDoc and JUnit tests when appropriate to the task and authorized scope; otherwise record follow-up.
 22. **Engineering interpretation matters.** Reports should explain what results mean, not just what the numbers are. In Design/Development mode, every key result needs context, implication, and recommendation. In Screening mode, brief interpretation of key findings is sufficient.
 23. **Answer the insight questions.** When Phase 1.5 was performed, engineering insight questions should be explicitly answered in the report conclusions.
 24. **Discuss key figures proportionately.** Provide discussion cells for all decision-critical figures, and for all figures in Design/Development mode deliverables. Populate `figure_discussion` accordingly.

@@ -198,20 +198,19 @@ This agent's value comes from two things — and both depend on NeqSim:
    correlations when a NeqSim class exists for the calculation. The rigour of the
    answer comes from the rigour of the underlying thermodynamic engine.
 
-2. **Extend NeqSim when a needed capability is missing.** When a task
+2. **Record missing capabilities.** When a task
    reveals a gap — a missing equipment model, an unsupported correlation,
    an incomplete standard — the agent doesn't just work around it. It
    writes a NeqSim Improvement Proposal (NIP), and when feasible,
-   implements the new Java class with JavaDoc and JUnit tests during
-   the same session. Every solved task makes NeqSim more capable for
-   the next task.
+   implements a suitable Java change with JavaDoc and JUnit tests within
+   the authorized scope. Otherwise it records the limitation and follow-up.
 
 This creates a **development flywheel**:
 
 ```
- Task → uses NeqSim API → discovers gap → implements improvement → PR back to NeqSim
-                                                                         ↓
-                                                          next task has better API
+ Task → uses NeqSim API → discovers gap → records or implements improvement
+                                                   ↓
+                                      evidence for the next task
 ```
 
 The interaction between solving tasks and developing NeqSim is the agent's
@@ -328,10 +327,8 @@ monitoring or scheduling inside the one-shot task folder.
 
 ### Continuous Improvement Rule (always-on default)
 
-Improving the agents and skills you use — their cooperation — **and the NeqSim
-codebase** is part of solving the task, not an optional extra. This is default
-behaviour: never ask permission, and do it in the same session. As you work,
-whenever you:
+Record material gaps in the agents, skills and NeqSim codebase. As you work,
+look for situations where you:
 
 - rediscover something that should already have been documented (naming
   conventions, API signatures, data-source patterns, gotchas),
@@ -342,7 +339,10 @@ whenever you:
 - or find that NeqSim is missing a class, method, correlation, or standard the
   task needs (or an existing one is wrong/awkward),
 
-then implement the improvement:
+Then decide whether a fix is appropriate within the task and authorized scope.
+Otherwise record the limitation, impact and proposed follow-up; do not treat an
+unimplemented improvement as evidence that the underlying result is validated.
+When implementing:
 
 - **Agents/skills:** fix or extend the relevant `SKILL.md` / `*.agent.md`, add
   the missing pattern or gotcha, and — importantly — improve the **cooperation**
@@ -382,7 +382,7 @@ Stop when all are true:
 - The engineering question is answered
 - Validation is proportionate and documented
 - Major assumptions are visible
-- The agents/skills used have been improved where the task revealed a gap
+- Material agent/skill gaps have been fixed or recorded with follow-up
 - NeqSim code has been improved (or a NIP recorded) where the task revealed a
   missing or awkward capability
 - Additional work would mostly add documentation rather than decision value

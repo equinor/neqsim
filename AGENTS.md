@@ -227,10 +227,10 @@ Non-negotiables:
    language from `report.language`. Hand-written prose goes in
    `step3_report/report_sections.json` — **never open, edit or copy `generate_report.py`**
    (~320 KB). The report run also writes `WORK_RECORD.md`; fill its narrative blocks.
-6. **Improve the tooling every task** (Java + JUnit for NeqSim gaps, `SKILL.md`/`*.agent.md`
-   for tooling gaps), commit and push each fix to the repo that owns it, and record it in
-   `neqsim_improvements.md` and `results.json` `improvements` (or state that nothing was needed).
-   Never commit task output or company data to a code repo.
+6. **Capture material tooling gaps:** record their impact and any improvements in
+   `neqsim_improvements.md` and `results.json` `improvements` (or state that none were found).
+   Fix a gap in its owning repository when appropriate to the task and authorized scope;
+   otherwise record limitations and follow-up. Never commit task output or company data.
 7. **Close the loop upstream.** Prefer the connected GitHub capability when available or required.
    Honor existing user/campaign authorization for issues and PRs; otherwise ask once whether
    to file it on `equinor/neqsim` now: `neqsim file-issue <task>` (`--list` to preview, `--pr` to
@@ -263,9 +263,9 @@ Full rules: AGENT_REFERENCE.md Part B.
 
 ## Continuous improvement
 
-Improving the docs, agents and skills used — and their hand-offs — is part of every task, not a
-follow-up. Fix missing patterns, API signatures and gotchas in the owning `SKILL.md`/`*.agent.md`,
-add cross-references both ways, and keep site-specific detail in the enterprise repos.
+Record material gaps in the docs, agents, skills and their hand-offs. Fix them when appropriate
+to the task and authorized scope; otherwise document the limitation and follow-up. Keep
+site-specific detail in the enterprise repos.
 
 **Where new agents, skills and tooling go (mandatory):**
 - Equinor- or company-specific content (internal systems, shares, asset data, TRs, policy) goes in
