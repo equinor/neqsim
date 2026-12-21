@@ -215,20 +215,9 @@ def test_reuses_running_jvm_without_locating_another_jdk(monkeypatch, tmp_path):
     core_classes.mkdir(parents=True)
     (tmp_path / "pom.xml").touch()
 
-    location = SimpleNamespace(
-        toURI=lambda: SimpleNamespace(getPath=lambda: str(runner.parents[3]))
-    )
-    protection_domain = SimpleNamespace(
-        getCodeSource=lambda: SimpleNamespace(getLocation=lambda: location)
-    )
-    runner_class = SimpleNamespace(
-        class_=SimpleNamespace(getProtectionDomain=lambda: protection_domain)
-    )
-
     def java_class(name):
-        if name == "java.lang.System":
-            return SimpleNamespace(getProperty=lambda _name: "21")
-        return runner_class
+        assert name == "java.lang.System"
+        return SimpleNamespace(getProperty=lambda _name: "21")
 
     monkeypatch.setattr(neqsim_dev_setup, "_is_source_checkout", lambda _root: True)
     monkeypatch.setattr(neqsim_dev_setup, "_ensure_jvm_available", lambda _verbose: None)
@@ -238,6 +227,9 @@ def test_reuses_running_jvm_without_locating_another_jdk(monkeypatch, tmp_path):
         lambda: pytest.fail("A running JVM does not need JDK discovery"),
     )
     monkeypatch.setattr(neqsim_dev_setup, "_attach_source", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        neqsim_dev_setup, "loaded_neqsim_source", lambda _probe: runner.parents[3]
+    )
     monkeypatch.setattr(neqsim_dev_setup.jpype, "isJVMStarted", lambda: True)
     monkeypatch.setattr(neqsim_dev_setup.jpype, "JClass", java_class)
     monkeypatch.setattr(neqsim_dev_setup, "changed_since_jvm_start", lambda _source: None)
@@ -255,21 +247,61 @@ def test_reused_mcp_runner_must_match_requested_build(monkeypatch, tmp_path):
     other_classes = tmp_path / "old-build/classes"
     other_classes.mkdir(parents=True)
 
-    location = SimpleNamespace(
-        toURI=lambda: SimpleNamespace(getPath=lambda: str(other_classes))
-    )
-    protection_domain = SimpleNamespace(
-        getCodeSource=lambda: SimpleNamespace(getLocation=lambda: location)
-    )
     monkeypatch.setattr(
-        neqsim_dev_setup.jpype,
-        "JClass",
-        lambda _name: SimpleNamespace(
-            class_=SimpleNamespace(getProtectionDomain=lambda: protection_domain)
-        ),
+        neqsim_dev_setup, "loaded_neqsim_source", lambda _probe: other_classes
     )
 
     with pytest.raises(neqsim_dev_setup.NeqSimSourceMismatchError, match="different build"):
+        neqsim_dev_setup._verify_mcp_runner_source(classes)
+
+
+@pytest.mark.parametrize(
+    ("uri_string", "uri_path"),
+    [
+        ("file:/C:/work/project/target/classes/", "/C:/work/project/target/classes/"),
+        ("file://server/share/project/target/classes/", "/share/project/target/classes/"),
+    ],
+    ids=["windows-drive", "windows-unc"],
+)
+def test_mcp_runner_uses_java_filesystem_uri_conversion(
+    monkeypatch, tmp_path, uri_string, uri_path
+):
+    classes = tmp_path / "target/classes"
+    runner = classes / "neqsim/mcp/runners/FlashRunner.class"
+    runner.parent.mkdir(parents=True)
+    runner.touch()
+    uri = SimpleNamespace(toString=lambda: uri_string, getPath=lambda: uri_path)
+    location = SimpleNamespace(getProtocol=lambda: "file", toURI=lambda: uri)
+    java_class = SimpleNamespace(
+        getProtectionDomain=lambda: SimpleNamespace(
+            getCodeSource=lambda: SimpleNamespace(getLocation=lambda: location)
+        )
+    )
+    converted_uris = []
+
+    def convert(value):
+        converted_uris.append(value)
+        return str(classes)
+
+    def jclass(name):
+        if name == "java.nio.file.Paths":
+            return SimpleNamespace(get=convert)
+        assert name == "neqsim.mcp.runners.FlashRunner"
+        return SimpleNamespace(class_=java_class)
+
+    monkeypatch.setattr(neqsim_dev_setup.jpype, "JClass", jclass)
+    neqsim_dev_setup._verify_mcp_runner_source(classes)
+    assert converted_uris == [uri]
+
+
+def test_mcp_runner_without_a_code_source_is_rejected(monkeypatch, tmp_path):
+    classes = tmp_path / "target/classes"
+    runner = classes / "neqsim/mcp/runners/FlashRunner.class"
+    runner.parent.mkdir(parents=True)
+    runner.touch()
+    monkeypatch.setattr(neqsim_dev_setup, "loaded_neqsim_source", lambda _probe: None)
+
+    with pytest.raises(neqsim_dev_setup.NeqSimSourceMismatchError, match="Cannot determine"):
         neqsim_dev_setup._verify_mcp_runner_source(classes)
 
 
@@ -278,18 +310,8 @@ def test_reused_mcp_runner_rejects_classes_rebuilt_after_start(monkeypatch, tmp_
     runner = classes / "neqsim/mcp/runners/FlashRunner.class"
     runner.parent.mkdir(parents=True)
     runner.touch()
-    location = SimpleNamespace(
-        toURI=lambda: SimpleNamespace(getPath=lambda: str(classes))
-    )
-    protection_domain = SimpleNamespace(
-        getCodeSource=lambda: SimpleNamespace(getLocation=lambda: location)
-    )
     monkeypatch.setattr(
-        neqsim_dev_setup.jpype,
-        "JClass",
-        lambda _name: SimpleNamespace(
-            class_=SimpleNamespace(getProtectionDomain=lambda: protection_domain)
-        ),
+        neqsim_dev_setup, "loaded_neqsim_source", lambda _probe: classes
     )
     monkeypatch.setattr(
         neqsim_dev_setup, "changed_since_jvm_start", lambda _source: runner

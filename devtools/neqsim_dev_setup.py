@@ -734,25 +734,17 @@ def _verify_mcp_runner_source(classes_dir, reused=False):
             f"MCP runner classes are missing from the requested build: {runner}"
         )
     try:
-        source = (
-            jpype.JClass("neqsim.mcp.runners.FlashRunner")
-            .class_.getProtectionDomain()
-            .getCodeSource()
-            .getLocation()
-            .toURI()
-            .getPath()
-        )
+        loaded = loaded_neqsim_source("neqsim.mcp.runners.FlashRunner")
     except (AttributeError, TypeError) as error:
         raise NeqSimSourceMismatchError(
             "Cannot determine the source of neqsim.mcp.runners.FlashRunner; "
             f"expected {Path(classes_dir).resolve()}."
         ) from error
-    if not source:
+    if loaded is None:
         raise NeqSimSourceMismatchError(
             "Cannot determine the source of neqsim.mcp.runners.FlashRunner; "
             f"expected {Path(classes_dir).resolve()}."
         )
-    loaded = Path(str(source)).resolve()
     requested = Path(classes_dir).resolve()
     if loaded != requested:
         raise NeqSimSourceMismatchError(
