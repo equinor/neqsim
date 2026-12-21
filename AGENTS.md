@@ -143,7 +143,7 @@ and `@code-review` for independent code review. Commands and blocking rules live
   For a focused MCP/agent-tooling test (`neqsim.mcp`, `util.agentic`, `util.validation` facade, `integration`),
   first install core with   `mvnw.cmd -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true`,
   then use `mvnw.cmd -f neqsim-mcp-server/pom.xml test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
-  For Java 8 use `-f pomJava8.xml` on both commands. Do not suppress missing-test failures globally.
+  For core tests on Java 8, use `-f pomJava8.xml`. The MCP test command requires Java 21 and is not part of the Java 8 reactor. Do not suppress missing-test failures globally.
   Static analysis `checkstyle:check spotbugs:check pmd:check`.
 - **Layering:** `ArchitectureLayeringTest` (core) fails when thermo/standards, fluidmechanics, pvtsimulation or
   `process.equipment` reach into a higher layer; move the type down instead of adding an exception
