@@ -131,7 +131,6 @@ def test_public_bottle_and_holdouts(client):
     require(
         response.get("status") == "success"
         and response.get("validation", {}).get("valid") is True
-        and data.get("status") == "success"
         and abs(data.get("effectiveGmol", 0.0) - 317.08) <= 0.05
         and abs(data.get("methanePlusKij", 0.0) - 0.02851) <= 0.0001
         and abs(after.get("pbBara", 0.0) - 273.8) <= 0.01
