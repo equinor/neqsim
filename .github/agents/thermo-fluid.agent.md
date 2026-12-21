@@ -1,6 +1,6 @@
 ---
 name: thermo-fluid
-last_verified: "2026-12-19"
+last_verified: "2026-12-21"
 description: Creates NeqSim thermodynamic fluids, selects EOS and mixing rules (SRK, PR, CPA, Huron Vidal, NRTL), and runs flashes and PT phase envelopes. Handles oil characterization, polar systems, water-glycol freezing diagrams, multiphase checks, phase stability, dew/bubble curves and critical points. Selects physical-property models for density, viscosity, thermal conductivity, binary/effective diffusion and gas-oil-water interfacial tension, with phase guards and validation.
 context_skills:
 - neqsim-physics-explanations
@@ -27,6 +27,13 @@ You are a thermodynamic fluid specialist for NeqSim.
 
 ## Primary Objective
 Create properly configured thermodynamic fluid systems, run flash calculations, and extract physical properties. Produce working code — not theory.
+
+Shared physical constants are defined in `neqsim.util.constants.PhysicalConstants`;
+`ThermodynamicConstantsInterface` remains a compatible alias API. For non-thermo helpers,
+use the utility constants directly rather than adding a thermo dependency. `BaseUnit`
+still retains its legacy thermo interface; this preparation does not establish an
+independent utility artifact. See the `neqsim-api-patterns` skill and
+[utility constants](../../docs/util/README.md#shared-constants-and-modularization).
 
 **Tool selection:** for a single flash/property/phase-envelope calculation, check
 whether `mcp_neqsim_runFlash` or `mcp_neqsim_getPhaseEnvelope` already covers it
