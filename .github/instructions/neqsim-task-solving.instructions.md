@@ -39,7 +39,8 @@ this workflow. Do not improvise your own folder layout or report format.
    or P&ID unavailable. Check installed data-source agents (STID, PDM, plant data) against the request and
    record each in `results.json` `agent_workflow_plan.evidence_sources`.
 3. **Step 2, analysis:** scripts and notebooks run end to end in this folder (never unexecuted).
-   Use an MCP tool for a single calculation; write Python only for loops, plots, state or notebooks.
+   Prefer an appropriate MCP tool for a single calculation; use reproducible Python or Java
+   when it better fits the request. Record the source and version used.
    Validate against independent data or a hand calculation; for Standard/Comprehensive tasks also run
    Monte Carlo P10/P50/P90 with a tornado, an ISO 31000 risk register and
    `-m consistency_checker <task>` before the report. Every flow diagram passes `neqsim pfd-check`.

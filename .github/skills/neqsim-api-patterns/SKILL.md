@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-12-20"
+last_verified: "2026-12-21"
 ---
 
 # NeqSim API Patterns
@@ -25,28 +25,27 @@ For TV/PV flashes pass explicit total volume (`m3`, `L`, `cm3`) or molar
 volume (`m3/mol`). On 3.32.0 use total `m3` only. The one-argument overload
 expects internal volume, not SI. Reject a pressure-limit failure.
 
-**Default policy: MCP first.** For any single calculation, always check whether
-a NeqSim MCP tool (`mcp_neqsim_*`) already covers it before writing Python or
-Java. Only drop to code when MCP genuinely cannot do the job. Concretely:
+**Default policy: prefer MCP** for a bounded calculation when its capabilities
+and version fit the request. Reproducible Python or Java is also appropriate
+when better suited, particularly to test checkout behavior against a different
+MCP server version. Identify the source and version used. Concretely:
 
 1. **Curated tool exists** (`runFlash`, `runProcess`, `runPVT`, `getPhaseEnvelope`,
    `sizeEquipment`, `calculateStandard`, `runFlowAssurance`, `runBatch`, ...) →
-   use it directly. Confirm field names with `getSchema`/`validateInput` first.
+   prefer it. Confirm field names with `getSchema`/`validateInput` first.
    Pass structured arguments (`components`, `processJson`, `...Json`) as JSON
    objects. Pass batch cases, optimization trials and readbacks as arrays. Encoded JSON strings also work.
-2. **No curated tool, but it might still be reachable** → use `runCapability`
-   (`search` → `inspectApi` → invoke) before writing any code.
+2. **No curated tool, but it might still be reachable** → consider `runCapability`
+   (`search` → `inspectApi` → invoke).
 3. **`runCapability` reports `inspect-only`, or the task needs loops/plotting/
-   state/notebooks/reports** → fall back to the Python API (`import neqsim`)
-   or Java in a checkout. This is the *only* reason to write code for a
-   calculation MCP already exposes.
+   state/notebooks/reports** → use the Python API or Java in a checkout.
 4. **NeqSim itself lacks the capability** (not a packaging gap, an engine gap)
    → implement it in Java with tests (`spotless:apply`) rather than working
    around it with ad-hoc Python; see `neqsim-troubleshooting` and the
    continuous-improvement rule in `AGENTS.md`.
 
-Both the MCP tools and the Python/Java API call the same NeqSim engine — the
-difference is packaging, not physics — but MCP additionally gives a stable
+Both the MCP tools and the Python/Java API call NeqSim, but their deployed
+versions can differ and must not be assumed equivalent. MCP additionally gives a stable
 JSON contract, schema validation, and provenance/quality-gate info (EOS,
 convergence, benchmark trust, standards) for free.
 
@@ -59,9 +58,9 @@ convergence, benchmark trust, standards) for free.
 | Doing bounded discovery of a capability before writing code (`runCapability` search, `inspectApi`) | You need direct object access (intermediate phase properties, custom equipment subclassing, mechanical design classes) beyond what any tool exposes |
 
 In a session with both available (e.g. this workspace), default to a curated MCP
-tool for a single quick calculation or lookup; switch to writing code as soon as
-the task needs more than one call, custom logic, or a deliverable (notebook,
-report, task folder). See `neqsim-task-workflow` skill §0.6 for the matrix by
+tool for a single quick calculation or lookup when its version is suitable.
+Use code when it better fits the request or the task needs custom logic or a
+deliverable (notebook, report, task folder). See `neqsim-task-workflow` skill §0.6 for the matrix by
 *environment* (workspace checkout / pip toolkit / chat-only) rather than by task.
 
 ## MCP Runtime Capability Routing
