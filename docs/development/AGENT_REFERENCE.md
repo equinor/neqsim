@@ -92,11 +92,10 @@ working around the gap in Python. See the `neqsim-api-patterns` skill §
 
 ### Continuous Improvement of Agents & Skills (always-on default)
 
-Improving the agents and skills you use — and their **cooperation** — is part of
-every task, not an optional extra. Default behaviour, no need to ask: when a task
-reveals that a `SKILL.md` or `*.agent.md` is missing a pattern, naming
-convention, API signature, gotcha, or a needed agent↔skill hand-off, fix it in
-the same session. Improve cooperation too: add cross-references in both
+Record material gaps in the agents, skills and their **cooperation** encountered
+in a task. Fix them when appropriate to the task and authorized scope; otherwise
+record their impact and follow-up. When fixing a missing pattern, API signature,
+gotcha or agent↔skill hand-off, improve cooperation too: add cross-references in both
 directions between related skills, keep hand-off shapes consistent along the
 chain, and update agent "Loaded skills" lists and router/composition guidance
 when a useful multi-skill/multi-agent pipeline is found. Keep site-specific
@@ -403,21 +402,23 @@ Regenerate it whenever documents are added and before finalizing the task.
      figures from ALL notebooks, not just the main one. When design parameters
      change, update hardcoded numbers in `report_sections.json`.
 
-4. **Improve the tooling you just used (MANDATORY, every task).**
+4. **Capture and prioritize tooling gaps.**
    A task is also a test of NeqSim, the agents and the skills. Whenever solving it
    required a workaround, a rediscovery, or more than one trial-and-error loop that
-   a NeqSim class / agent / skill should have handled, fix it **in this task**:
+   a NeqSim class / agent / skill should have handled, record the gap and its
+   impact. Fix it when appropriate to the task and authorized scope; otherwise
+   document the limitation and follow-up. When implementing:
    - missing calculation -> Java in `src/main/java/neqsim/` + JUnit test, `mvnw
-     spotless:apply`, then a PR to `equinor/neqsim` before the task closes;
+     spotless:apply`, then a PR to `equinor/neqsim` when authorized;
    - wrong or missing API recipe, gotcha, hand-off -> edit the `SKILL.md` /
      `*.agent.md` (community vs enterprise repo as appropriate);
    - a useful new multi-skill or multi-agent pipeline -> record it as a
      composition pattern and update the "Loaded skills" / router guidance.
    Record every change in `step1_scope_and_research/neqsim_improvements.md`
    **and** in `results.json` under `improvements`. If nothing needed changing, say
-   so explicitly - silence fails the gate. Never ask permission for this step.
+   so explicitly - the validator warns on a silent record.
 
-   **Commit and push it — the loop only closes when the fix is pushed.** An
+   **Publish only with authorization.** An
    improvement that stays in the chat session, the clone, or the task folder is
    lost when the session ends, and the next engineer hits the same wall. Each
    repo in the workspace is independent, so commit in the one that owns the fix:
@@ -2312,7 +2313,7 @@ not the document root: run `neqsim fetch-docs <task_dir>` (automatic in
 8b. **Report files are named after the report title.** Set `study.title` in `study_config.yaml` (or pass `--title`) before generating: a study titled "Hydrate margin for the export line" ships `step3_report/Hydrate_margin_for_the_export_line.docx` + `.html`, so the deliverable is identifiable outside its task folder. Files written under an earlier title are deleted on regeneration — never leave a superseded `Report.docx` beside the current one.
 8c. **Report language is English unless configured.** Set `report.language` in `study_config.yaml` (`en` default, `nb`/`no` for Norwegian, any ISO code); `--language CODE` / `NEQSIM_REPORT_LANGUAGE` override it for one run. It translates the generator's headings, cover labels, and caption prefixes and sets the document language for Word spell-check — write `results.json` and `task_spec.md` in the same language. The scientific paper stays English.
 9. **Work record (generated with every report):** `generate_report.py` / `neqsim report` also writes `step3_report/WORK_RECORD.md` — what was done, how, which data and scripts were used, and where every file lives. Fill its `background`, `method`, and `limitations` narrative blocks by hand (preserved on regeneration); verify with `neqsim work-record <task> --check`.
-10. **Improve the tooling (MANDATORY, every task):** a task is also a test of NeqSim, the agents and the skills. If solving it needed a workaround, a rediscovery, or more than one trial-and-error loop that a NeqSim class / agent / skill should have handled, fix it as part of this task — Java + JUnit + `spotless:apply` + PR for a NeqSim gap, a `SKILL.md` / `*.agent.md` edit for a tooling gap, and a recorded composition pattern for a new useful multi-agent pipeline. **Commit and push each fix to the repo that owns it** (neqsim / community-skills / community-agents / enterprise-skills / enterprise-agents) — one branch and PR per repo; an unpushed fix is lost. Never commit task output or company data to a code repo. Log every change in `step1_scope_and_research/neqsim_improvements.md` **and** in `results.json` `improvements`; state explicitly when nothing needed changing. Never ask permission for this step.
+10. **Capture tooling gaps:** record material gaps, their impact and any changes in `step1_scope_and_research/neqsim_improvements.md` and `results.json` `improvements`; state when none were found. Fix them when appropriate to the task and authorized scope, otherwise document the limitation and follow-up. Publish only with authorization; never commit task output or company data.
 11. **After completing:** Add entry to `docs/development/TASK_LOG.md`
 
 #### Task Log Entry Format
