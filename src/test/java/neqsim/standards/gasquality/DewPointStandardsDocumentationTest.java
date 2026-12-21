@@ -128,7 +128,7 @@ class DewPointStandardsDocumentationTest extends neqsim.NeqSimTest {
   }
 
   /**
-   * Compiles the exact Java fence with the Java 8 language level.
+   * Compiles the exact Java fence with the Java 17 language level.
    *
    * @param source exact Java source from the guide
    * @return class loader for the compiled source
@@ -144,10 +144,9 @@ class DewPointStandardsDocumentationTest extends neqsim.NeqSimTest {
     String classpath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
     StringWriter diagnostics = new StringWriter();
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
-      Boolean successful = compiler
-          .getTask(diagnostics, manager, null, Arrays.asList("-source", "8", "-target", "8", "-proc:none", "-classpath",
-              classpath, "-d", classes.toString()), null, manager.getJavaFileObjects(javaFile.toFile()))
-          .call();
+      Boolean successful = compiler.getTask(diagnostics, manager, null,
+          Arrays.asList("--release", "17", "-proc:none", "-classpath", classpath, "-d", classes.toString()), null,
+          manager.getJavaFileObjects(javaFile.toFile())).call();
       assertTrue(successful, diagnostics.toString());
     }
     return new URLClassLoader(new URL[] {classes.toUri().toURL()}, getClass().getClassLoader());

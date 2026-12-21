@@ -256,6 +256,15 @@ public interface PhaseInterface extends ThermodynamicConstantsInterface, Cloneab
   public void setInitType(int initType);
 
   /**
+   * Check whether this phase needs level-zero setup before a reactive flash can evaluate fugacities.
+   *
+   * @return true if the current species or mixing rule require initialization
+   */
+  public default boolean needsReactiveFlashInitialization() {
+    return false;
+  }
+
+  /**
    * Init using current phase properties.
    */
   public default void init() {

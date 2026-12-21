@@ -37,12 +37,12 @@ The Standing gas-gravity range is 0.55–1.80 and the Sutton range is 0.57–1.6
 pseudopressure path additionally requires finite positive pressures and molecular weight,
 pseudo-reduced temperature above 1.0, and maximum pseudo-reduced pressure below 25.
 
-## Complete Java 8 sour-gas screen
+## Complete Java 17 sour-gas screen
 
 <!-- gas-pseudopressure-example: si-sour-gas -->
 The repository regression
 [GasPseudoPressureDocumentationTest.java](../../src/test/java/neqsim/documentation/GasPseudoPressureDocumentationTest.java)
-extracts this exact fence, compiles it with Java 8 source/target, enables assertions, and invokes
+extracts this exact fence, compiles it with Java 17 source/target, enables assertions, and invokes
 `main`. Run it with:
 
 `./mvnw -Dtest=GasPseudoPressureDocumentationTest test`

@@ -3,7 +3,6 @@ title: Dry Gas Seal Condensation and Conditioning Screening
 description: Sampled PH/TP evidence, retained-gas GCU duties, units, failure handling, and qualification limits.
 ---
 
-# Dry gas seal condensation and conditioning screening
 
 `DryGasSealAnalyzer` screens seal-gap isenthalpic expansion, a pressure/temperature
 condensation grid, dead-leg cooling and condensate accumulation. It also estimates

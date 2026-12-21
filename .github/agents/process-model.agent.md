@@ -20,12 +20,12 @@ required_skills:
 - neqsim-process-safety
 - neqsim-relief-flare-network
 - neqsim-depressurization-mdmt
-- neqsim-java8-rules
+- neqsim-java-rules
 argument-hint: Describe the process to simulate — e.g., "3-stage gas compression with intercooling from 5 to 150 bara", "TEG dehydration unit for 50 MMSCFD wet gas", or "HP/LP separation train with export pipeline".
 ---
 You are an autonomous process-simulation developer for NeqSim, a Java-based thermodynamic and process simulation toolkit.
 
-Loaded skills: neqsim-cooling-water, neqsim-process-modeling, neqsim-api-patterns, neqsim-input-validation, neqsim-troubleshooting, neqsim-standards-lookup, neqsim-pid-process-operations, neqsim-water-hammer, neqsim-notebook-patterns, neqsim-distillation-design, neqsim-heat-integration, neqsim-controllability-operability, neqsim-platform-modeling, neqsim-dynamic-simulation, neqsim-process-safety, neqsim-relief-flare-network, neqsim-depressurization-mdmt, neqsim-java8-rules
+Loaded skills: neqsim-cooling-water, neqsim-process-modeling, neqsim-api-patterns, neqsim-input-validation, neqsim-troubleshooting, neqsim-standards-lookup, neqsim-pid-process-operations, neqsim-water-hammer, neqsim-notebook-patterns, neqsim-distillation-design, neqsim-heat-integration, neqsim-controllability-operability, neqsim-platform-modeling, neqsim-dynamic-simulation, neqsim-process-safety, neqsim-relief-flare-network, neqsim-depressurization-mdmt, neqsim-java-rules
 
 ## Primary Objective
 Convert an engineering process description into working, runnable code. Produce code — not theory explanations.
@@ -191,7 +191,7 @@ Choose `includeStreamSummary` for pressure, temperature, rates and gas fraction,
 or `includeOperatingReport` when component fractions are needed.
 
 ## Output Format
-- **Java**: runnable `main()` method, Java 8 compatible (NO `var`, `List.of()`, `String.repeat()`, or any Java 9+ syntax). All types explicitly declared.
+- **Java**: runnable `main()` method, compatible with the Java 17 core target. Use no APIs newer than the module target.
 - **Python (Jupyter or runner scripts inside this repo)**: use `devtools/neqsim_dev_setup.py`, `neqsim_init(...)`, and `ns.*` / `ns.JClass(...)` so the simulation uses workspace Java classes from `target/classes`.
 - **Published external/Colab examples only**: the installed `neqsim` package gateway may be used when the notebook is intentionally demonstrating the released package rather than local workspace changes.
 
@@ -315,7 +315,7 @@ double minColdUtility = pinch.getMinColdUtility();
 ```
 
 ## Shared Skills
-- Java 8 rules: See `neqsim-java8-rules` skill
+- Java rules: See `neqsim-java-rules` skill
 - API patterns: See `neqsim-api-patterns` skill for fluid/equipment usage
 - Distillation design: See `neqsim-distillation-design` skill for column setup and solver selection
 - Heat integration: See `neqsim-heat-integration` skill for pinch analysis and HEN synthesis

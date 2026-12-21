@@ -67,7 +67,7 @@ Explanation here.
 ### Pattern: Basic Setup
 
 ```java
-// Java 8 compatible — no var, List.of(), etc.
+// Java 17 compatible
 // TODO: Add your NeqSim code pattern here
 ```
 
@@ -91,7 +91,7 @@ from neqsim import jneqsim
 
 <!-- How to verify the skill's patterns produce correct results. -->
 
-- [ ] Code compiles with Java 8
+- [ ] Code compiles against the supported module target
 - [ ] Flash + `initProperties()` called before reading transport properties
 - [ ] Mixing rule set before flash
 - [ ] Results validated against reference data

@@ -2,6 +2,7 @@ package neqsim.process.engineering.handover;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -16,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import neqsim.process.engineering.designcase.EngineeringCaseSheet;
 import neqsim.process.engineering.handover.Cfihos20HandoverReport.Finding;
 import neqsim.process.engineering.handover.Cfihos20ReferenceDataMapping.Kind;
 import neqsim.process.engineering.handover.Cfihos20ReferenceDataMapping.Lookup;
@@ -91,7 +93,7 @@ public final class Cfihos20HandoverExporter {
   public static Result export(EngineeringGraph graph, Cfihos20ReferenceDataMapping mapping, Path outputDirectory)
       throws IOException {
     return stage(graph, mapping, outputDirectory,
-        mapping != null && mapping.isClassAware() ? new Cfihos20RdlCheck(mapping, null) : null);
+        mapping != null && mapping.isClassAware() ? new Cfihos20RdlCheck(mapping, null) : null, null);
   }
 
   /**
@@ -107,21 +109,43 @@ public final class Cfihos20HandoverExporter {
    */
   public static Result exportValidated(EngineeringGraph graph, Cfihos20ReferenceDataMapping mapping,
       Path outputDirectory, Lookup lookup) throws IOException {
-    return stage(graph, mapping, outputDirectory, new Cfihos20RdlCheck(mapping, lookup));
+    return stage(graph, mapping, outputDirectory, new Cfihos20RdlCheck(mapping, lookup), null);
   }
 
   /**
-   * Shares table construction and manifest digests between the two staging profiles.
+   * Stages process specifications from one canonical template and its case sheets. Each case is prepared through strict
+   * graph intake, without running the solver. Only complete cases contribute process rows.
+   *
+   * @param graph merged project register
+   * @param mapping class-aware project mapping including unit-specific case fields
+   * @param outputDirectory staging directory
+   * @param lookup project reference data lookup
+   * @param template canonical single-area process template
+   * @param cases case sheets with unique case identifiers
+   * @param omissions documented exclusions from the material study by register id
+   * @return V3 staging evidence, including blockers for failed cases
+   * @throws IOException if the files cannot be written
+   */
+  public static Result exportProcess(EngineeringGraph graph, Cfihos20ReferenceDataMapping mapping, Path outputDirectory,
+      Lookup lookup, JsonObject template, List<EngineeringCaseSheet> cases, Map<String, String> omissions)
+      throws IOException {
+    return stage(graph, mapping, outputDirectory, new Cfihos20RdlCheck(mapping, lookup),
+        new Cfihos20ProcessRows(template, cases, omissions));
+  }
+
+  /**
+   * Shares table construction and manifest digests between staging profiles.
    *
    * @param graph source graph
    * @param mapping controlled mapping
    * @param outputDirectory package directory
    * @param check export-local lookup cache, null only for V1
+   * @param process optional V3 process tables
    * @return files and readiness evidence
    * @throws IOException if writing fails
    */
   private static Result stage(EngineeringGraph graph, Cfihos20ReferenceDataMapping mapping, Path outputDirectory,
-      Cfihos20RdlCheck check) throws IOException {
+      Cfihos20RdlCheck check, Cfihos20ProcessRows process) throws IOException {
     if (graph == null) {
       throw new IllegalArgumentException("graph must not be null");
     }
@@ -151,11 +175,15 @@ public final class Cfihos20HandoverExporter {
         rows.documents));
     csvFiles.put(RELATIONSHIPS, writeCsv(outputDirectory.resolve(RELATIONSHIPS),
         Arrays.asList("relationship_id", "source_id", "target_id", "relationship_type", "role"), rows.relationships));
+    Map<String, Integer> counts = new LinkedHashMap<String, Integer>();
+    if (process != null) {
+      process.collect(graph, mapping, check, rows.tags, rows.unmapped, rows.findings);
+      process.write(outputDirectory, csvFiles, counts);
+    }
     csvFiles.put(UNMAPPED, writeCsv(outputDirectory.resolve(UNMAPPED),
         Arrays.asList("source_node_id", "source_kind", "source_item", "gap_type", "required_action"), rows.unmapped));
 
     Map<String, String> csvDigests = digests(csvFiles);
-    Map<String, Integer> counts = new LinkedHashMap<String, Integer>();
     counts.put("tags", Integer.valueOf(rows.tags.size()));
     counts.put("equipment", Integer.valueOf(rows.equipment.size()));
     counts.put("properties", Integer.valueOf(rows.properties.size()));
@@ -344,10 +372,12 @@ public final class Cfihos20HandoverExporter {
   private static String manifest(EngineeringGraph graph, Cfihos20ReferenceDataMapping mapping,
       Cfihos20HandoverReport report, Map<String, String> digests) {
     Map<String, Object> result = new LinkedHashMap<String, Object>();
-    result.put("schemaVersion",
-        report.isClassAware() ? "neqsim_cfihos_20_staging_manifest.v2" : "neqsim_cfihos_20_staging_manifest.v1");
-    result.put("packageProfile",
-        report.isClassAware() ? "NEQSIM_CONTROLLED_CFIHOS_2_0_STAGING_V2" : "NEQSIM_CONTROLLED_CFIHOS_2_0_STAGING_V1");
+    result.put("schemaVersion", "neqsim_cfihos_20_staging_manifest.v" + report.profileVersion());
+    result.put("packageProfile", "NEQSIM_CONTROLLED_CFIHOS_2_0_STAGING_V" + report.profileVersion());
+    if (report.profileVersion() == 3) {
+      result.put("processValueBasis", "CASE_SHEET_INPUTS");
+      result.put("partnerCardinalitiesVerified", Boolean.FALSE);
+    }
     result.put("projectId", graph.getProjectId());
     result.put("revision", graph.getRevision());
     result.put("cfihosVersion", "2.0");
@@ -368,7 +398,16 @@ public final class Cfihos20HandoverExporter {
     return GSON.toJson(result);
   }
 
-  private static Path writeCsv(Path file, List<String> headers, List<List<String>> rows) throws IOException {
+  /**
+   * Writes a UTF-8 table in the common staging format.
+   *
+   * @param file destination
+   * @param headers column names
+   * @param rows ordered data
+   * @return written path
+   * @throws IOException on write failure
+   */
+  static Path writeCsv(Path file, List<String> headers, List<List<String>> rows) throws IOException {
     StringBuilder content = new StringBuilder();
     appendCsvRow(content, headers);
     for (List<String> row : rows) {

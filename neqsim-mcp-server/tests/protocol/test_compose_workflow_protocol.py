@@ -288,9 +288,9 @@ def test_inventory_promotes_contract(client):
     limitations = inventory.get("knownLimitations", {})
     record = limitations.get("coverageRecords", {}).get("composeWorkflow", {})
     require(
-        inventory.get("inventoryVersion") == "1.51"
-        and limitations.get("contractTestedToolCount") == 51
-        and limitations.get("confirmedGapToolCount") == 3,
+        inventory.get("inventoryVersion") == "1.52"
+        and limitations.get("contractTestedToolCount") == 53
+        and limitations.get("confirmedGapToolCount") == 1,
         "composed-workflow promotion did not update inventory accounting",
         inventory,
     )

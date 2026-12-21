@@ -42,7 +42,7 @@ Flares are safety devices that combust hydrocarbon gases that cannot be recovere
 
 ### Basic Usage
 
-The following complete Java 8 program creates a methane-rich flare-gas stream,
+The following complete Java 17 program creates a methane-rich flare-gas stream,
 runs the maintained `Flare` implementation through a `ProcessSystem`, and
 checks finite, positive heat release and carbon-dioxide emissions. Pressure is
 absolute, and the configured flow is mass flow.

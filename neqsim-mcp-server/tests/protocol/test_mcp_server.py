@@ -1980,8 +1980,8 @@ def test_capabilities():
     guides = evidence.get("guides", {})
     limitations = evidence.get("knownLimitations", {})
     check(
-        "evidence inventory freezes 88 Java test classes",
-        tests.get("javaTestClassCount") == 88,
+        "evidence inventory freezes 97 Java test classes",
+        tests.get("javaTestClassCount") == 97,
         str(tests),
     )
     check(
@@ -2093,6 +2093,8 @@ def test_capabilities():
         "runOperationalStudy",
         "compareProcesses",
         "runProcessLoop",
+        "checkProductSpecs",
+        "runOptimization",
         "designUtilities",
         "runChemistry",
         "runFlareNetwork",
@@ -2106,10 +2108,10 @@ def test_capabilities():
     }
     coverage_records = limitations.get("coverageRecords", {})
     check(
-        "fifty-one bounded software contracts have direct evidence",
-        evidence.get("inventoryVersion") == "1.51"
-        and limitations.get("contractTestedToolCount") == 51
-        and limitations.get("confirmedGapToolCount") == 3
+        "fifty-three bounded software contracts have direct evidence",
+        evidence.get("inventoryVersion") == "1.52"
+        and limitations.get("contractTestedToolCount") == 53
+        and limitations.get("confirmedGapToolCount") == 1
         and set(limitations.get("contractTestedTools", [])) == contract_tools
         and all(
             coverage_records.get(tool, {}).get("coverageStatus") == "CONTRACT_TESTED"
@@ -2129,6 +2131,25 @@ def test_capabilities():
         in comparison.get("evidenceBoundary", "")
         and "case comparability" in comparison.get("evidenceBoundary", ""),
         str(comparison),
+    )
+    product_specs = coverage_records.get("checkProductSpecs", {})
+    optimization = coverage_records.get("runOptimization", {})
+    check(
+        "flowsheet studies have bounded canonical execution evidence",
+        product_specs.get("coverageStatus") == "CONTRACT_TESTED"
+        and product_specs.get("benchmarkApplicability")
+        == "NOT_APPLICABLE_BOUNDED_CANONICAL_PRODUCT_SPEC_SCREENING_SOFTWARE_CONTRACT"
+        and "neqsim-mcp-server/tests/protocol/test_flowsheet_study_protocol.py"
+        in product_specs.get("contractEvidenceSources", [])
+        and "product-specification completeness"
+        in product_specs.get("evidenceBoundary", "")
+        and optimization.get("coverageStatus") == "CONTRACT_TESTED"
+        and optimization.get("benchmarkApplicability")
+        == "NOT_APPLICABLE_BOUNDED_CANONICAL_GRID_OPTIMIZATION_SOFTWARE_CONTRACT"
+        and "neqsim-mcp-server/tests/protocol/test_flowsheet_study_protocol.py"
+        in optimization.get("contractEvidenceSources", [])
+        and "local or global optimum" in optimization.get("evidenceBoundary", ""),
+        str({"checkProductSpecs": product_specs, "runOptimization": optimization}),
     )
     barrier_register = coverage_records.get("runBarrierRegister", {})
     check(
@@ -2396,9 +2417,9 @@ def test_capabilities():
         and streaming.get("benchmarkApplicability")
         == "NOT_APPLICABLE_NON_NUMERICAL_BOUNDED_STREAMING_SIMULATION"
         and streaming.get("contractEvidenceCount") == 7
-        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/StreamingRunnerTest.java"
+        and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/StreamingRunnerTest.java"
         in streaming.get("contractEvidenceSources", [])
-        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/McpPrincipalScopingTest.java"
+        and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/McpPrincipalScopingTest.java"
         in streaming.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_streaming_protocol.py"
         in streaming.get("contractEvidenceSources", [])
@@ -2416,7 +2437,7 @@ def test_capabilities():
         and multi_server_composition.get("benchmarkApplicability")
         == "NOT_APPLICABLE_NON_NUMERICAL_BOUNDED_MULTI_SERVER_COMPOSITION_METADATA"
         and multi_server_composition.get("contractEvidenceCount") == 6
-        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/CompositionRunnerTest.java"
+        and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/CompositionRunnerTest.java"
         in multi_server_composition.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_composition_protocol.py"
         in multi_server_composition.get("contractEvidenceSources", [])
@@ -2437,7 +2458,7 @@ def test_capabilities():
         and risk_matrix.get("contractEvidenceCount") == 7
         and "src/main/java/neqsim/process/safety/risk/RiskMatrix.java"
         in risk_matrix.get("contractEvidenceSources", [])
-        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/RiskMatrixRunnerTest.java"
+        and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/RiskMatrixRunnerTest.java"
         in risk_matrix.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_risk_matrix_protocol.py"
         in risk_matrix.get("contractEvidenceSources", [])
@@ -2457,7 +2478,7 @@ def test_capabilities():
         and lopa.get("contractEvidenceCount") == 7
         and "src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java"
         in lopa.get("contractEvidenceSources", [])
-        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/LOPARunnerTest.java"
+        and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/LOPARunnerTest.java"
         in lopa.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_lopa_protocol.py"
         in lopa.get("contractEvidenceSources", [])
@@ -2474,13 +2495,13 @@ def test_capabilities():
         and sil.get("benchmarkApplicability")
         == "NOT_APPLICABLE_BOUNDED_SIF_PFD_SCREENING_SOFTWARE_CONTRACT"
         and sil.get("contractEvidenceCount") == 8
-        and "neqsim-agentic/src/main/java/neqsim/mcp/runners/SILRunner.java"
+        and "neqsim-mcp-server/src/main/java/neqsim/mcp/runners/SILRunner.java"
         in sil.get("contractEvidenceSources", [])
         and "src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java"
         in sil.get("contractEvidenceSources", [])
         and "src/main/java/neqsim/process/safety/risk/sis/SILVerificationResult.java"
         in sil.get("contractEvidenceSources", [])
-        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/SILRunnerTest.java"
+        and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/SILRunnerTest.java"
         in sil.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_sil_protocol.py"
         in sil.get("contractEvidenceSources", [])
@@ -2511,7 +2532,7 @@ def test_capabilities():
         limitations.get("publishedToolCount") == 74
         and limitations.get("explicitTrustToolCount") == 20
         and limitations.get("genericTrustToolCount") == 54
-        and limitations.get("confirmedGapToolCount") == 3
+        and limitations.get("confirmedGapToolCount") == 1
         and limitations.get("unsupportedConditionCount") == 0
         and limitations.get("complete") is False
         and evidence.get("complete") is False,

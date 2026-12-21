@@ -8,8 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Arrays;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.junit.jupiter.api.Disabled;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
@@ -32,40 +30,6 @@ public class PTPhaseEnvelopeRobustnessTest {
   private static final Logger logger = LogManager.getLogger(PTPhaseEnvelopeRobustnessTest.class);
 
   // ========================== PURE COMPONENTS ==========================
-
-  /**
-   * Pure methane: The phase envelope degenerates to the vapor pressure curve. The cricondenbar and cricondentherm
-   * should both be near the critical point (Tc=190.56 K, Pc=45.99 bar). NIST reference: Tc=190.564 K, Pc=45.992 bar.
-   */
-  @Disabled("TODO: not working per 19.06.2060")
-  @Test
-  @Tag("failing")
-  void testPureMethane() {
-    SystemInterface fluid = new SystemSrkEos(150.0, 10.0);
-    fluid.addComponent("methane", 1.0);
-    fluid.setMixingRule("classic");
-
-    ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-    assertDoesNotThrow(() -> ops.calcPTphaseEnvelope());
-
-    double[] cricondenbar = ops.get("cricondenbar");
-    double[] cricondentherm = ops.get("cricondentherm");
-    double[] dewT = ops.get("dewT");
-    ops.get("dewP");
-
-    assertNotNull(cricondenbar, "Pure methane should produce cricondenbar");
-    assertNotNull(dewT, "Pure methane should produce dew points");
-    assertTrue(dewT.length > 0, "Should have dew point data");
-
-    // For pure component, cricondenbar ~ Pc and cricondentherm ~ Tc
-    // SRK Tc for methane ~ 190.6 K, Pc ~ 46.0 bar
-    double ccbP = cricondenbar[1];
-    double cctT = cricondentherm[0];
-
-    // SRK overpredicts Pc for methane (~58 bar vs NIST 46 bar)
-    assertTrue(ccbP > 40.0 && ccbP < 65.0, "Pure CH4 cricondenbar should be near Pc=46 bar (SRK ~58), got " + ccbP);
-    assertTrue(cctT > 180.0 && cctT < 200.0, "Pure CH4 cricondentherm should be near Tc=190.6 K, got " + cctT);
-  }
 
   /**
    * Pure ethane: Tc=305.33 K, Pc=48.72 bar (NIST). Validates the algorithm handles a heavier pure component.

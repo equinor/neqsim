@@ -187,7 +187,7 @@ class PvtWorkflowDocumentationTest(unittest.TestCase):
             "non-empty",
             "finite",
             "hold-out",
-            "java 8/log4j2",
+            "java 17/log4j2",
             "pressure in bar",
             "pressure in bara",
             "temperature in k",

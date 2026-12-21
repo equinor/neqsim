@@ -4018,14 +4018,20 @@ public class ProcessSystem extends SimulationBaseClass {
   }
 
   /**
-   * A scrubber or recycle bypassed on an early pass can receive material again on the next pass. Check live inlets
-   * rather than the internal mixed stream, which still describes the bypassed state. The unit itself rechecks its
-   * cutoff and any component or tracer residuals when it runs.
+   * A scrubber, pump or recycle bypassed on an early pass can receive material again on the next pass. Check live
+   * inlets rather than the internal mixed stream, which still describes the bypassed state. The unit itself rechecks
+   * its cutoff and any component or tracer residuals when it runs.
    *
    * @param unit unlocked inactive unit selected for recalculation
    * @return whether the inlet flow warrants another physical pass
    */
   private static boolean hasRestoredFeed(ProcessEquipmentInterface unit) {
+    if (unit instanceof Pump) {
+      // Produced water can first appear during a recycle pass. Match the pump's kg/hr bypass test.
+      StreamInterface inlet = ((Pump) unit).getInletStream();
+      double rate = inlet == null ? 0.0 : inlet.getFlowRate("kg/hr");
+      return rate > 0.0 && rate >= unit.getMinimumFlow();
+    }
     if (!(unit instanceof neqsim.process.equipment.separator.Separator) && !(unit instanceof Recycle)) {
       return false;
     }

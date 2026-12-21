@@ -17,7 +17,7 @@ TESTS_ROOT = Path(__file__).resolve().parents[1]
 if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
-from support.mcp_test_client import require  # noqa: E402
+from support.mcp_test_client import require
 
 JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
 
@@ -335,16 +335,16 @@ def test_inventory_promotes_contract_atomically(client):
     limitations = inventory.get("knownLimitations", {})
     record = limitations.get("coverageRecords", {}).get("runSIL", {})
     require(
-        inventory.get("inventoryVersion") == "1.51"
-        and limitations.get("contractTestedToolCount") == 51
-        and limitations.get("confirmedGapToolCount") == 3
+        inventory.get("inventoryVersion") == "1.52"
+        and limitations.get("contractTestedToolCount") == 53
+        and limitations.get("confirmedGapToolCount") == 1
         and record.get("coverageStatus") == "CONTRACT_TESTED"
         and record.get("benchmarkApplicability")
         == "NOT_APPLICABLE_BOUNDED_SIF_PFD_SCREENING_SOFTWARE_CONTRACT"
         and record.get("contractEvidenceCount") == 8
         and "src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java"
         in record.get("contractEvidenceSources", [])
-        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/SILRunnerTest.java"
+        and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/SILRunnerTest.java"
         in record.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_sil_protocol.py"
         in record.get("contractEvidenceSources", [])

@@ -162,6 +162,6 @@ For deeper analysis, see [Asphaltene modeling overview](asphaltene_modeling),
 ## Verification contract
 
 `DeBoerScreeningDocumentationTest` extracts the exact marked Java block, requires it to be the
-only Java fence on this page, compiles it for Java 8, enables assertions, and runs `main`. The
+only Java fence on this page, compiles it for Java 17, enables assertions, and runs `main`. The
 test also protects the input units and the limitations above from drifting into unsupported
 claims.

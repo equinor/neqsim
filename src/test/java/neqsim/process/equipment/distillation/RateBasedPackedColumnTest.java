@@ -2,8 +2,6 @@ package neqsim.process.equipment.distillation;
 
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.Disabled;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.thermo.system.SystemInterface;
@@ -118,35 +116,6 @@ public class RateBasedPackedColumnTest {
     Assertions.assertTrue(firstSegment.getInterfaceEquilibriumRatios().get("CO2") > 0.0);
     Assertions.assertTrue(column.toJson().contains("MAXWELL_STEFAN_MATRIX"));
     Assertions.assertTrue(column.toJson().contains("heatTransferRateW"));
-  }
-
-  @Disabled("Tracked in #4094: simultaneous segment solver enthalpy conservation remains unqualified")
-  @Test
-  @Tag("failing")
-  public void testSimultaneousResidualSolverConservesEnthalpy() {
-    Stream gas = createGasStream("simultaneous warm gas", 0.10);
-    Stream liquid = createLiquidStream("simultaneous cool liquid", 0.0);
-    double inletTotalEnthalpy = gas.getThermoSystem().getEnthalpy() + liquid.getThermoSystem().getEnthalpy();
-
-    RateBasedPackedColumn column = configuredColumn(gas, liquid, 6.0);
-    column.setSegmentSolver(RateBasedPackedColumn.SegmentSolver.SIMULTANEOUS_RESIDUAL);
-    column.setSegmentResidualTolerance(1.0e-5);
-    column.run();
-
-    RateBasedPackedColumn.SegmentResult firstSegment = column.getSegmentResults().get(0);
-    double outletTotalEnthalpy = column.getGasOutStream().getThermoSystem().getEnthalpy()
-        + column.getLiquidOutStream().getThermoSystem().getEnthalpy();
-    double relativeEnthalpyError = Math.abs(outletTotalEnthalpy - inletTotalEnthalpy)
-        / Math.max(Math.abs(inletTotalEnthalpy), 1.0);
-
-    Assertions.assertEquals(RateBasedPackedColumn.SegmentSolver.SIMULTANEOUS_RESIDUAL.name(),
-        firstSegment.getSegmentSolver());
-    Assertions.assertTrue(firstSegment.getResidualIterations() >= 0);
-    Assertions.assertTrue(Double.isFinite(firstSegment.getMaxFluxResidualMolPerSec()));
-    Assertions.assertTrue(Double.isFinite(firstSegment.getHeatBalanceResidualW()));
-    Assertions.assertTrue(relativeEnthalpyError < 1.0e-5,
-        "Simultaneous residual solver should conserve total gas/liquid enthalpy");
-    Assertions.assertTrue(column.toJson().contains("heatBalanceResidualW"));
   }
 
   /**

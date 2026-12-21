@@ -1,0 +1,79 @@
+# Bounded flowsheet-study MCP contract
+
+Inventory 1.52 classifies `checkProductSpecs` and `runOptimization` as
+`CONTRACT_TESTED` for a deliberately narrow software-contract boundary. Both
+tools delegate to the existing `FlowsheetStudy` evaluator and the canonical
+`JsonProcessBuilder`/`ProcessSystem` model. This promotion adds no parallel
+process, thermodynamic, product-quality, optimization, persistence, or
+engineering-handover model.
+
+## Qualified surface
+
+| Surface | Qualified behavior |
+| --- | --- |
+| `checkProductSpecs` | Executes one canonical single-area model, evaluates caller-supplied constraints, and returns readings, limits, slacks, active constraints, feasibility, and the standard response evidence. |
+| `runOptimization` | Executes a deterministic Cartesian grid of no more than 256 independent model copies and returns every sampled setting, objective contribution, feasibility decision, active constraint, selected point, and bound warning. |
+| Shared execution | Rejects non-grid algorithms, missing models, duplicate or invalid variable paths, missing objectives or product checks, invalid utilities, and grids above 256 trials. Each accepted trial must build and complete through the canonical process builder, report no simulation errors or warnings, be solved and complete, and have no failed unit mass-balance evidence. |
+| MCP boundary | Uses normal tool-access enforcement, JSON argument guardrails, standard response envelopes, validation evidence, and packaged STDIO transport. |
+
+The synthetic fixture is a methane/CO2 feed and compressor. Product screening
+checks a CO2 constraint with no manipulated variable. Optimization samples two
+compressor outlet pressures with a shaft-power objective and selects the lower
+sampled duty. Repeating the same request must return the same response.
+
+## Evidence
+
+- `neqsim-mcp-server/src/main/java/neqsim/mcp/runners/FlowsheetStudy.java`
+  contains the shared bounded evaluator.
+- `neqsim-mcp-server/src/test/java/neqsim/mcp/runners/FlowsheetStudyTest.java`
+  covers grid selection, infeasible points, the 256-trial ceiling, utility
+  terminals, objective routing, and canonical process execution.
+- `neqsim-mcp-server/tests/protocol/test_flowsheet_study_protocol.py` covers
+  discovery boundaries, deterministic product screening, bounded grid
+  optimization, fail-closed inputs, and atomic inventory promotion through the
+  packaged STDIO server.
+- `neqsim-mcp-server/tests/protocol/test_mcp_server.py` retains comprehensive
+  surface, access, response, and inventory accounting.
+- `McpEvidenceInventoryFoundationTest` freezes version 1.52, the 20/53/1
+  accounting, evidence-source lists, and the non-claim boundary.
+
+## Canonical-model and ownership boundary
+
+The request embeds the established simple process JSON consumed by
+`JsonProcessBuilder`; results come from normal `ProcessSystem` units and
+streams. The tools do not define portable JSON/XML persistence, E300 fluid
+serialization, engineering mappings, case overlays, identity, fixtures, or
+handover artifacts. Those shared requirements remain with campaigns #5843 and
+#6122. This increment changes no persistence, engineering-handover, identity,
+or case-overlay interface.
+
+## Security and advisory boundary
+
+The contract proves bounded request handling and packaged execution. It does
+not authorize host-file access, arbitrary code, operational-system writes,
+plant-control commands, unbounded search, or durable model storage. Inputs are
+caller-supplied synthetic or reviewed process definitions; tool availability
+does not make them trusted plant data.
+
+`CONTRACT_TESTED` is not a scientific accuracy classification. This evidence
+does **not** establish:
+
+- process-model, thermodynamic, transport, property, equipment, or facility
+  fidelity;
+- product-specification completeness, correct governing limits, contractual
+  compliance, custody-transfer suitability, or product acceptance;
+- arbitrary-input convergence, conservation beyond the executed case,
+  extrapolation validity, sensitivity, robustness, or uncertainty;
+- a local or global optimum, feasible-space completeness, economic truth, or
+  the suitability of prices, weights, bounds, constraints, or objectives;
+- safe operating or design limits, safeguards, operability, reliability,
+  standards or regulatory conformance, certification, or plant authority; or
+- accountable process, operations, safety, optimization, commercial, or other
+  engineering approval.
+
+Engineers must review the canonical input, assumptions, units, constraints,
+objective, utility basis, convergence and mass-balance evidence, sampled
+bounds, warnings, and all executed-case limitations before using the result.
+`characterizeFluid` remains a separate `CONFIRMED_GAP`: its promotion requires
+scientific/numerical characterization evidence rather than this bounded
+flowsheet software-contract evidence.

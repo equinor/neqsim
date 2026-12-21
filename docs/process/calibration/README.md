@@ -823,7 +823,7 @@ public class WellRoutingEstimationExample {
         
         System.out.printf("%-10s %10s %10s %10s %10s%n", 
             "Well", "True", "Estimate", "Error%", "95% CI");
-        printSeparator(55);  // Java 8 compatible helper method
+        printSeparator(55);  // Java 17 compatible helper method
         
         for (int i = 0; i < NUM_WELLS; i++) {
             double error = Math.abs(finalEst[i] - trueHeatTransferCoeffs[i]);

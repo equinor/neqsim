@@ -5,13 +5,13 @@
 
 Please read and follow the instructions in AGENTS.md.
 
-All code MUST compile with Java 8. See AGENTS.md for forbidden features,
-build commands, code patterns, skills, and the task-solving workflow.
+Core code targets Java 17 and MCP server code targets Java 21. Build with JDK 21
+or newer. See AGENTS.md for build commands, code patterns, skills, and workflow.
 
 ## Critical Constraints
 
-- Java 8 ONLY — no `var`, `List.of()`, `Map.of()`, `String.repeat()`, text blocks, records
-- Use `Arrays.asList()`, `StringUtils.repeat()`, explicit types
+- Use Java language features and APIs supported by the target of the module
+- Core target: Java 17; MCP server target: Java 21
 - Build: `./mvnw install` (Linux/Mac), `mvnw.cmd install` (Windows)
 - Test: `./mvnw test -Dtest=ClassName`
 - Static analysis: `./mvnw checkstyle:check spotbugs:check pmd:check`

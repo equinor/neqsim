@@ -19,7 +19,7 @@ TESTS_ROOT = Path(__file__).resolve().parents[1]
 if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
-from support.mcp_test_client import require  # noqa: E402
+from support.mcp_test_client import require
 
 JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
 
@@ -349,9 +349,9 @@ def test_inventory_is_promoted(client):
     )
     sources = record.get("contractEvidenceSources", [])
     require(
-        inventory.get("inventoryVersion") == "1.51"
-        and limitations.get("contractTestedToolCount") == 51
-        and limitations.get("confirmedGapToolCount") == 3
+        inventory.get("inventoryVersion") == "1.52"
+        and limitations.get("contractTestedToolCount") == 53
+        and limitations.get("confirmedGapToolCount") == 1
         and limitations.get("contractPromotionCandidateCount") == 0,
         "composition promotion did not update inventory accounting",
         inventory,
@@ -361,7 +361,7 @@ def test_inventory_is_promoted(client):
         and record.get("benchmarkApplicability")
         == "NOT_APPLICABLE_NON_NUMERICAL_BOUNDED_MULTI_SERVER_COMPOSITION_METADATA"
         and record.get("contractEvidenceCount") == 6
-        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/CompositionRunnerTest.java" in sources
+        and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/CompositionRunnerTest.java" in sources
         and "neqsim-mcp-server/tests/protocol/test_composition_protocol.py" in sources
         and "neqsim-mcp-server/docs/evidence/MULTI_SERVER_COMPOSITION_CONTRACT.md"
         in sources
@@ -406,6 +406,7 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception as error:
+    # Keep a concise failure message at this command-line test boundary.
+    except Exception as error:  # noqa: BLE001
         print("FAIL:", error, file=sys.stderr)
         sys.exit(1)
