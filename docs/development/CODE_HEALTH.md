@@ -16,10 +16,13 @@ The corresponding skills are `neqsim-code-health`, `neqsim-safe-refactoring` and
 The [Code Health workflow](../../.github/workflows/ai-code-health.yml) runs the
 native Maven check goals on the candidate checkout. A violation of any blocking
 rule fails the job, regardless of when it was introduced. The workflow uploads
-broader findings for review. Run local checks with JDK 21 or newer; exact vendor
-and patch versions are not required. Report checks that could not run as pending CI.
+broader findings for review. Select local checks appropriate to the change and
+record their commands and results. The full checks below remain available locally
+and run in CI; report checks not run locally as pending CI, not as passed.
+When running these checks locally, use JDK 21 or newer; exact vendor and patch
+versions are not required. Inspect broader findings when assessing code health.
 
-Run the import and unused-local checks before compilation. The same Checkstyle
+For a full local run, perform the import and unused-local checks before compilation. The same Checkstyle
 run records console-output findings at `info` severity in
 `target/checkstyle-result.xml`. Only violations at `warning` or `error` fail
 the Checkstyle gate.
