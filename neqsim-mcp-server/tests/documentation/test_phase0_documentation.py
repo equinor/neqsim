@@ -51,9 +51,11 @@ require(
 
 source = SOURCE_PATH.read_text(encoding="utf-8")
 # Check Java source accounting before the expensive core/server build as well.
+java_test_root = REPOSITORY_ROOT / "neqsim-mcp-server/src/test/java/neqsim/mcp"
 java_test_class_count = sum(
     1
-    for path in (REPOSITORY_ROOT / "neqsim-mcp-server/src/test/java/neqsim/mcp").rglob("*Test.java")
+    for pattern in ("*Test.java", "*Tests.java")
+    for path in java_test_root.rglob(pattern)
     if path.is_file()
 )
 require(

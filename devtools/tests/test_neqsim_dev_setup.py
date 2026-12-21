@@ -54,6 +54,11 @@ def test_checkout_ignores_packaged_jars_and_prefers_mcp_module_outputs(monkeypat
     target.mkdir()
     (target / "neqsim-1.0.jar").touch()
     (target / "neqsim-1.0-standalone.jar").touch()
+    module = tmp_path / "neqsim-mcp-server"
+    runner = module / "target/classes/neqsim/mcp/runners/FlashRunner.class"
+    runner.parent.mkdir(parents=True)
+    runner.touch()
+    (module / "pom.xml").touch()
     captured = {}
     monkeypatch.setattr(neqsim_dev_setup, "_is_source_checkout", lambda root: True)
     monkeypatch.setattr(neqsim_dev_setup, "_ensure_jvm_available", lambda verbose: None)
@@ -85,7 +90,41 @@ def test_checkout_ignores_packaged_jars_and_prefers_mcp_module_outputs(monkeypat
     ]
 
 
+def test_checkout_uses_pre_consolidation_runner_outputs(monkeypatch, tmp_path):
+    module = tmp_path / "neqsim-agentic"
+    (module / "pom.xml").parent.mkdir(parents=True)
+    (module / "pom.xml").touch()
+    (module / "src/main/resources").mkdir(parents=True)
+    runner = module / "target/classes/neqsim/mcp/runners/FlashRunner.class"
+    runner.parent.mkdir(parents=True)
+    runner.touch()
+    (tmp_path / "target/classes").mkdir(parents=True)
+    captured = {}
+
+    monkeypatch.setattr(neqsim_dev_setup, "_is_source_checkout", lambda root: True)
+    monkeypatch.setattr(neqsim_dev_setup, "_ensure_checkout_jdk", lambda: "/jdk21/libjvm")
+    monkeypatch.setattr(neqsim_dev_setup, "_attach_source", lambda *args, **kwargs: None)
+    monkeypatch.setattr(neqsim_dev_setup.jpype, "isJVMStarted", lambda: False)
+    monkeypatch.setattr(neqsim_dev_setup, "_has_compiled_classes", lambda _path: True)
+    monkeypatch.setattr(neqsim_dev_setup, "_jvm_args", lambda: [])
+    monkeypatch.setattr(neqsim_dev_setup, "_build_dependency_classpath", lambda _root: [])
+    monkeypatch.setattr(
+        neqsim_dev_setup.jpype,
+        "startJVM",
+        lambda *args, **kwargs: captured.update(args=args, **kwargs),
+    )
+
+    neqsim_dev_setup.neqsim_init(project_root=tmp_path, verbose=False)
+
+    assert captured["classpath"][:2] == [
+        str(module / "target/classes"),
+        str(module / "src/main/resources"),
+    ]
+
+
 def test_compile_cleans_only_legacy_embedded_mcp_outputs(monkeypatch, tmp_path):
+    (tmp_path / "neqsim-mcp-server").mkdir()
+    (tmp_path / "neqsim-mcp-server/pom.xml").touch()
     commands = []
 
     def run(command, **kwargs):
@@ -128,6 +167,9 @@ def test_compile_cleans_only_legacy_embedded_mcp_outputs(monkeypatch, tmp_path):
 def test_legacy_embedded_mcp_output_forces_compile_even_when_modules_exist(
     monkeypatch, tmp_path
 ):
+    module = tmp_path / "neqsim-mcp-server"
+    (module / "pom.xml").parent.mkdir(parents=True)
+    (module / "pom.xml").touch()
     captured = []
     marker = (
         tmp_path / "target" / "classes" / "neqsim" / "mcp" / "engineering-coverage.json"
@@ -160,6 +202,7 @@ def test_transport_only_mcp_output_forces_compile(monkeypatch, tmp_path):
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.touch()
+    (tmp_path / "neqsim-mcp-server/pom.xml").touch()
     compiled = []
     monkeypatch.setattr(neqsim_dev_setup, "_is_source_checkout", lambda root: True)
     monkeypatch.setattr(neqsim_dev_setup, "_ensure_checkout_jdk", lambda: "/jdk21/libjvm")
@@ -176,6 +219,8 @@ def test_transport_only_mcp_output_forces_compile(monkeypatch, tmp_path):
 
 
 def test_checkout_rejects_running_old_jvm(monkeypatch, tmp_path):
+    (tmp_path / "neqsim-mcp-server").mkdir()
+    (tmp_path / "neqsim-mcp-server/pom.xml").touch()
     monkeypatch.setattr(neqsim_dev_setup, "_is_source_checkout", lambda root: True)
     monkeypatch.setattr(neqsim_dev_setup, "_ensure_checkout_jdk", lambda: "/jdk21/libjvm")
     monkeypatch.setattr(neqsim_dev_setup.jpype, "isJVMStarted", lambda: True)
@@ -185,6 +230,125 @@ def test_checkout_rejects_running_old_jvm(monkeypatch, tmp_path):
     )
     with pytest.raises(RuntimeError, match="restart the JVM"):
         neqsim_dev_setup.neqsim_init(project_root=tmp_path, verbose=False)
+
+
+def test_checkout_supports_pre_consolidation_runner_module(tmp_path):
+    module = tmp_path / "neqsim-agentic"
+    module.mkdir()
+    (module / "pom.xml").touch()
+
+    assert neqsim_dev_setup._mcp_module_root(tmp_path) == module
+
+
+def test_compile_selects_pre_consolidation_runner_module(monkeypatch, tmp_path):
+    module = tmp_path / "neqsim-agentic"
+    module.mkdir()
+    (module / "pom.xml").touch()
+    commands = []
+
+    def run(command, **kwargs):
+        commands.append(command)
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(neqsim_dev_setup.subprocess, "run", run)
+    neqsim_dev_setup._run_compile(tmp_path)
+
+    assert "-Pserver" not in commands[0]
+    assert commands[0][commands[0].index("-pl") + 1] == ":neqsim-agentic"
+
+
+def test_reuses_running_jvm_without_locating_another_jdk(monkeypatch, tmp_path):
+    module = tmp_path / "neqsim-mcp-server"
+    runner = module / "target/classes/neqsim/mcp/runners/FlashRunner.class"
+    runner.parent.mkdir(parents=True)
+    runner.touch()
+    (module / "pom.xml").touch()
+    core_classes = tmp_path / "target/classes"
+    core_classes.mkdir(parents=True)
+    (tmp_path / "pom.xml").touch()
+
+    location = SimpleNamespace(
+        toURI=lambda: SimpleNamespace(getPath=lambda: str(runner.parents[3]))
+    )
+    protection_domain = SimpleNamespace(
+        getCodeSource=lambda: SimpleNamespace(getLocation=lambda: location)
+    )
+    runner_class = SimpleNamespace(
+        class_=SimpleNamespace(getProtectionDomain=lambda: protection_domain)
+    )
+
+    def java_class(name):
+        if name == "java.lang.System":
+            return SimpleNamespace(getProperty=lambda _name: "21")
+        return runner_class
+
+    monkeypatch.setattr(neqsim_dev_setup, "_is_source_checkout", lambda _root: True)
+    monkeypatch.setattr(neqsim_dev_setup, "_ensure_jvm_available", lambda _verbose: None)
+    monkeypatch.setattr(
+        neqsim_dev_setup,
+        "_ensure_checkout_jdk",
+        lambda: pytest.fail("A running JVM does not need JDK discovery"),
+    )
+    monkeypatch.setattr(neqsim_dev_setup, "_attach_source", lambda *args, **kwargs: None)
+    monkeypatch.setattr(neqsim_dev_setup.jpype, "isJVMStarted", lambda: True)
+    monkeypatch.setattr(neqsim_dev_setup.jpype, "JClass", java_class)
+    monkeypatch.setattr(neqsim_dev_setup, "changed_since_jvm_start", lambda _source: None)
+
+    ns = neqsim_dev_setup.neqsim_init(project_root=tmp_path, verbose=False)
+
+    assert ns.PROJECT_ROOT == tmp_path
+
+
+def test_reused_mcp_runner_must_match_requested_build(monkeypatch, tmp_path):
+    classes = tmp_path / "neqsim-mcp-server/target/classes"
+    runner = classes / "neqsim/mcp/runners/FlashRunner.class"
+    runner.parent.mkdir(parents=True)
+    runner.touch()
+    other_classes = tmp_path / "old-build/classes"
+    other_classes.mkdir(parents=True)
+
+    location = SimpleNamespace(
+        toURI=lambda: SimpleNamespace(getPath=lambda: str(other_classes))
+    )
+    protection_domain = SimpleNamespace(
+        getCodeSource=lambda: SimpleNamespace(getLocation=lambda: location)
+    )
+    monkeypatch.setattr(
+        neqsim_dev_setup.jpype,
+        "JClass",
+        lambda _name: SimpleNamespace(
+            class_=SimpleNamespace(getProtectionDomain=lambda: protection_domain)
+        ),
+    )
+
+    with pytest.raises(neqsim_dev_setup.NeqSimSourceMismatchError, match="different build"):
+        neqsim_dev_setup._verify_mcp_runner_source(classes)
+
+
+def test_reused_mcp_runner_rejects_classes_rebuilt_after_start(monkeypatch, tmp_path):
+    classes = tmp_path / "neqsim-mcp-server/target/classes"
+    runner = classes / "neqsim/mcp/runners/FlashRunner.class"
+    runner.parent.mkdir(parents=True)
+    runner.touch()
+    location = SimpleNamespace(
+        toURI=lambda: SimpleNamespace(getPath=lambda: str(classes))
+    )
+    protection_domain = SimpleNamespace(
+        getCodeSource=lambda: SimpleNamespace(getLocation=lambda: location)
+    )
+    monkeypatch.setattr(
+        neqsim_dev_setup.jpype,
+        "JClass",
+        lambda _name: SimpleNamespace(
+            class_=SimpleNamespace(getProtectionDomain=lambda: protection_domain)
+        ),
+    )
+    monkeypatch.setattr(
+        neqsim_dev_setup, "changed_since_jvm_start", lambda _source: runner
+    )
+
+    with pytest.raises(neqsim_dev_setup.NeqSimStaleClassesError, match="MCP runner"):
+        neqsim_dev_setup._verify_mcp_runner_source(classes, reused=True)
 
 
 @pytest.mark.parametrize("pom_name", ["pom-process.xml", "pom-processJava8.xml"])
@@ -228,6 +392,8 @@ def test_dependency_classpath_cache(tmp_path, monkeypatch, pom_name):
 def test_compile_refreshes_runtime_dependency_classpath(tmp_path, monkeypatch):
     """A successful workspace compile invalidates even an otherwise valid cache."""
     (tmp_path / "pom.xml").touch()
+    (tmp_path / "neqsim-mcp-server").mkdir()
+    (tmp_path / "neqsim-mcp-server/pom.xml").touch()
     first = tmp_path / "first.jar"
     second = tmp_path / "second.jar"
     first.touch()

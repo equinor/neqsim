@@ -68,6 +68,14 @@
         </profile>
         <profile>
             <id>code-health-blocking</id>
+            <dependencies>
+                <dependency>
+                    <groupId>com.github.spotbugs</groupId>
+                    <artifactId>spotbugs-annotations</artifactId>
+                    <version>4.10.5</version>
+                    <optional>true</optional>
+                </dependency>
+            </dependencies>
             <properties>
                 <spotbugs.includeFilterFile>${project.basedir}/../.config/spotbugs-code-health-checks.xml</spotbugs.includeFilterFile>
                 <spotbugs.threshold>Low</spotbugs.threshold>
@@ -75,6 +83,14 @@
         </profile>
         <profile>
             <id>code-health</id>
+            <dependencies>
+                <dependency>
+                    <groupId>com.github.spotbugs</groupId>
+                    <artifactId>spotbugs-annotations</artifactId>
+                    <version>4.10.5</version>
+                    <optional>true</optional>
+                </dependency>
+            </dependencies>
             <build>
                 <plugins>
                     <plugin>

@@ -77,6 +77,29 @@ jobs:
       - name: Reject blocking SpotBugs findings
         id: spotbugs-check
         run: ./mvnw -B -ntp -f neqsim-mcp-server/pom.xml -Pcode-health-blocking spotbugs:check
+      - name: Verify complete MCP analyzer classpath
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          report = Path("neqsim-mcp-server/target/spotbugsXml.xml")
+          root = ET.parse(report).getroot()
+          project = root.find("Project")
+          if project is None:
+              raise SystemExit("SpotBugs report has no project metadata")
+          errors = root.find("Errors")
+          missing = [] if errors is None else [
+              item.text for item in errors.findall("MissingClass") if item.text
+          ]
+          if missing:
+              raise SystemExit("SpotBugs could not resolve classes: " + ", ".join(missing))
+          classpath = [entry.text or "" for entry in project.findall("AuxClasspathEntry")]
+          for dependency in ("quarkus-mcp-server-stdio", "quarkus-mcp-server-http", "neqsim-process"):
+              if not any(dependency in entry for entry in classpath):
+                  raise SystemExit(f"SpotBugs classpath is missing {dependency}")
+          print(f"SpotBugs resolved all classes using {len(classpath)} auxiliary classpath entries.")
+          PY
       - name: Report PMD findings
         id: pmd-report
         if: ${{ !cancelled() && (steps.spotbugs-check.outcome == 'success' || steps.spotbugs-check.outcome == 'failure') }}
