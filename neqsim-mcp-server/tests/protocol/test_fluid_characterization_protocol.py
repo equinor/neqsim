@@ -116,7 +116,7 @@ def test_discovery_boundary(client):
         "one PR or SRK laboratory bottle" in description
         and "bounded two-target" in description
         and "same-bottle holdout residuals" in description
-        and "does not establish general fluid accuracy" in description
+        and "do not establish general fluid accuracy" in description
         and "accountable engineering approval" in description,
         "fluid-characterization discovery boundary drifted",
         tools.get("characterizeFluid"),
