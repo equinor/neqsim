@@ -146,6 +146,47 @@ Both JSON files state:
 These controls prevent a deterministic export from being mistaken for information acceptance,
 operational readiness, or construction authorization.
 
+## Process activities and case sheets
+
+Use `Cfihos20HandoverExporter.exportProcess(graph, mapping, outputDirectory, projectLookup,
+template, Arrays.asList(normal, turndown), omissions)` to produce the V3 staging profile.
+Supply the existing single-area JSON template, two `EngineeringCaseSheet` instances and the
+register IDs excluded from the study with reasons. An empty exclusions map is valid. The
+exporter calls `SteadyStateIntake.prepareFromGraph` once per unique case. It uses the same
+material projection and bindings as engineering intake. It never runs the solver.
+
+The V2 tables retain the shared physical register. V3 adds five UTF-8 tables to the inventory.
+
+| CSV file | Keys and interpretation |
+| --- | --- |
+| `cfihos-process-cases.csv` | Unique case ID with graph project and revision. |
+| `cfihos-activities.csv` | Case ID and runtime name identify one operation or stream object. Its tag ID joins the staged register. A recycle names its tear activity in the same case. |
+| `cfihos-streams.csv` | Case ID and first directed edge identify a path. Join both endpoints to activities in that case. Read the source port and ordered edge IDs to trace the route. |
+| `cfihos-case-values.csv` | Join by case, activity and input field. Each row preserves the original scalar, source unit, source, revision, assumption flag and approval. |
+| `cfihos-case-omissions.csv` | Each excluded tag and reason remains visible within its case. |
+
+For example, the same feed can have a normal flow of 3 kg/sec and a turndown flow of
+2.5 kg/sec. Map `case.flowRate[kg/sec]` on the feed's functional tag class. For 40 bara
+in one sheet and 4 MPa in another, map both `case.pressure[bara]` and `case.pressure[MPa]`
+to the applicable property with their respective exact unit IDs before approval. The
+project mapping asserts unit equivalence. The lookup checks class applicability and
+dimension. The exporter preserves the submitted number and performs no conversion.
+The public recycle and three-phase examples in `CfihosProcessHandoverTest` exercise this workflow.
+
+Only explicit case inputs are staged. Physical quantities require checked property and unit
+IDs. Structural choices and solver settings retain their original evidence under `CHOICE`
+and `SOLVER`. The manifest declares `processValueBasis=CASE_SHEET_INPUTS`. Template defaults,
+calculated stream conditions and convergence evidence are outside this profile.
+
+Duplicate case IDs block the entire batch. A missing route, unstaged owner or invalid
+quantity suppresses all five sets of rows for the affected case. Other cases remain available
+for inspection, with a blocker in the assessment and gap register. Inspect the manifest for
+the authoritative file list and use a fresh output directory for each delivery.
+
+The activity and stream cardinalities are provisional NeqSim conventions. The manifest
+records `partnerCardinalitiesVerified=false`. Confirm the target profile, cardinalities and
+acceptance evidence with the Principal before making any compliance claim.
+
 ## Industrial handover sequence
 
 1. Freeze the CFIHOS 2.0 Core or Extended RDL delivery and calculate its digest.
