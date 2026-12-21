@@ -238,6 +238,7 @@ jobs:
           cat > "$RUNNER_TEMP/RuntimeSmoke.java" <<'JAVA'
           import neqsim.thermo.system.SystemSrkEos;
           import neqsim.thermodynamicoperations.ThermodynamicOperations;
+          import neqsim.util.validation.SimulationValidator;
 
           public class RuntimeSmoke {
             public static void main(String[] args) throws Exception {
@@ -245,9 +246,13 @@ jobs:
               fluid.addComponent("methane", 0.7);
               fluid.addComponent("ethane", 0.3);
               fluid.setMixingRule(2);
+              var validation = SimulationValidator.validate(fluid);
+              if (!validation.isValid()) {
+                throw new AssertionError(validation.getReport());
+              }
               new ThermodynamicOperations(fluid).TPflash();
-              if (fluid.getNumberOfPhases() < 1) {
-                throw new AssertionError("TP flash did not produce a phase");
+              if (fluid.getNumberOfPhases() < 1 || !Double.isFinite(fluid.getPhase(0).getZ())) {
+                throw new AssertionError("TP flash did not produce a phase with a finite Z factor");
               }
             }
           }
