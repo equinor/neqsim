@@ -8,6 +8,12 @@ last_verified: "2026-12-21"
 
 Copy-paste reference for common NeqSim operations. Java code targets Java 17 in core and Java 21 in the MCP server.
 
+For shared physical constants outside thermo, use `neqsim.util.constants.PhysicalConstants`;
+the legacy `ThermodynamicConstantsInterface` retains declared compile-time aliases.
+Do not claim unit conversions are fully independent yet: `BaseUnit` keeps the legacy
+thermo interface for type/serialization compatibility. See
+[utilities modularization](../../../docs/util/README.md#shared-constants-and-modularization).
+
 For declarative flowsheets, `ProcessSystem.fromYamlFile(path)` and `fromYaml(text)` accept the same named equipment, inlets and units as `fromJson`. See the [canonical process schema](../../../docs/process/json_process_models_and_systems.md).
 
 Use progressive disclosure: search headings and read only the task-relevant section.
