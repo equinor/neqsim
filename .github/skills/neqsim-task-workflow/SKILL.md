@@ -1,7 +1,7 @@
 ---
 name: neqsim-task-workflow
 description: "The full NeqSim engineering task workflow that @solve-task orchestrates. USE WHEN: executing any Standard or Comprehensive task end to end - setup and scale classification, scope and research, deep analysis, notebooks with benchmark validation and uncertainty/risk, quality gates, report and work record, knowledge capture, task-type guidance, delegation, NeqSim Improvement Proposals and lessons learned. Load one phase section at a time."
-last_verified: "2026-12-17"
+last_verified: "2026-12-21"
 ---
 
 # NeqSim Task Workflow
@@ -63,7 +63,11 @@ loosen a gate to make a task pass or to fit a smaller workflow** - not to
 
 - A gate may be waived only when the user explicitly asks for it, or the user
   approves your proposal after you have explained what the gate protects and
-  why it does not apply. Ask first; do not edit and explain afterwards.
+  why it does not apply. An explicit selection in a user-supplied initial
+  configuration is approval for that selection: record its source and rationale
+  without asking again. Do not infer approval from silence or a generic request
+  for less work. Ask before changing agreed gates later; do not edit and explain
+  afterwards.
 - Record every approved waiver in `results.json` `gate_waivers` as
   `{"gate", "reason", "approved_by"}`. The validator warns about any `skip`
   without such an entry.
