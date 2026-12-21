@@ -178,7 +178,7 @@ def _contribute_bugfix():
     print("    1. Check existing issues: github.com/equinor/neqsim/issues")
     print("    2. Create a branch:")
     print("         git checkout -b fix/your-description")
-    print("    3. Make changes (target Java 17 for the core library)")
+    print("    3. Make changes (core targets Java 17; MCP server uses Java 21)")
     print("    4. Run tests:")
 
     if os.name == "nt":

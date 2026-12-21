@@ -251,6 +251,20 @@ public final class ApiKnowledgeRunner {
   }
 
   /**
+   * Determines whether a class is owned by the MCP server module.
+   *
+   * @param className fully qualified class name
+   * @return {@code true} when the source belongs to neqsim-mcp-server
+   */
+  private static boolean isMcpServerClass(String className) {
+    return className.startsWith("neqsim.mcp.") || className.startsWith("neqsim.util.agentic.")
+        || className.startsWith("neqsim.integration.")
+        || (className.startsWith("neqsim.util.validation.")
+            && !className.equals("neqsim.util.validation.ValidationResult"))
+        || className.equals("neqsim.process.controllerdevice.ControlsBenchmarkSuite");
+  }
+
+  /**
    * Returns relevant documentation entry points for a class.
    *
    * @param type resolved class

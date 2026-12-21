@@ -8,7 +8,7 @@ Generate, plot, interpret, validate, and troubleshoot NeqSim PT phase envelopes.
 - **Uses structured segments** without accidental connections across `NaN` branch breaks.
 - **Classifies physical branches** from cricondentherm and topology instead of trusting stored labels.
 - **Handles numerical-zero components** without mutating the caller's fluid.
-- **Guides solver changes** with focused regressions, Java 17 checks, formatting, and JavaDoc validation.
+- **Guides solver changes** with focused regressions, Java 17 compilation, formatting, and JavaDoc validation.
 - **Routes related work** to EOS regression, PVT, flow assurance, CCS/H2, and troubleshooting guidance.
 
 ## Use Cases
@@ -25,7 +25,7 @@ Generate, plot, interpret, validate, and troubleshoot NeqSim PT phase envelopes.
 - Preserves the caller's thermodynamic system when numerical-zero components are filtered.
 - Distinguishes intentional `NaN` branch separators from invalid infinite results.
 - Requires physical branch classification and independent validation for decision-critical work.
-- Enforces NeqSim's Java 17, Log4j2, Spotless, Checkstyle, and JavaDoc rules for code changes.
+- Enforces NeqSim's Java 17 core, Log4j2, Spotless, Checkstyle, and JavaDoc rules for code changes.
 
 ## Files In This Skill
 

@@ -16,6 +16,8 @@ on:
       - "docs/process/safety/**"
       - "devtools/validate_source_term_contract.py"
       - "pom*.xml"
+      - "neqsim-mcp-server/src/main/java/**"
+      - "neqsim-mcp-server/src/test/java/**"
       - "neqsim-distribution/pom.xml"
       - "neqsim-mcp-server/pom.xml"
       - "devtools/pyproject.toml"

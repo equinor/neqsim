@@ -56,6 +56,8 @@ class ApiKnowledgeRunnerTest {
         ApiKnowledgeRunner.sourcePath("neqsim.util.validation.SimulationValidator"));
     assertEquals("src/main/java/neqsim/util/validation/ValidationResult.java",
         ApiKnowledgeRunner.sourcePath("neqsim.util.validation.ValidationResult"));
+    assertEquals("neqsim-mcp-server/src/main/java/neqsim/process/controllerdevice/ControlsBenchmarkSuite.java",
+        ApiKnowledgeRunner.sourcePath("neqsim.process.controllerdevice.ControlsBenchmarkSuite"));
     assertEquals("neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimTools.java",
         ApiKnowledgeRunner.sourcePath("neqsim.mcp.server.NeqSimTools"));
   }

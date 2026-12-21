@@ -5,7 +5,7 @@ description: "Copy-paste code patterns for every common NeqSim task. Covers flui
 
 # NeqSim Code Patterns
 
-> Copy-paste starters for every common task type. All Java 17 compatible.
+> Copy-paste starters for every common task type. Java code targets Java 17.
 
 ## Table of Contents
 

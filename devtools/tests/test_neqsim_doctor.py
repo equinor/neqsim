@@ -314,7 +314,6 @@ def test_saved_settings_report_the_expanded_settings_file_path(monkeypatch, tmp_
     monkeypatch.delenv("NEQSIM_TASK_ROOT", raising=False)
     monkeypatch.delenv("NEQSIM_REPORT_TEMPLATE", raising=False)
     monkeypatch.delenv("NEQSIM_DOCUMENT_ROOT", raising=False)
-    monkeypatch.delenv("NEQSIM_AGENTIC_AI_ROOT", raising=False)
 
     doctor.check_task_root()
     doctor.check_report_template()

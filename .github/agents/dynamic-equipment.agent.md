@@ -50,7 +50,7 @@ Your default output is code and tests. Avoid stopping at design notes unless the
 - For known three-phase initial pads, reuse `ThreePhaseSeparator.setInitialLiquidPhaseVolumes(oilM3, aqueousM3)` before initialization. Preserve the default proportional-throughput allocation and global-equilibrium VU model. For numerical adaptive studies, reuse `SeparatorTransientErrorStateProvider` with explicit physical tolerances and complete bindings for other participants; validate component breakthrough and common-grid recovery as well as pressure/level response.
 - If the unit integrates an inventory explicitly from boundary flows evaluated at the previous state (vessels, tanks, accumulators), override `getMaxStableTransientTimeStep()` with the largest stable step for the current state, e.g. a fraction of inventory mass over boundary mass flow as in `Separator`. `ProcessSystem.runTransient` sub-steps below it automatically; the default (positive infinity) means unconstrained. See `docs/process/processmodel/process_system.md#automatic-transient-sub-stepping`.
 - Support transient checkpoints (`TransientStateParticipant`) for every new dynamic state: rolled-back sub-steps and the identity-preserving `ProcessSystem.reset()` depend on complete coverage.
-- Keep equipment code compatible with Java 17.
+- Keep core Java code compatible with the Java 17 target.
 - Use Log4j2 for Java logging; never add `System.out.println` or `System.err.println`.
 - Add complete JavaDoc for new classes and methods, including private helpers.
 - Run `./mvnw spotless:apply` (Windows: `mvnw.cmd spotless:apply`) after any Java edit, then `git add` the reformatted files. CI runs `spotless:check` and fails on any unformatted file; use the `./mvnw`/`mvnw.cmd` wrapper, never bare `mvn`.

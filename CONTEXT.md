@@ -47,8 +47,8 @@ Core, community, enterprise and local-private capabilities remain distinct; see
 ## Build and validation
 
 [BUILD.md](docs/development/BUILD.md) owns build commands and Java-profile details.
-The project version is in [pom.xml](pom.xml); the library targets Java 17.
-Build with JDK 21+ and enable `-Pserver` to include the Java 21 MCP server.
+The project version is in [pom.xml](pom.xml); core sources target Java 17 and MCP
+server sources target Java 21, as required by [AGENTS.md](AGENTS.md).
 Formatting configuration is in `.config/`, and the current PR checks are listed in
 [the workflow catalog](.github/WORKFLOWS.md).
 
