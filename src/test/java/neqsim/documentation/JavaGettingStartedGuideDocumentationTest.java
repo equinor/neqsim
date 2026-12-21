@@ -50,6 +50,8 @@ public class JavaGettingStartedGuideDocumentationTest extends neqsim.NeqSimTest 
         "Guide must reference the current release " + version);
     assertTrue(guide.contains("Java 17 or newer"));
     assertTrue(guide.contains("Core source and tests target Java 17"));
+    assertTrue(guide.contains("3.32.0 Java 8 asset is the final legacy variant"));
+    assertTrue(guide.replaceAll("\\s+", " ").contains("future releases no longer publish Java 8 artifacts"));
     assertTrue(heaterSource.contains("public void setOutletTemperature(double temperature, String unit)"));
     assertTrue(compressorSource.contains("public void setOutletPressure(double pressure, String unit)"));
 

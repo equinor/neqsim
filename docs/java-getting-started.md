@@ -15,12 +15,18 @@ Check that v3.32.0 is published before using its release assets or Maven coordin
 | Use case | Distribution | Required runtime |
 | --- | --- | --- |
 | New Maven or Gradle application | `com.equinor.neqsim:neqsim:3.32.0` | Java 17 or newer |
-| Build or contribute to NeqSim | Repository source and Maven wrapper | JDK 21 or newer |
+| Existing Java 8 application using NeqSim 3.32.0 or earlier | Historical `neqsim-3.32.0-Java8.jar` release asset | Java 8 or newer |
+| Build or contribute to NeqSim | Repository source and Maven wrapper | Core targets Java 17; build with JDK 21 or newer |
 | Run the MCP server | MCP runner or container | Follow the [MCP server README](https://github.com/equinor/neqsim/tree/master/neqsim-mcp-server#readme) |
 
 For NeqSim 4.0, use the slim JAR from Maven Central or download the standalone
 `neqsim-<version>-shaded.jar` from GitHub. Both require Java 17 or newer.
 See the [build and migration guide](development/BUILD.md) for details.
+
+The normal `neqsim-3.32.0.jar` release asset and Maven Central artifact require Java
+17 or newer. The 3.32.0 Java 8 asset is the final legacy variant; future releases
+no longer publish Java 8 artifacts. Upgrade the runtime to Java 17 or newer to use
+future NeqSim releases.
 
 Install a suitable JDK and verify it with `java -version`. A separate Maven
 installation is not needed when building NeqSim itself because the repository includes
@@ -38,9 +44,14 @@ Add the current Maven Central artifact to your application's `pom.xml`:
 </dependency>
 ```
 
-Maven resolves NeqSim and its transitive dependencies. In the 4.0 layout,
-the `-shaded.jar` is the standalone distribution. A slim JAR needs its
-Maven runtime dependencies on the classpath.
+Maven resolves NeqSim and its transitive dependencies. Users maintaining an existing
+Java 8 application on NeqSim 3.32.0 or earlier should instead
+download the explicit
+[`neqsim-3.32.0-Java8.jar`](https://github.com/equinor/neqsim/releases/download/v3.32.0/neqsim-3.32.0-Java8.jar)
+asset from the [v3.32.0 release](https://github.com/equinor/neqsim/releases/tag/v3.32.0).
+That legacy asset applies only to existing applications on the 3.32.0 release line.
+For NeqSim 4.0, the `-shaded.jar` is the standalone distribution; a slim JAR needs
+its Maven runtime dependencies on the classpath.
 
 ## First calculation: TP flash and properties
 
@@ -223,8 +234,9 @@ uv run --project devtools --locked devtools/run_spotless.py check
 uv run --project devtools --locked devtools/check_documentation_search.py
 ```
 
-Core source and tests target Java 17. MCP server sources target Java 21. New behavior needs focused JUnit coverage, documentation impact must be
-assessed, and examples presented as complete programs must compile and execute.
+Core source and tests target Java 17, while MCP server sources target Java 21; build
+with JDK 21 or newer. New behavior needs focused JUnit coverage, documentation impact
+must be assessed, and examples presented as complete programs must compile and execute.
 
 The repository also provides a
 [development container](https://github.com/equinor/neqsim/tree/master/.devcontainer).

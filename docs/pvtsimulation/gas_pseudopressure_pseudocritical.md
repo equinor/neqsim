@@ -42,7 +42,7 @@ pseudo-reduced temperature above 1.0, and maximum pseudo-reduced pressure below 
 <!-- gas-pseudopressure-example: si-sour-gas -->
 The repository regression
 [GasPseudoPressureDocumentationTest.java](../../src/test/java/neqsim/documentation/GasPseudoPressureDocumentationTest.java)
-extracts this exact fence, compiles it with Java 17, enables assertions, and invokes
+extracts this exact fence, compiles it with Java 17 source/target, enables assertions, and invokes
 `main`. Run it with:
 
 `./mvnw -Dtest=GasPseudoPressureDocumentationTest test`

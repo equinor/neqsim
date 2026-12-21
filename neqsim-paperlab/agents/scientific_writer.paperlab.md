@@ -164,7 +164,7 @@ Structure:
 1. Mathematical formulation (EOS, fugacity, equilibrium conditions)
 2. Baseline algorithm description
 3. Proposed modification — with equations
-4. Implementation details (NeqSim, Java 17, relevant classes)
+4. Implementation details (NeqSim, Java 17 core / Java 21 MCP, relevant classes)
 5. Benchmark design (test matrix, metrics, statistical tests)
 
 Use LaTeX math notation:

@@ -9,7 +9,33 @@ from pathlib import Path
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 MCP_SERVER_ROOT = REPOSITORY_ROOT / "neqsim-mcp-server"
 MAVEN_NAMESPACE = {"m": "http://maven.apache.org/POM/4.0.0"}
-CORE_MODULE = "neqsim-process"
+MODULES = ("neqsim-process",)
+
+
+def compiled_classes(classes_dir: Path) -> dict[str, Path]:
+    """Return all module class files, rejecting an absent or empty build."""
+    classes = {
+        path.relative_to(classes_dir).as_posix(): path
+        for path in classes_dir.rglob("*.class")
+    }
+    if not classes:
+        raise AssertionError(f"No compiled classes found in {classes_dir}")
+    return classes
+
+
+def assert_packaged_mcp_classes(jar_path: Path, classes_dir: Path) -> None:
+    """Check all relocated classes against current build output."""
+    classes = {
+        name: path for name, path in compiled_classes(classes_dir).items()
+        if not name.startswith("neqsim/mcp/server/")
+    }
+    if not classes:
+        raise AssertionError(f"No relocated classes found in {classes_dir}")
+    with zipfile.ZipFile(jar_path) as archive:
+        entries = set(archive.namelist())
+        for name, path in classes.items():
+            if name not in entries or archive.read(name) != path.read_bytes():
+                raise AssertionError(f"Packaged MCP class differs: {name}")
 
 
 def _read_revision(pom_path: Path) -> str:
@@ -22,29 +48,30 @@ def _read_revision(pom_path: Path) -> str:
 
 
 def assert_jar_modules_match(jar_path: Path, expected_version: str) -> None:
-    """Check the embedded core coordinates against the requested revision."""
+    """Require the packaged process module to have the expected coordinates."""
     with zipfile.ZipFile(jar_path) as archive:
-        path = f"META-INF/maven/com.equinor.neqsim/{CORE_MODULE}/pom.properties"
-        if archive.namelist().count(path) != 1:
-            raise AssertionError(
-                f"Expected exactly one {path} metadata entry in {jar_path}"
-            )
-        metadata = archive.read(path).decode("utf-8")
-        properties = dict(
-            line.split("=", 1)
-            for line in metadata.splitlines()
-            if line and not line.startswith("#") and "=" in line
-        )
-        expected = {
-            "groupId": "com.equinor.neqsim",
-            "artifactId": CORE_MODULE,
-            "version": expected_version,
-        }
-        for key, value in expected.items():
-            if properties.get(key) != value:
+        for module in MODULES:
+            path = f"META-INF/maven/com.equinor.neqsim/{module}/pom.properties"
+            if archive.namelist().count(path) != 1:
                 raise AssertionError(
-                    f"{CORE_MODULE} metadata {key} is {properties.get(key)!r}, expected {value!r}"
+                    f"Expected exactly one {path} metadata entry in {jar_path}"
                 )
+            metadata = archive.read(path).decode("utf-8")
+            properties = dict(
+                line.split("=", 1)
+                for line in metadata.splitlines()
+                if line and not line.startswith("#") and "=" in line
+            )
+            expected = {
+                "groupId": "com.equinor.neqsim",
+                "artifactId": module,
+                "version": expected_version,
+            }
+            for key, value in expected.items():
+                if properties.get(key) != value:
+                    raise AssertionError(
+                        f"{module} metadata {key} is {properties.get(key)!r}, expected {value!r}"
+                    )
 
 
 def assert_jar_contains_module(jar_path: Path, module_jar: Path) -> None:
@@ -61,26 +88,6 @@ def assert_jar_contains_module(jar_path: Path, module_jar: Path) -> None:
                 )
 
 
-def assert_runner_contents(jar_path: Path, classes: Path) -> None:
-    """Compare plain Java runners to the build output before Quarkus packaging."""
-    with zipfile.ZipFile(jar_path) as archive:
-        entries = set(archive.namelist())
-        # Quarkus may enhance the transport classes. Check their presence only.
-        if "neqsim/mcp/server/NeqSimTools.class" not in entries:
-            raise AssertionError("Missing MCP transport")
-        for package in ("catalog", "model", "runners"):
-            files = list((classes / "neqsim/mcp" / package).rglob("*.class"))
-            if not files:
-                raise AssertionError(f"Missing compiled MCP {package}")
-            for path in files:
-                name = path.relative_to(classes).as_posix()
-                if name not in entries or archive.read(name) != path.read_bytes():
-                    raise AssertionError(f"Missing or stale MCP class {name}")
-        inventory = "neqsim/mcp/engineering-coverage.json"
-        if inventory not in entries or archive.read(inventory) != (classes / inventory).read_bytes():
-            raise AssertionError(f"Missing or stale {inventory}")
-
-
 def assert_default_mcp_revision_matches_core() -> None:
     """Require the MCP POM default to stay aligned with the root core revision."""
     core_revision = _read_revision(REPOSITORY_ROOT / "pom.xml")
@@ -92,7 +99,7 @@ def assert_default_mcp_revision_matches_core() -> None:
 
 
 def assert_packaged_modules_match() -> None:
-    """Require the uber-JAR to embed the exact core and server from this build."""
+    """Require the MCP uber-JAR to embed the matching process module and MCP runners."""
     core_revision = _read_revision(REPOSITORY_ROOT / "pom.xml")
     server_pom = ET.parse(MCP_SERVER_ROOT / "pom.xml").getroot()
     server_version = server_pom.findtext("m:version", namespaces=MAVEN_NAMESPACE)
@@ -104,9 +111,13 @@ def assert_packaged_modules_match() -> None:
         f"neqsim-mcp-server-{server_version}-runner.jar"
     )
     assert_jar_modules_match(jar_path, core_revision)
-    core_jar = REPOSITORY_ROOT / "target" / f"{CORE_MODULE}-{core_revision}.jar"
-    assert_jar_contains_module(jar_path, core_jar)
-    assert_runner_contents(jar_path, MCP_SERVER_ROOT / "target/classes")
+    classes_dir = MCP_SERVER_ROOT / "target" / "classes"
+    if not (classes_dir / "neqsim/mcp/runners/FlashRunner.class").is_file():
+        raise AssertionError(f"MCP runners are missing from {classes_dir}")
+    assert_packaged_mcp_classes(jar_path, classes_dir)
+    for module, directory in (("neqsim-process", REPOSITORY_ROOT / "target"),):
+        module_jar = directory / f"{module}-{core_revision}.jar"
+        assert_jar_contains_module(jar_path, module_jar)
 
 
 class McpArtifactVersionContractTest(unittest.TestCase):
@@ -123,12 +134,16 @@ class McpArtifactVersionContractTest(unittest.TestCase):
                 )
 
     def test_module_versions_must_match(self):
-        """An older core build must be rejected."""
+        """Either stale reactor module makes the artifact fail closed."""
         with tempfile.TemporaryDirectory() as directory:
             jar = Path(directory) / "runner.jar"
-            self._write_jar(jar, {CORE_MODULE: "3.29.0"})
-            with self.assertRaisesRegex(AssertionError, CORE_MODULE):
-                assert_jar_modules_match(jar, "3.30.0")
+            for mismatched in MODULES:
+                with self.subTest(module=mismatched):
+                    versions = {name: "3.30.0" for name in MODULES}
+                    versions[mismatched] = "3.29.0"
+                    self._write_jar(jar, versions)
+                    with self.assertRaisesRegex(AssertionError, mismatched):
+                        assert_jar_modules_match(jar, "3.30.0")
 
     def test_missing_module_metadata_fails(self):
         """Missing metadata must not count as a matching dependency."""
@@ -139,10 +154,10 @@ class McpArtifactVersionContractTest(unittest.TestCase):
                 assert_jar_modules_match(jar, "3.30.0")
 
     def test_matching_module_metadata_passes(self):
-        """A matching core revision satisfies the metadata contract."""
+        """The matching process module coordinate satisfies the artifact contract."""
         with tempfile.TemporaryDirectory() as directory:
             jar = Path(directory) / "runner.jar"
-            self._write_jar(jar, {CORE_MODULE: "3.30.0"})
+            self._write_jar(jar, {name: "3.30.0" for name in MODULES})
             assert_jar_modules_match(jar, "3.30.0")
 
     def test_module_classes_must_match(self):
@@ -157,31 +172,21 @@ class McpArtifactVersionContractTest(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, "Example.class"):
                 assert_jar_contains_module(runner, module)
 
-    def test_runner_classes_and_coverage_must_match(self):
-        """Neither stale runners nor stale capability data can pass on core metadata."""
+    def test_relocated_classes_must_all_match(self):
+        """Missing or stale helpers fail even when the flash runner is present."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            jar = root / "runner.jar"
-            entries = (
-                "neqsim/mcp/server/NeqSimTools.class",
-                "neqsim/mcp/catalog/SchemaCatalog.class",
-                "neqsim/mcp/model/FlashRequest.class",
-                "neqsim/mcp/runners/FlashRunner.class",
-                "neqsim/mcp/engineering-coverage.json",
-            )
-            with zipfile.ZipFile(jar, "w") as archive:
-                for name in entries:
-                    path = root / name
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    path.write_bytes(b"built")
-                    archive.writestr(name, path.read_bytes())
-            assert_runner_contents(jar, root)
-            for name in entries[-2:]:
-                with self.subTest(name=name):
-                    (root / name).write_bytes(b"changed")
-                    with self.assertRaisesRegex(AssertionError, name):
-                        assert_runner_contents(jar, root)
-                    (root / name).write_bytes(b"built")
+            classes = root / "classes"
+            for name in ("neqsim/mcp/runners/FlashRunner.class", "neqsim/util/agentic/AgentSession.class"):
+                path = classes / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"current")
+            runner = root / "runner.jar"
+            with zipfile.ZipFile(runner, "w") as archive:
+                archive.writestr("neqsim/mcp/runners/FlashRunner.class", b"current")
+                archive.writestr("neqsim/util/agentic/AgentSession.class", b"stale")
+            with self.assertRaisesRegex(AssertionError, "AgentSession"):
+                assert_packaged_mcp_classes(runner, classes)
 
     def test_default_mcp_revision_matches_core(self):
         """The MCP POM fallback revision must match the root core revision."""

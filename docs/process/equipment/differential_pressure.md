@@ -63,7 +63,7 @@ The full constructor is
 
 The repository regression
 [`DifferentialPressureDocumentationTest`](../../../src/test/java/neqsim/documentation/DifferentialPressureDocumentationTest.java)
-extracts this exact fence, compiles it with `--release 17`, enables assertions, and
+extracts this exact fence, compiles it with Java 17 source/target settings, enables assertions, and
 runs `main`. Run it with:
 
 `./mvnw -Dtest=DifferentialPressureDocumentationTest test`

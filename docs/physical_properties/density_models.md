@@ -906,7 +906,7 @@ public final class DensityModelComparison {
 ```
 
 Run with assertions enabled so the physical and state-preservation checks are
-active. The exact program is extracted, compiled with Java 17
+active. The exact program is extracted, compiled with Java 17 source/target
 settings, and executed by the documentation contract.
 
 ### Interpretation and calibration boundary

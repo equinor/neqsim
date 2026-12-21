@@ -1089,7 +1089,7 @@ def check_java():
             fix_hint="Optional: set JAVA_HOME so all Java tooling agrees on one JDK",
         )
 
-    # The core runtime and the MCP server have different Java requirements.
+    # Core artifacts require Java 17+; the MCP server requires JDK 21+.
     if major is not None:
         _check(
             "Java version >= 17",

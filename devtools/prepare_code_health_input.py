@@ -92,9 +92,10 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     try:
         classes = args.classes or ROOT / "target/classes"
-        # Core builds do not compile the optional server. CI passes its class
-        # directory explicitly so a stale server build cannot enter a local scan.
-        manifest = prepare(classes, args.output, args.additional_classes)
+        additional = args.additional_classes
+        if args.classes is None:
+            additional = [ROOT / "neqsim-mcp-server/target/classes", *additional]
+        manifest = prepare(classes, args.output, additional)
     except (OSError, ValueError) as error:
         parser.exit(1, str(error) + "\n")
     print(f"Prepared {manifest['classes']} classes in canonical archive order")

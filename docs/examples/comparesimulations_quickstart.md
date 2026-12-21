@@ -12,7 +12,7 @@ other tools.
 
 ## Prerequisites
 
-- JDK 21+ for the source build (the repository includes the `./mvnw` wrapper).
+- Java 17+ at runtime and Maven (the repository includes the `./mvnw` wrapper).
 - Access to the feed composition you want to benchmark (the Colab notebook links to the
   composition from the DWSIM/HYSYS comparison paper).
 

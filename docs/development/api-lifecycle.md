@@ -20,6 +20,20 @@ engineering packages.
 - Writers emit one declared schema version and include an explicit schema URI.
 - Deterministic artifacts retain stable ordering and content fingerprints.
 
+## Unreleased contracts
+
+Before classifying removal or replacement as a public breaking change, verify
+that the contract has actually been released or explicitly committed to
+external consumers. A source tree, Maven POM, configured publishing workflow,
+or proposed API is not evidence that an artifact or contract has shipped.
+
+An unimplemented or unpublished contract with no external commitment may be
+changed before its first release without a major-version migration or NRC
+solely for public-API compatibility. Record the release-provenance check in
+the change. Other NRC triggers in `GOVERNANCE.md`, including material
+cross-subsystem architecture, safety semantics, or qualification changes,
+remain applicable.
+
 ## Deprecation
 
 Deprecation requires documentation of the replacement and migration path. A

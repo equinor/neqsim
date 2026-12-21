@@ -50,12 +50,11 @@ require(
 )
 
 source = SOURCE_PATH.read_text(encoding="utf-8")
-# Phase 0 counts framework-independent tests. Quarkus transport tests have separate coverage.
-java_test_root = MCP_MODULE_ROOT / "src/test/java/neqsim/mcp"
+# Check Java source accounting before the expensive core/server build as well.
 java_test_class_count = sum(
     1
-    for path in java_test_root.rglob("*Test.java")
-    if path.is_file() and not path.is_relative_to(java_test_root / "server")
+    for path in (REPOSITORY_ROOT / "neqsim-mcp-server/src/test/java/neqsim/mcp").rglob("*Test.java")
+    if path.is_file()
 )
 require(
     source,

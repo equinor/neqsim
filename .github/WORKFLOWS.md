@@ -22,8 +22,9 @@ that a workflow invokes an LLM.
 | [core-safety-source-term-contract.yml](workflows/core-safety-source-term-contract.yml) | [Core] Safety Source-Term Contract | PR, manual | Java and Python release-source-term contract validation. |
 | [core-engineering-diagram-performance.yml](workflows/core-engineering-diagram-performance.yml) | [Core] Engineering Diagram Performance | PR, manual | Java diagram benchmark and Python performance-budget validation. |
 
-The core workflow builds the library with JDK 21 and verifies a packaged
-TP flash on Java 17. MCP tooling and protocol tests use Java 21.
+The core workflow also builds both distributions with JDK 21 and runs a packaged
+TP-flash smoke test on the Java 17 runtime. These smoke tests do not replace the
+full test suites.
 
 The model-specification and slow-test steps retry Maven once after 10 seconds only
 when it reports a plugin or dependency resolution failure, such as a Maven Central
@@ -64,16 +65,11 @@ JDK without that exclusion; a passing Linux run alone is insufficient evidence.
 | Workflow | Actions Display Name | Events | Responsibility and Side Effects |
 |---|---|---|---|
 | [publish-create-release-after-merge.yml](workflows/publish-create-release-after-merge.yml) | [Publish] Create Release After Merge | Push, manual | Builds release assets only when a default-branch push changes the core POM revision, or on manual dispatch. Regenerates and tests the engineering capability inventory, creates or updates GitHub releases, dispatches downstream publishers, and can notify the plugin marketplace. |
-| [publish-package-to-maven-central.yml](workflows/publish-package-to-maven-central.yml) | [Publish] Publish Package to Maven Central | Published release, manual | Runs a core flash regression, then signs and publishes library packages using release credentials. |
+| [publish-package-to-maven-central.yml](workflows/publish-package-to-maven-central.yml) | [Publish] Publish Package to Maven Central | Published release, manual | Regenerates and tests the engineering capability inventory, then signs and publishes Maven packages using release credentials. |
 | [publish-deploy-javadoc.yml](workflows/publish-deploy-javadoc.yml) | [Publish] Deploy Javadoc | Published release, manual | Deploys generated Javadoc to the Javadoc branch. |
-| [publish-neqsim-image.yml](workflows/publish-neqsim-image.yml) | [Publish] Publish NeqSim Image | Published release | Builds the self-contained NeqSim runtime container and checks the core flash before pushing. |
+| [publish-neqsim-image.yml](workflows/publish-neqsim-image.yml) | [Publish] Publish NeqSim Image | Published release | Regenerates and tests the engineering capability inventory before pushing the self-contained NeqSim runtime container. |
 | [publish-prebuild-dev-container.yml](workflows/publish-prebuild-dev-container.yml) | [Publish] Prebuild Dev Container | Push, schedule, manual | Publishes the developer toolchain container, distinct from the runtime image. |
 | [publish-build-mcp-server-release.yml](workflows/publish-build-mcp-server-release.yml) | [Publish] Build MCP Server Release | Push, published release, manual | Regenerates the engineering capability inventory and tests it in the packaged MCP server; release/manual runs can publish its container. |
-
-The GitHub release, Maven Central and MCP container publication jobs retain
-the `Reject unqualified modular release` guard. Qualify the modular release
-before enabling publication. The MCP inventory is generated for server builds,
-independently of library and core image packaging.
 
 Release dispatches use workflow filenames at the selected release tag. New tags
 must contain the renamed workflows. Historical tags retain their original workflow

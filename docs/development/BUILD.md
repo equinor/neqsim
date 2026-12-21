@@ -99,8 +99,6 @@ without Quarkus or MCP. Run both from the repository root with:
   Choose one distribution to avoid loading the process classes twice.
 - Upgrade legacy Java 8 applications to Java 17 or later before adopting 4.0.
   There is no Java 8 build in this release line. Use JDK 21+ for Maven builds.
-  For the existing Java 8 IKVM-based CAPE-OPEN plug-in, keep the previously
-  published DLL and installer. The Java 17 JAR cannot rebuild that DLL.
   MATLAB users should check the Java runtime in their MATLAB session before
   upgrading. See the [compatibility discussion](https://github.com/equinor/neqsim/issues/5953).
 - Remove the former `neqsim-agentic` dependency. The validation, integration
@@ -343,7 +341,7 @@ Copy-Item target\neqsim-3.5.0-shaded.jar $env:APPDATA\Python\Python312\site-pack
 cp target/neqsim-3.5.0-shaded.jar $HOME/.local/lib/python3.12/site-packages/neqsim/lib/
 ```
 
-**Note**: Adjust Python version and path as needed. The runtime loads `lib/*` (flat), so copy the JAR directly into `neqsim/lib/`, not a `java11`/`java8` subfolder.
+**Note**: Adjust Python version and path as needed. The runtime loads `lib/*` (flat), so copy the JAR directly into `neqsim/lib/`.
 
 ---
 

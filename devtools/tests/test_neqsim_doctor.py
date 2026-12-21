@@ -73,6 +73,31 @@ def test_java_startup_timeout_is_retried_once(monkeypatch, recovered):
         )
 
 
+def test_java_8_runtime_fails_supported_version_gate(monkeypatch):
+    """Java 8 is no longer sufficient for NeqSim core."""
+    monkeypatch.setattr(doctor, "_results", [])
+    monkeypatch.setattr(doctor.shutil, "which", lambda name: "/jdk/bin/java")
+    monkeypatch.setattr(doctor, "_java_home_is_valid", lambda: (False, ""))
+    monkeypatch.setattr(doctor, "_java_missing_hint", lambda: "Check the JVM")
+    monkeypatch.setattr(doctor, "_discovered_java_hint", lambda: None)
+    monkeypatch.setattr(java_locator, "find_jdk_installs", lambda min_major=21: [])
+    monkeypatch.delenv("JAVA_HOME", raising=False)
+    monkeypatch.setattr(
+        doctor.subprocess,
+        "run",
+        lambda command, **kwargs: subprocess.CompletedProcess(
+            command, 0, "", 'openjdk version "1.8.0_392"'
+        ),
+    )
+
+    doctor.check_java()
+
+    result = next(
+        result for result in doctor._results if result["name"] == "Java version >= 17"
+    )
+    assert not result["passed"]
+
+
 def test_java_nonzero_exit_is_a_health_failure(monkeypatch):
     """A broken JVM executable must not be reported as a successful installation."""
     monkeypatch.setattr(doctor, "_results", [])

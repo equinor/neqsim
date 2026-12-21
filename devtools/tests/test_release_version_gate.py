@@ -149,7 +149,10 @@ class ReleaseVersionGateTest(unittest.TestCase):
                 for step in steps
                 if step.get("name") == "Reject unqualified modular release"
             )
-            for marker in (None, "pom-process.xml"):
+            for marker in (
+                None,
+                "pom-process.xml",
+            ):
                 with self.subTest(marker=marker, guard=guard):
                     if marker:
                         (self.repo / marker).touch()
@@ -212,7 +215,7 @@ class ReleaseVersionGateTest(unittest.TestCase):
                     with self.subTest(job=job, step=step.get("name")):
                         self.assertIn("-Djacoco.skip=true", command)
 
-    def test_all_release_builds_require_the_core_revision_gate(self):
+    def test_all_release_builds_require_gate_and_matching_versions(self):
         expected = "needs.get_versions.outputs.release_requested == 'true'"
         for job in ("compile_java", "compile_mcp_server"):
             with self.subTest(job=job):

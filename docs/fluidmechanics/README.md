@@ -60,7 +60,7 @@ subpackages.
 
 - **Java Version:** Java 17 and above
 - **Build System:** Maven
-- Core code and tests target Java 17.
+- Java code targets Java 17, matching the core library
 
 ---
 

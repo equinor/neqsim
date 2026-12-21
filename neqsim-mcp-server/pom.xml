@@ -11,9 +11,6 @@
     <description>Model Context Protocol (MCP) server exposing NeqSim thermodynamic calculations and process simulation to LLMs</description>
 
     <properties>
-        <argLine></argLine>
-        <excludedTestGroups>slow,benchmark</excludedTestGroups>
-        <surefire.forkCount>1</surefire.forkCount>
         <quarkus.version>3.37.0</quarkus.version>
         <mcp-server.version>2.1.1</mcp-server.version>
         <!-- Keep in sync with ../pom.xml <revision> property until a parent/module build is used. -->
@@ -21,6 +18,9 @@
         <neqsim.version>${revision}</neqsim.version>
         <maven.compiler.source>21</maven.compiler.source>
         <maven.compiler.target>21</maven.compiler.target>
+        <argLine></argLine>
+        <excludedTestGroups>slow,benchmark</excludedTestGroups>
+        <surefire.forkCount>1</surefire.forkCount>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
@@ -33,6 +33,66 @@
             <properties>
                 <neqsim.version>${revision}</neqsim.version>
             </properties>
+        </profile>
+        <profile>
+            <id>code-health-source</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-checkstyle-plugin</artifactId>
+                        <configuration>
+                            <configLocation>../.config/checkstyle-code-health-checks.xml</configLocation>
+                            <failOnViolation>true</failOnViolation>
+                            <violationSeverity>warning</violationSeverity>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-pmd-plugin</artifactId>
+                        <configuration>
+                            <rulesets>
+                                <ruleset>../.config/pmd-unused-locals.xml</ruleset>
+                            </rulesets>
+                            <includeTests>true</includeTests>
+                            <failOnViolation>true</failOnViolation>
+                            <typeResolution>false</typeResolution>
+                            <printFailingErrors>true</printFailingErrors>
+                            <skipPmdError>false</skipPmdError>
+                            <targetDirectory>${project.build.directory}/pmd-unused-locals</targetDirectory>
+                            <outputDirectory>${project.build.directory}/pmd-unused-locals/reports</outputDirectory>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <profile>
+            <id>code-health-blocking</id>
+            <properties>
+                <spotbugs.includeFilterFile>${project.basedir}/../.config/spotbugs-code-health-checks.xml</spotbugs.includeFilterFile>
+                <spotbugs.threshold>Low</spotbugs.threshold>
+            </properties>
+        </profile>
+        <profile>
+            <id>code-health</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>com.github.spotbugs</groupId>
+                        <artifactId>spotbugs-maven-plugin</artifactId>
+                        <configuration>
+                            <xmlOutput>false</xmlOutput>
+                            <plugins>
+                                <plugin>
+                                    <groupId>com.equinor.neqsim</groupId>
+                                    <artifactId>spotbugs-neqsim-rules</artifactId>
+                                    <version>1.0.0</version>
+                                </plugin>
+                            </plugins>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
         </profile>
     </profiles>
 
@@ -68,6 +128,15 @@
             <groupId>com.equinor.neqsim</groupId>
             <artifactId>neqsim-process</artifactId>
             <version>${neqsim.version}</version>
+        </dependency>
+
+        <!-- The combined SpotBugs input includes annotations from core classes. -->
+        <dependency>
+            <groupId>com.github.spotbugs</groupId>
+            <artifactId>spotbugs-annotations</artifactId>
+            <version>4.10.5</version>
+            <scope>provided</scope>
+            <optional>true</optional>
         </dependency>
 
         <!-- OpenTelemetry tracing — distributed observability/governance for the
@@ -151,6 +220,27 @@
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-javadoc-plugin</artifactId>
+                <version>3.12.0</version>
+                <configuration>
+                    <show>private</show>
+                    <nohelp>true</nohelp>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>com.github.spotbugs</groupId>
+                <artifactId>spotbugs-maven-plugin</artifactId>
+                <version>4.10.5.0</version>
+                <configuration>
+                    <failOnError>true</failOnError>
+                    <maxHeap>2048</maxHeap>
+                    <jvmArgs>-XX:ActiveProcessorCount=2</jvmArgs>
+                    <classFilesDirectory>${project.basedir}/../target/code-health-input</classFilesDirectory>
+                    <nested>true</nested>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.7.0</version>
                 <configuration>
@@ -161,10 +251,48 @@
                         --add-opens=java.base/java.lang.reflect=ALL-UNNAMED</argLine>
                     <runOrder>alphabetical</runOrder>
                     <forkCount>${surefire.forkCount}</forkCount>
+                    <reuseForks>true</reuseForks>
                     <excludedGroups>${excludedTestGroups}</excludedGroups>
                     <systemPropertyVariables>
                         <java.util.logging.manager>org.jboss.logmanager.LogManager</java.util.logging.manager>
                     </systemPropertyVariables>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>com.diffplug.spotless</groupId>
+                <artifactId>spotless-maven-plugin</artifactId>
+                <version>3.12.0</version>
+                <configuration>
+                    <java>
+                        <eclipse>
+                            <version>4.35</version>
+                            <file>../.config/neqsim_formatter.xml</file>
+                        </eclipse>
+                    </java>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-checkstyle-plugin</artifactId>
+                <version>3.6.0</version>
+                <configuration>
+                    <configLocation>${project.basedir}/../.config/checkstyle_neqsim.xml</configLocation>
+                    <failsOnError>true</failsOnError>
+                </configuration>
+                <dependencies>
+                    <dependency>
+                        <groupId>com.puppycrawl.tools</groupId>
+                        <artifactId>checkstyle</artifactId>
+                        <version>14.4.0</version>
+                    </dependency>
+                </dependencies>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-pmd-plugin</artifactId>
+                <version>3.28.0</version>
+                <configuration>
+                    <failOnViolation>false</failOnViolation>
                 </configuration>
             </plugin>
             <plugin>
@@ -174,19 +302,18 @@
                 <executions>
                     <execution>
                         <id>prepare-agent</id>
-                        <goals><goal>prepare-agent</goal></goals>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
                     </execution>
                     <execution>
                         <id>report</id>
                         <phase>test</phase>
-                        <goals><goal>report</goal></goals>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
                     </execution>
                 </executions>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-pmd-plugin</artifactId>
-                <version>3.28.0</version>
             </plugin>
         </plugins>
     </build>

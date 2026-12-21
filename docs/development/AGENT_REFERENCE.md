@@ -1667,7 +1667,7 @@ git add <the reformatted files>
   .\mvnw.cmd package -DskipTests
    Copy-Item -Path "C:\Users\ESOL\Documents\GitHub\neqsim\target\neqsim-3.32.0-shaded.jar" -Destination "C:\Users\ESOL\AppData\Roaming\Python\Python312\site-packages\neqsim\lib\" -Force
   ```
-  This builds the NeqSim JAR and copies it to the Python neqsim package for immediate use. Note: the runtime loads `lib/*` (flat), so copy the JAR directly into `neqsim\lib\`, not a `java11`/`java8` subfolder.
+  This builds the NeqSim JAR and copies it to the Python neqsim package for immediate use. The runtime loads `lib/*` (flat), so copy the JAR directly into `neqsim\lib\`.
 
 ---
 

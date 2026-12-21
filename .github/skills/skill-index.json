@@ -745,7 +745,7 @@
   "neqsim-input-validation"
  ],
  "neqsim-java-rules": [
-  "neqsim-java-rules"
+   "neqsim-java-rules"
  ],
  "neqsim-model-calibration-and-data-reconciliation": [
   "neqsim-model-calibration-and-data-reconciliation"
@@ -2540,9 +2540,6 @@
   "neqsim-lng-liquefaction"
  ],
  "maven dependency update": [
-  "neqsim-maven-version-maintenance"
- ],
- "pom-process.xml": [
   "neqsim-maven-version-maintenance"
  ],
  "maven plugin version": [

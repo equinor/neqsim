@@ -190,7 +190,7 @@ checks the registered sample scales, near-zero floor and weight convention.
 
 Keep the base-fluid revision, data-preparation revision, parameter configuration, optimizer
 settings, software revision, and execution log together. Logging in maintained Java examples must
-remain Java 17 compatible and use Log4j2; console printing is not an accepted publication pattern.
+target Java 17 and use Log4j2; console printing is not an accepted publication pattern.
 
 ## 7. Review calibration diagnostics
 

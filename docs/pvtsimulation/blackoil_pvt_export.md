@@ -71,8 +71,9 @@ reviewable.
 | CMG black-oil tables | `CMGEOSExporter.toString(...)` | `CMGEOSExporter.toFile(..., Path)` |
 
 Both exporters also have configuration overloads for unit systems, pressure
-grids, comments, and target-specific options. Use `java.nio.file.Path.of`
-or `java.nio.file.Paths.get` to construct a `Path` on Java 17.
+grids, comments, and target-specific options. Use `java.nio.file.Paths.get`
+when a Java 17 caller needs to construct a `Path`; `Path.of` requires a newer
+Java runtime.
 
 The text exporters can generate simulator keywords, but successful generation
 does not establish compatibility with a particular simulator version, project

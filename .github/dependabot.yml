@@ -10,10 +10,7 @@ updates:
     open-pull-requests-limit: 5
     allow:
       - dependency-type: "direct"
-    # Review 3.10.2 in a release-bundle qualification before accepting it again.
-    ignore:
-      - dependency-name: "org.apache.maven:apache-maven"
-        versions: ["3.10.2"]
+    # Review Maven wrapper updates in a release-bundle qualification before accepting them.
     reviewers:
       - "equinor/security-team"
     # Labels help routing and automation

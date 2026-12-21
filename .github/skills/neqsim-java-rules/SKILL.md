@@ -27,13 +27,14 @@ file, reformat it before committing — do not rely on local pre-commit hooks
 being installed:
 
 ```bash
-./mvnw spotless:apply    # reformats Java to the project style (Eclipse profile)
-./mvnw spotless:check    # verifies formatting — this is what CI runs
+bash devtools/run_spotless.sh apply  # formats core and MCP Java sources
+bash devtools/run_spotless.sh check  # verifies both modules — this is what CI runs
 ```
 
-- Formatter profile: `.config/neqsim_formatter.xml` (configured in `pom.xml`),
-  applied to `src/main/java` and `src/test/java`.
-- CI runs `./mvnw spotless:check` and FAILS the build on any unformatted file.
+- Core formatter profile: `.config/neqsim_formatter.xml` (configured in `pom.xml`),
+  applied to core `src/main/java` and `src/test/java`. The MCP POM uses the same
+  formatter for its Java 21 sources and tests.
+- CI runs `bash devtools/run_spotless.sh check` and FAILS on unformatted core or MCP files.
 - Run `spotless:apply`, then `git add` the reformatted files, then commit.
 - NEVER bypass the gate with `git commit --no-verify`.
 

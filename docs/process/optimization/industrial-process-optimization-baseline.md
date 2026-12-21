@@ -192,7 +192,7 @@ A later implementation may claim improvement only when all applicable gates pass
    regression in S or M. Kernel-only microbenchmarks cannot satisfy this gate.
 5. **Scalability:** result size and memory are bounded or scale predictably with the recorded plant
    dimensions; caches have explicit identity, invalidation, and capacity policies.
-6. **Compatibility:** changes are additive, Java 17 compatible, serializable where required, and
+6. **Compatibility:** changes are additive, compatible with the supported Java 17 core target, serializable where required, and
    directly usable through JPype without custom Java callbacks for ordinary reporting.
 7. **Documentation:** public behavior, assumptions, units, limitations, examples, and benchmark
    evidence are updated in the same pull request.

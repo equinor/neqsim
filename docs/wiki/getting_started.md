@@ -35,7 +35,7 @@ cd neqsim
 ```
 
 On Windows, run `mvnw.cmd install`. The Maven wrapper supplies the repository's Maven version.
-Build with JDK 21 or later. The resulting core library supports Java 17 and newer.
+NeqSim core targets Java 17 and builds with JDK 21 or newer.
 See the [developer setup guide](../development/DEVELOPER_SETUP.md) for prerequisites, formatting,
 tests, and platform-specific troubleshooting.
 

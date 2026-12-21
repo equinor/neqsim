@@ -476,7 +476,7 @@ This means existing simulations have exactly the same performance as before.
 
 - `SimulationProgressListener.onUnitComplete()` is the only abstract method — existing implementations continue to work
 - `ModelProgressListener.onProcessAreaComplete()` is the only abstract method
-- All new hooks have `default` implementations (Java 8 compatible)
+- All new hooks have `default` implementations to preserve existing implementors
 - No behavioral changes to `run()` when hooks are not configured
 
 ### Exception Safety

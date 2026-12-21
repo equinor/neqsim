@@ -404,8 +404,8 @@ def find_task_dir(start=None):
     return start_path
 
 
-def _has_stale_mcp_outputs(root):
-    """Detect outputs left in core by a pre-reactor build."""
+def _has_legacy_embedded_mcp_outputs(root):
+    """Detect MCP classes left in core by a pre-module build."""
     core = root / "target" / "classes" / "neqsim" / "mcp"
     return (core / "runners" / "FlashRunner.class").is_file() or (
         core / "engineering-coverage.json"
@@ -413,12 +413,20 @@ def _has_stale_mcp_outputs(root):
 
 
 def _run_compile(root):
-    """Compile, cleaning stale pre-reactor outputs when migrating."""
+    """Compile core and the MCP server, cleaning stale embedded MCP outputs."""
     print("Compiling... ", end="", flush=True)
     mvnw = root / "mvnw.cmd" if os.name == "nt" else root / "mvnw"
-    goals = ["clean", "compile"] if _has_stale_mcp_outputs(root) else ["compile"]
+    goals = ["clean", "compile"] if _has_legacy_embedded_mcp_outputs(root) else ["compile"]
     result = subprocess.run(
-        [str(mvnw), *goals, "-q"],
+        [
+            str(mvnw),
+            "-Pserver",
+            "-pl",
+            ":neqsim-mcp-server",
+            "-am",
+            *goals,
+            "-q",
+        ],
         cwd=str(root),
         capture_output=True,
         text=True,
@@ -593,10 +601,19 @@ def neqsim_init(
     if verbose:
         print(f"NeqSim project root: {root}")
 
-    _ensure_jvm_available(verbose)
+    jvm_library = _ensure_checkout_jdk()
 
     # If JVM is already running, handle based on recompile flag
     if jpype.isJVMStarted():
+        from java_locator import parse_java_major
+
+        running_major = parse_java_major(
+            str(jpype.JClass("java.lang.System").getProperty("java.specification.version"))
+        )
+        if running_major is None or running_major < 21:
+            raise RuntimeError(
+                "The source checkout requires a JVM on Java 21 or newer; restart the JVM."
+            )
         if recompile:
             # Must restart to reload freshly compiled classes
             print(
@@ -623,7 +640,7 @@ def neqsim_init(
 
     if (
         recompile
-        or _has_stale_mcp_outputs(root)
+        or _has_legacy_embedded_mcp_outputs(root)
         or not _has_compiled_classes(classes_dir)
     ):
         _run_compile(root)
@@ -641,7 +658,7 @@ def neqsim_init(
 
     # Suppress Java 22+ restricted method warnings from JPype native access
     jvm_args = _jvm_args()
-    jpype.startJVM(*jvm_args, classpath=classpath, convertStrings=convert_strings)
+    jpype.startJVM(jvm_library, *jvm_args, classpath=classpath, convertStrings=convert_strings)
     if verbose:
         print(f"\nJVM started: {jpype.getDefaultJVMPath()}")
 
@@ -673,6 +690,25 @@ def _jvm_args():
         # Version probing is optional; keep the default JVM arguments when it fails.
         pass
     return args
+
+
+def _ensure_checkout_jdk():
+    """Select a working JDK 21+ for the checkout's MCP classes and Maven build."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from java_locator import find_jdk_installs, inspect_jdk
+
+    current = os.environ.get("JAVA_HOME", "").strip()
+    install = inspect_jdk(current, min_major=21) if current else None
+    if install is None:
+        candidates = find_jdk_installs(min_major=21)
+        if not candidates:
+            raise RuntimeError(
+                "The checkout MCP classes require a working JDK 21 or newer. "
+                "Run devtools/java_locator.py to find an installed JDK."
+            )
+        install = candidates[0]
+    os.environ["JAVA_HOME"] = install.home
+    return install.jvm_library
 
 
 def _ensure_jvm_available(verbose=True):

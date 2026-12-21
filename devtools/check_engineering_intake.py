@@ -11,8 +11,9 @@ from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
 ROOT = Path(__file__).resolve().parents[1]
+MODULE = ROOT / "neqsim-mcp-server"
 CASES = ROOT / "src/test/resources/engineering-intake"
-OUTPUT = ROOT / "neqsim-mcp-server/target/engineering-intake"
+OUTPUT = MODULE / "target/engineering-intake"
 FIXTURES = ("three-phase", "recycle")
 
 

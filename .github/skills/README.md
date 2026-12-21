@@ -102,7 +102,7 @@ and point the tool at `<user-home>/.neqsim/export/generic/manifest.json` or the 
 | `neqsim-water-hammer`                              | Water/liquid hammer screening — fast valve closure, pump trip, STID route geometry, tagreader event windows, MCP runWaterHammer               | flow.assurance, process.model, plant.data   |
 | `neqsim-heat-integration`                          | Pinch analysis & HEN — composite curves, ΔTmin, MER, grand composite, retrofit diagnostics                                                    | process.model, solve.task                   |
 | `neqsim-input-validation`                          | Pre-simulation input validation — T, P, composition checks, component name verification                                                       | All simulation agents                       |
-| `neqsim-java-rules`                               | Java 17 compatibility rules — module targets, API verification, JavaDoc requirements                                           | neqsim.test, All Java-writing agents        |
+| `neqsim-java-rules`                                | Java 17 core and Java 21 MCP targets, API verification, JavaDoc and serialization rules                                                        | neqsim.test, All Java-writing agents        |
 | `neqsim-notebook-patterns`                         | Jupyter notebook patterns — dual-boot setup, class imports, structure, visualization, results.json                                            | notebook.example, solve.task, solve.process |
 | `neqsim-optimization-and-doe`                      | Process flowsheet optimization & DoE — SQP, Nelder-Mead, Particle Swarm, Pareto, Monte Carlo, BatchStudy, SciPy/Pyomo bridge                  | optimize, solve.task, process.model         |
 | `neqsim-pdf-ocr`                                   | OCR text extraction from scanned PDFs and P&IDs — OCRmyPDF, Tesseract, pytesseract, tag-pattern post-filtering                                | technical.reader, solve.task                |
@@ -198,7 +198,7 @@ Every code example must work against NeqSim's actual API. Test by:
 | Quality                     | Example                                                        |
 | --------------------------- | -------------------------------------------------------------- |
 | Specific trigger conditions | "USE WHEN: predicting hydrate formation temperature"           |
-| Tested code patterns        | Java 17 code that compiles and runs against NeqSim API          |
+| Tested code patterns        | Java code that compiles and runs against the supported NeqSim API |
 | Real engineering context    | "Wire mesh demisters have K-factor 0.107 m/s per NORSOK"       |
 | Common mistakes with fixes  | "Calling getViscosity() without initProperties() returns zero" |
 | Reference to standards      | "Per API 521 Section 5.2, fire case heat flux is..."           |
@@ -348,7 +348,7 @@ Skills use YAML frontmatter + structured markdown:
 ---
 name: neqsim-my-topic
 description: "Short description. USE WHEN: trigger condition."
-last_verified: "2026-12-21"
+last_verified: "2026-04-18"
 ---
 
 # NeqSim My Topic
@@ -381,7 +381,7 @@ SystemInterface fluid = new SystemSrkEos(273.15 + 25.0, 60.0);
 
 ## Validation Checklist
 
-- [ ] Code compiles with Java 17
+- [ ] Code compiles against the supported module target
 - [ ] Results validated against reference data
 
 ## References

@@ -62,7 +62,8 @@ where `q_r` is the reservoir-condition rate in m³/s, `mu` is viscosity in
 Pa·s, `k` is permeability in m², and `h` is formation thickness in metres.
 The extrapolated pressure is
 
-$P^*=p_{ws}(Delta t)+mlog_{10}left(rac{t_p+Delta t}{Delta t}ight).$
+$P^*=p_{ws}(Delta t)+mlog_{10}left(rac{t_p+Delta t}{Delta t}
+ight).$
 
 The result reports `permeabilityFromSlope` in mD,
 `skinFromIntercept` from the one-hour intercept, `extrapolatedPressure` in

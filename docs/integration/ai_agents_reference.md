@@ -340,11 +340,13 @@ full 3-step workflow.
 | Field | Value |
 |-------|-------|
 | **Path** | `.github/skills/neqsim-java-rules/SKILL.md` |
-| **Scope** | Java release targets, API verification, formatting and JavaDoc |
-| **Used by** | Agents producing Java code |
+| **Scope** | Java 17 core and Java 21 MCP targets, API verification, JavaDoc and serialization requirements |
+| **Used by** | All agents producing Java code (14 of 16) |
 
-Build with JDK 21+. Core code and tests target Java 17. The MCP module
-uses Java 21 and calls the core through its public APIs.
+**Key rules:**
+- Build with JDK 21 or newer; core code targets Java 17 and MCP server code targets Java 21.
+- Use only language features and APIs available at the target of the module being changed.
+- Preserve public signatures and serialized forms during syntax-only cleanups.
 
 ---
 

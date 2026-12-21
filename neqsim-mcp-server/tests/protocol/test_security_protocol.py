@@ -378,6 +378,7 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except AssertionError as error:
+    # Keep a concise failure message at this command-line test boundary.
+    except Exception as error:  # noqa: BLE001
         print("FAIL:", error, file=sys.stderr)
         sys.exit(1)

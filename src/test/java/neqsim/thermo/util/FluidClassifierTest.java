@@ -1,9 +1,13 @@
 package neqsim.thermo.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
@@ -141,6 +145,31 @@ class FluidClassifierTest {
     assertTrue(report.contains("Fluid Classification Report"), "Report should contain header");
     assertTrue(report.contains("C7+ Content"), "Report should contain C7+ content");
     assertTrue(report.contains("Fluid Type"), "Report should contain fluid type");
+  }
+
+  /** Verifies classification report numbers keep dot decimals under comma-decimal JVM locales. */
+  @Test
+  @ResourceLock(Resources.LOCALE)
+  void testGenerateClassificationReportUsesDecimalPointInCommaDecimalLocale() {
+    Locale previous = Locale.getDefault(Locale.Category.FORMAT);
+    Locale.setDefault(Locale.Category.FORMAT, Locale.forLanguageTag("nb-NO"));
+    try {
+      SystemInterface fluid = new SystemSrkEos(373.15, 100.0);
+      fluid.addComponent("methane", 0.70);
+      fluid.addComponent("ethane", 0.10);
+      fluid.addComponent("propane", 0.10);
+      fluid.addTBPfraction("C7", 0.10, 120.0 / 1000.0, 0.75);
+      fluid.createDatabase(true);
+      fluid.setMixingRule("classic");
+      fluid.init(0);
+
+      String report = FluidClassifier.generateClassificationReport(fluid);
+
+      assertTrue(report.contains("C7+ Content: 10.00 mol%"), report);
+      assertFalse(report.contains("10,00 mol%"), report);
+    } finally {
+      Locale.setDefault(Locale.Category.FORMAT, previous);
+    }
   }
 
   @Test

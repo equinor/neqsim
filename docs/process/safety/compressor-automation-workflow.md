@@ -47,8 +47,9 @@ in-domain forward-flow endpoint. The first such scan starts a new margin-rate hi
 
 ## Agent invocation
 
-Build the current source and its runtime classpath, then invoke the main class. Use JDK 21+
-for Maven and Java 17+ for the library. Java 17 serialization may require the module opens shown here.
+Build the current source and its runtime classpath, then invoke the main class. The example assumes
+the Java 17 runtime required by the current POM. Source syntax alone does not establish
+whole-JAR runtime compatibility. Java 17 serialization may require the module opens shown here.
 
 ```bash
 ./mvnw -DskipTests package dependency:build-classpath -Dmdep.outputFile=target/runtime-classpath.txt

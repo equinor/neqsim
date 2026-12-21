@@ -45,7 +45,7 @@ screening examples without compressor maps or a validated installed plant envelo
 
 Save each Java block in a file matching its public class name and compile with
 NeqSim on the classpath. The dashboard also needs `SimpleThroughputOptimization`.
-Use Java 17 or later to run the examples.
+The code is compatible with Java 17 and later.
 
 `OptimizationResult.getOptimalValue()` contains throughput in kg/hr for this
 objective. `isConverged()` reports completion of the search; check equipment hard
