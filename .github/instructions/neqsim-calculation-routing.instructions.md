@@ -9,10 +9,12 @@ applyTo: "**"
 
 A single property, flash, phase-envelope, sizing, PVT, or standards lookup is
 served by a curated `mcp_neqsim_*` tool when the NeqSim MCP server is available.
-Use it first: it needs no Python or terminal commands from the agent and returns
-a schema-checked result with provenance. The MCP server itself needs Java.
-Write Python or Java only when the task
-needs loops, plotting, a notebook, a report, or state inspected between steps.
+Prefer it when its version and capabilities fit the question: it needs no Python
+or terminal commands from the agent and returns a schema-checked result with
+provenance. The MCP server itself needs Java. A reproducible Python or Java
+calculation is also appropriate when it better fits the request, including when
+checking the source checkout against a different MCP server version. Identify
+the calculation source and version; do not imply that different versions agree.
 
 ```text
 Calculate methane density at 20 C and 20 bara
