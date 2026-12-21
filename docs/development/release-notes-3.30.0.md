@@ -66,18 +66,16 @@ and [measurement devices](../process/equipment/measurement_devices.md#historian-
 ### Agent tooling packaging
 
 The build is now a Maven reactor ([#5520](https://github.com/equinor/neqsim/pull/5520)).
-The modern Java 17+ shaded distribution includes the agentic classes alongside
-`neqsim-process`. The Java 8 distribution includes only `neqsim-process` and its
-dependencies. Java 8 consumers requiring the agentic classes must migrate to
-Java 17+ and the modern distribution. Consumers of the slim `neqsim-process`
-artifact and anyone referencing the moved packages must note:
+The MCP runner classes are packaged with the Java 21 MCP server, which depends
+on `neqsim-process`; they are not included in the standalone `neqsim`
+distribution. Consumers referencing the packages below should use the MCP
+server:
 
 - `neqsim.mcp.*`, `neqsim.util.agentic.*`, `neqsim.integration.*`,
   `neqsim.util.validation.SimulationValidator`, `AIIntegrationHelper`,
   `neqsim.util.validation.contracts.*` and
-  `neqsim.process.controllerdevice.ControlsBenchmarkSuite` are included in the
-  modern distribution, not the slim process artifact. Package names are
-  unchanged. `ValidationResult` stays in core.
+  `neqsim.process.controllerdevice.ControlsBenchmarkSuite` are packaged with
+  the MCP server. Package names are unchanged. `ValidationResult` stays in core.
 
 ### Thermodynamics and process dependency boundaries
 
