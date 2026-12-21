@@ -47,7 +47,7 @@ class DistributionArtifactsTest(unittest.TestCase):
             for dependency in root.findall("m:dependencies/m:dependency", ns)
         }
         self.assertIn(("com.h2database", "h2"), dependencies)
-        self.assertNotIn(("com.equinor.neqsim", "neqsim-agentic"), dependencies)
+        self.assertNotIn(("com.equinor.neqsim", "neqsim-mcp-server"), dependencies)
         self.assertNotIn(("com.equinor.neqsim", "neqsim-process"), dependencies)
 
 

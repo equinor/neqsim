@@ -18,7 +18,7 @@ repos:
         stages: [pre-commit]
       - id: pmd-unused-locals-mcp
         name: PMD Unused Java Locals (MCP)
-        entry: bash ./mvnw -B -ntp -f neqsim-mcp-server/pom.xml -Pcode-health-source pmd:check
+        entry: "bash -c './mvnw -B -ntp -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true && ./mvnw -B -ntp -f neqsim-mcp-server/pom.xml -Pcode-health-source pmd:check'"
         language: system
         files: ^neqsim-mcp-server/src/(main|test)/java/.*\.java$
         pass_filenames: false

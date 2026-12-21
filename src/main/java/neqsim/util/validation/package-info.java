@@ -29,7 +29,7 @@
  *
  * <p>
  * The static validation facade {@code SimulationValidator}, the {@code AIIntegrationHelper} entry point and the module
- * contracts in {@code neqsim.util.validation.contracts} live in the {@code neqsim-agentic} module, which depends on
+ * contracts in {@code neqsim.util.validation.contracts} live in the {@code neqsim-mcp-server} module, which depends on
  * this core module. They share this package name but are not needed to run simulations.
  * </p>
  *

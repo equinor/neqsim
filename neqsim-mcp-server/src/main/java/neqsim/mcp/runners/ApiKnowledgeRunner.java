@@ -261,8 +261,10 @@ public final class ApiKnowledgeRunner {
    */
   private static boolean isMcpServerClass(String className) {
     return className.startsWith("neqsim.mcp.") || className.startsWith("neqsim.util.agentic.")
-        || className.startsWith("neqsim.integration.") || (className.startsWith("neqsim.util.validation.")
-            && !className.equals("neqsim.util.validation.ValidationResult"));
+        || className.startsWith("neqsim.integration.")
+        || (className.startsWith("neqsim.util.validation.")
+            && !className.equals("neqsim.util.validation.ValidationResult"))
+        || className.equals("neqsim.process.controllerdevice.ControlsBenchmarkSuite");
   }
 
   /**
