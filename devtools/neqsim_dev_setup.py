@@ -642,7 +642,7 @@ def neqsim_init(
         recompile
         or _has_legacy_embedded_mcp_outputs(root)
         or not _has_compiled_classes(classes_dir)
-        or not _has_compiled_classes(mcp_classes_dir)
+        or not _has_compiled_classes(mcp_classes_dir / "neqsim" / "mcp" / "runners")
     ):
         _run_compile(root)
 
