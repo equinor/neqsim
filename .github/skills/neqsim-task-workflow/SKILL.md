@@ -1,7 +1,7 @@
 ---
 name: neqsim-task-workflow
 description: "The full NeqSim engineering task workflow that @solve-task orchestrates. USE WHEN: executing any Standard or Comprehensive task end to end - setup and scale classification, scope and research, deep analysis, notebooks with benchmark validation and uncertainty/risk, quality gates, report and work record, knowledge capture, task-type guidance, delegation, NeqSim Improvement Proposals and lessons learned. Load one phase section at a time."
-last_verified: "2026-12-17"
+last_verified: "2026-12-21"
 ---
 
 # NeqSim Task Workflow
@@ -573,9 +573,8 @@ notebooks:
       `enterprise-stea-automation-agent` (it can build and run a local STEA project in
       the desktop client), keep the NeqSim result as the labelled screening case and
       record `economics_engine` in `notes.md`; otherwise use NeqSim economics only.
-   5. **Uncertainty scope**: Which parameters are most uncertain? Should Monte
-      Carlo use full NeqSim process simulations (slower, more accurate) or
-      simplified correlations (faster)?
+   5. **Uncertainty scope**: Which parameters matter to the decision, and what
+      validation supports the chosen uncertainty method?
    6. **Deliverables**: What output format — quick answer, notebook only, or full
       Word + HTML report? Are benchmarks against published data required?
    7. **Risk categories**: Which risk categories matter most (market, technical,
@@ -1368,49 +1367,36 @@ tables. Schema and rules: `neqsim-professional-reporting` Principle 9a.
 
 ### Uncertainty & Risk Analysis (conditional)
 
-15b. Create a dedicated uncertainty/risk notebook for workflow, economics,
-  reserves/resource, concept selection, or when explicitly requested.
-  For smaller design/process/property tasks, uncertainty can be a compact
-  section in the main notebook unless deeper treatment is needed.
+15b. Analyze uncertainty when it is decision-relevant, required by the agreed
+  gates, or explicitly requested. Choose scenarios, analytical propagation,
+  Monte Carlo, or a validated surrogate according to the decision and evidence.
+  Document inputs, dependencies, method, validation and limitations. Report a
+  required analysis that cannot be completed as a limitation, not as passed.
 
-     **Core principle: use NeqSim process simulations, not simplified Python models.**
-     Every Monte Carlo iteration should run the same NeqSim equipment classes used
-     in the main analysis. Simplified correlations are only acceptable when NeqSim
-     has no equivalent class for that calculation.
+     Use the reference NeqSim model where appropriate. Analytical or surrogate
+     methods may be used when their domain and accuracy are checked against
+     independent evidence or representative reference-model cases, including
+     decision-relevant boundaries. Disclose discrepancies and do not extrapolate
+     or claim an accuracy the validation does not support.
 
      #### Uncertain Input Parameters (7–10 parameters typical)
 
-     Always include **resource/reserve estimates** as uncertain parameters:
+     Include resource/reserve estimates when relevant to the decision; do not
+     invent a GIP or STOIIP input for unrelated equipment studies:
 
      | Parameter Type | Example | Distribution | Required? |
      |----------------|---------|--------------|----------|
-     | Resource volume | GIP, STOIIP | Triangular or lognormal | **ALWAYS** |
-     | Reservoir conditions | Pressure, temperature | Triangular | Yes |
-     | Production capacity | Plateau rate, PI | Triangular | Yes |
-     | Commodity price | Gas/oil price | Triangular | Yes (if economics) |
-     | CAPEX | Cost multiplier | Triangular | Yes (if economics) |
-     | OPEX | Annual operating cost | Triangular | Yes (if economics) |
+     | Resource volume | GIP, STOIIP | Triangular or lognormal | When relevant |
+     | Reservoir conditions | Pressure, temperature | Triangular | When relevant |
+     | Production capacity | Plateau rate, PI | Triangular | When relevant |
+     | Commodity price | Gas/oil price | Triangular | When relevant |
+     | CAPEX | Cost multiplier | Triangular | When relevant |
+     | OPEX | Annual operating cost | Triangular | When relevant |
      | Financial | Discount rate | Uniform | Optional |
 
-     #### Monte Carlo with NeqSim
-
-     ```python
-     # CORRECT: Full NeqSim process simulation per iteration
-     def run_neqsim_production(gip_volume, reservoir_pres, plateau_rate):
-         fluid = SystemSrkEos(273.15 + 75.0, reservoir_pres)
-         fluid.addComponent("methane", 0.90)
-         # ... add components, set mixing rule
-         reservoir = SimpleReservoir("res")
-         reservoir.setReservoirFluid(fluid.clone(), gip_volume, 1.0, 1e7)
-         well = WellFlow("well")
-         pipe = PipeBeggsAndBrills("export", well.getOutletStream())
-         # ... configure and run
-         return gas_rate_profile, gip_gsm3
-
-     # WRONG: Simplified Python model
-     def run_simple_decline(gip_volume, plateau_rate):
-         return plateau_rate * np.exp(-decline_rate * years)  # NO!
-     ```
+     When using Monte Carlo, state the sampled distributions, correlations,
+     random seed, failures and percentile convention; demonstrate convergence
+     of the decision-relevant outputs.
 
      #### Performance Optimisation Patterns
 
@@ -1432,10 +1418,10 @@ tables. Schema and rules: `neqsim-professional-reporting` Principle 9a.
      backends for the interactions a tornado cannot see. Prefer it over
      re-implementing the loop.
 
-    #### Minimum Simulation Count (when Monte Carlo is used)
+    #### Simulation Count (when Monte Carlo is used)
 
-     - **With NeqSim simulations:** N ≥ 200 (each takes ~0.5–1.0 sec)
-     - **Simplified models only:** N ≥ 1000
+     Select and report a sample count supported by a convergence check; a fixed
+     count alone is not evidence that tail probabilities or quantiles converged.
 
      #### Tornado Sensitivity (Smart Classification)
 

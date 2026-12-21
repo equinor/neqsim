@@ -215,7 +215,7 @@ Non-negotiables:
    keyword variants (standard number, topic, vendor) before concluding a document is missing.
 3. Standard/Comprehensive: `capability_assessment.md`, `analysis.md`, skill + agent discovery
    (`devtools/skill_search.py`, `devtools/agent_search.py`), benchmark validation against
-   independent data, Monte Carlo P10/P50/P90 + tornado, ISO 31000 risk register,
+   independent data, uncertainty analysis where decision-relevant, ISO 31000 risk register,
    `devtools/consistency_checker.py` before the report.
 4. `results.json` passes `TaskResultValidator` / `devtools/validate_task_results.py`, with
    `assumptions` and `data_gaps` always filled (schema: AGENT_REFERENCE.md Part A).

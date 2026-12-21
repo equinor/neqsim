@@ -316,23 +316,21 @@ Regenerate it whenever documents are added and before finalizing the task.
      (specific action). Populate `figure_discussion` in results.json.
    - Save all figures to `figures/` as PNG (dpi=150, bbox_inches="tight")
    - **MANDATORY: Create a separate benchmark validation notebook** (`XX_benchmark_validation.ipynb`) comparing NeqSim results against independent reference data (NIST, textbook examples, published cases, industry benchmarks). Include at least 3 data points, a parity/deviation plot, and save `benchmark_validation` results to `results.json`
-   - **MANDATORY: Create a separate uncertainty & risk notebook** (`XX_uncertainty_risk_analysis.ipynb`) that:
+   - **Uncertainty and risk:** perform uncertainty analysis when decision-relevant,
+     required by the agreed gates or explicitly requested; respect configured
+     risk requirements. Choose an appropriate executable artifact that:
      - Identifies key uncertain input parameters and assigns realistic ranges (low/base/high or distribution)
-     - **MUST use full NeqSim process simulations inside the Monte Carlo loop** — do NOT
-       use simplified Python correlations when NeqSim classes exist for the calculation
-       (e.g., use `SimpleReservoir` + `PipeBeggsAndBrills` for production profiles, not
-       a Python exponential decline). Simplified models are only acceptable when NeqSim
-       has no equivalent class.
-     - **Resource/reserve estimates MUST be uncertain parameters** — always include
-       GIP or STOIIP as a triangular/lognormal input. Report P10/P50/P90 for GIP,
-       recovery factor, and total production alongside the main output.
-     - Runs Monte Carlo simulation (N≥200 with NeqSim, N≥1000 for simplified models)
-       to produce P10/P50/P90 estimates of the main output
+     - Uses an appropriate method (scenarios, analytical propagation, Monte Carlo,
+       or a validated surrogate), states its limits and checks the relevant domain
+       against independent data or representative reference-model cases.
+     - Includes resource/reserve uncertainty such as GIP or STOIIP when relevant.
+     - When using Monte Carlo, records distributions, dependence, seed and failures,
+       and checks convergence of decision-relevant outputs and percentiles.
      - **Performance optimisation pattern**: Cache expensive NeqSim results that don't
        change between iterations (e.g., compute base SURF cost once, scale by multiplier).
        In tornado sensitivity, classify parameters as "technical" (require NeqSim re-run)
        vs "economic" (reuse base production profile, recalculate cash flow only).
-     - Generates a tornado diagram showing input sensitivity ranking
+     - Reports decision-relevant sensitivity, using a tornado diagram when useful
      - Includes a risk register with 6-10 risks across categories (Market, Technical,
        Cost, Schedule, HSE, Regulatory), using ISO 31000 5×5 matrix
      - Saves `uncertainty` and `risk_evaluation` results to `results.json`
@@ -520,9 +518,8 @@ questions to avoid rework and produce better results:
    ASME)? Which fiscal/tax regime (Norwegian NCS, UK, generic)?
 4. **Economics**: What gas/oil price range and currency? What discount rate?
    Are cost estimates needed (CAPEX breakdown, OPEX)?
-5. **Uncertainty scope**: Which parameters are most uncertain? Should Monte
-   Carlo use full NeqSim process simulations (slower, more accurate) or
-   simplified correlations (faster)?
+5. **Uncertainty scope**: Which parameters matter to the decision, and what
+   validation supports the chosen uncertainty method?
 6. **Deliverables**: What output format — quick answer, notebook only, or full
    Word + HTML report? Are benchmarks against published data required?
 7. **Risk categories**: Which risk categories matter most (market, technical,
@@ -2306,7 +2303,7 @@ not the document root: run `neqsim fetch-docs <task_dir>` (automatic in
 3b. **State every assumption, especially where data could not be found.** Put `assumptions` and `data_gaps` in results.json (gap fields: `gap`/`blocker`, `source`, `status`, `assumed` — what was used instead — and `effect`). They render as the report's **Assumptions and Data Gaps** section, and the gate warns when a declared source system has no captured evidence but nothing is registered.
 4. Follow the 3-step workflow: **Scope & Research** → **Analysis & Evaluation** → **Report**
 5. **Benchmark validation (MANDATORY):** Compare NeqSim results against independent reference data
-6. **Uncertainty analysis:** Monte Carlo with P10/P50/P90 + tornado diagram (MANDATORY for Standard/Comprehensive tasks with economics or reserves; optional for Quick tasks)
+6. **Uncertainty analysis:** use a suitable, validated method when decision-relevant, required by agreed gates or explicitly requested; report assumptions and limitations.
 7. **Risk evaluation:** Risk register with ISO 31000 5×5 matrix (MANDATORY for Standard/Comprehensive tasks; optional for Quick tasks)
 8. **Consistency check:** Run `uv run --project devtools --locked devtools/consistency_checker.py` before generating reports
 8b. **Report files are named after the report title.** Set `study.title` in `study_config.yaml` (or pass `--title`) before generating: a study titled "Hydrate margin for the export line" ships `step3_report/Hydrate_margin_for_the_export_line.docx` + `.html`, so the deliverable is identifiable outside its task folder. Files written under an earlier title are deleted on regeneration — never leave a superseded `Report.docx` beside the current one.
