@@ -99,6 +99,10 @@ without Quarkus or MCP. Run both from the repository root with:
   Choose one distribution to avoid loading the process classes twice.
 - Upgrade legacy Java 8 applications to Java 17 or later before adopting 4.0.
   There is no Java 8 build in this release line. Use JDK 21+ for Maven builds.
+  For the existing Java 8 IKVM-based CAPE-OPEN plug-in, keep the previously
+  published DLL and installer. The Java 17 JAR cannot rebuild that DLL.
+  MATLAB users should check the Java runtime in their MATLAB session before
+  upgrading. See the [compatibility discussion](https://github.com/equinor/neqsim/issues/5953).
 - Remove the former `neqsim-agentic` dependency. The validation, integration
   and benchmark APIs retain their Java package names in the library.
   The `neqsim.mcp` runners are part of the [MCP server](../integration/mcp_server_guide.md).

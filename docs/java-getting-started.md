@@ -18,8 +18,8 @@ Check that v3.32.0 is published before using its release assets or Maven coordin
 | Build or contribute to NeqSim | Repository source and Maven wrapper | JDK 21 or newer |
 | Run the MCP server | MCP runner or container | Follow the [MCP server README](https://github.com/equinor/neqsim/tree/master/neqsim-mcp-server#readme) |
 
-The normal `neqsim-3.32.0.jar` release asset and Maven Central artifact require Java
-17 or newer. NeqSim 4.0 requires Java 17 or newer for core clients.
+For NeqSim 4.0, use the slim JAR from Maven Central or download the standalone
+`neqsim-<version>-shaded.jar` from GitHub. Both require Java 17 or newer.
 See the [build and migration guide](development/BUILD.md) for details.
 
 Install a suitable JDK and verify it with `java -version`. A separate Maven

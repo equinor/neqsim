@@ -38,7 +38,9 @@ public class JavaFromColabGuideDocumentationTest extends neqsim.NeqSimTest {
     String processSystem = read(repositoryRoot.resolve("src/main/java/neqsim/process/processmodel/ProcessSystem.java"));
     String systemInterface = read(repositoryRoot.resolve("src/main/java/neqsim/thermo/system/SystemInterface.java"));
 
-    assertTrue(guide.contains("com.equinor.neqsim:neqsim:3.20.0"));
+    assertTrue(guide.contains("`com.equinor.neqsim:neqsim`"));
+    assertTrue(guide.contains("(../java-getting-started)"));
+    assertTrue(guide.contains("Compile for Java 17"));
     assertTrue(guide.contains("GettingStartedWIthNeqSim.ipynb"));
     assertTrue(guide.contains("density_of_gas_using_SRK_EoS.ipynb"));
     assertTrue(processSystem.contains("public void runTransient()"));

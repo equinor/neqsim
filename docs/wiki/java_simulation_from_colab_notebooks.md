@@ -28,9 +28,9 @@ Record the notebook commit and these inputs before translating:
 
 Python gateway objects resolve Java calls at runtime. Direct Java code is checked by
 the compiler, so translated code also needs explicit imports, a complete class, and a
-declared runtime dependency. See
+declared runtime dependency. Use `com.equinor.neqsim:neqsim` and follow
 [Getting Started with NeqSim in Java](../java-getting-started) for the current
-Maven coordinates and Java 17 runtime requirement.
+Maven version and Java 17 runtime requirement.
 
 ## Executable TP-flash translation
 
