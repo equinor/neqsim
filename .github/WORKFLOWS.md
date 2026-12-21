@@ -15,7 +15,7 @@ that a workflow invokes an LLM.
 
 | Workflow | Actions Display Name | Events | Responsibility |
 |---|---|---|---|
-| [core-run-build-test-and-javadoc.yml](workflows/core-run-build-test-and-javadoc.yml) | [Core] Build, Test, and Javadoc | Push, PR, manual | Java 21 tests on Ubuntu/Windows, Javadoc, numerical contracts, eight slow-test shards, coverage, and retained Surefire reports. Runs JUnit for Java changes (including comments), guides and runtime/test resources because source-text and documentation contracts depend on them. The Java classifier is advisory until those dependencies are inventoried; its tests run in the change-detection job. The Java 21 fast-test matrix has a 180-minute job budget for coverage overhead and hosted-runner variation; both platforms use three surefire forks, and JaCoCo coverage runs only on master pushes and manual dispatches. Preserves four legacy slow-test check contexts; fast matrix failures do not cancel other platforms. Also retains agent benchmark and agent-skill checks. |
+| [core-run-build-test-and-javadoc.yml](workflows/core-run-build-test-and-javadoc.yml) | [Core] Build, Test, and Javadoc | Push, PR, manual | Java 21 tests on Ubuntu/Windows, Javadoc, numerical contracts, eight slow-test shards, coverage, and retained Surefire reports. Documentation-only changes run the audited documentation JUnit inventory separately, not the full fast or slow suites. Java changes (including comments), build inputs and runtime/test resources still run the full suites; mixed changes run both. Markdown fixtures within runtime/test resources are test inputs, not documentation-only changes. The Java classifier remains advisory because source-text contracts also depend on Java comments. The Java 21 fast-test matrix has a 180-minute job budget for coverage overhead and hosted-runner variation; both platforms use three surefire forks, and JaCoCo coverage runs only on master pushes and manual dispatches. Preserves four legacy slow-test check contexts; fast matrix failures do not cancel other platforms. Also retains agent benchmark and agent-skill checks. |
 | [core-codeql-security-analysis.yml](workflows/core-codeql-security-analysis.yml) | [Core] CodeQL Security Analysis | Push, PR, schedule | Java security and quality analysis. |
 | [core-pre-commit-checks.yml](workflows/core-pre-commit-checks.yml) | [Core] Pre-commit Checks | PR, manual | Check-only contributor quality gate; never formats or pushes changes. |
 | [core-spotless-format-patch.yml](workflows/core-spotless-format-patch.yml) | [Core] Spotless Format Patch | PR | Produces a formatting patch artifact without committing changes. |
@@ -25,6 +25,16 @@ that a workflow invokes an LLM.
 The core workflow also builds both distributions with JDK 21 and runs a packaged
 TP-flash smoke test on the Java 17 runtime. These smoke tests do not replace the
 full test suites.
+
+The [documentation JUnit inventory](scripts/documentation-junit-tests.txt) lists
+the classes audited for repository documentation reads, plus documentation-example
+tests. Mixed-purpose classes run in their entirety; a selected slow-tagged class is
+also run. When adding or changing a documentation-reading test, update this inventory.
+The selector checks that every entry exists in exactly one module, but cannot discover
+an indirect documentation read automatically. The normal full suites continue to run
+these classes on Java changes; the inventory does not remove coverage from them.
+The job installs the current process module before running the MCP tests because
+Quarkus resolves that dependency from the local Maven repository.
 
 The model-specification and slow-test steps retry Maven once after 10 seconds only
 when it reports a plugin or dependency resolution failure, such as a Maven Central
@@ -83,7 +93,7 @@ requests publication. Manual dispatch remains available for releases and repairs
 
 | Workflow | Actions Display Name | Events | Responsibility and Side Effects |
 |---|---|---|---|
-| [ai-code-health.yml](workflows/ai-code-health.yml) | [AI] Code Health | PR, push, manual | Native Checkstyle, PMD and SpotBugs gates for blocking rules; broader analyzer reports and coding-grader smoke tests. |
+| [ai-code-health.yml](workflows/ai-code-health.yml) | [AI] Code Health | PR, push, manual | Native Checkstyle, PMD and SpotBugs gates for blocking rules; broader analyzer reports and coding-grader smoke tests. The static-analysis compile step has a 3 GiB Maven heap for Quarkus packaging; analysis steps retain the 1 GiB limit. |
 | [ai-devtools-python-tests.yml](workflows/ai-devtools-python-tests.yml) | [AI] Devtools Python Tests | PR, push | Python toolkit, hermetic agent installation/discovery, production guard, and ledger tests. |
 | [ai-pvt-study-qualification.yml](workflows/ai-pvt-study-qualification.yml) | [AI] PVT Study Qualification | PR, master push, manual | Compiled-source forward proxy, strict oil and condensate CLI studies, and numerical holdout. |
 | [ai-skills-and-agents-lint.yml](workflows/ai-skills-and-agents-lint.yml) | [AI] Skills and Agents Lint | PR, push | Agent/skill structure, API references, and mapping consistency. |
