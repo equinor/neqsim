@@ -78,7 +78,10 @@ public class ReactiveMultiphaseTPflashTest {
   /** Check the same feed with association enabled. */
   @Test
   void electrolyteCpaMatchesDirectEvaluation() {
-    checkAqueousState(new SystemElectrolyteCPAstatoil(303.15, 14.0), new SystemElectrolyteCPAstatoil(303.15, 14.0));
+    int iterations = checkAqueousState(new SystemElectrolyteCPAstatoil(303.15, 14.0),
+        new SystemElectrolyteCPAstatoil(303.15, 14.0));
+    // Leave room for platform differences while detecting the former 500-step damping stall.
+    assertTrue(iterations < 250, "Cold electrolyte CPA flash took " + iterations + " RAND iterations");
   }
 
   /**
@@ -86,8 +89,9 @@ public class ReactiveMultiphaseTPflashTest {
    *
    * @param fluid empty system for the reactive calculation
    * @param direct fresh system for the fixed-composition calculation
+   * @return total RAND iterations for the cold flash
    */
-  private void checkAqueousState(SystemInterface fluid, SystemInterface direct) {
+  private int checkAqueousState(SystemInterface fluid, SystemInterface direct) {
     String[] names = {"methane", "CO2", "water", "Na+", "Cl-", "OH-", "H3O+", "HCO3-", "CO3--"};
     double[] feed = {7.0, 0.5, 2.3, 0.1, 0.1, 1e-10, 1e-10, 1e-10, 1e-10};
     for (int i = 0; i < names.length; i++) {
@@ -117,6 +121,7 @@ public class ReactiveMultiphaseTPflashTest {
     assertEquals(reference.getZ(), aqueous.getZ(), 1e-10);
     assertEquals(reference.getComponent("methane").getLogFugacityCoefficient(),
         aqueous.getComponent("methane").getLogFugacityCoefficient(), 1e-8);
+    return flash.getTotalIterations();
   }
 
   /**
