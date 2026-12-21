@@ -10790,7 +10790,9 @@ public class ProcessSystem extends SimulationBaseClass {
             com.google.gson.JsonObject constraintObj = new com.google.gson.JsonObject();
             constraintObj.addProperty("name", constraint.getName());
             constraintObj.addProperty("currentValue", constraint.getCurrentValue());
-            constraintObj.addProperty("designValue", constraint.getDesignValue());
+            constraintObj.addProperty("designValue", constraint.getDisplayDesignValue());
+            constraintObj.addProperty("minimumConstraint", constraint.isMinimumConstraint());
+            constraintObj.addProperty("applicableLimit", constraint.getApplicableLimit());
             constraintObj.addProperty("unit", constraint.getUnit());
             constraintObj.addProperty("utilization", constraint.getUtilization() * 100.0);
             constraintObj.addProperty("violated", constraint.isViolated());
