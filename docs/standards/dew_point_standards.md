@@ -37,7 +37,7 @@ or `setReferencePressure(double)` before `calculate()`. The primary result key
 is `dewPointTemperature`; the no-unit getter returns degrees Celsius, while the
 two-argument getter recognizes `"K"` and `"F"` conversions.
 
-### Executable Java 8 example
+### Executable Java 17 example
 
 ```java
 import neqsim.standards.gasquality.Standard_ISO18453;
@@ -199,7 +199,7 @@ saturated outlet: water dry-out is therefore a lower bound for the stated film
 mass and flow. Glycol dry-out uses a CPA flash with a vapour-pressure fallback;
 it is not a sensor-recovery guarantee.
 
-### Executable Java 8 screening example
+### Executable Java 17 screening example
 
 <!-- analyser-sample-system-example: complete -->
 ```java
@@ -282,7 +282,7 @@ The inherited `setReferencePressure(double)` method does not change
 `specPressure`, and changing the pressure of the input fluid after construction
 does not change the calculation pressure.
 
-### Executable Java 8 example
+### Executable Java 17 example
 
 ```java
 import neqsim.standards.gasquality.BestPracticeHydrocarbonDewPoint;

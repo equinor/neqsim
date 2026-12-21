@@ -47,7 +47,7 @@ Maintainers are expected to:
 
 - protect physical and engineering correctness, not only compilation;
 - require reproducible benchmark or regression evidence appropriate to risk;
-- preserve Java 8 compatibility in the core library;
+- preserve the Java 17 core runtime contract;
 - apply the API lifecycle and deprecation policy;
 - keep known limitations and qualification boundaries explicit;
 - respond to security reports through Equinor's responsible-disclosure path;

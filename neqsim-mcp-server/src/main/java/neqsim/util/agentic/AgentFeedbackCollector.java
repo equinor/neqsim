@@ -420,8 +420,8 @@ public class AgentFeedbackCollector implements Serializable {
           + "scope phase. Load the input-validation skill for pre-simulation checks.";
     }
     if ("CODE_ERROR".equals(category)) {
-      return "Agent '" + agent + "' has " + count + " code errors. Review Java 8 compatibility rules and ensure all "
-          + "generated code compiles. Check for null pointer issues in fluid initialization.";
+      return "Agent '" + agent + "' has " + count + " code errors. Review the Java target rules for the affected "
+          + "module and ensure generated code compiles. Check for null pointer issues in fluid initialization.";
     }
     if ("TIMEOUT".equals(category)) {
       return "Agent '" + agent + "' has " + count

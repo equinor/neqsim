@@ -13,10 +13,8 @@
 
 ## Hard constraints (CI fails otherwise)
 
-- **Java 8 for core Java sources and tests; MCP server sources use Java 21.**
-  Never `var`, `List.of/Set.of/Map.of`,
-  `String.repeat` (use `StringUtils.repeat`), `isBlank/strip/lines` (use `trim()`),
-  text blocks, records, pattern-matching `instanceof`, `Optional.isEmpty()`.
+- **Java 17 core, Java 21 MCP server.** Core sources and tests compile with
+  `--release 17`; MCP server sources use Java 21. Build with JDK 21 or newer.
 - **Logging:** Log4j2 only (`private static final Logger logger = LogManager.getLogger(X.class);`,
   parameterized `logger.info("{}", v)`). Never `System.out/err.println`, also not in tests or examples.
 - **Spotless and staging:** After Java edits, run `bash devtools/run_spotless.sh apply`
@@ -44,12 +42,12 @@
   load only the relevant skill sections. In plugin/MCP-only sessions use runtime discovery.
   Read [the discovery guide](docs/development/AGENT_CAPABILITY_DISCOVERY.md) before declaring
   functionality absent. Routing coverage and test references do not establish qualification.
-- **Code health is a Java CI gate:** before publishing Java source/test or Maven changes,
-  run focused local checks appropriate to the change and report the exact commands and results.
-  The full source, PMD and SpotBugs checks in `docs/development/CODE_HEALTH.md` run in GitHub
-  Actions and remain authoritative; report checks not run locally as pending CI. When running
-  those checks locally, use JDK 21 or newer. Keep `pom.xml` and
-  `pomJava8.xml` coordinated and test dependency changes on actual Java 8. Do not loosen a
+- **Code health is a default Java coding gate:** before publishing Java source/test or Maven changes,
+  run the current source, PMD and SpotBugs checks in `docs/development/CODE_HEALTH.md` locally
+  with JDK 21 or newer; exact vendor and patch versions are not required. Generate fresh reports
+  and inspect findings outside the blocking rules as well. The GitHub Actions check remains
+  authoritative for CI. Keep the root and module POMs coordinated where they
+  declare the same dependencies. Do not loosen a
   blocking rule merely to make a PR green. Record commands and exact-head results.
 - **Ruff is a required pre-push gate for Python changes:** run
   `uvx --from ruff==0.17.6 ruff check <changed .py/.ipynb files>` from the repository root.
@@ -122,10 +120,11 @@ and `@code-review` for independent code review. Commands and blocking rules live
 
 ## Running calculations
 
-- **MCP first:** for a single flash/PVT/process/standards/sizing calculation use a curated
+- **Prefer MCP:** for a single flash/PVT/process/standards/sizing calculation, prefer a curated
   `mcp_neqsim_*` tool (confirm fields with `getSchema`/`validateInput`), then `runCapability`
-  (`search` → `inspectApi` → invoke). Write Python/Java only for loops, plotting, state,
-  notebooks, reports, or inside `/solve-task`. If NeqSim lacks a capability, add it in Java + tests.
+  (`search` → `inspectApi` → invoke). Use a reproducible Python or Java calculation when it is
+  better suited to the request, especially when testing checkout behavior against a different MCP
+  version. State the calculation source and version. If NeqSim lacks a capability, add it in Java + tests.
 - **Python:** use the interpreter selected by the user, the session hook or the parent workflow;
   else `NEQSIM_PYTHON` if set; else the interpreter that already has `neqsim` and the task toolkit
   installed (`neqsim doctor` names it). Always call it by absolute path (`<python>` in examples);
@@ -141,10 +140,9 @@ and `@code-review` for independent code review. Commands and blocking rules live
   Java not found → `uv run --project devtools --locked devtools/java_locator.py` / `ensure_java_home()` before declaring it missing.
 - **Build/test:** `mvnw.cmd install`; focused core test `mvnw.cmd -pl :neqsim-process test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
   For a focused MCP/agent-tooling test (`neqsim.mcp`, `util.agentic`, `util.validation` facade, `integration`),
-  first install core with   `mvnw.cmd -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true`,
+  first install core with `mvnw.cmd -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true`,
   then use `mvnw.cmd -f neqsim-mcp-server/pom.xml test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
-  For core tests on Java 8, use `-f pomJava8.xml`; MCP tests require Java 21 and are
-  not part of the Java 8 reactor. Do not suppress missing-test failures globally.
+  The core artifact requires Java 17 or newer. Do not suppress missing-test failures globally.
   Static analysis `checkstyle:check spotbugs:check pmd:check`.
 - **Layering:** `ArchitectureLayeringTest` (core) fails when thermo/standards, fluidmechanics, pvtsimulation or
   `process.equipment` reach into a higher layer; move the type down instead of adding an exception

@@ -85,7 +85,7 @@ but the result must then be reported at that configured temperature rather than 
 37.8 degrees Celsius standard result. The current `isOnSpec()` implementation always returns
 `true`; apply project or contract limits explicitly instead of using it as a compliance check.
 
-## Executable Java 8 Workflow
+## Executable Java 17 Workflow
 
 The program below preserves the source fluid, selects the D6377-labelled correlation, checks the
 structured result, reads the EOS bubble-point pressure, compares VPCR4 and its water-free variant,

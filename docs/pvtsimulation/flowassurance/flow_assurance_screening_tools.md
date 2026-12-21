@@ -40,7 +40,7 @@ Set all inputs before calling `calculate()`. These mutable calculators retain th
 state and results. Create separate instances for independent cases, or reset every case-defining
 input explicitly.
 
-## Executable Java 8 screening example
+## Executable Java 17 screening example
 
 The following program executes cooldown, simplified corrosion, and mineral-scale screens. The
 focused regression in

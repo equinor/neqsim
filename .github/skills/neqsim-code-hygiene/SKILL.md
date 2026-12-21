@@ -11,7 +11,7 @@ This skill is the fix-it playbook for the code-quality gates that fail NeqSim CI
 `spotless:check` (formatting), `checkstyle:check` (style, imports, JavaDoc structure),
 and `javadoc:javadoc` (HTML5-valid JavaDoc). It maps each recurring error message to
 its exact cause and fix, and gives the mandatory verify loop. For the separate rule
-set on which Java **language features** are allowed, load `neqsim-java8-rules`.
+set for Java targets and code requirements, load `neqsim-java-rules`.
 Run the modern Maven build with JDK 21 or newer; the published library still targets
 Java 17. Checkstyle 14 cannot run in Maven on Java 17. Use `./mvnw -version` to
 check Maven's JVM, and run `validate` before standalone Checkstyle goals to get
@@ -294,12 +294,11 @@ platform cannot reproduce or certify a Windows-specific native failure.
 - [ ] Javadoc passes for core and MCP sources (no orphan `</p>`, tables have `<caption>`, no plain-text `@see`)
 - [ ] Every method with a `throws` clause has a matching `@throws`
 - [ ] No `[deprecation]` warnings — call sites migrated to the successor named in the `@deprecated` tag
-- [ ] Core code still compiles with Java 8 (see `neqsim-java8-rules`)
-- [ ] MCP runner/server code compiles with Java 21
+- [ ] Code compiles with the supported Java target (see `neqsim-java-rules`)
 
 ## References
 
 - `.config/checkstyle_neqsim.xml` — Checkstyle rules (Google style + overrides)
 - `.config/neqsim_formatter.xml` — Eclipse formatter profile used by Spotless
-- `neqsim-java8-rules` skill — forbidden Java 9+ features and JavaDoc requirements
+- `neqsim-java-rules` skill — Java 17 core and Java 21 MCP targets, and JavaDoc requirements
 - `AGENTS.md` — Spotless and JavaDoc mandates

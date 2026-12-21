@@ -626,8 +626,7 @@ List<Map<String, Object>> tornado = unc.getTornado();
 ```
 
 Feed `p10/p50/p90` and `tornado` straight into the `uncertainty` block of `results.json`
-(`neqsim-professional-reporting`). Java 8: use an anonymous `ToDoubleFunction`, not a lambda,
-if the surrounding code style requires it — both compile.
+(`neqsim-professional-reporting`). Pass the `ToDoubleFunction` expected by the receiving API.
 
 ## 10. MCP Tools
 

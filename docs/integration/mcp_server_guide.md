@@ -45,8 +45,7 @@ The Java 21 MCP server module contains the runner layer and Quarkus transport:
 
 The MCP server packages its runner layer and Quarkus transport together, with
 the runner and server packages kept distinct in source. It depends directly on
-`neqsim-process`; the former standalone `neqsim-agentic` module was never
-published as a Maven artifact.
+`neqsim-process`.
 The core `com.equinor.neqsim:neqsim` distribution remains independent of the MCP
 server. The Quarkus server is included in the reactor only with the `server` profile.
 This means:
@@ -71,7 +70,7 @@ The MCP server's own artifact version remains independent.
 
 | Requirement | Version | Notes |
 |---|---|---|
-| JDK | 21+ | Quarkus requires Java 21. The modern library targets Java 17; `pomJava8.xml` builds the separately pinned Java 8 variant. |
+| JDK | 21+ | Quarkus requires Java 21. The core library targets Java 17. |
 | Maven | 3.9+ | Or use the Maven wrapper (`mvnw`/`mvnw.cmd`) from the parent project |
 | NeqSim library | Matching reactor version | Install the core and MCP modules to the local Maven repository first. |
 
@@ -947,8 +946,8 @@ cd ..  # parent neqsim directory
 
 ### "No matching toolchain found for JDK 21+"
 
-The MCP server requires JDK 21+. Check with `java -version`. The parent neqsim
-project compiles with Java 8 — both can coexist.
+The MCP server requires JDK 21+. Check with `java -version`. The parent NeqSim
+core targets Java 17 and builds with JDK 21 or newer.
 
 ### Server Hangs or Returns Garbled Output
 

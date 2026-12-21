@@ -15,7 +15,7 @@ import neqsim.thermo.system.SystemSrkEos;
  * <p>
  * These tests demonstrate how thermodynamic systems couple with process unit operations.
  */
-public class ThermoToProcessTests {
+public class ThermoToProcessTest {
   /**
    * Test: Natural gas through a separator - validates thermo-process coupling.
    */

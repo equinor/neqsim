@@ -26,7 +26,7 @@ assessment.
 Use these fully qualified names when accessing the classes through the Python `jneqsim` gateway.
 The gateway exposes Java APIs; it does not translate method names into a separate Python contract.
 
-## Complete Java 8 example
+## Complete Java 17 example
 
 The example combines three bounded calculations:
 
@@ -123,7 +123,7 @@ public final class AdvancedRiskFrameworkExample {
 ```
 
 Run with assertions enabled (`-ea`). The repository documentation contract extracts this exact
-fence, compiles it with the Java 8 language target, and executes it.
+fence, compiles it with the Java 17 language target, and executes it.
 
 ## Interpret the results
 

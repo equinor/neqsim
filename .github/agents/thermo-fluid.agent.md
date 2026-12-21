@@ -305,7 +305,7 @@ physical dew side from the cricondentherm as described in `neqsim-phase-envelope
 
 ## Shared Skills
 - Phase envelopes: See `neqsim-phase-envelope` for generation, plotting, interpretation, solver diagnostics, and regression rules
-- Java 8 rules: See `neqsim-java8-rules` skill for forbidden features and alternatives
+- Java rules: See `neqsim-java-rules` skill for module-specific targets
 - EOS regression: See `neqsim-eos-regression` skill for parameter fitting workflows
 - Electrolyte systems: See `neqsim-electrolyte-systems` skill for brine/ion setup
 - Input validation: See `neqsim-input-validation` skill for pre-simulation checks

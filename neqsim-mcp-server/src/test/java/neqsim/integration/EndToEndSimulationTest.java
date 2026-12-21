@@ -17,7 +17,7 @@ import neqsim.thermo.system.SystemSrkEos;
  * <p>
  * These tests validate multi-unit flowsheets spanning thermo, PVT, and process modules.
  */
-public class EndToEndSimulationTests {
+public class EndToEndSimulationTest {
   /**
    * Test: Complete well-to-separator train.
    */

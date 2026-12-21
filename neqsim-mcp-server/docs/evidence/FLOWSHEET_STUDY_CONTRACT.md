@@ -34,7 +34,7 @@ sampled duty. Repeating the same request must return the same response.
   packaged STDIO server.
 - `neqsim-mcp-server/tests/protocol/test_mcp_server.py` retains comprehensive
   surface, access, response, and inventory accounting.
-- `McpEvidenceInventoryFoundationTests` freezes version 1.52, the 20/53/1
+- `McpEvidenceInventoryFoundationTest` freezes version 1.52, the 20/53/1
   accounting, evidence-source lists, and the non-claim boundary.
 
 ## Canonical-model and ownership boundary

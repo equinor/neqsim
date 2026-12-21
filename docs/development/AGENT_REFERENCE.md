@@ -1,6 +1,6 @@
 ---
 title: NeqSim Agent Reference
-description: "Full reference for AI coding agents working on NeqSim: task-solving workflow, results.json schema, Automation API and closed-loop optimization patterns, process and mechanical-design code patterns, key paths, skills table, Java 8, JavaDoc HTML5, logging, Spotless, Jekyll front matter, KaTeX and documentation-link rules."
+description: "Full reference for AI coding agents working on NeqSim: task-solving workflow, results.json schema, Automation API and closed-loop optimization patterns, process and mechanical-design code patterns, key paths, skills table, Java 17 and Java 21 targets, JavaDoc HTML5, logging, Spotless, Jekyll front matter, KaTeX and documentation-link rules."
 ---
 
 The repository's `AGENTS.md` holds the shared rules coding agents need on every turn.
@@ -37,13 +37,11 @@ user needs access to the `equinor` GitHub organization (SSO authorised), then
 this and continue with the offline hand-off; never present FluidMagic results that
 were not computed.
 
-### Critical Constraint: Java 8
+### Java Runtime Targets
 
-**All code MUST compile with Java 8.** Never use:
-- `var`, `List.of()`, `Map.of()`, `Set.of()`, `String.repeat()`,
-  `str.isBlank()`, `str.strip()`, text blocks (`"""`), records, pattern
-  matching `instanceof`, `Optional.isEmpty()`.
-- Use explicit types, `Arrays.asList()`, `StringUtils.repeat()`, `str.trim().isEmpty()`.
+Build with JDK 21 or newer. Core sources and tests compile with `--release 17`;
+MCP server sources use Java 21. The published core artifact requires Java 17 or
+newer at runtime.
 
 ### Critical Constraint: Logging
 
@@ -73,21 +71,17 @@ hooks being installed:
 - NEVER bypass the gate with `git commit --no-verify`.
 - Run `spotless:apply`, then `git add` the reformatted files, then commit.
 
-### MCP-First Calculation Policy (when an MCP server is available)
+### Calculation routing (when an MCP server is available)
 
 For any single NeqSim calculation (flash, PVT, process, standards, sizing, flow
-assurance, ...), check first whether a curated `mcp_neqsim_*` tool covers it
+assurance, ...), prefer a suitable curated `mcp_neqsim_*` tool when it covers it
 (`runFlash`, `runProcess`, `runPVT`, `getPhaseEnvelope`, `sizeEquipment`,
-`calculateStandard`, `runFlowAssurance`, `runBatch`, ...) and use it directly —
-confirm field names with `getSchema`/`validateInput` first. If no curated tool
-matches, try the generic `runCapability` route (`search` -> `inspectApi` ->
-invoke) before writing code. Only fall back to the Python API (`import
-neqsim`) or Java in a checkout when MCP genuinely cannot do the job
-(`runCapability` reports `inspect-only`, or the task needs loops, plotting,
-state, notebooks, or reports), or when the task lives inside `/solve-task`
-(task folders, validators, report generation are Python-only). If NeqSim
-itself lacks the capability, implement it in Java with tests rather than
-working around the gap in Python. See the `neqsim-api-patterns` skill §
+`calculateStandard`, `runFlowAssurance`, `runBatch`, ...); confirm field names
+with `getSchema`/`validateInput` first. The generic `runCapability` route
+(`search` -> `inspectApi` -> invoke) is another option. Use reproducible Python
+or Java when better suited, especially to verify source-checkout behavior when
+the MCP server runs a different version. State the calculation source and version
+and preserve the checkout-class requirements below. See the `neqsim-api-patterns` skill §
 "MCP server vs. Python/Java API" for the full decision matrix.
 
 ### Continuous Improvement of Agents & Skills (always-on default)
@@ -1484,7 +1478,7 @@ Skills are reusable knowledge packages loaded automatically by agents:
 | `neqsim-api-patterns` | EOS selection, fluid creation, flash, equipment patterns |
 | `neqsim-thermodynamic-initialization` | Choosing and auditing `init(...)` / `initProperties()` levels — lowest correct level for the properties actually consumed, and performance review of initialization calls |
 | `neqsim-process-modeling` | ProcessSystem flowsheet construction — streams, separators, compressors, heat exchangers, valves, pumps, columns, recycles, adjusters, topology, result extraction, and validation for executable process simulations |
-| `neqsim-java8-rules` | Forbidden Java 9+ features, replacement patterns |
+| `neqsim-java-rules` | Java 17 core and Java 21 MCP targets, API verification, JavaDoc and serialization |
 | `neqsim-notebook-patterns` | Jupyter notebook structure, visualization, performance estimation |
 | `neqsim-optimization-and-doe` | Process flowsheet optimization & DoE — decision tree across the 30 NeqSim optimizer classes (ProcessOptimizationEngine, ProductionOptimizer, SQPoptimizer, MultiObjectiveOptimizer, MonteCarloSimulator, BatchStudy, ProcessSimulationEvaluator, DesignOptimizer), SciPy/Pyomo/BoTorch bridging, sensitivity, Pareto, uncertainty |
 | `neqsim-pdf-ocr` | OCR text extraction from scanned PDFs and P&IDs — OCRmyPDF + Tesseract + pytesseract, tag-pattern post-filtering, P&ID-tuned settings (400 DPI, sparse PSM) |
@@ -1633,48 +1627,11 @@ that were not computed. Install steps live in the enterprise
 `enterprise-fluidmagic-characterization` skill and the enterprise
 `installation-guide.md`.
 
-### WARNING: CRITICAL: Java 8 Compatibility (READ FIRST)
+### Java compatibility (READ FIRST)
 
-**All code MUST compile with Java 8.** The CI build will FAIL if you use Java 9+ features.
-
-**This applies to ALL Java files including test classes in `src/test/java/`.**
-
-#### FORBIDDEN Java 9+ Features (NEVER USE):
-| Forbidden | Java 8 Alternative |
-|---|---|
-| `"str".repeat(n)` | `StringUtils.repeat("str", n)` (Apache Commons) |
-| `var x = ...` | Explicit type declaration: `String x = ...`, `Map<String, Object> map = ...` |
-| `List.of(a, b)` | `Arrays.asList(a, b)` or `Collections.singletonList(a)` |
-| `Set.of(a, b)` | `new HashSet<>(Arrays.asList(a, b))` |
-| `Map.of(k, v)` | `Collections.singletonMap(k, v)` or HashMap |
-| `str.isBlank()` | `str.trim().isEmpty()` |
-| `str.strip()` | `str.trim()` |
-| `str.lines()` | `str.split("\\R")` or BufferedReader |
-| `Optional.isEmpty()` | `!optional.isPresent()` |
-| Text blocks `"""..."""` | Regular strings with `\n` |
-| Records | Regular class with fields |
-| Pattern matching `instanceof` | Traditional instanceof + cast |
-
-#### Common `var` Replacement Examples:
-```java
-// WRONG (Java 10+):
-var map = someMethod.toMap();
-var list = getItems();
-var result = calculate();
-
-// CORRECT (Java 8):
-Map<String, Object> map = someMethod.toMap();
-List<String> list = getItems();
-CalculationResult result = calculate();
-```
-
-#### Required Import for String Repeat:
-```java
-import org.apache.commons.lang3.StringUtils;
-// Usage: StringUtils.repeat("=", 70)
-```
-
----
+Use Java language features and APIs available to the target of the module being
+changed: Java 17 for core and Java 21 for MCP server sources and tests. Do not
+raise a module's compiler target without updating its runtime contract and tests.
 
 ### ⚠️ CRITICAL: Run Spotless After Editing ANY Java File (READ SECOND)
 
@@ -1785,7 +1742,7 @@ When writing documentation that includes Java or Python code examples:
 ---
 
 - **Mission Focus**: NeqSim is a Java toolkit for thermodynamics and process simulation; changes usually affect physical property models (`src/main/java/neqsim/thermo`) or process equipment (`src/main/java/neqsim/process`).
-- **MCP-First Calculation Policy (MANDATORY when an MCP server is available)**: For any single NeqSim calculation (flash, PVT, process, standards, sizing, ...), check first whether a curated `mcp_neqsim_*` tool covers it and use it. If no curated tool matches, try the generic `runCapability` route (`search` → `inspectApi` → invoke) before writing code. Only fall back to the Python API (`import neqsim`) or Java in a checkout when MCP cannot do the job (inspect-only route, needs loops/plotting/state/notebooks/reports) or the task lives inside `/solve-task`. If NeqSim itself lacks the capability, implement it in Java (+ tests) rather than working around the gap in Python. See `neqsim-api-patterns` skill § "MCP server vs. Python/Java API".
+- **Calculation routing:** Prefer a suitable curated `mcp_neqsim_*` tool for a single calculation, or consider `runCapability` (`search` → `inspectApi` → invoke). Reproducible Python or Java is also appropriate when it better fits the request, especially when testing checkout behavior against a different MCP version. State the calculation source and version. If NeqSim itself lacks the capability, implement it in Java (+ tests) rather than working around the gap in Python. See `neqsim-api-patterns` skill § "MCP server vs. Python/Java API".
 - **Architecture Overview**: Packages map to the seven base modules in docs/modules.md; keep new code within the existing package boundaries so thermodynamic, property, and process layers stay decoupled.
 - **Property Initialization After Flash (CRITICAL)**: After any flash calculation (`TPflash`, `PHflash`, `PSflash`, etc.), you MUST call `fluid.initProperties()` before reading physical/transport properties. `init(3)` alone does NOT initialize transport properties (viscosity, thermal conductivity). Use `fluid.initProperties()` which calls both `init(2)` + `initPhysicalProperties()`. Without this, `getViscosity()`, `getThermalConductivity()`, and `getDensity()` may return **zero**.
 - **Phase Envelope Branch Labels (CRITICAL)**: When using `calcPTphaseEnvelope(true, 1.0)` (bubblePointFirst=true), `getBubblePointTemperatures()` returns physically DEW curve data and `getDewPointTemperatures()` returns physically BUBBLE curve data (labels are swapped). **Always classify branches by physical reasoning**: the branch with the higher maximum temperature is the dew curve (contains cricondentherm). See `neqsim-api-patterns` skill for the correct pattern.
@@ -1825,7 +1782,7 @@ When writing documentation that includes Java or Python code examples:
 - **Code Formatting (Spotless) - MANDATORY**: AI-generated Java is NOT auto-formatted. After creating or editing ANY `.java` file, run `./mvnw spotless:apply` (Windows: `mvnw.cmd spotless:apply`) to reformat to the project style, then `git add` the changes before committing. CI runs `./mvnw spotless:check` and FAILS the build on any unformatted file. Do not rely on local pre-commit hooks being installed, and NEVER bypass the gate with `git commit --no-verify`.
 - **Serialization & Copying**: Many equipment classes rely on Java serialization (`ProcessEquipmentBaseClass.copy()`); avoid introducing non-serializable fields or mark them `transient` to preserve cloning. SpotBugs enforces this via the SE_BAD_FIELD rule. When adding fields to any `Serializable` class (equipment, measurement devices, mechanical design, thermo phases), use the correct modifier order: `private transient Type field;` or `private final transient Type field;`. Common non-serializable types that need `transient`: `Function`, `BiConsumer`, `Consumer`, `Thread`, JDBC `Connection`/`Statement`, Apache Commons Math interpolators, and any inner class that doesn't implement `Serializable`. The `ProcessLogic` interface extends `Serializable`.
 - **External Dependencies**: Core math depends on EJML, Commons Math, JAMA, and MTJ; check numerical stability when swapping linear algebra routines, and keep JSON/YAML handling aligned with gson/jackson versions pinned in pom.xml.
-- **Java 8 Compatibility (MANDATORY)**: See the critical section at the top of this document. All code MUST compile with Java 8. The CI build will FAIL if you use Java 9+ features like `String.repeat()`, `var`, `List.of()`, etc.
+- **Java targets (MANDATORY)**: Core sources and tests target Java 17; MCP server sources and tests use Java 21. Build with JDK 21 or newer.
 - **Sample Flow**:
 
 ```java
@@ -1936,7 +1893,7 @@ private void writeData(Appendable out, String data) throws IOException {
 #### Verification
 Before committing, run `./mvnw javadoc:javadoc` to catch JavaDoc errors early. A common failure is an orphan `</p>` after a `<ul>` or `<ol>`, because lists implicitly close the current paragraph in JavaDoc HTML.
 
-- **Java 8 Features**: All new code must be Java 8 compatible; use streams, lambdas, and `Optional` where they enhance readability. NEVER use `String.repeat()` - use `StringUtils.repeat()` from Apache Commons. NEVER use `var`, `List.of()`, `Map.of()`, text blocks, or any Java 9+ syntax. See the critical Java 8 Compatibility section at the top of this document for complete list.
+- **Java language features**: Use only features available in the target release for the module being changed: Java 17 for core and Java 21 for MCP server code.
 - **Validation Framework**: Use `SimulationValidator.validate(object)` before running simulations to catch configuration errors early. When extending equipment, override `validateSetup()` to add custom validation. See `neqsim.util.validation` package and docs/integration/ai_validation_framework.md.
 - **AI-Friendly Error Handling**: Exceptions in `neqsim.util.exception` provide `getRemediation()` hints. When adding new errors, include actionable fix suggestions that AI agents can parse.
 - **Troubleshooting**: When simulations fail (flash non-convergence, zero properties, recycle divergence), consult the `neqsim-troubleshooting` skill for ranked recovery strategies before retrying blindly.
