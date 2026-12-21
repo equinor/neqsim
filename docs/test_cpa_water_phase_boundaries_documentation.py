@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/thermodynamicoperations/cpa_water_phase_boundaries.md"
 SKILL = ROOT / ".github/skills/neqsim-cpa-water-boundaries/SKILL.md"
-JAVA = ROOT / "src/main/java/neqsim/thermodynamicoperations"
+JAVA = ROOT / "neqsim-thermo/src/main/java/neqsim/thermodynamicoperations"
 
 
 class CpaWaterPhaseBoundariesDocumentationTest(unittest.TestCase):

@@ -68,6 +68,11 @@
 	</pluginRepositories>
 
 	<dependencies>
+		<dependency>
+			<groupId>com.equinor.neqsim</groupId>
+			<artifactId>neqsim-thermo</artifactId>
+			<version>${revision}-Java8</version>
+		</dependency>
 		<!-- Compile-time annotations used by production sources; version 4.10.5 targets Java 8. -->
 		<dependency>
 			<groupId>com.github.spotbugs</groupId>

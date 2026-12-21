@@ -4,7 +4,7 @@ description: Sourced Henry coefficients, molality and mole-fraction conventions,
 ---
 
 The Henry columns in `COMP.csv` are backed by 83 selected rows in
-`src/main/resources/data/HenryWaterSource.json`. Each row records the component,
+`neqsim-thermo/src/main/resources/data/HenryWaterSource.json`. Each row records the component,
 CAS identity, source solubility constant, temperature slope and reference number.
 The matching bibliography is `HenryWaterReferences.bib` in the same directory.
 `HenryWaterCoverage.csv` inventories all 389 rows: 83 imported correlations

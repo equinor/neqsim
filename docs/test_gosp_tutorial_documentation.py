@@ -10,6 +10,7 @@ TUTORIAL_INDEX = REPO_ROOT / "docs" / "tutorials" / "index.md"
 REFERENCE_INDEX = REPO_ROOT / "docs" / "REFERENCE_MANUAL_INDEX.md"
 SYSTEM_INTERFACE = (
     REPO_ROOT
+    / "neqsim-thermo"
     / "src"
     / "main"
     / "java"

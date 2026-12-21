@@ -94,7 +94,11 @@ def main(argv=None) -> int:
         classes = args.classes or ROOT / "target/classes"
         additional = args.additional_classes
         if args.classes is None:
-            additional = [ROOT / "neqsim-agentic/target/classes", *additional]
+            additional = [
+                ROOT / "neqsim-thermo/target/classes",
+                ROOT / "neqsim-agentic/target/classes",
+                *additional,
+            ]
         manifest = prepare(classes, args.output, additional)
     except (OSError, ValueError) as error:
         parser.exit(1, str(error) + "\n")

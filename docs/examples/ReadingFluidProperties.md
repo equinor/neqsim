@@ -445,7 +445,7 @@ Component JSON entries: 8
 
 Related current interfaces:
 
-- [SystemInterface](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/thermo/system/SystemInterface.java)
-- [PhaseInterface](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/thermo/phase/PhaseInterface.java)
-- [ComponentInterface](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/thermo/component/ComponentInterface.java)
+- [SystemInterface](https://github.com/equinor/neqsim/blob/master/neqsim-thermo/src/main/java/neqsim/thermo/system/SystemInterface.java)
+- [PhaseInterface](https://github.com/equinor/neqsim/blob/master/neqsim-thermo/src/main/java/neqsim/thermo/phase/PhaseInterface.java)
+- [ComponentInterface](https://github.com/equinor/neqsim/blob/master/neqsim-thermo/src/main/java/neqsim/thermo/component/ComponentInterface.java)
 - [Reading fluid properties](../thermo/reading_fluid_properties.md)

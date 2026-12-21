@@ -9,9 +9,12 @@ GUIDE = DOCS_DIR / "standards" / "oil_quality_standards.md"
 STANDARDS_INDEX = DOCS_DIR / "standards" / "README.md"
 REFERENCE_INDEX = DOCS_DIR / "REFERENCE_MANUAL_INDEX.md"
 SYSTEM_INTERFACE = (
-    REPOSITORY_ROOT / "src/main/java/neqsim/thermo/system/SystemInterface.java"
+    REPOSITORY_ROOT
+    / "neqsim-thermo/src/main/java/neqsim/thermo/system/SystemInterface.java"
 )
-OIL_QUALITY_SOURCE_DIR = REPOSITORY_ROOT / "src/main/java/neqsim/standards/oilquality"
+OIL_QUALITY_SOURCE_DIR = (
+    REPOSITORY_ROOT / "neqsim-thermo/src/main/java/neqsim/standards/oilquality"
+)
 
 
 def fenced_blocks(content, language):

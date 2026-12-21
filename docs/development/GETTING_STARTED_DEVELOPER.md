@@ -62,19 +62,14 @@ cd neqsim
 
 ```
 neqsim/
-├── src/main/java/neqsim/       # Production code (your changes go here)
-│   ├── thermo/                 # Thermodynamics & EOS
-│   ├── process/                # Process equipment & flowsheets
-│   ├── pvtsimulation/          # PVT lab tests
-│   ├── standards/              # Industry standards (ISO, API)
-│   └── util/                   # Utilities
+├── neqsim-thermo/
+│   ├── src/main/java/neqsim/   # Thermodynamics, flash operations, properties, chemistry
+│   ├── src/test/java/neqsim/   # Thermodynamics module tests
+│   └── src/main/resources/     # Thermodynamic databases and resources
+├── src/main/java/neqsim/       # Process, fluid mechanics, PVT and remaining core code
+├── src/test/java/neqsim/       # Process and cross-module tests
+├── src/main/resources/         # Process resources and fiscal data
 │
-├── src/test/java/neqsim/       # Unit tests (mirrors main/)
-│   ├── thermo/
-│   ├── process/
-│   └── ...
-│
-├── src/main/resources/         # Data files, component databases
 ├── docs/                       # Documentation (markdown)
 ├── examples/                   # Jupyter notebooks, Java examples
 ├── .github/agents/             # Copilot Chat agents

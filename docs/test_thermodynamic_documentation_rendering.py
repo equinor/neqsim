@@ -19,7 +19,7 @@ REFERENCE_MANUAL = DOCS / "REFERENCE_MANUAL_INDEX.md"
 REACTION_MODEL_AUDIT = DOCS / "thermo/reaction_model_audit.md"
 REACTION_MODEL_AUDIT_SOURCE = (
     DOCS.parent
-    / "src/main/java/neqsim/chemicalreactions/chemicalreaction"
+    / "neqsim-thermo/src/main/java/neqsim/chemicalreactions/chemicalreaction"
     / "ChemicalReactionModelAudit.java"
 )
 

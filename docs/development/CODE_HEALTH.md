@@ -19,13 +19,15 @@ rule fails the job, regardless of when it was introduced. The workflow uploads
 broader findings for review. Run local checks with JDK 21 or newer; exact vendor
 and patch versions are not required. Report checks that could not run as pending CI.
 
-Run the import and unused-local checks before compilation. The same Checkstyle
-run records console-output findings at `info` severity in
+Install the thermodynamics artifact first so Maven can resolve the process
+module's new dependency. Then run the source checks on both modules. The same
+Checkstyle run records console-output findings at `info` severity in
 `target/checkstyle-result.xml`. Only violations at `warning` or `error` fail
 the Checkstyle gate.
 
 ```bash
-./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process validate checkstyle:check pmd:check
+./mvnw -B -ntp -pl :neqsim-thermo -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
+./mvnw -B -ntp -Pcode-health-source -pl :neqsim-thermo,:neqsim-process validate checkstyle:check pmd:check
 ```
 
 Run the reports and compiled-code check with JDK 21 or newer:
@@ -33,6 +35,7 @@ Run the reports and compiled-code check with JDK 21 or newer:
 ```bash
 ./mvnw -B -ntp -DskipTests clean compile
 uv run --project devtools --locked devtools/prepare_code_health_input.py
+./mvnw -B -ntp -pl :neqsim-thermo -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
 ./mvnw -B -ntp -Pcode-health-blocking -pl :neqsim-process spotbugs:check
 ./mvnw -B -ntp -DskipTests -DlinkXRef=false compile pmd:pmd
 ./mvnw -B -ntp -f devtools/spotbugs-neqsim-rules/pom.xml install
@@ -40,8 +43,10 @@ uv run --project devtools --locked devtools/prepare_code_health_input.py
 ```
 
 `code-health-blocking` runs native `spotbugs:check` on the prepared archive
-containing both process and agentic classes. PMD runs alongside `compile` so
-the reactor resolves the unpublished process dependency for agentic analysis.
+containing thermo, process and agentic classes. Install the thermo artifact before
+the process-only SpotBugs goals so Maven resolves the process dependency without
+running SpotBugs separately for each upstream reactor module. PMD runs alongside
+`compile` so the reactor resolves the unpublished process dependency for agentic analysis.
 The `code-health` profile reports all findings with NeqSim's additional detectors
 and uses a sorted class archive for reproducibility. Both profiles give SpotBugs
 a 2 GiB heap, bound its JVM processor count to two and fail on analyzer execution

@@ -8,10 +8,19 @@ ROOT = Path(__file__).resolve().parents[1]
 COMPONENT_LIST = ROOT / "docs" / "thermo" / "component_list.md"
 COMPONENT_PACKAGE = ROOT / "docs" / "thermo" / "component" / "README.md"
 PHASE_SOURCE = (
-    ROOT / "src" / "main" / "java" / "neqsim" / "thermo" / "phase" / "Phase.java"
+    ROOT
+    / "neqsim-thermo"
+    / "src"
+    / "main"
+    / "java"
+    / "neqsim"
+    / "thermo"
+    / "phase"
+    / "Phase.java"
 )
 SYSTEM_INTERFACE = (
     ROOT
+    / "neqsim-thermo"
     / "src"
     / "main"
     / "java"

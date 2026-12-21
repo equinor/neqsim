@@ -599,7 +599,7 @@ While NeqSim doesn't model inhibitor chemistry, it provides the thermodynamic dr
 
 ### Database Structure (COMPSALT.csv)
 
-The K_sp correlations are stored in `src/main/resources/data/COMPSALT.csv`:
+The K_sp correlations are stored in `neqsim-thermo/src/main/resources/data/COMPSALT.csv`:
 
 | Column | Description |
 |--------|-------------|

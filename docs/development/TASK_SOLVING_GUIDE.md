@@ -69,7 +69,7 @@ HTML reports — all in one session.
 4. **When done**, promote reusable outputs and optionally create a PR:
    - Tests → `src/test/java/neqsim/`
    - Notebooks → `examples/notebooks/`
-   - API extensions → `src/main/java/neqsim/`
+   - API extensions → the owning module (`neqsim-thermo/src/main/java/neqsim/` for thermodynamics, `src/main/java/neqsim/` for process)
    - Task log entry → `docs/development/TASK_LOG.md`
    - **Documentation fixes and improvements** → include in the same PR
      (wrong API signatures, missing docs, better examples, new warnings)
@@ -549,7 +549,7 @@ offshore gas platform`, `private task folder (redacted)`, or
 ### 2026-03-01 — Joule-Thomson cooling for rich gas at 200 bar
 **Type:** A (Property)
 **Keywords:** JT, Joule-Thomson, cooling, isenthalpic, rich gas, high pressure
-**Solution:** src/test/java/neqsim/thermo/JouleThomsonTest.java
+**Solution:** neqsim-thermo/src/test/java/neqsim/thermo/JouleThomsonTest.java
 **Notes:** Used SystemPrEos with PR78 alpha function for better accuracy
 at high pressure. JT coefficient = 0.35 K/bar at 200 bar, 40°C.
 CPA not needed since no water in this case.
@@ -671,7 +671,7 @@ Key patterns:
 
 | Aspect | Detail |
 |--------|--------|
-| Start from | `src/main/java/neqsim/standards/gasquality/` |
+| Start from | `neqsim-thermo/src/main/java/neqsim/standards/gasquality/` |
 | Verify by | Standard reference values, round-robin test results |
 | AI agent | `@gas-quality` |
 

@@ -19,19 +19,19 @@ import neqsim.pvtsimulation.util.ReservoirHistoryEnsemble;
 import neqsim.standards.oilquality.CrudeDesalterCalculator;
 
 /**
- * Enforces the package layering that the planned multi-module split of NeqSim relies on.
+ * Enforces module and package layering contracts in NeqSim.
  *
  * <p>
- * The rules describe the dependency direction between the future Maven modules while the code still lives in one
- * {@code neqsim-process} artifact. A violation means a class was added in a lower layer that reaches up into a higher
- * one, which would make the later extraction a code change instead of a {@code git mv}. Every tracked exception is
- * listed explicitly with its planned resolution; shrink the lists, never widen them.
+ * Thermo classes are imported from their dependency JARs, while process classes are imported from this module's output.
+ * The rules verify that thermo has no dependencies on higher layers and preserve the boundaries for planned package
+ * extractions. Every tracked exception is listed explicitly with its planned resolution; shrink the lists, never widen
+ * them.
  * </p>
  *
  * <table>
  * <caption>Planned layers and their allowed dependencies</caption>
  * <tr>
- * <th>Layer (future module)</th>
+ * <th>Layer (module or target)</th>
  * <th>Packages</th>
  * <th>May depend on</th>
  * </tr>
@@ -102,7 +102,7 @@ public class ArchitectureLayeringTest {
   @BeforeAll
   static void importClasses() {
     classes = new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-        .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_JARS).importPackages("neqsim");
+        .importPackages("neqsim");
   }
 
   /**

@@ -5,7 +5,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE_PATH = ROOT / "docs" / "development" / "python_extension_patterns.md"
 NAMED_INTERFACE_PATH = (
-    ROOT / "src" / "main" / "java" / "neqsim" / "util" / "NamedInterface.java"
+    ROOT
+    / "neqsim-thermo"
+    / "src"
+    / "main"
+    / "java"
+    / "neqsim"
+    / "util"
+    / "NamedInterface.java"
 )
 
 

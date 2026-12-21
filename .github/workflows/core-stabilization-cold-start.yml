@@ -40,8 +40,8 @@ jobs:
           cache-dependency-glob: devtools/uv.lock
       - name: Compile the native model and focused condition
         run: |
-          ./mvnw -B -ntp -pl :neqsim-process -Dtest=SeparatorLevelConditionTest,SeparatorConservativeTransientEnergyIntegrationTest test
-          ./mvnw -B -ntp -pl :neqsim-process dependency:build-classpath -Dmdep.outputFile=target/stabilization-classpath.txt
+          ./mvnw -B -ntp -pl :neqsim-process -am -Dtest=SeparatorLevelConditionTest,SeparatorConservativeTransientEnergyIntegrationTest test
+          ./mvnw -B -ntp -pl :neqsim-process -am dependency:build-classpath -Dmdep.outputFile=target/stabilization-classpath.txt
       - name: Execute native V-101 cold-start qualification
         run: |
           export NEQSIM_CLASSPATH="$PWD/target/test-classes:$PWD/target/classes:$(cat target/stabilization-classpath.txt)"

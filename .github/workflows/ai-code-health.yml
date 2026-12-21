@@ -23,8 +23,10 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+      - name: Install thermo artifact for source checks
+        run: ./mvnw -B -ntp -pl :neqsim-thermo -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
       - name: Check source contracts and unused locals
-        run: ./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process validate checkstyle:check pmd:check
+        run: ./mvnw -B -ntp -Pcode-health-source -pl :neqsim-thermo,:neqsim-process validate checkstyle:check pmd:check
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.13"
@@ -43,6 +45,8 @@ jobs:
           path: |
             target/checkstyle-result.xml
             target/pmd-unused-locals/pmd.xml
+            neqsim-thermo/target/checkstyle-result.xml
+            neqsim-thermo/target/pmd-unused-locals/pmd.xml
           if-no-files-found: warn
 
   static:
@@ -69,6 +73,8 @@ jobs:
       - name: Prepare reproducible SpotBugs input
         id: prepare
         run: python -B devtools/prepare_code_health_input.py
+      - name: Install thermo artifact for process analysis
+        run: ./mvnw -B -ntp -pl :neqsim-thermo -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
       - name: Reject blocking SpotBugs findings
         id: spotbugs-check
         run: ./mvnw -B -ntp -Pcode-health-blocking -pl :neqsim-process spotbugs:check
@@ -93,6 +99,7 @@ jobs:
           path: |
             target/pmd.xml
             target/spotbugs-all.xml
+            neqsim-thermo/target/pmd.xml
             neqsim-agentic/target/pmd.xml
             target/spotbugsXml.xml
             target/code-health-input/manifest.json

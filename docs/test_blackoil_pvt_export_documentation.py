@@ -1,13 +1,20 @@
 """Documentation contract for the black-oil PVT conversion and export guide."""
 
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "pvtsimulation" / "blackoil_pvt_export.md"
 CONVERTER = (
-    ROOT / "src" / "main" / "java" / "neqsim" / "blackoil" / "BlackOilConverter.java"
+    ROOT
+    / "neqsim-thermo"
+    / "src"
+    / "main"
+    / "java"
+    / "neqsim"
+    / "blackoil"
+    / "BlackOilConverter.java"
 )
 EXECUTABLE_OWNER = (
     ROOT

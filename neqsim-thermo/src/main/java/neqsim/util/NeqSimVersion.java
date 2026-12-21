@@ -13,8 +13,8 @@ import java.util.Properties;
  * <ol>
  * <li>the {@code neqsim.version} system property, when set;</li>
  * <li>the {@code Implementation-Version} entry of the JAR manifest;</li>
- * <li>the Maven metadata for the process module, then the legacy core and compatibility artifacts, packaged in released
- * JARs whose manifests carry no implementation version;</li>
+ * <li>the Maven metadata for the process module, thermo module, then the legacy core and compatibility artifacts,
+ * packaged in released JARs whose manifests carry no implementation version;</li>
  * <li>{@code "development"} for an unpackaged classpath such as {@code target/classes}.</li>
  * </ol>
  *
@@ -30,6 +30,9 @@ public final class NeqSimVersion {
 
   /** Maven metadata resource packaged with the process module. */
   private static final String PROCESS_MAVEN_PROPERTIES_RESOURCE = "META-INF/maven/com.equinor.neqsim/neqsim-process/pom.properties";
+
+  /** Maven metadata resource packaged with the standalone thermodynamics module. */
+  private static final String THERMO_MAVEN_PROPERTIES_RESOURCE = "META-INF/maven/com.equinor.neqsim/neqsim-thermo/pom.properties";
 
   /** Maven metadata resource packaged with legacy compatibility artifacts. */
   private static final String MAVEN_PROPERTIES_RESOURCE = "META-INF/maven/com.equinor.neqsim/neqsim/pom.properties";
@@ -70,7 +73,8 @@ public final class NeqSimVersion {
     if (classLoader == null) {
       return DEVELOPMENT_VERSION;
     }
-    for (String resource : new String[] {PROCESS_MAVEN_PROPERTIES_RESOURCE, MAVEN_PROPERTIES_RESOURCE}) {
+    for (String resource : new String[] {PROCESS_MAVEN_PROPERTIES_RESOURCE, THERMO_MAVEN_PROPERTIES_RESOURCE,
+        MAVEN_PROPERTIES_RESOURCE}) {
       try (InputStream stream = classLoader.getResourceAsStream(resource)) {
         if (stream != null) {
           Properties properties = new Properties();

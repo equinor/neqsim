@@ -62,7 +62,7 @@ ChemicalCompatibilityAssessor.Verdict verdict = assessor.getVerdict();
 // COMPATIBLE | CAUTION | INCOMPATIBLE
 ```
 
-Rules are loaded from `src/main/resources/data/chemical_compatibility_rules.csv`
+Rules are loaded from `neqsim-thermo/src/main/resources/data/chemical_compatibility_rules.csv`
 and cover ~30 known interactions: cationic CI + anionic SI (HIGH), CI + acid,
 phosphonate + HCl, phosphonate + high Ca, triazine + high T, etc.
 

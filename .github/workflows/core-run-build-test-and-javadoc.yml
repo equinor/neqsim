@@ -40,6 +40,8 @@ jobs:
               - '**/pom*.xml'
               - 'src/main/resources/**'
               - 'src/test/resources/**'
+              - 'neqsim-thermo/src/main/resources/**'
+              - 'neqsim-thermo/src/test/resources/**'
               - 'neqsim-agentic/src/main/resources/**'
               - 'neqsim-agentic/src/test/resources/**'
               - 'neqsim-mcp-server/src/main/resources/**'
@@ -199,7 +201,7 @@ jobs:
       - name: Verify JaCoCo report exists
         if: matrix.verify_jacoco && github.event_name == 'push' && github.ref == 'refs/heads/master'
         run: |
-          for report in target/site/jacoco/jacoco.xml neqsim-agentic/target/site/jacoco/jacoco.xml; do
+          for report in target/site/jacoco-aggregate/jacoco.xml neqsim-agentic/target/site/jacoco/jacoco.xml; do
             if [ ! -s "$report" ]; then
               echo "ERROR: JaCoCo report not found or empty: $report"
               exit 1
@@ -210,7 +212,7 @@ jobs:
         if: matrix.verify_jacoco && github.event_name == 'push' && github.ref == 'refs/heads/master'
         uses: codecov/codecov-action@v7
         with:
-          files: target/site/jacoco/jacoco.xml,neqsim-agentic/target/site/jacoco/jacoco.xml
+          files: target/site/jacoco-aggregate/jacoco.xml,neqsim-agentic/target/site/jacoco/jacoco.xml
           name: codecov
           use_oidc: true
           fail_ci_if_error: true
@@ -288,6 +290,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
+          mvn -B -ntp -pl :neqsim-thermo -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
           for attempt in 1 2 3 4; do
             # -U also rechecks missing releases cached by a failed download.
             if mvn -B -U test -ntp -f ${{ matrix.pom }} -pl :neqsim-process -DskipITs -Djacoco.skip=true \

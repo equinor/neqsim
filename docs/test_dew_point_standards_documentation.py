@@ -9,6 +9,7 @@ GUIDE = ROOT / "docs" / "standards" / "dew_point_standards.md"
 REFERENCE_INDEX = ROOT / "docs" / "REFERENCE_MANUAL_INDEX.md"
 STANDARD_WATER_SOURCE = (
     ROOT
+    / "neqsim-thermo"
     / "src"
     / "main"
     / "java"
@@ -42,6 +43,7 @@ INPUT_VALIDATION_SKILL = (
 )
 OPERATIONS_SOURCE = (
     ROOT
+    / "neqsim-thermo"
     / "src"
     / "main"
     / "java"

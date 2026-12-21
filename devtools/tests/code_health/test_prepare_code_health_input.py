@@ -5,8 +5,13 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
+
+import pytest
 
 import prepare_code_health_input as preparation
+
+pytestmark = pytest.mark.ci
 
 
 class AnalysisInputTests(unittest.TestCase):
@@ -75,6 +80,21 @@ class AnalysisInputTests(unittest.TestCase):
         self.write_classes(mcp, ["neqsim/Core.class"])
         with self.assertRaisesRegex(ValueError, "Duplicate class"):
             preparation.prepare(core, output, [mcp])
+
+    def test_default_input_includes_thermo_and_agentic_classes(self):
+        with mock.patch.object(preparation, "ROOT", self.root):
+            with mock.patch.object(preparation, "prepare") as prepare:
+                prepare.return_value = {"classes": 3}
+                self.assertEqual(0, preparation.main([]))
+
+        prepare.assert_called_once_with(
+            self.root / "target/classes",
+            self.root / "target/code-health-input",
+            [
+                self.root / "neqsim-thermo/target/classes",
+                self.root / "neqsim-agentic/target/classes",
+            ],
+        )
 
     def test_empty_input_and_output_within_classes_fail(self):
         source = self.root / "classes"

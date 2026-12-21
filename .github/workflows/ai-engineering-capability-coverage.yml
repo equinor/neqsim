@@ -5,6 +5,8 @@ on:
     paths:
       - 'src/main/java/**'
       - 'src/test/java/**'
+      - 'neqsim-thermo/src/main/java/**'
+      - 'neqsim-thermo/src/test/java/**'
       - 'neqsim-agentic/src/**'
       - 'neqsim-mcp-server/tests/**'
       - '.github/skills/**'
@@ -20,6 +22,8 @@ on:
     paths:
       - 'src/main/java/**'
       - 'src/test/java/**'
+      - 'neqsim-thermo/src/main/java/**'
+      - 'neqsim-thermo/src/test/java/**'
       - 'neqsim-agentic/src/**'
       - 'neqsim-mcp-server/tests/**'
       - '.github/skills/**'

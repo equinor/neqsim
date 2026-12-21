@@ -14,6 +14,8 @@ DOCS = ROOT / "docs"
 SOURCE_ROOTS = (
     ROOT / "src/main/java",
     ROOT / "src/test/java",
+    ROOT / "neqsim-thermo/src/main/java",
+    ROOT / "neqsim-thermo/src/test/java",
     ROOT / "neqsim-agentic/src/main/java",
     ROOT / "neqsim-agentic/src/test/java",
 )

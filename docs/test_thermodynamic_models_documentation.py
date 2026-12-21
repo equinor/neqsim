@@ -5,9 +5,9 @@ from pathlib import Path
 DOCS_DIR = Path(__file__).resolve().parent
 REPOSITORY_ROOT = DOCS_DIR.parent
 GUIDE = DOCS_DIR / "thermo" / "thermodynamic_models.md"
-SYSTEM_SOURCE_DIR = REPOSITORY_ROOT / "src/main/java/neqsim/thermo/system"
+SYSTEM_SOURCE_DIR = REPOSITORY_ROOT / "neqsim-thermo/src/main/java/neqsim/thermo/system"
 SYSTEM_THERMO = SYSTEM_SOURCE_DIR / "SystemThermo.java"
-PHASE_SRK_CPA = REPOSITORY_ROOT / "src/main/java/neqsim/thermo/phase/PhaseSrkCPA.java"
+PHASE_SRK_CPA = REPOSITORY_ROOT / "neqsim-thermo/src/main/java/neqsim/thermo/phase/PhaseSrkCPA.java"
 
 
 class ThermodynamicModelsDocumentationContractTest(unittest.TestCase):
