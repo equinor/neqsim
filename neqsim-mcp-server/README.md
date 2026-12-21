@@ -1074,9 +1074,7 @@ Delegates to the framework-independent neqsim-mcp module (neqsim-mcp/src/main/ja
 ```
 
 The MCP server packages its runner layer and Quarkus transport together and
-depends directly on `neqsim-process`. The former `neqsim-agentic` module was
-never published as a Maven artifact; this consolidation changes source ownership,
-not a published dependency contract. The core `com.equinor.neqsim:neqsim`
+depends directly on `neqsim-process`. The core `com.equinor.neqsim:neqsim`
 distribution remains independent of the MCP server, which is included in the
 reactor only with the `server` profile. This design means:
 
