@@ -1,10 +1,10 @@
 language: java
 
 setup:
-  # Java 17 + Maven for building NeqSim
+  # JDK 21 + Maven for building NeqSim
   - apt-get update
-  - apt-get install -y openjdk-8-jdk maven
-  - export JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64
+  - apt-get install -y openjdk-21-jdk maven
+  - export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
   - java -version
   - mvn --version
 
