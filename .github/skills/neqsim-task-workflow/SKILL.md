@@ -2226,7 +2226,7 @@ For a NeqSim gap:
 3. **Add a JUnit 5 test** with physical validation
 4. **Format**: `./mvnw spotless:apply` (Windows: `mvnw.cmd spotless:apply`), then verify `./mvnw test -Dtest=...`. CI runs `spotless:check` and fails on any unformatted file; use the wrapper, never bare `mvn`.
 5. **Use the new class** in the task notebook — a class nothing calls is not evidence
-6. **Include in the PR** as a NeqSim contribution before the task closes
+6. **Publish with authorization:** include it in a NeqSim PR when existing campaign or explicit user authorization covers publication. Otherwise, record publication as a follow-up; implement and validate the fix in this task.
 
 For an agent or skill gap (a wrong/missing API recipe, an undocumented gotcha, a
 missing hand-off between two skills, a useful new composition): edit the
@@ -2473,7 +2473,7 @@ Add these sections to the report (as `manual_sections` entries in
 23. **Answer the insight questions.** When Phase 1.5 was performed, engineering insight questions should be explicitly answered in the report conclusions.
 24. **Discuss key figures proportionately.** Provide discussion cells for all decision-critical figures, and for all figures in Design/Development mode deliverables. Populate `figure_discussion` accordingly.
 25. **Traceability supports credibility.** In Design/Development mode, design recommendations should trace back through: recommendation ← figure discussion ← figure ← calculation ← results.json. For Screening, direct citation of key results is sufficient.
-26. **PR safety.** Never commit task-folder contents. Copy reusable files to proper locations first. Always ask before `git push`.
+26. **PR safety.** Never commit task-folder contents. Copy reusable files to proper locations first. Stage, commit, push, or create a PR only with existing campaign or explicit user authorization; ask once if publication is not already authorized.
 27. **Management of Change.** When the user requests a parameter change mid-task
     (dimensions, flow rate, composition, EOS), document the change in
     `step2_analysis/notes.md` under a \"Changes\" heading (what changed, why,

@@ -98,7 +98,7 @@ jobs:
           java-version: '21'
           cache: 'maven'
       - name: Generate javadoc
-        run: mvn compile javadoc:javadoc -ntp
+        run: mvn -Pserver compile javadoc:javadoc -ntp
 
   test_java_matrix:
     name: Assert tests with Java 21 on ${{ matrix.platform }}

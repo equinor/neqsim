@@ -401,20 +401,23 @@ Regenerate it whenever documents are added and before finalizing the task.
    A task is also a test of NeqSim, the agents and the skills. Whenever solving it
    required a workaround, a rediscovery, or more than one trial-and-error loop that
    a NeqSim class / agent / skill should have handled, fix it **in this task**:
-   - missing calculation -> Java in `src/main/java/neqsim/` + JUnit test, `mvnw
-     spotless:apply`, then a PR to `equinor/neqsim` before the task closes;
+   - missing calculation -> Java in `src/main/java/neqsim/` + JUnit test and `mvnw
+     spotless:apply`; prepare a PR to `equinor/neqsim` when publication is authorized,
+     otherwise record the publication follow-up;
    - wrong or missing API recipe, gotcha, hand-off -> edit the `SKILL.md` /
      `*.agent.md` (community vs enterprise repo as appropriate);
    - a useful new multi-skill or multi-agent pipeline -> record it as a
      composition pattern and update the "Loaded skills" / router guidance.
    Record every change in `step1_scope_and_research/neqsim_improvements.md`
    **and** in `results.json` under `improvements`. If nothing needed changing, say
-   so explicitly - silence fails the gate. Never ask permission for this step.
+   so explicitly - silence fails the gate. Implement required improvements without
+   asking permission; publication is separately gated below.
 
-   **Commit and push it — the loop only closes when the fix is pushed.** An
-   improvement that stays in the chat session, the clone, or the task folder is
-   lost when the session ends, and the next engineer hits the same wall. Each
-   repo in the workspace is independent, so commit in the one that owns the fix:
+   **Publish only with authorization.** Stage, commit, push, or create a PR only
+   when existing campaign authorization or explicit user authorization covers
+   that action. Otherwise, keep the change as a documented publication follow-up.
+   When publication is authorized, each repo in the workspace is independent, so
+   publish the fix from the repo that owns it:
 
    | What you learned | Repo | Change |
    |------------------|------|--------|
@@ -423,6 +426,8 @@ Regenerate it whenever documents are added and before finalizing the task.
    | Wrong skill choice, missed hand-off, bad routing | `neqsim-community-agents` / `neqsim-enterprise-agents` | edit `*.agent.md` |
    | Useful new multi-agent pipeline | agents repo | record as a composition pattern |
    | Documentation error or gap hit on the way | repo owning the doc | fix in the same PR |
+
+   When publishing is authorized:
 
    ```bash
    cd <the repo that owns the fix>
@@ -440,7 +445,10 @@ Regenerate it whenever documents are added and before finalizing the task.
    pushing skill/agent changes, refresh the local install with
    `neqsim agent install --all --vscode --force`.
 
-5. **Create a PR** with reusable outputs:
+5. **Create a PR when authorized** with reusable outputs:
+   Run these publishing commands only when the user or an existing campaign
+   has authorized publication.
+
    ```bash
    git checkout -b task/task-slug
    # Copy reusable files to proper locations (NEVER commit task_solve/ contents)
@@ -2268,7 +2276,7 @@ not the document root: run `neqsim fetch-docs <task_dir>` (automatic in
 8b. **Report files are named after the report title.** Set `study.title` in `study_config.yaml` (or pass `--title`) before generating: a study titled "Hydrate margin for the export line" ships `step3_report/Hydrate_margin_for_the_export_line.docx` + `.html`, so the deliverable is identifiable outside its task folder. Files written under an earlier title are deleted on regeneration — never leave a superseded `Report.docx` beside the current one.
 8c. **Report language is English unless configured.** Set `report.language` in `study_config.yaml` (`en` default, `nb`/`no` for Norwegian, any ISO code); `--language CODE` / `NEQSIM_REPORT_LANGUAGE` override it for one run. It translates the generator's headings, cover labels, and caption prefixes and sets the document language for Word spell-check — write `results.json` and `task_spec.md` in the same language. The scientific paper stays English.
 9. **Work record (generated with every report):** `generate_report.py` / `neqsim report` also writes `step3_report/WORK_RECORD.md` — what was done, how, which data and scripts were used, and where every file lives. Fill its `background`, `method`, and `limitations` narrative blocks by hand (preserved on regeneration); verify with `neqsim work-record <task> --check`.
-10. **Improve the tooling (MANDATORY, every task):** a task is also a test of NeqSim, the agents and the skills. If solving it needed a workaround, a rediscovery, or more than one trial-and-error loop that a NeqSim class / agent / skill should have handled, fix it as part of this task — Java + JUnit + `spotless:apply` + PR for a NeqSim gap, a `SKILL.md` / `*.agent.md` edit for a tooling gap, and a recorded composition pattern for a new useful multi-agent pipeline. **Commit and push each fix to the repo that owns it** (neqsim / community-skills / community-agents / enterprise-skills / enterprise-agents) — one branch and PR per repo; an unpushed fix is lost. Never commit task output or company data to a code repo. Log every change in `step1_scope_and_research/neqsim_improvements.md` **and** in `results.json` `improvements`; state explicitly when nothing needed changing. Never ask permission for this step.
+10. **Improve the tooling (MANDATORY, every task):** a task is also a test of NeqSim, the agents and the skills. If solving it needed a workaround, a rediscovery, or more than one trial-and-error loop that a NeqSim class / agent / skill should have handled, fix it as part of this task — Java + JUnit + `spotless:apply` for a NeqSim gap, a `SKILL.md` / `*.agent.md` edit for a tooling gap, and a recorded composition pattern for a new useful multi-agent pipeline. Stage, commit, push, or create a PR only when existing campaign authorization or explicit user authorization covers that action; otherwise record publication as a follow-up. Never commit task output or company data to a code repo. Log every change in `step1_scope_and_research/neqsim_improvements.md` **and** in `results.json` `improvements`; state explicitly when nothing needed changing. Implement required improvements without asking permission; publication is separately gated.
 11. **After completing:** Add entry to `docs/development/TASK_LOG.md`
 
 #### Task Log Entry Format

@@ -104,9 +104,8 @@ def test_compile_cleans_only_legacy_embedded_mcp_outputs(monkeypatch, tmp_path):
     monkeypatch.setattr(neqsim_dev_setup.subprocess, "run", run)
     neqsim_dev_setup._run_compile(tmp_path)
     assert commands[-1] == [
-        "-Pserver",
         "-pl",
-        ":neqsim-mcp-server",
+        ":neqsim-process",
         "-am",
         "compile",
         "-q",
@@ -121,9 +120,8 @@ def test_compile_cleans_only_legacy_embedded_mcp_outputs(monkeypatch, tmp_path):
         marker.touch()
         neqsim_dev_setup._run_compile(tmp_path)
         assert commands[-1] == [
-            "-Pserver",
             "-pl",
-            ":neqsim-mcp-server",
+            ":neqsim-process",
             "-am",
             "clean",
             "compile",

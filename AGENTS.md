@@ -225,9 +225,11 @@ Non-negotiables:
    `step3_report/report_sections.json` — **never open, edit or copy `generate_report.py`**
    (~320 KB). The report run also writes `WORK_RECORD.md`; fill its narrative blocks.
 6. **Improve the tooling every task** (Java + JUnit for NeqSim gaps, `SKILL.md`/`*.agent.md`
-   for tooling gaps), commit and push each fix to the repo that owns it, and record it in
-   `neqsim_improvements.md` and `results.json` `improvements` (or state that nothing was needed).
-   Never commit task output or company data to a code repo.
+   for tooling gaps), and record each fix in `neqsim_improvements.md` and `results.json`
+   `improvements` (or state that nothing was needed). Stage, commit, push, or create a PR
+   only when existing campaign authorization or explicit user authorization covers that
+   action; otherwise document publication as a follow-up. Never commit task output or
+   company data to a code repo.
 7. **Close the loop upstream.** Prefer the connected GitHub capability when available or required.
    Honor existing user/campaign authorization for issues and PRs; otherwise ask once whether
    to file it on `equinor/neqsim` now: `neqsim file-issue <task>` (`--list` to preview, `--pr` to

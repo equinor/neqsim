@@ -68,6 +68,9 @@ jobs:
             -Dtest="$MCP_CONTRACT_TESTS,$SERVER_CONTRACT_TEST" -Djacoco.skip=true -Dsurefire.failIfNoSpecifiedTests=true \
             -Dmaven.javadoc.skip=true -ntp
 
+      - name: Prepare reproducible SpotBugs input
+        run: python -B devtools/prepare_code_health_input.py
+
       # The combined code-health archive uses the library classpath. Also check
       # the server with the Quarkus and Vert.x dependencies resolved by its POM.
       - name: Check MCP bytecode with the server classpath

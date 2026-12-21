@@ -22,7 +22,7 @@ Per-tool evidence counts and historical promotion records remain independent.
 | Tool implementations | 74 bindings / 62 classes | `getCapabilities.implementationInventory` | `McpImplementationInventory` |
 | Factory equipment | 207 types | `getCapabilities.implementationInventory` | `EquipmentFactory` |
 | Engineering report paths | 2 | `getCapabilities.implementationInventory` | `ReportRunner`, `TaskWorkflowBridge` |
-| MCP Java test classes | 97 | `getCapabilities.phase0EvidenceInventory` | `neqsim-mcp-server/src/test/java/neqsim/mcp/**/*Test.java` |
+| Framework-independent MCP Java test classes | 93 | `getCapabilities.phase0EvidenceInventory` | `neqsim-mcp-server/src/test/java/neqsim/mcp/**/*Test.java` excluding `server/` |
 | MCP protocol scenarios | 103 | `getCapabilities.phase0EvidenceInventory` | `tests/protocol/test_mcp_server.py` |
 | Focused API protocol scenarios | 3 | `getCapabilities.phase0EvidenceInventory` | `tests/protocol/test_inspect_api_protocol.py` |
 | MCP guides | 8 | `getCapabilities.phase0EvidenceInventory` | Core guides, foundation traceability, fixtures, baseline harness, and campaign matrix |
@@ -93,8 +93,9 @@ does not claim that an external Word/HTML artifact has been generated or enginee
 ## Tests, guides, and known limitations
 
 `getCapabilities.phase0EvidenceInventory` freezes the remaining source-evidence dimensions of the
-Phase 0 inventory. The exact current source contains 97 JUnit test classes under
-`neqsim-mcp-server/src/test/java/neqsim/mcp`, and 103 named scenarios in the primary real-STDIO JSON-RPC harness
+Phase 0 inventory. The framework-independent source contains 93 JUnit test classes under
+`neqsim-mcp-server/src/test/java/neqsim/mcp` (excluding transport-specific tests in `server/`),
+103 named scenarios in the primary real-STDIO JSON-RPC harness
 `neqsim-mcp-server/tests/protocol/test_mcp_server.py`, and three focused packaged-MCP API-inspection scenarios in
 `neqsim-mcp-server/tests/protocol/test_inspect_api_protocol.py`. The primary protocol regression independently
 recounts its source tree and fails if the manifest drifts. The dependency-free

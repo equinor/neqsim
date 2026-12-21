@@ -25,6 +25,8 @@ jobs:
           cache: maven
       - name: Check source contracts and unused locals
         run: ./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process validate checkstyle:check pmd:check
+      - name: Check MCP source contracts
+        run: ./mvnw -B -ntp -f neqsim-mcp-server/pom.xml -Pcode-health-source validate checkstyle:check
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.13"
@@ -68,7 +70,7 @@ jobs:
           python-version: "3.13"
       - name: Prepare reproducible SpotBugs input
         id: prepare
-        run: python -B devtools/prepare_code_health_input.py --additional-classes neqsim-mcp-server/target/classes
+        run: python -B devtools/prepare_code_health_input.py
       - name: Reject blocking SpotBugs findings
         id: spotbugs-check
         run: ./mvnw -B -ntp -Pcode-health-blocking -pl :neqsim-process spotbugs:check

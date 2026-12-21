@@ -413,16 +413,15 @@ def _has_legacy_embedded_mcp_outputs(root):
 
 
 def _run_compile(root):
-    """Compile core and the MCP server, cleaning stale embedded MCP outputs."""
+    """Compile core, cleaning stale embedded MCP outputs."""
     print("Compiling... ", end="", flush=True)
     mvnw = root / "mvnw.cmd" if os.name == "nt" else root / "mvnw"
     goals = ["clean", "compile"] if _has_legacy_embedded_mcp_outputs(root) else ["compile"]
     result = subprocess.run(
         [
             str(mvnw),
-            "-Pserver",
             "-pl",
-            ":neqsim-mcp-server",
+            ":neqsim-process",
             "-am",
             *goals,
             "-q",

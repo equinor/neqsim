@@ -55,6 +55,9 @@ java_test_class_count = sum(
     1
     for path in (REPOSITORY_ROOT / "neqsim-mcp-server/src/test/java/neqsim/mcp").rglob("*Test.java")
     if path.is_file()
+    and not path.is_relative_to(
+        REPOSITORY_ROOT / "neqsim-mcp-server/src/test/java/neqsim/mcp/server"
+    )
 )
 require(
     source,
@@ -134,7 +137,11 @@ for focused_path in [PROTOCOL_PATH] + sorted(
             )
 
 surface = SURFACE_PATH.read_text(encoding="utf-8")
-require(surface, f"| MCP Java test classes | {java_test_class_count} |", SURFACE_PATH)
+require(
+    surface,
+    f"| Framework-independent MCP Java test classes | {java_test_class_count} |",
+    SURFACE_PATH,
+)
 require(surface, f"{java_test_class_count} JUnit test classes", SURFACE_PATH)
 require_groups(
     surface,
