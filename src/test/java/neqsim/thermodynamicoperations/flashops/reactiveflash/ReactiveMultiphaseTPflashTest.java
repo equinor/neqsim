@@ -34,7 +34,45 @@ public class ReactiveMultiphaseTPflashTest {
   /** Check the Furst aqueous state without caller-side level-zero initialization (issue #6216). */
   @Test
   void furstMatchesDirectEvaluation() {
-    checkAqueousState(new SystemFurstElectrolyteEos(303.15, 14.0), new SystemFurstElectrolyteEos(303.15, 14.0));
+    CountingFurstSystem fluid = new CountingFurstSystem();
+    checkAqueousState(fluid, new SystemFurstElectrolyteEos(303.15, 14.0));
+
+    int setups = fluid.setups;
+    ReactiveMultiphaseTPflash repeat = new ReactiveMultiphaseTPflash(fluid);
+    repeat.run();
+    assertTrue(repeat.isConverged());
+    assertEquals(setups, fluid.setups, "A warm start must retain the previous phase split");
+
+    fluid.setMixingRule(4);
+    fluid.init(1);
+    assertTrue(fluid.getPhase(1).needsReactiveFlashInitialization());
+    fluid.init(0);
+    assertFalse(fluid.getPhase(1).needsReactiveFlashInitialization());
+  }
+
+  /**
+   * Count split resets independently of timing and solver tolerances.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
+  private static class CountingFurstSystem extends SystemFurstElectrolyteEos {
+    private static final long serialVersionUID = 1000;
+    private int setups;
+
+    /** Use the temperature and pressure from the reported feed. */
+    CountingFurstSystem() {
+      super(303.15, 14.0);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void init(int initType) {
+      if (initType == 0) {
+        setups++;
+      }
+      super.init(initType);
+    }
   }
 
   /** Check the same feed with association enabled. */

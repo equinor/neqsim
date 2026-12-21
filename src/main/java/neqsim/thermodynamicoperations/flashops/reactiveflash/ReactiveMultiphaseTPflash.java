@@ -179,10 +179,15 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       // Resolve effective maxPhases: prefer user-set value, fall back to system
       int effectiveMaxPhases = userMaxPhases > 0 ? userMaxPhases : system.getMaxNumberOfPhases();
 
-      // Level zero builds electrolyte interactions and CPA association sites from the feed. Level one
-      // alone can solve the volume with uninitialized interactions. Never reset the split inside RAND.
-      if (system.hasIons() && !useChemicalReactionInit) {
-        system.init(0);
+      // Level zero builds electrolyte interactions and CPA sites, but also erases a converged split.
+      // Reuse prepared phases. Automatic reaction discovery initializes after adding its species.
+      if (!useChemicalReactionInit) {
+        for (int j = 0; j < system.getNumberOfPhases(); j++) {
+          if (system.getPhase(j).needsReactiveFlashInitialization() && system.hasIons()) {
+            system.init(0);
+            break;
+          }
+        }
       }
       system.init(1);
 
