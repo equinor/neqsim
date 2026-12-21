@@ -1,12 +1,12 @@
 ---
 name: neqsim-java8-rules
-description: "Java 8 compatibility rules for NeqSim. USE WHEN: writing or reviewing any Java code for NeqSim, including tests. Covers forbidden Java 9+ features, replacement patterns, API verification, and JavaDoc requirements. All NeqSim Java code MUST compile with Java 8."
-last_verified: "2026-07-04"
+description: "Java 8 compatibility rules for NeqSim core sources and tests. USE WHEN: writing or reviewing Java code under the core source tree or Java 8 distribution. MCP server and runner sources use Java 21."
+last_verified: "2026-12-21"
 ---
 
 # Java 8 Compatibility Rules for NeqSim
 
-All NeqSim Java code — including test classes in `src/test/java/` — **MUST** compile with Java 8. The CI build will FAIL if you use Java 9+ features.
+NeqSim core Java code — including tests under the core `src/test/java/` tree and the Java 8 distribution — **MUST** compile with Java 8. The CI build will FAIL if core code uses Java 9+ features. The consolidated MCP server and runner sources under `neqsim-mcp-server/` target Java 21 and are checked by that module's Maven build instead.
 
 ## Forbidden Java 9+ Features
 
@@ -54,13 +54,14 @@ file, reformat it before committing — do not rely on local pre-commit hooks
 being installed:
 
 ```bash
-./mvnw spotless:apply    # reformats Java to the project style (Eclipse profile)
-./mvnw spotless:check    # verifies formatting — this is what CI runs
+bash devtools/run_spotless.sh apply  # formats core and MCP Java sources
+bash devtools/run_spotless.sh check  # verifies both modules — this is what CI runs
 ```
 
-- Formatter profile: `.config/neqsim_formatter.xml` (configured in `pom.xml`),
-  applied to `src/main/java` and `src/test/java`.
-- CI runs `./mvnw spotless:check` and FAILS the build on any unformatted file.
+- Core formatter profile: `.config/neqsim_formatter.xml` (configured in `pom.xml`),
+  applied to core `src/main/java` and `src/test/java`. The MCP POM uses the same
+  formatter for its Java 21 sources and tests.
+- CI runs `bash devtools/run_spotless.sh check` and FAILS on unformatted core or MCP files.
 - Run `spotless:apply`, then `git add` the reformatted files, then commit.
 - NEVER bypass the gate with `git commit --no-verify`.
 

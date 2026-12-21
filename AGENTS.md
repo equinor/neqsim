@@ -13,12 +13,15 @@
 
 ## Hard constraints (CI fails otherwise)
 
-- **Java 8 everywhere, tests included.** Never `var`, `List.of/Set.of/Map.of`,
+- **Java 8 for core Java sources and tests; MCP server sources use Java 21.**
+  Never `var`, `List.of/Set.of/Map.of`,
   `String.repeat` (use `StringUtils.repeat`), `isBlank/strip/lines` (use `trim()`),
   text blocks, records, pattern-matching `instanceof`, `Optional.isEmpty()`.
 - **Logging:** Log4j2 only (`private static final Logger logger = LogManager.getLogger(X.class);`,
   parameterized `logger.info("{}", v)`). Never `System.out/err.println`, also not in tests or examples.
-- **Spotless and staging:** After Java edits, run `./mvnw spotless:apply` (`.\mvnw.cmd` on Windows).
+- **Spotless and staging:** After Java edits, run `bash devtools/run_spotless.sh apply`
+  (or both the root and `neqsim-mcp-server/pom.xml` Spotless goals directly).
+  This formats core and MCP Java sources. (`.\mvnw.cmd` on Windows for direct Maven goals.)
   CI runs `spotless:check`; never use `--no-verify`. In all agent workflows, stage only when the user
   asks to stage or commit, and use explicit paths or hunks.
 - **JavaDoc on every class and method, private included:** description, `@param` for each
@@ -79,7 +82,7 @@
   `test_no_implicit_interactive_login.py`; exceptions need `# quiet-ok: <reason>` / `# interactive-ok: <reason>`.
   Full rule: "Quiet by default" in each skills/agents repo's `CONTRIBUTING.md`.
 - **Agent/MCP coverage:** CI and release builds regenerate
-  `neqsim-agentic/src/main/resources/neqsim/mcp/engineering-coverage.json`; don't regenerate it routinely or edit it by
+  `neqsim-mcp-server/src/main/resources/neqsim/mcp/engineering-coverage.json`; don't regenerate it routinely or edit it by
   hand (merge conflicts: `docs/development/ENGINEERING_CAPABILITY_COVERAGE.md`). Register engineering
   operations with routes and evidence in `devtools/engineering_capabilities.json`; source presence is
   not validation.
@@ -138,9 +141,10 @@ and `@code-review` for independent code review. Commands and blocking rules live
   Java not found → `uv run --project devtools --locked devtools/java_locator.py` / `ensure_java_home()` before declaring it missing.
 - **Build/test:** `mvnw.cmd install`; focused core test `mvnw.cmd -pl :neqsim-process test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
   For a focused MCP/agent-tooling test (`neqsim.mcp`, `util.agentic`, `util.validation` facade, `integration`),
-  first install core with `mvnw.cmd -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true`,
-  then use `mvnw.cmd -pl :neqsim-agentic test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
-  For Java 8 use `-f pomJava8.xml` on both commands. Do not suppress missing-test failures globally.
+  first install core with   `mvnw.cmd -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true`,
+  then use `mvnw.cmd -f neqsim-mcp-server/pom.xml test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
+  For core tests on Java 8, use `-f pomJava8.xml`; MCP tests require Java 21 and are
+  not part of the Java 8 reactor. Do not suppress missing-test failures globally.
   Static analysis `checkstyle:check spotbugs:check pmd:check`.
 - **Layering:** `ArchitectureLayeringTest` (core) fails when thermo/standards, fluidmechanics, pvtsimulation or
   `process.equipment` reach into a higher layer; move the type down instead of adding an exception

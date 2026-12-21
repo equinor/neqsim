@@ -14,7 +14,6 @@ on:
       - release/*
     paths:
       - 'pom*.xml'
-      - 'neqsim-agentic/**'
       - 'neqsim-distribution/pom*.xml'
       - 'neqsim-mcp-server/**'
 
@@ -42,8 +41,8 @@ jobs:
       - name: Regenerate engineering capability inventory for this commit
         run: python3 devtools/build_engineering_coverage.py
 
-      - name: Install MCP library and process dependency
-        run: mvn -B -pl :neqsim-agentic -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true -ntp
+      - name: Install MCP server and process dependency
+        run: mvn -B -Pserver -pl :neqsim-mcp-server -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true -ntp
 
       - name: Build MCP server uber-jar
         run: |

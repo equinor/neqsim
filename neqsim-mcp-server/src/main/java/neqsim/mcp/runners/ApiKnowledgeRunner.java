@@ -247,21 +247,19 @@ public final class ApiKnowledgeRunner {
   static String sourcePath(String className) {
     String topLevelName = className.split("\\$")[0];
     String module = "";
-    if (topLevelName.startsWith("neqsim.mcp.server.")) {
+    if (isMcpServerClass(topLevelName)) {
       module = "neqsim-mcp-server/";
-    } else if (isAgenticClass(topLevelName)) {
-      module = "neqsim-agentic/";
     }
     return module + "src/main/java/" + topLevelName.replace('.', '/') + ".java";
   }
 
   /**
-   * Determines whether a class is owned by the agentic module.
+   * Determines whether a class is owned by the MCP server module.
    *
    * @param className fully qualified class name
-   * @return {@code true} when the source belongs to neqsim-agentic
+   * @return {@code true} when the source belongs to neqsim-mcp-server
    */
-  private static boolean isAgenticClass(String className) {
+  private static boolean isMcpServerClass(String className) {
     return className.startsWith("neqsim.mcp.") || className.startsWith("neqsim.util.agentic.")
         || className.startsWith("neqsim.integration.") || (className.startsWith("neqsim.util.validation.")
             && !className.equals("neqsim.util.validation.ValidationResult"));

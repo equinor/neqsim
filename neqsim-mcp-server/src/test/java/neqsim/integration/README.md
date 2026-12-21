@@ -94,7 +94,7 @@ NeqSim's monorepo structure is a strategic advantage for AI-assisted development
 ## How AI Developers Should Use These Tests
 
 ### 1. **As a Reference Library**
-Before implementing a new feature (e.g., a new equipment type, thermo model, or solver), run these tests from the repository root. Install the current core first so the agentic module uses the matching dependency:
+Before implementing a new feature (e.g., a new equipment type, thermo model, or solver), run these tests from the repository root. Install the current core first so the standalone MCP module uses the matching dependency:
 
 ```bash
 ./mvnw -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
@@ -102,16 +102,16 @@ Before implementing a new feature (e.g., a new equipment type, thermo model, or 
 
 ```bash
 # Run all integration tests
-./mvnw -pl :neqsim-agentic test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=ThermoToProcessTests,PVTToFlowTests,EndToEndSimulationTests
+./mvnw -f neqsim-mcp-server/pom.xml test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=ThermoToProcessTests,PVTToFlowTests,EndToEndSimulationTests
 
 # Run a single scenario
-./mvnw -pl :neqsim-agentic test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=ThermoToProcessTests#testThermoToDistillationDeethanizer
+./mvnw -f neqsim-mcp-server/pom.xml test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=ThermoToProcessTests#testThermoToDistillationDeethanizer
 ```
 
 ### 2. **As Regression Checks**
 After modifying a thermodynamic model, equation of state, or separator logic, **all** integration tests should still pass:
 ```bash
-./mvnw -pl :neqsim-agentic clean test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=neqsim.integration.*
+./mvnw -f neqsim-mcp-server/pom.xml clean test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=neqsim.integration.*
 ```
 Failures indicate unintended side effects on downstream modules.
 
@@ -134,23 +134,23 @@ The AI agent has a concrete reference for what "working code" looks like.
 ## Test Execution Notes
 
 ### Prerequisites
-- Java 8+ (NeqSim target is Java 8 compatibility)
+- Java 21+ for the MCP module; the NeqSim core library also supports Java 8
 - Maven 3.8.9+
 - Current core installed with `./mvnw -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true` from the repository root
 
 ### Running the Tests
 ```bash
 # Single test class
-./mvnw -pl :neqsim-agentic test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=ThermoToProcessTests
+./mvnw -f neqsim-mcp-server/pom.xml test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=ThermoToProcessTests
 
 # Single test method
-./mvnw -pl :neqsim-agentic test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=ThermoToProcessTests#testThermoToDistillationDeethanizer
+./mvnw -f neqsim-mcp-server/pom.xml test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=ThermoToProcessTests#testThermoToDistillationDeethanizer
 
 # All integration tests
-./mvnw -pl :neqsim-agentic test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=neqsim.integration.*
+./mvnw -f neqsim-mcp-server/pom.xml test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=neqsim.integration.*
 
-# All tests in the agentic module (including integration)
-./mvnw -pl :neqsim-agentic test
+# All tests in the MCP module (including integration)
+./mvnw -f neqsim-mcp-server/pom.xml test
 ```
 
 ### Expected Execution Time

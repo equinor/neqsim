@@ -174,10 +174,10 @@ jobs:
           cache: 'maven'
       - name: Regenerate engineering capability inventory for this commit
         run: python3 devtools/build_engineering_coverage.py
-      - name: Install MCP library and process dependency
-        run: mvn -B -pl :neqsim-agentic -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true -ntp
-      - name: Test MCP library
-        run: mvn -B -ntp -pl :neqsim-agentic test -Dtest=GeneralCapabilityRunnerTest -Dsurefire.failIfNoSpecifiedTests=true -Djacoco.skip=true
+      - name: Install MCP server and process dependency
+        run: mvn -B -Pserver -pl :neqsim-mcp-server -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true -ntp
+      - name: Test MCP runner
+        run: mvn -B -f neqsim-mcp-server/pom.xml test -Dtest=GeneralCapabilityRunnerTest -Dsurefire.failIfNoSpecifiedTests=true -Djacoco.skip=true
       - name: Build MCP server uber-jar
         run: |
           NEQSIM_VERSION=$(mvn -N help:evaluate -Dexpression=project.version -q -DforceStdout)
@@ -317,7 +317,7 @@ jobs:
             </dependency>
             ```
             The Maven artifact is unshaded and resolves its runtime dependencies through Maven.
-            Agentic and MCP runner classes are available separately in `com.equinor.neqsim:neqsim-agentic`.
+            MCP runner classes are bundled with the MCP server release; no standalone agentic Maven artifact was published.
 
             ## Release notes
 

@@ -186,11 +186,9 @@
 						<configuration>
 							<compileSourceRoots>
 								<compileSourceRoot>${project.basedir}/src/main/java</compileSourceRoot>
-								<compileSourceRoot>${project.basedir}/neqsim-agentic/src/main/java</compileSourceRoot>
 							</compileSourceRoots>
 							<testSourceRoots>
 								<testSourceRoot>${project.basedir}/src/test/java</testSourceRoot>
-								<testSourceRoot>${project.basedir}/neqsim-agentic/src/test/java</testSourceRoot>
 							</testSourceRoots>
 						</configuration>
 					</plugin>

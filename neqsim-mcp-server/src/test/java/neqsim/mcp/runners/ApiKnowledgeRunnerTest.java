@@ -42,17 +42,17 @@ class ApiKnowledgeRunnerTest {
     JsonObject result = JsonParser.parseString(ApiKnowledgeRunner.inspect("neqsim.mcp.catalog.SchemaCatalog", null))
         .getAsJsonObject();
     assertEquals("success", result.get("status").getAsString());
-    assertEquals("neqsim-agentic/src/main/java/neqsim/mcp/catalog/SchemaCatalog.java",
+    assertEquals("neqsim-mcp-server/src/main/java/neqsim/mcp/catalog/SchemaCatalog.java",
         result.get("sourcePath").getAsString());
   }
 
   @Test
   void reportsActualSourceModulesForExtractedPackages() {
-    assertEquals("neqsim-agentic/src/main/java/neqsim/util/agentic/AgentSession.java",
+    assertEquals("neqsim-mcp-server/src/main/java/neqsim/util/agentic/AgentSession.java",
         ApiKnowledgeRunner.sourcePath("neqsim.util.agentic.AgentSession"));
-    assertEquals("neqsim-agentic/src/main/java/neqsim/integration/EOSComparison.java",
+    assertEquals("neqsim-mcp-server/src/main/java/neqsim/integration/EOSComparison.java",
         ApiKnowledgeRunner.sourcePath("neqsim.integration.EOSComparison"));
-    assertEquals("neqsim-agentic/src/main/java/neqsim/util/validation/SimulationValidator.java",
+    assertEquals("neqsim-mcp-server/src/main/java/neqsim/util/validation/SimulationValidator.java",
         ApiKnowledgeRunner.sourcePath("neqsim.util.validation.SimulationValidator"));
     assertEquals("src/main/java/neqsim/util/validation/ValidationResult.java",
         ApiKnowledgeRunner.sourcePath("neqsim.util.validation.ValidationResult"));

@@ -38,7 +38,7 @@ import neqsim.thermo.system.SystemSrkEos;
 /** Qualifies synthetic engineering inputs against independently wired Java flowsheets. */
 class EngineeringIntakeTest {
   // Surefire runs from the repository root. Keep the schema beside the XML files where the offline checker reads it.
-  private static final Path OUTPUT = Paths.get("neqsim-agentic", "target", "engineering-intake");
+  private static final Path OUTPUT = Paths.get("neqsim-mcp-server", "target", "engineering-intake");
 
   private static Stream feed(boolean wet, String name, double rate) {
     SystemSrkEos fluid = new SystemSrkEos(298.15, 40.0);

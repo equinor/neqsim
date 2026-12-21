@@ -23,7 +23,7 @@
         "process-model"
       ],
       "testSources": [
-        "neqsim-agentic/src/test/java/neqsim/process/equipment/pipeline/AcousticLiftCheckValveTest.java"
+        "neqsim-mcp-server/src/test/java/neqsim/process/equipment/pipeline/AcousticLiftCheckValveTest.java"
       ],
       "limitations": "EXPERIMENTAL ideal translating equal-pressure/swept-area single-liquid model with backward Euler, previous-lift orifice area and perfectly inelastic discrete contact. Signed flow and local energy/conservation/restart verification do not qualify vendor slam, mesh-independent sharp-front impact, full pump trips, cavitation, global Safety Shutdown, structural loads or asset approval.",
       "evidence": {
@@ -78,7 +78,7 @@
       "testSources": [
         "src/test/java/neqsim/physicalproperties/methods/liquidphysicalproperties/viscosity/LetsouStielViscosityTest.java",
         "src/test/java/neqsim/physicalproperties/methods/commonphasephysicalproperties/conductivity/ChungDenseCorrelationTest.java",
-        "neqsim-agentic/src/test/java/neqsim/mcp/runners/TransportPropertyCapabilityTest.java",
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/TransportPropertyCapabilityTest.java",
         "src/test/java/neqsim/physicalproperties/methods/commonphasephysicalproperties/viscosity/CO2ViscosityReferenceValuesTest.java"
       ],
       "limitations": "Correlation evaluation only, not experimental qualification. Letsou-Stiel estimates pure saturated-liquid viscosity without mixture or pressure correction. Chung takes pure-fluid or supplied conformal parameters. CO2 uses the Laesecke-Muzny background correlation without critical enhancement and requires a separately established physical gas or compressed-fluid state. The dilute-only CO2 API explicitly permits extrapolation above 2000 K. Default model selection is unchanged; the background CO2 implementation also serves the existing Span-Wagner default.",
@@ -123,7 +123,7 @@
           },
           "evidenceSources": [
             "src/test/java/neqsim/physicalproperties/methods/liquidphysicalproperties/viscosity/LetsouStielViscosityTest.java",
-            "neqsim-agentic/src/test/java/neqsim/mcp/runners/TransportPropertyCapabilityTest.java"
+            "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/TransportPropertyCapabilityTest.java"
           ]
         },
         {
@@ -178,7 +178,7 @@
           },
           "evidenceSources": [
             "src/test/java/neqsim/physicalproperties/methods/commonphasephysicalproperties/conductivity/ChungDenseCorrelationTest.java",
-            "neqsim-agentic/src/test/java/neqsim/mcp/runners/TransportPropertyCapabilityTest.java"
+            "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/TransportPropertyCapabilityTest.java"
           ]
         },
         {
@@ -212,7 +212,7 @@
           },
           "evidenceSources": [
             "src/test/java/neqsim/physicalproperties/methods/commonphasephysicalproperties/viscosity/CO2ViscosityReferenceValuesTest.java",
-            "neqsim-agentic/src/test/java/neqsim/mcp/runners/TransportPropertyCapabilityTest.java"
+            "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/TransportPropertyCapabilityTest.java"
           ]
         },
         {
@@ -243,7 +243,7 @@
           },
           "evidenceSources": [
             "src/test/java/neqsim/physicalproperties/methods/commonphasephysicalproperties/viscosity/CO2ViscosityReferenceValuesTest.java",
-            "neqsim-agentic/src/test/java/neqsim/mcp/runners/TransportPropertyCapabilityTest.java"
+            "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/TransportPropertyCapabilityTest.java"
           ]
         }
       ],
@@ -271,7 +271,7 @@
       ],
       "testSources": [
         "src/test/java/neqsim/process/mechanicaldesign/pipeline/BuriedPipeRestraintAnalysisTest.java",
-        "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
       ],
       "limitations": "Straight elastic axial restraint with a constant-friction soil envelope, explicit sourced material and stress criteria, actual operating/test/shut-in/cold load cases and signed force/movement. Zero friction and insufficient embedded length retain null or referral results. No curved route, nonlinear soil, bending, detailed anchor sizing or fully qualified code stress analysis is implied. Engineering review remains required.",
       "operations": [
@@ -316,7 +316,7 @@
           },
           "evidenceSources": [
             "src/test/java/neqsim/process/mechanicaldesign/pipeline/BuriedPipeRestraintAnalysisTest.java",
-            "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+            "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
           ]
         }
       ],
@@ -403,7 +403,7 @@
         "flow-assurance"
       ],
       "testSources": [
-        "neqsim-agentic/src/test/java/neqsim/mcp/runners/ChemistryRunnerTest.java"
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/ChemistryRunnerTest.java"
       ],
       "limitations": "Screening does not establish plant integrity or inhibitor performance.",
       "evidence": {
@@ -469,7 +469,7 @@
         "control-system"
       ],
       "testSources": [
-        "neqsim-agentic/src/test/java/neqsim/mcp/runners/DynamicRunnerTest.java"
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/DynamicRunnerTest.java"
       ],
       "limitations": "Not all equipment provides a qualified transient model; preserve initial conditions and event assumptions.",
       "evidence": {
@@ -495,7 +495,7 @@
         "thermo-fluid"
       ],
       "testSources": [
-        "neqsim-agentic/src/test/java/neqsim/mcp/runners/ChemistryRunnerScaleTest.java"
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/ChemistryRunnerScaleTest.java"
       ],
       "limitations": "Parameter availability, minerals and validity ranges must be checked for each brine.",
       "evidence": {
@@ -923,7 +923,7 @@
         "mechanical-design"
       ],
       "testSources": [
-        "neqsim-agentic/src/test/java/neqsim/mcp/runners/EquipmentSizingRunnerTest.java"
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/EquipmentSizingRunnerTest.java"
       ],
       "limitations": "Sizing support does not expose every mechanical-design API or certify a design.",
       "evidence": {
@@ -948,7 +948,7 @@
         "field-development"
       ],
       "testSources": [
-        "neqsim-agentic/src/test/java/neqsim/mcp/runners/GeneralCapabilityRunnerTest.java",
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/GeneralCapabilityRunnerTest.java",
         "src/test/java/neqsim/pvtsimulation/util/DeclineCurveAnalysisTest.java",
         "neqsim-mcp-server/tests/protocol/test_capability_protocol.py"
       ],
@@ -1154,7 +1154,7 @@
         "field-development"
       ],
       "testSources": [
-        "neqsim-agentic/src/test/java/neqsim/mcp/runners/FieldDevelopmentRunnerTest.java"
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/FieldDevelopmentRunnerTest.java"
       ],
       "limitations": "Economic assumptions and fiscal-model applicability remain explicit caller inputs.",
       "evidence": {
@@ -1243,7 +1243,7 @@
         "capability-scout"
       ],
       "testSources": [
-        "neqsim-agentic/src/test/java/neqsim/mcp/runners/GeneralCapabilityRunnerTest.java",
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/GeneralCapabilityRunnerTest.java",
         "src/test/java/neqsim/pvtsimulation/util/GasPseudoPressureTest.java",
         "neqsim-mcp-server/tests/protocol/test_capability_protocol.py"
       ],
@@ -1530,7 +1530,7 @@
         "src/test/java/neqsim/process/diagnostics/ProcessBalanceDiagnosisTest.java",
         "src/test/java/neqsim/process/diagnostics/ProcessBalanceFlowsheetTest.java",
         "src/test/java/neqsim/process/diagnostics/ProcessBalanceCutSetTest.java",
-        "neqsim-agentic/src/test/java/neqsim/mcp/runners/RootCauseMassBalanceTest.java"
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/RootCauseMassBalanceTest.java"
       ],
       "limitations": "Synchronized mass flows and inventories, known boundaries and caller-supplied absolute error bounds. Single mean meter bias or unmetered outflow screened against joint bounded-error balances. Field performance unqualified.",
       "evidence": {
@@ -1610,7 +1610,7 @@
         "process-model"
       ],
       "testSources": [
-        "neqsim-agentic/src/test/java/neqsim/mcp/runners/ProcessRunnerTypedTest.java"
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/ProcessRunnerTypedTest.java"
       ],
       "limitations": "Only canonical process-JSON connections and preserved properties are supported.",
       "evidence": {
@@ -1721,7 +1721,7 @@
       "testSources": [
         "src/test/java/neqsim/process/engineering/calculation/AsmePipelineDesignKernelTest.java",
         "src/test/java/neqsim/process/mechanicaldesign/pipeline/OnshorePipelineScreeningTest.java",
-        "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
       ],
       "limitations": "Straight elastic pipe on explicit project/code/company factors and declared wall/test bases. Equation adapters for unamended 2022/2025; licensed factor tables and conformity are not verified. Preserve CALCULATED_REVIEW_REQUIRED, independent failed checks and specialist referrals. Bends, supports, fatigue, fracture, geohazards and complete load cases require their own assessments.",
       "operations": [
@@ -1764,7 +1764,7 @@
           "evidenceSources": [
             "src/test/java/neqsim/process/engineering/calculation/AsmePipelineDesignKernelTest.java",
             "src/test/java/neqsim/process/mechanicaldesign/pipeline/OnshorePipelineScreeningTest.java",
-            "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+            "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
           ]
         },
         {
@@ -1806,7 +1806,7 @@
           "evidenceSources": [
             "src/test/java/neqsim/process/engineering/calculation/AsmePipelineDesignKernelTest.java",
             "src/test/java/neqsim/process/mechanicaldesign/pipeline/OnshorePipelineScreeningTest.java",
-            "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+            "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
           ]
         }
       ],
@@ -1839,7 +1839,7 @@
       ],
       "testSources": [
         "src/test/java/neqsim/process/mechanicaldesign/pipeline/OnshoreRouteScreeningTest.java",
-        "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
       ],
       "limitations": "Uncased API RP 1102 equation screening with caller-supplied sourced chart factors and acceptance limits, not a verified chart-table implementation. Fully submerged empty/water-filled buoyancy and closed-form coating/restraint sizing retain infeasible/null results. Upheaval is a small-deflection half-sine beam/soil-prism screen, not site-specific geotechnical or DNV-F110 qualification. All calculated results require review.",
       "operations": [
@@ -1881,7 +1881,7 @@
           },
           "evidenceSources": [
             "src/test/java/neqsim/process/mechanicaldesign/pipeline/OnshoreRouteScreeningTest.java",
-            "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+            "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
           ]
         },
         {
@@ -1922,7 +1922,7 @@
           },
           "evidenceSources": [
             "src/test/java/neqsim/process/mechanicaldesign/pipeline/OnshoreRouteScreeningTest.java",
-            "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+            "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
           ]
         },
         {
@@ -1963,7 +1963,7 @@
           },
           "evidenceSources": [
             "src/test/java/neqsim/process/mechanicaldesign/pipeline/OnshoreRouteScreeningTest.java",
-            "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+            "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
           ]
         }
       ],
@@ -1995,7 +1995,7 @@
         "src/test/java/neqsim/process/mechanicaldesign/pipeline/ClassLocationStudyTest.java",
         "src/test/java/neqsim/process/mechanicaldesign/pipeline/ClassLocationRouteDesignTest.java",
         "src/test/java/neqsim/process/mechanicaldesign/pipeline/ClassLocationScreeningTest.java",
-        "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
       ],
       "limitations": "Exact critical-event route geometry with explicit project window, corridor, thresholds, division and boundary policy. Public-assembly and multistorey extents require reviewed survey inputs; absent inputs remain referrals. Facility and class factors are source-labelled project inputs passed to the typed wall kernel. No built-in licensed ASME tables or regulatory class-location equivalence is claimed. All results require survey and code review.",
       "operations": [
@@ -2039,7 +2039,7 @@
             "src/test/java/neqsim/process/mechanicaldesign/pipeline/ClassLocationStudyTest.java",
             "src/test/java/neqsim/process/mechanicaldesign/pipeline/ClassLocationRouteDesignTest.java",
             "src/test/java/neqsim/process/mechanicaldesign/pipeline/ClassLocationScreeningTest.java",
-            "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+            "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
           ]
         }
       ],
@@ -2071,7 +2071,7 @@
         "src/test/java/neqsim/process/mechanicaldesign/pipeline/PipelineDecompressionCurveTest.java",
         "src/test/java/neqsim/process/mechanicaldesign/pipeline/DuctileFractureArrestScreeningTest.java",
         "src/test/java/neqsim/process/mechanicaldesign/pipeline/PipelineFractureScreeningTest.java",
-        "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
       ],
       "limitations": "Homogeneous equilibrium PSflash acoustic derivative and simple-wave quadrature, with phase-entry bracket and EOS/step-size sensitivity requiring engineering review. Explicit Battelle inputs, SI backfill coefficient and correction source; unsupported CO2, hydrogen, high-strength or incomplete curves do not yield qualified arrest toughness. Scalar route limited to supplied single initial state, 8-96 intervals, 16KB input, 4s cooperative budget inside existing generic MCP timeout.",
       "operations": [
@@ -2115,7 +2115,7 @@
             "src/test/java/neqsim/process/mechanicaldesign/pipeline/PipelineDecompressionCurveTest.java",
             "src/test/java/neqsim/process/mechanicaldesign/pipeline/DuctileFractureArrestScreeningTest.java",
             "src/test/java/neqsim/process/mechanicaldesign/pipeline/PipelineFractureScreeningTest.java",
-            "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+            "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
           ]
         },
         {
@@ -2158,7 +2158,7 @@
             "src/test/java/neqsim/process/mechanicaldesign/pipeline/PipelineDecompressionCurveTest.java",
             "src/test/java/neqsim/process/mechanicaldesign/pipeline/DuctileFractureArrestScreeningTest.java",
             "src/test/java/neqsim/process/mechanicaldesign/pipeline/PipelineFractureScreeningTest.java",
-            "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+            "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
           ]
         }
       ],
@@ -2212,7 +2212,7 @@
         "flow-assurance"
       ],
       "testSources": [
-        "neqsim-agentic/src/test/java/neqsim/mcp/runners/PipelineRunnerTest.java"
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/PipelineRunnerTest.java"
       ],
       "limitations": "Select the applicable solver and closures; transient behavior needs case-specific validation.",
       "evidence": {
@@ -2241,7 +2241,7 @@
       "testSources": [
         "src/test/java/neqsim/process/mechanicaldesign/pipeline/PipelineHydrotestPlanTest.java",
         "src/test/java/neqsim/process/mechanicaldesign/pipeline/OnshorePipelineScreeningTest.java",
-        "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
       ],
       "limitations": "Minimum count on supplied test-head grid with piecewise-linear elevations, constant liquid density and both sides of every material transition. Explicit minimum pressures and per-grade maximum hoop fractions; no automatic standard tables. Sealed hold uses a small uniform temperature change, fully liquid elastic pipe, consistent volume derivatives and fixed initial hydrostatic gradient; no gas pockets, phase change or relief model.",
       "operations": [
@@ -2281,7 +2281,7 @@
           "evidenceSources": [
             "src/test/java/neqsim/process/mechanicaldesign/pipeline/PipelineHydrotestPlanTest.java",
             "src/test/java/neqsim/process/mechanicaldesign/pipeline/OnshorePipelineScreeningTest.java",
-            "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+            "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
           ]
         },
         {
@@ -2326,7 +2326,7 @@
           "evidenceSources": [
             "src/test/java/neqsim/process/mechanicaldesign/pipeline/PipelineHydrotestPlanTest.java",
             "src/test/java/neqsim/process/mechanicaldesign/pipeline/OnshorePipelineScreeningTest.java",
-            "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+            "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
           ]
         },
         {
@@ -2387,7 +2387,7 @@
           "evidenceSources": [
             "src/test/java/neqsim/process/mechanicaldesign/pipeline/PipelineHydrotestPlanTest.java",
             "src/test/java/neqsim/process/mechanicaldesign/pipeline/OnshorePipelineScreeningTest.java",
-            "neqsim-agentic/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
+            "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/OnshorePipelineCapabilityTest.java"
           ]
         }
       ],
@@ -2529,7 +2529,7 @@
         "process-model"
       ],
       "testSources": [
-        "neqsim-agentic/src/test/java/neqsim/mcp/runners/ProcessRunnerTest.java"
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/ProcessRunnerTest.java"
       ],
       "limitations": "Vendor maps, operating envelope and driver limits need separate qualification.",
       "evidence": {
@@ -2556,7 +2556,7 @@
         "process-model"
       ],
       "testSources": [
-        "neqsim-agentic/src/test/java/neqsim/mcp/runners/ProcessRunnerTest.java",
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/ProcessRunnerTest.java",
         "src/test/java/neqsim/process/processmodel/ProcessSystemOpenRecycleTest.java",
         "src/test/java/neqsim/process/equipment/separator/SeparatorConstraintBasisTest.java",
         "src/test/java/neqsim/process/equipment/splitter/ComponentSplitterZeroFlowTest.java"
@@ -2586,7 +2586,7 @@
         "pvt-simulation"
       ],
       "testSources": [
-        "neqsim-agentic/src/test/java/neqsim/mcp/runners/PVTRunnerTest.java"
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/PVTRunnerTest.java"
       ],
       "limitations": "Experimental input and fluid characterization must be supplied; test presence is not a fluid-specific calibration.",
       "evidence": {
@@ -3001,7 +3001,7 @@
         "flow-assurance"
       ],
       "testSources": [
-        "neqsim-agentic/src/test/java/neqsim/mcp/runners/GeneralCapabilityRunnerTest.java",
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/GeneralCapabilityRunnerTest.java",
         "src/test/java/neqsim/thermo/util/sulfur/SulfurThermodynamicsTest.java",
         "neqsim-mcp-server/tests/protocol/test_capability_protocol.py"
       ],
@@ -3091,7 +3091,7 @@
         "capability-scout"
       ],
       "testSources": [
-        "neqsim-agentic/src/test/java/neqsim/mcp/runners/GeneralCapabilityRunnerTest.java",
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/GeneralCapabilityRunnerTest.java",
         "src/test/java/neqsim/pvtsimulation/util/GasPseudoCriticalPropertiesTest.java",
         "neqsim-mcp-server/tests/protocol/test_capability_protocol.py"
       ],
@@ -3245,7 +3245,7 @@
         "thermo-fluid"
       ],
       "testSources": [
-        "neqsim-agentic/src/test/java/neqsim/mcp/runners/FlashRunnerTest.java"
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/FlashRunnerTest.java"
       ],
       "limitations": "Only models and flash modes supported by run_flash schema; not every thermodynamic system or operation.",
       "evidence": {
@@ -3301,7 +3301,7 @@
       ],
       "testSources": [
         "src/test/java/neqsim/thermo/component/ComponentHeatOfVaporizationTest.java",
-        "neqsim-agentic/src/test/java/neqsim/mcp/runners/TransportPropertyCapabilityTest.java"
+        "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/TransportPropertyCapabilityTest.java"
       ],
       "limitations": "Opt-in Watson (1943) reference-state estimate with exponent 0.38. Caller supplies pure-fluid saturation reference data; no mixture rule, pressure correction, database parameter repair, critical-region accuracy or universal uncertainty claim. Six benzene calorimetry points are checked at 307-353 K; other fluids/ranges need validation.",
       "operations": [
@@ -3342,7 +3342,7 @@
           },
           "evidenceSources": [
             "src/test/java/neqsim/thermo/component/ComponentHeatOfVaporizationTest.java",
-            "neqsim-agentic/src/test/java/neqsim/mcp/runners/TransportPropertyCapabilityTest.java"
+            "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/TransportPropertyCapabilityTest.java"
           ]
         }
       ],
@@ -3546,11 +3546,11 @@
     {"id":"neqsim.fluidmechanics.util.fluidmechanicsvisualization.flowsystemvisualization.twophaseflowvisualization.TwoPhaseFlowVisualization","kind":"class","source":"src/main/java/neqsim/fluidmechanics/util/fluidmechanicsvisualization/flowsystemvisualization/twophaseflowvisualization/TwoPhaseFlowVisualization.java","domain":"fluidmechanics","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.fluidmechanics.util.fluidmechanicsvisualization.flowsystemvisualization.twophaseflowvisualization.twophasepipeflowvisualization.TwoPhasePipeFlowVisualization","kind":"class","source":"src/main/java/neqsim/fluidmechanics/util/fluidmechanicsvisualization/flowsystemvisualization/twophaseflowvisualization/twophasepipeflowvisualization/TwoPhasePipeFlowVisualization.java","domain":"fluidmechanics","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.fluidmechanics.util.timeseries.TimeSeries","kind":"class","source":"src/main/java/neqsim/fluidmechanics/util/timeseries/TimeSeries.java","domain":"fluidmechanics","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.integration.EOSComparison","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/integration/EOSComparison.java","domain":"integration","skills":["neqsim-capability-map"],"agents":["capability-scout","engineering-deliverables","mechanical-design","solve-task"],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.integration.EquipmentValidator","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/integration/EquipmentValidator.java","domain":"integration","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.integration.StreamValidator","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/integration/StreamValidator.java","domain":"integration","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.integration.ThermoValidator","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/integration/ThermoValidator.java","domain":"integration","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.integration.ValidationFramework","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/integration/ValidationFramework.java","domain":"integration","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.integration.EOSComparison","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/integration/EOSComparison.java","domain":"integration","skills":["neqsim-capability-map"],"agents":["capability-scout","engineering-deliverables","mechanical-design","solve-task"],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.integration.EquipmentValidator","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/integration/EquipmentValidator.java","domain":"integration","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.integration.StreamValidator","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/integration/StreamValidator.java","domain":"integration","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.integration.ThermoValidator","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/integration/ThermoValidator.java","domain":"integration","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.integration.ValidationFramework","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/integration/ValidationFramework.java","domain":"integration","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.mathlib.generalmath.BandedLinearSystemSolver","kind":"class","source":"src/main/java/neqsim/mathlib/generalmath/BandedLinearSystemSolver.java","domain":"mathlib","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.mathlib.generalmath.TDMAsolve","kind":"class","source":"src/main/java/neqsim/mathlib/generalmath/TDMAsolve.java","domain":"mathlib","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.mathlib.linearalgebra.ApacheCommonsMathLinearAlgebra","kind":"class","source":"src/main/java/neqsim/mathlib/linearalgebra/ApacheCommonsMathLinearAlgebra.java","domain":"mathlib","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
@@ -3565,89 +3565,95 @@
     {"id":"neqsim.mathlib.nonlinearsolver.NumericalDerivative","kind":"class","source":"src/main/java/neqsim/mathlib/nonlinearsolver/NumericalDerivative.java","domain":"mathlib","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.mathlib.nonlinearsolver.NumericalIntegration","kind":"class","source":"src/main/java/neqsim/mathlib/nonlinearsolver/NumericalIntegration.java","domain":"mathlib","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.mathlib.nonlinearsolver.SysNewtonRhapson","kind":"class","source":"src/main/java/neqsim/mathlib/nonlinearsolver/SysNewtonRhapson.java","domain":"mathlib","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.mcp.catalog.ExampleCatalog","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/catalog/ExampleCatalog.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.catalog.SchemaCatalog","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/catalog/SchemaCatalog.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.catalog.SchemaChecker","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/catalog/SchemaChecker.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.model.ApiEnvelope","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/model/ApiEnvelope.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.model.DiagnosticIssue","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/model/DiagnosticIssue.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.model.FlashRequest","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/model/FlashRequest.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.model.FlashResult","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/model/FlashResult.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.model.ProcessResult","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/model/ProcessResult.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.model.ResultProvenance","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/model/ResultProvenance.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.model.ValueWithUnit","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/model/ValueWithUnit.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.AgenticEngineeringRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/AgenticEngineeringRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.ApiKnowledgeRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/ApiKnowledgeRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.AutomationRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/AutomationRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.BarrierRegisterRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/BarrierRegisterRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.BatchRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/BatchRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.BenchmarkTrust","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/BenchmarkTrust.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.BioprocessRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/BioprocessRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.CapabilitiesRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/CapabilitiesRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.ChemistryRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/ChemistryRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.ComponentQuery","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/ComponentQuery.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.CompositionRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/CompositionRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.CrossValidationRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/CrossValidationRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.DataCatalogRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/DataCatalogRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.DynamicRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/DynamicRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.EngineeringCoverageCatalog","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/EngineeringCoverageCatalog.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.EngineeringValidator","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/EngineeringValidator.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.EquipmentSizingRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/EquipmentSizingRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.FieldDevelopmentRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/FieldDevelopmentRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.FlareRadiationRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/FlareRadiationRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.FlashRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/FlashRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.FlowAssuranceRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/FlowAssuranceRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.FlowsheetStudy","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/FlowsheetStudy.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.FluidCharacterizationRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/FluidCharacterizationRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.FluidDefaults","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/FluidDefaults.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.GeneralCapabilityRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/GeneralCapabilityRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.HAZOPStudyRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/HAZOPStudyRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.HazopScenarioRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/HazopScenarioRunner.java","domain":"mcp","skills":["neqsim-hazid-fmea-eta-fta","neqsim-process-safety"],"agents":["consequence-analysis","process-model","root-cause","safety-depressuring","standards-review"],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.IndustrialProfile","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/IndustrialProfile.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.LOPARunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/LOPARunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.MaterialsReviewRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/MaterialsReviewRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.McpAcceptanceBaselineRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/McpAcceptanceBaselineRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.McpAcceptanceFixtureCatalog","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/McpAcceptanceFixtureCatalog.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.McpCampaignMatrix","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/McpCampaignMatrix.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.McpEvidenceInventory","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/McpEvidenceInventory.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.McpExecutionPolicy","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/McpExecutionPolicy.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.McpImplementationInventory","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/McpImplementationInventory.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.McpRequestContext","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/McpRequestContext.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.McpRunnerPlugin","kind":"interface","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/McpRunnerPlugin.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.ModelRegistry","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/ModelRegistry.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.NorsokS001Clause10ReviewRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/NorsokS001Clause10ReviewRunner.java","domain":"mcp","skills":["neqsim-operational-risk-and-safety-validation"],"agents":["safety-depressuring","standards-review"],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.OpenDrainReviewRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/OpenDrainReviewRunner.java","domain":"mcp","skills":["neqsim-operational-risk-and-safety-validation"],"agents":["safety-depressuring","standards-review"],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.OperationalStudyRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/OperationalStudyRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.PVTRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/PVTRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.ParametricStudyRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/ParametricStudyRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.PhaseEnvelopeRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/PhaseEnvelopeRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.PipelineRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/PipelineRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.PluginRegistry","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/PluginRegistry.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.ProcessComparisonRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/ProcessComparisonRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.ProcessRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/ProcessRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.ProgressTracker","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/ProgressTracker.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.PropertyTableRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/PropertyTableRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.ReliefRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/ReliefRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.ReportRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/ReportRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.ReservoirRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/ReservoirRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.ResponseSizeGuard","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/ResponseSizeGuard.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.RiskMatrixRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/RiskMatrixRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.RootCauseRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/RootCauseRunner.java","domain":"mcp","skills":["neqsim-plant-data","neqsim-root-cause-analysis"],"agents":["continuous-improvement","emulsion-separation","plant-data","root-cause","solve-task"],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.SILRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/SILRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.SafetySystemPerformanceRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/SafetySystemPerformanceRunner.java","domain":"mcp","skills":["neqsim-operational-risk-and-safety-validation"],"agents":["safety-depressuring","standards-review"],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.SecurityRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/SecurityRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.SessionRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/SessionRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.StandardsRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/StandardsRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.StatePersistenceRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/StatePersistenceRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.StreamingRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/StreamingRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.TaskSolverRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/TaskSolverRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.TaskWorkflowBridge","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/TaskWorkflowBridge.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.UtilityDesignRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/UtilityDesignRunner.java","domain":"mcp","skills":["neqsim-utility-design"],"agents":["network-energy-systems","utilities-design-report","utility-design"],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.ValidationProfileRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/ValidationProfileRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.Validator","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/Validator.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.VfpTableRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/VfpTableRunner.java","domain":"mcp","skills":["neqsim-vfp-lift-curves"],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.VisualizationRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/VisualizationRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.WaterHammerRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/WaterHammerRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
-    {"id":"neqsim.mcp.runners.WellIntegrityRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/mcp/runners/WellIntegrityRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.catalog.ExampleCatalog","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/catalog/ExampleCatalog.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.catalog.SchemaCatalog","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/catalog/SchemaCatalog.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.catalog.SchemaChecker","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/catalog/SchemaChecker.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.model.ApiEnvelope","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/model/ApiEnvelope.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.model.DiagnosticIssue","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/model/DiagnosticIssue.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.model.FlashRequest","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/model/FlashRequest.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.model.FlashResult","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/model/FlashResult.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.model.ProcessResult","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/model/ProcessResult.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.model.ResultProvenance","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/model/ResultProvenance.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.model.ValueWithUnit","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/model/ValueWithUnit.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.AgenticEngineeringRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/AgenticEngineeringRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.ApiKnowledgeRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/ApiKnowledgeRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.AutomationRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/AutomationRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.BarrierRegisterRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/BarrierRegisterRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.BatchRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/BatchRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.BenchmarkTrust","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/BenchmarkTrust.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.BioprocessRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/BioprocessRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.CapabilitiesRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/CapabilitiesRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.ChemistryRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/ChemistryRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.ComponentQuery","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/ComponentQuery.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.CompositionRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/CompositionRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.CrossValidationRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/CrossValidationRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.DataCatalogRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/DataCatalogRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.DynamicRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/DynamicRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.EngineeringCoverageCatalog","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/EngineeringCoverageCatalog.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.EngineeringValidator","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/EngineeringValidator.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.EquipmentSizingRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/EquipmentSizingRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.FieldDevelopmentRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/FieldDevelopmentRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.FlareRadiationRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/FlareRadiationRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.FlashRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/FlashRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.FlowAssuranceRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/FlowAssuranceRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.FlowsheetStudy","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/FlowsheetStudy.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.FluidCharacterizationRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/FluidCharacterizationRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.FluidDefaults","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/FluidDefaults.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.GeneralCapabilityRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/GeneralCapabilityRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.HAZOPStudyRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/HAZOPStudyRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.HazopScenarioRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/HazopScenarioRunner.java","domain":"mcp","skills":["neqsim-hazid-fmea-eta-fta","neqsim-process-safety"],"agents":["consequence-analysis","process-model","root-cause","safety-depressuring","standards-review"],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.IndustrialProfile","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/IndustrialProfile.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.LOPARunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/LOPARunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.MaterialsReviewRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/MaterialsReviewRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.McpAcceptanceBaselineRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/McpAcceptanceBaselineRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.McpAcceptanceFixtureCatalog","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/McpAcceptanceFixtureCatalog.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.McpCampaignMatrix","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/McpCampaignMatrix.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.McpEvidenceInventory","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/McpEvidenceInventory.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.McpExecutionPolicy","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/McpExecutionPolicy.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.McpImplementationInventory","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/McpImplementationInventory.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.McpRequestContext","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/McpRequestContext.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.McpRunnerPlugin","kind":"interface","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/McpRunnerPlugin.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.ModelRegistry","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/ModelRegistry.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.NorsokS001Clause10ReviewRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/NorsokS001Clause10ReviewRunner.java","domain":"mcp","skills":["neqsim-operational-risk-and-safety-validation"],"agents":["safety-depressuring","standards-review"],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.OpenDrainReviewRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/OpenDrainReviewRunner.java","domain":"mcp","skills":["neqsim-operational-risk-and-safety-validation"],"agents":["safety-depressuring","standards-review"],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.OperationalStudyRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/OperationalStudyRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.PVTRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/PVTRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.ParametricStudyRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/ParametricStudyRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.PhaseEnvelopeRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/PhaseEnvelopeRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.PipelineRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/PipelineRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.PluginRegistry","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/PluginRegistry.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.ProcessComparisonRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/ProcessComparisonRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.ProcessRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/ProcessRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.ProgressTracker","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/ProgressTracker.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.PropertyTableRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/PropertyTableRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.ReliefRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/ReliefRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.ReportRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/ReportRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.ReservoirRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/ReservoirRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.ResponseSizeGuard","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/ResponseSizeGuard.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.RiskMatrixRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/RiskMatrixRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.RootCauseRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/RootCauseRunner.java","domain":"mcp","skills":["neqsim-plant-data","neqsim-root-cause-analysis"],"agents":["continuous-improvement","emulsion-separation","plant-data","root-cause","solve-task"],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.SILRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/SILRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.SafetySystemPerformanceRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/SafetySystemPerformanceRunner.java","domain":"mcp","skills":["neqsim-operational-risk-and-safety-validation"],"agents":["safety-depressuring","standards-review"],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.SecurityRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/SecurityRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.SessionRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/SessionRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.StandardsRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/StandardsRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.StatePersistenceRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/StatePersistenceRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.StreamingRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/StreamingRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.TaskSolverRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/TaskSolverRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.TaskWorkflowBridge","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/TaskWorkflowBridge.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.UtilityDesignRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/UtilityDesignRunner.java","domain":"mcp","skills":["neqsim-utility-design"],"agents":["network-energy-systems","utilities-design-report","utility-design"],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.ValidationProfileRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/ValidationProfileRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.Validator","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/Validator.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.VfpTableRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/VfpTableRunner.java","domain":"mcp","skills":["neqsim-vfp-lift-curves"],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.VisualizationRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/VisualizationRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.WaterHammerRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/WaterHammerRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.runners.WellIntegrityRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/WellIntegrityRunner.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.server.JsonArgumentGuardrail","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/server/JsonArgumentGuardrail.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.server.JsonTextInputSchemaGenerator","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/server/JsonTextInputSchemaGenerator.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.server.McpIdentityResolver","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/server/McpIdentityResolver.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.server.NeqSimPrompts","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimPrompts.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.server.NeqSimResources","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimResources.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
+    {"id":"neqsim.mcp.server.NeqSimTools","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimTools.java","domain":"mcp","skills":[],"agents":[],"capabilities":[],"disposition":"infrastructure"},
     {"id":"neqsim.physicalproperties.PhysicalPropertyHandler","kind":"class","source":"src/main/java/neqsim/physicalproperties/PhysicalPropertyHandler.java","domain":"physicalproperties","skills":["neqsim-capability-map"],"agents":["capability-scout","engineering-deliverables","mechanical-design","solve-task"],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.physicalproperties.PhysicalPropertyType","kind":"enum","source":"src/main/java/neqsim/physicalproperties/PhysicalPropertyType.java","domain":"physicalproperties","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.physicalproperties.interfaceproperties.InterfaceProperties","kind":"class","source":"src/main/java/neqsim/physicalproperties/interfaceproperties/InterfaceProperties.java","domain":"physicalproperties","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
@@ -3860,7 +3866,7 @@
     {"id":"neqsim.process.controllerdevice.ControllerDeviceInterface","kind":"interface","source":"src/main/java/neqsim/process/controllerdevice/ControllerDeviceInterface.java","domain":"process","skills":["neqsim-compressor-antisurge-recycle","neqsim-dynamic-simulation"],"agents":["control-system","dynamic-equipment","process-model","rotating-equipment"],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.controllerdevice.ControllerEvent","kind":"class","source":"src/main/java/neqsim/process/controllerdevice/ControllerEvent.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.controllerdevice.ControllerPerformanceMetrics","kind":"class","source":"src/main/java/neqsim/process/controllerdevice/ControllerPerformanceMetrics.java","domain":"process","skills":["neqsim-advanced-control-mpc-and-virtual-sensing","neqsim-dynamic-simulation"],"agents":["control-system","dynamic-equipment","plant-data","process-model","rotating-equipment"],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.process.controllerdevice.ControlsBenchmarkSuite","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/process/controllerdevice/ControlsBenchmarkSuite.java","domain":"process","skills":["neqsim-advanced-control-mpc-and-virtual-sensing","neqsim-dynamic-simulation"],"agents":["control-system","dynamic-equipment","plant-data","process-model","rotating-equipment"],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.process.controllerdevice.ControlsBenchmarkSuite","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/process/controllerdevice/ControlsBenchmarkSuite.java","domain":"process","skills":["neqsim-advanced-control-mpc-and-virtual-sensing","neqsim-dynamic-simulation"],"agents":["control-system","dynamic-equipment","plant-data","process-model","rotating-equipment"],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.controllerdevice.LogicBlock","kind":"class","source":"src/main/java/neqsim/process/controllerdevice/LogicBlock.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.controllerdevice.ModelPredictiveController","kind":"class","source":"src/main/java/neqsim/process/controllerdevice/ModelPredictiveController.java","domain":"process","skills":["neqsim-advanced-control-mpc-and-virtual-sensing","neqsim-capability-map","neqsim-optimization-and-doe"],"agents":["capability-scout","capacity-increase-screening","control-system","engineering-deliverables","mechanical-design","optimize","optimize-processmodel","plant-data","pvt-forward-proxy","solve-task"],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.process.controllerdevice.SequentialFunctionChart","kind":"class","source":"src/main/java/neqsim/process/controllerdevice/SequentialFunctionChart.java","domain":"process","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
@@ -7065,15 +7071,15 @@
     {"id":"neqsim.util.NeqSimLogging","kind":"class","source":"src/main/java/neqsim/util/NeqSimLogging.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.util.NeqSimThreadPool","kind":"class","source":"src/main/java/neqsim/util/NeqSimThreadPool.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.util.NeqSimVersion","kind":"class","source":"src/main/java/neqsim/util/NeqSimVersion.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.util.agentic.AgentBenchmarkRunner","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/util/agentic/AgentBenchmarkRunner.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.util.agentic.AgentBenchmarkSuite","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/util/agentic/AgentBenchmarkSuite.java","domain":"util","skills":["neqsim-dynamic-simulation"],"agents":["control-system","dynamic-equipment","process-model","rotating-equipment"],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.util.agentic.AgentFeedbackCollector","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/util/agentic/AgentFeedbackCollector.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.util.agentic.AgentSession","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/util/agentic/AgentSession.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.util.agentic.AgenticEngineeringKernel","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/util/agentic/AgenticEngineeringKernel.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.util.agentic.EvidenceSynthesis","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/util/agentic/EvidenceSynthesis.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.util.agentic.SimulationQualityGate","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/util/agentic/SimulationQualityGate.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.util.agentic.SolutionRanker","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/util/agentic/SolutionRanker.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.util.agentic.TaskResultValidator","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/util/agentic/TaskResultValidator.java","domain":"util","skills":["neqsim-notebook-patterns","neqsim-professional-reporting","neqsim-task-workflow"],"agents":["capability-scout","capacity-increase-screening","ccs-hydrogen","consequence-analysis","continuous-improvement","documentation","emissions-environmental","engineering-deliverables","field-development","flow-assurance-study-report","gas-processing-refining","gas-quality","lng-value-chain","mercury-distribution","network-energy-systems","notebook-example","optimize","optimize-processmodel","pfd-layout-review","plant-layout-review","plant-layout-study","process-model","process-study-report","production-chemistry","pvt-fluid-study-report","pvt-forward-proxy","pvt-simulation","review","rotating-equipment","solve-process","solve-task","standards-review","surf-design-study","unisim-reader","utilities-design-report","utility-design"],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.util.agentic.AgentBenchmarkRunner","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/util/agentic/AgentBenchmarkRunner.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.util.agentic.AgentBenchmarkSuite","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/util/agentic/AgentBenchmarkSuite.java","domain":"util","skills":["neqsim-dynamic-simulation"],"agents":["control-system","dynamic-equipment","process-model","rotating-equipment"],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.util.agentic.AgentFeedbackCollector","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/util/agentic/AgentFeedbackCollector.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.util.agentic.AgentSession","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/util/agentic/AgentSession.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.util.agentic.AgenticEngineeringKernel","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/util/agentic/AgenticEngineeringKernel.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.util.agentic.EvidenceSynthesis","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/util/agentic/EvidenceSynthesis.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.util.agentic.SimulationQualityGate","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/util/agentic/SimulationQualityGate.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.util.agentic.SolutionRanker","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/util/agentic/SolutionRanker.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.util.agentic.TaskResultValidator","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/util/agentic/TaskResultValidator.java","domain":"util","skills":["neqsim-notebook-patterns","neqsim-professional-reporting","neqsim-task-workflow"],"agents":["capability-scout","capacity-increase-screening","ccs-hydrogen","consequence-analysis","continuous-improvement","documentation","emissions-environmental","engineering-deliverables","field-development","flow-assurance-study-report","gas-processing-refining","gas-quality","lng-value-chain","mercury-distribution","network-energy-systems","notebook-example","optimize","optimize-processmodel","pfd-layout-review","plant-layout-review","plant-layout-study","process-model","process-study-report","production-chemistry","pvt-fluid-study-report","pvt-forward-proxy","pvt-simulation","review","rotating-equipment","solve-process","solve-task","standards-review","surf-design-study","unisim-reader","utilities-design-report","utility-design"],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.util.annotation.AISchemaDiscovery","kind":"class","source":"src/main/java/neqsim/util/annotation/AISchemaDiscovery.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.util.database.NeqSimBlobDatabase","kind":"class","source":"src/main/java/neqsim/util/database/NeqSimBlobDatabase.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.util.database.NeqSimContractDataBase","kind":"class","source":"src/main/java/neqsim/util/database/NeqSimContractDataBase.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
@@ -7114,13 +7120,13 @@
     {"id":"neqsim.util.util.ArrayUtils","kind":"class","source":"src/main/java/neqsim/util/util/ArrayUtils.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.util.util.DoubleCloneable","kind":"class","source":"src/main/java/neqsim/util/util/DoubleCloneable.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.util.util.FileSystemSettings","kind":"interface","source":"src/main/java/neqsim/util/util/FileSystemSettings.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.util.validation.AIIntegrationHelper","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/util/validation/AIIntegrationHelper.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.util.validation.SimulationValidator","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/util/validation/SimulationValidator.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.util.validation.AIIntegrationHelper","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/util/validation/AIIntegrationHelper.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.util.validation.SimulationValidator","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/util/validation/SimulationValidator.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
     {"id":"neqsim.util.validation.ValidationResult","kind":"class","source":"src/main/java/neqsim/util/validation/ValidationResult.java","domain":"util","skills":["neqsim-pid-process-operations"],"agents":["control-system","dexpi-validation","engineering-deliverables","extract-process","pid-quality-review","plant-data","process-model","root-cause","safety-depressuring","solve-task","technical-reader"],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.util.validation.contracts.ModuleContract","kind":"interface","source":"neqsim-agentic/src/main/java/neqsim/util/validation/contracts/ModuleContract.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.util.validation.contracts.ProcessSystemContract","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/util/validation/contracts/ProcessSystemContract.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.util.validation.contracts.SeparatorContract","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/util/validation/contracts/SeparatorContract.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.util.validation.contracts.StreamContract","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/util/validation/contracts/StreamContract.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
-    {"id":"neqsim.util.validation.contracts.ThermodynamicSystemContract","kind":"class","source":"neqsim-agentic/src/main/java/neqsim/util/validation/contracts/ThermodynamicSystemContract.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"}
+    {"id":"neqsim.util.validation.contracts.ModuleContract","kind":"interface","source":"neqsim-mcp-server/src/main/java/neqsim/util/validation/contracts/ModuleContract.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.util.validation.contracts.ProcessSystemContract","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/util/validation/contracts/ProcessSystemContract.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.util.validation.contracts.SeparatorContract","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/util/validation/contracts/SeparatorContract.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.util.validation.contracts.StreamContract","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/util/validation/contracts/StreamContract.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"},
+    {"id":"neqsim.util.validation.contracts.ThermodynamicSystemContract","kind":"class","source":"neqsim-mcp-server/src/main/java/neqsim/util/validation/contracts/ThermodynamicSystemContract.java","domain":"util","skills":[],"agents":[],"capabilities":[],"disposition":"review_required"}
   ]
 }
