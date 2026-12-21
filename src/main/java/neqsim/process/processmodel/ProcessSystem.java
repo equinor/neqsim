@@ -4018,6 +4018,29 @@ public class ProcessSystem extends SimulationBaseClass {
   }
 
   /**
+   * A scrubber or recycle bypassed on an early pass can receive material again on the next pass. Check live inlets
+   * rather than the internal mixed stream, which still describes the bypassed state. The unit itself rechecks its
+   * cutoff and any component or tracer residuals when it runs.
+   *
+   * @param unit unlocked inactive unit selected for recalculation
+   * @return whether the inlet flow warrants another physical pass
+   */
+  private static boolean hasRestoredFeed(ProcessEquipmentInterface unit) {
+    if (!(unit instanceof neqsim.process.equipment.separator.Separator) && !(unit instanceof Recycle)) {
+      return false;
+    }
+    double flow = 0.0;
+    for (StreamInterface inlet : unit.getInletStreams()) {
+      // A passive tracer still requires a physical balance even below the bulk flow cutoff.
+      if (inlet.getFluid().getAqueousTracerState().hasPositiveMass()) {
+        return true;
+      }
+      flow += inlet.getFlowRate("kg/hr");
+    }
+    return flow > 0.0 && flow >= unit.getMinimumFlow();
+  }
+
+  /**
    * Runs a single equipment unit with optional profiling.
    *
    * @param unit the equipment unit to run
@@ -4028,12 +4051,16 @@ public class ProcessSystem extends SimulationBaseClass {
       // Opt-in run budget tripped (time, stop request or stall): cooperative cancellation between units.
       return;
     }
-    if (unit.isLockedInactive() || !unit.isActive()) {
-      // Equipment is manually bypassed or auto-deactivated by a previous run() call in this
-      // solve pass (low-flow). Mark it as "executed" for the scheduler so downstream units
-      // see consistent calculation identifiers, then skip.
+    if (unit.isLockedInactive()) {
       unit.setCalculationIdentifier(id);
       return;
+    }
+    if (!unit.isActive()) {
+      if (!hasRestoredFeed(unit)) {
+        unit.setCalculationIdentifier(id);
+        return;
+      }
+      unit.isActive(true);
     }
     if (profilingEnabled) {
       long t0 = System.nanoTime();
