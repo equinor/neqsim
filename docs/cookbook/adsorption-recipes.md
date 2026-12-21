@@ -3,7 +3,7 @@ title: "Adsorption Recipes"
 description: "Executable Java recipes for equilibrium adsorption, fixed-bed screening, and cycle scheduling, with explicit model boundaries."
 ---
 
-These recipes demonstrate the current NeqSim adsorption APIs with complete Java 8
+These recipes demonstrate the current NeqSim adsorption APIs with complete Java 17
 programs. They are screening examples, not adsorber or regeneration-system designs.
 Before using a result, confirm that the selected adsorbent/component pair has measured
 parameters over the relevant temperature, pressure, and composition range.
@@ -13,7 +13,7 @@ and [Adsorption Bed](../process/equipment/adsorption_bed.md) for the equipment m
 
 The repository regression
 [`AdsorptionCookbookDocumentationTest`](../../src/test/java/neqsim/documentation/AdsorptionCookbookDocumentationTest.java)
-extracts, compiles with the Java 8 language target, enables assertions, and executes
+extracts, compiles with the Java 17 language target, enables assertions, and executes
 all three complete programs exactly as published here. Run it with:
 
 ```bash

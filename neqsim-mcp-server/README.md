@@ -869,7 +869,7 @@ If you want to build from source (for development or to use the latest unrelease
 
 | Requirement | Version | Notes                                                                      |
 | ----------- | ------- | -------------------------------------------------------------------------- |
-| JDK         | 21+     | Quarkus requires 21+. The modern library targets Java 17; `pomJava8.xml` builds the separately pinned Java 8 variant. |
+| JDK         | 21+     | Quarkus requires 21+. The NeqSim core library targets Java 17. |
 | Maven       | 3.9+    | Or use the Maven wrapper (`mvnw` / `mvnw.cmd`) from the parent project |
 | NeqSim library | Matching reactor version | Install the core and MCP modules to the local Maven repo first (see below). |
 
@@ -1163,7 +1163,7 @@ cd ..  # go to parent neqsim directory
 ### Build Fails — "No matching toolchain found for JDK 21+"
 
 This project requires JDK 21+. Check with `java -version`.
-The parent neqsim project compiles with Java 8. Both can coexist — just ensure
+The parent NeqSim core targets Java 17 and builds with JDK 21 or newer. Ensure
 `JAVA_HOME` points to JDK 21+ when building this project.
 
 ### Server Hangs or Returns Garbled Output

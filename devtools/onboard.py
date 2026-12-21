@@ -113,8 +113,8 @@ def step_java(check_only=False):
 
     if ok:
         _ok(f"Java found: {version_line}")
-        _info("NeqSim builds target Java 8 bytecode via Maven compiler plugin.")
-        _info("Any JDK 8+ works for development.")
+        _info("NeqSim core targets Java 17; the MCP server uses Java 21.")
+        _info("Use JDK 21 or newer for development.")
         return True
     else:
         _fail("Java not found on PATH.")

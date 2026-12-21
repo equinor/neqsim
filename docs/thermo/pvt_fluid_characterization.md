@@ -55,7 +55,7 @@ the identified components and any TBP cuts preserved by the selected route.
 ## Executable characterized-fluid example
 
 The program below uses the public fluent lumping API, performs a TP flash, and
-checks the resulting component count and phase split. It is one complete Java 8
+checks the resulting component count and phase split. It is one complete Java 17
 program and uses Log4j2 instead of console output. Run documentation examples
 with assertions enabled (`java -ea`) so the engineering checks execute.
 

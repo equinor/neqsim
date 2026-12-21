@@ -37,7 +37,7 @@ The calculator does not attach unit strings to setters. Convert every input befo
 
 ## Complete screening example
 
-This Java 8 program is extracted, compiled, and executed from this page during the repository
+This Java 17 program is extracted, compiled, and executed from this page during the repository
 test suite. The values are illustrative screening inputs, not a project design basis.
 
 ```java

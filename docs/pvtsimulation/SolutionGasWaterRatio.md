@@ -50,7 +50,7 @@ The class defaults to `ELECTROLYTE_CPA`. Select the method explicitly in auditab
 
 ## Complete McCain screening example
 
-This Java 8 program is extracted, compiled, and executed from this page by the repository test
+This Java 17 program is extracted, compiled, and executed from this page by the repository test
 suite. It checks implementation behavior for pure methane: finite positive results, increasing Rsw
 over a bounded pressure series, and reduced Rsw after adding NaCl. Those checks are regression
 evidence, not laboratory validation.

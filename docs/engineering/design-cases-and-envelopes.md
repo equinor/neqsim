@@ -168,7 +168,7 @@ does not pair raw off-page symbols, infer hydraulic losses, or infer controller 
 
 ## Complete executable example
 
-This Java 8 example creates a controlled methane feed, evaluates normal and maximum absolute-pressure cases, and
+This Java 17 example creates a controlled methane feed, evaluates normal and maximum absolute-pressure cases, and
 retains the governing value without mutating the source process. Temperature is in K, pressure is absolute bara, and
 mass flow is in kg/h.
 

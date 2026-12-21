@@ -70,7 +70,7 @@ an agent name nor source presence qualifies all requested regimes.
 | Concern | Python | Java |
 | --- | --- | --- |
 | Engine | Current NeqSim Java classes through JPype | The same public Java classes |
-| Workspace bootstrap | Selected interpreter; `neqsim_init(project_root=...)`, then `ns.*` / `ns.JClass` | Current project dependencies; Java 8-compatible source/tests |
+| Workspace bootstrap | Selected interpreter; `neqsim_init(project_root=...)`, then `ns.*` / `ns.JClass` | Current project dependencies; Java 17 core target |
 | Installed runtime | Inspect the installed bridge/JAR version; resolve classes from that artifact | Pin/report the Maven/JAR version used |
 | Composition | Same component names, pseudo-components, EOS, mixing rule and phase options | Same definition and initialization sequence |
 | Results | Explicit numeric conversion and arrays/units; preserve JVM model objects | Explicit typed results and units; preserve model objects |

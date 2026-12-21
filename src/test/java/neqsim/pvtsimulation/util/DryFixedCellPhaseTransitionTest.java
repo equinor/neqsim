@@ -323,7 +323,7 @@ class DryFixedCellPhaseTransitionTest {
   }
 
   /**
-   * Compiles and executes the exact complete guide example using Java 8 source syntax.
+   * Compiles and executes the exact complete guide example using Java 17 source syntax.
    *
    * @throws Exception if the marked guide source cannot be compiled or executed
    */
@@ -361,7 +361,7 @@ class DryFixedCellPhaseTransitionTest {
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
       assertTrue(
           compiler.getTask(diagnostics, manager, null,
-              Arrays.asList("-source", "8", "-target", "8", "-classpath", System.getProperty("java.class.path"), "-d",
+              Arrays.asList("--release", "17", "-classpath", System.getProperty("java.class.path"), "-d",
                   directory.toString()),
               null, manager.getJavaFileObjects(file.toFile())).call(),
           diagnostics.toString());
