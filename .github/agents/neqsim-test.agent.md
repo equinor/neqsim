@@ -265,6 +265,11 @@ void testAutomationAccess() {
 
 ## Test File Organization
 
+Name Java test files and their top-level classes with the singular `Test` suffix,
+not `Tests`. Rename existing `*Tests.java` files and classes to `*Test.java` when
+working on them, and update test selectors, references, and documentation together.
+This is a NeqSim convention; Maven also recognizes other test naming patterns.
+
 | Test Type | Location | Naming |
 |-----------|----------|--------|
 | Thermo | `src/test/java/neqsim/thermo/` | `{ClassName}Test.java` |

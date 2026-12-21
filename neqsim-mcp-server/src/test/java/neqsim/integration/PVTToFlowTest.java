@@ -15,7 +15,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * <p>
  * These tests verify that PVT flash calculations are consistent when used with separators.
  */
-public class PVTToFlowTests {
+public class PVTToFlowTest {
   /**
    * Test: PT flash before separator - validates PVT-separator coupling.
    */

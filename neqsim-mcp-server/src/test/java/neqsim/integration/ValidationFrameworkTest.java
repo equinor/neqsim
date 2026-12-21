@@ -12,7 +12,7 @@ import neqsim.thermo.system.SystemSrkEos;
 /**
  * Tests for the ValidationFramework and validators.
  */
-public class ValidationFrameworkTests {
+public class ValidationFrameworkTest {
   /**
    * Test: ValidationBuilder creates valid result for good system.
    */

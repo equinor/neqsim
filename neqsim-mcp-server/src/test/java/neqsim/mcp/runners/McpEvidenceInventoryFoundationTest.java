@@ -11,7 +11,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /** Tests Phase 0 foundation, trust, acceptance, and campaign-matrix evidence exposed by MCP discovery. */
-class McpEvidenceInventoryFoundationTests {
+class McpEvidenceInventoryFoundationTest {
 
   @Test
   void testMergedFoundationsAreExplicitAndBounded() {
