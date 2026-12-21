@@ -118,9 +118,9 @@ reset behavior, and propagate failure with its cause. Test both injected copy
 failures and normal clone independence. Do not hide inherited clone diagnostics
 with nullable annotations or coarse suppressions.
 
-Keep provided annotation dependencies synchronized between `pom.xml` and
-`pomJava8.xml`. A `--release 8` compile against the modern POM does not verify the
-Java 8 dependency graph; also build and test the Java 8 POM on a Java 8 runtime.
+Keep provided annotation dependencies synchronized across the current root and
+module POMs when both declare them. Validate the supported Java 17 artifact with
+the current Maven build; Java 8 compatibility is no longer a release gate.
 
 ## Interpret the evidence
 

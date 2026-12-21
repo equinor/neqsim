@@ -18,7 +18,6 @@ on:
       - "neqsim-mcp-server/src/main/java/**"
       - "neqsim-mcp-server/src/test/java/**"
       - "neqsim-distribution/pom.xml"
-      - "neqsim-distribution/pomJava8.xml"
       - "neqsim-mcp-server/pom.xml"
       - "devtools/pyproject.toml"
       - "devtools/uv.lock"

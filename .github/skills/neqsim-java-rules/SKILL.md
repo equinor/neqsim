@@ -1,51 +1,24 @@
 ---
-name: neqsim-java8-rules
-description: "Java 8 compatibility rules for NeqSim core sources and tests. USE WHEN: writing or reviewing Java code under the core source tree or Java 8 distribution. MCP server and runner sources use Java 21."
+name: neqsim-java-rules
+description: "USE WHEN: writing or reviewing NeqSim Java code, tests and examples. Covers core and server release targets, API verification, JavaDoc and serialization."
 last_verified: "2026-12-21"
 ---
 
-# Java 8 Compatibility Rules for NeqSim
+# Java compatibility for NeqSim
 
-NeqSim core Java code — including tests under the core `src/test/java/` tree and the Java 8 distribution — **MUST** compile with Java 8. The CI build will FAIL if core code uses Java 9+ features. The consolidated MCP server and runner sources under `neqsim-mcp-server/` target Java 21 and are checked by that module's Maven build instead.
+Build with JDK 21 or newer. Check the JVM in `./mvnw -version` before troubleshooting
+a compiler or plugin failure.
 
-## Forbidden Java 9+ Features
+| Location | Target | Responsibility |
+|---|---|---|
+| `src/` | Java 17 | Simulation, validation, integration and reusable benchmarks |
+| `neqsim-mcp-server/src/` | Java 21 | MCP runners, models, catalogs, transports and tests that use them |
 
-| Forbidden | Java 8 Alternative |
-|-----------|-------------------|
-| `var x = ...` | Explicit type: `String x = ...`, `Map<String, Object> map = ...` |
-| `List.of(a, b)` | `Arrays.asList(a, b)` or `Collections.singletonList(a)` |
-| `Set.of(a, b)` | `new HashSet<>(Arrays.asList(a, b))` |
-| `Map.of(k, v)` | `Collections.singletonMap(k, v)` or `new HashMap<>()` |
-| `"str".repeat(n)` | `StringUtils.repeat("str", n)` (Apache Commons) |
-| `str.isBlank()` | `str.trim().isEmpty()` |
-| `str.strip()` | `str.trim()` |
-| `str.lines()` | `str.split("\\R")` or BufferedReader |
-| `Optional.isEmpty()` | `!optional.isPresent()` |
-| Text blocks `"""..."""` | Regular strings with `\n` |
-| Records | Regular class with fields, constructor, getters |
-| Pattern matching `instanceof` | Traditional `instanceof` + cast |
-| `Stream.toList()` | `.collect(Collectors.toList())` |
-
-## Common `var` Replacements
-
-```java
-// WRONG (Java 10+):
-var map = someMethod.toMap();
-var list = getItems();
-var result = calculate();
-
-// CORRECT (Java 8):
-Map<String, Object> map = someMethod.toMap();
-List<String> list = getItems();
-CalculationResult result = calculate();
-```
-
-## Required Import for String Repeat
-
-```java
-import org.apache.commons.lang3.StringUtils;
-// Usage: StringUtils.repeat("=", 70)
-```
+The core compiler uses `--release 17`. Use language features and APIs available
+in that release, including records and pattern matching for `instanceof` where
+appropriate. Keep examples compatible with the module they use. Avoid changing
+the serialized form or existing public signatures during syntax cleanups.
+Check runtime dependencies with the packaged library on Java 17.
 
 ## Code Formatting (Spotless) — MANDATORY
 
@@ -92,9 +65,10 @@ All classes and methods (public, protected, AND private) require complete JavaDo
 ## Build Commands
 
 ```bash
-./mvnw install                            # full build
-./mvnw test -Dtest=ClassName              # single test class
-./mvnw test -Dtest=ClassName#methodName   # single method
+./mvnw install                            # core and distribution
+./mvnw -Pserver -pl :neqsim-mcp-server -am test  # server with core
+./mvnw -pl :neqsim-process test -Dtest=ClassName              # single test class
+./mvnw -pl :neqsim-process test -Dtest=ClassName#methodName   # single method
 ./mvnw checkstyle:check spotbugs:check pmd:check  # static analysis
 ./mvnw javadoc:javadoc                    # verify JavaDoc
 ```

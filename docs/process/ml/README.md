@@ -101,7 +101,7 @@ public final class SurrogateFallbackExample {
 ```
 
 Run documentation examples with assertions enabled. The repository documentation
-contract compiles this exact fence for Java 8 source compatibility and invokes it with
+contract compiles this exact fence for Java 17 source compatibility and invokes it with
 assertions enabled.
 
 ## Request and result contract

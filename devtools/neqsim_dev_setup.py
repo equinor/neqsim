@@ -467,10 +467,7 @@ def _build_dependency_classpath(root):
     inputs_file = target_dir / "neqsim-dev-classpath.inputs"
     inputs = [
         root / "pom.xml",
-        root / "pomJava8.xml",
         root / "pom-process.xml",
-        root / "pom-processJava8.xml",
-        root / "neqsim-agentic" / "pom.xml",
         root / "neqsim-mcp-server" / "pom.xml",
         root / ".mvn" / "wrapper" / "maven-wrapper.properties",
         root / "mvnw",

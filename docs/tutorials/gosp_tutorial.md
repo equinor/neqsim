@@ -41,7 +41,7 @@ The three gas streams are separate battery-limit products. A real facility would
 the MP and LP gas through scrubbers, compression, cooling, and recycle before export. Those units
 are deliberately excluded so the phase-split and material-balance contract remains clear.
 
-## Complete Java 8 Example
+## Complete Java 17 Example
 
 ```java
 import org.apache.logging.log4j.LogManager;
@@ -140,7 +140,7 @@ public final class GospScreeningExample {
 ```
 
 Run with assertions enabled (`-ea`). The repository documentation contract extracts this exact
-fence, compiles it with the Java 8 language target, and executes it.
+fence, compiles it with the Java 17 language target, and executes it.
 
 ## Interpret the Results
 

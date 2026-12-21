@@ -105,7 +105,7 @@ def test_reused_jvm_from_other_build_fails_in_checkout(tmp_path, monkeypatch):
     (tmp_path / "neqsim-mcp-server/pom.xml").touch()
     monkeypatch.setattr(setup, "_ensure_jvm_available", lambda verbose=True: None)
     monkeypatch.setattr(setup.jpype, "isJVMStarted", lambda: True)
-    _running_java_version(monkeypatch)
+    _mock_running_java_version(monkeypatch)
     monkeypatch.setattr(
         setup, "loaded_neqsim_source", lambda probe=None: tmp_path / "pip.jar"
     )
@@ -119,9 +119,9 @@ def _jvm_started_at(monkeypatch, epoch_seconds):
     monkeypatch.setattr(setup.jpype, "JClass", lambda name: factory)
 
 
-def _running_java_version(monkeypatch, version="21"):
-    system = SimpleNamespace(getProperty=lambda name: version)
-    monkeypatch.setattr(setup.jpype, "JClass", lambda name: system)
+def _mock_running_java_version(monkeypatch):
+    java_system = SimpleNamespace(getProperty=lambda name: "21")
+    monkeypatch.setattr(setup.jpype, "JClass", lambda name: java_system)
 
 
 def test_class_rebuilt_after_jvm_start_is_detected(tmp_path, monkeypatch):
@@ -154,7 +154,7 @@ def test_reused_jvm_with_rebuilt_checkout_fails(tmp_path, monkeypatch):
     monkeypatch.setattr(setup, "_startup_jar", None)
     monkeypatch.setattr(setup, "_ensure_jvm_available", lambda verbose=True: None)
     monkeypatch.setattr(setup.jpype, "isJVMStarted", lambda: True)
-    _running_java_version(monkeypatch)
+    _mock_running_java_version(monkeypatch)
     monkeypatch.setattr(setup, "loaded_neqsim_source", lambda probe=None: classes)
     monkeypatch.setattr(
         setup, "changed_since_jvm_start", lambda source: classes / "X.class"

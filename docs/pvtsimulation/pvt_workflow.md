@@ -8,7 +8,7 @@ does not supply a universal fluid, tuning range, or acceptance limit. Sample ide
 conditions, uncertainty, parameter bounds, and acceptance criteria are project-specific and must
 remain traceable to their owners.
 
-For a runnable starting point, use the Java 8/Log4j2
+For a runnable starting point, use the Java 17/Log4j2
 [`PvtSeparatorQuickStart`](README.md#runnable-multi-stage-separator-example) and its enabled
 [documentation regression](../../src/test/java/neqsim/pvtsimulation/PvtSimulationDocumentationTest.java).
 The enabled [PVT regression tests](../../src/test/java/neqsim/pvtsimulation/regression/PVTRegressionTest.java)
@@ -190,7 +190,7 @@ checks the registered sample scales, near-zero floor and weight convention.
 
 Keep the base-fluid revision, data-preparation revision, parameter configuration, optimizer
 settings, software revision, and execution log together. Logging in maintained Java examples must
-remain Java 8 compatible and use Log4j2; console printing is not an accepted publication pattern.
+target Java 17 and use Log4j2; console printing is not an accepted publication pattern.
 
 ## 7. Review calibration diagnostics
 

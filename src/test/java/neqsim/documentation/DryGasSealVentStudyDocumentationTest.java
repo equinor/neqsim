@@ -80,7 +80,7 @@ class DryGasSealVentStudyDocumentationTest extends NeqSimTest {
   }
 
   /**
-   * Compiles source with the repository classpath and Java 8 language level.
+   * Compiles source with the repository classpath and Java 17 language level.
    *
    * @param source Java source to compile
    * @return class loader for the compiled program
@@ -96,10 +96,9 @@ class DryGasSealVentStudyDocumentationTest extends NeqSimTest {
     String classpath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
     DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<JavaFileObject>();
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
-      Boolean successful = compiler
-          .getTask(null, manager, diagnostics, Arrays.asList("-source", "8", "-target", "8", "-proc:none", "-classpath",
-              classpath, "-d", classes.toString()), null, manager.getJavaFileObjects(javaFile.toFile()))
-          .call();
+      Boolean successful = compiler.getTask(null, manager, diagnostics,
+          Arrays.asList("--release", "17", "-proc:none", "-classpath", classpath, "-d", classes.toString()), null,
+          manager.getJavaFileObjects(javaFile.toFile())).call();
       assertTrue(successful, diagnostics.getDiagnostics().toString());
     }
     return new URLClassLoader(new URL[] {classes.toUri().toURL()}, getClass().getClassLoader());

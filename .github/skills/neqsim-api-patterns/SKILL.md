@@ -6,7 +6,7 @@ last_verified: "2026-12-20"
 
 # NeqSim API Patterns
 
-Copy-paste reference for common NeqSim operations. All Java code must be Java 8 compatible.
+Copy-paste reference for common NeqSim operations. Java code targets Java 17 in core and Java 21 in the MCP server.
 
 For declarative flowsheets, `ProcessSystem.fromYamlFile(path)` and `fromYaml(text)` accept the same named equipment, inlets and units as `fromJson`. See the [canonical process schema](../../../docs/process/json_process_models_and_systems.md).
 
