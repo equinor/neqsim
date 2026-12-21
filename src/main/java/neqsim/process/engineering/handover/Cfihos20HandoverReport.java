@@ -90,14 +90,25 @@ public final class Cfihos20HandoverReport implements Serializable {
     return recordCounts.containsKey("rdlLookups");
   }
 
+  /**
+   * Identifies the emitted table set even for a blocked export with zero valid cases.
+   *
+   * @return staging profile version
+   */
+  int profileVersion() {
+    if (recordCounts.containsKey("processCases")) {
+      return 3;
+    }
+    return isClassAware() ? 2 : 1;
+  }
+
   public Map<String, String> getFileDigests() {
     return fileDigests;
   }
 
   public Map<String, Object> toMap() {
     Map<String, Object> result = new LinkedHashMap<String, Object>();
-    result.put("schemaVersion",
-        isClassAware() ? "neqsim_cfihos_20_handover_assessment.v2" : "neqsim_cfihos_20_handover_assessment.v1");
+    result.put("schemaVersion", "neqsim_cfihos_20_handover_assessment.v" + profileVersion());
     result.put("projectId", projectId);
     result.put("revision", revision);
     result.put("cfihosVersion", "2.0");
