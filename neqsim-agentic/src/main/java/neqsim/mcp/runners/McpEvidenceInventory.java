@@ -29,7 +29,7 @@ public final class McpEvidenceInventory {
    */
   public static JsonObject build() {
     JsonObject inventory = new JsonObject();
-    inventory.addProperty("inventoryVersion", "1.52");
+    inventory.addProperty("inventoryVersion", "1.53");
     inventory.add("tests", buildTests());
     inventory.add("guides", buildGuides());
     inventory.add("mergedFoundations", buildMergedFoundations());
@@ -241,10 +241,10 @@ public final class McpEvidenceInventory {
     limitations.addProperty("contractPromotionCandidateCount", promotionCandidates.size());
     limitations.add("contractPromotionCandidates", promotionCandidates);
     limitations.addProperty("promotionBoundary",
-        "CONTRACT_TESTED evidence: generateReport, bridgeTaskWorkflow, manageSecurity, setSimulationVariable, saveSimulationState, compareSimulationStates, generateVisualization, runPlugin, runCapability, composeWorkflow, solveTask, streamSimulation, composeMultiServerWorkflow, runRiskMatrix, runLOPA, runSIL, runBarrierRegister, runRelief, runOperationalStudy, compareProcesses, runProcessLoop, checkProductSpecs, runOptimization, designUtilities, runChemistry, runFlareNetwork, runHAZOP, runHazopScenario, runSafetySystemPerformance, runOpenDrainReview, runNorsokS001Clause10Review. Inventory 1.52 has no candidate.");
+        "CONTRACT_TESTED evidence: generateReport, bridgeTaskWorkflow, manageSecurity, setSimulationVariable, saveSimulationState, compareSimulationStates, generateVisualization, runPlugin, runCapability, composeWorkflow, solveTask, streamSimulation, composeMultiServerWorkflow, runRiskMatrix, runLOPA, runSIL, runBarrierRegister, runRelief, runOperationalStudy, compareProcesses, runProcessLoop, characterizeFluid, checkProductSpecs, runOptimization, designUtilities, runChemistry, runFlareNetwork, runHAZOP, runHazopScenario, runSafetySystemPerformance, runOpenDrainReview, runNorsokS001Clause10Review. Inventory 1.53 has no candidate.");
     limitations.addProperty("complete", genericTools.isEmpty());
     limitations.addProperty("gapBoundary",
-        "All 74 tools have coverage records. 53 are CONTRACT_TESTED and 1 remains CONFIRMED_GAP.");
+        "All 74 tools have coverage records. 54 are CONTRACT_TESTED and none remain CONFIRMED_GAP; scientific validation remains incomplete outside the explicitly bounded evidence for each tool.");
     limitations.addProperty("resultBoundary",
         "Executed-case provenance, convergence, warnings, assumptions, units and limitations remain authoritative");
     return limitations;
@@ -644,6 +644,19 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/PROCESS_COMPARISON_CONTRACT.md"};
       evidenceBoundary = "Bounded UTF-8 request, case collection and case-name admission, deterministic request order, canonical ProcessRunner delegation, explicit complete/per-case success/failure accounting, partial-result visibility, MCP access enforcement, synchronized schema/example discovery, response evidence and packaged transport tested; does not establish case comparability, inter-case unit/basis consistency, numerical or thermodynamic accuracy, arbitrary-input convergence, conservation, uncertainty, optimization quality, facility fidelity, persistence, parallel execution, plant or control authority, certification or accountable engineering approval";
+      break;
+    case "characterizeFluid":
+      benchmarkApplicability = "BOUNDED_PUBLIC_VOLVE_SINGLE_BOTTLE_AND_E300_REPLAY_EVIDENCE";
+      evidenceSources = new String[] {
+          "neqsim-agentic/src/main/java/neqsim/mcp/runners/FluidCharacterizationRunner.java",
+          "neqsim-agentic/src/test/java/neqsim/mcp/runners/FlowsheetStudyTest.java",
+          "neqsim-mcp-server/examples/volve-single-flash.json",
+          "neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimTools.java",
+          "neqsim-mcp-server/tests/protocol/test_fluid_characterization_protocol.py",
+          "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
+          "neqsim-mcp-server/docs/evidence/FLUID_CHARACTERIZATION_CONTRACT.md",
+          "docs/pvtsimulation/pedersen_method_qualification.md"};
+      evidenceBoundary = "One public Volve TS-29-06 bottle exercises deterministic PR Pedersen splitting, a bounded two-parameter fit to bubble pressure and stock-tank GOR, same-bottle Bo, bubble-density, stock-density and gas-gravity holdouts, phase-composition residual reporting, fail-closed invalid inputs, E300 export/reimport replay, MCP access enforcement, response evidence and packaged transport; this does not validate assumed C6-C9 densities, source measurement uncertainty, other fluids, EOS or lumping choices, dew-point behavior, viscosity, caloric or transport properties, multi-stage PVT experiments, extrapolation, facility applicability, safe operating limits, certification or accountable engineering approval";
       break;
     case "checkProductSpecs":
       benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_CANONICAL_PRODUCT_SPEC_SCREENING_SOFTWARE_CONTRACT";

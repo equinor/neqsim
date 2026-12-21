@@ -2093,6 +2093,7 @@ def test_capabilities():
         "runOperationalStudy",
         "compareProcesses",
         "runProcessLoop",
+        "characterizeFluid",
         "checkProductSpecs",
         "runOptimization",
         "designUtilities",
@@ -2108,10 +2109,10 @@ def test_capabilities():
     }
     coverage_records = limitations.get("coverageRecords", {})
     check(
-        "fifty-three bounded software contracts have direct evidence",
-        evidence.get("inventoryVersion") == "1.52"
-        and limitations.get("contractTestedToolCount") == 53
-        and limitations.get("confirmedGapToolCount") == 1
+        "fifty-four bounded software contracts have direct evidence",
+        evidence.get("inventoryVersion") == "1.53"
+        and limitations.get("contractTestedToolCount") == 54
+        and limitations.get("confirmedGapToolCount") == 0
         and set(limitations.get("contractTestedTools", [])) == contract_tools
         and all(
             coverage_records.get(tool, {}).get("coverageStatus") == "CONTRACT_TESTED"
@@ -2528,11 +2529,12 @@ def test_capabilities():
         str(contract_sources),
     )
     check(
-        "uncovered tool-specific trust remains an explicit Phase 0 gap",
+        "generic trust remains explicit while contract coverage has no gap",
         limitations.get("publishedToolCount") == 74
         and limitations.get("explicitTrustToolCount") == 20
         and limitations.get("genericTrustToolCount") == 54
-        and limitations.get("confirmedGapToolCount") == 1
+        and limitations.get("confirmedGapToolCount") == 0
+        and limitations.get("scientificValidationComplete") is False
         and limitations.get("unsupportedConditionCount") == 0
         and limitations.get("complete") is False
         and evidence.get("complete") is False,

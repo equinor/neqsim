@@ -26,8 +26,8 @@ The reconciliation is intentionally conservative:
 Every published tool has an explicit coverage record under `phase0EvidenceInventory.knownLimitations.coverageRecords`.
 
 - 20 tools have tool-specific `BenchmarkTrust` pages and remain `EXPLICIT_TRUST`.
-- Fifty-three bounded software contracts are `CONTRACT_TESTED`: `getCapabilities`, `getSchema`, `getExample`, `getBenchmarkTrust`, `checkToolAccess`, `manageIndustrialProfile`, `searchComponents`, `queryDataCatalog`, `getProgress`, `inspectApi`, `manageValidationProfile`, `manageModel`, `manageSession`, `manageSecurity`, `manageState`, `getAdjustableParameters`, `validateInput`, `validateResults`, `generateReport`, `bridgeTaskWorkflow`, `generateVisualization`, `runPlugin`, `runCapability`, `composeWorkflow`, `solveTask`, `streamSimulation`, `composeMultiServerWorkflow`, `runRiskMatrix`, `runLOPA`, `runSIL`, `runBarrierRegister`, `runRelief`, `runOperationalStudy`, `compareProcesses`, `listSimulationUnits`, `listUnitVariables`, `getSimulationVariable`, `setSimulationVariable`, `saveSimulationState`, `compareSimulationStates`, `runProcessLoop`, `checkProductSpecs`, `runOptimization`, `designUtilities`, `runChemistry`, `runFlareNetwork`, `runHAZOP`, `runHazopScenario`, `runSafetySystemPerformance`, `runOpenDrainReview`, `runNorsokS001Clause10Review`, `diagnoseAutomation`, and `getAutomationLearningReport`.
-- 1 tool remains `CONFIRMED_GAP` and must not inherit scientific validation from the generic `TESTED` compatibility fallback.
+- Fifty-four bounded software contracts are `CONTRACT_TESTED`: `getCapabilities`, `getSchema`, `getExample`, `getBenchmarkTrust`, `checkToolAccess`, `manageIndustrialProfile`, `searchComponents`, `queryDataCatalog`, `getProgress`, `inspectApi`, `manageValidationProfile`, `manageModel`, `manageSession`, `manageSecurity`, `manageState`, `getAdjustableParameters`, `validateInput`, `validateResults`, `generateReport`, `bridgeTaskWorkflow`, `generateVisualization`, `runPlugin`, `runCapability`, `composeWorkflow`, `solveTask`, `streamSimulation`, `composeMultiServerWorkflow`, `runRiskMatrix`, `runLOPA`, `runSIL`, `runBarrierRegister`, `runRelief`, `runOperationalStudy`, `compareProcesses`, `listSimulationUnits`, `listUnitVariables`, `getSimulationVariable`, `setSimulationVariable`, `saveSimulationState`, `compareSimulationStates`, `runProcessLoop`, `characterizeFluid`, `checkProductSpecs`, `runOptimization`, `designUtilities`, `runChemistry`, `runFlareNetwork`, `runHAZOP`, `runHazopScenario`, `runSafetySystemPerformance`, `runOpenDrainReview`, `runNorsokS001Clause10Review`, `diagnoseAutomation`, and `getAutomationLearningReport`.
+- No tool remains `CONFIRMED_GAP`; bounded contract coverage still does not imply complete scientific validation.
 
 The underlying `BenchmarkTrust` registry itself is intentionally unchanged at 20 explicit pages and 54 generic fallbacks. Contract-tested software-contract evidence is a separate Phase 0 classification and does not certify any thermodynamic, process, pipeline, dynamic, safety, or optimization calculation advertised by those surfaces. For `getSimulationVariable`, the qualified boundary is addressed read routing, requested-unit handling, standard envelope/provenance/validation/quality-gate preservation, fail-closed inputs, and packaged transport; the numerical value, model fidelity, convergence adequacy, and engineering applicability are not benchmark-validated by that classification. For `manageModel`, the qualified boundary is the reusable registry lifecycle, canonical routing, revision/delete invalidation, fail-closed inputs, and packaged transport; restart persistence, distributed coherence, numerical fidelity, convergence, mass/energy closure, facility fidelity, and plant authority remain outside that classification. For `manageSession`, the qualified boundary is canonical-process lifecycle, owner isolation, close/invalidation, fail-closed behavior and packaged transport; restart durability, distributed coherence, numerical fidelity, convergence, conservation, facility fidelity and plant authority remain outside that classification.
 
@@ -332,5 +332,23 @@ product-specification completeness or governing limits; process-model,
 property, equipment, or economic accuracy; arbitrary-input convergence;
 uncertainty; a local or global optimum; feasible-space completeness; safe
 operating limits; plant or control authority; certification; or accountable
-engineering approval. `characterizeFluid` remains a separate confirmed gap
-pending scientific/numerical characterization evidence.
+engineering approval. At the inventory 1.52 head, `characterizeFluid` remained
+a separate confirmed gap pending scientific/numerical characterization evidence.
+
+
+Inventory version `1.53` atomically promotes `characterizeFluid` from
+`CONFIRMED_GAP` to `CONTRACT_TESTED`, moving current Phase 0 accounting from
+20/53/1 to 20/54/0. The tool continues to delegate to the existing
+`FluidCharacterizationRunner`, NeqSim PR/SRK systems, Pedersen characterization
+and E300 writer. No second fluid, EOS, heavy-end, persistence, portable
+JSON/XML, engineering-mapping, case-overlay, identity, fixture or handover model
+is introduced.
+
+The exact-head evidence covers one public Volve bottle, its bounded two-target
+fit, same-bottle property holdouts, phase-composition residual reporting,
+fail-closed admission, deterministic packaged-MCP execution and E300
+reimport/reflash. It does not establish source uncertainty, independent
+hold-out validation, other samples or model choices, broad PVT accuracy,
+portable-storage completeness, facility applicability, safe limits,
+certification or accountable engineering approval. See
+`docs/evidence/FLUID_CHARACTERIZATION_CONTRACT.md`.

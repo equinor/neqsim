@@ -349,9 +349,9 @@ def test_inventory_is_promoted(client):
     )
     sources = record.get("contractEvidenceSources", [])
     require(
-        inventory.get("inventoryVersion") == "1.52"
-        and limitations.get("contractTestedToolCount") == 53
-        and limitations.get("confirmedGapToolCount") == 1
+        inventory.get("inventoryVersion") == "1.53"
+        and limitations.get("contractTestedToolCount") == 54
+        and limitations.get("confirmedGapToolCount") == 0
         and limitations.get("contractPromotionCandidateCount") == 0,
         "composition promotion did not update inventory accounting",
         inventory,

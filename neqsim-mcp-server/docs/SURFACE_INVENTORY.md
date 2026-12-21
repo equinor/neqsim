@@ -6,8 +6,8 @@ running server's standards-conforming list operations; it does not infer publica
 manually maintained Java method list.
 
 All focused `tests/protocol/test_*_protocol.py` harnesses freeze the same current inventory
-as the primary harness: version `1.52`, 53 contract-tested tools and 1 confirmed
-gap. `tests/documentation/test_phase0_documentation.py` checks these executable expectations before
+as the primary harness: version `1.53`, 54 contract-tested tools and 0 confirmed
+gaps. `tests/documentation/test_phase0_documentation.py` checks these executable expectations before
 packaging, so a promotion cannot leave a later protocol step on an older baseline.
 Per-tool evidence counts and historical promotion records remain independent.
 
@@ -27,8 +27,8 @@ Per-tool evidence counts and historical promotion records remain independent.
 | Focused API protocol scenarios | 3 | `getCapabilities.phase0EvidenceInventory` | `tests/protocol/test_inspect_api_protocol.py` |
 | MCP guides | 8 | `getCapabilities.phase0EvidenceInventory` | Core guides, foundation traceability, fixtures, baseline harness, and campaign matrix |
 | Explicit benchmark-trust pages | 20 of 74 tools | `getBenchmarkTrust` and `getCapabilities.phase0EvidenceInventory` | `BenchmarkTrust` |
-| Trust coverage records | 74 = 20 explicit benchmark + 53 bounded contract-tested software contracts + 1 confirmed gap | `getCapabilities.phase0EvidenceInventory` | `BenchmarkTrust`, `McpImplementationInventory`, MCP contract tests |
-| Contract-promotion candidates | 0 | `getCapabilities.phase0EvidenceInventory` | No candidate is queued in inventory 1.52; any future promotion must move machine-readable coverage and primary protocol accounting atomically |
+| Trust coverage records | 74 = 20 explicit benchmark + 54 bounded contract-tested software contracts + 0 confirmed gaps | `getCapabilities.phase0EvidenceInventory` | `BenchmarkTrust`, `McpImplementationInventory`, MCP contract tests |
+| Contract-promotion candidates | 0 | `getCapabilities.phase0EvidenceInventory` | No candidate is queued in inventory 1.53; any future promotion must move machine-readable coverage and primary protocol accounting atomically |
 
 The tool regression asserts the exact 74-name set grouped by its current trust tier. It also calls
 `getCapabilities` and requires `toolCatalogCoverage.complete`, equal published and described tool
@@ -153,8 +153,9 @@ one deterministic record for every published tool and uses three bounded states:
   applicability, or no-limitations evidence.
 
 Accordingly, `coverageComplete=true` means all 74 published tools have an explicit trust-coverage
-classification. It does **not** mean the MCP surface is scientifically validated: 1 record remains
-`CONFIRMED_GAP`, fifty-three are `CONTRACT_TESTED`, `scientificValidationComplete=false`, and the
+classification. It does **not** mean the MCP surface is scientifically validated: no record remains
+`CONFIRMED_GAP`, all fifty-four generic records are `CONTRACT_TESTED`,
+`scientificValidationComplete=false`, and the
 overall Phase 0 `complete` flag remains false. The benchmark registry itself remains unchanged at
 20 explicit pages and 54 generic benchmark fallbacks, so existing benchmark-report accounting and
 protocol contracts are preserved.
@@ -201,9 +202,9 @@ facade preserves normal access enforcement and the standard response envelope.
 `tests/protocol/test_inspect_api_protocol.py` starts the packaged STDIO server and calls `inspectApi` through
 `tools/call`, requiring `ProcessModel` to resolve to the exact runtime class with a filtered public
 `run` method and requiring `java.lang.Runtime` to fail closed. It also calls `getCapabilities` and
-now reconciles inventory 1.52 with 20/53/1 coverage accounting while retaining
+now reconciles inventory 1.53 with 20/54/0 coverage accounting while retaining
 `inspectApi=CONTRACT_TESTED`. The primary `tests/protocol/test_mcp_server.py` independently includes `inspectApi`
-among its fifty-three bounded software contracts and requires 1 confirmed gap. The read-only
+among its fifty-four bounded software contracts and requires no confirmed gap. The read-only
 `MCP protocol qualification` workflow builds the exact NeqSim/MCP artifacts and executes the
 focused scenarios on pull requests and `master`.
 
@@ -885,6 +886,25 @@ This evidence does not establish product-specification completeness, governing
 limits, process-model or property accuracy, arbitrary-input convergence,
 uncertainty, a local or global optimum, feasible-space completeness, economic
 truth, safe operating limits, plant or control authority, certification, or
-accountable approval. `characterizeFluid` remains the sole confirmed gap and
-requires separate scientific/numerical evidence. See
+accountable approval. At the inventory 1.52 head, `characterizeFluid` remained
+the sole confirmed gap and required separate scientific/numerical evidence. See
 `docs/evidence/FLOWSHEET_STUDY_CONTRACT.md`.
+
+### Inventory 1.53 bounded fluid-characterization promotion
+
+Inventory 1.53 promotes `characterizeFluid` from `CONFIRMED_GAP` to
+`CONTRACT_TESTED`, moving current Phase 0 accounting from 20/53/1 to 20/54/0.
+The existing `FluidCharacterizationRunner` uses NeqSim PR/SRK systems, Pedersen
+heavy-end characterization and the existing E300 writer. No parallel fluid,
+EOS, heavy-end, persistence, canonical JSON/XML, engineering-mapping,
+case-overlay, identity, fixture or handover model is introduced.
+
+The bounded numerical record fits bubble pressure and stock-tank GOR for public
+Volve PROLAB 93.104 bottle TS-29-06, checks same-bottle Bo, bubble density,
+stock-oil density and gas-gravity holdouts, reports phase-composition residuals,
+rejects invalid totals, verifies deterministic packaged-MCP execution and
+reimports the E300 deck. It does not establish source uncertainty, an
+independent hold-out bottle, other samples or model choices, broad PVT accuracy,
+portable-storage completeness, facility applicability, safe limits,
+certification or accountable engineering approval. See
+`docs/evidence/FLUID_CHARACTERIZATION_CONTRACT.md`.

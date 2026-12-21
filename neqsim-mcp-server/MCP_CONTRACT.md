@@ -862,13 +862,16 @@ warnings or errors and pass the canonical solved, completion, and unit
 mass-balance gates.
 
 Inventory 1.52 classifies the two process tools as `CONTRACT_TESTED` software
-contracts; neither has a qualified engineering-accuracy benchmark.
-`characterizeFluid` remains `CONFIRMED_GAP` pending scientific/numerical
-characterization evidence. The flowsheet contract does not establish product
+contracts; neither has a qualified engineering-accuracy benchmark. Inventory
+1.53 separately classifies `characterizeFluid` as `CONTRACT_TESTED` against one
+public Volve bottle, same-bottle holdouts and E300 replay. That bounded record
+does not establish uncertainty, independent validation or general fluid
+accuracy. The flowsheet contract does not establish product
 specification completeness, governing limits, arbitrary-input convergence, a
 local or global optimum, economic truth, safe operating limits, plant or
 control authority, certification, or accountable approval. See
-[the bounded flowsheet-study evidence](docs/evidence/FLOWSHEET_STUDY_CONTRACT.md)
+[the bounded flowsheet-study evidence](docs/evidence/FLOWSHEET_STUDY_CONTRACT.md),
+[the fluid-characterization evidence](docs/evidence/FLUID_CHARACTERIZATION_CONTRACT.md),
 and [screening examples](../devtools/process_capacity_basis.md).
 
 ## PVT experiment inputs and result rows
