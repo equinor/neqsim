@@ -15,6 +15,7 @@ Inspired by OpenClaw's `openclaw onboard` pattern.
 
 import glob
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime
@@ -29,6 +30,7 @@ except ImportError:
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
+MIN_DEVELOPMENT_JAVA_VERSION = 21
 
 # ── Helpers ──────────────────────────────────────────────
 
@@ -111,21 +113,41 @@ def step_java(check_only=False):
     output = stderr if stderr else stdout
     version_line = output.strip().split("\n")[0] if output else "unknown"
 
-    if ok:
+    version_match = re.search(
+        r"(?:java|openjdk)(?: version)?\s+\"?(\d+)(?:\.(\d+))?",
+        output,
+        re.IGNORECASE,
+    )
+    java_major = int(version_match.group(1)) if version_match else None
+    if java_major == 1 and version_match.group(2):
+        java_major = int(version_match.group(2))
+
+    if ok and java_major is not None and java_major >= MIN_DEVELOPMENT_JAVA_VERSION:
         _ok(f"Java found: {version_line}")
         _info("NeqSim core targets Java 17; the MCP server uses Java 21.")
         _info("Use JDK 21 or newer for development.")
         return True
+
+    if ok and java_major is not None:
+        _fail(
+            f"Java {java_major} found; JDK {MIN_DEVELOPMENT_JAVA_VERSION} or newer "
+            "is required for development."
+        )
+    elif ok:
+        _fail(f"Could not determine Java version from: {version_line}")
     else:
         _fail("Java not found on PATH.")
-        print()
-        print("  To fix:")
-        print("    1. Install JDK 8 or later (e.g., Adoptium Temurin, Oracle JDK)")
-        print("    2. Add the JDK bin/ directory to your PATH")
-        print("    3. Verify: java -version")
-        print()
-        print("  Download: https://adoptium.net/")
-        return False
+    print()
+    print("  To fix:")
+    print(
+        f"    1. Install JDK {MIN_DEVELOPMENT_JAVA_VERSION} or newer "
+        "(e.g., Adoptium Temurin, Oracle JDK)"
+    )
+    print("    2. Add the JDK bin/ directory to your PATH")
+    print("    3. Verify: java -version")
+    print()
+    print("  Download: https://adoptium.net/")
+    return False
 
 
 def step_maven(check_only=False):
