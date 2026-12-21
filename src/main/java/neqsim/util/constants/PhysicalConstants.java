@@ -7,7 +7,7 @@ package neqsim.util.constants;
  * Values and legacy spellings are retained from ThermodynamicConstantsInterface for numerical compatibility. This
  * extraction does not update the constants to a newer reference dataset.
  *
- * @author Even Solbraa
+ * @author asmf
  * @version 1.0
  */
 public final class PhysicalConstants {
