@@ -1460,6 +1460,8 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     inletStreamMixer.run(id);
     if (!inletStreamMixer.getOutletStream().getFluid().getAqueousTracerState().hasPositiveMass()
         && checkAndHandleLowFlow(inletStreamMixer.getOutletStream(), id)) {
+      // Clearing both products invalidates the last successful split, even if the same feed returns.
+      invalidateRunCache();
       // Propagate zero flow to both outlet products so downstream equipment also auto-bypasses.
       propagateZeroFlow(id, gasOutStream, liquidOutStream);
       AqueousTracerState zero = inletStreamMixer.getOutletStream().getFluid().getAqueousTracerState();
