@@ -852,10 +852,24 @@ The `getBenchmarkTrust` tool returns per-tool validation metadata:
 
 ## Experimental flowsheet studies
 
-The desktop experimental tier adds characterizeFluid, runOptimization and checkProductSpecs
-(74 tools overall). The two process tools take studyJson. They share one evaluator so a
-constraint can be checked on the same basis as the search. Neither has a
-qualified accuracy benchmark. See [screening examples](../devtools/process_capacity_basis.md).
+The desktop experimental tier adds `characterizeFluid`, `runOptimization`, and
+`checkProductSpecs` (74 tools overall). The two process tools take `studyJson`
+and share the bounded `FlowsheetStudy` evaluator, so a constraint is checked on
+the same canonical `ProcessSystem` basis as the grid search. Product screening
+performs one evaluation; optimization accepts only a deterministic grid and at
+most 256 independent trials. Each accepted trial must complete without process
+warnings or errors and pass the canonical solved, completion, and unit
+mass-balance gates.
+
+Inventory 1.52 classifies the two process tools as `CONTRACT_TESTED` software
+contracts; neither has a qualified engineering-accuracy benchmark.
+`characterizeFluid` remains `CONFIRMED_GAP` pending scientific/numerical
+characterization evidence. The flowsheet contract does not establish product
+specification completeness, governing limits, arbitrary-input convergence, a
+local or global optimum, economic truth, safe operating limits, plant or
+control authority, certification, or accountable approval. See
+[the bounded flowsheet-study evidence](docs/evidence/FLOWSHEET_STUDY_CONTRACT.md)
+and [screening examples](../devtools/process_capacity_basis.md).
 
 ## PVT experiment inputs and result rows
 

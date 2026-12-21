@@ -166,14 +166,14 @@ def test_current_phase0_boundary(client):
         isinstance(inventory, dict), "capabilities omitted Phase 0 inventory", result
     )
     require(
-        inventory.get("inventoryVersion") == "1.51",
+        inventory.get("inventoryVersion") == "1.52",
         "unexpected inventory version",
         inventory,
     )
     limitations = inventory.get("knownLimitations", {})
     require(
-        limitations.get("contractTestedToolCount") == 51
-        and limitations.get("confirmedGapToolCount") == 3,
+        limitations.get("contractTestedToolCount") == 53
+        and limitations.get("confirmedGapToolCount") == 1,
         "promoted trust accounting drifted",
         limitations,
     )

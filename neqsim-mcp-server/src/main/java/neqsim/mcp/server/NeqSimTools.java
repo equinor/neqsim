@@ -246,7 +246,7 @@ public class NeqSimTools {
    * @return screened points and feasibility
    */
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
-  @Tool(description = "Evaluate a process model with constraints [{path: unit name, outletIndex, method, optional min or max}]. Methods TVP37_8Bara, VPCR4_37_8Bara, CCT_C, CCB_bara, CO2_molPct, ISO6976_WI_MJ_m3_0_15, HCdew_C and waterDew_C. Dew points require pressureBara.",
+  @Tool(description = "Evaluate a canonical single-area process model with constraints [{path: unit name, outletIndex, method, optional min or max}]. Methods TVP37_8Bara, VPCR4_37_8Bara, CCT_C, CCB_bara, CO2_molPct, ISO6976_WI_MJ_m3_0_15, HCdew_C and waterDew_C. Dew points require pressureBara. Bounded screening only: this does not validate model or property accuracy, contractual specifications, safe operating limits, plant authority, or accountable engineering approval.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "checkProductSpecs", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = true))
@@ -271,7 +271,7 @@ public class NeqSimTools {
    * @return screened points and feasibility
    */
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
-  @Tool(description = "Minimize weighted objective terms over a bounded grid. Supply model, variables [{path: unit.property, min, max, points}], objective [{path, method, weight or priceKey}], optional utilities and constraints. Use existing [value, unit] settings. Maximum 256 trials.",
+  @Tool(description = "Minimize weighted objective terms over a bounded grid of independent canonical single-area process trials. Supply model, variables [{path: unit.property, min, max, points}], objective [{path, method, weight or priceKey}], optional utilities and constraints. Use existing [value, unit] settings. Maximum 256 trials. Screening only: this does not establish a local or global optimum, engineering or economic accuracy, safe operating limits, plant control, or accountable approval.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "runOptimization", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = true))

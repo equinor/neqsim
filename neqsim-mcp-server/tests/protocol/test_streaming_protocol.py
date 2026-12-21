@@ -397,9 +397,9 @@ def test_inventory_promoted(client):
     limitations = inventory.get("knownLimitations", {})
     record = limitations.get("coverageRecords", {}).get("streamSimulation", {})
     require(
-        inventory.get("inventoryVersion") == "1.51"
-        and limitations.get("contractTestedToolCount") == 51
-        and limitations.get("confirmedGapToolCount") == 3
+        inventory.get("inventoryVersion") == "1.52"
+        and limitations.get("contractTestedToolCount") == 53
+        and limitations.get("confirmedGapToolCount") == 1
         and limitations.get("contractPromotionCandidateCount") == 0,
         "streaming promotion accounting drifted",
         inventory,

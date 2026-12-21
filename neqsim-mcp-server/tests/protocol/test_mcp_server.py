@@ -2093,6 +2093,8 @@ def test_capabilities():
         "runOperationalStudy",
         "compareProcesses",
         "runProcessLoop",
+        "checkProductSpecs",
+        "runOptimization",
         "designUtilities",
         "runChemistry",
         "runFlareNetwork",
@@ -2106,10 +2108,10 @@ def test_capabilities():
     }
     coverage_records = limitations.get("coverageRecords", {})
     check(
-        "fifty-one bounded software contracts have direct evidence",
-        evidence.get("inventoryVersion") == "1.51"
-        and limitations.get("contractTestedToolCount") == 51
-        and limitations.get("confirmedGapToolCount") == 3
+        "fifty-three bounded software contracts have direct evidence",
+        evidence.get("inventoryVersion") == "1.52"
+        and limitations.get("contractTestedToolCount") == 53
+        and limitations.get("confirmedGapToolCount") == 1
         and set(limitations.get("contractTestedTools", [])) == contract_tools
         and all(
             coverage_records.get(tool, {}).get("coverageStatus") == "CONTRACT_TESTED"
@@ -2129,6 +2131,25 @@ def test_capabilities():
         in comparison.get("evidenceBoundary", "")
         and "case comparability" in comparison.get("evidenceBoundary", ""),
         str(comparison),
+    )
+    product_specs = coverage_records.get("checkProductSpecs", {})
+    optimization = coverage_records.get("runOptimization", {})
+    check(
+        "flowsheet studies have bounded canonical execution evidence",
+        product_specs.get("coverageStatus") == "CONTRACT_TESTED"
+        and product_specs.get("benchmarkApplicability")
+        == "NOT_APPLICABLE_BOUNDED_CANONICAL_PRODUCT_SPEC_SCREENING_SOFTWARE_CONTRACT"
+        and "neqsim-mcp-server/tests/protocol/test_flowsheet_study_protocol.py"
+        in product_specs.get("contractEvidenceSources", [])
+        and "product-specification completeness"
+        in product_specs.get("evidenceBoundary", "")
+        and optimization.get("coverageStatus") == "CONTRACT_TESTED"
+        and optimization.get("benchmarkApplicability")
+        == "NOT_APPLICABLE_BOUNDED_CANONICAL_GRID_OPTIMIZATION_SOFTWARE_CONTRACT"
+        and "neqsim-mcp-server/tests/protocol/test_flowsheet_study_protocol.py"
+        in optimization.get("contractEvidenceSources", [])
+        and "local or global optimum" in optimization.get("evidenceBoundary", ""),
+        str({"checkProductSpecs": product_specs, "runOptimization": optimization}),
     )
     barrier_register = coverage_records.get("runBarrierRegister", {})
     check(
@@ -2511,7 +2532,7 @@ def test_capabilities():
         limitations.get("publishedToolCount") == 74
         and limitations.get("explicitTrustToolCount") == 20
         and limitations.get("genericTrustToolCount") == 54
-        and limitations.get("confirmedGapToolCount") == 3
+        and limitations.get("confirmedGapToolCount") == 1
         and limitations.get("unsupportedConditionCount") == 0
         and limitations.get("complete") is False
         and evidence.get("complete") is False,
