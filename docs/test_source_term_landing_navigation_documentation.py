@@ -118,7 +118,7 @@ def load_tests(
     suite = unittest.TestSuite()
     for function in (
         test_changed_landing_pages_keep_jekyll_structure,
-        test_main_landing_states_the_two_java_artifacts,
+        test_main_landing_states_the_supported_java_runtime,
         test_landing_pages_route_the_source_term_workflow,
         test_source_term_routes_resolve_and_are_indexed,
         test_accountable_decision_wording_matches_the_merged_source,

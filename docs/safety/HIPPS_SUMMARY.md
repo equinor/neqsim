@@ -79,7 +79,7 @@ recommendations.
 - [Detector source](../../src/main/java/neqsim/process/logic/sis/Detector.java)
 - [HIPPSValve enabled regression](../../src/test/java/neqsim/process/equipment/valve/HIPPSValveTest.java)
 - [Safety-overview enabled regression](../../src/test/java/neqsim/process/safety/ProcessSafetyOverviewDocumentationTest.java)
-- [Maintained executable safety quick start](../process/safety/README.md#executable-java-8-quick-start)
+- [Maintained executable safety quick start](../process/safety/README.md#executable-java-17-quick-start)
 
 The executable quick start demonstrates current package integration for safety equipment
 and ESD logic. The HIPPS regressions are the executable evidence for the HIPPS-specific

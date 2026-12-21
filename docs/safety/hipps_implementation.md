@@ -90,7 +90,7 @@ protects the documented constructor and method types.
 
 Run and retain the enabled HIPPS regressions for the exact repository revision used by
 the study. For a complete Java 17/Log4j2 package example, use the maintained
-[ProcessSafetyOverviewQuickStart](../process/safety/README.md#executable-java-8-quick-start).
+[ProcessSafetyOverviewQuickStart](../process/safety/README.md#executable-java-17-quick-start).
 That example demonstrates safety-equipment and ESD integration; it does not claim to
 validate a HIPPS design.
 
