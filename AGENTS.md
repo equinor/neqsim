@@ -120,10 +120,11 @@ and `@code-review` for independent code review. Commands and blocking rules live
 
 ## Running calculations
 
-- **MCP first:** for a single flash/PVT/process/standards/sizing calculation use a curated
+- **Prefer MCP:** for a single flash/PVT/process/standards/sizing calculation, prefer a curated
   `mcp_neqsim_*` tool (confirm fields with `getSchema`/`validateInput`), then `runCapability`
-  (`search` → `inspectApi` → invoke). Write Python/Java only for loops, plotting, state,
-  notebooks, reports, or inside `/solve-task`. If NeqSim lacks a capability, add it in Java + tests.
+  (`search` → `inspectApi` → invoke). Use a reproducible Python or Java calculation when it is
+  better suited to the request, especially when testing checkout behavior against a different MCP
+  version. State the calculation source and version. If NeqSim lacks a capability, add it in Java + tests.
 - **Python:** use the interpreter selected by the user, the session hook or the parent workflow;
   else `NEQSIM_PYTHON` if set; else the interpreter that already has `neqsim` and the task toolkit
   installed (`neqsim doctor` names it). Always call it by absolute path (`<python>` in examples);
