@@ -343,9 +343,9 @@ def test_inventory_is_promoted(client):
     record = limitations.get("coverageRecords", {}).get("runRiskMatrix", {})
     sources = record.get("contractEvidenceSources", [])
     require(
-        inventory.get("inventoryVersion") == "1.51"
-        and limitations.get("contractTestedToolCount") == 51
-        and limitations.get("confirmedGapToolCount") == 3
+        inventory.get("inventoryVersion") == "1.52"
+        and limitations.get("contractTestedToolCount") == 53
+        and limitations.get("confirmedGapToolCount") == 1
         and limitations.get("contractPromotionCandidateCount") == 0,
         "risk-matrix promotion did not update inventory accounting",
         inventory,

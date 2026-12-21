@@ -277,15 +277,15 @@ def test_phase0_contract_is_promoted(client):
         isinstance(inventory, dict), "capabilities omitted Phase 0 inventory", result
     )
     require(
-        inventory.get("inventoryVersion") == "1.51",
+        inventory.get("inventoryVersion") == "1.52",
         "inventory version drifted",
         inventory,
     )
     limitations = inventory.get("knownLimitations", {})
     record = limitations.get("coverageRecords", {}).get("getAdjustableParameters", {})
     require(
-        limitations.get("contractTestedToolCount") == 51
-        and limitations.get("confirmedGapToolCount") == 3
+        limitations.get("contractTestedToolCount") == 53
+        and limitations.get("confirmedGapToolCount") == 1
         and record.get("coverageStatus") == "CONTRACT_TESTED"
         and record.get("benchmarkApplicability")
         == "NOT_APPLICABLE_NON_NUMERICAL_AUTOMATION_PARAMETER_DISCOVERY"

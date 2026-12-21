@@ -183,18 +183,18 @@ def test_contract_classification_is_promoted_atomically(client):
         result,
     )
     require(
-        inventory.get("inventoryVersion") == "1.51",
+        inventory.get("inventoryVersion") == "1.52",
         "unexpected evidence inventory version",
         result,
     )
     limitations = inventory.get("knownLimitations", {})
     require(
-        limitations.get("contractTestedToolCount") == 51,
+        limitations.get("contractTestedToolCount") == 53,
         "contract-tested count drifted",
         result,
     )
     require(
-        limitations.get("confirmedGapToolCount") == 3,
+        limitations.get("confirmedGapToolCount") == 1,
         "confirmed-gap count drifted",
         result,
     )
