@@ -108,6 +108,30 @@ For example, `HP.liquidOut` can supply the letdown valve, but another consumer n
 The checker verifies the actual Java inlet objects after construction. A warning, such as a mixer inlet
 that could only be partially connected, prevents release.
 
+**Steady pressure basis**
+
+The check assumes that every declared branch carries material. Feed pressure comes from the
+stream override or its fluid. The checker propagates absolute pressure in bara across each
+phase outlet, heater and cooler with zero specified loss. It uses the lowest inlet pressure
+for a mixer, following `Mixer.mixStream()` for active streams. The running mixer can ignore
+a branch with negligible flow. Exclude inactive branches explicitly from the study.
+
+A specified valve drop gives $p_{out} = p_{in} - \Delta p$ with $\Delta p$ in bar.
+The outlet must stay positive. A valve cannot raise pressure and a compressor cannot reduce it.
+Equal setpoints are permitted. The direction check allows four units in the last place at the
+larger pressure for conversion round-off. This allowance has no physical design margin.
+
+For example, in `engineering-intake/recycle.json` the feed and compressor return are both
+40 bara. A 3000 kPa valve drop leaves 10 bara at the LP separator. A 4000 kPa drop would
+leave zero absolute pressure. With a 30 bara return the mixer instead supplies 30 bara,
+so a valve targeting 35 bara fails even if the tear starts at 50 bara.
+
+The tear pressure initializes iteration. Only an independent absolute pressure setting breaks
+the pressure dependency around a recycle. With a passive loop, a positive loss cannot be
+recovered and a zero loss leaves the return pressure undetermined. Check the resolved case
+before running it. These checks do not predict phase availability, hydraulic capacity or
+convergence. See the pressure cases in `SteadyStateIntakeTest` and `SteadyMaterialProjectionTest`.
+
 Keep the fluid definition to the fields in the table and optional boolean `multiPhaseCheck` and
 `useVolumeCorrection` flags. Embedded E300 supplies its own equation of state and interactions.
 Inline petroleum cuts and interaction overrides are outside this profile.
