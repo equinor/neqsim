@@ -34,7 +34,7 @@ jobs:
     timeout-minutes: 45
     env:
       CORE_CONTRACT_TEST: neqsim.process.safety.processsafetysystem.ProcessSafetySystemReviewEngineTest,neqsim.process.util.monitor.SeparatorResponseTest,neqsim.process.util.monitor.SplitterResponseTest,neqsim.process.util.monitor.MultiStreamHeatExchanger2ResponseTest
-      AGENTIC_CONTRACT_TESTS: neqsim.mcp.runners.ModelRegistryTest,neqsim.mcp.runners.SessionRunnerTest,neqsim.mcp.runners.SessionRunnerContractTest,neqsim.mcp.runners.StatePersistenceRunnerTest,neqsim.mcp.runners.AutomationLoopRunnerTest,neqsim.mcp.runners.AutomationVariableWriteContractTest,neqsim.mcp.runners.McpRunnerContractTest,neqsim.mcp.runners.VisualizationRunnerTest,neqsim.mcp.runners.PluginRegistryContractTest,neqsim.mcp.runners.GeneralCapabilityRunnerTest,neqsim.mcp.runners.TaskSolverRunnerTest,neqsim.mcp.runners.StreamingRunnerTest,neqsim.mcp.runners.McpPrincipalScopingTest,neqsim.mcp.runners.CompositionRunnerTest,neqsim.mcp.runners.RiskMatrixRunnerTest,neqsim.mcp.runners.LOPARunnerTest,neqsim.mcp.runners.ValidatorTest,neqsim.mcp.runners.EngineeringValidatorTest,neqsim.mcp.runners.ProcessComparisonRunnerTest,neqsim.mcp.runners.OperationalStudyRunnerTest,neqsim.mcp.runners.HazopScenarioRunnerTest,neqsim.mcp.runners.SafetySystemPerformanceRunnerTest,neqsim.mcp.runners.OpenDrainReviewRunnerTest,neqsim.mcp.runners.NorsokS001Clause10ReviewRunnerTest,neqsim.mcp.runners.ReportRunnerTest,neqsim.mcp.runners.SecurityRunnerTest,neqsim.mcp.runners.McpSecurityEnforcementTest,neqsim.mcp.runners.ResponseSizeGuardTest,neqsim.mcp.runners.CapabilitiesRunnerTest,neqsim.mcp.runners.McpEvidenceInventoryFoundationTests,neqsim.process.processmodel.MultistreamProcessJsonTest
+      AGENTIC_CONTRACT_TESTS: neqsim.mcp.runners.ModelRegistryTest,neqsim.mcp.runners.SessionRunnerTest,neqsim.mcp.runners.SessionRunnerContractTest,neqsim.mcp.runners.StatePersistenceRunnerTest,neqsim.mcp.runners.AutomationLoopRunnerTest,neqsim.mcp.runners.AutomationVariableWriteContractTest,neqsim.mcp.runners.McpRunnerContractTest,neqsim.mcp.runners.VisualizationRunnerTest,neqsim.mcp.runners.PluginRegistryContractTest,neqsim.mcp.runners.GeneralCapabilityRunnerTest,neqsim.mcp.runners.TaskSolverRunnerTest,neqsim.mcp.runners.StreamingRunnerTest,neqsim.mcp.runners.McpPrincipalScopingTest,neqsim.mcp.runners.CompositionRunnerTest,neqsim.mcp.runners.RiskMatrixRunnerTest,neqsim.mcp.runners.LOPARunnerTest,neqsim.mcp.runners.ValidatorTest,neqsim.mcp.runners.EngineeringValidatorTest,neqsim.mcp.runners.ProcessComparisonRunnerTest,neqsim.mcp.runners.OperationalStudyRunnerTest,neqsim.mcp.runners.HazopScenarioRunnerTest,neqsim.mcp.runners.SafetySystemPerformanceRunnerTest,neqsim.mcp.runners.OpenDrainReviewRunnerTest,neqsim.mcp.runners.NorsokS001Clause10ReviewRunnerTest,neqsim.mcp.runners.ReportRunnerTest,neqsim.mcp.runners.SecurityRunnerTest,neqsim.mcp.runners.McpSecurityEnforcementTest,neqsim.mcp.runners.ResponseSizeGuardTest,neqsim.mcp.runners.CapabilitiesRunnerTest,neqsim.mcp.runners.McpEvidenceInventoryFoundationTests,neqsim.mcp.runners.FlowsheetStudyTest,neqsim.process.processmodel.MultistreamProcessJsonTest
       SERVER_CONTRACT_TEST: neqsim.mcp.server.ResponseWireSizeTest
     steps:
       - name: Check out repository
@@ -221,6 +221,9 @@ jobs:
 
       - name: Run focused real-MCP security-management qualification
         run: cd neqsim-mcp-server && python tests/protocol/test_security_protocol.py
+
+      - name: Run focused real-MCP flowsheet-study qualification
+        run: cd neqsim-mcp-server && python tests/protocol/test_flowsheet_study_protocol.py
 
       - name: Run comprehensive real-MCP protocol regression
         run: cd neqsim-mcp-server && python tests/protocol/test_mcp_server.py
