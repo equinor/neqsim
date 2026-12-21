@@ -13,9 +13,9 @@
 
 ## Hard constraints (CI fails otherwise)
 
-- **Java 8 everywhere, tests included.** Never `var`, `List.of/Set.of/Map.of`,
-  `String.repeat` (use `StringUtils.repeat`), `isBlank/strip/lines` (use `trim()`),
-  text blocks, records, pattern-matching `instanceof`, `Optional.isEmpty()`.
+- **Build with JDK 21+.** Core code and tests under `src/` target Java 17.
+  MCP runners, catalogs, transport code and tests that depend on them belong
+  under `neqsim-mcp-server/src/` (Java 21). Keep core independent of MCP.
 - **Logging:** Log4j2 only (`private static final Logger logger = LogManager.getLogger(X.class);`,
   parameterized `logger.info("{}", v)`). Never `System.out/err.println`, also not in tests or examples.
 - **Spotless and staging:** After Java edits, run `./mvnw spotless:apply` (`.\mvnw.cmd` on Windows).
@@ -45,8 +45,8 @@
   run the current source, PMD and SpotBugs checks in `docs/development/CODE_HEALTH.md` locally
   with JDK 21 or newer; exact vendor and patch versions are not required. Generate fresh reports
   and inspect findings outside the blocking rules as well. The GitHub Actions check remains
-  authoritative for CI. Keep `pom.xml` and
-  `pomJava8.xml` coordinated and test dependency changes on actual Java 8. Do not loosen a
+  authoritative for CI. Test core dependency changes on Java 17
+  and verify server packaging on Java 21. Do not loosen a
   blocking rule merely to make a PR green. Record commands and exact-head results.
 - **Ruff is a required pre-push gate for Python changes:** run
   `uvx --from ruff==0.17.6 ruff check <changed .py/.ipynb files>` from the repository root.
@@ -79,7 +79,7 @@
   `test_no_implicit_interactive_login.py`; exceptions need `# quiet-ok: <reason>` / `# interactive-ok: <reason>`.
   Full rule: "Quiet by default" in each skills/agents repo's `CONTRIBUTING.md`.
 - **Agent/MCP coverage:** CI and release builds regenerate
-  `neqsim-agentic/src/main/resources/neqsim/mcp/engineering-coverage.json`; don't regenerate it routinely or edit it by
+  `neqsim-mcp-server/src/main/resources/neqsim/mcp/engineering-coverage.json`; don't regenerate it routinely or edit it by
   hand (merge conflicts: `docs/development/ENGINEERING_CAPABILITY_COVERAGE.md`). Register engineering
   operations with routes and evidence in `devtools/engineering_capabilities.json`; source presence is
   not validation.
@@ -137,10 +137,10 @@ and `@code-review` for independent code review. Commands and blocking rules live
   environment: `uv run --project devtools --locked python <script>`.
   Java not found → `uv run --project devtools --locked devtools/java_locator.py` / `ensure_java_home()` before declaring it missing.
 - **Build/test:** `mvnw.cmd install`; focused core test `mvnw.cmd -pl :neqsim-process test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
-  For a focused MCP/agent-tooling test (`neqsim.mcp`, `util.agentic`, `util.validation` facade, `integration`),
+  For a focused test that calls an MCP runner,
   first install core with `mvnw.cmd -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true`,
-  then use `mvnw.cmd -pl :neqsim-agentic test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
-  For Java 8 use `-f pomJava8.xml` on both commands. Do not suppress missing-test failures globally.
+  then use `mvnw.cmd -Pserver -pl :neqsim-mcp-server test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
+  Do not suppress missing-test failures globally.
   Static analysis `checkstyle:check spotbugs:check pmd:check`.
 - **Layering:** `ArchitectureLayeringTest` (core) fails when thermo/standards, fluidmechanics, pvtsimulation or
   `process.equipment` reach into a higher layer; move the type down instead of adding an exception

@@ -83,7 +83,7 @@ def test_inspect_reads_version_from_release_file(tmp_path):
 
 
 def test_find_installs_prefers_jdk_then_newest(tmp_path, monkeypatch):
-    old_jdk = _make_java_home(tmp_path, "jdk-11", version="11.0.22")
+    old_jdk = _make_java_home(tmp_path, "jdk-17", version="17.0.10")
     new_jdk = _make_java_home(tmp_path, "jdk-21", version="21.0.12.1")
     new_jre = _make_java_home(tmp_path, "jre-25", version="25.0.1", with_javac=False)
     monkeypatch.delenv("JAVA_HOME", raising=False)
@@ -97,13 +97,23 @@ def test_find_installs_prefers_jdk_then_newest(tmp_path, monkeypatch):
 
 
 def test_find_installs_skips_versions_below_minimum(tmp_path, monkeypatch):
-    _make_java_home(tmp_path, "jdk-7", version="1.7.0_80")
+    _make_java_home(tmp_path, "jdk-8", version="1.8.0_392")
+    _make_java_home(tmp_path, "jdk-16", version="16.0.2")
     monkeypatch.delenv("JAVA_HOME", raising=False)
     monkeypatch.setattr(jl, "_java_home_from_path", lambda **kwargs: None)
     monkeypatch.setattr(jl, "_registry_java_homes", list)
     monkeypatch.setattr(jl, "_glob_roots", lambda: [(str(tmp_path / "*"), "test")])
 
-    assert jl.find_java_installs(min_major=8) == []
+    assert jl.find_java_installs() == []
+
+
+@pytest.mark.parametrize("version", ["1.8.0_392", "16.0.2", "17.0.10"])
+def test_java_home_must_meet_core_runtime_minimum(tmp_path, monkeypatch, version):
+    home = _make_java_home(tmp_path, "jdk", version=version)
+    monkeypatch.setenv("JAVA_HOME", str(home))
+    expected = str(home) if version.startswith("17.") else None
+    assert jl.ensure_java_home() == expected
+    assert os.environ["JAVA_HOME"] == str(home)
 
 
 def test_inspect_jdk_requires_working_matching_java_and_javac(tmp_path, monkeypatch):

@@ -11,6 +11,9 @@
     <description>Model Context Protocol (MCP) server exposing NeqSim thermodynamic calculations and process simulation to LLMs</description>
 
     <properties>
+        <argLine></argLine>
+        <excludedTestGroups>slow,benchmark</excludedTestGroups>
+        <surefire.forkCount>1</surefire.forkCount>
         <quarkus.version>3.37.0</quarkus.version>
         <mcp-server.version>2.1.1</mcp-server.version>
         <!-- Keep in sync with ../pom.xml <revision> property until a parent/module build is used. -->
@@ -60,10 +63,10 @@
             <version>${mcp-server.version}</version>
         </dependency>
 
-        <!-- Framework-independent MCP runners; core is a transitive dependency. -->
+        <!-- Runners and transports share this module. Only the simulation library is required. -->
         <dependency>
             <groupId>com.equinor.neqsim</groupId>
-            <artifactId>neqsim-agentic</artifactId>
+            <artifactId>neqsim-process</artifactId>
             <version>${neqsim.version}</version>
         </dependency>
 
@@ -112,6 +115,16 @@
                 <includes><include>pfd_layout_check.py</include></includes>
             </resource>
         </resources>
+        <testResources>
+            <testResource>
+                <directory>src/test/resources</directory>
+            </testResource>
+            <!-- Exercise the same process inputs as the library's standalone intake tests. -->
+            <testResource>
+                <directory>${project.basedir}/../src/test/resources</directory>
+                <includes><include>engineering-intake/*.json</include></includes>
+            </testResource>
+        </testResources>
         <plugins>
             <plugin>
                 <groupId>io.quarkus</groupId>
@@ -141,10 +154,39 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.7.0</version>
                 <configuration>
+                    <!-- The runner tests read repository-relative evidence and fixtures. -->
+                    <workingDirectory>${project.basedir}/..</workingDirectory>
+                    <argLine>@{argLine} -Xmx3g --add-opens=java.base/java.util=ALL-UNNAMED
+                        --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED
+                        --add-opens=java.base/java.lang.reflect=ALL-UNNAMED</argLine>
+                    <runOrder>alphabetical</runOrder>
+                    <forkCount>${surefire.forkCount}</forkCount>
+                    <excludedGroups>${excludedTestGroups}</excludedGroups>
                     <systemPropertyVariables>
                         <java.util.logging.manager>org.jboss.logmanager.LogManager</java.util.logging.manager>
                     </systemPropertyVariables>
                 </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>0.8.16</version>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals><goal>prepare-agent</goal></goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>test</phase>
+                        <goals><goal>report</goal></goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-pmd-plugin</artifactId>
+                <version>3.28.0</version>
             </plugin>
         </plugins>
     </build>

@@ -8,8 +8,7 @@
 #   docker run -i --rm neqsim-mcp-server
 #
 # NOTE: Build the uber-jar first:
-#   cd .. && ./mvnw install -DskipTests -Dmaven.javadoc.skip=true
-#   cd neqsim-mcp-server && ../mvnw package -DskipTests -Dmaven.javadoc.skip=true
+#   (cd .. && ./mvnw -Pserver -pl :neqsim-mcp-server -am package -DskipTests -Dmaven.javadoc.skip=true)
 
 FROM eclipse-temurin:21-jre-alpine
 

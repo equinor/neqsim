@@ -11,7 +11,7 @@ REGRESSION = ROOT / (
     "src/test/java/neqsim/process/engineering/designcase/EngineeringCaseRunnerTest.java"
 )
 CASE_SHEET_FIXTURE = ROOT / (
-    "neqsim-agentic/src/test/resources/engineering-intake/turndown.sheet.json"
+    "src/test/resources/engineering-intake/turndown.sheet.json"
 )
 
 

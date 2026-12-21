@@ -1,6 +1,6 @@
 ---
 name: solve-task
-last_verified: "2026-12-15"
+last_verified: "2026-12-21"
 description: "Solves process-engineering problems using the NeqSim Java API with proportional depth: quick answer-first calculations, notebook-backed studies, or full reports. Delivers auditable task folders with validation evidence, runner-executed notebooks/scripts, and reports when needed. When NeqSim lacks a needed capability, extends it with Java classes and tests."
 context_skills:
 - neqsim-physics-explanations
@@ -350,7 +350,7 @@ then implement the improvement:
   content plant-agnostic, and follow each repo's front-matter/validation
   conventions.
 - **NeqSim code:** implement the missing/fixed Java class or method with full
-  JavaDoc and JUnit tests (Java 8, Spotless, Log4j2 per repo rules), record a
+  JavaDoc and JUnit tests (Java 17, Spotless, Log4j2 per repo rules), record a
   NIP in `neqsim_improvements.md`, and — when feasible — prepare it for a PR back
   to NeqSim so the next task has a better API.
 

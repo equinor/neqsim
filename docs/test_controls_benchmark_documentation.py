@@ -10,7 +10,6 @@ SECTION_INDEX = ROOT / "docs" / "benchmarks" / "index.md"
 REFERENCE_INDEX = ROOT / "docs" / "REFERENCE_MANUAL_INDEX.md"
 SOURCE = (
     ROOT
-    / "neqsim-agentic"
     / "src"
     / "main"
     / "java"
@@ -21,7 +20,6 @@ SOURCE = (
 )
 JAVA_TEST = (
     ROOT
-    / "neqsim-agentic"
     / "src"
     / "test"
     / "java"

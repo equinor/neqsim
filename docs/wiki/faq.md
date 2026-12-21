@@ -41,7 +41,7 @@ The project is developed by Equinor with contributions from the community. Conta
 ### What Java version is required?
 
 The standard Maven artifact and `neqsim-3.32.0.jar` require Java 17 or newer.
-Use the separate `neqsim-3.32.0-Java8.jar` release asset for Java 8 compatibility.
+NeqSim 4.0 drops the separate Java 8 build.
 The MCP server requires Java 21 or newer.
 
 ---

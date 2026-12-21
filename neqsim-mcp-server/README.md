@@ -869,60 +869,42 @@ If you want to build from source (for development or to use the latest unrelease
 
 | Requirement | Version | Notes                                                                      |
 | ----------- | ------- | -------------------------------------------------------------------------- |
-| JDK         | 21+     | Quarkus requires 21+. The modern library targets Java 17; `pomJava8.xml` builds the separately pinned Java 8 variant. |
+| JDK         | 21+     | Use JDK 21+ to build and run the server. The NeqSim library targets Java 17+. |
 | Maven       | 3.9+    | Or use the Maven wrapper (`mvnw` / `mvnw.cmd`) from the parent project |
-| NeqSim library | Matching reactor version | Install the core and MCP modules to the local Maven repo first (see below). |
+| NeqSim library | Matching reactor version | The Maven reactor builds the matching core from this checkout. |
 
 ### Build steps
 
-**1. Install NeqSim to local Maven repo** (from the parent neqsim directory):
+**1. Build the server and core together from the repository root**
 
 ```bash
 # Linux / macOS
-./mvnw install -DskipTests -Dmaven.javadoc.skip=true
+./mvnw -Pserver -pl :neqsim-mcp-server -am package -DskipTests -Dmaven.javadoc.skip=true
 
 # Windows
-.\mvnw.cmd install -DskipTests "-Dmaven.javadoc.skip=true"
+.\mvnw.cmd -Pserver -pl :neqsim-mcp-server -am package -DskipTests "-Dmaven.javadoc.skip=true"
 ```
 
-**2. Build the MCP server:**
+The `server` profile adds the Quarkus application to the reactor. Maven builds its
+`neqsim-process` dependency first. A separate install is unnecessary. The local
+runner is `neqsim-mcp-server/target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar`.
+Releases use the NeqSim version in the runner filename.
+
+**2. Verify the server from its module directory**
 
 ```bash
 cd neqsim-mcp-server
-
-# Linux / macOS (use public release version)
-../mvnw package -DskipTests -Dmaven.javadoc.skip=true
-
-# Linux / macOS (use local SNAPSHOT — matches parent pom revision)
-../mvnw package -DskipTests -Dmaven.javadoc.skip=true -Plocal-dev
-
-# Windows
-..\mvnw.cmd package -DskipTests "-Dmaven.javadoc.skip=true"
-
-# Windows (local SNAPSHOT)
-..\mvnw.cmd package -DskipTests "-Dmaven.javadoc.skip=true" -Plocal-dev
-```
-
-> **Tip:** The `-Plocal-dev` profile resolves NeqSim from Maven's configured local
-> repository using the SNAPSHOT version, so you can test MCP server changes
-> against unreleased NeqSim core changes without publishing a release.
-
-This produces: `target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar` (~55 MB).
-
-**3. Verify the server works:**
-
-```bash
 echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1.0.0"}}}' \
   | java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dquarkus.profile=stdio -jar target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar 2>/dev/null
 ```
 
-**4. Run the comprehensive test suite:**
+**3. Run the comprehensive test suite**
 
 ```bash
 python tests/protocol/test_mcp_server.py
 ```
 
-**5. (Optional) Test with MCP Inspector:**
+**4. Optionally test with MCP Inspector**
 
 ```bash
 npx @modelcontextprotocol/inspector java -jar target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar
@@ -1012,15 +994,11 @@ volume, not molar volume. Missing required targets return `MISSING_SPEC`.
 ## Architecture
 
 ```
-neqsim-mcp-server/                        # Separate Maven project (Java 21+)
-├── pom.xml                                # Quarkus 3.33.1 + quarkus-mcp-server 1.12.0
-├── tests/protocol/test_mcp_server.py                     # Comprehensive integration test suite
-└── src/main/java/neqsim/mcp/server/
-  ├── NeqSimTools.java                   # 74 @Tool-annotated MCP tools
-    ├── NeqSimResources.java               # 7 @Resource + 6 @ResourceTemplate (13 endpoints)
-    └── NeqSimPrompts.java                 # 9 @Prompt guided workflows
-
-Delegates to the framework-independent neqsim-mcp module (neqsim-mcp/src/main/java/neqsim/mcp/):
+neqsim-mcp-server/src/main/java/neqsim/mcp/
+├── server/                                # Quarkus transport and MCP bindings
+│   ├── NeqSimTools.java                   # 74 @Tool-annotated MCP tools
+│   ├── NeqSimResources.java               # 7 static resources and 7 templates
+│   └── NeqSimPrompts.java                 # 9 @Prompt guided workflows
 ├── runners/
 │   │  ── Core ──
 │   ├── FlashRunner.java                   # Flash calculations (9 flash types × 6 EOS)
@@ -1073,32 +1051,28 @@ Delegates to the framework-independent neqsim-mcp module (neqsim-mcp/src/main/ja
     └── SchemaCatalog.java                 # JSON Schema definitions for all 74 MCP tools
 ```
 
-The MCP server is a **thin Quarkus wrapper** around the framework-agnostic
-runner layer in `neqsim-agentic`, which depends on `neqsim-process`. The legacy
-`com.equinor.neqsim:neqsim` artifact remains the single-JAR distribution.
-The server is included in the reactor only with the `server` profile. This design means:
+The `neqsim-mcp-server` module owns the Quarkus bindings, framework-independent
+runners, catalogs, response models and engineering coverage resource. Keep
+simulation logic and reusable validation APIs in the root `src/` tree. The server
+depends on `neqsim-process` and calls these APIs directly.
 
-- **Stability** — Runners are tested with JUnit 5 tests in the neqsim project
-- **Portability** — Runners can be used with any other MCP framework, REST API, or CLI
-- **Separation** — The server can be extracted to a standalone repo by copying this directory
-- **Extensibility** — New domains are added as a Runner + a @Tool method, nothing else
+The default build produces the slim Maven artifact `com.equinor.neqsim:neqsim` and
+the standalone `neqsim-<version>-shaded.jar`. Both contain the simulation library.
+Use the separate `neqsim-mcp-server-<version>-runner.jar` for MCP tools.
 
 ---
 
 ## Testing
 
-### Unit Tests (Runner Layer)
+### Java tests
 
-The runner layer in `neqsim-agentic` has focused JUnit coverage across runners,
-schemas, examples, capability descriptors, standard response contracts, capability-graph metadata,
-setup templates, and validation behavior:
+From the repository root, install the matching core and run the server tests.
+The default suite covers the runners and transport. Add `-DexcludedTestGroups=`
+to include slow tests and benchmarks.
 
 ```bash
-# From the repository root, install the matching core dependency first
 ./mvnw -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
-
-# Run all MCP runner tests; fail if no selected tests execute
-./mvnw -pl :neqsim-agentic test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
+./mvnw -Pserver -pl :neqsim-mcp-server test
 ```
 
 ### Integration Tests (MCP Server)
@@ -1151,20 +1125,17 @@ python tests/protocol/test_mcp_server.py
 
 ## Troubleshooting
 
-### Build Fails — "Could not find artifact com.equinor.neqsim:neqsim-mcp"
+### Build Fails — "Could not find artifact com.equinor.neqsim:neqsim-process"
 
-The matching NeqSim library modules must be installed first:
-
-```bash
-cd ..  # go to parent neqsim directory
-./mvnw install -DskipTests -Dmaven.javadoc.skip=true
-```
+Build from the [repository root](#build-steps) with `-Pserver -pl :neqsim-mcp-server -am`
+to include the matching core. When building from this directory alone, install
+that version of `neqsim-process` first.
 
 ### Build Fails — "No matching toolchain found for JDK 21+"
 
-This project requires JDK 21+. Check with `java -version`.
-The parent neqsim project compiles with Java 8. Both can coexist — just ensure
-`JAVA_HOME` points to JDK 21+ when building this project.
+Check `java -version` and `./mvnw -version` from the repository root.
+Set `JAVA_HOME` to JDK 21+ for the build and MCP server. The core library
+can run on Java 17+.
 
 ### Server Hangs or Returns Garbled Output
 

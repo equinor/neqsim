@@ -2,7 +2,7 @@
 name: neqsim-code-hygiene
 version: "1.0.0"
 description: "Fix formatting, Checkstyle, Spotless, and JavaDoc build failures in NeqSim Java code. USE WHEN: the build fails on spotless:check, checkstyle:check, or javadoc:javadoc; a PR shows formatting/import-order/JavaDoc violations; or you edited any .java file and need to make it CI-clean. Covers the exact recurring errors (JavadocParagraph <p>, orphan </p> after lists, single-line @param/@return, import ordering, HTML5 tables, unused variables) and the fix-and-verify loop."
-last_verified: "2026-12-20"
+last_verified: "2026-12-21"
 ---
 
 # NeqSim Code Hygiene: Formatting, Checkstyle, Spotless & JavaDoc Fixes
@@ -11,7 +11,7 @@ This skill is the fix-it playbook for the code-quality gates that fail NeqSim CI
 `spotless:check` (formatting), `checkstyle:check` (style, imports, JavaDoc structure),
 and `javadoc:javadoc` (HTML5-valid JavaDoc). It maps each recurring error message to
 its exact cause and fix, and gives the mandatory verify loop. For the separate rule
-set on which Java **language features** are allowed, load `neqsim-java8-rules`.
+set on which Java **language features** are allowed, load `neqsim-java-rules`.
 Run the modern Maven build with JDK 21 or newer; the published library still targets
 Java 17. Checkstyle 14 cannot run in Maven on Java 17. Use `./mvnw -version` to
 check Maven's JVM, and run `validate` before standalone Checkstyle goals to get
@@ -288,11 +288,11 @@ platform cannot reproduce or certify a Windows-specific native failure.
 - [ ] `./mvnw javadoc:javadoc` passes (no orphan `</p>`, tables have `<caption>`, no plain-text `@see`)
 - [ ] Every method with a `throws` clause has a matching `@throws`
 - [ ] No `[deprecation]` warnings — call sites migrated to the successor named in the `@deprecated` tag
-- [ ] Code still compiles with Java 8 (see `neqsim-java8-rules`)
+- [ ] Code still compiles with Java 17 (see `neqsim-java-rules`)
 
 ## References
 
 - `.config/checkstyle_neqsim.xml` — Checkstyle rules (Google style + overrides)
 - `.config/neqsim_formatter.xml` — Eclipse formatter profile used by Spotless
-- `neqsim-java8-rules` skill — forbidden Java 9+ features and JavaDoc requirements
+- `neqsim-java-rules` skill — module targets and JavaDoc requirements
 - `AGENTS.md` — Spotless and JavaDoc mandates

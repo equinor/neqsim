@@ -122,7 +122,7 @@ product-specific demulsifier dose or modify the live separator streams.
 
 ## Output Requirements
 
-- Working, runnable code for every quoted number (Java 8 compatible — no `var`, no `List.of`).
+- Working, runnable code for every quoted number (Java 17 compatible).
 - A results table with units and the model that produced each value.
 - `standards_applied`, `key_results`, `uncertainty` and an assumptions/gaps list in
   `results.json`.

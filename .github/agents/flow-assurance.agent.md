@@ -1,6 +1,6 @@
 ---
 name: flow-assurance
-last_verified: "2026-12-15"
+last_verified: "2026-12-21"
 description: "Performs flow assurance studies using NeqSim — hydrate formation temperature and margin, MEG/methanol inhibitor dosing for wet-gas export and subsea lines, wax appearance temperature, asphaltene stability, naphthenate and organic-acid soap precipitation, CO2/H2S corrosion, metal-loss, on-bottom stability, free-span, global-buckling and pipe-soil screening, pipeline pressure drop, slug flow and thermal-hydraulic analysis. Steady-state and transient pipe flow with heat transfer."
 required_skills:
 - neqsim-phase-envelope
@@ -464,7 +464,7 @@ in `process.equipment.pipeline`; `ImpurityMonitor` in `process.measurementdevice
 ## Shared Skills
 - Flow assurance: See `neqsim-flow-assurance` skill for comprehensive hydrate/wax/corrosion/hydraulics patterns
 - CCS/hydrogen: See `neqsim-ccs-hydrogen` skill for CO2 pipeline and injection well patterns
-- Java 8 rules: See `neqsim-java8-rules` skill for forbidden features
+- Java 17 rules: See `neqsim-java-rules` skill
 - API patterns: See `neqsim-api-patterns` skill for fluid/equipment usage
 - Standards: See `neqsim-standards-lookup` skill for pipeline/corrosion standards database
 - Electrolyte systems: See `neqsim-electrolyte-systems` skill for scale and brine chemistry

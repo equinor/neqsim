@@ -1,7 +1,7 @@
 ---
 name: neqsim-version-bump-decision
 description: "USE WHEN: deciding whether a NeqSim project version request should be a patch or minor release. Classifies fixes, refactors, and additive features; checks Java serialization compatibility. Major-version decisions remain manual."
-last_verified: "2026-12-19"
+last_verified: "2026-12-21"
 ---
 
 # NeqSim Version Bump Decision
@@ -77,12 +77,12 @@ UID alone.
    distinguish it from draft releases, local tags and the current POM revision.
    Review the full candidate diff and release history from that base, including
    merged changes beyond the requested PR. Check whether the candidate version
-   already exists. Confirm the core revision in `pom.xml`, `pomJava8.xml`, and
+   already exists. Confirm the core revision in `pom.xml` and
    `neqsim-mcp-server/pom.xml`. The MCP server's own artifact version is
    separate; do not change it as part of a NeqSim core version bump. MCP CI
    checks that the MCP POM fallback revision matches the root core revision
-   and that the packaged runner embeds both `neqsim-agentic` and `neqsim-process` at
-   that revision with class files matching the reactor JARs; run
+   and that the server embeds matching `neqsim-process` metadata and classes
+   alongside the runner classes compiled from this checkout. Run
    `python neqsim-mcp-server/tests/protocol/test_artifact_version_contract.py`
    after packaging when validating this contract.
 2. Classify all included changes by the decision table and choose the
@@ -98,8 +98,8 @@ UID alone.
 5. Report the published base and target line, recommendation, target version,
    included changes, API and serialization evidence, tests run, and unresolved
    risks. If the user asks to apply the recommended patch/minor version, update
-   the coordinated project core revision in all three POMs and validate the
-   core, Java 8, and MCP Maven configurations. A default-branch push triggers
+   the coordinated project core revision in both POMs and validate the
+   library on Java 17 and MCP server on Java 21. A default-branch push triggers
    release asset builds only when the core POM revision changes; unrelated POM
    edits do not create a release. A version change normally creates a draft;
    `[publish-release]` in the head commit message requests publication. Do not

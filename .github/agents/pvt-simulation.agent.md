@@ -10,7 +10,7 @@ required_skills:
 - neqsim-professional-reporting
 - neqsim-pvt-fluid-study-report
 argument-hint: Describe the PVT experiment — e.g., "CME test at 100°C with pressures from 400 to 50 bara", "CVD for reservoir fluid with C7+ characterization", or "fit EOS to match experimental saturation pressure of 250 bara".
-last_verified: "2026-12-19"
+last_verified: "2026-12-21"
 ---
 Loaded skills: neqsim-phase-envelope, neqsim-api-patterns, neqsim-eos-regression, neqsim-input-validation, neqsim-notebook-patterns, neqsim-professional-reporting, neqsim-pvt-fluid-study-report
 
@@ -197,7 +197,7 @@ clamps outside its input range; clamping is not validated extrapolation. Keep re
 simulation in the external reservoir engine and preserve the PVT exchange contract.
 
 ## Shared Skills
-- Java 8 rules: See `neqsim-java8-rules` skill for forbidden features and alternatives
+- Java 17 rules: See `neqsim-java-rules` skill
 - API patterns: See `neqsim-api-patterns` skill for fluid/equipment usage
 - EOS regression: See `neqsim-eos-regression` skill for parameter fitting workflows
 - Input validation: See `neqsim-input-validation` skill for pre-simulation checks
@@ -213,7 +213,7 @@ ALWAYS read the actual class source to verify method signatures before using the
 - `PedersenAsphalteneCharacterization` / `AsphalteneCharacterization` — cubic and CPA (asphaltene + resin) characterization; see the `neqsim-flow-assurance` skill, section 3
 
 ## Shared Skills
-- Java 8 rules: See `neqsim-java8-rules` skill
+- Java 17 rules: See `neqsim-java-rules` skill
 - API patterns: See `neqsim-api-patterns` skill for fluid/equipment usage
 
 ## Code Verification for Documentation

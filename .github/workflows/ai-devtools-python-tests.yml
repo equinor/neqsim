@@ -8,7 +8,8 @@ on:
     paths:
       - "devtools/**"
       - "pom*.xml"
-      - "neqsim-agentic/pom*.xml"
+      - "neqsim-mcp-server/pom*.xml"
+      - "neqsim-distribution/pom*.xml"
       - ".github/skills/neqsim-process-scale/scripts/**"
       - ".github/hooks/run_uv.sh"
       - ".pre-commit-config.yaml"
@@ -34,12 +35,15 @@ on:
       - ".github/workflows/ai-devtools-python-tests.yml"
       - ".github/workflows/core-run-build-test-and-javadoc.yml"
       - ".github/workflows/publish-create-release-after-merge.yml"
+      - ".github/workflows/publish-build-mcp-server-release.yml"
+      - ".github/workflows/publish-package-to-maven-central.yml"
   push:
     branches: [master]
     paths:
       - "devtools/**"
       - "pom*.xml"
-      - "neqsim-agentic/pom*.xml"
+      - "neqsim-mcp-server/pom*.xml"
+      - "neqsim-distribution/pom*.xml"
       - ".github/skills/neqsim-process-scale/scripts/**"
       - ".github/hooks/run_uv.sh"
       - ".pre-commit-config.yaml"
@@ -65,6 +69,8 @@ on:
       - ".github/workflows/ai-devtools-python-tests.yml"
       - ".github/workflows/core-run-build-test-and-javadoc.yml"
       - ".github/workflows/publish-create-release-after-merge.yml"
+      - ".github/workflows/publish-build-mcp-server-release.yml"
+      - ".github/workflows/publish-package-to-maven-central.yml"
 
 jobs:
   windows-setup:

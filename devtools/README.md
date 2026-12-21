@@ -231,7 +231,7 @@ development and CI, use the uv project and committed lockfile.
 
 On a locked-down / corporate PC (e.g. no administrator rights), everything
 below installs into your **user profile** and needs **no elevation**.
-Prerequisites — Git, Python 3.11 or newer, a JDK, and VS Code — must already be
+Prerequisites — Git, Python 3.11 or newer, JDK 21+, and VS Code — must already be
 provisioned per-user (via your software portal or `winget --scope user`).
 
 ```powershell
@@ -250,7 +250,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned   # per-process
 .\install.ps1
 neqsim doctor --skip-jar  # checks the CLI setup before building the Java JAR
 
-# 3. Java build — needs a JDK. No admin? Let the installer fetch a PORTABLE JDK:
+# 3. Java build — needs JDK 21+. No admin? Let the installer fetch a PORTABLE JDK:
 .\install.ps1 -InstallJdk       # downloads Temurin into $env:USERPROFILE\.neqsim\jdk, sets user env vars
 # (or install a JDK manually and set JAVA_HOME yourself), then in a NEW terminal:
 .\mvnw.cmd install -DskipTests
@@ -538,6 +538,13 @@ Run the CLI without activating the project environment with
 
 This installs `neqsim_dev_setup` and the **`neqsim` CLI** into the project
 environment, so notebooks can import it without `sys.path` hacks.
+
+### Core and MCP runtimes
+
+The NeqSim library runs on Java 17 or newer. Use JDK 21 or newer to build
+the project and run the MCP server. In a source checkout, `neqsim_init()`
+starts JPype with core classes, resources and their Maven dependencies.
+Run the [MCP server](../neqsim-mcp-server/README.md) separately to use its tools.
 
 ### The `neqsim` CLI
 

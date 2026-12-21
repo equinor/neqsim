@@ -79,12 +79,12 @@ The [3.31.0 migration notes](docs/development/release-notes-3.31.0.md),
 [3.27.0 migration notes](docs/development/release-notes-3.27.0.md) and
 [3.26.0 migration notes](docs/development/release-notes-3.26.0.md) remain relevant
 when upgrading from an older version.
-Both release profiles use Sonatype publishing plugin 0.12.0, which removes
-the local Maven repository metadata that caused plugin 0.11.0 bundles to fail
-with Maven 3.10. Both profiles wait for Sonatype to report `PUBLISHED`;
-a successful build alone does not establish publication.
+The release profile uses Sonatype publishing plugin 0.12.0. It waits for
+`PUBLISHED` because a successful build alone does not establish publication.
+The [modular release guard](.github/WORKFLOWS.md) remains in place until
+reactor-wide signing, attachments and deployment are qualified.
 
-The program below is complete Java 8-compatible source. Run it with assertions enabled
+The program below targets Java 17. Run it with assertions enabled
 (`java -ea ReadmeQuickstart`) so invalid results fail visibly.
 
 ```java
@@ -404,12 +404,12 @@ The Quick Start above shows the core pattern (create a fluid, run a flash, and r
 pip install neqsim
 ```
 
-NeqSim Python gives you direct access to the full Java API via the `jneqsim` gateway. All Java classes are available, including thermodynamics, process equipment, PVT, standards, and more.
+NeqSim Python exposes the core Java API through `jneqsim`, including thermodynamics, process equipment, PVT and standards. Use the MCP server for its tool interfaces.
 
 ```python
 from neqsim import jneqsim
 
-# All Java classes accessible through jneqsim
+# Core library classes accessible through jneqsim
 SystemSrkEos = jneqsim.thermo.system.SystemSrkEos
 ProcessSystem = jneqsim.process.processmodel.ProcessSystem
 Stream = jneqsim.process.equipment.stream.Stream
@@ -479,7 +479,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned   # per-process
 .\install.ps1
 neqsim doctor          # verifies Python, Java/JDK, Maven wrapper, agents
 
-# 3. Java build — needs a JDK. No admin? Let the installer fetch a PORTABLE JDK:
+# 3. Java build — needs JDK 21+. No admin? Let the installer fetch a PORTABLE JDK:
 .\install.ps1 -InstallJdk       # downloads Temurin into $env:USERPROFILE\.neqsim\jdk, sets user env vars
 # (or install a JDK manually and set JAVA_HOME yourself), then in a NEW terminal:
 .\mvnw.cmd install -DskipTests
@@ -564,7 +564,7 @@ code .
 
 ```mermaid
 graph TB
-    subgraph core["NeqSim Core (Java 8+)"]
+    subgraph core["NeqSim Core (Java 17+)"]
         THERMO["Thermodynamics<br/>60+ EOS models"]
         PROCESS["Process Simulation<br/>33+ equipment types"]
         PVT["PVT Simulation"]
@@ -593,8 +593,8 @@ graph TB
 | I want to... | Use | Requires |
 |---|---|---|
 | Quick property lookup via LLM | [MCP Server](neqsim-mcp-server/) + any LLM client | Java 21+ (or Docker) |
-| Python scripting / Jupyter notebooks | `pip install neqsim` | Python 3.9+, JVM |
-| Embed in a Java application | Maven dependency | Java 17+ (default) or Java 8+ (use the `-Java8` artifact) |
+| Python scripting / Jupyter notebooks | `pip install neqsim` | Python 3.10+, Java 17+ |
+| Embed in a Java application | Maven dependency | Java 17+ |
 | Full engineering study with reports | `@solve-task` agent in VS Code | VS Code + GitHub Copilot |
 | .NET / MATLAB integration | [Language bindings](#other-language-bindings) | See linked repos |
 
@@ -603,10 +603,16 @@ graph TB
 | Component | Java Version | Notes |
 |---|---|---|
 | **NeqSim core library** | 17+ (default) | Default `neqsim` artifact targets Java 17 bytecode |
-| **NeqSim core library (`-Java8`)** | 8+ | Java 8 compatible artifact built from `pomJava8.xml` |
-| **MCP server** | 21+ | Quarkus-based; thin wrapper around core |
-| **Python users** | No Java coding | JVM bundled via jpype |
+| **Build from source** | 21+ | Maven builds the library with `--release 17` |
+| **MCP server** | 21+ | Runners, tool contracts and Quarkus transports |
+| **Python users** | 17+ | The Python gateway uses JPype to load the JVM |
 | **Running prebuilt MCP jar** | 21+ | Download from [releases](https://github.com/equinor/neqsim/releases) |
+
+The default Maven build produces the library. Choose `neqsim-<version>.jar`
+with its Maven dependencies or `neqsim-<version>-shaded.jar` for standalone use.
+Build the MCP server separately with `./mvnw -Pserver -pl :neqsim-mcp-server -am package`.
+See [the 4.0 migration guide](docs/development/BUILD.md#migrating-to-neqsim-40)
+for runtime requirements and changes to runner imports.
 
 #### Core modules
 

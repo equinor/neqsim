@@ -27,7 +27,7 @@ def test_dependency_classpath_uses_core_module(monkeypatch, tmp_path):
     assert neqsim_dev_setup._build_dependency_classpath(tmp_path) == [str(dependency)]
 
 
-def test_checkout_ignores_packaged_jars_and_prefers_relocated_mcp_outputs(monkeypatch, tmp_path):
+def test_checkout_uses_only_core_classes_and_dependencies(monkeypatch, tmp_path):
     target = tmp_path / "target"
     target.mkdir()
     (target / "neqsim-1.0.jar").touch()
@@ -53,15 +53,24 @@ def test_checkout_ignores_packaged_jars_and_prefers_relocated_mcp_outputs(monkey
     neqsim_dev_setup.neqsim_init(project_root=tmp_path, verbose=False)
 
     assert captured["classpath"] == [
-        str(tmp_path / "neqsim-agentic" / "target" / "classes"),
-        str(tmp_path / "neqsim-agentic" / "src" / "main" / "resources"),
         str(tmp_path / "target" / "classes"),
         str(tmp_path / "src" / "main" / "resources"),
         "dependency.jar",
     ]
 
 
-def test_compile_cleans_only_legacy_agentic_outputs(monkeypatch, tmp_path):
+def test_checkout_refreshes_core_built_before_validation_helpers_moved(tmp_path):
+    probe = tmp_path / neqsim_dev_setup._PROBE_ENTRY
+    probe.parent.mkdir(parents=True)
+    probe.touch()
+    assert not neqsim_dev_setup._has_compiled_classes(tmp_path)
+    helper = tmp_path / "neqsim/integration/ValidationFramework.class"
+    helper.parent.mkdir(parents=True)
+    helper.touch()
+    assert neqsim_dev_setup._has_compiled_classes(tmp_path)
+
+
+def test_compile_cleans_only_stale_mcp_outputs(monkeypatch, tmp_path):
     commands = []
 
     def run(command, **kwargs):
@@ -83,10 +92,10 @@ def test_compile_cleans_only_legacy_agentic_outputs(monkeypatch, tmp_path):
         assert commands[-1] == ["clean", "compile", "-q"]
         marker.unlink()
 
-    assert not neqsim_dev_setup._has_legacy_agentic_outputs(tmp_path)
+    assert not neqsim_dev_setup._has_stale_mcp_outputs(tmp_path)
 
 
-def test_legacy_output_forces_compile_even_when_both_modules_exist(
+def test_legacy_output_forces_compile_even_when_core_classes_exist(
     monkeypatch, tmp_path
 ):
     captured = []
@@ -112,9 +121,9 @@ def test_legacy_output_forces_compile_even_when_both_modules_exist(
     assert captured == [tmp_path]
 
 
-@pytest.mark.parametrize("pom_name", ["pom-process.xml", "pom-processJava8.xml"])
+@pytest.mark.parametrize("pom_name", ["pom.xml", "pom-process.xml"])
 def test_dependency_classpath_cache(tmp_path, monkeypatch, pom_name):
-    """A changed process module POM or missing dependency triggers cache regeneration."""
+    """A changed parent or process module POM or missing dependency triggers cache regeneration."""
     pom = tmp_path / pom_name
     pom.write_text("original", encoding="utf-8")
     first = tmp_path / "first.jar"

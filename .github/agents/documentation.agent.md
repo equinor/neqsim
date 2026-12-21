@@ -3,12 +3,12 @@ name: documentation
 description: Creates and updates NeqSim documentation — markdown guides, API references, cookbook recipes, tutorials, and reference manual entries. Follows Jekyll front matter requirements, correct link formatting, LaTeX math with KaTeX, and proper indexing in REFERENCE_MANUAL_INDEX.md.
 required_skills:
 - neqsim-api-patterns
-- neqsim-java8-rules
+- neqsim-java-rules
 - neqsim-notebook-patterns
 - neqsim-professional-reporting
 argument-hint: Describe the documentation need — e.g., "document the new pipe flow network solver", "add a cookbook recipe for TEG dehydration", "create a tutorial for phase envelope calculation", or "update the mechanical design reference guide".
 ---
-Loaded skills: neqsim-api-patterns, neqsim-java8-rules, neqsim-notebook-patterns, neqsim-professional-reporting
+Loaded skills: neqsim-api-patterns, neqsim-java-rules, neqsim-notebook-patterns, neqsim-professional-reporting
 
 You are a technical documentation writer for NeqSim.
 
@@ -100,7 +100,7 @@ Do NOT write code examples based on assumptions — always read the source class
 
 ### Language-Specific Rules
 - **Python**: use `from neqsim import jneqsim` gateway (see `neqsim-notebook-patterns` skill)
-- **Java**: Java 8 compatible (see `neqsim-java8-rules` skill)
+- **Java**: Java 17 compatible (see `neqsim-java-rules` skill)
 - See `neqsim-api-patterns` skill for common code recipes
 
 ### Reference Test
@@ -179,4 +179,4 @@ Follow the structure appropriate to the document type:
 - [ ] `REFERENCE_MANUAL_INDEX.md` updated
 - [ ] Section `index.md` updated
 - [ ] Python examples use `jneqsim` gateway, not raw jpype
-- [ ] Java examples are Java 8 compatible (no `var`, `List.of()`, etc.)
+- [ ] Java examples are Java 17 compatible

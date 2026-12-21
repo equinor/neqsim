@@ -1,7 +1,7 @@
 ---
 name: neqsim-lng-liquefaction
 description: "LNG liquefaction modelling in NeqSim. USE WHEN: building or sizing a liquefaction plant (SMR, DMR, C3MR, nitrogen expander), calibrating a mixed refrigerant, computing liquefaction specific energy or power, scaling to trains, choosing gas-turbine against electric drive and the resulting carbon intensity, or sizing LNG storage and cargo loading. Covers LNGProcessBuilder, LNGProcessModel, specific-energy validation and phase-state checks."
-last_verified: "2026-12-14"
+last_verified: "2026-12-21"
 ---
 
 # LNG liquefaction with NeqSim
@@ -187,7 +187,7 @@ Use these classes for LNG storage and voyage ageing; they complement, not replac
 | `MethaneNumberCalculator` | `neqsim.process.equipment.lng` | Methane-number calculation from gas composition; `calculate(Map<String,Double>)` |
 | `LNGTank`, `Tank`, `MountainCavern`, `VesselDepressurization` | `neqsim.process.equipment.tank` | Storage equipment, cavern and vessel depressurization models; use the equipment-specific API and tests before combining with ageing scenarios |
 
-Minimal Java 8 ageing pattern, following the source example:
+Minimal Java 17 ageing pattern, following the source example:
 
 ```java
 SystemInterface lng = new SystemSrkEos(111.0, 1.013);

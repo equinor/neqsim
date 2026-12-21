@@ -13,7 +13,7 @@ repos:
         name: PMD Unused Java Locals
         entry: bash ./mvnw -B -ntp -pl :neqsim-process -Pcode-health-source pmd:check
         language: system
-        files: ^(neqsim-agentic/)?src/(main|test)/java/.*\.java$
+        files: ^(neqsim-mcp-server/)?src/(main|test)/java/.*\.java$
         pass_filenames: false
         stages: [pre-commit]
       - id: ruff-devtools

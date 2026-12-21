@@ -14,7 +14,6 @@ on:
       - release/*
     paths:
       - 'pom*.xml'
-      - 'neqsim-agentic/**'
       - 'neqsim-distribution/pom*.xml'
       - 'neqsim-mcp-server/**'
 
@@ -42,14 +41,16 @@ jobs:
       - name: Regenerate engineering capability inventory for this commit
         run: python3 devtools/build_engineering_coverage.py
 
-      - name: Install MCP library and process dependency
-        run: mvn -B -pl :neqsim-agentic -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true -ntp
+      - name: Install the exact NeqSim process library
+        run: mvn -B -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true -ntp
 
       - name: Build MCP server uber-jar
         run: |
           NEQSIM_VERSION=$(mvn -N help:evaluate -Dexpression=project.version -q -DforceStdout)
-          cd neqsim-mcp-server && mvn -B package -Dneqsim.version="$NEQSIM_VERSION" -DskipTests -Dmaven.javadoc.skip=true -ntp
+          cd neqsim-mcp-server && mvn -B package -Dneqsim.version="$NEQSIM_VERSION" -DskipTests -Djacoco.skip=true -Dmaven.javadoc.skip=true -ntp
 
+      - name: Verify MCP runner classes and embedded core version
+        run: python3 neqsim-mcp-server/tests/protocol/test_artifact_version_contract.py
       - name: Verify the packaged engineering capability inventory
         working-directory: neqsim-mcp-server
         run: python3 tests/protocol/test_capability_protocol.py
@@ -95,7 +96,7 @@ jobs:
 
       - name: Reject unqualified modular release
         run: |
-          if [[ -f pom-process.xml || -f pom-processJava8.xml ]]; then
+          if [[ -f pom-process.xml ]]; then
             echo "::error::Modular NeqSim release is blocked until reactor-wide packaging and publication are qualified."
             exit 1
           fi

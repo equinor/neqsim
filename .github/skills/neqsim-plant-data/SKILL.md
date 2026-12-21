@@ -1,7 +1,7 @@
 ---
 name: neqsim-plant-data
 description: "Connecting NeqSim simulations to plant historian data via tagreader. USE WHEN: reading OSIsoft PI or Aspen IP.21 data, building equipment tag maps, comparing simulated vs measured values, running digital-twin loops, or extracting event windows for water-hammer screening. Covers tagreader API, tag mapping, data quality, mock data, model-vs-plant comparison and valve/pump transient snapshots."
-last_verified: "2026-11-26"
+last_verified: "2026-12-21"
 ---
 
 # Plant Data Integration with Tagreader
@@ -978,10 +978,13 @@ rca_input = {
     },
 }
 
-# 6. Run RCA
-RootCauseRunner = ns.JClass("neqsim.mcp.runners.RootCauseRunner")
-result = json.loads(str(RootCauseRunner.run(json.dumps(rca_input))))
+# 6. Prepare the MCP call for the configured server.
+tool_name = "runRootCauseAnalysis"
+arguments = {"rcaJson": json.dumps(rca_input)}
 ```
+
+Pass `tool_name` and `arguments` to the configured MCP client. The server owns
+`RootCauseRunner`. For in-process execution, use `RootCauseAnalyzer` directly.
 
 ### Key Points
 

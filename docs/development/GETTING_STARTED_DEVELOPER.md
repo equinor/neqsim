@@ -19,10 +19,9 @@ description: From git clone to first contribution in 30 minutes - environment se
 - VS Code with [Java Extension Pack](https://marketplace.visualstudio.com/items?itemName=vscjava.vscode-java-pack)
 - Python 3.11+ (for repository tooling, reports, and Jupyter notebook development)
 
-NeqSim source remains Java 8 compatible, and a separate Java 8 artifact is published for
-compatibility. The standard artifact and supported Python gateway use Java 17 or newer;
-building the standard artifact requires JDK 21 or newer. Do not silently substitute the Java 8
-artifact for the standard build.
+The standard artifact and supported Python gateway use Java 17 or newer.
+The MCP server requires Java 21 and is built with the optional `-Pserver` profile.
+Use JDK 21 or newer for the repository build.
 
 **Verify Installation:**
 ```powershell
@@ -142,7 +141,7 @@ Choose the contribution type that fits your goal:
    - Describe what changed and why
 
 **Example PR checklist**:
-- [ ] Code compiles with Java 8
+- [ ] Core code compiles for Java 17
 - [ ] Tests added and passing
 - [ ] Static analysis passes (checkstyle, spotbugs, pmd)
 - [ ] JavaDoc added for public methods
@@ -376,15 +375,11 @@ python generate_manual.py
 
 **Fix any issues** before pushing. CI runs the same checks.
 
-### Java 8 Compatibility (CRITICAL)
+### Java compatibility
 
-**All code MUST compile with Java 8.** Never use:
-- `var` → Use explicit types
-- `List.of()` → Use `Arrays.asList()`
-- `String.repeat()` → Use `StringUtils.repeat()`
-- Text blocks `"""..."""` → Regular strings with `\n`
-
-See [AGENT_REFERENCE.md](AGENT_REFERENCE.md) (Part B, Java 8 Compatibility) for complete list.
+Use Java 17 language features and APIs for core sources and tests. Keep MCP
+dependencies and tests under `neqsim-mcp-server/src/`. See the
+[build guide](BUILD.md) for module selection and packaging.
 
 ---
 

@@ -305,6 +305,6 @@ Use this to:
 ## Next Steps
 
 - [MCP Server Reference](../integration/mcp_server_guide.md) — full tool documentation
-- [MCP Core Layer](../integration/mcp_neqsim_core_layer.md) — architecture and extension
+- [MCP Server Runners](../integration/mcp_neqsim_core_layer.md) — architecture and extension
 - [AI Agentic Programming](../integration/ai_agentic_programming_intro.md) — broader agentic patterns
 - [Process JSON Format](../integration/web_api_json_process_builder.md) — detailed process definition schema

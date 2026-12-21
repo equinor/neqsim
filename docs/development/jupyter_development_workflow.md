@@ -73,9 +73,11 @@ fluid.setMixingRule("classic")
 
 `neqsim_init()` starts a JVM with this classpath (in priority order):
 
-1. **`neqsim-agentic/target/classes/`** and its source resources — agentic classes
-2. **`target/classes/`** and **`src/main/resources/`** — process classes and resources
-3. **Maven runtime dependencies** — third-party libraries resolved from the process POM
+1. **`target/classes/`** and **`src/main/resources/`** for process classes, validation and resources
+2. **Maven runtime dependencies** resolved from the process POM
+
+MCP runners belong to the Java 21 server. Use the [MCP client interface](../integration/mcp_server_guide.md)
+to call tools from a notebook.
 
 Packaged NeqSim JARs are not placed on the source-checkout classpath. Restart the
 kernel after recompiling so the JVM loads the new classes.

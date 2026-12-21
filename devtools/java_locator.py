@@ -41,6 +41,7 @@ JavaInstall = collections.namedtuple(
     "JavaInstall", "home major is_jdk jvm_library source"
 )
 
+CORE_MIN_JAVA = 17
 MCP_MIN_JAVA = 21
 _IS_WINDOWS = sys.platform.startswith("win")
 _IS_MAC = sys.platform == "darwin"
@@ -413,7 +414,7 @@ def _glob_roots():
     return patterns
 
 
-def find_java_installs(min_major=8, probe_limit=8):
+def find_java_installs(min_major=CORE_MIN_JAVA, probe_limit=8):
     """Find usable Java installations, best first.
 
     Ranking prefers a full JDK over a JRE and then the newest version, so a
@@ -451,7 +452,7 @@ def find_java_installs(min_major=8, probe_limit=8):
             continue
         if install.major is None:
             probes += 1
-        if install.major is None or install.major >= min_major:
+        elif install.major >= min_major:
             found[key] = install
     return sorted(found.values(), key=lambda i: (i.is_jdk, i.major or 0), reverse=True)
 
@@ -522,7 +523,7 @@ def find_jdk_installs(min_major=MCP_MIN_JAVA, deadline=None):
     return sorted(found.values(), key=lambda install: install.major, reverse=True)
 
 
-def find_java_home(min_major=8):
+def find_java_home(min_major=CORE_MIN_JAVA):
     """Return the best usable Java home on this machine.
 
     @param min_major the lowest acceptable Java major version
@@ -532,7 +533,7 @@ def find_java_home(min_major=8):
     return installs[0].home if installs else None
 
 
-def ensure_java_home(min_major=8, verbose=False):
+def ensure_java_home(min_major=CORE_MIN_JAVA, verbose=False):
     """Make a JVM discoverable to this process when Java is installed but hidden.
 
     Leaves an existing ``JAVA_HOME`` untouched. If it is invalid, returns None
@@ -546,7 +547,10 @@ def ensure_java_home(min_major=8, verbose=False):
     """
     current = os.environ.get("JAVA_HOME", "").strip()
     if current:
-        return current if _inspect(current, "JAVA_HOME") else None
+        install = _inspect(current, "JAVA_HOME")
+        if install is None or install.major is None or install.major < min_major:
+            return None
+        return current
     installs = find_java_installs(min_major=min_major)
     if not installs:
         return None

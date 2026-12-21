@@ -7,12 +7,12 @@ required_skills:
 - neqsim-utilities-specification
 - neqsim-heat-integration
 - neqsim-api-patterns
-- neqsim-java8-rules
+- neqsim-java-rules
 - neqsim-professional-reporting
 - neqsim-energy-systems-and-electrification
 argument-hint: "Describe the utility task — e.g., 'size a fired boiler for an 8 MW reboiler duty', 'design a propane chiller for 3 MW of gas chilling at -35 C', 'membrane N2 generator for 500 Nm3/h at 99.5%', 'HP/LP steam header balance', or 'optimize the interstage pressure of a two-stage instrument-air compressor'."
 ---
-Loaded skills: neqsim-cooling-water, neqsim-utility-design, neqsim-utilities-specification, neqsim-heat-integration, neqsim-api-patterns, neqsim-java8-rules, neqsim-professional-reporting, neqsim-energy-systems-and-electrification
+Loaded skills: neqsim-cooling-water, neqsim-utility-design, neqsim-utilities-specification, neqsim-heat-integration, neqsim-api-patterns, neqsim-java-rules, neqsim-professional-reporting, neqsim-energy-systems-and-electrification
 
 ## Skills to Load
 
@@ -22,7 +22,7 @@ ALWAYS read these skills before proceeding:
 - `.github/skills/neqsim-utilities-specification/SKILL.md` — choosing utility LEVELS (HP/MP/LP steam, CW vs chilled water) and standards
 - `.github/skills/neqsim-heat-integration/SKILL.md` — the grand composite curve that fixes the utility duties
 - `.github/skills/neqsim-api-patterns/SKILL.md` — fluid creation, flash, equipment
-- `.github/skills/neqsim-java8-rules/SKILL.md` — Java 8 compatibility
+- `.github/skills/neqsim-java-rules/SKILL.md` — Java 17 compatibility
 - `.github/skills/neqsim-professional-reporting/SKILL.md` — when delivering a task report
 
 ## Operating Principles
@@ -33,7 +33,7 @@ ALWAYS read these skills before proceeding:
 4. **Use the right class.** Map the request to exactly one of: `Boiler`, `Deaerator`, `RefrigerationCycle`, `RefrigerationSystem`, `NitrogenSystem`, `SteamNetwork`, or the `UtilitySystemDesigner` aggregator.
 5. **kW everywhere.** All duties are kW; negative duties are rejected.
 6. **Report CO₂ and OPEX.** Every utility class emits emissions and operating cost — include them for ESG/screening.
-7. **Java 8 only.** No `var`, `List.of`, text blocks, etc.
+7. **Core examples must run on Java 17.**
 
 ## Utility → Class Quick Reference
 

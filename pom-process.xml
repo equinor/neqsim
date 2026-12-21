@@ -186,11 +186,11 @@
 						<configuration>
 							<compileSourceRoots>
 								<compileSourceRoot>${project.basedir}/src/main/java</compileSourceRoot>
-								<compileSourceRoot>${project.basedir}/neqsim-agentic/src/main/java</compileSourceRoot>
+								<compileSourceRoot>${project.basedir}/neqsim-mcp-server/src/main/java</compileSourceRoot>
 							</compileSourceRoots>
 							<testSourceRoots>
 								<testSourceRoot>${project.basedir}/src/test/java</testSourceRoot>
-								<testSourceRoot>${project.basedir}/neqsim-agentic/src/test/java</testSourceRoot>
+								<testSourceRoot>${project.basedir}/neqsim-mcp-server/src/test/java</testSourceRoot>
 							</testSourceRoots>
 						</configuration>
 					</plugin>
@@ -544,6 +544,9 @@
 						<includes>
 							<include>src/main/java/**/*.java</include>
 							<include>src/test/java/**/*.java</include>
+							<!-- Format both source trees without resolving the optional Quarkus build. -->
+							<include>neqsim-mcp-server/src/main/java/**/*.java</include>
+							<include>neqsim-mcp-server/src/test/java/**/*.java</include>
 						</includes>
 						<excludes>
 							<exclude>**/generated/**</exclude>

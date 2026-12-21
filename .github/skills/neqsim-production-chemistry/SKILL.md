@@ -1,7 +1,7 @@
 ---
 name: neqsim-production-chemistry
 description: "NeqSim workflows for selecting and dosing scale, corrosion, hydrate, wax and asphaltene inhibitors, scavengers, biocides, demulsifiers, antifoam and pH adjusters. Use for chemical cocktail compatibility, dose and performance, produced-water and formation-water blending, silica and silicate scaling, or chemical root-cause analysis."
-last_verified: "2026-12-05"
+last_verified: "2026-12-21"
 ---
 
 # Production Chemistry with NeqSim
@@ -626,8 +626,7 @@ List<Map<String, Object>> tornado = unc.getTornado();
 ```
 
 Feed `p10/p50/p90` and `tornado` straight into the `uncertainty` block of `results.json`
-(`neqsim-professional-reporting`). Java 8: use an anonymous `ToDoubleFunction`, not a lambda,
-if the surrounding code style requires it — both compile.
+(`neqsim-professional-reporting`). Use a `ToDoubleFunction` lambda or an anonymous class to match the surrounding code.
 
 ## 10. MCP Tools
 

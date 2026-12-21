@@ -1,6 +1,6 @@
 ---
 name: thermo-fluid
-last_verified: "2026-12-19"
+last_verified: "2026-12-21"
 description: Creates NeqSim thermodynamic fluids, selects EOS and mixing rules (SRK, PR, CPA, Huron Vidal, NRTL), and runs flashes and PT phase envelopes. Handles oil characterization, polar systems, water-glycol freezing diagrams, multiphase checks, phase stability, dew/bubble curves and critical points. Selects physical-property models for density, viscosity, thermal conductivity, binary/effective diffusion and gas-oil-water interfacial tension, with phase guards and validation.
 context_skills:
 - neqsim-physics-explanations
@@ -305,7 +305,7 @@ physical dew side from the cricondentherm as described in `neqsim-phase-envelope
 
 ## Shared Skills
 - Phase envelopes: See `neqsim-phase-envelope` for generation, plotting, interpretation, solver diagnostics, and regression rules
-- Java 8 rules: See `neqsim-java8-rules` skill for forbidden features and alternatives
+- Java 17 rules: See `neqsim-java-rules` skill
 - EOS regression: See `neqsim-eos-regression` skill for parameter fitting workflows
 - Electrolyte systems: See `neqsim-electrolyte-systems` skill for brine/ion setup
 - Input validation: See `neqsim-input-validation` skill for pre-simulation checks

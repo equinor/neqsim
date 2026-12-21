@@ -1,13 +1,11 @@
-#!/usr/bin/env python3
 """Determine whether a Git diff changes executable Java source."""
 
 import argparse
 import subprocess
 import sys
-from typing import List
 
 
-def _append_space_if_needed(output: List[str]) -> None:
+def _append_space_if_needed(output: list[str]) -> None:
     """Keep adjacent Java tokens separate after removing a comment."""
     if output and output[-1] not in " \t\f\r\n":
         output.append(" ")
@@ -94,15 +92,15 @@ def remove_java_comments(source: str) -> str:
     return "".join(output).strip(" \t\f\r\n")
 
 
-def _git_output(arguments: List[str]) -> str:
+def _git_output(arguments: list[str]) -> str:
     """Run Git and return its UTF-8 output."""
     return subprocess.check_output(arguments, text=True, encoding="utf-8")
 
 
 def java_code_changed(base: str, head: str) -> bool:
     """Compare changed Java files after removing comments."""
-    _git_output(["git", "cat-file", "-e", "{}^{{commit}}".format(base)])
-    _git_output(["git", "cat-file", "-e", "{}^{{commit}}".format(head)])
+    _git_output(["git", "cat-file", "-e", f"{base}^{{commit}}"])
+    _git_output(["git", "cat-file", "-e", f"{head}^{{commit}}"])
     paths = _git_output(
         ["git", "diff", "--no-renames", "--name-only", "-z", base, head, "--", "*.java"]
     ).split("\0")
@@ -111,13 +109,14 @@ def java_code_changed(base: str, head: str) -> bool:
         if not path:
             continue
         try:
-            before = _git_output(["git", "show", "{}:{}".format(base, path)])
-            after = _git_output(["git", "show", "{}:{}".format(head, path)])
+            before = _git_output(["git", "show", f"{base}:{path}"])
+            after = _git_output(["git", "show", f"{head}:{path}"])
         except subprocess.CalledProcessError:
             # Added/deleted files or an unreadable blob must run the tests.
             return True
         # Java translates Unicode escapes before tokenization, including in
-        # comments. Text blocks are outside the Java 8 source contract.
+        # comments. Treat Java 17 text blocks as code changes because this
+        # comment scanner only recognizes ordinary string and char literals.
         if any("\\u" in source or '"""' in source for source in (before, after)):
             return True
         if remove_java_comments(before) != remove_java_comments(after):
@@ -135,7 +134,7 @@ def main() -> int:
         print("true" if java_code_changed(args.base, args.head) else "false")
     except (subprocess.CalledProcessError, ValueError) as error:
         print(
-            "Could not compare Java source commits: {}".format(error), file=sys.stderr
+            f"Could not compare Java source commits: {error}", file=sys.stderr
         )
         return 2
     return 0

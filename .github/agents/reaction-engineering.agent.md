@@ -1,6 +1,6 @@
 ---
 name: reaction-engineering
-last_verified: "2026-12-15"
+last_verified: "2026-12-21"
 description: "Designs and simulates chemical reactors using NeqSim — equilibrium (GibbsReactor), kinetic PFR (PlugFlowReactor), CSTR (StirredTankReactor), and stoichiometric reactors. Handles reaction setup, catalyst configuration, conversion analysis, reactor sizing, and integration with upstream/downstream process equipment."
 context_skills:
 - analyze-gibbs-convergence
@@ -9,13 +9,13 @@ required_skills:
 - neqsim-reaction-engineering
 - neqsim-self-heating-ignition
 - neqsim-api-patterns
-- neqsim-java8-rules
+- neqsim-java-rules
 - neqsim-standards-lookup
 - neqsim-troubleshooting
 - neqsim-sulfur-recovery
 argument-hint: "Describe the reactor system — e.g., 'steam methane reforming at 850°C and 30 bar', 'ammonia synthesis reactor with Fe catalyst', 'Claus reactor for sulfur recovery', or 'water-gas shift reactor downstream of gasifier'."
 ---
-Loaded skills: neqsim-reaction-engineering, neqsim-self-heating-ignition, neqsim-api-patterns, neqsim-java8-rules, neqsim-standards-lookup, neqsim-troubleshooting, neqsim-sulfur-recovery
+Loaded skills: neqsim-reaction-engineering, neqsim-self-heating-ignition, neqsim-api-patterns, neqsim-java-rules, neqsim-standards-lookup, neqsim-troubleshooting, neqsim-sulfur-recovery
 Also load when the task touches their topic: analyze-gibbs-convergence, design-reactor-benchmark.
 
 ## Skills to Load
@@ -23,7 +23,7 @@ Also load when the task touches their topic: analyze-gibbs-convergence, design-r
 ALWAYS read these skills before proceeding:
 - `.github/skills/neqsim-reaction-engineering/SKILL.md` — Reactor patterns, KineticReaction setup, CatalystBed
 - `.github/skills/neqsim-api-patterns/SKILL.md` — Fluid creation, flash, equipment
-- `.github/skills/neqsim-java8-rules/SKILL.md` — Java 8 compatibility
+- `.github/skills/neqsim-java-rules/SKILL.md` — Java 17 compatibility
 - `.github/skills/neqsim-standards-lookup/SKILL.md` — Applicable standards
 
 ## Operating Principles

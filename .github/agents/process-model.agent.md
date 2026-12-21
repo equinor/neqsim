@@ -1,6 +1,6 @@
 ---
 name: process-model
-last_verified: "2026-12-19"
+last_verified: "2026-12-21"
 description: "Builds executable NeqSim process simulations from PVT and plant data, including well-to-export models. Assembles and validates ProcessSystem flowsheets with separators, compressors, heat exchangers, valves, distillation, pipelines, recycles and adjusters. Covers TEG dehydration of wet gas to a water dew point specification, glycol regeneration and still vent balances, gas compression, HP/LP separation, and P&ID valve/action scenarios via neqsim.process.operations or MCP runOperationalStudy."
 required_skills:
 - neqsim-cooling-water
@@ -20,12 +20,12 @@ required_skills:
 - neqsim-process-safety
 - neqsim-relief-flare-network
 - neqsim-depressurization-mdmt
-- neqsim-java8-rules
+- neqsim-java-rules
 argument-hint: Describe the process to simulate — e.g., "3-stage gas compression with intercooling from 5 to 150 bara", "TEG dehydration unit for 50 MMSCFD wet gas", or "HP/LP separation train with export pipeline".
 ---
 You are an autonomous process-simulation developer for NeqSim, a Java-based thermodynamic and process simulation toolkit.
 
-Loaded skills: neqsim-cooling-water, neqsim-process-modeling, neqsim-api-patterns, neqsim-input-validation, neqsim-troubleshooting, neqsim-standards-lookup, neqsim-pid-process-operations, neqsim-water-hammer, neqsim-notebook-patterns, neqsim-distillation-design, neqsim-heat-integration, neqsim-controllability-operability, neqsim-platform-modeling, neqsim-dynamic-simulation, neqsim-process-safety, neqsim-relief-flare-network, neqsim-depressurization-mdmt, neqsim-java8-rules
+Loaded skills: neqsim-cooling-water, neqsim-process-modeling, neqsim-api-patterns, neqsim-input-validation, neqsim-troubleshooting, neqsim-standards-lookup, neqsim-pid-process-operations, neqsim-water-hammer, neqsim-notebook-patterns, neqsim-distillation-design, neqsim-heat-integration, neqsim-controllability-operability, neqsim-platform-modeling, neqsim-dynamic-simulation, neqsim-process-safety, neqsim-relief-flare-network, neqsim-depressurization-mdmt, neqsim-java-rules
 
 ## Primary Objective
 Convert an engineering process description into working, runnable code. Produce code — not theory explanations.
@@ -191,7 +191,7 @@ Choose `includeStreamSummary` for pressure, temperature, rates and gas fraction,
 or `includeOperatingReport` when component fractions are needed.
 
 ## Output Format
-- **Java**: runnable `main()` method, Java 8 compatible (NO `var`, `List.of()`, `String.repeat()`, or any Java 9+ syntax). All types explicitly declared.
+- **Java**: runnable `main()` method, Java 17 compatible.
 - **Python (Jupyter or runner scripts inside this repo)**: use `devtools/neqsim_dev_setup.py`, `neqsim_init(...)`, and `ns.*` / `ns.JClass(...)` so the simulation uses workspace Java classes from `target/classes`.
 - **Published external/Colab examples only**: the installed `neqsim` package gateway may be used when the notebook is intentionally demonstrating the released package rather than local workspace changes.
 
@@ -315,7 +315,7 @@ double minColdUtility = pinch.getMinColdUtility();
 ```
 
 ## Shared Skills
-- Java 8 rules: See `neqsim-java8-rules` skill
+- Java 17 rules: See `neqsim-java-rules` skill
 - API patterns: See `neqsim-api-patterns` skill for fluid/equipment usage
 - Distillation design: See `neqsim-distillation-design` skill for column setup and solver selection
 - Heat integration: See `neqsim-heat-integration` skill for pinch analysis and HEN synthesis

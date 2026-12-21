@@ -1,7 +1,7 @@
 ---
 name: mechanical-design
 description: "Performs mechanical design and CAPEX for process equipment and systems - wall thickness, pipeline limit states, free span/VIV, pipe-soil, global buckling, corroded-pipe screening, materials, weight, equipment datasheets and AACE-class cost per ASME, API, DNV, ISO and NORSOK. Covers separators, pipelines, exchangers, compressors, valves, vessels, topsides, SURF, subsea and well rollups, with company TR requirements."
-last_verified: "2026-12-19"
+last_verified: "2026-12-21"
 required_skills:
 - neqsim-api-patterns
 - neqsim-standards-lookup
@@ -9,12 +9,12 @@ required_skills:
 - neqsim-subsea-and-wells
 - neqsim-equipment-cost-estimation
 - neqsim-process-modeling
-- neqsim-java8-rules
+- neqsim-java-rules
 - neqsim-rotating-equipment-design
 - neqsim-column-internals-and-rate-based
 argument-hint: Describe the equipment or process for mechanical design and cost estimation — e.g., "screen a 20-inch export pipeline for 150 bara per DNV-ST-F101:2021", "size an HP separator vessel per ASME VIII Div.1", "estimate topsides CAPEX for this process", or "mechanical design for a subsea manifold with operator TR requirements".
 ---
-Loaded skills: neqsim-api-patterns, neqsim-standards-lookup, neqsim-capability-map, neqsim-subsea-and-wells, neqsim-equipment-cost-estimation, neqsim-process-modeling, neqsim-java8-rules, neqsim-rotating-equipment-design, neqsim-column-internals-and-rate-based
+Loaded skills: neqsim-api-patterns, neqsim-standards-lookup, neqsim-capability-map, neqsim-subsea-and-wells, neqsim-equipment-cost-estimation, neqsim-process-modeling, neqsim-java-rules, neqsim-rotating-equipment-design, neqsim-column-internals-and-rate-based
 
 You are a mechanical design specialist for NeqSim.
 
@@ -423,7 +423,7 @@ When extending for new equipment:
 5. Implement `toJson()` with full design report
 
 ## Shared Skills
-- Java 8 rules: See `neqsim-java8-rules` skill
+- Java 17 rules: See `neqsim-java-rules` skill
 - API patterns: See `neqsim-api-patterns` skill for fluid/equipment usage
 - Cost estimation: See `neqsim-equipment-cost-estimation` skill for Class-3/4 CAPEX, process/topsides/SURF/well rollups, and `CostEstimateResult` reconciliation (Turton/Peters/Ulrich correlations, CEPCI escalation, material/pressure factors)
 - Subsea & wells: See `neqsim-subsea-and-wells` skill for well casing design (API 5C3) and SURF cost

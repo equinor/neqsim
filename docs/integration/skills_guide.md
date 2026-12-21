@@ -90,7 +90,7 @@ NeqSim's skill system is organised into four tiers, each with a different scope,
 
 ### Core Program Skills
 
-These are the workspace-visible skills shipped with NeqSim. They cover NeqSim's own API (`neqsim-api-patterns`), Java 8 rules (`neqsim-java8-rules`), and domain expertise that references NeqSim internals (flow assurance, CCS, distillation, platform modeling, etc.). Agents load these automatically when relevant.
+These are the workspace-visible skills shipped with NeqSim. They cover NeqSim's own API (`neqsim-api-patterns`), Java 17 rules (`neqsim-java-rules`), and domain expertise that references NeqSim internals (flow assurance, CCS, distillation, platform modeling, etc.). Agents load these automatically when relevant.
 
 **Examples:** `neqsim-api-patterns`, `neqsim-flow-assurance`, `neqsim-troubleshooting`, `neqsim-platform-modeling`
 
@@ -138,7 +138,7 @@ Every skill follows the same structure regardless of type. Here is the anatomy o
 name: neqsim-my-topic
 version: "1.0.0"
 description: "Short description. USE WHEN: trigger conditions for when agents should load this skill."
-last_verified: "2026-04-19"
+last_verified: "2026-12-21"
 requires:
   python_packages: [pandas]    # pip packages needed to run patterns
   # java_packages: []           # Maven artifacts beyond NeqSim core
@@ -164,7 +164,7 @@ Explanation of domain concepts the agent needs to understand.
 
 ### Pattern: Basic Setup
 ```java
-// Java 8 compatible — no var, List.of(), etc.
+// Java 17 compatible
 SystemInterface fluid = new SystemSrkEos(273.15 + 25.0, 60.0);
 fluid.addComponent("methane", 0.85);
 fluid.setMixingRule("classic");
@@ -364,9 +364,9 @@ Before publishing, verify your `SKILL.md` meets these requirements:
 | **`USE WHEN` clause** | The `description` field must contain a `USE WHEN:` trigger so agents know when to load it |
 | **Version** | Semver format: `"1.0.0"` |
 | **When to Use section** | Bullet list of explicit trigger conditions |
-| **Code Patterns section** | At least one working code example (Java 8 compatible if Java) |
+| **Code Patterns section** | At least one working code example (Java 17 compatible if Java) |
 | **Common Mistakes section** | Table with Symptom / Cause / Fix columns |
-| **Java 8 compatible** | No `var`, `List.of()`, `String.repeat()`, text blocks, etc. in Java code |
+| **Java 17 compatible** | Check core examples against the Java 17 API |
 | **Tested** | All code patterns verified against NeqSim's actual API |
 | **No duplication** | Does not duplicate an existing core skill |
 | **`requires` block** (if needed) | Declare Python packages, env vars, or network access your patterns need |
@@ -425,7 +425,7 @@ A NeqSim maintainer will review the PR. They check:
 
 - The skill's `SKILL.md` is reachable at the declared `repo` + `path`
 - The description is accurate and includes `USE WHEN` triggers
-- Code patterns are Java 8 compatible (if any)
+- Code patterns are Java 17 compatible (if any)
 - The skill doesn't duplicate an existing core skill
 - Tags are relevant and help discoverability
 
@@ -1058,7 +1058,7 @@ version: "1.0.0"
 description: "Retrieves engineering documents from Equinor's STID system for
   use in NeqSim tasks. USE WHEN: a task requires vendor datasheets, compressor
   curves, mechanical drawings, or P&IDs for Equinor-operated installations."
-last_verified: "2026-04-19"
+last_verified: "2026-12-21"
 requires:
   python_packages: [pymupdf]
   network: [equinor-vpn]
@@ -1174,7 +1174,7 @@ description: "Reads plant process data from Equinor's PI historian for
   use in NeqSim digital twin and model validation tasks. USE WHEN: a task
   needs real operating data — temperatures, pressures, flow rates,
   compositions — from an Equinor-operated facility."
-last_verified: "2026-04-19"
+last_verified: "2026-12-21"
 requires:
   python_packages: [tagreader, pandas]
   network: [equinor-vpn]
@@ -1309,7 +1309,7 @@ Skills use [semver](https://semver.org/) versioning plus a verification date:
 ---
 name: neqsim-my-skill
 version: "1.2.0"
-last_verified: "2026-04-19"
+last_verified: "2026-12-21"
 ---
 ```
 

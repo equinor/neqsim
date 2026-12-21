@@ -28,9 +28,9 @@ in force.
 
 Direct evidence:
 
-- `neqsim-mcp/src/main/java/neqsim/mcp/runners/PluginRegistry.java`;
-- `neqsim-mcp/src/main/java/neqsim/mcp/runners/McpRunnerPlugin.java`;
-- `neqsim-mcp/src/test/java/neqsim/mcp/runners/PluginRegistryContractTest.java`;
+- `neqsim-mcp-server/src/main/java/neqsim/mcp/runners/PluginRegistry.java`;
+- `neqsim-mcp-server/src/main/java/neqsim/mcp/runners/McpRunnerPlugin.java`;
+- `neqsim-mcp-server/src/test/java/neqsim/mcp/runners/PluginRegistryContractTest.java`;
 - `neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimTools.java`;
 - `neqsim-mcp-server/tests/protocol/test_plugin_protocol.py`;
 - `.github/workflows/ai-mcp-protocol-qualification.yml`;

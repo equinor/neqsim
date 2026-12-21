@@ -1,5 +1,6 @@
 """Exercise the release workflow's version gate against real Git commits."""
 
+import hashlib
 import os
 import subprocess
 import tempfile
@@ -107,30 +108,29 @@ class ReleaseVersionGateTest(unittest.TestCase):
 
     def test_reactor_versions_resolve_revision_and_reject_missing_values(self):
         steps = {step.get("id"): step for step in self.jobs["get_versions"]["steps"]}
-        for step_id, filename in (("java", "pom.xml"), ("java-8", "pomJava8.xml")):
-            for revision in ("3.30.0", ""):
-                with self.subTest(step=step_id, revision=revision):
-                    (self.repo / filename).write_text(
-                        "<project><properties>"
-                        f"<revision>{revision}</revision>"
-                        "</properties></project>\n",
-                        encoding="utf-8",
-                    )
-                    output = self.repo / "output"
-                    output.write_text("", encoding="utf-8")
-                    result = subprocess.run(
-                        ["bash", "-e", "-c", steps[step_id]["run"]],
-                        cwd=self.repo,
-                        env=dict(os.environ, GITHUB_OUTPUT=str(output)),
-                        capture_output=True,
-                        text=True,
-                        check=False,
-                    )
-                    self.assertEqual(result.returncode == 0, bool(revision))
-                    self.assertEqual(
-                        output.read_text(encoding="utf-8"),
-                        f"version={revision}\n" if revision else "",
-                    )
+        for revision in ("3.30.0", ""):
+            with self.subTest(revision=revision):
+                (self.repo / "pom.xml").write_text(
+                    "<project><properties>"
+                    f"<revision>{revision}</revision>"
+                    "</properties></project>\n",
+                    encoding="utf-8",
+                )
+                output = self.repo / "output"
+                output.write_text("", encoding="utf-8")
+                result = subprocess.run(
+                    ["bash", "-e", "-c", steps["java"]["run"]],
+                    cwd=self.repo,
+                    env=dict(os.environ, GITHUB_OUTPUT=str(output)),
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(result.returncode == 0, bool(revision))
+                self.assertEqual(
+                    output.read_text(encoding="utf-8"),
+                    f"version={revision}\n" if revision else "",
+                )
 
     def test_unqualified_reactor_publication_fails_closed(self):
         central_workflow = WORKFLOW.with_name("publish-package-to-maven-central.yml")
@@ -149,11 +149,7 @@ class ReleaseVersionGateTest(unittest.TestCase):
                 for step in steps
                 if step.get("name") == "Reject unqualified modular release"
             )
-            for marker in (
-                None,
-                "pom-process.xml",
-                "pom-processJava8.xml",
-            ):
+            for marker in (None, "pom-process.xml"):
                 with self.subTest(marker=marker, guard=guard):
                     if marker:
                         (self.repo / marker).touch()
@@ -177,7 +173,7 @@ class ReleaseVersionGateTest(unittest.TestCase):
         workflow = yaml.safe_load(mcp_workflow.read_text(encoding="utf-8"))
         # PyYAML YAML 1.1 parses the unquoted GitHub Actions key on as True.
         paths = workflow[True]["push"]["paths"]
-        self.assertIn("neqsim-agentic/**", paths)
+        self.assertIn("neqsim-mcp-server/**", paths)
         self.assertIn("neqsim-distribution/pom*.xml", paths)
         steps = workflow["jobs"]["build_docker"]["steps"]
         names = [step.get("name") for step in steps]
@@ -200,35 +196,25 @@ class ReleaseVersionGateTest(unittest.TestCase):
             for index, step in enumerate(steps)
             if step.get("uses", "").startswith("actions/setup-java@")
         ]
-        java8_build = next(
-            index
-            for index, step in enumerate(steps)
-            if step.get("name") == "Publish package (Java 8)"
-        )
         modern_build = next(
             index for index, step in enumerate(steps) if step.get("name") == "Publish package"
         )
-        self.assertEqual([version for _, version in java_setups], ["8", "21"])
-        self.assertLess(java_setups[0][0], java8_build)
-        self.assertLess(java8_build, java_setups[1][0])
-        self.assertLess(java_setups[1][0], modern_build)
+        self.assertEqual([version for _, version in java_setups], ["21"])
+        self.assertLess(java_setups[0][0], modern_build)
         for step in steps:
             if "./mvnw" in step.get("run", ""):
                 with self.subTest(step=step.get("name")):
                     self.assertIn("-Djacoco.skip=true", step["run"])
-        for job in ("compile_java", "compile_java_8", "compile_mcp_server"):
+        for job in ("compile_java", "compile_mcp_server"):
             for step in self.jobs[job]["steps"]:
                 command = step.get("run", "")
-                if "mvn -B" in command and "cd neqsim-mcp-server" not in command:
+                if "mvn -B" in command:
                     with self.subTest(job=job, step=step.get("name")):
                         self.assertIn("-Djacoco.skip=true", command)
 
-    def test_all_release_builds_require_gate_and_matching_versions(self):
-        expected = (
-            "needs.get_versions.outputs.release_requested == 'true' && "
-            "needs.get_versions.outputs.version_8 == needs.get_versions.outputs.version"
-        )
-        for job in ("compile_java", "compile_java_8", "compile_mcp_server"):
+    def test_all_release_builds_require_the_core_revision_gate(self):
+        expected = "needs.get_versions.outputs.release_requested == 'true'"
+        for job in ("compile_java", "compile_mcp_server"):
             with self.subTest(job=job):
                 self.assertIn(expected, self.jobs[job]["if"])
         self.assertIn(
@@ -236,5 +222,45 @@ class ReleaseVersionGateTest(unittest.TestCase):
             self.jobs["get_versions"]["outputs"]["release_requested"],
         )
         self.assertIn("compile_java", self.jobs["create_release"]["needs"])
-        self.assertIn("compile_java_8", self.jobs["create_release"]["needs"])
+        self.assertNotIn("compile_java_8", self.jobs)
         self.assertIn("compile_mcp_server", self.jobs["create_release"]["needs"])
+
+    def test_stage_versioned_library_and_mcp_assets_with_checksums(self):
+        """Run each staging script against fixture files without publishing anything."""
+        revision = "4.0.0"
+        for job, step_name, source, asset in (
+            (
+                "compile_java",
+                "Copy jar file to staging",
+                "target/neqsim-4.0.0-shaded.jar",
+                "neqsim-4.0.0-shaded.jar",
+            ),
+            (
+                "compile_mcp_server",
+                "Rename and checksum MCP jar",
+                "neqsim-mcp-server/target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar",
+                "neqsim-mcp-server-4.0.0-runner.jar",
+            ),
+        ):
+            with self.subTest(job=job):
+                work = self.repo / job
+                jar = work / source
+                jar.parent.mkdir(parents=True)
+                content = job.encode()
+                jar.write_bytes(content)
+                script = next(
+                    step["run"]
+                    for step in self.jobs[job]["steps"]
+                    if step.get("name") == step_name
+                )
+                script = script.replace("${{ needs.get_versions.outputs.version }}", revision)
+                subprocess.run(["bash", "-e", "-c", script], cwd=work, check=True)
+                staged = work / "staging"
+                self.assertCountEqual(
+                    [p.name for p in staged.iterdir()], [asset, asset + ".sha256"]
+                )
+                self.assertEqual((staged / asset).read_bytes(), content)
+                self.assertEqual(
+                    (staged / (asset + ".sha256")).read_text().split(),
+                    [hashlib.sha256(content).hexdigest(), asset],
+                )

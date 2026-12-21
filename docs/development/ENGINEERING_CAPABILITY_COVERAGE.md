@@ -63,7 +63,7 @@ presence automatically to successful execution or engineering qualification.
 Add registrations to `devtools/engineering_capabilities.json`: stable operation
 ID, existing MCP tool, exact API anchors, skills, agents, test paths and limits.
 You don't need to regenerate the inventory at
-`neqsim-agentic/src//main/resources/neqsim/mcp/engineering-coverage.json` for routine changes:
+`neqsim-mcp-server/src/main/resources/neqsim/mcp/engineering-coverage.json` for routine changes:
 CI regenerates it on pull requests, and the release workflows regenerate it
 before packaging. To validate a registration locally, run
 `uv run --project devtools --locked devtools/build_engineering_coverage.py`.
@@ -98,14 +98,10 @@ either. GitHub doesn't start normal workflow runs for a push made with
 `GITHUB_TOKEN`; it holds the pull request's runs until a user with write access
 approves them.
 
-Released JARs, MCP server builds and the NeqSim runtime image use an inventory
-generated from the commit they package. `publish-create-release-after-merge.yml`,
-`publish-package-to-maven-central.yml`, `publish-build-mcp-server-release.yml`
-and `publish-neqsim-image.yml` regenerate it before packaging. The core JAR and
-runtime image builds run `GeneralCapabilityRunnerTest` against the regenerated
-resource before packaging. The MCP release builds run
-`test_capability_protocol.py` against the packaged server before uploading it.
-A generation error or a failed test stops the affected build.
+The inventory ships with the MCP server. Run `GeneralCapabilityRunnerTest`
+against the regenerated server resource and `test_capability_protocol.py`
+against the packaged executable. The Java library distribution has no MCP
+resource dependency.
 
 Generation rejects unknown API/tool/skill/agent/test references and duplicate
 IDs. The catalog digest is the SHA-256 of the packaged inventory file, so it binds

@@ -15,26 +15,33 @@ if not VERSION:
 
 
 class DistributionArtifactsTest(unittest.TestCase):
-    """Verify process classes, dependencies, and the agentic boundary."""
+    """Keep reusable process APIs in both Java 17 distributions and MCP in the server."""
 
     def test_artifact_contents(self):
         target = ROOT / "target"
-        agentic = ROOT / "neqsim-agentic" / "target" / f"neqsim-agentic-{VERSION}.jar"
-        with zipfile.ZipFile(agentic) as archive:
-            agentic_classes = {
-                name for name in archive.namelist() if name.endswith(".class")
-            }
-        self.assertTrue(agentic_classes)
+        core_classes = (
+            "neqsim/thermo/system/SystemSrkEos.class",
+            "neqsim/integration/ValidationFramework.class",
+            "neqsim/process/controllerdevice/ControlsBenchmarkSuite.class",
+            "neqsim/util/agentic/AgentSession.class",
+            "neqsim/util/validation/SimulationValidator.class",
+        )
         for suffix, bundled in (("", False), ("-shaded", True)):
             path = target / f"neqsim-{VERSION}{suffix}.jar"
             with self.subTest(path=path), zipfile.ZipFile(path) as archive:
                 entries = archive.namelist()
                 self.assertEqual(len(entries), len(set(entries)))
-                self.assertIn("neqsim/thermo/system/SystemSrkEos.class", entries)
+                for name in core_classes:
+                    self.assertIn(name, entries)
+                    # Class-file version 61 is Java 17, even when CI builds on JDK 21.
+                    self.assertEqual(int.from_bytes(archive.read(name)[6:8], "big"), 61, name)
                 self.assertEqual("org/h2/Driver.class" in entries, bundled)
-                self.assertFalse(agentic_classes.intersection(entries))
+                self.assertEqual(
+                    [name for name in entries if name.startswith(("neqsim/mcp/", "io/quarkus/"))],
+                    [],
+                )
 
-    def test_thin_pom_exposes_dependencies_without_agentic(self):
+    def test_thin_pom_exposes_only_external_dependencies(self):
         pom = ROOT / "neqsim-distribution" / "dependency-reduced-pom.xml"
         root = ET.parse(pom).getroot()
         ns = {"m": "http://maven.apache.org/POM/4.0.0"}
@@ -47,8 +54,7 @@ class DistributionArtifactsTest(unittest.TestCase):
             for dependency in root.findall("m:dependencies/m:dependency", ns)
         }
         self.assertIn(("com.h2database", "h2"), dependencies)
-        self.assertNotIn(("com.equinor.neqsim", "neqsim-agentic"), dependencies)
-        self.assertNotIn(("com.equinor.neqsim", "neqsim-process"), dependencies)
+        self.assertNotIn("com.equinor.neqsim", {group for group, _ in dependencies})
 
 
 if __name__ == "__main__":

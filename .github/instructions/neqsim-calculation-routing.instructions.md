@@ -160,7 +160,7 @@ only) map them instead of failing on a missing file:
 - Discovery without a checkout: use the MCP tool `runCapability` (`search`, `inspectApi`,
   `coverage`), `-m skill_search` and `-m agent_search`. `capability_search` needs the
   source tree and is not installed.
-- Maven, Spotless, JUnit, Checkstyle and Java 8 source rules apply only when editing the
+- Maven, Spotless, JUnit, Checkstyle and Java 17 source rules apply only when editing the
   NeqSim Java source in a checkout (agents such as `neqsim-test`, `dynamic-equipment` and
   `documentation`). Do not run `mvnw` or look for `pom.xml` without a checkout. If a
   needed capability is missing, say so, give a Python or MCP workaround where one exists,

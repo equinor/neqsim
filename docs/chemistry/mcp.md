@@ -70,17 +70,25 @@ pressure qualification.
 }
 ```
 
-Python uses the same Java behavior through JPype; it does not reproduce the
-qualification logic:
+From the `neqsim-mcp-server/` directory, run the packaged Java 21 server
+through the repository's Python protocol client. The tool applies the same
+qualification logic as the Java calculation.
 
 ```python
-from neqsim import jneqsim
+import sys
+
+sys.path.insert(0, "tests/protocol")
+from test_mcp_server import call_tool, start_server, stop_server
 
 payload = '{"analysis":"pitzerQualification","temperature_K":298.15,' \
     '"pressure_bara":1.01325,"dataset":"phreeqc-na-k-cl",' \
     '"validationTarget":"AQUEOUS_ACTIVITY_COEFFICIENTS",' \
     '"components":{"water":55.508,"Na+":0.5,"K+":0.5,"Cl-":1.0}}'
-result_json = jneqsim.mcp.runners.ChemistryRunner.run(payload)
+try:
+    start_server()
+    result = call_tool("runChemistry", {"chemistryJson": payload})
+finally:
+    stop_server()
 ```
 
 The declared evidence envelopes and source/license matrix are recorded in

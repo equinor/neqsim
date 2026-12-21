@@ -2,7 +2,7 @@
 name: neqsim-agentic-process-optimization
 version: "1.0.0"
 description: "Agentic closed-loop optimization of large multi-area NeqSim ProcessModel plants with convergence gating and equipment introspection. USE WHEN: an agent must optimize a live full-plant flowsheet (setpoints, compressor pressures, heater temperatures, routing fractions) across years/scenarios with surge/RVP/spec constraints and per-trial feasibility gating. Covers getAdjustableParameters, runUntilConverged, RunStatus, getOperatingPoint surge margins, RVP, copy() sweeps."
-last_verified: "2026-06-13"
+last_verified: "2026-12-21"
 requires:
   java_packages:
     - neqsim.process.automation
@@ -560,7 +560,7 @@ figure (observation → mechanism → implication → recommendation).
 - [ ] Did you rebuild per year (composition changes), not reuse a stale build?
 - [ ] Did failed trials return a penalty (never crash the optimizer)?
 - [ ] Did you verify the new APIs are on the classpath (devtools or repackaged JAR)?
-- [ ] Java helpers (if any) compile on Java 8 — no `var`, `List.of`, `String.repeat`.
+- [ ] Java helpers (if any) compile on Java 17.
 
 ## Restart decisions with a shared riser and host
 

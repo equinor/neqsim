@@ -1,6 +1,6 @@
 ---
 name: gas-quality
-last_verified: "2026-12-19"
+last_verified: "2026-12-21"
 description: Calculates gas properties per industry standards — ISO 18453 (GERG-water water dew point), ISO 6976 (calorific value, Wobbe index, density), ISO 6578 (LNG custody transfer), AGA 3/7 (flow measurement), GPA 2145/2172 (physical constants), and European gas quality standards (EN 16723, EN 16726). Handles fiscal metering, sales gas specs, and quality compliance checking.
 required_skills:
 - neqsim-api-patterns
@@ -228,7 +228,7 @@ double z = iso12213.getValue("CompressionFactor");
 ```
 
 ## Shared Skills
-- Java 8 rules: See `neqsim-java8-rules` skill for forbidden features
+- Java 17 rules: See `neqsim-java-rules` skill
 - API patterns: See `neqsim-api-patterns` skill for fluid creation
 - CCS/hydrogen: See `neqsim-ccs-hydrogen` skill for H2 blending analysis
 - Standards: See `neqsim-standards-lookup` skill for standards database
@@ -241,7 +241,7 @@ Do NOT assume API patterns — check constructors, method names, and parameter t
 `neqsim.standards.salescontract` — for gas sales agreement compliance.
 
 ## Shared Skills
-- Java 8 rules: See `neqsim-java8-rules` skill
+- Java 17 rules: See `neqsim-java-rules` skill
 - API patterns: See `neqsim-api-patterns` skill for fluid/equipment usage
 
 ## Code Verification for Documentation

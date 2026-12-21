@@ -15,7 +15,7 @@
     The main artifact embeds only neqsim-process classes and resources; its
     reduced POM promotes process runtime dependencies for Maven consumers.
     The shaded classifier is the standalone process JAR for GitHub releases.
-    Neither includes neqsim-agentic.
+    MCP code is compiled only by the optional server build.
   -->
 	<dependencies>
 		<dependency>

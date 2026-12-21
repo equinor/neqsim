@@ -8,6 +8,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import onboard
 
 
+def test_step_java_checks_the_library_runtime(monkeypatch):
+    for version, supported in (("1.8.0_392", False), ("17.0.10", True), ("21", True)):
+        banner = f'openjdk version "{version}"'
+        monkeypatch.setattr(onboard, "_run_cmd", lambda cmd: (True, "", banner))
+        assert onboard.step_java(check_only=True) is supported
+
+
 def test_step_verify_fallback_script_does_not_format_inner_density_placeholder(
     monkeypatch,
 ):

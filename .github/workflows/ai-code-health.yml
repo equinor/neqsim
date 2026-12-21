@@ -61,21 +61,21 @@ jobs:
           java-version: "21"
           cache: maven
       - name: Compile classes
-        run: ./mvnw -B -ntp -DskipTests clean compile
+        run: ./mvnw -B -ntp -Pserver -DskipTests clean compile
       - uses: actions/setup-python@v7
         id: python
         with:
           python-version: "3.13"
       - name: Prepare reproducible SpotBugs input
         id: prepare
-        run: python -B devtools/prepare_code_health_input.py
+        run: python -B devtools/prepare_code_health_input.py --additional-classes neqsim-mcp-server/target/classes
       - name: Reject blocking SpotBugs findings
         id: spotbugs-check
         run: ./mvnw -B -ntp -Pcode-health-blocking -pl :neqsim-process spotbugs:check
       - name: Report PMD findings
         id: pmd-report
         if: ${{ !cancelled() && (steps.spotbugs-check.outcome == 'success' || steps.spotbugs-check.outcome == 'failure') }}
-        run: ./mvnw -B -ntp -DskipTests -DlinkXRef=false compile pmd:pmd
+        run: ./mvnw -B -ntp -Pserver -DskipTests -DlinkXRef=false compile pmd:pmd
       - name: Install NeqSim SpotBugs rules
         id: detectors
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
@@ -93,7 +93,7 @@ jobs:
           path: |
             target/pmd.xml
             target/spotbugs-all.xml
-            neqsim-agentic/target/pmd.xml
+            neqsim-mcp-server/target/pmd.xml
             target/spotbugsXml.xml
             target/code-health-input/manifest.json
           if-no-files-found: warn

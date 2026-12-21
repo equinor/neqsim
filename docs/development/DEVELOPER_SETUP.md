@@ -18,7 +18,7 @@ cd neqsim
 ## Build the project
 
 The modern Maven build requires **JDK 21 or newer** and produces a library for
-Java 17 or newer. A separate reactor supports the Java 8 artifact. Use the
+Java 17 or newer. Use the
 provided Maven wrapper to build the modern code:
 
 ```bash

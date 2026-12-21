@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Check that current Phase 0 documentation matches canonical source accounting."""
 
 import ast
@@ -7,7 +6,7 @@ from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 SOURCE_PATH = (
-    REPOSITORY_ROOT / "neqsim-agentic/src/main/java/neqsim/mcp/runners/McpEvidenceInventory.java"
+    REPOSITORY_ROOT / "neqsim-mcp-server/src/main/java/neqsim/mcp/runners/McpEvidenceInventory.java"
 )
 PROTOCOL_PATH = REPOSITORY_ROOT / "neqsim-mcp-server/tests/protocol/test_mcp_server.py"
 SURFACE_PATH = REPOSITORY_ROOT / "neqsim-mcp-server/docs/SURFACE_INVENTORY.md"
@@ -51,11 +50,12 @@ require(
 )
 
 source = SOURCE_PATH.read_text(encoding="utf-8")
-# Check Java source accounting before the expensive core/server build as well.
+# Phase 0 counts framework-independent tests. Quarkus transport tests have separate coverage.
+java_test_root = MCP_MODULE_ROOT / "src/test/java/neqsim/mcp"
 java_test_class_count = sum(
     1
-    for path in (REPOSITORY_ROOT / "neqsim-agentic/src/test/java/neqsim/mcp").rglob("*Test.java")
-    if path.is_file()
+    for path in java_test_root.rglob("*Test.java")
+    if path.is_file() and not path.is_relative_to(java_test_root / "server")
 )
 require(
     source,

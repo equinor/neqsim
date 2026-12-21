@@ -106,21 +106,27 @@ def step_welcome():
 
 
 def step_java(check_only=False):
+    from java_locator import CORE_MIN_JAVA, parse_java_major
+
     _step(1, "Java")
     ok, stdout, stderr = _run_cmd(["java", "-version"])
     output = stderr if stderr else stdout
     version_line = output.strip().split("\n")[0] if output else "unknown"
 
     if ok:
+        major = parse_java_major(output)
+        if major is None or major < CORE_MIN_JAVA:
+            _fail(f"NeqSim requires Java {CORE_MIN_JAVA}+, found {version_line}")
+            return False
         _ok(f"Java found: {version_line}")
-        _info("NeqSim builds target Java 8 bytecode via Maven compiler plugin.")
-        _info("Any JDK 8+ works for development.")
+        _info("NeqSim core targets Java 17 bytecode.")
+        _info("Use JDK 21+ for builds and the MCP server.")
         return True
     else:
         _fail("Java not found on PATH.")
         print()
         print("  To fix:")
-        print("    1. Install JDK 8 or later (e.g., Adoptium Temurin, Oracle JDK)")
+        print("    1. Install JDK 21 or later (e.g., Adoptium Temurin, Oracle JDK)")
         print("    2. Add the JDK bin/ directory to your PATH")
         print("    3. Verify: java -version")
         print()

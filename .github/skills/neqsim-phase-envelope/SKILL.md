@@ -1,7 +1,7 @@
 ---
 name: neqsim-phase-envelope
 description: "Generate, plot, interpret, validate, and troubleshoot NeqSim PT phase envelopes. USE WHEN: calculating phase envelopes, dew and bubble curves, cricondenbar, cricondentherm, critical points, retrograde regions, envelope segments, or fixing Michelsen continuation and singular-Jacobian failures caused by zero or trace components."
-last_verified: "2026-11-18"
+last_verified: "2026-12-21"
 ---
 
 # NeqSim PT Phase Envelopes
@@ -161,20 +161,18 @@ When modifying `PTPhaseEnvelopeMichelsen` or `SysNewtonRhapsonPhaseEnvelope`:
 5. Preserve two-pass continuation, critical-point handling, and segment construction.
 6. Run the focused regression immediately after the first edit.
 7. Run the full Michelsen and robustness test classes.
-8. Run Java 8 compilation, Spotless, Checkstyle, and JavaDoc gates.
+8. Run Java 17 compilation, Spotless, Checkstyle, and JavaDoc gates.
 
 Focused Windows commands:
 
 ```powershell
-.\mvnw.cmd test "-Dtest=PTPhaseEnvelopeMichelsenTest#testMethod"
-.\mvnw.cmd test "-Dtest=PTPhaseEnvelopeMichelsenTest,PTPhaseEnvelopeRobustnessTest,PTPhaseEnvelopeSegmentsTest"
-.\mvnw.cmd --file pomJava8.xml test "-Dtest=PTPhaseEnvelopeMichelsenTest#testMethod" "-Djacoco.skip=true"
+.\mvnw.cmd -pl :neqsim-process test "-Dtest=PTPhaseEnvelopeMichelsenTest#testMethod"
+.\mvnw.cmd -pl :neqsim-process test "-Dtest=PTPhaseEnvelopeMichelsenTest,PTPhaseEnvelopeRobustnessTest,PTPhaseEnvelopeSegmentsTest"
 .\mvnw.cmd spotless:apply
 .\mvnw.cmd spotless:check
 ```
 
-Use explicit Java 8 types. Do not use `var`, `List.of`, `String.repeat`, records, or other Java
-9+ APIs. Use Log4j2 rather than `System.out` or `System.err`.
+Target Java 17 in core tests and production code. Use Log4j2 rather than `System.out` or `System.err`.
 
 ## Troubleshooting
 

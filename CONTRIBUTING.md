@@ -201,7 +201,7 @@ NeqSim embraces AI-assisted development. PRs generated with the help of AI codin
 **What makes a great AI-assisted PR:**
 
 - A focused change (one issue/topic per PR, same as any contribution)
-- Java 8 compatible code (see `AGENTS.md` for forbidden Java 9+ features)
+- Build with JDK 21+. Target Java 17 in core and Java 21 in the MCP server.
 - Passing tests (`mvnw.cmd test` on Windows, `./mvnw test` on Linux/Mac)
 - Physical/engineering correctness verified (not just "compiles and runs")
 

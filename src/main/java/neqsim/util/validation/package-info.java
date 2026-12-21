@@ -28,9 +28,9 @@
  * </ul>
  *
  * <p>
- * The static validation facade {@code SimulationValidator}, the {@code AIIntegrationHelper} entry point and the module
- * contracts in {@code neqsim.util.validation.contracts} live in the {@code neqsim-agentic} module, which depends on
- * this core module. They share this package name but are not needed to run simulations.
+ * The core library provides {@link neqsim.util.validation.SimulationValidator},
+ * {@link neqsim.util.validation.AIIntegrationHelper} and the contracts in {@code neqsim.util.validation.contracts}.
+ * They can be used without running an MCP server.
  * </p>
  *
  * @see neqsim.util.annotation AI discovery annotations

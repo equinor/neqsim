@@ -68,7 +68,7 @@ def test_java_startup_timeout_is_retried_once(monkeypatch, recovered):
     assert installed["passed"] is recovered
     if recovered:
         assert any(
-            result["name"] == "Java version >= 8" and result["passed"]
+            result["name"] == "Java version >= 17" and result["passed"]
             for result in doctor._results
         )
 

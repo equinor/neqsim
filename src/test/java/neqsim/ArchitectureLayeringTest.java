@@ -3,9 +3,12 @@ package neqsim;
 import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.equivalentTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -17,6 +20,7 @@ import neqsim.process.ml.StateVectorProvider;
 import neqsim.pvtsimulation.util.CompositionalReservoirHistory;
 import neqsim.pvtsimulation.util.ReservoirHistoryEnsemble;
 import neqsim.standards.oilquality.CrudeDesalterCalculator;
+import neqsim.util.validation.ValidationResult;
 
 /**
  * Enforces the package layering that the planned multi-module split of NeqSim relies on.
@@ -38,7 +42,7 @@ import neqsim.standards.oilquality.CrudeDesalterCalculator;
  * <tr>
  * <td>thermo</td>
  * <td>thermo, physicalproperties, thermodynamicoperations, chemicalreactions, mathlib, blackoil, statistics, util, api,
- * datapresentation</td>
+ * datapresentation (except process-level validation and agent utilities)</td>
  * <td>thermo only</td>
  * </tr>
  * <tr>
@@ -54,7 +58,7 @@ import neqsim.standards.oilquality.CrudeDesalterCalculator;
  * <tr>
  * <td>process</td>
  * <td>process.equipment, process.processmodel and the control, dynamics, design-hook and utility packages that
- * {@code ProcessSystem} and the equipment classes need</td>
+ * {@code ProcessSystem} and the equipment classes need, including integration and process validation</td>
  * <td>thermo, fluidmechanics, pvt</td>
  * </tr>
  * <tr>
@@ -77,6 +81,12 @@ public class ArchitectureLayeringTest {
   private static final String[] THERMO_LAYER = {"neqsim.thermo..", "neqsim.physicalproperties..",
       "neqsim.thermodynamicoperations..", "neqsim.chemicalreactions..", "neqsim.mathlib..", "neqsim.blackoil..",
       "neqsim.statistics..", "neqsim.util..", "neqsim.api..", "neqsim.datapresentation..", "neqsim.standards.."};
+
+  // Classify by purpose without breaking package names. The shared result includes nested types and the
+  // arrays returned by enum values(), which ArchUnit models as separate classes.
+  private static final DescribedPredicate<JavaClass> PROCESS_UTILITIES = resideInAnyPackage("neqsim.util.agentic..",
+      "neqsim.integration..", "neqsim.util.validation..")
+      .and(not(JavaClass.Predicates.belongToAnyOf(ValidationResult.class).onResultOf(JavaClass::getBaseComponentType)));
 
   private static final String[] ABOVE_THERMO = {"neqsim.process..", "neqsim.fluidmechanics..",
       "neqsim.pvtsimulation.."};
@@ -110,8 +120,9 @@ public class ArchitectureLayeringTest {
    */
   @Test
   void thermoLayerDoesNotDependOnHigherLayers() {
-    noClasses().that().resideInAnyPackage(THERMO_LAYER).and().doNotBelongToAnyOf(CrudeDesalterCalculator.class).should()
-        .dependOnClassesThat().resideInAnyPackage(ABOVE_THERMO)
+    noClasses().that().resideInAnyPackage(THERMO_LAYER).and(not(PROCESS_UTILITIES)).and()
+        .doNotBelongToAnyOf(CrudeDesalterCalculator.class).should()
+        .dependOnClassesThat(resideInAnyPackage(ABOVE_THERMO).or(PROCESS_UTILITIES))
         .because("neqsim-thermo must be publishable without process, fluidmechanics or pvtsimulation").check(classes);
 
     // The pre-existing stream descriptor is retained for compiled consumers. Before splitting thermo into a separate
@@ -122,6 +133,13 @@ public class ArchitectureLayeringTest {
           .because("the desalter compatibility exception is limited to the legacy StreamInterface descriptor")
           .check(classes);
     }
+  }
+
+  /** The library must remain usable without the optional MCP application or its transport runtime. */
+  @Test
+  void libraryDoesNotDependOnMcp() {
+    noClasses().that().resideOutsideOfPackage("neqsim.mcp..").should().dependOnClassesThat()
+        .resideInAnyPackage("neqsim.mcp..", "io.quarkus..", "io.quarkiverse.mcp..").check(classes);
   }
 
   /**

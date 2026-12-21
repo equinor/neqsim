@@ -1,4 +1,4 @@
-"""Protect the executable Python example in the MCP core README."""
+"""Protect the executable Python example in the MCP server runner README."""
 
 import ast
 import re
@@ -6,20 +6,21 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-README = ROOT / "neqsim-agentic/src/main/java/neqsim/mcp/README.md"
-JAVA_RUNTIME_TEST = ROOT / "neqsim-agentic/src/test/java/neqsim/mcp/runners/FlashRunnerTest.java"
+README = ROOT / "neqsim-mcp-server/src/main/java/neqsim/mcp/README.md"
+JAVA_RUNTIME_TEST = ROOT / "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/FlashRunnerTest.java"
 EXAMPLE_MARKER = "<!-- mcp-readme-example: python-flash-runner -->"
 PYTHON_EXAMPLE = re.compile(
     rf"{re.escape(EXAMPLE_MARKER)}\n```python\n(?P<source>.*?)\n```",
     re.DOTALL,
 )
 EXPECTED_REQUEST = {
-    "model": "SRK",
-    "temperature": {"value": 25.0, "unit": "C"},
-    "pressure": {"value": 50.0, "unit": "bara"},
+    "eos": "SRK",
+    "temperature": 25.0,
+    "temperatureUnit": "C",
+    "pressure": 50.0,
+    "pressureUnit": "bara",
     "flashType": "TP",
     "components": {"methane": 0.85, "ethane": 0.10, "propane": 0.05},
-    "mixingRule": "classic",
 }
 
 
@@ -55,19 +56,20 @@ class McpReadmeDocumentationContractTest(unittest.TestCase):
             ast.literal_eval(request_assignments[0].value), EXPECTED_REQUEST
         )
 
-    def test_python_example_uses_the_supported_gateway_and_json_round_trip(self):
+    def test_python_example_uses_the_server_protocol(self):
         source = self.python_source()
         for required in (
-            "from neqsim import jneqsim",
-            "FlashRunner = jneqsim.mcp.runners.FlashRunner",
-            "FlashRunner.run(json.dumps(request))",
-            "response = json.loads(str(",
+            "from test_mcp_server import call_tool, start_server, stop_server",
+            'json.dumps(request["components"])',
+            'response = call_tool("runFlash", arguments)',
             'assert response["status"] == "success"',
-            'assert response["data"]["flash"]["numberOfPhases"] >= 1',
+            'assert response["flash"]["numberOfPhases"] == 1',
+            "finally:\n    stop_server()",
         ):
             self.assertIn(required, source)
 
         for unsupported in (
+            "jneqsim.mcp",
             "import jpype",
             "jpype.JClass",
             "JClass(",

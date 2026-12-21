@@ -18,7 +18,7 @@ TESTS_ROOT = Path(__file__).resolve().parents[1]
 if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
-from support.mcp_test_client import require  # noqa: E402
+from support.mcp_test_client import require
 
 JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
 
@@ -417,9 +417,9 @@ def test_inventory_promoted(client):
     )
     require(
         record.get("contractEvidenceCount") == 7
-        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/StreamingRunnerTest.java"
+        and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/StreamingRunnerTest.java"
         in record.get("contractEvidenceSources", [])
-        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/McpPrincipalScopingTest.java"
+        and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/McpPrincipalScopingTest.java"
         in record.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_streaming_protocol.py"
         in record.get("contractEvidenceSources", [])
@@ -455,6 +455,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception as error:
+    except AssertionError as error:
         print("FAIL:", error, file=sys.stderr)
         sys.exit(1)

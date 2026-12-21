@@ -4,7 +4,7 @@ description: |
   Verify NeqSim API references in PaperLab books against Java source, tests,
   notebooks, and documented setup patterns. Use for code snippets, method
   names, constructor signatures, units, and API claims in book chapters.
-last_verified: "2026-09-12"
+last_verified: "2026-12-21"
 ---
 
 # PaperLab NeqSim API Claim Verification
@@ -19,7 +19,7 @@ Pair with:
 - `neqsim-in-writing` for claim markers,
 - `neqsim-api-patterns` for current modeling patterns,
 - `neqsim-notebook-patterns` for devtools setup,
-- `neqsim-java8-rules` for Java snippet compatibility.
+- `neqsim-java-rules` for Java snippet compatibility.
 
 ## Verification Categories
 
@@ -66,6 +66,6 @@ Pair with:
 ## Safety Rules
 
 - Do not assume API patterns; verify actual source.
-- All Java examples must remain Java 8 compatible.
+- All Java examples must remain Java 17 compatible.
 - Do not rewrite notebook setup to import installed stale NeqSim when devtools
   setup is required.

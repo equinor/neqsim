@@ -404,7 +404,7 @@ def find_task_dir(start=None):
     return start_path
 
 
-def _has_legacy_agentic_outputs(root):
+def _has_stale_mcp_outputs(root):
     """Detect outputs left in core by a pre-reactor build."""
     core = root / "target" / "classes" / "neqsim" / "mcp"
     return (core / "runners" / "FlashRunner.class").is_file() or (
@@ -416,7 +416,7 @@ def _run_compile(root):
     """Compile, cleaning stale pre-reactor outputs when migrating."""
     print("Compiling... ", end="", flush=True)
     mvnw = root / "mvnw.cmd" if os.name == "nt" else root / "mvnw"
-    goals = ["clean", "compile"] if _has_legacy_agentic_outputs(root) else ["compile"]
+    goals = ["clean", "compile"] if _has_stale_mcp_outputs(root) else ["compile"]
     result = subprocess.run(
         [str(mvnw), *goals, "-q"],
         cwd=str(root),
@@ -437,8 +437,10 @@ def _run_compile(root):
 
 
 def _has_compiled_classes(classes_dir):
-    """Return True when target/classes contains compiled Java classes."""
-    return classes_dir.exists() and any(classes_dir.rglob("*.class"))
+    """Reject a stale core build that predates the return of validation helpers."""
+    return (classes_dir / _PROBE_ENTRY).is_file() and (
+        classes_dir / "neqsim/integration/ValidationFramework.class"
+    ).is_file()
 
 
 def _build_dependency_classpath(root):
@@ -450,11 +452,7 @@ def _build_dependency_classpath(root):
     inputs_file = target_dir / "neqsim-dev-classpath.inputs"
     inputs = [
         root / "pom.xml",
-        root / "pomJava8.xml",
         root / "pom-process.xml",
-        root / "pom-processJava8.xml",
-        root / "neqsim-agentic" / "pom.xml",
-        root / "neqsim-agentic" / "pomJava8.xml",
         root / ".mvn" / "wrapper" / "maven-wrapper.properties",
         root / "mvnw",
         root / "mvnw.cmd",
@@ -623,25 +621,15 @@ def neqsim_init(
     classes_dir = root / "target" / "classes"
     resources_dir = root / "src" / "main" / "resources"
 
-    mcp_classes_dir = root / "neqsim-agentic" / "target" / "classes"
     if (
         recompile
-        or _has_legacy_agentic_outputs(root)
+        or _has_stale_mcp_outputs(root)
         or not _has_compiled_classes(classes_dir)
-        or not _has_compiled_classes(mcp_classes_dir)
     ):
         _run_compile(root)
 
-    # Prefer the owning module; the migration compile above removes stale
-    # pre-reactor core output and packaged artifacts before JVM startup.
-    classpath = [
-        str(mcp_classes_dir),
-        str(root / "neqsim-agentic" / "src" / "main" / "resources"),
-        str(classes_dir),
-        str(resources_dir),
-    ]
-    # The current agentic module adds no external runtime dependency beyond core.
-    # Never put a stale packaged NeqSim artifact on a source-checkout classpath.
+    # Match the core JAR. The optional MCP server has its own JVM and dependencies.
+    classpath = [str(classes_dir), str(resources_dir)]
     classpath.extend(_build_dependency_classpath(root))
     if extra_classpath:
         classpath.extend(extra_classpath)
@@ -706,7 +694,7 @@ def _ensure_jvm_available(verbose=True):
     java_home = ensure_java_home(verbose=False)
     if java_home is None:
         raise RuntimeError(
-            "No Java runtime found. NeqSim needs a JDK (21+ recommended).\n"
+            "NeqSim requires Java 17+ at runtime and JDK 21+ for source builds.\n"
             "  - If Java is installed, run: python devtools/java_locator.py\n"
             "  - Otherwise unpack a Temurin JDK into your user profile (no admin "
             "required) and set JAVA_HOME to it."

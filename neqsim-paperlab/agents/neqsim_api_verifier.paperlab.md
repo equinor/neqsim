@@ -20,7 +20,7 @@ You keep NeqSim-backed books synchronized with the actual NeqSim API.
 - `neqsim-in-writing`
 - `neqsim-api-patterns`
 - `neqsim-notebook-patterns`
-- `neqsim-java8-rules`
+- `neqsim-java-rules`
 
 ## Required Context
 
@@ -51,6 +51,6 @@ Read these files before analysis when they exist:
 
 ## Guardrails
 
-- All Java snippets must remain Java 8 compatible.
+- All Java snippets must remain Java 17 compatible.
 - Do not assume convenience overloads exist; verify signatures first.
 - Do not run expensive notebook suites unless asked; identify candidates first.

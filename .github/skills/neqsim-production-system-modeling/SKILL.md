@@ -1,7 +1,7 @@
 ---
 name: neqsim-production-system-modeling
 description: "Build NeqSim models from natural language in Python or Java: reservoir, production/injection wells, SURF templates/manifolds/PLEMs, multiphase flowlines and risers, facilities, utilities and downstream processing. USE WHEN: building reservoir-to-products models, coupled deliverability/capacity and equivalent language implementations. Compose core/community specialists and optional enterprise overlays."
-last_verified: "2026-12-19"
+last_verified: "2026-12-21"
 ---
 
 # Natural-language production-system modeling
@@ -70,7 +70,7 @@ an agent name nor source presence qualifies all requested regimes.
 | Concern | Python | Java |
 | --- | --- | --- |
 | Engine | Current NeqSim Java classes through JPype | The same public Java classes |
-| Workspace bootstrap | Selected interpreter; `neqsim_init(project_root=...)`, then `ns.*` / `ns.JClass` | Current project dependencies; Java 8-compatible source/tests |
+| Workspace bootstrap | Selected interpreter; `neqsim_init(project_root=...)`, then `ns.*` / `ns.JClass` | Current project dependencies; Java 17-compatible source/tests |
 | Installed runtime | Inspect the installed bridge/JAR version; resolve classes from that artifact | Pin/report the Maven/JAR version used |
 | Composition | Same component names, pseudo-components, EOS, mixing rule and phase options | Same definition and initialization sequence |
 | Results | Explicit numeric conversion and arrays/units; preserve JVM model objects | Explicit typed results and units; preserve model objects |

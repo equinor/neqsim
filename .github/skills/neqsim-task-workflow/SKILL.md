@@ -1,7 +1,7 @@
 ---
 name: neqsim-task-workflow
 description: "The full NeqSim engineering task workflow that @solve-task orchestrates. USE WHEN: executing any Standard or Comprehensive task end to end - setup and scale classification, scope and research, deep analysis, notebooks with benchmark validation and uncertainty/risk, quality gates, report and work record, knowledge capture, task-type guidance, delegation, NeqSim Improvement Proposals and lessons learned. Load one phase section at a time."
-last_verified: "2026-12-17"
+last_verified: "2026-12-21"
 ---
 
 # NeqSim Task Workflow
@@ -1941,7 +1941,7 @@ Document the independent check in `step2_analysis/notes.md` under a
 
 ### Type E — Feature Tasks
 - Search existing source code first to avoid duplication
-- **Implement the Java class** with complete JavaDoc (Java 8 compatible)
+- **Implement the Java class** with complete JavaDoc (Java 17 compatible)
 - Write JUnit 5 tests that validate against known physical results
 - Build with `mvnw.cmd package -DskipTests` to verify compilation
 - Write a notebook showing the new feature in action
@@ -2221,7 +2221,7 @@ itself — and then the NIP must say why.
 
 For a NeqSim gap:
 
-1. **Implement the Java class** under the appropriate package (Java 8 only)
+1. **Implement the Java class** under the appropriate package (Java 17 only)
 2. **Write complete JavaDoc** (per MANDATORY requirements)
 3. **Add a JUnit 5 test** with physical validation
 4. **Format**: `./mvnw spotless:apply` (Windows: `mvnw.cmd spotless:apply`), then verify `./mvnw test -Dtest=...`. CI runs `spotless:check` and fails on any unformatted file; use the wrapper, never bare `mvn`.

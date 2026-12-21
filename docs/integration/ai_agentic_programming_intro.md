@@ -26,7 +26,7 @@ takes 5 minutes.
 **Who this is for:** process engineers, reservoir engineers, thermodynamics
 specialists, and anyone who wants AI speed without losing physical rigor.
 
-**What you need:** VS Code, GitHub Copilot, Python 3.8+, and Java 8+.
+**What you need:** VS Code, GitHub Copilot, Python 3.11+, and JDK 21+.
 The setup commands are in [Prerequisites](#prerequisites).
 
 ### Pick your reading path
@@ -292,7 +292,7 @@ the knowledge needed to produce correct code.
 Without skills, an agent might:
 - Use the wrong equation of state for a polar system
 - Forget to call `initProperties()` after a flash calculation
-- Use Java 9+ features that won't compile
+- Use APIs newer than the module target
 - Miss a critical validation step
 
 Skills encode the lessons learned from hundreds of simulations.
@@ -309,7 +309,7 @@ Skills encode the lessons learned from hundreds of simulations.
 | **neqsim-regression-baselines** | How to capture baseline values and write regression tests | Modifying EOS or solver code |
 | **neqsim-agent-handoff** | Structured schemas for passing data between agents | Multi-agent pipelines |
 | **neqsim-notebook-patterns** | Jupyter notebook structure, import patterns, visualization rules | Creating notebooks |
-| **neqsim-java8-rules** | Forbidden Java 9+ features and replacement patterns | Writing any Java code |
+| **neqsim-java-rules** | Java release targets and API verification | Writing any Java code |
 | **neqsim-field-development** | Field development lifecycle, concept selection, reservoir/well/facility workflows | Field development studies |
 | **neqsim-field-economics** | NPV, IRR, cash flow, tax regimes (Norwegian NCS, UK), cost estimation | Project economics |
 | **neqsim-subsea-and-wells** | Subsea systems, well design (API 5C3), SURF costs, tieback analysis | Subsea/well engineering |
@@ -322,7 +322,7 @@ Skills are loaded **automatically** based on context. When you ask
 
 1. `neqsim-api-patterns` — to use the correct Java API calls
 2. `neqsim-input-validation` — to check your pressure and temperature values
-3. `neqsim-java8-rules` — if it needs to write any Java code
+3. `neqsim-java-rules` — if it needs to write any Java code
 
 You don't need to request skills explicitly — the agent knows which ones
 to load based on what you asked for.
@@ -452,7 +452,7 @@ Work through it in order.
 | [VS Code](https://code.visualstudio.com/) | Editor that hosts the chat |
 | [GitHub Copilot extension](https://marketplace.visualstudio.com/items?itemName=GitHub.copilot) | AI agent host |
 | [Python 3.8+](https://python.org) | Runs the analysis notebooks |
-| [Java JDK 8+](https://adoptium.net) | NeqSim physics engine |
+| [Java JDK 21+](https://adoptium.net) | NeqSim physics engine |
 
 ### Step 1 — Set up (once)
 
@@ -696,7 +696,7 @@ report the MEG dosage needed for a 4 degrees C seabed with 3 K margin.
 | Zero density or viscosity | Missing `initProperties()` after flash | Agents handle this automatically via skills |
 | Wrong EOS for polar systems | Using SRK instead of CPA for water/MEG | Specify "with water" in your request — the agent selects CPA |
 | Convergence failure | Conditions outside EOS validity | The troubleshooting skill provides recovery strategies |
-| Java 9+ compile errors | Using `var`, `List.of()` in Java code | The java8-rules skill prevents this |
+| Unsupported Java release | Maven runs on an older JDK | Check `./mvnw -version` and select JDK 21+ |
 
 ---
 
@@ -770,7 +770,7 @@ Deliver: <number | plot | notebook | report>
 1. Always set a mixing rule: `fluid.setMixingRule("classic")`
 2. Always call `fluid.initProperties()` after a flash, before reading
    density, viscosity, or thermal conductivity
-3. Never use Java 9+ syntax — NeqSim must compile with Java 8
+3. Target Java 17 in the library and Java 21 in the MCP server
 
 ---
 

@@ -10,9 +10,9 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
-MODULE = Path(__file__).resolve().parents[1] / "neqsim-agentic"
-CASES = MODULE / "src/test/resources/engineering-intake"
-OUTPUT = MODULE / "target/engineering-intake"
+ROOT = Path(__file__).resolve().parents[1]
+CASES = ROOT / "src/test/resources/engineering-intake"
+OUTPUT = ROOT / "neqsim-mcp-server/target/engineering-intake"
 FIXTURES = ("three-phase", "recycle")
 
 

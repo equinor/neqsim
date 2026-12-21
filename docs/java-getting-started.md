@@ -15,13 +15,12 @@ Check that v3.32.0 is published before using its release assets or Maven coordin
 | Use case | Distribution | Required runtime |
 | --- | --- | --- |
 | New Maven or Gradle application | `com.equinor.neqsim:neqsim:3.32.0` | Java 17 or newer |
-| Existing Java 8 application | `neqsim-3.32.0-Java8.jar` release asset | Java 8 or newer |
-| Build or contribute to NeqSim | Repository source and Maven wrapper | Source must remain Java 8 compatible; CI covers Java 8 and 21 |
+| Build or contribute to NeqSim | Repository source and Maven wrapper | JDK 21 or newer |
 | Run the MCP server | MCP runner or container | Follow the [MCP server README](https://github.com/equinor/neqsim/tree/master/neqsim-mcp-server#readme) |
 
 The normal `neqsim-3.32.0.jar` release asset and Maven Central artifact require Java
-17 or newer. The separately published Java 8 asset exists for compatibility. Do not
-silently substitute one artifact for the other.
+17 or newer. NeqSim 4.0 requires Java 17 or newer for core clients.
+See the [build and migration guide](development/BUILD.md) for details.
 
 Install a suitable JDK and verify it with `java -version`. A separate Maven
 installation is not needed when building NeqSim itself because the repository includes
@@ -39,12 +38,9 @@ Add the current Maven Central artifact to your application's `pom.xml`:
 </dependency>
 ```
 
-Maven resolves NeqSim and its transitive dependencies. Java 8 users should instead
-download the explicit
-[`neqsim-3.32.0-Java8.jar`](https://github.com/equinor/neqsim/releases/download/v3.32.0/neqsim-3.32.0-Java8.jar)
-asset from the [v3.32.0 release](https://github.com/equinor/neqsim/releases/tag/v3.32.0).
-The large release jar is the supported standalone distribution; a thin project jar
-without its dependencies is not a complete classpath.
+Maven resolves NeqSim and its transitive dependencies. In the 4.0 layout,
+the `-shaded.jar` is the standalone distribution. A slim JAR needs its
+Maven runtime dependencies on the classpath.
 
 ## First calculation: TP flash and properties
 
@@ -227,8 +223,7 @@ uv run --project devtools --locked devtools/run_spotless.py check
 uv run --project devtools --locked devtools/check_documentation_search.py
 ```
 
-All contributed Java source must remain Java 8 compatible even when the build runs on
-a newer JDK. New behavior needs focused JUnit coverage, documentation impact must be
+Core source and tests target Java 17. MCP server sources target Java 21. New behavior needs focused JUnit coverage, documentation impact must be
 assessed, and examples presented as complete programs must compile and execute.
 
 The repository also provides a

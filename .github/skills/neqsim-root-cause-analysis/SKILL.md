@@ -2,7 +2,7 @@
 name: neqsim-root-cause-analysis
 version: "1.4.0"
 description: "Oil and gas process troubleshooting for missing throughput, flowmeter bias and equipment faults. Combines reliability priors (IOGP/SINTEF, CCPS, IEEE 493, Lees, OREDA), historian evidence and NeqSim verification for Bayesian-style diagnosis. USE WHEN: diagnosing compressor trips, vibration, efficiency loss, separator carryover, exchanger fouling, or misleading control-loop correlations. Anchors on neqsim.process.diagnostics."
-last_verified: "2026-12-04"
+last_verified: "2026-12-21"
 requires:
   java_packages: [neqsim.process.diagnostics, neqsim.process.equipment.failure, neqsim.process.automation]
 ---
@@ -473,24 +473,23 @@ counter-flow, and common-cause edges remain visible but do not silently boost sc
 
 ## MCP Tool
 
-Use `runRootCauseAnalysis` MCP tool for programmatic access:
+Call `runRootCauseAnalysis` with the input object serialized as the string
+argument `rcaJson`. A minimal request body before serialization is shown below.
+Replace the process placeholder with a valid process definition.
 
 ```json
 {
-  "tool": "runRootCauseAnalysis",
-  "arguments": {
-    "processJson": "{ ... NeqSim process JSON ... }",
-    "equipmentName": "Compressor-1",
-    "symptom": "HIGH_VIBRATION",
-    "historianCsv": "timestamp,vibration,temperature\n0,3.5,150\n3600,3.8,152\n...",
-    "designLimits": {"vibration": [null, 7.1], "temperature": [null, 180]},
-    "simulationEnabled": true,
-    "diagnosisCase": {
-      "caseId": "trip-2026-07-19",
-      "processModelId": "export-compression",
-      "processModelRevision": "model-rev-7",
-      "dataSources": {"PI": "query-id-42"}
-    }
+  "processJson": "{ ... NeqSim process JSON ... }",
+  "equipmentName": "Compressor-1",
+  "symptom": "HIGH_VIBRATION",
+  "historianCsv": "timestamp,vibration,temperature\n0,3.5,150\n3600,3.8,152\n...",
+  "designLimits": {"vibration": [null, 7.1], "temperature": [null, 180]},
+  "simulationEnabled": true,
+  "diagnosisCase": {
+    "caseId": "trip-2026-07-19",
+    "processModelId": "export-compression",
+    "processModelRevision": "model-rev-7",
+    "dataSources": {"PI": "query-id-42"}
   }
 }
 ```
@@ -636,8 +635,6 @@ stid_data = {
 ```python
 import json
 
-RootCauseRunner = ns.JClass("neqsim.mcp.runners.RootCauseRunner")
-
 rca_input = {
     "processJson": json.dumps(process_json),
     "equipmentName": "Compressor-1",
@@ -652,10 +649,19 @@ rca_input = {
     "stidData": stid_data,
 }
 
-result = json.loads(str(RootCauseRunner.run(json.dumps(rca_input))))
-print(f"Top cause: {result['hypotheses'][0]['name']} "
-      f"({result['hypotheses'][0]['confidence']:.1%})")
+async def diagnose(session):
+    reply = await session.call_tool("runRootCauseAnalysis", {"rcaJson": json.dumps(rca_input)})
+    result = json.loads(reply.content[0].text)
+    if result.get("status") != "success" or not result.get("hypotheses"):
+        raise ValueError(result)
+    top = result["hypotheses"][0]
+    print(f"Top hypothesis: {top['name']} ({top['confidenceScore']:.1%})")
+    return result
 ```
+
+Call `await diagnose(session)` with an initialized Python MCP client session.
+The server owns `RootCauseRunner`. For in-process execution, use the Java
+`RootCauseAnalyzer` API directly.
 
 ### Step 4: Trace Evidence Back to Source
 

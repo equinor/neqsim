@@ -466,7 +466,7 @@ you or the AI agent performs.
 ```
 AI reads:  CONTEXT.md           → repo map, build commands, constraints
            TASK_LOG.md          → similar past solutions
-           copilot-instructions → API rules, Java 8, patterns
+           copilot-instructions → API rules, Java 17, patterns
 ```
 
 **What you do:** Describe the task in natural language. The AI handles the rest.
@@ -532,7 +532,7 @@ Run the checklist:
 - Do tests pass? (`.\mvnw.cmd test -Dtest=YourTest`)
 - Are the numbers physically reasonable?
 - Does checkstyle pass? (`.\mvnw.cmd checkstyle:check`)
-- Java 8 compatible? (no `var`, `List.of()`, etc.)
+- Compatible with the target Java version?
 
 ### Phase 5: Log
 
@@ -821,7 +821,7 @@ The AI reads actual Java source files, so it:
 - Verifies method signatures before calling them (no hallucinated APIs)
 - Reads existing tests to match coding style
 - Checks `TASK_LOG.md` for prior solutions
-- Uses the rules in `AGENTS.md` (Java 8, JavaDoc, Checkstyle)
+- Uses the rules in `AGENTS.md` (Java 17, JavaDoc, Checkstyle)
 - Can run `mvnw.cmd test` and read the output
 
 ### What the AI Cannot Do (Limitations)
@@ -1010,7 +1010,7 @@ Before considering a task done:
   - Densities in expected range (gas: 1–200 kg/m3, liquid: 500–1500 kg/m3)
   - Compressor outlet hotter than inlet
   - JT cooling positive for most gases
-- [ ] **Java 8**: No `var`, `List.of()`, `String.repeat()`, text blocks
+- [ ] **Java**: Core targets Java 17 and the MCP server targets Java 21
 - [ ] **Style**: `.\mvnw.cmd checkstyle:check` passes
 - [ ] **JavaDoc**: All methods documented with `@param`, `@return`, `@throws`
 - [ ] **Logged**: Entry added to `docs/development/TASK_LOG.md`
@@ -1596,7 +1596,7 @@ troubleshooting.
 | Temperature in °C to constructor | Wildly wrong properties | Use Kelvin: `273.15 + T_celsius` |
 | Shared fluid state | Equipment B sees A's changes | `fluid.clone()` before branching |
 | Duplicate equipment names | Exception from ProcessSystem | Every name must be unique |
-| Java 9+ syntax | CI build fails | See forbidden features in `CONTEXT.md` |
+| APIs above the module release target | Compilation fails | Use Java 17 APIs in core and Java 21 in the server |
 | Missing `fluid.init(3)` | Properties return 0 or NaN | Always call after flash |
 | Using `getTemperature()` as °C | Off by 273 | Returns Kelvin — subtract 273.15 |
 | Wrong mixing rule number for CPA | Convergence failure | Use `10` (numeric) for CPA EOS |
@@ -1755,7 +1755,7 @@ Codex can run the **full workflow autonomously** — from task creation to PR �
 because:
 
 1. It reads `AGENTS.md` at the repo root for project-level instructions
-2. The `.openapi/codex.yaml` installs Java 8, Maven, Python, and `gh` CLI in the sandbox
+2. Verify JDK 21 or newer and Python are available in the sandbox
 3. It can run terminal commands, create files, execute Python, and use `gh pr create`
 
 **One-shot prompt for Codex** (paste this into Codex Web or CLI):

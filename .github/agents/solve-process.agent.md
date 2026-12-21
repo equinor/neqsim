@@ -1,6 +1,6 @@
 ---
 name: solve-process
-last_verified: "2026-12-19"
+last_verified: "2026-12-21"
 description: "Builds and validates executable NeqSim oil and gas process models and notebooks: separator trains, multi-stage compression with intercooling (compressor power, discharge temperature) and recycle, gas treatment, and export pipelines. Preserves reusable ProcessSystem/ProcessModel objects, stream topology, model basis, convergence evidence and balances. Fast path for a simulation deliverable; use solve-task for a full engineering study."
 required_skills:
 - neqsim-process-modeling
@@ -113,7 +113,7 @@ or rendering is blocked, report the blocker and completed evidence accurately.
 
 State what the model answers, its validation evidence and remaining gaps. Include
 model/notebook paths in the task handoff. Verify all APIs shown in documentation
-with the repository's documentation-example tests. Follow Java 8, JavaDoc,
+with the repository's documentation-example tests. Follow Java 17, JavaDoc,
 formatting and repository quality gates for implementation changes. Record
 verified NeqSim/tooling gaps and improve the owning skill/agent rather than
 embedding asset-specific assumptions into the public workflow.

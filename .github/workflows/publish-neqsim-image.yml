@@ -34,9 +34,6 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
 
-      - name: Regenerate engineering capability inventory for this release
-        run: python3 devtools/build_engineering_coverage.py
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 

@@ -107,16 +107,15 @@ a non-converged or physically failed case.
 ## Evidence and reproduction
 
 The authoritative implementation is
-[`ControlsBenchmarkSuite.java`](../../neqsim-agentic/src/main/java/neqsim/process/controllerdevice/ControlsBenchmarkSuite.java).
+[`ControlsBenchmarkSuite.java`](../../src/main/java/neqsim/process/controllerdevice/ControlsBenchmarkSuite.java).
 The executable reference-value and acceptance contracts are in
-[`ControlsBenchmarkSuiteTest.java`](../../neqsim-agentic/src/test/java/neqsim/process/controllerdevice/ControlsBenchmarkSuiteTest.java)
+[`ControlsBenchmarkSuiteTest.java`](../../src/test/java/neqsim/process/controllerdevice/ControlsBenchmarkSuiteTest.java)
 and `AgentBenchmarkSuiteTest`.
 
 Run them with:
 
 ```bash
-./mvnw -q -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
-./mvnw -q -pl :neqsim-agentic -DskipITs \
+./mvnw -q -pl :neqsim-process -DskipITs \
   -Dtest=ControlsBenchmarkSuiteTest,AgentBenchmarkSuiteTest test
 ```
 

@@ -1,14 +1,12 @@
 ---
-title: "MCP Core Layer: Runners, Models, and Catalogs"
-description: "Architecture and API reference for the MCP integration layer in neqsim core — runners, typed models, standard response contracts, capability discovery, setup templates, examples, and schema catalogs. Framework-agnostic, testable with JUnit, portable to any MCP server or REST API."
+title: "MCP Server Runners, Models and Catalogs"
+description: "How the NeqSim MCP server exposes the simulation library through typed requests, JSON responses, discovery, examples and schemas."
 ---
 
-# MCP Core Layer: Runners, Models, and Catalogs
-
-NeqSim includes a framework-agnostic MCP (Model Context Protocol) integration layer in the
-`neqsim.mcp` package. This layer provides stateless runners, typed models, and self-describing
-catalogs that any MCP server, REST API, or CLI tool can use to expose NeqSim's thermodynamic
-engine to LLMs and other automated clients.
+The Java 21 MCP server owns the `neqsim.mcp` package. The Java examples here
+run inside the server module. Applications using the Java 17 NeqSim library
+can access the same calculations through its public APIs. For the JSON tool
+interface, connect to the [MCP server](mcp_server_guide.md).
 
 ## Architecture Overview
 
@@ -18,8 +16,8 @@ engine to LLMs and other automated clients.
 | `neqsim.mcp.model` | Typed Java models for requests, responses, and diagnostics |
 | `neqsim.mcp.catalog` | Self-describing examples and JSON Schema catalogs |
 
-All classes are **pure Java 8** and have **no framework dependencies** — they can be used
-from Quarkus, Spring Boot, plain servlets, or a standalone `main()` method.
+The runner classes keep calculation adapters separate from the Quarkus
+transport. Their sources live in `neqsim-mcp-server/src/main/java/`.
 
 ```
 neqsim/mcp/
@@ -41,7 +39,7 @@ neqsim/mcp/
   └── SchemaCatalog.java      # JSON Schema contracts for all 63 MCP tools
 ```
 
-The capability discovery surface is part of the core layer. `CapabilitiesRunner` returns
+The capability discovery surface is part of the server. `CapabilitiesRunner` returns
 machine-readable descriptors for all advertised MCP tools, setup templates, process JSON fields,
 supported units, validation coverage, benchmark trust, model lifecycle metadata, safety gates, and
 response-contract coverage. High-use tools have detailed schemas; the remaining tools have generic
@@ -565,7 +563,7 @@ of silently returning an output schema.
 
 ## 4. Test Coverage
 
-The MCP core layer has focused JUnit 5 coverage across runners, catalogs, schema coverage,
+The MCP server has focused JUnit coverage across runners, catalogs, schema coverage,
 standard response contracts, validation-first process execution, examples, benchmark trust,
 and automation metadata:
 
@@ -590,10 +588,10 @@ and automation metadata:
 
 ```bash
 # Linux/macOS
-./mvnw test -Dtest="neqsim.mcp.**"
+./mvnw -Pserver -pl :neqsim-mcp-server -am test
 
 # Windows
-.\mvnw.cmd test -Dtest="neqsim.mcp.**"
+.\mvnw.cmd -Pserver -pl :neqsim-mcp-server -am test
 ```
 
 ---

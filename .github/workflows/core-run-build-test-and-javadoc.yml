@@ -40,8 +40,6 @@ jobs:
               - '**/pom*.xml'
               - 'src/main/resources/**'
               - 'src/test/resources/**'
-              - 'neqsim-agentic/src/main/resources/**'
-              - 'neqsim-agentic/src/test/resources/**'
               - 'neqsim-mcp-server/src/main/resources/**'
               - 'neqsim-mcp-server/src/test/resources/**'
               - 'docs/**'
@@ -153,7 +151,7 @@ jobs:
             (github.event_name == 'workflow_dispatch' ||
              (github.event_name == 'push' && github.ref == 'refs/heads/master'))
           }}
-        run: mvn -B test -ntp -DskipITs -Dsurefire.forkCount=3
+        run: mvn -B test -ntp -Pserver -DskipITs -Dsurefire.forkCount=3
       - name: Run fast tests on Ubuntu without JaCoCo report
         if: >-
           ${{
@@ -161,7 +159,7 @@ jobs:
             !(github.event_name == 'workflow_dispatch' ||
               (github.event_name == 'push' && github.ref == 'refs/heads/master'))
           }}
-        run: mvn -B test -ntp -DskipITs "-Djacoco.skip=true" -Dsurefire.forkCount=3
+        run: mvn -B test -ntp -Pserver -DskipITs "-Djacoco.skip=true" -Dsurefire.forkCount=3
       - name: Run fast tests on Windows
         if: ${{ !matrix.verify_jacoco }}
         # PR #4484: Temurin 21.0.12.1 on Windows crashed with an access violation
@@ -177,7 +175,7 @@ jobs:
         # Public windows-latest runners have 4 vCPU and 16 GB; three forks at
         # -Xmx3g match the Ubuntu fast-test parallelism. PowerShell splits the
         # unquoted -Dsurefire.forkCount=3 argument, so quote it like jacoco skip.
-        run: mvn -B test -ntp -DskipITs "-Djacoco.skip=true" "-Dsurefire.forkCount=3"
+        run: mvn -B test -ntp -Pserver -DskipITs "-Djacoco.skip=true" "-Dsurefire.forkCount=3"
       - name: Retain fast-test reports
         if: always()
         uses: actions/upload-artifact@v7
@@ -185,7 +183,7 @@ jobs:
           name: fast-test-reports-${{ matrix.platform }}
           path: |
             target/surefire-reports/
-            neqsim-agentic/target/surefire-reports/
+            neqsim-mcp-server/target/surefire-reports/
           if-no-files-found: warn
       - name: Retain JVM crash logs
         if: always()
@@ -199,7 +197,7 @@ jobs:
       - name: Verify JaCoCo report exists
         if: matrix.verify_jacoco && github.event_name == 'push' && github.ref == 'refs/heads/master'
         run: |
-          for report in target/site/jacoco/jacoco.xml neqsim-agentic/target/site/jacoco/jacoco.xml; do
+          for report in target/site/jacoco/jacoco.xml neqsim-mcp-server/target/site/jacoco/jacoco.xml; do
             if [ ! -s "$report" ]; then
               echo "ERROR: JaCoCo report not found or empty: $report"
               exit 1
@@ -210,23 +208,16 @@ jobs:
         if: matrix.verify_jacoco && github.event_name == 'push' && github.ref == 'refs/heads/master'
         uses: codecov/codecov-action@v7
         with:
-          files: target/site/jacoco/jacoco.xml,neqsim-agentic/target/site/jacoco/jacoco.xml
+          files: target/site/jacoco/jacoco.xml,neqsim-mcp-server/target/site/jacoco/jacoco.xml
           name: codecov
           use_oidc: true
           fail_ci_if_error: true
 
   runtime_compatibility:
-    name: Verify packaged library on Java ${{ matrix.java }}
+    name: Verify packaged library on Java 17
     runs-on: ubuntu-latest
     needs: changes
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.run_tests == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - java: '8'
-            pom: pomJava8.xml
-            jar: target/neqsim-runtime-smoke-Java8.jar
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -235,14 +226,14 @@ jobs:
           java-version: '21'
           cache: 'maven'
       - name: Build distribution with JDK 21
-        run: ./mvnw -B -ntp -f "${{ matrix.pom }}" -Drevision=runtime-smoke -Dmaven.test.skip=true -Dmaven.javadoc.skip=true -Djacoco.skip=true clean package
+        run: ./mvnw -B -ntp -Drevision=runtime-smoke -Dmaven.test.skip=true -Dmaven.javadoc.skip=true -Djacoco.skip=true clean package
       - uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
-          java-version: ${{ matrix.java }}
+          java-version: '17'
       - name: Run packaged library on target runtime
         env:
-          JAR: ${{ matrix.jar }}
+          JAR: target/neqsim-runtime-smoke-shaded.jar
         run: |
           cat > "$RUNNER_TEMP/RuntimeSmoke.java" <<'JAVA'
           import neqsim.thermo.system.SystemSrkEos;
@@ -354,10 +345,8 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
-      - name: Install exact core dependency for agentic benchmarks
-        run: mvn -B -ntp -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
       - name: Run AgentBenchmarkRunner accuracy gate
-        run: mvn -B test -ntp -pl :neqsim-agentic "-Dtest=AgentBenchmark*Test" "-DfailIfNoTests=true" "-Dsurefire.failIfNoSpecifiedTests=true" "-Djacoco.skip=true"
+        run: mvn -B test -ntp -pl :neqsim-process "-Dtest=AgentBenchmark*Test" "-DfailIfNoTests=true" "-Dsurefire.failIfNoSpecifiedTests=true" "-Djacoco.skip=true"
       - name: Publish benchmark summary
         if: always()
         run: |
@@ -421,13 +410,18 @@ jobs:
           SHARD_COUNT: ${{ strategy.job-total }}
         run: |
           mapfile -t slow_files < <(
-            grep -rl --include='*.java' '@Tag("slow")' src/test/java neqsim-agentic/src/test/java | sort
+            grep -rl --include='*.java' '@Tag("slow")' src/test/java neqsim-mcp-server/src/test/java | sort
           )
           selected=()
+          profiles=()
           for index in "${!slow_files[@]}"; do
             if ((index % SHARD_COUNT == SHARD_INDEX)); then
               class_name="${slow_files[$index]#src/test/java/}"
-              class_name="${class_name#neqsim-agentic/src/test/java/}"
+              # Resolve Quarkus only on shards that actually contain server tests.
+              if [[ "$class_name" == neqsim-mcp-server/* ]]; then
+                profiles=(-Pserver)
+                class_name="${class_name#neqsim-mcp-server/src/test/java/}"
+              fi
               class_name="${class_name%.java}"
               selected+=("${class_name//\//.}")
             fi
@@ -443,7 +437,7 @@ jobs:
           set -o pipefail
           for attempt in 1 2 3 4; do
             # -U also rechecks missing releases cached by a failed download.
-            if mvn -B -U test -ntp -Dtest="$test_pattern" -Dgroups=slow \
+            if mvn -B -U test -ntp "${profiles[@]}" -Dtest="$test_pattern" -Dgroups=slow \
               "-DexcludedTestGroups=" "-Djacoco.skip=true" "-Dsurefire.failIfNoSpecifiedTests=false" \
               2>&1 | tee "$RUNNER_TEMP/slow-test-maven-$SHARD_INDEX-$attempt.log"; then
               exit 0
@@ -470,7 +464,7 @@ jobs:
           name: slow-test-reports-${{ matrix.shard }}
           path: |
             target/surefire-reports/
-            neqsim-agentic/target/surefire-reports/
+            neqsim-mcp-server/target/surefire-reports/
           if-no-files-found: warn
       - name: Collect electrolyte assessment evidence
         if: always()

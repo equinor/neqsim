@@ -981,7 +981,7 @@ def _parse_java_major(version_output):
 
 
 def _java_home_is_valid():
-    """Return whether JAVA_HOME points at a working JDK 8 or newer.
+    """Return whether JAVA_HOME points at a working JDK 17 or newer.
 
     @return a (is_valid, java_home) tuple; java_home is "" when unset
     """
@@ -994,7 +994,7 @@ def _java_home_is_valid():
     except ImportError:
         return False, java_home
     return (
-        inspect_jdk(java_home, source="JAVA_HOME", min_major=8) is not None,
+        inspect_jdk(java_home, source="JAVA_HOME", min_major=17) is not None,
         java_home,
     )
 
@@ -1074,7 +1074,7 @@ def check_java():
             (
                 f"Valid: {java_home}"
                 if java_home_valid
-                else f"Set but invalid (no bin/java): {java_home}"
+                else f"Set but not a working JDK 17+: {java_home}"
             ),
             fix_hint=(
                 None
@@ -1089,16 +1089,16 @@ def check_java():
             fix_hint="Optional: set JAVA_HOME so all Java tooling agrees on one JDK",
         )
 
-    # Version guard: NeqSim must compile/run on Java 8+.
+    # The core runtime and the MCP server have different Java requirements.
     if major is not None:
         _check(
-            "Java version >= 8",
-            major >= 8,
+            "Java version >= 17",
+            major >= 17,
             f"Detected Java {major}",
             fix_hint=(
                 None
-                if major >= 8
-                else "NeqSim requires JDK 8 or newer. " + _portable_jdk_hint()
+                if major >= 17
+                else "NeqSim requires JDK 17 or newer. " + _portable_jdk_hint()
             ),
         )
         if major < MCP_MIN_JAVA and java_on_path:

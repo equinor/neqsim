@@ -773,7 +773,7 @@ improving the NeqSim toolbox.
 | Requirement | Install / Setup | Used In |
 |-------------|----------------|---------|
 | Python 3.8+ | [python.org](https://python.org) | All steps |
-| Java JDK 8+ | Bundled via `devtools/` setup | Step 2 simulations |
+| Java 17+ | JDK 21+ for source builds and the MCP server | Step 2 simulations |
 | NeqSim dev tools | `pip install -e devtools/` (from repo root) | Step 2 — boots the JVM and gives you `neqsim_dev_setup` |
 | VS Code + GitHub Copilot Chat | VS Code marketplace | All steps |
 | python-docx | `pip install python-docx matplotlib` | Step 3 reports |
