@@ -3,7 +3,6 @@ title: Dry Gas Seal Support-System Monitoring
 description: Quality-aware timed advisory monitoring of seal supply, primary vent, buffer and bearing-side separation gas.
 ---
 
-# Dry gas seal support-system monitoring
 
 `DryGasSealMonitor` evaluates caller-normalized measurements for one tandem seal.
 Use separate instances for each end of the compressor. It produces fault evidence
