@@ -8,7 +8,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Fail-closed assessment of a NeqSim staging package prepared for CFIHOS 2.0 transformation. */
+/**
+ * Fail-closed assessment of a NeqSim staging package prepared for CFIHOS 2.0 transformation.
+ *
+ * @author NeqSim development team
+ * @version 1.1
+ */
 public final class Cfihos20HandoverReport implements Serializable {
   private static final long serialVersionUID = 1000L;
 
@@ -76,13 +81,23 @@ public final class Cfihos20HandoverReport implements Serializable {
     return findings;
   }
 
+  /**
+   * Identifies the package profile even when a failed export checked zero identifiers.
+   *
+   * @return true for the class-aware profile
+   */
+  public boolean isClassAware() {
+    return recordCounts.containsKey("rdlLookups");
+  }
+
   public Map<String, String> getFileDigests() {
     return fileDigests;
   }
 
   public Map<String, Object> toMap() {
     Map<String, Object> result = new LinkedHashMap<String, Object>();
-    result.put("schemaVersion", "neqsim_cfihos_20_handover_assessment.v1");
+    result.put("schemaVersion",
+        isClassAware() ? "neqsim_cfihos_20_handover_assessment.v2" : "neqsim_cfihos_20_handover_assessment.v1");
     result.put("projectId", projectId);
     result.put("revision", revision);
     result.put("cfihosVersion", "2.0");
