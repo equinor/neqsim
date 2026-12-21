@@ -4,7 +4,6 @@ description: "Screen serial oil separator measurements against reported gas rele
 keywords: "PVT, separator test, multi-stage separation, stock tank oil, solution GOR, gas release, formation volume factor, mass closure"
 ---
 
-# Laboratory separator-train mass audit
 
 Use `pvt_separator_mass.audit_separator_mass` for laboratory tests where oil
 passes through a sequence of lower-pressure separators, stage gas is removed,
