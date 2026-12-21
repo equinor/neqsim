@@ -1,7 +1,7 @@
 ---
 name: neqsim-version-bump-decision
 description: "USE WHEN: deciding whether a NeqSim project version request should be a patch or minor release. Classifies fixes, refactors, and additive features; checks Java serialization compatibility. Major-version decisions remain manual."
-last_verified: "2026-12-19"
+last_verified: "2026-12-21"
 ---
 
 # NeqSim Version Bump Decision
@@ -28,6 +28,13 @@ the candidate with the relevant published release on the target release line.
 The highest-impact change governs: a compatible fix combined with a new public
 capability is minor; a breaking change or unverified compatibility requires
 manual review. Do not assume a minor bump just because recent releases used one.
+
+Before classifying a removal as a public compatibility break, establish whether
+the behavior or artifact was actually implemented and published. An accepted
+issue, draft, or unreleased source change is not evidence of a shipped contract.
+An unimplemented or unpublished contract with no external commitment does not
+require a compatibility-version response solely because it was planned; assess
+independent architecture, safety, and qualification concerns on their own merits.
 
 Use SemVer increments from that published base. For example, from `3.30.0`,
 compatible fixes alone can become `3.30.1`; an additive release becomes
@@ -81,8 +88,9 @@ UID alone.
    `neqsim-mcp-server/pom.xml`. The MCP server's own artifact version is
    separate; do not change it as part of a NeqSim core version bump. MCP CI
    checks that the MCP POM fallback revision matches the root core revision
-   and that the packaged runner embeds both `neqsim-agentic` and `neqsim-process` at
-   that revision with class files matching the reactor JARs; run
+   and that the MCP package resolves the matching `neqsim-process` revision while
+   bundling its runner classes in the MCP distribution; there is no separate
+   `neqsim-agentic` Maven artifact. Run
    `python neqsim-mcp-server/tests/protocol/test_artifact_version_contract.py`
    after packaging when validating this contract.
 2. Classify all included changes by the decision table and choose the

@@ -16,11 +16,11 @@ From the repository root with Maven and Python with jsonschema 4.18 or newer ins
 
 ```sh
 ./mvnw -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
-./mvnw -pl :neqsim-agentic test -Dtest=EngineeringIntakeTest -Dsurefire.failIfNoSpecifiedTests=true
+./mvnw -f neqsim-mcp-server/pom.xml test -Dtest=EngineeringIntakeTest -Dsurefire.failIfNoSpecifiedTests=true
 python devtools/check_engineering_intake.py
 ```
 
-Surefire runs the cross-module test from the repository root. The JUnit test generates process-input.json and both DEXPI 2.0.1 Process XML files under neqsim-agentic/target/engineering-intake. It checks each XML against NeqSim's schema and profile assessment. These are generated Process exports. Partner-authored Plant P&IDs, native import, external SDK acceptance and live MCP transport remain separate tests. Alongside the XML, each `<case>.evidence.json` records the independent Java wiring, reference and MCP runner port rates in kg/h, and signed mass, energy and component residuals for the Java reference, import and replay. The JUnit test compares the source, imported export, reloaded export and MCP process definition by tag, type and ordered connections. The LP gas rate is an internal check and must be excluded from the product total. Regenerate evidence from a clean output directory with the same NeqSim revision used to produce the schema.
+Surefire runs the test with the repository root as its working directory. The JUnit test generates process-input.json and both DEXPI 2.0.1 Process XML files under neqsim-mcp-server/target/engineering-intake. It checks each XML against NeqSim's schema and profile assessment. These are generated Process exports. Partner-authored Plant P&IDs, native import, external SDK acceptance and live MCP transport remain separate tests. Alongside the XML, each `<case>.evidence.json` records the independent Java wiring, reference and MCP runner port rates in kg/h, and signed mass, energy and component residuals for the Java reference, import and replay. The JUnit test compares the source, imported export, reloaded export and MCP process definition by tag, type and ordered connections. The LP gas rate is an internal check and must be excluded from the product total. Regenerate evidence from a clean output directory with the same NeqSim revision used to produce the schema.
 
 ## Check a producer file
 

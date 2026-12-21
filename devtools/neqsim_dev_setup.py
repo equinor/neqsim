@@ -404,8 +404,8 @@ def find_task_dir(start=None):
     return start_path
 
 
-def _has_legacy_agentic_outputs(root):
-    """Detect outputs left in core by a pre-reactor build."""
+def _has_legacy_embedded_mcp_outputs(root):
+    """Detect MCP classes left in core by a pre-module build."""
     core = root / "target" / "classes" / "neqsim" / "mcp"
     return (core / "runners" / "FlashRunner.class").is_file() or (
         core / "engineering-coverage.json"
@@ -413,12 +413,20 @@ def _has_legacy_agentic_outputs(root):
 
 
 def _run_compile(root):
-    """Compile, cleaning stale pre-reactor outputs when migrating."""
+    """Compile core and the MCP server, cleaning stale embedded MCP outputs."""
     print("Compiling... ", end="", flush=True)
     mvnw = root / "mvnw.cmd" if os.name == "nt" else root / "mvnw"
-    goals = ["clean", "compile"] if _has_legacy_agentic_outputs(root) else ["compile"]
+    goals = ["clean", "compile"] if _has_legacy_embedded_mcp_outputs(root) else ["compile"]
     result = subprocess.run(
-        [str(mvnw), *goals, "-q"],
+        [
+            str(mvnw),
+            "-Pserver",
+            "-pl",
+            ":neqsim-mcp-server",
+            "-am",
+            *goals,
+            "-q",
+        ],
         cwd=str(root),
         capture_output=True,
         text=True,
@@ -453,8 +461,7 @@ def _build_dependency_classpath(root):
         root / "pomJava8.xml",
         root / "pom-process.xml",
         root / "pom-processJava8.xml",
-        root / "neqsim-agentic" / "pom.xml",
-        root / "neqsim-agentic" / "pomJava8.xml",
+        root / "neqsim-mcp-server" / "pom.xml",
         root / ".mvn" / "wrapper" / "maven-wrapper.properties",
         root / "mvnw",
         root / "mvnw.cmd",
@@ -623,10 +630,10 @@ def neqsim_init(
     classes_dir = root / "target" / "classes"
     resources_dir = root / "src" / "main" / "resources"
 
-    mcp_classes_dir = root / "neqsim-agentic" / "target" / "classes"
+    mcp_classes_dir = root / "neqsim-mcp-server" / "target" / "classes"
     if (
         recompile
-        or _has_legacy_agentic_outputs(root)
+        or _has_legacy_embedded_mcp_outputs(root)
         or not _has_compiled_classes(classes_dir)
         or not _has_compiled_classes(mcp_classes_dir)
     ):
@@ -636,11 +643,11 @@ def neqsim_init(
     # pre-reactor core output and packaged artifacts before JVM startup.
     classpath = [
         str(mcp_classes_dir),
-        str(root / "neqsim-agentic" / "src" / "main" / "resources"),
+        str(root / "neqsim-mcp-server" / "src" / "main" / "resources"),
         str(classes_dir),
         str(resources_dir),
     ]
-    # The current agentic module adds no external runtime dependency beyond core.
+    # MCP runner classes use the core runtime dependencies; the server starts separately.
     # Never put a stale packaged NeqSim artifact on a source-checkout classpath.
     classpath.extend(_build_dependency_classpath(root))
     if extra_classpath:

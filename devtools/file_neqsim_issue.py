@@ -452,24 +452,29 @@ def changed_java_files(project_root):
 def run_quality_checks(project_root, dry_run):
     """Run spotless:apply, spotless:check and checkstyle:check before a PR."""
     wrapper = os.path.join(project_root, "mvnw.cmd" if os.name == "nt" else "mvnw")
+    module_args = (
+        [],
+        ["-f", os.path.join("neqsim-mcp-server", "pom.xml")],
+    )
     if dry_run:
         print(
-            f"  [dry-run] would run: {wrapper} spotless:apply / spotless:check / checkstyle:check"
+            f"  [dry-run] would run Spotless and Checkstyle for core and MCP with {wrapper}"
         )
         return True
-    for goal in ("spotless:apply", "spotless:check", "checkstyle:check"):
-        cmd = (
-            [wrapper, goal]
-            if os.name == "nt"
-            else ["./" + os.path.basename(wrapper), goal]
-        )
-        print(f"  $ {wrapper} {goal}")
-        code, out, err = run_command(cmd, cwd=project_root)
-        if code != 0:
-            print(out[-4000:])
-            print(err[-4000:])
-            print(f"  {goal} failed -- fix the reported issues before opening a PR.")
-            return False
+    for args in module_args:
+        for goal in ("spotless:apply", "spotless:check", "checkstyle:check"):
+            cmd = (
+                [wrapper, *args, goal]
+                if os.name == "nt"
+                else ["./" + os.path.basename(wrapper), *args, goal]
+            )
+            print(f"  $ {wrapper} {' '.join(args)} {goal}")
+            code, out, err = run_command(cmd, cwd=project_root)
+            if code != 0:
+                print(out[-4000:])
+                print(err[-4000:])
+                print(f"  {goal} failed -- fix the reported issues before opening a PR.")
+                return False
     return True
 
 

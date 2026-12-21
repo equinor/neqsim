@@ -27,7 +27,7 @@ def test_dependency_classpath_uses_core_module(monkeypatch, tmp_path):
     assert neqsim_dev_setup._build_dependency_classpath(tmp_path) == [str(dependency)]
 
 
-def test_checkout_ignores_packaged_jars_and_prefers_relocated_mcp_outputs(monkeypatch, tmp_path):
+def test_checkout_ignores_packaged_jars_and_prefers_mcp_module_outputs(monkeypatch, tmp_path):
     target = tmp_path / "target"
     target.mkdir()
     (target / "neqsim-1.0.jar").touch()
@@ -53,15 +53,15 @@ def test_checkout_ignores_packaged_jars_and_prefers_relocated_mcp_outputs(monkey
     neqsim_dev_setup.neqsim_init(project_root=tmp_path, verbose=False)
 
     assert captured["classpath"] == [
-        str(tmp_path / "neqsim-agentic" / "target" / "classes"),
-        str(tmp_path / "neqsim-agentic" / "src" / "main" / "resources"),
+        str(tmp_path / "neqsim-mcp-server" / "target" / "classes"),
+        str(tmp_path / "neqsim-mcp-server" / "src" / "main" / "resources"),
         str(tmp_path / "target" / "classes"),
         str(tmp_path / "src" / "main" / "resources"),
         "dependency.jar",
     ]
 
 
-def test_compile_cleans_only_legacy_agentic_outputs(monkeypatch, tmp_path):
+def test_compile_cleans_only_legacy_embedded_mcp_outputs(monkeypatch, tmp_path):
     commands = []
 
     def run(command, **kwargs):
@@ -70,7 +70,14 @@ def test_compile_cleans_only_legacy_agentic_outputs(monkeypatch, tmp_path):
 
     monkeypatch.setattr(neqsim_dev_setup.subprocess, "run", run)
     neqsim_dev_setup._run_compile(tmp_path)
-    assert commands[-1] == ["compile", "-q"]
+    assert commands[-1] == [
+        "-Pserver",
+        "-pl",
+        ":neqsim-mcp-server",
+        "-am",
+        "compile",
+        "-q",
+    ]
 
     core = tmp_path / "target" / "classes" / "neqsim" / "mcp"
     for marker in (
@@ -80,13 +87,21 @@ def test_compile_cleans_only_legacy_agentic_outputs(monkeypatch, tmp_path):
         marker.parent.mkdir(parents=True, exist_ok=True)
         marker.touch()
         neqsim_dev_setup._run_compile(tmp_path)
-        assert commands[-1] == ["clean", "compile", "-q"]
+        assert commands[-1] == [
+            "-Pserver",
+            "-pl",
+            ":neqsim-mcp-server",
+            "-am",
+            "clean",
+            "compile",
+            "-q",
+        ]
         marker.unlink()
 
-    assert not neqsim_dev_setup._has_legacy_agentic_outputs(tmp_path)
+    assert not neqsim_dev_setup._has_legacy_embedded_mcp_outputs(tmp_path)
 
 
-def test_legacy_output_forces_compile_even_when_both_modules_exist(
+def test_legacy_embedded_mcp_output_forces_compile_even_when_modules_exist(
     monkeypatch, tmp_path
 ):
     captured = []

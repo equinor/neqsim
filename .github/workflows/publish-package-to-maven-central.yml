@@ -77,10 +77,10 @@ jobs:
           cache: 'maven'
       - name: Test Java 17 process flash
         run: ./mvnw -B -ntp -pl :neqsim-process test '-Dtest=ThermodynamicOperationsTest#testFlash' -Dsurefire.failIfNoSpecifiedTests=true -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }}
-      - name: Install MCP library for its test
-        run: ./mvnw -B -ntp -pl :neqsim-agentic -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }}
-      - name: Test MCP library
-        run: ./mvnw -B -ntp -pl :neqsim-agentic test -Dtest=GeneralCapabilityRunnerTest -Dsurefire.failIfNoSpecifiedTests=true -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }}
+      - name: Install MCP server and process dependency for its test
+        run: ./mvnw -B -ntp -Pserver -pl :neqsim-mcp-server -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }}
+      - name: Test MCP runner
+        run: ./mvnw -B -ntp -f neqsim-mcp-server/pom.xml test -Dneqsim.version=${{ steps.release_version.outputs.version }} -Dtest=GeneralCapabilityRunnerTest -Dsurefire.failIfNoSpecifiedTests=true -Djacoco.skip=true
       - name: Publish package
         run: ./mvnw -P release --batch-mode clean deploy -DskipTests -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }} -ntp
         env:

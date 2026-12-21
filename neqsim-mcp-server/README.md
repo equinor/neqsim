@@ -1073,10 +1073,12 @@ Delegates to the framework-independent neqsim-mcp module (neqsim-mcp/src/main/ja
     └── SchemaCatalog.java                 # JSON Schema definitions for all 74 MCP tools
 ```
 
-The MCP server is a **thin Quarkus wrapper** around the framework-agnostic
-runner layer in `neqsim-agentic`, which depends on `neqsim-process`. The legacy
-`com.equinor.neqsim:neqsim` artifact remains the single-JAR distribution.
-The server is included in the reactor only with the `server` profile. This design means:
+The MCP server packages its runner layer and Quarkus transport together and
+depends directly on `neqsim-process`. The former `neqsim-agentic` module was
+never published as a Maven artifact; this consolidation changes source ownership,
+not a published dependency contract. The core `com.equinor.neqsim:neqsim`
+distribution remains independent of the MCP server, which is included in the
+reactor only with the `server` profile. This design means:
 
 - **Stability** — Runners are tested with JUnit 5 tests in the neqsim project
 - **Portability** — Runners can be used with any other MCP framework, REST API, or CLI
@@ -1089,7 +1091,7 @@ The server is included in the reactor only with the `server` profile. This desig
 
 ### Unit Tests (Runner Layer)
 
-The runner layer in `neqsim-agentic` has focused JUnit coverage across runners,
+The runner layer has focused JUnit coverage across runners,
 schemas, examples, capability descriptors, standard response contracts, capability-graph metadata,
 setup templates, and validation behavior:
 
@@ -1098,7 +1100,7 @@ setup templates, and validation behavior:
 ./mvnw -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
 
 # Run all MCP runner tests; fail if no selected tests execute
-./mvnw -pl :neqsim-agentic test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
+./mvnw -f neqsim-mcp-server/pom.xml test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
 ### Integration Tests (MCP Server)

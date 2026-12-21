@@ -590,10 +590,10 @@ and automation metadata:
 
 ```bash
 # Linux/macOS
-./mvnw test -Dtest="neqsim.mcp.**"
+./mvnw -f neqsim-mcp-server/pom.xml test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
 
 # Windows
-.\mvnw.cmd test -Dtest="neqsim.mcp.**"
+.\mvnw.cmd -f neqsim-mcp-server/pom.xml test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
 ---

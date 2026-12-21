@@ -9,7 +9,7 @@ from pathlib import Path
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 MCP_SERVER_ROOT = REPOSITORY_ROOT / "neqsim-mcp-server"
 MAVEN_NAMESPACE = {"m": "http://maven.apache.org/POM/4.0.0"}
-MODULES = ("neqsim-agentic", "neqsim-process")
+MODULES = ("neqsim-process",)
 
 
 def _read_revision(pom_path: Path) -> str:
@@ -22,7 +22,7 @@ def _read_revision(pom_path: Path) -> str:
 
 
 def assert_jar_modules_match(jar_path: Path, expected_version: str) -> None:
-    """Require the packaged agentic and process modules to have the expected coordinates."""
+    """Require the packaged process module to have the expected coordinates."""
     with zipfile.ZipFile(jar_path) as archive:
         for module in MODULES:
             path = f"META-INF/maven/com.equinor.neqsim/{module}/pom.properties"
@@ -73,7 +73,7 @@ def assert_default_mcp_revision_matches_core() -> None:
 
 
 def assert_packaged_modules_match() -> None:
-    """Require the built MCP uber-JAR to embed both reactor modules at its revision."""
+    """Require the MCP uber-JAR to embed the matching process module and MCP runners."""
     core_revision = _read_revision(REPOSITORY_ROOT / "pom.xml")
     server_pom = ET.parse(MCP_SERVER_ROOT / "pom.xml").getroot()
     server_version = server_pom.findtext("m:version", namespaces=MAVEN_NAMESPACE)
@@ -85,10 +85,10 @@ def assert_packaged_modules_match() -> None:
         f"neqsim-mcp-server-{server_version}-runner.jar"
     )
     assert_jar_modules_match(jar_path, core_revision)
-    for module, directory in (
-        ("neqsim-agentic", REPOSITORY_ROOT / "neqsim-agentic" / "target"),
-        ("neqsim-process", REPOSITORY_ROOT / "target"),
-    ):
+    with zipfile.ZipFile(jar_path) as archive:
+        if "neqsim/mcp/runners/FlashRunner.class" not in archive.namelist():
+            raise AssertionError(f"MCP runners are missing from {jar_path}")
+    for module, directory in (("neqsim-process", REPOSITORY_ROOT / "target"),):
         module_jar = directory / f"{module}-{core_revision}.jar"
         assert_jar_contains_module(jar_path, module_jar)
 
@@ -122,12 +122,12 @@ class McpArtifactVersionContractTest(unittest.TestCase):
         """Missing metadata must not count as a matching dependency."""
         with tempfile.TemporaryDirectory() as directory:
             jar = Path(directory) / "runner.jar"
-            self._write_jar(jar, {"neqsim-agentic": "3.30.0"})
+            self._write_jar(jar, {})
             with self.assertRaisesRegex(AssertionError, "neqsim-process"):
                 assert_jar_modules_match(jar, "3.30.0")
 
     def test_matching_module_metadata_passes(self):
-        """Both matching module coordinates satisfy the artifact contract."""
+        """The matching process module coordinate satisfies the artifact contract."""
         with tempfile.TemporaryDirectory() as directory:
             jar = Path(directory) / "runner.jar"
             self._write_jar(jar, {name: "3.30.0" for name in MODULES})

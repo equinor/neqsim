@@ -95,9 +95,8 @@ direction between them:
 | Module | Directory / POM | Artifact | Depends on | Content |
 |--------|-----------------|----------|------------|---------|
 | Process | `pom-process.xml` / `pom-processJava8.xml` (sources in `src/`) | `neqsim-process` | - | Thermodynamics, PVT, fluid mechanics, process equipment and flowsheet solver, `ValidationResult` |
-| Agentic | `neqsim-agentic/` | `neqsim-agentic` | `neqsim-process` | MCP runners and catalogs (`neqsim.mcp`), agent benchmark tooling (`neqsim.util.agentic`, `ControlsBenchmarkSuite`), the `SimulationValidator`/`AIIntegrationHelper` facade and module contracts (`neqsim.util.validation`), cross-model validation (`neqsim.integration`) |
-| Distribution | `neqsim-distribution/` | `neqsim` | `neqsim-process` | Java 17 main JAR contains process classes without bundled third-party dependencies; a standalone `-shaded.jar` is also built. The Java 8 JAR remains shaded. Neither includes agentic. |
-| MCP server | `neqsim-mcp-server/` (profile `-Pserver`) | `neqsim-mcp-server` | `neqsim-agentic` | Quarkus, JDK 21 deployment; not part of the Java 8 build |
+| Distribution | `neqsim-distribution/` | `neqsim` | `neqsim-process` | Java 17 main JAR contains process classes without bundled third-party dependencies; a standalone `-shaded.jar` is also built. The Java 8 JAR remains shaded. Neither includes MCP server classes. |
+| MCP server | `neqsim-mcp-server/` (profile `-Pserver`) | `neqsim-mcp-server` | `neqsim-process` | MCP runners, catalogs, validation helpers and Quarkus server; JDK 21 deployment, not part of the Java 8 build |
 
 The former `com.equinor.neqsim:neqsim-core` coordinate is now
 `com.equinor.neqsim:neqsim-process`. Update direct Maven dependencies and
@@ -115,17 +114,17 @@ The distribution is staged with process-only source and Javadoc archives.
 Release packaging must be qualified before publishing to Central.
 
 `neqsim.util.validation` is a split package: `ValidationResult` stays in process because every
-`validateSetup()` returns it; the facade classes live in `neqsim-agentic`. Maven consumers
-requiring agentic APIs must declare `com.equinor.neqsim:neqsim-agentic` separately.
+`validateSetup()` returns it; the facade classes are packaged with the MCP server.
+The former `neqsim-agentic` module was never published as a Maven artifact. Its
+runner implementation is now built and distributed with the MCP server, not as a
+separate library.
 Standalone Java 17 users should use `target/neqsim-<version>-shaded.jar`; the main
 `neqsim` JAR requires its Maven dependencies on the runtime classpath. Java 8
 continues to use `target/neqsim-<version>-Java8.jar`.
 
-The modern `neqsim` JAR embeds process classes, while `neqsim-agentic` depends on
-`neqsim-process`. Using both coordinates therefore puts two copies of those classes
-on the classpath. When using both, exclude the transitive `neqsim-process` dependency
-from `neqsim-agentic` and keep the two declared versions aligned. Eliminating the
-default duplication is a release qualification issue.
+The MCP server directly depends on `neqsim-process`; its executable server package
+embeds the process and runner classes from the same reactor revision. The core
+distribution remains independent of the MCP server.
 
 `neqsim.process.util.monitor.FluidResponse` has been removed. Migrate imports to
 `neqsim.thermo.util.readwrite.FluidResponse` and recompile clients: the types of
@@ -220,13 +219,13 @@ Select the module that owns the test. The core module has no upstream reactor de
 ./mvnw -pl :neqsim-process test -Dtest='neqsim.thermo.**' -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
-For MCP tests, install the core dependency first, then select only the MCP module for the focused test:
+For MCP tests, install the core dependency first, then run the focused test from the MCP server POM:
 ```bash
 ./mvnw -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
-./mvnw -pl :neqsim-agentic test -Dtest=FlashRunnerTest -Dsurefire.failIfNoSpecifiedTests=true
+./mvnw -f neqsim-mcp-server/pom.xml test -Dtest=FlashRunnerTest -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
-For core tests in the Java 8 reactor, add `-f pomJava8.xml` and use an actual Java 8 runtime. Agentic tests are not part of that reactor. On Windows use `mvnw.cmd` and double quotes around package patterns. Do not disable missing-test failures globally: a selector that matches no tests in its owning module must fail.
+For core tests in the Java 8 reactor, add `-f pomJava8.xml` and use an actual Java 8 runtime. MCP server tests require Java 21 and are not part of that reactor. On Windows use `mvnw.cmd` and double quotes around package patterns. Do not disable missing-test failures globally: a selector that matches no tests in its owning module must fail.
 
 ### Test Output
 - **Console**: Test results printed to terminal

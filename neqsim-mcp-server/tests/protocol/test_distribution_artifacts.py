@@ -15,16 +15,10 @@ if not VERSION:
 
 
 class DistributionArtifactsTest(unittest.TestCase):
-    """Verify process classes, dependencies, and the agentic boundary."""
+    """Verify process distributions exclude MCP server classes."""
 
     def test_artifact_contents(self):
         target = ROOT / "target"
-        agentic = ROOT / "neqsim-agentic" / "target" / f"neqsim-agentic-{VERSION}.jar"
-        with zipfile.ZipFile(agentic) as archive:
-            agentic_classes = {
-                name for name in archive.namelist() if name.endswith(".class")
-            }
-        self.assertTrue(agentic_classes)
         for suffix, bundled in (("", False), ("-shaded", True)):
             path = target / f"neqsim-{VERSION}{suffix}.jar"
             with self.subTest(path=path), zipfile.ZipFile(path) as archive:
@@ -32,7 +26,7 @@ class DistributionArtifactsTest(unittest.TestCase):
                 self.assertEqual(len(entries), len(set(entries)))
                 self.assertIn("neqsim/thermo/system/SystemSrkEos.class", entries)
                 self.assertEqual("org/h2/Driver.class" in entries, bundled)
-                self.assertFalse(agentic_classes.intersection(entries))
+                self.assertNotIn("neqsim/mcp/runners/FlashRunner.class", entries)
 
     def test_thin_pom_exposes_dependencies_without_agentic(self):
         pom = ROOT / "neqsim-distribution" / "dependency-reduced-pom.xml"

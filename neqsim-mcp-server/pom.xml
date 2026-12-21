@@ -18,6 +18,9 @@
         <neqsim.version>${revision}</neqsim.version>
         <maven.compiler.source>21</maven.compiler.source>
         <maven.compiler.target>21</maven.compiler.target>
+        <argLine></argLine>
+        <excludedTestGroups>slow,benchmark</excludedTestGroups>
+        <surefire.forkCount>1</surefire.forkCount>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
@@ -30,6 +33,38 @@
             <properties>
                 <neqsim.version>${revision}</neqsim.version>
             </properties>
+        </profile>
+        <profile>
+            <id>code-health-source</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-checkstyle-plugin</artifactId>
+                        <configuration>
+                            <configLocation>../.config/checkstyle-code-health-checks.xml</configLocation>
+                            <failOnViolation>true</failOnViolation>
+                            <violationSeverity>warning</violationSeverity>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-pmd-plugin</artifactId>
+                        <configuration>
+                            <rulesets>
+                                <ruleset>../.config/pmd-unused-locals.xml</ruleset>
+                            </rulesets>
+                            <includeTests>true</includeTests>
+                            <failOnViolation>true</failOnViolation>
+                            <typeResolution>false</typeResolution>
+                            <printFailingErrors>true</printFailingErrors>
+                            <skipPmdError>false</skipPmdError>
+                            <targetDirectory>${project.build.directory}/pmd-unused-locals</targetDirectory>
+                            <outputDirectory>${project.build.directory}/pmd-unused-locals/reports</outputDirectory>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
         </profile>
     </profiles>
 
@@ -60,10 +95,10 @@
             <version>${mcp-server.version}</version>
         </dependency>
 
-        <!-- Framework-independent MCP runners; core is a transitive dependency. -->
+        <!-- The MCP server and runner implementation are built and shipped together. -->
         <dependency>
             <groupId>com.equinor.neqsim</groupId>
-            <artifactId>neqsim-agentic</artifactId>
+            <artifactId>neqsim-process</artifactId>
             <version>${neqsim.version}</version>
         </dependency>
 
@@ -141,10 +176,73 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.7.0</version>
                 <configuration>
+                    <workingDirectory>${project.basedir}/..</workingDirectory>
+                    <argLine>@{argLine} -Xmx3g --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED</argLine>
+                    <runOrder>alphabetical</runOrder>
+                    <forkCount>${surefire.forkCount}</forkCount>
+                    <reuseForks>true</reuseForks>
+                    <excludedGroups>${excludedTestGroups}</excludedGroups>
                     <systemPropertyVariables>
                         <java.util.logging.manager>org.jboss.logmanager.LogManager</java.util.logging.manager>
                     </systemPropertyVariables>
                 </configuration>
+            </plugin>
+            <plugin>
+                <groupId>com.diffplug.spotless</groupId>
+                <artifactId>spotless-maven-plugin</artifactId>
+                <version>3.12.0</version>
+                <configuration>
+                    <java>
+                        <eclipse>
+                            <version>4.35</version>
+                            <file>../.config/neqsim_formatter.xml</file>
+                        </eclipse>
+                    </java>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-checkstyle-plugin</artifactId>
+                <version>3.6.0</version>
+                <configuration>
+                    <configLocation>${project.basedir}/../.config/checkstyle_neqsim.xml</configLocation>
+                    <failsOnError>true</failsOnError>
+                </configuration>
+                <dependencies>
+                    <dependency>
+                        <groupId>com.puppycrawl.tools</groupId>
+                        <artifactId>checkstyle</artifactId>
+                        <version>14.4.0</version>
+                    </dependency>
+                </dependencies>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-pmd-plugin</artifactId>
+                <version>3.28.0</version>
+                <configuration>
+                    <failOnViolation>false</failOnViolation>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>0.8.16</version>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>
