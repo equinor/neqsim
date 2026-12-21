@@ -1,6 +1,6 @@
 ---
 name: solve-task
-last_verified: "2026-12-15"
+last_verified: "2026-12-21"
 description: "Solves process-engineering problems using the NeqSim Java API with proportional depth: quick answer-first calculations, notebook-backed studies, or full reports. Delivers auditable task folders with validation evidence, runner-executed notebooks/scripts, and reports when needed. When NeqSim lacks a needed capability, extends it with Java classes and tests."
 context_skills:
 - neqsim-physics-explanations
@@ -107,9 +107,11 @@ before the folder exists.
   never edit the seeded original prompt - append to its section 6 (Corrections).
 - **Quality gates are protections.** Never loosen `study_config.yaml`
   `quality_gates` to make a task pass or fit a smaller workflow; waive a gate
-  only on the user's explicit approval, asked for first, and record it in
-  `results.json` `gate_waivers`. A gate that cannot be met is a reported
-  limitation.
+  only on the user's explicit approval and record it in `results.json`
+  `gate_waivers`. An explicit selection in the user-supplied initial config
+  counts as approval for that selection; record its source and rationale.
+  Never infer approval from silence; ask before later changes to agreed gates.
+  A gate that cannot be met is a reported limitation.
 - **Denied means not applied.** Do not retry a denied edit by another route;
   after a failed or partial patch re-read the files, and report applied versus
   attempted changes separately, naming destructive actions literally.

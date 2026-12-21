@@ -61,8 +61,11 @@ this workflow. Do not improvise your own folder layout or report format.
 
 - **Never weaken `study_config.yaml` `quality_gates` to make a task pass** (no `skip`/`optional`, no lower
   `minimum_figures`, no removed keys). A gate is waived only on the user's explicit request or approval,
-  asked for before the edit, and recorded in `results.json` `gate_waivers` (`gate`, `reason`,
-  `approved_by`). A gate that cannot be met is a limitation to report, not a setting to change.
+  obtained before the edit, and recorded in `results.json` `gate_waivers` (`gate`, `reason`,
+  `approved_by`). An explicit gate selection in a user-supplied initial configuration is approval for
+  that selection; record its source and rationale without asking again. Do not infer approval from
+  silence or a generic request for a smaller task. Later changes to the agreed gates still require
+  prior user approval. A gate that cannot be met is a limitation to report, not a setting to change.
 - Keep the configuration consistent: a script-backed study (`notebooks.required: false`) still has
   `quality_gates.notebook_execution`; surface that conflict to the user instead of relaxing the gate.
 - **`user_input.md` is append-only.** Never delete, recreate or overwrite it, and never edit the seeded
