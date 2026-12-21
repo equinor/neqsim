@@ -590,9 +590,11 @@ and automation metadata:
 
 ```bash
 # Linux/macOS
+./mvnw -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
 ./mvnw -f neqsim-mcp-server/pom.xml test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
 
 # Windows
+.\mvnw.cmd -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
 .\mvnw.cmd -f neqsim-mcp-server/pom.xml test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
 ```
 

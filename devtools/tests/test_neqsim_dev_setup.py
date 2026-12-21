@@ -12,6 +12,28 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import neqsim_dev_setup  # noqa: E402
 
 
+def test_checkout_selects_jdk21_when_java_home_is_older(monkeypatch):
+    import java_locator
+
+    monkeypatch.setenv("JAVA_HOME", "/old-jdk")
+    monkeypatch.setattr(java_locator, "inspect_jdk", lambda home, min_major: None)
+    monkeypatch.setattr(
+        java_locator, "find_jdk_installs",
+        lambda min_major: [SimpleNamespace(home="/jdk21", jvm_library="/jdk21/libjvm")],
+    )
+    assert neqsim_dev_setup._ensure_checkout_jdk() == "/jdk21/libjvm"
+    assert os.environ["JAVA_HOME"] == "/jdk21"
+
+
+def test_checkout_requires_jdk21(monkeypatch):
+    import java_locator
+
+    monkeypatch.delenv("JAVA_HOME", raising=False)
+    monkeypatch.setattr(java_locator, "find_jdk_installs", lambda min_major: [])
+    with pytest.raises(RuntimeError, match="JDK 21"):
+        neqsim_dev_setup._ensure_checkout_jdk()
+
+
 def test_dependency_classpath_uses_core_module(monkeypatch, tmp_path):
     dependency = tmp_path / "dependency.jar"
     dependency.touch()
@@ -35,6 +57,7 @@ def test_checkout_ignores_packaged_jars_and_prefers_mcp_module_outputs(monkeypat
     captured = {}
     monkeypatch.setattr(neqsim_dev_setup, "_is_source_checkout", lambda root: True)
     monkeypatch.setattr(neqsim_dev_setup, "_ensure_jvm_available", lambda verbose: None)
+    monkeypatch.setattr(neqsim_dev_setup, "_ensure_checkout_jdk", lambda: "/jdk21/libjvm")
     # startJVM is stubbed below, so the loaded-source verification cannot query a JVM.
     monkeypatch.setattr(neqsim_dev_setup, "_attach_source", lambda *args, **kwargs: None)
     monkeypatch.setattr(neqsim_dev_setup.jpype, "isJVMStarted", lambda: False)
@@ -46,12 +69,13 @@ def test_checkout_ignores_packaged_jars_and_prefers_mcp_module_outputs(monkeypat
     monkeypatch.setattr(
         neqsim_dev_setup.jpype,
         "startJVM",
-        lambda *args, **kwargs: captured.update(kwargs),
+        lambda *args, **kwargs: captured.update(args=args, **kwargs),
     )
     monkeypatch.delenv("NEQSIM_JVM_AUTOSTART", raising=False)
 
     neqsim_dev_setup.neqsim_init(project_root=tmp_path, verbose=False)
 
+    assert captured["args"] == ("/jdk21/libjvm",)
     assert captured["classpath"] == [
         str(tmp_path / "neqsim-mcp-server" / "target" / "classes"),
         str(tmp_path / "neqsim-mcp-server" / "src" / "main" / "resources"),
@@ -112,6 +136,7 @@ def test_legacy_embedded_mcp_output_forces_compile_even_when_modules_exist(
     marker.touch()
     monkeypatch.setattr(neqsim_dev_setup, "_is_source_checkout", lambda root: True)
     monkeypatch.setattr(neqsim_dev_setup, "_ensure_jvm_available", lambda verbose: None)
+    monkeypatch.setattr(neqsim_dev_setup, "_ensure_checkout_jdk", lambda: None)
     # startJVM is stubbed below, so the loaded-source verification cannot query a JVM.
     monkeypatch.setattr(neqsim_dev_setup, "_attach_source", lambda *args, **kwargs: None)
     monkeypatch.setattr(neqsim_dev_setup.jpype, "isJVMStarted", lambda: False)
@@ -125,6 +150,18 @@ def test_legacy_embedded_mcp_output_forces_compile_even_when_modules_exist(
     neqsim_dev_setup.neqsim_init(project_root=tmp_path, verbose=False)
 
     assert captured == [tmp_path]
+
+
+def test_checkout_rejects_running_old_jvm(monkeypatch, tmp_path):
+    monkeypatch.setattr(neqsim_dev_setup, "_is_source_checkout", lambda root: True)
+    monkeypatch.setattr(neqsim_dev_setup, "_ensure_checkout_jdk", lambda: "/jdk21/libjvm")
+    monkeypatch.setattr(neqsim_dev_setup.jpype, "isJVMStarted", lambda: True)
+    monkeypatch.setattr(
+        neqsim_dev_setup.jpype, "JClass",
+        lambda name: SimpleNamespace(getProperty=lambda property_name: "17"),
+    )
+    with pytest.raises(RuntimeError, match="restart the JVM"):
+        neqsim_dev_setup.neqsim_init(project_root=tmp_path, verbose=False)
 
 
 @pytest.mark.parametrize("pom_name", ["pom-process.xml", "pom-processJava8.xml"])

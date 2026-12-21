@@ -65,7 +65,7 @@ jobs:
           java-version: "21"
           cache: maven
       - name: Compile classes
-        run: ./mvnw -B -ntp -Pserver -DskipTests clean compile
+        run: ./mvnw -B -ntp -Pserver -pl :neqsim-mcp-server -am -DskipTests -Dmaven.javadoc.skip=true install
       - uses: actions/setup-python@v7
         id: python
         with:
@@ -75,7 +75,7 @@ jobs:
         run: python -B devtools/prepare_code_health_input.py
       - name: Reject blocking SpotBugs findings
         id: spotbugs-check
-        run: ./mvnw -B -ntp -Pcode-health-blocking -pl :neqsim-process spotbugs:check
+        run: ./mvnw -B -ntp -f neqsim-mcp-server/pom.xml -Pcode-health-blocking spotbugs:check
       - name: Report PMD findings
         id: pmd-report
         if: ${{ !cancelled() && (steps.spotbugs-check.outcome == 'success' || steps.spotbugs-check.outcome == 'failure') }}
@@ -87,7 +87,7 @@ jobs:
       - name: Report all SpotBugs findings
         if: ${{ !cancelled() && steps.detectors.outcome == 'success' }}
         run: >-
-          ./mvnw -B -ntp -Pcode-health -pl :neqsim-process -Dspotbugs.threshold=Low
+          ./mvnw -B -ntp -f neqsim-mcp-server/pom.xml -Pcode-health -Dspotbugs.threshold=Low
           -Dspotbugs.outputXmlFilename=spotbugs-all.xml spotbugs:spotbugs
       - name: Retain analyzer reports
         if: always()
@@ -97,7 +97,7 @@ jobs:
           path: |
             target/pmd.xml
             neqsim-mcp-server/target/pmd.xml
-            target/spotbugs-all.xml
-            target/spotbugsXml.xml
+            neqsim-mcp-server/target/spotbugs-all.xml
+            neqsim-mcp-server/target/spotbugsXml.xml
             target/code-health-input/manifest.json
           if-no-files-found: warn

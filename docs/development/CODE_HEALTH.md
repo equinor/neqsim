@@ -32,12 +32,12 @@ the Checkstyle gate.
 Run the reports and compiled-code check with JDK 21 or newer:
 
 ```bash
-./mvnw -B -ntp -Pserver -DskipTests clean compile
+./mvnw -B -ntp -Pserver -pl :neqsim-mcp-server -am -DskipTests -Dmaven.javadoc.skip=true install
 uv run --project devtools --locked devtools/prepare_code_health_input.py
-./mvnw -B -ntp -Pcode-health-blocking -pl :neqsim-process spotbugs:check
+./mvnw -B -ntp -f neqsim-mcp-server/pom.xml -Pcode-health-blocking spotbugs:check
 ./mvnw -B -ntp -Pserver -DskipTests -DlinkXRef=false compile pmd:pmd
 ./mvnw -B -ntp -f devtools/spotbugs-neqsim-rules/pom.xml install
-./mvnw -B -ntp -Pcode-health -pl :neqsim-process -Dspotbugs.threshold=Low -Dspotbugs.outputXmlFilename=spotbugs-all.xml spotbugs:spotbugs
+./mvnw -B -ntp -f neqsim-mcp-server/pom.xml -Pcode-health -Dspotbugs.threshold=Low -Dspotbugs.outputXmlFilename=spotbugs-all.xml spotbugs:spotbugs
 ```
 
 `code-health-blocking` runs native `spotbugs:check` on the prepared archive

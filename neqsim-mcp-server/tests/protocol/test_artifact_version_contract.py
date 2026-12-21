@@ -12,6 +12,32 @@ MAVEN_NAMESPACE = {"m": "http://maven.apache.org/POM/4.0.0"}
 MODULES = ("neqsim-process",)
 
 
+def compiled_classes(classes_dir: Path) -> dict[str, Path]:
+    """Return all module class files, rejecting an absent or empty build."""
+    classes = {
+        path.relative_to(classes_dir).as_posix(): path
+        for path in classes_dir.rglob("*.class")
+    }
+    if not classes:
+        raise AssertionError(f"No compiled classes found in {classes_dir}")
+    return classes
+
+
+def assert_packaged_mcp_classes(jar_path: Path, classes_dir: Path) -> None:
+    """Check all relocated classes against current build output."""
+    classes = {
+        name: path for name, path in compiled_classes(classes_dir).items()
+        if not name.startswith("neqsim/mcp/server/")
+    }
+    if not classes:
+        raise AssertionError(f"No relocated classes found in {classes_dir}")
+    with zipfile.ZipFile(jar_path) as archive:
+        entries = set(archive.namelist())
+        for name, path in classes.items():
+            if name not in entries or archive.read(name) != path.read_bytes():
+                raise AssertionError(f"Packaged MCP class differs: {name}")
+
+
 def _read_revision(pom_path: Path) -> str:
     """Return a project's Maven revision property."""
     project = ET.parse(pom_path).getroot()
@@ -85,9 +111,7 @@ def assert_packaged_modules_match() -> None:
         f"neqsim-mcp-server-{server_version}-runner.jar"
     )
     assert_jar_modules_match(jar_path, core_revision)
-    with zipfile.ZipFile(jar_path) as archive:
-        if "neqsim/mcp/runners/FlashRunner.class" not in archive.namelist():
-            raise AssertionError(f"MCP runners are missing from {jar_path}")
+    assert_packaged_mcp_classes(jar_path, MCP_SERVER_ROOT / "target" / "classes")
     for module, directory in (("neqsim-process", REPOSITORY_ROOT / "target"),):
         module_jar = directory / f"{module}-{core_revision}.jar"
         assert_jar_contains_module(jar_path, module_jar)
@@ -144,6 +168,22 @@ class McpArtifactVersionContractTest(unittest.TestCase):
                 archive.writestr("neqsim/Example.class", b"stale")
             with self.assertRaisesRegex(AssertionError, "Example.class"):
                 assert_jar_contains_module(runner, module)
+
+    def test_relocated_classes_must_all_match(self):
+        """Missing or stale helpers fail even when the flash runner is present."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            classes = root / "classes"
+            for name in ("neqsim/mcp/runners/FlashRunner.class", "neqsim/util/agentic/AgentSession.class"):
+                path = classes / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"current")
+            runner = root / "runner.jar"
+            with zipfile.ZipFile(runner, "w") as archive:
+                archive.writestr("neqsim/mcp/runners/FlashRunner.class", b"current")
+                archive.writestr("neqsim/util/agentic/AgentSession.class", b"stale")
+            with self.assertRaisesRegex(AssertionError, "AgentSession"):
+                assert_packaged_mcp_classes(runner, classes)
 
     def test_default_mcp_revision_matches_core(self):
         """The MCP POM fallback revision must match the root core revision."""
