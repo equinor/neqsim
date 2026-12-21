@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Arrays;
 import java.util.List;
@@ -144,6 +145,8 @@ class LNGHeatExchangerTest {
 
     lngHX.setReferenceTemperature(15.0);
     assertEquals(15.0, lngHX.getReferenceTemperature(), 0.01);
+    assertThrows(IllegalArgumentException.class, () -> lngHX.setReferenceTemperature(Double.NaN));
+    assertThrows(IllegalArgumentException.class, () -> lngHX.setReferenceTemperature(-273.15));
 
     runHX(lngHX, hotStream, coldStream);
 

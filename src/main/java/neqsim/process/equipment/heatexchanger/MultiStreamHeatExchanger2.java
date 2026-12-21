@@ -1052,7 +1052,7 @@ public class MultiStreamHeatExchanger2 extends Heater implements MultiStreamHeat
   // ================================================================
 
   private double enthalpyTPFlash(int index, double pressure, double temperature) {
-    SystemInterface thermoSystem = fluidInlet.get(index);
+    SystemInterface thermoSystem = fluidInlet.get(index).clone();
     thermoSystem.setPressure(pressure, "bara");
     thermoSystem.setTemperature(temperature, "C");
 
@@ -1753,6 +1753,62 @@ public class MultiStreamHeatExchanger2 extends Heater implements MultiStreamHeat
       return 0.0;
     }
     return inletTemps.get(i);
+  }
+
+  /**
+   * Get a clone of the inlet thermodynamic state captured for the current exchanger calculation.
+   *
+   * @param index zero-based stream index
+   * @return cloned inlet state
+   * @throws IndexOutOfBoundsException if the index is invalid or no calculation state is available
+   */
+  protected final SystemInterface getInletFluidForCalculation(int index) {
+    if (index < 0 || index >= fluidInlet.size()) {
+      throw new IndexOutOfBoundsException("No captured inlet state for stream index " + index);
+    }
+    return fluidInlet.get(index).clone();
+  }
+
+  /**
+   * Get the pressure captured for a stream in the current exchanger calculation.
+   *
+   * @param index zero-based stream index
+   * @return inlet pressure in bara
+   * @throws IndexOutOfBoundsException if the index is invalid or no calculation state is available
+   */
+  protected final double getInletPressureForCalculation(int index) {
+    if (index < 0 || index >= pressures.size()) {
+      throw new IndexOutOfBoundsException("No captured inlet pressure for stream index " + index);
+    }
+    return pressures.get(index);
+  }
+
+  /**
+   * Get the mass flow captured for a stream in the current exchanger calculation.
+   *
+   * @param index zero-based stream index
+   * @return inlet mass flow in kg/s
+   * @throws IndexOutOfBoundsException if the index is invalid or no calculation state is available
+   */
+  protected final double getMassFlowForCalculation(int index) {
+    if (index < 0 || index >= massFlows.size()) {
+      throw new IndexOutOfBoundsException("No captured mass flow for stream index " + index);
+    }
+    return massFlows.get(index);
+  }
+
+  /**
+   * Get a stream's solved enthalpy load from the current exchanger calculation.
+   *
+   * @param index zero-based stream index
+   * @return signed stream load in kW, positive for heating
+   * @throws IndexOutOfBoundsException if the index is invalid or no calculation state is available
+   */
+  protected final double getStreamLoadForCalculationKW(int index) {
+    if (index < 0 || index >= streamLoads.size()) {
+      throw new IndexOutOfBoundsException("No captured stream load for stream index " + index);
+    }
+    return streamLoads.get(index);
   }
 
   /** {@inheritDoc} */

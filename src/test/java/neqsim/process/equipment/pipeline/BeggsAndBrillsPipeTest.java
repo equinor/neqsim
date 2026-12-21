@@ -2,6 +2,8 @@ package neqsim.process.equipment.pipeline;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import neqsim.process.equipment.capacity.CapacityConstraint;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.thermo.ThermodynamicConstantsInterface;
@@ -68,6 +70,57 @@ public class BeggsAndBrillsPipeTest {
     Assertions.assertNotNull(velocityConstraint);
     Assertions.assertEquals(expectedMaxVelocity, velocityConstraint.getMaxValue(), 1e-12);
     Assertions.assertTrue(velocityConstraint.getDescription().contains("RHONE_POULENC"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(longs = {20000L, 200000L})
+  public void testAutoSizeDoesNotChooseHydraulicallyInfeasibleDiameter(long flowRateKgPerHour) {
+    neqsim.thermo.system.SystemInterface fluid = new neqsim.thermo.system.SystemSrkEos(298.15, 60.0);
+    fluid.addComponent("methane", 0.90);
+    fluid.addComponent("ethane", 0.07);
+    fluid.addComponent("propane", 0.03);
+    fluid.setMixingRule("classic");
+    fluid.setTotalFlowRate(flowRateKgPerHour, "kg/hr");
+    ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
+    operations.TPflash();
+    fluid.initPhysicalProperties();
+
+    Stream feed = new Stream("long-distance LNG feed", fluid);
+    PipeBeggsAndBrills pipe = new PipeBeggsAndBrills("long-distance LNG feed line", feed);
+    pipe.setLength(20000.0);
+    pipe.setDiameter(0.4);
+    CapacityConstraint throughput = new CapacityConstraint("throughput", "kg/hr",
+        CapacityConstraint.ConstraintType.DESIGN).setDesignValue(25000.0).setCurrentValue(20000.0);
+    pipe.addCapacityConstraint(throughput);
+
+    pipe.autoSize(1.2);
+
+    Assertions.assertTrue(pipe.getOutletStream().getPressure("bara") > 0.0);
+    Assertions.assertTrue(pipe.getDiameter() >= 0.1016);
+    Assertions.assertSame(throughput, pipe.getCapacityConstraints().get("throughput"));
+  }
+
+  @Test
+  public void testAutoSizeReportsWhenNoDiameterMeetsDeclaredDesignLimit() {
+    neqsim.thermo.system.SystemInterface fluid = new neqsim.thermo.system.SystemSrkEos(298.15, 60.0);
+    fluid.addComponent("methane", 0.90);
+    fluid.addComponent("ethane", 0.07);
+    fluid.addComponent("propane", 0.03);
+    fluid.setMixingRule("classic");
+    fluid.setTotalFlowRate(20000.0, "kg/hr");
+    ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
+    operations.TPflash();
+    fluid.initPhysicalProperties();
+
+    Stream feed = new Stream("constrained LNG feed", fluid);
+    PipeBeggsAndBrills pipe = new PipeBeggsAndBrills("constrained LNG feed line", feed);
+    pipe.setLength(20000.0);
+    pipe.setDiameter(0.4);
+    pipe.addCapacityConstraint(new CapacityConstraint("throughput", "kg/hr", CapacityConstraint.ConstraintType.DESIGN)
+        .setDesignValue(1000.0).setCurrentValue(20000.0));
+
+    Assertions.assertThrows(IllegalStateException.class, () -> pipe.autoSize(1.2));
+    Assertions.assertEquals(0.4, pipe.getDiameter(), 1.0e-12);
   }
 
   @Test
