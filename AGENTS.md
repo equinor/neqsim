@@ -41,11 +41,11 @@
   load only the relevant skill sections. In plugin/MCP-only sessions use runtime discovery.
   Read [the discovery guide](docs/development/AGENT_CAPABILITY_DISCOVERY.md) before declaring
   functionality absent. Routing coverage and test references do not establish qualification.
-- **Code health is a default Java coding gate:** before publishing Java source/test or Maven changes,
-  run the current source, PMD and SpotBugs checks in `docs/development/CODE_HEALTH.md` locally
-  with JDK 21 or newer; exact vendor and patch versions are not required. Generate fresh reports
-  and inspect findings outside the blocking rules as well. The GitHub Actions check remains
-  authoritative for CI. Keep `pom.xml` and
+- **Code health is a Java CI gate:** before publishing Java source/test or Maven changes,
+  run focused local checks appropriate to the change and report the exact commands and results.
+  The full source, PMD and SpotBugs checks in `docs/development/CODE_HEALTH.md` run in GitHub
+  Actions and remain authoritative; report checks not run locally as pending CI. When running
+  those checks locally, use JDK 21 or newer. Keep `pom.xml` and
   `pomJava8.xml` coordinated and test dependency changes on actual Java 8. Do not loosen a
   blocking rule merely to make a PR green. Record commands and exact-head results.
 - **Ruff is a required pre-push gate for Python changes:** run
