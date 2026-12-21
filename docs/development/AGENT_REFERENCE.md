@@ -208,7 +208,10 @@ engineering task (hydrate prediction, pipeline sizing, compressor design, etc.):
 
 #### ⚠️ MANDATORY: All output goes to the resolved task folder
 
-**Every task MUST create a folder under the resolved task root FIRST.** All
+**Formal tasks must create a folder under the resolved task root first.** A bounded,
+low-consequence screening or comparison without requested artifacts may instead
+be answered directly with method, units, assumptions, validation and limitations.
+All formal-task
 deliverables (task_spec.md, notebooks, notes.md, results.json, figures/) are placed inside
 this folder. Never write task analysis files to `examples/`, docs, or the
 workspace root.
@@ -2234,7 +2237,7 @@ Before finalizing documentation with links:
 
 > **Full patterns are in the `neqsim-notebook-patterns` skill.** Load it before creating notebooks.
 
-**Key rules (always apply):**
+**Key rules (apply to formal tasks):**
 - Use `devtools/neqsim_dev_setup.py` for task notebooks and runner workflows:
    call `neqsim_init(project_root=PROJECT_ROOT, ...)`, then use classes through
    `ns.*` or `ns.JClass(...)`. Do not use `from neqsim import jneqsim` in
