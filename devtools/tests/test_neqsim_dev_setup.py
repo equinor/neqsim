@@ -90,38 +90,6 @@ def test_checkout_ignores_packaged_jars_and_prefers_mcp_module_outputs(monkeypat
     ]
 
 
-def test_checkout_uses_pre_consolidation_runner_outputs(monkeypatch, tmp_path):
-    module = tmp_path / "neqsim-agentic"
-    (module / "pom.xml").parent.mkdir(parents=True)
-    (module / "pom.xml").touch()
-    (module / "src/main/resources").mkdir(parents=True)
-    runner = module / "target/classes/neqsim/mcp/runners/FlashRunner.class"
-    runner.parent.mkdir(parents=True)
-    runner.touch()
-    (tmp_path / "target/classes").mkdir(parents=True)
-    captured = {}
-
-    monkeypatch.setattr(neqsim_dev_setup, "_is_source_checkout", lambda root: True)
-    monkeypatch.setattr(neqsim_dev_setup, "_ensure_checkout_jdk", lambda: "/jdk21/libjvm")
-    monkeypatch.setattr(neqsim_dev_setup, "_attach_source", lambda *args, **kwargs: None)
-    monkeypatch.setattr(neqsim_dev_setup.jpype, "isJVMStarted", lambda: False)
-    monkeypatch.setattr(neqsim_dev_setup, "_has_compiled_classes", lambda _path: True)
-    monkeypatch.setattr(neqsim_dev_setup, "_jvm_args", lambda: [])
-    monkeypatch.setattr(neqsim_dev_setup, "_build_dependency_classpath", lambda _root: [])
-    monkeypatch.setattr(
-        neqsim_dev_setup.jpype,
-        "startJVM",
-        lambda *args, **kwargs: captured.update(args=args, **kwargs),
-    )
-
-    neqsim_dev_setup.neqsim_init(project_root=tmp_path, verbose=False)
-
-    assert captured["classpath"][:2] == [
-        str(module / "target/classes"),
-        str(module / "src/main/resources"),
-    ]
-
-
 def test_compile_cleans_only_legacy_embedded_mcp_outputs(monkeypatch, tmp_path):
     (tmp_path / "neqsim-mcp-server").mkdir()
     (tmp_path / "neqsim-mcp-server/pom.xml").touch()
@@ -232,29 +200,9 @@ def test_checkout_rejects_running_old_jvm(monkeypatch, tmp_path):
         neqsim_dev_setup.neqsim_init(project_root=tmp_path, verbose=False)
 
 
-def test_checkout_supports_pre_consolidation_runner_module(tmp_path):
-    module = tmp_path / "neqsim-agentic"
-    module.mkdir()
-    (module / "pom.xml").touch()
-
-    assert neqsim_dev_setup._mcp_module_root(tmp_path) == module
-
-
-def test_compile_selects_pre_consolidation_runner_module(monkeypatch, tmp_path):
-    module = tmp_path / "neqsim-agentic"
-    module.mkdir()
-    (module / "pom.xml").touch()
-    commands = []
-
-    def run(command, **kwargs):
-        commands.append(command)
-        return SimpleNamespace(returncode=0)
-
-    monkeypatch.setattr(neqsim_dev_setup.subprocess, "run", run)
-    neqsim_dev_setup._run_compile(tmp_path)
-
-    assert "-Pserver" not in commands[0]
-    assert commands[0][commands[0].index("-pl") + 1] == ":neqsim-agentic"
+def test_checkout_requires_mcp_server_module(tmp_path):
+    with pytest.raises(FileNotFoundError, match="expected neqsim-mcp-server"):
+        neqsim_dev_setup._mcp_module_root(tmp_path)
 
 
 def test_reuses_running_jvm_without_locating_another_jdk(monkeypatch, tmp_path):

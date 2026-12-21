@@ -413,14 +413,12 @@ def _has_legacy_embedded_mcp_outputs(root):
 
 
 def _mcp_module_root(root):
-    """Return the runner module directory for either supported checkout layout."""
-    for module in ("neqsim-mcp-server", "neqsim-agentic"):
-        module_root = root / module
-        if (module_root / "pom.xml").is_file():
-            return module_root
+    """Return the MCP server module directory in the checkout."""
+    module_root = root / "neqsim-mcp-server"
+    if (module_root / "pom.xml").is_file():
+        return module_root
     raise FileNotFoundError(
-        f"No MCP runner module found under {root}; expected neqsim-mcp-server "
-        "or neqsim-agentic."
+        f"No MCP runner module found under {root}; expected neqsim-mcp-server."
     )
 
 
@@ -428,12 +426,9 @@ def _run_compile(root):
     """Compile core and the MCP server, cleaning stale embedded MCP outputs."""
     print("Compiling... ", end="", flush=True)
     mvnw = root / "mvnw.cmd" if os.name == "nt" else root / "mvnw"
-    module_root = _mcp_module_root(root)
+    _mcp_module_root(root)
     goals = ["clean", "compile"] if _has_legacy_embedded_mcp_outputs(root) else ["compile"]
-    command = [str(mvnw)]
-    if module_root.name == "neqsim-mcp-server":
-        command.append("-Pserver")
-    command.extend(["-pl", f":{module_root.name}", "-am", *goals, "-q"])
+    command = [str(mvnw), "-Pserver", "-pl", ":neqsim-mcp-server", "-am", *goals, "-q"]
     result = subprocess.run(
         command,
         cwd=str(root),
