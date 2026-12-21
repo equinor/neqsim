@@ -168,7 +168,7 @@ does not pair raw off-page symbols, infer hydraulic losses, or infer controller 
 
 ## Complete executable example
 
-This Java 8 example creates a controlled methane feed, evaluates normal and maximum absolute-pressure cases, and
+This Java 17 example creates a controlled methane feed, evaluates normal and maximum absolute-pressure cases, and
 retains the governing value without mutating the source process. Temperature is in K, pressure is absolute bara, and
 mass flow is in kg/h.
 
@@ -252,7 +252,7 @@ public final class DesignCaseEnvelopeExample {
 }
 ```
 
-The documentation regression compiles this exact fence with `-source 8 -target 8` and executes it with assertions
+The documentation regression compiles this exact fence with `--release 17` and executes it with assertions
 enabled. The example uses pressure only to make isolation and governing-case selection explicit; a real design basis
 normally includes flow, composition, ambient, utilities, equipment limits, and credible accidental scenarios.
 The exact example and the policy boundaries below are covered by

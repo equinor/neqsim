@@ -48,13 +48,13 @@ $$a_m=sum_isum_j x_i x_jsqrt{a_i a_j}(1-k_{ij}),qquad b_m=sum_i x_i b_i.$$
 the applicable database values. A custom pair value is set through
 `SystemInterface.setBinaryInteractionParameter(...)` after selecting the rule.
 
-## Complete Java 8 example
+## Complete Java 17 example
 
 <!-- mixing-rule-package-example: classic-custom-kij -->
 
 The repository regression
 [`MixingRulePackageDocumentationTest`](../../../src/test/java/neqsim/documentation/MixingRulePackageDocumentationTest.java)
-extracts this exact fence, compiles it with Java 8 source/target settings, enables assertions, and
+extracts this exact fence, compiles it with `--release 17`, enables assertions, and
 runs `main`. Run it with:
 
 `./mvnw -Dtest=MixingRulePackageDocumentationTest test`

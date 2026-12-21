@@ -16,7 +16,7 @@ DECISION_SOURCE = (
     / "src/main/java/neqsim/process/safety/release/ReleaseQualificationDecision.java"
 )
 POM = ROOT / "pom-process.xml"
-POM_JAVA8 = ROOT / "pom-processJava8.xml"
+MCP_POM = ROOT / "neqsim-mcp-server/pom.xml"
 REPOSITORY_README = ROOT / "README.md"
 
 
@@ -33,22 +33,21 @@ def test_changed_landing_pages_keep_jekyll_structure() -> None:
         assert not re.search(r"^# ", text, re.MULTILINE), path
 
 
-def test_main_landing_states_the_two_java_artifacts() -> None:
+def test_main_landing_distinguishes_library_and_server_runtimes() -> None:
     """Keep published runtime guidance aligned with both build descriptors."""
     landing = MAIN_LANDING.read_text(encoding="utf-8")
     pom = POM.read_text(encoding="utf-8")
-    pom_java8 = POM_JAVA8.read_text(encoding="utf-8")
+    mcp_pom = MCP_POM.read_text(encoding="utf-8")
     repository_readme = REPOSITORY_README.read_text(encoding="utf-8")
 
     assert "<release>17</release>" in pom
-    assert "<source>1.8</source>" in pom_java8
-    assert "<target>1.8</target>" in pom_java8
+    assert "<release>21</release>" in mcp_pom
     assert "| **NeqSim core library** | 17+ (default) |" in repository_readme
-    assert "| **NeqSim core library (`-Java8`)** | 8+ |" in repository_readme
+    assert "| **MCP server** | 21+ |" in repository_readme
 
     assert "| Default Java artifact | Java 17+ |" in landing
-    assert "| Java 8 compatibility artifact | Java 8+ |" in landing
-    assert "Use the separate `-Java8` artifact built from `pomJava8.xml`." in landing
+    assert "| MCP server | Java 21+ |" in landing
+    assert "-Java8" not in landing + repository_readme
     assert "Java:** 8+ (builds on 8, 11, 17, 21)" not in landing
 
 
@@ -124,7 +123,7 @@ def load_tests(
     suite = unittest.TestSuite()
     for function in (
         test_changed_landing_pages_keep_jekyll_structure,
-        test_main_landing_states_the_two_java_artifacts,
+        test_main_landing_distinguishes_library_and_server_runtimes,
         test_landing_pages_route_the_source_term_workflow,
         test_source_term_routes_resolve_and_are_indexed,
         test_accountable_decision_wording_matches_the_merged_source,

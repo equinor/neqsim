@@ -13,7 +13,7 @@ An empty feed contributes neither mass nor an inlet pressure.
 
 ## Complete executable example
 
-This Java 8 example mixes two gas feeds, checks the inlet-pressure diagnostic, creates a 70/30
+This Java 17 example mixes two gas feeds, checks the inlet-pressure diagnostic, creates a 70/30
 proportional split, and routes methane separately with `ComponentSplitter`. Temperature is in K,
 pressure is absolute bara, and mass flow is in kg/h.
 
@@ -106,7 +106,7 @@ public final class MixerSplitterExample {
 }
 ```
 
-The documentation regression compiles this exact fence with `-source 8 -target 8` and executes it
+The documentation regression compiles this exact fence with `--release 17` and executes it
 with assertions enabled. The calculated temperature, composition, and enthalpy depend on the
 selected thermodynamic model, mixing rule, feed states, and flow rates.
 

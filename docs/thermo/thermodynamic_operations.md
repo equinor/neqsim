@@ -15,7 +15,7 @@ keywords: "NeqSim, ThermodynamicOperations, TPflash, PHflash, PSflash, phase equ
 
 ## Complete Java quick start
 
-This Java 8 program performs a TP flash at 25 °C and 50 bara, initializes properties, and then
+This Java 17 program performs a TP flash at 25 °C and 50 bara, initializes properties, and then
 calculates the state after an isenthalpic pressure reduction to 30 bara.
 
 ```java

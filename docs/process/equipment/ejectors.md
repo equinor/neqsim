@@ -31,7 +31,7 @@ mixing pressure is limited to the suction pressure by the implementation.
 
 ## Executable gas-ejector example
 
-The following complete Java 8 program is compiled and executed by the documentation
+The following complete Java 17 program is compiled and executed by the documentation
 test. Run with assertions enabled, for example `java -ea EjectorProcessExample`.
 
 ```java
@@ -179,7 +179,7 @@ Only the vapour phase of a two-phase stream is used, and the suction flow of the
 is ignored unless `setLimitEntrainmentToSuctionSupply(true)` is set. The model is a
 screening calculation and is not a replacement for vendor performance curves.
 
-The following complete Java 8 program is compiled and executed by the documentation
+The following complete Java 17 program is compiled and executed by the documentation
 test.
 
 ```java

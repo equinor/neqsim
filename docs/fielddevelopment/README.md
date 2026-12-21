@@ -24,7 +24,7 @@ Completion-to-facility sand screening now has one canonical handoff:
 | [DECISION_ENGINE_WORKFLOWS.md](DECISION_ENGINE_WORKFLOWS) | Decision-engine workflows for tiebacks, greenfield concepts, portfolios, process coupling, reservoir exports, and report-ready tables |
 | [HOST_TIE_IN_CAPACITY.md](HOST_TIE_IN_CAPACITY) | Host capacity, holdback, process-equipment bottlenecks, and debottleneck decisions for brownfield tiebacks |
 | [INTEGRATED_PRODUCTION_MODELLING.md](INTEGRATED_PRODUCTION_MODELLING) | **Reservoir-to-market IPM** &mdash; reservoir drives, well deliverability curves, network solver, gas-lift allocation, well-test matching, artificial-lift pumps, and choke optimisation (GAP/PROSPER/MBAL + Pipesim style) |
-| [OLGA_WELL_GENKEY_EXPORT.md](OLGA_WELL_GENKEY_EXPORT) | Auditable OLGA well GENKEY fragment from inflow and trajectory data, with synthetic-screening provenance, non-fabrication boundaries, and an executable Java 8 example |
+| [OLGA_WELL_GENKEY_EXPORT.md](OLGA_WELL_GENKEY_EXPORT) | Auditable OLGA well GENKEY fragment from inflow and trajectory data, with synthetic-screening provenance, non-fabrication boundaries, and an executable Java 17 example |
 | [HYBRID_RESERVOIR_NETWORK_MODEL.md](HYBRID_RESERVOIR_NETWORK_MODEL) | Production profiles and network what-ifs from Eclipse or OPM Flow results: reservoir state against cumulative production, well rates from inflow, lift curves and network back-pressure, three fidelity modes, measured accuracy against OPM Flow |
 | [FIELD_LIFECYCLE_SIMULATION.md](FIELD_LIFECYCLE_SIMULATION) | Time-marching field and area concepts with multi-host routing, facility sizing, product specifications, NPV and break-even |
 | [WELL_PLANNING_PHYSICS.md](WELL_PLANNING_PHYSICS) | Screening well-planning physics: wellbore temperature, drift-flux tubing, gas-condensate inflow, APB and tubing movement, hydrate-inhibitor treatment, injector hydraulics, nodal analysis |
@@ -69,7 +69,7 @@ The result reports `permeabilityFromSlope` in mD,
 bara, and `hornerSlope` in bar/log cycle. The input rate remains Sm³/day;
 `formationVolumeFactor` converts it to reservoir volume.
 
-The following Java 8 program reproduces the corrected synthetic control. The
+The following Java 17 program reproduces the corrected synthetic control. The
 documentation regression suite compiles and executes this exact marked source.
 
 <!-- field-development-horner-example: buildup-screening -->
@@ -173,7 +173,7 @@ neqsim.process.fielddevelopment/
 
 ## Executable Screening Workflow
 
-The following Java 8 program exercises the current public APIs for concept evaluation, option ranking, host-capacity holdback, process generation, reservoir export, and SURF cost screening. It validates key results before logging them. Replace the illustrative assumptions and screening correlations with project data and independently reviewed models before using the results for an engineering decision.
+The following Java 17 program exercises the current public APIs for concept evaluation, option ranking, host-capacity holdback, process generation, reservoir export, and SURF cost screening. It validates key results before logging them. Replace the illustrative assumptions and screening correlations with project data and independently reviewed models before using the results for an engineering decision.
 
 The documentation regression suite extracts, compiles, and executes this exact marked source so the public workflow cannot drift from the current API.
 

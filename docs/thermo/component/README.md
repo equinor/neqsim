@@ -10,7 +10,7 @@ classes are model-specific implementation details.
 
 ## Complete component-inspection example
 
-This Java 8 example uses a database alias, performs a TP flash, and inspects both system-level
+This Java 17 example uses a database alias, performs a TP flash, and inspects both system-level
 and phase-level component objects. Temperature is in K, pressure is absolute bara, molar mass is
 read in kg/mol, and the log converts it to g/mol only for display.
 
@@ -93,7 +93,7 @@ public final class ComponentPropertiesExample {
 }
 ```
 
-The documentation regression compiles this exact fence with `-source 8 -target 8` and executes
+The documentation regression compiles this exact fence with `--release 17` and executes
 it with assertions enabled. The calculated phase count and property values are intentionally not
 fixed: they depend on the selected model, mixing rule, composition, temperature, and pressure.
 

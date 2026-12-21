@@ -45,7 +45,7 @@ screening examples without compressor maps or a validated installed plant envelo
 
 Save each Java block in a file matching its public class name and compile with
 NeqSim on the classpath. The dashboard also needs `SimpleThroughputOptimization`.
-The code is compatible with Java 8 and later.
+Use Java 17 or later to run the examples.
 
 `OptimizationResult.getOptimalValue()` contains throughput in kg/hr for this
 objective. `isConverged()` reports completion of the search; check equipment hard
@@ -1074,7 +1074,7 @@ if __name__ == "__main__":
 ## Validation
 
 The examples are exercised directly from this Markdown file. The Java regression
-test compiles all five Java blocks for Java 8 and runs each entry point. The Python
+test compiles all five Java blocks for Java 17 and runs each entry point. The Python
 test executes all three scripts, checks the 50-point sweep, tests empty constraint
 sets and error propagation, and verifies the power limit and mass balance.
 

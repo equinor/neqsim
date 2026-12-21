@@ -71,12 +71,11 @@ After compiling repository test classes and obtaining the test dependency classp
 and optional timestep. The default example runs four strict profiles: nominal, relief demand,
 failed closed, and recovery/repeated demand. It preserves the failed closed result.
 
-On JDK 11 or newer, use the XStream module opens already declared in the repository Maven
+On Java 17 or newer, use the XStream module opens already declared in the repository Maven
 profiles when invoking the example directly: `java.base/java.util`, `java.base/java.lang`,
 `java.base/java.io`, and `java.base/java.lang.reflect`, each opened to `ALL-UNNAMED`. These
 options are needed for complete native model persistence; omitting the new PSV or its
-mechanical-design data is not an acceptable serialization workaround. Java 8 does not use
-module-open options.
+mechanical-design data is not an acceptable serialization workaround.
 
 `PidNativePressureReliefTest` covers import/readback/routes, unsupported hardware/trim, native
 quantity conversion and passive drawing/data identity. `PidPressureReliefScenarioTest` runs

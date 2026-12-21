@@ -67,7 +67,7 @@ place. The test uses cached mixing derivatives and does not solve for the
 mixture critical point or change the equilibrium compositions. A component
 listed with zero water inventory is treated as dry.
 
-## Complete Java 8 model-selection example
+## Complete Java 17 model-selection example
 
 The program below selects SRK and the database-backed classic mixing rule by enum name, performs a
 TP flash, initializes properties, and checks the configured rule and resulting state.
@@ -113,7 +113,7 @@ public final class MathematicalModelsQuickStart {
 }
 ```
 
-The literal fence is compiled with Java 8 source/target, run with assertions, and owned by
+The literal fence is compiled with Java 17, run with assertions, and owned by
 [`MathematicalModelsDocumentationTest`](../../src/test/java/neqsim/documentation/MathematicalModelsDocumentationTest.java).
 Run the focused regression with
 `./mvnw -Dtest=MathematicalModelsDocumentationTest test`.

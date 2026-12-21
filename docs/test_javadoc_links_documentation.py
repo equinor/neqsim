@@ -120,7 +120,7 @@ class JavaDocLinksDocumentationTest(unittest.TestCase):
         self.assertIn("JDK 21+ for the modern Maven build", guide)
         self.assertIn("standard artifact and supported Python gateway use Java 17 or newer", guide)
         self.assertIn("Python 3.11+ (for repository tooling", guide)
-        self.assertIn("NeqSim source remains Java 8 compatible", guide)
+        self.assertIn("The MCP server requires Java 21", guide)
         self.assertNotIn("Python 3.8+", guide)
         self.assertNotIn("Java 8+ (JDK, not just JRE)", guide)
         self.assertNotIn("\n# Getting Started as a NeqSim Developer\n", guide)

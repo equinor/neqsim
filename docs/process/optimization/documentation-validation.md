@@ -40,8 +40,8 @@ solve is propagated instead of returning stale evidence.
 
 ## Run the checks
 
-Use Java 17 or another supported full JDK and the Python interpreter selected for your
-workspace. Java snippets are compiled against the Java 8 API. In the commands below,
+Use JDK 21 or newer and the Python interpreter selected for your
+workspace. Java snippets are compiled against the Java 17 API. In the commands below,
 `python` means that selected interpreter.
 
 ```bash

@@ -28,10 +28,9 @@ Record the notebook commit and these inputs before translating:
 
 Python gateway objects resolve Java calls at runtime. Direct Java code is checked by
 the compiler, so translated code also needs explicit imports, a complete class, and a
-declared runtime dependency. The current Maven application coordinate is
-`com.equinor.neqsim:neqsim:3.20.0`. See
-[Getting Started with NeqSim in Java](../java-getting-started) for the separate Java 8
-distribution boundary.
+declared runtime dependency. See
+[Getting Started with NeqSim in Java](../java-getting-started) for the current
+Maven coordinates and Java 17 runtime requirement.
 
 ## Executable TP-flash translation
 
@@ -119,7 +118,7 @@ as engineering qualification.
 1. Freeze the source notebook path and commit.
 2. Record the complete calculation basis and units.
 3. Verify every Java constructor and method against current source.
-4. Compile with Java 8 source compatibility when contributing an example to NeqSim.
+4. Compile for Java 17 when contributing an example to NeqSim.
 5. Run with assertions enabled.
 6. Compare the same phase, property, and unit against the notebook.
 7. Investigate deviations before changing tolerances or model configuration.

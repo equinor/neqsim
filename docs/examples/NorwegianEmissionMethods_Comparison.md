@@ -59,7 +59,7 @@ console.
 
 The example is intentionally identical to the one in the supported-model guide.
 `ProducedWaterDegassingDocumentationTest#supportedGuideExampleCompilesAndRuns`
-extracts that guide's Java fence, compiles it with Java 8 settings, loads it, and
+extracts that guide's Java fence, compiles it with Java 17 settings, loads it, and
 executes `runExample()` against the current source. The synthetic lab GWR only
 demonstrates comparison reporting; it does not calibrate the model.
 

@@ -48,7 +48,7 @@ For generated API details, use the
 
 ## Executable field-development planning example
 
-The following complete Java 8 program calculates an exponential decline case,
+The following complete Java 17 program calculates an exponential decline case,
 converts cumulative production to Sm3, schedules one synthetic intervention, and
 checks the result. Run it with assertions enabled (`java -ea`).
 

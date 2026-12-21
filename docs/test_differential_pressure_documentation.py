@@ -54,13 +54,15 @@ class DifferentialPressureDocumentationContractTest(unittest.TestCase):
     def test_documented_orifice_api_exists_in_source(self) -> None:
         """Anchor the equipment guidance to the current source signatures."""
         for signature in (
-            r"public\s+Orifice\s*\(\s*String\s+name\s*,"
-            r"\s*double\s+diameter\s*,"
-            r"\s*double\s+orificeDiameter\s*,"
-            r"\s*double\s+pressureUpstream\s*,"
-            r"\s*double\s+pressureDownstream\s*,"
-            r"\s*double\s+dischargeCoefficient\s*\)",
-            r"public\s+void\s+runTransient\s*" r"\(\s*double\s+dt\s*,\s*UUID\s+id\s*\)",
+            (
+                r"public\s+Orifice\s*\(\s*String\s+name\s*,"
+                r"\s*double\s+diameter\s*,"
+                r"\s*double\s+orificeDiameter\s*,"
+                r"\s*double\s+pressureUpstream\s*,"
+                r"\s*double\s+pressureDownstream\s*,"
+                r"\s*double\s+dischargeCoefficient\s*\)"
+            ),
+            r"public\s+void\s+runTransient\s*\(\s*double\s+dt\s*,\s*UUID\s+id\s*\)",
             r"public\s+static\s+double\s+calculateMassFlowRate\s*\(",
         ):
             self.assertRegex(self.orifice, signature)
@@ -106,7 +108,7 @@ class DifferentialPressureDocumentationContractTest(unittest.TestCase):
             self.assertNotIn(token, self.guide)
 
     def test_example_has_one_owner_and_one_java_fence(self) -> None:
-        """Bind one literal fence to the Java 8 compile-and-run regression."""
+        """Bind one literal fence to the Java 17 compile-and-run regression."""
         self.assertEqual(1, self.guide.count(MARKER))
         example_region = self.guide.split(MARKER, 1)[1]
         self.assertEqual(1, len(re.findall(r"```java\n", example_region)))
@@ -115,7 +117,7 @@ class DifferentialPressureDocumentationContractTest(unittest.TestCase):
         self.assertTrue(JAVA_REGRESSION.is_file())
 
     def test_example_exercises_physical_step_ownership(self) -> None:
-        """Require the complete Java 8 example and its executable assertions."""
+        """Require the complete Java 17 example and its executable assertions."""
         match = re.search(
             re.escape(MARKER) + r".*?```java\n(.*?)\n```",
             self.guide,
