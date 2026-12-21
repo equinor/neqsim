@@ -8,7 +8,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 /** Tests the bounded Phase 0 acceptance-baseline harness. */
-class McpAcceptanceBaselineRunnerTests {
+class McpAcceptanceBaselineRunnerTest {
 
   @Test
   void testContractIsDiscoverableWithoutExecutingFixtures() {

@@ -7,9 +7,9 @@ A complete **cross-module integration test suite** with **15 test scenarios** ac
 ### 📁 Files Created
 ```
 src/test/java/neqsim/integration/
-├── ThermoToProcessTests.java          (5 tests - Thermo + Equipment)
-├── PVTToFlowTests.java                (5 tests - Flash + Separators)
-├── EndToEndSimulationTests.java       (5 tests - Complete Flowsheets)
+├── ThermoToProcessTest.java          (5 tests - Thermo + Equipment)
+├── PVTToFlowTest.java                (5 tests - Flash + Separators)
+├── EndToEndSimulationTest.java       (5 tests - Complete Flowsheets)
 └── README.md                          (242-line comprehensive guide)
 
 src/test/resources/integration/        (Reserved for baseline data)
@@ -26,7 +26,7 @@ NeqSim's monorepo advantage is that **all modules are in one repo**. These integ
 
 ## Quick Reference: Test Scenarios
 
-### ThermoToProcessTests (Thermo ↔ Equipment)
+### ThermoToProcessTest (Thermo ↔ Equipment)
 | Test | Focus | Integration |
 |------|-------|-------------|
 | `testThermoToDistillationDeethanizer` | Light gas separation | SystemSrkEos → DistillationColumn |
@@ -34,7 +34,7 @@ NeqSim's monorepo advantage is that **all modules are in one repo**. These integ
 | `testThermoToMultiUnitFlowsheet` | Three-unit sequence | Separator → Cooler → Distillation |
 | `testThermoSolverConvergenceInProcessContext` | Convergence validation | ThermodynamicOperations integration |
 
-### PVTToFlowTests (Flash ↔ Separators)
+### PVTToFlowTest (Flash ↔ Separators)
 | Test | Focus | Integration |
 |------|-------|-------------|
 | `testPVTFlashInSeparatorCascade` | Multi-stage separation | PT-flash at multiple pressures |
@@ -42,7 +42,7 @@ NeqSim's monorepo advantage is that **all modules are in one repo**. These integ
 | `testPVTIsothermalFlashPressureSensitivity` | K-value accuracy | Vapor fraction vs. pressure |
 | `testPVTFlashAlgorithmConvergence` | Flash solver stability | Direct algorithm validation |
 
-### EndToEndSimulationTests (Full Production)
+### EndToEndSimulationTest (Full Production)
 | Test | Focus | Integration |
 |------|-------|-------------|
 | `testWellToOilStabilization` | Production flowsheet | Well → 2 separators → product |
@@ -55,14 +55,14 @@ NeqSim's monorepo advantage is that **all modules are in one repo**. These integ
 ### Run All Integration Tests
 ```bash
 cd c:\Users\esol\OneDrive - Equinor\Documents\GitHub\neqsim
-.\mvnw.cmd test "-Dtest=ThermoToProcessTests"
-.\mvnw.cmd test "-Dtest=PVTToFlowTests"
-.\mvnw.cmd test "-Dtest=EndToEndSimulationTests"
+.\mvnw.cmd test "-Dtest=ThermoToProcessTest"
+.\mvnw.cmd test "-Dtest=PVTToFlowTest"
+.\mvnw.cmd test "-Dtest=EndToEndSimulationTest"
 ```
 
 ### Run Single Test Scenario
 ```bash
-.\mvnw.cmd test "-Dtest=ThermoToProcessTests#testThermoToDistillationDeethanizer"
+.\mvnw.cmd test "-Dtest=ThermoToProcessTest#testThermoToDistillationDeethanizer"
 ```
 
 ### Run All at Once
@@ -90,9 +90,9 @@ All tests validate **physical reality**, not implementation details:
 Prompt: "Create a new heat exchanger equipment class and test it."
 
 AI Agent:
-1. Reads ThermoToProcessTests.java to understand Heater/Cooler patterns
+1. Reads ThermoToProcessTest.java to understand Heater/Cooler patterns
 2. Creates new HeatExchangerAdvanced class with same interface
-3. Writes test in EndToEndSimulationTests:
+3. Writes test in EndToEndSimulationTest:
    ```java
    @Test
    public void testHeatExchangerAdvanced() {
@@ -120,17 +120,17 @@ These tests show **exactly how** NeqSim's modules interconnect:
 │                                                  │           │
 │  thermodynamicoperations/                        ↓           │
 │  ├─ PT-flash, bubble point, equilibrium solver ─┼─┐         │
-│  └─ Tests: Validated in PVTToFlowTests         │ │         │
+│  └─ Tests: Validated in PVTToFlowTest         │ │         │
 │                                                  │ │         │
 │  process/equipment/                             │ │         │
 │  ├─ Separator (uses flash) ◄──────────────────┘ │         │
 │  ├─ DistillationColumn (uses EOS) ◄────────────┘         │
 │  ├─ Heater, Cooler (use enthalpy)                         │
-│  └─ Tests: All validated in ThermoToProcessTests          │
+│  └─ Tests: All validated in ThermoToProcessTest          │
 │                                                              │
 │  process/system/                                            │
 │  ├─ ProcessSystem (orchestrates all equipment)            │
-│  └─ Tests: Validated in EndToEndSimulationTests           │
+│  └─ Tests: Validated in EndToEndSimulationTest           │
 │                                                              │
 └─────────────────────────────────────────────────────────────┘
 
@@ -141,10 +141,10 @@ These tests show **exactly how** NeqSim's modules interconnect:
 
 | File | Purpose | Size |
 |------|---------|------|
-| [ThermoToProcessTests.java](src/test/java/neqsim/integration/ThermoToProcessTests.java) | 5 thermo integration tests | 268 lines |
-| [PVTToFlowTests.java](src/test/java/neqsim/integration/PVTToFlowTests.java) | 5 PVT integration tests | 294 lines |
-| [EndToEndSimulationTests.java](src/test/java/neqsim/integration/EndToEndSimulationTests.java) | 5 end-to-end tests | 324 lines |
-| [README.md](src/test/java/neqsim/integration/README.md) | Complete usage guide | 242 lines |
+| [ThermoToProcessTest.java](ThermoToProcessTest.java) | 5 thermo integration tests | 268 lines |
+| [PVTToFlowTest.java](PVTToFlowTest.java) | 5 PVT integration tests | 294 lines |
+| [EndToEndSimulationTest.java](EndToEndSimulationTest.java) | 5 end-to-end tests | 324 lines |
+| [README.md](README.md) | Complete usage guide | 242 lines |
 | [INTEGRATION_TEST_SUMMARY.md](INTEGRATION_TEST_SUMMARY.md) | This project summary | Auto-generated |
 
 ## Next Steps

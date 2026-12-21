@@ -11,7 +11,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /** Tests the complete #3153 criterion and discipline maturity matrix. */
-class McpCampaignMatrixTests {
+class McpCampaignMatrixTest {
 
   @Test
   void testAllCampaignCriteriaAreEnumeratedExactlyOnce() {
