@@ -2007,13 +2007,7 @@ def test_capabilities():
 
     repo_root = Path(__file__).resolve().parents[3]
     java_test_root = repo_root / tests.get("javaTestRoot", "")
-    java_test_files = sorted(
-        {
-            path
-            for pattern in ("*Test.java", "*Tests.java")
-            for path in java_test_root.rglob(pattern)
-        }
-    )
+    java_test_files = sorted(java_test_root.rglob("*Test.java"))
     protocol_source = Path(__file__).read_text(encoding="utf-8")
     protocol_scenarios = re.findall(r"^def test_", protocol_source, re.MULTILINE)
     guide_paths = [
