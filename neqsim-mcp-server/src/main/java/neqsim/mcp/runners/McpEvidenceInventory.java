@@ -293,7 +293,7 @@ public final class McpEvidenceInventory {
     case "getBenchmarkTrust":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_TRUST_CATALOG";
       evidenceSources = new String[] {"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/BenchmarkTrust.java",
-          "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/McpEvidenceInventoryFoundationTests.java",
+          "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/McpEvidenceInventoryFoundationTest.java",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py"};
       evidenceBoundary = "Trust-catalog all-tool and single-tool retrieval plus runtime inventory reconciliation tested; retrieval fidelity does not validate the scientific claims inside any trust page";
       break;
@@ -331,7 +331,7 @@ public final class McpEvidenceInventory {
     case "getProgress":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_PROGRESS_RETRIEVAL";
       evidenceSources = new String[] {"neqsim-mcp-server/src/main/java/neqsim/mcp/runners/ProgressTracker.java",
-          "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/McpEvidenceInventoryFoundationTests.java",
+          "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/McpEvidenceInventoryFoundationTest.java",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/PROGRESS_RETRIEVAL_CONTRACT.md"};
       evidenceBoundary = "Active-operation discovery, point retrieval, milestone visibility, completion state, missing-operation errors, and real-protocol listActive retrieval are directly tested; this evidence does not validate underlying calculation, cancellation, durability, deployment isolation or plant authority";

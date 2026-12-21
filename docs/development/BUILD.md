@@ -96,11 +96,6 @@ direction between them:
 | Distribution | `neqsim-distribution/` | `neqsim` | `neqsim-process` | Java 17 main JAR contains process classes without bundled third-party dependencies; a standalone `-shaded.jar` is also built. Neither includes MCP server classes. |
 | MCP server | `neqsim-mcp-server/` (profile `-Pserver`) | `neqsim-mcp-server` | `neqsim-process` | MCP runners, catalogs, validation helpers and Quarkus server; JDK 21 deployment |
 
-The former `com.equinor.neqsim:neqsim-core` coordinate is now
-`com.equinor.neqsim:neqsim-process`. Update direct Maven dependencies and
-`-pl :neqsim-core` selectors; there is no compatibility artifact. This is a
-module rename, not yet a thermodynamics/process split.
-
 Spotless keeps a separate index per artifact in each build directory. This prevents
 the parent and process module, which share a directory, from invalidating each
 other's formatting cache. A clean build removes these indexes.
@@ -113,9 +108,7 @@ Release packaging must be qualified before publishing to Central.
 
 `neqsim.util.validation` is a split package: `ValidationResult` stays in process because every
 `validateSetup()` returns it; the facade classes are packaged with the MCP server.
-The former `neqsim-agentic` module was never published as a Maven artifact. Its
-runner implementation is now built and distributed with the MCP server, not as a
-separate library.
+The MCP server builds its runner implementation together with the Quarkus server.
 Standalone Java 17 users should use `target/neqsim-<version>-shaded.jar`; the main
 `neqsim` JAR requires its Maven dependencies on the runtime classpath.
 

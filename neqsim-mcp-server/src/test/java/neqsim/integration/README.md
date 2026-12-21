@@ -10,7 +10,7 @@ NeqSim's monorepo structure is a strategic advantage for AI-assisted development
 
 ## Test Suites
 
-### 1. **ThermoToProcessTests.java**
+### 1. **ThermoToProcessTest.java**
 **Focus:** Thermodynamic system integration with process equipment.
 
 **Scenarios:**
@@ -37,7 +37,7 @@ NeqSim's monorepo structure is a strategic advantage for AI-assisted development
 
 ---
 
-### 2. **PVTToFlowTests.java**
+### 2. **PVTToFlowTest.java**
 **Focus:** PVT module (pressure-volume-temperature) integration with separator equipment.
 
 **Scenarios:**
@@ -64,7 +64,7 @@ NeqSim's monorepo structure is a strategic advantage for AI-assisted development
 
 ---
 
-### 3. **EndToEndSimulationTests.java**
+### 3. **EndToEndSimulationTest.java**
 **Focus:** Complete production flowsheets exercising all three modules simultaneously.
 
 **Scenarios:**
@@ -102,10 +102,10 @@ Before implementing a new feature (e.g., a new equipment type, thermo model, or 
 
 ```bash
 # Run all integration tests
-./mvnw -f neqsim-mcp-server/pom.xml test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=ThermoToProcessTests,PVTToFlowTests,EndToEndSimulationTests
+./mvnw -f neqsim-mcp-server/pom.xml test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=ThermoToProcessTest,PVTToFlowTest,EndToEndSimulationTest
 
 # Run a single scenario
-./mvnw -f neqsim-mcp-server/pom.xml test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=ThermoToProcessTests#testThermoToDistillationDeethanizer
+./mvnw -f neqsim-mcp-server/pom.xml test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=ThermoToProcessTest#testThermoToDistillationDeethanizer
 ```
 
 ### 2. **As Regression Checks**
@@ -123,8 +123,8 @@ To add a new industrial scenario (e.g., gas drying with molecular sieves, three-
 
 ### 4. **For AI-Assisted Feature Development**
 Provide an AI agent (like Copilot) with these tests and ask:
-- "Add support for isothermal separation. Write a new test in `PVTToFlowTests`."
-- "Implement a heat-integrated distillation column. Extend `ThermoToProcessTests` with a scenario."
+- "Add support for isothermal separation. Write a new test in `PVTToFlowTest`."
+- "Implement a heat-integrated distillation column. Extend `ThermoToProcessTest` with a scenario."
 - "Improve the inside-out solver convergence. Update `testThermoToDistillationDeethanizer` to validate faster convergence."
 
 The AI agent has a concrete reference for what "working code" looks like.
@@ -141,10 +141,10 @@ The AI agent has a concrete reference for what "working code" looks like.
 ### Running the Tests
 ```bash
 # Single test class
-./mvnw -f neqsim-mcp-server/pom.xml test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=ThermoToProcessTests
+./mvnw -f neqsim-mcp-server/pom.xml test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=ThermoToProcessTest
 
 # Single test method
-./mvnw -f neqsim-mcp-server/pom.xml test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=ThermoToProcessTests#testThermoToDistillationDeethanizer
+./mvnw -f neqsim-mcp-server/pom.xml test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=ThermoToProcessTest#testThermoToDistillationDeethanizer
 
 # All integration tests
 ./mvnw -f neqsim-mcp-server/pom.xml test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=neqsim.integration.*
@@ -182,7 +182,7 @@ The AI agent has a concrete reference for what "working code" looks like.
 ## Extending Integration Tests
 
 ### Adding a New Scenario
-1. Create a new test method in the appropriate class (`ThermoToProcessTests`, `PVTToFlowTests`, or `EndToEndSimulationTests`).
+1. Create a new test method in the appropriate class (`ThermoToProcessTest`, `PVTToFlowTest`, or `EndToEndSimulationTest`).
 2. Include a detailed JavaDoc comment explaining:
    - The industrial/physical scenario
    - Which modules are involved

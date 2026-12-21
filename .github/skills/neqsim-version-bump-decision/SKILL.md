@@ -89,8 +89,7 @@ UID alone.
    separate; do not change it as part of a NeqSim core version bump. MCP CI
    checks that the MCP POM fallback revision matches the root core revision
    and that the MCP package resolves the matching `neqsim-process` revision while
-   bundling its runner classes in the MCP distribution; there is no separate
-   `neqsim-agentic` Maven artifact. Run
+   bundling its runner classes in the MCP distribution. Run
    `python neqsim-mcp-server/tests/protocol/test_artifact_version_contract.py`
    after packaging when validating this contract.
 2. Classify all included changes by the decision table and choose the

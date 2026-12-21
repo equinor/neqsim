@@ -179,7 +179,7 @@ accuracy claim.
 
 Inventory version 1.12 promotes `getProgress` to `CONTRACT_TESTED` using the already merged bounded
 evidence: `ProgressTracker`, the focused lifecycle regression in
-`McpEvidenceInventoryFoundationTests`, the real-MCP `getProgress(action=listActive)` scenario, and
+`McpEvidenceInventoryFoundationTest`, the real-MCP `getProgress(action=listActive)` scenario, and
 `docs/evidence/PROGRESS_RETRIEVAL_CONTRACT.md`. The machine-readable classification and packaged
 protocol expectation move together on the same exact head, changing coverage accounting from
 20/8/43 to 20/9/42.

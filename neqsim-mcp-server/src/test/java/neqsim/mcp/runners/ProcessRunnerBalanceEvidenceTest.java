@@ -10,7 +10,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /** Tests canonical process balance evidence in MCP process responses. */
-class ProcessRunnerBalanceEvidenceTests {
+class ProcessRunnerBalanceEvidenceTest {
 
   @Test
   void testSingleAreaRunExposesCanonicalUnitMassBalanceEvidence() {
