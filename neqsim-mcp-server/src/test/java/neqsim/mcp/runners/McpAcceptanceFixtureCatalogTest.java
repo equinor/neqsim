@@ -11,7 +11,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /** Tests the public synthetic four-scale MCP acceptance-fixture catalog. */
-class McpAcceptanceFixtureCatalogTests {
+class McpAcceptanceFixtureCatalogTest {
 
   @Test
   void testCatalogDefinesExactlyFourDistinctAcceptanceScales() {
