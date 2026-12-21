@@ -5,6 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
+import neqsim.thermo.system.SystemFurstElectrolyteEos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -26,6 +30,56 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * @version 1.0
  */
 public class ReactiveMultiphaseTPflashTest {
+
+  /** Check the Furst aqueous state without caller-side level-zero initialization (issue #6216). */
+  @Test
+  void furstMatchesDirectEvaluation() {
+    checkAqueousState(new SystemFurstElectrolyteEos(303.15, 14.0), new SystemFurstElectrolyteEos(303.15, 14.0));
+  }
+
+  /** Check the same feed with association enabled. */
+  @Test
+  void electrolyteCpaMatchesDirectEvaluation() {
+    checkAqueousState(new SystemElectrolyteCPAstatoil(303.15, 14.0), new SystemElectrolyteCPAstatoil(303.15, 14.0));
+  }
+
+  /**
+   * Evaluate the returned aqueous composition independently at the same temperature and pressure.
+   *
+   * @param fluid empty system for the reactive calculation
+   * @param direct fresh system for the fixed-composition calculation
+   */
+  private void checkAqueousState(SystemInterface fluid, SystemInterface direct) {
+    String[] names = {"methane", "CO2", "water", "Na+", "Cl-", "OH-", "H3O+", "HCO3-", "CO3--"};
+    double[] feed = {7.0, 0.5, 2.3, 0.1, 0.1, 1e-10, 1e-10, 1e-10, 1e-10};
+    for (int i = 0; i < names.length; i++) {
+      fluid.addComponent(names[i], feed[i]);
+    }
+    fluid.chemicalReactionInit();
+    fluid.createDatabase(true);
+    fluid.setMixingRule(4);
+    fluid.setMultiPhaseCheck(true);
+    ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(fluid);
+    flash.run();
+
+    assertTrue(flash.isConverged());
+    assertTrue(flash.getFinalElementResidual() < 1e-8);
+    assertEquals(2, fluid.getNumberOfPhases());
+    PhaseInterface aqueous = fluid.getPhase(1);
+    assertEquals(PhaseType.AQUEOUS, aqueous.getType());
+    for (int i = 0; i < aqueous.getNumberOfComponents(); i++) {
+      direct.addComponent(aqueous.getComponent(i).getComponentName(), 10.0 * aqueous.getComponent(i).getx());
+    }
+    direct.createDatabase(true);
+    direct.setMixingRule(4);
+    direct.setMultiPhaseCheck(true);
+    direct.init(0);
+    direct.init(1);
+    PhaseInterface reference = direct.getPhase(1);
+    assertEquals(reference.getZ(), aqueous.getZ(), 1e-10);
+    assertEquals(reference.getComponent("methane").getLogFugacityCoefficient(),
+        aqueous.getComponent("methane").getLogFugacityCoefficient(), 1e-8);
+  }
 
   /**
    * Test that FormulaMatrix correctly identifies elements and component relationships.

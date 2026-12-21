@@ -179,7 +179,11 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       // Resolve effective maxPhases: prefer user-set value, fall back to system
       int effectiveMaxPhases = userMaxPhases > 0 ? userMaxPhases : system.getMaxNumberOfPhases();
 
-      // Step 0: Initialize system
+      // Level zero builds electrolyte interactions and CPA association sites from the feed. Level one
+      // alone can solve the volume with uninitialized interactions. Never reset the split inside RAND.
+      if (system.hasIons() && !useChemicalReactionInit) {
+        system.init(0);
+      }
       system.init(1);
 
       // Step 0.5: Auto-discover reactions and add missing ionic/product species
