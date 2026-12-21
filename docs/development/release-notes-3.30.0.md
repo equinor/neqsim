@@ -63,22 +63,21 @@ and [measurement devices](../process/equipment/measurement_devices.md#historian-
   ([#5218](https://github.com/equinor/neqsim/pull/5218)). Replace custom subclasses
   with composition and recompile against the candidate.
 
-### Agent tooling moved to `neqsim-agentic`
+### Agent tooling packaging
 
 The build is now a Maven reactor ([#5520](https://github.com/equinor/neqsim/pull/5520)).
-The modern Java 17+ shaded `com.equinor.neqsim:neqsim` artifact includes both
-`neqsim-process` and `neqsim-agentic`. The Java 8 distribution includes only
-`neqsim-process` and its dependencies; it no longer includes the agentic classes
-listed below. Java 8 consumers requiring those classes must migrate to Java 17+
-and the modern distribution. Consumers of the slim
-`neqsim-process` artifact and anyone referencing the moved packages must note:
+The modern Java 17+ shaded distribution includes the agentic classes alongside
+`neqsim-process`. The Java 8 distribution includes only `neqsim-process` and its
+dependencies. Java 8 consumers requiring the agentic classes must migrate to
+Java 17+ and the modern distribution. Consumers of the slim `neqsim-process`
+artifact and anyone referencing the moved packages must note:
 
 - `neqsim.mcp.*`, `neqsim.util.agentic.*`, `neqsim.integration.*`,
   `neqsim.util.validation.SimulationValidator`, `AIIntegrationHelper`,
   `neqsim.util.validation.contracts.*` and
-  `neqsim.process.controllerdevice.ControlsBenchmarkSuite` are built in the
-  `neqsim-agentic` module. Package names are unchanged. `ValidationResult` stays
-  in core.
+  `neqsim.process.controllerdevice.ControlsBenchmarkSuite` are included in the
+  modern distribution, not the slim process artifact. Package names are
+  unchanged. `ValidationResult` stays in core.
 
 ### Thermodynamics and process dependency boundaries
 

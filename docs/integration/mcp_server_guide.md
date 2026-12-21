@@ -45,8 +45,7 @@ The Java 21 MCP server module contains the runner layer and Quarkus transport:
 
 The MCP server packages its runner layer and Quarkus transport together, with
 the runner and server packages kept distinct in source. It depends directly on
-`neqsim-process`; the former standalone `neqsim-agentic` module was never
-published as a Maven artifact.
+`neqsim-process`.
 The core `com.equinor.neqsim:neqsim` distribution remains independent of the MCP
 server. The Quarkus server is included in the reactor only with the `server` profile.
 This means:
