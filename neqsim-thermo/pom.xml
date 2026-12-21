@@ -111,6 +111,7 @@
       <id>code-health-source</id>
       <properties>
         <checkstyle.config.location>${project.basedir}/../.config/checkstyle-code-health-checks.xml</checkstyle.config.location>
+        <checkstyle.failOnViolation>true</checkstyle.failOnViolation>
         <pmd.ruleset>${project.basedir}/../.config/pmd-unused-locals.xml</pmd.ruleset>
         <pmd.failOnViolation>true</pmd.failOnViolation>
         <pmd.typeResolution>false</pmd.typeResolution>
