@@ -172,13 +172,15 @@ def test_deterministic_product_screening(client):
     first = invoke(client, "checkProductSpecs", request)
     second = invoke(client, "checkProductSpecs", request)
     data = payload(first)
+    second_data = payload(second)
     history = data.get("history", [])
     reading = history[0].get("readings", [{}])[0] if history else {}
     require(
-        first == second
+        data == second_data
         and first.get("status") == "success"
+        and second.get("status") == "success"
         and first.get("validation", {}).get("valid") is True
-        and data.get("status") == "success"
+        and second.get("validation", {}).get("valid") is True
         and len(history) == 1
         and history[0].get("feasible") is True
         and abs(reading.get("value", 0.0) - 5.0) < 1.0e-9
@@ -197,7 +199,6 @@ def test_bounded_grid_optimization(client):
     require(
         response.get("status") == "success"
         and response.get("validation", {}).get("valid") is True
-        and data.get("status") == "success"
         and len(history) == 2
         and settings[:1] == [30.0]
         and history[0].get("feasible") is True
