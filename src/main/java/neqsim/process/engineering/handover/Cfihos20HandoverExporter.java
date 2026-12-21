@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import neqsim.process.engineering.handover.Cfihos20HandoverReport.Finding;
+import neqsim.process.engineering.handover.Cfihos20ReferenceDataMapping.Kind;
+import neqsim.process.engineering.handover.Cfihos20ReferenceDataMapping.Lookup;
 import neqsim.process.engineering.handover.Cfihos20ReferenceDataMapping.NodeClassification;
 import neqsim.process.engineering.handover.Cfihos20ReferenceDataMapping.PropertyDefinition;
 import neqsim.process.engineering.model.EngineeringEdge;
@@ -29,6 +31,9 @@ import neqsim.process.engineering.model.EngineeringNode;
  * <p>
  * The emitted CSVs are a NeqSim staging profile, not an official Principal bulk-loader template. Exact target-system
  * transformation and CFIHOS acceptance remain outside the exporter.
+ *
+ * @author NeqSim development team
+ * @version 1.1
  */
 public final class Cfihos20HandoverExporter {
   private static final Gson GSON = new GsonBuilder().serializeNulls().setPrettyPrinting().create();
@@ -85,6 +90,38 @@ public final class Cfihos20HandoverExporter {
   /** Creates the complete staging package and a fail-closed readiness assessment. */
   public static Result export(EngineeringGraph graph, Cfihos20ReferenceDataMapping mapping, Path outputDirectory)
       throws IOException {
+    return stage(graph, mapping, outputDirectory,
+        mapping != null && mapping.isClassAware() ? new Cfihos20RdlCheck(mapping, null) : null);
+  }
+
+  /**
+   * Exports the class-aware V2 profile, including process unit and tag status. A missing adapter or missing pin yields
+   * an incomplete package. No lookup result can confer project approval.
+   *
+   * @param graph canonical engineering graph
+   * @param mapping approved project mapping with a pinned release
+   * @param outputDirectory directory for staging files
+   * @param lookup optional project adapter, scoped to this export
+   * @return staged files and assessment
+   * @throws IOException if the staging files cannot be written
+   */
+  public static Result exportValidated(EngineeringGraph graph, Cfihos20ReferenceDataMapping mapping,
+      Path outputDirectory, Lookup lookup) throws IOException {
+    return stage(graph, mapping, outputDirectory, new Cfihos20RdlCheck(mapping, lookup));
+  }
+
+  /**
+   * Shares table construction and manifest digests between the two staging profiles.
+   *
+   * @param graph source graph
+   * @param mapping controlled mapping
+   * @param outputDirectory package directory
+   * @param check export-local lookup cache, null only for V1
+   * @return files and readiness evidence
+   * @throws IOException if writing fails
+   */
+  private static Result stage(EngineeringGraph graph, Cfihos20ReferenceDataMapping mapping, Path outputDirectory,
+      Cfihos20RdlCheck check) throws IOException {
     if (graph == null) {
       throw new IllegalArgumentException("graph must not be null");
     }
@@ -96,10 +133,15 @@ public final class Cfihos20HandoverExporter {
     }
     Files.createDirectories(outputDirectory);
 
-    Rows rows = buildRows(graph, mapping);
+    Rows rows = buildRows(graph, mapping, check);
     LinkedHashMap<String, Path> csvFiles = new LinkedHashMap<String, Path>();
-    csvFiles.put(TAGS, writeCsv(outputDirectory.resolve(TAGS), Arrays.asList("tag_id", "tag_name", "tag_description",
-        "cfihos_tag_class_id", "source_node_id", "project_id", "revision"), rows.tags));
+    List<String> headers = new ArrayList<>(Arrays.asList("tag_id", "tag_name", "tag_description", "cfihos_tag_class_id",
+        "source_node_id", "project_id", "revision"));
+    if (check != null) {
+      headers.add("process_unit");
+      headers.add("tag_status");
+    }
+    csvFiles.put(TAGS, writeCsv(outputDirectory.resolve(TAGS), headers, rows.tags));
     csvFiles.put(EQUIPMENT, writeCsv(outputDirectory.resolve(EQUIPMENT), Arrays.asList("equipment_id", "equipment_name",
         "cfihos_equipment_class_id", "realizes_tag_id", "source_node_id"), rows.equipment));
     csvFiles.put(PROPERTIES, writeCsv(outputDirectory.resolve(PROPERTIES),
@@ -120,6 +162,9 @@ public final class Cfihos20HandoverExporter {
     counts.put("documents", Integer.valueOf(rows.documents.size()));
     counts.put("relationships", Integer.valueOf(rows.relationships.size()));
     counts.put("unmapped", Integer.valueOf(rows.unmapped.size()));
+    if (check != null) {
+      counts.put("rdlLookups", check.count());
+    }
     addMappingControlFindings(mapping, rows.findings);
     if (rows.tags.isEmpty()) {
       rows.findings.add(
@@ -139,8 +184,8 @@ public final class Cfihos20HandoverExporter {
     return new Result(outputDirectory, manifestFile, assessmentFile, outputDirectory.resolve(UNMAPPED), report);
   }
 
-  private static Rows buildRows(EngineeringGraph graph, Cfihos20ReferenceDataMapping mapping) {
-    Rows rows = new Rows();
+  private static Rows buildRows(EngineeringGraph graph, Cfihos20ReferenceDataMapping mapping, Cfihos20RdlCheck check) {
+    Rows rows = new Rows(check);
     Map<String, String> transferredIds = new LinkedHashMap<String, String>();
     List<EngineeringNode> nodes = new ArrayList<EngineeringNode>(graph.getNodes().values());
     Collections.sort(nodes, Comparator.comparing(EngineeringNode::getId));
@@ -168,9 +213,25 @@ public final class Cfihos20HandoverExporter {
       return;
     }
     String transferId = node.getId();
+    List<String> tag = new ArrayList<>(Arrays.asList(transferId, node.getExternalKey(), node.getLabel(),
+        classification.getTagClassId(), node.getId(), graph.getProjectId(), graph.getRevision()));
+    if (rows.check != null) {
+      tag.add(classification.getProcessUnit());
+      tag.add(classification.getTagStatus());
+      if (classification.getProcessUnit().isEmpty()) {
+        rows.reject(node, "process_unit", "MISSING_PROCESS_UNIT");
+      }
+      if (classification.getTagStatus().isEmpty()) {
+        rows.reject(node, "tag_status", "MISSING_TAG_STATUS");
+      }
+      if (!rows.accepts(node, classification.getTagClassId(), Kind.TAG_CLASS)) {
+        // Still inventory the untransferred properties when the class lookup fails.
+        addProperties(mapping, node, null, rows);
+        return;
+      }
+    }
     transferredIds.put(node.getId(), transferId);
-    rows.tags.add(Arrays.asList(transferId, node.getExternalKey(), node.getLabel(), classification.getTagClassId(),
-        node.getId(), graph.getProjectId(), graph.getRevision()));
+    rows.tags.add(tag);
 
     if (node.getKind() == EngineeringNode.Kind.EQUIPMENT) {
       if (classification.getEquipmentClassId().isEmpty()) {
@@ -179,7 +240,7 @@ public final class Cfihos20HandoverExporter {
         rows.findings.add(
             blocker("MISSING_EQUIPMENT_CLASSIFICATION", node.getId(), "Equipment node has no CFIHOS equipment class",
                 "Approve an exact RDL equipment-class mapping for this node"));
-      } else {
+      } else if (rows.accepts(node, classification.getEquipmentClassId(), Kind.EQUIPMENT_CLASS)) {
         String equipmentId = "physical:" + node.getId();
         rows.equipment.add(Arrays.asList(equipmentId, node.getLabel(), classification.getEquipmentClassId(), transferId,
             node.getId()));
@@ -192,17 +253,27 @@ public final class Cfihos20HandoverExporter {
 
   private static void addProperties(Cfihos20ReferenceDataMapping mapping, EngineeringNode node, String transferId,
       Rows rows) {
+    String owner = mapping.getNodeClassification(node.getId()).getTagClassId();
     for (Map.Entry<String, Object> property : new TreeMap<String, Object>(node.getProperties()).entrySet()) {
       if (!isScalar(property.getValue())) {
         continue;
       }
-      PropertyDefinition definition = mapping.getPropertyDefinition(property.getKey());
+      PropertyDefinition definition = rows.check == null ? mapping.getPropertyDefinition(property.getKey())
+          : mapping.getPropertyDefinition(owner, property.getKey());
+      if (definition == null && rows.check != null && mapping.getPropertyDefinition(property.getKey()) != null) {
+        rows.reject(node, property.getKey(), "MISSING_CLASS_PROPERTY_MAPPING");
+        continue;
+      }
       if (definition == null) {
         rows.unmapped.add(gap(node, property.getKey(), "UNMAPPED_OPTIONAL_PROPERTY",
             "Map this property if it is required by the project CFIHOS data requirements"));
         rows.findings.add(warning("UNMAPPED_OPTIONAL_PROPERTY", node.getId(),
             "Canonical property " + property.getKey() + " was not transferred",
             "Confirm it is out of scope or map its CFIHOS property and UOM ids"));
+        continue;
+      }
+      if (transferId == null) {
+        rows.reject(node, property.getKey(), "RDL_UNVERIFIED_PROPERTY_OWNER");
         continue;
       }
       if (property.getValue() instanceof Number && definition.getUnitOfMeasureId().isEmpty()) {
@@ -212,6 +283,13 @@ public final class Cfihos20HandoverExporter {
             "Numeric property " + property.getKey() + " has no CFIHOS UOM mapping",
             "Approve an exact RDL unit-of-measure mapping for this property"));
         continue;
+      }
+      if (rows.check != null) {
+        String failure = rows.check.property(owner, definition);
+        if (failure != null) {
+          rows.reject(node, property.getKey(), failure);
+          continue;
+        }
       }
       rows.properties.add(Arrays.asList(transferId, definition.getPropertyId(), String.valueOf(property.getValue()),
           definition.getUnitOfMeasureId(), property.getKey()));
@@ -227,6 +305,9 @@ public final class Cfihos20HandoverExporter {
       rows.findings.add(blocker("MISSING_DOCUMENT_TYPE", node.getId(),
           "No CFIHOS document type is mapped for " + node.getExternalKey(),
           "Approve an exact RDL document-type mapping or remove the document from handover scope"));
+      return;
+    }
+    if (!rows.accepts(node, documentTypeId, Kind.DOCUMENT_TYPE)) {
       return;
     }
     String fileReference = node.getProperties().containsKey("file") ? String.valueOf(node.getProperties().get("file"))
@@ -263,8 +344,10 @@ public final class Cfihos20HandoverExporter {
   private static String manifest(EngineeringGraph graph, Cfihos20ReferenceDataMapping mapping,
       Cfihos20HandoverReport report, Map<String, String> digests) {
     Map<String, Object> result = new LinkedHashMap<String, Object>();
-    result.put("schemaVersion", "neqsim_cfihos_20_staging_manifest.v1");
-    result.put("packageProfile", "NEQSIM_CONTROLLED_CFIHOS_2_0_STAGING_V1");
+    result.put("schemaVersion",
+        report.isClassAware() ? "neqsim_cfihos_20_staging_manifest.v2" : "neqsim_cfihos_20_staging_manifest.v1");
+    result.put("packageProfile",
+        report.isClassAware() ? "NEQSIM_CONTROLLED_CFIHOS_2_0_STAGING_V2" : "NEQSIM_CONTROLLED_CFIHOS_2_0_STAGING_V1");
     result.put("projectId", graph.getProjectId());
     result.put("revision", graph.getRevision());
     result.put("cfihosVersion", "2.0");
@@ -371,5 +454,44 @@ public final class Cfihos20HandoverExporter {
     private final List<List<String>> relationships = new ArrayList<List<String>>();
     private final List<List<String>> unmapped = new ArrayList<List<String>>();
     private final List<Finding> findings = new ArrayList<Finding>();
+    private final Cfihos20RdlCheck check;
+
+    /**
+     * Starts one package.
+     *
+     * @param check class-aware validator or null for V1
+     */
+    private Rows(Cfihos20RdlCheck check) {
+      this.check = check;
+    }
+
+    /**
+     * Validates a code before emitting a row that depends on it.
+     *
+     * @param node source node
+     * @param id selected code
+     * @param kind required code family
+     * @return whether the row can be staged
+     */
+    private boolean accepts(EngineeringNode node, String id, Kind kind) {
+      String failure = check == null ? null : check.check(id, kind);
+      if (failure != null) {
+        reject(node, id, failure);
+      }
+      return failure == null;
+    }
+
+    /**
+     * Records the same failure in the machine assessment and the reconciliation CSV.
+     *
+     * @param node source node
+     * @param item missing field, rejected identifier or property
+     * @param code stable failure code
+     */
+    private void reject(EngineeringNode node, String item, String code) {
+      String action = "Review " + item + " against the pinned project mapping and reference data";
+      unmapped.add(gap(node, item, code, action));
+      findings.add(blocker(code, node.getId(), "Cannot validate " + item, action));
+    }
   }
 }
