@@ -102,7 +102,7 @@ class CO2ElectrolyzerTest extends neqsim.NeqSimTest {
     assertFalse(fences.find(), "Guide must not publish unverified Java fragments");
   }
 
-  /** Compiles the exact Markdown fence for Java 8 and executes it with assertions enabled. */
+  /** Compiles the exact Markdown fence for Java 17 and executes it with assertions enabled. */
   @Test
   void publishedProgramCompilesAndExecutes() throws Exception {
     Matcher fence = EXECUTABLE_JAVA.matcher(readGuide());
@@ -144,7 +144,7 @@ class CO2ElectrolyzerTest extends neqsim.NeqSimTest {
     assertNotNull(compiler, "Documentation examples require a JDK compiler");
     DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<JavaFileObject>();
     String classPath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
-    Iterable<String> options = Arrays.asList("-source", "8", "-target", "8", "-classpath", classPath, "-d",
+    Iterable<String> options = Arrays.asList("--release", "17", "-classpath", classPath, "-d",
         outputDirectory.toString());
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
       Boolean successful = compiler

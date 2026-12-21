@@ -94,7 +94,7 @@ jobs:
 
       - name: Reject unqualified modular release
         run: |
-          if [[ -f pom-process.xml || -f pom-processJava8.xml ]]; then
+          if [[ -f pom-process.xml ]]; then
             echo "::error::Modular NeqSim release is blocked until reactor-wide packaging and publication are qualified."
             exit 1
           fi

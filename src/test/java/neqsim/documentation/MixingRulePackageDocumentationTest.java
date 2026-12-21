@@ -53,7 +53,7 @@ class MixingRulePackageDocumentationTest {
   }
 
   /**
-   * Compile the literal fence with Java 8 settings and run it with assertions enabled.
+   * Compile the literal fence with Java 17 settings and run it with assertions enabled.
    *
    * @throws Exception if compilation, loading, or execution fails
    */
@@ -74,7 +74,7 @@ class MixingRulePackageDocumentationTest {
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
       assertTrue(
           compiler.getTask(diagnostics, manager, null,
-              Arrays.asList("-source", "8", "-target", "8", "-classpath", System.getProperty("java.class.path"), "-d",
+              Arrays.asList("--release", "17", "-classpath", System.getProperty("java.class.path"), "-d",
                   directory.toString()),
               null, manager.getJavaFileObjects(file.toFile())).call(),
           diagnostics.toString());

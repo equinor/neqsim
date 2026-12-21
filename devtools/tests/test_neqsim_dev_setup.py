@@ -187,7 +187,7 @@ def test_checkout_rejects_running_old_jvm(monkeypatch, tmp_path):
         neqsim_dev_setup.neqsim_init(project_root=tmp_path, verbose=False)
 
 
-@pytest.mark.parametrize("pom_name", ["pom-process.xml", "pom-processJava8.xml"])
+@pytest.mark.parametrize("pom_name", ["pom.xml", "pom-process.xml"])
 def test_dependency_classpath_cache(tmp_path, monkeypatch, pom_name):
     """A changed process module POM or missing dependency triggers cache regeneration."""
     pom = tmp_path / pom_name

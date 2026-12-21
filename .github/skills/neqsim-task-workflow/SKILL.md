@@ -1945,7 +1945,7 @@ Document the independent check in `step2_analysis/notes.md` under a
 
 ### Type E — Feature Tasks
 - Search existing source code first to avoid duplication
-- **Implement the Java class** with complete JavaDoc (Java 8 compatible)
+- **Implement the Java class** with complete JavaDoc (Java 17 core target)
 - Write JUnit 5 tests that validate against known physical results
 - Build with `mvnw.cmd package -DskipTests` to verify compilation
 - Write a notebook showing the new feature in action
@@ -2225,7 +2225,7 @@ Do not present an unvalidated workaround as a validated result.
 
 When implementing a NeqSim gap:
 
-1. **Implement the Java class** under the appropriate package (Java 8 only)
+1. **Implement the Java class** under the appropriate package using Java 17 features and APIs
 2. **Write complete JavaDoc** (per MANDATORY requirements)
 3. **Add a JUnit 5 test** with physical validation
 4. **Format**: `./mvnw spotless:apply` (Windows: `mvnw.cmd spotless:apply`), then verify `./mvnw test -Dtest=...`. CI runs `spotless:check` and fails on any unformatted file; use the wrapper, never bare `mvn`.

@@ -58,9 +58,9 @@ subpackages.
 
 ## Compatibility
 
-- **Java Version:** Java 8 and above
+- **Java Version:** Java 17 and above
 - **Build System:** Maven
-- All code is Java 8 compatible (no use of Java 9+ features like `var`, `String.repeat()`, etc.)
+- Java code targets Java 17, matching the core library
 
 ---
 

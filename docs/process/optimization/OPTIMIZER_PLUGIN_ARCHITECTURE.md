@@ -81,7 +81,7 @@ first. The snippets below are method bodies: place their imports above your clas
 each section after the base setup below. `process`, `feed`, `compressor`, `engine`, and
 `logger` refer to that setup. Later result/report snippets follow the throughput search.
 Each example is checked by `OptimizationEntryDocumentationTest` against the current source.
-Use Java 8 or newer and the NeqSim dependency classpath. Driver and map data are synthetic.
+Use Java 17 or newer and the NeqSim dependency classpath. Driver and map data are synthetic.
 
 ### Basic Usage: Evaluate Process Constraints
 

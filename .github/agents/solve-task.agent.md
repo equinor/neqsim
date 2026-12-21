@@ -352,7 +352,7 @@ When implementing:
   content plant-agnostic, and follow each repo's front-matter/validation
   conventions.
 - **NeqSim code:** implement the missing/fixed Java class or method with full
-  JavaDoc and JUnit tests (Java 8, Spotless, Log4j2 per repo rules), record a
+  JavaDoc and JUnit tests (Java 17 core target, Spotless, Log4j2 per repo rules), record a
   NIP in `neqsim_improvements.md`, and — when feasible — prepare it for a PR back
   to NeqSim so the next task has a better API.
 

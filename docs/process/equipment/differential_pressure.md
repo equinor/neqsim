@@ -1,6 +1,6 @@
 ---
 title: "Differential-Pressure Devices"
-description: "Source-verified NeqSim Orifice process-equipment and DifferentialPressureFlowCalculator guidance with units, transient-step ownership, and an executable Java 8 example."
+description: "Source-verified NeqSim Orifice process-equipment and DifferentialPressureFlowCalculator guidance with units, transient-step ownership, and an executable Java 17 example."
 keywords: "NeqSim, differential pressure, Orifice, ISO 5167, flow restriction, transient simulation, flow measurement"
 ---
 
@@ -57,13 +57,13 @@ The full constructor is
 - A negligible inlet flow follows the low-flow path. Seed a positive inlet flow when the
   pressure-driven relation should be evaluated.
 
-## Complete Java 8 transient example
+## Complete Java 17 transient example
 
 <!-- differential-pressure-example: transient-orifice-uuid -->
 
 The repository regression
 [`DifferentialPressureDocumentationTest`](../../../src/test/java/neqsim/documentation/DifferentialPressureDocumentationTest.java)
-extracts this exact fence, compiles it with Java 8 source/target settings, enables assertions, and
+extracts this exact fence, compiles it with Java 17 source/target settings, enables assertions, and
 runs `main`. Run it with:
 
 `./mvnw -Dtest=DifferentialPressureDocumentationTest test`

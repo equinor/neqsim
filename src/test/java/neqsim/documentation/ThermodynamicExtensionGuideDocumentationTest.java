@@ -65,8 +65,8 @@ class ThermodynamicExtensionGuideDocumentationTest {
     StringWriter diagnostics = new StringWriter();
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
       boolean compiled = compiler.getTask(diagnostics, manager, null,
-          Arrays.asList("-classpath", classpath, "-d", temporaryDirectory.toString(), "-source", "8", "-target", "8"),
-          null, manager.getJavaFileObjectsFromFiles(sources)).call();
+          Arrays.asList("-classpath", classpath, "-d", temporaryDirectory.toString(), "--release", "17"), null,
+          manager.getJavaFileObjectsFromFiles(sources)).call();
       assertTrue(compiled, "Extension guide failed to compile:\n" + diagnostics);
     }
     try (URLClassLoader loader = new URLClassLoader(new URL[] {temporaryDirectory.toUri().toURL()},

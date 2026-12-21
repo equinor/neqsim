@@ -1,6 +1,6 @@
 ---
 title: NeqSim Agent Reference
-description: "Full reference for AI coding agents working on NeqSim: task-solving workflow, results.json schema, Automation API and closed-loop optimization patterns, process and mechanical-design code patterns, key paths, skills table, Java 8, JavaDoc HTML5, logging, Spotless, Jekyll front matter, KaTeX and documentation-link rules."
+description: "Full reference for AI coding agents working on NeqSim: task-solving workflow, results.json schema, Automation API and closed-loop optimization patterns, process and mechanical-design code patterns, key paths, skills table, Java 17 and Java 21 targets, JavaDoc HTML5, logging, Spotless, Jekyll front matter, KaTeX and documentation-link rules."
 ---
 
 The repository's `AGENTS.md` holds the shared rules coding agents need on every turn.
@@ -37,13 +37,11 @@ user needs access to the `equinor` GitHub organization (SSO authorised), then
 this and continue with the offline hand-off; never present FluidMagic results that
 were not computed.
 
-### Critical Constraint: Java 8
+### Java Runtime Targets
 
-**All code MUST compile with Java 8.** Never use:
-- `var`, `List.of()`, `Map.of()`, `Set.of()`, `String.repeat()`,
-  `str.isBlank()`, `str.strip()`, text blocks (`"""`), records, pattern
-  matching `instanceof`, `Optional.isEmpty()`.
-- Use explicit types, `Arrays.asList()`, `StringUtils.repeat()`, `str.trim().isEmpty()`.
+Build with JDK 21 or newer. Core sources and tests compile with `--release 17`;
+MCP server sources use Java 21. The published core artifact requires Java 17 or
+newer at runtime.
 
 ### Critical Constraint: Logging
 
@@ -1484,7 +1482,7 @@ Skills are reusable knowledge packages loaded automatically by agents:
 | `neqsim-api-patterns` | EOS selection, fluid creation, flash, equipment patterns |
 | `neqsim-thermodynamic-initialization` | Choosing and auditing `init(...)` / `initProperties()` levels — lowest correct level for the properties actually consumed, and performance review of initialization calls |
 | `neqsim-process-modeling` | ProcessSystem flowsheet construction — streams, separators, compressors, heat exchangers, valves, pumps, columns, recycles, adjusters, topology, result extraction, and validation for executable process simulations |
-| `neqsim-java8-rules` | Forbidden Java 9+ features, replacement patterns |
+| `neqsim-java-rules` | Java 17 core and Java 21 MCP targets, API verification, JavaDoc and serialization |
 | `neqsim-notebook-patterns` | Jupyter notebook structure, visualization, performance estimation |
 | `neqsim-optimization-and-doe` | Process flowsheet optimization & DoE — decision tree across the 30 NeqSim optimizer classes (ProcessOptimizationEngine, ProductionOptimizer, SQPoptimizer, MultiObjectiveOptimizer, MonteCarloSimulator, BatchStudy, ProcessSimulationEvaluator, DesignOptimizer), SciPy/Pyomo/BoTorch bridging, sensitivity, Pareto, uncertainty |
 | `neqsim-pdf-ocr` | OCR text extraction from scanned PDFs and P&IDs — OCRmyPDF + Tesseract + pytesseract, tag-pattern post-filtering, P&ID-tuned settings (400 DPI, sparse PSM) |
@@ -1633,48 +1631,11 @@ that were not computed. Install steps live in the enterprise
 `enterprise-fluidmagic-characterization` skill and the enterprise
 `installation-guide.md`.
 
-### WARNING: CRITICAL: Java 8 Compatibility (READ FIRST)
+### Java compatibility (READ FIRST)
 
-**All code MUST compile with Java 8.** The CI build will FAIL if you use Java 9+ features.
-
-**This applies to ALL Java files including test classes in `src/test/java/`.**
-
-#### FORBIDDEN Java 9+ Features (NEVER USE):
-| Forbidden | Java 8 Alternative |
-|---|---|
-| `"str".repeat(n)` | `StringUtils.repeat("str", n)` (Apache Commons) |
-| `var x = ...` | Explicit type declaration: `String x = ...`, `Map<String, Object> map = ...` |
-| `List.of(a, b)` | `Arrays.asList(a, b)` or `Collections.singletonList(a)` |
-| `Set.of(a, b)` | `new HashSet<>(Arrays.asList(a, b))` |
-| `Map.of(k, v)` | `Collections.singletonMap(k, v)` or HashMap |
-| `str.isBlank()` | `str.trim().isEmpty()` |
-| `str.strip()` | `str.trim()` |
-| `str.lines()` | `str.split("\\R")` or BufferedReader |
-| `Optional.isEmpty()` | `!optional.isPresent()` |
-| Text blocks `"""..."""` | Regular strings with `\n` |
-| Records | Regular class with fields |
-| Pattern matching `instanceof` | Traditional instanceof + cast |
-
-#### Common `var` Replacement Examples:
-```java
-// WRONG (Java 10+):
-var map = someMethod.toMap();
-var list = getItems();
-var result = calculate();
-
-// CORRECT (Java 8):
-Map<String, Object> map = someMethod.toMap();
-List<String> list = getItems();
-CalculationResult result = calculate();
-```
-
-#### Required Import for String Repeat:
-```java
-import org.apache.commons.lang3.StringUtils;
-// Usage: StringUtils.repeat("=", 70)
-```
-
----
+Use Java language features and APIs available to the target of the module being
+changed: Java 17 for core and Java 21 for MCP server sources and tests. Do not
+raise a module's compiler target without updating its runtime contract and tests.
 
 ### ⚠️ CRITICAL: Run Spotless After Editing ANY Java File (READ SECOND)
 
@@ -1825,7 +1786,7 @@ When writing documentation that includes Java or Python code examples:
 - **Code Formatting (Spotless) - MANDATORY**: AI-generated Java is NOT auto-formatted. After creating or editing ANY `.java` file, run `./mvnw spotless:apply` (Windows: `mvnw.cmd spotless:apply`) to reformat to the project style, then `git add` the changes before committing. CI runs `./mvnw spotless:check` and FAILS the build on any unformatted file. Do not rely on local pre-commit hooks being installed, and NEVER bypass the gate with `git commit --no-verify`.
 - **Serialization & Copying**: Many equipment classes rely on Java serialization (`ProcessEquipmentBaseClass.copy()`); avoid introducing non-serializable fields or mark them `transient` to preserve cloning. SpotBugs enforces this via the SE_BAD_FIELD rule. When adding fields to any `Serializable` class (equipment, measurement devices, mechanical design, thermo phases), use the correct modifier order: `private transient Type field;` or `private final transient Type field;`. Common non-serializable types that need `transient`: `Function`, `BiConsumer`, `Consumer`, `Thread`, JDBC `Connection`/`Statement`, Apache Commons Math interpolators, and any inner class that doesn't implement `Serializable`. The `ProcessLogic` interface extends `Serializable`.
 - **External Dependencies**: Core math depends on EJML, Commons Math, JAMA, and MTJ; check numerical stability when swapping linear algebra routines, and keep JSON/YAML handling aligned with gson/jackson versions pinned in pom.xml.
-- **Java 8 Compatibility (MANDATORY)**: See the critical section at the top of this document. All code MUST compile with Java 8. The CI build will FAIL if you use Java 9+ features like `String.repeat()`, `var`, `List.of()`, etc.
+- **Java targets (MANDATORY)**: Core sources and tests target Java 17; MCP server sources and tests use Java 21. Build with JDK 21 or newer.
 - **Sample Flow**:
 
 ```java
@@ -1936,7 +1897,7 @@ private void writeData(Appendable out, String data) throws IOException {
 #### Verification
 Before committing, run `./mvnw javadoc:javadoc` to catch JavaDoc errors early. A common failure is an orphan `</p>` after a `<ul>` or `<ol>`, because lists implicitly close the current paragraph in JavaDoc HTML.
 
-- **Java 8 Features**: All new code must be Java 8 compatible; use streams, lambdas, and `Optional` where they enhance readability. NEVER use `String.repeat()` - use `StringUtils.repeat()` from Apache Commons. NEVER use `var`, `List.of()`, `Map.of()`, text blocks, or any Java 9+ syntax. See the critical Java 8 Compatibility section at the top of this document for complete list.
+- **Java language features**: Use only features available in the target release for the module being changed: Java 17 for core and Java 21 for MCP server code.
 - **Validation Framework**: Use `SimulationValidator.validate(object)` before running simulations to catch configuration errors early. When extending equipment, override `validateSetup()` to add custom validation. See `neqsim.util.validation` package and docs/integration/ai_validation_framework.md.
 - **AI-Friendly Error Handling**: Exceptions in `neqsim.util.exception` provide `getRemediation()` hints. When adding new errors, include actionable fix suggestions that AI agents can parse.
 - **Troubleshooting**: When simulations fail (flash non-convergence, zero properties, recycle divergence), consult the `neqsim-troubleshooting` skill for ranked recovery strategies before retrying blindly.

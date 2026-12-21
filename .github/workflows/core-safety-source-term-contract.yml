@@ -17,7 +17,6 @@ on:
       - "devtools/validate_source_term_contract.py"
       - "neqsim-mcp-server/src/main/java/neqsim/mcp/runners/**"
       - "neqsim-distribution/pom.xml"
-      - "neqsim-distribution/pomJava8.xml"
       - "neqsim-mcp-server/pom.xml"
       - "devtools/pyproject.toml"
       - "devtools/uv.lock"

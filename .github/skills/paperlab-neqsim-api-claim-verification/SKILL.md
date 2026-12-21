@@ -19,7 +19,7 @@ Pair with:
 - `neqsim-in-writing` for claim markers,
 - `neqsim-api-patterns` for current modeling patterns,
 - `neqsim-notebook-patterns` for devtools setup,
-- `neqsim-java8-rules` for Java snippet compatibility.
+- `neqsim-java-rules` for Java snippet compatibility.
 
 ## Verification Categories
 
@@ -66,6 +66,6 @@ Pair with:
 ## Safety Rules
 
 - Do not assume API patterns; verify actual source.
-- All Java examples must remain Java 8 compatible.
+- Java examples must use language features available to the supported module target.
 - Do not rewrite notebook setup to import installed stale NeqSim when devtools
   setup is required.

@@ -29,7 +29,7 @@ time.
 
 ## Executable pressure-alarm lifecycle
 
-This complete Java 8 example exercises HIHI activation, active-state inspection, acknowledgement, deadband-based
+This complete Java 17 example exercises HIHI activation, active-state inspection, acknowledgement, deadband-based
 clearance, and immutable history. Assertions are part of the published example and are enabled by its documentation
 test.
 
