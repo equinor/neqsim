@@ -2,7 +2,7 @@
 name: neqsim-optimization-and-doe
 version: "1.0.0"
 description: "Flowsheet optimization and Design of Experiments with NeqSim's built-in stack - SQP, Particle Swarm, Nelder-Mead, ProductionOptimizer, MultiObjectiveOptimizer (Pareto), BatchStudy sweeps, MonteCarloSimulator, ProcessSimulationEvaluator for SciPy/Pyomo. USE WHEN: minimize/maximize over decision variables, sensitivity studies, Pareto trade-offs, max throughput, parameter screening or DoE (reservoir/gas-lift/network problems: neqsim-production-optimization)."
-last_verified: "2026-04-26"
+last_verified: "2026-12-22"
 requires:
   java_packages:
     - neqsim.process.util.optimizer
@@ -294,6 +294,10 @@ ProcessSystem optimized = result.getProcess();
 result.getOptimizedFlowRates().forEach((s, q) ->
     System.out.println(s + " → " + q + " kg/hr"));
 ```
+
+An auto-sized compressor gets the same margin in speed as in volume flow: its maximum speed is the sizing speed times
+the factor. This limit is a fan-law extrapolation, so replace it with `setMaximumSpeed(rpm)` before you name a
+compressor as the bottleneck of an existing plant.
 
 ## Pattern 9 — YAML Spec for Reproducibility
 
