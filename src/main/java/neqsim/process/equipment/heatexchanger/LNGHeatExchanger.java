@@ -401,6 +401,21 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
   /** Total exergy destruction across all zones (kW). */
   private double totalExergyDestruction = 0.0;
 
+  /** Energy balance residual at the solved exchanger state (kW). */
+  private double solverEnergyBalanceResidualKW = Double.NaN;
+
+  /** Whether zone duties close on both solved stream-side duties without profile correction. */
+  private boolean compositeCurveClosureValid;
+
+  /** Largest absolute composite-curve endpoint residual against the solved duty (kW). */
+  private double compositeCurveDutyResidualKW = Double.NaN;
+
+  /** Largest relative correction applied to match the solved per-stream loads. */
+  private double compositeCurveProfileCorrectionFraction = Double.NaN;
+
+  /** Whether the adiabatic exchanger boundary has nonnegative exergy destruction. */
+  private boolean exergyBalanceValid;
+
   /** Second-law (exergetic) efficiency, dimensionless 0&ndash;1. */
   private double secondLawEfficiency = 0.0;
 
@@ -604,6 +619,9 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
    * @param tempC reference temperature in degrees Celsius (default 15 deg C)
    */
   public void setReferenceTemperature(double tempC) {
+    if (!Double.isFinite(tempC) || tempC <= -273.15) {
+      throw new IllegalArgumentException("reference temperature must be finite and above absolute zero");
+    }
     this.referenceTemperatureK = tempC + 273.15;
   }
 
@@ -910,6 +928,51 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
   }
 
   /**
+   * Get the multi-stream solver's energy balance residual at the last exchanger run.
+   *
+   * @return signed solver energy balance residual in kW, or NaN before a run
+   */
+  public double getSolverEnergyBalanceResidualKW() {
+    return solverEnergyBalanceResidualKW;
+  }
+
+  /**
+   * Check whether the rigorous composite-curve duties agree with the solved stream loads without profile correction.
+   *
+   * @return true when both composite curves close on the solved exchanger duty
+   */
+  public boolean isCompositeCurveClosureValid() {
+    return compositeCurveClosureValid;
+  }
+
+  /**
+   * Get the largest terminal-duty residual among the two composite curves and solved exchanger duty.
+   *
+   * @return absolute terminal-duty residual in kW, or NaN before a run
+   */
+  public double getCompositeCurveDutyResidualKW() {
+    return compositeCurveDutyResidualKW;
+  }
+
+  /**
+   * Get the largest relative adjustment between TP-flashed profile duties and solved stream loads.
+   *
+   * @return maximum relative profile correction, or NaN before a run
+   */
+  public double getCompositeCurveProfileCorrectionFraction() {
+    return compositeCurveProfileCorrectionFraction;
+  }
+
+  /**
+   * Check whether the latest adiabatic exchanger boundary has nonnegative exergy destruction.
+   *
+   * @return true when the solver specification is met and total exergy destruction is finite and nonnegative
+   */
+  public boolean isExergyBalanceValid() {
+    return exergyBalanceValid;
+  }
+
+  /**
    * Get the second-law (exergetic) efficiency.
    *
    * <p>
@@ -1104,6 +1167,7 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
 
     // Parent's NR solver determines outlet temperatures
     super.run(id);
+    solverEnergyBalanceResidualKW = energyDiff();
 
     // Rigorous zone-by-zone flash for composite curves, MITA, UA, and exergy
     computeRigorousZoneData();
@@ -1164,6 +1228,10 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
    * </p>
    */
   private void computeRigorousZoneData() {
+    compositeCurveClosureValid = false;
+    compositeCurveDutyResidualKW = Double.NaN;
+    compositeCurveProfileCorrectionFraction = Double.NaN;
+    exergyBalanceValid = false;
     if (streamCount < 2) {
       return;
     }
@@ -1193,16 +1261,18 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
     double[] massFlowKgS = new double[streamCount];
     double[] inletTempC = new double[streamCount];
     double[] outletTempC = new double[streamCount];
+    double[] streamDutyScale = new double[streamCount];
+    boolean streamProfilesMatchSolvedLoads = true;
+    double largestStreamDutyCorrection = 0.0;
 
     for (int i = 0; i < streamCount; i++) {
-      StreamInterface inStr = getInStream(i);
       inletTempC[i] = getInTemperature(i);
       outletTempC[i] = getOutTemperature(i);
-      double pIn = inStr.getPressure("bara");
+      double pIn = getInletPressureForCalculation(i);
       double deltaP = (i < streamPressureDrops.size()) ? streamPressureDrops.get(i) : 0.0;
-      massFlowKgS[i] = inStr.getFlowRate("kg/sec");
+      massFlowKgS[i] = getMassFlowForCalculation(i);
 
-      SystemInterface baseFluid = inStr.getFluid().clone();
+      SystemInterface baseFluid = getInletFluidForCalculation(i);
       SystemInterface reusableZoneFluid = reuseZoneFlashState ? baseFluid.clone() : null;
       ThermodynamicOperations reusableOperations = reuseZoneFlashState ? new ThermodynamicOperations(reusableZoneFluid)
           : null;
@@ -1244,6 +1314,26 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
       }
     }
 
+    for (int i = 0; i < streamCount; i++) {
+      double profileLoadKW = massFlowKgS[i] * (streamH[i][nPoints - 1] - streamH[i][0]);
+      double solverLoadKW = getStreamLoadForCalculationKW(i);
+      if (Math.abs(profileLoadKW) > 1.0e-9 && Double.isFinite(profileLoadKW) && Double.isFinite(solverLoadKW)) {
+        streamDutyScale[i] = solverLoadKW / profileLoadKW;
+      } else {
+        streamDutyScale[i] = 1.0;
+        if (Math.abs(profileLoadKW - solverLoadKW) > 1.0e-6) {
+          streamProfilesMatchSolvedLoads = false;
+        }
+      }
+      if (!Double.isFinite(streamDutyScale[i]) || streamDutyScale[i] < 0.0) {
+        streamDutyScale[i] = 1.0;
+        streamProfilesMatchSolvedLoads = false;
+      } else if (Math.abs(streamDutyScale[i] - 1.0) > 1.0e-3) {
+        streamProfilesMatchSolvedLoads = false;
+      }
+      largestStreamDutyCorrection = Math.max(largestStreamDutyCorrection, Math.abs(streamDutyScale[i] - 1.0));
+    }
+
     // ── Step 2: Build composite curves (cold end to hot end) ─────────
     hotCompositeCurve = new double[nPoints][2];
     coldCompositeCurve = new double[nPoints][2];
@@ -1280,9 +1370,9 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
       double coldZoneDuty = 0.0;
       for (int i = 0; i < streamCount; i++) {
         if (registeredIsHot.get(i)) {
-          hotZoneDuty += massFlowKgS[i] * (streamH[i][hotZCurr] - streamH[i][hotZPrev]);
+          hotZoneDuty += streamDutyScale[i] * massFlowKgS[i] * (streamH[i][hotZCurr] - streamH[i][hotZPrev]);
         } else {
-          coldZoneDuty += massFlowKgS[i] * (streamH[i][coldZCurr] - streamH[i][coldZPrev]);
+          coldZoneDuty += streamDutyScale[i] * massFlowKgS[i] * (streamH[i][coldZCurr] - streamH[i][coldZPrev]);
         }
       }
 
@@ -1350,7 +1440,7 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
         }
         entropyGen += massFlowKgS[i] * (streamS[i][zOut] - streamS[i][zIn]);
       }
-      exergyDestructionPerZone[p] = referenceTemperatureK * Math.abs(entropyGen);
+      exergyDestructionPerZone[p] = referenceTemperatureK * entropyGen;
       totalExergyDestruction += exergyDestructionPerZone[p];
 
       // P9: Freeze-out detection
@@ -1371,6 +1461,7 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
     // ── Step 4: Second-law efficiency ────────────────────────────────
     double exergyInput = 0.0;
     double exergyOutput = 0.0;
+    secondLawEfficiency = 0.0;
     for (int i = 0; i < streamCount; i++) {
       double dH = streamH[i][nPoints - 1] - streamH[i][0];
       double dS = streamS[i][nPoints - 1] - streamS[i][0];
@@ -1386,6 +1477,20 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
     if (exergyInput > 1e-6) {
       secondLawEfficiency = exergyOutput / exergyInput;
     }
+    double exergyToleranceKW = 1.0e-6 * Math.max(1.0, Math.abs(totalExergyDestruction));
+    boolean efficiencyValid = Double.isFinite(secondLawEfficiency) && secondLawEfficiency >= 0.0
+        && secondLawEfficiency <= 1.0 + 1.0e-6;
+    exergyBalanceValid = Double.isFinite(totalExergyDestruction) && totalExergyDestruction >= -exergyToleranceKW
+        && Double.isFinite(solverEnergyBalanceResidualKW) && Math.abs(solverEnergyBalanceResidualKW) <= 1.0e-3
+        && efficiencyValid && isSpecificationMet();
+
+    int lastPoint = hotCompositeCurve.length - 1;
+    double solvedDutyKW = getDuty() / 1000.0;
+    compositeCurveDutyResidualKW = Math.max(Math.abs(hotCompositeCurve[lastPoint][0] - solvedDutyKW),
+        Math.abs(coldCompositeCurve[lastPoint][0] - solvedDutyKW));
+    compositeCurveProfileCorrectionFraction = largestStreamDutyCorrection;
+    double closureToleranceKW = Math.max(1.0e-3, Math.abs(solvedDutyKW) * 1.0e-6);
+    compositeCurveClosureValid = streamProfilesMatchSolvedLoads && compositeCurveDutyResidualKW <= closureToleranceKW;
 
     // ── Step 5: Detailed DP correlations (P5/P6) ─────────────────────
     computeDetailedPressureDrop(streamDensity, streamViscosity, streamVapFrac, massFlowKgS, effectiveZones);
