@@ -327,12 +327,19 @@ public class ProcessSystem extends SimulationBaseClass {
     private final List<ProcessEquipmentInterface> iterativeSection;
     /** Units downstream of every recycle loop; solved once after the loops have converged. */
     private final List<ProcessEquipmentInterface> postRecycleSection;
+    /** Passes that a tear state needs to reach every unit of the iterative section. */
+    private final int iterativeOrderLag;
+    /** Passes that the converged loop state needs to reach every unit of the post-recycle section, minus one. */
+    private final int postRecycleOrderLag;
 
     private HybridExecutionPlan(List<List<List<ProcessNode>>> feedForwardLevelGroups,
-        List<ProcessEquipmentInterface> iterativeSection, List<ProcessEquipmentInterface> postRecycleSection) {
+        List<ProcessEquipmentInterface> iterativeSection, List<ProcessEquipmentInterface> postRecycleSection,
+        int iterativeOrderLag, int postRecycleOrderLag) {
       this.feedForwardLevelGroups = feedForwardLevelGroups;
       this.iterativeSection = iterativeSection;
       this.postRecycleSection = postRecycleSection;
+      this.iterativeOrderLag = iterativeOrderLag;
+      this.postRecycleOrderLag = postRecycleOrderLag;
     }
   }
 
@@ -2219,8 +2226,71 @@ public class ProcessSystem extends SimulationBaseClass {
       }
     }
 
-    cachedHybridPlan = new HybridExecutionPlan(feedForwardLevelGroups, iterativeSection, postRecycleSection);
+    cachedHybridPlan = new HybridExecutionPlan(feedForwardLevelGroups, iterativeSection, postRecycleSection,
+        executionOrderLag(iterativeSection), executionOrderLag(postRecycleSection));
     return cachedHybridPlan;
+  }
+
+  /**
+   * Counts the extra passes needed before every unit in an execution order has seen the current tear streams.
+   *
+   * <p>
+   * A unit that runs before the unit producing its inlet reads the result of the previous pass. A recycle fed by such a
+   * unit can then compare two old states and look converged although the loop balance is open. The count is the largest
+   * number of such delayed connections on any path through the order. It is zero when all units are added in calculation
+   * order. Connections from a {@link Recycle} are the intended tears and are not counted.
+   * </p>
+   *
+   * @param order units in the order they are run in each pass
+   * @return number of delayed connections on the worst path
+   */
+  private int executionOrderLag(List<ProcessEquipmentInterface> order) {
+    if (order.size() < 2) {
+      return 0;
+    }
+    Map<ProcessEquipmentInterface, Integer> positions = new IdentityHashMap<>();
+    for (int position = 0; position < order.size(); position++) {
+      positions.put(order.get(position), position);
+    }
+    Map<ProcessNode, Integer> lags = new IdentityHashMap<>();
+    int worst = 0;
+    for (ProcessNode node : buildGraph().getNodes()) {
+      if (positions.containsKey(node.getEquipment())) {
+        worst = Math.max(worst, executionOrderLag(node, positions, lags));
+      }
+    }
+    return worst;
+  }
+
+  /**
+   * Counts the delayed connections on the worst path that ends in one unit.
+   *
+   * @param node unit to evaluate
+   * @param positions position of every unit in the execution order
+   * @param lags results of earlier evaluations; a unit under evaluation has the value -1
+   * @return number of delayed connections upstream of the unit
+   */
+  private static int executionOrderLag(ProcessNode node, Map<ProcessEquipmentInterface, Integer> positions,
+      Map<ProcessNode, Integer> lags) {
+    Integer known = lags.get(node);
+    if (known != null) {
+      // A loop without a recycle has no calculation order; the connection that closes it is ignored.
+      return Math.max(0, known);
+    }
+    lags.put(node, -1);
+    int position = positions.get(node.getEquipment());
+    int lag = 0;
+    for (ProcessEdge edge : node.getIncomingEdges()) {
+      ProcessNode source = edge.getSource();
+      Integer sourcePosition = source == null ? null : positions.get(source.getEquipment());
+      if (edge.getEdgeType() != ProcessEdge.EdgeType.MATERIAL || sourcePosition == null
+          || source.getEquipment() instanceof Recycle || Integer.valueOf(-1).equals(lags.get(source))) {
+        continue;
+      }
+      lag = Math.max(lag, executionOrderLag(source, positions, lags) + (sourcePosition > position ? 1 : 0));
+    }
+    lags.put(node, lag);
+    return lag;
   }
 
   /**
@@ -2503,6 +2573,7 @@ public class ProcessSystem extends SimulationBaseClass {
       // Iterate until convergence
       boolean isConverged = true;
       int iter = 0;
+      int settledPasses = 0;
       double bestRecycleError = Double.POSITIVE_INFINITY;
       int recycleNoProgress = 0;
       final RunBudget loopBudget = budget();
@@ -2571,6 +2642,13 @@ public class ProcessSystem extends SimulationBaseClass {
           }
         }
 
+        settledPasses = isConverged ? settledPasses + 1 : 0;
+        if (settledPasses > 0 && settledPasses <= plan.iterativeOrderLag) {
+          // Units that run ahead of their feeds have not seen this tear state yet.
+          isConverged = false;
+          continue;
+        }
+
         // Stagnation guard: when the adjusters are converged but the recycle set is
         // not, and its worst tolerance-normalized error stops improving over a window
         // of iterations, stop early instead of grinding to the 100-iteration cap.
@@ -2606,15 +2684,17 @@ public class ProcessSystem extends SimulationBaseClass {
     }
 
     // Units downstream of every recycle loop cannot change a tear stream; solve them once on the
-    // converged loop state instead of on every recycle pass.
-    for (ProcessEquipmentInterface unit : plan.postRecycleSection) {
-      if (Thread.currentThread().isInterrupted()) {
-        break;
-      }
-      try {
-        runUnitProfiled(unit, id);
-      } catch (Exception ex) {
-        throw createUnitRunException(unit, ex);
+    // converged loop state instead of on every recycle pass. Repeat only for units added ahead of their feeds.
+    for (int pass = 0; pass <= plan.postRecycleOrderLag; pass++) {
+      for (ProcessEquipmentInterface unit : plan.postRecycleSection) {
+        if (Thread.currentThread().isInterrupted()) {
+          break;
+        }
+        try {
+          runUnitProfiled(unit, id);
+        } catch (Exception ex) {
+          throw createUnitRunException(unit, ex);
+        }
       }
     }
 
@@ -3682,6 +3762,8 @@ public class ProcessSystem extends SimulationBaseClass {
 
     boolean isConverged = true;
     int iter = 0;
+    final int orderLag = hasRecycle ? executionOrderLag(executionOrder) : 0;
+    int settledPasses = 0;
     double bestRecycleError = Double.POSITIVE_INFINITY;
     int recycleNoProgress = 0;
     final RunBudget loopBudget = budget();
@@ -3761,6 +3843,11 @@ public class ProcessSystem extends SimulationBaseClass {
         Map<StreamInterface, SystemInterface> currentState = captureImplicitRecycleState(executionOrder);
         isConverged = implicitRecycleStatesMatch(previousImplicitState, currentState) && isConverged;
         previousImplicitState = currentState;
+      }
+      settledPasses = isConverged ? settledPasses + 1 : 0;
+      if (settledPasses > 0 && settledPasses <= orderLag) {
+        // Units that run ahead of their feeds have not seen this tear state yet.
+        isConverged = false;
       }
       if (!isConverged && loopBudget.getStallWindow() > 0 && !loopBudget.isTripped()) {
         stallTracker.record(normalizedLoopResidual(executionOrder, hasRecycle), iter);

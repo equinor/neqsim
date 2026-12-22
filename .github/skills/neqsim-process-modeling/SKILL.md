@@ -1,7 +1,7 @@
 ---
 name: neqsim-process-modeling
 description: "Process modeling and flowsheet construction patterns for NeqSim. USE WHEN: building executable NeqSim process simulations, ProcessSystem flowsheets, or runnable process models with streams, separators, compressors, heat exchangers, valves, pumps, distillation columns, recycles, adjusters, topology checks, result extraction, and engineering validation - for example a multi-stage gas compression train with intercooling, an HP/LP separation train, or a gas treatment unit."
-last_verified: "2026-12-20"
+last_verified: "2026-12-22"
 ---
 
 # NeqSim Process Modeling Skill
@@ -237,6 +237,13 @@ Both switches are re-applied by `run(UUID)`, `run_step(UUID)`,
 > concurrent results to match serial ones exactly. Each branch must still own its
 > fluid — `clone()` it; never share one fluid, phase or wrapper across threads.
 > Details: `docs/thermo/gerg2008_eoscg.md` ("Thread safety").
+
+## Unit Order Around a Recycle
+
+Add each unit after the units that feed it, and the `Recycle` last. In releases up to 3.32.0 a mixer added before its
+feed valves could give `solved() == true` with an open mass balance after a feed change (12.8 % in a small test case).
+Later versions confirm such loops with extra passes, at about twice the cost. For any version, check
+`products - feeds` before you use a recycle solution.
 
 ## Closing Feedback Loops Automatically (`makeRecycles`)
 
