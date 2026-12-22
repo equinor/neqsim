@@ -202,6 +202,80 @@ class WellNetworkJsonSolverTest {
     assertTrue(WellNetworkJsonSolver.solve(network.toString()).contains("INVALID_DEFINITION"));
   }
 
+  /**
+   * Create a thermal Beggs-Brill gathering network with one fluid per well.
+   *
+   * @return definition as a JSON object
+   */
+  private JsonObject mixedWaterCutDefinition() {
+    JsonObject network = definition(255.0, 100.0);
+    network.add("fluids", JsonParser.parseString(
+        "{'dry':{'temperature_C':80,'pressure_bara':250,'components':{'methane':0.45,'propane':0.10,'n-heptane':0.20,"
+            + "'nC10':0.25,'water':0.05}},'wet':{'temperature_C':85,'pressure_bara':250,'components':{'methane':0.35,"
+            + "'propane':0.08,'n-heptane':0.16,'nC10':0.20,'water':0.60}}}"));
+    network.getAsJsonObject("fluid").getAsJsonObject("components").addProperty("water", 0.05);
+    network.getAsJsonArray("nodes").get(0).getAsJsonObject().addProperty("fluid", "dry");
+    network.getAsJsonArray("nodes").get(3).getAsJsonObject().addProperty("fluid", "wet");
+    for (int i = 6; i <= 7; i++) {
+      JsonObject line = network.getAsJsonArray("elements").get(i).getAsJsonObject();
+      line.addProperty("hydraulicModel", "BEGGS_BRILL");
+      line.addProperty("segments", 5);
+      line.addProperty("heatTransferCoefficient_W_m2K", 5.0);
+      line.addProperty("ambientTemperature_C", 4.0);
+    }
+    JsonObject settings = network.getAsJsonObject("settings");
+    settings.addProperty("thermal", true);
+    settings.addProperty("tolerance_Pa", 200.0);
+    return network;
+  }
+
+  /** Coupling settings reach the outer loop, and the reply shows which loop stopped the calculation. */
+  @Test
+  void couplingSettingsControlAndExplainTheOuterLoop() {
+    JsonObject network = mixedWaterCutDefinition();
+    JsonObject settings = network.getAsJsonObject("settings");
+    settings.addProperty("couplingMaxIterations", 4);
+    JsonObject strict = JsonParser.parseString(WellNetworkJsonSolver.solve(network.toString())).getAsJsonObject();
+    assertEquals("not_converged", strict.get("status").getAsString(), strict::toString);
+    JsonObject coupling = strict.getAsJsonObject("coupling");
+    assertEquals(4, coupling.get("outerIterations").getAsInt());
+    assertEquals(4, coupling.get("couplingMaxIterations").getAsInt());
+    assertEquals(1.0e-6, coupling.get("couplingFlowTolerance_kg_s").getAsDouble(), 0.0);
+    assertEquals(10.0, coupling.get("couplingPressureTolerance_Pa").getAsDouble(), 0.0);
+    assertTrue(coupling.get("flowResidual_kg_s").getAsDouble() > 1.0e-6);
+    assertTrue(coupling.getAsJsonArray("unmetCriteria").toString().contains("couplingFlow"), strict::toString);
+    assertFalse(coupling.getAsJsonArray("unmetCriteria").toString().contains("hydraulic"), strict::toString);
+
+    settings.addProperty("couplingMaxIterations", 20);
+    settings.addProperty("couplingFlowTolerance_kg_s", 0.02);
+    settings.addProperty("couplingPressureTolerance_Pa", 2000.0);
+    JsonObject relaxed = JsonParser.parseString(WellNetworkJsonSolver.solve(network.toString())).getAsJsonObject();
+    assertEquals("success", relaxed.get("status").getAsString(), relaxed::toString);
+    coupling = relaxed.getAsJsonObject("coupling");
+    assertEquals(0, coupling.getAsJsonArray("unmetCriteria").size());
+    assertTrue(coupling.get("flowResidual_kg_s").getAsDouble() <= 0.02);
+    assertTrue(coupling.get("pressureResidual_Pa").getAsDouble() <= 2000.0);
+    assertEquals(named(relaxed.getAsJsonArray("elements"), "flowline").get("flow_kg_s").getAsDouble(),
+        named(relaxed.getAsJsonArray("elements"), "W1_tubing").get("flow_kg_s").getAsDouble()
+            + named(relaxed.getAsJsonArray("elements"), "W2_tubing").get("flow_kg_s").getAsDouble(),
+        1.0e-2);
+  }
+
+  /** Invalid coupling settings fail before the solve and name the field. */
+  @Test
+  void rejectsInvalidCouplingSettings() {
+    for (String settings : new String[] {"{\"couplingFlowTolerance_kg_s\":0}",
+        "{\"couplingPressureTolerance_Pa\":-1}", "{\"couplingPressureTolerance_Pa\":1e309}",
+        "{\"couplingMaxIterations\":0}"}) {
+      JsonObject input = definition(255.0, 100.0);
+      JsonObject invalid = JsonParser.parseString(settings).getAsJsonObject();
+      input.add("settings", invalid);
+      JsonObject response = JsonParser.parseString(WellNetworkJsonSolver.solve(input.toString())).getAsJsonObject();
+      assertEquals("INVALID_DEFINITION", response.get("code").getAsString());
+      assertTrue(response.get("message").getAsString().contains(invalid.keySet().iterator().next()));
+    }
+  }
+
   /** Reuse one thermal network sink as a topside process feed. */
   @Test
   void exportThermalSink() {

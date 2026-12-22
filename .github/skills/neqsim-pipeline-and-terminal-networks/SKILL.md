@@ -1,7 +1,7 @@
 ---
 name: neqsim-pipeline-and-terminal-networks
 description: "Guides agents through NeqSim pipeline and terminal networks. USE WHEN: users ask to solve a looped gathering/export network, optimize well and choke settings, apply nominations or quality limits, track gas linepack or transient composition, blend crude, or schedule terminal tanks and cargoes. Anchors: LoopedPipeNetwork, NetworkOptimizer, TransientGasNetwork, TransientCompositionalPipeNetwork, NetworkQualityProfile, OilNetworkSchedule."
-last_verified: "2026-12-19"
+last_verified: "2026-12-22"
 ---
 
 # Pipeline and Terminal Networks
@@ -80,6 +80,10 @@ stand-alone `PipeHagedornBrown` within 0.5 bar; linear VFP table reproduced to 0
   rates and well states (`FLOWING`, `NO_FLOW`, `CROSS_FLOW`). Through MCP call it with `runCapability`
   `action: "invoke"`; that route has a 5 s limit, so keep to `SIMPLIFIED` tubing and `DARCY_WEISBACH` pipes there.
   The schema is in `docs/process/equipment/production_well_networks.md`.
+- A thermal or multi-fluid JSON network that ends as `not_converged`: read `coupling.unmetCriteria`. When only
+  `couplingFlow` or `couplingPressure` is listed, the hydraulics closed and the outer loop is limited by correlation and
+  flash noise. Set `settings.couplingFlowTolerance_kg_s` and `settings.couplingPressureTolerance_Pa` (for example 0.02
+  and 2000) and report the residuals with the result.
 - `toJson()`/`fromJson()` now keep inflow parameters and tubing inclination/model. A VFP table must be bound again.
 
 Evidence: `WellNetworkSolverRobustnessTest`, `WellNetworkJsonSolverTest` (synthetic two-well template, 2026-12-09).

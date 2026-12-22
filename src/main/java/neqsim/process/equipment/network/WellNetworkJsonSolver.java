@@ -43,7 +43,8 @@ import neqsim.thermo.system.SystemSrkEos;
  * {
  *   "fluid": {"model": "SRK", "temperature_C": 80.0, "pressure_bara": 250.0,
  *             "components": {"methane": 0.45, "n-heptane": 0.30, "nC10": 0.25}},
- *   "settings": {"tolerance_Pa": 100.0, "maxIterations": 100},
+ *   "settings": {"tolerance_Pa": 100.0, "maxIterations": 100, "couplingFlowTolerance_kg_s": 0.02,
+ *     "couplingPressureTolerance_Pa": 2000.0, "couplingMaxIterations": 20},
  *   "nodes": [
  *     {"name": "W1 reservoir", "type": "source", "pressure_bara": 260.0, "elevation_m": -2850.0},
  *     {"name": "W1 bottomhole", "type": "junction", "elevation_m": -2850.0},
@@ -200,6 +201,7 @@ public final class WellNetworkJsonSolver {
     network.setMaxIterations(settings.has("maxIterations") && !settings.get("maxIterations").isJsonNull()
         ? positiveInteger(settings, "maxIterations")
         : DEFAULT_MAX_ITERATIONS);
+    configureCoupling(network, settings);
     boolean thermal = settings.has("thermal") && settings.get("thermal").getAsBoolean();
     boolean compositional = settings.has("compositional") && settings.get("compositional").getAsBoolean();
 
@@ -380,6 +382,76 @@ public final class WellNetworkJsonSolver {
   }
 
   /**
+   * Apply the optional settings of the outer loop that couples hydraulics with fluid properties.
+   *
+   * @param network network to configure
+   * @param settings settings object of the definition
+   * @throws IllegalArgumentException if a tolerance is not positive and finite or the iteration limit is not a positive
+   * integer
+   */
+  private static void configureCoupling(LoopedPipeNetwork network, JsonObject settings) {
+    double flowTolerance = number(settings, "couplingFlowTolerance_kg_s", network.getCouplingFlowTolerance());
+    double pressureTolerance = number(settings, "couplingPressureTolerance_Pa", network.getCouplingPressureTolerance());
+    if (flowTolerance <= 0.0) {
+      throw new IllegalArgumentException("couplingFlowTolerance_kg_s must be positive");
+    }
+    if (pressureTolerance <= 0.0) {
+      throw new IllegalArgumentException("couplingPressureTolerance_Pa must be positive");
+    }
+    network.setCouplingTolerances(flowTolerance, pressureTolerance);
+    if (settings.has("couplingMaxIterations") && !settings.get("couplingMaxIterations").isJsonNull()) {
+      network.setCouplingMaxIterations(positiveInteger(settings, "couplingMaxIterations"));
+    }
+  }
+
+  /**
+   * Report the outer coupling loop with its residuals, tolerances and the criteria that were not met.
+   *
+   * @param network solved network
+   * @param coupled coupling report of the latest run
+   * @return coupling evidence for the result
+   */
+  private static JsonObject coupling(LoopedPipeNetwork network, NetworkCouplingReport coupled) {
+    JsonObject evidence = new JsonObject();
+    evidence.addProperty("converged", coupled.isConverged());
+    evidence.addProperty("outerIterations", coupled.getOuterIterations());
+    evidence.addProperty("couplingMaxIterations", network.getCouplingMaxIterations());
+    addFinite(evidence, "flowResidual_kg_s", coupled.getMaxFlowResidualKgS());
+    evidence.addProperty("couplingFlowTolerance_kg_s", network.getCouplingFlowTolerance());
+    addFinite(evidence, "pressureResidual_Pa", coupled.getMaxPressureResidualPa());
+    evidence.addProperty("couplingPressureTolerance_Pa", network.getCouplingPressureTolerance());
+    addFinite(evidence, "temperatureResidual_K", coupled.getMaxTemperatureResidualK());
+    JsonArray unmet = new JsonArray();
+    if (!coupled.isHydraulicConverged()) {
+      unmet.add("hydraulic");
+    }
+    if (coupled.getCompositionReport() != null && !coupled.getCompositionReport().isConverged()) {
+      unmet.add("compositionAndTemperature");
+    }
+    if (!(coupled.getMaxFlowResidualKgS() <= network.getCouplingFlowTolerance())) {
+      unmet.add("couplingFlow");
+    }
+    if (!(coupled.getMaxPressureResidualPa() <= network.getCouplingPressureTolerance())) {
+      unmet.add("couplingPressure");
+    }
+    evidence.add("unmetCriteria", unmet);
+    return evidence;
+  }
+
+  /**
+   * Add a number to a result when it is finite. Strict JSON has no representation of NaN and infinity.
+   *
+   * @param target result object
+   * @param key property name
+   * @param value value to add
+   */
+  private static void addFinite(JsonObject target, String key, double value) {
+    if (Double.isFinite(value)) {
+      target.addProperty(key, value);
+    }
+  }
+
+  /**
    * Create a fluid from its JSON definition.
    *
    * @param fluid definition with {@code components}; optional {@code model} (SRK, PR or CPA), {@code temperature_C},
@@ -447,6 +519,10 @@ public final class WellNetworkJsonSolver {
       result.addProperty("msPerIteration", (double) elapsedMs / iterations);
     }
     Map<String, Double> densityByNode = new LinkedHashMap<>();
+    NetworkCouplingReport couplingReport = network.getNetworkCouplingReport();
+    if (couplingReport != null) {
+      result.add("coupling", coupling(network, couplingReport));
+    }
     if (!converged) {
       result.addProperty("code", "NETWORK_NOT_CONVERGED");
       result.addProperty("largestHeadResidualElement", network.residualElement());
