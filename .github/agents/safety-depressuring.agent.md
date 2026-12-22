@@ -439,7 +439,7 @@ NoiseAssessment noise = new NoiseAssessment(process);
 ```
 
 ## Shared Skills
-- Java 8 rules: See `neqsim-java8-rules` skill for forbidden features and alternatives
+- Java rules: See `neqsim-java-rules` skill for module-specific targets
 - API patterns: See `neqsim-api-patterns` skill for fluid/equipment usage
 - Process safety: See `neqsim-process-safety` skill for HAZOP, LOPA, SIL, bow-tie, risk-matrix, and TR3001 overpressure-protection studies
 - Depressurization/MDMT: See `neqsim-depressurization-mdmt` skill for blowdown curves, wall temperature, and minimum design metal temperature checks

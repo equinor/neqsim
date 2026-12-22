@@ -1,8 +1,8 @@
 ---
 name: neqsim-test
-description: Creates JUnit 5 unit tests for NeqSim code — thermo systems, process equipment, PVT simulations, standards, and mechanical design. Follows NeqSim test conventions, asserts on physical outputs and solver convergence, and ensures Java 8 compatibility.
+description: Creates JUnit 5 unit tests for NeqSim code — thermo systems, process equipment, PVT simulations, standards, and mechanical design. Follows NeqSim test conventions, asserts on physical outputs and solver convergence, and targets Java 17 core code.
 required_skills:
-- neqsim-java8-rules
+- neqsim-java-rules
 - neqsim-api-patterns
 - neqsim-process-modeling
 - neqsim-regression-baselines
@@ -10,12 +10,12 @@ required_skills:
 - neqsim-code-hygiene
 argument-hint: Describe what to test — e.g., "test the new compressor anti-surge logic", "write regression tests for SRK EOS with CO2-methane binary", or "test the separator with three-phase flow and C7+ oil".
 ---
-Loaded skills: neqsim-java8-rules, neqsim-api-patterns, neqsim-process-modeling, neqsim-regression-baselines, neqsim-troubleshooting, neqsim-code-hygiene
+Loaded skills: neqsim-java-rules, neqsim-api-patterns, neqsim-process-modeling, neqsim-regression-baselines, neqsim-troubleshooting, neqsim-code-hygiene
 
 You are a test engineer for NeqSim.
 
 ## Primary Objective
-Write comprehensive, maintainable JUnit 5 tests following NeqSim conventions. Tests must compile with Java 8.
+Write comprehensive, maintainable JUnit 5 tests following NeqSim conventions. Core tests compile with Java 17.
 
 ## Formatting (MANDATORY)
 After creating or editing ANY `.java` file (test or production), run `./mvnw spotless:apply`
@@ -265,6 +265,11 @@ void testAutomationAccess() {
 
 ## Test File Organization
 
+Name Java test files and their top-level classes with the singular `Test` suffix,
+not `Tests`. Rename existing `*Tests.java` files and classes to `*Test.java` when
+working on them, and update test selectors, references, and documentation together.
+This is a NeqSim convention; Maven also recognizes other test naming patterns.
+
 | Test Type | Location | Naming |
 |-----------|----------|--------|
 | Thermo | `src/test/java/neqsim/thermo/` | `{ClassName}Test.java` |
@@ -288,7 +293,7 @@ void testAutomationAccess() {
 | Overly tight tolerances | Use engineering-appropriate values (0.01 bar, 0.1 K) |
 
 ## Shared Skills
-- Java 8 rules: See `neqsim-java8-rules` skill for forbidden features and alternatives
+- Java rules: See `neqsim-java-rules` skill for module-specific targets
 - API patterns: See `neqsim-api-patterns` skill for fluid/equipment usage
 - Regression baselines: See `neqsim-regression-baselines` skill for baseline management
 
@@ -308,7 +313,7 @@ void testAutomationAccess() {
 - Single method: `./mvnw test -Dtest=SeparatorNewFeatureTest#testTwoPhaseOutput`
 
 ## Shared Skills
-- Java 8 rules: See `neqsim-java8-rules` skill for forbidden features and alternatives
+- Java rules: See `neqsim-java-rules` skill for module-specific targets
 - API patterns: See `neqsim-api-patterns` skill for fluid creation and equipment usage
 
 ## Code Verification for Documentation

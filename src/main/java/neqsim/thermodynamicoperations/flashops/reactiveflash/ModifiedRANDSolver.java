@@ -210,6 +210,8 @@ public class ModifiedRANDSolver implements java.io.Serializable {
     }
     b = specifiedElementBalance == null ? formulaMatrix.computeElementVector(feedMoles)
         : specifiedElementBalance.clone();
+    // Keep the ionic chemical-potential error within the CO2/brine state-consistency contract.
+    double chemicalTolerance = hasIonicSpecies ? 1.0e-5 : 1.0e-4;
     double elementTolerance = hasIonicSpecies ? 1.0e-8 : 1.0e-4;
 
     // When NR=0 (no independent reactions), the element balance constraints fully
@@ -250,6 +252,8 @@ public class ModifiedRANDSolver implements java.io.Serializable {
     // By comparing to N iterations ago, we detect the overall trend.
     final int WINDOW = 10;
     double windowResidual = Double.MAX_VALUE; // residual from WINDOW iterations ago
+    double windowChemicalResidual = Double.MAX_VALUE;
+    double windowElementResidual = Double.MAX_VALUE;
     int itersSinceWindowUpdate = 0;
 
     // Debug: log initial state
@@ -464,7 +468,7 @@ public class ModifiedRANDSolver implements java.io.Serializable {
 
       // Relaxed convergence for multi-phase reactive systems.
       // The neutral inventory is reconciled once after the outer flash accepts a solution.
-      if (np > 1 && maxE < 1.0e-4 && elemResid < elementTolerance) {
+      if (np > 1 && maxE < chemicalTolerance && elemResid < elementTolerance) {
         converged = true;
         break;
       }
@@ -499,7 +503,12 @@ public class ModifiedRANDSolver implements java.io.Serializable {
         }
         itersSinceWindowUpdate++;
         if (itersSinceWindowUpdate >= WINDOW) {
-          if (finalResidual < windowResidual * 0.5) {
+          // A damped Newton step contracts the linearized residual by (1 - damping). At 0.025,
+          // ten good steps leave 78%, so the usual 50% test can lock an ionic solve at low damping.
+          // Recover only when both the chemical and inventory errors are shrinking.
+          boolean recovering = hasIonicSpecies && damping < 0.1 && elemResid < windowElementResidual
+              && maxE < windowChemicalResidual * (1.0 - 0.5 * WINDOW * damping);
+          if (finalResidual < windowResidual * 0.5 || recovering) {
             double maxDamp = finalResidual > 10.0 ? 0.3 : (finalResidual > 1.0 ? 0.5 : 1.0);
             damping = Math.min(maxDamp, damping * 2.0);
             stagnationCount = 0;
@@ -508,6 +517,8 @@ public class ModifiedRANDSolver implements java.io.Serializable {
             stagnationCount += WINDOW;
           }
           windowResidual = finalResidual;
+          windowChemicalResidual = maxE;
+          windowElementResidual = elemResid;
           itersSinceWindowUpdate = 0;
         }
       }

@@ -1,11 +1,11 @@
 ---
 title: "NeqSim Code Patterns"
-description: "Copy-paste code patterns for every common NeqSim task. Covers fluids, flash, process equipment, PVT, tests, and Jupyter notebooks. Java 8 compatible."
+description: "Copy-paste code patterns for every common NeqSim task. Covers fluids, flash, process equipment, PVT, tests, and Jupyter notebooks. Java 17 compatible."
 ---
 
 # NeqSim Code Patterns
 
-> Copy-paste starters for every common task type. All Java 8 compatible.
+> Copy-paste starters for every common task type. Java code targets Java 17.
 
 ## Table of Contents
 

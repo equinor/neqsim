@@ -76,7 +76,7 @@ fields, duplicate targets for the same field and incompatible quantities fail be
 sheet does not guarantee hydraulic feasibility or complete specification of the base model.
 
 The synthetic `engineering-intake/recycle.json` and `engineering-intake/turndown.sheet.json` resources
-in the agentic module are exercised by `EngineeringCaseSheetTest`. It compares the resolved result with
+in the MCP server module are exercised by `EngineeringCaseSheetTest`. It compares the resolved result with
 an independent inline definition, checks the gas and liquid outlets against the fresh feed and verifies
 the runner report. Internal recycle is excluded from the external mass balance.
 
@@ -185,14 +185,14 @@ A pressure indicator attached through `HAS_PORT` to a process tap that `MEASURES
 in `measurements` under its register ID with the value `HP.liquidOut`. It consumes no flow.
 This records the measurement location only. Signal and energy coupling require separate qualification.
 
-Run `SteadyMaterialProjectionTest` in the agentic module for the complete examples. The tests compare
+Run `SteadyMaterialProjectionTest` in the MCP server module for the complete examples. The tests compare
 the two-sheet model at 2.5 kg/s with explicit canonical wiring and check gas, oil and water ports on
 the three-phase case. The graph must already be merged and use explicit material roles. This method
 does not pair raw off-page symbols, infer hydraulic losses, or infer controller actions.
 
 ## Complete executable example
 
-This Java 8 example creates a controlled methane feed, evaluates normal and maximum absolute-pressure cases, and
+This Java 17 example creates a controlled methane feed, evaluates normal and maximum absolute-pressure cases, and
 retains the governing value without mutating the source process. Temperature is in K, pressure is absolute bara, and
 mass flow is in kg/h.
 

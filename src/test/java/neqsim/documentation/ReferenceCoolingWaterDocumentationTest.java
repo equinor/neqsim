@@ -30,7 +30,7 @@ class ReferenceCoolingWaterDocumentationTest {
   Path temporaryDirectory;
 
   /**
-   * Runs the literal published Java example using Java 8 source/target settings.
+   * Runs the literal published Java example using Java 17 source/target settings.
    *
    * @throws Exception if the guide cannot be read, compiled or executed
    */
@@ -48,10 +48,9 @@ class ReferenceCoolingWaterDocumentationTest {
     String classpath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
     StringWriter diagnostics = new StringWriter();
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
-      Boolean success = compiler
-          .getTask(diagnostics, manager, null, Arrays.asList("-source", "8", "-target", "8", "-proc:none", "-classpath",
-              classpath, "-d", temporaryDirectory.toString()), null, manager.getJavaFileObjects(javaFile.toFile()))
-          .call();
+      Boolean success = compiler.getTask(diagnostics, manager, null,
+          Arrays.asList("--release", "17", "-proc:none", "-classpath", classpath, "-d", temporaryDirectory.toString()),
+          null, manager.getJavaFileObjects(javaFile.toFile())).call();
       assertTrue(success, diagnostics.toString());
     }
     try (URLClassLoader loader = new URLClassLoader(new URL[] {temporaryDirectory.toUri().toURL()},

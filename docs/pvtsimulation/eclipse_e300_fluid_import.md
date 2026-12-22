@@ -436,7 +436,7 @@ coverage is in [LbcFluidRoundTripTest](../../src/test/java/neqsim/thermo/util/re
 
 ### Java API
 
-The following quick start is a complete Java 8 program. Pass one E300 file path as
+The following quick start is a complete Java 17 program. Pass one E300 file path as
 its command-line argument. It reads the file, checks the automatic multiphase
 setting for water-containing slates, performs a TP flash at 100 bara and 90 °C,
 initializes physical properties, and fails if the first-phase density is not

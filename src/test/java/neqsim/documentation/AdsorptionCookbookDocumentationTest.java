@@ -47,7 +47,7 @@ class AdsorptionCookbookDocumentationTest {
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
       assertTrue(
           compiler.getTask(diagnostics, manager, null,
-              Arrays.asList("-source", "8", "-target", "8", "-classpath", System.getProperty("java.class.path"), "-d",
+              Arrays.asList("--release", "17", "-classpath", System.getProperty("java.class.path"), "-d",
                   directory.toString()),
               null, manager.getJavaFileObjects(file.toFile())).call(),
           diagnostics.toString());

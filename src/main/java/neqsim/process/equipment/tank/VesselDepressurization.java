@@ -2,6 +2,7 @@ package neqsim.process.equipment.tank;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -3284,17 +3285,17 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
     // Data rows
     int n = timeHistory.size();
     for (int i = 0; i < n; i++) {
-      csv.append(
-          String.format("%.2f,%.4f,%.2f,%.2f,%.4f,%.2f,%.6f,%.2f", timeHistory.get(i), pressureHistory.get(i) / 1e5, // Pa
-              // to
-              // bar
-              temperatureHistory.get(i), temperatureHistory.get(i) - 273.15, massHistory.get(i),
-              wallTemperatureHistory.size() > i ? wallTemperatureHistory.get(i) : 0.0,
-              massFlowHistory.size() > i ? massFlowHistory.get(i) : 0.0,
-              heatRateHistory.size() > i ? heatRateHistory.get(i) : 0.0));
+      csv.append(String.format(Locale.ROOT, "%.2f,%.4f,%.2f,%.2f,%.4f,%.2f,%.6f,%.2f", timeHistory.get(i),
+          pressureHistory.get(i) / 1e5, // Pa
+          // to
+          // bar
+          temperatureHistory.get(i), temperatureHistory.get(i) - 273.15, massHistory.get(i),
+          wallTemperatureHistory.size() > i ? wallTemperatureHistory.get(i) : 0.0,
+          massFlowHistory.size() > i ? massFlowHistory.get(i) : 0.0,
+          heatRateHistory.size() > i ? heatRateHistory.get(i) : 0.0));
 
       if (twoPhaseHeatTransfer) {
-        csv.append(String.format(",%.2f,%.2f,%.4f",
+        csv.append(String.format(Locale.ROOT, ",%.2f,%.2f,%.4f",
             gasWallTemperatureHistory.size() > i ? gasWallTemperatureHistory.get(i) : 0.0,
             liquidWallTemperatureHistory.size() > i ? liquidWallTemperatureHistory.get(i) : 0.0,
             liquidLevelHistory.size() > i ? liquidLevelHistory.get(i) : 0.0));
@@ -3314,19 +3315,19 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
     StringBuilder json = new StringBuilder();
     json.append("{\n");
     json.append("  \"vessel\": \"").append(getName()).append("\",\n");
-    json.append("  \"volume_m3\": ").append(String.format("%.4f", volume)).append(",\n");
-    json.append("  \"orifice_mm\": ").append(String.format("%.2f", orificeDiameter * 1000)).append(",\n");
+    json.append("  \"volume_m3\": ").append(String.format(Locale.ROOT, "%.4f", volume)).append(",\n");
+    json.append("  \"orifice_mm\": ").append(String.format(Locale.ROOT, "%.2f", orificeDiameter * 1000)).append(",\n");
     json.append("  \"data\": [\n");
 
     int n = timeHistory.size();
     for (int i = 0; i < n; i++) {
       json.append("    {");
-      json.append("\"t\": ").append(String.format("%.2f", timeHistory.get(i))).append(", ");
-      json.append("\"P_bar\": ").append(String.format("%.4f", pressureHistory.get(i) / 1e5)).append(", ");
-      json.append("\"T_K\": ").append(String.format("%.2f", temperatureHistory.get(i))).append(", ");
-      json.append("\"m_kg\": ").append(String.format("%.4f", massHistory.get(i))).append(", ");
+      json.append("\"t\": ").append(String.format(Locale.ROOT, "%.2f", timeHistory.get(i))).append(", ");
+      json.append("\"P_bar\": ").append(String.format(Locale.ROOT, "%.4f", pressureHistory.get(i) / 1e5)).append(", ");
+      json.append("\"T_K\": ").append(String.format(Locale.ROOT, "%.2f", temperatureHistory.get(i))).append(", ");
+      json.append("\"m_kg\": ").append(String.format(Locale.ROOT, "%.4f", massHistory.get(i))).append(", ");
       json.append("\"mdot_kgs\": ")
-          .append(String.format("%.6f", massFlowHistory.size() > i ? massFlowHistory.get(i) : 0.0));
+          .append(String.format(Locale.ROOT, "%.6f", massFlowHistory.size() > i ? massFlowHistory.get(i) : 0.0));
       json.append("}");
       if (i < n - 1) {
         json.append(",");

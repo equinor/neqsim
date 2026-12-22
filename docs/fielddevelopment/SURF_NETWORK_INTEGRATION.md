@@ -1565,7 +1565,8 @@ finest pair must differ by less than 0.1%. Differences must remain above 1e-10 s
 roundoff-level comparison cannot be presented as resolved refinement evidence.
 
 On baseline `f5487f2cb13295fb20d30024b8d63697df927997`, Linux OpenJDK 17.0.20 with
-`pomJava8.xml` produced these observations (not replacement hard-coded targets):
+The historical `pomJava8.xml` build produced these observations (not replacement
+hard-coded targets); Java 8 build support has since been retired:
 
 | Compared step counts | Maximum common-time relative difference | As percent |
 | --- | --- | --- |

@@ -1,5 +1,6 @@
 package neqsim.process.logic.condition;
 
+import java.util.Locale;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.logic.LogicCondition;
@@ -91,7 +92,7 @@ public class TemperatureCondition implements LogicCondition {
 
   @Override
   public String getDescription() {
-    return String.format("Temperature %s %.1f°C", operator, setpoint);
+    return String.format(Locale.ROOT, "Temperature %s %.1f°C", operator, setpoint);
   }
 
   @Override
@@ -102,11 +103,11 @@ public class TemperatureCondition implements LogicCondition {
   @Override
   public String getCurrentValue() {
     double temperature = getTemperature();
-    return Double.isNaN(temperature) ? "N/A" : String.format("%.1f°C", temperature);
+    return Double.isNaN(temperature) ? "N/A" : String.format(Locale.ROOT, "%.1f°C", temperature);
   }
 
   @Override
   public String getExpectedValue() {
-    return String.format("%s %.1f°C", operator, setpoint);
+    return String.format(Locale.ROOT, "%s %.1f°C", operator, setpoint);
   }
 }

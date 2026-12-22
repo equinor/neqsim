@@ -1,5 +1,6 @@
 package neqsim.process.logic.condition;
 
+import java.util.Locale;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.logic.LogicCondition;
@@ -91,7 +92,7 @@ public class PressureCondition implements LogicCondition {
 
   @Override
   public String getDescription() {
-    return String.format("Pressure %s %.1f bara", operator, setpoint);
+    return String.format(Locale.ROOT, "Pressure %s %.1f bara", operator, setpoint);
   }
 
   @Override
@@ -102,11 +103,11 @@ public class PressureCondition implements LogicCondition {
   @Override
   public String getCurrentValue() {
     double pressure = getPressure();
-    return Double.isNaN(pressure) ? "N/A" : String.format("%.1f bara", pressure);
+    return Double.isNaN(pressure) ? "N/A" : String.format(Locale.ROOT, "%.1f bara", pressure);
   }
 
   @Override
   public String getExpectedValue() {
-    return String.format("%s %.1f bara", operator, setpoint);
+    return String.format(Locale.ROOT, "%s %.1f bara", operator, setpoint);
   }
 }

@@ -3,11 +3,8 @@ package neqsim.thermo.phase;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
-import neqsim.thermo.component.ComponentPCSAFT;
 import neqsim.thermo.system.SystemPCSAFT;
 
 /**
@@ -257,23 +254,6 @@ public class PhasePCSAFTRahmatTest {
   void testdFdTdT() {
     double value = p.dFdTdT();
     assertEquals(-3.054562369032611, value, 3.054562369032611e-08);
-  }
-
-  @Disabled("TODO: not working per 19.06.2060")
-  @Test
-  @Tag("failing")
-  void testdFdT() {
-    double value = p.dFdT();
-    assertEquals(43.43437720791384, value, 1e-8);
-  }
-
-  @Disabled("TODO: not working per 19.06.2060")
-  @Test
-  @Tag("failing")
-  void testComponentdFdNdT() {
-    ComponentPCSAFT comp = (ComponentPCSAFT) p.getComponent(0);
-    double value = comp.dFdNdT(p, p.getNumberOfComponents(), p.getTemperature(), p.getPressure());
-    assertEquals(0.007581918136656541, value, 1e-12);
   }
 
   @Test

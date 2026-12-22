@@ -29,7 +29,7 @@ The planner complements [TiebackAnalyzer](API_GUIDE.md#7-tieback-analysis): use 
 
 ## Nameplate Ullage Example
 
-The complete Java 8 example below is exercised by `FieldDevelopmentOverviewDocumentationTest`. It preserves
+The complete Java 17 example below is exercised by `FieldDevelopmentOverviewDocumentationTest`. It preserves
 base-host production first and accepts only the satellite rate that fits within the host gas capacity. The result is a
 deterministic screening calculation, not host-design or operating approval.
 

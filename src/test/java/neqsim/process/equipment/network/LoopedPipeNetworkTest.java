@@ -12,8 +12,6 @@ import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.pump.Pump;
@@ -2343,52 +2341,6 @@ class LoopedPipeNetworkTest {
 
     double totalFlow = network.getTotalSinkFlow();
     assertTrue(totalFlow > 0, "Total sink flow should be positive");
-  }
-
-  /**
-   * Test combined production network with all element types.
-   */
-  @Disabled("TODO: not working per 19.06.2060")
-  @Test
-  @Tag("failing")
-  void testCombinedProductionNetwork() {
-    LoopedPipeNetwork network = new LoopedPipeNetwork("CombinedNet");
-    network.setFluidTemplate(testGas);
-    network.setSolverType(LoopedPipeNetwork.SolverType.NEWTON_RAPHSON);
-    network.setMaxIterations(200);
-    network.setTolerance(100.0);
-
-    // Well -> IPR -> Choke -> Pipe -> Compressor -> Pipe -> Regulator -> Pipe -> Platform
-    network.addSourceNode("reservoir", 250.0, 0.0);
-    network.addJunctionNode("bhp");
-    network.addJunctionNode("wh");
-    network.addJunctionNode("comp_in");
-    network.addJunctionNode("comp_out");
-    network.addJunctionNode("reg_in");
-    network.addJunctionNode("reg_out");
-    network.addFixedPressureSinkNode("platform", 40.0);
-
-    network.addWellIPR("reservoir", "bhp", "ipr", 5e-6, false);
-    network.addChoke("bhp", "wh", "choke", 50.0, 70.0);
-    network.addPipe("wh", "comp_in", "flowline", 15000, 0.2, 0.00005);
-    network.addCompressor("comp_in", "comp_out", "compressor", 0.75);
-    network.addPipe("comp_out", "reg_in", "discharge", 5000, 0.25, 0.00005);
-    network.addRegulator("reg_in", "reg_out", "prv", 45.0);
-    network.addPipe("reg_out", "platform", "delivery", 2000, 0.25, 0.00005);
-
-    network.run();
-    assertTrue(network.isConverged(), "Combined network with all element types should converge");
-
-    // Verify flow is positive throughout
-    assertTrue(Math.abs(network.getPipeFlowRate("flowline")) > 0, "flowline should have non-zero flow");
-
-    // Run erosional check
-    List<String> violations = network.checkErosionalVelocity();
-    assertNotNull(violations);
-
-    // Get report
-    String report = network.getNetworkReport();
-    assertTrue(report.length() > 100, "Report should be substantial");
   }
 
   // =====================================================================

@@ -126,7 +126,7 @@ class MathAndExpanderDocumentationTest {
     StringWriter diagnostics = new StringWriter();
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
       boolean compiled = compiler.getTask(diagnostics, manager, null,
-          Arrays.asList("-classpath", classpath, "-d", directory.toString(), "-source", "8", "-target", "8"), null,
+          Arrays.asList("-classpath", classpath, "-d", directory.toString(), "--release", "17"), null,
           manager.getJavaFileObjects(javaFile.toFile())).call();
       assertTrue(compiled, id + " failed to compile:\n" + diagnostics);
     }
