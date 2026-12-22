@@ -43,7 +43,7 @@ Do not treat a screening result as a design approval.
    Prefer an appropriate MCP tool for a single calculation; use reproducible Python or Java
    when it better fits the request. Record the source and version used.
    Validate against independent data or a hand calculation; for Standard/Comprehensive tasks also run
-   Monte Carlo P10/P50/P90 with a tornado, an ISO 31000 risk register and
+   decision-relevant uncertainty analysis, an ISO 31000 risk register and
    `-m consistency_checker <task>` before the report. Every flow diagram passes `neqsim pfd-check`.
 4. **`results.json`** passes `-m validate_task_results <task>`; `assumptions` and `data_gaps` are always
    filled (`data_gaps` entries are objects with `gap`, `source`, `status`, `assumed`, `effect`;
