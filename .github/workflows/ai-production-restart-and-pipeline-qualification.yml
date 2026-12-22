@@ -1,4 +1,4 @@
-name: "[AI] Production Restart Qualification"
+name: "[AI] Production Restart and Pipeline Qualification"
 
 on:
   workflow_dispatch:
@@ -20,7 +20,7 @@ on:
       - 'src/test/java/neqsim/process/equipment/pipeline/StratifiedLiquidMomentumTest.java'
       - 'src/main/java/neqsim/process/equipment/pipeline/twophasepipe/**'
       - 'src/test/java/neqsim/process/equipment/pipeline/twophasepipe/TwoFluidUnsplitTengesdalPreparationTest.java'
-      - '.github/workflows/ai-production-restart-qualification.yml'
+      - '.github/workflows/ai-production-restart-and-pipeline-qualification.yml'
 
 permissions:
   contents: read

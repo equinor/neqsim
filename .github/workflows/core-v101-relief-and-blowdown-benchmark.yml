@@ -1,4 +1,4 @@
-name: "[Core] V-101 Disposal Benchmark"
+name: "[Core] V-101 Relief and Blowdown Benchmark"
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ on:
       - 'src/main/java/neqsim/process/safety/depressurization/DepressurizationSimulator.java'
       - 'src/main/java/neqsim/process/safety/depressurization/SteadyFlareGasNetwork.java'
       - 'src/main/java/neqsim/process/equipment/flare/network/**'
-      - '.github/workflows/core-v101-disposal-benchmark.yml'
+      - '.github/workflows/core-v101-relief-and-blowdown-benchmark.yml'
 
 permissions:
   contents: read

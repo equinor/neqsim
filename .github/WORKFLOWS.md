@@ -20,9 +20,10 @@ that a workflow invokes an LLM.
 | [core-pre-commit-checks.yml](workflows/core-pre-commit-checks.yml) | [Core] Pre-commit Checks | PR, manual | Check-only contributor quality gate; on PRs an independent job also produces a formatting patch artifact. Neither job commits or pushes changes. |
 | [core-safety-source-term-contract.yml](workflows/core-safety-source-term-contract.yml) | [Core] Safety Source-Term Contract | PR, manual | Java and Python release-source-term contract validation. |
 | [core-engineering-diagram-performance.yml](workflows/core-engineering-diagram-performance.yml) | [Core] Engineering Diagram Performance | PR, manual | Java diagram benchmark and Python performance-budget validation. |
+| [core-static-analysis-and-code-health.yml](workflows/core-static-analysis-and-code-health.yml) | [Core] Static Analysis and Code Health | PR, push, manual | Native Checkstyle, PMD and SpotBugs gates for blocking rules; broader analyzer reports and coding-grader smoke tests. The static-analysis compile step has a 3 GiB Maven heap for Quarkus packaging; analysis steps retain the 1 GiB limit. |
 | [core-drawio-pfd-render.yml](workflows/core-drawio-pfd-render.yml) | [Core] draw.io PFD render check | PR, manual | Renders generated example PFDs with draw.io and retains the images. |
-| [core-stabilization-cold-start.yml](workflows/core-stabilization-cold-start.yml) | [Core] Stabilization Cold Start | PR, manual | Runs the native stabilization cold-start qualification and retains its traces. |
-| [core-v101-disposal-benchmark.yml](workflows/core-v101-disposal-benchmark.yml) | [Core] V-101 Disposal Benchmark | PR, manual | Replays relief, disposal and blowdown benchmarks and retains results. |
+| [core-stabilization-commissioning-cold-start.yml](workflows/core-stabilization-commissioning-cold-start.yml) | [Core] Stabilization Commissioning Cold Start | PR, manual | Runs the native stabilization cold-start qualification and retains its traces. |
+| [core-v101-relief-and-blowdown-benchmark.yml](workflows/core-v101-relief-and-blowdown-benchmark.yml) | [Core] V-101 Relief and Blowdown Benchmark | PR, manual | Replays relief, disposal and blowdown benchmarks and retains results. |
 
 The core workflow also builds both distributions with JDK 21 and runs a packaged
 TP-flash smoke test on the Java 17 runtime. These smoke tests do not replace the
@@ -76,10 +77,10 @@ JDK without that exclusion; a passing Linux run alone is insufficient evidence.
 
 | Workflow | Actions Display Name | Events | Responsibility and Side Effects |
 |---|---|---|---|
-| [publish-create-release-after-merge.yml](workflows/publish-create-release-after-merge.yml) | [Publish] Create Release After Merge | Push, manual | Builds release assets only when a default-branch push changes the core POM revision, or on manual dispatch. Regenerates and tests the engineering capability inventory, creates or updates GitHub releases, dispatches downstream publishers, and can notify the plugin marketplace. |
+| [publish-create-versioned-github-release.yml](workflows/publish-create-versioned-github-release.yml) | [Publish] Create Versioned GitHub Release | Push, manual | Builds release assets only when a default-branch push changes the core POM revision, or on manual dispatch. Regenerates and tests the engineering capability inventory, creates or updates GitHub releases, dispatches downstream publishers, and can notify the plugin marketplace. |
 | [publish-package-to-maven-central.yml](workflows/publish-package-to-maven-central.yml) | [Publish] Publish Package to Maven Central | Published release, manual | Regenerates and tests the engineering capability inventory, then signs and publishes Maven packages using release credentials. |
 | [publish-deploy-javadoc.yml](workflows/publish-deploy-javadoc.yml) | [Publish] Deploy Javadoc | Published release, manual | Generates the core API Javadoc from `pom-process.xml` and deploys it to the Javadoc branch. Additional source modules require generation and publisher subdirectory entries. |
-| [publish-neqsim-image.yml](workflows/publish-neqsim-image.yml) | [Publish] Publish NeqSim Image | Published release, manual | Regenerates and tests the engineering capability inventory before pushing the self-contained NeqSim runtime container. |
+| [publish-build-and-publish-neqsim-docker-image.yml](workflows/publish-build-and-publish-neqsim-docker-image.yml) | [Publish] Build and Publish NeqSim Docker Image | Published release, manual | Regenerates and tests the engineering capability inventory before pushing the self-contained NeqSim Docker image, which includes Java, Maven, Python and compiled source. |
 | [publish-prebuild-dev-container.yml](workflows/publish-prebuild-dev-container.yml) | [Publish] Prebuild Dev Container | Push, schedule, manual | Publishes the developer toolchain container, distinct from the runtime image. |
 | [publish-build-mcp-server-release.yml](workflows/publish-build-mcp-server-release.yml) | [Publish] Build MCP Server Release | Selected PRs, push, published release, manual | Packages the full server reactor and tests the runner. PRs, releases and manual runs verify the downloaded checksum, image contents and MCP discovery. Only release and manual runs push the tested image to GHCR. |
 
@@ -95,19 +96,18 @@ requests publication. Manual dispatch remains available for releases and repairs
 
 | Workflow | Actions Display Name | Events | Responsibility and Side Effects |
 |---|---|---|---|
-| [ai-code-health.yml](workflows/ai-code-health.yml) | [AI] Code Health | PR, push, manual | Native Checkstyle, PMD and SpotBugs gates for blocking rules; broader analyzer reports and coding-grader smoke tests. The static-analysis compile step has a 3 GiB Maven heap for Quarkus packaging; analysis steps retain the 1 GiB limit. |
 | [ai-devtools-python-tests.yml](workflows/ai-devtools-python-tests.yml) | [AI] Devtools Python Tests | PR, push | Python toolkit, hermetic agent installation/discovery, production guard, and ledger tests. |
 | [ai-pvt-study-qualification.yml](workflows/ai-pvt-study-qualification.yml) | [AI] PVT Study Qualification | PR, master push, manual | Compiled-source forward proxy, strict oil and condensate CLI studies, and numerical holdout. |
 | [ai-skills-and-agents-lint.yml](workflows/ai-skills-and-agents-lint.yml) | [AI] Skills and Agents Lint | PR, push | Agent/skill structure, API references, and mapping consistency. |
 | [ai-engineering-capability-coverage.yml](workflows/ai-engineering-capability-coverage.yml) | [AI] Engineering Capability Coverage | PR, push, manual | Rebuilds, validates and retains the engineering capability inventory as an artifact. A conditional step updates eligible same-repository PR branches; default-branch, fork and Dependabot runs never push. |
 | [ai-field-network-dexpi-qualification.yml](workflows/ai-field-network-dexpi-qualification.yml) | [AI] Field Network DEXPI Qualification | PR, push, manual | Builds the canonical mixed production/injection field from exact source, delivers its assessed BFD, runs NeqSim and pyDEXPI 2.1 validation on the exact DEXPI 2.0.1 Process XML, and retains strict native-layout evidence. |
 | [ai-mcp-protocol-qualification.yml](workflows/ai-mcp-protocol-qualification.yml) | [AI] MCP Protocol Qualification | PR, push | Packaged MCP protocol and capability contracts. |
-| [ai-production-restart-qualification.yml](workflows/ai-production-restart-qualification.yml) | [AI] Production Restart Qualification | PR, manual | Qualifies production restart contracts and tracked-force mesh and time-step cases; an experimental directional control is available manually. |
+| [ai-production-restart-and-pipeline-qualification.yml](workflows/ai-production-restart-and-pipeline-qualification.yml) | [AI] Production Restart and Pipeline Qualification | PR, manual | Qualifies production restart contracts and tracked-force mesh and time-step cases; an experimental directional control is available manually. |
 | [ai-agent-install-smoke-test.yml](workflows/ai-agent-install-smoke-test.yml) | [AI] Agent Install Smoke Test | PR, push, schedule, manual | Community agent installer smoke tests. |
 | [ai-task-quality-gate.yml](workflows/ai-task-quality-gate.yml) | [AI] Task Quality Gate | PR | Changed task result schemas and consistency checks. |
-| [ai-auto-open-nip-issues.yml](workflows/ai-auto-open-nip-issues.yml) | [AI] Auto-open NIP Issues | Push | Opens GitHub issues for new task improvement proposals. |
+| [ai-create-improvement-issues.yml](workflows/ai-create-improvement-issues.yml) | [AI] Create Improvement Issues | Push | Opens GitHub issues for new task improvement proposals. |
 | [ai-paperlab-replication-gate.yml](workflows/ai-paperlab-replication-gate.yml) | [AI] PaperLab Replication Gate | PR, manual | Research reproducibility and numerical result comparison. |
-| [ai-daily-research-scan.yml](workflows/ai-daily-research-scan.yml) | [AI] Daily Research Scan | PR, schedule, manual | Tests research scanning on PRs; scheduled/manual scans can open issues. |
+| [ai-research-scan-and-issue-creation.yml](workflows/ai-research-scan-and-issue-creation.yml) | [AI] Research Scan and Issue Creation | PR, schedule, manual | Tests research scanning on PRs; scheduled/manual scans can open issues. |
 
 ## Examples and Scientific Qualification
 

@@ -1,4 +1,4 @@
-name: "[Publish] Publish NeqSim Image"
+name: "[Publish] Build and Publish NeqSim Docker Image"
 
 # Builds the self-contained NeqSim image (root Dockerfile) — Java 21 + Maven +
 # Python with the NeqSim source already compiled and usable from both Java and

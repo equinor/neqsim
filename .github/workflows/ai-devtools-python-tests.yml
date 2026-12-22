@@ -33,7 +33,7 @@ on:
       - "examples/mechanical_design_json_to_mesh.py"
       - ".github/workflows/ai-devtools-python-tests.yml"
       - ".github/workflows/core-run-build-test-and-javadoc.yml"
-      - ".github/workflows/publish-create-release-after-merge.yml"
+      - ".github/workflows/publish-create-versioned-github-release.yml"
   push:
     branches: [master]
     paths:
@@ -64,7 +64,7 @@ on:
       - "examples/mechanical_design_json_to_mesh.py"
       - ".github/workflows/ai-devtools-python-tests.yml"
       - ".github/workflows/core-run-build-test-and-javadoc.yml"
-      - ".github/workflows/publish-create-release-after-merge.yml"
+      - ".github/workflows/publish-create-versioned-github-release.yml"
 
 jobs:
   windows-setup:
