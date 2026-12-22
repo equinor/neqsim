@@ -535,6 +535,7 @@
 							<goal>report-aggregate</goal>
 						</goals>
 						<configuration>
+							<includeCurrentProject>true</includeCurrentProject>
 							<outputDirectory>${project.build.directory}/site/jacoco-aggregate</outputDirectory>
 						</configuration>
 					</execution>
