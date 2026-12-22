@@ -202,22 +202,98 @@ class ReleaseVersionGateTest(unittest.TestCase):
             item for item in workflow["jobs"]["build_docker"]["steps"]
             if item.get("name") == "Push qualified image"
         )
+        self.assertEqual(
+            step["env"]["PROMOTE_LATEST"],
+            "${{ github.event_name == 'release' && !github.event.release.prerelease }}",
+        )
         fake_bin = self.repo / "bin"
         fake_bin.mkdir()
         docker = fake_bin / "docker"
         docker.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$DOCKER_LOG"\n')
         docker.chmod(0o755)
         log = self.repo / "docker.log"
-        for version, latest in (("4.0.0-alpha.1", False), ("4.0.0", True)):
+        for version, stable_release, latest in (
+            ("4.0.0-alpha.1", "true", False),
+            ("4.0.0", "false", False),
+            ("4.0.0", "true", True),
+        ):
             log.write_text("")
             subprocess.run(
                 ["bash", "-e", "-c", step["run"]],
                 cwd=self.repo,
                 env=dict(os.environ, PATH=f"{fake_bin}:{os.environ['PATH']}",
-                         DOCKER_LOG=str(log), IMAGE="example/image", VERSION=version),
+                         DOCKER_LOG=str(log), IMAGE="example/image", VERSION=version,
+                         PROMOTE_LATEST=stable_release),
                 check=True,
             )
+            self.assertIn(f"push example/image:{version}", log.read_text())
             self.assertEqual("example/image:latest" in log.read_text(), latest)
+
+    def test_core_image_only_publishes_matching_release_without_implicit_latest(self):
+        workflow = yaml.safe_load(
+            WORKFLOW.with_name("publish-neqsim-image.yml").read_text(encoding="utf-8")
+        )
+        jobs = workflow["jobs"]
+        build = jobs["build_and_push"]
+        self.assertEqual(build["needs"], "check_core_release")
+        self.assertEqual(build["if"], "needs.check_core_release.outputs.publish == 'true'")
+        metadata = next(step for step in build["steps"] if step.get("id") == "meta")
+        self.assertEqual(metadata["with"]["flavor"], "latest=false")
+        self.assertIn(
+            "type=raw,value=latest,enable=${{ !github.event.release.prerelease "
+            "&& !contains(github.event.release.tag_name, '-') }}",
+            metadata["with"]["tags"],
+        )
+
+        gate = next(
+            step for step in jobs["check_core_release"]["steps"]
+            if step.get("id") == "version"
+        )
+        for revision, tag, expected in (
+            ("4.0.0", "v4.0.0", True),
+            ("4.0.0", "4.0.0", True),
+            ("4.0.0", "v4.0.2", False),
+            ("4.0.0-alpha.1", "v4.0.0-alpha.1", True),
+        ):
+            with self.subTest(revision=revision, tag=tag):
+                self.commit(revision)
+                output = self.repo / "output"
+                output.write_text("", encoding="utf-8")
+                result = subprocess.run(
+                    ["bash", "-e", "-c", gate["run"]],
+                    cwd=self.repo,
+                    env=dict(os.environ, RELEASE_TAG=tag, GITHUB_OUTPUT=str(output)),
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(
+                    output.read_text(encoding="utf-8"),
+                    f"publish={str(expected).lower()}\n",
+                )
+        self.commit(None)
+        result = subprocess.run(
+            ["bash", "-e", "-c", gate["run"]],
+            cwd=self.repo,
+            env=dict(os.environ, RELEASE_TAG="v4.0.0", GITHUB_OUTPUT=str(output)),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Missing core revision", result.stderr)
+        self.commit("4.0.0")
+        result = subprocess.run(
+            ["bash", "-e", "-c", gate["run"]],
+            cwd=self.repo,
+            env=dict(os.environ, RELEASE_TAG="", GITHUB_OUTPUT=str(output)),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Release tag is missing", result.stdout)
 
     def test_independent_mcp_uses_server_tag_and_core_dependency(self):
         workflow = yaml.safe_load(

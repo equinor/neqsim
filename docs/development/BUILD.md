@@ -108,6 +108,9 @@ Before publishing to Central, the release workflow rehearses the signed reactor
 bundle without upload and checks its coordinates, contents, checksums and
 signatures. This local rehearsal does not establish Central's remote acceptance.
 The selected tag must match the core and MCP POM versions for a combined release.
+The core container is published only when its release tag matches the core
+revision. Prereleases do not replace stable `latest` tags; a manually dispatched
+MCP image publishes its versioned tag only because it lacks release status.
 
 `neqsim.util.validation` is a split package: `ValidationResult` stays in process because every
 `validateSetup()` returns it; the facade classes are packaged with the MCP server.

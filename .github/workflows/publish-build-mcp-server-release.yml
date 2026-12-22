@@ -176,9 +176,11 @@ jobs:
 
       - name: Push qualified image
         if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+        env:
+          PROMOTE_LATEST: ${{ github.event_name == 'release' && !github.event.release.prerelease }}
         run: |
           docker push "$IMAGE:$VERSION"
-          if [[ "$VERSION" != *-* ]]; then
+          if [[ "$PROMOTE_LATEST" == 'true' && "$VERSION" != *-* ]]; then
             docker tag "$IMAGE:$VERSION" "$IMAGE:latest"
             docker push "$IMAGE:latest"
           fi
