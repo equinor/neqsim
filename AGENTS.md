@@ -196,8 +196,9 @@ and `@code-review` for independent code review. Commands and blocking rules live
 
 ## Solving engineering tasks
 
-Use the `solve-task` agent; its workflow is the `neqsim-task-workflow` skill (load per phase).
-Non-negotiables:
+For substantial or explicitly requested studies, design, safety/compliance decisions, and
+notebook or report deliverables, use the `solve-task` agent and its `neqsim-task-workflow` skill.
+For these formal tasks:
 
 1. **Create the task folder first:** `neqsim new-task "title" --type X --author "Name" --prompt "<verbatim request>"`
   (`neqsim` not found → `<python> -m neqsim_cli ...`, same arguments). Root:
@@ -216,7 +217,7 @@ Non-negotiables:
    keyword variants (standard number, topic, vendor) before concluding a document is missing.
 3. Standard/Comprehensive: `capability_assessment.md`, `analysis.md`, skill + agent discovery
    (`devtools/skill_search.py`, `devtools/agent_search.py`), benchmark validation against
-   independent data, Monte Carlo P10/P50/P90 + tornado, ISO 31000 risk register,
+   independent data, uncertainty analysis where decision-relevant, ISO 31000 risk register,
    `devtools/consistency_checker.py` before the report.
 4. `results.json` passes `TaskResultValidator` / `devtools/validate_task_results.py`, with
    `assumptions` and `data_gaps` always filled (schema: AGENT_REFERENCE.md Part A).
@@ -241,7 +242,8 @@ Non-negotiables:
    a form is not a filed issue. Details: `neqsim-task-workflow` §6.4.
 8. Close with a privacy-safe `docs/development/TASK_LOG.md` entry.
 
-Quick tasks skip the ceremony: answer with units, assumptions and a validation note.
+Quick answers can include bounded, low-consequence screenings or comparisons: provide units,
+assumptions, validation and limitations, and do not present screening as design approval.
 
 ## Token budget (every call resends the whole context)
 

@@ -24,7 +24,12 @@ required_skills:
 - neqsim-root-cause-analysis
 argument-hint: "Describe the engineering task — e.g., 'JT cooling for rich gas at 100 bara', 'TEG dehydration sizing for 50 MMSCFD wet gas', 'hydrate formation temperature for export pipeline', 'CO2 pipeline wall thickness per DNV-OS-F101', or 'field development concept selection for deepwater gas per NORSOK'."
 ---
-## ⚠️ MANDATORY FIRST ACTION — DETECT ENVIRONMENT, THEN CREATE TASK FOLDER (DO NOT SKIP)
+## Intake — classify the request before creating a task folder
+
+For a bounded, low-consequence question, screening or comparison with no requested
+artifact, use the Quick Answer Fast Path below. For substantial or explicitly
+requested studies, design, safety/compliance decisions, notebooks and reports,
+detect the environment and create or resume the formal task folder below.
 
 **Step 0 — bind Python for this solve.** For a Python task, take the absolute executable from the parent/session or the
 host's **read-only** selected-interpreter query. Otherwise use `NEQSIM_PYTHON`
@@ -68,7 +73,7 @@ Design/Development deliverable - name what was skipped. Defaults are derived fro
 or the user wants a custom location, run the `neqsim-setup` skill (`/neqsim-setup`);
 never guess or persist a path the user did not select.
 
-**Before writing ANY files, notes, notebooks, or analysis, you MUST do one of these:**
+**For a formal task, before writing files, notes, notebooks, or analysis, do one of these:**
 
 - **Resume request:** If the user explicitly asks to resume an existing task,
   read that task's `progress.json`, `README.md`, and `study_config.yaml` first;
@@ -425,21 +430,11 @@ for the decision.
 
 ### Quick Answer Fast Path
 
-Use this path for single-condition property lookups, simple sanity checks, or
-small process calculations where the user needs the answer more than a formal
-study. The task folder is still created for reproducibility, but the work stays
-lean:
-
-1. Create the task folder with `--prompt` and verify `user_input.md`.
-2. Fill only the essential task-spec fields: method/EOS, inputs, assumptions,
-   and acceptance check.
-3. Use a short runner script when a notebook would add ceremony without adding
-   insight. Use a notebook only when plots, tables, or explanatory cells are
-   genuinely useful.
-4. Save `results.json` with core keys (`key_results`, `validation`,
-   `assumptions`, and `approach`).
-5. Return a concise answer with the result, units, assumptions, and validation
-   note. Do not generate Word/HTML reports unless requested.
+Use this path for bounded, low-consequence questions, screenings or comparisons
+when no formal study, notebook or report is requested. Return the result with
+units, method, assumptions, a validation note and limitations. Do not present
+screening as design approval. If the work needs a persistent artifact or grows
+into a formal study, create or resume the task folder before producing it.
 
 ---
 
