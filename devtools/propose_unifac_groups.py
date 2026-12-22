@@ -22,7 +22,7 @@ import pathlib
 import chemicals
 from thermo import unifac
 
-DATA = pathlib.Path("src/main/resources/data")
+DATA = pathlib.Path("neqsim-thermo/src/main/resources/data")
 OUTPUT = pathlib.Path("devtools/unifac_missing_proposal.tsv")
 
 MASS_TOLERANCE = 0.05  # g/mol

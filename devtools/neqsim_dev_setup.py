@@ -116,8 +116,9 @@ def _is_source_checkout(root):
     )
 
 
-# Representative class used to find where the running JVM loaded NeqSim from.
-PROBE_CLASS = "neqsim.thermo.system.SystemSrkEos"
+# Representative process class used to find where the running JVM loaded NeqSim from.
+PROBE_CLASS = "neqsim.process.processmodel.ProcessSystem"
+THERMO_PROBE_CLASS = "neqsim.thermo.system.SystemSrkEos"
 _PROBE_ENTRY = PROBE_CLASS.replace(".", "/") + ".class"
 # JPype supports one JVM per Python process. Only its starter can witness the JAR at startup.
 _startup_jar = None
@@ -453,6 +454,8 @@ def _build_dependency_classpath(root):
         root / "pomJava8.xml",
         root / "pom-process.xml",
         root / "pom-processJava8.xml",
+        root / "neqsim-thermo" / "pom.xml",
+        root / "neqsim-thermo" / "pomJava8.xml",
         root / "neqsim-agentic" / "pom.xml",
         root / "neqsim-agentic" / "pomJava8.xml",
         root / ".mvn" / "wrapper" / "maven-wrapper.properties",
@@ -493,12 +496,36 @@ def _build_dependency_classpath(root):
         classpath_file.unlink(missing_ok=True)
         print("Building Maven dependency classpath... ", end="", flush=True)
         mvnw = root / "mvnw.cmd" if os.name == "nt" else root / "mvnw"
+        # dependency:build-classpath does not package reactor projects before resolving them.
+        install_result = subprocess.run(
+            [
+                str(mvnw),
+                "-q",
+                "-pl",
+                ":neqsim-thermo",
+                "-am",
+                "install",
+                "-DskipTests",
+                "-Dmaven.javadoc.skip=true",
+                "-Djacoco.skip=true",
+            ],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        if install_result.returncode != 0:
+            print("FAILED")
+            print(install_result.stdout)
+            print(install_result.stderr)
+            raise RuntimeError("Maven thermodynamics module installation failed")
         result = subprocess.run(
             [
                 str(mvnw),
                 "-q",
                 "-pl",
                 ":neqsim-process",
+                "-am",
                 "dependency:build-classpath",
                 f"-Dmdep.outputFile={classpath_file}",
                 f"-Dmdep.pathSeparator={os.pathsep}",
@@ -516,7 +543,9 @@ def _build_dependency_classpath(root):
             raise RuntimeError("Maven dependency classpath generation failed")
         entries = read_entries()
         if not entries or not all(Path(entry).is_file() for entry in entries):
-            raise RuntimeError("Maven generated an empty or incomplete dependency classpath")
+            raise RuntimeError(
+                "Maven generated an empty or incomplete dependency classpath"
+            )
         inputs_file.write_text(fingerprint + "\n", encoding="utf-8")
         print("OK")
     return entries
@@ -538,7 +567,8 @@ def neqsim_init(
 
     Because this starts the JVM itself, a later ``from neqsim import jneqsim``
     (the pip wheel) attaches to THIS JVM and therefore resolves classes from
-    ``target/classes`` — no packaged/copied JAR needed. Pass
+    the compiled process and thermodynamics module directories — no packaged/copied JAR needed.
+    Pass
     ``convert_strings=False`` for notebooks written against the wheel, whose
     default JVM uses ``convertStrings=False``.
 
@@ -618,16 +648,23 @@ def neqsim_init(
             ns = types.SimpleNamespace()
             ns.PROJECT_ROOT = root
             ns.JClass = jpype.JClass
-            return _attach_source(ns, root / "target" / "classes", reused=True)
+            ns = _attach_source(ns, root / "target" / "classes", reused=True)
+            thermo_classes_dir = root / "neqsim-thermo" / "target" / "classes"
+            verify_loaded_source(thermo_classes_dir, THERMO_PROBE_CLASS)
+            verify_classes_unchanged(thermo_classes_dir)
+            return ns
 
     classes_dir = root / "target" / "classes"
+    thermo_classes_dir = root / "neqsim-thermo" / "target" / "classes"
     resources_dir = root / "src" / "main" / "resources"
+    thermo_resources_dir = root / "neqsim-thermo" / "src" / "main" / "resources"
 
     mcp_classes_dir = root / "neqsim-agentic" / "target" / "classes"
     if (
         recompile
         or _has_legacy_agentic_outputs(root)
         or not _has_compiled_classes(classes_dir)
+        or not _has_compiled_classes(thermo_classes_dir)
         or not _has_compiled_classes(mcp_classes_dir)
     ):
         _run_compile(root)
@@ -637,10 +674,12 @@ def neqsim_init(
     classpath = [
         str(mcp_classes_dir),
         str(root / "neqsim-agentic" / "src" / "main" / "resources"),
+        str(thermo_classes_dir),
+        str(thermo_resources_dir),
         str(classes_dir),
         str(resources_dir),
     ]
-    # The current agentic module adds no external runtime dependency beyond core.
+    # The agentic module adds no extra runtime dependencies beyond the core modules.
     # Never put a stale packaged NeqSim artifact on a source-checkout classpath.
     classpath.extend(_build_dependency_classpath(root))
     if extra_classpath:
@@ -661,6 +700,7 @@ def neqsim_init(
     ns.PROJECT_ROOT = root
     ns.JClass = jpype.JClass
     _attach_source(ns, classes_dir)
+    verify_loaded_source(thermo_classes_dir, THERMO_PROBE_CLASS)
 
     if verbose:
         print("Ready — call neqsim_classes(ns) to import classes")

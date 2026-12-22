@@ -39,7 +39,7 @@ NIST_124_TRIMETHYLBENZENE = (
     -5.376099424346501e-07,
     2.3329918322489563e-10,
 )
-DATA = Path(__file__).resolve().parents[1] / "src/main/resources/data"
+DATA = Path(__file__).resolve().parents[1] / "neqsim-thermo/src/main/resources/data"
 MANIFEST = (
     Path(__file__).resolve().parents[1] / "docs/thermo/data/water_cp_replacements.csv"
 )

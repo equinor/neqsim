@@ -52,9 +52,9 @@ jobs:
           PY
       - name: Build, format and test
         run: |
-          ./mvnw -Dmaven.test.skip=true package
+          ./mvnw -Dmaven.test.skip=true install
           ./mvnw spotless:check
-          ./mvnw -pl :neqsim-process -am -Dtest='PidHazopStudyRunnerTest,NcsSafetyFunctionStudyTest,ClosedLoopSafetyFunctionTest,SafetyFunctionReliabilityStudyTest,SafetyFunctionDegradedModeAssessmentTest,HazopLopaSrsWorkflowTest,FacilitySafetyResponseStudyTest,SafetyStudyRevalidationPlannerTest,SafetyVerificationBenchmarkSuiteTest' test
+          ./mvnw -pl :neqsim-process -Dtest='PidHazopStudyRunnerTest,NcsSafetyFunctionStudyTest,ClosedLoopSafetyFunctionTest,SafetyFunctionReliabilityStudyTest,SafetyFunctionDegradedModeAssessmentTest,HazopLopaSrsWorkflowTest,FacilitySafetyResponseStudyTest,SafetyStudyRevalidationPlannerTest,SafetyVerificationBenchmarkSuiteTest' -Dsurefire.failIfNoSpecifiedTests=true test
       - name: Install notebook runtime
         run: python -m pip install --upgrade nbconvert nbclient nbformat ipykernel pandas matplotlib numpy jpype1 pydexpi==1.2.0 cairosvg==2.9.0
       - name: Execute advanced study

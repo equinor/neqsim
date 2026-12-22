@@ -82,7 +82,12 @@ def code_identity():
         str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
         for path in sorted(files)
     }
-    for directory in (ROOT / "target/classes", ROOT / "src/main/resources"):
+    for directory in (
+        ROOT / "target/classes",
+        ROOT / "src/main/resources",
+        ROOT / "neqsim-thermo/target/classes",
+        ROOT / "neqsim-thermo/src/main/resources",
+    ):
         if directory.exists():
             for path in sorted(directory.rglob("*")):
                 if path.is_file():

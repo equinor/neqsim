@@ -112,6 +112,29 @@ def test_mcp_module_sources_are_inventoried(source_tree):
     )
 
 
+def test_thermo_module_sources_are_inventoried(source_tree):
+    path = source_tree / "neqsim-thermo/src/main/java/neqsim/thermo/ExampleThermo.java"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("package neqsim.thermo; public class ExampleThermo {}")
+    assert coverage.java_types(source_tree)["neqsim.thermo.ExampleThermo"][
+        "source"
+    ] == ("neqsim-thermo/src/main/java/neqsim/thermo/ExampleThermo.java")
+
+
+def test_thermo_module_test_sources_are_accepted(source_tree):
+    path = source_tree / "neqsim-thermo/src/test/java/ExampleThermoTest.java"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("test source")
+    data = json.loads((source_tree / coverage.REGISTRY).read_text())
+    data["capabilities"][0]["testSources"] = [
+        "neqsim-thermo/src/test/java/ExampleThermoTest.java"
+    ]
+    (source_tree / coverage.REGISTRY).write_text(json.dumps(data))
+    assert coverage.build(source_tree)["capabilities"][0]["testSources"] == [
+        "neqsim-thermo/src/test/java/ExampleThermoTest.java"
+    ]
+
+
 def test_comments_literals_and_nested_types_do_not_inflate_inventory(source_tree):
     path = source_tree / "src/main/java/neqsim/thermo/Fake.java"
     path.write_text(

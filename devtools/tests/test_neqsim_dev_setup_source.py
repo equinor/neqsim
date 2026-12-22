@@ -152,10 +152,39 @@ def test_reused_jvm_with_rebuilt_checkout_fails(tmp_path, monkeypatch):
         setup.neqsim_init(project_root=tmp_path, verbose=False)
 
 
+def test_reused_jvm_with_rebuilt_thermo_module_fails(tmp_path, monkeypatch):
+    (tmp_path / "src/main/java").mkdir(parents=True)
+    (tmp_path / "pom.xml").write_text("<project/>", encoding="utf-8")
+    classes = tmp_path / "target" / "classes"
+    classes.mkdir(parents=True)
+    thermo_classes = tmp_path / "neqsim-thermo" / "target" / "classes"
+    thermo_classes.mkdir(parents=True)
+    monkeypatch.setattr(setup, "_startup_jar", None)
+    monkeypatch.setattr(setup, "_ensure_jvm_available", lambda verbose=True: None)
+    monkeypatch.setattr(setup.jpype, "isJVMStarted", lambda: True)
+    monkeypatch.setattr(
+        setup,
+        "loaded_neqsim_source",
+        lambda probe=None: (
+            thermo_classes if probe == setup.THERMO_PROBE_CLASS else classes
+        ),
+    )
+    monkeypatch.setattr(
+        setup,
+        "changed_since_jvm_start",
+        lambda source: (
+            thermo_classes / "SystemSrkEos.class"
+            if Path(source) == thermo_classes
+            else None
+        ),
+    )
+    with pytest.raises(setup.NeqSimStaleClassesError, match="SystemSrkEos.class"):
+        setup.neqsim_init(project_root=tmp_path, verbose=False)
+
+
 def test_external_jvm_source_discovery(tmp_path):
     # JPype can start only once per process. Isolate the external loader from other tests.
-    script = textwrap.dedent(
-        """
+    script = textwrap.dedent("""
         import sys
         import zipfile
         from pathlib import Path
@@ -188,8 +217,7 @@ def test_external_jvm_source_discovery(tmp_path):
         assert str(adapter.class_.getName()) == "neqsim.pvtsimulation.util.PVTFluidStudy"
         assert ns.REQUESTED_SOURCE == ns.LOADED_SOURCE == jar
         assert ns.LOADED_SHA256 is None
-        """
-    )
+        """)
     env = os.environ.copy()
     env.pop("NEQSIM_JAR", None)
     subprocess.run(

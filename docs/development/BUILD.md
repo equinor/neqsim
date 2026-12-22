@@ -241,7 +241,7 @@ For core tests in the Java 8 reactor, add `-f pomJava8.xml` and use an actual Ja
 
 ### Test Output
 - **Console**: Test results printed to terminal
-- **Reports**: `target/surefire-reports/` (HTML and XML)
+- **Reports**: `target/surefire-reports/` for the root process module; module builds write to `<module>/target/surefire-reports/` (HTML and XML)
 - **Coverage**: `target/site/jacoco/` (if jacoco enabled)
 
 ---

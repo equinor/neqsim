@@ -21,7 +21,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline-classes", type=Path, required=True)
     parser.add_argument(
-        "--candidate-classes", type=Path, default=Path("target/classes")
+        "--candidate-classes",
+        type=Path,
+        default=Path("neqsim-thermo/target/classes"),
     )
     parser.add_argument(
         "--test-classes", type=Path, default=Path("target/test-classes")
@@ -78,11 +80,11 @@ def main():
     if not harness.is_file():
         parser.error("Missing compiled benchmark harness: " + str(harness))
     fixture_paths = [
-        "src/main/java/neqsim/thermo/component/ComponentGENRTLmodifiedHV.java",
-        "src/main/java/neqsim/thermo/component/attractiveeosterm/AttractiveTermBaseClass.java",
-        "src/main/java/neqsim/thermo/mixingrule/EosMixingRuleHandler.java",
-        "src/main/java/neqsim/thermo/phase/PhaseEos.java",
-        "src/main/java/neqsim/thermo/phase/PhaseGENRTLmodifiedHV.java",
+        "neqsim-thermo/src/main/java/neqsim/thermo/component/ComponentGENRTLmodifiedHV.java",
+        "neqsim-thermo/src/main/java/neqsim/thermo/component/attractiveeosterm/AttractiveTermBaseClass.java",
+        "neqsim-thermo/src/main/java/neqsim/thermo/mixingrule/EosMixingRuleHandler.java",
+        "neqsim-thermo/src/main/java/neqsim/thermo/phase/PhaseEos.java",
+        "neqsim-thermo/src/main/java/neqsim/thermo/phase/PhaseGENRTLmodifiedHV.java",
         "src/test/java/neqsim/thermo/mixingrule/HuronVidalClonePerformanceBenchmark.java",
     ]
     manifest = {

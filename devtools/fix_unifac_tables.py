@@ -17,7 +17,7 @@ names. Duplicates are resolved by molar mass and skeleton, never by position.
 import pathlib
 import sys
 
-DATA = pathlib.Path("src/main/resources/data")
+DATA = pathlib.Path("neqsim-thermo/src/main/resources/data")
 APPLY = "--apply" in sys.argv
 
 # secondary subgroup -> (column, current value, corrected value, justification)

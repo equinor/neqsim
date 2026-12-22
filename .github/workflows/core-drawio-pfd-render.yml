@@ -31,12 +31,15 @@ jobs:
           java-version: "21"
           cache: maven
 
+      - name: Install thermodynamics module for process tests
+        run: ./mvnw -B -ntp -pl :neqsim-thermo -am install -DskipTests -Djacoco.skip=true -Dmaven.javadoc.skip=true
+
       - name: Write example drawings
         env:
           DRAWIO_EXAMPLES_DIR: ${{ github.workspace }}/target/drawio-examples
         run: |
           mkdir -p "$DRAWIO_EXAMPLES_DIR"
-          ./mvnw -B -ntp -pl :neqsim-process -am -Dtest=DrawioPfdExporterTest -Djacoco.skip=true test
+          ./mvnw -B -ntp -pl :neqsim-process -Dtest=DrawioPfdExporterTest -Dsurefire.failIfNoSpecifiedTests=true -Djacoco.skip=true test
 
       - name: Render with draw.io
         run: >-

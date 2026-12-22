@@ -286,11 +286,12 @@ jobs:
           distribution: 'temurin'
           java-version: ${{ matrix.java }}
           cache: 'maven'
+      - name: Install thermodynamics module for process tests
+        run: mvn -B -ntp -pl :neqsim-thermo -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
       - name: Run numerical and absence contracts
         shell: bash
         run: |
           set -o pipefail
-          mvn -B -ntp -pl :neqsim-thermo -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
           for attempt in 1 2 3 4; do
             # -U also rechecks missing releases cached by a failed download.
             if mvn -B -U test -ntp -f ${{ matrix.pom }} -pl :neqsim-process -DskipITs -Djacoco.skip=true \

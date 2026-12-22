@@ -13,7 +13,7 @@ there and are reported as not comparable.
 import csv
 import pathlib
 
-DATA = pathlib.Path("src/main/resources/data")
+DATA = pathlib.Path("neqsim-thermo/src/main/resources/data")
 TOLERANCE = 5e-4
 
 # subgroup number -> (name, main group, R, Q) from DDBST published original UNIFAC

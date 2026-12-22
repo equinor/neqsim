@@ -15,7 +15,10 @@ def main():
     args = parser.parse_args()
     root = Path(__file__).resolve().parent.parent
     dependencies = args.classpath_file.read_text(encoding="utf-8").strip()
-    classpath = [str(root / "target/classes")] + dependencies.split(os.pathsep)
+    classpath = [
+        str(root / "neqsim-thermo/target/classes"),
+        str(root / "target/classes"),
+    ] + dependencies.split(os.pathsep)
     jpype.startJVM(classpath=classpath, convertStrings=True)
     try:
         JClass = jpype.JClass

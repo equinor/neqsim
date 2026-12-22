@@ -61,7 +61,15 @@ def test_reject_nonloop_or_unbounded_return_before_cloning(fraction):
 def runtime():
     """Never implicitly compile, download or use a packaged simulator in these tests."""
     root = Path(os.getenv("NEQSIM_PROJECT_ROOT", Path(__file__).resolve().parents[2]))
-    if not (root / "target/classes/neqsim/thermo/system/SystemSrkEos.class").is_file():
+    if (
+        not (
+            root
+            / "neqsim-thermo/target/classes/neqsim/thermo/system/SystemSrkEos.class"
+        ).is_file()
+        or not (
+            root / "target/classes/neqsim/process/processmodel/ProcessSystem.class"
+        ).is_file()
+    ):
         pytest.skip("requires a compiled checkout; set NEQSIM_PROJECT_ROOT")
     if not (
         (root / "target/neqsim-dev-classpath.txt").is_file()

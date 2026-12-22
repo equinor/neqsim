@@ -172,13 +172,20 @@ def source_classpath():
     if explicit:
         return explicit.split(os.pathsep)
     dependency_file = ROOT / "target/optimization-classpath.txt"
-    if not dependency_file.is_file() or not (ROOT / "target/classes").is_dir():
+    thermo_classes = ROOT / "neqsim-thermo/target/classes"
+    if (
+        not dependency_file.is_file()
+        or not (ROOT / "target/classes").is_dir()
+        or not thermo_classes.is_dir()
+    ):
         raise RuntimeError(
-            "Compile the repository and generate target/optimization-classpath.txt first"
+            "Compile the process and thermo modules and generate "
+            "target/optimization-classpath.txt first"
         )
-    return [str(ROOT / "target/classes")] + dependency_file.read_text().strip().split(
-        os.pathsep
-    )
+    return [
+        str(thermo_classes),
+        str(ROOT / "target/classes"),
+    ] + dependency_file.read_text().strip().split(os.pathsep)
 
 
 def read_fences(document, expected, after=None):

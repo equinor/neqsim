@@ -19,11 +19,15 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "src/test/resources/neqsim/thermo/mixingrule/pr-hv-water-fit"
 PURE = {
     r["NAME"]: (float(r["TC"]) + 273.15, float(r["PC"]), float(r["ACSFACT"]))
-    for r in csv.DictReader((ROOT / "src/main/resources/data/COMP.csv").open())
+    for r in csv.DictReader(
+        (ROOT / "neqsim-thermo/src/main/resources/data/COMP.csv").open()
+    )
 }
 PAIRS = {
     r["COMP1"]: r
-    for r in csv.DictReader((ROOT / "src/main/resources/data/INTER.csv").open())
+    for r in csv.DictReader(
+        (ROOT / "neqsim-thermo/src/main/resources/data/INTER.csv").open()
+    )
     if r["COMP2"] == "water" and r["COMP1"] in ("TEG", "DEG")
 }
 LITERAL = json.loads((FIXTURE / "calibration.json").read_text())["tables"]
@@ -121,9 +125,10 @@ def phi(x, t, p, pure, params, alpha, gas):
         / (2 * np.sqrt(2) * B)
         * np.log((z + (1 + np.sqrt(2)) * B) / (z + (1 - np.sqrt(2)) * B))
     )
-    return bb / b * (z - 1) - np.log(z - B) - factor * (
-        np.array(derivative) / a - bb / b
-    ), z
+    return (
+        bb / b * (z - 1) - np.log(z - B) - factor * (np.array(derivative) / a - bb / b),
+        z,
+    )
 
 
 def residual(t, p, xw, pure, params, alpha):

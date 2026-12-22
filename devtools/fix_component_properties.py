@@ -20,7 +20,7 @@ component's, which is evidence of copying rather than tuning.
 import pathlib
 import sys
 
-DATA = pathlib.Path("src/main/resources/data")
+DATA = pathlib.Path("neqsim-thermo/src/main/resources/data")
 APPLY = "--apply" in sys.argv
 
 # component -> list of (column, expected current value, corrected value, why)
