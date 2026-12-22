@@ -12,7 +12,7 @@ GITHUB_GUIDE = DOCS_DIR / "wiki" / "Getting-started-with-NeqSim-and-Github.md"
 GETTING_STARTED = DOCS_DIR / "wiki" / "getting_started.md"
 USAGE_EXAMPLES = DOCS_DIR / "wiki" / "usage_examples.md"
 PIPELINE_INDEX = DOCS_DIR / "wiki" / "pipeline_index.md"
-POM = DOCS_DIR.parent / "pom.xml"
+JAVA_QUICKSTART = DOCS_DIR / "quickstart" / "java-quickstart.md"
 
 
 def extract_fence(content, language):
@@ -184,12 +184,13 @@ class LandingPageDocumentationContractTest(unittest.TestCase):
         self.assertIn("do not treat it as a drift-flux alias", content)
 
     def test_wiki_uses_current_release_and_api_destinations(self):
-        current_version = re.search(
-            r"<revision>([^<]+)</revision>",
-            POM.read_text(encoding="utf-8"),
+        stable_version = re.search(
+            r"<artifactId>neqsim</artifactId>\s*"
+            r"<version>(\d+\.\d+\.\d+)</version>",
+            JAVA_QUICKSTART.read_text(encoding="utf-8"),
         )
-        self.assertIsNotNone(current_version)
-        version = current_version.group(1)
+        self.assertIsNotNone(stable_version)
+        version = stable_version.group(1)
 
         for source_path in (WIKI_INDEX, FAQ, GITHUB_GUIDE, GETTING_STARTED):
             content = self.documents[source_path]

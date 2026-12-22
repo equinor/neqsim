@@ -26,8 +26,36 @@ env:
   IMAGE: ghcr.io/equinor/neqsim
 
 jobs:
+  check_core_release:
+    name: Check core release tag
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Compare release tag with core version
+        id: version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          core=$(python3 -c 'import sys, xml.etree.ElementTree as ET; v = ET.parse("pom.xml").getroot().findtext("{http://maven.apache.org/POM/4.0.0}properties/{http://maven.apache.org/POM/4.0.0}revision"); sys.exit("Missing core revision") if not v or not v.strip() else print(v.strip())')
+          if [[ -z "$RELEASE_TAG" ]]; then
+            echo "::error::Release tag is missing."
+            exit 1
+          fi
+          if [[ "${RELEASE_TAG#v}" == "$core" ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping core image: release tag $RELEASE_TAG does not match core $core."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+
   build_and_push:
     name: Build & push self-contained NeqSim image
+    needs: check_core_release
+    if: needs.check_core_release.outputs.publish == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -52,8 +80,9 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.IMAGE }}
+          flavor: latest=false
           tags: |
-            type=raw,value=latest
+            type=raw,value=latest,enable=${{ !github.event.release.prerelease && !contains(github.event.release.tag_name, '-') }}
             type=ref,event=tag
             type=sha,format=short
 

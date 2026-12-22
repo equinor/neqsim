@@ -1,13 +1,18 @@
 """CI-safe tests for the MCP server's packaged reactor-version contract."""
 
+import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 MCP_SERVER_ROOT = REPOSITORY_ROOT / "neqsim-mcp-server"
+sys.path.insert(0, str(MCP_SERVER_ROOT))
+from mcp_artifacts import mcp_runner_jar
+
 MAVEN_NAMESPACE = {"m": "http://maven.apache.org/POM/4.0.0"}
 MODULES = ("neqsim-process",)
 
@@ -101,22 +106,14 @@ def assert_default_mcp_revision_matches_core() -> None:
 def assert_packaged_modules_match() -> None:
     """Require the MCP uber-JAR to embed the matching process module and MCP runners."""
     core_revision = _read_revision(REPOSITORY_ROOT / "pom.xml")
-    server_pom = ET.parse(MCP_SERVER_ROOT / "pom.xml").getroot()
-    server_version = server_pom.findtext("m:version", namespaces=MAVEN_NAMESPACE)
-    if not server_version or "$" in server_version:
-        raise AssertionError(
-            "MCP server POM must declare a literal artifact version"
-        )
-    jar_path = MCP_SERVER_ROOT / "target" / (
-        f"neqsim-mcp-server-{server_version}-runner.jar"
-    )
-    assert_jar_modules_match(jar_path, core_revision)
+    jar_path = mcp_runner_jar()
     classes_dir = MCP_SERVER_ROOT / "target" / "classes"
     if not (classes_dir / "neqsim/mcp/runners/FlashRunner.class").is_file():
         raise AssertionError(f"MCP runners are missing from {classes_dir}")
     assert_packaged_mcp_classes(jar_path, classes_dir)
     for module, directory in (("neqsim-process", REPOSITORY_ROOT / "target"),):
         module_jar = directory / f"{module}-{core_revision}.jar"
+        assert_jar_modules_match(module_jar, core_revision)
         assert_jar_contains_module(jar_path, module_jar)
 
 
@@ -172,6 +169,47 @@ class McpArtifactVersionContractTest(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, "Example.class"):
                 assert_jar_contains_module(runner, module)
 
+    def test_runner_without_metadata_checks_reactor_coordinates(self):
+        """Quarkus may omit metadata, but the matching reactor JAR must have it."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            server = root / "neqsim-mcp-server"
+            classes = server / "target/classes"
+            flash = classes / "neqsim/mcp/runners/FlashRunner.class"
+            flash.parent.mkdir(parents=True)
+            flash.write_bytes(b"flash")
+            (root / "pom.xml").write_text(
+                '<project xmlns="http://maven.apache.org/POM/4.0.0">'
+                "<properties><revision>4.0.0</revision></properties></project>",
+                encoding="utf-8",
+            )
+            (root / "target").mkdir()
+            module = root / "target/neqsim-process-4.0.0.jar"
+            runner = server / "target/runner.jar"
+            with zipfile.ZipFile(runner, "w") as archive:
+                archive.writestr("neqsim/Example.class", b"built")
+                archive.writestr("neqsim/mcp/runners/FlashRunner.class", b"flash")
+
+            def write_module(version):
+                with zipfile.ZipFile(module, "w") as archive:
+                    archive.writestr("neqsim/Example.class", b"built")
+                    archive.writestr(
+                        "META-INF/maven/com.equinor.neqsim/neqsim-process/pom.properties",
+                        "groupId=com.equinor.neqsim\n"
+                        f"artifactId=neqsim-process\nversion={version}\n",
+                    )
+
+            with (
+                patch.object(sys.modules[__name__], "REPOSITORY_ROOT", root),
+                patch.object(sys.modules[__name__], "MCP_SERVER_ROOT", server),
+                patch.object(sys.modules[__name__], "mcp_runner_jar", return_value=runner),
+            ):
+                write_module("4.0.0")
+                assert_packaged_modules_match()
+                write_module("3.32.0")
+                with self.assertRaisesRegex(AssertionError, "neqsim-process metadata version"):
+                    assert_packaged_modules_match()
+
     def test_relocated_classes_must_all_match(self):
         """Missing or stale helpers fail even when the flash runner is present."""
         with tempfile.TemporaryDirectory() as directory:
@@ -191,6 +229,20 @@ class McpArtifactVersionContractTest(unittest.TestCase):
     def test_default_mcp_revision_matches_core(self):
         """The MCP POM fallback revision must match the root core revision."""
         assert_default_mcp_revision_matches_core()
+
+    def test_runner_uses_server_version(self):
+        """Select the declared server version even when other JARs exist."""
+        with tempfile.TemporaryDirectory() as directory:
+            pom = Path(directory) / "pom.xml"
+            pom.write_text(
+                '<project xmlns="http://maven.apache.org/POM/4.0.0">'
+                "<version>4.0.2-alpha.1</version></project>",
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                mcp_runner_jar(pom),
+                pom.parent / "target" / "neqsim-mcp-server-4.0.2-alpha.1-runner.jar",
+            )
 
     def test_packaged_modules_match(self):
         """The real built runner must contain the matching reactor modules."""

@@ -851,7 +851,7 @@ NEQSIM_MCP_ADMIN_TOKEN=<secret> \
 NEQSIM_MCP_ALLOWED_ORIGINS=https://copilotstudio.microsoft.com \
 QUARKUS_OIDC_AUTH_SERVER_URL=https://login.microsoftonline.com/<tenant-id>/v2.0 \
 QUARKUS_OIDC_CLIENT_ID=<client-id> \
-java -jar target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar
+java -jar target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar
 ```
 
 Never widen the CORS allowlist to `*` — it is the Origin gate that prevents
@@ -890,30 +890,34 @@ If you want to build from source (for development or to use the latest unrelease
 ```bash
 cd neqsim-mcp-server
 
-# Linux / macOS (use public release version)
+# Linux / macOS (use the revision from the server POM)
 ../mvnw package -DskipTests -Dmaven.javadoc.skip=true
 
-# Linux / macOS (use local SNAPSHOT — matches parent pom revision)
+# Linux / macOS (use the local reactor revision)
 ../mvnw package -DskipTests -Dmaven.javadoc.skip=true -Plocal-dev
 
 # Windows
 ..\mvnw.cmd package -DskipTests "-Dmaven.javadoc.skip=true"
 
-# Windows (local SNAPSHOT)
+# Windows (local reactor revision)
 ..\mvnw.cmd package -DskipTests "-Dmaven.javadoc.skip=true" -Plocal-dev
 ```
 
 > **Tip:** The `-Plocal-dev` profile resolves NeqSim from Maven's configured local
-> repository using the SNAPSHOT version, so you can test MCP server changes
+> repository using the configured revision, so you can test MCP server changes
 > against unreleased NeqSim core changes without publishing a release.
 
-This produces: `target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar` (~55 MB).
+This produces: `target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar`.
+The runner filename uses the MCP POM's version. Combined core and MCP releases
+use exactly the same version; a separately dispatched MCP release may use a
+higher patch version on the same core major/minor line. Prerelease images do not
+replace the stable `latest` tag.
 
 **3. Verify the server works:**
 
 ```bash
 echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1.0.0"}}}' \
-  | java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dquarkus.profile=stdio -jar target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar 2>/dev/null
+  | java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dquarkus.profile=stdio -jar target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar 2>/dev/null
 ```
 
 **4. Run the comprehensive test suite:**
@@ -925,7 +929,7 @@ python tests/protocol/test_mcp_server.py
 **5. (Optional) Test with MCP Inspector:**
 
 ```bash
-npx @modelcontextprotocol/inspector java -jar target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar
+npx @modelcontextprotocol/inspector java -jar target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar
 ```
 
 ---
@@ -942,7 +946,7 @@ For other clients, use the same config snippets from [Connect to Your LLM](#conn
 replacing the jar path with your local build output:
 
 ```
-target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar
+target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar
 ```
 
 ---
