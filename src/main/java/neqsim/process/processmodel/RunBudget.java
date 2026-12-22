@@ -2,6 +2,7 @@ package neqsim.process.processmodel;
 
 import java.util.ArrayList;
 import java.util.List;
+import neqsim.process.equipment.util.TearStreamDiagnostics;
 
 /**
  * Opt-in wall-clock, cancellation and stagnation budget shared by a {@link ProcessSystem} run (and by all areas of a
@@ -333,10 +334,21 @@ public final class RunBudget {
    * @return diagnostics
    */
   public RunDiagnostics snapshot(int passes) {
+    return snapshot(passes, new ArrayList<TearStreamDiagnostics>());
+  }
+
+  /**
+   * Creates a diagnostics snapshot of the current or last run with the convergence record of its tear streams.
+   *
+   * @param passes number of passes or iterations of the run
+   * @param tearStreams convergence records of the recycles
+   * @return diagnostics
+   */
+  RunDiagnostics snapshot(int passes, List<TearStreamDiagnostics> tearStreams) {
     synchronized (residualLock) {
       return new RunDiagnostics(outcome, reason, tripUnit != null ? tripUnit : lastStartedUnit, getElapsedSeconds(),
           maxRunTimeSeconds, stallWindow, passes, lastResidual, bestResidual, residualCount,
-          new ArrayList<Double>(history));
+          new ArrayList<Double>(history), tearStreams);
     }
   }
 }

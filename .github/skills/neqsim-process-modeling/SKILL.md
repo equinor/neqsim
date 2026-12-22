@@ -1,7 +1,7 @@
 ---
 name: neqsim-process-modeling
 description: "Process modeling and flowsheet construction patterns for NeqSim. USE WHEN: building executable NeqSim process simulations, ProcessSystem flowsheets, or runnable process models with streams, separators, compressors, heat exchangers, valves, pumps, distillation columns, recycles, adjusters, topology checks, result extraction, and engineering validation - for example a multi-stage gas compression train with intercooling, an HP/LP separation train, or a gas treatment unit."
-last_verified: "2026-12-20"
+last_verified: "2026-12-22"
 ---
 
 # NeqSim Process Modeling Skill
@@ -415,7 +415,10 @@ of percent.
 
 After `ProcessSystem.runUntilConverged(n)`, inspect `getRunStatus().isConverged()`
 and `getOpenRecycles()`. `RunStatus.isSuccess()` means execution did not fail;
-it does not prove numerical convergence. The status also names open loops,
+it does not prove numerical convergence. Check `isMassBalanceClosed()` too:
+`getMassImbalances()` names units that lose or create mass although the run
+succeeded. `getLastRunDiagnostics().getTearStreams()` gives the residual history
+and the limiting variable of each recycle. The status also names open loops,
 reports their count, the full-process pass count and a termination reason.
 Never accept repeated mass-balance values as a convergence criterion while loops
 remain open. Separator constraints expose `getRawValue()`, `getDesignLimit()`,
