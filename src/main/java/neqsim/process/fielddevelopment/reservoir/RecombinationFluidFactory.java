@@ -188,7 +188,7 @@ public class RecombinationFluidFactory implements VfpFluidFactory {
       if ("OIL".equals(rateBasis)) {
         oilVol = rate;
         waterVol = "WCT".equals(waterRatioType) ? waterCutToWaterVolume(waterRatio, rate) : waterRatio * rate;
-        gasVol = gasRatio * rate;
+        gasVol = gasRatio * ("GLR".equals(gasRatioType) ? rate + waterVol : rate);
       } else {
         if ("WCT".equals(waterRatioType)) {
           waterVol = waterRatio * rate;
@@ -196,7 +196,7 @@ public class RecombinationFluidFactory implements VfpFluidFactory {
           waterVol = waterRatio / (1.0 + waterRatio) * rate;
         }
         oilVol = rate - waterVol;
-        gasVol = gasRatio * rate;
+        gasVol = gasRatio * ("GLR".equals(gasRatioType) ? rate : oilVol);
       }
     }
     double nGas = (gasVol + alq) * STANDARD_MOLAR_DENSITY;
