@@ -71,6 +71,7 @@ jobs:
         run: |
           NEQSIM_VERSION=$(mvn -N help:evaluate -Dexpression=project.version -q -DforceStdout)
           mvn -B -f neqsim-mcp-server/pom.xml clean package \
+            -DexcludedTestGroups= \
             -Dneqsim.version="$NEQSIM_VERSION" \
             -Djacoco.skip=true -Dmaven.javadoc.skip=true -ntp
 
@@ -144,6 +145,9 @@ jobs:
 
       - name: Run focused real-MCP flare-radiation qualification
         run: cd neqsim-mcp-server && python tests/protocol/test_flare_radiation_protocol.py
+
+      - name: Run focused real-MCP HAZOP-study qualification
+        run: cd neqsim-mcp-server && python tests/protocol/test_hazop_study_protocol.py
 
       - name: Run focused real-MCP HAZOP-scenario qualification
         run: cd neqsim-mcp-server && python tests/protocol/test_hazop_scenario_protocol.py

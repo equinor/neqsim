@@ -16,3 +16,4 @@ not engineering-method qualification.
 | [NRC-3144: Default Pitzer parameter catalog](3144-default-pitzer-parameter-catalog.md) | PROPOSED | Qualified catalog selection and migration boundary |
 | [NRC-3860: Source-term platform](3860-source-term-platform.md) | PROPOSED | Model-explicit release physics and safety-simulator exchange |
 | [NRC-4707: Safety Shutdown conservative acoustic inventory](4707-conservative-acoustic-inventory.md) | PROPOSED | Cell characteristics, physical balance diagnostics and checkpoint migration; no acceptance |
+| [NRC-5953: NeqSim 4.0 Java 17 library and MCP distribution](5953-java-17-core-and-mcp.md) | PROPOSED | Runtime boundaries, published artifacts and migration from Java 8 |
