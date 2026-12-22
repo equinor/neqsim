@@ -270,7 +270,7 @@ emissions_inventory = {
 ```
 
 ## Shared Skills
-- Java 17 rules: See `neqsim-java-rules` skill
+- Java rules: See `neqsim-java-rules` skill for module-specific targets
 - API patterns: See `neqsim-api-patterns` skill for fluid/equipment usage
 - Standards: See `neqsim-standards-lookup` skill for environmental regulations
 - Power generation: See `neqsim-power-generation` skill for gas turbine fuel consumption

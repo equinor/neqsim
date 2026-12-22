@@ -22,7 +22,7 @@ ALWAYS read these skills before proceeding:
 - `.github/skills/neqsim-utilities-specification/SKILL.md` — choosing utility LEVELS (HP/MP/LP steam, CW vs chilled water) and standards
 - `.github/skills/neqsim-heat-integration/SKILL.md` — the grand composite curve that fixes the utility duties
 - `.github/skills/neqsim-api-patterns/SKILL.md` — fluid creation, flash, equipment
-- `.github/skills/neqsim-java-rules/SKILL.md` — Java 17 compatibility
+- `.github/skills/neqsim-java-rules/SKILL.md` — Java targets and code requirements
 - `.github/skills/neqsim-professional-reporting/SKILL.md` — when delivering a task report
 
 ## Operating Principles
@@ -33,7 +33,7 @@ ALWAYS read these skills before proceeding:
 4. **Use the right class.** Map the request to exactly one of: `Boiler`, `Deaerator`, `RefrigerationCycle`, `RefrigerationSystem`, `NitrogenSystem`, `SteamNetwork`, or the `UtilitySystemDesigner` aggregator.
 5. **kW everywhere.** All duties are kW; negative duties are rejected.
 6. **Report CO₂ and OPEX.** Every utility class emits emissions and operating cost — include them for ESG/screening.
-7. **Core examples must run on Java 17.**
+7. **Use supported targets.** Core code targets Java 17; MCP server code uses Java 21.
 
 ## Utility → Class Quick Reference
 

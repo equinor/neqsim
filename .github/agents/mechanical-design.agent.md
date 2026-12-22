@@ -1,7 +1,7 @@
 ---
 name: mechanical-design
 description: "Performs mechanical design and CAPEX for process equipment and systems - wall thickness, pipeline limit states, free span/VIV, pipe-soil, global buckling, corroded-pipe screening, materials, weight, equipment datasheets and AACE-class cost per ASME, API, DNV, ISO and NORSOK. Covers separators, pipelines, exchangers, compressors, valves, vessels, topsides, SURF, subsea and well rollups, with company TR requirements."
-last_verified: "2026-12-21"
+last_verified: "2026-12-19"
 required_skills:
 - neqsim-api-patterns
 - neqsim-standards-lookup
@@ -423,7 +423,7 @@ When extending for new equipment:
 5. Implement `toJson()` with full design report
 
 ## Shared Skills
-- Java 17 rules: See `neqsim-java-rules` skill
+- Java rules: See `neqsim-java-rules` skill
 - API patterns: See `neqsim-api-patterns` skill for fluid/equipment usage
 - Cost estimation: See `neqsim-equipment-cost-estimation` skill for Class-3/4 CAPEX, process/topsides/SURF/well rollups, and `CostEstimateResult` reconciliation (Turton/Peters/Ulrich correlations, CEPCI escalation, material/pressure factors)
 - Subsea & wells: See `neqsim-subsea-and-wells` skill for well casing design (API 5C3) and SURF cost

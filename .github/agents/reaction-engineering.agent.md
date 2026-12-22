@@ -1,6 +1,6 @@
 ---
 name: reaction-engineering
-last_verified: "2026-12-21"
+last_verified: "2026-12-15"
 description: "Designs and simulates chemical reactors using NeqSim — equilibrium (GibbsReactor), kinetic PFR (PlugFlowReactor), CSTR (StirredTankReactor), and stoichiometric reactors. Handles reaction setup, catalyst configuration, conversion analysis, reactor sizing, and integration with upstream/downstream process equipment."
 context_skills:
 - analyze-gibbs-convergence
@@ -23,7 +23,7 @@ Also load when the task touches their topic: analyze-gibbs-convergence, design-r
 ALWAYS read these skills before proceeding:
 - `.github/skills/neqsim-reaction-engineering/SKILL.md` — Reactor patterns, KineticReaction setup, CatalystBed
 - `.github/skills/neqsim-api-patterns/SKILL.md` — Fluid creation, flash, equipment
-- `.github/skills/neqsim-java-rules/SKILL.md` — Java 17 compatibility
+- `.github/skills/neqsim-java-rules/SKILL.md` — Java targets and code requirements
 - `.github/skills/neqsim-standards-lookup/SKILL.md` — Applicable standards
 
 ## Operating Principles

@@ -100,7 +100,7 @@ Do NOT write code examples based on assumptions — always read the source class
 
 ### Language-Specific Rules
 - **Python**: use `from neqsim import jneqsim` gateway (see `neqsim-notebook-patterns` skill)
-- **Java**: Java 17 compatible (see `neqsim-java-rules` skill)
+- **Java**: compatible with the module target (see `neqsim-java-rules` skill)
 - See `neqsim-api-patterns` skill for common code recipes
 
 ### Reference Test
@@ -179,4 +179,4 @@ Follow the structure appropriate to the document type:
 - [ ] `REFERENCE_MANUAL_INDEX.md` updated
 - [ ] Section `index.md` updated
 - [ ] Python examples use `jneqsim` gateway, not raw jpype
-- [ ] Java examples are Java 17 compatible
+- [ ] Java examples use language features available to the supported module target

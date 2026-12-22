@@ -167,7 +167,7 @@ For each ❌ Missing or ⚠️ Partial capability:
 - Used by: [which agents or workflows will use this]
 
 **Acceptance Criteria:**
-- [ ] Compiles with Java 17
+- [ ] Compiles with the supported module target
 - [ ] Has JUnit 5 tests
 - [ ] Matches reference values within [tolerance]
 - [ ] Has complete JavaDoc
@@ -451,7 +451,7 @@ Reference these skills during capability assessment:
 2. Capability map: See `neqsim-capability-map` for structured NeqSim inventory
 3. Input validation: See `neqsim-input-validation` to validate task inputs
 4. Troubleshooting: See `neqsim-troubleshooting` for known failure modes
-5. Java 17 rules: See `neqsim-java-rules` before proposing any Java implementation
+5. Java rules: See `neqsim-java-rules` before proposing any Java implementation
 
 ---
 

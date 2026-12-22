@@ -1,6 +1,6 @@
 ---
 name: process-model
-last_verified: "2026-12-21"
+last_verified: "2026-12-19"
 description: "Builds executable NeqSim process simulations from PVT and plant data, including well-to-export models. Assembles and validates ProcessSystem flowsheets with separators, compressors, heat exchangers, valves, distillation, pipelines, recycles and adjusters. Covers TEG dehydration of wet gas to a water dew point specification, glycol regeneration and still vent balances, gas compression, HP/LP separation, and P&ID valve/action scenarios via neqsim.process.operations or MCP runOperationalStudy."
 required_skills:
 - neqsim-cooling-water
@@ -191,7 +191,7 @@ Choose `includeStreamSummary` for pressure, temperature, rates and gas fraction,
 or `includeOperatingReport` when component fractions are needed.
 
 ## Output Format
-- **Java**: runnable `main()` method, Java 17 compatible.
+- **Java**: runnable `main()` method, compatible with the Java 17 core target. Use no APIs newer than the module target.
 - **Python (Jupyter or runner scripts inside this repo)**: use `devtools/neqsim_dev_setup.py`, `neqsim_init(...)`, and `ns.*` / `ns.JClass(...)` so the simulation uses workspace Java classes from `target/classes`.
 - **Published external/Colab examples only**: the installed `neqsim` package gateway may be used when the notebook is intentionally demonstrating the released package rather than local workspace changes.
 
@@ -315,7 +315,7 @@ double minColdUtility = pinch.getMinColdUtility();
 ```
 
 ## Shared Skills
-- Java 17 rules: See `neqsim-java-rules` skill
+- Java rules: See `neqsim-java-rules` skill
 - API patterns: See `neqsim-api-patterns` skill for fluid/equipment usage
 - Distillation design: See `neqsim-distillation-design` skill for column setup and solver selection
 - Heat integration: See `neqsim-heat-integration` skill for pinch analysis and HEN synthesis
