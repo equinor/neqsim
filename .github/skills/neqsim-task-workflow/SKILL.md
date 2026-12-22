@@ -1385,17 +1385,14 @@ tables. Schema and rules: `neqsim-professional-reporting` Principle 9a.
 
      #### Uncertain Input Parameters (7–10 parameters typical)
 
-     Include resource/reserve estimates when relevant to the decision; do not
-     invent a GIP or STOIIP input for unrelated equipment studies:
-
      | Parameter Type | Example | Distribution | Required? |
      |----------------|---------|--------------|----------|
-     | Resource volume | GIP, STOIIP | Triangular or lognormal | When relevant |
-     | Reservoir conditions | Pressure, temperature | Triangular | When relevant |
-     | Production capacity | Plateau rate, PI | Triangular | When relevant |
-     | Commodity price | Gas/oil price | Triangular | When relevant |
-     | CAPEX | Cost multiplier | Triangular | When relevant |
-     | OPEX | Annual operating cost | Triangular | When relevant |
+     | Resource volume | GIP, STOIIP | Triangular or lognormal | **ALWAYS** |
+     | Reservoir conditions | Pressure, temperature | Triangular | Yes |
+     | Production capacity | Plateau rate, PI | Triangular | Yes |
+     | Commodity price | Gas/oil price | Triangular | Yes (if economics) |
+     | CAPEX | Cost multiplier | Triangular | Yes (if economics) |
+     | OPEX | Annual operating cost | Triangular | Yes (if economics) |
      | Financial | Discount rate | Uniform | Optional |
 
      When using Monte Carlo, state the sampled distributions, correlations,

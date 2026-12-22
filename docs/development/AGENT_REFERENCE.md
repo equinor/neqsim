@@ -328,7 +328,7 @@ Regenerate it whenever documents are added and before finalizing the task.
      - Uses an appropriate method (scenarios, analytical propagation, Monte Carlo,
        or a validated surrogate), states its limits and checks the relevant domain
        against independent data or representative reference-model cases.
-     - Includes resource/reserve uncertainty such as GIP or STOIIP when relevant.
+     - Always includes resource/reserve uncertainty such as GIP or STOIIP.
      - When using Monte Carlo, records distributions, dependence, seed and failures,
        and checks convergence of decision-relevant outputs and percentiles.
      - **Performance optimisation pattern**: Cache expensive NeqSim results that don't
