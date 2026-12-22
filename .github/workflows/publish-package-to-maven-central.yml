@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Reject unqualified modular release
         run: |
-          if [[ -f pom-process.xml || -f pom-processJava8.xml ]]; then
+          if [[ -f pom-process.xml ]]; then
             echo "::error::Modular NeqSim release is blocked until reactor-wide Maven Central deployment, signing and attachments are qualified."
             exit 1
           fi
@@ -35,17 +35,6 @@ jobs:
           fi
 
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-      - name: Set up Maven Central Repository
-        uses: actions/setup-java@v6
-        with:
-          java-version: '8'
-          distribution: 'temurin'
-          server-id: central
-          server-username: MAVEN_USERNAME
-          server-password: MAVEN_PASSWORD
-          gpg-private-key: ${{ secrets.GPG_SIGNING_KEY }}
-          gpg-passphrase: MAVEN_GPG_PASSPHRASE
-          cache: 'maven'
       # Clean Maven cache for critical dependencies to avoid stale class issues
       - name: Clean dependency cache for EJML
         run: |
@@ -54,15 +43,6 @@ jobs:
       # Package an inventory that matches this commit; the generator is stdlib-only.
       - name: Regenerate engineering capability inventory for this release
         run: python3 devtools/build_engineering_coverage.py
-      - name: Test Java 8 process flash
-        run: ./mvnw -B -ntp -f pomJava8.xml -pl :neqsim-process test '-Dtest=ThermodynamicOperationsTest#testFlash' -Dsurefire.failIfNoSpecifiedTests=true -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }}
-      # --- Java 8 artifact ---
-      - name: Publish package (Java 8)
-        run: ./mvnw -f pomJava8.xml -P release --batch-mode clean deploy -DskipTests -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }} -ntp
-        env:
-          MAVEN_USERNAME: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
-          MAVEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
-          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_SIGNING_KEY_PASSWORD }}
       # --- Java 17 artifact ---
       - name: Set up Java 21 environment
         uses: actions/setup-java@v6
@@ -77,10 +57,10 @@ jobs:
           cache: 'maven'
       - name: Test Java 17 process flash
         run: ./mvnw -B -ntp -pl :neqsim-process test '-Dtest=ThermodynamicOperationsTest#testFlash' -Dsurefire.failIfNoSpecifiedTests=true -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }}
-      - name: Install MCP library for its test
-        run: ./mvnw -B -ntp -pl :neqsim-agentic -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }}
-      - name: Test MCP library
-        run: ./mvnw -B -ntp -pl :neqsim-agentic test -Dtest=GeneralCapabilityRunnerTest -Dsurefire.failIfNoSpecifiedTests=true -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }}
+      - name: Install MCP server and process dependency for its test
+        run: ./mvnw -B -ntp -Pserver -pl :neqsim-mcp-server -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }}
+      - name: Test MCP runner
+        run: ./mvnw -B -ntp -f neqsim-mcp-server/pom.xml test -Dneqsim.version=${{ steps.release_version.outputs.version }} -Dtest=GeneralCapabilityRunnerTest -Dsurefire.failIfNoSpecifiedTests=true -Djacoco.skip=true
       - name: Publish package
         run: ./mvnw -P release --batch-mode clean deploy -DskipTests -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }} -ntp
         env:

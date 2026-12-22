@@ -279,7 +279,7 @@ The `ProcessSystem` class is the container for building and running process flow
 
 ### Basic Usage
 
-The following complete Java 8 program builds and runs a valve-and-separator flowsheet. `run()` is
+The following complete Java 17 program builds and runs a valve-and-separator flowsheet. `run()` is
 the normal entry point; with the default settings it delegates to the topology-aware optimized
 dispatcher and falls back conservatively when parallel execution is not suitable.
 

@@ -10,7 +10,7 @@ classes are model-specific implementation details.
 
 ## Complete component-inspection example
 
-This Java 8 example uses a database alias, performs a TP flash, and inspects both system-level
+This Java 17 example uses a database alias, performs a TP flash, and inspects both system-level
 and phase-level component objects. Temperature is in K, pressure is absolute bara, molar mass is
 read in kg/mol, and the log converts it to g/mol only for display.
 

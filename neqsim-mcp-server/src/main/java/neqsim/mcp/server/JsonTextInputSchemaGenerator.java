@@ -38,9 +38,8 @@ public class JsonTextInputSchemaGenerator implements InputSchemaGenerator<Map<St
         JsonArray types = new JsonArray().add(shape).add("string");
         if (isFlashSpecification(argument.name())) {
           types.add("number");
-          property.put("properties", new JsonObject()
-              .put("value", new JsonObject().put("type", "number"))
-              .put("unit", new JsonObject().put("type", "string")));
+          property.put("properties", new JsonObject().put("value", new JsonObject().put("type", "number")).put("unit",
+              new JsonObject().put("type", "string")));
           property.put("required", new JsonArray().add("value"));
         }
         property.put("type", types);

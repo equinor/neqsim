@@ -51,7 +51,7 @@ Before you start, make sure you have:
 | VS Code + Copilot Chat | VS Code marketplace | AI assistance (optional) |
 
 The task-solving toolkit declares Python 3.11 or newer in `devtools/pyproject.toml`.
-NeqSim's Java sources remain Java 8 compatible, but the supported Python gateway requires a
+NeqSim's core Java sources target Java 17, and the supported Python gateway requires a
 Java 17 or newer runtime. Source compatibility is not the same as the runtime prerequisite.
 
 **One-time setup:**
@@ -533,7 +533,7 @@ generator work from any terminal.
 ### OpenAI Codex
 
 Codex reads `AGENTS.md` (repo root) automatically. The `.openapi/codex.yaml`
-sets up the sandbox with Java 8, Maven, Python, and `gh` CLI.
+sets up the sandbox with Java 17, Maven, Python, and `gh` CLI.
 
 Give it a one-shot prompt:
 

@@ -19,10 +19,14 @@ jobs:
   changes:
     name: Detect Java code, build or numerical-data changes
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request'
     outputs:
       run_tests: ${{ steps.decision.outputs.run_tests }}
       run_javadoc: ${{ steps.filter.outputs.run_javadoc }}
+      run_documentation: ${{ steps.filter.outputs.documentation }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -30,29 +34,39 @@ jobs:
           fetch-depth: 0
       - name: Test Java source change classifier
         run: python3 .github/scripts/test_java_source_change_filter.py
+      - name: Test documentation routing
+        run: python3 .github/scripts/test_documentation_junit_tests.py
       - uses: dorny/paths-filter@v4
         id: filter
         with:
+          predicate-quantifier: some-with-excludes
           filters: |
             java_sources:
               - '**/*.java'
+              - '!docs/**'
             other_test_inputs:
               - '**/pom*.xml'
               - 'src/main/resources/**'
               - 'src/test/resources/**'
-              - 'neqsim-agentic/src/main/resources/**'
-              - 'neqsim-agentic/src/test/resources/**'
               - 'neqsim-mcp-server/src/main/resources/**'
               - 'neqsim-mcp-server/src/test/resources/**'
-              - 'docs/**'
               - '.github/workflows/core-run-build-test-and-javadoc.yml'
               - '.github/scripts/java_source_change_filter.py'
               - '.github/scripts/test_java_source_change_filter.py'
               - 'devtools/collect_electrolyte_evidence.py'
               - 'devtools/tests/test_collect_electrolyte_evidence.py'
+              - '!docs/**'
             run_javadoc:
               - '**/*.java'
               - '**/pom*.xml'
+              - '.github/workflows/core-run-build-test-and-javadoc.yml'
+              - '!docs/**'
+            documentation:
+              - 'docs/**'
+              - '**/*.md'
+              - '.github/scripts/documentation-junit-tests.txt'
+              - '.github/scripts/documentation_junit_tests.py'
+              - '.github/scripts/test_documentation_junit_tests.py'
               - '.github/workflows/core-run-build-test-and-javadoc.yml'
       - name: Decide whether JUnit tests are required
         id: decision
@@ -66,9 +80,8 @@ jobs:
           OTHER_TEST_INPUTS_CHANGED: ${{ steps.filter.outputs.other_test_inputs }}
         run: |
           set -euo pipefail
-          # JUnit also reads Java comments and guide text, not just executable tokens.
-          # Until those inputs have a complete dependency inventory, the classifier
-          # is advisory only; it must not suppress source-text or numerical tests.
+          # JUnit also reads Java comments, not just executable tokens.
+          # The classifier is advisory and must not suppress source-text tests.
           if [[ "$EVENT_NAME" == "workflow_dispatch" || "$OTHER_TEST_INPUTS_CHANGED" != "false" || "$JAVA_SOURCES_CHANGED" != "false" ]]; then
             echo "run_tests=true" >> "$GITHUB_OUTPUT"
           else
@@ -81,6 +94,42 @@ jobs:
               echo "::warning::Java classifier failed; full JUnit routing remains enabled"
             fi
           fi
+
+  test_documentation:
+    name: Assert documentation JUnit contracts
+    runs-on: ubuntu-latest
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.run_documentation == 'true'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'maven'
+      - name: Run documentation-reading JUnit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          core_tests=$(python3 .github/scripts/documentation_junit_tests.py core)
+          mcp_tests=$(python3 .github/scripts/documentation_junit_tests.py mcp)
+          # Quarkus resolves the process artifact from the local Maven repository.
+          ./mvnw -B -ntp -pl :neqsim-process -am install \
+            -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
+          ./mvnw -B -ntp -Pserver -pl :neqsim-mcp-server -am test \
+            "-Dtest=$core_tests,$mcp_tests" \
+            "-DexcludedTestGroups=" -Djacoco.skip=true -Dsurefire.failIfNoSpecifiedTests=true
+          python3 .github/scripts/documentation_junit_tests.py core --verify-reports
+          python3 .github/scripts/documentation_junit_tests.py mcp --verify-reports
+      - name: Retain documentation test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: documentation-junit-reports
+          path: |
+            target/surefire-reports/
+            neqsim-mcp-server/target/surefire-reports/
+          if-no-files-found: warn
 
   test_javadoc:
     name: Assert javadoc with Java 21 on Ubuntu
@@ -100,7 +149,7 @@ jobs:
           java-version: '21'
           cache: 'maven'
       - name: Generate javadoc
-        run: mvn compile javadoc:javadoc -ntp
+        run: mvn -Pserver compile javadoc:javadoc -ntp
 
   test_java_matrix:
     name: Assert tests with Java 21 on ${{ matrix.platform }}
@@ -153,7 +202,7 @@ jobs:
             (github.event_name == 'workflow_dispatch' ||
              (github.event_name == 'push' && github.ref == 'refs/heads/master'))
           }}
-        run: mvn -B test -ntp -DskipITs -Dsurefire.forkCount=3
+        run: mvn -B -Pserver test -ntp -DskipITs -Dsurefire.forkCount=3
       - name: Run fast tests on Ubuntu without JaCoCo report
         if: >-
           ${{
@@ -161,7 +210,7 @@ jobs:
             !(github.event_name == 'workflow_dispatch' ||
               (github.event_name == 'push' && github.ref == 'refs/heads/master'))
           }}
-        run: mvn -B test -ntp -DskipITs "-Djacoco.skip=true" -Dsurefire.forkCount=3
+        run: mvn -B -Pserver test -ntp -DskipITs "-Djacoco.skip=true" -Dsurefire.forkCount=3
       - name: Run fast tests on Windows
         if: ${{ !matrix.verify_jacoco }}
         # PR #4484: Temurin 21.0.12.1 on Windows crashed with an access violation
@@ -177,7 +226,7 @@ jobs:
         # Public windows-latest runners have 4 vCPU and 16 GB; three forks at
         # -Xmx3g match the Ubuntu fast-test parallelism. PowerShell splits the
         # unquoted -Dsurefire.forkCount=3 argument, so quote it like jacoco skip.
-        run: mvn -B test -ntp -DskipITs "-Djacoco.skip=true" "-Dsurefire.forkCount=3"
+        run: mvn -B -Pserver test -ntp -DskipITs "-Djacoco.skip=true" "-Dsurefire.forkCount=3"
       - name: Retain fast-test reports
         if: always()
         uses: actions/upload-artifact@v7
@@ -185,7 +234,7 @@ jobs:
           name: fast-test-reports-${{ matrix.platform }}
           path: |
             target/surefire-reports/
-            neqsim-agentic/target/surefire-reports/
+            neqsim-mcp-server/target/surefire-reports/
           if-no-files-found: warn
       - name: Retain JVM crash logs
         if: always()
@@ -199,7 +248,7 @@ jobs:
       - name: Verify JaCoCo report exists
         if: matrix.verify_jacoco && github.event_name == 'push' && github.ref == 'refs/heads/master'
         run: |
-          for report in target/site/jacoco/jacoco.xml neqsim-agentic/target/site/jacoco/jacoco.xml; do
+          for report in target/site/jacoco/jacoco.xml neqsim-mcp-server/target/site/jacoco/jacoco.xml; do
             if [ ! -s "$report" ]; then
               echo "ERROR: JaCoCo report not found or empty: $report"
               exit 1
@@ -210,23 +259,16 @@ jobs:
         if: matrix.verify_jacoco && github.event_name == 'push' && github.ref == 'refs/heads/master'
         uses: codecov/codecov-action@v7
         with:
-          files: target/site/jacoco/jacoco.xml,neqsim-agentic/target/site/jacoco/jacoco.xml
+          files: target/site/jacoco/jacoco.xml,neqsim-mcp-server/target/site/jacoco/jacoco.xml
           name: codecov
           use_oidc: true
           fail_ci_if_error: true
 
   runtime_compatibility:
-    name: Verify packaged library on Java ${{ matrix.java }}
+    name: Verify packaged library on Java 17
     runs-on: ubuntu-latest
     needs: changes
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.run_tests == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - java: '8'
-            pom: pomJava8.xml
-            jar: target/neqsim-runtime-smoke-Java8.jar
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -235,14 +277,14 @@ jobs:
           java-version: '21'
           cache: 'maven'
       - name: Build distribution with JDK 21
-        run: ./mvnw -B -ntp -f "${{ matrix.pom }}" -Drevision=runtime-smoke -Dmaven.test.skip=true -Dmaven.javadoc.skip=true -Djacoco.skip=true clean package
+        run: ./mvnw -B -ntp -Drevision=runtime-smoke -Dmaven.test.skip=true -Dmaven.javadoc.skip=true -Djacoco.skip=true clean package
       - uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
-          java-version: ${{ matrix.java }}
+          java-version: '17'
       - name: Run packaged library on target runtime
         env:
-          JAR: ${{ matrix.jar }}
+          JAR: target/neqsim-runtime-smoke-shaded.jar
         run: |
           cat > "$RUNNER_TEMP/RuntimeSmoke.java" <<'JAVA'
           import neqsim.thermo.system.SystemSrkEos;
@@ -354,10 +396,10 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
-      - name: Install exact core dependency for agentic benchmarks
-        run: mvn -B -ntp -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
+      - name: Install MCP server and process dependency for agentic benchmarks
+        run: mvn -B -ntp -Pserver -pl :neqsim-mcp-server -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
       - name: Run AgentBenchmarkRunner accuracy gate
-        run: mvn -B test -ntp -pl :neqsim-agentic "-Dtest=AgentBenchmark*Test" "-DfailIfNoTests=true" "-Dsurefire.failIfNoSpecifiedTests=true" "-Djacoco.skip=true"
+        run: mvn -B -f neqsim-mcp-server/pom.xml test -ntp "-Dtest=AgentBenchmark*Test" "-DfailIfNoTests=true" "-Dsurefire.failIfNoSpecifiedTests=true" "-Djacoco.skip=true"
       - name: Publish benchmark summary
         if: always()
         run: |
@@ -421,13 +463,13 @@ jobs:
           SHARD_COUNT: ${{ strategy.job-total }}
         run: |
           mapfile -t slow_files < <(
-            grep -rl --include='*.java' '@Tag("slow")' src/test/java neqsim-agentic/src/test/java | sort
+            grep -rl --include='*.java' '@Tag("slow")' src/test/java neqsim-mcp-server/src/test/java | sort
           )
           selected=()
           for index in "${!slow_files[@]}"; do
             if ((index % SHARD_COUNT == SHARD_INDEX)); then
               class_name="${slow_files[$index]#src/test/java/}"
-              class_name="${class_name#neqsim-agentic/src/test/java/}"
+              class_name="${class_name#neqsim-mcp-server/src/test/java/}"
               class_name="${class_name%.java}"
               selected+=("${class_name//\//.}")
             fi
@@ -443,7 +485,7 @@ jobs:
           set -o pipefail
           for attempt in 1 2 3 4; do
             # -U also rechecks missing releases cached by a failed download.
-            if mvn -B -U test -ntp -Dtest="$test_pattern" -Dgroups=slow \
+            if mvn -B -U -Pserver test -ntp -Dtest="$test_pattern" -Dgroups=slow \
               "-DexcludedTestGroups=" "-Djacoco.skip=true" "-Dsurefire.failIfNoSpecifiedTests=false" \
               2>&1 | tee "$RUNNER_TEMP/slow-test-maven-$SHARD_INDEX-$attempt.log"; then
               exit 0
@@ -470,7 +512,7 @@ jobs:
           name: slow-test-reports-${{ matrix.shard }}
           path: |
             target/surefire-reports/
-            neqsim-agentic/target/surefire-reports/
+            neqsim-mcp-server/target/surefire-reports/
           if-no-files-found: warn
       - name: Collect electrolyte assessment evidence
         if: always()

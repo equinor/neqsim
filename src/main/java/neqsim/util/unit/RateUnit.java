@@ -8,7 +8,7 @@ package neqsim.util.unit;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import neqsim.thermo.ThermodynamicConstantsInterface;
+import neqsim.util.constants.PhysicalConstants;
 import neqsim.util.exception.InvalidInputException;
 
 /**
@@ -66,10 +66,9 @@ public class RateUnit extends neqsim.util.unit.BaseUnit implements LinearScaleUn
   public double getConversionFactor(String unit) {
     Unit.validateUnitInput(unit, "unit");
     double mol_m3 = 0.0;
-    double mol_Sm3 = ThermodynamicConstantsInterface.atm
-        / (ThermodynamicConstantsInterface.R * standardStateTemperature);
+    double mol_Sm3 = PhysicalConstants.atm / (PhysicalConstants.R * PhysicalConstants.standardStateTemperature);
     if (boilp < 25) {
-      mol_m3 = ThermodynamicConstantsInterface.atm / (ThermodynamicConstantsInterface.R * standardStateTemperature);
+      mol_m3 = PhysicalConstants.atm / (PhysicalConstants.R * PhysicalConstants.standardStateTemperature);
     } else {
       mol_m3 = 1.0 / (molarmass) * stddens * 1000;
     }

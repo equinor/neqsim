@@ -32,7 +32,7 @@ cd neqsim
 ./mvnw install
 ```
 
-On Windows, run `mvnw.cmd install`. NeqSim source remains compatible with Java 8; the continuous
+On Windows, run `mvnw.cmd install`. NeqSim source remains compatible with Java 17; the continuous
 integration matrix also exercises newer supported JDKs. See the
 [developer setup guide](../development/DEVELOPER_SETUP.md) for platform-specific prerequisites,
 formatting, tests, and troubleshooting.

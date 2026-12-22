@@ -7,7 +7,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.DoubleSupplier;
 import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import neqsim.process.measurementdevice.MeasurementDeviceBaseClass;
 
@@ -214,55 +213,6 @@ public class ModelPredictiveControllerTest extends neqsim.NeqSimTest {
   }
 
   @Test
-  @Disabled("Temporarily disabled due to unstable auto-tune predictions")
-  public void testAutoTuneConfiguresControllerFromHistory() {
-    double ambient = 25.0;
-    double processGain = 0.45;
-    double timeConstant = 28.0;
-    double dt = 1.0;
-
-    SimpleHeaterMeasurement measurement = new SimpleHeaterMeasurement("autoTuneHeater", ambient, timeConstant,
-        processGain);
-
-    ModelPredictiveController controller = new ModelPredictiveController("autoTuneController");
-    controller.setTransmitter(measurement);
-    controller.setControllerSetPoint(ambient + 20.0, "C");
-    controller.setProcessModel(0.1, 5.0);
-    controller.setProcessBias(ambient - 5.0);
-    controller.setPredictionHorizon(8);
-    controller.setWeights(0.5, 0.0, 0.0);
-    controller.setOutputLimits(0.0, 150.0);
-    controller.enableMovingHorizonEstimation(70);
-
-    double previousControl = controller.getResponse();
-    for (int step = 0; step < 200; step++) {
-      controller.runTransient(previousControl, dt);
-      double control = controller.getResponse();
-      measurement.advance(control, dt);
-      previousControl = control;
-      if (step == 120) {
-        controller.setControllerSetPoint(ambient + 30.0, "C");
-      }
-    }
-
-    ModelPredictiveController.AutoTuneResult result = controller.autoTune();
-
-    Assertions.assertTrue(result.isApplied(), "Auto-tune should apply tuning by default");
-    Assertions.assertEquals(controller.getPredictionHorizon(), result.getPredictionHorizon());
-    Assertions.assertEquals(controller.getOutputWeight(), result.getOutputWeight(), 1.0e-12);
-    Assertions.assertEquals(controller.getControlWeight(), result.getControlWeight(), 1.0e-12);
-    Assertions.assertEquals(controller.getMoveWeight(), result.getMoveWeight(), 1.0e-12);
-
-    Assertions.assertEquals(processGain, result.getProcessGain(), 0.1);
-    Assertions.assertEquals(timeConstant, result.getTimeConstant(), 5.0);
-    Assertions.assertEquals(ambient, result.getProcessBias(), 2.0);
-
-    Assertions.assertEquals(processGain, controller.getProcessGain(), 0.1);
-    Assertions.assertEquals(timeConstant, controller.getTimeConstant(), 5.0);
-    Assertions.assertEquals(result.getProcessBias(), controller.getProcessBias(), 1.0e-6);
-  }
-
-  @Test
   public void testAutoTuneWithExternalSamplesRespectsApplyFlag() {
     double bias = 30.0;
     double gain = 0.35;
@@ -334,117 +284,6 @@ public class ModelPredictiveControllerTest extends neqsim.NeqSimTest {
     double[] closingControls = controller.getControlVector();
     Assertions.assertEquals(-6.0, closingControls[0] + closingControls[1] + closingControls[2] - 90.0, 1.0e-6,
         "The aggregate closing move should be measured from applied feedback");
-  }
-
-  @Test
-  @Disabled("Temporarily disabled until quality constraint biasing is stabilised")
-  public void testModelPredictiveControllerHandlesQualityConstraints() {
-    Map<String, Double> baseComposition = new LinkedHashMap<>();
-    baseComposition.put("light", 0.75);
-    baseComposition.put("mid", 0.18);
-    baseComposition.put("heavy", 0.07);
-    double baseRate = 1.2;
-
-    SyntheticQualityProcess process = new SyntheticQualityProcess(50.0, 40.0, baseComposition, baseRate);
-    QualityMeasurement qualityAMeasurement = new QualityMeasurement("qualityA", "qa", process::getQualityA);
-    QualityMeasurement qualityBMeasurement = new QualityMeasurement("qualityB", "qb", process::getQualityB);
-
-    ModelPredictiveController controller = new ModelPredictiveController("qualityMpc");
-    controller.configureControls("mv1", "mv2");
-    controller.setPrimaryControlIndex(1);
-    controller.setInitialControlValues(50.0, 40.0);
-    controller.setControlLimits("mv1", 32.0, 70.0);
-    controller.setControlLimits("mv2", 28.0, 65.0);
-    controller.setControlWeights(0.4, 0.6);
-    controller.setMoveWeights(0.2, 0.2);
-    controller.setPreferredControlVector(35.0, 30.0);
-    controller.setControlMoveLimits("mv1", -4.0, 5.0);
-    controller.setControlMoveLimits("mv2", -3.0, 4.5);
-    controller.addQualityConstraint(ModelPredictiveController.QualityConstraint.builder("qualityA")
-        .measurement(qualityAMeasurement).unit("qa").limit(-6.0).margin(0.2).controlSensitivity(0.12, -0.45)
-        .compositionSensitivity("mid", 4.0).compositionSensitivity("heavy", 12.0).rateSensitivity(1.2).build());
-    controller.addQualityConstraint(ModelPredictiveController.QualityConstraint.builder("qualityB")
-        .measurement(qualityBMeasurement).unit("qb").limit(6.8).margin(0.2).controlSensitivity(-0.06, 0.15)
-        .compositionSensitivity("mid", 8.0).compositionSensitivity("heavy", 15.0).rateSensitivity(0.9).build());
-
-    controller.updateFeedConditions(baseComposition, baseRate);
-    process.updateFeed(baseComposition, baseRate);
-
-    double dt = 1.0;
-    double previousMv1 = controller.getControlValue("mv1");
-    double previousMv2 = controller.getControlValue("mv2");
-    for (int step = 0; step < 10; step++) {
-      controller.runTransient(Double.NaN, dt);
-      double mv1 = controller.getControlValue("mv1");
-      double mv2 = controller.getControlValue("mv2");
-      Assertions.assertTrue(mv1 - previousMv1 >= -4.0 - 1.0e-9 && mv1 - previousMv1 <= 5.0 + 1.0e-9);
-      Assertions.assertTrue(mv2 - previousMv2 >= -3.0 - 1.0e-9 && mv2 - previousMv2 <= 4.5 + 1.0e-9);
-      previousMv1 = mv1;
-      previousMv2 = mv2;
-      process.applyControl(mv1, mv2);
-      process.updateFeed(baseComposition, baseRate);
-    }
-
-    double baselineControl1 = controller.getControlValue("mv1");
-    double baselineControl2 = controller.getControlValue("mv2");
-    Assertions.assertTrue(baselineControl1 < 50.0, "Optimisation should reduce control 1 from the initial point");
-    Assertions.assertTrue(baselineControl2 < 40.0, "Optimisation should reduce control 2 from the initial point");
-    Assertions.assertTrue(process.getQualityA() <= -6.0 + 1.0e-6,
-        "Quality A should stay within specification at baseline");
-    Assertions.assertTrue(process.getQualityB() <= 6.8 + 1.0e-6,
-        "Quality B should stay within specification at baseline");
-
-    Map<String, Double> heavyFeed = new LinkedHashMap<>(baseComposition);
-    heavyFeed.put("light", heavyFeed.get("light") - 0.06);
-    heavyFeed.put("mid", heavyFeed.get("mid") + 0.04);
-    heavyFeed.put("heavy", heavyFeed.get("heavy") + 0.02);
-    double heavyRate = 1.7;
-
-    controller.updateFeedConditions(heavyFeed, heavyRate);
-    controller.runTransient(Double.NaN, dt);
-    double predictedControl1 = controller.getControlValue("mv1");
-    double predictedControl2 = controller.getControlValue("mv2");
-    Assertions.assertTrue(
-        predictedControl1 - previousMv1 >= -4.0 - 1.0e-9 && predictedControl1 - previousMv1 <= 5.0 + 1.0e-9);
-    Assertions.assertTrue(
-        predictedControl2 - previousMv2 >= -3.0 - 1.0e-9 && predictedControl2 - previousMv2 <= 4.5 + 1.0e-9);
-    double predictedQualityA = controller.getPredictedQuality("qualityA");
-    double predictedQualityB = controller.getPredictedQuality("qualityB");
-    Assertions.assertTrue(predictedControl1 > baselineControl1 + 1.0e-6,
-        "Controller should anticipate the heavier feed by increasing control 1");
-    Assertions.assertTrue(predictedControl2 > baselineControl2 + 1.0e-6,
-        "Controller should anticipate the heavier feed by increasing control 2");
-    Assertions.assertTrue(predictedQualityA <= -6.0 + 0.3);
-    Assertions.assertTrue(predictedQualityB <= 6.8 + 0.3);
-
-    process.applyControl(predictedControl1, predictedControl2);
-    process.updateFeed(heavyFeed, heavyRate);
-
-    for (int step = 0; step < 6; step++) {
-      controller.updateFeedConditions(heavyFeed, heavyRate);
-      controller.runTransient(Double.NaN, dt);
-      double mv1 = controller.getControlValue("mv1");
-      double mv2 = controller.getControlValue("mv2");
-      Assertions.assertTrue(mv1 - previousMv1 >= -4.0 - 1.0e-9 && mv1 - previousMv1 <= 5.0 + 1.0e-9);
-      Assertions.assertTrue(mv2 - previousMv2 >= -3.0 - 1.0e-9 && mv2 - previousMv2 <= 4.5 + 1.0e-9);
-      previousMv1 = mv1;
-      previousMv2 = mv2;
-      process.applyControl(mv1, mv2);
-      process.updateFeed(heavyFeed, heavyRate);
-    }
-
-    double disturbedControl1 = controller.getControlValue("mv1");
-    double disturbedControl2 = controller.getControlValue("mv2");
-    Assertions.assertTrue(disturbedControl1 >= predictedControl1 - 1.0e-9);
-    Assertions.assertTrue(disturbedControl2 >= predictedControl2 - 1.0e-9);
-    Assertions.assertTrue(disturbedControl1 > baselineControl1,
-        "Control 1 should increase relative to the base case after the disturbance");
-    Assertions.assertTrue(disturbedControl2 > baselineControl2,
-        "Control 2 should increase relative to the base case after the disturbance");
-    Assertions.assertTrue(process.getQualityA() <= -6.0 + 1.0e-6,
-        "Quality A constraint should remain satisfied after the disturbance");
-    Assertions.assertTrue(process.getQualityB() <= 6.8 + 1.0e-6,
-        "Quality B constraint should remain satisfied after the disturbance");
   }
 
   @Test
@@ -542,33 +381,6 @@ public class ModelPredictiveControllerTest extends neqsim.NeqSimTest {
         "Moving horizon estimator should update when ingesting plant data");
     Assertions.assertTrue(Double.isFinite(controller.getLastAppliedControl()),
         "Controller should track the latest applied control from the plant sample");
-  }
-
-  @Test
-  @Disabled("Temporarily disabled while manual quality baseline handling is revised")
-  public void testQualityMeasurementUpdateAppliesManualSamples() {
-    ModelPredictiveController controller = new ModelPredictiveController("qualityFusion");
-    controller.configureControls("heaterDuty");
-    controller.setInitialControlValues(0.0);
-    controller.setControlLimits("heaterDuty", -5.0, 5.0);
-    controller.setControlWeights(1.0);
-    controller.setMoveWeights(0.1);
-    controller.setPreferredControlVector(0.0);
-
-    ModelPredictiveController.QualityConstraint constraint = ModelPredictiveController.QualityConstraint.builder("spec")
-        .limit(9.5).margin(0.0).controlSensitivity(0.4).build();
-    controller.addQualityConstraint(constraint);
-
-    controller.runTransient(Double.NaN, 1.0, UUID.randomUUID());
-    double predictedWithoutManual = controller.getPredictedQuality("spec");
-
-    controller.setInitialControlValues(0.0);
-    controller.updateQualityMeasurement("spec", 7.5);
-    controller.runTransient(Double.NaN, 1.0, UUID.randomUUID());
-    double predictedWithManual = controller.getPredictedQuality("spec");
-
-    Assertions.assertTrue(predictedWithoutManual > predictedWithManual,
-        "Manual quality measurements should override the default limit baseline");
   }
 
   /** Forecast samples evaluate the first-order response at finite multiples of the sample interval. */

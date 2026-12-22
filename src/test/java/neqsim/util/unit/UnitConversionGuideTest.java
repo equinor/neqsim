@@ -89,7 +89,7 @@ class UnitConversionGuideTest {
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     assertNotNull(compiler, "The documentation examples require a JDK, as does the Maven build");
     StringWriter diagnostics = new StringWriter();
-    List<String> options = new ArrayList<>(Arrays.asList("-source", "8", "-target", "8", "-classpath",
+    List<String> options = new ArrayList<>(Arrays.asList("--release", "17", "-classpath",
         System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")), "-d",
         output.toString()));
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {

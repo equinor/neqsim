@@ -139,6 +139,23 @@ NeqSimExperimentDatabase.getExperimentData("VLE_CH4_CO2");
 
 For comprehensive unit conversion documentation, see **[Unit Conversion Guide](unit_conversion)**.
 
+### Shared constants and modularization
+
+`neqsim.util.constants.PhysicalConstants` is the authoritative, thermo-independent
+source for the existing physical constants. Values, spellings and reference-state
+conventions are unchanged; these are legacy NeqSim values, not updated CODATA values.
+`ThermodynamicConstantsInterface` retains its declared public fields as compile-time
+aliases, so existing thermo consumers and reflective field lookup remain supported.
+`PressureUnit` and `RateUnit` use the utility constants directly, including the
+288.15 K standard-volume basis already used by the legacy rate conversions.
+
+This is preparation for separate artifacts, **not an independent utilities JAR**.
+`BaseUnit` still implements `ThermodynamicConstantsInterface` to preserve existing
+assignments, casts, subclasses and serialization. That inherited dependency remains
+until an approved compatibility migration; other thermo/process integrations in
+`neqsim.util` also require separate work. See
+[the unit-decoupling issue](https://github.com/equinor/neqsim/issues/5380).
+
 ### Quick Reference
 
 ```java

@@ -13,12 +13,13 @@
 
 ## Hard constraints (CI fails otherwise)
 
-- **Java 8 everywhere, tests included.** Never `var`, `List.of/Set.of/Map.of`,
-  `String.repeat` (use `StringUtils.repeat`), `isBlank/strip/lines` (use `trim()`),
-  text blocks, records, pattern-matching `instanceof`, `Optional.isEmpty()`.
+- **Java 17 core, Java 21 MCP server.** Core sources and tests compile with
+  `--release 17`; MCP server sources use Java 21. Build with JDK 21 or newer.
 - **Logging:** Log4j2 only (`private static final Logger logger = LogManager.getLogger(X.class);`,
   parameterized `logger.info("{}", v)`). Never `System.out/err.println`, also not in tests or examples.
-- **Spotless and staging:** After Java edits, run `./mvnw spotless:apply` (`.\mvnw.cmd` on Windows).
+- **Spotless and staging:** After Java edits, run `bash devtools/run_spotless.sh apply`
+  (or both the root and `neqsim-mcp-server/pom.xml` Spotless goals directly).
+  This formats core and MCP Java sources. (`.\mvnw.cmd` on Windows for direct Maven goals.)
   CI runs `spotless:check`; never use `--no-verify`. In all agent workflows, stage only when the user
   asks to stage or commit, and use explicit paths or hunks.
 - **JavaDoc on every class and method, private included:** description, `@param` for each
@@ -45,8 +46,8 @@
   run the current source, PMD and SpotBugs checks in `docs/development/CODE_HEALTH.md` locally
   with JDK 21 or newer; exact vendor and patch versions are not required. Generate fresh reports
   and inspect findings outside the blocking rules as well. The GitHub Actions check remains
-  authoritative for CI. Keep `pom.xml` and
-  `pomJava8.xml` coordinated and test dependency changes on actual Java 8. Do not loosen a
+  authoritative for CI. Keep the root and module POMs coordinated where they
+  declare the same dependencies. Do not loosen a
   blocking rule merely to make a PR green. Record commands and exact-head results.
 - **Ruff is a required pre-push gate for Python changes:** run
   `uvx --from ruff==0.17.6 ruff check <changed .py/.ipynb files>` from the repository root.
@@ -79,7 +80,7 @@
   `test_no_implicit_interactive_login.py`; exceptions need `# quiet-ok: <reason>` / `# interactive-ok: <reason>`.
   Full rule: "Quiet by default" in each skills/agents repo's `CONTRIBUTING.md`.
 - **Agent/MCP coverage:** CI and release builds regenerate
-  `neqsim-agentic/src/main/resources/neqsim/mcp/engineering-coverage.json`; don't regenerate it routinely or edit it by
+  `neqsim-mcp-server/src/main/resources/neqsim/mcp/engineering-coverage.json`; don't regenerate it routinely or edit it by
   hand (merge conflicts: `docs/development/ENGINEERING_CAPABILITY_COVERAGE.md`). Register engineering
   operations with routes and evidence in `devtools/engineering_capabilities.json`; source presence is
   not validation.
@@ -119,10 +120,11 @@ and `@code-review` for independent code review. Commands and blocking rules live
 
 ## Running calculations
 
-- **MCP first:** for a single flash/PVT/process/standards/sizing calculation use a curated
+- **Prefer MCP:** for a single flash/PVT/process/standards/sizing calculation, prefer a curated
   `mcp_neqsim_*` tool (confirm fields with `getSchema`/`validateInput`), then `runCapability`
-  (`search` → `inspectApi` → invoke). Write Python/Java only for loops, plotting, state,
-  notebooks, reports, or inside `/solve-task`. If NeqSim lacks a capability, add it in Java + tests.
+  (`search` → `inspectApi` → invoke). Use a reproducible Python or Java calculation when it is
+  better suited to the request, especially when testing checkout behavior against a different MCP
+  version. State the calculation source and version. If NeqSim lacks a capability, add it in Java + tests.
 - **Python:** use the interpreter selected by the user, the session hook or the parent workflow;
   else `NEQSIM_PYTHON` if set; else the interpreter that already has `neqsim` and the task toolkit
   installed (`neqsim doctor` names it). Always call it by absolute path (`<python>` in examples);
@@ -139,8 +141,8 @@ and `@code-review` for independent code review. Commands and blocking rules live
 - **Build/test:** `mvnw.cmd install`; focused core test `mvnw.cmd -pl :neqsim-process test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
   For a focused MCP/agent-tooling test (`neqsim.mcp`, `util.agentic`, `util.validation` facade, `integration`),
   first install core with `mvnw.cmd -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true`,
-  then use `mvnw.cmd -pl :neqsim-agentic test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
-  For Java 8 use `-f pomJava8.xml` on both commands. Do not suppress missing-test failures globally.
+  then use `mvnw.cmd -f neqsim-mcp-server/pom.xml test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
+  The core artifact requires Java 17 or newer. Do not suppress missing-test failures globally.
   Static analysis `checkstyle:check spotbugs:check pmd:check`.
 - **Layering:** `ArchitectureLayeringTest` (core) fails when thermo/standards, fluidmechanics, pvtsimulation or
   `process.equipment` reach into a higher layer; move the type down instead of adding an exception
@@ -195,8 +197,9 @@ and `@code-review` for independent code review. Commands and blocking rules live
 
 ## Solving engineering tasks
 
-Use the `solve-task` agent; its workflow is the `neqsim-task-workflow` skill (load per phase).
-Non-negotiables:
+For substantial or explicitly requested studies, design, safety/compliance decisions, and
+notebook or report deliverables, use the `solve-task` agent and its `neqsim-task-workflow` skill.
+For these formal tasks:
 
 1. **Create the task folder first:** `neqsim new-task "title" --type X --author "Name" --prompt "<verbatim request>"`
   (`neqsim` not found → `<python> -m neqsim_cli ...`, same arguments). Root:
@@ -223,10 +226,10 @@ Non-negotiables:
    language from `report.language`. Hand-written prose goes in
    `step3_report/report_sections.json` — **never open, edit or copy `generate_report.py`**
    (~320 KB). The report run also writes `WORK_RECORD.md`; fill its narrative blocks.
-6. **Improve the tooling every task** (Java + JUnit for NeqSim gaps, `SKILL.md`/`*.agent.md`
-   for tooling gaps), commit and push each fix to the repo that owns it, and record it in
-   `neqsim_improvements.md` and `results.json` `improvements` (or state that nothing was needed).
-   Never commit task output or company data to a code repo.
+6. **Capture material tooling gaps:** record their impact and any improvements in
+   `neqsim_improvements.md` and `results.json` `improvements` (or state that none were found).
+   Fix a gap in its owning repository when appropriate to the task and authorized scope;
+   otherwise record limitations and follow-up. Never commit task output or company data.
 7. **Close the loop upstream.** Prefer the connected GitHub capability when available or required.
    Honor existing user/campaign authorization for issues and PRs; otherwise ask once whether
    to file it on `equinor/neqsim` now: `neqsim file-issue <task>` (`--list` to preview, `--pr` to
@@ -238,7 +241,8 @@ Non-negotiables:
    a form is not a filed issue. Details: `neqsim-task-workflow` §6.4.
 8. Close with a privacy-safe `docs/development/TASK_LOG.md` entry.
 
-Quick tasks skip the ceremony: answer with units, assumptions and a validation note.
+Quick answers can include bounded, low-consequence screenings or comparisons: provide units,
+assumptions, validation and limitations, and do not present screening as design approval.
 
 ## Token budget (every call resends the whole context)
 
@@ -259,9 +263,9 @@ Full rules: AGENT_REFERENCE.md Part B.
 
 ## Continuous improvement
 
-Improving the docs, agents and skills used — and their hand-offs — is part of every task, not a
-follow-up. Fix missing patterns, API signatures and gotchas in the owning `SKILL.md`/`*.agent.md`,
-add cross-references both ways, and keep site-specific detail in the enterprise repos.
+Record material gaps in the docs, agents, skills and their hand-offs. Fix them when appropriate
+to the task and authorized scope; otherwise document the limitation and follow-up. Keep
+site-specific detail in the enterprise repos.
 
 **Where new agents, skills and tooling go (mandatory):**
 - Equinor- or company-specific content (internal systems, shares, asset data, TRs, policy) goes in
