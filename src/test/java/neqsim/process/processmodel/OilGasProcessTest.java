@@ -210,7 +210,9 @@ public class OilGasProcessTest extends neqsim.NeqSimTest {
     operations.run();
     assertEquals(6.9999999, gassplitter.getSplitStream(0).getFlowRate("MSm3/day"), 1e-2);
     assertEquals(0.0, gassplitter.getSplitStream(1).getFlowRate("MSm3/day"), 1e-2);
-    assertEquals(4019.7743436587402,
+    // The default map has one speed line, whose surge point is 70 % of the design flow.
+    double surgeFlow = 0.7 * gas_from_separator.getFlowRate("m3/hr");
+    assertEquals(surgeFlow,
         gascompressor.getCompressorChart().getSurgeCurve().getSurgeFlow(gascompressor.getPolytropicFluidHead()), 1);
     assertEquals(90.0, gascompressor.getOutletPressure(), 1e-1);
 
@@ -219,26 +221,27 @@ public class OilGasProcessTest extends neqsim.NeqSimTest {
     // assertEquals(4.00961638,
     // gassplitter.getSplitStream(1).getFlowRate("MSm3/day"), 1e-4);
     assertEquals(1.999999999999, gassplitter.getSplitStream(0).getFlowRate("MSm3/day"), 1e-2);
-    assertEquals(4267.45,
-        gascompressor.getCompressorChart().getSurgeCurve().getSurgeFlow(gascompressor.getPolytropicFluidHead()), 200);
-    assertEquals(4141.5758479, gascompressor.getInletStream().getFlowRate("m3/hr"), 200);
+    assertEquals(surgeFlow,
+        gascompressor.getCompressorChart().getSurgeCurve().getSurgeFlow(gascompressor.getPolytropicFluidHead()), 1);
+    assertEquals(surgeFlow, gascompressor.getInletStream().getFlowRate("m3/hr"), 5);
     assertEquals(97.2, gascompressor.getOutletPressure(), 10);
 
     gas_from_separator.setFlowRate(8.0, "MSm3/day");
     operations.run();
     assertEquals(1.0000000000014376E-6, gassplitter.getSplitStream(1).getFlowRate("MSm3/day"), 1e-1);
     assertEquals(8.000000000000004, gassplitter.getSplitStream(0).getFlowRate("MSm3/day"), 1e-2);
-    assertEquals(3904.12678666,
-        gascompressor.getCompressorChart().getSurgeCurve().getSurgeFlow(gascompressor.getPolytropicFluidHead()), 200);
+    assertEquals(surgeFlow,
+        gascompressor.getCompressorChart().getSurgeCurve().getSurgeFlow(gascompressor.getPolytropicFluidHead()), 1);
     assertEquals(82.9996466370654, gascompressor.getOutletPressure(), 5);
 
     gas_from_separator.setFlowRate(0.5, "MSm3/day");
 
     operations.run();
-    assertEquals(5.100000001042, gassplitter.getSplitStream(1).getFlowRate("MSm3/day"), 0.5);
+    // Surge flow in standard units (4.9 MSm3/day) minus the net 0.5 MSm3/day
+    assertEquals(4.4, gassplitter.getSplitStream(1).getFlowRate("MSm3/day"), 0.5);
     assertEquals(0.4999999999999994, gassplitter.getSplitStream(0).getFlowRate("MSm3/day"), 5e-2);
-    assertEquals(4267.0,
-        gascompressor.getCompressorChart().getSurgeCurve().getSurgeFlow(gascompressor.getPolytropicFluidHead()), 200);
+    assertEquals(surgeFlow,
+        gascompressor.getCompressorChart().getSurgeCurve().getSurgeFlow(gascompressor.getPolytropicFluidHead()), 1);
     assertEquals(97.2, gascompressor.getOutletPressure(), 10);
   }
 }

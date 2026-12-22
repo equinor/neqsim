@@ -193,6 +193,8 @@ public class Compressor extends TwoPortEquipment
   private transient DoubleUnaryOperator speedReplayHead;
   /** Absolute pressure tolerance for the speed solver, in bar. */
   private static final double SPEED_SOLVE_PRESSURE_TOLERANCE = 1.0e-3;
+  /** Maximum number of map evaluations used to bring a compressor out of surge. */
+  private static final int MAX_ANTI_SURGE_FLOW_ATTEMPTS = 32;
   /** Pressure target or result in the configured pressure unit. */
   public double pressure = 0.0;
   /** Current compressor speed in rpm. */
@@ -1886,6 +1888,12 @@ public class Compressor extends TwoPortEquipment
               z_inlet = VegaProps[1];
             }
 
+            // The map sees the gross flow once the embedded anti-surge control recycles gas.
+            double netFlow = actualFlowRate;
+            actualFlowRate = antiSurgeProtectedFlow(netFlow, currentSpeed);
+            if (!Double.isFinite(actualFlowRate)) {
+              break;
+            }
             double polytropEff = applyInletGuideVaneEfficiency(
                 getCompressorChart().getPolytropicEfficiency(actualFlowRate, currentSpeed));
             if (!Double.isFinite(polytropEff) || polytropEff <= 0.0 || polytropEff > 100.0) {
@@ -1938,11 +1946,14 @@ public class Compressor extends TwoPortEquipment
             boolean useSecant = ptcSpeedSolve && !limitSpeed && Double.isFinite(dResidual_dSpeed)
                 && dResidual_dSpeed > 1e-6 && residualMagnitude < Math.abs(previousResidual);
             if (!useSecant) {
-              // Differentiate the pressure or selected-method head residual with respect to speed
+              // Differentiate the pressure or selected-method head residual with respect to speed.
+              // Recycle steps from zero to a finite rate at the surge line, so stay on the current branch.
+              double flowDelta = actualFlowRate > netFlow ? antiSurgeProtectedFlow(netFlow, currentSpeed + deltaSpeed)
+                  : actualFlowRate;
               double polytropEffDelta = applyInletGuideVaneEfficiency(
-                  getCompressorChart().getPolytropicEfficiency(actualFlowRate, currentSpeed + deltaSpeed));
+                  getCompressorChart().getPolytropicEfficiency(flowDelta, currentSpeed + deltaSpeed));
               double polytropicHeadDelta = applyInletGuideVaneHead(
-                  getCompressorChart().getPolytropicHead(actualFlowRate, currentSpeed + deltaSpeed));
+                  getCompressorChart().getPolytropicHead(flowDelta, currentSpeed + deltaSpeed));
               double nDelta = 1.0 / (1.0 - (kappa - 1.0) / kappa * 1.0 / (polytropEffDelta / 100.0));
               double polytropicFluidHeadDelta = (getCompressorChart().getHeadUnit().equals("meter"))
                   ? polytropicHeadDelta / 1000.0 * 9.81
@@ -2095,7 +2106,7 @@ public class Compressor extends TwoPortEquipment
               recycleAttempts++;
               chartFlowRatio = controlledFlow / netFlow;
               if (!Double.isFinite(chartFlowRatio) || controlledFlow <= actualFlowRate || !(netFlow > 0.0)
-                  || recycleAttempts > 32) {
+                  || recycleAttempts > MAX_ANTI_SURGE_FLOW_ATTEMPTS) {
                 getThermoSystem().setMultiPhaseCheck(originalMultiPhaseCheck);
                 throw new ChartOperatingPointException("Cannot establish anti-surge flow for " + getName() + " at "
                     + actualFlowRate + " m3/hr. Check the surge curve and control factor.");
@@ -3739,6 +3750,40 @@ public class Compressor extends TwoPortEquipment
   @Override
   public AntiSurge getAntiSurge() {
     return antiSurge;
+  }
+
+  /**
+   * Calculates the inlet flow that the compressor map sees with the embedded anti-surge control.
+   *
+   * <p>
+   * The rule equals the fixed-speed calculation: when the net flow is inside surge at the given speed, the map flow is
+   * raised to the surge flow times the surge control factor. The anti-surge state is not changed, so the method can be
+   * used for trial speeds.
+   * </p>
+   *
+   * @param netFlow net suction flow in m3/hr
+   * @param trialSpeed compressor speed in rpm
+   * @return the net flow when no recycle is needed, the controlled gross flow in m3/hr when it is, or NaN when no
+   * protected flow exists at this speed
+   */
+  private double antiSurgeProtectedFlow(double netFlow, double trialSpeed) {
+    if (!getAntiSurge().isActive()) {
+      return netFlow;
+    }
+    double mapFlow = netFlow;
+    for (int attempt = 0; attempt <= MAX_ANTI_SURGE_FLOW_ATTEMPTS; attempt++) {
+      double chartHead = applyInletGuideVaneHead(getCompressorChart().getPolytropicHead(mapFlow, trialSpeed));
+      if (!getCompressorChart().getSurgeCurve().isSurge(chartHead, mapFlow)) {
+        return mapFlow;
+      }
+      double controlledFlow = getAntiSurge().getSurgeControlFactor()
+          * getCompressorChart().getSurgeCurve().getSurgeFlow(chartHead);
+      if (!Double.isFinite(controlledFlow) || controlledFlow <= mapFlow) {
+        return Double.NaN;
+      }
+      mapFlow = controlledFlow;
+    }
+    return Double.NaN;
   }
 
   /**
