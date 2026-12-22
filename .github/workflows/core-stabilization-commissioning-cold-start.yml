@@ -1,4 +1,4 @@
-name: "[Core] Stabilization Cold Start"
+name: "[Core] Stabilization Commissioning Cold Start"
 
 on:
   workflow_dispatch:
@@ -13,7 +13,7 @@ on:
       - 'src/test/java/neqsim/process/equipment/separator/SeparatorConservativeTransientEnergyIntegrationTest.java'
       - 'docs/simulation/operating_procedure_execution.md'
       - 'docs/process/equipment/separators.md'
-      - '.github/workflows/core-stabilization-cold-start.yml'
+      - '.github/workflows/core-stabilization-commissioning-cold-start.yml'
 
 permissions:
   contents: read

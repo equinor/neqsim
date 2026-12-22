@@ -1,4 +1,4 @@
-name: "[Publish] Create Release After Merge"
+name: "[Publish] Create Versioned GitHub Release"
 permissions:
   contents: read
 

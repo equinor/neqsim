@@ -108,9 +108,9 @@ either. GitHub doesn't start normal workflow runs for a push made with
 approves them.
 
 Released JARs, MCP server builds and the NeqSim runtime image use an inventory
-generated from the commit they package. `publish-create-release-after-merge.yml`,
+generated from the commit they package. `publish-create-versioned-github-release.yml`,
 `publish-package-to-maven-central.yml`, `publish-build-mcp-server-release.yml`
-and `publish-neqsim-image.yml` regenerate it before packaging. The core JAR and
+and `publish-build-and-publish-neqsim-docker-image.yml` regenerate it before packaging. The core JAR and
 runtime image builds run `GeneralCapabilityRunnerTest` against the regenerated
 resource before packaging. The MCP release builds run
 `test_capability_protocol.py` against the packaged server before uploading it.

@@ -13,7 +13,7 @@ import yaml
 MAVEN_NAMESPACE = {"m": "http://maven.apache.org/POM/4.0.0"}
 WORKFLOW = (
     Path(__file__).resolve().parents[2]
-    / ".github/workflows/publish-create-release-after-merge.yml"
+    / ".github/workflows/publish-create-versioned-github-release.yml"
 )
 
 
@@ -249,7 +249,9 @@ class ReleaseVersionGateTest(unittest.TestCase):
 
     def test_core_image_only_publishes_matching_release_without_implicit_latest(self):
         workflow = yaml.safe_load(
-            WORKFLOW.with_name("publish-neqsim-image.yml").read_text(encoding="utf-8")
+            WORKFLOW.with_name(
+                "publish-build-and-publish-neqsim-docker-image.yml"
+            ).read_text(encoding="utf-8")
         )
         jobs = workflow["jobs"]
         build = jobs["build_and_push"]

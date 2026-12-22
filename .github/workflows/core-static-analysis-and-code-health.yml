@@ -1,4 +1,4 @@
-name: "[AI] Code Health"
+name: "[Core] Static Analysis and Code Health"
 
 permissions:
   contents: read
