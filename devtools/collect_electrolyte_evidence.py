@@ -317,6 +317,18 @@ ASSESSMENTS = (
         ),
     ),
     (
+        "PitzerCo2PureWaterPressureAssessmentTest",
+        "pitzer-co2-guo2014-pure-water-pressure-holdout.csv",
+        8,
+        "co2_water_solubility_guo2014.csv",
+    ),
+    (
+        "PitzerCo2PureWaterPressureAssessmentTest",
+        "pitzer-co2-guo2014-pure-water-pressure-holdout-summary.csv",
+        1,
+        "co2_water_solubility_guo2014.csv",
+    ),
+    (
         NEUTRAL_GAS_PRODUCER,
         "neutral-gas-h2-elegancy2019.csv",
         9,
@@ -495,6 +507,10 @@ PROVENANCE_BY_PRODUCER = {
     ),
     "PitzerKClLatrach2025TransferAssessmentTest": (
         "src/test/resources/data/chemistry_benchmarks/pitzer_kcl_latrach2025_transfer_matrix.md"
+    ),
+    "PitzerCo2PureWaterPressureAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "co2_water_guo2014_pressure_holdout.md"
     ),
     "ElectrolyteCPAMMMousaviLoadingKernelAssessmentTest": (
         "src/test/resources/data/chemistry_benchmarks/electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md"

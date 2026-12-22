@@ -186,6 +186,7 @@ species.
 | IAPWS G7-04, [Henry guideline](https://iapws.org/technical-guidance/release/HenGuide) | He, Ne, Ar, Kr, Xe, H2, N2, O2, CO, CO2, H2S, CH4, C2H6, SF6 in H2O | same equation and standard state; Table 2 fitted ranges; Table 6 check values at 300/400/500/600 K | guideline states that publication in whole or in part is permitted with attribution | adopted coefficients, ranges, equations, and 56 published check values |
 | Sander (2023), [DOI 10.5194/acp-23-10901-2023](https://doi.org/10.5194/acp-23-10901-2023) | water-solvent compilation | standardized alternative Henry definitions and conversions | article and supplement are CC BY 4.0 | terminology and conversion cross-check; no values adopted |
 | NIST Chemistry WebBook SRD 69, [CO2](https://webbook.nist.gov/cgi/cbook.cgi?ID=C124389&Mask=10), [CH4](https://webbook.nist.gov/cgi/cbook.cgi?ID=C74828&Mask=10), and [N2](https://webbook.nist.gov/cgi/cbook.cgi?ID=C7727379&Mask=10) Henry data | three gases in water near ambient temperature | solubility-form values and temperature parameters; conventions require conversion before comparison | compilation is copyright protected | read-only independent screening index; no values copied |
+| Guo et al. (2014), [DOI 10.1016/j.fluid.2014.08.032](https://doi.org/10.1016/j.fluid.2014.08.032) | CO2 in pure water | 131 Raman measurements, 273.15–573.15 K and 10–120 MPa; total pressure and molality per kg water | original source plus AquaSolDB v2.1 CC BY 4.0 transcription, version DOI [10.5281/zenodo.23470595](https://doi.org/10.5281/zenodo.23470595) | complete source family frozen as an independent no-fit pressure holdout; the predeclared 313.15 K isotherm is the bounded executable matrix |
 | USGS PHREEQC 3.9.0, [`pitzer.dat` provenance and license](pitzer_parameter_provenance.md) | ionic and neutral Pitzer interaction families | molality scale, PHREEQC six-term temperature functions, explicit tuple topology | USGS release is public domain; exact release/commit/blob are recorded in the linked matrix | confirms that a pure-water Henry constant is not a substitute for missing neutral-ion terms; no Pitzer value adopted here |
 | Kaasa (1998), [stable National Library item](https://www.nb.no/items/d1d68b489b8ee6704786a011fd2e7283) | oil-recovery-brine Pitzer binary, same-sign, ternary, and neutral families | Appendix F is a provenance index with its own coefficient order and row-level source lineage | scan-table redistribution terms are unresolved; original pages were not retrievable from the public item in this run | metadata/provenance index only; no value inferred, OCRed, copied, or adopted |
 
@@ -218,6 +219,14 @@ system-level Pitzer regression verifies the explicit molality conversion,
 including the fixed IAPWS water molar mass. The dimensional identity is
 
 $$\frac{\mathrm{d}\ln H}{\mathrm{d}T}=\frac{1}{H}\frac{\mathrm{d}H}{\mathrm{d}T}.$$
+
+`PitzerCo2PureWaterPressureAssessmentTest` converts each measured Guo molality
+on its one-kilogram-water basis into a fixed dissolved inventory, then predicts
+the gas-appearance pressure with the current Pitzer/IAPWS reference. The
+eight-point 313.15 K matrix spans 10–120 MPa and reports the pressure residual,
+logarithmic correction and phase-boundary closure diagnostics. It selects or
+fits no pressure term. The full 131-row source family remains frozen, and the
+independent Bermejo CO2–Na2SO4 family remains a separate saline holdout.
 
 These tests are implementation and source-table regressions. They are separate
 from independent VLE/VLLE or brine validation. In particular, six held-out
