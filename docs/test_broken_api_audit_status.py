@@ -1,9 +1,8 @@
 """Contracts for the historical broken-API audit snapshot."""
 
-from pathlib import Path
 import re
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 AUDIT_PATH = ROOT / "docs/BROKEN_API_AUDIT_REPORT.md"
