@@ -8,6 +8,7 @@ on:
       - '.github/workflows/publish-build-mcp-server-release.yml'
       - 'devtools/check_mcp_image.py'
       - 'pom*.xml'
+      - 'neqsim-thermo/pom*.xml'
       - 'neqsim-distribution/pom*.xml'
       - 'neqsim-mcp-server/Dockerfile'
   workflow_dispatch:
@@ -20,6 +21,7 @@ on:
       - release/*
     paths:
       - 'pom*.xml'
+      - 'neqsim-thermo/pom*.xml'
       - 'neqsim-distribution/pom*.xml'
       - 'neqsim-mcp-server/**'
 
@@ -63,13 +65,22 @@ jobs:
         run: |
           mvn -B -ntp -Pserver clean package -Dneqsim.version="$VERSION" \
             -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
-          for jar in "target/neqsim-process-$VERSION.jar" \
+          for jar in "neqsim-thermo/target/neqsim-thermo-$VERSION.jar" \
+                     "target/neqsim-process-$VERSION.jar" \
                      "neqsim-distribution/target/neqsim-$VERSION.jar" \
                      "neqsim-distribution/target/neqsim-$VERSION-shaded.jar"; do
             unzip -tq "$jar"
-            unzip -p "$jar" neqsim/thermo/system/SystemSrkEos.class > "$jar.class"
-            test -s "$jar.class"
-            cmp "target/neqsim-process-$VERSION.jar.class" "$jar.class"
+          done
+          unzip -p "neqsim-thermo/target/neqsim-thermo-$VERSION.jar" neqsim/thermo/system/SystemSrkEos.class > thermo.class
+          unzip -p "neqsim-distribution/target/neqsim-$VERSION-shaded.jar" neqsim/thermo/system/SystemSrkEos.class > standalone-thermo.class
+          test -s thermo.class
+          cmp thermo.class standalone-thermo.class
+          unzip -p "target/neqsim-process-$VERSION.jar" neqsim/process/processmodel/ProcessSystem.class > process.class
+          test -s process.class
+          for jar in "neqsim-distribution/target/neqsim-$VERSION.jar" \
+                     "neqsim-distribution/target/neqsim-$VERSION-shaded.jar"; do
+            unzip -p "$jar" neqsim/process/processmodel/ProcessSystem.class > distribution-process.class
+            cmp process.class distribution-process.class
           done
 
       - name: Verify the packaged engineering capability inventory
@@ -155,6 +166,14 @@ jobs:
           docker pull "$local_image"
           test "$(docker image inspect -f '{{.Id}}' "$local_image")" = \
                "$(docker image inspect -f '{{.Id}}' "$IMAGE:$VERSION")"
+
+      - name: Reject unqualified modular release
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+        run: |
+          if [[ -f pom-process.xml ]]; then
+            echo "::error::Modular NeqSim release is blocked until reactor-wide packaging and publication are qualified."
+            exit 1
+          fi
 
       - name: Log in to GitHub Container Registry
         if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'

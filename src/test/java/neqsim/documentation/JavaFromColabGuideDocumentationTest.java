@@ -36,7 +36,8 @@ public class JavaFromColabGuideDocumentationTest extends neqsim.NeqSimTest {
     Path repositoryRoot = Paths.get(System.getProperty("basedir", ".")).toAbsolutePath();
     String guide = read(repositoryRoot.resolve("docs/wiki/java_simulation_from_colab_notebooks.md"));
     String processSystem = read(repositoryRoot.resolve("src/main/java/neqsim/process/processmodel/ProcessSystem.java"));
-    String systemInterface = read(repositoryRoot.resolve("src/main/java/neqsim/thermo/system/SystemInterface.java"));
+    String systemInterface = read(
+        repositoryRoot.resolve("neqsim-thermo/src/main/java/neqsim/thermo/system/SystemInterface.java"));
 
     assertTrue(guide.contains("com.equinor.neqsim:neqsim:3.20.0"));
     assertTrue(guide.contains("GettingStartedWIthNeqSim.ipynb"));

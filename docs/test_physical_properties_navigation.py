@@ -10,11 +10,12 @@ THERMO_INDEX = DOCS_DIR / "thermo" / "README.md"
 PACKAGE_OVERVIEW = DOCS_DIR / "physical_properties" / "README.md"
 DIFFUSIVITY_GUIDE = DOCS_DIR / "physical_properties" / "diffusivity_models.md"
 SYSTEM_INTERFACE = (
-    REPOSITORY_ROOT / "src/main/java/neqsim/thermo/system/SystemInterface.java"
+    REPOSITORY_ROOT
+    / "neqsim-thermo/src/main/java/neqsim/thermo/system/SystemInterface.java"
 )
 PHYSICAL_PROPERTIES = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/physicalproperties/system/PhysicalProperties.java"
+    / "neqsim-thermo/src/main/java/neqsim/physicalproperties/system/PhysicalProperties.java"
 )
 
 

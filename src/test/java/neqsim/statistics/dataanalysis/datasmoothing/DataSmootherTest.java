@@ -48,8 +48,8 @@ public class DataSmootherTest {
     Path guidePath = repositoryRoot.resolve("docs/statistics/data_analysis.md");
     String guide = new String(Files.readAllBytes(guidePath), StandardCharsets.UTF_8);
     String source = new String(
-        Files.readAllBytes(
-            repositoryRoot.resolve("src/main/java/neqsim/statistics/dataanalysis/datasmoothing/DataSmoother.java")),
+        Files.readAllBytes(repositoryRoot
+            .resolve("neqsim-thermo/src/main/java/neqsim/statistics/dataanalysis/datasmoothing/DataSmoother.java")),
         StandardCharsets.UTF_8);
 
     assertTrue(source.contains("public DataSmoother(double[] nonSmoothedNumbers, int nl, int nr, int ld, int m)"));

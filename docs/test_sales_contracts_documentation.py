@@ -9,18 +9,18 @@ GUIDE = DOCS_DIR / "standards" / "sales_contracts.md"
 STANDARDS_INDEX = DOCS_DIR / "standards" / "README.md"
 REFERENCE_INDEX = DOCS_DIR / "REFERENCE_MANUAL_INDEX.md"
 BASE_CONTRACT = (
-    REPOSITORY_ROOT / "src/main/java/neqsim/standards/salescontract/BaseContract.java"
+    REPOSITORY_ROOT / "neqsim-thermo/src/main/java/neqsim/standards/salescontract/BaseContract.java"
 )
 CONTRACT_INTERFACE = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/standards/salescontract/ContractInterface.java"
+    / "neqsim-thermo/src/main/java/neqsim/standards/salescontract/ContractInterface.java"
 )
 CONTRACT_SPECIFICATION = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/standards/salescontract/ContractSpecification.java"
+    / "neqsim-thermo/src/main/java/neqsim/standards/salescontract/ContractSpecification.java"
 )
 CONTRACT_DATA = (
-    REPOSITORY_ROOT / "src/main/resources/commercial/GASCONTRACTSPECIFICATIONS.csv"
+    REPOSITORY_ROOT / "neqsim-thermo/src/main/resources/commercial/GASCONTRACTSPECIFICATIONS.csv"
 )
 
 

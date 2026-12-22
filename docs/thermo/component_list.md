@@ -101,9 +101,9 @@ jneqsim.util.database.NeqSimDataBase.useExtendedComponentDatabase(False)
 
 The database CSV files are located in the NeqSim repository:
 
-- **Standard database**: [`src/main/resources/data/COMP.csv`](https://github.com/equinor/neqsim/blob/master/src/main/resources/data/COMP.csv)
-- **Extended database**: [`src/main/resources/data/COMP_EXT.csv`](https://github.com/equinor/neqsim/blob/master/src/main/resources/data/COMP_EXT.csv)
-- **UMR-PRU group assignments**: [`src/main/resources/data/UNIFACcompUMRPRU.csv`](https://github.com/equinor/neqsim/blob/master/src/main/resources/data/UNIFACcompUMRPRU.csv)
+- **Standard database**: [`neqsim-thermo/src/main/resources/data/COMP.csv`](https://github.com/equinor/neqsim/blob/master/neqsim-thermo/src/main/resources/data/COMP.csv)
+- **Extended database**: [`neqsim-thermo/src/main/resources/data/COMP_EXT.csv`](https://github.com/equinor/neqsim/blob/master/neqsim-thermo/src/main/resources/data/COMP_EXT.csv)
+- **UMR-PRU group assignments**: [`neqsim-thermo/src/main/resources/data/UNIFACcompUMRPRU.csv`](https://github.com/equinor/neqsim/blob/master/neqsim-thermo/src/main/resources/data/UNIFACcompUMRPRU.csv)
 
 The UMR-PRU table is joined to `COMP.csv` on an **exact match of the name**, so a
 component whose name differs between the two files silently ends up with no

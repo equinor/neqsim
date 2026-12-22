@@ -33,20 +33,20 @@ class SolidHelmholtzDocumentationTest(unittest.TestCase):
 
     def test_documented_api_is_anchored_in_current_source(self):
         sources = {
-            "src/main/java/neqsim/thermo/system/SystemArgonSolidHelmholtzEos.java": (
+            "neqsim-thermo/src/main/java/neqsim/thermo/system/SystemArgonSolidHelmholtzEos.java": (
                 "SystemArgonSolidHelmholtzEos(double temperature, double pressure)",
                 "ArgonSolidHelmholtzEquation getArgonSolidEquation()",
             ),
-            "src/main/java/neqsim/thermo/phase/PhaseSolidHelmholtzEos.java": (
+            "neqsim-thermo/src/main/java/neqsim/thermo/phase/PhaseSolidHelmholtzEos.java": (
                 "SolidHelmholtzState getSolidState()",
             ),
-            "src/main/java/neqsim/thermo/system/SystemLeachmanEos.java": (
+            "neqsim-thermo/src/main/java/neqsim/thermo/system/SystemLeachmanEos.java": (
                 "SystemLeachmanEos(double T, double P, String hydrogenComponentName, boolean checkForSolids)",
             ),
-            "src/main/java/neqsim/thermodynamicoperations/ThermodynamicOperations.java": (
+            "neqsim-thermo/src/main/java/neqsim/thermodynamicoperations/ThermodynamicOperations.java": (
                 "FreezingPointResult freezingPointTemperatureFlashResult()",
             ),
-            "src/main/java/neqsim/thermodynamicoperations/flashops/saturationops/FreezingPointResult.java": (
+            "neqsim-thermo/src/main/java/neqsim/thermodynamicoperations/flashops/saturationops/FreezingPointResult.java": (
                 "boolean isConverged()",
                 "double getTemperature(String unit)",
                 "double getResidual()",

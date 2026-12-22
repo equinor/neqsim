@@ -27,7 +27,7 @@ validation record would hide that distinction.
 
 The candidate source is PHREEQC commit `b0b3be767158ccc3322d2c816625cf470045e67e`, database blob
 `324f852784be84650b77bd7f07f8316aafd8188b`, represented by the bundled resource under
-`src/main/resources/neqsim/thermo/phase/phreeqc/`. Its required-row inventory is:
+`neqsim-thermo/src/main/resources/neqsim/thermo/phase/phreeqc/`. Its required-row inventory is:
 
 | Interaction | Pinned PHREEQC source status | Required action |
 |---|---|---|

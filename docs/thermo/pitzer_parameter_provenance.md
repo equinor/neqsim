@@ -66,7 +66,7 @@ is calculated on demand, so it adds no work to ordinary Pitzer properties or non
 For the carbonate reproducer, the legacy dataset lacks important reaction-ion interactions.
 Automatic reactive selection maps NeqSim H3O+ to the source H+ identity and uses the finite
 reviewed definitions in
-`src/main/resources/neqsim/thermo/phase/phreeqc/reactive-carbonate-source-zeros.csv`.
+`neqsim-thermo/src/main/resources/neqsim/thermo/phase/phreeqc/reactive-carbonate-source-zeros.csv`.
 A source-omitted row is usable only if that exact family/species tuple appears in this
 version-pinned list; a general missing row is still an error. These source-defined zeros
 reproduce PHREEQC executable semantics, rather than experimental measurements of zero.

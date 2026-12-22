@@ -16,7 +16,7 @@ def test_copied_component_cp():
 
     tables = []
     for filename in ("COMP.csv", "COMP_EXT.csv"):
-        path = ROOT / "src/main/resources/data" / filename
+        path = ROOT / "neqsim-thermo/src/main/resources/data" / filename
         selected = {}
         with path.open(encoding="utf-8-sig", newline="") as stream:
             for row in csv.DictReader(stream):

@@ -4,27 +4,27 @@ description: "Overview of NeqSim's seven foundational thermodynamic, property, f
 ---
 
 
-This page groups NeqSim into seven foundational module areas. Each area maps to one or more packages under `src/main/java/neqsim`; process safety is a cross-cutting capability implemented primarily inside the process hierarchy.
+This page groups NeqSim into seven foundational module areas. Thermodynamic and physical-property packages are in `neqsim-thermo/src/main/java/neqsim`; process, fluid-mechanics, and PVT-simulation packages remain under `src/main/java/neqsim`. See the [Maven reactor map](development/BUILD.md#reactor-modules) for the module boundary and package exceptions. Process safety is a cross-cutting capability implemented primarily inside the process hierarchy.
 
 ## Thermodynamic routines
-- **Location:** `thermo` and `thermodynamicoperations`
+- **Location:** `neqsim-thermo/src/main/java/neqsim/thermo` and `neqsim-thermo/src/main/java/neqsim/thermodynamicoperations`
 - **Features:** fluid phase equilibria, equation-of-state implementations, flash and phase envelope calculations.
 
 ## Physical properties routines
-- **Location:** `physicalproperties`
+- **Location:** `neqsim-thermo/src/main/java/neqsim/physicalproperties`
 - **Features:** density, viscosity, heat capacity and other transport properties calculated from thermodynamic state.
 
 ## Fluid mechanic routines
-- **Location:** `fluidmechanics`
+- **Location:** `src/main/java/neqsim/fluidmechanics`
 - **Features:** models for steady-state and transient flow, pipeline hydraulics, and flow node/leg modelling.
 
 ## Unit operations
-- **Location:** `process/equipment`
+- **Location:** `src/main/java/neqsim/process/equipment`
 - **Features:** library of process equipment including separators, heat exchangers, valves and other common unit operations.
 - **Distillation columns:** nine solver modes (direct substitution, damped, inside-out, adaptive matrix inside-out, Wegstein, sum-rates, Newton temperature correction, Naphtali-Sandholm simultaneous MESH correction, and MESH residual monitoring) with convergence diagnostics and Murphree efficiency support. See [distillation column docs](wiki/distillation_column.md).
 
 ## Chemical reactions routines
-- **Location:** `chemicalreactions`
+- **Location:** `neqsim-thermo/src/main/java/neqsim/chemicalreactions`
 - **Features:** equilibrium and kinetic reaction models with support for reaction mechanisms and kinetic rate expressions.
 
 ## Parameter fitting routines
@@ -32,7 +32,7 @@ This page groups NeqSim into seven foundational module areas. Each area maps to 
 - **Features:** tools for regression and parameter estimation using experimental data, including Monte Carlo simulations.
 
 ## Process simulation routines
-- **Location:** `process`
+- **Location:** `src/main/java/neqsim/process`
 - **Features:** framework for assembling flowsheets and running dynamic or steady-state process simulations that couple unit operations and property packages.
 
 ## Cross-cutting process safety capabilities

@@ -136,9 +136,12 @@ class ReleaseVersionGateTest(unittest.TestCase):
         central_jobs = yaml.safe_load(central_workflow.read_text(encoding="utf-8"))[
             "jobs"
         ]
+        mcp_workflow = WORKFLOW.with_name("publish-build-mcp-server-release.yml")
+        mcp_jobs = yaml.safe_load(mcp_workflow.read_text(encoding="utf-8"))["jobs"]
         for steps in (
             self.jobs["get_versions"]["steps"],
             central_jobs["publish"]["steps"],
+            mcp_jobs["build_docker"]["steps"],
         ):
             guard = next(
                 step
@@ -173,7 +176,9 @@ class ReleaseVersionGateTest(unittest.TestCase):
         # PyYAML YAML 1.1 parses the unquoted GitHub Actions key on as True.
         paths = workflow[True]["push"]["paths"]
         self.assertIn("neqsim-mcp-server/**", paths)
+        self.assertIn("neqsim-thermo/pom*.xml", paths)
         self.assertIn("neqsim-distribution/pom*.xml", paths)
+        self.assertIn("neqsim-thermo/pom*.xml", workflow[True]["pull_request"]["paths"])
         steps = workflow["jobs"]["build_docker"]["steps"]
         names = [step.get("name") for step in steps]
         self.assertIn("pull_request", workflow[True])
@@ -182,14 +187,18 @@ class ReleaseVersionGateTest(unittest.TestCase):
         commands = "\n".join(step.get("run", "") for step in build["steps"])
         self.assertIn("-Pserver clean package", commands)
         self.assertNotIn(" -pl ", commands)
+        self.assertIn("neqsim-thermo/target/neqsim-thermo-$VERSION.jar", commands)
+        self.assertIn("cmp thermo.class standalone-thermo.class", commands)
         verify = names.index("Verify downloaded runner")
         qualify = names.index("Qualify container")
+        guard = names.index("Reject unqualified modular release")
         login = names.index("Log in to GitHub Container Registry")
         push = names.index("Push qualified image")
         self.assertLess(verify, qualify)
-        self.assertLess(qualify, login)
+        self.assertLess(qualify, guard)
+        self.assertLess(guard, login)
         self.assertLess(login, push)
-        for index in (login, push):
+        for index in (guard, login, push):
             self.assertEqual(
                 steps[index]["if"],
                 "github.event_name == 'release' || github.event_name == 'workflow_dispatch'",

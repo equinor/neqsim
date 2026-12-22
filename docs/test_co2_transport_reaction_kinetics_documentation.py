@@ -29,7 +29,7 @@ PRESSURE_KINETICS = (
     / "src/main/java/neqsim/process/equipment/reactor/"
     / "AqueousCO2PressureKinetics.java"
 )
-SYSTEM_INTERFACE = ROOT / "src/main/java/neqsim/thermo/system/SystemInterface.java"
+SYSTEM_INTERFACE = ROOT / "neqsim-thermo/src/main/java/neqsim/thermo/system/SystemInterface.java"
 JAVA_TEST = (
     ROOT
     / "src/test/java/neqsim/documentation/"

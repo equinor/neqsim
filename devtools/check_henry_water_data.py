@@ -23,7 +23,7 @@ def inherited(row, defaults, key):
 def main():
     """Check all compiled rows and every selected source value."""
     root = Path(__file__).resolve().parents[1]
-    data = root / "src/main/resources/data"
+    data = root / "neqsim-thermo/src/main/resources/data"
     rows = list(csv.DictReader((data / "COMP.csv").open(encoding="utf-8")))
     manifest = json.loads((data / "HenryWaterSource.json").read_text())
     selected = {row["name"]: row for row in manifest["rows"]}

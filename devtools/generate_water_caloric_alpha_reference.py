@@ -38,7 +38,7 @@ cpcoef = np.array([36.54003, -0.034802404, 0.000116811, -1.3e-07, 5.254448e-11])
 def load_repository_water_parameters():
     """Use the repository's existing water parameters when this file is in it."""
     for parent in Path(__file__).resolve().parents:
-        source = parent / "src/main/resources/data/COMP.csv"
+        source = parent / "neqsim-thermo/src/main/resources/data/COMP.csv"
         if not source.is_file():
             continue
         with source.open(newline="") as handle:

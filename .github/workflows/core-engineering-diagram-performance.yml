@@ -41,10 +41,14 @@ jobs:
       - name: Sync devtools test environment
         run: uv sync --project devtools --locked --group test
 
+      - name: Install thermodynamics module for process tests
+        run: ./mvnw -B -ntp -pl :neqsim-thermo -am install -DskipTests -Djacoco.skip=true -Dmaven.javadoc.skip=true
+
       - name: Run benchmark
         run: >-
           ./mvnw -B -ntp -pl :neqsim-process
           -Dtest=EngineeringDiagramPerformanceBenchmarkTest
+          -Dsurefire.failIfNoSpecifiedTests=true
           -Dgroups=benchmark
           -DexcludedTestGroups=
           -Djacoco.skip=true

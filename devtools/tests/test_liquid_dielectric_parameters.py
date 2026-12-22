@@ -3,7 +3,8 @@
 import csv
 from pathlib import Path
 
-DATA = Path(__file__).resolve().parents[2] / "src/main/resources/data"
+ROOT = Path(__file__).resolve().parents[2]
+DATA = ROOT / "neqsim-thermo/src/main/resources/data"
 FIELDS = tuple(f"DIELECTRICPARAMETER{i}" for i in range(1, 6))
 
 # CAS, absolute tolerance, (T in K, relative permittivity). Sources and ranges
@@ -91,7 +92,7 @@ def test_liquid_dielectric_parameters():
 
 def test_expanded_liquid_references():
     """Check the source-to-NeqSim coefficient mapping, each alias and the measured datum."""
-    inventory = DATA.parents[3] / "docs/thermo/data/liquid_permittivity_references.csv"
+    inventory = ROOT / "docs/thermo/data/liquid_permittivity_references.csv"
     with inventory.open(encoding="utf-8", newline="") as stream:
         references = list(csv.DictReader(stream))
     assert len({r["CAS"] for r in references}) == len(references)
@@ -181,9 +182,7 @@ def test_expanded_liquid_references():
 
 def test_optical_approximation_against_measured_hydrocarbons():
     """Compare optical estimates with static observations at temperatures within 2 K."""
-    source = (
-        DATA.parents[3] / "docs/thermo/data/liquid_permittivity_optical_controls.csv"
-    )
+    source = ROOT / "docs/thermo/data/liquid_permittivity_optical_controls.csv"
     with source.open(encoding="utf-8", newline="") as stream:
         controls = list(csv.DictReader(stream))
     assert len({r["CAS"] for r in controls}) == len(controls) == 36

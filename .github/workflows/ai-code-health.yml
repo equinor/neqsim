@@ -23,9 +23,11 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+      - name: Install thermo artifact for source checks
+        run: ./mvnw -B -ntp -pl :neqsim-thermo -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
       - name: Check source contracts and unused locals
         run: |
-          ./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process validate checkstyle:check pmd:check
+          ./mvnw -B -ntp -Pcode-health-source -pl :neqsim-thermo,:neqsim-process validate checkstyle:check pmd:check
           ./mvnw -B -ntp -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
           ./mvnw -B -ntp -f neqsim-mcp-server/pom.xml -Pcode-health-source validate checkstyle:check pmd:check
       - uses: astral-sh/setup-uv@v10.4.2
@@ -46,6 +48,8 @@ jobs:
           path: |
             target/checkstyle-result.xml
             target/pmd-unused-locals/pmd.xml
+            neqsim-thermo/target/checkstyle-result.xml
+            neqsim-thermo/target/pmd-unused-locals/pmd.xml
             neqsim-mcp-server/target/checkstyle-result.xml
             neqsim-mcp-server/target/pmd-unused-locals/pmd.xml
           if-no-files-found: warn
@@ -78,6 +82,8 @@ jobs:
       - name: Prepare reproducible SpotBugs input
         id: prepare
         run: python -B devtools/prepare_code_health_input.py
+      - name: Install thermo artifact for process analysis
+        run: ./mvnw -B -ntp -pl :neqsim-thermo -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
       - name: Reject blocking SpotBugs findings
         id: spotbugs-check
         run: ./mvnw -B -ntp -f neqsim-mcp-server/pom.xml -Pcode-health-blocking spotbugs:check
@@ -124,6 +130,7 @@ jobs:
           name: code-health-static
           path: |
             target/pmd.xml
+            neqsim-thermo/target/pmd.xml
             neqsim-mcp-server/target/pmd.xml
             neqsim-mcp-server/target/spotbugs-all.xml
             neqsim-mcp-server/target/spotbugsXml.xml

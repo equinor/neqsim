@@ -4,10 +4,9 @@ import csv
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parent.parent
-COMPONENT_DATA = ROOT / "src/main/resources/data/COMP.csv"
-UMR_GROUP_DATA = ROOT / "src/main/resources/data/UNIFACcompUMRPRU.csv"
+COMPONENT_DATA = ROOT / "neqsim-thermo/src/main/resources/data/COMP.csv"
+UMR_GROUP_DATA = ROOT / "neqsim-thermo/src/main/resources/data/UNIFACcompUMRPRU.csv"
 COMPONENT_LIST = ROOT / "docs/thermo/component_list.md"
 DATABASE_GUIDE = ROOT / "docs/thermo/component_database_guide.md"
 REFERENCE_INDEX = ROOT / "docs/REFERENCE_MANUAL_INDEX.md"

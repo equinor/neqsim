@@ -106,7 +106,7 @@ public class NeqSimDataBaseTest extends NeqSimTest {
   @Test
   void testReplaceTable() {
     assertTrue(neqsim.util.database.NeqSimDataBase.hasComponent("methane"), "Could not load component methane");
-    neqsim.util.database.NeqSimDataBase.replaceTable("COMP", "src/main/resources/data/COMP.csv");
+    neqsim.util.database.NeqSimDataBase.replaceTable("COMP", "neqsim-thermo/src/main/resources/data/COMP.csv");
     RuntimeException thrown = Assertions.assertThrows(RuntimeException.class,
         () -> neqsim.util.database.NeqSimDataBase.replaceTable("COMP", "file_does_not_exist.csv"));
     assertTrue(

@@ -869,6 +869,8 @@ class ModelSpecHarnessTest {
     assertTrue(!filter.contains("- '**/*.xml'"));
     assertTrue(filter.contains("- 'src/main/resources/**'"));
     assertTrue(filter.contains("- 'src/test/resources/**'"));
+    assertTrue(filter.contains("- 'neqsim-thermo/src/main/resources/**'"));
+    assertTrue(filter.contains("- 'neqsim-thermo/src/test/resources/**'"));
     assertTrue(filter.contains("- '.github/workflows/core-run-build-test-and-javadoc.yml'"));
     String job = workflow.substring(workflow.indexOf("  model_spec:"), workflow.indexOf("  agent_benchmark:"));
     assertTrue(job.contains("needs: changes"));

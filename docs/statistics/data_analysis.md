@@ -87,7 +87,7 @@ interval scale and separate qualification; they are outside this example.
 
 ## Source and related documentation
 
-- [`DataSmoother` source](../../src/main/java/neqsim/statistics/dataanalysis/datasmoothing/DataSmoother.java)
+- [`DataSmoother` source](../../neqsim-thermo/src/main/java/neqsim/statistics/dataanalysis/datasmoothing/DataSmoother.java)
 - [`DataSmootherTest` regression](../../src/test/java/neqsim/statistics/dataanalysis/datasmoothing/DataSmootherTest.java)
 - [Statistics package overview](README.md)
 - [Parameter fitting](parameter_fitting.md)

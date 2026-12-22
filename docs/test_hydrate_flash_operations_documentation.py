@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "thermodynamicoperations" / "hydrate_flash_operations.md"
 OPERATIONS = (
     ROOT
+    / "neqsim-thermo"
     / "src"
     / "main"
     / "java"

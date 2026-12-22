@@ -48,6 +48,31 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         for correlation in set(evidence.REFERENCE_CORRELATIONS_BY_OUTPUT.values()):
             self.write(correlation, "// Frozen primary-source reference correlation.\n")
 
+    def test_source_roots_match_the_thermo_split_layout(self):
+        checkout_root = Path(evidence.__file__).resolve().parents[1]
+        self.assertTrue(
+            (
+                checkout_root
+                / evidence.SOURCE_DIR
+                / "MethaneWaterCpaTemperatureAssessmentTest.java"
+            ).is_file()
+        )
+        self.assertTrue(
+            (
+                checkout_root
+                / evidence.FIXTURE_DIR
+                / "neutral_gas_brine_qualification.md"
+            ).is_file()
+        )
+        self.assertTrue(
+            (
+                checkout_root
+                / evidence.REFERENCE_CORRELATIONS_BY_OUTPUT[
+                    "methane-water-cpa-temperature-calibration.csv"
+                ]
+            ).is_file()
+        )
+
     def write(self, path, text):
         path = self.root / path
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -58,7 +83,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         producer = producer or self.producer
         class_name = evidence.PACKAGE + producer
         return self.write(
-            "target/surefire-reports/TEST-" + class_name + ".xml",
+            evidence.SUREFIRE_REPORT_DIR + "/TEST-" + class_name + ".xml",
             f'<testsuite name="{class_name}" tests="{tests}" failures="{failures}" '
             f'errors="{errors}" skipped="{skipped}"/>',
         )
@@ -66,7 +91,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
     def csv(self, filename=None, rows=None):
         if filename == evidence.KAMPS_SENSITIVITY_CSV:
             return self.write(
-                "target/" + filename,
+                evidence.TARGET_DIR + "/" + filename,
                 "record_type,calibration_family,holdout_family\r\n"
                 + "SOURCE_CONTROL,,\r\n" * 4
                 + "SENSITIVITY_STATE,,\r\n" * 126
@@ -77,7 +102,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         count = self.rows if rows is None else rows
         # NaN is deliberately preserved for non-measured control endpoints.
         return self.write(
-            "target/" + (filename or self.filename),
+            evidence.TARGET_DIR + "/" + (filename or self.filename),
             "recipe,value\r\n" + "control,NaN\r\n" * count,
         )
 
@@ -219,7 +244,10 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
     def test_neutral_gas_outputs_preserve_every_source_and_summary(self):
         producer = evidence.NEUTRAL_GAS_PRODUCER
         expected = {
-            "neutral-gas-h2-elegancy2019.csv": (9, "h2_nacl_solubility_elegancy2019.csv"),
+            "neutral-gas-h2-elegancy2019.csv": (
+                9,
+                "h2_nacl_solubility_elegancy2019.csv",
+            ),
             "neutral-gas-h2-elegancy2019-summary.csv": (
                 1,
                 "h2_nacl_solubility_elegancy2019.csv",
@@ -288,9 +316,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         self.assertTrue(manifest["selected_evidence_complete"])
         self.assertEqual(manifest["qualification"], "not_assessed")
         selected = {
-            item["output"]: item
-            for item in manifest["assessments"]
-            if item["selected"]
+            item["output"]: item for item in manifest["assessments"] if item["selected"]
         }
         self.assertEqual(set(selected), set(expected))
         provenance = evidence.PROVENANCE_BY_PRODUCER[producer]
@@ -341,9 +367,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 self.csv(filename=filename, rows=rows)
         correlation = next(iter(evidence.REFERENCE_CORRELATIONS_BY_OUTPUT.values()))
         (self.root / correlation).unlink()
-        selected_producers = {
-            evidence.PACKAGE + producer for producer in producers
-        }
+        selected_producers = {evidence.PACKAGE + producer for producer in producers}
         manifest, errors = self.collect(selected_producers)
         self.assertEqual(len(errors), 4)
         self.assertTrue(all("Not a regular evidence file" in error for error in errors))
@@ -387,7 +411,9 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         )
         self.assertFalse(absent["output_present"])
 
-    def test_methane_water_temperature_outputs_keep_calibration_and_holdout_separate(self):
+    def test_methane_water_temperature_outputs_keep_calibration_and_holdout_separate(
+        self,
+    ):
         producer = evidence.METHANE_WATER_TEMPERATURE_PRODUCER
         expected = {
             "methane-water-cpa-temperature-calibration.csv": (14, None),
@@ -417,9 +443,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertTrue(manifest["selected_evidence_complete"])
         selected = {
-            item["output"]: item
-            for item in manifest["assessments"]
-            if item["selected"]
+            item["output"]: item for item in manifest["assessments"] if item["selected"]
         }
         self.assertEqual(set(selected), set(expected))
         provenance = evidence.PROVENANCE_BY_PRODUCER[producer]
@@ -478,20 +502,22 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         originals = {}
         for filename, (count, _, role) in expected.items():
             if filename.endswith("-summary.csv"):
-                data = "point_count,qualification_status\r\n1,EXPERIMENTAL_CANDIDATE\r\n"
+                data = (
+                    "point_count,qualification_status\r\n1,EXPERIMENTAL_CANDIDATE\r\n"
+                )
             else:
                 source_role = "qualification_reference" if role == "FIT_CONTROL" else ""
                 data = "source_role,candidate_role,qualification_status\r\n"
                 data += f"{source_role},{role},EXPERIMENTAL_CANDIDATE\r\n" * count
-            originals[filename] = self.write("target/" + filename, data).read_bytes()
+            originals[filename] = self.write(
+                evidence.TARGET_DIR + "/" + filename, data
+            ).read_bytes()
         manifest, errors = self.collect({evidence.PACKAGE + producer})
         self.assertEqual(errors, [])
         self.assertTrue(manifest["selected_evidence_complete"])
         self.assertEqual(manifest["qualification"], "not_assessed")
         selected = {
-            item["output"]: item
-            for item in manifest["assessments"]
-            if item["selected"]
+            item["output"]: item for item in manifest["assessments"] if item["selected"]
         }
         self.assertEqual(set(selected), set(expected))
         provenance = evidence.PROVENANCE_BY_PRODUCER[producer]
@@ -1059,7 +1085,11 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
 
     def test_corrupt_xml_is_recorded_and_manifest_survives(self):
         self.write(
-            "target/surefire-reports/TEST-" + evidence.PACKAGE + self.producer + ".xml",
+            evidence.SUREFIRE_REPORT_DIR
+            + "/TEST-"
+            + evidence.PACKAGE
+            + self.producer
+            + ".xml",
             "<not-closed",
         )
         manifest, errors = self.collect()
@@ -1085,7 +1115,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
     def test_symlink_output_is_rejected_without_copying_target(self):
         self.report()
         secret = self.write("not-an-assessment.txt", "private\n")
-        (self.root / "target" / self.filename).symlink_to(secret)
+        (self.root / evidence.TARGET_DIR / self.filename).symlink_to(secret)
         _, errors = self.collect()
         self.assertIn("symlink", errors[0])
         self.assertFalse((self.output / self.filename).exists())

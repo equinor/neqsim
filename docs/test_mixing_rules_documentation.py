@@ -8,18 +8,20 @@ REPOSITORY_ROOT = DOCS_DIR.parent
 MIXING_RULE_GUIDE = DOCS_DIR / "thermo" / "mixing_rules_guide.md"
 THERMODYNAMIC_MODELS = DOCS_DIR / "thermo" / "thermodynamic_models.md"
 MIXING_RULE_HANDLER = (
-    REPOSITORY_ROOT / "src/main/java/neqsim/thermo/mixingrule/EosMixingRuleHandler.java"
+    REPOSITORY_ROOT
+    / "neqsim-thermo/src/main/java/neqsim/thermo/mixingrule/EosMixingRuleHandler.java"
 )
 MIXING_RULE_TYPES = (
-    REPOSITORY_ROOT / "src/main/java/neqsim/thermo/mixingrule/EosMixingRuleType.java"
+    REPOSITORY_ROOT
+    / "neqsim-thermo/src/main/java/neqsim/thermo/mixingrule/EosMixingRuleType.java"
 )
 MODIFIED_HV_COMPONENT = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/thermo/component/ComponentGENRTLmodifiedHV.java"
+    / "neqsim-thermo/src/main/java/neqsim/thermo/component/ComponentGENRTLmodifiedHV.java"
 )
 EOS_MIXING_RULE_INTERFACE = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/thermo/mixingrule/EosMixingRulesInterface.java"
+    / "neqsim-thermo/src/main/java/neqsim/thermo/mixingrule/EosMixingRulesInterface.java"
 )
 CLASSIC_TX_DIRECTIONAL_TEST = (
     REPOSITORY_ROOT

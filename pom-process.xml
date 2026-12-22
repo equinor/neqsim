@@ -76,6 +76,11 @@
 	</pluginRepositories>
 
 	<dependencies>
+		<dependency>
+			<groupId>com.equinor.neqsim</groupId>
+			<artifactId>neqsim-thermo</artifactId>
+			<version>${revision}</version>
+		</dependency>
 		<!-- Compile-time, method-level justification of intentional live equipment references. -->
 		<dependency>
 			<groupId>com.github.spotbugs</groupId>
@@ -522,6 +527,17 @@
 						<goals>
 							<goal>report</goal>
 						</goals>
+					</execution>
+					<execution>
+						<id>report-aggregate</id>
+						<phase>test</phase>
+						<goals>
+							<goal>report-aggregate</goal>
+						</goals>
+						<configuration>
+							<includeCurrentProject>true</includeCurrentProject>
+							<outputDirectory>${project.build.directory}/site/jacoco-aggregate</outputDirectory>
+						</configuration>
 					</execution>
 				</executions>
 			</plugin>

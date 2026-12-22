@@ -13,6 +13,7 @@ on:
       - master
     paths:
       - 'pom*.xml'
+      - 'neqsim-thermo/**'
       - 'neqsim-distribution/**'
       - 'neqsim-mcp-server/**'
       - '.github/workflows/ai-mcp-protocol-qualification.yml'
@@ -21,6 +22,7 @@ on:
       - master
     paths:
       - 'pom*.xml'
+      - 'neqsim-thermo/**'
       - 'neqsim-distribution/**'
       - 'neqsim-mcp-server/**'
       - '.github/workflows/ai-mcp-protocol-qualification.yml'
@@ -53,9 +55,14 @@ jobs:
       - name: Check Phase 0 documentation accounting
         run: python neqsim-mcp-server/tests/documentation/test_phase0_documentation.py
 
+      - name: Install thermodynamics module for process tests
+        run: |
+          mvn -B -pl :neqsim-thermo -am install -DskipTests \
+            -Djacoco.skip=true -Dmaven.javadoc.skip=true -ntp
+
       - name: Install exact core and qualify safety and monitor contracts
         run: |
-          mvn -B -pl :neqsim-process -am clean install \
+          mvn -B -pl :neqsim-process clean install \
             -Dtest="$CORE_CONTRACT_TEST" \
             -Djacoco.skip=true -Dmaven.javadoc.skip=true -Dsurefire.failIfNoSpecifiedTests=true -ntp
 

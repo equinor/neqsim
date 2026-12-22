@@ -34,7 +34,7 @@ The INTER table is the central repository for all binary interaction parameters 
 6. **Soreide-Whitson** - Oil-water systems
 7. **Desmukh-Mather** - Amine systems
 
-**Location:** `src/main/resources/data/INTER.csv`
+**Location:** `neqsim-thermo/src/main/resources/data/INTER.csv`
 
 **Database table name:** `INTER` (or `INTERTEMP` for temporary tables)
 

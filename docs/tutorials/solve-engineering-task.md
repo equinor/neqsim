@@ -502,9 +502,9 @@ If you extended NeqSim with new methods, tests, or documentation:
 ```powershell
 git checkout -b task/hydrate-formation
 # Copy reusable outputs to proper locations
-Copy-Item task_solve/.../HydrateTest.java src/test/java/neqsim/thermo/
+Copy-Item task_solve/.../HydrateTest.java neqsim-thermo/src/test/java/neqsim/thermo/
 Copy-Item task_solve/.../notebook.ipynb examples/notebooks/
-git add src/test/ examples/notebooks/
+git add neqsim-thermo/src/test/ examples/notebooks/
 git commit -m "Add hydrate formation temperature analysis"
 git push -u origin task/hydrate-formation
 gh pr create --title "Add hydrate formation analysis" --body "From task-solving workflow"

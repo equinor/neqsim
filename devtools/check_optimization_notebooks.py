@@ -4,7 +4,7 @@
 Compile the current workspace and prepare ``target/neqsim-dev-classpath.txt``
 before running. Install ``neqsim``, ``numpy``, ``scipy``, ``pandas``,
 ``matplotlib``, ``nbformat``, ``nbclient``, ``nbconvert`` and ``ipykernel`` with
-the selected Python interpreter. The notebook setup cells load target/classes
+the selected Python interpreter. The notebook setup cells load the process and thermodynamics module classes
 through neqsim_dev_setup without changing any notebook source.
 
 Default execution uses one fresh nbclient kernel per notebook. For environments
@@ -290,9 +290,12 @@ def main():
     args = parser.parse_args()
     if args.timeout <= 0 or args.notebook_timeout <= 0:
         parser.error("Timeouts must be positive")
-    if not (
-        PROJECT_ROOT / "target/classes/neqsim/thermo/system/SystemSrkEos.class"
-    ).is_file():
+    required_classes = (
+        PROJECT_ROOT
+        / "neqsim-thermo/target/classes/neqsim/thermo/system/SystemSrkEos.class",
+        PROJECT_ROOT / "target/classes/neqsim/process/processmodel/ProcessSystem.class",
+    )
+    if not all(path.is_file() for path in required_classes):
         parser.error(
             "Compile the current workspace before executing the documentation notebooks"
         )

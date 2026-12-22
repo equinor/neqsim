@@ -22,13 +22,16 @@ and run in CI; report checks not run locally as pending CI, not as passed.
 When running these checks locally, use JDK 21 or newer; exact vendor and patch
 versions are not required. Inspect broader findings when assessing code health.
 
-For a full local run, perform the import and unused-local checks before compilation. The same Checkstyle
-run records console-output findings at `info` severity in
-`target/checkstyle-result.xml`. Only violations at `warning` or `error` fail
-the Checkstyle gate.
+Install the thermodynamics artifact first so Maven can resolve the process
+module's dependency. For a full local run, perform the import and unused-local
+checks on both core modules and the MCP server before the compiled-code checks.
+Checkstyle records console-output findings at `info` severity in each module's
+`target/checkstyle-result.xml`. Only violations at `warning` or `error` fail the
+Checkstyle gate.
 
 ```bash
-./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process validate checkstyle:check pmd:check
+./mvnw -B -ntp -pl :neqsim-thermo -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
+./mvnw -B -ntp -Pcode-health-source -pl :neqsim-thermo,:neqsim-process validate checkstyle:check pmd:check
 ./mvnw -B -ntp -f neqsim-mcp-server/pom.xml -Pcode-health-source validate checkstyle:check pmd:check
 ```
 
@@ -44,8 +47,9 @@ uv run --project devtools --locked devtools/prepare_code_health_input.py
 ```
 
 `code-health-blocking` runs native `spotbugs:check` on the prepared archive
-containing process and MCP runner classes. PMD runs alongside `compile` for both
-reactor modules, and the source-contract gate also checks the standalone MCP POM.
+containing thermo, process and MCP runner classes. PMD runs alongside `compile`
+for the reactor modules, and the source-contract gate also checks the standalone
+MCP POM.
 The `code-health` profile reports all findings with NeqSim's additional detectors
 and uses a sorted class archive for reproducibility. Both profiles give SpotBugs
 a 2 GiB heap, bound its JVM processor count to two and fail on analyzer execution

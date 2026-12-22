@@ -1099,6 +1099,6 @@ for i in range(fluid.getNumberOfPhases()):
 - [Density Models](../physical_properties/density_models) - Volume correction details
 - [Flash Calculations](flash_calculations_guide) - Phase equilibrium calculations
 - [Thermodynamic Models](thermodynamic_models) - EoS selection guide
-- [SystemInterface API](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/thermo/system/SystemInterface.java)
-- [PhaseInterface API](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/thermo/phase/PhaseInterface.java)
-- [ComponentInterface API](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/thermo/component/ComponentInterface.java)
+- [SystemInterface API](https://github.com/equinor/neqsim/blob/master/neqsim-thermo/src/main/java/neqsim/thermo/system/SystemInterface.java)
+- [PhaseInterface API](https://github.com/equinor/neqsim/blob/master/neqsim-thermo/src/main/java/neqsim/thermo/phase/PhaseInterface.java)
+- [ComponentInterface API](https://github.com/equinor/neqsim/blob/master/neqsim-thermo/src/main/java/neqsim/thermo/component/ComponentInterface.java)

@@ -55,7 +55,7 @@ def runtime_version_skew():
     if repo and installed != repo.group(1):
         return (
             f"installed neqsim {installed} predates repository source {repo.group(1)}; set "
-            "NEQSIM_TEST_CLASSPATH to target/classes plus dependencies"
+            "NEQSIM_TEST_CLASSPATH to neqsim-thermo/target/classes, target/classes, and dependencies"
         )
     return None
 

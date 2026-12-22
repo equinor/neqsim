@@ -19,7 +19,7 @@ class Iso6976NumericalDocumentationTest(unittest.TestCase):
         cls.example = cls.doc.split("## Worked Numerical Example\n", 1)[1].split(
             "\n---\n", 1
         )[0]
-        with (ROOT / "src/main/resources/data/ISO6976constants.csv").open(
+        with (ROOT / "neqsim-thermo/src/main/resources/data/ISO6976constants.csv").open(
             encoding="utf-8", newline=""
         ) as stream:
             cls.constants = {
@@ -58,7 +58,8 @@ class Iso6976NumericalDocumentationTest(unittest.TestCase):
         z = 1.0 - factor**2
         molar_density = 101325.0 / (8.314510 * 288.15 * z)
         air_constants = (
-            ROOT / "src/main/java/neqsim/util/constants/PhysicalConstants.java"
+            ROOT
+            / "neqsim-thermo/src/main/java/neqsim/util/constants/PhysicalConstants.java"
         ).read_text(encoding="utf-8")
         self.assertRegex(air_constants, r"double molarMassAir = 28\.96546;")
         self.assertIn("28.96546", self.example)

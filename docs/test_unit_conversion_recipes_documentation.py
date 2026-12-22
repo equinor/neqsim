@@ -45,10 +45,10 @@ class UnitConversionRecipesDocumentationContracts(unittest.TestCase):
         self.assertIn('LengthUnit(1.0, "m").getValue("ft")', self.guide)
 
         power_source = (
-            ROOT / "src/main/java/neqsim/util/unit/PowerUnit.java"
+            ROOT / "neqsim-thermo/src/main/java/neqsim/util/unit/PowerUnit.java"
         ).read_text(encoding="utf-8")
         length_source = (
-            ROOT / "src/main/java/neqsim/util/unit/LengthUnit.java"
+            ROOT / "neqsim-thermo/src/main/java/neqsim/util/unit/LengthUnit.java"
         ).read_text(encoding="utf-8")
         self.assertIn('case "hp":', power_source)
         self.assertNotIn('case "HP":', power_source)

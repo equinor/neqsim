@@ -412,8 +412,9 @@ Regenerate it whenever documents are added and before finalizing the task.
    a NeqSim class / agent / skill should have handled, record the gap and its
    impact. Fix it when appropriate to the task and authorized scope; otherwise
    document the limitation and follow-up. When implementing:
-   - missing calculation -> Java in `src/main/java/neqsim/` + JUnit test, `mvnw
-     spotless:apply`, then a PR to `equinor/neqsim` when authorized;
+   - missing calculation -> Java in the owning module (`neqsim-thermo/src/main/java/neqsim/`
+     for thermodynamics or `src/main/java/neqsim/` for process) + JUnit test in that module,
+     `mvnw spotless:apply`, then a PR to `equinor/neqsim` when authorized;
    - wrong or missing API recipe, gotcha, hand-off -> edit the `SKILL.md` /
      `*.agent.md` (community vs enterprise repo as appropriate);
    - a useful new multi-skill or multi-agent pipeline -> record it as a
@@ -1419,8 +1420,10 @@ ImpurityMonitor = ns.JClass("neqsim.process.measurementdevice.ImpurityMonitor")
 
 | Path | Purpose |
 | --- | --- |
-| `src/main/java/neqsim/` | Main source (thermo, process, pvt, standards) |
-| `src/test/java/neqsim/` | JUnit 5 tests (mirrors src structure) |
+| `neqsim-thermo/src/main/java/neqsim/` | Thermodynamics, flash operations, physical properties, chemistry, and selected standards |
+| `neqsim-thermo/src/test/java/neqsim/` | Thermodynamics module tests |
+| `src/main/java/neqsim/` | Process, fluid mechanics, PVT simulations, and remaining core code |
+| `src/test/java/neqsim/` | Process and cross-module JUnit 5 tests |
 | `src/main/java/neqsim/process/equipment/` | ProcessEquipmentInterface, MultiPortEquipment, stream introspection |
 | `src/main/java/neqsim/process/processmodel/` | ProcessSystem, ProcessConnection, ProcessElementInterface, JsonProcessBuilder, SimulationResult |
 | `src/main/java/neqsim/process/automation/` | ProcessAutomation (string-addressable variable API), AutomationDiagnostics (fuzzy matching, auto-correction, physical validation, learning), SimulationVariable (INPUT/OUTPUT descriptor) |
@@ -1750,7 +1753,7 @@ When writing documentation that includes Java or Python code examples:
 
 ---
 
-- **Mission Focus**: NeqSim is a Java toolkit for thermodynamics and process simulation; changes usually affect physical property models (`src/main/java/neqsim/thermo`) or process equipment (`src/main/java/neqsim/process`).
+- **Mission Focus**: NeqSim is a Java toolkit for thermodynamics and process simulation; changes usually affect physical property models (`neqsim-thermo/src/main/java/neqsim/thermo`) or process equipment (`src/main/java/neqsim/process`).
 - **Calculation routing:** Prefer a suitable curated `mcp_neqsim_*` tool for a single calculation, or consider `runCapability` (`search` → `inspectApi` → invoke). Reproducible Python or Java is also appropriate when it better fits the request, especially when testing checkout behavior against a different MCP version. State the calculation source and version. If NeqSim itself lacks the capability, implement it in Java (+ tests) rather than working around the gap in Python. See `neqsim-api-patterns` skill § "MCP server vs. Python/Java API".
 - **Architecture Overview**: Packages map to the seven base modules in docs/modules.md; keep new code within the existing package boundaries so thermodynamic, property, and process layers stay decoupled.
 - **Property Initialization After Flash (CRITICAL)**: After any flash calculation (`TPflash`, `PHflash`, `PSflash`, etc.), you MUST call `fluid.initProperties()` before reading physical/transport properties. `init(3)` alone does NOT initialize transport properties (viscosity, thermal conductivity). Use `fluid.initProperties()` which calls both `init(2)` + `initPhysicalProperties()`. Without this, `getViscosity()`, `getThermalConductivity()`, and `getDensity()` may return **zero**.

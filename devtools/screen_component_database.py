@@ -1,6 +1,6 @@
 """Screen the NeqSim pure-component database for internal inconsistencies.
 
-Reads ``src/main/resources/data/COMP.csv`` and reports rows whose columns
+Reads ``neqsim-thermo/src/main/resources/data/COMP.csv`` and reports rows whose columns
 disagree with one another or carry values that cannot be measurements. It is a
 triage aid, not an authority: a finding means two fields disagree, not which one
 is wrong. The ``FORMULA`` column in particular is unreliable for some rows, so a
@@ -412,7 +412,16 @@ def default_database_path():
     """
     here = os.path.dirname(os.path.abspath(__file__))
     return os.path.abspath(
-        os.path.join(here, os.pardir, "src", "main", "resources", "data", "COMP.csv")
+        os.path.join(
+            here,
+            os.pardir,
+            "neqsim-thermo",
+            "src",
+            "main",
+            "resources",
+            "data",
+            "COMP.csv",
+        )
     )
 
 

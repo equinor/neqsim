@@ -21,6 +21,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 PACKAGE = "neqsim.thermodynamicoperations.flashops.saturationops."
+TARGET_DIR = "target"
+SUREFIRE_REPORT_DIR = TARGET_DIR + "/surefire-reports"
 SOURCE_DIR = "src/test/java/neqsim/thermodynamicoperations/flashops/saturationops/"
 FIXTURE_DIR = "src/test/resources/data/chemistry_benchmarks/"
 KAMPS_SENSITIVITY_CSV = "co2-kcl-kamps2007-furst-loading-sensitivity-assessment.csv"
@@ -29,16 +31,16 @@ METHANE_CANDIDATE_PRODUCER = "MethaneNaClCandidateAssessmentTest"
 METHANE_WATER_TEMPERATURE_PRODUCER = "MethaneWaterCpaTemperatureAssessmentTest"
 REFERENCE_CORRELATIONS_BY_OUTPUT = {
     "neutral-gas-pure-water-iapws-henry.csv": (
-        "src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
+        "neqsim-thermo/src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
     ),
     "neutral-gas-pure-water-iapws-henry-summary.csv": (
-        "src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
+        "neqsim-thermo/src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
     ),
     "methane-water-cpa-temperature-calibration.csv": (
-        "src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
+        "neqsim-thermo/src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
     ),
     "methane-water-cpa-temperature-calibration-summary.csv": (
-        "src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
+        "neqsim-thermo/src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
     ),
 }
 ASSESSMENTS = (
@@ -486,56 +488,44 @@ ASSESSMENTS = (
 PROVENANCE = "docs/thermo/co2_kcl_interaction_provenance.md"
 PROVENANCE_BY_PRODUCER = {
     NEUTRAL_GAS_PRODUCER: (
-        "src/test/resources/data/chemistry_benchmarks/"
-        "neutral_gas_brine_qualification.md"
+        "src/test/resources/data/chemistry_benchmarks/neutral_gas_brine_qualification.md"
     ),
     METHANE_CANDIDATE_PRODUCER: (
-        "src/test/resources/data/chemistry_benchmarks/"
-        "neutral_gas_brine_qualification.md"
+        "src/test/resources/data/chemistry_benchmarks/neutral_gas_brine_qualification.md"
     ),
     METHANE_WATER_TEMPERATURE_PRODUCER: (
-        "src/test/resources/data/chemistry_benchmarks/"
-        "neutral_gas_brine_qualification.md"
+        "src/test/resources/data/chemistry_benchmarks/neutral_gas_brine_qualification.md"
     ),
     "PitzerPureWaterFourPhaseReferenceAssessmentTest": (
-        "src/test/resources/data/chemistry_benchmarks/"
-        "co2_water_four_phase_q1_melnikov2023.md"
+        "src/test/resources/data/chemistry_benchmarks/co2_water_four_phase_q1_melnikov2023.md"
     ),
     "PitzerPureWaterHydrateCurveAssessmentTest": (
-        "src/test/resources/data/chemistry_benchmarks/"
-        "co2_water_hydrate_semenov2022.md"
+        "src/test/resources/data/chemistry_benchmarks/co2_water_hydrate_semenov2022.md"
     ),
     "PitzerKClHydrateDomainAssessmentTest": (
-        "src/test/resources/data/chemistry_benchmarks/"
-        "co2_kcl_hydrate_dholabhai1993.md"
+        "src/test/resources/data/chemistry_benchmarks/co2_kcl_hydrate_dholabhai1993.md"
     ),
     "PitzerKClLatrach2025TransferAssessmentTest": (
-        "src/test/resources/data/chemistry_benchmarks/"
-        "pitzer_kcl_latrach2025_transfer_matrix.md"
+        "src/test/resources/data/chemistry_benchmarks/pitzer_kcl_latrach2025_transfer_matrix.md"
     ),
     "PitzerCo2PureWaterPressureAssessmentTest": (
         "src/test/resources/data/chemistry_benchmarks/"
         "co2_water_guo2014_pressure_holdout.md"
     ),
     "ElectrolyteCPAMMMousaviLoadingKernelAssessmentTest": (
-        "src/test/resources/data/chemistry_benchmarks/"
-        "electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md"
+        "src/test/resources/data/chemistry_benchmarks/electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md"
     ),
     "KClCO2MackenzieWaterNormalizedAssessmentTest": (
-        "src/test/resources/data/chemistry_benchmarks/"
-        "co2_water_bunsen_reference_nist.md"
+        "src/test/resources/data/chemistry_benchmarks/co2_water_bunsen_reference_nist.md"
     ),
     "ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest": (
-        "src/test/resources/data/chemistry_benchmarks/"
-        "electrolyte_cpa_mm_co2_brine_holdout_matrix.md"
+        "src/test/resources/data/chemistry_benchmarks/electrolyte_cpa_mm_co2_brine_holdout_matrix.md"
     ),
     "ElectrolyteCPAMMKampsLoadingShapeAssessmentTest": (
-        "src/test/resources/data/chemistry_benchmarks/"
-        "electrolyte_cpa_mm_kamps_loading_shape_matrix.md"
+        "src/test/resources/data/chemistry_benchmarks/electrolyte_cpa_mm_kamps_loading_shape_matrix.md"
     ),
     "ElectrolyteCPAMMPureWaterReferenceAssessmentTest": (
-        "src/test/resources/data/chemistry_benchmarks/"
-        "electrolyte_cpa_mm_pure_water_reference_matrix.md"
+        "src/test/resources/data/chemistry_benchmarks/electrolyte_cpa_mm_pure_water_reference_matrix.md"
     ),
 }
 
@@ -637,9 +627,7 @@ def collect(root, output, selected, context, checkout_sha):
             # Ignore leftover outputs and reports from tests not in this shard.
             continue
         try:
-            xml_path = (
-                root / "target/surefire-reports" / ("TEST-" + class_name + ".xml")
-            )
+            xml_path = root / SUREFIRE_REPORT_DIR / ("TEST-" + class_name + ".xml")
             entry["producer_result"] = producer_result(xml_path, class_name)
             if xml_path.is_file():
                 entry["surefire_sha256"] = digest(xml_path)
@@ -673,7 +661,7 @@ def collect(root, output, selected, context, checkout_sha):
                 }
             else:
                 entry["fixture"] = {"path": source, "basis": "inline reference values"}
-            report = root / "target" / filename
+            report = root / TARGET_DIR / filename
             if report.is_symlink():
                 raise ValueError("Assessment output is a symlink")
             if report.is_file():

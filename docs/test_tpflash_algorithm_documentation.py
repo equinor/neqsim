@@ -12,7 +12,7 @@ JAVA_TEST = (
     / "src/test/java/neqsim/documentation/"
     / "TPflashAlgorithmDocumentationTest.java"
 )
-SYSTEM_INTERFACE = ROOT / "src/main/java/neqsim/thermo/system/SystemInterface.java"
+SYSTEM_INTERFACE = ROOT / "neqsim-thermo/src/main/java/neqsim/thermo/system/SystemInterface.java"
 
 
 def resolve_internal_target(source, destination):

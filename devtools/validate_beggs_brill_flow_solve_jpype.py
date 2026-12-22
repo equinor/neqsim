@@ -17,7 +17,11 @@ def main():
     root = Path(__file__).resolve().parent.parent
     dependencies = args.classpath_file.read_text(encoding="utf-8").strip()
     jpype.startJVM(
-        classpath=[str(root / "target/classes")] + dependencies.split(os.pathsep),
+        classpath=[
+            str(root / "neqsim-thermo/target/classes"),
+            str(root / "target/classes"),
+        ]
+        + dependencies.split(os.pathsep),
         convertStrings=True,
     )
     try:

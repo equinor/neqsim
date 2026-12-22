@@ -25,6 +25,7 @@ LEXICAL = re.compile(
 OPERATION_CLASSIFICATIONS = ("supported", "internal", "experimental", "deprecated")
 TEST_SOURCE_PREFIXES = (
     "src/test/java/",
+    "neqsim-thermo/src/test/java/",
     "neqsim-mcp-server/src/test/java/",
     "neqsim-mcp-server/tests/",
 )
@@ -59,6 +60,7 @@ def java_types(root):
     """Inventory public primary types; ignore comments, literals and nested types."""
     result = {}
     paths = sorted((root / "src/main/java/neqsim").rglob("*.java"))
+    paths += sorted((root / "neqsim-thermo/src/main/java/neqsim").rglob("*.java"))
     paths += sorted((root / "neqsim-mcp-server/src/main/java/neqsim").rglob("*.java"))
     for path in paths:
         identity = primary_java_type(read_source(path), path.stem)

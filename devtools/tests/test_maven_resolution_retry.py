@@ -13,6 +13,22 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/core-run-build-test-and-javadoc.yml"
+
+
+def has_supported_bash():
+    """Return whether the local Bash supports the workflow's arrays and mapfile."""
+    bash = shutil.which("bash")
+    if not bash:
+        return False
+    result = subprocess.run(
+        [bash, "-c", "((BASH_VERSINFO[0] >= 4))"],
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+    return result.returncode == 0
+
+
 SUREFIRE_RESOLUTION_FAILURE = (
     "[ERROR] Failed to execute goal "
     "org.apache.maven.plugins:maven-surefire-plugin:3.6.1:test (default-test) "
@@ -38,7 +54,7 @@ SUREFIRE_DESCRIPTOR_FAILURE = (
 )
 
 
-@unittest.skipUnless(shutil.which("bash"), "CI retry steps require Bash")
+@unittest.skipUnless(has_supported_bash(), "CI retry steps require Bash 4 or newer")
 class MavenResolutionRetryTest(unittest.TestCase):
     """Keep retries bounded and preserve substantive build failures."""
 
@@ -59,6 +75,7 @@ class MavenResolutionRetryTest(unittest.TestCase):
             test_file.write_text(
                 '@Tag("slow")\nclass ExampleTest {}\n', encoding="utf-8"
             )
+            (root / "neqsim-mcp-server" / "src" / "test" / "java").mkdir(parents=True)
             (root / "failure.log").write_text(failure_log, encoding="utf-8")
             (root / "calls").write_text("0", encoding="utf-8")
             (binaries / "mvn").write_text(

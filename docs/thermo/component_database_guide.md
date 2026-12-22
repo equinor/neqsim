@@ -71,7 +71,7 @@ database lookups.
 
 | Item | Value |
 |------|-------|
-| **File Path** | `src/main/resources/data/COMP.csv` |
+| **File Path** | `neqsim-thermo/src/main/resources/data/COMP.csv` |
 | **Runtime Path** | `data/COMP.csv` (in JAR) |
 | **Format** | CSV with header row |
 | **Encoding** | UTF-8 |

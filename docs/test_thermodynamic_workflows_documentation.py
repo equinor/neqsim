@@ -29,7 +29,8 @@ class ThermodynamicWorkflowsDocumentationTest(unittest.TestCase):
         self.assertNotIn('addTBPfraction("C7+", 0.10, 0.45, 8.0)', self.guide)
 
         source = (
-            ROOT / "src/main/java/neqsim/thermo/system/SystemInterface.java"
+            ROOT
+            / "neqsim-thermo/src/main/java/neqsim/thermo/system/SystemInterface.java"
         ).read_text(encoding="utf-8")
         self.assertIn(
             "addTBPfraction(String componentName, double numberOfMoles, "
@@ -51,7 +52,8 @@ class ThermodynamicWorkflowsDocumentationTest(unittest.TestCase):
 
     def test_mixing_rule_guidance_matches_current_enum(self):
         enum_source = (
-            ROOT / "src/main/java/neqsim/thermo/mixingrule/EosMixingRuleType.java"
+            ROOT
+            / "neqsim-thermo/src/main/java/neqsim/thermo/mixingrule/EosMixingRuleType.java"
         ).read_text(encoding="utf-8")
         self.assertIn("NO(1)", enum_source)
         self.assertIn("CLASSIC(2)", enum_source)
@@ -69,7 +71,7 @@ class ThermodynamicWorkflowsDocumentationTest(unittest.TestCase):
     def test_flash_operations_are_anchored_in_current_source(self):
         source = (
             ROOT
-            / "src/main/java/neqsim/thermodynamicoperations/ThermodynamicOperations.java"
+            / "neqsim-thermo/src/main/java/neqsim/thermodynamicoperations/ThermodynamicOperations.java"
         ).read_text(encoding="utf-8")
         for signature in (
             "void TPflash()",

@@ -38,7 +38,7 @@ import csv
 import pathlib
 import sys
 
-DATA = pathlib.Path("src/main/resources/data")
+DATA = pathlib.Path("neqsim-thermo/src/main/resources/data")
 COMPONENT_TABLES = ("UNIFACcomp.csv", "UNIFACcompUMRPRU.csv")
 RQ_TOLERANCE = 5e-4
 MASS_TOLERANCE = 0.05

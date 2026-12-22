@@ -18,7 +18,7 @@ import pathlib
 import chemicals
 from thermo import unifac
 
-DATA = pathlib.Path("src/main/resources/data")
+DATA = pathlib.Path("neqsim-thermo/src/main/resources/data")
 
 # NeqSim subgroups that have no counterpart in the published UNIFAC set. A
 # component using any of these cannot be compared and is reported separately.

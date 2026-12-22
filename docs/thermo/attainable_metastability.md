@@ -12,7 +12,7 @@ the driving force for the subsequent flashing two-phase flow and is an important
 input to depressurisation and pipeline-rupture safety studies.
 
 NeqSim implements the **volume balancing method** of Log (2025) in
-[`AttainableMetastabilityVolumeBalance`](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/util/nucleation/AttainableMetastabilityVolumeBalance.java)
+[`AttainableMetastabilityVolumeBalance`](https://github.com/equinor/neqsim/blob/master/neqsim-thermo/src/main/java/neqsim/util/nucleation/AttainableMetastabilityVolumeBalance.java)
 (package `neqsim.util.nucleation`).
 
 ---
@@ -20,7 +20,7 @@ NeqSim implements the **volume balancing method** of Log (2025) in
 ## Background
 
 Classical nucleation theory (CNT, see
-[`ClassicalNucleationTheory`](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/util/nucleation/ClassicalNucleationTheory.java))
+[`ClassicalNucleationTheory`](https://github.com/equinor/neqsim/blob/master/neqsim-thermo/src/main/java/neqsim/util/nucleation/ClassicalNucleationTheory.java))
 reproduces the attainable superheat near the critical point but strongly
 over-predicts it at low reduced temperature, where an empirical,
 temperature-dependent correction factor is normally required.
@@ -149,7 +149,7 @@ flow.
 - For the equilibrium blowdown driving force, use
   [`DepressurizationSimulator`](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/safety/depressurization/DepressurizationSimulator.java).
 - For metastable / spinodal region classification, use
-  [`SpinodalDecompositionDetector`](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/util/nucleation/SpinodalDecompositionDetector.java).
+  [`SpinodalDecompositionDetector`](https://github.com/equinor/neqsim/blob/master/neqsim-thermo/src/main/java/neqsim/util/nucleation/SpinodalDecompositionDetector.java).
 
 ---
 

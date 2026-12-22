@@ -98,7 +98,7 @@ Where T is temperature in Kelvin. The coefficients A, B, C, D, E are stored in t
    - Reads salt data from COMPSALT database
    - Calculates SR for all applicable salts
 
-2. **COMPSALT.csv** (`src/main/resources/data/COMPSALT.csv`)
+2. **COMPSALT.csv** (`neqsim-thermo/src/main/resources/data/COMPSALT.csv`)
    - Database of salt properties
    - Contains ion pairs, stoichiometry, and K_sp correlation coefficients
 

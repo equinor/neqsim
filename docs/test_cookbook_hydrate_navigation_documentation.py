@@ -10,11 +10,11 @@ COOKBOOK = DOCS / "cookbook/index.md"
 HYDRATE_GUIDE = DOCS / "benchmarks/automatic_hydrate_boundary.md"
 OPERATIONS_SOURCE = (
     REPOSITORY
-    / "src/main/java/neqsim/thermodynamicoperations/ThermodynamicOperations.java"
+    / "neqsim-thermo/src/main/java/neqsim/thermodynamicoperations/ThermodynamicOperations.java"
 )
 DIAGNOSTICS_SOURCE = (
     REPOSITORY
-    / "src/main/java/neqsim/thermodynamicoperations/flashops/saturationops/"
+    / "neqsim-thermo/src/main/java/neqsim/thermodynamicoperations/flashops/saturationops/"
     "HydrateEquilibriumDiagnostics.java"
 )
 REGRESSION = (

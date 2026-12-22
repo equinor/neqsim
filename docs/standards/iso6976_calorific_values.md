@@ -804,7 +804,7 @@ $$n_{\mathrm{tot}} = 0.931819 + 0.025618 + 0.010335 + 0.015391 = 0.983163$$
 $$x_i = n_i / n_{\mathrm{tot}}, \qquad \sum_i x_i = 1$$
 
 The component constants are from the repository's
-[ISO6976constants.csv](../../src/main/resources/data/ISO6976constants.csv)
+[ISO6976constants.csv](../../neqsim-thermo/src/main/resources/data/ISO6976constants.csv)
 columns MolarMass, Hsupmolar15 and srtb15. Fractions are displayed rounded;
 use the original amounts divided by their total for calculation.
 

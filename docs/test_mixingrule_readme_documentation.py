@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "thermo" / "mixingrule" / "README.md"
 MIXING_RULE_ENUM = (
     ROOT
+    / "neqsim-thermo"
     / "src"
     / "main"
     / "java"
@@ -19,6 +20,7 @@ MIXING_RULE_ENUM = (
 )
 SYSTEM_INTERFACE = (
     ROOT
+    / "neqsim-thermo"
     / "src"
     / "main"
     / "java"
