@@ -43,6 +43,8 @@ public final class SteadyStateIntake {
   private final Map<String, List<String>> inlets = new LinkedHashMap<>();
   private final Map<String, List<String>> downstream = new HashMap<>();
   private final Map<String, String> tears = new LinkedHashMap<>();
+  private final Map<String, Double> outletBara = new LinkedHashMap<>();
+  private final Map<String, Double> pressureDropBar = new HashMap<>();
 
   /** Creates a check local to one request. */
   private SteadyStateIntake() {
@@ -269,6 +271,64 @@ public final class SteadyStateIntake {
       downstream.get(entry.getValue()).add(entry.getKey());
     }
     check(reachable(feeds).size() == units.size(), "Disconnected loop without fresh feed");
+    checkPressureBasis();
+  }
+
+  /**
+   * Checks the steady pressure degrees of freedom after restoring return arcs. This is a local specification balance
+   * for the supported train, assuming every declared branch carries material. An absolute outlet fixes downstream
+   * pressure even while its own inlet is unknown. A tear seed only initializes the solver.
+   *
+   * <p>
+   * Propagate each known pressure once. Passive operations preserve pressure, a specified loss subtracts from it and a
+   * mixer takes the minimum as in {@code Mixer.mixStream()}. A residual cycle has no independent pressure setting. With
+   * nonnegative losses it is either underdetermined or cannot sustain the specified drop. No flash, pressure iteration
+   * or change to the supplied template is needed.
+   * </p>
+   */
+  private void checkPressureBasis() {
+    Map<String, Integer> remaining = new HashMap<>();
+    Map<String, Double> inletBara = new HashMap<>();
+    for (String name : units.keySet()) {
+      // The recycle outlet is the tear's only physical inlet, absent from the cut material graph.
+      remaining.put(name, tears.containsKey(name) ? 1 : inlets.get(name).size());
+    }
+    ArrayDeque<String> known = new ArrayDeque<>(outletBara.keySet());
+    while (!known.isEmpty()) {
+      String source = known.remove();
+      double pressure = outletBara.get(source);
+      for (String target : downstream.get(source)) {
+        double inlet = inletBara.merge(target, pressure, Math::min);
+        if (remaining.merge(target, -1, Integer::sum) != 0 || outletBara.containsKey(target)) {
+          continue;
+        }
+        double drop = pressureDropBar.getOrDefault(target, 0.0);
+        double outlet = inlet - drop;
+        check(outlet > 0, target + ": nonpositive outlet from " + inlet + " bara minus " + drop + " bar");
+        outletBara.put(target, outlet);
+        known.add(target);
+      }
+    }
+    // One bad return setting can reverse both the valve and compressor. Report both conflicts together.
+    List<String> conflicts = new ArrayList<>();
+    for (String name : units.keySet()) {
+      check(remaining.get(name) == 0, name + ": unresolved pressure in recycle, specify an absolute outlet");
+      String type = text(units.get(name), "type");
+      if (!"ThrottlingValve".equals(type) && !"Compressor".equals(type)) {
+        continue;
+      }
+      double inlet = inletBara.get(name);
+      double outlet = outletBara.get(name);
+      // Two conversions and a subtraction can round equivalent specifications in opposite directions.
+      // Four units in the last place cover those roundings without introducing a process-scale tolerance.
+      double rounding = 4.0 * Math.ulp(Math.max(inlet, outlet));
+      if ("ThrottlingValve".equals(type) && outlet - inlet > rounding) {
+        conflicts.add(name + ": valve cannot increase pressure from " + inlet + " to " + outlet + " bara");
+      } else if ("Compressor".equals(type) && inlet - outlet > rounding) {
+        conflicts.add(name + ": compressor cannot decrease pressure from " + inlet + " to " + outlet + " bara");
+      }
+    }
+    check(conflicts.isEmpty(), String.join(", ", conflicts));
   }
 
   /**
@@ -328,7 +388,7 @@ public final class SteadyStateIntake {
    * @param props stream properties
    * @param name boundary name
    */
-  private static void checkFeed(JsonObject model, JsonObject unit, JsonObject props, String name) {
+  private void checkFeed(JsonObject model, JsonObject unit, JsonObject props, String name) {
     only(props, name, "flowRate", "temperature", "pressure");
     check(!unit.has("fluidRef") || model.has("fluids"), name + ": missing named fluids");
     JsonObject fluid = unit.has("fluidRef") && model.has("fluids")
@@ -358,8 +418,10 @@ public final class SteadyStateIntake {
       check(!fluid.has(flag) || (fluid.get(flag).isJsonPrimitive() && fluid.getAsJsonPrimitive(flag).isBoolean()),
           name + ": expected boolean " + flag);
     }
-    for (String field : Arrays.asList("temperature", "pressure")) {
-      quantity(props.has(field) ? props : fluid, field, name);
+    quantity(props.has("temperature") ? props : fluid, "temperature", name);
+    double pressure = quantity(props.has("pressure") ? props : fluid, "pressure", name);
+    if (!tears.containsKey(name)) {
+      outletBara.put(name, pressure);
     }
     JsonElement rate = props.get("flowRate");
     check(rate != null && rate.isJsonArray() && rate.getAsJsonArray().size() == 2,
@@ -376,7 +438,7 @@ public final class SteadyStateIntake {
    * @param type canonical type
    * @param props equipment settings
    */
-  private static void checkSpecs(String name, String type, JsonObject props) {
+  private void checkSpecs(String name, String type, JsonObject props) {
     switch (type) {
     case "Separator":
     case "ThreePhaseSeparator":
@@ -401,7 +463,7 @@ public final class SteadyStateIntake {
       return;
     case "Compressor":
       only(props, name, "outletPressure", "isentropicEfficiency");
-      quantity(props, "outletPressure", name);
+      outletBara.put(name, quantity(props, "outletPressure", name));
       double efficiency = number(props.get("isentropicEfficiency"), name + ".isentropicEfficiency");
       check(efficiency > 0 && efficiency <= 1, name + ": expected one isentropic efficiency in (0,1]");
       return;
@@ -409,7 +471,11 @@ public final class SteadyStateIntake {
       only(props, name, "outletPressure", "deltaPressure");
       check(props.has("outletPressure") != props.has("deltaPressure"),
           name + ": specify one outlet pressure or pressure drop");
-      quantity(props, props.has("outletPressure") ? "outletPressure" : "deltaPressure", name);
+      if (props.has("outletPressure")) {
+        outletBara.put(name, quantity(props, "outletPressure", name));
+      } else {
+        pressureDropBar.put(name, quantity(props, "deltaPressure", name));
+      }
       return;
     default:
       throw new IllegalArgumentException(name + ": unsupported steady intake type " + type);
@@ -422,8 +488,9 @@ public final class SteadyStateIntake {
    * @param props source of the specification
    * @param field requested property
    * @param name target name
+   * @return temperature in K, absolute pressure in bara or differential pressure in bar
    */
-  private static void quantity(JsonObject props, String field, String name) {
+  private static double quantity(JsonObject props, String field, String name) {
     JsonElement input = props.get(field);
     String path = name + "." + field;
     boolean temperature = field.toLowerCase(java.util.Locale.ROOT).contains("temperature");
@@ -444,6 +511,7 @@ public final class SteadyStateIntake {
       value = number(input, path);
     }
     check(Double.isFinite(value) && value > 0, path + ": nonpositive state or pressure drop");
+    return value;
   }
 
   /**

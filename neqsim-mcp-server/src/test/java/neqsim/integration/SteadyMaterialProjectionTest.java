@@ -161,6 +161,19 @@ class SteadyMaterialProjectionTest {
     return SteadyStateIntake.prepareFromGraph(template, new EngineeringCaseSheet(inputs), graph, omissions);
   }
 
+  /** A case overlay cannot turn the registered pressure letdown into a pressure source. */
+  @Test
+  void checksTheResolvedPressureBasis() {
+    JsonObject target = inputs.getAsJsonArray("inputs").get(4).getAsJsonObject();
+    target.add("value", JsonParser.parseString("[4100,\"kPa\"]"));
+    JsonObject original = template.deepCopy();
+    blocked(project(), "letdown: valve");
+    assertEquals(original, template);
+    target.add("value", JsonParser.parseString("[1000,\"kPa\"]"));
+    SimulationResult corrected = project();
+    assertTrue(corrected.isSuccess(), corrected::toString);
+  }
+
   /** Compares against explicit canonical wiring, excluding internal circulation from product flow. */
   @Test
   void projectsTrainAndRetainsEvidence() {
