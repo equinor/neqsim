@@ -124,5 +124,6 @@ jobs:
             target/spotbugs-all.xml
             neqsim-mcp-server/target/pmd.xml
             target/spotbugsXml.xml
+            neqsim-mcp-server/target/spotbugsXml.xml
             target/code-health-input/manifest.json
           if-no-files-found: warn
