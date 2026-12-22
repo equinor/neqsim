@@ -1,7 +1,9 @@
 package neqsim.mcp.runners;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -49,7 +51,7 @@ public final class EngineeringValidator {
       // Apply all applicable rule sets
       checkTemperatureRanges(results, findings);
       checkPressureRanges(results, findings);
-      checkCompressorRules(results, findings);
+      checkCompressorRules(results, context, findings);
       checkSeparatorRules(results, findings);
       checkHeatExchangerRules(results, findings);
       checkPipelineRules(results, findings);
@@ -168,43 +170,259 @@ public final class EngineeringValidator {
   // ═══════════════════════════════════════════════════════════════════════════
 
   /**
-   * Checks compressor-specific parameters.
+   * Checks compressor-specific parameters, one compressor at a time.
+   *
+   * <p>
+   * Units are identified by the declared equipment type, so a pump or a driver is never checked as a compressor. A flat
+   * JSON object without any typed unit, or without a typed compressor in a compressor context, is read as a single
+   * compressor.
+   * </p>
    *
    * @param results the results JSON
+   * @param context the validation context, or null
    * @param findings the findings list
    */
-  private static void checkCompressorRules(JsonObject results, List<ValidationFinding> findings) {
-    Double efficiency = findNumericValue(results, "polytropicEfficiency");
-    if (efficiency == null) {
-      efficiency = findNumericValue(results, "isentropicEfficiency");
+  private static void checkCompressorRules(JsonObject results, String context, List<ValidationFinding> findings) {
+    Map<String, String> unitTypes = new LinkedHashMap<String, String>();
+    collectUnitTypes(results, unitTypes);
+    boolean compressorContext = context != null && context.toLowerCase(Locale.ROOT).contains("compressor");
+    boolean typedCompressor = unitTypes.values().stream().anyMatch(EngineeringValidator::isCompressorType);
+    if (unitTypes.isEmpty() || (compressorContext && !typedCompressor)) {
+      checkCompressor("Compressor", findCompressorEfficiency(results), findNumericValue(results, "compressionRatio"),
+          findUntypedCompressorPower(results, compressorContext), findings);
+      return;
     }
+
+    for (Map.Entry<String, String> unit : unitTypes.entrySet()) {
+      if (!isCompressorType(unit.getValue())) {
+        continue;
+      }
+      List<JsonObject> sections = new ArrayList<JsonObject>();
+      collectUnitSections(results, unit.getKey(), sections);
+      Double efficiency = null;
+      Double compressionRatio = null;
+      Double power = null;
+      for (JsonObject section : sections) {
+        efficiency = efficiency != null ? efficiency : findCompressorEfficiency(section);
+        compressionRatio = compressionRatio != null ? compressionRatio : findNumericValue(section, "compressionRatio");
+        power = power != null ? power : findPowerKW(section, true);
+      }
+      checkCompressor("Compressor '" + unit.getKey() + "'", efficiency, compressionRatio, power, findings);
+    }
+  }
+
+  /**
+   * Applies the compressor rules to the values of one compressor.
+   *
+   * @param label the text naming the compressor in the messages
+   * @param efficiency the efficiency as a fraction, or null if unknown
+   * @param compressionRatio the pressure ratio, or null if unknown
+   * @param powerKW the shaft power in kW, or null if unknown
+   * @param findings the findings list
+   */
+  private static void checkCompressor(String label, Double efficiency, Double compressionRatio, Double powerKW,
+      List<ValidationFinding> findings) {
     if (efficiency != null) {
       if (efficiency < 0.5) {
         findings.add(new ValidationFinding("LOW_EFFICIENCY", Severity.WARNING,
-            "Compressor efficiency " + String.format("%.1f%%", efficiency * 100) + " is unusually low",
+            label + " efficiency " + String.format("%.1f%%", efficiency * 100) + " is unusually low",
             "Typical polytropic efficiency: 75-88%. Check efficiency input."));
       }
       if (efficiency > 0.95) {
         findings.add(new ValidationFinding("HIGH_EFFICIENCY", Severity.WARNING,
-            "Compressor efficiency " + String.format("%.1f%%", efficiency * 100) + " exceeds practical limits",
+            label + " efficiency " + String.format("%.1f%%", efficiency * 100) + " exceeds practical limits",
             "Maximum practical efficiency is ~92% for centrifugal, ~88% for reciprocating"));
       }
     }
 
-    Double compressionRatio = findNumericValue(results, "compressionRatio");
     if (compressionRatio != null && compressionRatio > 4.5) {
       findings.add(new ValidationFinding("HIGH_COMPRESSION_RATIO", Severity.WARNING,
-          "Compression ratio " + String.format("%.2f", compressionRatio)
+          label + " compression ratio " + String.format("%.2f", compressionRatio)
               + " exceeds typical single-stage limit (3.5-4.5)",
           "Consider multi-stage compression with intercooling per API 617"));
     }
 
-    Double power = findNumericValue(results, "power");
-    if (power != null && power > 50000.0) {
+    if (powerKW != null && powerKW > 50000.0) {
       findings.add(new ValidationFinding("HIGH_POWER", Severity.INFO,
-          "Compressor power " + String.format("%.0f", power) + " kW — verify driver selection",
+          label + " power " + String.format("%.0f", powerKW) + " kW — verify driver selection",
           "Consider gas turbine or electric motor driver per available power"));
     }
+  }
+
+  /**
+   * Finds the efficiency of a compressor.
+   *
+   * @param section the JSON section to search
+   * @return the polytropic efficiency, else the isentropic efficiency, else null
+   */
+  private static Double findCompressorEfficiency(JsonObject section) {
+    Double efficiency = findNumericValue(section, "polytropicEfficiency");
+    return efficiency != null ? efficiency : findNumericValue(section, "isentropicEfficiency");
+  }
+
+  /**
+   * Finds the compressor power in results that declare no equipment types.
+   *
+   * <p>
+   * The unit of a plain {@code power} field depends on the equipment (a compressor reports kW, a pump W). It is
+   * therefore read only when the context or the name of the enclosing section says that the data is for a compressor.
+   * </p>
+   *
+   * @param element the JSON element to search
+   * @param compressor true when the element is known to describe a compressor
+   * @return the power in kW, or null if there is none
+   */
+  private static Double findUntypedCompressorPower(JsonElement element, boolean compressor) {
+    if (element.isJsonArray()) {
+      for (JsonElement child : element.getAsJsonArray()) {
+        Double power = findUntypedCompressorPower(child, compressor);
+        if (power != null) {
+          return power;
+        }
+      }
+      return null;
+    }
+    if (!element.isJsonObject()) {
+      return null;
+    }
+    JsonObject object = element.getAsJsonObject();
+    Double power = compressor ? findPowerKW(object, false) : null;
+    if (power != null) {
+      return power;
+    }
+    for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
+      String key = entry.getKey().toLowerCase(Locale.ROOT);
+      boolean otherUnit = key.contains("pump") || key.contains("expander") || key.contains("turbine");
+      power = findUntypedCompressorPower(entry.getValue(), !otherUnit && (compressor || key.contains("compressor")));
+      if (power != null) {
+        return power;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Reads the compressor power of a JSON section in kW.
+   *
+   * @param section the JSON section of a compressor
+   * @param nested true to search nested objects as well
+   * @return the power in kW, or null if the section has no power in a known unit
+   */
+  private static Double findPowerKW(JsonObject section, boolean nested) {
+    Double power = nested ? findNumericValue(section, "power_kW") : readNumber(section.get("power_kW"));
+    if (power != null) {
+      return power;
+    }
+    JsonElement value = section.get("power");
+    if (value != null && value.isJsonObject()) {
+      JsonObject quantity = value.getAsJsonObject();
+      Double number = readNumber(quantity.get("value"));
+      String unit = quantity.has("unit") && quantity.get("unit").isJsonPrimitive() ? quantity.get("unit").getAsString()
+          : "";
+      if (number == null) {
+        return null;
+      }
+      switch (unit) {
+      case "W":
+        return number / 1000.0;
+      case "kW":
+        return number;
+      case "MW":
+        return number * 1000.0;
+      default:
+        return null;
+      }
+    }
+    // The compressor report gives a plain "power" field in kW.
+    return readNumber(value);
+  }
+
+  /**
+   * Reads a number that may be written as a string.
+   *
+   * @param element the JSON element, or null
+   * @return the finite number, or null if the element is not a finite number
+   */
+  private static Double readNumber(JsonElement element) {
+    if (element == null || !element.isJsonPrimitive() || element.getAsJsonPrimitive().isBoolean()) {
+      return null;
+    }
+    try {
+      double number = Double.parseDouble(element.getAsString());
+      return Double.isFinite(number) ? Double.valueOf(number) : null;
+    } catch (NumberFormatException ex) {
+      return null;
+    }
+  }
+
+  /**
+   * Checks whether an equipment type is a compressor.
+   *
+   * @param type the declared equipment type
+   * @return true for compressor types
+   */
+  private static boolean isCompressorType(String type) {
+    return type.toLowerCase(Locale.ROOT).endsWith("compressor");
+  }
+
+  /**
+   * Collects the declared type of every named unit.
+   *
+   * @param element the JSON element to search
+   * @param unitTypes map from unit name to equipment type, filled in order of appearance
+   */
+  private static void collectUnitTypes(JsonElement element, Map<String, String> unitTypes) {
+    if (element.isJsonArray()) {
+      for (JsonElement child : element.getAsJsonArray()) {
+        collectUnitTypes(child, unitTypes);
+      }
+    } else if (element.isJsonObject()) {
+      JsonObject object = element.getAsJsonObject();
+      if (isString(object.get("name")) && isString(object.get("type"))) {
+        unitTypes.putIfAbsent(object.get("name").getAsString(), object.get("type").getAsString());
+      }
+      for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
+        collectUnitTypes(entry.getValue(), unitTypes);
+      }
+    }
+  }
+
+  /**
+   * Collects the JSON sections that describe one unit, either keyed by the unit name or holding it as {@code name}.
+   *
+   * @param element the JSON element to search
+   * @param unitName the unit name
+   * @param sections the list to fill
+   */
+  private static void collectUnitSections(JsonElement element, String unitName, List<JsonObject> sections) {
+    if (element.isJsonArray()) {
+      for (JsonElement child : element.getAsJsonArray()) {
+        collectUnitSections(child, unitName, sections);
+      }
+    } else if (element.isJsonObject()) {
+      JsonObject object = element.getAsJsonObject();
+      if (isString(object.get("name")) && unitName.equals(object.get("name").getAsString())) {
+        sections.add(object);
+        return;
+      }
+      for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
+        if (unitName.equals(entry.getKey()) && entry.getValue().isJsonObject()) {
+          sections.add(entry.getValue().getAsJsonObject());
+        } else {
+          collectUnitSections(entry.getValue(), unitName, sections);
+        }
+      }
+    }
+  }
+
+  /**
+   * Checks whether a JSON element is a string.
+   *
+   * @param element the JSON element, or null
+   * @return true for a string primitive
+   */
+  private static boolean isString(JsonElement element) {
+    return element != null && element.isJsonPrimitive() && element.getAsJsonPrimitive().isString();
   }
 
   /**
@@ -214,7 +432,7 @@ public final class EngineeringValidator {
    * @param findings findings list
    */
   private static void checkCompressorDesign(JsonObject eq, List<ValidationFinding> findings) {
-    checkCompressorRules(eq, findings);
+    checkCompressorRules(eq, "compressor", findings);
 
     Double suctionPressure = findNumericValue(eq, "inletPressure");
     Double dischargePressure = findNumericValue(eq, "outletPressure");

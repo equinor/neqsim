@@ -94,4 +94,80 @@ class EngineeringValidatorTest {
     assertTrue(findings.contains("HIGH_DISCHARGE_TEMP"));
     assertTrue(findings.contains("HIGH_COMPRESSION_RATIO"));
   }
+
+  /**
+   * Verifies that a pump, which reports its power in W, is not read as a compressor in kW (EvenSol/NeqSim-Colab#618).
+   */
+  @Test
+  void testPumpPowerIsNotReportedAsCompressorPower() {
+    String process = "{\"fluid\":{\"model\":\"SRK\",\"temperature\":303.15,\"pressure\":20.0,"
+        + "\"mixingRule\":\"classic\",\"components\":{\"methane\":0.80,\"nC10\":0.20}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[200000,\"kg/hr\"]}},"
+        + "{\"type\":\"Separator\",\"name\":\"sep\",\"inlet\":\"feed\"},"
+        + "{\"type\":\"Pump\",\"name\":\"export pump\",\"inlet\":\"sep.liquidOut\","
+        + "\"properties\":{\"outletPressure\":[60,\"bara\"]}}]}";
+    String results = ProcessRunner.run(process);
+    JsonObject pump = JsonParser.parseString(results).getAsJsonObject().getAsJsonObject("report")
+        .getAsJsonObject("export pump");
+    assertTrue(pump.get("power").getAsDouble() > 50000.0, "The pump must report its power in W for this test");
+
+    String report = EngineeringValidator.validate(results, "process");
+
+    assertFalse(report.contains("HIGH_POWER"), report);
+  }
+
+  /**
+   * Verifies that every compressor is checked on its own and that the finding names the unit.
+   */
+  @Test
+  void testCompressorsAreCheckedPerUnit() {
+    String input = "{\"report\":{\"export pump\":{\"name\":\"export pump\",\"power\":152847.0},"
+        + "\"K-1\":{\"name\":\"K-1\",\"power\":4000.0,\"polytropicEfficiency\":0.78},"
+        + "\"K-2\":{\"name\":\"K-2\",\"power\":60000.0,\"polytropicEfficiency\":0.40}},"
+        + "\"designReport\":{\"equipment\":[{\"name\":\"export pump\",\"type\":\"Pump\"},"
+        + "{\"name\":\"K-1\",\"type\":\"Compressor\",\"sizingData\":{\"power_kW\":4000.0,\"compressionRatio\":5.0}},"
+        + "{\"name\":\"K-2\",\"type\":\"Compressor\",\"sizingData\":{"
+        + "\"power_kW\":60000.0,\"compressionRatio\":3.0}}]}}";
+
+    JsonObject report = JsonParser.parseString(EngineeringValidator.validate(input, "process")).getAsJsonObject();
+    assertEquals(3, report.get("totalFindings").getAsInt(), report.toString());
+    assertTrue(messageOf(report, "HIGH_COMPRESSION_RATIO").startsWith("Compressor 'K-1'"));
+    assertTrue(messageOf(report, "LOW_EFFICIENCY").startsWith("Compressor 'K-2'"));
+    assertTrue(messageOf(report, "HIGH_POWER").startsWith("Compressor 'K-2' power 60000 kW"));
+  }
+
+  /**
+   * Verifies the unit conversion of power values and the context rule for JSON without equipment types.
+   */
+  @Test
+  void testCompressorPowerUnits() {
+    String megawatt = "{\"power\":{\"value\":\"60\",\"unit\":\"MW\"}}";
+    String watt = "{\"power\":{\"value\":\"152847\",\"unit\":\"W\"}}";
+    assertTrue(EngineeringValidator.validateEquipment(megawatt, "compressor").contains("power 60000 kW"));
+    assertFalse(EngineeringValidator.validateEquipment(watt, "compressor").contains("HIGH_POWER"));
+    assertTrue(EngineeringValidator.validateEquipment("{\"power_kW\":60000}", "compressor").contains("HIGH_POWER"));
+    assertTrue(EngineeringValidator
+        .validateEquipment("{\"name\":\"K-1\",\"type\":\"centrifugal\",\"power\":60000}", "compressor")
+        .contains("HIGH_POWER"));
+    assertFalse(EngineeringValidator.validate("{\"power\":152847}", "process").contains("HIGH_POWER"));
+    assertFalse(EngineeringValidator.validate("{\"pump\":{\"power\":152847}}", "compressor").contains("HIGH_POWER"));
+    assertTrue(EngineeringValidator.validate("{\"export compressor\":{\"power\":60000}}", "process")
+        .contains("HIGH_POWER"));
+  }
+
+  /**
+   * Finds the message of the first finding with a given code.
+   *
+   * @param report the validation report
+   * @param code the finding code
+   * @return the message, or an empty string if there is no such finding
+   */
+  private static String messageOf(JsonObject report, String code) {
+    for (com.google.gson.JsonElement finding : report.getAsJsonArray("findings")) {
+      if (code.equals(finding.getAsJsonObject().get("code").getAsString())) {
+        return finding.getAsJsonObject().get("message").getAsString();
+      }
+    }
+    return "";
+  }
 }
