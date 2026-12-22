@@ -102,7 +102,7 @@ public class SystemWaterIF97Test {
   }
 
   @ParameterizedTest
-  @ValueSource(doubles = {273.15, 298.15, 323.15, 373.15, 423.15, 473.15, 573.15, 623.15})
+  @ValueSource(doubles = {273.15, 298.15, 323.15, 373.15, 423.15, 473.15, 573.15, 623.15, 625.0, 640.0})
   void bubblePointUsesRegionFour(double temperature) throws IsNaNException {
     double pressure = 10.0 * Iapws_if97.psat_t(temperature);
     SystemWaterIF97 water = new SystemWaterIF97(temperature, 1.0);
@@ -142,12 +142,12 @@ public class SystemWaterIF97Test {
 
   @Test
   void bubblePointRejectsUnsupportedRegionsWithoutChangingState() {
-    for (double temperature : new double[] {273.0, 625.0, 650.0}) {
+    for (double temperature : new double[] {273.0, 647.1, 650.0}) {
       SystemWaterIF97 water = new SystemWaterIF97(temperature, 1.0);
       assertThrows(IsNaNException.class, () -> new ThermodynamicOperations(water).bubblePointPressureFlash(false));
       assertEquals(1.0, water.getPressure(), 0.0);
     }
-    for (double pressure : new double[] {0.005, 170.0, 225.0}) {
+    for (double pressure : new double[] {0.005, 220.65, 225.0}) {
       SystemWaterIF97 water = new SystemWaterIF97(300.0, pressure);
       assertThrows(IsNaNException.class, () -> new ThermodynamicOperations(water).bubblePointTemperatureFlash());
       assertEquals(300.0, water.getTemperature(), 0.0);
@@ -242,6 +242,9 @@ public class SystemWaterIF97Test {
     ops.bubblePointTemperatureFlash();
     assertEquals(PhaseType.AQUEOUS, water.getPhase(0).getType());
     water.setPressure(180);
+    ops.PHflash(1600, "kJ/kg");
+    assertEquals(1600, water.getEnthalpy("kJ/kg"), 1e-5);
+    water.setPressure(1001);
     assertThrows(IllegalArgumentException.class, () -> ops.PHflash(1600, "kJ/kg"));
   }
 
@@ -262,5 +265,29 @@ public class SystemWaterIF97Test {
     assertThrows(IllegalArgumentException.class, () -> ops.PSflash(Double.NaN));
     assertThrows(IllegalArgumentException.class, () -> ops.PHflash(-1e6, "kJ/kg"));
     assertEquals(320, water.getTemperature(), 1e-6);
+  }
+
+  /** Check both caloric inversions across compressed, supercritical and wet steam states. */
+  @Test
+  void denseWaterFlashes() {
+    SystemWaterIF97 water = new SystemWaterIF97(300, 250);
+    ThermodynamicOperations ops = new ThermodynamicOperations(water);
+    for (double t : new double[] {610, 635, 650, 670, 780}) {
+      ops.PHflash(Iapws_if97.h_pt(25, t), "kJ/kg");
+      assertEquals(t, water.getTemperature(), 1e-6);
+      ops.PSflash(Iapws_if97.s_pt(25, t), "kJ/kgK");
+      assertEquals(t, water.getTemperature(), 1e-6);
+    }
+    water.setPressure(200);
+    double ts = Iapws_if97.tsat_p(20);
+    double h = 0.7 * Iapws_if97.h_pt(20, ts, true) + 0.3 * Iapws_if97.h_pt(20, ts, false);
+    ops.PHflash(h, "kJ/kg");
+    assertEquals(0.3, water.getBeta(0), 1e-8);
+    ops.PSflash(water.getEntropy());
+    water.initProperties();
+    assertEquals(2, water.getNumberOfPhases());
+    assertEquals(0.3, water.getBeta(0), 1e-8);
+    assertEquals(ts, water.getTemperature(), 1e-7);
+    assertEquals(h, water.getEnthalpy("kJ/kg"), 1e-5);
   }
 }

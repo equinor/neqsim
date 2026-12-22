@@ -42,7 +42,7 @@ rounding rules.
 
 ## Executable LNG-density screen
 
-Compile and run this complete Java 8 program with assertions enabled, for example
+Compile and run this complete Java 17 program with assertions enabled, for example
 `java -ea Iso6578LngDensityExample`.
 
 ```java

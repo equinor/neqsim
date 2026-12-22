@@ -79,8 +79,8 @@ Those files are intentionally not exposed as individual VS Code Chat agents; use
 as the clean entry point.
 
 To refresh the VS Code export, run `neqsim paperlab install --vscode`. Power users who need
-the legacy direct specialist-agent surface can run `neqsim paperlab install --vscode --include-internal`;
-the canonical sources still remain under `neqsim-paperlab/`.
+the legacy direct specialist-agent surface can run `neqsim paperlab install --vscode --include-internal`.
+See [PaperLab's export guide](../../neqsim-paperlab/README.md#vs-code-agent-export) for the skill sources.
 
 **Examples:**
 ```
@@ -444,7 +444,7 @@ They contain verified patterns, rules, and domain knowledge.
 | Skill | When Loaded | Purpose |
 |-------|------------|----------|
 | `neqsim-api-patterns` | Writing Java/Python code using NeqSim | EOS selection, fluid creation, flash, property access, equipment patterns |
-| `neqsim-java8-rules` | Writing or reviewing any Java code | Forbidden Java 9+ features, replacement patterns, JavaDoc requirements |
+| `neqsim-java-rules` | Writing or reviewing any Java code | Java 17 core and Java 21 MCP targets, JavaDoc requirements |
 | `neqsim-notebook-patterns` | Creating Jupyter notebooks | Dual-boot setup, class imports, notebook structure, visualization, performance estimation |
 | `neqsim-troubleshooting` | Simulation fails or produces unexpected results | Flash non-convergence, recycle divergence, zero values, phase ID issues |
 | `neqsim-input-validation` | Setting up simulations | Pre-simulation checks for T, P, composition, component names, EOS selection |

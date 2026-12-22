@@ -869,7 +869,12 @@ A reviewed `QUALIFIED_FOR_SCOPE` decision requires all of the following:
 - a nonempty applicability subset already declared by the evidence manifest;
 - reviewed evidence identifiers already present in the manifest;
 - at least one reviewed record marked as independently produced;
-- a durable decision reference and UTC review timestamp.
+- a durable decision reference and UTC review timestamp (years 0001–9999 inclusive,
+  with a trailing `Z` and up to nine fractional second digits).
+
+The writer and reader reject timestamps outside this range so that the independent Python
+check and Java agree. Do not use extreme instants as sentinels for missing reviews; use
+`unqualified` with the pending review action instead.
 
 `REJECTED` retains the reviewed evidence and accountable identities without creating a qualified
 scope. An unqualified decision cannot contain reviewer fields, reviewed applicability or evidence

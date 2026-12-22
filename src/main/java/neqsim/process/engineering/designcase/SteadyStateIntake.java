@@ -1,0 +1,699 @@
+package neqsim.process.engineering.designcase;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import neqsim.process.engineering.model.EngineeringAssetIdentity;
+import neqsim.process.engineering.model.EngineeringEdge;
+import neqsim.process.engineering.model.EngineeringGraph;
+import neqsim.process.engineering.model.EngineeringNode;
+import neqsim.process.equipment.ProcessEquipmentInterface;
+import neqsim.process.equipment.separator.ThreePhaseSeparator;
+import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.equipment.util.Recycle;
+import neqsim.process.processmodel.JsonProcessBuilder;
+import neqsim.process.processmodel.JsonProcessExporter;
+import neqsim.process.processmodel.ProcessJsonValidator;
+import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.processmodel.SimulationResult;
+import neqsim.util.unit.PressureUnit;
+import neqsim.util.unit.TemperatureUnit;
+
+/**
+ * Opt-in preparation of single-area steady separator trains from resolved engineering inputs. The ordinary builder
+ * supports exploratory partial wiring. Here a missing branch, implicit phase or unapplied property blocks release of
+ * the process. A successful result certifies only the checks documented in the engineering case guide, not convergence.
+ *
+ * @author NeqSim development team
+ * @version 1.0
+ */
+public final class SteadyStateIntake {
+  private final Map<String, JsonObject> units = new LinkedHashMap<>();
+  private final Map<String, List<String>> inlets = new LinkedHashMap<>();
+  private final Map<String, List<String>> downstream = new HashMap<>();
+  private final Map<String, String> tears = new LinkedHashMap<>();
+  private final Map<String, Double> outletBara = new LinkedHashMap<>();
+  private final Map<String, Double> pressureDropBar = new HashMap<>();
+
+  /** Creates a check local to one request. */
+  private SteadyStateIntake() {
+  }
+
+  /**
+   * Checks a canonical model without executing the process, even when the input requests autoRun.
+   *
+   * @param model resolved process definition with inline material connections
+   * @return unrun process or diagnostics with no partially wired model
+   */
+  public static SimulationResult prepare(JsonObject model) {
+    return new SteadyStateIntake().build(model, null, null, Collections.emptyMap());
+  }
+
+  /**
+   * Resolves a case against a merged register graph. Explicitly unmapped assets require a reason. Multiple drawing
+   * occurrences share the registered asset's case bindings. The graph and inputs are never modified.
+   *
+   * @param topology canonical single-area model
+   * @param sheet case values and provenance
+   * @param graph merged engineering register
+   * @param omissions registered node ids mapped to reasons for exclusion from this steady study
+   * @return unrun process with intake evidence or a failure with no process
+   */
+  public static SimulationResult prepare(JsonObject topology, EngineeringCaseSheet sheet, EngineeringGraph graph,
+      Map<String, String> omissions) {
+    if (sheet == null || graph == null || omissions == null) {
+      return SimulationResult.error("MISSING_EVIDENCE", "Case, graph and omission register required",
+          "Supply all inputs");
+    }
+    return new SteadyStateIntake().build(topology, sheet, graph, omissions);
+  }
+
+  /**
+   * Projects a complete registered material graph onto a detached single-area equipment list. Explicit inlets and case
+   * phase choices must agree with the graph. Use the ordinary prepare overload for partial registers.
+   *
+   * @param topology canonical units, fluid definitions, specifications and ordered mixer inlets
+   * @param sheet case values with provenance
+   * @param graph merged asset graph with material links
+   * @param omissions registered exclusions including passive lines and indicators
+   * @return unrun process and path evidence or diagnostics without a process
+   */
+  public static SimulationResult prepareFromGraph(JsonObject topology, EngineeringCaseSheet sheet,
+      EngineeringGraph graph, Map<String, String> omissions) {
+    try {
+      check(topology != null && sheet != null && graph != null && omissions != null,
+          "Supply equipment, case, graph and omissions");
+      JsonObject model = topology.deepCopy();
+      SteadyMaterialProjection projection = new SteadyMaterialProjection(model, graph);
+      JsonObject evidence = evidence(graph, sheet, omissions, projection.names());
+      JsonObject resolved = projection.resolve(sheet, evidence);
+      SimulationResult result = prepare(resolved);
+      if (!result.isSuccess()) {
+        return result;
+      }
+      projection.verifyEquipment(result.getProcessSystem());
+      return withEvidence(result, evidence);
+    } catch (RuntimeException ex) {
+      return SimulationResult.error("MATERIAL_PROJECTION", "Cannot project graph: " + ex.getMessage(),
+          "Check registered paths and case specifications");
+    }
+  }
+
+  /**
+   * Runs the shared validator, engineering checks and exact live wiring comparison in that order.
+   *
+   * @param topology canonical input
+   * @param sheet optional operating case
+   * @param graph optional register
+   * @param omissions documented exclusions
+   * @return validated construction result
+   */
+  private SimulationResult build(JsonObject topology, EngineeringCaseSheet sheet, EngineeringGraph graph,
+      Map<String, String> omissions) {
+    try {
+      check(topology != null, "Missing model");
+      JsonObject model = sheet == null ? topology.deepCopy() : sheet.resolve(topology);
+      model.addProperty("autoRun", false);
+      check(!model.has("areas") && !model.has("interAreaLinks") && !model.has("connections"),
+          "Use a single area with inline connections");
+      only(model, "model", "name", "process", "fluid", "fluids", "autoRun");
+      ProcessJsonValidator.ValidationReport report = ProcessJsonValidator.validate(model.toString());
+      check(report.isValid(), report.getErrors().toString());
+      check(report.getWarnings().isEmpty(), report.getWarnings().toString());
+      // The builder eagerly reads named fluids, even unused ones. Permit only portable sources here.
+      if (model.has("fluids")) {
+        for (Map.Entry<String, JsonElement> fluid : model.getAsJsonObject("fluids").entrySet()) {
+          check(!fluid.getValue().getAsJsonObject().has("e300FilePath"), fluid.getKey() + ": embed E300 data");
+        }
+      }
+      check(!model.has("fluid") || !model.getAsJsonObject("fluid").has("e300FilePath"), "Embed E300 data");
+      index(model);
+      checkNetwork(model);
+      JsonObject evidence = graph == null ? null : evidence(graph, sheet, omissions, units.keySet());
+      if (evidence != null) {
+        verifyLinks(graph, evidence.getAsJsonObject("bindings"));
+      }
+      SimulationResult result = new JsonProcessBuilder().buildFromJsonObject(model);
+      if (!result.isSuccess()) {
+        return SimulationResult.failure(result.getErrors(), result.getWarnings());
+      }
+      check(!result.hasWarnings(), result.getWarnings().toString());
+      checkLive(result.getProcessSystem());
+      return evidence == null ? result : withEvidence(result, evidence);
+    } catch (RuntimeException ex) {
+      return SimulationResult.error("STEADY_INTAKE", "Cannot prepare model: " + ex.getMessage(),
+          "Resolve the indicated specification or connection before running");
+    }
+  }
+
+  /**
+   * Retains the builder metadata alongside the evidence for the selected study.
+   *
+   * @param result successful preparation
+   * @param evidence detached mapping record
+   * @return successful result including the mapping record
+   */
+  private static SimulationResult withEvidence(SimulationResult result, JsonObject evidence) {
+    JsonObject metadata = result.hasMetadata() ? result.getMetadata() : new JsonObject();
+    metadata.add("engineeringIntake", evidence);
+    return SimulationResult.success(result.getProcessSystem(), null, result.getWarnings(), metadata);
+  }
+
+  /**
+   * Indexes declarations before following references so forward tear streams work.
+   *
+   * @param model validated canonical JSON
+   */
+  private void index(JsonObject model) {
+    for (JsonElement element : model.getAsJsonArray("process")) {
+      JsonObject unit = element.getAsJsonObject();
+      String name = text(unit, "name");
+      String type = text(unit, "type");
+      check(!name.contains(".") && name.equals(name.trim()), "Ambiguous unit name " + name);
+      check(units.put(name, unit) == null, "Duplicate unit " + name);
+      only(unit, name, "type", "name", "inlet", "inlets", "outlet", "properties", "fluidRef");
+      check("Stream".equals(type) || !unit.has("fluidRef"), name + ": fluidRef belongs on the feed");
+      List<String> refs = new ArrayList<>();
+      if ("Stream".equals(type)) {
+        check(!unit.has("inlet") && !unit.has("inlets"), name + ": unexpected feed inlet");
+      } else if ("Mixer".equals(type)) {
+        check(!unit.has("inlet") && unit.has("inlets") && unit.get("inlets").isJsonArray(),
+            name + ": expected mixer inlets");
+        for (JsonElement ref : unit.getAsJsonArray("inlets")) {
+          check(ref.isJsonPrimitive() && ref.getAsJsonPrimitive().isString(), name + ": invalid inlet");
+          refs.add(ref.getAsString());
+        }
+        check(refs.size() >= 2, name + ": expected at least two mixer inlets");
+      } else {
+        check(!unit.has("inlets"), name + ": expected one inlet");
+        refs.add(text(unit, "inlet"));
+      }
+      if ("Recycle".equals(type)) {
+        String tear = text(unit, "outlet");
+        check(tears.put(tear, name) == null, "Multiple recycles claim " + tear);
+      } else {
+        check(!unit.has("outlet"), name + ": only a recycle can declare a tear");
+      }
+      inlets.put(name, refs);
+      downstream.put(name, new ArrayList<>());
+    }
+  }
+
+  /**
+   * A steady loop must be reachable from fresh feed and must close through its declared tear. Removing the return arcs
+   * must leave an acyclic graph. A duplicated material source requires explicit splitting outside this profile.
+   *
+   * @param model resolved model
+   */
+  private void checkNetwork(JsonObject model) {
+    Set<String> feeds = new HashSet<>();
+    Set<String> used = new HashSet<>();
+    Map<String, Integer> degree = new HashMap<>();
+    for (Map.Entry<String, JsonObject> item : units.entrySet()) {
+      String name = item.getKey();
+      JsonObject unit = item.getValue();
+      String type = text(unit, "type");
+      JsonObject props = unit.has("properties") ? unit.getAsJsonObject("properties") : new JsonObject();
+      if ("Stream".equals(type)) {
+        checkFeed(model, unit, props, name);
+        if (!tears.containsKey(name)) {
+          feeds.add(name);
+        }
+      } else {
+        checkSpecs(name, type, props);
+      }
+      degree.put(name, inlets.get(name).size());
+      for (String ref : inlets.get(name)) {
+        String source = sourceOf(ref);
+        check(used.add(ref), name + ": multiple consumers of " + ref);
+        downstream.get(source).add(name);
+      }
+    }
+    check(!feeds.isEmpty(), "No fresh feed boundary");
+    if (units.size() > 1) {
+      for (String feed : feeds) {
+        check(!downstream.get(feed).isEmpty(), feed + ": unused fresh feed");
+      }
+    }
+    // Kahn (1962), Topological sorting of large networks, doi:10.1145/368996.369025.
+    // Start at feeds and tear guesses. A residual dependency means an uncut cycle.
+    ArrayDeque<String> pending = new ArrayDeque<>();
+    for (String id : units.keySet()) {
+      if (degree.get(id) == 0) {
+        pending.add(id);
+      }
+    }
+    int visited = 0;
+    while (!pending.isEmpty()) {
+      visited++;
+      for (String target : downstream.get(pending.remove())) {
+        if (degree.merge(target, -1, Integer::sum) == 0) {
+          pending.add(target);
+        }
+      }
+    }
+    check(visited == units.size(), "Uncut material cycle: declare a recycle and tear");
+    for (Map.Entry<String, String> entry : tears.entrySet()) {
+      String tear = entry.getKey();
+      String recycle = entry.getValue();
+      check(units.containsKey(tear) && "Stream".equals(text(units.get(tear), "type")),
+          recycle + ": unknown tear stream " + tear);
+      check(reachable(Collections.singleton(tear)).contains(recycle), recycle + ": open return through " + tear);
+    }
+    for (Map.Entry<String, String> entry : tears.entrySet()) {
+      downstream.get(entry.getValue()).add(entry.getKey());
+    }
+    check(reachable(feeds).size() == units.size(), "Disconnected loop without fresh feed");
+    checkPressureBasis();
+  }
+
+  /**
+   * Checks the steady pressure degrees of freedom after restoring return arcs. This is a local specification balance
+   * for the supported train, assuming every declared branch carries material. An absolute outlet fixes downstream
+   * pressure even while its own inlet is unknown. A tear seed only initializes the solver.
+   *
+   * <p>
+   * Propagate each known pressure once. Passive operations preserve pressure, a specified loss subtracts from it and a
+   * mixer takes the minimum as in {@code Mixer.mixStream()}. A residual cycle has no independent pressure setting. With
+   * nonnegative losses it is either underdetermined or cannot sustain the specified drop. No flash, pressure iteration
+   * or change to the supplied template is needed.
+   * </p>
+   */
+  private void checkPressureBasis() {
+    Map<String, Integer> remaining = new HashMap<>();
+    Map<String, Double> inletBara = new HashMap<>();
+    for (String name : units.keySet()) {
+      // The recycle outlet is the tear's only physical inlet, absent from the cut material graph.
+      remaining.put(name, tears.containsKey(name) ? 1 : inlets.get(name).size());
+    }
+    ArrayDeque<String> known = new ArrayDeque<>(outletBara.keySet());
+    while (!known.isEmpty()) {
+      String source = known.remove();
+      double pressure = outletBara.get(source);
+      for (String target : downstream.get(source)) {
+        double inlet = inletBara.merge(target, pressure, Math::min);
+        if (remaining.merge(target, -1, Integer::sum) != 0 || outletBara.containsKey(target)) {
+          continue;
+        }
+        double drop = pressureDropBar.getOrDefault(target, 0.0);
+        double outlet = inlet - drop;
+        check(outlet > 0, target + ": nonpositive outlet from " + inlet + " bara minus " + drop + " bar");
+        outletBara.put(target, outlet);
+        known.add(target);
+      }
+    }
+    // One bad return setting can reverse both the valve and compressor. Report both conflicts together.
+    List<String> conflicts = new ArrayList<>();
+    for (String name : units.keySet()) {
+      check(remaining.get(name) == 0, name + ": unresolved pressure in recycle, specify an absolute outlet");
+      String type = text(units.get(name), "type");
+      if (!"ThrottlingValve".equals(type) && !"Compressor".equals(type)) {
+        continue;
+      }
+      double inlet = inletBara.get(name);
+      double outlet = outletBara.get(name);
+      // Two conversions and a subtraction can round equivalent specifications in opposite directions.
+      // Four units in the last place cover those roundings without introducing a process-scale tolerance.
+      double rounding = 4.0 * Math.ulp(Math.max(inlet, outlet));
+      if ("ThrottlingValve".equals(type) && outlet - inlet > rounding) {
+        conflicts.add(name + ": valve cannot increase pressure from " + inlet + " to " + outlet + " bara");
+      } else if ("Compressor".equals(type) && inlet - outlet > rounding) {
+        conflicts.add(name + ": compressor cannot decrease pressure from " + inlet + " to " + outlet + " bara");
+      }
+    }
+    check(conflicts.isEmpty(), String.join(", ", conflicts));
+  }
+
+  /**
+   * Resolves the source node while retaining the original port for the live identity check.
+   *
+   * @param ref canonical material stream reference
+   * @return upstream node after cutting recycle returns
+   */
+  private String sourceOf(String ref) {
+    int dot = ref.indexOf('.');
+    String source = dot < 0 ? ref : ref.substring(0, dot);
+    check(units.containsKey(source), "Unknown source " + ref);
+    JsonObject unit = units.get(source);
+    String type = text(unit, "type");
+    String port = dot < 0 ? "" : ref.substring(dot + 1);
+    if ("Stream".equals(type)) {
+      check(dot < 0, "Reference feed or tear by name: " + ref);
+    } else if ("Separator".equals(type)) {
+      check("gasOut".equals(port) || "liquidOut".equals(port), "Expected explicit separator phase: " + ref);
+    } else if ("ThreePhaseSeparator".equals(type)) {
+      check("gasOut".equals(port) || "oilOut".equals(port) || "waterOut".equals(port),
+          "Expected explicit gas, oil or water phase: " + ref);
+    } else {
+      check("outlet".equals(port), "Expected explicit outlet: " + ref);
+      if ("Recycle".equals(type)) {
+        source = text(unit, "outlet");
+        check(units.containsKey(source), "Unknown tear " + source);
+      }
+    }
+    return source;
+  }
+
+  /**
+   * Traverses material connections without recursion, including cyclic returns.
+   *
+   * @param roots traversal seeds
+   * @return reachable equipment
+   */
+  private Set<String> reachable(Set<String> roots) {
+    Set<String> seen = new HashSet<>(roots);
+    ArrayDeque<String> queue = new ArrayDeque<>(roots);
+    while (!queue.isEmpty()) {
+      for (String target : downstream.get(queue.remove())) {
+        if (seen.add(target)) {
+          queue.add(target);
+        }
+      }
+    }
+    return seen;
+  }
+
+  /**
+   * Requires explicit boundary conditions, including an initial guess on each tear stream.
+   *
+   * @param model canonical definition
+   * @param unit stream definition
+   * @param props stream properties
+   * @param name boundary name
+   */
+  private void checkFeed(JsonObject model, JsonObject unit, JsonObject props, String name) {
+    only(props, name, "flowRate", "temperature", "pressure");
+    check(!unit.has("fluidRef") || model.has("fluids"), name + ": missing named fluids");
+    JsonObject fluid = unit.has("fluidRef") && model.has("fluids")
+        ? model.getAsJsonObject("fluids").getAsJsonObject(text(unit, "fluidRef"))
+        : model.getAsJsonObject("fluid");
+    check(fluid != null, name + ": missing fluid");
+    if (fluid.has("e300")) {
+      only(fluid, name, "e300", "pressure", "temperature", "multiPhaseCheck", "useVolumeCorrection");
+    } else {
+      only(fluid, name, "model", "components", "mixingRule", "pressure", "temperature", "multiPhaseCheck",
+          "useVolumeCorrection");
+      text(fluid, "model");
+      JsonElement rule = fluid.get("mixingRule");
+      check(rule != null && rule.isJsonPrimitive() && !rule.getAsString().trim().isEmpty(),
+          name + ": specify mixingRule");
+      check(fluid.has("components") && fluid.get("components").isJsonObject(), name + ": missing composition");
+      double total = 0;
+      for (Map.Entry<String, JsonElement> component : fluid.getAsJsonObject("components").entrySet()) {
+        double amount = number(component.getValue(), component.getKey());
+        check(amount >= 0, name + ": negative mole fraction");
+        total += amount;
+      }
+      // Match the engineering hand-off profile's allowance for decimal rounding of mole fractions.
+      check(Math.abs(total - 1.0) <= 1e-8, name + ": expected mole fractions summing to one");
+    }
+    for (String flag : Arrays.asList("multiPhaseCheck", "useVolumeCorrection")) {
+      check(!fluid.has(flag) || (fluid.get(flag).isJsonPrimitive() && fluid.getAsJsonPrimitive(flag).isBoolean()),
+          name + ": expected boolean " + flag);
+    }
+    quantity(props.has("temperature") ? props : fluid, "temperature", name);
+    double pressure = quantity(props.has("pressure") ? props : fluid, "pressure", name);
+    if (!tears.containsKey(name)) {
+      outletBara.put(name, pressure);
+    }
+    JsonElement rate = props.get("flowRate");
+    check(rate != null && rate.isJsonArray() && rate.getAsJsonArray().size() == 2,
+        name + ": missing flowRate and unit");
+    check(number(rate.getAsJsonArray().get(0), name) > 0
+        && Arrays.asList("kg/hr", "kg/sec", "kg/min", "kg/day").contains(rate.getAsJsonArray().get(1).getAsString()),
+        name + ": expected positive mass flow");
+  }
+
+  /**
+   * Applies the minimum degrees-of-freedom rules of this steady pressure and temperature specification profile.
+   *
+   * @param name runtime name
+   * @param type canonical type
+   * @param props equipment settings
+   */
+  private void checkSpecs(String name, String type, JsonObject props) {
+    switch (type) {
+    case "Separator":
+    case "ThreePhaseSeparator":
+    case "Mixer":
+      only(props, name);
+      return;
+    case "Recycle":
+      only(props, name, "tolerance", "maxIterations");
+      if (props.has("tolerance")) {
+        check(number(props.get("tolerance"), name) > 0, name + ": expected positive tolerance");
+      }
+      if (props.has("maxIterations")) {
+        double count = number(props.get("maxIterations"), name);
+        check(count > 0 && count <= Integer.MAX_VALUE && count == Math.rint(count), name + ": invalid iteration limit");
+      }
+      return;
+    case "Cooler":
+    case "Heater":
+      only(props, name, "outTemperature", "outletTemperature");
+      check(props.has("outTemperature") != props.has("outletTemperature"), name + ": expected one temperature target");
+      quantity(props, props.has("outTemperature") ? "outTemperature" : "outletTemperature", name);
+      return;
+    case "Compressor":
+      only(props, name, "outletPressure", "isentropicEfficiency");
+      outletBara.put(name, quantity(props, "outletPressure", name));
+      double efficiency = number(props.get("isentropicEfficiency"), name + ".isentropicEfficiency");
+      check(efficiency > 0 && efficiency <= 1, name + ": expected one isentropic efficiency in (0,1]");
+      return;
+    case "ThrottlingValve":
+      only(props, name, "outletPressure", "deltaPressure");
+      check(props.has("outletPressure") != props.has("deltaPressure"),
+          name + ": specify one outlet pressure or pressure drop");
+      if (props.has("outletPressure")) {
+        outletBara.put(name, quantity(props, "outletPressure", name));
+      } else {
+        pressureDropBar.put(name, quantity(props, "deltaPressure", name));
+      }
+      return;
+    default:
+      throw new IllegalArgumentException(name + ": unsupported steady intake type " + type);
+    }
+  }
+
+  /**
+   * Checks canonical temperatures (K) and pressures (bara) or explicit value/unit pairs using shared conversions.
+   *
+   * @param props source of the specification
+   * @param field requested property
+   * @param name target name
+   * @return temperature in K, absolute pressure in bara or differential pressure in bar
+   */
+  private static double quantity(JsonObject props, String field, String name) {
+    JsonElement input = props.get(field);
+    String path = name + "." + field;
+    boolean temperature = field.toLowerCase(java.util.Locale.ROOT).contains("temperature");
+    double value;
+    if (input != null && input.isJsonArray()) {
+      check(input.getAsJsonArray().size() == 2, path + ": expected [value, unit]");
+      value = number(input.getAsJsonArray().get(0), path);
+      String unit = input.getAsJsonArray().get(1).getAsString();
+      if (temperature) {
+        value = TemperatureUnit.convert(value, unit, "K");
+      } else if ("deltaPressure".equals(field)) {
+        value = PressureUnit.convertDifference(value, unit, "bara");
+      } else {
+        value = PressureUnit.convert(value, unit, "bara");
+      }
+    } else {
+      check(!"deltaPressure".equals(field), path + ": explicit pressure difference unit required");
+      value = number(input, path);
+    }
+    check(Double.isFinite(value) && value > 0, path + ": nonpositive state or pressure drop");
+    return value;
+  }
+
+  /**
+   * A reference must resolve to the exact Java stream consumed by the requested inlet. In particular an unknown
+   * separator nozzle must never silently become the first outlet. A recycle and its tear are aliases.
+   *
+   * @param process newly constructed process
+   */
+  private void checkLive(ProcessSystem process) {
+    Map<String, ProcessEquipmentInterface> live = new HashMap<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      check(live.put(unit.getName(), unit) == null, "Duplicate runtime name " + unit.getName());
+    }
+    check(live.keySet().equals(units.keySet()), "Runtime equipment differs from declared equipment");
+    Map<String, StreamInterface> streams = JsonProcessExporter.indexStreams(process);
+    Set<StreamInterface> consumed = Collections.newSetFromMap(new IdentityHashMap<>());
+    for (String name : units.keySet()) {
+      ProcessEquipmentInterface unit = live.get(name);
+      if (unit instanceof ThreePhaseSeparator) {
+        streams.put(name + ".oilOut", ((ThreePhaseSeparator) unit).getOilOutStream());
+      } else if (unit instanceof Recycle) {
+        StreamInterface tear = ((Recycle) unit).getOutletStream();
+        check(tear != null && tear == live.get(text(units.get(name), "outlet")), name + ": tear mismatch");
+        streams.put(name + ".outlet", tear);
+      }
+    }
+    for (Map.Entry<String, List<String>> row : inlets.entrySet()) {
+      String name = row.getKey();
+      List<StreamInterface> actual = live.get(name).getInletStreams();
+      check(actual.size() == row.getValue().size(), name + ": incomplete inlet list");
+      for (int i = 0; i < actual.size(); i++) {
+        String ref = row.getValue().get(i);
+        StreamInterface expected = streams.get(ref);
+        check(expected != null && expected == actual.get(i), name + ": incorrect live inlet " + ref);
+        check(consumed.add(expected), name + ": stream already consumed " + ref);
+      }
+    }
+  }
+
+  /**
+   * Cross-checks the merged register against the case. No tag-based fallback or implicit dropping of an instrument.
+   *
+   * @param graph merged graph
+   * @param sheet resolved case
+   * @param omissions explicit reasons keyed by registered node id
+   * @param names canonical runtime names in the selected model
+   * @return retained case evidence
+   */
+  private static JsonObject evidence(EngineeringGraph graph, EngineeringCaseSheet sheet, Map<String, String> omissions,
+      Set<String> names) {
+    graph.validateAssetOccurrences();
+    JsonObject result = new JsonObject();
+    result.addProperty("projectId", graph.getProjectId());
+    result.addProperty("revision", graph.getRevision());
+    result.add("sheet", sheet.toJsonObject());
+    JsonObject included = new JsonObject();
+    JsonObject excluded = new JsonObject();
+    for (EngineeringNode node : graph.getNodes().values()) {
+      EngineeringAssetIdentity identity = node.getAssetIdentity();
+      if (identity == null) {
+        // A legacy drawing tag is not a register key. Do not skip a physical object or infer a match by name.
+        switch (node.getKind()) {
+        case EQUIPMENT:
+        case INSTRUMENT:
+        case LINE:
+        case BOUNDARY:
+          throw new IllegalArgumentException(node.getId() + ": missing register identity");
+        default:
+          break;
+        }
+        continue;
+      }
+      JsonArray targets = new JsonArray();
+      for (Map<String, String> entry : identity.getBindings()) {
+        if (sheet.getCaseId().equals(entry.get("designCaseId"))) {
+          String target = entry.get("runtimeId");
+          check(names.contains(target), node.getId() + ": missing runtime object " + target);
+          targets.add(target);
+        }
+      }
+      if (targets.size() == 0) {
+        String reason = omissions.get(node.getId());
+        check(reason != null && !reason.trim().isEmpty(), node.getId() + ": missing binding or omission reason");
+        excluded.addProperty(node.getId(), reason);
+      } else {
+        included.add(node.getId(), targets);
+      }
+    }
+    check(excluded.size() == omissions.size(), "Unknown or already mapped omission");
+    result.add("bindings", included);
+    result.add("omissions", excluded);
+    return result;
+  }
+
+  /**
+   * Verifies direct material links without rewriting source or destination tags.
+   *
+   * @param graph merged graph
+   * @param included registered asset to case-local unit bindings
+   */
+  private void verifyLinks(EngineeringGraph graph, JsonObject included) {
+    // Cross-sheet drawing occurrences resolve to the same registered node. Check only explicit direct material
+    // links using EngineeringGraphBuilder's MATERIAL:sourcePort:targetPort convention.
+    for (EngineeringEdge edge : graph.getEdges().values()) {
+      if (edge.getKind() != EngineeringEdge.Kind.CONNECTS_TO || !edge.getRole().startsWith("MATERIAL:")) {
+        continue;
+      }
+      String[] ports = edge.getRole().split(":", -1);
+      check(ports.length == 3 && "inlet".equals(ports[2]), edge.getId() + ": expected a direct material inlet");
+      JsonArray sources = included.getAsJsonArray(edge.getSourceId());
+      JsonArray consumers = included.getAsJsonArray(edge.getTargetId());
+      check(sources != null && consumers != null, edge.getId() + ": unmapped material endpoint");
+      int matches = 0;
+      for (JsonElement source : sources) {
+        String name = source.getAsString();
+        boolean feed = "Stream".equals(text(units.get(name), "type"));
+        check(!feed || "outlet".equals(ports[1]), edge.getId() + ": expected stream outlet");
+        String ref = feed ? name : name + "." + ports[1];
+        for (JsonElement consumer : consumers) {
+          if (inlets.get(consumer.getAsString()).contains(ref)) {
+            matches++;
+          }
+        }
+      }
+      check(matches == 1, edge.getId() + ": missing or ambiguous material link");
+    }
+  }
+
+  /**
+   * Rejects extensions outside this profile instead of accepting a model the study cannot verify.
+   *
+   * @param object declaration to check
+   * @param name diagnostic context
+   * @param allowed supported fields
+   */
+  private static void only(JsonObject object, String name, String... allowed) {
+    List<String> fields = Arrays.asList(allowed);
+    for (String key : object.keySet()) {
+      check(fields.contains(key), name + ": unsupported field " + key);
+    }
+  }
+
+  /**
+   * Reads a finite numeric specification.
+   *
+   * @param value candidate value
+   * @param path diagnostic path
+   * @return finite value
+   */
+  private static double number(JsonElement value, String path) {
+    check(value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()
+        && Double.isFinite(value.getAsDouble()), path + ": expected finite number");
+    return value.getAsDouble();
+  }
+
+  /**
+   * Reads an explicit identifier.
+   *
+   * @param object containing object
+   * @param key member name
+   * @return nonblank identifier
+   */
+  static String text(JsonObject object, String key) {
+    JsonElement item = object.get(key);
+    check(item != null && item.isJsonPrimitive() && item.getAsJsonPrimitive().isString()
+        && !item.getAsString().trim().isEmpty(), "Missing " + key);
+    return item.getAsString();
+  }
+
+  /**
+   * Stops before exposing an incomplete flowsheet.
+   *
+   * @param valid condition to require
+   * @param message diagnostic
+   */
+  static void check(boolean valid, String message) {
+    if (!valid) {
+      throw new IllegalArgumentException(message);
+    }
+  }
+}

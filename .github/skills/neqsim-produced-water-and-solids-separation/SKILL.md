@@ -1,7 +1,7 @@
 ---
 name: neqsim-produced-water-and-solids-separation
 description: "Guides agents through NeqSim produced-water treatment and solids separation. USE WHEN: users ask to screen produced-water oil removal, hydrocyclone or flotation performance, solids split/dewatering, filtration pressure drop, crystallization, liquid-liquid extraction, water degassing, or pipeline evaporation/dissolution. Anchors: ProducedWaterTreatmentTrain, Hydrocyclone, GasFlotationUnit, SolidsSeparator, Filter, Crystallizer, ProducedWaterDegassingSystem."
-last_verified: "2026-12-19"
+last_verified: "2026-12-20"
 ---
 
 # Produced Water and Solids Separation
@@ -42,6 +42,8 @@ the phases for water in oil. Use one reference stream per vessel. In JSON supply
 `properties.entrainment` as objects in an array with `value`, `specType`,
 `specifiedStream`, `phaseFrom` and `phaseTo`. The default split is not controlled
 by `setEfficiency`, `setLiquidCarryoverFraction` or `setGasCarryunderFraction`.
+  For a product target, check the available free phase before interpreting the result.
+  A 1 vol% water target requires 1 volume of free water per 99 volumes of oil.
 Record each hydrocyclone and flotation inlet's dispersed oil (mg/L), water rate
 and measured source or assumed transfer. Keep mechanical carry-over separate from
 dissolved hydrocarbons; the outlet has no persistent droplet label. Do not infer

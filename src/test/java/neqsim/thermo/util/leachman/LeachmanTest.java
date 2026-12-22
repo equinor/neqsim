@@ -2,8 +2,6 @@ package neqsim.thermo.util.leachman;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.netlib.util.StringW;
@@ -20,7 +18,6 @@ import neqsim.thermo.util.solid.ParaHydrogenSolidHelmholtzEquation;
  * @author victorigi99
  */
 public class LeachmanTest {
-  private static final Logger logger = LogManager.getLogger(LeachmanTest.class);
 
   private Leachman Leachman;
 
@@ -300,51 +297,5 @@ public class LeachmanTest {
     assertEquals(specificWork, Leachmancompressor.getPolytropicHead(), headTolerance);
     assertEquals(specificWork, SRKcompressor.getPolytropicHead(), headTolerance);
     assertEquals(Leachmancompressor.getPolytropicHead(), SRKcompressor.getPolytropicHead(), headTolerance);
-  }
-
-  @Test
-  void CompressorSchultz() {
-    SystemInterface Leachmanfluid = new neqsim.thermo.system.SystemLeachmanEos(298.15, 90.0);
-    Leachmanfluid.init(0);
-    Leachmanfluid.init(1);
-    Leachmanfluid.init(2);
-    Leachmanfluid.init(3);
-
-    Leachmanfluid.setNumberOfPhases(1);
-    Leachmanfluid.setMaxNumberOfPhases(1);
-    Leachmanfluid.setForcePhaseTypes(true);
-    Leachmanfluid.setPhaseType(0, "GAS");
-    // Leachmanfluid.getPhase("gas").getPhysicalProperties().setViscosityModel("PFCT");
-    Leachmanfluid.getPhase("gas").initPhysicalProperties();
-
-    neqsim.process.equipment.stream.Stream gasstream_Leachman = new neqsim.process.equipment.stream.Stream("gas",
-        Leachmanfluid);
-    gasstream_Leachman.setFlowRate(60.0, "MSm3/day");
-    gasstream_Leachman.run();
-
-    neqsim.process.equipment.compressor.Compressor compressor_Leachman = new neqsim.process.equipment.compressor.Compressor(
-        "compressor 1", gasstream_Leachman);
-    compressor_Leachman.setOutletPressure(120.0);
-    compressor_Leachman.setPolytropicEfficiency(0.77);
-    compressor_Leachman.run();
-
-    neqsim.process.equipment.compressor.Compressor compressor_Schultz = new neqsim.process.equipment.compressor.Compressor(
-        "compressor 2", gasstream_Leachman);
-    compressor_Schultz.setOutletPressure(120.0);
-    compressor_Schultz.setPolytropicEfficiency(0.77);
-    compressor_Schultz.setUsePolytropicCalc(true);
-    compressor_Schultz.setPolytropicMethod("schultz");
-    compressor_Schultz.run();
-
-    logger.info("Density before compressor " + Leachmanfluid.getDensity("kg/m3"));
-    logger.info("-----------------Normal-----------------");
-    logger.info("Temperature out of Compr." + compressor_Leachman.getOutletStream().getTemperature("C"));
-    logger.info("Power out of Compr." + compressor_Leachman.getPower("MW"));
-    System.out.println("Polytropic Head out of Compr." + compressor_Leachman.getPolytropicHead("kJ/kg"));
-
-    logger.info("-----------------Schultz-----------------");
-    logger.info("Temperature out of Compr." + compressor_Schultz.getOutletStream().getTemperature("C"));
-    logger.info("Power out of Compr." + compressor_Schultz.getPower("MW"));
-    System.out.println("Polytropic Head out of Compr." + compressor_Schultz.getPolytropicHead("kJ/kg"));
   }
 }

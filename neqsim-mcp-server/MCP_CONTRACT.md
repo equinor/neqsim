@@ -120,6 +120,40 @@ industrial validation.
 | `runRootCauseAnalysis` | CALCULATION | v1.6 | Bayesian root cause analysis integrating OREDA, historian, STID, and simulation for ranked failure hypotheses |
 | `runProcessLoop` | CALCULATION | v1.7 | Build a process once, then sweep many setpoint trials through the cached `ProcessAutomation.evaluate()` primitive (per-trial convergence gating, feasibility flag, objective read-backs) for closed-loop optimization |
 
+### Root-cause analysis contract
+
+`runRootCauseAnalysis` requires `equipmentName` and `processJson`. Its `symptom` is optional:
+omitting it or supplying `AUTO` or `AUTONOMOUS` selects historian-driven autonomous inference,
+while a named symptom selects the existing symptom-directed analysis. Existing named-symptom
+requests remain compatible.
+
+The optional `diagnosisCase` carries a caller-defined case ID, paired
+`windowStartEpochSeconds`/`windowEndEpochSeconds`, canonical process-model identity and revision,
+and string-valued `dataSources`, `operatingContext`, and `dataQuality` maps. Missing case fields
+are derived when possible. The optional string-valued `tagToEquipment` map classifies historian
+relationships against equipment from the submitted process model during autonomous analysis.
+The response identifies the selected `mode`, inferred symptom, diagnosis case, anomalies,
+relationships, and topology-classified causal edges in addition to the established ranked
+hypotheses.
+
+These fields carry evidence and identity supplied by the caller; they do not authenticate a data
+source, retrieve plant data, or grant asset access. The tool analyzes an in-memory model copy and
+does not write plant tags, sessions, or control setpoints. Results are diagnostic advice and must
+be reviewed by a qualified engineer before operational use.
+
+## Multi-area dynamic execution
+
+`runDynamic` accepts the same compact top-level `areas` object as `runProcess`, both inline and through a
+principal-scoped registered `modelId`. Every physical interval is delegated to
+`ProcessModel.runTransientTransactional` with one shared calculation identifier. A successful response reports the
+area list, an area-qualified clock series, and an area-qualified dynamic-capability inventory.
+
+The first multi-area contract intentionally accepts only `processJson`, `duration_seconds`, and
+`timeStep_seconds`. Tool-level `dynamicPreparation`, `events`, `tuning`, and `scenario` fields are rejected
+until their equipment references can be area-qualified. Native controllers already declared in an area still execute.
+Automatic transmitter/controller instrumentation and tool-level event histories remain available for single-area
+requests. These limitations are returned as explicit warnings; they are never silently ignored.
+
 ## Experimental Tools
 
 Functional but interfaces may evolve between minor versions. Includes
@@ -136,7 +170,7 @@ domain-specific runners with limited qualification evidence.
 | `manageSession` | EXECUTION | v1.1 | Persistent simulation sessions (create, modify, run, snapshot, restore). Since v1.7 also supports closed-loop automation on the cached live process without rebuilding: `evaluate` (apply setpoints, run to convergence, read back objectives), `getValues`, `setValues`, `adjustables` |
 | `runReservoir` | CALCULATION | v1.1 | Material balance reservoir simulation |
 | `runFieldEconomics` | CALCULATION | v1.1 | NPV/IRR/cash flow with fiscal regimes + decline curves |
-| `runDynamic` | CALCULATION | v1.1 | Dynamic transient simulation from inline process JSON or a principal-scoped registered `modelId`, with auto-instrumented controllers |
+| `runDynamic` | CALCULATION | v1.1 | Dynamic transient simulation from inline process JSON or a principal-scoped registered `modelId`. Single-area runs retain auto-instrumented controllers; multi-area `ProcessModel` runs use native transactional stepping |
 | `runBioprocess` | CALCULATION | v1.1 | Bioprocessing reactors (AD, fermentation, gasification, pyrolysis) |
 | `streamSimulation` | PLATFORM | v1.2 | Async simulation with incremental polling |
 | `composeMultiServerWorkflow` | PLATFORM | v1.2 | Bounded metadata-only planning across MCP servers |
@@ -253,7 +287,7 @@ Schema resource paths use snake_case tool names such as `run_flash`, but respons
 the MCP method names such as `runFlash`. Schema lookups accept only `input` and `output` as schema
 types; any other type is treated as schema-not-found.
 
-Responses larger than 280 KiB are reduced by the shared transport guard unless
+Responses larger than 300 KiB are reduced by the shared transport guard unless
 `neqsim.mcp.maxResponseBytes` or `NEQSIM_MCP_MAX_RESPONSE_BYTES` configures another limit. The
 `truncation` block identifies omitted root fields and focused retrieval routes, and the legacy
 top-level and canonical `data` views are reduced together. For `getCapabilities`,
@@ -818,10 +852,27 @@ The `getBenchmarkTrust` tool returns per-tool validation metadata:
 
 ## Experimental flowsheet studies
 
-The desktop experimental tier adds characterizeFluid, runOptimization and checkProductSpecs
-(74 tools overall). The two process tools take studyJson. They share one evaluator so a
-constraint can be checked on the same basis as the search. Neither has a
-qualified accuracy benchmark. See [screening examples](../devtools/process_capacity_basis.md).
+The desktop experimental tier adds `characterizeFluid`, `runOptimization`, and
+`checkProductSpecs` (74 tools overall). The two process tools take `studyJson`
+and share the bounded `FlowsheetStudy` evaluator, so a constraint is checked on
+the same canonical `ProcessSystem` basis as the grid search. Product screening
+performs one evaluation; optimization accepts only a deterministic grid and at
+most 256 independent trials. Each accepted trial must complete without process
+warnings or errors and pass the canonical solved, completion, and unit
+mass-balance gates.
+
+Inventory 1.52 classifies the two process tools as `CONTRACT_TESTED` software
+contracts; neither has a qualified engineering-accuracy benchmark. Inventory
+1.53 separately classifies `characterizeFluid` as `CONTRACT_TESTED` against one
+public Volve bottle, same-bottle holdouts and E300 replay. That bounded record
+does not establish uncertainty, independent validation or general fluid
+accuracy. The flowsheet contract does not establish product
+specification completeness, governing limits, arbitrary-input convergence, a
+local or global optimum, economic truth, safe operating limits, plant or
+control authority, certification, or accountable approval. See
+[the bounded flowsheet-study evidence](docs/evidence/FLOWSHEET_STUDY_CONTRACT.md),
+[the fluid-characterization evidence](docs/evidence/FLUID_CHARACTERIZATION_CONTRACT.md),
+and [screening examples](../devtools/process_capacity_basis.md).
 
 ## PVT experiment inputs and result rows
 

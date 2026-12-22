@@ -3896,23 +3896,8 @@ public class TPmultiflash extends TPflash {
                 maxCompDiffDup = Math.max(maxCompDiffDup,
                     Math.abs(system.getPhase(i).getComponent(k).getx() - system.getPhase(j).getComponent(k).getx()));
               }
-              // Merge the phase fractions (mass-conserving) only when the two
-              // phases are genuine
-              // composition duplicates AND the system still contains a
-              // genuine vapour (GAS) phase.
-              // A redundant duplicate that appears alongside a dominant
-              // vapour phase (e.g. the
-              // trace oil at a dew point in the UMR-PR-UMC trace oil-dropout
-              // regression) must have
-              // its mass merged back into its twin so the trace liquid is not
-              // halved. When NO gas
-              // phase is present the multiphase flash has collapsed to a
-              // vapour-less trivial
-              // solution (e.g. three identical liquid phases in
-              // TPFlashTest.testRun5); in that
-              // case discard one duplicate and let the bounded rerun
-              // re-separate the genuine
-              // phases.
+              // A trace liquid beside a real vapour must retain its inventory (UMR-PR-UMC).
+              // Without gas, keep the bounded rerun for collapsed trials such as TPFlashTest.testRun5.
               boolean systemHasGasPhase = false;
               for (int p = 0; p < system.getNumberOfPhases(); p++) {
                 if (system.getPhase(p).getType() == PhaseType.GAS) {
@@ -3920,7 +3905,12 @@ public class TPmultiflash extends TPflash {
                   break;
                 }
               }
-              boolean genuineDuplicate = maxCompDiffDup < 1.0e-4 && systemHasGasPhase;
+              // The composition pass below also merges duplicate oil roots in neutral oil/water
+              // flashes. Do not discard either oil inventory here just because the gas is gone.
+              boolean duplicateOil = maxCompDiffDup < 1.0e-6 && system.getNumberOfPhases() == 3
+                  && system.getPhase(i).getType() == PhaseType.OIL && system.getPhase(j).getType() == PhaseType.OIL
+                  && system.hasPhaseType(PhaseType.AQUEOUS) && !hasIons && !system.isChemicalSystem();
+              boolean genuineDuplicate = (maxCompDiffDup < 1.0e-4 && systemHasGasPhase) || duplicateOil;
               // Protect aqueous phase in ionic systems from trivial-solution
               // removal
               if (hasIons && system.getPhase(j).getType() == PhaseType.AQUEOUS) {

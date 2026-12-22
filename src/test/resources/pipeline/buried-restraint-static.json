@@ -1,0 +1,70 @@
+{
+  "pipe": {
+    "outsideDiameterM": 0.6096,
+    "wallThicknessM": 0.01031,
+    "smysMPa": 448.0,
+    "youngsModulusMPa": 207000.0,
+    "poissonRatio": 0.3,
+    "thermalExpansionPerK": 1.17e-05,
+    "steelDensityKgM3": 7850.0,
+    "reference": "Synthetic worked route geometry and elastic material basis"
+  },
+  "soil": {
+    "centrelineDepthM": 1.2,
+    "unitWeightNPerM3": 18000.0,
+    "overburdenMultiplier": 2.0,
+    "lowerFrictionCoefficient": 0.3,
+    "upperFrictionCoefficient": 0.6,
+    "coatingFactor": 1.0,
+    "reference": "Synthetic constant-friction project envelope; geotechnical review required"
+  },
+  "limits": {
+    "code": "ASME_B31_8",
+    "edition": "project-screening",
+    "longitudinalFactor": 0.9,
+    "combinedFactor": 0.9,
+    "combinedCriterion": "TRESCA",
+    "reference": "Explicit illustrative project limits; licensed table verification open"
+  },
+  "cases": [
+    {
+      "id": "operation",
+      "pressureMPa": 10.0,
+      "operatingTemperatureC": 50.0,
+      "installationTemperatureC": 5.0,
+      "contentsDensityKgM3": 80.0,
+      "strengthTemperatureFactor": 1.0,
+      "reference": "Synthetic maximum-temperature operating case"
+    },
+    {
+      "id": "hydrotest",
+      "pressureMPa": 12.5,
+      "operatingTemperatureC": 5.0,
+      "installationTemperatureC": 5.0,
+      "contentsDensityKgM3": 1000.0,
+      "strengthTemperatureFactor": 1.0,
+      "reference": "Synthetic ambient water test"
+    },
+    {
+      "id": "shutin",
+      "pressureMPa": 10.0,
+      "operatingTemperatureC": 8.0,
+      "installationTemperatureC": 5.0,
+      "contentsDensityKgM3": 80.0,
+      "strengthTemperatureFactor": 1.0,
+      "reference": "Synthetic ground-temperature shut-in"
+    },
+    {
+      "id": "cold",
+      "pressureMPa": 0.0,
+      "operatingTemperatureC": -20.0,
+      "installationTemperatureC": 5.0,
+      "contentsDensityKgM3": 0.0,
+      "strengthTemperatureFactor": 1.0,
+      "reference": "Synthetic minimum-temperature tensile case"
+    }
+  ],
+  "anchorForceThresholdN": 2000000.0,
+  "endMovementThresholdM": 0.1,
+  "availableBuriedLengthM": 1000.0
+}

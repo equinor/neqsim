@@ -1,7 +1,7 @@
 ---
 name: neqsim-engineering-design-package
 description: "Guides agents through NeqSim EngineeringProject, EngineeringDesignLoop, PidDesignSynthesizer, DexpiEngineeringExporter, EngineeringDeliverableCompiler, and EngineeringApprovalLedger. USE WHEN: building a governed engineering design basis, producing equipment datasheets and weight registers, iterating equipment design modules over cases, synthesizing and checking P&IDs, exporting DEXPI or CFIHOS handovers, validating package numerics, assessing change impact, or recording review decisions."
-last_verified: "2026-10-03"
+last_verified: "2026-12-21"
 ---
 
 # Engineering Design Package
@@ -13,11 +13,28 @@ Use this skill when the job is to coordinate existing NeqSim process engineering
 Run stages in this order:
 
 1. Build or verify a solved `ProcessSystem`, identify the controlled project revision, design basis, evidence, cases, limits, and data gaps.
+   For a single-area JSON case, use `EngineeringCaseSheet.resolve` on the unchanged canonical model before
+   building it. Keep the sheet with its per-value evidence and model revision. Confirm explicit phase and tear
+   choices, check diagnostics and convergence, and never infer approval from a producer's label.
+   For single-area steady separator trains, use `SteadyStateIntake.prepare` before execution. Supply explicit
+   separator outlets, tear streams and registered omission reasons. On failure report the diagnostics without
+   running a partial model. On success run the returned process separately and check closure and convergence.
+   Treat the tear pressure as an initial guess. Supply an independent absolute pressure setting in each
+   return loop. Check active mixer inlet pressures, valve drops and compressor direction after case overlays.
+   With a complete merged material register, use `SteadyStateIntake.prepareFromGraph` on the template and
+   the original case sheet. Preserve the declared mixer order and validate `materialPaths` and `measurements`.
+   For controlled-line taps, inspect `measurementEvidence` and follow the segment IDs back to material edges.
+   Resolve a conflicting line source or equipment class in the register before preparing the case again.
+   Never infer an equipment bypass or a controller from an excluded asset.
 2. Run the case envelope and the `EngineeringDesignLoop` with only the typed design modules needed for the question.
 3. Synthesize P&ID proposals from the approved proposal profile; check references, coverage, and evidence completeness.
 4. Export native DEXPI and compatibility artifacts; separately qualify internal structural round-trip and any named external CAE import/export.
 5. Compile the coordinated package; inspect schema/topology and numerical-health results rather than treating generated files as proof of fitness.
 6. Diff the controlled revisions, propagate impact actions, then build the approval ledger with revision-aware invalidation.
+   For explicit register mappings use `EngineeringAssetIdentity` with the issuing namespace and persistent key.
+   Record drawing occurrences and case-local bindings before calling `toNode`. Check `validateAssetOccurrences()`
+   and `affectedDesignCaseIds` across revisions. Report missing mappings separately. Never infer register
+   identity from a normalized tag or silently rebind a replacement to an earlier case.
 
 For process topology construction, operating actions, and DEXPI context, use `neqsim-pid-process-operations` and `neqsim-process-modeling`. This skill adds the typed design loop, package coordination, qualification, change, and approval APIs; it does not replace those workflows.
 
@@ -59,7 +76,7 @@ nominal connections, and local/nozzle mechanical checks. Surface every hold.
 | P&ID completeness, HAZOP handoff, and materialization/export | `neqsim.process.engineering.pid` | Checks proposal references/coverage and writes design model, completeness, HAZOP, and DEXPI sidecars. | `PidCompletenessValidator.validate`, `PidEngineeringPackageExporter.export` |
 | Canonical engineering graph, calculation DAG, graph diff, diagram/stream/balance tables and graphical projections | `neqsim.process.engineering.model` | Represents process, calculations, provenance, diagram tables and revision differences independently of XML rendering. | `EngineeringGraphDiff.getImpactedNodeIds`; graph API calls are deliberately kept behind the compiler in the sample |
 | DEXPI engineering export/materialization/validation and round-trip qualifier | `neqsim.process.engineering.dexpi` | Writes native DEXPI 2.0 plus Proteus/pyDEXPI compatibility and engineering sidecars; performs internal structural checks. | `DexpiEngineeringExporter.export`, `refreshPackageManifest`, `EngineeringDexpiRoundTripQualifier.qualify` |
-| CFIHOS 2.0 staging handover | `neqsim.process.engineering.handover` | Maps canonical graph nodes/properties/documents to a project-controlled reference-data mapping and emits gap findings. | `Cfihos20HandoverExporter.export`; result: `getManifestFile`, `getAssessmentFile`, `getUnmappedFile`, `getReport` |
+| CFIHOS 2.0 staging handover | `neqsim.process.engineering.handover` | Maps canonical graph nodes/properties/documents to a project-controlled reference-data mapping and emits gap findings. | `Cfihos20HandoverExporter.exportValidated` for checked staging, `export` for legacy V1. Result: `getManifestFile`, `getAssessmentFile`, `getUnmappedFile`, `getReport` |
 | Package/schema/topology validation | `neqsim.process.engineering.validation` | Validates generated engineering artifacts and topology against the schema catalog. | Validation is invoked by the compiler/export gates; do not infer a successful external import from schema validation |
 | Numerical health | `neqsim.process.engineering.numerics` | Reports process convergence, mass closure, supplied energy closure, equation residuals, and supplied Jacobian health. | `analyze`, `addEnergyClosure`, `addEquationResidual`, `sensitivityJacobian` |
 | Compiler, discipline packages, automation plan, approval ledger | `neqsim.process.engineering.deliverables` | Writes coordinated package artifacts, reports, and revision-aware approval state. | `EngineeringDeliverableCompiler.compile`; result path getters; `EngineeringApprovalLedger.build` |
@@ -178,6 +195,8 @@ In Python/JayDeBeApi variants, Java static method names may be exposed with unde
 - Case and design quantities are not dimensionally converted by the loop. Give every `EngineeringDesignUpdate` one consistent declared unit; candidates with a different unit are rejected.
 - P&ID elements are proposals. Completeness validation intentionally adds discipline approval and HAZOP/LOPA review findings; generated trip setpoints, voting, SIL, and valve failure action are not final decisions.
 - `DexpiEngineeringExporter` blocks projects with validation errors. Native DEXPI schema/semantic checks, internal identity/reference checks, pyDEXPI import, and a named commercial CAE round-trip are separate gates.
+- Use `Cfihos20HandoverExporter.exportProcess` for V3 case input staging. Reuse the registered graph, canonical single-area template, case sheets and documented omissions. Approve exact class-specific keys such as `case.pressure[MPa]` with the matching UOM. Check both activity endpoints in each case, trace the ordered stream edges and reconcile rejected cases. Keep these inputs separate from calculated results. Partner cardinalities remain provisional.
+- For checked CFIHOS staging use `release`, `verifiedSource`, process unit, tag status and property mappings by functional tag class. Call `approvedBy` only after the last authorized edit. Pass an independent project lookup to `exportValidated`. Check gap rows and readiness before using the CSVs. Missing evidence blocks V2. Do not fall back to V1 to bypass validation.
 - `Cfihos20HandoverExporter` emits deterministic staging CSVs, JSON assessment, and gaps. Exact RDL mapping approval, Principal transformation, target validation, contractual completeness, and information acceptance remain external.
 - Numerical health distinguishes `NOT_AVAILABLE` and `NOT_APPLICABLE`; missing closure evidence is not zero. Add energy closure/residual/Jacobian evidence explicitly where required.
 - `EngineeringApprovalLedger` checks subject identity and record supersession; a graph revision impact changes effective state to revalidation required rather than carrying approval forward.

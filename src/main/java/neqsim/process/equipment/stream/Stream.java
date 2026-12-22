@@ -31,6 +31,8 @@ import neqsim.thermo.phase.PhaseEosInterface;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.StateOfMatter;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.tracer.AqueousTracerState;
+import neqsim.thermo.tracer.AqueousTracerPartition;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 import neqsim.util.exception.InvalidInputException;
@@ -89,6 +91,8 @@ public class Stream extends ProcessEquipmentBaseClass
   protected double[] lastComposition = null;
   /** Cached specification for skip-if-unchanged check in {@link #run(UUID)}. */
   protected String lastSpecification = null;
+  /** Immutable passive material used by the last successful run. */
+  private AqueousTracerState lastAqueousTracerState;
 
   /**
    * Level of physical-property initialization performed at the end of {@link Stream#run(java.util.UUID)}.
@@ -364,6 +368,7 @@ public class Stream extends ProcessEquipmentBaseClass
     lastFlowRate = snapshot.lastFlowRate;
     lastComposition = snapshot.lastComposition == null ? null : snapshot.lastComposition.clone();
     lastSpecification = snapshot.lastSpecification;
+    lastAqueousTracerState = snapshot.lastAqueousTracerState;
     propertyInitLevel = snapshot.propertyInitLevel;
     invalidateDerivedTransientCaches();
   }
@@ -394,6 +399,7 @@ public class Stream extends ProcessEquipmentBaseClass
     private final double lastFlowRate;
     private final double[] lastComposition;
     private final String lastSpecification;
+    private final AqueousTracerState lastAqueousTracerState;
     private final PropertyInitLevel propertyInitLevel;
 
     private TransientState(Stream source) {
@@ -407,6 +413,7 @@ public class Stream extends ProcessEquipmentBaseClass
       lastFlowRate = source.lastFlowRate;
       lastComposition = source.lastComposition == null ? null : source.lastComposition.clone();
       lastSpecification = source.lastSpecification;
+      lastAqueousTracerState = source.lastAqueousTracerState;
       propertyInitLevel = source.propertyInitLevel;
     }
   }
@@ -464,6 +471,10 @@ public class Stream extends ProcessEquipmentBaseClass
   /** {@inheritDoc} */
   @Override
   public void setThermoSystemFromPhase(SystemInterface thermoSystem, String phaseTypeName) {
+    if (stream != null) {
+      stream.setThermoSystemFromPhase(thermoSystem, phaseTypeName);
+      return;
+    }
     if (phaseTypeName.equals("liquid")) {
       // A CO2-rich liquid and a hydrocarbon liquid can both be OIL. Identify each active
       // liquid by its logical index so that repeated phase types contribute independently.
@@ -507,6 +518,10 @@ public class Stream extends ProcessEquipmentBaseClass
    */
   private static SystemInterface extractLiquidPhases(SystemInterface source) {
     SystemInterface liquid = source.clone();
+    if (!source.getAqueousTracerState().isEmpty()) {
+      liquid.setAqueousTracerState(
+          AqueousTracerPartition.equilibriumSelection(source, AqueousTracerPartition.selectedPhases(source, "liquid")));
+    }
     // Removing a phase shifts the logical indices above it. Retain the liquid phase compositions.
     for (int i = source.getNumberOfPhases() - 1; i >= 0; i--) {
       if (!StateOfMatter.isLiquid(source.getPhase(i).getType())) {
@@ -586,7 +601,7 @@ public class Stream extends ProcessEquipmentBaseClass
    * @param unit flow rate unit
    * @return seconds per interval or zero for ordinary conversions
    */
-  private static double liquidInterval(String unit) {
+  static double liquidInterval(String unit) {
     if ("Sm3/day".equals(unit)) {
       return 86400.0;
     }
@@ -737,6 +752,10 @@ public class Stream extends ProcessEquipmentBaseClass
     if (fluid == null || lastComposition == null) {
       return true;
     }
+    if (!fluid.getAqueousTracerState()
+        .equals(lastAqueousTracerState == null ? AqueousTracerState.empty() : lastAqueousTracerState)) {
+      return true;
+    }
     // Specification change (e.g., TP -> PH) produces a different flash even with same inputs.
     if (!java.util.Objects.equals(getSpecification(), lastSpecification)) {
       return true;
@@ -778,6 +797,7 @@ public class Stream extends ProcessEquipmentBaseClass
       lastPressure = Double.NaN;
       lastComposition = null;
       lastSpecification = getSpecification();
+      lastAqueousTracerState = fluid == null ? null : thermoSystem.getAqueousTracerState();
       setCalculationIdentifier(id);
       return;
     }
@@ -786,7 +806,7 @@ public class Stream extends ProcessEquipmentBaseClass
     }
     thermoSystem = fluid.clone();
 
-    if (getFlowRate("kg/hr") < getMinimumFlow()) {
+    if (getFlowRate("kg/hr") < getMinimumFlow() && !fluid.getAqueousTracerState().hasPositiveMass()) {
       isActive(false);
 
       lastFlowRate = thermoSystem.getFlowRate("kg/hr");
@@ -794,6 +814,7 @@ public class Stream extends ProcessEquipmentBaseClass
       lastPressure = thermoSystem.getPressure();
       lastComposition = thermoSystem.getMolarComposition();
       lastSpecification = getSpecification();
+      lastAqueousTracerState = fluid == null ? null : thermoSystem.getAqueousTracerState();
 
       if (stream != null) {
         stream.setFluid(thermoSystem);
@@ -865,6 +886,7 @@ public class Stream extends ProcessEquipmentBaseClass
     lastPressure = thermoSystem.getPressure();
     lastComposition = thermoSystem.getMolarComposition();
     lastSpecification = getSpecification();
+    lastAqueousTracerState = thermoSystem.getAqueousTracerState();
 
     if (stream != null) {
       // initProperties() already called above at line ~428; the duplicate call here

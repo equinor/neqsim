@@ -502,6 +502,113 @@ class FieldWellNetworkCouplerTest {
   }
 
   /**
+   * Qualify mixed full-correlation production wells through unequal branches and one shared riser.
+   *
+   * <p>
+   * The two cold starts deliberately use different pressure guesses. Agreement of both final well rates and wellhead
+   * pressures demonstrates that inner IPR/VLP closure is nested inside the common outer network fixed point rather than
+   * inherited from an initial node pressure.
+   * </p>
+   */
+  @Test
+  void couplesMixedVlpProducersThroughTypedManifoldAndSharedRiser() {
+    double[] hostPressuresBara = {45.0, 65.0};
+    double[] precedingRatesKgS = null;
+    for (double hostPressureBara : hostPressuresBara) {
+      CoupledProductionCase lowStart = runMixedVlpProductionCase(hostPressureBara, 60.0, 58.0);
+      CoupledProductionCase highStart = runMixedVlpProductionCase(hostPressureBara, 140.0, 130.0);
+
+      assertTrue(lowStart.result.isConverged(), lowStart.result.getMessage());
+      assertTrue(highStart.result.isConverged(), highStart.result.getMessage());
+      assertEquals(NodeRole.MANIFOLD, lowStart.topology.getNode("manifold").getRole());
+      assertEquals(EdgeRole.RISER, lowStart.topology.getEdge("shared-riser").getRole());
+
+      double[] ratesKgS = new double[2];
+      for (int wellIndex = 0; wellIndex < 2; wellIndex++) {
+        WellResult lowWell = lowStart.result.getWellResults().get(wellIndex);
+        WellResult highWell = highStart.result.getWellResults().get(wellIndex);
+        assertEquals(WellStatus.FLOWING, lowWell.getStatus());
+        assertTrue(lowWell.isInnerConverged());
+        assertTrue(Math.abs(lowWell.getInnerPressureResidualBar()) < 0.1);
+        assertEquals(lowWell.getTargetRateKgS(), highWell.getTargetRateKgS(), 2.0e-5);
+        assertEquals(lowWell.getNodePressureBara(), highWell.getNodePressureBara(), 2.0e-4);
+        assertEquals(lowWell.getAppliedRateKgS(),
+            lowStart.topology.getHydraulicNetwork().getPipe("branch-" + (wellIndex + 1)).getFlowRate(), 1.0e-8);
+        // The hydraulic balance uses applied rates. VLP targets can differ by the outer solver tolerance.
+        ratesKgS[wellIndex] = lowWell.getAppliedRateKgS();
+      }
+
+      double sharedRiserRate = lowStart.topology.getHydraulicNetwork().getPipe("shared-riser").getFlowRate();
+      assertEquals(ratesKgS[0] + ratesKgS[1], sharedRiserRate, 1.0e-8);
+      assertEquals(0.0, lowStart.result.getMassBalanceResidualKgS(), 1.0e-8);
+      assertEquals(0.0, highStart.result.getMassBalanceResidualKgS(), 1.0e-8);
+      assertTrue(lowStart.result.getMaximumRateResidualKgS() <= 1.0e-5);
+      assertTrue(lowStart.result.getMaximumPressureResidualBar() <= 1.0e-4);
+      if (precedingRatesKgS != null) {
+        assertTrue(ratesKgS[0] < precedingRatesKgS[0]);
+        assertTrue(ratesKgS[1] < precedingRatesKgS[1]);
+      }
+      precedingRatesKgS = ratesKgS;
+    }
+  }
+
+  /** Run one mixed-VLP field from selected host and well-node pressure guesses. */
+  private CoupledProductionCase runMixedVlpProductionCase(double hostPressureBara, double firstGuessBara,
+      double secondGuessBara) {
+    FieldNetworkTopology topology = new FieldNetworkTopology("mixed-VLP production network");
+    LoopedPipeNetwork network = topology.getHydraulicNetwork();
+    network.setFluidTemplate(gas(150.0));
+    network.setSolverType(LoopedPipeNetwork.SolverType.NEWTON_RAPHSON);
+    network.setTolerance(1.0);
+    topology.addLiveWellNode("producer-1", "XT-711", NodeRole.PRODUCTION_WELL, Service.PRODUCTION, firstGuessBara,
+        -250.0);
+    topology.addLiveWellNode("producer-2", "XT-712", NodeRole.PRODUCTION_WELL, Service.PRODUCTION, secondGuessBara,
+        -250.0);
+    topology.addJunction("manifold", "MA-711", NodeRole.MANIFOLD, Service.PRODUCTION, -250.0);
+    topology.addFixedPressureSink("host", "HOST-11", NodeRole.HOST, Service.PRODUCTION, hostPressureBara, 0.0);
+    topology.addPipe("branch-1", "FL-711", EdgeRole.FLOWLINE, Service.PRODUCTION, FlowDirection.FROM_TO, "producer-1",
+        "production", "manifold", "slot-1", 1200.0, 0.20, LoopedPipeNetwork.PipeModelType.DARCY_WEISBACH);
+    topology.addPipe("branch-2", "FL-712", EdgeRole.FLOWLINE, Service.PRODUCTION, FlowDirection.FROM_TO, "producer-2",
+        "production", "manifold", "slot-2", 2200.0, 0.18, LoopedPipeNetwork.PipeModelType.DARCY_WEISBACH);
+    topology.addPipe("shared-riser", "RI-711", EdgeRole.RISER, Service.PRODUCTION, FlowDirection.FROM_TO, "manifold",
+        "riser", "host", "arrival", 500.0, 0.25, LoopedPipeNetwork.PipeModelType.DARCY_WEISBACH);
+
+    WellSystem firstWell = productionWell("Hagedorn-Brown producer", 500.0, WellSystem.VLPSolverMode.HAGEDORN_BROWN);
+    WellSystem secondWell = productionWell("Beggs-Brill producer", 320.0, WellSystem.VLPSolverMode.BEGGS_BRILL);
+    FieldWellNetworkCoupler coupler = new FieldWellNetworkCoupler(topology);
+    coupler.setRelaxationFactor(0.6);
+    coupler.setTolerances(1.0e-5, 1.0e-4);
+    coupler.bindProductionWell("producer-1", firstWell);
+    coupler.bindProductionWell("producer-2", secondWell);
+    return new CoupledProductionCase(topology, coupler.run());
+  }
+
+  /** Build one full-correlation production well with a linear standard-volume productivity. */
+  private WellSystem productionWell(String name, double productivitySm3DayBar, WellSystem.VLPSolverMode mode) {
+    Stream reservoir = new Stream(name + " reservoir", gas(220.0));
+    reservoir.setFlowRate(0.05, "MSm3/day");
+    reservoir.run();
+    WellSystem well = new WellSystem(name, reservoir);
+    well.setProductionIndex(productivitySm3DayBar, "Sm3/day/bar");
+    well.setTubingLength(1800.0, "m");
+    well.setTubingDiameter(0.12, "m");
+    well.setInclination(90.0);
+    well.setVLPSolverMode(mode);
+    return well;
+  }
+
+  /** Coupled topology and immutable result for one cold-start realization. */
+  private static final class CoupledProductionCase {
+    private final FieldNetworkTopology topology;
+    private final CouplingResult result;
+
+    private CoupledProductionCase(FieldNetworkTopology topology, CouplingResult result) {
+      this.topology = topology;
+      this.result = result;
+    }
+  }
+
+  /**
    * Report a physically shut-in WellSystem without injecting a negative production rate.
    *
    * <p>

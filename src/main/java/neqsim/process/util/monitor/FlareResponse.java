@@ -2,6 +2,7 @@ package neqsim.process.util.monitor;
 
 import java.util.HashMap;
 import neqsim.process.equipment.flare.Flare;
+import neqsim.thermo.util.readwrite.Value;
 
 /**
  * FlareResponse class for JSON serialization of Flare equipment.

@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import neqsim.process.equipment.capacity.CapacityConstraint;
 import neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType;
 import neqsim.process.equipment.compressor.Compressor;
@@ -198,6 +199,36 @@ class LNGProcessBuilderTest {
       assertEquals(1.3 * load, exchanger.getMaxDesignDuty(), 1.0e-6);
       assertEquals(1.0 / 1.3, exchanger.getCapacityConstraints().get("duty").getUtilization(), 1.0e-10);
     }
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {6, 12, 24, 48})
+  void reportsClosedCompositeAndExergyBalancesForC3mr(int zones) {
+    LNGProcessModel model = new LNGProcessBuilder().setName("C3MR balance qualification").setCycle(LNGProcessCycle.C3MR)
+        .setFeedFlowRate(20000.0).setFeedPressure(60.0).setNumberOfZones(zones).setAdaptiveRefinement(false).build();
+    LNGProcessModel.Result result = model.run();
+    double exchangerExergySumKW = 0.0;
+
+    for (LNGHeatExchanger exchanger : model.getCryogenicHeatExchangers()) {
+      double[][] hotCurve = exchanger.getHotCompositeCurve();
+      double[][] coldCurve = exchanger.getColdCompositeCurve();
+      int lastPoint = hotCurve.length - 1;
+      double totalDutyKW = exchanger.getDuty() / 1000.0;
+      assertTrue(exchanger.isSpecificationMet(),
+          exchanger.getName() + " did not solve: " + exchanger.getSolverMessage());
+      assertEquals(0.0, exchanger.getSolverEnergyBalanceResidualKW(), 1.0e-3,
+          exchanger.getName() + " solver energy residual");
+      assertEquals(totalDutyKW, coldCurve[lastPoint][0], 1.0, exchanger.getName() + " cold composite duty");
+      assertEquals(totalDutyKW, hotCurve[lastPoint][0], 1.0, exchanger.getName() + " hot composite duty");
+      assertTrue(exchanger.getCompositeCurveDutyResidualKW() <= 1.0e-3,
+          exchanger.getName() + " composite endpoints must close after solver-duty reconciliation");
+      assertTrue(exchanger.isCompositeCurveClosureValid(), exchanger.getName() + " composite curve");
+      assertEquals(0.0, exchanger.getCompositeCurveProfileCorrectionFraction(), 1.0e-6, exchanger.getName());
+      assertTrue(exchanger.isExergyBalanceValid(), exchanger.getName() + " exergy balance should be valid");
+      exchangerExergySumKW += exchanger.getTotalExergyDestruction();
+    }
+    assertTrue(result.isExchangerExergyBalanceValid());
+    assertEquals(exchangerExergySumKW, result.getExchangerExergyDestructionKW(), 1.0e-6);
   }
 
   @Test

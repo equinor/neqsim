@@ -6,7 +6,7 @@ running server's standards-conforming list operations; it does not infer publica
 manually maintained Java method list.
 
 All focused `tests/protocol/test_*_protocol.py` harnesses freeze the same current inventory
-as the primary harness: version `1.50`, 50 contract-tested tools and 4 confirmed
+as the primary harness: version `1.53`, 54 contract-tested tools and 0 confirmed
 gaps. `tests/documentation/test_phase0_documentation.py` checks these executable expectations before
 packaging, so a promotion cannot leave a later protocol step on an older baseline.
 Per-tool evidence counts and historical promotion records remain independent.
@@ -22,13 +22,13 @@ Per-tool evidence counts and historical promotion records remain independent.
 | Tool implementations | 74 bindings / 62 classes | `getCapabilities.implementationInventory` | `McpImplementationInventory` |
 | Factory equipment | 207 types | `getCapabilities.implementationInventory` | `EquipmentFactory` |
 | Engineering report paths | 2 | `getCapabilities.implementationInventory` | `ReportRunner`, `TaskWorkflowBridge` |
-| MCP Java test classes | 87 | `getCapabilities.phase0EvidenceInventory` | `neqsim-agentic/src/test/java/neqsim/mcp/**/*Test.java` |
-| MCP protocol scenarios | 102 | `getCapabilities.phase0EvidenceInventory` | `tests/protocol/test_mcp_server.py` |
+| MCP Java test classes | 97 | `getCapabilities.phase0EvidenceInventory` | `neqsim-mcp-server/src/test/java/neqsim/mcp/**/*Test.java` |
+| MCP protocol scenarios | 103 | `getCapabilities.phase0EvidenceInventory` | `tests/protocol/test_mcp_server.py` |
 | Focused API protocol scenarios | 3 | `getCapabilities.phase0EvidenceInventory` | `tests/protocol/test_inspect_api_protocol.py` |
 | MCP guides | 8 | `getCapabilities.phase0EvidenceInventory` | Core guides, foundation traceability, fixtures, baseline harness, and campaign matrix |
 | Explicit benchmark-trust pages | 20 of 74 tools | `getBenchmarkTrust` and `getCapabilities.phase0EvidenceInventory` | `BenchmarkTrust` |
-| Trust coverage records | 74 = 20 explicit benchmark + 50 bounded contract-tested software contracts + 4 confirmed gaps | `getCapabilities.phase0EvidenceInventory` | `BenchmarkTrust`, `McpImplementationInventory`, MCP contract tests |
-| Contract-promotion candidates | 0 | `getCapabilities.phase0EvidenceInventory` | No candidate is queued in inventory 1.50; any future promotion must move machine-readable coverage and primary protocol accounting atomically |
+| Trust coverage records | 74 = 20 explicit benchmark + 54 bounded contract-tested software contracts + 0 confirmed gaps | `getCapabilities.phase0EvidenceInventory` | `BenchmarkTrust`, `McpImplementationInventory`, MCP contract tests |
+| Contract-promotion candidates | 0 | `getCapabilities.phase0EvidenceInventory` | No candidate is queued in inventory 1.53; any future promotion must move machine-readable coverage and primary protocol accounting atomically |
 
 The tool regression asserts the exact 74-name set grouped by its current trust tier. It also calls
 `getCapabilities` and requires `toolCatalogCoverage.complete`, equal published and described tool
@@ -93,8 +93,8 @@ does not claim that an external Word/HTML artifact has been generated or enginee
 ## Tests, guides, and known limitations
 
 `getCapabilities.phase0EvidenceInventory` freezes the remaining source-evidence dimensions of the
-Phase 0 inventory. The exact current source contains 87 JUnit test classes under
-`neqsim-agentic/src/test/java/neqsim/mcp`, 102 named scenarios in the primary real-STDIO JSON-RPC harness
+Phase 0 inventory. The exact current source contains 97 JUnit test classes matching `*Test.java` under
+`neqsim-mcp-server/src/test/java/neqsim/mcp`, 103 named scenarios in the primary real-STDIO JSON-RPC harness
 `neqsim-mcp-server/tests/protocol/test_mcp_server.py`, and three focused packaged-MCP API-inspection scenarios in
 `neqsim-mcp-server/tests/protocol/test_inspect_api_protocol.py`. The primary protocol regression independently
 recounts its source tree and fails if the manifest drifts. The dependency-free
@@ -119,7 +119,7 @@ The eight MCP guides have distinct roles:
 | `neqsim-mcp-server/docs/CAMPAIGN_MATRIX.md` | All 66 campaign criteria and discipline-level trust maturity with explicit gaps |
 
 The default response-size guard may omit large capability-catalog sections when the full manifest
-exceeds 280 KiB. It retains `implementationInventory` and `phase0EvidenceInventory` because those
+exceeds 300 KiB. It retains `implementationInventory` and `phase0EvidenceInventory` because those
 contracts have no equivalent selective-retrieval routes. Omitted catalog detail remains identified
 in `truncation` and can be queried through `getSchema`, `getExample`, `getBenchmarkTrust`, and the
 MCP catalog resources.
@@ -153,8 +153,9 @@ one deterministic record for every published tool and uses three bounded states:
   applicability, or no-limitations evidence.
 
 Accordingly, `coverageComplete=true` means all 74 published tools have an explicit trust-coverage
-classification. It does **not** mean the MCP surface is scientifically validated: 4 records remain
-`CONFIRMED_GAP`, fifty are `CONTRACT_TESTED`, `scientificValidationComplete=false`, and the
+classification. It does **not** mean the MCP surface is scientifically validated: no record remains
+`CONFIRMED_GAP`, all fifty-four generic records are `CONTRACT_TESTED`,
+`scientificValidationComplete=false`, and the
 overall Phase 0 `complete` flag remains false. The benchmark registry itself remains unchanged at
 20 explicit pages and 54 generic benchmark fallbacks, so existing benchmark-report accounting and
 protocol contracts are preserved.
@@ -178,7 +179,7 @@ accuracy claim.
 
 Inventory version 1.12 promotes `getProgress` to `CONTRACT_TESTED` using the already merged bounded
 evidence: `ProgressTracker`, the focused lifecycle regression in
-`McpEvidenceInventoryFoundationTests`, the real-MCP `getProgress(action=listActive)` scenario, and
+`McpEvidenceInventoryFoundationTest`, the real-MCP `getProgress(action=listActive)` scenario, and
 `docs/evidence/PROGRESS_RETRIEVAL_CONTRACT.md`. The machine-readable classification and packaged
 protocol expectation move together on the same exact head, changing coverage accounting from
 20/8/43 to 20/9/42.
@@ -201,9 +202,9 @@ facade preserves normal access enforcement and the standard response envelope.
 `tests/protocol/test_inspect_api_protocol.py` starts the packaged STDIO server and calls `inspectApi` through
 `tools/call`, requiring `ProcessModel` to resolve to the exact runtime class with a filtered public
 `run` method and requiring `java.lang.Runtime` to fail closed. It also calls `getCapabilities` and
-now reconciles inventory 1.50 with 20/50/4 coverage accounting while retaining
+now reconciles inventory 1.53 with 20/54/0 coverage accounting while retaining
 `inspectApi=CONTRACT_TESTED`. The primary `tests/protocol/test_mcp_server.py` independently includes `inspectApi`
-among its fifty bounded software contracts and requires 4 confirmed gaps. The read-only
+among its fifty-four bounded software contracts and requires no confirmed gap. The read-only
 `MCP protocol qualification` workflow builds the exact NeqSim/MCP artifacts and executes the
 focused scenarios on pull requests and `master`.
 
@@ -481,15 +482,11 @@ deployment-profile names, tool-capability reconciliation, schema resource graph,
 graph, tool implementation bindings, factory-backed equipment, report paths, test sources, guides,
 merged-foundation reconciliation, four public synthetic acceptance scales, bounded acceptance
 baseline harness, campaign traceability/maturity matrix, and explicit trust-coverage status for
-every published tool. Thirty-eight bounded discovery, catalog, lookup, progress, trust-retrieval,
-governance, validation-profile, API-inspection, model-registry, session-lifecycle, security-management,
-persisted-state, adjustable-parameter discovery, pre-flight validation, result-validation, reporting handoff,
-process-local plugin execution, automation advisory, simulation-variable mutation, paired snapshot, and
-visualization-generation, bounded runtime-capability, composed-workflow, task-solver, streaming-simulation, multi-server-composition, risk-matrix-screening, LOPA-screening, and SIF-PFD-screening contracts are contract-tested, leaving 14 confirmed trust gaps and no queued promotion candidate.
+every published tool. Inventory 1.53 records 20 explicit benchmarks and 54 bounded
+software contracts across 74 tools. No confirmed gap or queued candidate remains.
+This count describes evidence coverage. Scientific validation remains incomplete.
 
-Follow-up work should continue auditing remaining confirmed gaps and promote only when concrete
-source/test/public-benchmark evidence or a clearly bounded software contract supports a precise
-classification. Explicit numeric component, energy, and facility-wide conservation/report gaps
+Explicit numeric component, energy, and facility-wide conservation/report gaps
 remain separate work and must not be reconstructed as a second MCP-side physics model. Later-phase
 campaign criteria remain incomplete until their own merged acceptance evidence exists.
 
@@ -835,3 +832,75 @@ PSV or relief adequacy; controller, transient, or dynamic validity;
 independence or common-cause claims; standards applicability or conformance;
 safe operating limits; plant or control authority; certification; or
 accountable engineering or process-safety approval.
+
+
+### Inventory 1.51 HAZOP study preparation promotion
+
+Inventory 1.51 promotes `runHAZOP` from `CONFIRMED_GAP` to
+`CONTRACT_TESTED`, moving current Phase 0 accounting from 20/50/4 to
+20/51/3. The facade continues to delegate to the existing
+`HAZOPStudyRunner`, which builds and executes the canonical
+`ProcessSystem`, derives or accepts HAZOP nodes, uses the existing
+failure-mode and worksheet machinery, and optionally runs generated scenarios
+against copied process models. No parallel process, safety, consequence, or
+risk model is introduced.
+
+Direct runner tests, five focused packaged-STDIO scenarios, comprehensive
+protocol accounting, explicit discovery boundaries, normal access
+enforcement, response evidence, and current-state documentation move with the
+machine-readable classification on the same exact head.
+
+This bounded software contract does not establish source/tag/model fidelity;
+hazard, node, deviation, cause, consequence, safeguard, action, or scenario
+completeness; model, numerical, risk, LOPA, SIL, or QRA accuracy; safeguard
+independence or effectiveness; standards applicability or conformance; safe
+operating limits; plant or control authority; certification; workshop
+completion; or accountable HAZOP, process-safety, functional-safety, or
+engineering approval. See `docs/evidence/HAZOP_STUDY_CONTRACT.md`.
+
+
+### Inventory 1.52 bounded flowsheet-study promotion
+
+Inventory 1.52 promotes `checkProductSpecs` and `runOptimization` from
+`CONFIRMED_GAP` to `CONTRACT_TESTED`, moving current Phase 0 accounting from
+20/51/3 to 20/53/1. Both published tools continue to delegate to the shared
+`FlowsheetStudy` evaluator, the canonical `JsonProcessBuilder`, and normal
+`ProcessSystem` units and streams. Product checking executes one model;
+optimization samples a deterministic grid of at most 256 independent model
+copies. No parallel process, thermodynamic, optimization, persistence, E300,
+engineering-mapping, case-overlay, identity, fixture, or handover model is
+introduced.
+
+Direct runner tests, five focused packaged-STDIO scenarios, comprehensive
+protocol accounting, explicit discovery boundaries, normal access enforcement,
+response evidence, and current-state documentation move with both
+machine-readable classifications on the same exact head. Canonical completion,
+simulation-error/warning, solved-state, and unit mass-balance gates are part of
+the bounded execution contract.
+
+This evidence does not establish product-specification completeness, governing
+limits, process-model or property accuracy, arbitrary-input convergence,
+uncertainty, a local or global optimum, feasible-space completeness, economic
+truth, safe operating limits, plant or control authority, certification, or
+accountable approval. At the inventory 1.52 head, `characterizeFluid` remained
+the sole confirmed gap and required separate scientific/numerical evidence. See
+`docs/evidence/FLOWSHEET_STUDY_CONTRACT.md`.
+
+### Inventory 1.53 bounded fluid-characterization promotion
+
+Inventory 1.53 promotes `characterizeFluid` from `CONFIRMED_GAP` to
+`CONTRACT_TESTED`, moving current Phase 0 accounting from 20/53/1 to 20/54/0.
+The existing `FluidCharacterizationRunner` uses NeqSim PR/SRK systems, Pedersen
+heavy-end characterization and the existing E300 writer. No parallel fluid,
+EOS, heavy-end, persistence, canonical JSON/XML, engineering-mapping,
+case-overlay, identity, fixture or handover model is introduced.
+
+The bounded numerical record fits bubble pressure and stock-tank GOR for public
+Volve PROLAB 93.104 bottle TS-29-06, checks same-bottle Bo, bubble density,
+stock-oil density and gas-gravity holdouts, reports phase-composition residuals,
+rejects invalid totals, verifies deterministic packaged-MCP execution and
+reimports the E300 deck. It does not establish source uncertainty, an
+independent hold-out bottle, other samples or model choices, broad PVT accuracy,
+portable-storage completeness, facility applicability, safe limits,
+certification or accountable engineering approval. See
+`docs/evidence/FLUID_CHARACTERIZATION_CONTRACT.md`.

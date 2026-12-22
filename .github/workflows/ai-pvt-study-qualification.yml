@@ -62,7 +62,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - name: Compile exact source revision
         id: compile
@@ -71,9 +71,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           echo "Qualifying $EXPECTED_SHA"
           uv sync --project devtools --locked --group test
-          # Compile both modules; neqsim_init resolves the external runtime
-          # classpath from :neqsim-process, not the aggregator or agentic module.
-          ./mvnw -B -ntp -DskipTests compile
+          # Compile core and the MCP module; neqsim_init uses their checkout classes.
+          ./mvnw -B -ntp -Pserver -DskipTests compile
           mkdir -p "$RUNNER_TEMP/pvt-evidence"
 
       - name: Run real forward-proxy acceptance in an isolated JVM

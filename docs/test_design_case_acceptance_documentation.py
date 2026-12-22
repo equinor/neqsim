@@ -1,5 +1,6 @@
 """Protect the design-case execution-policy and acceptance documentation."""
 
+import json
 import re
 import unittest
 from pathlib import Path
@@ -8,6 +9,9 @@ ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "docs/engineering/design-cases-and-envelopes.md"
 REGRESSION = ROOT / (
     "src/test/java/neqsim/process/engineering/designcase/EngineeringCaseRunnerTest.java"
+)
+CASE_SHEET_FIXTURE = ROOT / (
+    "neqsim-mcp-server/src/test/resources/engineering-intake/turndown.sheet.json"
 )
 
 
@@ -42,7 +46,9 @@ class DesignCaseAcceptanceDocumentationTest(unittest.TestCase):
     def test_exact_example_and_boundary_regressions_remain_connected(self):
         page = PAGE.read_text(encoding="utf-8")
         self.assertEqual(1, len(re.findall(r"^```java$", page, re.MULTILINE)))
-        self.assertEqual(2, len(re.findall(r"^```", page, re.MULTILINE)))
+        self.assertEqual(
+            1, len(re.findall(r"^```java\n.*?^```$", page, re.MULTILINE | re.DOTALL))
+        )
         regression = REGRESSION.read_text(encoding="utf-8")
         for method in (
             "documentationExampleCompilesAndRunsWithAssertionsEnabled",
@@ -54,6 +60,20 @@ class DesignCaseAcceptanceDocumentationTest(unittest.TestCase):
             with self.subTest(method=method):
                 self.assertIn(method, regression)
         self.assertIn("EngineeringCaseRunnerTest.java", page)
+
+    def test_case_sheet_example_matches_tested_turndown_input(self):
+        page = PAGE.read_text(encoding="utf-8")
+        fixture = json.loads(CASE_SHEET_FIXTURE.read_text(encoding="utf-8"))
+        flow_inputs = [
+            row for row in fixture["inputs"]
+            if row["target"] == "feed" and row["field"] == "flowRate"
+        ]
+        self.assertEqual(1, len(flow_inputs))
+        examples = re.findall(r"^```json\n(.*?)^```$", page, re.MULTILINE | re.DOTALL)
+        self.assertIn(
+            {"caseId": fixture["caseId"], "inputs": flow_inputs},
+            [json.loads(example) for example in examples],
+        )
 
     def test_relative_links_are_explicit_existing_source_files(self):
         page = PAGE.read_text(encoding="utf-8")

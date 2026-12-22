@@ -191,6 +191,226 @@ def test_dependency_failure_is_reported_without_reinstall(
     assert "missing dependency" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("configured", [r"C:\Users\user\neqsim", r"D:\approved"])
+def test_repair_base_uses_configured_neqsim_base(monkeypatch, configured):
+    import new_task
+
+    monkeypatch.setattr(new_task, "resolve_base_folder", lambda: configured)
+    assert str(doctor._repair_environment_base()) == configured
+
+
+def test_repair_base_accepts_explicit_approved_path(monkeypatch):
+    import new_task
+
+    monkeypatch.setattr(
+        new_task, "resolve_base_folder", lambda: pytest.fail("settings not needed")
+    )
+    assert str(doctor._repair_environment_base(r"D:\approved")) == r"D:\approved"
+    with pytest.raises(ValueError, match="not an absolute path"):
+        doctor._repair_environment_base(r"D:relative")
+
+
+@pytest.mark.parametrize("consent", ["yes", "no"])
+def test_repair_requires_consent_before_switching(monkeypatch, tmp_path, consent):
+    plugin = _plugin(tmp_path / "plugin")
+    skill = tmp_path / "neqsim-enterprise"
+    skill.mkdir()
+    (plugin / "wheels").mkdir()
+    (skill / "wheels").mkdir()
+    (skill / "requirements-live.txt").write_text("example\n", encoding="utf-8")
+    old = "old-interpreter"
+    changes = []
+    commands = []
+    monkeypatch.setattr(doctor.sys, "platform", "win32")
+    monkeypatch.setattr(doctor, "_plugin_toolkit_root", lambda root: plugin)
+    monkeypatch.setattr(doctor, "_repair_plugins", lambda root: [plugin, skill])
+    monkeypatch.setattr(
+        doctor, "_repair_environment_base", lambda override: tmp_path / "base"
+    )
+    monkeypatch.setattr(
+        doctor,
+        "_windows_user_python",
+        lambda value=None, write=False: changes.append(value) if write else old,
+    )
+    monkeypatch.setattr("builtins.input", lambda prompt: consent)
+    monkeypatch.setattr(doctor, "_notify_windows_environment_changed", lambda: True)
+
+    def run(command, **kwargs):
+        commands.append((command, kwargs["env"]))
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(doctor.subprocess, "run", run)
+    result = doctor.main(["--repair-python", "--plugin-root", str(plugin)])
+
+    assert result == (0 if consent == "yes" else 1)
+    assert len(changes) == (1 if consent == "yes" else 0)
+    assert any("requirements-live.txt" in str(cmd) for cmd, _ in commands)
+    installs = [cmd for cmd, _ in commands if "install" in cmd]
+    assert all("--find-links" in cmd for cmd in installs)
+    assert any(str(plugin / "wheels") in cmd for cmd in installs)
+    assert any(str(skill / "wheels") in cmd for cmd in installs)
+    assert sum("-c" in cmd for cmd, _ in commands) == 4
+    assert all(env["PIP_NO_INPUT"] == "1" for _, env in commands)
+    assert all("PYTHONPATH" not in env for _, env in commands)
+
+
+def test_repair_install_failure_never_changes_selection(monkeypatch, tmp_path, capsys):
+    plugin = _plugin(tmp_path / "plugin")
+    monkeypatch.setattr(doctor.sys, "platform", "win32")
+    monkeypatch.setattr(doctor, "_plugin_toolkit_root", lambda root: plugin)
+    monkeypatch.setattr(doctor, "_repair_plugins", lambda root: [plugin])
+    monkeypatch.setattr(
+        doctor, "_repair_environment_base", lambda override: tmp_path / "base"
+    )
+    monkeypatch.setattr(
+        doctor,
+        "_windows_user_python",
+        lambda value=None, write=False: (
+            pytest.fail("unexpected write") if write else None
+        ),
+    )
+    monkeypatch.setattr(
+        "builtins.input", lambda prompt: pytest.fail("unexpected prompt")
+    )
+    monkeypatch.setattr(
+        doctor.subprocess,
+        "run",
+        lambda command, **kwargs: subprocess.CompletedProcess(command, 1),
+    )
+    assert doctor.main(["--repair-python"]) == 1
+    assert "Existing selection is unchanged" in capsys.readouterr().out
+
+
+def test_repair_unwritable_base_preserves_selection(monkeypatch, tmp_path, capsys):
+    plugin = _plugin(tmp_path / "plugin")
+    base = tmp_path / "not-a-directory"
+    base.write_text("existing file", encoding="utf-8")
+    monkeypatch.setattr(doctor.sys, "platform", "win32")
+    monkeypatch.setattr(doctor, "_plugin_toolkit_root", lambda root: plugin)
+    monkeypatch.setattr(doctor, "_repair_plugins", lambda root: [plugin])
+    monkeypatch.setattr(doctor, "_repair_environment_base", lambda override: base)
+    monkeypatch.setattr(
+        doctor,
+        "_windows_user_python",
+        lambda value=None, write=False: (
+            pytest.fail("unexpected write") if write else None
+        ),
+    )
+    monkeypatch.setattr(
+        doctor.subprocess, "run", lambda *args, **kwargs: pytest.fail("unexpected run")
+    )
+    assert doctor.main(["--repair-python"]) == 1
+    assert "--repair-base" in capsys.readouterr().out
+    assert base.read_text(encoding="utf-8") == "existing file"
+
+
+def test_repair_verification_failure_never_changes_selection(
+    monkeypatch, tmp_path, capsys
+):
+    plugin = _plugin(tmp_path / "plugin")
+    monkeypatch.setattr(doctor.sys, "platform", "win32")
+    monkeypatch.setattr(doctor, "_plugin_toolkit_root", lambda root: plugin)
+    monkeypatch.setattr(doctor, "_repair_plugins", lambda root: [plugin])
+    monkeypatch.setattr(
+        doctor, "_repair_environment_base", lambda override: tmp_path / "base"
+    )
+    monkeypatch.setattr(
+        doctor,
+        "_windows_user_python",
+        lambda value=None, write=False: (
+            pytest.fail("unexpected write") if write else None
+        ),
+    )
+    monkeypatch.setattr(
+        "builtins.input", lambda prompt: pytest.fail("unexpected prompt")
+    )
+    monkeypatch.setattr(
+        doctor.subprocess,
+        "run",
+        lambda command, **kwargs: subprocess.CompletedProcess(
+            command, int("-c" in command and "import_check" in command[2])
+        ),
+    )
+    assert doctor.main(["--repair-python"]) == 1
+    assert "runtime verification failed" in capsys.readouterr().out
+
+
+def test_repair_does_not_overwrite_concurrent_selection(monkeypatch, tmp_path, capsys):
+    plugin = _plugin(tmp_path / "plugin")
+    selections = iter(("before", "after"))
+    monkeypatch.setattr(doctor.sys, "platform", "win32")
+    monkeypatch.setattr(doctor, "_plugin_toolkit_root", lambda root: plugin)
+    monkeypatch.setattr(doctor, "_repair_plugins", lambda root: [plugin])
+    monkeypatch.setattr(
+        doctor, "_repair_environment_base", lambda override: tmp_path / "base"
+    )
+    monkeypatch.setattr(
+        doctor,
+        "_windows_user_python",
+        lambda value=None, write=False: (
+            pytest.fail("unexpected write") if write else next(selections)
+        ),
+    )
+    monkeypatch.setattr("builtins.input", lambda prompt: "yes")
+    monkeypatch.setattr(
+        doctor.subprocess,
+        "run",
+        lambda command, **kwargs: subprocess.CompletedProcess(command, 0),
+    )
+    assert doctor.main(["--repair-python"]) == 1
+    assert "refusing to overwrite" in capsys.readouterr().out
+
+
+@pytest.mark.skipif(
+    os.name == "nt", reason="POSIX smoke test remaps the venv interpreter"
+)
+def test_repair_installs_and_verifies_a_local_offline_plugin(monkeypatch, tmp_path):
+    plugin = _plugin(tmp_path / "plugin")
+    (plugin / "toolkit" / "neqsim_cli.py").write_text("VALUE = 1\n", encoding="utf-8")
+    scripts = plugin / "scripts"
+    scripts.mkdir()
+    (scripts / "install_skill_packages.py").write_text(
+        "import plugin_installer as installer\n", encoding="utf-8"
+    )
+    (scripts / "plugin_installer.py").write_text(
+        "import shutil\n"
+        "def copy_source_tree(source, destination, project=False):\n"
+        "    shutil.copytree(source, destination)\n"
+        "def import_check(python, out):\n"
+        "    import neqsim_cli\n"
+        "    return neqsim_cli.VALUE == 1, set()\n",
+        encoding="utf-8",
+    )
+    actual_run = subprocess.run
+    selected = []
+    monkeypatch.setattr(doctor.sys, "platform", "win32")
+    monkeypatch.setattr(doctor, "_plugin_toolkit_root", lambda root: plugin)
+    monkeypatch.setattr(
+        doctor, "_repair_environment_base", lambda override: tmp_path / "base"
+    )
+    monkeypatch.setattr(
+        doctor,
+        "_windows_user_python",
+        lambda value=None, write=False: selected.append(value) if write else None,
+    )
+    monkeypatch.setattr(doctor, "_notify_windows_environment_changed", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda prompt: "yes")
+    monkeypatch.setenv("PIP_NO_INDEX", "1")
+
+    def run(command, **kwargs):
+        executable = Path(command[0])
+        if executable.name == "python.exe" and executable.parent.name == "Scripts":
+            command = [str(executable.parent.parent / "bin" / "python"), *command[1:]]
+        return actual_run(command, **kwargs)
+
+    monkeypatch.setattr(doctor.subprocess, "run", run)
+    assert doctor.main(["--repair-python", "--plugin-root", str(plugin)]) == 0
+    assert len(selected) == 1
+    target = Path(selected[0]).parent.parent
+    assert (target / "sources" / "toolkit" / "neqsim_cli.py").is_file()
+    assert (target / "bin" / "python").is_file()
+
+
 def test_verbose_reports_selected_plugin_and_sync(monkeypatch, tmp_path, capsys):
     plugin = _plugin(tmp_path / "plugin")
     monkeypatch.setattr(doctor, "TOOLKIT_MODE", True)

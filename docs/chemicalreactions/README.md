@@ -67,7 +67,7 @@ $$
 \mathrm{CO + H_2O \rightleftharpoons CO_2 + H_2}
 $$
 
-at 600 K and 1 bar. It uses Java 8-compatible syntax and parameterized Log4j2 reporting, checks
+at 600 K and 1 bar. It uses Java 17-compatible syntax and parameterized Log4j2 reporting, checks
 finite bounded mole fractions, verifies the expected reaction direction, and checks carbon and
 hydrogen balances.
 

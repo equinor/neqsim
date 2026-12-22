@@ -6,7 +6,10 @@ agentic workflows. Reports issues with actionable fix suggestions.
 
 Usage:
     neqsim doctor          # run all checks
-    neqsim doctor --fix    # attempt auto-fixes where possible
+    neqsim doctor --fix    # legacy flag; currently runs checks without fixes
+    neqsim doctor --update-neqsim  # update the Python package and packaged JAR
+    neqsim doctor --fix-cli  # print a session-only command for the selected Python
+    neqsim doctor --repair-python  # explicitly prepare a new Windows environment
     neqsim doctor --skip-jar  # check a CLI installation before the Java build
     neqsim doctor --verbose  # include setup settings and runtime details
 
@@ -25,6 +28,7 @@ import site
 import subprocess
 import sys
 import sysconfig
+import tempfile
 import time
 import tomllib
 from datetime import datetime
@@ -53,7 +57,6 @@ MARKETPLACE_API_ENDPOINT = (
 _results = []
 _VERBOSE_ENVIRONMENT_VARIABLES = (
     "NEQSIM_PYTHON",
-    "NEQSIM_AGENTIC_AI_ROOT",
     "NEQSIM_TASK_ROOT",
     "NEQSIM_DOCUMENT_ROOT",
     "NEQSIM_REPORT_TEMPLATE",
@@ -435,6 +438,244 @@ def update_plugin_toolkit(plugin_root=None):
     return _check_toolkit_dependencies()
 
 
+def _repair_environment_base(override=None):
+    """Choose the explicit repair base or the configured NeqSim base."""
+    import ntpath
+
+    import new_task
+
+    selected = override if override is not None else new_task.resolve_base_folder()
+    if not isinstance(selected, str) or not selected.strip():
+        raise ValueError("repair base must be a non-empty absolute path")
+    base = ntpath.normpath(ntpath.expandvars(ntpath.expanduser(selected)))
+    if not ntpath.isabs(base) or not ntpath.splitdrive(base)[0]:
+        raise ValueError(f"repair base is not an absolute path: {selected}")
+    return Path(base)
+
+
+def _repair_plugins(core):
+    """Validate the selected core plugin and co-located skill plugin sources."""
+    plugins = [core]
+    for name in ("neqsim-community", "neqsim-enterprise"):
+        root = core.parent / name
+        if not root.exists():
+            continue
+        try:
+            manifest = json.loads((root / "plugin.json").read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, ValueError) as error:
+            raise ValueError(f"cannot read plugin at {root}: {error}") from error
+        if (
+            not isinstance(manifest, dict)
+            or manifest.get("name") != name
+            or not (root / "pyproject.toml").is_file()
+            or not (root / "scripts" / "install_skill_packages.py").is_file()
+        ):
+            raise ValueError(f"incomplete {name} plugin at {root}")
+        plugins.append(root)
+    if not (core / "scripts" / "install_skill_packages.py").is_file():
+        raise ValueError(f"core plugin installer is missing at {core}")
+    return plugins
+
+
+def _windows_user_python(value=None, *, write=False):
+    """Read or explicitly save the user-level Windows interpreter selection."""
+    import winreg
+
+    access = winreg.KEY_QUERY_VALUE | (winreg.KEY_SET_VALUE if write else 0)
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, access) as key:
+        if write:
+            winreg.SetValueEx(key, "NEQSIM_PYTHON", 0, winreg.REG_SZ, value)
+            return value
+        try:
+            return winreg.QueryValueEx(key, "NEQSIM_PYTHON")[0]
+        except FileNotFoundError:
+            return None
+
+
+def _notify_windows_environment_changed():
+    """Notify existing Windows sessions of a user-environment change."""
+    import ctypes
+    from ctypes import wintypes
+
+    send = ctypes.windll.user32.SendMessageTimeoutW
+    send.argtypes = (
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.WPARAM,
+        wintypes.LPCWSTR,
+        wintypes.UINT,
+        wintypes.UINT,
+        ctypes.POINTER(ctypes.c_size_t),
+    )
+    send.restype = wintypes.LPARAM
+    result = ctypes.c_size_t()
+    return bool(
+        send(0xFFFF, 0x001A, 0, "Environment", 0x0002, 5000, ctypes.byref(result))
+    )
+
+
+def repair_python_environment(plugin_root=None, repair_base=None):
+    """Prepare and verify a new Windows environment before requesting selection."""
+    if sys.platform != "win32":
+        print("Python environment repair is supported only on Windows.")
+        return 1
+    core = _plugin_toolkit_root(plugin_root)
+    if core is None:
+        return 1
+    try:
+        plugins = _repair_plugins(core)
+        base = _repair_environment_base(repair_base)
+        previous = _windows_user_python()
+    except (OSError, ValueError) as error:
+        print(f"Cannot prepare Python repair: {error}")
+        return 1
+    print(f"Python repair base: {base}")
+    print("Installing bundled plugins: " + ", ".join(str(root) for root in plugins))
+    print("Other plugin snapshots and existing environments will not be modified.")
+    try:
+        parent = base / ".venvs"
+        parent.mkdir(parents=True, exist_ok=True)
+        target = Path(tempfile.mkdtemp(prefix="neqsim-repair-", dir=str(parent)))
+        (target / "sources").mkdir()
+    except OSError as error:
+        print(
+            f"Cannot create an environment under {base}: {error}. "
+            "Use --repair-base with an approved writable folder, "
+            "select an existing interpreter, or ask IT for access."
+        )
+        return 1
+
+    python = target / "Scripts" / "python.exe"
+    env = os.environ.copy()
+    for key in ("PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV"):
+        env.pop(key, None)
+    env.update(PIP_NO_INPUT="1", GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never")
+    stager = (
+        "import runpy,sys; "
+        "sys.path.insert(0,sys.argv[1]); "
+        "m=runpy.run_path(sys.argv[2]); "
+        "m['installer'].copy_source_tree(sys.argv[3],sys.argv[4],"
+        "project=(sys.argv[5]=='project'))"
+    )
+    commands = [([sys.executable, "-m", "venv", str(target)], None)]
+    core_entry = core / "scripts" / "install_skill_packages.py"
+    toolkit = target / "sources" / "toolkit"
+    commands.append(
+        (
+            [
+                str(python),
+                "-c",
+                stager,
+                str(core_entry.parent),
+                str(core_entry),
+                str(core / "toolkit"),
+                str(toolkit),
+                "toolkit",
+            ],
+            core,
+        )
+    )
+    core_pip = [str(python), "-m", "pip", "install"]
+    if (core / "wheels").is_dir():
+        core_pip += ["--find-links", str(core / "wheels")]
+    commands.append((core_pip + [str(toolkit)], None))
+    for plugin in plugins[1:]:
+        entry = plugin / "scripts" / "install_skill_packages.py"
+        staged = target / "sources" / plugin.name
+        commands.append(
+            (
+                [
+                    str(python),
+                    "-c",
+                    stager,
+                    str(entry.parent),
+                    str(entry),
+                    str(plugin),
+                    str(staged),
+                    "project",
+                ],
+                plugin,
+            )
+        )
+        pip = [str(python), "-m", "pip", "install"]
+        if (plugin / "wheels").is_dir():
+            pip += ["--find-links", str(plugin / "wheels")]
+        commands.append((pip + ["--no-deps", "-e", str(staged)], None))
+        for filename in ("requirements-live.txt", "requirements-internal.txt"):
+            requirements = plugin / filename
+            if requirements.is_file():
+                commands.append(
+                    (
+                        pip + ["-r", str(requirements)],
+                        None,
+                    )
+                )
+    commands.append(([str(python), "-m", "pip", "check"], None))
+    verifier = (
+        "import runpy,sys; "
+        "sys.path.insert(0,sys.argv[1]); "
+        "m=runpy.run_path(sys.argv[2]); "
+        "ok,_=m['installer'].import_check(sys.executable,sys.stdout); "
+        "sys.exit(0 if ok else 1)"
+    )
+    try:
+        for command, plugin in commands:
+            print(f"Running: {subprocess.list2cmdline(command)}", flush=True)
+            command_env = {**env, "PLUGIN_ROOT": str(plugin)} if plugin else env
+            result = subprocess.run(command, env=command_env, timeout=1800, check=False)
+            if result.returncode:
+                raise RuntimeError(f"command exited {result.returncode}")
+        for plugin in plugins:
+            entry = plugin / "scripts" / "install_skill_packages.py"
+            command = [str(python), "-c", verifier, str(entry.parent), str(entry)]
+            print(f"Verifying plugin: {plugin}", flush=True)
+            result = subprocess.run(
+                command,
+                cwd=str(target),
+                env={**env, "PLUGIN_ROOT": str(plugin)},
+                timeout=1800,
+                check=False,
+            )
+            if result.returncode:
+                raise RuntimeError(f"runtime verification failed for {plugin}")
+    except (OSError, subprocess.SubprocessError, RuntimeError) as error:
+        print(
+            f"Python repair failed: {error}. Existing selection is unchanged; "
+            f"the incomplete environment remains at {target}."
+        )
+        return 1
+
+    print(f"Verified new interpreter: {python}")
+    print(f"Current user-level NEQSIM_PYTHON: {previous or '(unset)'}")
+    try:
+        answer = input("Select the new interpreter for future sessions? [y/N] ")
+    except EOFError:
+        answer = ""
+    if answer.strip().lower() not in ("y", "yes"):
+        print("Interpreter selection unchanged. The new environment remains available.")
+        return 1
+    try:
+        if _windows_user_python() != previous:
+            print(
+                "Interpreter selection changed during repair; refusing to overwrite it."
+            )
+            return 1
+        _windows_user_python(str(python), write=True)
+    except OSError as error:
+        print(f"Could not save interpreter selection: {error}")
+        return 1
+    try:
+        notified = _notify_windows_environment_changed()
+    except (AttributeError, OSError, TypeError, ValueError):
+        notified = False
+    if not notified:
+        print(
+            "Windows environment notification failed; sign out and back in if needed."
+        )
+    print("Interpreter saved for future sessions. Fully restart VS Code/Copilot.")
+    return 0
+
+
 def _marketplace_plugin_versions():
     """Return Marketplace plugin versions, or a diagnostic-safe error string."""
     import base64
@@ -739,7 +980,7 @@ def _parse_java_major(version_output):
 
 
 def _java_home_is_valid():
-    """Return whether JAVA_HOME points at a working JDK 8 or newer.
+    """Return whether JAVA_HOME points at a working JDK 17 or newer.
 
     @return a (is_valid, java_home) tuple; java_home is "" when unset
     """
@@ -752,7 +993,7 @@ def _java_home_is_valid():
     except ImportError:
         return False, java_home
     return (
-        inspect_jdk(java_home, source="JAVA_HOME", min_major=8) is not None,
+        inspect_jdk(java_home, source="JAVA_HOME", min_major=17) is not None,
         java_home,
     )
 
@@ -847,16 +1088,16 @@ def check_java():
             fix_hint="Optional: set JAVA_HOME so all Java tooling agrees on one JDK",
         )
 
-    # Version guard: NeqSim must compile/run on Java 8+.
+    # Version guard: current NeqSim artifacts require Java 17+.
     if major is not None:
         _check(
-            "Java version >= 8",
-            major >= 8,
+            "Java version >= 17",
+            major >= 17,
             f"Detected Java {major}",
             fix_hint=(
                 None
-                if major >= 8
-                else "NeqSim requires JDK 8 or newer. " + _portable_jdk_hint()
+                if major >= 17
+                else "NeqSim requires JDK 17 or newer. " + _portable_jdk_hint()
             ),
         )
         if major < MCP_MIN_JAVA and java_on_path:
@@ -1126,7 +1367,80 @@ def _jar_upgrade_hint():
     """Command that replaces the packaged NeqSim JAR with the current release."""
     if os.environ.get("NEQSIM_JAR"):
         return "Point NEQSIM_JAR at a current neqsim-<version>.jar, or unset it"
-    return f'"{sys.executable}" -m pip install -U neqsim'
+    executable = (
+        "& '" + sys.executable.replace("'", "''") + "'"
+        if sys.platform == "win32"
+        else shlex.quote(sys.executable)
+    )
+    return f"{executable} -m neqsim_cli doctor --update-neqsim"
+
+
+def update_neqsim_package():
+    """Upgrade the packaged engine in the current interpreter and verify its JAR."""
+    print(f"Target Python: {sys.executable}", flush=True)
+    if os.environ.get("NEQSIM_JAR"):
+        print(
+            "NEQSIM_JAR is set: updating the Python package will not update "
+            "or replace that override.",
+            flush=True,
+        )
+    command = [sys.executable, "-m", "pip", "install", "--upgrade", "neqsim"]
+    try:
+        result = subprocess.run(command, timeout=1800)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"NeqSim package update failed: {error}")
+        return 1
+    if result.returncode:
+        print(f"NeqSim package update failed (pip exit {result.returncode}).")
+        return 1
+
+    probe = (
+        "import importlib.metadata,json,pathlib; "
+        "dist=importlib.metadata.distribution('neqsim'); "
+        "package=pathlib.Path(dist.locate_file('neqsim')); "
+        "print(json.dumps([str(p) for p in package.glob('lib/neqsim-*.jar')]))"
+    )
+    try:
+        result = subprocess.run(
+            [sys.executable, "-c", probe],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"Could not verify the updated NeqSim package: {error}")
+        return 1
+    if result.returncode:
+        print(f"Could not verify the updated NeqSim package: {result.stderr.strip()}")
+        return 1
+    try:
+        jars = json.loads(result.stdout)
+        if not isinstance(jars, list) or not all(isinstance(j, str) for j in jars):
+            raise ValueError("unexpected JAR list")
+    except ValueError as error:
+        print(f"Could not verify the updated NeqSim package: {error}")
+        return 1
+    jars = [jar for jar in jars if _NEQSIM_JAR_VERSION.match(os.path.basename(jar))]
+    if len(jars) != 1:
+        print(f"Expected one packaged NeqSim JAR, found {len(jars)}: {jars}")
+        return 1
+    jar = jars[0]
+    latest = _latest_known_neqsim_version()
+    installed = _version_tuple(
+        _NEQSIM_JAR_VERSION.match(os.path.basename(jar)).group(1)
+    )
+    if latest and installed < _version_tuple(latest[0]):
+        print(
+            f"Packaged JAR remains older than the newest known release "
+            f"({os.path.basename(jar)} vs {latest[0]}, {latest[1]}). "
+            "The Python package may not yet contain that release."
+        )
+        return 1
+    print(f"Verified packaged NeqSim JAR: {jar}")
+    if not latest:
+        print("Newest release is unknown; currency could not be verified.")
+    print("Restart Python or the notebook kernel before using the updated JAR.")
+    return 0
 
 
 def check_packaged_jar():
@@ -1736,6 +2050,75 @@ def check_cross_tool_files():
         )
 
 
+def fix_cli_interpreter():
+    """Print a shell function that invokes the configured Python for this session."""
+    target = os.environ.get("NEQSIM_PYTHON") or sys.executable
+    if not os.path.isabs(target):
+        print(f"NEQSIM_PYTHON must be an absolute interpreter path: {target}")
+        return 1
+    probe = (
+        "import importlib.util,json,sys; "
+        "spec=importlib.util.find_spec('neqsim_cli'); "
+        "print(json.dumps({'python':sys.executable,"
+        "'cli':spec.origin if spec else None}))"
+    )
+    try:
+        result = subprocess.run(
+            [target, "-c", probe], capture_output=True, text=True, timeout=30
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"Cannot check the selected Python {target}: {error}")
+        return 1
+    if result.returncode:
+        print(
+            f"Cannot check the selected Python {target} "
+            f"(exit {result.returncode}): {result.stderr.strip()}"
+        )
+        return 1
+    try:
+        info = json.loads(result.stdout)
+        if (
+            not isinstance(info, dict)
+            or not isinstance(info.get("python"), str)
+            or not info["python"]
+        ):
+            raise ValueError("missing interpreter path")
+    except ValueError as error:
+        print(f"Cannot interpret selected Python check: {error}")
+        return 1
+    if not isinstance(info.get("cli"), str) or not info["cli"]:
+        print(
+            f"neqsim_cli is not installed for {info['python']}; no command was changed."
+        )
+        return 1
+    python = info["python"]
+    print(f"Selected Python: {python}")
+    print(f"CLI module: {info['cli']}")
+    if sys.platform == "win32":
+        quoted = "'" + python.replace("'", "''") + "'"
+        print(
+            "Run this in the current PowerShell session "
+            "(this command cannot change its parent shell):"
+        )
+        print(f"function global:neqsim {{ & {quoted} -m neqsim_cli @args }}")
+        print(
+            "Use `Get-Command neqsim` to check precedence; an existing alias "
+            "can take precedence over this function. CMD is not supported."
+        )
+    else:
+        print(
+            "Run these on separate lines in the current POSIX shell "
+            "(the first removes any existing neqsim alias):"
+        )
+        print("unalias neqsim 2>/dev/null || true")
+        print(f'neqsim() {{ {shlex.quote(python)} -m neqsim_cli "$@"; }}')
+        print("Use `type neqsim` to verify the function.")
+    print(
+        "The function is session-only; PATH and the installed executables are unchanged."
+    )
+    return 0
+
+
 def check_cli_on_path():
     """Check that the ``neqsim`` console script resolves on PATH.
 
@@ -1766,11 +2149,12 @@ def check_cli_on_path():
         if own_scripts and not _same_dir(os.path.dirname(resolved), own_scripts):
             _warn(
                 "'neqsim' interpreter",
-                f"the command on PATH comes from {os.path.dirname(resolved)}, not from the "
-                f"interpreter running this check ({own_scripts})",
-                fix_hint="These are different installs and can disagree. Use "
+                f"the command on PATH is in {os.path.dirname(resolved)}, while this "
+                f"interpreter's standard scripts directory is {own_scripts}",
+                fix_hint="They may be different installs (a user-site Scripts folder "
+                "can belong to this interpreter). Use "
                 f"`{module_form}` to be certain which one you "
-                "run.",
+                "run, or `neqsim doctor --fix-cli` for the configured interpreter.",
             )
         return
 
@@ -1982,25 +2366,72 @@ def check_git():
 def main(argv=None):
     """Run health checks, optionally skipping JAR checks or printing details."""
     argv = sys.argv[1:] if argv is None else argv
-    parser = argparse.ArgumentParser(description="Check your NeqSim environment.")
-    parser.add_argument("--verbose", action="store_true")
+    parser = argparse.ArgumentParser(
+        prog="neqsim doctor",
+        description="Check your NeqSim environment.",
+        allow_abbrev=False,
+    )
+    parser.add_argument(
+        "--verbose", action="store_true", help="show detailed setup diagnostics"
+    )
     parser.add_argument(
         "--update", action="store_true", help="reinstall the plugin toolkit"
     )
     parser.add_argument(
+        "--update-neqsim",
+        action="store_true",
+        help="upgrade the NeqSim Python package and verify its packaged JAR",
+    )
+    parser.add_argument(
+        "--fix-cli",
+        action="store_true",
+        help="show a session-only shell command for the configured Python",
+    )
+    parser.add_argument(
         "--plugin-root", metavar="PATH", help="select the NeqSim plugin root"
     )
-    parser.add_argument("--skip-jar", action="store_true")
-    parser.add_argument("--fix", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--host", choices=MCP_HOSTS, default="auto")
+    parser.add_argument(
+        "--skip-jar", action="store_true", help="skip the workspace JAR build check"
+    )
+    parser.add_argument(
+        "--fix",
+        action="store_true",
+        help="legacy compatibility option; runs checks without applying fixes",
+    )
+    parser.add_argument(
+        "--repair-python",
+        action="store_true",
+        help="prepare a new Windows Python environment and ask before selecting it",
+    )
+    parser.add_argument(
+        "--repair-base",
+        metavar="PATH",
+        help="use an explicitly approved writable base with --repair-python",
+    )
+    parser.add_argument(
+        "--host",
+        choices=MCP_HOSTS,
+        default="auto",
+        help="select the host whose MCP registration is checked (default: auto)",
+    )
     parser.add_argument(
         "--mcp-config", metavar="FILE", help="Active host configuration to inspect"
     )
     args = parser.parse_args(argv)
-    if args.plugin_root and not (args.update or args.verbose):
-        parser.error("--plugin-root requires --update or --verbose")
+    if sum((args.update, args.update_neqsim, args.repair_python, args.fix_cli)) > 1:
+        parser.error("update and repair options cannot be combined")
+    if args.plugin_root and not (args.update or args.verbose or args.repair_python):
+        parser.error("--plugin-root requires --update, --verbose or --repair-python")
+    if args.repair_base and not args.repair_python:
+        parser.error("--repair-base requires --repair-python")
+    if args.repair_python:
+        return repair_python_environment(args.plugin_root, args.repair_base)
     if args.update:
         return update_plugin_toolkit(args.plugin_root)
+    if args.update_neqsim:
+        return update_neqsim_package()
+    if args.fix_cli:
+        return fix_cli_interpreter()
     _results.clear()
     print("=" * 60)
     print("  NeqSim Doctor - Environment Diagnostic")

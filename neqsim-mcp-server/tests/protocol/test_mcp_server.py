@@ -712,6 +712,39 @@ def test_examples_and_schemas():
 # ---------------------------------------------------------------------------
 
 
+def test_flash_targets():
+    """Exercise optional numeric and unit-bearing specifications through MCP."""
+    send({"jsonrpc": "2.0", "id": next_id(), "method": "tools/list", "params": {}})
+    schema = next(tool["inputSchema"] for tool in recv()["result"]["tools"] if tool["name"] == "runFlash")
+    base = {
+        "components": {"methane": 0.88, "ethane": 0.06, "propane": 0.025,
+                       "n-butane": 0.007, "i-butane": 0.005, "n-pentane": 0.002,
+                       "nitrogen": 0.01, "CO2": 0.011},
+        "temperature": 15.0, "temperatureUnit": "C", "pressure": 30.0,
+        "pressureUnit": "bara", "eos": "SRK",
+    }
+    reference = call_tool("runFlash", {**base, "flashType": "TP", "pressure": 70.0})
+    for kind, key, value, unit, expected in [
+        ("PH", "enthalpy", -1113.6352579027716, "J/mol", -8.042),
+        ("PS", "entropy", get_phase_prop(reference, "gas", "entropy"), "J/molK", -36.329),
+        ("TV", "volume", 0.00028366408527, "m3/mol", 70.0),
+    ]:
+        check(f"{key} optional", key not in schema.get("required", []))
+        check(f"{key} shapes", {"number", "object"} <= set(schema["properties"][key]["type"]))
+        args = {**base, "flashType": kind}
+        missing = call_tool("runFlash", args)
+        check(f"{kind} missing target", missing["errors"][0]["code"] == "MISSING_SPEC")
+        for target in (value, {"value": value, "unit": unit}):
+            result = call_tool("runFlash", {**args, key: target})
+            conditions = result["fluid"]["conditions"]["overall"]
+            prop = conditions["pressure" if kind == "TV" else "temperature"]
+            actual = float(prop["value"]) - (273.15 if prop["unit"] == "K" else 0)
+            check(f"{kind} {target}", abs(actual - expected) < 0.02, str(prop))
+        for invalid in ({"unit": unit}, {"value": value, "unit": "bad"}):
+            error = call_tool("runFlash", {**args, key: invalid})
+            check(f"{kind} rejects {invalid}", error.get("status") == "error")
+
+
 def test_tp_flash_simple_gas():
     """SRK TP flash: simple natural gas at 25C, 50 bara (single phase)."""
     print("\n=== TP Flash: Simple Gas (SRK, 25C, 50 bara) ===")
@@ -1947,13 +1980,13 @@ def test_capabilities():
     guides = evidence.get("guides", {})
     limitations = evidence.get("knownLimitations", {})
     check(
-        "evidence inventory freezes 87 Java test classes",
-        tests.get("javaTestClassCount") == 87,
+        "evidence inventory freezes 97 Java test classes",
+        tests.get("javaTestClassCount") == 97,
         str(tests),
     )
     check(
-        "evidence inventory freezes 102 protocol scenarios",
-        tests.get("protocolScenarioCount") == 102,
+        "evidence inventory freezes 103 protocol scenarios",
+        tests.get("protocolScenarioCount") == 103,
         str(tests),
     )
     check(
@@ -2060,9 +2093,13 @@ def test_capabilities():
         "runOperationalStudy",
         "compareProcesses",
         "runProcessLoop",
+        "characterizeFluid",
+        "checkProductSpecs",
+        "runOptimization",
         "designUtilities",
         "runChemistry",
         "runFlareNetwork",
+        "runHAZOP",
         "runHazopScenario",
         "runSafetySystemPerformance",
         "runOpenDrainReview",
@@ -2072,10 +2109,10 @@ def test_capabilities():
     }
     coverage_records = limitations.get("coverageRecords", {})
     check(
-        "fifty bounded software contracts have direct evidence",
-        evidence.get("inventoryVersion") == "1.50"
-        and limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 4
+        "fifty-four bounded software contracts have direct evidence",
+        evidence.get("inventoryVersion") == "1.53"
+        and limitations.get("contractTestedToolCount") == 54
+        and limitations.get("confirmedGapToolCount") == 0
         and set(limitations.get("contractTestedTools", [])) == contract_tools
         and all(
             coverage_records.get(tool, {}).get("coverageStatus") == "CONTRACT_TESTED"
@@ -2095,6 +2132,25 @@ def test_capabilities():
         in comparison.get("evidenceBoundary", "")
         and "case comparability" in comparison.get("evidenceBoundary", ""),
         str(comparison),
+    )
+    product_specs = coverage_records.get("checkProductSpecs", {})
+    optimization = coverage_records.get("runOptimization", {})
+    check(
+        "flowsheet studies have bounded canonical execution evidence",
+        product_specs.get("coverageStatus") == "CONTRACT_TESTED"
+        and product_specs.get("benchmarkApplicability")
+        == "NOT_APPLICABLE_BOUNDED_CANONICAL_PRODUCT_SPEC_SCREENING_SOFTWARE_CONTRACT"
+        and "neqsim-mcp-server/tests/protocol/test_flowsheet_study_protocol.py"
+        in product_specs.get("contractEvidenceSources", [])
+        and "product-specification completeness"
+        in product_specs.get("evidenceBoundary", "")
+        and optimization.get("coverageStatus") == "CONTRACT_TESTED"
+        and optimization.get("benchmarkApplicability")
+        == "NOT_APPLICABLE_BOUNDED_CANONICAL_GRID_OPTIMIZATION_SOFTWARE_CONTRACT"
+        and "neqsim-mcp-server/tests/protocol/test_flowsheet_study_protocol.py"
+        in optimization.get("contractEvidenceSources", [])
+        and "local or global optimum" in optimization.get("evidenceBoundary", ""),
+        str({"checkProductSpecs": product_specs, "runOptimization": optimization}),
     )
     barrier_register = coverage_records.get("runBarrierRegister", {})
     check(
@@ -2183,6 +2239,19 @@ def test_capabilities():
         and "canonical NeqSim Flare delegation" in flare.get("evidenceBoundary", "")
         and "standards or regulatory compliance" in flare.get("evidenceBoundary", ""),
         str(flare),
+    )
+
+    hazop_study = coverage_records.get("runHAZOP", {})
+    check(
+        "HAZOP study has bounded simulation-backed preparation evidence",
+        hazop_study.get("coverageStatus") == "CONTRACT_TESTED"
+        and hazop_study.get("benchmarkApplicability")
+        == "NOT_APPLICABLE_BOUNDED_SIMULATION_BACKED_HAZOP_STUDY_SOFTWARE_CONTRACT"
+        and "neqsim-mcp-server/tests/protocol/test_hazop_study_protocol.py"
+        in hazop_study.get("contractEvidenceSources", [])
+        and "Canonical ProcessSystem" in hazop_study.get("evidenceBoundary", "")
+        and "workshop completion" in hazop_study.get("evidenceBoundary", ""),
+        str(hazop_study),
     )
 
     hazop_scenario = coverage_records.get("runHazopScenario", {})
@@ -2349,9 +2418,9 @@ def test_capabilities():
         and streaming.get("benchmarkApplicability")
         == "NOT_APPLICABLE_NON_NUMERICAL_BOUNDED_STREAMING_SIMULATION"
         and streaming.get("contractEvidenceCount") == 7
-        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/StreamingRunnerTest.java"
+        and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/StreamingRunnerTest.java"
         in streaming.get("contractEvidenceSources", [])
-        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/McpPrincipalScopingTest.java"
+        and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/McpPrincipalScopingTest.java"
         in streaming.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_streaming_protocol.py"
         in streaming.get("contractEvidenceSources", [])
@@ -2369,7 +2438,7 @@ def test_capabilities():
         and multi_server_composition.get("benchmarkApplicability")
         == "NOT_APPLICABLE_NON_NUMERICAL_BOUNDED_MULTI_SERVER_COMPOSITION_METADATA"
         and multi_server_composition.get("contractEvidenceCount") == 6
-        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/CompositionRunnerTest.java"
+        and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/CompositionRunnerTest.java"
         in multi_server_composition.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_composition_protocol.py"
         in multi_server_composition.get("contractEvidenceSources", [])
@@ -2390,7 +2459,7 @@ def test_capabilities():
         and risk_matrix.get("contractEvidenceCount") == 7
         and "src/main/java/neqsim/process/safety/risk/RiskMatrix.java"
         in risk_matrix.get("contractEvidenceSources", [])
-        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/RiskMatrixRunnerTest.java"
+        and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/RiskMatrixRunnerTest.java"
         in risk_matrix.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_risk_matrix_protocol.py"
         in risk_matrix.get("contractEvidenceSources", [])
@@ -2410,7 +2479,7 @@ def test_capabilities():
         and lopa.get("contractEvidenceCount") == 7
         and "src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java"
         in lopa.get("contractEvidenceSources", [])
-        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/LOPARunnerTest.java"
+        and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/LOPARunnerTest.java"
         in lopa.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_lopa_protocol.py"
         in lopa.get("contractEvidenceSources", [])
@@ -2427,13 +2496,13 @@ def test_capabilities():
         and sil.get("benchmarkApplicability")
         == "NOT_APPLICABLE_BOUNDED_SIF_PFD_SCREENING_SOFTWARE_CONTRACT"
         and sil.get("contractEvidenceCount") == 8
-        and "neqsim-agentic/src/main/java/neqsim/mcp/runners/SILRunner.java"
+        and "neqsim-mcp-server/src/main/java/neqsim/mcp/runners/SILRunner.java"
         in sil.get("contractEvidenceSources", [])
         and "src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java"
         in sil.get("contractEvidenceSources", [])
         and "src/main/java/neqsim/process/safety/risk/sis/SILVerificationResult.java"
         in sil.get("contractEvidenceSources", [])
-        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/SILRunnerTest.java"
+        and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/SILRunnerTest.java"
         in sil.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_sil_protocol.py"
         in sil.get("contractEvidenceSources", [])
@@ -2460,11 +2529,12 @@ def test_capabilities():
         str(contract_sources),
     )
     check(
-        "uncovered tool-specific trust remains an explicit Phase 0 gap",
+        "generic trust remains explicit while contract coverage has no gap",
         limitations.get("publishedToolCount") == 74
         and limitations.get("explicitTrustToolCount") == 20
         and limitations.get("genericTrustToolCount") == 54
-        and limitations.get("confirmedGapToolCount") == 4
+        and limitations.get("confirmedGapToolCount") == 0
+        and limitations.get("scientificValidationComplete") is False
         and limitations.get("unsupportedConditionCount") == 0
         and limitations.get("complete") is False
         and evidence.get("complete") is False,
@@ -4021,6 +4091,7 @@ if __name__ == "__main__":
 
         # Flash calculations — different compositions and conditions
         test_tp_flash_simple_gas()
+        test_flash_targets()
         test_tp_flash_pr_two_phase()
         test_tp_flash_two_phase_ch4_c3()
         test_tp_flash_rich_gas()

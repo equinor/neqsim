@@ -12,6 +12,8 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import com.google.gson.GsonBuilder;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
@@ -74,6 +76,77 @@ public final class EngineeringGraph implements Serializable {
     return nodes.get(id);
   }
 
+  /**
+   * Finds every mapped asset for a case-local model object, including lumped representations.
+   *
+   * @param designCaseId external case key
+   * @param runtimeId case-local runtime key
+   * @return matching nodes in graph order, without tag-based guesses
+   */
+  public List<EngineeringNode> assetsForRuntime(String designCaseId, String runtimeId) {
+    String caseKey = requireText(designCaseId, "designCaseId");
+    String target = requireText(runtimeId, "runtimeId");
+    List<EngineeringNode> result = new ArrayList<>();
+    for (EngineeringNode node : nodes.values()) {
+      EngineeringAssetIdentity asset = node.getAssetIdentity();
+      if (asset != null) {
+        for (Map<String, String> binding : asset.getBindings()) {
+          if (caseKey.equals(binding.get("designCaseId")) && target.equals(binding.get("runtimeId"))) {
+            result.add(node);
+            break;
+          }
+        }
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Reports cases needing review without changing any binding. Check both revisions because a removed asset or a
+   * replaced simulation binding may no longer be visible in the new graph.
+   *
+   * @param newer later snapshot of this project
+   * @return sorted explicit case identifiers on impacted nodes
+   */
+  public Set<String> affectedDesignCaseIds(EngineeringGraph newer) {
+    Set<String> cases = new TreeSet<>();
+    for (String id : compareTo(newer).getImpactedNodeIds()) {
+      collectCases(getNode(id), cases);
+      collectCases(newer.getNode(id), cases);
+    }
+    return Collections.unmodifiableSet(cases);
+  }
+
+  /**
+   * Collects explicit case links from a snapshot, including calculation evidence.
+   *
+   * @param node impacted node, possibly absent on this side
+   * @param cases destination
+   */
+  private static void collectCases(EngineeringNode node, Set<String> cases) {
+    if (node == null) {
+      return;
+    }
+    if (node.getKind() == EngineeringNode.Kind.DESIGN_CASE) {
+      cases.add(node.getExternalKey());
+    }
+    Object caseId = node.getProperties().get("designCaseId");
+    if (caseId instanceof String && !((String) caseId).trim().isEmpty()) {
+      cases.add(((String) caseId).trim());
+    }
+    for (EngineeringProvenance record : node.getProvenance()) {
+      if (!record.getDesignCaseId().isEmpty()) {
+        cases.add(record.getDesignCaseId());
+      }
+      EngineeringAssetIdentity asset = record.getAssetIdentity();
+      if (asset != null) {
+        for (Map<String, String> binding : asset.getBindings()) {
+          cases.add(binding.get("designCaseId"));
+        }
+      }
+    }
+  }
+
   public Map<String, EngineeringNode> getNodes() {
     return Collections.unmodifiableMap(nodes);
   }
@@ -82,7 +155,23 @@ public final class EngineeringGraph implements Serializable {
     return Collections.unmodifiableMap(edges);
   }
 
+  /**
+   * Checks occurrence ownership in one pass after assembling a multi-sheet graph. Runtime objects may be shared.
+   *
+   * @throws IllegalArgumentException if two assets claim the same source occurrence
+   */
+  public void validateAssetOccurrences() {
+    Map<String, String> owners = new LinkedHashMap<>();
+    for (EngineeringNode node : nodes.values()) {
+      EngineeringAssetIdentity asset = node.getAssetIdentity();
+      if (asset != null) {
+        asset.checkOccurrences(owners);
+      }
+    }
+  }
+
   public Map<String, Object> toMap() {
+    validateAssetOccurrences();
     Map<String, Object> result = new LinkedHashMap<String, Object>();
     result.put("schemaVersion", SCHEMA_VERSION);
     result.put("schemaUri", EngineeringSchemaCatalog.schemaUri(SCHEMA_VERSION));
@@ -144,8 +233,22 @@ public final class EngineeringGraph implements Serializable {
       JsonArray provenance = item.getAsJsonArray("provenance");
       for (JsonElement provenanceElement : provenance) {
         JsonObject provenanceItem = provenanceElement.getAsJsonObject();
-        EngineeringProvenance record = new EngineeringProvenance(provenanceItem.get("sourceType").getAsString(),
-            provenanceItem.get("sourceReference").getAsString()).setMethod(provenanceItem.get("method").getAsString())
+        String type = provenanceItem.get("sourceType").getAsString();
+        String reference = provenanceItem.get("sourceReference").getAsString();
+        EngineeringProvenance record;
+        if (provenanceItem.has("assetIdentity")) {
+          if (!provenanceItem.get("assetIdentity").isJsonObject()) {
+            throw new IllegalArgumentException("Invalid asset identity for " + node.getId());
+          }
+          record = EngineeringProvenance
+              .forAsset(EngineeringAssetIdentity.read(provenanceItem.getAsJsonObject("assetIdentity")));
+          if (!type.equals(record.getSourceType()) || !reference.equals(record.getSourceReference())) {
+            throw new IllegalArgumentException("Asset provenance mismatch for " + node.getId());
+          }
+        } else {
+          record = new EngineeringProvenance(type, reference);
+        }
+        record.setMethod(provenanceItem.get("method").getAsString())
             .setDesignCaseId(provenanceItem.get("designCaseId").getAsString())
             .setApprovalStatus(provenanceItem.get("approvalStatus").getAsString());
         for (JsonElement evidence : provenanceItem.getAsJsonArray("evidenceReferences")) {
@@ -167,6 +270,8 @@ public final class EngineeringGraph implements Serializable {
       if (!expected.equals(root.get("fingerprint").getAsString())) {
         throw new IllegalArgumentException("Engineering graph fingerprint does not match its content");
       }
+    } else {
+      graph.validateAssetOccurrences();
     }
     return graph;
   }

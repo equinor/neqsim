@@ -46,12 +46,12 @@ Before you start, make sure you have:
 | Requirement | Install Command | Purpose |
 |-------------|----------------|---------|
 | Python 3.11+ | [python.org](https://python.org) | Runs the task toolkit, notebooks, and reports |
-| Java JDK 17+ | [adoptium.net](https://adoptium.net) | Runs NeqSim and builds Java 8-compatible sources |
+| Java JDK 21+ | [adoptium.net](https://adoptium.net) | Builds NeqSim from source; the standard library runs on Java 17+ |
 | Git | [git-scm.com](https://git-scm.com) | Clone the repo |
 | VS Code + Copilot Chat | VS Code marketplace | AI assistance (optional) |
 
 The task-solving toolkit declares Python 3.11 or newer in `devtools/pyproject.toml`.
-NeqSim's Java sources remain Java 8 compatible, but the supported Python gateway requires a
+NeqSim's core Java sources target Java 17, and the supported Python gateway requires a
 Java 17 or newer runtime. Source compatibility is not the same as the runtime prerequisite.
 
 **One-time setup:**
@@ -533,7 +533,7 @@ generator work from any terminal.
 ### OpenAI Codex
 
 Codex reads `AGENTS.md` (repo root) automatically. The `.openapi/codex.yaml`
-sets up the sandbox with Java 8, Maven, Python, and `gh` CLI.
+sets up the sandbox with Java 17, Maven, Python, and `gh` CLI.
 
 Give it a one-shot prompt:
 
@@ -650,7 +650,7 @@ heater.getDuty()                     # Watts
 | Problem | Cause | Solution |
 |---------|-------|----------|
 | `ModuleNotFoundError: neqsim` | Not installed | Run `.\install.ps1` (or `uv sync --project devtools`) |
-| JVM won't start | Java not found | Install JDK 17+ and set `JAVA_HOME` |
+| JVM won't start | Java not found | Install JDK 21+ for source builds and set `JAVA_HOME` |
 | Flash doesn't converge | Wrong EOS or bad composition | Check mole fractions sum to 1.0, try different EOS |
 | Report generator fails | Toolkit dependency or configuration problem | Run `neqsim doctor --verbose`; if a report dependency is missing, rerun the repository installer |
 | Word file permission error | File open in Word | Close the .docx file and rerun |

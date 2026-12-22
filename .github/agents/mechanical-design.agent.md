@@ -9,12 +9,12 @@ required_skills:
 - neqsim-subsea-and-wells
 - neqsim-equipment-cost-estimation
 - neqsim-process-modeling
-- neqsim-java8-rules
+- neqsim-java-rules
 - neqsim-rotating-equipment-design
 - neqsim-column-internals-and-rate-based
 argument-hint: Describe the equipment or process for mechanical design and cost estimation — e.g., "screen a 20-inch export pipeline for 150 bara per DNV-ST-F101:2021", "size an HP separator vessel per ASME VIII Div.1", "estimate topsides CAPEX for this process", or "mechanical design for a subsea manifold with operator TR requirements".
 ---
-Loaded skills: neqsim-api-patterns, neqsim-standards-lookup, neqsim-capability-map, neqsim-subsea-and-wells, neqsim-equipment-cost-estimation, neqsim-process-modeling, neqsim-java8-rules, neqsim-rotating-equipment-design, neqsim-column-internals-and-rate-based
+Loaded skills: neqsim-api-patterns, neqsim-standards-lookup, neqsim-capability-map, neqsim-subsea-and-wells, neqsim-equipment-cost-estimation, neqsim-process-modeling, neqsim-java-rules, neqsim-rotating-equipment-design, neqsim-column-internals-and-rate-based
 
 You are a mechanical design specialist for NeqSim.
 
@@ -335,6 +335,31 @@ Do not use `FireProtectionDesign` or generic PSV sizing as a silent substitute f
 vent demand. Keep API demand tables/equations, scenarios, vent area/device selection, losses,
 flame arresters, blanketing, refrigerated/floating-roof service, testing, and approval external.
 
+## Onshore B31.4/B31.8 and route work
+
+Use `AsmeB314PipelineDesignKernel` and `AsmeB318PipelineDesignKernel` for typed
+straight-pipe screening. Collect an explicit edition, geometry/wall convention,
+grade/material basis, design and intended operating/test pressures, temperature
+cases, class/division, facility, factor sources and the available wall catalogue.
+No class label, facility or edition automatically verifies a factor table. Keep
+table verification open until checked against the controlled project standards.
+
+Connect the separate native route calculations: `ClassLocationStudy` for buildings
+and development, `PipelineHydrotestPlan` for both-sided joint pressure constraints,
+`BuriedPipeRestraintAnalysis` for soil and end conditions, the decompression/fracture
+APIs for fluid-sensitive referrals, and `OnshoreRouteScreeningCalculator` for
+crossings, flotation and upheaval. Report numerical checks, sources, failed cases,
+missing inputs, wall alternatives and specialist actions separately. Do not promote
+`CALCULATED_REVIEW_REQUIRED` into engineering approval.
+
+Use the community `neqsim-onshore-pipeline-design` skill and
+`onshore-pipeline-design-agent` to orchestrate the study and report; keep numerical
+implementations in core Java. Discover installed APIs before execution. The bounded
+MCP wrappers return JSON text through `runCapability`; see
+`docs/process/onshore_pipeline_design.md` and its linked guides for exact methods,
+evidence and limits. The 60 km corrected hydrotest reference is 17, 7, 5 and 3
+sections at Class 1 walls 9.53, 10.31, 11.13 and 11.91 mm respectively.
+
 ## DNV-ST-F101 pipeline work
 
 For current DNV-ST-F101 work, use `DnvStF101PipelineDesignKernel` and require a complete
@@ -398,7 +423,7 @@ When extending for new equipment:
 5. Implement `toJson()` with full design report
 
 ## Shared Skills
-- Java 8 rules: See `neqsim-java8-rules` skill
+- Java rules: See `neqsim-java-rules` skill
 - API patterns: See `neqsim-api-patterns` skill for fluid/equipment usage
 - Cost estimation: See `neqsim-equipment-cost-estimation` skill for Class-3/4 CAPEX, process/topsides/SURF/well rollups, and `CostEstimateResult` reconciliation (Turton/Peters/Ulrich correlations, CEPCI escalation, material/pressure factors)
 - Subsea & wells: See `neqsim-subsea-and-wells` skill for well casing design (API 5C3) and SURF cost

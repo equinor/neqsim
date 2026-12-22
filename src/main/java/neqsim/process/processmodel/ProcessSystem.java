@@ -57,6 +57,7 @@ import neqsim.process.equipment.EquipmentEnum;
 import neqsim.process.equipment.EquipmentFactory;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.ProcessEquipmentInterface;
+import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.capacity.EquipmentDesignData;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.compressor.RecycleFlowCoordinator;
@@ -4018,6 +4019,37 @@ public class ProcessSystem extends SimulationBaseClass {
   }
 
   /**
+   * A unit bypassed on an early recycle pass can receive material again on the next pass. Check live inlets rather than
+   * the internal mixed stream, which still describes the bypassed state. The unit itself rechecks its cutoff and any
+   * component or tracer residuals when it runs.
+   *
+   * @param unit unlocked inactive unit selected for recalculation
+   * @return whether the inlet flow warrants another physical pass
+   */
+  private static boolean hasRestoredFeed(ProcessEquipmentInterface unit) {
+    // A gas cooler and compressor may start dry together. Match their kg/hr bypass checks, without
+    // extending single-inlet recovery to other equipment such as multi-sided Heater subclasses.
+    if (unit instanceof Pump || unit.getClass() == Cooler.class || unit.getClass() == Heater.class
+        || unit.getClass() == Compressor.class) {
+      StreamInterface inlet = ((TwoPortEquipment) unit).getInletStream();
+      double rate = inlet == null ? 0.0 : inlet.getFlowRate("kg/hr");
+      return rate > 0.0 && rate >= unit.getMinimumFlow();
+    }
+    if (!(unit instanceof neqsim.process.equipment.separator.Separator) && !(unit instanceof Recycle)) {
+      return false;
+    }
+    double flow = 0.0;
+    for (StreamInterface inlet : unit.getInletStreams()) {
+      // A passive tracer still requires a physical balance even below the bulk flow cutoff.
+      if (inlet.getFluid().getAqueousTracerState().hasPositiveMass()) {
+        return true;
+      }
+      flow += inlet.getFlowRate("kg/hr");
+    }
+    return flow > 0.0 && flow >= unit.getMinimumFlow();
+  }
+
+  /**
    * Runs a single equipment unit with optional profiling.
    *
    * @param unit the equipment unit to run
@@ -4028,12 +4060,16 @@ public class ProcessSystem extends SimulationBaseClass {
       // Opt-in run budget tripped (time, stop request or stall): cooperative cancellation between units.
       return;
     }
-    if (unit.isLockedInactive() || !unit.isActive()) {
-      // Equipment is manually bypassed or auto-deactivated by a previous run() call in this
-      // solve pass (low-flow). Mark it as "executed" for the scheduler so downstream units
-      // see consistent calculation identifiers, then skip.
+    if (unit.isLockedInactive()) {
       unit.setCalculationIdentifier(id);
       return;
+    }
+    if (!unit.isActive()) {
+      if (!hasRestoredFeed(unit)) {
+        unit.setCalculationIdentifier(id);
+        return;
+      }
+      unit.isActive(true);
     }
     if (profilingEnabled) {
       long t0 = System.nanoTime();
@@ -10757,7 +10793,9 @@ public class ProcessSystem extends SimulationBaseClass {
             com.google.gson.JsonObject constraintObj = new com.google.gson.JsonObject();
             constraintObj.addProperty("name", constraint.getName());
             constraintObj.addProperty("currentValue", constraint.getCurrentValue());
-            constraintObj.addProperty("designValue", constraint.getDesignValue());
+            constraintObj.addProperty("designValue", constraint.getDisplayDesignValue());
+            constraintObj.addProperty("minimumConstraint", constraint.isMinimumConstraint());
+            constraintObj.addProperty("applicableLimit", constraint.getApplicableLimit());
             constraintObj.addProperty("unit", constraint.getUnit());
             constraintObj.addProperty("utilization", constraint.getUtilization() * 100.0);
             constraintObj.addProperty("violated", constraint.isViolated());

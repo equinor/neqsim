@@ -18,7 +18,7 @@ engine to LLMs and other automated clients.
 | `neqsim.mcp.model` | Typed Java models for requests, responses, and diagnostics |
 | `neqsim.mcp.catalog` | Self-describing examples and JSON Schema catalogs |
 
-All classes are **pure Java 8** and have **no framework dependencies** — they can be used
+All classes are **pure Java 17** and have **no framework dependencies** — they can be used
 from Quarkus, Spring Boot, plain servlets, or a standalone `main()` method.
 
 ```
@@ -590,10 +590,12 @@ and automation metadata:
 
 ```bash
 # Linux/macOS
-./mvnw test -Dtest="neqsim.mcp.**"
+./mvnw -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
+./mvnw -f neqsim-mcp-server/pom.xml test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
 
 # Windows
-.\mvnw.cmd test -Dtest="neqsim.mcp.**"
+.\mvnw.cmd -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
+.\mvnw.cmd -f neqsim-mcp-server/pom.xml test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
 ---

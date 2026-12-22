@@ -372,7 +372,7 @@ When `setDesign()` is called, the mechanical losses model is automatically initi
 ## Executable Casing-Design Example
 
 The standalone calculator is useful when a process simulation has already supplied the
-design basis. The following complete Java 8 program configures a high-pressure, sour-service
+design basis. The following complete Java 17 program configures a high-pressure, sour-service
 barrel case and checks the calculated pressure containment, hydro-test, flange, barrel
 geometry, and NACE screening results before reporting them.
 

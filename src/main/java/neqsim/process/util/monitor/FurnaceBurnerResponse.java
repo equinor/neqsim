@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import neqsim.process.equipment.reactor.FurnaceBurner;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.util.readwrite.Value;
 
 /**
  * FurnaceBurnerResponse class.

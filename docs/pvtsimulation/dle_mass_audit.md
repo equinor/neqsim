@@ -4,7 +4,6 @@ description: "Screen primary DLE measurements for necessary adjacent-stage oil a
 keywords: "DLE, differential liberation, differential vaporization, laboratory PVT, mass closure, solution GOR, oil formation volume factor, residual oil"
 ---
 
-# Differential liberation laboratory mass audit
 
 Use `pvt_dle_mass.audit_dle_mass` to screen an isothermal differential
 liberation experiment with no material addition and gas as the sole removed

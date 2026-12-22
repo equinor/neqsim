@@ -41,7 +41,7 @@ This documentation covers NeqSim's comprehensive **Operational Risk Simulation F
 
 ## Quick start: a traceable LOPA calculation
 
-The example below is a complete Java 8 program. It applies a BPCS protection layer and a SIL 2 safety instrumented
+The example below is a complete Java 17 program. It applies a BPCS protection layer and a SIL 2 safety instrumented
 function (SIF) to an initiating-event frequency. The numerical result is transparent:
 
 $$

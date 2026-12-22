@@ -1,0 +1,108 @@
+{
+  "edition": "2025",
+  "caseId": "synthetic-X65",
+  "geometry": {
+    "outsideDiameterM": 0.6096,
+    "nominalWallM": 0.01031,
+    "corrosionAllowanceM": 0.0,
+    "fabricationToleranceFraction": 0.0,
+    "wallBasis": "NOMINAL_LESS_ALLOWANCE"
+  },
+  "material": {
+    "grade": "X65; illustrative 448 MPa basis",
+    "smysMPa": 448.0,
+    "youngsModulusMPa": 207000.0,
+    "poissonRatio": 0.3,
+    "thermalExpansionPerK": 1.17e-05,
+    "steelDensityKgM3": 7850.0
+  },
+  "pressures": {
+    "designPressureMPa": 10.0,
+    "operatingPressureMPa": 10.0,
+    "testPressureMPa": 12.5,
+    "testPressureBasis": "DESIGN_PRESSURE"
+  },
+  "temperatures": {
+    "installationTemperatureC": 5.0,
+    "operatingTemperatureC": 50.0
+  },
+  "site": {
+    "locationClass": 1,
+    "classDivision": 2,
+    "facility": "LINE_PIPE"
+  },
+  "restraint": "RESTRAINED",
+  "stressCriterion": "VON_MISES",
+  "bendRadiusM": 0.0,
+  "factors": {
+    "DESIGN_FACTOR": {
+      "value": 0.72,
+      "origin": "PROJECT",
+      "reference": "Synthetic project example; licensed table verification remains open"
+    },
+    "JOINT_FACTOR": {
+      "value": 1.0,
+      "origin": "PROJECT",
+      "reference": "Synthetic project example; licensed table verification remains open"
+    },
+    "TEMPERATURE_FACTOR": {
+      "value": 1.0,
+      "origin": "PROJECT",
+      "reference": "Synthetic project example; licensed table verification remains open"
+    },
+    "LONGITUDINAL_LIMIT": {
+      "value": 0.9,
+      "origin": "PROJECT",
+      "reference": "Synthetic project example; licensed table verification remains open"
+    },
+    "COMBINED_LIMIT": {
+      "value": 0.9,
+      "origin": "PROJECT",
+      "reference": "Synthetic project example; licensed table verification remains open"
+    },
+    "MINIMUM_TEST_RATIO": {
+      "value": 1.25,
+      "origin": "PROJECT",
+      "reference": "Synthetic project example; licensed table verification remains open"
+    },
+    "MAXIMUM_TEST_STRESS_FACTOR": {
+      "value": 0.95,
+      "origin": "PROJECT",
+      "reference": "Synthetic project example; licensed table verification remains open"
+    },
+    "TEST_TEMPERATURE_FACTOR": {
+      "value": 1.0,
+      "origin": "PROJECT",
+      "reference": "Synthetic project example; licensed table verification remains open"
+    },
+    "MINIMUM_BEND_RADIUS_RATIO": {
+      "value": 40.0,
+      "origin": "PROJECT",
+      "reference": "Synthetic project example; licensed table verification remains open"
+    },
+    "MAXIMUM_DIAMETER_WALL_RATIO": {
+      "value": 100.0,
+      "origin": "PROJECT",
+      "reference": "Synthetic project example; licensed table verification remains open"
+    }
+  },
+  "standardWallsM": [
+    0.01191,
+    0.00953,
+    0.01031,
+    0.01113
+  ],
+  "wallCatalogueReference": "Illustrative NPS24 availability; verify project catalogue",
+  "projectFacts": {
+    "SOUR_SERVICE": false,
+    "HYDROGEN_SERVICE": false,
+    "CO2_SERVICE": false,
+    "FAULT_CROSSING": false,
+    "LANDSLIDE_CROSSING": false,
+    "HDD_CROSSING": false,
+    "RIVER_CROSSING": false,
+    "AC_INTERFERENCE": false,
+    "PLANNED_CLASS_CHANGE": false,
+    "DECOMPRESSION_LIQUID": false
+  }
+}

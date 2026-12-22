@@ -16,6 +16,7 @@ import neqsim.thermo.mixingrule.EosMixingRuleType;
 import neqsim.thermo.mixingrule.MixingRuleTypeInterface;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.tracer.AqueousTracerState;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 import neqsim.util.unit.TemperatureUnit;
 
@@ -28,6 +29,52 @@ import neqsim.util.unit.TemperatureUnit;
 public interface SystemInterface extends Cloneable, java.io.Serializable {
   /** Preserves class tokens serialized by NeqSim 3.31.0. */
   long serialVersionUID = 7858167945950718241L;
+
+  /**
+   * Returns immutable passive aqueous tracer amounts on this fluid's extensive material basis.
+   *
+   * @return kilograms for an inventory, interpreted as kg/s by a process stream
+   */
+  default AqueousTracerState getAqueousTracerState() {
+    return AqueousTracerState.empty();
+  }
+
+  /**
+   * Replaces the complete passive tracer state without modifying any EOS species or properties.
+   *
+   * @param state nonnull immutable tracer state on the same extensive basis as this fluid
+   * @throws UnsupportedOperationException if a custom fluid does not support nonempty tracer state
+   */
+  default void setAqueousTracerState(AqueousTracerState state) {
+    if (state == null) {
+      throw new IllegalArgumentException("Aqueous tracer state is required");
+    }
+    if (!state.isEmpty()) {
+      throw new UnsupportedOperationException("This fluid implementation does not support aqueous tracers");
+    }
+  }
+
+  /**
+   * Transfers a phase fraction and reports the actual fraction of the donor inventory moved.
+   *
+   * <p>
+   * This is the native mechanical transfer used for separator entrainment. Returning the actual donor fraction lets
+   * passive material follow the same operation without reconstructing a small transfer by subtraction of two large
+   * component inventories.
+   * </p>
+   *
+   * @param fraction specified entrainment fraction
+   * @param specification mole, mass or volume basis
+   * @param specifiedStream feed or product interpretation
+   * @param fromPhaseName donor phase name
+   * @param toPhaseName receiving phase name
+   * @return actual fraction of the donor phase transferred, or zero when no transfer occurred
+   * @throws UnsupportedOperationException if the fluid does not expose a native transfer fraction
+   */
+  default double transferPhaseFractionToPhase(double fraction, String specification, String specifiedStream,
+      String fromPhaseName, String toPhaseName) {
+    throw new UnsupportedOperationException("This fluid does not expose native phase-transfer fractions");
+  }
 
   /**
    * return two fluid added as a new fluid.

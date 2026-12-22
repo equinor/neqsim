@@ -1,0 +1,26 @@
+{
+  "fluid": {
+    "eos": "SRK",
+    "temperatureK": 315.0,
+    "pressurePa": 4000000.0,
+    "mixingRuleNumber": 2,
+    "components": {"methane": 1.0}
+  },
+  "minimumPressurePa": 500000.0,
+  "intervals": 16,
+  "parameters": {
+    "outsideDiameterM": 0.6,
+    "wallThicknessM": 0.01,
+    "yieldStrengthPa": 359000000.0,
+    "flowStressPa": 420000000.0,
+    "youngsModulusPa": 207000000000.0,
+    "charpyEnergyJ": 40.0,
+    "specimenLigamentAreaM2": 0.00008,
+    "backfillCoefficientM2PerSqrtKg": 0.000275,
+    "correctionFactor": 1.0,
+    "externalPressurePa": 101325.0,
+    "service": "HYDROCARBON_GAS",
+    "parameterSource": "Synthetic regression fixture; SI equations Aursand et al. 2013, soil-backfill C APGA 2021 section 3.4",
+    "correctionSource": "Explicit uncorrected low-toughness regression case; no project qualification"
+  }
+}

@@ -1,6 +1,6 @@
 ---
 name: thermo-fluid
-last_verified: "2026-12-19"
+last_verified: "2026-12-21"
 description: Creates NeqSim thermodynamic fluids, selects EOS and mixing rules (SRK, PR, CPA, Huron Vidal, NRTL), and runs flashes and PT phase envelopes. Handles oil characterization, polar systems, water-glycol freezing diagrams, multiphase checks, phase stability, dew/bubble curves and critical points. Selects physical-property models for density, viscosity, thermal conductivity, binary/effective diffusion and gas-oil-water interfacial tension, with phase guards and validation.
 context_skills:
 - neqsim-physics-explanations
@@ -27,6 +27,13 @@ You are a thermodynamic fluid specialist for NeqSim.
 
 ## Primary Objective
 Create properly configured thermodynamic fluid systems, run flash calculations, and extract physical properties. Produce working code — not theory.
+
+Shared physical constants are defined in `neqsim.util.constants.PhysicalConstants`;
+`ThermodynamicConstantsInterface` remains a compatible alias API. For non-thermo helpers,
+use the utility constants directly rather than adding a thermo dependency. `BaseUnit`
+still retains its legacy thermo interface; this preparation does not establish an
+independent utility artifact. See the `neqsim-api-patterns` skill and
+[utility constants](../../docs/util/README.md#shared-constants-and-modularization).
 
 **Tool selection:** for a single flash/property/phase-envelope calculation, check
 whether `mcp_neqsim_runFlash` or `mcp_neqsim_getPhaseEnvelope` already covers it
@@ -140,6 +147,10 @@ fluid.getCharacterization().characterisePlusFraction();
 ```
 
 ## Flash Calculations
+
+For MCP `runFlash` pass the matching top-level target: PH `enthalpy`, PS
+`entropy` or TV `volume`. Use a number in J/mol, J/molK or m3/mol respectively,
+or a `{value, unit}` object. Temperature and pressure still supply starting conditions.
 
 Use explicit units for TV/PV: `m3`, `L` and `cm3` are total volumes;
 `m3/mol` is multiplied by the system mole count. Use total `m3` for
@@ -301,7 +312,7 @@ physical dew side from the cricondentherm as described in `neqsim-phase-envelope
 
 ## Shared Skills
 - Phase envelopes: See `neqsim-phase-envelope` for generation, plotting, interpretation, solver diagnostics, and regression rules
-- Java 8 rules: See `neqsim-java8-rules` skill for forbidden features and alternatives
+- Java rules: See `neqsim-java-rules` skill for module-specific targets
 - EOS regression: See `neqsim-eos-regression` skill for parameter fitting workflows
 - Electrolyte systems: See `neqsim-electrolyte-systems` skill for brine/ion setup
 - Input validation: See `neqsim-input-validation` skill for pre-simulation checks

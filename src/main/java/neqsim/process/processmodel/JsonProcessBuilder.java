@@ -53,6 +53,9 @@ import neqsim.process.equipment.util.StreamTransition;
 import neqsim.process.equipment.util.SetPoint;
 import neqsim.thermo.component.ComponentEos;
 import neqsim.thermo.component.ComponentInterface;
+import neqsim.thermo.mixingrule.EosMixingRuleType;
+import neqsim.thermo.mixingrule.EosMixingRulesInterface;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPCSAFT;
@@ -1175,10 +1178,6 @@ public class JsonProcessBuilder {
           JsonObject bic = bics.get(i).getAsJsonObject();
           String comp1 = bic.get("comp1").getAsString();
           String comp2 = bic.get("comp2").getAsString();
-          double kij = bic.get("kij").getAsDouble();
-          if (inlineCuts && !Double.isFinite(kij)) {
-            throw new IllegalArgumentException("Nonfinite kij for " + comp1 + "/" + comp2);
-          }
           String mapped1 = nameMap.get(comp1);
           String mapped2 = nameMap.get(comp2);
           if (mapped1 == null || mapped2 == null) {
@@ -1188,7 +1187,9 @@ public class JsonProcessBuilder {
             continue; // Preserve compatibility with older exported pseudo-components.
           }
           try {
-            fluid.setBinaryInteractionParameter(mapped1, mapped2, kij);
+            applyBinaryInteractionParameter(fluid, bic, mapped1, mapped2);
+          } catch (IllegalArgumentException ex) {
+            throw ex;
           } catch (Exception ex) {
             if (inlineCuts) {
               throw new IllegalArgumentException("Could not set BIC for " + mapped1 + "/" + mapped2, ex);
@@ -1210,6 +1211,111 @@ public class JsonProcessBuilder {
           "Check component names and fluid parameters"));
       return null;
     }
+  }
+
+  /**
+   * Applies a compact symmetric or directional binary-interaction entry to every EoS phase.
+   *
+   * <p>
+   * The legacy shape containing only {@code kij} remains symmetric. Optional {@code kijT1} is a shared temperature
+   * coefficient unless either {@code kji} or {@code kjiT1} is present. A directional entry uses
+   * {@code kij}/{@code kijT1} for the first-component-rich limit and defaults an omitted second-component-rich value to
+   * the corresponding first limit.
+   * </p>
+   *
+   * @param fluid fluid being reconstructed
+   * @param entry binary-interaction JSON object
+   * @param firstName mapped first component name
+   * @param secondName mapped second component name
+   */
+  private static void applyBinaryInteractionParameter(SystemInterface fluid, JsonObject entry, String firstName,
+      String secondName) {
+    String pair = firstName + "/" + secondName;
+    double kij = finiteBinaryInteractionParameter(entry, "kij", true, 0.0, pair);
+    boolean directional = entry.has("kji") || entry.has("kjiT1");
+    double kijT1 = finiteBinaryInteractionParameter(entry, "kijT1", false, 0.0, pair);
+    double kji = finiteBinaryInteractionParameter(entry, "kji", false, kij, pair);
+    double kjiT1 = finiteBinaryInteractionParameter(entry, "kjiT1", false, kijT1, pair);
+    EosMixingRuleType ruleType = EosMixingRuleType.byValue(fluid.getMixingRule().getValue());
+
+    if (directional && ruleType != EosMixingRuleType.CLASSIC_TX_CPA) {
+      throw new IllegalArgumentException(
+          "Directional BIPs require mixingRule CLASSIC_TX_CPA for " + pair + ", not " + ruleType.name());
+    }
+    if ((entry.has("kijT1") || entry.has("kjiT1")) && !supportsTemperatureDependentBips(ruleType)) {
+      throw new IllegalArgumentException(
+          "Temperature-dependent BIPs are not active for mixingRule " + ruleType.name() + " at " + pair);
+    }
+
+    int first = fluid.getComponent(firstName).getComponentNumber();
+    int second = fluid.getComponent(secondName).getComponentNumber();
+    for (PhaseInterface phase : fluid.getPhases()) {
+      if (phase == null || !(phase.getMixingRule() instanceof EosMixingRulesInterface)) {
+        continue;
+      }
+      EosMixingRulesInterface eosRule = (EosMixingRulesInterface) phase.getMixingRule();
+      if (directional) {
+        eosRule.setBinaryInteractionParameterij(first, second, kij);
+        eosRule.setBinaryInteractionParameterji(first, second, kji);
+        eosRule.setBinaryInteractionParameterijT1(first, second, kijT1);
+        eosRule.setBinaryInteractionParameterjiT1(first, second, kjiT1);
+        phase.resetMixingRule(EosMixingRuleType.CLASSIC_TX_CPA);
+      } else {
+        eosRule.setBinaryInteractionParameter(first, second, kij);
+        if (entry.has("kijT1")) {
+          eosRule.setBinaryInteractionParameterT1(first, second, kijT1);
+        }
+        if (ruleType == EosMixingRuleType.CLASSIC_TX_CPA) {
+          // A compact scalar entry is symmetric even for the composition-dependent CPA rule. Keep the
+          // legacy shared matrix for API compatibility and override both active composition limits so
+          // the requested value affects thermodynamics rather than only surviving as dormant metadata.
+          eosRule.setBinaryInteractionParameterij(first, second, kij);
+          eosRule.setBinaryInteractionParameterji(first, second, kij);
+          if (entry.has("kijT1")) {
+            eosRule.setBinaryInteractionParameterijT1(first, second, kijT1);
+            eosRule.setBinaryInteractionParameterjiT1(first, second, kijT1);
+          }
+          phase.resetMixingRule(EosMixingRuleType.CLASSIC_TX_CPA);
+        }
+      }
+    }
+  }
+
+  /**
+   * Reads a finite binary interaction value from an entry.
+   *
+   * @param entry binary-interaction JSON object
+   * @param field field to read
+   * @param required whether the field is required
+   * @param defaultValue value used when an optional field is absent
+   * @param pair component-pair description for diagnostics
+   * @return finite field or default value
+   * @throws IllegalArgumentException when a required field is absent or a supplied value is not finite
+   */
+  private static double finiteBinaryInteractionParameter(JsonObject entry, String field, boolean required,
+      double defaultValue, String pair) {
+    if (!entry.has(field)) {
+      if (required) {
+        throw new IllegalArgumentException("Missing " + field + " for " + pair);
+      }
+      return defaultValue;
+    }
+    double value = entry.get(field).getAsDouble();
+    if (!Double.isFinite(value)) {
+      throw new IllegalArgumentException("Nonfinite " + field + " for " + pair);
+    }
+    return value;
+  }
+
+  /**
+   * Returns whether a mixing rule evaluates the shared temperature coefficient.
+   *
+   * @param ruleType selected EoS mixing rule
+   * @return true for the temperature-dependent classic rules
+   */
+  private static boolean supportsTemperatureDependentBips(EosMixingRuleType ruleType) {
+    return ruleType == EosMixingRuleType.CLASSIC_T || ruleType == EosMixingRuleType.CLASSIC_T_CPA
+        || ruleType == EosMixingRuleType.CLASSIC_TX_CPA || ruleType == EosMixingRuleType.CLASSIC_T2;
   }
 
   /**

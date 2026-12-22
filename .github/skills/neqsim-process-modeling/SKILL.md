@@ -1,7 +1,7 @@
 ---
 name: neqsim-process-modeling
 description: "Process modeling and flowsheet construction patterns for NeqSim. USE WHEN: building executable NeqSim process simulations, ProcessSystem flowsheets, or runnable process models with streams, separators, compressors, heat exchangers, valves, pumps, distillation columns, recycles, adjusters, topology checks, result extraction, and engineering validation - for example a multi-stage gas compression train with intercooling, an HP/LP separation train, or a gas treatment unit."
-last_verified: "2026-12-19"
+last_verified: "2026-12-20"
 ---
 
 # NeqSim Process Modeling Skill
@@ -50,10 +50,21 @@ specialists such as mechanical design, safety, plant data, and reporting.
    compare two aliases of the updated stream. If evidence is unavailable, mark
    closure unverified. For abrupt circulation changes, repeat from an independent
    initialization and check equipment capacity before accepting the point.
+   Where supported, use `Recycle.setComponentTolerance(name, fraction)` for a
+   circulating trace species. Check `getComponentFlowResidual(name)` after
+   solving. An unavailable value leaves that comparison unverified. See
+   [recycle diagnostics](../../../docs/process/equipment/util/recycles.md).
 6. **Validate each accepted case**: external total/component balances, energy
    closure where heat/work matters, phase identity, feasible equipment limits,
    independent benchmark and repeat/nearby-point behavior. Missing evidence
    stays incomplete; never insert zero as a closure result.
+   For a solved steady process, use `ComponentFateReport.forProcess(process, componentName)`
+   to discover external streams and read component and phase rates independently.
+   Review its undeclared-port and unconnected-stream diagnostics; use `forBoundary`
+   when the boundary must be explicitly selected. Undefined zero-inlet percentages
+   remain null. This snapshot does not prove internal recycle convergence or add
+   passive salt transport. See the [component fate guide](../../../docs/process/component_fate_report.md)
+   and its executable `ComponentFateReportDocumentationTest`.
 7. **Deliver reusable outputs** with explicit units, inputs, version, assumptions,
    data gaps, failed cases and validation evidence. Store notebooks/scripts in
    the task folder; publish sanitized examples only when requested.
@@ -63,6 +74,18 @@ Cv, design limits or protection settings from generic defaults. A synthetic
 screening case may use labeled assumptions; an asset-specific verdict must
 identify missing decision-critical data. A thermodynamic operating-point model
 can answer duties without establishing installed capacity or safe operation.
+
+## Native aqueous tracer workflows
+
+For conservative salt or aqueous markers in a molecular-EOS process, check runtime
+availability of `Stream.setAqueousTracer` and follow the
+[native tracer guide](../../../docs/process/aqueous_tracer_transport.md).
+Use `AqueousTracerProcessSupport.requireSupported(process)` before the solve;
+never substitute an external feed-minus-products salt ledger for native transport.
+Check all actual outlet tracer and water-component amounts, dry/rewet behavior,
+and raw `Recycle.getAqueousTracerResidual` evidence. Preserve the explicit
+concentration/reference-volume basis. Unsupported equipment, electrolyte properties,
+density coupling and dynamic vessel tracer residence times remain unqualified.
 
 ## Modeling Choices
 

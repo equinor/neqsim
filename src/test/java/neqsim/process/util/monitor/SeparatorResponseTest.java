@@ -14,6 +14,9 @@ import neqsim.process.processmodel.ProcessSystem;
 import neqsim.standards.oilquality.Standard_ASTM_D6377;
 import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermo.util.readwrite.FluidComponentResponse;
+import neqsim.thermo.util.readwrite.FluidResponse;
+import neqsim.thermo.util.readwrite.Value;
 
 public class SeparatorResponseTest {
   /** Compare the serialized oil properties against the standard on the identical PR liquid. */
@@ -97,24 +100,40 @@ public class SeparatorResponseTest {
         .getAsJsonObject("relative density").get("value").getAsDouble();
     assertEquals(0.688292615281, reldens, 0.01);
 
-    // A compiled legacy client casts these map entries to the monitor Value class.
     StreamResponse streamResponse = new StreamResponse(inletStream);
     Value temperature = streamResponse.conditions.get("overall").get("temperature");
     assertEquals(Value.class, temperature.getClass());
+    JsonObject serializedTemperature = JsonParser.parseString(inletStream.toJson()).getAsJsonObject()
+        .getAsJsonObject("conditions").getAsJsonObject("overall").getAsJsonObject("temperature");
+    assertEquals(temperature.value, serializedTemperature.get("value").getAsString());
+    assertEquals(temperature.unit, serializedTemperature.get("unit").getAsString());
+    PumpResponse pumpResponse = new PumpResponse(pump1);
+    Value power = pumpResponse.data.get("power");
+    assertEquals(Value.class, power.getClass());
+    JsonObject serializedPower = JsonParser.parseString(pump1.toJson()).getAsJsonObject().getAsJsonObject("data")
+        .getAsJsonObject("power");
+    assertEquals(power.value, serializedPower.get("value").getAsString());
+    assertEquals(power.unit, serializedPower.get("unit").getAsString());
 
-    ThreePhaseSeparatorResponse legacy = new ThreePhaseSeparatorResponse(separator3phase);
-    assertEquals(FluidResponse.class, legacy.gasFluid.getClass());
-    assertEquals(FluidResponse.class, legacy.oilFluid.getClass());
-    Value gasPressure = legacy.gasFluid.conditions.get("overall").get("pressure");
-    assertEquals(Value.class, gasPressure.getClass());
+    ThreePhaseSeparatorResponse response = new ThreePhaseSeparatorResponse(separator3phase);
+    assertEquals(FluidResponse.class, response.gasFluid.getClass());
+    assertEquals(FluidResponse.class, response.oilFluid.getClass());
+    neqsim.thermo.util.readwrite.Value gasPressure = response.gasFluid.conditions.get("overall").get("pressure");
+    assertEquals(neqsim.thermo.util.readwrite.Value.class, gasPressure.getClass());
 
-    // The independent thermo DTOs must preserve the same JSON wire values.
     Gson gson = new Gson();
-    assertEquals(
-        gson.toJsonTree(new neqsim.thermo.util.readwrite.FluidResponse(separator3phase.getGasOutStream().getFluid())),
-        gson.toJsonTree(legacy.gasFluid));
+    JsonObject pressure = gson.toJsonTree(response).getAsJsonObject().getAsJsonObject("gasFluid")
+        .getAsJsonObject("conditions").getAsJsonObject("overall").getAsJsonObject("pressure");
+    assertEquals(gasPressure.unit, pressure.get("unit").getAsString());
+    assertEquals(separator3phase.getGasOutStream().getFluid().getPressure(gasPressure.unit),
+        pressure.get("value").getAsDouble(), 1e-8);
     FluidComponentResponse components = new FluidComponentResponse(inletStream.getFluid());
-    assertEquals(gson.toJsonTree(new neqsim.thermo.util.readwrite.FluidComponentResponse(inletStream.getFluid())),
-        gson.toJsonTree(components));
+    Value moleFraction = components.properties.get("methane").get("Mole Fraction");
+    assertEquals(Value.class, moleFraction.getClass());
+    JsonObject serializedFraction = gson.toJsonTree(components).getAsJsonObject().getAsJsonObject("properties")
+        .getAsJsonObject("methane").getAsJsonObject("Mole Fraction");
+    assertEquals(moleFraction.value, serializedFraction.get("value").getAsString());
+    assertEquals(1.0 / 3.0, serializedFraction.get("value").getAsDouble(), 1e-8);
+    assertEquals("-", serializedFraction.get("unit").getAsString());
   }
 }

@@ -64,6 +64,10 @@ consent to the proposed change. Never fall back to a global install.
    phase, constraint, repeat-run and nearby-point checks. An unconnected scrubber
    liquid must be routed physically or declared as an external drain/product.
    A low-flow component cannot hide behind a passing total mass balance.
+   For a solved steady process, use `ComponentFateReport.forProcess` for independently
+   sampled boundary component/phase rates; inspect topology coverage diagnostics and
+   keep recycle residual verification separate. See the
+   [component fate guide](../../docs/process/component_fate_report.md).
 6. Rebuild or restore an independently verified baseline for each scenario.
    Report failed/infeasible cases explicitly and confirm the baseline after the
    study. Never let optimization accept a failed, stale or unbalanced state.
@@ -109,7 +113,7 @@ or rendering is blocked, report the blocker and completed evidence accurately.
 
 State what the model answers, its validation evidence and remaining gaps. Include
 model/notebook paths in the task handoff. Verify all APIs shown in documentation
-with the repository's documentation-example tests. Follow Java 8, JavaDoc,
+with the repository's documentation-example tests. Follow module Java targets, JavaDoc,
 formatting and repository quality gates for implementation changes. Record
 verified NeqSim/tooling gaps and improve the owning skill/agent rather than
 embedding asset-specific assumptions into the public workflow.

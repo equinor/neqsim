@@ -17,7 +17,7 @@ TESTS_ROOT = Path(__file__).resolve().parents[1]
 if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
-from support.mcp_test_client import require  # noqa: E402
+from support.mcp_test_client import require
 
 JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
 
@@ -291,9 +291,9 @@ def test_inventory_promotion(client):
     record = limitations.get("coverageRecords", {}).get("compareProcesses", {})
     sources = record.get("contractEvidenceSources", [])
     require(
-        inventory.get("inventoryVersion") == "1.50"
-        and limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 4
+        inventory.get("inventoryVersion") == "1.53"
+        and limitations.get("contractTestedToolCount") == 54
+        and limitations.get("confirmedGapToolCount") == 0
         and limitations.get("contractPromotionCandidateCount") == 0,
         "inventory accounting drifted",
         inventory,
@@ -303,8 +303,8 @@ def test_inventory_promotion(client):
         and record.get("benchmarkApplicability")
         == "NOT_APPLICABLE_BOUNDED_CANONICAL_PROCESS_COMPARISON_SOFTWARE_CONTRACT"
         and record.get("contractEvidenceCount") == 7
-        and "neqsim-agentic/src/main/java/neqsim/mcp/runners/ProcessRunner.java" in sources
-        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/ProcessComparisonRunnerTest.java"
+        and "neqsim-mcp-server/src/main/java/neqsim/mcp/runners/ProcessRunner.java" in sources
+        and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/ProcessComparisonRunnerTest.java"
         in sources
         and "neqsim-mcp-server/tests/protocol/test_process_comparison_protocol.py"
         in sources

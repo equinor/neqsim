@@ -53,6 +53,9 @@ import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
 import neqsim.thermo.phase.StateOfMatter;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.tracer.AqueousTracerPartition;
+import neqsim.thermo.tracer.AqueousTracerState;
+import neqsim.thermo.tracer.AqueousTracerBalance;
 import neqsim.thermo.system.SystemSoreideWhitson;
 import neqsim.thermo.util.mercury.MercuryPhaseEquilibrium;
 import neqsim.thermodynamicoperations.OperationInterface;
@@ -158,6 +161,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    * Initializes separator for transient calculations.
    */
   public void initializeTransientCalculation() {
+    requireNoTransientAqueousTracers();
     initializeTransientCalculation(true);
   }
 
@@ -167,6 +171,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    * @param newTrackingEpoch true for explicit initialization, false for an already flagged steady reevaluation
    */
   private void initializeTransientCalculation(boolean newTrackingEpoch) {
+    requireNoTransientAqueousTracers();
     resetConservativeTransientEnergyIntegration();
     if (newTrackingEpoch && transientEnergyBalanceTracker != null) {
       resetTransientEnergyBalanceTracking();
@@ -333,6 +338,38 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   private transient double lastPressure;
   /** Pressure drop cached for run-skip detection. */
   private transient double lastPressureDrop;
+  /** Passive feed fingerprint prevents stale products on tracer-only changes. */
+  protected AqueousTracerState lastAqueousTracerState;
+  /** Immutable independently sampled balance from the last completed steady tracer operation. */
+  protected AqueousTracerBalance lastAqueousTracerBalance;
+
+  /** @return last native steady tracer balance, or null when the last feed had no tracer identities */
+  public AqueousTracerBalance getAqueousTracerBalance() {
+    return lastAqueousTracerBalance;
+  }
+
+  /**
+   * Checks both vessel inventory and every current inlet before unqualified dynamic tracer mutation.
+   */
+  protected void requireNoTransientAqueousTracers() {
+    AqueousTracerPartition.requireSteadyVessel(thermoSystem);
+    AqueousTracerPartition.requireSteadyVessel(thermoSystem2);
+    if (inletStreamMixer != null) {
+      for (int inlet = 0; inlet < inletStreamMixer.getNumberOfInputStreams(); inlet++) {
+        AqueousTracerPartition.requireSteadyVessel(inletStreamMixer.getStream(inlet).getFluid());
+      }
+    }
+  }
+
+  /**
+   * Checks the immutable passive feed fingerprint without an allocation on the no-tracer path.
+   *
+   * @return whether the passive feed is identical to the completed steady operation
+   */
+  protected boolean sameAqueousTracerFeed() {
+    AqueousTracerState current = inletStreamMixer.getOutletStream().getFluid().getAqueousTracerState();
+    return lastAqueousTracerState == null ? current.isEmpty() : lastAqueousTracerState.equals(current);
+  }
 
   /** True when mercury above its solubility is separated and held back in the vessel. */
   private volatile boolean freeMercuryAccumulation = false;
@@ -1216,6 +1253,8 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     lastFlowRate = snapshot.lastFlowRate;
     lastPressure = snapshot.lastPressure;
     lastPressureDrop = snapshot.lastPressureDrop;
+    lastAqueousTracerState = snapshot.lastAqueousTracerState;
+    lastAqueousTracerBalance = snapshot.lastAqueousTracerBalance;
     oilInGas = snapshot.oilInGas;
     oilInGasSpec = snapshot.oilInGasSpec;
     waterInGas = snapshot.waterInGas;
@@ -1349,6 +1388,8 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     private final double lastFlowRate;
     private final double lastPressure;
     private final double lastPressureDrop;
+    private final AqueousTracerState lastAqueousTracerState;
+    private final AqueousTracerBalance lastAqueousTracerBalance;
     private final double oilInGas;
     private final String oilInGasSpec;
     private final double waterInGas;
@@ -1388,6 +1429,8 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       lastFlowRate = source.lastFlowRate;
       lastPressure = source.lastPressure;
       lastPressureDrop = source.lastPressureDrop;
+      lastAqueousTracerState = source.lastAqueousTracerState;
+      lastAqueousTracerBalance = source.lastAqueousTracerBalance;
       oilInGas = source.oilInGas;
       oilInGasSpec = source.oilInGasSpec;
       waterInGas = source.waterInGas;
@@ -1407,28 +1450,39 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    if (!getCalculateSteadyState()) {
+      requireNoTransientAqueousTracers();
+    }
     resetConservativeTransientEnergyIntegration();
     if (transientEnergyBalanceTracker != null) {
       transientEnergyBalanceTracker.invalidate(CoverageIssue.STEADY_STATE_REEVALUATION, getTime());
     }
     inletStreamMixer.run(id);
-    if (checkAndHandleLowFlow(inletStreamMixer.getOutletStream(), id)) {
+    if (!inletStreamMixer.getOutletStream().getFluid().getAqueousTracerState().hasPositiveMass()
+        && checkAndHandleLowFlow(inletStreamMixer.getOutletStream(), id)) {
+      // Clearing both products invalidates the last successful split, even if the same feed returns.
+      invalidateRunCache();
       // Propagate zero flow to both outlet products so downstream equipment also auto-bypasses.
       propagateZeroFlow(id, gasOutStream, liquidOutStream);
+      AqueousTracerState zero = inletStreamMixer.getOutletStream().getFluid().getAqueousTracerState();
+      gasOutStream.getFluid().setAqueousTracerState(zero);
+      liquidOutStream.getFluid().setAqueousTracerState(zero);
+      lastAqueousTracerState = zero;
+      lastAqueousTracerBalance = null;
       return;
     }
     double enthalpy = inletStreamMixer.getOutletStream().getFluid().getEnthalpy();
     double flow = inletStreamMixer.getOutletStream().getFlowRate("kg/hr");
     double pres = inletStreamMixer.getOutletStream().getPressure();
     if (Math.abs((lastEnthalpy - enthalpy) / enthalpy) < 1e-6 && Math.abs((lastFlowRate - flow) / flow) < 1e-6
-        && Math.abs((lastPressure - pres) / pres) < 1e-6 && lastPressureDrop == pressureDrop) {
+        && Math.abs((lastPressure - pres) / pres) < 1e-6 && lastPressureDrop == pressureDrop
+        && sameAqueousTracerFeed()) {
       setCalculationIdentifier(id);
       return;
     }
-    lastEnthalpy = inletStreamMixer.getOutletStream().getFluid().getEnthalpy();
-    lastFlowRate = inletStreamMixer.getOutletStream().getFlowRate("kg/hr");
-    lastPressure = inletStreamMixer.getOutletStream().getPressure();
-    lastPressureDrop = pressureDrop;
+    invalidateRunCache();
+    lastAqueousTracerBalance = null;
+    lastAqueousTracerState = null;
     thermoSystem2 = inletStreamMixer.getOutletStream().getThermoSystem().clone();
     thermoSystem2.setPressure(thermoSystem2.getPressure() - pressureDrop);
 
@@ -1449,6 +1503,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       thermoSystem2.initProperties();
     }
     separateFreeMercury();
+    AqueousTracerPartition tracerPartition = AqueousTracerPartition.capture(thermoSystem2);
 
     // If detailed entrainment model is enabled, compute entrainment from droplet
     // physics
@@ -1456,10 +1511,13 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       updateEntrainmentFromPerformanceCalculator();
     }
 
-    thermoSystem2.addPhaseFractionToPhase(oilInGas, oilInGasSpec, specifiedStream, "oil", "gas");
-    thermoSystem2.addPhaseFractionToPhase(waterInGas, waterInGasSpec, specifiedStream, "aqueous", "gas");
+    AqueousTracerPartition.transfer(thermoSystem2, tracerPartition, oilInGas, oilInGasSpec, specifiedStream, "oil",
+        "gas");
+    AqueousTracerPartition.transfer(thermoSystem2, tracerPartition, waterInGas, waterInGasSpec, specifiedStream,
+        "aqueous", "gas");
     if (thermoSystem2.hasPhaseType("liquid")) {
-      thermoSystem2.addPhaseFractionToPhase(gasInLiquid, gasInLiquidSpec, specifiedStream, "gas", "liquid");
+      AqueousTracerPartition.transfer(thermoSystem2, tracerPartition, gasInLiquid, gasInLiquidSpec, specifiedStream,
+          "gas", "liquid");
     } else if (thermoSystem2.hasPhaseType("oil") && thermoSystem2.hasPhaseType("aqueous")) {
       double oilMoles = thermoSystem2.getPhase("oil").getNumberOfMolesInPhase();
       double waterMoles = thermoSystem2.getPhase("aqueous").getNumberOfMolesInPhase();
@@ -1467,16 +1525,22 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       if (totalMoles > 0.0) {
         double oilShare = oilMoles / totalMoles;
         double waterShare = waterMoles / totalMoles;
-        thermoSystem2.addPhaseFractionToPhase(gasInLiquid * oilShare, gasInLiquidSpec, specifiedStream, "gas", "oil");
-        thermoSystem2.addPhaseFractionToPhase(gasInLiquid * waterShare, gasInLiquidSpec, specifiedStream, "gas",
-            "aqueous");
+        AqueousTracerPartition.transfer(thermoSystem2, tracerPartition, gasInLiquid * oilShare, gasInLiquidSpec,
+            specifiedStream, "gas", "oil");
+        AqueousTracerPartition.transfer(thermoSystem2, tracerPartition, gasInLiquid * waterShare, gasInLiquidSpec,
+            specifiedStream, "gas", "aqueous");
       }
     } else if (thermoSystem2.hasPhaseType("oil")) {
-      thermoSystem2.addPhaseFractionToPhase(gasInLiquid, gasInLiquidSpec, specifiedStream, "gas", "oil");
+      AqueousTracerPartition.transfer(thermoSystem2, tracerPartition, gasInLiquid, gasInLiquidSpec, specifiedStream,
+          "gas", "oil");
     } else if (thermoSystem2.hasPhaseType("aqueous")) {
-      thermoSystem2.addPhaseFractionToPhase(gasInLiquid, gasInLiquidSpec, specifiedStream, "gas", "aqueous");
+      AqueousTracerPartition.transfer(thermoSystem2, tracerPartition, gasInLiquid, gasInLiquidSpec, specifiedStream,
+          "gas", "aqueous");
     }
 
+    if (tracerPartition != null) {
+      tracerPartition.prepareProductExtraction();
+    }
     if (thermoSystem2.hasPhaseType("gas")) {
       gasOutStream.setThermoSystemFromPhase(thermoSystem2, "gas");
       gasOutStream.getFluid().init(2);
@@ -1504,6 +1568,11 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       emptyLiquidSystem.init(0);
       liquidOutStream.setThermoSystem(emptyLiquidSystem);
     }
+    if (tracerPartition != null) {
+      tracerPartition.assign(gasOutStream.getFluid(), "gas");
+      tracerPartition.assign(liquidOutStream.getFluid(), "liquid");
+      tracerPartition.restoreSourceState();
+    }
     if (thermoSystem2.hasPhaseType("gas") && thermoSystem2.getNumberOfComponents() > 1
         && (oilInGas != 0.0 || waterInGas != 0.0)) {
       gasOutStream.run(id);
@@ -1520,6 +1589,14 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     } else {
       finalizePhaseOutlet(liquidOutStream, id);
     }
+    lastAqueousTracerBalance = tracerPartition == null ? null
+        : tracerPartition.snapshot(new String[] {"gas", "liquid"}, new String[] {"gas", "liquid"},
+            new SystemInterface[] {gasOutStream.getFluid(), liquidOutStream.getFluid()});
+    lastEnthalpy = enthalpy;
+    lastFlowRate = flow;
+    lastPressure = pres;
+    lastPressureDrop = pressureDrop;
+    lastAqueousTracerState = inletStreamMixer.getOutletStream().getFluid().getAqueousTracerState();
     if (getCalculateSteadyState()) {
       thermoSystem = thermoSystem2;
     } else {
@@ -1660,6 +1737,9 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   /** {@inheritDoc} */
   @Override
   public void runTransient(double dt, UUID id) {
+    if (!getCalculateSteadyState()) {
+      requireNoTransientAqueousTracers();
+    }
     if ((transientEnergyBalanceTracker != null || conservativeTransientEnergyIntegrationEnabled)
         && (!Double.isFinite(dt) || dt <= 0.0)) {
       throw new IllegalArgumentException("Audited separator timestep must be finite and positive");
@@ -2401,7 +2481,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    *
    * @return cross-sectional area * length
    */
-  private double getSeparatorVolume() {
+  protected double getSeparatorVolume() {
     return getSepCrossArea() * getSeparatorLength();
   }
 
@@ -3323,7 +3403,12 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     return getInternalDiameter();
   }
 
-  private double getMinGasVolume() {
+  /**
+   * Returns the minimum gas space required by the existing vessel geometry policy.
+   *
+   * @return minimum gas volume in cubic meters
+   */
+  protected double getMinGasVolume() {
     if (getSeparatorVolume() <= 0.0) {
       return 0.0;
     }

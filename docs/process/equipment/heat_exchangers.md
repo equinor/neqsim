@@ -31,7 +31,7 @@ W/K, solves the exchanger, and checks the energy-transfer direction, effectivene
 approach without writing to standard output. `getDuty()` is reported in W; use `Math.abs(...)`
 when the engineering question is the transferred-duty magnitude because the sign follows the
 internally selected calculation side. The documentation regression compiles and executes this
-exact marked program with Java 8 source and target compatibility.
+exact marked program with Java 17 source and target compatibility.
 
 <!-- heat-exchanger-example: two-stream-quick-start -->
 ```java
@@ -205,6 +205,13 @@ The pinned outlet's enthalpy and entropy are initialized after its TP flash, bef
 change is used to solve the opposite outlet. Published caloric properties therefore describe
 the new outlet state, including on repeated runs with a changed temperature pin.
 This unit-bearing overload exists on `HeatExchanger`; do not confuse it with the heater API.
+
+`getDuty()` uses the same convention as UA mode: it reports stream 1's enthalpy-rate change
+(`outStream[1] - inStream[1]`) in W. The result is non-zero after a successful fixed-outlet
+solve. Its sign therefore depends on constructor ordering: positive when stream 1 gains enthalpy
+and negative when stream 1 loses enthalpy. Use `Math.abs(getDuty())` only when the magnitude is
+intended, and retain independent hot- and cold-side balance checks.
+`HeatExchangerSpecifiedOutletDutyTest` pins both stream orderings.
 
 ### Results and checks
 

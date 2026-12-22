@@ -17,7 +17,8 @@ cd neqsim
 
 ## Build the project
 
-NeqSim requires **JDK&nbsp;8** or newer and uses the Maven build system. Use the provided Maven wrapper to build the code:
+The Maven build requires **JDK 21 or newer** and produces a library for Java 17
+or newer. Use the provided Maven wrapper to build the project:
 
 ```bash
 ./mvnw install
@@ -44,7 +45,7 @@ To generate a code coverage report:
 Checkstyle, SpotBugs, and PMD plugins are included in the Maven build and run during the `verify` phase. Run them locally with:
 
 ```bash
-./mvnw checkstyle:check spotbugs:check pmd:check
+./mvnw validate checkstyle:check spotbugs:check pmd:check
 ```
 
 The checks do not fail the build by default, but fixing any reported issues is encouraged.

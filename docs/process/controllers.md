@@ -33,7 +33,7 @@ actuators from measured signals. These have different execution and connection r
 | `ControllerDeviceBaseClass` | `neqsim.process.controllerdevice` | PID control using a measurement device |
 | `TransferFunctionBlock`, `LogicBlock` | `neqsim.process.controllerdevice` | Signal dynamics and Boolean decisions |
 
-Each Java block below is a complete Java 8 program. Save it using its public class name and run
+Each Java block below is a complete Java 17 program. Save it using its public class name and run
 with NeqSim and its dependencies on the classpath. Enable assertions with `java -ea` to check the
 stated results. `ControllersAndWellsDocumentationTest` compiles and executes these exact blocks.
 

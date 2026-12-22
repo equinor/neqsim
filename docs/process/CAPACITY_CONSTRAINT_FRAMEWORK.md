@@ -24,7 +24,7 @@ The Capacity Constraint Framework extends NeqSim's existing bottleneck analysis 
 
 ## Running the examples
 
-The examples use the current Java API and Java 8 syntax. Put imports at the top of a
+The examples use the current Java API and Java 17 syntax. Put imports at the top of a
 source file, statement snippets in a method, and class definitions in their own source
 files (or as nested classes). Run each alternative example in a fresh scope. In addition
 to imports shown locally, the equipment examples use:
@@ -608,6 +608,13 @@ CapacityConstraint speedConstraint = new CapacityConstraint("speed", "RPM", Cons
 > service- and pump-specific; use vendor or applicable Hydraulic Institute design data instead of
 > treating a generic screening default as an approved installed limit.
 
+For equipment lists use `getDisplayDesignValue()`. The raw upper setting from `getDesignValue()`
+stays at `Double.MAX_VALUE` for a minimum-only constraint. For example, with 8.3 minutes of oil
+retention and a 3 minute minimum, `ProcessSystem.getDesignReportJson()` reports `designValue = 3`
+and `minimumConstraint = true`. If an operating rule raises the minimum to 4 minutes,
+`applicableLimit` becomes 4 and utilization increases from 36.1% to 48.2% (4 / 8.3).
+The design value and the ranked equipment's `DebottleneckAnalyzer` design limit remain 3 minutes.
+
 `ProcessModelSimulationEvaluator.BottleneckStatus` and `ThroughputCaseRow` preserve this direction
 with `isMinimumConstraint()`. Their reported design value is the applicable finite limit. The
 engineering-unit capacity margin is positive on the feasible side: `limit - current` for maximum
@@ -1006,7 +1013,7 @@ for (CapacityConstrainedEquipment equip : process.getConstrainedEquipment()) {
     logger.info(((ProcessEquipmentInterface) equip).getName() + ":");
     for (CapacityConstraint c : equip.getCapacityConstraints().values()) {
         logger.info(String.format("  %s: %.2f / %.2f %s%n",
-            c.getName(), c.getCurrentValue(), c.getDesignValue(), c.getUnit()));
+            c.getName(), c.getCurrentValue(), c.getDisplayDesignValue(), c.getUnit()));
     }
 }
 
@@ -1219,7 +1226,7 @@ logger.info("Available margin: " + compressor.getAvailableMarginPercent() + "%")
 Map<String, CapacityConstraint> constraints = compressor.getCapacityConstraints();
 for (CapacityConstraint c : constraints.values()) {
     logger.info(String.format("  %s: %.1f / %.1f %s (%.1f%% utilized)\n",
-        c.getName(), c.getCurrentValue(), c.getDesignValue(),
+        c.getName(), c.getCurrentValue(), c.getDisplayDesignValue(),
         c.getUnit(), c.getUtilizationPercent()));
 }
 
@@ -1263,7 +1270,7 @@ compressor.run();
 // View existing constraints
 logger.info("Current constraints:");
 for (CapacityConstraint c : compressor.getCapacityConstraints().values()) {
-    logger.info("  " + c.getName() + ": " + c.getDesignValue() + " " + c.getUnit());
+    logger.info("  " + c.getName() + ": " + c.getDisplayDesignValue() + " " + c.getUnit());
 }
 
 // ADD a new custom constraint (discharge temperature)
@@ -1424,7 +1431,7 @@ try {
 
 Changing a gas-load-factor limit changes allowable loading; it does not enlarge vessel
 geometry. A vessel upgrade requires new diameter/length, a new solve, and new rating
-constraints. Archive validated BHP tables with Java 8 APIs:
+constraints. Archive validated BHP tables with Java 17 APIs:
 
 ```java
 // In a method declaring throws java.io.IOException, after populating exporter:
@@ -1999,8 +2006,8 @@ if (strategy != null) {
     if (!violations.isEmpty()) {
         logger.info("Constraint violations:");
         for (CapacityConstraint v : violations) {
-            logger.info(String.format("  - %s: %.2f exceeds %.2f\n",
-                v.getName(), v.getCurrentValue(), v.getDesignValue()));
+            logger.info(String.format("  - %s: %.2f outside limit %.2f\n",
+                v.getName(), v.getCurrentValue(), v.getApplicableLimit()));
         }
     }
 

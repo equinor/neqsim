@@ -225,11 +225,33 @@ downstream products through the same registry.
 
 ## Accuracy controls
 
-The exchanger performs TP flashes at zone boundaries, applies per-stream
+The exchanger performs TP flashes at interior zone boundaries, applies per-stream
 pressure drops, and calculates composite curves, MITA, and zone exergy
 destruction. Adaptive refinement now scans every registered stream, so a
 phase transition on a refrigerant stream can refine the grid even when the
 natural-gas enthalpy curve is smooth.
+
+The profile starts from the captured inlet state, preserving vapor fraction
+at saturation. With zero passage pressure drop it ends at the solved outlet.
+Interior points use TP flashes. A specified passage pressure drop also
+requires a TP flash at the adjusted outlet pressure. The parent energy
+solve uses inlet pressure, so check the reported correction in that case.
+
+Composite temperatures use the coldest active stream on each side at the
+cold end and the hottest at the warm end. Interior temperatures are still
+mass-flow-weighted approximations. A negative terminal approach indicates
+a temperature cross even if the total duties balance.
+
+The composite-curve endpoints reconcile to the solver's per-stream duties.
+Check `isCompositeCurveClosureValid()` before using the curves: it is false
+when the TP-flashed profile required a material correction to those solved
+loads. `getCompositeCurveDutyResidualKW()` reports the remaining endpoint
+residual, and `getCompositeCurveProfileCorrectionFraction()` reports the
+largest relative profile correction. Zone exergy destruction is signed
+`T0 * sum(massFlow * entropyChange)` in kW; the default dead-state temperature
+is 288.15 K. Check `isExergyBalanceValid()` and do not infer a process-wide
+second-law bound by comparing exchanger destruction with compressor work
+alone.
 
 For higher-fidelity studies:
 
@@ -299,6 +321,12 @@ include velocity, pressure drop, volume flow, erosion/FIV, and other constraints
 provided by the selected pipeline and mechanical-design models. Compressors,
 exchangers, separators, valves, pumps, and other constrained equipment are
 ranked on the same basis.
+
+Pipeline auto-sizing starts at the standard size meeting the velocity target,
+then tests larger standard sizes until outlet pressure, velocity, pressure-drop,
+and declared hard/design limits are feasible. If no candidate is feasible, it
+throws an `IllegalStateException` instead of publishing a non-positive outlet
+pressure.
 
 For each `LNGHeatExchanger`, this step sets the duty limit in watts to the
 larger absolute hot or cold load from the first run times the specified factor.

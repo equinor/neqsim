@@ -1,7 +1,7 @@
 ---
 name: neqsim-release-source-terms
 description: "This skill guides agents through NeqSim release-source-term calculations. USE WHEN: estimating a leak or rupture rate, selecting an orifice or pipe-decompression model, building a time-resolved source term, or handing release conditions to fire or dispersion analysis. Anchors: ReleaseFlowRequest, ReleaseFlowResult, HomogeneousEquilibriumReleaseModel, ReleaseInventory, SourceTermSession."
-last_verified: "2026-12-09"
+last_verified: "2026-12-20"
 ---
 
 # Release Source Terms
@@ -109,6 +109,7 @@ Map the selected station and component/phase mass fractions into the input contr
 
 - `ReleaseFlowResult` numerical validity is not engineering qualification. Inspect status, diagnostics, model identity/version and evidence before consuming any rate.
 - For imported decisions use `ReleaseQualificationDecision.verifyEnvelope(json, model.getEvidence())` with the independently selected model. Verify reviewer authority separately. Never treat synthetic qualification fixtures as approvals.
+- Preserve the original UTC review timestamp (years 0001–9999, trailing `Z`, up to nine fractional digits). Do not round to microseconds before verifying the fingerprint. For a missing review use `unqualified` with pending actions, not a sentinel timestamp.
 - HEM explicitly assumes equilibrium phase transfer, zero slip, no pipe friction, no heat transfer and no solid-bearing flow. It can return `UNSUPPORTED`/`INVALID`; do not read rate on failure.
 - Mixture solid-risk screening uses a selected-component TP-solid flash on a defensive station clone. When one fluid carrier phase remains, the flash preserves every non-solid component and closes the selected-solid fugacity equality. Gas and liquid cubic roots are bracketed separately and pinned during each trial; no continuous bracket on either root fails closed as `UNRESOLVED`. An incipient solid at the original single-fluid saturation boundary is omitted only below the existing phase-fraction resolution and within the existing fugacity tolerance. This is an applicability calculation only; it does not authorize a solid-bearing source payload.
 - The opt-in selected-solid mixture adapter requires the solid component and solid-free restriction pressure explicitly. It scans only continuous TP-solid entropy brackets below the component triple point, accepts at most the larger of 0.1 J/(kg K) and $10^{-4}|s_0|$ entropy residual, and refuses water or another stable solid. Its 40--90 mol% CO2 regressions are analytical closure evidence; retained root gaps are expected fail-closed results, not permission to interpolate.

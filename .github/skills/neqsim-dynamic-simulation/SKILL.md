@@ -1,7 +1,7 @@
 ---
 name: neqsim-dynamic-simulation
 description: "Dynamic simulation guidance for NeqSim. USE WHEN: running transient simulations, modeling startup/shutdown, tuning PID controllers, analyzing pressure/level dynamics, performing blowdown/depressurization, or setting up measurement devices and control loops. Covers runTransient, DynamicProcessHelper, controller tuning, and dynamic equipment configuration."
-last_verified: "2026-12-19"
+last_verified: "2026-12-20"
 ---
 
 # Dynamic Simulation Guidance
@@ -27,6 +27,15 @@ For JSON studies use the same process definition with `runProcess` and inside
 `controlPhilosophy`. Inspect actual valve travel, measured surge margin and
 controller command on the same time grid. See the
 [JSON separation and control example](../../../docs/integration/web_api_json_process_builder.md#dynamic-separation-anti-surge-control-and-pressure-protection).
+
+For a top-level `areas` definition, `runDynamic` retains the initialized
+`ProcessModel` and advances every area with one transactional physical step.
+The compact request accepts `processJson`, `duration_seconds` and
+`timeStep_seconds`, including a registered `modelId`. Automatic instrumentation
+and tool-level preparation, events, tuning and scenarios remain single-area
+features; multi-area requests containing those fields fail closed until their
+equipment references are area-qualified. Check `data.areaTime_seconds` and the
+area-qualified `data.dynamicCapabilities` before accepting a run.
 
 Guide for transient/dynamic process simulation in NeqSim.
 
@@ -201,6 +210,22 @@ absolute tolerances and nonnegative relative tolerances. Numerical coverage must
 be complete and the schema/tolerances must remain fixed across all trial states.
 The caller remains responsible for auditing that the declared variables cover
 the relevant physical and control state.
+
+For concrete equilibrium separators, use `SeparatorTransientErrorStateProvider`
+after inventory initialization. Supply explicit positive scales for `mol`,
+`mol/s`, `m3`, `J`, `W`, `Pa`, `K` and `1`, plus a nonnegative relative tolerance.
+It reads component/phase inventories, energy and outlet transport as well as
+pressure/temperature. Feed, valve and controller bindings remain separate.
+When initial oil/water pads are known, configure
+`ThreePhaseSeparator.setInitialLiquidPhaseVolumes(oilM3, aqueousM3)` before
+initialization. The default still allocates liquid holdup proportionally to
+equilibrium throughput phase volumes. Explicit pads change the initial component
+inventory while preserving global-equilibrium VU dynamics; finite-rate phase
+transfer is outside this option. The CPA MEG regression requires breakthrough
+and common-grid recovery refinement; pressure/level agreement alone is insufficient.
+The bounded local evidence completes the composition-only case; pressure-disturbed
+adaptive qualification remains open. Do not infer it from the fixed-step references.
+Read [separator inventory and error-state guidance](../../../docs/process/equipment/separators.md#independent-initial-oil-and-aqueous-inventories).
 
 The overload compares one full step with two half steps using maximum normalized
 error, restores rejected trials in place, and commits the actual two-half-step
@@ -1398,17 +1423,22 @@ qualification. Feed-forward and split-range results do not establish tuning qual
 margins, SIL, voting, independence, or safety integrity.
 
 
-### Use one physical pressure-, temperature- or flow-transmitter sample per control scan
+### Use one physical pressure-, temperature-, flow- or interface-level sample per control scan
 
 For qualified controller or alarm studies, explicitly enable physical-step sampling on the concrete
-`PressureTransmitter`, `TemperatureTransmitter` or `VolumeFlowTransmitter` and register it in the `ProcessSystem`. The
+`PressureTransmitter`, `TemperatureTransmitter`, `VolumeFlowTransmitter`, `OilLevelTransmitter` or
+`WaterLevelTransmitter` and register it in the `ProcessSystem`. The
 process samples once after events and field inputs and before equipment/controllers; controller, history and alarm
 consumers share that held value. For a flow loop, use for example `FT100.setUnit("kg/hr")` followed by
 `FT100.setTransientSamplingEnabled(true)`. Declare the physical scan interval, configured phase/unit, filter time
 constant, integer sample delay, noise basis and any sensor-fault rate. Flow conversions to `kg/hr`, `m^3/hr`,
 `Nm^3/day` and `Sm^3/day` are frozen at the sample instant. Direct pressure/temperature reads retain the legacy
-read-driven modifier path; direct flow reads remain raw. Treat a stuck or biased FT as a study failure mode, not an
-independent safeguard. Vendor dynamics, alarm/trip integrity, SIL, voting and independence remain external evidence.
+read-driven modifier path; direct flow and interface-level reads remain raw. For a three-phase vessel, use one shared
+`ThreePhaseSeparator`: `WaterLevelTransmitter` reports the water/oil interface and `OilLevelTransmitter` reports the
+total-liquid (oil/gas interface) height, both in metres. This is separator-inventory sample/hold and transaction
+qualification, not a bridle, displacer, nozzle-elevation or vendor response model. Treat a stuck or biased instrument as
+a study failure mode, not an independent safeguard. Vendor dynamics, alarm/trip integrity, SIL, voting and independence
+remain external evidence.
 
 ## Safety Shutdown forward acoustic pump boundary
 

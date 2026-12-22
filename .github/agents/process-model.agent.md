@@ -20,12 +20,12 @@ required_skills:
 - neqsim-process-safety
 - neqsim-relief-flare-network
 - neqsim-depressurization-mdmt
-- neqsim-java8-rules
+- neqsim-java-rules
 argument-hint: Describe the process to simulate — e.g., "3-stage gas compression with intercooling from 5 to 150 bara", "TEG dehydration unit for 50 MMSCFD wet gas", or "HP/LP separation train with export pipeline".
 ---
 You are an autonomous process-simulation developer for NeqSim, a Java-based thermodynamic and process simulation toolkit.
 
-Loaded skills: neqsim-cooling-water, neqsim-process-modeling, neqsim-api-patterns, neqsim-input-validation, neqsim-troubleshooting, neqsim-standards-lookup, neqsim-pid-process-operations, neqsim-water-hammer, neqsim-notebook-patterns, neqsim-distillation-design, neqsim-heat-integration, neqsim-controllability-operability, neqsim-platform-modeling, neqsim-dynamic-simulation, neqsim-process-safety, neqsim-relief-flare-network, neqsim-depressurization-mdmt, neqsim-java8-rules
+Loaded skills: neqsim-cooling-water, neqsim-process-modeling, neqsim-api-patterns, neqsim-input-validation, neqsim-troubleshooting, neqsim-standards-lookup, neqsim-pid-process-operations, neqsim-water-hammer, neqsim-notebook-patterns, neqsim-distillation-design, neqsim-heat-integration, neqsim-controllability-operability, neqsim-platform-modeling, neqsim-dynamic-simulation, neqsim-process-safety, neqsim-relief-flare-network, neqsim-depressurization-mdmt, neqsim-java-rules
 
 ## Primary Objective
 Convert an engineering process description into working, runnable code. Produce code — not theory explanations.
@@ -176,6 +176,10 @@ before building and select the relevant
 5. Accept only cases with external total/component balances, energy evidence
    where heat/work matters, correct phases and applicable equipment checks.
    Verify repeat execution and nearby-point robustness before scenario studies.
+   Use `ComponentFateReport.forProcess` to capture independently sampled boundary
+   component/phase rates, and inspect its topology coverage diagnostics. See the
+   [component fate guide](../../docs/process/component_fate_report.md); an external
+   balance does not replace the internal recycle residual check.
 6. Run scenarios from independent verified baselines; report failures and gaps.
    Pass the reusable model and validation evidence to specialists. A thermodynamic
    operating point alone cannot establish installed capacity or a safe operating limit.
@@ -187,7 +191,7 @@ Choose `includeStreamSummary` for pressure, temperature, rates and gas fraction,
 or `includeOperatingReport` when component fractions are needed.
 
 ## Output Format
-- **Java**: runnable `main()` method, Java 8 compatible (NO `var`, `List.of()`, `String.repeat()`, or any Java 9+ syntax). All types explicitly declared.
+- **Java**: runnable `main()` method, compatible with the Java 17 core target. Use no APIs newer than the module target.
 - **Python (Jupyter or runner scripts inside this repo)**: use `devtools/neqsim_dev_setup.py`, `neqsim_init(...)`, and `ns.*` / `ns.JClass(...)` so the simulation uses workspace Java classes from `target/classes`.
 - **Published external/Colab examples only**: the installed `neqsim` package gateway may be used when the notebook is intentionally demonstrating the released package rather than local workspace changes.
 
@@ -206,6 +210,12 @@ in one `getSimulationVariable` call. Follow the batch example in the
   `mole`, `feed`, `oil` to `aqueous` transfers a fraction of the source oil phase;
   reverse the pair for water in oil. Follow `neqsim-produced-water-and-solids-separation`
   for dispersed versus dissolved inlet accounting.
+- Passive aqueous tracers: verify installed `Stream.setAqueousTracer` support, run
+  `AqueousTracerProcessSupport.requireSupported(process)`, then inspect native
+  per-outlet tracer/water balances and raw recycle tracer residuals. Follow the
+  [native tracer guide](../../docs/process/aqueous_tracer_transport.md) for
+  dry residue, rewetting and explicit mg/kg/PTB bases. An external ledger is not
+  engine transport; dynamic vessel tracer inventories and density coupling remain unqualified.
 - Recycles: prefer `makeRecycles()` / `setAutoRecycles(true)` for supported mixer/manifold loops. Use explicit tears only when required, with documented physical routing and convergence evidence.
 - Recompression: route every scrubber liquid to an appropriate pressure section or explicit terminal drain/product. Include physical letdown/pumping for pressure mismatch and account for its heat/work. Never use a TP setter to imply free pressure rise. Prefer automatic tears through mixer/manifold inlets; consult `neqsim-platform-modeling` and the model-build contract for initialization and validation.
 - Adjusters: `Adjuster("name")` → `setAdjustedVariable(equipment, "methodName")` → `setTargetVariable(stream, "methodName", targetValue)`
@@ -305,7 +315,7 @@ double minColdUtility = pinch.getMinColdUtility();
 ```
 
 ## Shared Skills
-- Java 8 rules: See `neqsim-java8-rules` skill
+- Java rules: See `neqsim-java-rules` skill
 - API patterns: See `neqsim-api-patterns` skill for fluid/equipment usage
 - Distillation design: See `neqsim-distillation-design` skill for column setup and solver selection
 - Heat integration: See `neqsim-heat-integration` skill for pinch analysis and HEN synthesis

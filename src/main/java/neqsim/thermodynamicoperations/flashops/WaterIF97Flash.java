@@ -8,8 +8,8 @@ import neqsim.thermo.util.steam.Iapws_if97;
 
 /**
  * Pure-water PH and PS inversion of the compact IF97 forward functions. The IAPWS revised industrial formulation (2007,
- * Regions 1, 2 and 4, equations 7, 15 and 31) supplies the property branches and saturation temperature. At saturation
- * the extensive property balance gives the vapor fraction directly, since the two phases have equal molar masses.
+ * Regions 1-4, equations 7, 15, 28 and 31) supplies the property branches and saturation temperature. At saturation the
+ * extensive property balance gives the vapor fraction directly, since the two phases have equal molar masses.
  *
  * @author Even Solbraa
  * @version 1.0
@@ -56,11 +56,11 @@ public final class WaterIF97Flash extends Flash {
     double target = specification / (1000.0 * mass);
     double p = system.getPressure() / 10.0;
     if (!(mass > 0) || !Double.isFinite(mass) || !Double.isFinite(target) || !Double.isFinite(p)
-        || p < Iapws_if97.psat_t(273.15) || p > Iapws_if97.psat_t(623.15)) {
+        || p < Iapws_if97.psat_t(273.15) || p > Iapws_if97.MAX_PRESSURE) {
       throw new IllegalArgumentException(
-          "IF97 PH/PS requires positive mass, a finite target and saturation in 273.15-623.15 K");
+          "IF97 PH/PS requires positive mass, a finite target and valid pressure up to 100 MPa");
     }
-    double ts = Math.max(273.15, Math.min(623.15, Iapws_if97.tsat_p(p)));
+    double ts = Iapws_if97.branchTemperature(p);
     double lower = property(p, ts, true);
     double upper = property(p, ts, false);
     double tolerance = 1e-10 * Math.max(1.0, Math.abs(target));
@@ -80,7 +80,7 @@ public final class WaterIF97Flash extends Flash {
    *
    * @param p pressure in MPa
    * @param temperature temperature in K
-   * @param liquid true for Region 1
+   * @param liquid true for the liquid branch
    * @return enthalpy in kJ/kg or entropy in kJ/(kg K)
    */
   private double property(double p, double temperature, boolean liquid) {
@@ -94,13 +94,13 @@ public final class WaterIF97Flash extends Flash {
    * @param target specific IF97 target
    * @param low lower temperature in K
    * @param high upper temperature in K
-   * @param liquid true for Region 1
+   * @param liquid true for the liquid branch
    * @param tolerance absolute property tolerance on the IF97 basis
    * @return converged temperature in K
    */
   private double invert(double p, double target, double low, double high, boolean liquid, double tolerance) {
     if (target < property(p, low, liquid) - tolerance || target > property(p, high, liquid) + tolerance) {
-      throw new IllegalArgumentException("Target outside implemented IF97 Regions 1 and 2");
+      throw new IllegalArgumentException("Target outside implemented IF97 Regions 1-3");
     }
     double t = 0.5 * (low + high);
     for (int i = 0; i < 64; i++) {

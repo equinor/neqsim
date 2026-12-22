@@ -152,7 +152,7 @@ pre-commit run --all-files
 ```
 
 > The Python hooks require `uv` and use the `devtools` project and its lockfile. The Java hooks
-> use the Maven wrapper and a local JDK (Java 17 or newer for PMD). The PMD hook runs
+> use the Maven wrapper and a local JDK (JDK 21 or newer for the modern build). The PMD hook runs
 > `pmd:check` with one rule, without compiling Java or running tests. The Java hooks are
 > **not** run by pre-commit.ci, which has no JVM —
 > formatting is checked by the `Pre-commit checks` GitHub Action instead.
@@ -201,7 +201,7 @@ NeqSim embraces AI-assisted development. PRs generated with the help of AI codin
 **What makes a great AI-assisted PR:**
 
 - A focused change (one issue/topic per PR, same as any contribution)
-- Java 8 compatible code (see `AGENTS.md` for forbidden Java 9+ features)
+- Java code compatible with the supported Java 17 core target and Java 21 MCP target
 - Passing tests (`mvnw.cmd test` on Windows, `./mvnw test` on Linux/Mac)
 - Physical/engineering correctness verified (not just "compiles and runs")
 
@@ -249,15 +249,15 @@ The relevant settings are:
 },
 "java.format.settings.url": "${workspaceFolder}/.config/neqsim_formatter.xml",
 "java.format.settings.profile": "neqsim_formatter",
-"java.checkstyle.version": "12.3.1",
+"java.checkstyle.version": "14.5.0",
 "java.checkstyle.configuration": "${workspaceFolder}/.config/checkstyle_neqsim.xml"
 ```
 
-Code Health runs on Java 17. Keep the Checkstyle version in this example,
+Code Health runs on JDK 21. Keep the Checkstyle version in this example,
 `pom-process.xml` and `.vscode/settings.json` aligned. Checkstyle 13 and later
 [require Java 21](https://checkstyle.org/#JRE_and_JDK). Before upgrading, run
-`./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process checkstyle:check pmd:check`
-on Java 17.
+`./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process validate checkstyle:check pmd:check`
+on JDK 21 or newer.
 
 Use `./mvnw spotless:apply` (Windows: `mvnw.cmd spotless:apply`) as the formatting
 authority, then run `spotless:check` before pushing. Do not re-enable Java format-on-save as a

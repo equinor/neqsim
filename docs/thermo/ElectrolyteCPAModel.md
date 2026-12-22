@@ -31,6 +31,30 @@ double gamma = system.getPhase("aqueous").getMolalMeanIonicActivity(1, 2);
 double rho = system.getPhase("aqueous").getDensity();
 ```
 
+### Petroleum cuts and oil density
+
+Both overloads of `SystemElectrolyteCPAstatoil.addTBPfraction` use
+`SystemSrkCPAstatoil` for the isolated hydrocarbon at 15 °C and reference
+pressure. The neutral cut has no association sites or ions. The molecular
+model shares its attractive term and gives the liquid molar volume needed
+to fit the Rackett parameter from the supplied density. Previously, evaluating
+electrostatic derivatives at the placeholder cut's zero permittivity could
+return an ideal-gas reference volume and disable the density correction.
+
+The mixture still uses electrolyte CPA. After a flash, call `initProperties()`
+before reading the corrected oil density with `getDensity("kg/m3")`. Recreate
+previously characterized fluids from the original cut data to refit their
+parameters. The change applies to the reference calculation even when the
+mixture contains salt. It leaves the MM model's volume-correction default
+unchanged.
+
+In the [salt-free oil example](https://github.com/EvenSol/NeqSim-Colab/issues/580)
+at 60 °C and 30 bara, corrected oil density changes from 687.9 to 776.0 kg/m³,
+compared with 775.9 kg/m³ for molecular CPA. This is a comparison between
+models. It does not establish the accuracy of brine partitioning for methanol
+or MEG. That requires liquid-liquid equilibrium data for the relevant oil,
+salt composition, temperature and pressure.
+
 ### Automatic sodium chloride joint fit
 
 The first initialization selects CPA rule 10 if no rule has been specified.

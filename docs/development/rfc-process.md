@@ -15,6 +15,13 @@ Use an NRC for the change classes listed in `GOVERNANCE.md`, especially public
 contract incompatibilities, schema major versions, canonical identity changes,
 and safety or qualification semantics.
 
+For a proposed removal, first verify whether the affected contract has shipped
+or was explicitly committed to external consumers. An in-repository module or
+configured publishing workflow is not proof of publication. A change to an
+unreleased, uncommitted API does not require an NRC solely on public-contract
+compatibility grounds; independent NRC triggers listed in `GOVERNANCE.md`
+still apply.
+
 ## Workflow
 
 1. Create `docs/rfcs/NNNN-short-title.md` from the template below.

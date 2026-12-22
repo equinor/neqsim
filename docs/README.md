@@ -378,7 +378,6 @@ Specialized guides for advanced features and use cases:
 | Interface | Supported runtime | Boundary |
 | --- | --- | --- |
 | Default Java artifact | Java 17+ | The `neqsim` artifact targets Java 17 bytecode. |
-| Java 8 compatibility artifact | Java 8+ | Use the separate `-Java8` artifact built from `pomJava8.xml`. |
 | Python | Python 3.9+ with a JVM bridge | Use the `neqsim` package through JPype. |
 | MATLAB | Compatible JVM | Use the Java interface. |
 

@@ -2,6 +2,7 @@ package neqsim.process.util.monitor;
 
 import java.util.HashMap;
 import neqsim.process.equipment.tank.Tank;
+import neqsim.thermo.util.readwrite.Value;
 
 /**
  * TankResponse class provides a simple example of how to report information from a tank unit operation.

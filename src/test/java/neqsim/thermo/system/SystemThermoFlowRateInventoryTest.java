@@ -13,6 +13,28 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * @version 1.0
  */
 class SystemThermoFlowRateInventoryTest {
+  /** A rate addition changes the overall mole fractions used by the next mass-flow read. */
+  @Test
+  void rateAdditionUpdatesMassBeforeInitialization() {
+    SystemInterface fluid = new SystemSrkCPAstatoil(298.15, 10.0);
+    fluid.addComponent("methane", 1.0);
+    fluid.addComponent("n-heptane", 1.0);
+    fluid.addComponent("water", 1.0e-10);
+    fluid.setMixingRule(10);
+    fluid.setTotalFlowRate(1000.0, "kg/hr");
+
+    fluid.addComponent("water", 300.0, "kg/hr");
+    assertEquals(1300.0, fluid.getFlowRate("kg/hr"), 1.0e-8);
+    assertEquals(fluid.getComponent("water").getNumberOfmoles() / fluid.getTotalNumberOfMoles(),
+        fluid.getComponent("water").getz(), 1.0e-12);
+    fluid.addComponent("methanol", 50.0, "kg/hr");
+    assertEquals(1350.0, fluid.getFlowRate("kg/hr"), 1.0e-8);
+    fluid.addComponent("water", -100.0, "kg/hr");
+    assertEquals(1250.0, fluid.getFlowRate("kg/hr"), 1.0e-8);
+    fluid.init(0);
+    assertEquals(1250.0, fluid.getFlowRate("kg/hr"), 1.0e-8);
+  }
+
   /** Accurate same-rate and ordinary updates must not unnecessarily clear and rebuild the inventory. */
   @Test
   void positiveRebuildIsReservedForInaccurateDifferenceUpdates() {
