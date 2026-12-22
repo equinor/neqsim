@@ -27,8 +27,6 @@
 	<properties>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-		<!-- Core language level; the build runs on JDK 21 or newer. -->
-		<neqsim.java.release>17</neqsim.java.release>
 		<checkstyle.config.location>.config/checkstyle_neqsim.xml</checkstyle.config.location>
 		<!-- Checkstyle 13+ requires JDK 21 (https://checkstyle.org/#JRE_and_JDK). -->
 		<!-- Keep in sync with java.checkstyle.version in .vscode/settings.json -->
@@ -378,7 +376,8 @@
 				<artifactId>maven-compiler-plugin</artifactId>
 				<version>3.16.0</version>
 				<configuration>
-					<release>${neqsim.java.release}</release>
+					<release>17</release> <!-- The modern build requires JDK 21; output targets Java
+					17. -->
 					<encoding>${project.build.sourceEncoding}</encoding>
 					<!-- Uncomment below to get compiler warnings
 					<compilerArgs>
@@ -480,7 +479,6 @@
 				<artifactId>maven-pmd-plugin</artifactId>
 				<version>3.28.0</version>
 				<configuration>
-					<targetJdk>${neqsim.java.release}</targetJdk>
 					<rulesets>
 						<ruleset>${pmd.ruleset}</ruleset>
 					</rulesets>

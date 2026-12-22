@@ -62,9 +62,8 @@ Expand their rulesets once existing findings for the additional rules have been
 fixed or specifically suppressed with a reviewed reason. Do not use global warning
 count allowances. The optional pre-commit hook uses the same blocking PMD rule for
 core and MCP production and test sources. Run it with
-`pre-commit run pmd-unused-locals --all-files`. Core Maven PMD analysis uses the
-same Java 17 language level as the core compiler. The MCP POM's code-health profile
-scans the consolidated MCP sources.
+`pre-commit run pmd-unused-locals --all-files`. The core PMD configuration scans
+core sources; the MCP POM's code-health profile scans the consolidated MCP sources.
 
 ## NeqSim thermodynamic-state rules
 
