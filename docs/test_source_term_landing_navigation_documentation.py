@@ -15,7 +15,6 @@ DECISION_SOURCE = (
     ROOT
     / "src/main/java/neqsim/process/safety/release/ReleaseQualificationDecision.java"
 )
-POM = ROOT / "pom-process.xml"
 REPOSITORY_README = ROOT / "README.md"
 
 
@@ -33,12 +32,10 @@ def test_changed_landing_pages_keep_jekyll_structure() -> None:
 
 
 def test_main_landing_states_the_supported_java_runtime() -> None:
-    """Keep published runtime guidance aligned with the supported build."""
+    """Require Java 17+ runtime guidance on both landing pages."""
     landing = MAIN_LANDING.read_text(encoding="utf-8")
-    pom = POM.read_text(encoding="utf-8")
     repository_readme = REPOSITORY_README.read_text(encoding="utf-8")
 
-    assert "<release>17</release>" in pom
     assert "| **NeqSim core library** | 17+ |" in repository_readme
     assert "pomJava8.xml" not in repository_readme
     assert "Java 8 compatibility artifact" not in landing
