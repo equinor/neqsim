@@ -15,9 +15,9 @@ on:
       - "src/test/java/neqsim/process/dynamics/DynamicCapabilityBuiltInInventoryTest.java"
       - "docs/process/safety/**"
       - "devtools/validate_source_term_contract.py"
-      - "neqsim-agentic/pom.xml"
+      - "neqsim-mcp-server/src/main/java/**"
+      - "neqsim-mcp-server/src/test/java/**"
       - "neqsim-distribution/pom.xml"
-      - "neqsim-distribution/pomJava8.xml"
       - "neqsim-mcp-server/pom.xml"
       - "devtools/pyproject.toml"
       - "devtools/uv.lock"
@@ -53,7 +53,7 @@ jobs:
         env:
           SOURCE_TERM_TESTS: DynamicCapabilityBuiltInInventoryTest,HorizontalCylinderNaturalConvectionTest,PipeExternalConvectionTest,PipeInternalConvectionTest,RealGasPipeDecompressionTest,ReleaseFlowModelTest,ReleaseFlowFlashingTest,ReleaseFlowAdapterTest,EquilibriumSelectedSolidReleaseModelTest,IdealGasFannoPipeReleaseModelTest,DriftFluxHomogeneousEquilibriumReleaseModelTest,FiniteRateDriftFluxReleaseModelTest,ComponentSelectiveFiniteRateReleaseModelTest,RanzMarshallFiniteRateReleaseModelTest,PredictiveBubbleTransferZoneReleaseModelTest,ReleaseInventoryTest,ReleaseInventoryVuRefinementTest,ReleaseInventoryCpaIsolationTest,LeakModelTest,SourceTermFrameTest,ReleaseQualificationDecisionTest,SourceTermSessionTest,ReleaseFlowEnsembleTest,ReleaseFlowBenchmarkTest,HomogeneousEquilibriumExternalBenchmarkTest,HomogeneousEquilibriumDenseCo2BenchmarkTest,HomogeneousEquilibriumRichardsonBenchmarkTest
         run: |
-          ./mvnw -B -ntp spotless:check
+          bash devtools/run_spotless.sh check
           ./mvnw -B -ntp -pl :neqsim-thermo -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
           ./mvnw -B -ntp -pl :neqsim-process -Dtest="$SOURCE_TERM_TESTS" -Dsurefire.failIfNoSpecifiedTests=true test
           python3 - <<'PY'

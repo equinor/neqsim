@@ -15,13 +15,14 @@ Check that v3.32.0 is published before using its release assets or Maven coordin
 | Use case | Distribution | Required runtime |
 | --- | --- | --- |
 | New Maven or Gradle application | `com.equinor.neqsim:neqsim:3.32.0` | Java 17 or newer |
-| Existing Java 8 application | `neqsim-3.32.0-Java8.jar` release asset | Java 8 or newer |
-| Build or contribute to NeqSim | Repository source and Maven wrapper | Source must remain Java 8 compatible; CI covers Java 8 and 21 |
+| Existing Java 8 application using NeqSim 3.32.0 or earlier | Historical `neqsim-3.32.0-Java8.jar` release asset | Java 8 or newer |
+| Build or contribute to NeqSim | Repository source and Maven wrapper | Core targets Java 17; build with JDK 21 or newer |
 | Run the MCP server | MCP runner or container | Follow the [MCP server README](https://github.com/equinor/neqsim/tree/master/neqsim-mcp-server#readme) |
 
 The normal `neqsim-3.32.0.jar` release asset and Maven Central artifact require Java
-17 or newer. The separately published Java 8 asset exists for compatibility. Do not
-silently substitute one artifact for the other.
+17 or newer. The 3.32.0 Java 8 asset is the final legacy variant; future releases
+no longer publish Java 8 artifacts. Upgrade the runtime to Java 17 or newer to use
+future NeqSim releases.
 
 Install a suitable JDK and verify it with `java -version`. A separate Maven
 installation is not needed when building NeqSim itself because the repository includes
@@ -39,7 +40,8 @@ Add the current Maven Central artifact to your application's `pom.xml`:
 </dependency>
 ```
 
-Maven resolves NeqSim and its transitive dependencies. Java 8 users should instead
+Maven resolves NeqSim and its transitive dependencies. Users maintaining an existing
+Java 8 application on NeqSim 3.32.0 or earlier should instead
 download the explicit
 [`neqsim-3.32.0-Java8.jar`](https://github.com/equinor/neqsim/releases/download/v3.32.0/neqsim-3.32.0-Java8.jar)
 asset from the [v3.32.0 release](https://github.com/equinor/neqsim/releases/tag/v3.32.0).
@@ -227,9 +229,9 @@ uv run --project devtools --locked devtools/run_spotless.py check
 uv run --project devtools --locked devtools/check_documentation_search.py
 ```
 
-All contributed Java source must remain Java 8 compatible even when the build runs on
-a newer JDK. New behavior needs focused JUnit coverage, documentation impact must be
-assessed, and examples presented as complete programs must compile and execute.
+Core Java source targets Java 17, while MCP server source uses Java 21; build with
+JDK 21 or newer. New behavior needs focused JUnit coverage, documentation impact
+must be assessed, and examples presented as complete programs must compile and execute.
 
 The repository also provides a
 [development container](https://github.com/equinor/neqsim/tree/master/.devcontainer).

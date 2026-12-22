@@ -59,8 +59,7 @@ class Iso6976NumericalDocumentationTest(unittest.TestCase):
         molar_density = 101325.0 / (8.314510 * 288.15 * z)
         air_constants = (
             ROOT
-            / "neqsim-thermo/src/main/java/neqsim/thermo/"
-            "ThermodynamicConstantsInterface.java"
+            / "neqsim-thermo/src/main/java/neqsim/util/constants/PhysicalConstants.java"
         ).read_text(encoding="utf-8")
         self.assertRegex(air_constants, r"double molarMassAir = 28\.96546;")
         self.assertIn("28.96546", self.example)

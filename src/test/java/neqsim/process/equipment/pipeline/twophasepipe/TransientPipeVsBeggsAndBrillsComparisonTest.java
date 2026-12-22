@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -731,111 +730,6 @@ public class TransientPipeVsBeggsAndBrillsComparisonTest {
     // Both models should show heating (temperature rise)
     assertTrue(tempRiseBB > 0 || Math.abs(tempRiseBB) < 0.1,
         "Beggs & Brill should show heating or minimal temp change");
-  }
-
-  /**
-   * Compare adiabatic operation (no heat transfer).
-   *
-   * <p>
-   * When heat transfer is disabled, temperature changes should be due to Joule-Thomson effect only in TransientPipe,
-   * while Beggs & Brill should show no temperature change.
-   * </p>
-   */
-  @Test
-  @Disabled("Test disabled due to SRK EOS instability at extreme outlet conditions")
-  @DisplayName("Compare adiabatic operation - Joule-Thomson effect")
-  public void testAdiabaticJouleThomson() {
-    // High pressure gas with significant pressure drop
-    double temperature = 320.0; // K (47°C)
-    double pressure = 100.0; // bar - high pressure
-    int nSections = 20;
-
-    // Set up Beggs and Brill pipe - adiabatic
-    SystemInterface systemBB = createGasSystem(temperature, pressure);
-    flashAndInitialize(systemBB, 20000.0, "kg/hr"); // High flow for pressure drop
-
-    Stream streamBB = new Stream("feedBB", systemBB);
-    PipeBeggsAndBrills pipeBB = new PipeBeggsAndBrills("BeggsBrill", streamBB);
-    pipeBB.setDiameter(0.1016); // 4 inch - smaller for more pressure drop
-    pipeBB.setLength(10000.0); // 10 km
-    pipeBB.setElevation(0.0);
-    pipeBB.setPipeWallRoughness(1e-5);
-    pipeBB.setNumberOfIncrements(nSections);
-    // Default is adiabatic (runAdiabatic = true), no heat transfer setup needed
-
-    ProcessSystem processBB = new ProcessSystem();
-    processBB.add(streamBB);
-    processBB.add(pipeBB);
-    processBB.run();
-
-    double outletTempBB = pipeBB.getOutletTemperature(); // K
-    double outletPressureBB = pipeBB.getOutletPressure(); // bar
-    double pressureDropBB = pressure - outletPressureBB;
-    double tempChangeBB = outletTempBB - temperature;
-
-    // Set up TransientPipe with Joule-Thomson effect only (no heat transfer to ambient)
-    SystemInterface systemTP = createGasSystem(temperature, pressure);
-    flashAndInitialize(systemTP, 20000.0, "kg/hr");
-
-    Stream streamTP = new Stream("feedTP", systemTP);
-    streamTP.run();
-
-    TransientPipe pipeTP = new TransientPipe("TransientPipe", streamTP);
-    pipeTP.setDiameter(0.1016);
-    pipeTP.setLength(10000.0);
-    pipeTP.setRoughness(1e-5);
-    pipeTP.setNumberOfSections(nSections);
-    pipeTP.setInclinationProfile(createUniformInclinationProfile(nSections, 0.0));
-    pipeTP.setOutletBoundaryCondition(TransientPipe.BoundaryCondition.CONSTANT_PRESSURE);
-    pipeTP.setOutletPressure(outletPressureBB); // bara
-    pipeTP.setMaxSimulationTime(600.0);
-
-    // Enable energy equation but with minimal ambient heat transfer
-    // This isolates the Joule-Thomson effect
-    // JT coefficient is now auto-calculated from gas phase thermodynamics
-    pipeTP.setIncludeHeatTransfer(true);
-    pipeTP.setAmbientTemperature(temperature); // Same as inlet - no driving force
-    pipeTP.setOverallHeatTransferCoeff(0.1); // Very small but non-zero for numerical stability
-
-    pipeTP.run();
-
-    double[] tempProfileTP = pipeTP.getTemperatureProfile();
-    double[] pressureProfileTP = pipeTP.getPressureProfile();
-    assertNotNull(tempProfileTP, "TransientPipe should produce temperature profile");
-
-    double inletTempTP = tempProfileTP[0];
-    double outletTempTP = tempProfileTP[tempProfileTP.length - 1];
-    double tempChangeTP = outletTempTP - inletTempTP;
-    double inletPressureTP = pressureProfileTP[0] / 1e5;
-    double outletPressureTP = pressureProfileTP[pressureProfileTP.length - 1] / 1e5;
-    double pressureDropTP = inletPressureTP - outletPressureTP;
-
-    // Calculate expected JT cooling
-    double muJT = 1e-6; // K/Pa
-    double expectedJTCooling = muJT * pressureDropBB * 1e5; // Convert bar to Pa
-
-    // Document comparison results
-    logger.info("\n=== Adiabatic Operation: Joule-Thomson Effect ===");
-    logger.info("Conditions:");
-    logger.info("  Inlet temperature: " + String.format("%.2f", temperature) + " K");
-    logger.info("  Inlet pressure: " + String.format("%.1f", pressure) + " bar");
-    logger.info("  Pipe length: 10000 m");
-    logger.info("\nPressure Drop:");
-    logger.info("  Beggs & Brill: " + String.format("%.2f", pressureDropBB) + " bar");
-    logger.info("  TransientPipe: " + String.format("%.2f", pressureDropTP) + " bar");
-    logger.info("\nTemperature Change:");
-    logger.info("Beggs & Brill (adiabatic - no JT):");
-    logger.info("  Outlet temperature: " + String.format("%.2f", outletTempBB) + " K");
-    logger.info("  Temperature change: " + String.format("%.2f", tempChangeBB) + " K");
-    logger.info("TransientPipe (with JT effect, μ_JT = 1e-6 K/Pa):");
-    logger.info("  Outlet temperature: " + String.format("%.2f", outletTempTP) + " K");
-    logger.info("  Temperature change: " + String.format("%.2f", tempChangeTP) + " K");
-    logger.info("  Expected JT cooling: " + String.format("%.2f", expectedJTCooling) + " K");
-    logger.info("\nNote: Beggs & Brill adiabatic mode has no JT effect.");
-    logger.info("TransientPipe energy equation includes JT cooling during gas expansion.");
-
-    // B&B adiabatic should have minimal temp change
-    assertTrue(Math.abs(tempChangeBB) < 1.0, "Beggs & Brill adiabatic should have minimal temperature change");
   }
 
   /**

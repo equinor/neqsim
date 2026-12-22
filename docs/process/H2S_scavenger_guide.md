@@ -95,7 +95,7 @@ public final class H2SScavengerQuickStart {
 }
 ```
 
-The literal program is compiled with Java 8 settings and run with assertions enabled by
+The literal program is compiled with Java 17 settings and run with assertions enabled by
 [`H2SScavengerDocumentationTest`](../../src/test/java/neqsim/documentation/H2SScavengerDocumentationTest.java):
 
 ```bash

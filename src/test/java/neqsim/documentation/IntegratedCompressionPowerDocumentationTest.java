@@ -31,7 +31,7 @@ class IntegratedCompressionPowerDocumentationTest {
   Path temporaryDirectory;
 
   /**
-   * Executes the guide with Java 8 language syntax and assertions enabled.
+   * Executes the guide with Java 17 language syntax and assertions enabled.
    *
    * @throws Exception if reading, compilation or execution fails
    */
@@ -54,8 +54,8 @@ class IntegratedCompressionPowerDocumentationTest {
     String classPath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
       Boolean success = compiler.getTask(null, manager, diagnostics,
-          Arrays.asList("-source", "8", "-target", "8", "-classpath", classPath, "-d", temporaryDirectory.toString()),
-          null, manager.getJavaFileObjects(javaFile.toFile())).call();
+          Arrays.asList("--release", "17", "-classpath", classPath, "-d", temporaryDirectory.toString()), null,
+          manager.getJavaFileObjects(javaFile.toFile())).call();
       assertTrue(Boolean.TRUE.equals(success), diagnostics.getDiagnostics().toString());
     }
     try (URLClassLoader loader = new URLClassLoader(new URL[] {temporaryDirectory.toUri().toURL()},

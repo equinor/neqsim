@@ -360,13 +360,13 @@ def test_phase0_inventory_promotes_reporting_contracts(client):
     limitations = inventory.get("knownLimitations", {})
     records = limitations.get("coverageRecords", {})
     require(
-        inventory.get("inventoryVersion") == "1.52",
+        inventory.get("inventoryVersion") == "1.53",
         "inventory version drifted",
         inventory,
     )
     require(
-        limitations.get("contractTestedToolCount") == 53
-        and limitations.get("confirmedGapToolCount") == 1
+        limitations.get("contractTestedToolCount") == 54
+        and limitations.get("confirmedGapToolCount") == 0
         and limitations.get("contractPromotionCandidateCount") == 0,
         "reporting promotion accounting drifted",
         limitations,

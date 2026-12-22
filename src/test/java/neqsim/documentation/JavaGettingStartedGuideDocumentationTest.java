@@ -49,7 +49,6 @@ public class JavaGettingStartedGuideDocumentationTest extends neqsim.NeqSimTest 
     assertTrue(guide.contains("com.equinor.neqsim:neqsim:" + version),
         "Guide must reference the current release " + version);
     assertTrue(guide.contains("Java 17 or newer"));
-    assertTrue(guide.contains("Source must remain Java 8 compatible"));
     assertTrue(heaterSource.contains("public void setOutletTemperature(double temperature, String unit)"));
     assertTrue(compressorSource.contains("public void setOutletPressure(double pressure, String unit)"));
 
@@ -136,7 +135,7 @@ public class JavaGettingStartedGuideDocumentationTest extends neqsim.NeqSimTest 
   }
 
   /**
-   * Compile one extracted Markdown program with Java 8 syntax and the test classpath.
+   * Compile one extracted Markdown program with the supported Java target and the test classpath.
    *
    * @param compiler current JDK compiler
    * @param source extracted Java source
@@ -146,7 +145,7 @@ public class JavaGettingStartedGuideDocumentationTest extends neqsim.NeqSimTest 
   private void compile(JavaCompiler compiler, Path source, Path outputDirectory) throws Exception {
     DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<JavaFileObject>();
     String classPath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
-    Iterable<String> options = Arrays.asList("-source", "8", "-target", "8", "-classpath", classPath, "-d",
+    Iterable<String> options = Arrays.asList("--release", "17", "-classpath", classPath, "-d",
         outputDirectory.toString());
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
       Boolean successful = compiler

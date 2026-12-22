@@ -341,39 +341,6 @@ public class AcceleratedCPASolverTest {
     }
   }
 
-  /**
-   * Benchmark all four solvers on water-methanol binary.
-   */
-  @Test
-  public void testBenchmarkWaterMethanol() {
-    double[] temps = {300.0, 320.0, 340.0, 360.0, 380.0};
-    double pressure = 1.0;
-    int warmup = 3;
-    int repeats = 10;
-
-    String[] types = {"standard", "implicit", "broyden", "anderson"};
-
-    logger.info("\n=== CPA Solver Benchmark: Water-Methanol ===");
-    logger.printf(org.apache.logging.log4j.Level.INFO, "%-15s %8s%n", "Solver", "Time(ms)");
-    logger.info("----------------------------");
-    for (String type : types) {
-      for (int w = 0; w < warmup; w++) {
-        for (double temp : temps) {
-          runBinary(type, temp, pressure);
-        }
-      }
-      long start = System.nanoTime();
-      for (int r = 0; r < repeats; r++) {
-        for (double temp : temps) {
-          runBinary(type, temp, pressure);
-        }
-      }
-      long elapsed = System.nanoTime() - start;
-      double ms = elapsed / 1.0e6;
-      logger.printf(org.apache.logging.log4j.Level.INFO, "%-15s %8.2f%n", type, ms);
-    }
-  }
-
   private SystemInterface runSingle(String type, double temp, double pressure, String component) {
     SystemInterface sys;
     switch (type) {
@@ -402,42 +369,6 @@ public class AcceleratedCPASolverTest {
       throw new IllegalArgumentException();
     }
     sys.addComponent(component, 1.0);
-    sys.setMixingRule(10);
-    ThermodynamicOperations ops = new ThermodynamicOperations(sys);
-    ops.TPflash();
-    sys.initProperties();
-    return sys;
-  }
-
-  private SystemInterface runBinary(String type, double temp, double pressure) {
-    SystemInterface sys;
-    switch (type) {
-    case "standard":
-      sys = new SystemSrkCPAstatoil(temp, pressure);
-      break;
-    case "implicit":
-      sys = new SystemSrkCPAstatoilFullyImplicit(temp, pressure);
-      break;
-    case "broyden":
-      sys = new SystemSrkCPAstatoilBroydenImplicit(temp, pressure);
-      break;
-    case "anderson":
-      sys = new SystemSrkCPAstatoilAndersonMixing(temp, pressure);
-      break;
-    case "reduced":
-      sys = new SystemSrkCPAstatoilReduced(temp, pressure);
-      break;
-    case "anderson-reduced":
-      sys = new SystemSrkCPAstatoilAndersonReduced(temp, pressure);
-      break;
-    case "implicit-reduced":
-      sys = new SystemSrkCPAstatoilFullyImplicitReduced(temp, pressure);
-      break;
-    default:
-      throw new IllegalArgumentException();
-    }
-    sys.addComponent("water", 0.5);
-    sys.addComponent("methanol", 0.5);
     sys.setMixingRule(10);
     ThermodynamicOperations ops = new ThermodynamicOperations(sys);
     ops.TPflash();
@@ -530,185 +461,6 @@ public class AcceleratedCPASolverTest {
     default:
       throw new IllegalArgumentException("Unknown type: " + type);
     }
-  }
-
-  /**
-   * Comprehensive benchmark covering all 11 systems from the CPA paper. Collects timing and profiling data for all four
-   * solvers: standard, implicit, Broyden, Anderson.
-   */
-  @Test
-  public void testComprehensiveBenchmark() {
-    int warmup = 5;
-    int repeats = 20;
-
-    String[] solverTypes = {"standard", "implicit", "broyden", "anderson"};
-    String[] systemNames = {"Pure water", "Pure methanol", "Pure ethanol", "Pure acetic acid", "Water-methanol",
-        "Water-ethanol", "Water-acetic acid", "Water-ethanol-acetic acid", "NG + water", "NG + water + MEG",
-        "NG + water + TEG"};
-
-    double[][] timesMs = new double[systemNames.length][solverTypes.length];
-
-    logger.info("\n========= COMPREHENSIVE CPA SOLVER BENCHMARK =========\n");
-
-    for (int s = 0; s < systemNames.length; s++) {
-      final int sIdx = s;
-
-      for (int t = 0; t < solverTypes.length; t++) {
-        String solver = solverTypes[t];
-
-        // Reset profiling counters
-        if ("broyden".equals(solver)) {
-          PhaseSrkCPABroydenImplicit.resetProfileCounters();
-        } else if ("anderson".equals(solver)) {
-          PhaseSrkCPAandersonMixing.resetProfileCounters();
-        }
-
-        // Warmup
-        for (int w = 0; w < warmup; w++) {
-          runSystemCase(solver, sIdx);
-        }
-
-        // Reset again for timed runs
-        if ("broyden".equals(solver)) {
-          PhaseSrkCPABroydenImplicit.resetProfileCounters();
-        } else if ("anderson".equals(solver)) {
-          PhaseSrkCPAandersonMixing.resetProfileCounters();
-        }
-
-        // Timed runs
-        long start = System.nanoTime();
-        for (int r = 0; r < repeats; r++) {
-          runSystemCase(solver, sIdx);
-        }
-        long elapsed = System.nanoTime() - start;
-        timesMs[s][t] = elapsed / 1.0e6;
-      }
-    }
-
-    // Print summary table
-    logger.printf(org.apache.logging.log4j.Level.INFO, "%-30s %10s %10s %10s %10s | %7s %7s%n", "System", "Standard",
-        "Implicit", "Broyden", "Anderson", "SpB/Std", "SpA/Std");
-    logger.info("---------------------------------------------" + "-------------------------------------------");
-
-    for (int s = 0; s < systemNames.length; s++) {
-      double tStd = timesMs[s][0];
-      double tImpl = timesMs[s][1];
-      double tBroy = timesMs[s][2];
-      double tAndr = timesMs[s][3];
-      double speedupBroyden = tStd / tBroy;
-      double speedupAnderson = tStd / tAndr;
-      logger.printf(org.apache.logging.log4j.Level.INFO, "%-30s %8.1f ms %8.1f ms %8.1f ms %8.1f ms | %6.2fx %6.2fx%n",
-          systemNames[s], tStd, tImpl, tBroy, tAndr, speedupBroyden, speedupAnderson);
-    }
-
-    // Print profiling data for Broyden and Anderson (from last system)
-    logger.info("\n--- Broyden profiling (last system): " + PhaseSrkCPABroydenImplicit.getProfileSummary());
-    logger.info("--- Anderson profiling (last system): " + PhaseSrkCPAandersonMixing.getProfileSummary());
-
-    // Run profiling for each system individually
-    logger.info("\n=== Profiling Data Per System ===");
-    logger.printf(org.apache.logging.log4j.Level.INFO, "%-30s | %-60s%n", "System", "Broyden Profile");
-    logger.info("-------------------------------|" + "-------------------------------------------------------------");
-    for (int s = 0; s < systemNames.length; s++) {
-      PhaseSrkCPABroydenImplicit.resetProfileCounters();
-      for (int r = 0; r < repeats; r++) {
-        runSystemCase("broyden", s);
-      }
-      logger.printf(org.apache.logging.log4j.Level.INFO, "%-30s | %s%n", systemNames[s],
-          PhaseSrkCPABroydenImplicit.getProfileSummary());
-    }
-
-    logger.printf(org.apache.logging.log4j.Level.INFO, "%n%-30s | %-60s%n", "System", "Anderson Profile");
-    logger.info("-------------------------------|" + "-------------------------------------------------------------");
-    for (int s = 0; s < systemNames.length; s++) {
-      PhaseSrkCPAandersonMixing.resetProfileCounters();
-      for (int r = 0; r < repeats; r++) {
-        runSystemCase("anderson", s);
-      }
-      logger.printf(org.apache.logging.log4j.Level.INFO, "%-30s | %s%n", systemNames[s],
-          PhaseSrkCPAandersonMixing.getProfileSummary());
-    }
-  }
-
-  /**
-   * Run a single system case by index.
-   *
-   * @param solver solver type
-   * @param systemIndex 0-10 corresponding to the 11 system types
-   */
-  private void runSystemCase(String solver, int systemIndex) {
-    SystemInterface sys;
-    switch (systemIndex) {
-    case 0: // Pure water
-      sys = createSystem(solver, 298.15, 10.0);
-      sys.addComponent("water", 1.0);
-      break;
-    case 1: // Pure methanol
-      sys = createSystem(solver, 298.15, 1.0);
-      sys.addComponent("methanol", 1.0);
-      break;
-    case 2: // Pure ethanol
-      sys = createSystem(solver, 298.15, 1.0);
-      sys.addComponent("ethanol", 1.0);
-      break;
-    case 3: // Pure acetic acid
-      sys = createSystem(solver, 298.15, 1.0);
-      sys.addComponent("acetic acid", 1.0);
-      break;
-    case 4: // Water-methanol
-      sys = createSystem(solver, 350.0, 1.0);
-      sys.addComponent("water", 0.5);
-      sys.addComponent("methanol", 0.5);
-      break;
-    case 5: // Water-ethanol
-      sys = createSystem(solver, 350.0, 1.0);
-      sys.addComponent("water", 0.5);
-      sys.addComponent("ethanol", 0.5);
-      break;
-    case 6: // Water-acetic acid
-      sys = createSystem(solver, 350.0, 1.0);
-      sys.addComponent("water", 0.5);
-      sys.addComponent("acetic acid", 0.5);
-      break;
-    case 7: // Water-ethanol-acetic acid
-      sys = createSystem(solver, 350.0, 1.0);
-      sys.addComponent("water", 0.4);
-      sys.addComponent("ethanol", 0.3);
-      sys.addComponent("acetic acid", 0.3);
-      break;
-    case 8: // NG + water
-      sys = createSystem(solver, 313.15, 100.0);
-      sys.addComponent("methane", 0.85);
-      sys.addComponent("ethane", 0.07);
-      sys.addComponent("propane", 0.03);
-      sys.addComponent("water", 0.05);
-      sys.setMultiPhaseCheck(true);
-      break;
-    case 9: // NG + water + MEG
-      sys = createSystem(solver, 313.15, 100.0);
-      sys.addComponent("methane", 0.80);
-      sys.addComponent("ethane", 0.06);
-      sys.addComponent("propane", 0.03);
-      sys.addComponent("water", 0.07);
-      sys.addComponent("MEG", 0.04);
-      sys.setMultiPhaseCheck(true);
-      break;
-    case 10: // NG + water + TEG
-      sys = createSystem(solver, 313.15, 100.0);
-      sys.addComponent("methane", 0.80);
-      sys.addComponent("ethane", 0.06);
-      sys.addComponent("propane", 0.03);
-      sys.addComponent("water", 0.07);
-      sys.addComponent("TEG", 0.04);
-      sys.setMultiPhaseCheck(true);
-      break;
-    default:
-      throw new IllegalArgumentException("Unknown system index: " + systemIndex);
-    }
-    sys.setMixingRule(10);
-    ThermodynamicOperations ops = new ThermodynamicOperations(sys);
-    ops.TPflash();
-    sys.initProperties();
   }
 
   // ===================================================================
@@ -808,56 +560,6 @@ public class AcceleratedCPASolverTest {
     system.initProperties();
     double density = system.getDensity("kg/m3");
     assertTrue(density > 900 && density < 1100, "Water density should be ~997 kg/m3, got " + density);
-  }
-
-  /**
-   * Benchmark the reduced solver against all other solvers on all 11 systems. Verifies that the reduced solver gives
-   * correct results and measures speedup.
-   */
-  @Test
-  public void testBenchmarkReduced() {
-    int warmup = 5;
-    int repeats = 20;
-
-    String[] solverTypes = {"standard", "broyden", "reduced"};
-    String[] systemNames = {"Pure water", "Pure methanol", "Water-methanol", "Water-ethanol", "Water-EtOH-AcOH",
-        "NG + water", "NG + water + MEG", "NG + water + TEG"};
-    int[] systemIndices = {0, 1, 4, 5, 7, 8, 9, 10};
-
-    double[][] timesMs = new double[systemIndices.length][solverTypes.length];
-
-    logger.info("\n========= REDUCED SOLVER BENCHMARK =========\n");
-
-    for (int s = 0; s < systemIndices.length; s++) {
-      for (int t = 0; t < solverTypes.length; t++) {
-        String solver = solverTypes[t];
-        // Warmup
-        for (int w = 0; w < warmup; w++) {
-          runSystemCase(solver, systemIndices[s]);
-        }
-        // Timed
-        long start = System.nanoTime();
-        for (int r = 0; r < repeats; r++) {
-          runSystemCase(solver, systemIndices[s]);
-        }
-        long elapsed = System.nanoTime() - start;
-        timesMs[s][t] = elapsed / 1.0e6;
-      }
-    }
-
-    logger.printf(org.apache.logging.log4j.Level.INFO, "%-25s %10s %10s %10s | %8s %8s%n", "System", "Standard",
-        "Broyden", "Reduced", "SpR/Std", "SpR/Broy");
-    logger.info("------------------------------------------------------------------------------------");
-
-    for (int s = 0; s < systemIndices.length; s++) {
-      double tStd = timesMs[s][0];
-      double tBroy = timesMs[s][1];
-      double tRed = timesMs[s][2];
-      double spVsStd = tStd / tRed;
-      double spVsBroy = tBroy / tRed;
-      logger.printf(org.apache.logging.log4j.Level.INFO, "%-25s %8.1f ms %8.1f ms %8.1f ms | %7.2fx %7.2fx%n",
-          systemNames[s], tStd, tBroy, tRed, spVsStd, spVsBroy);
-    }
   }
 
   /**
@@ -997,59 +699,6 @@ public class AcceleratedCPASolverTest {
     assertTrue(density > 900 && density < 1100, "Water density should be ~997 kg/m3, got " + density);
   }
 
-  /**
-   * Benchmark the anderson-reduced solver against all other solvers on representative systems.
-   */
-  @Test
-  public void testBenchmarkAndersonReduced() {
-    int warmup = 5;
-    int repeats = 20;
-
-    String[] solverTypes = {"standard", "anderson", "reduced", "anderson-reduced"};
-    String[] systemNames = {"Pure water", "Pure methanol", "Water-methanol", "Water-ethanol", "Water-EtOH-AcOH",
-        "NG + water", "NG + water + MEG", "NG + water + TEG"};
-    int[] systemIndices = {0, 1, 4, 5, 7, 8, 9, 10};
-
-    double[][] timesMs = new double[systemIndices.length][solverTypes.length];
-
-    logger.info("\n========= ANDERSON-REDUCED SOLVER BENCHMARK =========\n");
-
-    for (int s = 0; s < systemIndices.length; s++) {
-      for (int t = 0; t < solverTypes.length; t++) {
-        String solver = solverTypes[t];
-        // Warmup
-        for (int w = 0; w < warmup; w++) {
-          runSystemCase(solver, systemIndices[s]);
-        }
-        // Timed
-        long start = System.nanoTime();
-        for (int r = 0; r < repeats; r++) {
-          runSystemCase(solver, systemIndices[s]);
-        }
-        long elapsed = System.nanoTime() - start;
-        timesMs[s][t] = elapsed / 1.0e6;
-      }
-    }
-
-    logger.printf(org.apache.logging.log4j.Level.INFO, "%-25s %10s %10s %10s %10s | %8s %8s%n", "System", "Standard",
-        "Anderson", "Reduced", "And+Red", "SpAR/Std", "SpAR/And");
-    logger.info("------------------------------------------------------------------------------------" + "------");
-
-    for (int s = 0; s < systemIndices.length; s++) {
-      double tStd = timesMs[s][0];
-      double tAnd = timesMs[s][1];
-      double tRed = timesMs[s][2];
-      double tAR = timesMs[s][3];
-      double spVsStd = tStd / tAR;
-      double spVsAnd = tAnd / tAR;
-      logger.printf(org.apache.logging.log4j.Level.INFO, "%-25s %8.1f ms %8.1f ms %8.1f ms %8.1f ms | %7.2fx %7.2fx%n",
-          systemNames[s], tStd, tAnd, tRed, tAR, spVsStd, spVsAnd);
-    }
-
-    // Print profiling data
-    logger.info("\n--- Anderson-Reduced profiling: " + PhaseSrkCPAandersonReduced.getProfileSummary());
-  }
-
   // ===================================================================
   // Tests for Fully Implicit + Reduced solver (Algorithm V)
   // ===================================================================
@@ -1142,59 +791,6 @@ public class AcceleratedCPASolverTest {
     assertTrue(density > 900 && density < 1100, "Water density should be ~997 kg/m3, got " + density);
   }
 
-  /**
-   * Benchmark the implicit-reduced solver against all other reduced-dimension solvers. Compares: standard, implicit,
-   * reduced (Broyden+reduced), anderson-reduced, implicit-reduced.
-   */
-  @Test
-  public void testBenchmarkImplicitReduced() {
-    int warmup = 5;
-    int repeats = 20;
-
-    String[] solverTypes = {"standard", "implicit", "reduced", "anderson-reduced", "implicit-reduced"};
-    String[] systemNames = {"Pure water", "Pure methanol", "Water-methanol", "Water-ethanol", "Water-EtOH-AcOH",
-        "NG + water", "NG + water + MEG", "NG + water + TEG"};
-    int[] systemIndices = {0, 1, 4, 5, 7, 8, 9, 10};
-
-    double[][] timesMs = new double[systemIndices.length][solverTypes.length];
-
-    logger.info("\n========= IMPLICIT-REDUCED SOLVER BENCHMARK =========\n");
-
-    for (int s = 0; s < systemIndices.length; s++) {
-      for (int t = 0; t < solverTypes.length; t++) {
-        String solver = solverTypes[t];
-        // Warmup
-        for (int w = 0; w < warmup; w++) {
-          runSystemCase(solver, systemIndices[s]);
-        }
-        // Timed
-        long start = System.nanoTime();
-        for (int r = 0; r < repeats; r++) {
-          runSystemCase(solver, systemIndices[s]);
-        }
-        long elapsed = System.nanoTime() - start;
-        timesMs[s][t] = elapsed / 1.0e6;
-      }
-    }
-
-    logger.printf(org.apache.logging.log4j.Level.INFO, "%-20s %8s %8s %8s %8s %8s | %7s %7s%n", "System", "Std", "Impl",
-        "Red", "And+R", "Impl+R", "IR/Std", "IR/Impl");
-    logger.info("------------------------------------------------------------------------------------" + "-----------");
-
-    for (int s = 0; s < systemIndices.length; s++) {
-      double tStd = timesMs[s][0];
-      double tImpl = timesMs[s][1];
-      double tRed = timesMs[s][2];
-      double tAR = timesMs[s][3];
-      double tIR = timesMs[s][4];
-      double spVsStd = tStd / tIR;
-      double spVsImpl = tImpl / tIR;
-      logger.printf(org.apache.logging.log4j.Level.INFO,
-          "%-20s %6.1fms %6.1fms %6.1fms %6.1fms %6.1fms | %6.2fx %6.2fx%n", systemNames[s], tStd, tImpl, tRed, tAR,
-          tIR, spVsStd, spVsImpl);
-    }
-  }
-
   // ===================================================================
   // TEG Dehydration Process Test — validates CPA solvers in a real
   // process simulation with absorber, flash, reboiler, and recycle.
@@ -1202,7 +798,7 @@ public class AcceleratedCPASolverTest {
 
   /**
    * Build and run a TEG dehydration process using the given CPA system type. Returns an array: [waterDewPointC,
-   * dryGasDensity_kgm3, richTEGwaterFraction, leanTEGwaterFraction].
+   * dryGasDensity_kgm3, richTEGwaterFraction, dryGasFlowRate_MSm3d].
    *
    * @param systemType CPA solver type string
    * @return array of key process results
@@ -1380,39 +976,20 @@ public class AcceleratedCPASolverTest {
   }
 
   /**
-   * Benchmark all CPA solver variants on the TEG dehydration process. Measures total process simulation time for
-   * standard, implicit, reduced, anderson-reduced, and implicit-reduced.
+   * Verify that the Anderson-reduced solver handles the dry feed and matches the standard TEG dehydration results.
    */
   @Test
-  public void testBenchmarkTEGDehydration() {
-    int warmup = 2;
-    int repeats = 5;
+  public void testTEGDehydrationAndersonReduced() {
+    double[] standard = runTEGDehydrationProcess("standard");
+    double[] anderson = runTEGDehydrationProcess("anderson-reduced");
 
-    String[] solverTypes = {"standard", "implicit", "reduced", "anderson-reduced", "implicit-reduced"};
-    double[] timesMs = new double[solverTypes.length];
-
-    logger.info("\n========= TEG DEHYDRATION PROCESS BENCHMARK =========\n");
-
-    for (int t = 0; t < solverTypes.length; t++) {
-      // Warmup
-      for (int w = 0; w < warmup; w++) {
-        runTEGDehydrationProcess(solverTypes[t]);
-      }
-      // Timed
-      long start = System.nanoTime();
-      for (int r = 0; r < repeats; r++) {
-        runTEGDehydrationProcess(solverTypes[t]);
-      }
-      long elapsed = System.nanoTime() - start;
-      timesMs[t] = elapsed / 1.0e6;
-    }
-
-    logger.printf(org.apache.logging.log4j.Level.INFO, "%-20s %10s | %8s%n", "Solver", "Time(ms)", "Speedup");
-    logger.info("------------------------------------------");
-    for (int t = 0; t < solverTypes.length; t++) {
-      double speedup = timesMs[0] / timesMs[t];
-      logger.printf(org.apache.logging.log4j.Level.INFO, "%-20s %8.0f ms | %6.2fx%n", solverTypes[t], timesMs[t],
-          speedup);
-    }
+    assertTrue(Double.isFinite(anderson[0]), "Water dew point should be finite");
+    assertTrue(anderson[1] > 0.0 && Double.isFinite(anderson[1]), "Dry gas density should be finite and positive");
+    assertEquals(standard[0], anderson[0], 0.5, "Water dew point should match within 0.5°C");
+    assertEquals(standard[1], anderson[1], Math.abs(standard[1]) * 1.0e-3, "Dry gas density should match within 0.1%");
+    assertEquals(standard[2], anderson[2], Math.abs(standard[2]) * 1.0e-3,
+        "Rich TEG water fraction should match within 0.1%");
+    assertEquals(standard[3], anderson[3], Math.abs(standard[3]) * 1.0e-4,
+        "Dry gas flow rate should match within 0.01%");
   }
 }

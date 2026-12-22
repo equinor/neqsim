@@ -160,12 +160,12 @@
 		<dependency>
 			<groupId>com.fasterxml.jackson.core</groupId>
 			<artifactId>jackson-databind</artifactId>
-			<version>2.23.0</version>
+			<version>2.23.1</version>
 		</dependency>
 		<dependency>
 			<groupId>com.fasterxml.jackson.dataformat</groupId>
 			<artifactId>jackson-dataformat-yaml</artifactId>
-			<version>2.23.0</version>
+			<version>2.23.1</version>
 		</dependency>
 	</dependencies>
 	<profiles>
@@ -191,11 +191,9 @@
 						<configuration>
 							<compileSourceRoots>
 								<compileSourceRoot>${project.basedir}/src/main/java</compileSourceRoot>
-								<compileSourceRoot>${project.basedir}/neqsim-agentic/src/main/java</compileSourceRoot>
 							</compileSourceRoots>
 							<testSourceRoots>
 								<testSourceRoot>${project.basedir}/src/test/java</testSourceRoot>
-								<testSourceRoot>${project.basedir}/neqsim-agentic/src/test/java</testSourceRoot>
 							</testSourceRoots>
 						</configuration>
 					</plugin>

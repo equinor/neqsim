@@ -37,7 +37,6 @@
 	<modules>
 		<module>neqsim-thermo/pom.xml</module>
 		<module>pom-process.xml</module>
-		<module>neqsim-agentic/pom.xml</module>
 		<module>neqsim-distribution/pom.xml</module>
 	</modules>
 	<build>

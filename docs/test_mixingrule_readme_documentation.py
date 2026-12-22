@@ -177,7 +177,7 @@ def test_literal_example_has_one_owner_and_one_marker() -> None:
     assert guide.count("./mvnw -Dtest=MixingRulePackageDocumentationTest test") == 1
     assert "private static final String MARKER = " in java_test
     assert "MixingRulePackageQuickStart.java" in java_test
-    assert re.search(r'"-source",\s*"8",\s*"-target",\s*"8"', java_test)
+    assert re.search(r'"--release",\s*"17"', java_test)
     assert "loader.setDefaultAssertionStatus(true);" in java_test
 
 

@@ -1,6 +1,6 @@
 ---
 title: "CO₂ Electrolyzer Executable Example"
-description: "Executable Java 8 example for CO2 conversion, selectivity, electrical duty, battery discharge, and downstream gas separation screening."
+description: "Executable Java 17 example for CO2 conversion, selectivity, electrical duty, battery discharge, and downstream gas separation screening."
 ---
 
 This example couples a `CO2Electrolyzer` to a pre-charged battery and a
@@ -136,7 +136,7 @@ public final class CO2ElectrolyzerQuickStart {
 ```
 
 Run the program with assertions enabled (`java -ea`). The exact published fence
-is compiled for Java 8 and executed by `CO2ElectrolyzerTest`.
+is compiled for Java 17 and executed by `CO2ElectrolyzerTest`.
 
 ## Qualification boundary
 

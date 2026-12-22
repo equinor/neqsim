@@ -229,7 +229,7 @@ purchased standard edition, project specification, and vendor documentation for 
 
 ## Complete Java example
 
-This Java 8 example runs a single-phase liquid pump with a vendor curve, checks NPSH, performs
+This Java 17 example runs a single-phase liquid pump with a vendor curve, checks NPSH, performs
 the API 610 screen, and exports the structured mechanical-design response. The inlet uses
 n-hexane so the actual-volume flow conversion is based on one stable liquid phase at the stated
 temperature and pressure. The example is silent and returns four finite, positive operating

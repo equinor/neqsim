@@ -44,8 +44,8 @@ THERMO_SOURCE_DIR = REPO_ROOT / "neqsim-thermo" / "src" / "main" / "java" / "neq
 THERMO_TEST_SOURCE_DIR = (
     REPO_ROOT / "neqsim-thermo" / "src" / "test" / "java" / "neqsim"
 )
-MCP_SOURCE_DIR = REPO_ROOT / "neqsim-agentic" / "src" / "main" / "java" / "neqsim"
-MCP_TEST_SOURCE_DIR = REPO_ROOT / "neqsim-agentic" / "src" / "test" / "java" / "neqsim"
+MCP_SOURCE_DIR = REPO_ROOT / "neqsim-mcp-server" / "src" / "main" / "java" / "neqsim"
+MCP_TEST_SOURCE_DIR = REPO_ROOT / "neqsim-mcp-server" / "src" / "test" / "java" / "neqsim"
 SCAN_DIRS = (
     REPO_ROOT / ".github" / "skills",
     REPO_ROOT / ".github" / "agents",

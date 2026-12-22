@@ -415,7 +415,6 @@ def test_to_python():
     # Check entrainment is set
     assert "setEntrainment" in py_code
     print("  PASS")
-    return py_code
 
 
 def test_feed_composition_emitted():
@@ -437,7 +436,6 @@ def test_feed_composition_emitted():
     assert '"Methane": 0.8' in py_code
     assert '"CO2": 0.03' in py_code
     print("  PASS")
-    return py_code
 
 
 def test_feed_composition_in_json():
@@ -456,7 +454,6 @@ def test_feed_composition_in_json():
     assert abs(comp.get("Methane", 0.0) - 0.80) < 1e-9
     assert abs(comp.get("CO2", 0.0) - 0.03) < 1e-9
     print("  PASS")
-    return js
 
 
 def test_to_notebook():
@@ -480,7 +477,6 @@ def test_to_notebook():
     assert "HP Separator" in all_md
     assert "Compressor" in all_md or "Export Compressor" in all_md
     print("  PASS")
-    return nb
 
 
 def test_save_notebook():
@@ -514,7 +510,6 @@ def test_to_eot_simulator():
     assert "get_compressor" in eot_code
     assert "get_separator" in eot_code
     print("  PASS")
-    return eot_code
 
 
 def test_save_eot_simulator():
@@ -687,7 +682,6 @@ def test_to_json():
     assert adj_props.get("tolerance") == 0.5
 
     print("  PASS")
-    return result
 
 
 def test_operation_handler_registry_documents_mapping_strategy():

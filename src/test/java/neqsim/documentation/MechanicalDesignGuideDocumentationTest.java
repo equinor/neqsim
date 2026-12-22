@@ -142,7 +142,7 @@ class MechanicalDesignGuideDocumentationTest {
     StringWriter diagnostics = new StringWriter();
     try (StandardJavaFileManager fileManager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
       List<String> options = Arrays.asList("-classpath", System.getProperty("java.class.path"), "-d",
-          classesDirectory.toString(), "-source", "8", "-target", "8");
+          classesDirectory.toString(), "--release", "17");
       Boolean compiled = compiler
           .getTask(diagnostics, fileManager, null, options, null, fileManager.getJavaFileObjects(javaFile.toFile()))
           .call();

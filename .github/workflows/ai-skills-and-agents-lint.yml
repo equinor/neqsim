@@ -32,7 +32,7 @@ on:
       - "src/main/java/neqsim/**"
       - "neqsim-thermo/src/main/java/neqsim/**"
       - "devtools/tests/test_agent_eval.py"
-      - "neqsim-agentic/src/**"
+      - "neqsim-mcp-server/src/**"
       - ".github/workflows/ai-skills-and-agents-lint.yml"
   push:
     branches: [master]
@@ -45,7 +45,7 @@ on:
       - "devtools/tests/discovery/**"
       - "src/main/java/neqsim/**"
       - "neqsim-thermo/src/main/java/neqsim/**"
-      - "neqsim-agentic/src/**"
+      - "neqsim-mcp-server/src/**"
 
 jobs:
   verify:

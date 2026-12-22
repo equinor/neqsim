@@ -33,10 +33,10 @@ The implementation currently reports invalid parameter combinations rather than
 throwing a validation exception. Validate configuration before construction and
 do not treat a returned array from an invalid configuration as qualified output.
 
-## Executable Java 8 example
+## Executable Java 17 example
 
 `DataSmootherTest#documentationExampleCompilesAndRuns` extracts this sole Java
-fence, compiles it with Java 8 source settings, enables assertions, and executes
+fence, compiles it with Java 17 source settings, enables assertions, and executes
 `main`. The numerical reference values are also protected by the existing direct
 unit test.
 

@@ -132,7 +132,7 @@ class AstmD6377DocumentationContractTest(unittest.TestCase):
             "vaporPressure.getMethodRVP()",
             "JAVA_FENCE",
             "ToolProvider.getSystemJavaCompiler()",
-            '"-source", "8", "-target", "8"',
+            '"--release", "17"',
             "setDefaultAssertionStatus(true)",
         )
         for call in calls:

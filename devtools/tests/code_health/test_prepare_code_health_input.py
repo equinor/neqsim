@@ -92,7 +92,7 @@ class AnalysisInputTests(unittest.TestCase):
             self.root / "target/code-health-input",
             [
                 self.root / "neqsim-thermo/target/classes",
-                self.root / "neqsim-agentic/target/classes",
+                self.root / "neqsim-mcp-server/target/classes",
             ],
         )
 

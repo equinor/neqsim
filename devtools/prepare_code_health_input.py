@@ -96,7 +96,7 @@ def main(argv=None) -> int:
         if args.classes is None:
             additional = [
                 ROOT / "neqsim-thermo/target/classes",
-                ROOT / "neqsim-agentic/target/classes",
+                ROOT / "neqsim-mcp-server/target/classes",
                 *additional,
             ]
         manifest = prepare(classes, args.output, additional)

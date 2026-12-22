@@ -87,7 +87,7 @@ public class DataSmootherTest {
   }
 
   /**
-   * Compile the extracted Markdown program with Java 8 syntax and the test classpath.
+   * Compile the extracted Markdown program with Java 17 syntax and the test classpath.
    *
    * @param compiler current JDK compiler
    * @param source extracted Java source
@@ -96,7 +96,7 @@ public class DataSmootherTest {
   private void compile(JavaCompiler compiler, Path source) throws Exception {
     DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<JavaFileObject>();
     String classPath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
-    Iterable<String> options = Arrays.asList("-source", "8", "-target", "8", "-classpath", classPath, "-d",
+    Iterable<String> options = Arrays.asList("--release", "17", "-classpath", classPath, "-d",
         temporaryDirectory.toString());
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
       Boolean successful = compiler

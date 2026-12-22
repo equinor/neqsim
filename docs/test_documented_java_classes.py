@@ -16,8 +16,8 @@ SOURCE_ROOTS = (
     ROOT / "src/test/java",
     ROOT / "neqsim-thermo/src/main/java",
     ROOT / "neqsim-thermo/src/test/java",
-    ROOT / "neqsim-agentic/src/main/java",
-    ROOT / "neqsim-agentic/src/test/java",
+    ROOT / "neqsim-mcp-server/src/main/java",
+    ROOT / "neqsim-mcp-server/src/test/java",
 )
 FENCE = re.compile(r"^```(?:java|python)\s*\n(.*?)^```\s*$", re.MULTILINE | re.DOTALL)
 REFERENCE = re.compile(r"\b(?:jneqsim|neqsim)(?:\.[A-Za-z_$][\w$]*)+")

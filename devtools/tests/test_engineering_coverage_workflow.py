@@ -11,7 +11,7 @@ import yaml
 WORKFLOW = Path(__file__).resolve().parents[2] / (
     ".github/workflows/ai-engineering-capability-coverage.yml"
 )
-INVENTORY = "neqsim-agentic/src/main/resources/neqsim/mcp/engineering-coverage.json"
+INVENTORY = "neqsim-mcp-server/src/main/resources/neqsim/mcp/engineering-coverage.json"
 
 
 def test_inventory_writes_require_an_internal_non_dependabot_pull_request():
@@ -57,7 +57,7 @@ def test_validated_inventory_is_retained_before_any_optional_push():
     assert generator < tests < upload_index
     assert upload["with"]["path"] == INVENTORY
     assert upload["with"]["if-no-files-found"] == "error"
-    assert "if" not in upload, "Retain validated output for every supported event"
+    assert upload["if"] == "steps.detect.outputs.rebuild == 'true'"
     assert not any(step.get("continue-on-error", False) for step in steps)
     assert all(
         upload_index < i
@@ -66,11 +66,67 @@ def test_validated_inventory_is_retained_before_any_optional_push():
     )
 
 
+def test_manual_run_forces_rebuild_and_other_events_compare_commits():
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    events = workflow.get("on", workflow.get(True))
+    assert "workflow_dispatch" in events
+    steps = workflow["jobs"]["coverage"]["steps"]
+    detector = next(step for step in steps if step.get("id") == "detect")
+    assert '"$EVENT_NAME" = "workflow_dispatch"' in detector["run"]
+    assert 'echo "rebuild=true"' in detector["run"]
+    assert (
+        'check_engineering_coverage_changes.py "$BASE_SHA" "$HEAD_SHA"'
+        in detector["run"]
+    )
+    assert 'git fetch --no-tags --depth=1 origin "$BASE_SHA" ||' in detector["run"]
+    assert detector["env"]["BASE_SHA"].startswith("${{")
+    rebuild_steps = [
+        step
+        for step in steps
+        if any(
+            name in step.get("name", "")
+            for name in (
+                "Rebuild and validate",
+                "Verify engineering",
+                "Retain validated",
+            )
+        )
+    ]
+    assert len(rebuild_steps) == 3
+    assert all(
+        step["if"] == "steps.detect.outputs.rebuild == 'true'" for step in rebuild_steps
+    )
+
+
+@pytest.mark.parametrize("event", ["pull_request", "workflow_dispatch"])
+def test_missing_detector_or_manual_run_forces_rebuild(tmp_path, event):
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    detector = next(
+        step
+        for step in workflow["jobs"]["coverage"]["steps"]
+        if step.get("id") == "detect"
+    )
+    output = tmp_path / "output"
+    subprocess.run(
+        ["bash", "-e", "-c", detector["run"]],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "EVENT_NAME": event,
+            "BASE_SHA": "",
+            "HEAD_SHA": "",
+            "GITHUB_OUTPUT": str(output),
+        },
+        check=True,
+        capture_output=True,
+    )
+    assert output.read_text(encoding="utf-8").strip() == "rebuild=true"
+
+
 def _git(cwd, *args):
     return subprocess.run(
         ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
     ).stdout.strip()
-
 
 
 def _bare_git(cwd, *args):

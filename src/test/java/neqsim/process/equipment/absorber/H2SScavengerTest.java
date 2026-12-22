@@ -144,48 +144,6 @@ public class H2SScavengerTest extends neqsim.NeqSimTest {
   }
 
   @Test
-  @DisplayName("Test effect of contact time")
-  void testContactTimeEffect() {
-    logger.info("\n=== Contact Time Effect Test ===");
-
-    double[] contactTimes = {5.0, 15.0, 30.0, 60.0, 120.0};
-
-    for (double ct : contactTimes) {
-      H2SScavenger scavenger = new H2SScavenger("Scavenger", feedStream);
-      scavenger.setScavengerType(ScavengerType.TRIAZINE);
-      scavenger.setScavengerInjectionRate(50.0, "l/hr");
-      scavenger.setScavengerConcentration(0.5);
-      scavenger.setContactTime(ct);
-
-      scavenger.run();
-
-      logger.info(
-          String.format("Contact Time: %.0f s -> Efficiency: %.1f%%", ct, scavenger.getH2SRemovalEfficiencyPercent()));
-    }
-  }
-
-  @Test
-  @DisplayName("Test effect of mixing efficiency")
-  void testMixingEfficiencyEffect() {
-    logger.info("\n=== Mixing Efficiency Effect Test ===");
-
-    double[] mixingEfficiencies = {0.3, 0.5, 0.7, 0.85, 1.0};
-
-    for (double me : mixingEfficiencies) {
-      H2SScavenger scavenger = new H2SScavenger("Scavenger", feedStream);
-      scavenger.setScavengerType(ScavengerType.TRIAZINE);
-      scavenger.setScavengerInjectionRate(50.0, "l/hr");
-      scavenger.setScavengerConcentration(0.5);
-      scavenger.setMixingEfficiency(me);
-
-      scavenger.run();
-
-      logger.info(String.format("Mixing Efficiency: %.0f%% -> Removal: %.1f%%", me * 100,
-          scavenger.getH2SRemovalEfficiencyPercent()));
-    }
-  }
-
-  @Test
   @DisplayName("Test integration with ProcessSystem")
   void testProcessSystemIntegration() {
     ProcessSystem process = new ProcessSystem("H2S Treatment Process");

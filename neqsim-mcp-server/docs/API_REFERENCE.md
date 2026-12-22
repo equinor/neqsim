@@ -233,8 +233,9 @@ engineering approval.
 `phase0EvidenceInventory` adds source-counted Java and real-protocol test inventories, eight MCP
 guide paths, acceptance fixtures and their bounded baseline contract, the campaign matrix, and a
 runtime reconciliation of `getBenchmarkTrust`. Its `complete` flag remains false: all 74 tools
-have coverage records, but only 20 have tool-specific trust pages; 53 generic-fallback tools have
-bounded `CONTRACT_TESTED` evidence and 1 remains `CONFIRMED_GAP`. Test presence is not test
+have coverage records, but only 20 have tool-specific trust pages; all 54 generic-fallback tools have
+bounded `CONTRACT_TESTED` evidence and none remain `CONFIRMED_GAP`. Scientific validation remains
+incomplete outside each tool's explicitly bounded evidence. Test presence is not test
 execution, and generic `TESTED` maturity is not a benchmark, accuracy,
 applicability, or no-limitations claim. The default 300 KiB transport response-size guard retains both
 `implementationInventory` and `phase0EvidenceInventory` when larger capability-catalog sections
@@ -852,3 +853,11 @@ and gas gravity (0.882 versus 0.885). Flash composition errors are predicted
 minus observed mole percentage points after aggregating the plus groups.
 The result includes cut properties and an E300 deck with RTEMP. The regression
 test reimports that deck and compares bubble pressure and GOR.
+
+Inventory 1.53 qualifies only this public bottle, its same-bottle holdouts,
+deterministic runner behavior, fail-closed admission and E300 replay as a
+bounded `CONTRACT_TESTED` record. It does not establish uncertainty, an
+independent hold-out bottle, other fluids or EOS/lumping choices, general
+thermodynamic accuracy, portable-storage completeness, facility applicability,
+or accountable engineering approval. See the
+[fluid-characterization evidence](evidence/FLUID_CHARACTERIZATION_CONTRACT.md).

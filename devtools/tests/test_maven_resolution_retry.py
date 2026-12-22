@@ -75,7 +75,7 @@ class MavenResolutionRetryTest(unittest.TestCase):
             test_file.write_text(
                 '@Tag("slow")\nclass ExampleTest {}\n', encoding="utf-8"
             )
-            (root / "neqsim-agentic" / "src" / "test" / "java").mkdir(parents=True)
+            (root / "neqsim-mcp-server" / "src" / "test" / "java").mkdir(parents=True)
             (root / "failure.log").write_text(failure_log, encoding="utf-8")
             (root / "calls").write_text("0", encoding="utf-8")
             (binaries / "mvn").write_text(

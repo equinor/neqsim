@@ -45,7 +45,7 @@ The public methods do not accept unit strings. Convert all inputs before calling
 | Reseat pressure screening | `calculateBlowdownPressure(...)` | Pressure in Pa |
 | Approximate valve coefficient | `calculateCv(...)` | Approximate $C_v$ |
 
-## Complete Java 8 example
+## Complete Java 17 example
 
 The documentation regression suite compiles and executes the exact source of this program. It exercises
 the gas, liquid, two-phase, and fire helpers with explicit SI conversions.

@@ -70,7 +70,7 @@ The router recognizes six composition patterns:
 |-------|-------|
 | **File** | `.github/agents/capability-scout.agent.md` |
 | **Purpose** | Analyzes tasks for required capabilities, checks NeqSim coverage, identifies gaps, generates NIPs |
-| **Skills** | `neqsim-capability-map`, `neqsim-api-patterns`, `neqsim-input-validation`, `neqsim-troubleshooting`, `neqsim-physics-explanations`, `neqsim-regression-baselines`, `neqsim-notebook-patterns`, `neqsim-agent-handoff`, `neqsim-java8-rules` |
+| **Skills** | `neqsim-capability-map`, `neqsim-api-patterns`, `neqsim-input-validation`, `neqsim-troubleshooting`, `neqsim-physics-explanations`, `neqsim-regression-baselines`, `neqsim-notebook-patterns`, `neqsim-agent-handoff`, `neqsim-java-rules` |
 
 **When to use:** Before any complex or unfamiliar task. The scout tells
 you what NeqSim can handle, what needs workarounds, and what is missing.
@@ -97,7 +97,7 @@ proposed Java classes and method signatures.
 |-------|-------|
 | **File** | `.github/agents/thermo-fluid.agent.md` |
 | **Purpose** | Create fluids, select EOS, run flashes, get properties |
-| **Skills** | `neqsim-java8-rules`, `neqsim-api-patterns`, `neqsim-input-validation`, `neqsim-troubleshooting`, `neqsim-physics-explanations` |
+| **Skills** | `neqsim-java-rules`, `neqsim-api-patterns`, `neqsim-input-validation`, `neqsim-troubleshooting`, `neqsim-physics-explanations` |
 
 **Example prompts:**
 
@@ -115,7 +115,7 @@ proposed Java classes and method signatures.
 |-------|-------|
 | **File** | `.github/agents/process-model.agent.md` |
 | **Purpose** | Build flowsheets with equipment, run simulations, validate results |
-| **Skills** | `neqsim-java8-rules`, `neqsim-api-patterns`, `neqsim-input-validation`, `neqsim-troubleshooting`, `neqsim-regression-baselines` |
+| **Skills** | `neqsim-java-rules`, `neqsim-api-patterns`, `neqsim-input-validation`, `neqsim-troubleshooting`, `neqsim-regression-baselines` |
 
 **Example prompts:**
 
@@ -133,7 +133,7 @@ proposed Java classes and method signatures.
 |-------|-------|
 | **File** | `.github/agents/pvt-simulation.agent.md` |
 | **Purpose** | Run CME, CVD, separator tests, swelling tests, saturation pressure, slim tube |
-| **Skills** | `neqsim-java8-rules`, `neqsim-api-patterns` |
+| **Skills** | `neqsim-java-rules`, `neqsim-api-patterns` |
 
 **Example prompts:**
 
@@ -151,7 +151,7 @@ proposed Java classes and method signatures.
 |-------|-------|
 | **File** | `.github/agents/flow-assurance.agent.md` |
 | **Purpose** | Hydrate prediction, wax temperature, corrosion, pipeline pressure drop, thermal-hydraulic analysis |
-| **Skills** | `neqsim-java8-rules`, `neqsim-api-patterns` |
+| **Skills** | `neqsim-java-rules`, `neqsim-api-patterns` |
 
 **Example prompts:**
 
@@ -169,7 +169,7 @@ proposed Java classes and method signatures.
 |-------|-------|
 | **File** | `.github/agents/gas-quality.agent.md` |
 | **Purpose** | ISO 6976, ISO 6578, AGA 3/7, GPA 2145, EN 16723 / 16726 calculations |
-| **Skills** | `neqsim-java8-rules`, `neqsim-api-patterns` |
+| **Skills** | `neqsim-java-rules`, `neqsim-api-patterns` |
 
 **Example prompts:**
 
@@ -187,7 +187,7 @@ proposed Java classes and method signatures.
 |-------|-------|
 | **File** | `.github/agents/mechanical-design.agent.md` |
 | **Purpose** | Wall thickness, material selection, weight, cost per ASME/API/DNV/ISO/NORSOK |
-| **Skills** | `neqsim-java8-rules`, `neqsim-api-patterns` |
+| **Skills** | `neqsim-java-rules`, `neqsim-api-patterns` |
 
 **Example prompts:**
 
@@ -205,7 +205,7 @@ proposed Java classes and method signatures.
 |-------|-------|
 | **File** | `.github/agents/safety-depressuring.agent.md` |
 | **Purpose** | Blowdown, PSV sizing (API 520/521), fire case, source terms, safety envelopes |
-| **Skills** | `neqsim-java8-rules`, `neqsim-api-patterns` |
+| **Skills** | `neqsim-java-rules`, `neqsim-api-patterns` |
 
 **Example prompts:**
 
@@ -285,7 +285,7 @@ full 3-step workflow.
 |-------|-------|
 | **File** | `.github/agents/neqsim-test.agent.md` |
 | **Purpose** | Creates JUnit 5 tests following NeqSim conventions |
-| **Skills** | `neqsim-java8-rules`, `neqsim-api-patterns` |
+| **Skills** | `neqsim-java-rules`, `neqsim-api-patterns` |
 
 **Example prompts:**
 
@@ -303,7 +303,7 @@ full 3-step workflow.
 |-------|-------|
 | **File** | `.github/agents/documentation.agent.md` |
 | **Purpose** | Creates and updates markdown guides, API references, cookbook recipes, tutorials |
-| **Skills** | `neqsim-notebook-patterns`, `neqsim-java8-rules`, `neqsim-api-patterns` |
+| **Skills** | `neqsim-notebook-patterns`, `neqsim-java-rules`, `neqsim-api-patterns` |
 
 **Example prompts:**
 
@@ -335,20 +335,18 @@ full 3-step workflow.
 
 ---
 
-### neqsim-java8-rules
+### neqsim-java-rules
 
 | Field | Value |
 |-------|-------|
-| **Path** | `.github/skills/neqsim-java8-rules/SKILL.md` |
-| **Scope** | Forbidden Java 9+ features and their Java 8 replacements |
+| **Path** | `.github/skills/neqsim-java-rules/SKILL.md` |
+| **Scope** | Java 17 core and Java 21 MCP targets, API verification, JavaDoc and serialization requirements |
 | **Used by** | All agents producing Java code (14 of 16) |
 
 **Key rules:**
-- No `var` — use explicit types
-- No `List.of()`, `Set.of()`, `Map.of()` — use `Arrays.asList()`, `new HashSet<>()`, `HashMap`
-- No `String.repeat()` — use `StringUtils.repeat()`
-- No text blocks, records, pattern matching `instanceof`
-- No `Optional.isEmpty()` — use `!optional.isPresent()`
+- Build with JDK 21 or newer; core code targets Java 17 and MCP server code targets Java 21.
+- Use only language features and APIs available at the target of the module being changed.
+- Preserve public signatures and serialized forms during syntax-only cleanups.
 
 ---
 

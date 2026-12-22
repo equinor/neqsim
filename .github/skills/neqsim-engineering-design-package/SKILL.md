@@ -19,6 +19,8 @@ Run stages in this order:
    For single-area steady separator trains, use `SteadyStateIntake.prepare` before execution. Supply explicit
    separator outlets, tear streams and registered omission reasons. On failure report the diagnostics without
    running a partial model. On success run the returned process separately and check closure and convergence.
+   Treat the tear pressure as an initial guess. Supply an independent absolute pressure setting in each
+   return loop. Check active mixer inlet pressures, valve drops and compressor direction after case overlays.
    With a complete merged material register, use `SteadyStateIntake.prepareFromGraph` on the template and
    the original case sheet. Preserve the declared mixer order and validate `materialPaths` and `measurements`.
    Never infer an equipment bypass or a controller from an excluded asset.
