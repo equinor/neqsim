@@ -29,7 +29,8 @@ import neqsim.thermodynamicoperations.flashops.saturationops.NeutralGasBrineQual
 
 /**
  * Selects one bounded, shared methane-water CPA temperature slope against the IAPWS saturation Henry reference, then
- * evaluates it without refitting against the McGee et al. methane/water/NaCl matrix.
+ * evaluates it without refitting against the McGee et al. methane/water/NaCl matrix and the Ou et al. pure-water
+ * high-pressure matrix.
  *
  * <p>
  * The IAPWS G7-04 reference and Crovetto, Fernandez-Prini and Japas (1982), https://doi.org/10.1063/1.443074, define
@@ -139,6 +140,25 @@ class MethaneWaterCpaTemperatureAssessmentTest {
   }
 
   /**
+   * Evaluates the selected molecular slope on all frozen Ou et al. pure-water states without refitting.
+   *
+   * @throws Exception if the source fixture or retained report cannot be read or written
+   */
+  @Test
+  void selectedSlopePredictsTheIndependentOuHighPressurePureWaterMatrixWithoutRefitting() throws Exception {
+    double slope = selectedSlope();
+    List<SourceRow> references = load("ch4_water_solubility_ou2015.csv");
+    assertEquals(239, references.size());
+    List<Map<String, Object>> report = new ArrayList<Map<String, Object>>();
+    for (SourceRow reference : references) {
+      addOuHoldoutRow(report, reference, "STATOIL_ECPA_BASELINE", BASELINE_BASE, BASELINE_SLOPE, slope);
+      addOuHoldoutRow(report, reference, "STATOIL_ECPA_SHARED_SLOPE_CANDIDATE", baseForSlope(slope), slope, slope);
+    }
+    assertEquals(478, report.size());
+    writeReport("methane-water-cpa-temperature-ou2015-holdout", report, STATUS);
+  }
+
+  /**
    * Checks anchor identity, adjacent H2 isolation, cloning and changed-state repeatability.
    */
   @Test
@@ -234,6 +254,119 @@ class MethaneWaterCpaTemperatureAssessmentTest {
     diagnostics(row, state, "methane");
     row.put("qualification_status", STATUS);
     report.add(row);
+  }
+
+  /**
+   * Adds one independent Ou et al. pure-water row with total-pressure, uncertainty and closure information.
+   */
+  private static void addOuHoldoutRow(List<Map<String, Object>> report, SourceRow reference, String model, double base,
+      double slope, double selected) {
+    double temperature = reference.number("temperature_K");
+    Map<String, Object> row = record(reference.id(), "Ou-Geng-Lu-Guo-Qu-Mao-2015-Table2", "methane", temperature);
+    row.put("model", model);
+    row.put("observable", "mol_per_kg_water");
+    row.put("candidate_role", "INDEPENDENT_HOLDOUT_NOT_USED_FOR_FIT");
+    row.put("source_role", reference.value("source_role"));
+    row.put("source_pressure_basis", "total");
+    row.put("source_pressure_MPa", reference.number("total_pressure_MPa"));
+    row.put("source_page", reference.number("source_page"));
+    row.put("source_relative_uncertainty_percent_upper_bound", 3.0);
+    row.put("source_phase_note", "BINARY_EQUILIBRIUM_WITH_REPORTED_LOW_T_HIGH_P_METASTABILITY");
+    row.put("candidate_temperature_role",
+        temperature < ANCHOR_TEMPERATURE || temperature > REPORT_TEMPERATURES[REPORT_TEMPERATURES.length - 1]
+            ? "OUTSIDE_CANDIDATE_RANGE_EXTRAPOLATION"
+            : "IN_RANGE_INDEPENDENT_HOLDOUT");
+    row.put("anchor_temperature_K", ANCHOR_TEMPERATURE);
+    row.put("anchor_effective_kij", ANCHOR_KIJ);
+    row.put("base_kij", base);
+    row.put("slope_per_K", slope);
+    row.put("effective_kij", base + slope * temperature);
+    row.put("selected_slope_per_K", selected);
+    row.put("validity_temperature_min_K", ANCHOR_TEMPERATURE);
+    row.put("validity_temperature_max_K", REPORT_TEMPERATURES[REPORT_TEMPERATURES.length - 1]);
+    double pressure = 10.0 * reference.number("total_pressure_MPa");
+    double observed = reference.number("methane_molality_mol_per_kg_water");
+    boolean candidate = "STATOIL_ECPA_SHARED_SLOPE_CANDIDATE".equals(model);
+    observation(row, observed, evaluateOuState(row, temperature, pressure, candidate, slope));
+    row.put("qualification_status", STATUS);
+    report.add(row);
+  }
+
+  /**
+   * Evaluates a binary tie line at fixed temperature and pressure. Only a single phase triggers a feed retry. The
+   * actual liquid water mass gives the molality basis without a brine inventory iteration.
+   *
+   * @param row diagnostic record receiving the equilibrium state
+   * @param temperature temperature in kelvin
+   * @param pressure total pressure in bara
+   * @param candidate whether to apply the frozen candidate
+   * @param slope anchored temperature coefficient in reciprocal kelvin
+   * @return methane molality in mol per kg liquid water
+   */
+  private static double evaluateOuState(Map<String, Object> row, double temperature, double pressure, boolean candidate,
+      double slope) {
+    double waterFeed = 1.0 / IapwsHenryLaw.WATER_MOLAR_MASS_KG_PER_MOL;
+    String context = row.get("point_id") + " " + row.get("model");
+    for (double methaneFeed : new double[] {BASELINE_GAS_FEED_MOLES, 5.0, 2.0, 1.0, 0.5, 0.25, 0.125}) {
+      SystemInterface fluid = new SystemElectrolyteCPAstatoil(temperature, pressure);
+      fluid.addComponent("methane", methaneFeed);
+      fluid.addComponent("water", waterFeed);
+      fluid.setMixingRule(10);
+      if (candidate) {
+        fluid.init(0);
+        applyCandidate(fluid, slope);
+      }
+      fluid.setMultiPhaseCheck(true);
+      new ThermodynamicOperations(fluid).TPflash();
+      fluid.init(1);
+      if (fluid.getNumberOfPhases() == 1) {
+        continue;
+      }
+      assertEquals(2, fluid.getNumberOfPhases(), context);
+      // At high pressure the methane-rich phase can be dense, and hot water can be labelled OIL.
+      // Identify the binary tie-line ends by composition and retain both native phase labels.
+      PhaseInterface first = fluid.getPhase(0);
+      PhaseInterface second = fluid.getPhase(1);
+      boolean waterFirst = first.getComponent("water").getx() > second.getComponent("water").getx();
+      PhaseInterface liquid = waterFirst ? first : second;
+      PhaseInterface gas = waterFirst ? second : first;
+      double waterFraction = liquid.getComponent("water").getx();
+      assertTrue(waterFraction > 0.5 && waterFraction > gas.getComponent("water").getx()
+          && liquid.getMolarVolume() < gas.getMolarVolume(), context);
+      double balance = 0.0;
+      double residual = 0.0;
+      double[] feed = {methaneFeed, waterFeed};
+      assertEquals(feed.length, fluid.getNumberOfComponents(), context);
+      for (int k = 0; k < feed.length; k++) {
+        assertEquals(0, liquid.getComponent(k).getIonicCharge(), context);
+        double total = gas.getComponent(k).getNumberOfMolesInPhase() + liquid.getComponent(k).getNumberOfMolesInPhase();
+        balance = Math.max(balance, Math.abs(total - feed[k]) / Math.max(1.0, feed[k]));
+        residual = Math.max(residual, Math.abs(Math.log(gas.getFugacity(k) / liquid.getFugacity(k))));
+      }
+      assertTrue(balance <= 1.0e-10, context + " component balance " + balance);
+      assertTrue(residual <= 1.0e-8, context + " molecular log-fugacity residual " + residual);
+      double waterMass = liquid.getComponent("water").getNumberOfMolesInPhase()
+          * liquid.getComponent("water").getMolarMass();
+      double molality = liquid.getComponent("methane").getNumberOfMolesInPhase() / waterMass;
+      assertTrue(waterMass > 0.0 && molality > 0.0 && gas.getComponent("methane").getNumberOfMolesInPhase() > 0.0,
+          context);
+      row.put("water_rich_phase_water_x", waterFraction);
+      row.put("methane_rich_phase_water_x", gas.getComponent("water").getx());
+      row.put("gas_feed_moles", methaneFeed);
+      row.put("actual_total_pressure_bara", fluid.getPressure());
+      row.put("actual_guest_partial_pressure_bara", gas.getComponent("methane").getx() * fluid.getPressure());
+      row.put("actual_guest_fugacity_bara", gas.getFugacity(gas.getComponent("methane").getComponentNumber()));
+      row.put("actual_nacl_molality", 0.0);
+      row.put("aqueous_water_mass_kg", waterMass);
+      row.put("aqueous_guest_molality", molality);
+      row.put("normalized_component_balance_residual", balance);
+      row.put("aqueous_charge_residual_mol", 0.0);
+      row.put("molecular_log_fugacity_residual", residual);
+      row.put("ion_moles_outside_aqueous", 0.0);
+      row.put("phase_types", gas.getType().name() + "+" + liquid.getType().name());
+      return molality;
+    }
+    throw new AssertionError(context + " no two-phase split on the methane inventory grid");
   }
 
   /**
