@@ -79,7 +79,13 @@ public class TubingVlpProvider implements VlpProvider {
   /**
    * Selects the pressure-drop correlation.
    *
-   * @param correlation correlation; GRAY for gas wells, HASAN_KABIR or BEGGS_BRILL for oil wells
+   * <p>
+   * {@link TubingPerformance.CorrelationType#BEGGS_BRILL} is a simplified form that uses segregated-flow holdup in
+   * every flow regime. {@link TubingPerformance.CorrelationType#BEGGS_BRILL_FLOW_MAP} has the published regime map and agrees
+   * with {@link neqsim.process.equipment.pipeline.PipeBeggsAndBrills}.
+   * </p>
+   *
+   * @param correlation correlation; GRAY for gas wells, HASAN_KABIR or BEGGS_BRILL_FLOW_MAP for oil wells
    * @return this provider
    */
   public TubingVlpProvider setCorrelation(TubingPerformance.CorrelationType correlation) {
