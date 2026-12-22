@@ -42,9 +42,9 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * wellhead pressure and underlies {@code neqsim.process.fielddevelopment.reservoir.TubingVlpProvider} and
  * {@code VfpTableBuilder}. For gas wells use {@link CorrelationType#GRAY}; Beggs-Brill over-predicts lean-gas tubing
  * pressure drop. {@link CorrelationType#BEGGS_BRILL} is a simplified form without a flow-regime map; use
- * {@link CorrelationType#BEGGS_BRILL_FLOW_MAP} for oil wells. For the Beggs-Brill options and GRAY, gas and liquid properties are read by phase type (all liquids combined), so
- * a trace of water or condensate does not change the correlation regime; the other correlations still address phases by
- * index.
+ * {@link CorrelationType#BEGGS_BRILL_FLOW_MAP} for oil wells. For the Beggs-Brill options and GRAY, gas and liquid
+ * properties are read by phase type (all liquids combined), so a trace of water or condensate does not change the
+ * correlation regime; the other correlations still address phases by index.
  * </p>
  *
  * <h2>Example Usage</h2>
@@ -922,7 +922,8 @@ public class TubingPerformance extends Pipeline {
       // Hasan-Kabir uses drift-flux model
       double C0 = 1.2; // Distribution coefficient
       double vd = 1.53
-          * Math.pow(ThermodynamicConstantsInterface.gravity * sigma * (rhoL - rhoG) / (rhoL * rhoL + 1e-10), 0.25); // Drift
+          * Math.pow(ThermodynamicConstantsInterface.gravity * sigma * (rhoL - rhoG) / (rhoL * rhoL + 1e-10), 0.25); //
+          * Drift
       // velocity
 
       double lambdaL = vsL / (vm + 1e-10);

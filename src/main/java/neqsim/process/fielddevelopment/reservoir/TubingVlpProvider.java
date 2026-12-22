@@ -81,8 +81,8 @@ public class TubingVlpProvider implements VlpProvider {
    *
    * <p>
    * {@link TubingPerformance.CorrelationType#BEGGS_BRILL} is a simplified form that uses segregated-flow holdup in
-   * every flow regime. {@link TubingPerformance.CorrelationType#BEGGS_BRILL_FLOW_MAP} has the published regime map and agrees
-   * with {@link neqsim.process.equipment.pipeline.PipeBeggsAndBrills}.
+   * every flow regime. {@link TubingPerformance.CorrelationType#BEGGS_BRILL_FLOW_MAP} has the published regime map and
+   * agrees with {@link neqsim.process.equipment.pipeline.PipeBeggsAndBrills}.
    * </p>
    *
    * @param correlation correlation; GRAY for gas wells, HASAN_KABIR or BEGGS_BRILL_FLOW_MAP for oil wells
