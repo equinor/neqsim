@@ -259,8 +259,8 @@ class MethaneWaterCpaTemperatureAssessmentTest {
   /**
    * Adds one independent Ou et al. pure-water row with total-pressure, uncertainty and closure information.
    */
-  private static void addOuHoldoutRow(List<Map<String, Object>> report, SourceRow reference, String model,
-      double base, double slope, double selected) {
+  private static void addOuHoldoutRow(List<Map<String, Object>> report, SourceRow reference, String model, double base,
+      double slope, double selected) {
     double temperature = reference.number("temperature_K");
     Map<String, Object> row = record(reference.id(), "Ou-Geng-Lu-Guo-Qu-Mao-2015-Table2", "methane", temperature);
     row.put("model", model);
@@ -293,8 +293,8 @@ class MethaneWaterCpaTemperatureAssessmentTest {
   }
 
   /**
-   * Evaluates a binary tie line at fixed temperature and pressure. Only a single phase triggers a feed retry.
-   * The actual liquid water mass gives the molality basis without a brine inventory iteration.
+   * Evaluates a binary tie line at fixed temperature and pressure. Only a single phase triggers a feed retry. The
+   * actual liquid water mass gives the molality basis without a brine inventory iteration.
    *
    * @param row diagnostic record receiving the equilibrium state
    * @param temperature temperature in kelvin
