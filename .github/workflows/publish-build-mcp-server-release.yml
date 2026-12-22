@@ -1,9 +1,15 @@
 name: "[Publish] Build MCP Server Release"
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/publish-build-mcp-server-release.yml'
+      - 'devtools/check_mcp_image.py'
+      - 'pom*.xml'
+      - 'neqsim-distribution/pom*.xml'
+      - 'neqsim-mcp-server/Dockerfile'
   workflow_dispatch:
   release:
     types: [published]
@@ -23,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
 
     outputs:
-      version: ${{ steps.mcp_version.outputs.version }}
+      digest: ${{ steps.stage.outputs.digest }}
       neqsim_version: ${{ steps.mcp_version.outputs.neqsim_version }}
 
     steps:
@@ -41,13 +47,30 @@ jobs:
       - name: Regenerate engineering capability inventory for this commit
         run: python3 devtools/build_engineering_coverage.py
 
-      - name: Install MCP server and process dependency
-        run: mvn -B -Pserver -pl :neqsim-mcp-server -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true -ntp
-
-      - name: Build MCP server uber-jar
+      - name: Resolve reactor version
+        id: mcp_version
         run: |
-          NEQSIM_VERSION=$(mvn -N help:evaluate -Dexpression=project.version -q -DforceStdout)
-          cd neqsim-mcp-server && mvn -B package -Dneqsim.version="$NEQSIM_VERSION" -DskipTests -Dmaven.javadoc.skip=true -ntp
+          version=$(mvn -N help:evaluate -Dexpression=project.version -q -DforceStdout)
+          [[ "$version" =~ ^[0-9][A-Za-z0-9_.-]{0,127}$ ]]
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "${GITHUB_REF_NAME#v}" == "$version" ]]
+          fi
+          echo "neqsim_version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Package complete reactor and verify process distributions
+        env:
+          VERSION: ${{ steps.mcp_version.outputs.neqsim_version }}
+        run: |
+          mvn -B -ntp -Pserver clean package -Dneqsim.version="$VERSION" \
+            -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
+          for jar in "target/neqsim-process-$VERSION.jar" \
+                     "neqsim-distribution/target/neqsim-$VERSION.jar" \
+                     "neqsim-distribution/target/neqsim-$VERSION-shaded.jar"; do
+            unzip -tq "$jar"
+            unzip -p "$jar" neqsim/thermo/system/SystemSrkEos.class > "$jar.class"
+            test -s "$jar.class"
+            cmp "target/neqsim-process-$VERSION.jar.class" "$jar.class"
+          done
 
       - name: Verify the packaged engineering capability inventory
         working-directory: neqsim-mcp-server
@@ -56,74 +79,94 @@ jobs:
       - name: Run MCP JSON-RPC integration tests
         run: cd neqsim-mcp-server && python tests/protocol/test_mcp_server.py
 
-      - name: Get MCP server version
-        id: mcp_version
+      - name: Stage the tested runner
+        id: stage
+        working-directory: neqsim-mcp-server/target
+        env:
+          VERSION: ${{ steps.mcp_version.outputs.neqsim_version }}
         run: |
-          VERSION=$(mvn -f neqsim-mcp-server/pom.xml help:evaluate -Dexpression=project.version -q -DforceStdout)
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          NEQSIM_VERSION=$(mvn -N help:evaluate -Dexpression=project.version -q -DforceStdout)
-          echo "neqsim_version=$NEQSIM_VERSION" >> $GITHUB_OUTPUT
-
-      - name: Rename and checksum MCP jar
-        run: |
-          NEQSIM_VERSION=$(mvn -N help:evaluate -Dexpression=project.version -q -DforceStdout)
-          cd neqsim-mcp-server/target
-          cp neqsim-mcp-server-*-runner.jar "neqsim-mcp-server-${NEQSIM_VERSION}-runner.jar"
-          sha256sum "neqsim-mcp-server-${NEQSIM_VERSION}-runner.jar" > "neqsim-mcp-server-${NEQSIM_VERSION}-runner.jar.sha256"
+          runners=(neqsim-mcp-server-*-runner.jar)
+          test "${#runners[@]}" -eq 1
+          mkdir release
+          jar="neqsim-mcp-server-$VERSION-runner.jar"
+          cp "${runners[0]}" "release/$jar"
+          cd release
+          sha256sum "$jar" > "$jar.sha256"
+          echo "digest=$(cut -d ' ' -f1 "$jar.sha256")" >> "$GITHUB_OUTPUT"
 
       - name: Upload MCP server jar
         uses: actions/upload-artifact@v7
         with:
           name: neqsim-mcp-server
-          path: |
-            neqsim-mcp-server/target/neqsim-mcp-server-${{ steps.mcp_version.outputs.neqsim_version }}-runner.jar
-            neqsim-mcp-server/target/neqsim-mcp-server-${{ steps.mcp_version.outputs.neqsim_version }}-runner.jar.sha256
+          path: neqsim-mcp-server/target/release/
+          if-no-files-found: error
 
   build_docker:
-    name: Build & push Docker image
+    name: Qualify MCP image and publish on release or dispatch
     needs: build_mcp_server
-    # Only build & push the container image on a published GitHub release
-    # (or manual workflow_dispatch). Push-to-branch runs build the jar but
-    # skip the Docker step.
-    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ needs.build_mcp_server.outputs.neqsim_version }}
+      DIGEST: ${{ needs.build_mcp_server.outputs.digest }}
+      IMAGE: ghcr.io/equinor/neqsim-mcp-server
 
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-      - name: Reject unqualified modular release
-        run: |
-          if [[ -f pom-process.xml ]]; then
-            echo "::error::Modular NeqSim release is blocked until reactor-wide packaging and publication are qualified."
-            exit 1
-          fi
-
-      - name: Download MCP server jar from build job
-        uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8
         with:
           name: neqsim-mcp-server
-          # The artifact contains exactly the versioned jar and checksum.
-          # Extract them straight into neqsim-mcp-server/target/ so the
-          # Dockerfile's `COPY target/neqsim-mcp-server-*-runner.jar` works.
           path: neqsim-mcp-server/target
 
-      - name: Use neqsim version from build job
-        id: version
-        run: echo "tag=${{ needs.build_mcp_server.outputs.neqsim_version }}" >> $GITHUB_OUTPUT
+      - name: Verify downloaded runner
+        working-directory: neqsim-mcp-server/target
+        run: |
+          jar="neqsim-mcp-server-$VERSION-runner.jar"
+          runners=(neqsim-mcp-server-*-runner.jar)
+          test "${#runners[@]}" -eq 1
+          [[ "$DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          echo "$DIGEST  $jar" | diff - "$jar.sha256"
+          sha256sum --check "$jar.sha256"
+
+      - name: Qualify container
+        timeout-minutes: 5
+        run: |
+          docker build -t "$IMAGE:$VERSION" neqsim-mcp-server
+          docker run --rm --entrypoint sha256sum "$IMAGE:$VERSION" /app/server.jar > image.sha256
+          echo "$DIGEST  /app/server.jar" | diff - image.sha256
+          python3 devtools/check_mcp_image.py "$IMAGE:$VERSION"
+
+      - name: Rehearse publication to a disposable local registry
+        if: github.event_name == 'pull_request'
+        run: |
+          docker run -d --name registry -p 127.0.0.1:5000:5000 registry:2
+          trap 'docker rm -f registry' EXIT
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:5000/v2/
+          local_image="127.0.0.1:5000/neqsim-mcp-server:$VERSION"
+          docker tag "$IMAGE:$VERSION" "$local_image"
+          docker push "$local_image"
+          docker image rm "$local_image"
+          docker pull "$local_image"
+          test "$(docker image inspect -f '{{.Id}}' "$local_image")" = \
+               "$(docker image inspect -f '{{.Id}}' "$IMAGE:$VERSION")"
 
       - name: Log in to GitHub Container Registry
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v7
-        with:
-          context: neqsim-mcp-server
-          push: true
-          tags: |
-            ghcr.io/equinor/neqsim-mcp-server:${{ steps.version.outputs.tag }}
-            ghcr.io/equinor/neqsim-mcp-server:latest
+      - name: Push qualified image
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+        run: |
+          docker push "$IMAGE:$VERSION"
+          docker tag "$IMAGE:$VERSION" "$IMAGE:latest"
+          docker push "$IMAGE:latest"
