@@ -160,7 +160,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         manifest, errors = self.collect(selected)
         self.assertEqual(errors, [])
         self.assertTrue(manifest["selected_evidence_complete"])
-        self.assertEqual(manifest["selected_assessment_count"], 62)
+        self.assertEqual(manifest["selected_assessment_count"], 64)
         self.assertEqual(
             [item["data_rows"] for item in manifest["assessments"]],
             [
@@ -222,6 +222,8 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 2,
                 60,
                 4,
+                478,
+                2,
                 4,
                 1,
                 7,
@@ -229,7 +231,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            sum(item["data_rows"] for item in manifest["assessments"]), 2004
+            sum(item["data_rows"] for item in manifest["assessments"]), 2484
         )
         assessments = {item["producer"]: item for item in manifest["assessments"]}
         archer = assessments[
@@ -422,8 +424,16 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 4,
                 "ch4_nacl_solubility_mcgee1981.csv",
             ),
+            "methane-water-cpa-temperature-ou2015-holdout.csv": (
+                478,
+                "ch4_water_solubility_ou2015.csv",
+            ),
+            "methane-water-cpa-temperature-ou2015-holdout-summary.csv": (
+                2,
+                "ch4_water_solubility_ou2015.csv",
+            ),
         }
-        self.report(producer=producer, tests=3)
+        self.report(producer=producer, tests=4)
         originals = {}
         for filename, (count, _) in expected.items():
             originals[filename] = self.csv(filename=filename, rows=count).read_bytes()

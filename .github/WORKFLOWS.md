@@ -79,7 +79,7 @@ JDK without that exclusion; a passing Linux run alone is insufficient evidence.
 | [publish-deploy-javadoc.yml](workflows/publish-deploy-javadoc.yml) | [Publish] Deploy Javadoc | Published release, manual | Deploys generated Javadoc to the Javadoc branch. |
 | [publish-neqsim-image.yml](workflows/publish-neqsim-image.yml) | [Publish] Publish NeqSim Image | Published release | Regenerates and tests the engineering capability inventory before pushing the self-contained NeqSim runtime container. |
 | [publish-prebuild-dev-container.yml](workflows/publish-prebuild-dev-container.yml) | [Publish] Prebuild Dev Container | Push, schedule, manual | Publishes the developer toolchain container, distinct from the runtime image. |
-| [publish-build-mcp-server-release.yml](workflows/publish-build-mcp-server-release.yml) | [Publish] Build MCP Server Release | Push, published release, manual | Regenerates the engineering capability inventory and tests it in the packaged MCP server; release/manual runs can publish its container. |
+| [publish-build-mcp-server-release.yml](workflows/publish-build-mcp-server-release.yml) | [Publish] Build MCP Server Release | Selected PRs, push, published release, manual | Packages the full server reactor and tests the runner. PRs, releases and manual runs verify the downloaded checksum, image contents and MCP discovery. Only release and manual runs push the tested image to GHCR. |
 
 Release dispatches use workflow filenames at the selected release tag. New tags
 must contain the renamed workflows. Historical tags retain their original workflow

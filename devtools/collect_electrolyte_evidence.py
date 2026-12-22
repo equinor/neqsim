@@ -437,6 +437,18 @@ ASSESSMENTS = (
         "ch4_nacl_solubility_mcgee1981.csv",
     ),
     (
+        METHANE_WATER_TEMPERATURE_PRODUCER,
+        "methane-water-cpa-temperature-ou2015-holdout.csv",
+        478,
+        "ch4_water_solubility_ou2015.csv",
+    ),
+    (
+        METHANE_WATER_TEMPERATURE_PRODUCER,
+        "methane-water-cpa-temperature-ou2015-holdout-summary.csv",
+        2,
+        "ch4_water_solubility_ou2015.csv",
+    ),
+    (
         METHANE_CANDIDATE_PRODUCER,
         "methane-nacl-candidate-morrison-billett1952.csv",
         4,

@@ -139,9 +139,19 @@ reference is examined before attributing all error to salt coefficients.
 The IAPWS guideline permits reproduction with attribution. Its Henry constant
 is defined at the solvent saturation pressure, not at arbitrary reservoir
 pressure. No high-pressure accuracy is inferred from this comparison alone.
-Ou et al. (2015), <https://doi.org/10.1016/j.fluid.2015.01.025>, remains a
-prospective independent high-pressure pure-water holdout; no numerical row from
-that paper is copied, fitted or qualified in this increment.
+Ou et al. (2015), <https://doi.org/10.1016/j.fluid.2015.01.025>, is now a
+frozen independent high-pressure pure-water holdout. All 239 Table 2 rows span
+273.15--603.15 K and 5--140 MPa, retain the source's total-pressure and
+mol-per-kg-water bases, and carry the paper's stated less-than-3-percent
+solubility-uncertainty bound. No Ou row enters candidate selection or fitting.
+
+The redistributable transcription comes from AquaSolDB v2.1
+(<https://doi.org/10.5281/zenodo.23470595>), CC BY 4.0, repository commit
+`2a2baede2f5bb228d68dfcc796c29907d2b2dd8d`. The source table is pinned to
+`csv/solubility.csv` blob `ad22da8562cd10527f471287a68c46765e226793`;
+printed values and page references are pinned to
+`detail/printed_values.csv` blob `fffdbe18153ddece0985717cb15d47791461ffdf`.
+Both the original paper and the compilation must be cited.
 
 ## Reproducible computation and current limits
 
@@ -390,5 +400,6 @@ The candidate is applied only through each test system's mixing-rule setters.
 Fresh default systems, H2 controls, cloning and a changed-state return verify
 isolation. No database coefficient, production default, pressure term, gas-ion
 term, solver tolerance or public API changes. The selected value remains a
-`MODEL_SELECTION_DIAGNOSTIC` until independent scientific review and the
-remaining Ou et al. high-pressure pure-water evidence are available.
+`MODEL_SELECTION_DIAGNOSTIC`. The Ou matrix is now frozen and evaluated as an
+independent source-family holdout; independent scientific review and the
+separate single-salt identifiability evidence remain promotion gates.

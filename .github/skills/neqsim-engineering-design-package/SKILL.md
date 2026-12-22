@@ -23,6 +23,8 @@ Run stages in this order:
    return loop. Check active mixer inlet pressures, valve drops and compressor direction after case overlays.
    With a complete merged material register, use `SteadyStateIntake.prepareFromGraph` on the template and
    the original case sheet. Preserve the declared mixer order and validate `materialPaths` and `measurements`.
+   For controlled-line taps, inspect `measurementEvidence` and follow the segment IDs back to material edges.
+   Resolve a conflicting line source or equipment class in the register before preparing the case again.
    Never infer an equipment bypass or a controller from an excluded asset.
 2. Run the case envelope and the `EngineeringDesignLoop` with only the typed design modules needed for the question.
 3. Synthesize P&ID proposals from the approved proposal profile; check references, coverage, and evidence completeness.
