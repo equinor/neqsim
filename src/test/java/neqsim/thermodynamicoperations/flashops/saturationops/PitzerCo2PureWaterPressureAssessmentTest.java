@@ -67,8 +67,8 @@ class PitzerCo2PureWaterPressureAssessmentTest {
       assertTrue(result.getMaximumLogFugacityResidual() <= 1.0e-5, reference.id());
       assertTrue(result.getMaximumAbsoluteElementBalanceResidual() <= 1.0e-8, reference.id());
       assertTrue(result.getMaximumAbsoluteReactionLogResidual() <= 2.0e-6, reference.id());
-      PressureResponse response =
-          calculateSameCompositionPressureResponse(system, measuredPressureBara, reference.id());
+      PressureResponse response = calculateSameCompositionPressureResponse(system, measuredPressureBara,
+          reference.id());
 
       Map<String, Object> row = NeutralGasBrineQualificationAssessmentTest.record(reference.id(),
           "Guo-Chen-Hu-Lu-Ou-Geng-2014", "CO2", temperature);
