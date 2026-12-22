@@ -136,12 +136,9 @@ class ReleaseVersionGateTest(unittest.TestCase):
         central_jobs = yaml.safe_load(central_workflow.read_text(encoding="utf-8"))[
             "jobs"
         ]
-        mcp_workflow = WORKFLOW.with_name("publish-build-mcp-server-release.yml")
-        mcp_jobs = yaml.safe_load(mcp_workflow.read_text(encoding="utf-8"))["jobs"]
         for steps in (
             self.jobs["get_versions"]["steps"],
             central_jobs["publish"]["steps"],
-            mcp_jobs["build_docker"]["steps"],
         ):
             guard = next(
                 step
@@ -170,7 +167,7 @@ class ReleaseVersionGateTest(unittest.TestCase):
                         if marker:
                             (self.repo / marker).unlink()
 
-    def test_relocated_mcp_changes_trigger_build_and_guard_precedes_login(self):
+    def test_mcp_qualification_precedes_publication(self):
         mcp_workflow = WORKFLOW.with_name("publish-build-mcp-server-release.yml")
         workflow = yaml.safe_load(mcp_workflow.read_text(encoding="utf-8"))
         # PyYAML YAML 1.1 parses the unquoted GitHub Actions key on as True.
@@ -179,14 +176,48 @@ class ReleaseVersionGateTest(unittest.TestCase):
         self.assertIn("neqsim-distribution/pom*.xml", paths)
         steps = workflow["jobs"]["build_docker"]["steps"]
         names = [step.get("name") for step in steps]
-        self.assertLess(
-            names.index("Reject unqualified modular release"),
-            names.index("Log in to GitHub Container Registry"),
-        )
-        self.assertLess(
-            names.index("Reject unqualified modular release"),
-            names.index("Build and push Docker image"),
-        )
+        self.assertIn("pull_request", workflow[True])
+        build = workflow["jobs"]["build_mcp_server"]
+        self.assertEqual(workflow["jobs"]["build_docker"]["needs"], "build_mcp_server")
+        commands = "\n".join(step.get("run", "") for step in build["steps"])
+        self.assertIn("-Pserver clean package", commands)
+        self.assertNotIn(" -pl ", commands)
+        verify = names.index("Verify downloaded runner")
+        qualify = names.index("Qualify container")
+        login = names.index("Log in to GitHub Container Registry")
+        push = names.index("Push qualified image")
+        self.assertLess(verify, qualify)
+        self.assertLess(qualify, login)
+        self.assertLess(login, push)
+        for index in (login, push):
+            self.assertEqual(
+                steps[index]["if"],
+                "github.event_name == 'release' || github.event_name == 'workflow_dispatch'",
+            )
+
+        jar = self.repo / "neqsim-mcp-server-3.32.0-runner.jar"
+        jar.write_bytes(b"tested runner")
+        checksum = subprocess.check_output(["sha256sum", jar.name], cwd=self.repo)
+        sidecar = self.repo / (jar.name + ".sha256")
+        sidecar.write_bytes(checksum)
+        env = dict(os.environ, VERSION="3.32.0", DIGEST=checksum.decode().split()[0])
+
+        def check(expected):
+            result = subprocess.run(
+                ["bash", "-e", "-c", steps[verify]["run"]],
+                cwd=self.repo, env=env, capture_output=True,
+            )
+            self.assertEqual(result.returncode == 0, expected, result.stderr)
+
+        check(True)
+        extra = self.repo / "neqsim-mcp-server-stale-runner.jar"
+        extra.touch()
+        check(False)
+        extra.unlink()
+        jar.write_bytes(b"substituted runner")
+        check(False)
+        sidecar.write_bytes(subprocess.check_output(["sha256sum", jar.name], cwd=self.repo))
+        check(False)
 
     def test_release_builds_skip_unused_coverage_and_use_matching_jdks(self):
         central_workflow = WORKFLOW.with_name("publish-package-to-maven-central.yml")
