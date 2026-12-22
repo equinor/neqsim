@@ -1993,8 +1993,8 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
   // ════════════════════════════════════════════════════════════════════
 
   /**
-   * Use the coldest and hottest active temperatures at the composite ends, respectively. A mass average at an
-   * endpoint can conceal a temperature cross. Interior points retain the mass-flow-weighted approximation.
+   * Use the coldest and hottest active temperatures at the composite ends, respectively. A mass average at an endpoint
+   * can conceal a temperature cross. Interior points retain the mass-flow-weighted approximation.
    *
    * <p>
    * Used with adaptive zone refinement where zone positions are non-uniform.
