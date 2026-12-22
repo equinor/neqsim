@@ -99,7 +99,11 @@ public final class SteadyStateIntake {
       JsonObject evidence = evidence(graph, sheet, omissions, projection.names());
       JsonObject resolved = projection.resolve(sheet, evidence);
       SimulationResult result = prepare(resolved);
-      return result.isSuccess() ? withEvidence(result, evidence) : result;
+      if (!result.isSuccess()) {
+        return result;
+      }
+      projection.verifyEquipment(result.getProcessSystem());
+      return withEvidence(result, evidence);
     } catch (RuntimeException ex) {
       return SimulationResult.error("MATERIAL_PROJECTION", "Cannot project graph: " + ex.getMessage(),
           "Check registered paths and case specifications");

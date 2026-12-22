@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -18,6 +19,8 @@ import neqsim.process.engineering.model.EngineeringEdge;
 import neqsim.process.engineering.model.EngineeringGraph;
 import neqsim.process.engineering.model.EngineeringNode;
 import neqsim.process.engineering.model.EngineeringNode.Kind;
+import neqsim.process.equipment.ProcessEquipmentInterface;
+import neqsim.process.processmodel.ProcessSystem;
 
 /**
  * Projects the direct material relationships used by EngineeringGraphBuilder. A passive line or an off-page
@@ -39,6 +42,8 @@ final class SteadyMaterialProjection {
   private final Map<String, String> ends = new HashMap<>();
   private final Set<String> traversed = new HashSet<>();
   private final Map<String, String> lineStreams = new HashMap<>();
+  private final Map<String, String> segmentLinks = new HashMap<>();
+  private final Map<String, Set<String>> controlledLines = new HashMap<>();
   private final JsonObject paths = new JsonObject();
 
   /**
@@ -85,7 +90,9 @@ final class SteadyMaterialProjection {
     }
     check(!paths.entrySet().isEmpty(), "No material paths");
     evidence.add("materialPaths", paths);
-    evidence.add("measurements", measurements());
+    JsonObject details = new JsonObject();
+    evidence.add("measurements", measurements(details));
+    evidence.add("measurementEvidence", details);
     JsonObject resolved = sheet.resolve(model);
     for (JsonElement row : resolved.getAsJsonArray("process")) {
       JsonObject unit = row.getAsJsonObject();
@@ -123,6 +130,28 @@ final class SteadyMaterialProjection {
     }
   }
 
+  /**
+   * A registered implementation is stronger evidence than the broad physical category. For example a shutdown device
+   * can be a valve without being interchangeable with a simple throttling operation. Compare the actual builder product
+   * without loading classes from the register or inferring functions from drawing tags.
+   *
+   * @param process prepared process whose wiring has already been verified
+   */
+  void verifyEquipment(ProcessSystem process) {
+    Map<String, String> classes = new HashMap<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      classes.put(unit.getName(), unit.getClass().getName());
+    }
+    for (Map.Entry<String, String> entry : runtime.entrySet()) {
+      Object declared = graph.getNode(entry.getKey()).getProperties().get("javaClass");
+      String actual = classes.get(entry.getValue());
+      if (declared != null && !declared.equals(actual)) {
+        throw new IllegalArgumentException(entry.getKey() + ": registered javaClass " + declared + " differs from "
+            + actual + " for " + entry.getValue());
+      }
+    }
+  }
+
   /** Indexes direct connections and the optional detailed port and segment representation of those same links. */
   private void indexLinks() {
     for (EngineeringEdge edge : graph.getEdges().values()) {
@@ -141,6 +170,10 @@ final class SteadyMaterialProjection {
         if (endpoint.getKind() == Kind.PORT || endpoint.getKind() == Kind.NOZZLE) {
           check(edge.getRole().equals(endpoint.getProperties().get("portName")), to + ": inconsistent port name");
         }
+        if (endpoint.getKind() == Kind.PROCESS_TAP) {
+          check(edge.getRole().isEmpty() || "processTap".equals(edge.getRole()),
+              edge.getId() + ": expected processTap owner");
+        }
         check(owners.put(to, from) == null, to + ": multiple port owners");
         break;
       case PROCESS_FLOW:
@@ -151,6 +184,11 @@ final class SteadyMaterialProjection {
           check("target".equals(edge.getRole()) && graph.getNode(from).getKind() == Kind.PIPE_SEGMENT
               && ends.put(from, to) == null, edge.getId() + ": invalid segment target");
         }
+        break;
+      case PART_OF_LINE:
+        check(graph.getNode(from).getKind() == Kind.PIPE_SEGMENT && graph.getNode(to).getKind() == Kind.LINE
+            && "controlledLine".equals(edge.getRole()), edge.getId() + ": invalid controlled line association");
+        controlledLines.computeIfAbsent(to, key -> new TreeSet<>()).add(from);
         break;
       case SIGNAL_FLOW:
       case ENERGY_FLOW:
@@ -166,6 +204,9 @@ final class SteadyMaterialProjection {
   private void checkSegments() {
     Set<String> detailed = new HashSet<>();
     for (EngineeringNode segment : graph.getNodes().values()) {
+      if (segment.getKind() == Kind.SIGNAL_CONNECTION || segment.getKind() == Kind.ENERGY_CONNECTION) {
+        throw new IllegalArgumentException(segment.getId() + ": unsupported coupling in material study");
+      }
       if (segment.getKind() != Kind.PIPE_SEGMENT) {
         continue;
       }
@@ -178,6 +219,8 @@ final class SteadyMaterialProjection {
         if (edge.getSourceId().equals(owners.get(from.getId()))
             && sourcePorts.get(edge.getId()).equals(from.getProperties().get("portName"))) {
           check(detailed.add(edge.getId()), id + ": duplicate segment");
+          check(!matched, id + ": ambiguous direct link");
+          segmentLinks.put(id, edge.getId());
           matched = true;
         }
       }
@@ -201,7 +244,21 @@ final class SteadyMaterialProjection {
         && "MATERIAL".equals(segment.getProperties().get("connectionType"))
         && "MATERIAL".equals(port.getProperties().get("connectionType"))
         && direction.equals(port.getProperties().get("direction")), segment.getId() + ": inconsistent " + key);
+    verifyProperty(port, "equipmentTag", graph.getNode(owners.get(portId)).getExternalKey());
     return port;
+  }
+
+  /**
+   * Cross-checks optional EngineeringGraphBuilder evidence against the linked drawing record. Absence keeps minimal
+   * registers usable. A stale value cannot redirect a stable identity to a similarly named stream.
+   *
+   * @param node detailed endpoint or tap
+   * @param field optional property
+   * @param expected current register value
+   */
+  private static void verifyProperty(EngineeringNode node, String field, String expected) {
+    Object value = node.getProperties().get(field);
+    check(value == null || expected.equals(value), node.getId() + ": inconsistent " + field + ", expected " + expected);
   }
 
   /**
@@ -289,9 +346,21 @@ final class SteadyMaterialProjection {
   /**
    * Associates excluded indicators with a material stream without adding a consumer or inventing a controller.
    *
+   * @param details measurement provenance by registered instrument id
    * @return instrument id to canonical stream
    */
-  private JsonObject measurements() {
+  private JsonObject measurements(JsonObject details) {
+    // A line number can cover several segments. Resolve the material state of every associated segment,
+    // since a measurement spanning both sides of a pressure change has no unique physical interpretation.
+    Map<String, String> sources = new HashMap<>();
+    if (!controlledLines.isEmpty()) {
+      for (JsonElement item : paths.asMap().values()) {
+        JsonObject path = item.getAsJsonObject();
+        for (JsonElement link : path.getAsJsonArray("edges")) {
+          sources.put(link.getAsString(), path.get("source").getAsString());
+        }
+      }
+    }
     JsonObject result = new JsonObject();
     Set<String> taps = new HashSet<>();
     for (EngineeringEdge edge : graph.getEdges().values()) {
@@ -302,9 +371,33 @@ final class SteadyMaterialProjection {
       String instrument = owners.get(tap);
       String line = edge.getTargetId();
       String ref = runtime.getOrDefault(line, lineStreams.get(line));
+      JsonArray segments = new JsonArray();
+      JsonArray materialEdges = new JsonArray();
+      for (String segment : controlledLines.getOrDefault(line, Collections.emptySet())) {
+        String link = segmentLinks.get(segment);
+        String source = sources.get(link);
+        check(source != null, segment + ": missing material source");
+        check(ref == null || ref.equals(source), line + ": conflicting stream at segment " + segment);
+        ref = source;
+        segments.add(segment);
+        materialEdges.add(link);
+      }
       check(graph.getNode(tap).getKind() == Kind.PROCESS_TAP && instrument != null
           && graph.getNode(instrument).getKind() == Kind.INSTRUMENT && graph.getNode(line).getKind() == Kind.LINE
           && ref != null && !result.has(instrument), edge.getId() + ": unresolved or ambiguous measurement");
+      check(edge.getRole().isEmpty() || "processMeasurement".equals(edge.getRole()),
+          edge.getId() + ": expected processMeasurement");
+      EngineeringNode point = graph.getNode(tap);
+      verifyProperty(point, "instrumentTag", graph.getNode(instrument).getExternalKey());
+      verifyProperty(point, "streamTag", graph.getNode(line).getExternalKey());
+      verifyProperty(point, "direction", "SENSE");
+      JsonObject record = new JsonObject();
+      record.addProperty("tapId", tap);
+      record.addProperty("lineId", line);
+      record.addProperty("measurementEdge", edge.getId());
+      record.add("segmentIds", segments);
+      record.add("materialEdges", materialEdges);
+      details.add(instrument, record);
       taps.add(tap);
       result.addProperty(instrument, ref);
     }
