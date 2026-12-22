@@ -9,6 +9,7 @@ package neqsim.thermo.phase;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.component.ComponentModifiedFurstElectrolyteEos;
+import neqsim.thermo.mixingrule.MixingRuleTypeInterface;
 
 /**
  * PhaseModifiedFurstElectrolyteEos class.
@@ -76,6 +77,8 @@ public class PhaseModifiedFurstElectrolyteEos extends PhaseSrkEos {
   double diElectricConstantdTdT = 0.0;
   double diElectricConstantdTdV = 0;
   neqsim.thermo.mixingrule.ElectrolyteMixingRulesInterface electrolyteMixingRule;
+  /** Species count at the last level-zero setup. Selecting a mixing rule replaces the interaction matrix. */
+  private transient int initializedSpeciesCount;
   double sr2On = 1.0;
   double lrOn = 1.0;
   double bornOn = 1.0;
@@ -110,6 +113,19 @@ public class PhaseModifiedFurstElectrolyteEos extends PhaseSrkEos {
 
   /** {@inheritDoc} */
   @Override
+  public void setMixingRule(MixingRuleTypeInterface mr) {
+    initializedSpeciesCount = 0;
+    super.setMixingRule(mr);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean needsReactiveFlashInitialization() {
+    return initializedSpeciesCount != numberOfComponents;
+  }
+
+  /** {@inheritDoc} */
+  @Override
   public void init(double totalNumberOfMoles, int numberOfComponents, int initType, PhaseType pt, double beta) {
     invalidateVolumeIndependentTerms();
     // Electrolyte interactions require the complete configured species set, including at init(0).
@@ -119,6 +135,7 @@ public class PhaseModifiedFurstElectrolyteEos extends PhaseSrkEos {
     super.init(totalNumberOfMoles, numberOfComponents, initType, pt, beta);
     if (initType == 0) {
       electrolyteMixingRule = mixSelect.getElectrolyteMixingRule(this);
+      initializedSpeciesCount = numberOfComponents;
     }
   }
 

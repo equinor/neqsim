@@ -560,7 +560,7 @@ figure (observation → mechanism → implication → recommendation).
 - [ ] Did you rebuild per year (composition changes), not reuse a stale build?
 - [ ] Did failed trials return a penalty (never crash the optimizer)?
 - [ ] Did you verify the new APIs are on the classpath (devtools or repackaged JAR)?
-- [ ] Java helpers (if any) compile on Java 8 — no `var`, `List.of`, `String.repeat`.
+- [ ] Any Java helpers use language features available to the Java 17 core target.
 
 ## Restart decisions with a shared riser and host
 

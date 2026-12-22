@@ -146,7 +146,7 @@ there is no evidence for changing it.
 
 ## Build pattern
 
-This Java 8 example follows the `CompressorTrain` usage shown in source. It creates a simple gas feed, runs a scrubber-compressor-aftercooler unit and reads shaft power. Replace the illustrative conditions and efficiencies with a controlled design basis.
+This basic Java example follows the `CompressorTrain` usage shown in source. It creates a simple gas feed, runs a scrubber-compressor-aftercooler unit and reads shaft power. Replace the illustrative conditions and efficiencies with a controlled design basis.
 
 ```java
 import neqsim.process.equipment.compressor.CompressorTrain;

@@ -2,6 +2,11 @@ package neqsim.util.unit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import neqsim.thermo.ThermodynamicConstantsInterface;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -11,6 +16,43 @@ import org.junit.jupiter.api.Test;
  * @version 1.0
  */
 class UnitStrategyContractTest {
+  /** Verify standard-volume conversions retain the legacy reference state for both fluid branches. */
+  @Test
+  void standardVolumeUsesTheLegacyReferenceState() {
+    double molPerStandardCubicMetre = 101325.0 / (8.3144621 * 288.15);
+    for (double boilingPoint : new double[] {10.0, 100.0}) {
+      RateUnit rate = new RateUnit(3600.0, "Sm3/hr", 0.020, 800.0, boilingPoint);
+      assertEquals(molPerStandardCubicMetre, rate.getSIvalue(), 1.0e-12);
+      assertEquals(3600.0, rate.getValue("Sm3/hr"), 1.0e-12);
+    }
+    RateUnit gas = new RateUnit(1.0, "Nlitre/sec", 0.020, 800.0, 10.0);
+    assertEquals(molPerStandardCubicMetre / 1000.0, gas.getSIvalue(), 1.0e-12);
+  }
+
+  /**
+   * Verify unit serialization preserves conversions and the legacy constants-interface contract.
+   *
+   * @throws Exception if serialization or deserialization fails
+   */
+  @Test
+  void serializedUnitsRetainTheLegacyTypeRelationship() throws Exception {
+    Unit[] units = {new PressureUnit(0.0, "barg"), new RateUnit(3600.0, "Sm3/hr", 0.020, 800.0, 10.0)};
+    for (Unit unit : units) {
+      String target = unit instanceof RateUnit ? "Sm3/hr" : "barg";
+      ThermodynamicConstantsInterface legacy = (ThermodynamicConstantsInterface) unit;
+      ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+      try (ObjectOutputStream output = new ObjectOutputStream(bytes)) {
+        output.writeObject(legacy);
+      }
+      try (ObjectInputStream input = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+        ThermodynamicConstantsInterface restored = (ThermodynamicConstantsInterface) input.readObject();
+        assertEquals(unit.getClass(), restored.getClass());
+        assertEquals(unit.getSIvalue(), ((Unit) restored).getSIvalue(), 0.0);
+        assertEquals(unit.getValue(target), ((Unit) restored).getValue(target), 0.0);
+      }
+    }
+  }
+
   /** Verify public conversion entry points reject invalid unit names consistently. */
   @Test
   void invalidNamesHaveAnActionableException() {

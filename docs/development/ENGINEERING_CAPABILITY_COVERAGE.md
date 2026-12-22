@@ -63,9 +63,9 @@ presence automatically to successful execution or engineering qualification.
 Add registrations to `devtools/engineering_capabilities.json`: stable operation
 ID, existing MCP tool, exact API anchors, skills, agents, test paths and limits.
 You don't need to regenerate the inventory at
-`neqsim-agentic/src//main/resources/neqsim/mcp/engineering-coverage.json` for routine changes:
-CI regenerates it on pull requests, and the release workflows regenerate it
-before packaging. To validate a registration locally, run
+`neqsim-mcp-server/src/main/resources/neqsim/mcp/engineering-coverage.json` for routine changes:
+CI regenerates it when relevant inputs change, and release workflows regenerate
+it before packaging. To validate a registration locally, run
 `uv run --project devtools --locked devtools/build_engineering_coverage.py`.
 It prints one summary line; add `--json` for the full summary, or `--check` to
 report stale output without writing it.
@@ -82,10 +82,19 @@ JSON conflicts by hand: the result must describe the merged sources.
 `.gitattributes` marks the file as generated, so `git diff` only reports that it
 changed; `git diff --text` shows the changed rows.
 
-CI rebuilds the inventory before running its contract tests instead of failing on
-stale generated output. The `coverage` job checks out the source-branch commit and
-retains the validated resource in the `engineering-capability-inventory` workflow
-artifact for seven days. After validation and artifact retention, a conditional
+On pull requests and pushes to `master`, a lightweight Git comparison first checks
+for changes to public type identity, registered APIs and test-source existence,
+skill mentions, agent skill bindings, MCP bindings, the registry, and coverage
+tooling. Unrelated edits and method-body changes in unregistered types skip the
+rebuild. An unavailable comparison or uncertain change triggers a rebuild. A
+manual **Run workflow** always rebuilds; release workflows continue to rebuild
+independently. The job still reports success when a rebuild is unnecessary.
+
+When needed, CI rebuilds the inventory before running its contract tests instead
+of failing on stale generated output. The `coverage` job checks out the
+source-branch commit and retains the validated resource in the
+`engineering-capability-inventory` workflow artifact for seven days. After
+validation and artifact retention, a conditional
 step reuses that checkout and pushes only the changed inventory to eligible
 same-repository PR branches, without starting another runner or regenerating again.
 It skips unchanged output and branches that have advanced. Default-branch runs,

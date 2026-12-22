@@ -466,7 +466,7 @@ you or the AI agent performs.
 ```
 AI reads:  CONTEXT.md           → repo map, build commands, constraints
            TASK_LOG.md          → similar past solutions
-           copilot-instructions → API rules, Java 8, patterns
+           copilot-instructions → API rules, Java 17, patterns
 ```
 
 **What you do:** Describe the task in natural language. The AI handles the rest.
@@ -532,7 +532,7 @@ Run the checklist:
 - Do tests pass? (`.\mvnw.cmd test -Dtest=YourTest`)
 - Are the numbers physically reasonable?
 - Does checkstyle pass? (`.\mvnw.cmd checkstyle:check`)
-- Java 8 compatible? (no `var`, `List.of()`, etc.)
+- Does Java code use language features available in its module target (Java 17 core, Java 21 MCP)?
 
 ### Phase 5: Log
 
@@ -821,7 +821,7 @@ The AI reads actual Java source files, so it:
 - Verifies method signatures before calling them (no hallucinated APIs)
 - Reads existing tests to match coding style
 - Checks `TASK_LOG.md` for prior solutions
-- Uses the rules in `AGENTS.md` (Java 8, JavaDoc, Checkstyle)
+- Uses the rules in `AGENTS.md` (Java 17 core / Java 21 MCP, JavaDoc, Checkstyle)
 - Can run `mvnw.cmd test` and read the output
 
 ### What the AI Cannot Do (Limitations)
@@ -1010,7 +1010,7 @@ Before considering a task done:
   - Densities in expected range (gas: 1–200 kg/m3, liquid: 500–1500 kg/m3)
   - Compressor outlet hotter than inlet
   - JT cooling positive for most gases
-- [ ] **Java 8**: No `var`, `List.of()`, `String.repeat()`, text blocks
+- [ ] **Java target**: Core targets Java 17; MCP server uses Java 21
 - [ ] **Style**: `.\mvnw.cmd checkstyle:check` passes
 - [ ] **JavaDoc**: All methods documented with `@param`, `@return`, `@throws`
 - [ ] **Logged**: Entry added to `docs/development/TASK_LOG.md`
@@ -1755,7 +1755,7 @@ Codex can run the **full workflow autonomously** — from task creation to PR �
 because:
 
 1. It reads `AGENTS.md` at the repo root for project-level instructions
-2. The `.openapi/codex.yaml` installs Java 8, Maven, Python, and `gh` CLI in the sandbox
+2. The `.openapi/codex.yaml` installs Java 21, Maven, Python, and `gh` CLI in the sandbox
 3. It can run terminal commands, create files, execute Python, and use `gh pr create`
 
 **One-shot prompt for Codex** (paste this into Codex Web or CLI):

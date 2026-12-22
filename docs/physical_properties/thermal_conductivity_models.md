@@ -341,7 +341,7 @@ means no specific warning applies. It does not certify the result.
 
 ### Basic Conductivity Calculation
 
-This complete Java 8 program is compiled and executed directly from this page by the
+This complete Java 17 program is compiled and executed directly from this page by the
 documentation regression suite.
 
 <!-- thermal-conductivity-example: basic -->

@@ -1,6 +1,6 @@
 package neqsim.util.unit;
 
-import neqsim.thermo.ThermodynamicConstantsInterface;
+import neqsim.util.constants.PhysicalConstants;
 import neqsim.util.exception.InvalidInputException;
 
 /**
@@ -135,7 +135,7 @@ public class PressureUnit extends neqsim.util.unit.BaseUnit implements BiasAdjus
     if (unit.equals(toUnit)) {
       return value;
     }
-    double atmosphere = ThermodynamicConstantsInterface.referencePressure;
+    double atmosphere = PhysicalConstants.referencePressure;
     double absolute = isGauge(unit) ? value + rescale(atmosphere, "bar", unit) : value;
     double scaled = rescale(absolute, unit, toUnit);
     return isGauge(toUnit) ? scaled - rescale(atmosphere, "bar", toUnit) : scaled;
@@ -179,7 +179,7 @@ public class PressureUnit extends neqsim.util.unit.BaseUnit implements BiasAdjus
     case "MPa":
       return 1.0e6;
     case "atm":
-      return ThermodynamicConstantsInterface.referencePressure * 1.0e5;
+      return PhysicalConstants.referencePressure * 1.0e5;
     default:
       throw new IllegalStateException("No scale defined for pressure unit " + unit);
     }

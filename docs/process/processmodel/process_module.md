@@ -17,7 +17,7 @@ There is no separate module interface, alternate add method, or catalog of built
 
 ## Complete example
 
-This Java 8 program creates one process system, nests it inside two modules, runs the root module, and checks the recursive lookup and calculated outlet state. The checks are broad execution contracts, not design-acceptance limits.
+This Java 17 program creates one process system, nests it inside two modules, runs the root module, and checks the recursive lookup and calculated outlet state. The checks are broad execution contracts, not design-acceptance limits.
 
 <!-- process-module-example: nested-process-systems -->
 ```java

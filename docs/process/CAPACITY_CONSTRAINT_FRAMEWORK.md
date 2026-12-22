@@ -24,7 +24,7 @@ The Capacity Constraint Framework extends NeqSim's existing bottleneck analysis 
 
 ## Running the examples
 
-The examples use the current Java API and Java 8 syntax. Put imports at the top of a
+The examples use the current Java API and Java 17 syntax. Put imports at the top of a
 source file, statement snippets in a method, and class definitions in their own source
 files (or as nested classes). Run each alternative example in a fresh scope. In addition
 to imports shown locally, the equipment examples use:
@@ -1424,7 +1424,7 @@ try {
 
 Changing a gas-load-factor limit changes allowable loading; it does not enlarge vessel
 geometry. A vessel upgrade requires new diameter/length, a new solve, and new rating
-constraints. Archive validated BHP tables with Java 8 APIs:
+constraints. Archive validated BHP tables with Java 17 APIs:
 
 ```java
 // In a method declaring throws java.io.IOException, after populating exporter:

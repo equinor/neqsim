@@ -134,7 +134,7 @@ changing current DEXPI, Proteus, P&ID, or Classic DOT output.
 
 ## Native DEXPI 2.0 export
 
-Save the following complete Java 8 program as `Dexpi20ExportExample.java`. It builds and runs a small process,
+Save the following complete Java 17 program as `Dexpi20ExportExample.java`. It builds and runs a small process,
 exports the Plant and Process profiles separately, checks both reports, and writes each report beside the exact XML
 it assessed:
 

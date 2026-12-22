@@ -101,7 +101,7 @@ class ComplexMoleculeDocumentationTest {
   }
 
   /**
-   * Compiles an example for Java 8.
+   * Compiles an example for Java 17.
    *
    * @param source Java source of the example
    * @param className name of the public class in the source
@@ -118,10 +118,9 @@ class ComplexMoleculeDocumentationTest {
     String classpath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
     StringWriter diagnostics = new StringWriter();
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
-      Boolean successful = compiler
-          .getTask(diagnostics, manager, null, Arrays.asList("-source", "8", "-target", "8", "-proc:none", "-classpath",
-              classpath, "-d", classes.toString()), null, manager.getJavaFileObjects(javaFile.toFile()))
-          .call();
+      Boolean successful = compiler.getTask(diagnostics, manager, null,
+          Arrays.asList("--release", "17", "-proc:none", "-classpath", classpath, "-d", classes.toString()), null,
+          manager.getJavaFileObjects(javaFile.toFile())).call();
       assertTrue(successful, diagnostics.toString());
     }
     return new URLClassLoader(new URL[] {classes.toUri().toURL()}, getClass().getClassLoader());

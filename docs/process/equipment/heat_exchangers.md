@@ -31,7 +31,7 @@ W/K, solves the exchanger, and checks the energy-transfer direction, effectivene
 approach without writing to standard output. `getDuty()` is reported in W; use `Math.abs(...)`
 when the engineering question is the transferred-duty magnitude because the sign follows the
 internally selected calculation side. The documentation regression compiles and executes this
-exact marked program with Java 8 source and target compatibility.
+exact marked program with Java 17 source and target compatibility.
 
 <!-- heat-exchanger-example: two-stream-quick-start -->
 ```java

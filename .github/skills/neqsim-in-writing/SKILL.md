@@ -254,7 +254,7 @@ CITATION.cff file at the repo root.
 * **Numbers without provenance** — every numeric in prose must trace to a
   notebook cell or a JUnit test.
 * **`var`, `List.of`, text blocks** in any Java snippet shown in the book
-  (Java 8 only — see `neqsim-java8-rules`).
+  (Java 17 core target — see `neqsim-java-rules`).
 * **Bare `JClass("...")` calls** in book code — readers will not find the
   class. Use named bindings (§1).
 * **Editing inside `@neqsim:table` blocks** — overwritten on next build.

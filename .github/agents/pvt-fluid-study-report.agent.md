@@ -20,7 +20,7 @@ Loaded skills: neqsim-pvt-fluid-study-report, neqsim-eos-regression, neqsim-phas
 
 Read the [workflow skill](../skills/neqsim-pvt-fluid-study-report/SKILL.md) and
 [study guide](../../docs/pvtsimulation/pvt_fluid_study_report.md). Follow repository
-interpreter, Java 8, formatting and confidentiality rules.
+interpreter, Java 17 core / Java 21 MCP targets, formatting and confidentiality rules.
 
 ## Workflow
 

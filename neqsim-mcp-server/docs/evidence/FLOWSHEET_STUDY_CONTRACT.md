@@ -23,9 +23,9 @@ sampled duty. Repeating the same request must return the same response.
 
 ## Evidence
 
-- `neqsim-agentic/src/main/java/neqsim/mcp/runners/FlowsheetStudy.java`
+- `neqsim-mcp-server/src/main/java/neqsim/mcp/runners/FlowsheetStudy.java`
   contains the shared bounded evaluator.
-- `neqsim-agentic/src/test/java/neqsim/mcp/runners/FlowsheetStudyTest.java`
+- `neqsim-mcp-server/src/test/java/neqsim/mcp/runners/FlowsheetStudyTest.java`
   covers grid selection, infeasible points, the 256-trial ceiling, utility
   terminals, objective routing, and canonical process execution.
 - `neqsim-mcp-server/tests/protocol/test_flowsheet_study_protocol.py` covers
@@ -34,7 +34,7 @@ sampled duty. Repeating the same request must return the same response.
   packaged STDIO server.
 - `neqsim-mcp-server/tests/protocol/test_mcp_server.py` retains comprehensive
   surface, access, response, and inventory accounting.
-- `McpEvidenceInventoryFoundationTests` freezes version 1.52, the 20/53/1
+- `McpEvidenceInventoryFoundationTest` freezes version 1.52, the 20/53/1
   accounting, evidence-source lists, and the non-claim boundary.
 
 ## Canonical-model and ownership boundary

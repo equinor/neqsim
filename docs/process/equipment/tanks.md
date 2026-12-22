@@ -72,7 +72,7 @@ default latent heat. The resulting mass rate is converted from kg/s to kg/hr.
 
 ## Executable LNG boil-off example
 
-The following is one complete Java 8 program. It uses Log4j2, runs the actual
+The following is one complete Java 17 program. It uses Log4j2, runs the actual
 `LNGTank` implementation, and checks heat-ingress closure plus bounded,
 positive BOG results.
 

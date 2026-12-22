@@ -47,7 +47,7 @@ class ProducedWaterDegassingDocumentationTest {
     Files.write(javaFile, source.getBytes(StandardCharsets.UTF_8));
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     assertNotNull(compiler, "Documentation validation requires a JDK");
-    assertEquals(0, compiler.run(null, null, null, "-source", "8", "-target", "8", "-classpath",
+    assertEquals(0, compiler.run(null, null, null, "--release", "17", "-classpath",
         System.getProperty("java.class.path"), "-d", temporaryDirectory.toString(), javaFile.toString()));
     try (URLClassLoader loader = new URLClassLoader(new URL[] {temporaryDirectory.toUri().toURL()},
         getClass().getClassLoader())) {
