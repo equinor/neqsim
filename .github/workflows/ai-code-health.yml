@@ -24,7 +24,10 @@ jobs:
           java-version: "21"
           cache: maven
       - name: Check source contracts and unused locals
-        run: ./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process validate checkstyle:check pmd:check
+        run: |
+          ./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process validate checkstyle:check pmd:check
+          ./mvnw -B -ntp -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
+          ./mvnw -B -ntp -f neqsim-mcp-server/pom.xml -Pcode-health-source validate checkstyle:check pmd:check
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.13"
@@ -43,6 +46,8 @@ jobs:
           path: |
             target/checkstyle-result.xml
             target/pmd-unused-locals/pmd.xml
+            neqsim-mcp-server/target/checkstyle-result.xml
+            neqsim-mcp-server/target/pmd-unused-locals/pmd.xml
           if-no-files-found: warn
 
   static:
@@ -61,7 +66,11 @@ jobs:
           java-version: "21"
           cache: maven
       - name: Compile classes
-        run: ./mvnw -B -ntp -DskipTests clean compile
+        env:
+          MAVEN_OPTS: -Xmx3072m
+        run: |
+          ./mvnw -B -ntp -pl :neqsim-process -am -DskipTests -Dmaven.javadoc.skip=true install
+          ./mvnw -B -ntp -f neqsim-mcp-server/pom.xml -DskipTests -Dmaven.javadoc.skip=true compile
       - uses: actions/setup-python@v7
         id: python
         with:
@@ -71,11 +80,34 @@ jobs:
         run: python -B devtools/prepare_code_health_input.py
       - name: Reject blocking SpotBugs findings
         id: spotbugs-check
-        run: ./mvnw -B -ntp -Pcode-health-blocking -pl :neqsim-process spotbugs:check
+        run: ./mvnw -B -ntp -f neqsim-mcp-server/pom.xml -Pcode-health-blocking spotbugs:check
+      - name: Verify complete MCP analyzer classpath
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          report = Path("neqsim-mcp-server/target/spotbugsXml.xml")
+          root = ET.parse(report).getroot()
+          project = root.find("Project")
+          if project is None:
+              raise SystemExit("SpotBugs report has no project metadata")
+          errors = root.find("Errors")
+          missing = [] if errors is None else [
+              item.text for item in errors.findall("MissingClass") if item.text
+          ]
+          if missing:
+              raise SystemExit("SpotBugs could not resolve classes: " + ", ".join(missing))
+          classpath = [entry.text or "" for entry in project.findall("AuxClasspathEntry")]
+          for dependency in ("quarkus-mcp-server-stdio", "quarkus-mcp-server-http", "neqsim-process"):
+              if not any(dependency in entry for entry in classpath):
+                  raise SystemExit(f"SpotBugs classpath is missing {dependency}")
+          print(f"SpotBugs resolved all classes using {len(classpath)} auxiliary classpath entries.")
+          PY
       - name: Report PMD findings
         id: pmd-report
         if: ${{ !cancelled() && (steps.spotbugs-check.outcome == 'success' || steps.spotbugs-check.outcome == 'failure') }}
-        run: ./mvnw -B -ntp -DskipTests -DlinkXRef=false compile pmd:pmd
+        run: ./mvnw -B -ntp -Pserver -DskipTests -DlinkXRef=false compile pmd:pmd
       - name: Install NeqSim SpotBugs rules
         id: detectors
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
@@ -83,7 +115,7 @@ jobs:
       - name: Report all SpotBugs findings
         if: ${{ !cancelled() && steps.detectors.outcome == 'success' }}
         run: >-
-          ./mvnw -B -ntp -Pcode-health -pl :neqsim-process -Dspotbugs.threshold=Low
+          ./mvnw -B -ntp -f neqsim-mcp-server/pom.xml -Pcode-health -Dspotbugs.threshold=Low
           -Dspotbugs.outputXmlFilename=spotbugs-all.xml spotbugs:spotbugs
       - name: Retain analyzer reports
         if: always()
@@ -92,8 +124,8 @@ jobs:
           name: code-health-static
           path: |
             target/pmd.xml
-            target/spotbugs-all.xml
-            neqsim-agentic/target/pmd.xml
-            target/spotbugsXml.xml
+            neqsim-mcp-server/target/pmd.xml
+            neqsim-mcp-server/target/spotbugs-all.xml
+            neqsim-mcp-server/target/spotbugsXml.xml
             target/code-health-input/manifest.json
           if-no-files-found: warn

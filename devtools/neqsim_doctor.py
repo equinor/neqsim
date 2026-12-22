@@ -57,7 +57,6 @@ MARKETPLACE_API_ENDPOINT = (
 _results = []
 _VERBOSE_ENVIRONMENT_VARIABLES = (
     "NEQSIM_PYTHON",
-    "NEQSIM_AGENTIC_AI_ROOT",
     "NEQSIM_TASK_ROOT",
     "NEQSIM_DOCUMENT_ROOT",
     "NEQSIM_REPORT_TEMPLATE",
@@ -981,7 +980,7 @@ def _parse_java_major(version_output):
 
 
 def _java_home_is_valid():
-    """Return whether JAVA_HOME points at a working JDK 8 or newer.
+    """Return whether JAVA_HOME points at a working JDK 17 or newer.
 
     @return a (is_valid, java_home) tuple; java_home is "" when unset
     """
@@ -994,7 +993,7 @@ def _java_home_is_valid():
     except ImportError:
         return False, java_home
     return (
-        inspect_jdk(java_home, source="JAVA_HOME", min_major=8) is not None,
+        inspect_jdk(java_home, source="JAVA_HOME", min_major=17) is not None,
         java_home,
     )
 
@@ -1089,16 +1088,16 @@ def check_java():
             fix_hint="Optional: set JAVA_HOME so all Java tooling agrees on one JDK",
         )
 
-    # Version guard: NeqSim must compile/run on Java 8+.
+    # Version guard: current NeqSim artifacts require Java 17+.
     if major is not None:
         _check(
-            "Java version >= 8",
-            major >= 8,
+            "Java version >= 17",
+            major >= 17,
             f"Detected Java {major}",
             fix_hint=(
                 None
-                if major >= 8
-                else "NeqSim requires JDK 8 or newer. " + _portable_jdk_hint()
+                if major >= 17
+                else "NeqSim requires JDK 17 or newer. " + _portable_jdk_hint()
             ),
         )
         if major < MCP_MIN_JAVA and java_on_path:

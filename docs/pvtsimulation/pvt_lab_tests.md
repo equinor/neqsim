@@ -181,7 +181,7 @@ public final class ConstantMassExpansionExample {
 }
 ```
 
-The focused documentation regression compiles and executes this exact marked Java 8
+The focused documentation regression compiles and executes this exact marked Java 17
 fence, while its retained numerical regression checks representative values and array
 lengths. Treat calculated values as model results, not laboratory measurements.
 

@@ -46,7 +46,7 @@ those setters.
 `RuptureDisk.reset()` exists to reset a simulation case. It does not imply that a ruptured physical
 disk can reseat or be returned to service.
 
-## Executable Java 8 quick start
+## Executable Java 17 quick start
 
 This example configures pressure-protection devices and executes a fail-close/fail-open ESD
 sequence. It demonstrates API behavior; it does not size a relief device or validate a safety

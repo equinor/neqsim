@@ -18,6 +18,7 @@ jobs:
           java-version: 21
           cache: maven
       - run: mvn -B -ntp -DskipTests spotless:apply
+      - run: mvn -B -ntp -f neqsim-mcp-server/pom.xml -DskipTests spotless:apply
       - run: git diff --binary > /tmp/spotless.patch
       - uses: actions/upload-artifact@v7
         with:

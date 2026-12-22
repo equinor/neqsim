@@ -1,6 +1,6 @@
 ---
 title: Layered Safety Logic Architecture
-description: Current NeqSim HIPPS, voting, detector, ESD action, and valve-state APIs with an executable Java 8 quick start and engineering review boundaries.
+description: Current NeqSim HIPPS, voting, detector, ESD action, and valve-state APIs with an executable Java 17 quick start and engineering review boundaries.
 ---
 
 NeqSim can exercise detector voting, HIPPS isolation, safety-instrumented
@@ -42,7 +42,7 @@ review.
   Resetting logic bookkeeping does not prove that a process demand has cleared
   or that plant restart permissives are satisfied.
 
-## Complete Java 8 quick start
+## Complete Java 17 quick start
 
 This program checks the discrete demand path. Two of three pressure channels
 cross an explicit 95 bara screening setpoint, the HIPPS isolation valve closes,

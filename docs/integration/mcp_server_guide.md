@@ -37,16 +37,17 @@ neqsim-mcp-server/                         # Separate Maven project (Java 21+)
     ├── NeqSimResources.java                # 7 @Resource + 6 @ResourceTemplate
     └── NeqSimPrompts.java                  # 9 @Prompt guided workflows
 
-Delegates to the framework-agnostic neqsim-agentic module (neqsim.mcp.*):
+The Java 21 MCP server module contains the runner layer and Quarkus transport:
 ├── runners/   → FlashRunner, ProcessRunner, WaterHammerRunner, Validator, ComponentQuery, CapabilitiesRunner
 ├── model/     → ApiEnvelope, FlashRequest, FlashResult, ValueWithUnit, DiagnosticIssue
 └── catalog/   → ExampleCatalog and SchemaCatalog for examples and JSON schemas
 ```
 
-The MCP server is a **thin Quarkus wrapper** around a framework-agnostic
-runner layer in `neqsim-agentic`, which depends on `neqsim-process`. The legacy
-`com.equinor.neqsim:neqsim` artifact remains the single-JAR distribution.
-The Quarkus server is included in the reactor only with the `server` profile.
+The MCP server packages its runner layer and Quarkus transport together, with
+the runner and server packages kept distinct in source. It depends directly on
+`neqsim-process`.
+The core `com.equinor.neqsim:neqsim` distribution remains independent of the MCP
+server. The Quarkus server is included in the reactor only with the `server` profile.
 This means:
 
 - **Stability** — Runners, schemas, examples, capability descriptors, and response contracts are covered by focused JUnit tests in the neqsim project
@@ -56,13 +57,12 @@ This means:
 ### Build and release version contract
 
 The MCP server is a separate Maven project and executable artifact. Its
-`neqsim-agentic` dependency and transitive `neqsim-process` dependency must match the
-root `pom.xml` revision. The MCP server POM's `revision` is a development
+`neqsim-process` dependency must match the root `pom.xml` revision. The MCP server POM's `revision` is a development
 fallback and must stay aligned with that revision. CI builds the reactor first
 and passes its resolved version to the MCP server package. The packaged-artifact
-contract test checks the fallback, both embedded modules' Maven metadata, and
-their class files against the reactor JARs built from the same checkout; the
-MCP server's own artifact version remains independent.
+contract test checks the fallback, the embedded process module's Maven metadata,
+its classes against the reactor JAR, and the presence of MCP runner classes.
+The MCP server's own artifact version remains independent.
 
 ---
 
@@ -70,7 +70,7 @@ MCP server's own artifact version remains independent.
 
 | Requirement | Version | Notes |
 |---|---|---|
-| JDK | 21+ | Quarkus requires Java 21. The modern library targets Java 17; `pomJava8.xml` builds the separately pinned Java 8 variant. |
+| JDK | 21+ | Quarkus requires Java 21. The core library targets Java 17. |
 | Maven | 3.9+ | Or use the Maven wrapper (`mvnw`/`mvnw.cmd`) from the parent project |
 | NeqSim library | Matching reactor version | Install the core and MCP modules to the local Maven repository first. |
 
@@ -922,13 +922,13 @@ python tests/protocol/test_mcp_server.py
 
 ### Unit Tests (MCP API Module)
 
-The runner layer in `neqsim-agentic` has focused JUnit coverage for runners, schemas,
+The runner layer has focused JUnit coverage for runners, schemas,
 examples, capability descriptors, standard response contracts, and validation behavior:
 
 ```bash
-# From neqsim root: install the core dependency, then test only the MCP module.
+# From the repository root: install core, then run MCP tests with Java 21.
 ./mvnw -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
-./mvnw -pl :neqsim-agentic test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
+./mvnw -f neqsim-mcp-server/pom.xml test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
 ---
@@ -946,8 +946,8 @@ cd ..  # parent neqsim directory
 
 ### "No matching toolchain found for JDK 21+"
 
-The MCP server requires JDK 21+. Check with `java -version`. The parent neqsim
-project compiles with Java 8 — both can coexist.
+The MCP server requires JDK 21+. Check with `java -version`. The parent NeqSim
+core targets Java 17 and builds with JDK 21 or newer.
 
 ### Server Hangs or Returns Garbled Output
 

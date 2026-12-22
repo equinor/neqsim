@@ -74,7 +74,7 @@ LNGHeatExchanger (process equipment)
 
 ### Java
 
-The complete Java 8 example below is exercised by `LNGHeatExchangerQuickStartTest`. Its MITA and
+The complete Java 17 example below is exercised by `LNGHeatExchangerQuickStartTest`. Its MITA and
 second-law-efficiency values are simulation diagnostics, not vendor design guarantees.
 
 ```java

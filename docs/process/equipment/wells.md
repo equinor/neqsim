@@ -32,7 +32,7 @@ standard volume, stock-tank liquid volume, or actual volume at process condition
 | `ThrottlingValve` | `neqsim.process.equipment.valve` | Pressure reduction and valve/choke calculations |
 | `ESPPump` | `neqsim.process.equipment.pump` | Electrical submersible pump equipment |
 
-Each Java block is a complete Java 8 program. Save it using its public class name and run with
+Each Java block is a complete Java 17 program. Save it using its public class name and run with
 NeqSim and its dependencies on the classpath. Enable assertions with `java -ea` to verify the
 stated results. `ControllersAndWellsDocumentationTest` compiles and runs these exact blocks.
 

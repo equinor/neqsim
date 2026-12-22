@@ -63,32 +63,6 @@ and [measurement devices](../process/equipment/measurement_devices.md#historian-
   ([#5218](https://github.com/equinor/neqsim/pull/5218)). Replace custom subclasses
   with composition and recompile against the candidate.
 
-### Agent tooling moved to `neqsim-agentic`
-
-The build is now a Maven reactor ([#5520](https://github.com/equinor/neqsim/pull/5520)).
-The modern Java 17+ shaded `com.equinor.neqsim:neqsim` artifact includes both
-`neqsim-process` and `neqsim-agentic`. The Java 8 distribution includes only
-`neqsim-process` and its dependencies; it no longer includes the agentic classes
-listed below. Java 8 consumers requiring those classes must migrate to Java 17+
-and the modern distribution. Consumers of the slim
-`neqsim-process` artifact and anyone referencing the moved packages must note:
-
-- `neqsim.mcp.*`, `neqsim.util.agentic.*`, `neqsim.integration.*`,
-  `neqsim.util.validation.SimulationValidator`, `AIIntegrationHelper`,
-  `neqsim.util.validation.contracts.*` and
-  `neqsim.process.controllerdevice.ControlsBenchmarkSuite` are built in the
-  `neqsim-agentic` module. Package names are unchanged. `ValidationResult` stays
-  in core.
-
-### Thermodynamics and process dependency boundaries
-
-`ArchitectureLayeringTest` checks the planned module boundaries. The black-oil
-validator is now in `neqsim.blackoil`; the former PVT utility remains as a
-deprecated facade. `BlackOilPVTTable.validateLiveOil()` and
-`BlackOilConverter.Result.liveOilValidation` use the new result type, so clients
-must recompile. For `ScalePredictionCalculator.aqueousSpeciesMgL`, pass the
-solved fluid instead of a stream, for example `stream.getFluid()`.
-
 The candidate's public Java binary comparison against the published 3.29.0
 artifact identified these changes in addition to the historian removal.
 Resolve their compatibility disposition under the
