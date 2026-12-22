@@ -32,6 +32,13 @@ Run the opt-in tracking-enabled five-second 16/0.1, 16/0.05 and 24/0.05 matrix a
 numerical gate. Do not advance to tracking-enabled 180/600 s publication or the experimental cycle
 gates until it passes; completion and an enforced sign alone are not physical qualification.
 
+When a finite-difference Newton probe crosses a discrete flow-regime or closure owner, use the
+owner identifier published by the model. Reflect the affected probe only when phase masses remain
+nonnegative and pressure respects its configured minimum; otherwise contract the original admissible
+side. Reduce only that column by 0.1, at most four times, if it still crosses. Do not freeze a
+residual row, momentum variable or the later Newton trial. Re-run the unchanged five-second mesh/time-step matrix;
+this is numerical generalized-Jacobian evidence, not experimental slugging qualification.
+
 > A complete study report with pipeline drawings (route, profiles, hydrate margin, threat matrix,
 > validation) is produced by `neqsim flow-assurance-report` — see the
 > `neqsim-flow-assurance-study-report` skill. This skill stays the calculation reference.
@@ -2265,8 +2272,13 @@ energy using explicit pressure-volume work; do not mix these API conventions in 
 See the [executed conservative-flux evidence](../../../src/test/resources/neqsim/process/equipment/pipeline/rusanov-total-energy/README.md).
 Forward and reverse donor streams remain separate through Runge-Kutta staging, pressure work and
 transactional component transport; their difference must reproduce the hydrodynamic net. The
-combined-liquid split, pressure interpolation, reconstructed slug faces and one-direction unsplit
-complementarity route reject this option. Apply a wave-speed Courant bound and inspect component,
-phase, total-energy and rollback reports.
+material-wave selector can retain the collocated unsplit pressure-interpolation correction as a
+separate directional donor; a zero-correction stationary contact transports exactly zero mass.
+Acoustic Rusanov, combined-liquid splitting and reconstructed slug faces remain rejected. Apply a
+wave-speed Courant bound and inspect component, phase, total-energy and rollback reports.
+On 2 December 2026, the public 16/0.1, 16/0.05 and 24/0.05 Test 3 replays using this material-wave
+combination stopped at 1.2328125, 1.25625 and 1.41796875 s. The unchanged signed-donor
+five/180/600-second matrices stayed green. Treat contact preservation as a prerequisite, not stable
+initialization or severe-slugging qualification.
+On 3 December 2026 the material-wave replay advanced to 4.8074, 4.7564 and 4.7021 s before gas-momentum nonlinear failure in the shallow downhill leg; all six tracked-force 180/600 s realizations still passed without rejected steps. On 4 December 2026 the opt-in dispersed-bubble blend (fractional half-band 0.15) regressed the public replay to 1.671875, 1.723633 and 1.747070 s on the same three realizations, although the 180/600 s tracked-force gates and the focused transition contract passed (GitHub Actions run 47238412515, experimental job 144724527716). The experimental blend and its replay selection are reverted; the previous material-wave candidate remains unqualified. Investigate trace-phase momentum conditioning rather than interpreting the failed blend as experimental parity. All physical acceptance gates remain unchanged.
 Do not use it as proof of dry/wet fronts, terrain pools, refill or physical evaporation.
-

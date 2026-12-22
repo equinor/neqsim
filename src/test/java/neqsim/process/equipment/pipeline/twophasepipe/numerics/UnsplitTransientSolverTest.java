@@ -189,6 +189,57 @@ class UnsplitTransientSolverTest {
   }
 
   @Test
+  void jacobianReflectsAProbeThatCrossesTheReportedClosureOwner() {
+    double[][] state = filledState(1);
+    state[0][4] = 1.0;
+    double[] pressure = {5.0e6};
+    double ownerBoundary = 1.0 + 2.5e-7;
+    final int[] evaluations = {0};
+    UnsplitTransientSolver.Model model = (midpointState, midpointPressure, closureState, closurePressure, time,
+        outletPressure, outletPressureFixed) -> {
+      evaluations[0]++;
+      int owner = midpointState[0][4] < ownerBoundary ? 0 : 1;
+      double[][] rates = new double[1][6];
+      rates[0][4] = 2.0 * midpointState[0][4] + 1000.0 * owner;
+      return new UnsplitTransientSolver.Evaluation(rates, constantDensities(1), null, null, null, new int[] {owner});
+    };
+
+    double[][] jacobian = new UnsplitTransientSolver().scaledJacobian(state, pressure, state, pressure, unitAreas(1),
+        0.1, 0.0, Double.NaN, false, model);
+
+    assertEquals(0.9, jacobian[4][4], 1.0e-8,
+        "The derivative must remain with the current owner instead of spanning the discontinuity");
+    assertEquals(10, evaluations[0], "Initial and frozen bases, seven colored probes and one reflected probe");
+  }
+
+  @Test
+  void ownerPreservingProbeNeverReflectsAnAbsentPhaseBelowZero() {
+    double[][] state = filledState(1);
+    state[0][2] = 0.0;
+    double[] pressure = {5.0e6};
+    final int[] evaluations = {0};
+    UnsplitTransientSolver.Model model = (midpointState, midpointPressure, closureState, closurePressure, time,
+        outletPressure, outletPressureFixed) -> {
+      evaluations[0]++;
+      for (int phase = 0; phase < 3; phase++) {
+        assertTrue(midpointState[0][phase] >= 0.0, "Midpoint phase mass must remain admissible");
+        assertTrue(closureState[0][phase] >= 0.0, "Closure phase mass must remain admissible");
+      }
+      int owner = midpointState[0][2] > 0.0 ? 1 : 0;
+      double[][] rates = new double[1][6];
+      rates[0][2] = 2.0 * midpointState[0][2];
+      return new UnsplitTransientSolver.Evaluation(rates, constantDensities(1), null, null, null, new int[] {owner});
+    };
+
+    double[][] jacobian = new UnsplitTransientSolver().scaledJacobian(state, pressure, state, pressure, unitAreas(1),
+        0.1, 0.0, Double.NaN, false, model);
+
+    assertEquals(0.9, jacobian[2][2], 1.0e-8,
+        "The zero-inventory boundary requires the admissible one-sided derivative");
+    assertEquals(13, evaluations[0], "Initial and frozen bases, seven colored probes and four admissible contractions");
+  }
+
+  @Test
   void rejectsInvalidAcceptedStateAndFixedBoundary() {
     UnsplitTransientSolver solver = new UnsplitTransientSolver();
     double[][] state = filledState(1);
@@ -681,6 +732,15 @@ class UnsplitTransientSolverTest {
     assertEquals(evaluations[0], result.getModelEvaluations());
     assertStateEquals(state, result.getState(), 0.0);
     assertEquals(1.0, result.getMaximumScaledResidual(), 0.0);
+    assertTrue(result.hasRejectedTrial());
+    double[][] rejectedState = result.getRejectedTrialState();
+    double[] rejectedPressure = result.getRejectedTrialPressure();
+    assertTrue(Math.abs(rejectedState[0][3]) > 0.0);
+    assertEquals(pressure[0], rejectedPressure[0], 0.0);
+    rejectedState[0][3] = 0.0;
+    rejectedPressure[0] = 0.0;
+    assertTrue(Math.abs(result.getRejectedTrialState()[0][3]) > 0.0);
+    assertEquals(pressure[0], result.getRejectedTrialPressure()[0], 0.0);
   }
 
   /** A restart can cross a closure jump, but the result still solves the original residual. */
@@ -764,6 +824,80 @@ class UnsplitTransientSolverTest {
     restored.getPressure()[0] = -1.0;
     assertStateEquals(state, restored.getState(), 0.0);
     assertEquals(pressure[0], restored.getPressure()[0], 0.0);
+  }
+
+  @Test
+  void lineSearchFailureDiagnosticReportsPredictionAndDominantColumns() {
+    double[] currentResidual = new double[14];
+    currentResidual[3] = 2.0;
+    currentResidual[10] = 1.0;
+    double[] trialResidual = currentResidual.clone();
+    trialResidual[10] = 5.0;
+    double[][] jacobian = new double[14][14];
+    jacobian[10][2] = 4.0;
+    jacobian[10][9] = -6.0;
+    double[] update = new double[14];
+    update[2] = 0.5;
+    update[9] = 1.0;
+
+    String diagnostic = UnsplitTransientSolver.describeLineSearchFailure(currentResidual, jacobian, update, 0.25,
+        trialResidual);
+
+    assertTrue(diagnostic.contains("currentRow=cell=0, variable=gasMomentum"));
+    assertTrue(diagnostic.contains("actualRow=cell=1, variable=gasMomentum"));
+    assertTrue(diagnostic.contains("column=9, cell=1, variable=waterMass, contribution=-1.5"));
+    assertTrue(diagnostic.contains("column=2, cell=0, variable=waterMass, contribution=0.5"));
+    assertEquals(9, UnsplitTransientSolver.dominantUpdateColumn(jacobian[10], update, 0.25));
+    String columnProbe = UnsplitTransientSolver.describeDominantColumnProbe(10, 9, -1.5, -1.25, 0.125, 0.25, -1.25,
+        2.0e-6, 1.0e-6, 2.0e-16);
+    assertTrue(columnProbe.contains("row=cell=1, variable=gasMomentum"));
+    assertTrue(columnProbe.contains("column=9, cell=1, variable=waterMass"));
+    assertTrue(columnProbe.contains("predictedChange=-1.5, singleColumnPredictedChange=-1.25"));
+    assertTrue(columnProbe.contains("releaseShift=0.125"));
+    assertTrue(columnProbe.contains("unfrozenActualChange=0.25, frozenActualChange=-1.25"));
+    assertTrue(columnProbe.contains("appliedChange=2.0E-6, finiteDifferenceIncrement=1.0E-6"));
+    assertTrue(columnProbe.contains("currentUlp=2.0E-16"));
+
+    String scaleProbe = UnsplitTransientSolver.describeDerivativeScaleProbe(new double[] {1.0, 0.1},
+        new double[] {1.0e-4, 1.0e-5}, new double[] {-2.0e-3, -2.0e-4}, new double[] {2.2e-3, 2.2e-4},
+        new double[] {-2.1e-8, -2.1e-8});
+    assertTrue(scaleProbe.contains("factor=1.0, increment=1.0E-4"));
+    assertTrue(scaleProbe.contains("forwardChange=-0.002, backwardChange=0.0022"));
+    assertTrue(scaleProbe.contains("centeredPredictedChange=-2.1E-8"));
+    assertTrue(scaleProbe.contains("factor=0.1, increment=1.0E-5"));
+
+    String groupProbe = UnsplitTransientSolver.describeUpdateGroupProbe(10, -1.0e-3, 2.0e-3, 1.5e-3,
+        new double[] {1.0e-4, 2.0e-4, 0.0, 3.0e-4, -1.5e-3, 0.0, -1.0e-4},
+        new double[] {2.0e-4, 3.0e-4, 0.0, 4.0e-4, -9.0e-4, 0.0, 5.0e-4},
+        new double[] {2.5e-4, 2.0e-4, 0.0, 6.0e-4, 8.0e-4, 0.0, 1.5e-4},
+        new double[] {5.0e-5, -1.0e-4, 0.0, 2.0e-4, 1.7e-3, 0.0, -3.5e-4});
+    assertTrue(groupProbe.contains("row=cell=1, variable=gasMomentum"));
+    assertTrue(groupProbe.contains("fullPredictedChange=-0.001, fullActualChange=0.002"));
+    assertTrue(groupProbe.contains("totalCrossInteraction=0.0015"));
+    assertTrue(groupProbe.contains(
+        "group=oilMomentum, predictedChange=-0.0015, isolatedActualChange=-9.0E-4, marginalActualChange=8.0E-4"));
+    assertTrue(groupProbe.contains("interactionChange=0.0017"));
+    assertTrue(groupProbe.contains("group=pressure, predictedChange=-1.0E-4"));
+
+    double[] timeAcceptedPressure = {100.0, 200.0};
+    double[] currentNewtonPressure = {110.0, 180.0};
+    double[] rejectedTrialPressure = {112.0, 177.0};
+    double[] variableScale = new double[14];
+    variableScale[6] = 10.0;
+    variableScale[13] = 20.0;
+    update[6] = 0.8;
+    update[13] = -0.6;
+    String pressureDiagnostic = UnsplitTransientSolver.describePressureIteration(timeAcceptedPressure,
+        currentNewtonPressure, rejectedTrialPressure, variableScale, update, 0.25, 10);
+
+    assertTrue(pressureDiagnostic
+        .contains("cell=0, timeAcceptedPressure=100.0, currentNewtonPressure=110.0, accumulatedNewtonDelta=10.0"));
+    assertTrue(pressureDiagnostic.contains("rejectedTrialPressure=112.0, rejectedTrialDelta=2.0"));
+    assertTrue(pressureDiagnostic.contains("fullNewtonPressureDelta=8.0, appliedNewtonPressureDelta=2.0"));
+    assertTrue(pressureDiagnostic
+        .contains("cell=1, timeAcceptedPressure=200.0, currentNewtonPressure=180.0, accumulatedNewtonDelta=-20.0"));
+    assertTrue(pressureDiagnostic.contains("rejectedTrialPressure=177.0, rejectedTrialDelta=-3.0"));
+    assertTrue(pressureDiagnostic.contains("fullNewtonPressureDelta=-12.0, appliedNewtonPressureDelta=-3.0"));
   }
 
   @Test

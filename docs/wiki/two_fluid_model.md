@@ -73,6 +73,16 @@ Tengesdal startup probe uses this configuration at 16 cells with 0.1 and 0.05 s 
 complete conservatively before any tracking-enabled 180/600 s publication or experimental-cycle
 claim.
 
+At discrete closure transitions, the unsplit finite-difference Jacobian may optionally receive an
+opaque per-cell closure-owner identifier. If a positive probe changes that owner, the linearizer
+reflects it only when the reflected phase masses stay nonnegative and pressure remains above the
+configured minimum. At a physical state boundary it contracts the original admissible side; if that
+side still crosses, it reduces only that column by a factor of 0.1 up to four times. The accepted
+Newton trial remains free to change closure; no residual row or state variable is frozen. This is a NeqSim owner-preserving generalized-Jacobian choice, informed by
+the semismooth framework of Qi and Sun (1993), DOI `10.1007/BF01581275`. It is numerical stability
+evidence only: the unchanged 16/0.1, 16/0.05 and 24/0.05 five-second matrix must pass before longer
+or experimental qualification claims.
+
 The earlier 65.163 kPa inlet-pressure amplitude is below
 the unchanged 68.6 kPa lower bound; the unchanged liquid-trough detector finds no
 completed cycle intervals, and pressure limits still activate. Do not use these
@@ -941,10 +951,18 @@ The default remains AUSM+. An opt-in internal-face Rusanov operator is available
 `TwoFluidPipe.setRusanovInternalFluxEnabled(true)` after enabling independent oil/water phase
 faces. Rusanov retains simultaneous left and right donor streams instead of reducing them to one
 net donor; Runge-Kutta staging, pressure work and named-component transport use those same streams.
-The combined-liquid split, AUSM pressure interpolation, reconstructed slug faces and the
-one-direction unsplit complementarity route reject this configuration. An acoustic CFL bound and
-admissible thermodynamic states are still required. This is numerical conservation qualification,
-not physical restart, terrain-pool, evaporation, severe-slugging or pigging validation.
+`setMaterialWaveRusanovEnabled(true)` can retain the collocated unsplit pressure-interpolation
+correction as a separate directional donor; a zero-correction stationary density or holdup contact
+transports exactly zero mass. Acoustic Rusanov, the combined-liquid split and reconstructed slug
+faces remain rejected on that route. An acoustic CFL bound is still required for the acoustic
+selector, and every selector requires admissible thermodynamic states. This is numerical
+conservation qualification, not physical restart, terrain-pool, evaporation, severe-slugging or
+pigging validation.
+
+The 2 December 2026 public Test 3 run confirms the distinction. The stationary-contact and
+configuration controls pass, and the unchanged signed-donor five/180/600-second matrices remain
+green, but material-wave public replays on 16/0.1, 16/0.05 and 24/0.05 grids stop at 1.2328125,
+1.25625 and 1.41796875 s. Contact preservation alone is not stable initialization evidence.
 
 ### Temporal Integration
 
@@ -2553,4 +2571,3 @@ A supporting 100 s run with the outer reporting/advance interval reduced from 0.
 0.05 s completes without rejected substeps, but changes peak-to-peak pressure from
 43.369 to 58.071 kPa. This sensitivity is further evidence that the optional model is
 not yet numerically or experimentally qualified for severe-slug predictions.
-

@@ -189,7 +189,11 @@ public final class TwoFluidUnsplitIntegrator {
     LagrangianSlugTracker localSlugTracker = conservativeSlugTracker == null ? null
         : SerializationUtils.clone(conservativeSlugTracker);
     synchronizeSlugGeometry(localSlugTracker);
-    boolean allowNewtonRestart = localSlugTracker != null && equations.isConservativeSlugForceIntegrationEnabled();
+    boolean trackedForces = localSlugTracker != null && equations.isConservativeSlugForceIntegrationEnabled();
+    // A material-wave donor can switch across zero velocity. Permit the existing bounded
+    // nonlinear restart on this opt-in pressure-coupled route without changing source ownership.
+    boolean allowNewtonRestart = trackedForces
+        || (pressureInterpolationEnabled && equations.isMaterialWaveRusanovEnabled());
     TwoFluidUnsplitModelAdapter first = new TwoFluidUnsplitModelAdapter(equations, acceptedSections, spatialStep,
         densityModel);
     first.validatePreparedOperator();
@@ -222,7 +226,7 @@ public final class TwoFluidUnsplitIntegrator {
       synchronizeSlugGeometry(localSlugTracker);
       TwoFluidUnsplitModelAdapter adapter = new TwoFluidUnsplitModelAdapter(equations, local, spatialStep, densityModel,
           interpolationTimeScale, !pressureInterpolationEnabled);
-      if (allowNewtonRestart && timeWeight == 1.0 && !solver.isDirectionalComplementarityEnabled()) {
+      if (trackedForces && timeWeight == 1.0 && !solver.isDirectionalComplementarityEnabled()) {
         adapter.coupleMeanCellFriction(dt);
       }
       double[][] state = new double[local.length][];
@@ -242,14 +246,47 @@ public final class TwoFluidUnsplitIntegrator {
         // A rejection is a handled retry whose count is published; keep its detail out of operational logs.
         if (allowNewtonRestart && logger.isDebugEnabled()) {
           logger.debug(
-              "Tracked unsplit rejection: time={}, dt={}, reason={}, residual={}, row={}, tolerance={}, iterations={}, minimumNewtonStep={}{}",
-              time, dt, candidate.getTerminationReason(), candidate.getMaximumScaledResidual(),
-              candidate.getMaximumScaledResidualIndex(), localTolerance, candidate.getIterations(),
-              candidate.getMinimumAcceptedStepLength(),
+              "{} unsplit rejection: time={}, dt={}, reason={}, residual={}, row={}, tolerance={}, iterations={}, minimumNewtonStep={}{}",
+              trackedForces ? "Tracked" : "Material-wave", time, dt, candidate.getTerminationReason(),
+              candidate.getMaximumScaledResidual(), candidate.getMaximumScaledResidualIndex(), localTolerance,
+              candidate.getIterations(), candidate.getMinimumAcceptedStepLength(),
               IntervalPreparationException.describeWorstCell(candidate, local));
         }
         double middle = time + 0.5 * dt;
         if (attempt.depth >= maximumHalvings || !(middle > time) || !(middle < attempt.endTime)) {
+          if (pressureInterpolationEnabled && equations.isMaterialWaveRusanovEnabled() && timeWeight == 1.0
+              && logger.isDebugEnabled() && candidate.getMaximumScaledResidualIndex() >= 0) {
+            int worstCell = candidate.getMaximumScaledResidualIndex() / UnsplitTransientSolver.BLOCK_SIZE;
+            // Evaluate the last accepted state with the same endpoint coefficients as the rejected trial.
+            // This isolates state-dependent donor and closure changes from changes in boundary time.
+            try {
+              logger.debug("Material-wave accepted-state closure probe: time={}, dt={}, cell={}, {}", time, dt,
+                  worstCell, adapter.describeRejectedTrial(state, pressure, attempt.endTime, outletPressure,
+                      outletPressureFixed, worstCell));
+            } catch (RuntimeException diagnosticFailure) {
+              logger.debug("Material-wave accepted-state closure probe unavailable: {}", diagnosticFailure.toString());
+            }
+            try {
+              logger.debug("Material-wave terminal closure probe: time={}, dt={}, cell={}, {}", time, dt, worstCell,
+                  adapter.describeRejectedTrial(candidate.getState(), candidate.getPressure(), attempt.endTime,
+                      outletPressure, outletPressureFixed, worstCell));
+            } catch (RuntimeException diagnosticFailure) {
+              // Preserve the original numerical failure if the detached diagnostic evaluation is inadmissible.
+              logger.debug("Material-wave terminal closure probe unavailable: {}", diagnosticFailure.toString());
+            }
+            if (candidate.hasRejectedTrial()) {
+              try {
+                logger.debug("Material-wave rejected-trial closure probe: time={}, dt={}, cell={}, {}", time, dt,
+                    worstCell,
+                    adapter.describeRejectedTrial(candidate.getRejectedTrialState(),
+                        candidate.getRejectedTrialPressure(), attempt.endTime, outletPressure, outletPressureFixed,
+                        worstCell));
+              } catch (RuntimeException diagnosticFailure) {
+                logger.debug("Material-wave rejected-trial closure probe unavailable: {}",
+                    diagnosticFailure.toString());
+              }
+            }
+          }
           throw new IntervalPreparationException("Nonlinear subdivision limit or time resolution reached", time, dt,
               prepared.size(), rejected, candidate.getTerminationReason(), candidate, local);
         }
@@ -274,8 +311,9 @@ public final class TwoFluidUnsplitIntegrator {
         minimumAccepted = Math.min(minimumAccepted, step.getTimeStepSeconds());
         maximumAccepted = Math.max(maximumAccepted, step.getTimeStepSeconds());
       }
-      logger.debug("Tracked unsplit interval: duration={}, accepted={}, minDt={}, maxDt={}, rejects={}", duration,
-          prepared.size(), minimumAccepted, maximumAccepted, rejected);
+      logger.debug("{} unsplit interval: duration={}, accepted={}, minDt={}, maxDt={}, rejects={}",
+          trackedForces ? "Tracked" : "Material-wave", duration, prepared.size(), minimumAccepted, maximumAccepted,
+          rejected);
     }
     return new PreparedInterval(prepared, initial, startTime, endTime, rejected, evaluations, relativeTolerance,
         localSlugTracker);
@@ -360,14 +398,24 @@ public final class TwoFluidUnsplitIntegrator {
           .append(", inclinationRad=").append(acceptedSections[cell].getInclination()).append(", acceptedRegime=")
           .append(acceptedSections[cell].getFlowRegime()).append(", acceptedOilWaterRegime=")
           .append(acceptedSections[cell].getOilWaterFlowRegime());
+      // The conservative momentum/mass ratio is not necessarily the velocity used by the detached closure probe.
+      // Keep the historical raw fields for log comparisons and expose the legacy bounded counterpart separately.
+      details.append(", velocityDiagnostic=conservativeMomentumOverMass");
       String[] phaseNames = {"Gas", "Oil", "Water"};
       for (int phase = 0; phase < 3; phase++) {
         double acceptedVelocity = accepted[phase] > 0.0 ? accepted[phase + 3] / accepted[phase] : Double.NaN;
         double candidateVelocity = state[cell][phase] > 0.0 ? state[cell][phase + 3] / state[cell][phase] : Double.NaN;
+        double velocityLimit = phase == 0 ? TwoFluidSection.LEGACY_MAXIMUM_GAS_VELOCITY
+            : TwoFluidSection.LEGACY_MAXIMUM_LIQUID_VELOCITY;
+        double legacyBoundedVelocity = state[cell][phase] > 0.0
+            ? TwoFluidSection.boundedVelocity(state[cell][phase + 3], state[cell][phase], velocityLimit)
+            : Double.NaN;
         details.append(", accepted").append(phaseNames[phase]).append("MassPerLength=").append(accepted[phase])
             .append(", candidate").append(phaseNames[phase]).append("MassPerLength=").append(state[cell][phase])
             .append(", accepted").append(phaseNames[phase]).append("Velocity=").append(acceptedVelocity)
-            .append(", candidate").append(phaseNames[phase]).append("Velocity=").append(candidateVelocity);
+            .append(", candidate").append(phaseNames[phase]).append("Velocity=").append(candidateVelocity)
+            .append(", candidate").append(phaseNames[phase]).append("LegacyBoundedVelocity=")
+            .append(legacyBoundedVelocity);
       }
       return details.append(", acceptedPressure=").append(acceptedSections[cell].getPressure())
           .append(", candidatePressure=").append(pressure[cell]).toString();

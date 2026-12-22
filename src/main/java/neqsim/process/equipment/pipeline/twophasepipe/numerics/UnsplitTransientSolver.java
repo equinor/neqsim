@@ -3,6 +3,8 @@ package neqsim.process.equipment.pipeline.twophasepipe.numerics;
 import static neqsim.util.util.ArrayUtils.copyMatrixArray;
 
 import java.io.Serializable;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 /**
  * Solves one isothermal two-fluid time level with phase transport, momentum and pressure-dependent volume closure in a
@@ -33,6 +35,7 @@ import java.io.Serializable;
  */
 public final class UnsplitTransientSolver implements Serializable {
   private static final long serialVersionUID = 1L;
+  private static final Logger logger = LogManager.getLogger(UnsplitTransientSolver.class);
 
   /** Number of phase mass and momentum conservation variables per cell. */
   public static final int CONSERVATIVE_VARIABLE_COUNT = 6;
@@ -44,6 +47,8 @@ public final class UnsplitTransientSolver implements Serializable {
   private static final double MINIMUM_SCALE = 1.0;
   private static final double MINIMUM_PRESSURE_SCALE = 1.0e5;
   private static final int DEFAULT_MAXIMUM_ACTIVE_SET_UPDATES = 20;
+  private static final int MAXIMUM_OWNER_PRESERVING_PROBE_REFINEMENTS = 4;
+  private static final double OWNER_PRESERVING_PROBE_REDUCTION = 0.1;
 
   private int maximumIterations = 20;
   private int maximumLineSearchSteps = 12;
@@ -130,6 +135,7 @@ public final class UnsplitTransientSolver implements Serializable {
     private final DirectionalPhaseFaceFlux[][] directionalPhaseFaceFluxes;
     private final double[] cellLengthsM;
     private final double[][] phaseMassSourcesPerLength;
+    private final int[] linearizationOwnerIds;
 
     /**
      * Create an evaluation.
@@ -138,7 +144,7 @@ public final class UnsplitTransientSolver implements Serializable {
      * @param phaseDensities gas, oil and water densities with shape {@code [3][cellCount]}
      */
     public Evaluation(double[][] conservativeRates, double[][] phaseDensities) {
-      this(conservativeRates, phaseDensities, null, null, null);
+      this(conservativeRates, phaseDensities, null, null, null, null);
     }
 
     /**
@@ -151,7 +157,7 @@ public final class UnsplitTransientSolver implements Serializable {
      */
     public Evaluation(double[][] conservativeRates, double[][] phaseDensities,
         DirectionalPhaseFaceFlux[][] directionalPhaseFaceFluxes) {
-      this(conservativeRates, phaseDensities, directionalPhaseFaceFluxes, null, null);
+      this(conservativeRates, phaseDensities, directionalPhaseFaceFluxes, null, null, null);
     }
 
     /**
@@ -168,6 +174,33 @@ public final class UnsplitTransientSolver implements Serializable {
     public Evaluation(double[][] conservativeRates, double[][] phaseDensities,
         DirectionalPhaseFaceFlux[][] directionalPhaseFaceFluxes, double[] cellLengthsM,
         double[][] phaseMassSourcesPerLength) {
+      this(conservativeRates, phaseDensities, directionalPhaseFaceFluxes, cellLengthsM, phaseMassSourcesPerLength,
+          null);
+    }
+
+    /**
+     * Create an evaluation carrying an optional per-cell owner of nonsmooth closure terms.
+     *
+     * <p>
+     * Owner identifiers are compared only while constructing a finite-difference column. A probe that changes an
+     * identifier is shortened toward the current owner; reflection is used only when it remains inside the nonnegative
+     * phase-mass and configured pressure domain. No owner is frozen into a later Newton trial. This is a NeqSim
+     * one-sided active-owner realization of the generalized-Jacobian idea in Qi and Sun (1993), <i>A nonsmooth version
+     * of Newton's method</i>, Mathematical Programming 58, 353-367,
+     * <a href="https://doi.org/10.1007/BF01581275">doi:10.1007/BF01581275</a>. The paper supplies the nonsmooth Newton
+     * framework; the reflection and bounded 0.1 refinement are local numerical choices qualified by the owner-crossing
+     * regression and public riser matrix.
+     *
+     * @param conservativeRates six or more rates per cell in conservative-variable order
+     * @param phaseDensities gas, oil and water densities with shape {@code [3][cellCount]}
+     * @param directionalPhaseFaceFluxes internal-face ledgers with shape {@code [cellCount - 1][3]}, or null
+     * @param cellLengthsM physical cell lengths in m, or null
+     * @param phaseMassSourcesPerLength phase mass sources in kg/(m s), or null
+     * @param linearizationOwnerIds opaque per-cell closure-owner identifiers, or null for a smooth model
+     */
+    public Evaluation(double[][] conservativeRates, double[][] phaseDensities,
+        DirectionalPhaseFaceFlux[][] directionalPhaseFaceFluxes, double[] cellLengthsM,
+        double[][] phaseMassSourcesPerLength, int[] linearizationOwnerIds) {
       if (conservativeRates == null || phaseDensities == null) {
         throw new IllegalArgumentException("Model evaluation arrays cannot be null");
       }
@@ -177,6 +210,7 @@ public final class UnsplitTransientSolver implements Serializable {
       this.cellLengthsM = cellLengthsM == null ? null : cellLengthsM.clone();
       this.phaseMassSourcesPerLength = phaseMassSourcesPerLength == null ? null
           : copyMatrixArray(phaseMassSourcesPerLength);
+      this.linearizationOwnerIds = linearizationOwnerIds == null ? null : linearizationOwnerIds.clone();
     }
 
     private void validate(int cellCount) {
@@ -243,6 +277,9 @@ public final class UnsplitTransientSolver implements Serializable {
           }
         }
       }
+      if (linearizationOwnerIds != null && linearizationOwnerIds.length != cellCount) {
+        throw new IllegalArgumentException("Linearization-owner count must match the cell count");
+      }
     }
 
     /**
@@ -264,6 +301,11 @@ public final class UnsplitTransientSolver implements Serializable {
      */
     public double[][] getPhaseMassSourcesPerLength() {
       return phaseMassSourcesPerLength == null ? null : copyMatrixArray(phaseMassSourcesPerLength);
+    }
+
+    /** @return defensive per-cell linearization-owner identifiers, or null when the model did not provide them */
+    public int[] getLinearizationOwnerIds() {
+      return linearizationOwnerIds == null ? null : linearizationOwnerIds.clone();
     }
 
     /** @return defensive conservative rates for an internal augmented residual */
@@ -305,11 +347,14 @@ public final class UnsplitTransientSolver implements Serializable {
     private final TerminationReason terminationReason;
     private final double timeIntegrationWeight;
     private final DirectionalPhaseFaceFlux[][] directionalPhaseFaceFluxes;
+    private final double[][] rejectedTrialState;
+    private final double[] rejectedTrialPressure;
 
     private Result(double[][] state, double[] pressure, int iterations, int modelEvaluations,
         double maximumScaledResidual, int maximumScaledResidualIndex, double minimumAcceptedStepLength,
         boolean activeSetStable, boolean converged, TerminationReason terminationReason, double timeIntegrationWeight,
-        DirectionalPhaseFaceFlux[][] directionalPhaseFaceFluxes) {
+        DirectionalPhaseFaceFlux[][] directionalPhaseFaceFluxes, double[][] rejectedTrialState,
+        double[] rejectedTrialPressure) {
       this.state = copyMatrixArray(state);
       this.pressure = pressure.clone();
       this.iterations = iterations;
@@ -322,6 +367,8 @@ public final class UnsplitTransientSolver implements Serializable {
       this.terminationReason = terminationReason;
       this.timeIntegrationWeight = timeIntegrationWeight;
       this.directionalPhaseFaceFluxes = copyMatrixArray(directionalPhaseFaceFluxes);
+      this.rejectedTrialState = copyMatrixArray(rejectedTrialState);
+      this.rejectedTrialPressure = rejectedTrialPressure == null ? null : rejectedTrialPressure.clone();
     }
 
     /** @return defensive copy of the conservative state */
@@ -394,6 +441,21 @@ public final class UnsplitTransientSolver implements Serializable {
      */
     public DirectionalPhaseFaceFlux[][] getDirectionalPhaseFaceFluxes() {
       return copyMatrixArray(directionalPhaseFaceFluxes);
+    }
+
+    /** @return whether the result retained a final rejected line-search trial */
+    boolean hasRejectedTrial() {
+      return rejectedTrialState != null && rejectedTrialPressure != null;
+    }
+
+    /** @return defensive final rejected conservative state, or null when line search did not fail */
+    double[][] getRejectedTrialState() {
+      return copyMatrixArray(rejectedTrialState);
+    }
+
+    /** @return defensive final rejected cell pressure in Pa, or null when line search did not fail */
+    double[] getRejectedTrialPressure() {
+      return rejectedTrialPressure == null ? null : rejectedTrialPressure.clone();
     }
   }
 
@@ -565,6 +627,9 @@ public final class UnsplitTransientSolver implements Serializable {
     TerminationReason terminationReason = activeSetStable ? TerminationReason.MAXIMUM_ITERATIONS
         : TerminationReason.ACTIVE_SET_UPDATE_LIMIT;
 
+    double[][] rejectedTrialState = null;
+    double[] rejectedTrialPressure = null;
+
     while (activeSetStable && iterations < maximumIterations && residualNorm > solveTolerance) {
       iterations++;
       double[][] jacobian;
@@ -601,7 +666,9 @@ public final class UnsplitTransientSolver implements Serializable {
       double[][] restartState = null;
       double[] restartPressure = null;
       ResidualEvaluation restart = null;
+      double lastRejectedStepLength = Double.NaN;
       for (int lineSearch = 0; lineSearch < maximumLineSearchSteps && stepLength > 0.0; lineSearch++) {
+        lastRejectedStepLength = stepLength;
         trialState = copyMatrixArray(state);
         trialPressure = pressure.clone();
         applyUpdate(trialState, trialPressure, variableScale, normalizedUpdate, stepLength);
@@ -635,6 +702,19 @@ public final class UnsplitTransientSolver implements Serializable {
       }
       if (!accepted) {
         if (restart == null) {
+          rejectedTrialState = trialState;
+          rejectedTrialPressure = trialPressure;
+          if (logger.isDebugEnabled()) {
+            String dominantColumnProbe = probeDominantColumn(previousState, previousPressure, state, pressure,
+                cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight, current,
+                jacobian, variableScale, normalizedUpdate, lastRejectedStepLength, trial.residual);
+            logger.debug("Unsplit Newton line-search failure: {}{}{}",
+                describeLineSearchFailure(current.residual, jacobian, normalizedUpdate, lastRejectedStepLength,
+                    trial.residual),
+                describePressureIteration(previousPressure, pressure, trialPressure, variableScale, normalizedUpdate,
+                    lastRejectedStepLength, maximumAbsoluteIndex(trial.residual)),
+                dominantColumnProbe);
+          }
           terminationReason = TerminationReason.LINE_SEARCH_FAILED;
           break;
         }
@@ -668,7 +748,7 @@ public final class UnsplitTransientSolver implements Serializable {
     }
     return new Result(state, pressure, iterations, countedModel.evaluations, residualNorm,
         maximumAbsoluteIndex(current.residual), minimumAcceptedStep, activeSetStable, converged, terminationReason,
-        timeWeight, null);
+        timeWeight, null, rejectedTrialState, rejectedTrialPressure);
   }
 
   /** Solve the opt-in augmented cell/face system with frozen one-sided donor-presence rows. */
@@ -788,7 +868,7 @@ public final class UnsplitTransientSolver implements Serializable {
     }
     return new Result(state, pressure, iterations, countedModel.evaluations, residualNorm,
         maximumAbsoluteIndex(current.residual), minimumAcceptedStep, activeSetStable, converged, terminationReason,
-        timeWeight, current.solvedFaces);
+        timeWeight, current.solvedFaces, null, null);
   }
 
   /** Evaluate the free model once at the selected time level. */
@@ -1328,6 +1408,52 @@ public final class UnsplitTransientSolver implements Serializable {
         }
         ResidualEvaluation perturbed = evaluateResidual(previousState, previousPressure, perturbedState,
             perturbedPressure, cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+        // A colored stencil cannot overlap another column of the same color. Each owner change can therefore be
+        // assigned to one perturbed cell and corrected without reducing the other columns in this model evaluation.
+        boolean[] reflected = new boolean[cellCount];
+        int refinement = 0;
+        while (refinement <= MAXIMUM_OWNER_PRESERVING_PROBE_REFINEMENTS) {
+          boolean changed = false;
+          for (int cell = color; cell < cellCount; cell += colorCount) {
+            int firstRowCell = Math.max(0, cell - cellStencilHalfWidth);
+            int lastRowCell = Math.min(cellCount - 1, cell + cellStencilHalfWidth);
+            if (!changesLinearizationOwner(base.modelEvaluation, perturbed.modelEvaluation, firstRowCell,
+                lastRowCell)) {
+              continue;
+            }
+            if (!reflected[cell] && canReflectFiniteDifferenceProbe(candidateState, candidatePressure, cell, variable,
+                increments[cell])) {
+              increments[cell] = -increments[cell];
+              reflected[cell] = true;
+            } else if (refinement < MAXIMUM_OWNER_PRESERVING_PROBE_REFINEMENTS) {
+              increments[cell] *= OWNER_PRESERVING_PROBE_REDUCTION;
+            } else {
+              continue;
+            }
+            if (variable < CONSERVATIVE_VARIABLE_COUNT) {
+              perturbedState[cell][variable] = candidateState[cell][variable] + increments[cell];
+              if (perturbedState[cell][variable] == candidateState[cell][variable]) {
+                perturbedState[cell][variable] = increments[cell] < 0.0 ? Math.nextDown(candidateState[cell][variable])
+                    : Math.nextUp(candidateState[cell][variable]);
+              }
+              increments[cell] = perturbedState[cell][variable] - candidateState[cell][variable];
+            } else {
+              perturbedPressure[cell] = candidatePressure[cell] + increments[cell];
+              if (perturbedPressure[cell] == candidatePressure[cell]) {
+                perturbedPressure[cell] = increments[cell] < 0.0 ? Math.nextDown(candidatePressure[cell])
+                    : Math.nextUp(candidatePressure[cell]);
+              }
+              increments[cell] = perturbedPressure[cell] - candidatePressure[cell];
+            }
+            changed = true;
+          }
+          if (!changed) {
+            break;
+          }
+          perturbed = evaluateResidual(previousState, previousPressure, perturbedState, perturbedPressure, cellAreas,
+              timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+          refinement++;
+        }
         for (int cell = color; cell < cellCount; cell += colorCount) {
           int column = cell * BLOCK_SIZE + variable;
           int firstRowCell = Math.max(0, cell - cellStencilHalfWidth);
@@ -1344,6 +1470,60 @@ public final class UnsplitTransientSolver implements Serializable {
       }
     }
     return jacobian;
+  }
+
+  /**
+   * Return whether a probe changed an explicitly reported nonsmooth owner in the affected cell stencil.
+   *
+   * <p>
+   * A changed owner means that a forward difference spans two constitutive residuals. The caller first reflects the
+   * affected column when that reflected state remains physically admissible. If reflection is inadmissible or also
+   * changes owner, only the original admissible side is reduced by a factor of 0.1, at most four times. This retains
+   * the configured scale for smooth columns and never freezes the later Newton trial.
+   *
+   * @param base residual evaluation at the current Newton iterate
+   * @param probe finite-difference residual evaluation
+   * @param firstCell first cell whose closure can affect the colored column
+   * @param lastCell last cell whose closure can affect the colored column
+   * @return true when any explicitly reported owner differs
+   */
+  private static boolean changesLinearizationOwner(Evaluation base, Evaluation probe, int firstCell, int lastCell) {
+    if (base.linearizationOwnerIds == null || probe.linearizationOwnerIds == null) {
+      return false;
+    }
+    for (int cell = firstCell; cell <= lastCell; cell++) {
+      if (base.linearizationOwnerIds[cell] != probe.linearizationOwnerIds[cell]) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Return whether reflecting a finite-difference column remains inside the solver state domain.
+   *
+   * <p>
+   * Momentum is signed. Phase masses must stay nonnegative, and pressure must respect the configured lower bound. When
+   * reflection is inadmissible, the caller contracts the already admissible one-sided probe instead.
+   *
+   * @param candidateState state at the current Newton iterate
+   * @param candidatePressure pressure at the current Newton iterate
+   * @param cell perturbed cell
+   * @param variable local block variable
+   * @param increment current finite-difference increment
+   * @return true when the reflected probe is admissible
+   */
+  private boolean canReflectFiniteDifferenceProbe(double[][] candidateState, double[] candidatePressure, int cell,
+      int variable, double increment) {
+    if (variable < PHASE_COUNT) {
+      double reflectedMass = candidateState[cell][variable] - increment;
+      return reflectedMass >= 0.0 && Double.isFinite(reflectedMass);
+    }
+    if (variable == CONSERVATIVE_VARIABLE_COUNT) {
+      double reflectedPressure = candidatePressure[cell] - increment;
+      return reflectedPressure >= minimumPressure && Double.isFinite(reflectedPressure);
+    }
+    return true;
   }
 
   /**
@@ -1606,6 +1786,568 @@ public final class UnsplitTransientSolver implements Serializable {
       maximum = Math.max(maximum, Math.abs(value));
     }
     return maximum;
+  }
+
+  /**
+   * Describe a rejected Newton line search without changing the nonlinear solve.
+   *
+   * @param currentResidual scaled residual at the linearization point
+   * @param jacobian scaled finite-difference Jacobian
+   * @param normalizedUpdate normalized Newton update
+   * @param rejectedStepLength length of the last rejected step
+   * @param trialResidual scaled residual at the last rejected trial
+   * @return current, predicted and actual residual maxima plus the dominant columns of the actual worst row
+   */
+  static String describeLineSearchFailure(double[] currentResidual, double[][] jacobian, double[] normalizedUpdate,
+      double rejectedStepLength, double[] trialResidual) {
+    int currentRow = maximumAbsoluteIndex(currentResidual);
+    int trialRow = maximumAbsoluteIndex(trialResidual);
+    double[] predictedResidual = new double[currentResidual.length];
+    for (int row = 0; row < currentResidual.length; row++) {
+      predictedResidual[row] = currentResidual[row];
+      for (int column = 0; column < normalizedUpdate.length; column++) {
+        predictedResidual[row] += rejectedStepLength * jacobian[row][column] * normalizedUpdate[column];
+      }
+    }
+    int predictedRow = maximumAbsoluteIndex(predictedResidual);
+    StringBuilder message = new StringBuilder();
+    message.append("step=").append(rejectedStepLength);
+    appendResidualMaximum(message, ", current", currentResidual, currentRow);
+    appendResidualMaximum(message, ", predicted", predictedResidual, predictedRow);
+    appendResidualMaximum(message, ", actual", trialResidual, trialRow);
+    message.append(", actualWorstPredicted=").append(predictedResidual[trialRow]);
+    message.append(", dominantActualRowColumns=[");
+    appendDominantRowContributions(message, jacobian[trialRow], normalizedUpdate, rejectedStepLength);
+    return message.append(']').toString();
+  }
+
+  /**
+   * Probe the dominant single Jacobian column against the actual residual operator at the final rejected step.
+   *
+   * <p>
+   * The detached trial uses the original transactional model directly, so this diagnostic-only evaluation does not
+   * alter the reported nonlinear model-evaluation count.
+   */
+  private String probeDominantColumn(double[][] previousState, double[] previousPressure, double[][] state,
+      double[] pressure, double[] cellAreas, double timeStep, double startTime, double outletPressure,
+      boolean outletPressureFixed, Model model, double timeWeight, ResidualEvaluation current, double[][] jacobian,
+      double[] variableScale, double[] normalizedUpdate, double rejectedStepLength, double[] trialResidual) {
+    int row = maximumAbsoluteIndex(trialResidual);
+    int column = dominantUpdateColumn(jacobian[row], normalizedUpdate, rejectedStepLength);
+    if (column < 0) {
+      return ", dominantColumnProbe=unavailable";
+    }
+    int cell = column / BLOCK_SIZE;
+    int variable = column % BLOCK_SIZE;
+    double currentValue = variable < CONSERVATIVE_VARIABLE_COUNT ? state[cell][variable] : pressure[cell];
+    double appliedChange = rejectedStepLength * variableScale[column] * normalizedUpdate[column];
+    double finiteDifferenceIncrement = finiteDifferenceIncrement(current.midpointState[cell], variable,
+        variableScale[column]);
+    double[][] probeState = copyMatrixArray(state);
+    double[] probePressure = pressure.clone();
+    applySingleUpdate(probeState, probePressure, variableScale, normalizedUpdate, rejectedStepLength, column);
+    double[][] finiteDifferenceState = copyMatrixArray(state);
+    double[] finiteDifferencePressure = pressure.clone();
+    applyPhysicalColumnIncrement(finiteDifferenceState, finiteDifferencePressure, column, finiteDifferenceIncrement);
+    try {
+      ResidualEvaluation unfrozenBase = evaluateResidual(previousState, previousPressure, state, pressure, cellAreas,
+          timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+      ResidualEvaluation unfrozenProbe = evaluateResidual(previousState, previousPressure, probeState, probePressure,
+          cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+      double frozenActualChange;
+      double singleColumnPredictedChange;
+      String derivativeScaleProbe;
+      String updateGroupProbe;
+      try (Linearization ignored = new Linearization(model, current)) {
+        ResidualEvaluation frozenBase = evaluateResidual(previousState, previousPressure, state, pressure, cellAreas,
+            timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+        ResidualEvaluation frozenProbe = evaluateResidual(previousState, previousPressure, probeState, probePressure,
+            cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+        ResidualEvaluation finiteDifferenceProbe = evaluateResidual(previousState, previousPressure,
+            finiteDifferenceState, finiteDifferencePressure, cellAreas, timeStep, startTime, outletPressure,
+            outletPressureFixed, model, timeWeight);
+        frozenActualChange = frozenProbe.residual[row] - frozenBase.residual[row];
+        double singleColumnJacobian = (finiteDifferenceProbe.residual[row] - frozenBase.residual[row])
+            / finiteDifferenceIncrement * variableScale[column];
+        singleColumnPredictedChange = rejectedStepLength * singleColumnJacobian * normalizedUpdate[column];
+        derivativeScaleProbe = probeDerivativeScales(previousState, previousPressure, state, pressure, cellAreas,
+            timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight, frozenBase, row, column,
+            currentValue, appliedChange, finiteDifferenceIncrement);
+        updateGroupProbe = probeUpdateGroups(previousState, previousPressure, state, pressure, cellAreas, timeStep,
+            startTime, outletPressure, outletPressureFixed, model, timeWeight, frozenBase, row, jacobian, variableScale,
+            normalizedUpdate, rejectedStepLength);
+      }
+      double predictedChange = rejectedStepLength * jacobian[row][column] * normalizedUpdate[column];
+      double releaseShift = unfrozenBase.residual[row] - current.residual[row];
+      double unfrozenActualChange = unfrozenProbe.residual[row] - unfrozenBase.residual[row];
+      return describeDominantColumnProbe(row, column, predictedChange, singleColumnPredictedChange, releaseShift,
+          unfrozenActualChange, frozenActualChange, appliedChange, finiteDifferenceIncrement, Math.ulp(currentValue))
+          + derivativeScaleProbe + updateGroupProbe;
+    } catch (RuntimeException failure) {
+      logger.debug("Dominant-column residual probe was unavailable", failure);
+      return ", dominantColumnProbe=unavailable";
+    }
+  }
+
+  /**
+   * Probe one frozen residual column over successively smaller centered increments.
+   *
+   * @param previousState accepted conservative state at the start of the time step
+   * @param previousPressure accepted pressure at the start of the time step
+   * @param state current conservative Newton state
+   * @param pressure current Newton pressure
+   * @param cellAreas cell flow areas in m2
+   * @param timeStep physical time step in s
+   * @param startTime start time of the physical step in s
+   * @param outletPressure prescribed outlet face pressure in Pa
+   * @param outletPressureFixed whether the outlet face pressure is prescribed
+   * @param model residual model
+   * @param timeWeight time-integration weight
+   * @param frozenBase residual evaluation with the retained linearization state
+   * @param row residual row to probe
+   * @param column physical state column to perturb
+   * @param currentValue current physical value of the probed column
+   * @param appliedChange final rejected physical line-search change
+   * @param finiteDifferenceIncrement production finite-difference increment
+   * @return compact multi-scale derivative evidence
+   */
+  private String probeDerivativeScales(double[][] previousState, double[] previousPressure, double[][] state,
+      double[] pressure, double[] cellAreas, double timeStep, double startTime, double outletPressure,
+      boolean outletPressureFixed, Model model, double timeWeight, ResidualEvaluation frozenBase, int row, int column,
+      double currentValue, double appliedChange, double finiteDifferenceIncrement) {
+    double[] scaleFactors = {1.0, 1.0e-1, 1.0e-2, 1.0e-3, 1.0e-4, 1.0e-5, 1.0e-6, 1.0e-7};
+    double[] increments = new double[scaleFactors.length];
+    double[] forwardChanges = new double[scaleFactors.length];
+    double[] backwardChanges = new double[scaleFactors.length];
+    double[] centeredPredictedChanges = new double[scaleFactors.length];
+    int cell = column / BLOCK_SIZE;
+    int variable = column % BLOCK_SIZE;
+    double minimumIncrement = 32.0 * Math.ulp(currentValue);
+    try {
+      for (int index = 0; index < scaleFactors.length; index++) {
+        double requestedIncrement = finiteDifferenceIncrement * scaleFactors[index];
+        double increment = Math.max(requestedIncrement, minimumIncrement);
+        double[][] positiveState = copyMatrixArray(state);
+        double[] positivePressure = pressure.clone();
+        double[][] negativeState = copyMatrixArray(state);
+        double[] negativePressure = pressure.clone();
+        applyPhysicalColumnIncrement(positiveState, positivePressure, column, increment);
+        applyPhysicalColumnIncrement(negativeState, negativePressure, column, -increment);
+        double positiveValue = variable < CONSERVATIVE_VARIABLE_COUNT ? positiveState[cell][variable]
+            : positivePressure[cell];
+        double negativeValue = variable < CONSERVATIVE_VARIABLE_COUNT ? negativeState[cell][variable]
+            : negativePressure[cell];
+        double span = positiveValue - negativeValue;
+        ResidualEvaluation positive = evaluateResidual(previousState, previousPressure, positiveState, positivePressure,
+            cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+        ResidualEvaluation negative = evaluateResidual(previousState, previousPressure, negativeState, negativePressure,
+            cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+        increments[index] = 0.5 * span;
+        forwardChanges[index] = positive.residual[row] - frozenBase.residual[row];
+        backwardChanges[index] = negative.residual[row] - frozenBase.residual[row];
+        centeredPredictedChanges[index] = span == 0.0 ? Double.NaN
+            : (positive.residual[row] - negative.residual[row]) / span * appliedChange;
+      }
+      return describeDerivativeScaleProbe(scaleFactors, increments, forwardChanges, backwardChanges,
+          centeredPredictedChanges);
+    } catch (RuntimeException failure) {
+      logger.debug("Dominant-column derivative-scale probe was unavailable", failure);
+      return ", derivativeScaleProbe=unavailable";
+    }
+  }
+
+  /**
+   * Format centered multi-scale derivative evidence.
+   *
+   * @param scaleFactors factors relative to the production finite-difference increment
+   * @param increments realized centered half-spans in physical units
+   * @param forwardChanges positive-increment residual changes
+   * @param backwardChanges negative-increment residual changes
+   * @param centeredPredictedChanges centered derivative predictions at the rejected applied change
+   * @return compact scale-probe description
+   */
+  static String describeDerivativeScaleProbe(double[] scaleFactors, double[] increments, double[] forwardChanges,
+      double[] backwardChanges, double[] centeredPredictedChanges) {
+    int count = Math.min(scaleFactors.length, increments.length);
+    count = Math.min(count, forwardChanges.length);
+    count = Math.min(count, backwardChanges.length);
+    count = Math.min(count, centeredPredictedChanges.length);
+    StringBuilder message = new StringBuilder(", derivativeScaleProbe=[");
+    for (int index = 0; index < count; index++) {
+      if (index > 0) {
+        message.append("; ");
+      }
+      message.append("factor=").append(scaleFactors[index]).append(", increment=").append(increments[index])
+          .append(", forwardChange=").append(forwardChanges[index]).append(", backwardChange=")
+          .append(backwardChanges[index]).append(", centeredPredictedChange=").append(centeredPredictedChanges[index]);
+    }
+    return message.append(']').toString();
+  }
+
+  /**
+   * Probe the complete rejected update by block-variable group under the retained linearization.
+   *
+   * <p>
+   * Each gas/oil/water mass, phase-momentum and pressure group is evaluated alone and with that group removed from the
+   * complete update. Comparing its isolated effect with its marginal effect in the complete update exposes cross-group
+   * nonlinear interaction without changing the nonlinear solve or its reported evaluation count.
+   * </p>
+   */
+  private String probeUpdateGroups(double[][] previousState, double[] previousPressure, double[][] state,
+      double[] pressure, double[] cellAreas, double timeStep, double startTime, double outletPressure,
+      boolean outletPressureFixed, Model model, double timeWeight, ResidualEvaluation frozenBase, int row,
+      double[][] jacobian, double[] variableScale, double[] normalizedUpdate, double rejectedStepLength) {
+    double[] predictedChanges = new double[BLOCK_SIZE];
+    double[] isolatedActualChanges = new double[BLOCK_SIZE];
+    double[] marginalActualChanges = new double[BLOCK_SIZE];
+    double[] interactionChanges = new double[BLOCK_SIZE];
+    String ownershipProbe = "";
+    try {
+      double[][] fullState = copyMatrixArray(state);
+      double[] fullPressure = pressure.clone();
+      applyUpdate(fullState, fullPressure, variableScale, normalizedUpdate, rejectedStepLength);
+      ResidualEvaluation full = evaluateResidual(previousState, previousPressure, fullState, fullPressure, cellAreas,
+          timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+      double fullActualChange = full.residual[row] - frozenBase.residual[row];
+      double fullPredictedChange = 0.0;
+      double isolatedSum = 0.0;
+      for (int variable = 0; variable < BLOCK_SIZE; variable++) {
+        double[][] isolatedState = copyMatrixArray(state);
+        double[] isolatedPressure = pressure.clone();
+        applySelectedUpdate(isolatedState, isolatedPressure, variableScale, normalizedUpdate, rejectedStepLength,
+            variable, true);
+        ResidualEvaluation isolated = evaluateResidual(previousState, previousPressure, isolatedState, isolatedPressure,
+            cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+        if (variable == PHASE_COUNT) {
+          ownershipProbe = probeGasMomentumOwnership(model, frozenBase, isolated, timeStep, startTime, timeWeight,
+              outletPressure, outletPressureFixed, row);
+        }
+
+        double[][] withoutState = copyMatrixArray(state);
+        double[] withoutPressure = pressure.clone();
+        applySelectedUpdate(withoutState, withoutPressure, variableScale, normalizedUpdate, rejectedStepLength,
+            variable, false);
+        ResidualEvaluation without = evaluateResidual(previousState, previousPressure, withoutState, withoutPressure,
+            cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+
+        for (int column = variable; column < normalizedUpdate.length; column += BLOCK_SIZE) {
+          predictedChanges[variable] += rejectedStepLength * jacobian[row][column] * normalizedUpdate[column];
+        }
+        fullPredictedChange += predictedChanges[variable];
+        isolatedActualChanges[variable] = isolated.residual[row] - frozenBase.residual[row];
+        isolatedSum += isolatedActualChanges[variable];
+        double withoutActualChange = without.residual[row] - frozenBase.residual[row];
+        marginalActualChanges[variable] = fullActualChange - withoutActualChange;
+        interactionChanges[variable] = marginalActualChanges[variable] - isolatedActualChanges[variable];
+      }
+      return describeUpdateGroupProbe(row, fullPredictedChange, fullActualChange, fullActualChange - isolatedSum,
+          predictedChanges, isolatedActualChanges, marginalActualChanges, interactionChanges) + ownershipProbe;
+    } catch (RuntimeException failure) {
+      logger.debug("Rejected-update group probe was unavailable", failure);
+      return ", updateGroupProbe=unavailable";
+    }
+  }
+
+  /**
+   * Compare closure and directional-face ownership before and after the isolated gas-momentum group update.
+   *
+   * <p>
+   * This failure-only probe uses the adapter's detached transactional diagnostic and therefore neither publishes a
+   * trial state nor changes the nonlinear model-evaluation count.
+   * </p>
+   */
+  private String probeGasMomentumOwnership(Model model, ResidualEvaluation base, ResidualEvaluation isolated,
+      double timeStep, double startTime, double timeWeight, double outletPressure, boolean outletPressureFixed,
+      int row) {
+    if (!(model instanceof TwoFluidUnsplitModelAdapter)) {
+      return "";
+    }
+    TwoFluidUnsplitModelAdapter adapter = (TwoFluidUnsplitModelAdapter) model;
+    int cell = row / BLOCK_SIZE;
+    double time = startTime + timeWeight * timeStep;
+    try {
+      String baseOwnership = adapter.describeRejectedTrial(base.midpointState, base.midpointPressure, time,
+          outletPressure, outletPressureFixed, cell);
+      String isolatedOwnership = adapter.describeRejectedTrial(isolated.midpointState, isolated.midpointPressure, time,
+          outletPressure, outletPressureFixed, cell);
+      return ", gasMomentumOwnershipProbe=[base={" + baseOwnership + "}; isolated={" + isolatedOwnership + "}]";
+    } catch (RuntimeException failure) {
+      logger.debug("Gas-momentum ownership probe was unavailable", failure);
+      return ", gasMomentumOwnershipProbe=unavailable";
+    }
+  }
+
+  /**
+   * Apply either one block-variable group or every group except it to a detached state.
+   */
+  private static void applySelectedUpdate(double[][] state, double[] pressure, double[] variableScale,
+      double[] normalizedUpdate, double stepLength, int selectedVariable, boolean selectedOnly) {
+    for (int cell = 0; cell < state.length; cell++) {
+      int offset = cell * BLOCK_SIZE;
+      for (int variable = 0; variable < BLOCK_SIZE; variable++) {
+        if ((variable == selectedVariable) != selectedOnly) {
+          continue;
+        }
+        double change = stepLength * variableScale[offset + variable] * normalizedUpdate[offset + variable];
+        if (variable < CONSERVATIVE_VARIABLE_COUNT) {
+          state[cell][variable] += change;
+        } else {
+          pressure[cell] += change;
+        }
+      }
+    }
+  }
+
+  /**
+   * Format rejected-update group interaction evidence.
+   *
+   * @param row residual row being probed
+   * @param fullPredictedChange complete linearized residual change
+   * @param fullActualChange complete frozen residual change
+   * @param totalCrossInteraction complete change minus the sum of isolated group changes
+   * @param predictedChanges linearized changes by block-variable group
+   * @param isolatedActualChanges frozen changes when each group is applied alone
+   * @param marginalActualChanges frozen marginal changes when each group is removed from the complete update
+   * @param interactionChanges marginal minus isolated changes for each group
+   * @return compact group-interaction description
+   */
+  static String describeUpdateGroupProbe(int row, double fullPredictedChange, double fullActualChange,
+      double totalCrossInteraction, double[] predictedChanges, double[] isolatedActualChanges,
+      double[] marginalActualChanges, double[] interactionChanges) {
+    int count = Math.min(BLOCK_SIZE, predictedChanges.length);
+    count = Math.min(count, isolatedActualChanges.length);
+    count = Math.min(count, marginalActualChanges.length);
+    count = Math.min(count, interactionChanges.length);
+    StringBuilder message = new StringBuilder(", updateGroupProbe=[row=");
+    appendRowIdentity(message, row);
+    message.append(", fullPredictedChange=").append(fullPredictedChange).append(", fullActualChange=")
+        .append(fullActualChange).append(", totalCrossInteraction=").append(totalCrossInteraction);
+    for (int variable = 0; variable < count; variable++) {
+      message.append("; group=").append(variableName(variable)).append(", predictedChange=")
+          .append(predictedChanges[variable]).append(", isolatedActualChange=").append(isolatedActualChanges[variable])
+          .append(", marginalActualChange=").append(marginalActualChanges[variable]).append(", interactionChange=")
+          .append(interactionChanges[variable]);
+    }
+    return message.append(']').toString();
+  }
+
+  /**
+   * Select the nonzero Jacobian-update product with the largest absolute contribution.
+   *
+   * @param jacobianRow selected scaled Jacobian row
+   * @param normalizedUpdate normalized Newton update
+   * @param stepLength rejected step length
+   * @return dominant flattened column, or -1 when every finite contribution is zero
+   */
+  static int dominantUpdateColumn(double[] jacobianRow, double[] normalizedUpdate, double stepLength) {
+    int dominant = -1;
+    double dominantMagnitude = 0.0;
+    for (int column = 0; column < jacobianRow.length; column++) {
+      double contribution = stepLength * jacobianRow[column] * normalizedUpdate[column];
+      double magnitude = Math.abs(contribution);
+      if (Double.isFinite(magnitude) && magnitude > dominantMagnitude) {
+        dominant = column;
+        dominantMagnitude = magnitude;
+      }
+    }
+    return dominant;
+  }
+
+  /**
+   * Describe one transactional residual probe without changing the nonlinear solve.
+   *
+   * @param row probed residual row
+   * @param column isolated update column
+   * @param predictedChange colored scaled-Jacobian prediction for that column
+   * @param singleColumnPredictedChange uncolored prediction using the same finite-difference increment
+   * @param releaseShift unfrozen base residual minus the retained frozen base residual
+   * @param unfrozenActualChange unfrozen one-column residual change
+   * @param frozenActualChange frozen one-column residual change
+   * @param appliedChange physical isolated update applied at the rejected line-search step
+   * @param finiteDifferenceIncrement physical increment used to form the Jacobian column
+   * @param currentUlp ULP of the current physical column value
+   * @return compact probe description
+   */
+  static String describeDominantColumnProbe(int row, int column, double predictedChange,
+      double singleColumnPredictedChange, double releaseShift, double unfrozenActualChange, double frozenActualChange,
+      double appliedChange, double finiteDifferenceIncrement, double currentUlp) {
+    StringBuilder message = new StringBuilder(", dominantColumnProbe=[row=");
+    appendRowIdentity(message, row);
+    message.append(", column=").append(column).append(", ");
+    appendRowIdentity(message, column);
+    message.append(", predictedChange=").append(predictedChange).append(", singleColumnPredictedChange=")
+        .append(singleColumnPredictedChange).append(", releaseShift=").append(releaseShift)
+        .append(", unfrozenActualChange=").append(unfrozenActualChange).append(", frozenActualChange=")
+        .append(frozenActualChange).append(", appliedChange=").append(appliedChange)
+        .append(", finiteDifferenceIncrement=").append(finiteDifferenceIncrement).append(", currentUlp=")
+        .append(currentUlp);
+    return message.append(']').toString();
+  }
+
+  /**
+   * Apply one physical increment to a detached cell/pressure state.
+   */
+  private static void applyPhysicalColumnIncrement(double[][] state, double[] pressure, int column, double increment) {
+    int cell = column / BLOCK_SIZE;
+    int variable = column % BLOCK_SIZE;
+    if (variable < CONSERVATIVE_VARIABLE_COUNT) {
+      state[cell][variable] += increment;
+    } else {
+      pressure[cell] += increment;
+    }
+  }
+
+  /**
+   * Apply one flattened normalized update to a detached cell/pressure state.
+   */
+  private static void applySingleUpdate(double[][] state, double[] pressure, double[] variableScale,
+      double[] normalizedUpdate, double stepLength, int column) {
+    int cell = column / BLOCK_SIZE;
+    int variable = column % BLOCK_SIZE;
+    double change = stepLength * variableScale[column] * normalizedUpdate[column];
+    if (variable < CONSERVATIVE_VARIABLE_COUNT) {
+      state[cell][variable] += change;
+    } else {
+      pressure[cell] += change;
+    }
+  }
+
+  /**
+   * Describe the pressure trajectory retained around a rejected line-search row.
+   *
+   * @param timeAcceptedPressure accepted time-level pressure in Pa
+   * @param currentNewtonPressure pressure at the current Newton linearization in Pa
+   * @param rejectedTrialPressure pressure at the final rejected line-search trial in Pa
+   * @param variableScale nonlinear variable scales
+   * @param normalizedUpdate normalized Newton update
+   * @param rejectedStepLength length of the final rejected line-search step
+   * @param worstResidualRow flattened row with the largest final trial residual
+   * @return pressure trajectory for the worst cell and its immediate neighbors
+   */
+  static String describePressureIteration(double[] timeAcceptedPressure, double[] currentNewtonPressure,
+      double[] rejectedTrialPressure, double[] variableScale, double[] normalizedUpdate, double rejectedStepLength,
+      int worstResidualRow) {
+    int cellCount = currentNewtonPressure.length;
+    if (timeAcceptedPressure.length != cellCount || rejectedTrialPressure.length != cellCount
+        || variableScale.length != cellCount * BLOCK_SIZE || normalizedUpdate.length != cellCount * BLOCK_SIZE
+        || worstResidualRow < 0 || worstResidualRow >= cellCount * BLOCK_SIZE) {
+      throw new IllegalArgumentException("Pressure-iteration diagnostic inputs must share the solver shape");
+    }
+    int worstCell = worstResidualRow / BLOCK_SIZE;
+    StringBuilder message = new StringBuilder(", pressureIterates=[");
+    for (int cell = Math.max(0, worstCell - 1); cell <= Math.min(cellCount - 1, worstCell + 1); cell++) {
+      if (cell > Math.max(0, worstCell - 1)) {
+        message.append("; ");
+      }
+      int pressureIndex = cell * BLOCK_SIZE + CONSERVATIVE_VARIABLE_COUNT;
+      double fullNewtonDelta = variableScale[pressureIndex] * normalizedUpdate[pressureIndex];
+      message.append("cell=").append(cell).append(", timeAcceptedPressure=").append(timeAcceptedPressure[cell])
+          .append(", currentNewtonPressure=").append(currentNewtonPressure[cell]).append(", accumulatedNewtonDelta=")
+          .append(currentNewtonPressure[cell] - timeAcceptedPressure[cell]).append(", rejectedTrialPressure=")
+          .append(rejectedTrialPressure[cell]).append(", rejectedTrialDelta=")
+          .append(rejectedTrialPressure[cell] - currentNewtonPressure[cell]).append(", fullNewtonPressureDelta=")
+          .append(fullNewtonDelta).append(", appliedNewtonPressureDelta=").append(rejectedStepLength * fullNewtonDelta);
+    }
+    return message.append(']').toString();
+  }
+
+  /**
+   * Append one residual maximum and its cell-variable identity.
+   *
+   * @param message destination
+   * @param label residual-set label
+   * @param residual residual vector
+   * @param row maximum row
+   */
+  private static void appendResidualMaximum(StringBuilder message, String label, double[] residual, int row) {
+    message.append(label).append("Norm=").append(Math.abs(residual[row]));
+    message.append(", ").append(label.substring(2)).append("Row=");
+    appendRowIdentity(message, row);
+    message.append(", ").append(label.substring(2)).append("Value=").append(residual[row]);
+  }
+
+  /**
+   * Append the six largest absolute Jacobian-update products for one row.
+   *
+   * @param message destination
+   * @param jacobianRow selected Jacobian row
+   * @param normalizedUpdate normalized Newton update
+   * @param stepLength rejected step length
+   */
+  private static void appendDominantRowContributions(StringBuilder message, double[] jacobianRow,
+      double[] normalizedUpdate, double stepLength) {
+    int retained = Math.min(6, jacobianRow.length);
+    int[] columns = new int[retained];
+    double[] contributions = new double[retained];
+    for (int rank = 0; rank < retained; rank++) {
+      columns[rank] = -1;
+    }
+    for (int column = 0; column < jacobianRow.length; column++) {
+      double contribution = stepLength * jacobianRow[column] * normalizedUpdate[column];
+      double magnitude = Math.abs(contribution);
+      for (int rank = 0; rank < retained; rank++) {
+        if (columns[rank] < 0 || magnitude > Math.abs(contributions[rank])) {
+          for (int shifted = retained - 1; shifted > rank; shifted--) {
+            columns[shifted] = columns[shifted - 1];
+            contributions[shifted] = contributions[shifted - 1];
+          }
+          columns[rank] = column;
+          contributions[rank] = contribution;
+          break;
+        }
+      }
+    }
+    boolean first = true;
+    for (int rank = 0; rank < retained; rank++) {
+      if (columns[rank] < 0 || contributions[rank] == 0.0) {
+        continue;
+      }
+      if (!first) {
+        message.append("; ");
+      }
+      first = false;
+      message.append("column=").append(columns[rank]).append(", ");
+      appendRowIdentity(message, columns[rank]);
+      message.append(", contribution=").append(contributions[rank]);
+    }
+  }
+
+  /**
+   * Append a flattened cell-variable identity.
+   *
+   * @param message destination
+   * @param index flattened row or column index
+   */
+  private static void appendRowIdentity(StringBuilder message, int index) {
+    message.append("cell=").append(index / BLOCK_SIZE);
+    message.append(", variable=").append(variableName(index % BLOCK_SIZE));
+  }
+
+  /**
+   * Return the stable diagnostic name for one block variable.
+   *
+   * @param variable block-local variable index
+   * @return phase inventory, phase momentum or pressure name
+   */
+  private static String variableName(int variable) {
+    switch (variable) {
+    case 0:
+      return "gasMass";
+    case 1:
+      return "oilMass";
+    case 2:
+      return "waterMass";
+    case 3:
+      return "gasMomentum";
+    case 4:
+      return "oilMomentum";
+    case 5:
+      return "waterMomentum";
+    case 6:
+      return "pressure";
+    default:
+      return "unknown";
+    }
   }
 
   /** Return the first flattened residual index attaining the maximum absolute value. */
