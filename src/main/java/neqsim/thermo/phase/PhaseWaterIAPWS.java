@@ -23,13 +23,13 @@ public class PhaseWaterIAPWS extends PhaseEos {
   private double soundSpeed = 0.0; // m/s
   /** Reference-composition salinity [g/kg solution]; zero for ordinary IF97 water. */
   private double salinity = 0.0;
-  /** Region 2 at exact coexistence, where temperature and pressure alone do not determine the branch. */
+  /** Vapor at exact coexistence, where temperature and pressure alone do not determine the branch. */
   private boolean saturatedVapor;
 
   /**
    * Select the vapor endpoint of an IF97 saturation split for subsequent property initialization.
    *
-   * @param vapor true to use Region 2 on the saturation line
+   * @param vapor true to use the vapor root on the saturation line
    */
   public void setSaturatedVapor(boolean vapor) {
     saturatedVapor = vapor;
@@ -102,7 +102,7 @@ public class PhaseWaterIAPWS extends PhaseEos {
     this.molarVolume = vMolar * 1e5;
     this.phaseVolume = molarVolume * numberOfMolesInPhase;
 
-    // Keep phase publication consistent with the Region 1/2 boundary used by
+    // Keep phase publication consistent with the saturation boundary used by
     // Iapws_if97 for all property calculations.
     if (liquid) {
       setType(PhaseType.AQUEOUS);
@@ -234,6 +234,9 @@ public class PhaseWaterIAPWS extends PhaseEos {
     double molarMass = getMolarMass();
     double vSpec = molarVolume / molarMass / 1e5;
     double pMPa = pressure / 10.0;
+    if (salinity == 0 && Iapws_if97.isRegion3(pMPa, temperature)) {
+      return 10 * Iapws_if97.region3Pressure(1 / vSpec, temperature);
+    }
     boolean liquidBranch = !saturatedVapor && Iapws_if97.isLiquid(pMPa, temperature);
     for (int iter = 0; iter < 20; iter++) {
       double vCalc = salinity > 0.0 ? SeawaterProperties.gibbsDerivative(temperature, pMPa * 10.0, salinity, 0, 1)
@@ -252,6 +255,10 @@ public class PhaseWaterIAPWS extends PhaseEos {
   /** {@inheritDoc} */
   @Override
   public double calcPressuredV() {
+    if (salinity == 0 && Iapws_if97.isRegion3(pressure / 10, temperature)) {
+      double rho = getMolarMass() * 1e5 / molarVolume;
+      return -10 * Iapws_if97.region3PressureDerivative(rho, temperature) * rho / molarVolume;
+    }
     // Numerical derivative of pressure with respect to volume
     double oldVolume = molarVolume;
     double dpdV;
