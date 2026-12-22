@@ -158,7 +158,15 @@ def test_canonical_worksheet(client):
     gates = data.get("qualityGates", {})
     require(
         response.get("status") == "success"
-        and data.get("status") == "success"
+        and response.get("tool") == "runHAZOP"
+        and response.get("qualityGate", {}).get("verdict") == "passed"
+        and data.get("studyId") == "HAZOP-PROTOCOL"
+        and any(
+            row.get("nodeId") == "HP-SEP"
+            and row.get("failureMode") == "BLOCKED_OUTLET"
+            and row.get("simulation", {}).get("status") == "not_run"
+            for row in data.get("hazopRows", [])
+        )
         and response.get("validation", {}).get("valid") is True
         and summary.get("nodeCount") == 1
         and summary.get("hazopRowCount", 0) >= 1

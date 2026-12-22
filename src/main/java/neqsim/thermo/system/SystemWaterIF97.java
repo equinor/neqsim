@@ -134,9 +134,8 @@ public class SystemWaterIF97 extends SystemEos {
         || ((PhaseWaterIAPWS) getPhase(0)).getSalinity() > 0.0) {
       return false;
     }
-    // The compact model can initialize saturated liquid in Region 1, but does not implement Region 3.
     double lower = fixedTemperature ? 273.15 : 10.0 * Iapws_if97.psat_t(273.15);
-    double upper = fixedTemperature ? 623.15 : 10.0 * Iapws_if97.psat_t(623.15);
+    double upper = fixedTemperature ? Iapws_if97.TC : 10.0 * Iapws_if97.PC;
     double input = fixedTemperature ? getTemperature() : getPressure();
     if (!Double.isFinite(input) || input < lower || input > upper) {
       throw new IsNaNException("SystemWaterIF97", "tryDirectBubblePoint",
@@ -146,7 +145,7 @@ public class SystemWaterIF97 extends SystemEos {
       setPressure(10.0 * Iapws_if97.psat_t(input));
     } else {
       // Keep inverse roundoff at either endpoint inside the supported interval.
-      setTemperature(Math.max(273.15, Math.min(623.15, Iapws_if97.tsat_p(input / 10.0))));
+      setTemperature(Iapws_if97.branchTemperature(input / 10.0));
     }
     init(0);
     setNumberOfPhases(1);
