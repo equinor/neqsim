@@ -104,10 +104,17 @@ class RoutingTest(unittest.TestCase):
         job = workflow.split("  test_documentation:\n", 1)[1].split(
             "\n  test_javadoc:", 1
         )[0]
-        self.assertLess(
-            job.index("-pl :neqsim-process -am install"),
-            job.index("-pl :neqsim-mcp-server -am test"),
+        install = job.index("-pl :neqsim-process -am install")
+        core = job.index(
+            '-pl :neqsim-process test \\\n            "-Dtest=$core_tests"'
         )
+        mcp = job.index(
+            '-f neqsim-mcp-server/pom.xml test \\\n            "-Dtest=$mcp_tests"'
+        )
+        self.assertLess(install, core)
+        self.assertLess(core, mcp)
+        self.assertIn("-Dsurefire.failIfNoSpecifiedTests=true", job[core:mcp])
+        self.assertIn("-Dsurefire.failIfNoSpecifiedTests=true", job[mcp:])
 
 
 class SelectionTest(unittest.TestCase):

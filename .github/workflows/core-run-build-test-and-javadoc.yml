@@ -118,8 +118,11 @@ jobs:
           # Quarkus resolves the process artifact from the local Maven repository.
           ./mvnw -B -ntp -pl :neqsim-process -am install \
             -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
-          ./mvnw -B -ntp -Pserver -pl :neqsim-mcp-server -am test \
-            "-Dtest=$core_tests,$mcp_tests" \
+          ./mvnw -B -ntp -pl :neqsim-process test \
+            "-Dtest=$core_tests" \
+            "-DexcludedTestGroups=" -Djacoco.skip=true -Dsurefire.failIfNoSpecifiedTests=true
+          ./mvnw -B -ntp -f neqsim-mcp-server/pom.xml test \
+            "-Dtest=$mcp_tests" \
             "-DexcludedTestGroups=" -Djacoco.skip=true -Dsurefire.failIfNoSpecifiedTests=true
           python3 .github/scripts/documentation_junit_tests.py core --verify-reports
           python3 .github/scripts/documentation_junit_tests.py mcp --verify-reports
