@@ -17,7 +17,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * Provides a comprehensive set of capabilities for MCHE design and analysis:
  * </p>
  * <ol>
- * <li><b>Rigorous H-T curves</b> &mdash; TP-flash at every zone boundary (P1).</li>
+ * <li><b>Rigorous H-T curves</b> &mdash; TP-flash at interior zone boundaries (P1).</li>
  * <li><b>Per-stream pressure drop</b> &mdash; linear or correlated P interpolation (P2).</li>
  * <li><b>Exergy analysis</b> &mdash; zone-by-zone entropy generation and eta-II (P3).</li>
  * <li><b>Adaptive zone refinement</b> &mdash; auto-refines near phase boundaries (P4).</li>
@@ -966,7 +966,7 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
   /**
    * Check whether the latest adiabatic exchanger boundary has nonnegative exergy destruction.
    *
-   * @return true when the solver specification is met and total exergy destruction is finite and nonnegative
+   * @return true for a solved, balanced exchanger with no temperature cross and valid exergy and efficiency
    */
   public boolean isExergyBalanceValid() {
     return exergyBalanceValid;
@@ -1213,11 +1213,45 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
   }
 
   /**
-   * Rigorous zone-by-zone analysis with TP-flash at every zone boundary.
+   * Preserve solved boundary states in both the refinement scan and the final profile. A TP flash cannot recover the
+   * vapor fraction of a saturated pure fluid, and a warm start can follow a different phase branch at the outlet.
+   *
+   * @param index stream index
+   * @param point boundary index in stream flow direction
+   * @param count number of boundaries
+   * @param temperature temperature in degrees Celsius
+   * @param pressure pressure in bara
+   * @param inlet captured inlet
+   * @param scratch optional reusable flash state
+   * @param operations flash operations bound to the scratch state, or null
+   * @return initialized zone state for immediate use
+   */
+  private SystemInterface zoneState(int index, int point, int count, double temperature, double pressure,
+      SystemInterface inlet, SystemInterface scratch, ThermodynamicOperations operations) {
+    if (point == 0) {
+      return inlet;
+    }
+    // A specified profile pressure drop is not applied by the parent outlet solver.
+    if (point == count - 1 && getStreamPressureDrop(index) == 0.0) {
+      SystemInterface outlet = getOutStream(index).getFluid().clone();
+      outlet.initThermoProperties();
+      return outlet;
+    }
+    SystemInterface fluid = scratch == null ? inlet.clone() : scratch;
+    fluid.setTemperature(temperature, "C");
+    fluid.setPressure(pressure, "bara");
+    ThermodynamicOperations flash = operations == null ? new ThermodynamicOperations(fluid) : operations;
+    flash.TPflash();
+    fluid.initThermoProperties();
+    return fluid;
+  }
+
+  /**
+   * Rigorous zone-by-zone analysis with TP-flash at interior zone boundaries.
    *
    * <p>
    * This is the core method that distinguishes this class from the parent. For each stream, the temperature range is
-   * divided into {@code numberOfZones} intervals and a full TP-flash is performed at each boundary. This captures the
+   * divided into {@code numberOfZones} intervals and a full TP-flash is performed at interior points. This captures the
    * non-linear enthalpy-temperature relationship across phase transitions (methane condensation, MR evaporation), which
    * is where the MITA pinch typically occurs in LNG exchangers.
    * </p>
@@ -1251,7 +1285,7 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
 
     int nPoints = effectiveZones + 1;
 
-    // ── Step 1: Rigorous TP-flash at each zone boundary ──────────────
+    // ── Step 1: Sample solved endpoints and flash interior states ──────────────
     double[][] streamH = new double[streamCount][nPoints]; // kJ/kg
     double[][] streamS = new double[streamCount][nPoints]; // kJ/(kg·K)
     double[][] streamTempC = new double[streamCount][nPoints];
@@ -1285,14 +1319,8 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
           pres = 0.01;
         }
 
-        SystemInterface zoneFluid = reuseZoneFlashState ? reusableZoneFluid : baseFluid.clone();
-        ThermodynamicOperations ops = reuseZoneFlashState ? reusableOperations : new ThermodynamicOperations(zoneFluid);
-        zoneFluid.setTemperature(temp, "C");
-        zoneFluid.setPressure(pres, "bara");
-
-        ops.TPflash();
-        zoneFluid.initThermoProperties();
-
+        SystemInterface zoneFluid = zoneState(i, z, nPoints, temp, pres, baseFluid, reusableZoneFluid,
+            reusableOperations);
         streamH[i][z] = zoneFluid.getEnthalpy("kJ/kg");
         streamS[i][z] = zoneFluid.getEntropy("kJ/kgK");
         streamTempC[i][z] = temp;
@@ -1402,7 +1430,7 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
       double minApproach = Math.min(dT1, dT2);
 
       // P10: Flow maldistribution correction on MITA
-      if (flowMaldistributionFactor < 1.0) {
+      if (minApproach > 0.0 && flowMaldistributionFactor < 1.0) {
         minApproach = minApproach * flowMaldistributionFactor;
       }
       mitaPerZone[p] = minApproach;
@@ -1482,7 +1510,7 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
         && secondLawEfficiency <= 1.0 + 1.0e-6;
     exergyBalanceValid = Double.isFinite(totalExergyDestruction) && totalExergyDestruction >= -exergyToleranceKW
         && Double.isFinite(solverEnergyBalanceResidualKW) && Math.abs(solverEnergyBalanceResidualKW) <= 1.0e-3
-        && efficiencyValid && isSpecificationMet();
+        && efficiencyValid && isSpecificationMet() && minimumInternalTemperatureApproach >= 0.0;
 
     int lastPoint = hotCompositeCurve.length - 1;
     double solvedDutyKW = getDuty() / 1000.0;
@@ -1543,12 +1571,11 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
 
     // Scan every registered stream so refrigerant phase transitions can trigger refinement.
     for (int i = 0; i < streamCount; i++) {
-      StreamInterface stream = getInStream(i);
       double inletTemperature = getInTemperature(i);
       double outletTemperature = getOutTemperature(i);
-      double inletPressure = stream.getPressure("bara");
+      double inletPressure = getInletPressureForCalculation(i);
       double pressureDrop = i < streamPressureDrops.size() ? streamPressureDrops.get(i) : 0.0;
-      SystemInterface baseFluid = stream.getFluid().clone();
+      SystemInterface baseFluid = getInletFluidForCalculation(i);
       SystemInterface reusableFluid = reuseZoneFlashState ? baseFluid.clone() : null;
       ThermodynamicOperations reusableOperations = reuseZoneFlashState ? new ThermodynamicOperations(reusableFluid)
           : null;
@@ -1558,13 +1585,8 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
         double fraction = uniformFracs.get(z);
         double temperature = inletTemperature + fraction * (outletTemperature - inletTemperature);
         double pressure = Math.max(0.01, inletPressure - fraction * pressureDrop);
-        SystemInterface zoneFluid = reuseZoneFlashState ? reusableFluid : baseFluid.clone();
-        ThermodynamicOperations operations = reuseZoneFlashState ? reusableOperations
-            : new ThermodynamicOperations(zoneFluid);
-        zoneFluid.setTemperature(temperature, "C");
-        zoneFluid.setPressure(pressure, "bara");
-        operations.TPflash();
-        zoneFluid.initThermoProperties();
+        SystemInterface zoneFluid = zoneState(i, z, numberOfPoints, temperature, pressure, baseFluid, reusableFluid,
+            reusableOperations);
         enthalpy[z] = zoneFluid.getEnthalpy("kJ/kg");
       }
 
@@ -1971,7 +1993,8 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
   // ════════════════════════════════════════════════════════════════════
 
   /**
-   * Compute mass-flow-weighted composite temperature using pre-computed per-zone temperatures.
+   * Use the coldest and hottest active temperatures at the composite ends, respectively. A mass average at an
+   * endpoint can conceal a temperature cross. Interior points retain the mass-flow-weighted approximation.
    *
    * <p>
    * Used with adaptive zone refinement where zone positions are non-uniform.
@@ -1982,14 +2005,15 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
    * @param hotSide true for hot composite, false for cold composite
    * @param effectiveZones total number of effective zones
    * @param posFromColdEnd position index from cold end (0 to effectiveZones)
-   * @return weighted average temperature in deg C
+   * @return composite temperature in deg C
    */
   private double compositeTempAdaptive(double[][] streamTempC, double[] massFlowKgS, boolean hotSide,
       int effectiveZones, int posFromColdEnd) {
+    double terminal = posFromColdEnd == 0 ? Double.POSITIVE_INFINITY : Double.NEGATIVE_INFINITY;
     double weightedSum = 0.0;
     double massSum = 0.0;
     for (int i = 0; i < streamCount; i++) {
-      if (registeredIsHot.get(i) != hotSide) {
+      if (registeredIsHot.get(i) != hotSide || massFlowKgS[i] <= 0.0) {
         continue;
       }
       int zIdx;
@@ -1998,8 +2022,17 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
       } else {
         zIdx = posFromColdEnd;
       }
-      weightedSum += massFlowKgS[i] * streamTempC[i][zIdx];
+      double temperature = streamTempC[i][zIdx];
+      if (posFromColdEnd == 0) {
+        terminal = Math.min(terminal, temperature);
+      } else if (posFromColdEnd == effectiveZones) {
+        terminal = Math.max(terminal, temperature);
+      }
+      weightedSum += massFlowKgS[i] * temperature;
       massSum += massFlowKgS[i];
+    }
+    if (Double.isFinite(terminal)) {
+      return terminal;
     }
     return massSum > 0.0 ? weightedSum / massSum : 0.0;
   }

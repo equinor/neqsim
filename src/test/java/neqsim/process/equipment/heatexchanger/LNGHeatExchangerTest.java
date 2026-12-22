@@ -15,6 +15,9 @@ import org.junit.jupiter.api.Test;
 import neqsim.process.costestimation.heatexchanger.BAHXCostEstimator;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.lng.LNGProcessBuilder;
+import neqsim.process.lng.LNGProcessCycle;
+import neqsim.process.lng.LNGProcessModel;
 import neqsim.process.mechanicaldesign.MechanicalDesign;
 import neqsim.process.mechanicaldesign.heatexchanger.BAHXMechanicalDesign;
 import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerDesignFeasibilityReport;
@@ -834,5 +837,47 @@ class LNGHeatExchangerTest {
     assertTrue(report.getPurchasedEquipmentCostUSD() > 0.0, "Cost should be positive from convenience method");
 
     logger.info("Convenience report verdict: " + verdict);
+  }
+
+  /** Check adiabatic, shaft-work-free exchanger balances from extensive stream properties at solve time. */
+  @Test
+  void preservesC3mrBoundaryEntropyAcrossPhaseChanges() {
+    LNGProcessModel model = new LNGProcessBuilder().setCycle(LNGProcessCycle.C3MR).setFeedFlowRate(20000.0)
+        .setFeedPressure(60.0).setNumberOfZones(6).setAdaptiveRefinement(true).build();
+    model.run();
+    for (LNGHeatExchanger exchanger : model.getCryogenicHeatExchangers()) {
+      double energyChangeW = 0.0;
+      double entropyChangeWPerK = 0.0;
+      for (int i = 0; i < exchanger.getInletStreams().size(); i++) {
+        // Connected recycle streams may already have advanced since this exchanger ran.
+        SystemInterface inlet = exchanger.getInletFluidForCalculation(i);
+        SystemInterface outlet = exchanger.getOutStream(i).getFluid();
+        assertEquals(inlet.getFlowRate("kg/sec"), outlet.getFlowRate("kg/sec"), 1.0e-8);
+        energyChangeW += outlet.getEnthalpy() - inlet.getEnthalpy();
+        entropyChangeWPerK += outlet.getEntropy() - inlet.getEntropy();
+      }
+      assertEquals(0.0, energyChangeW, 1.0, exchanger.getName());
+      assertEquals(288.15 * entropyChangeWPerK / 1000.0, exchanger.getTotalExergyDestruction(), 1.0e-6,
+          exchanger.getName());
+    }
+  }
+
+  /** A warmer parallel passage must not hide a cold-end temperature cross. */
+  @Test
+  void preservesNegativeTerminalApproach() {
+    Stream hot = createHotStream();
+    Stream parallel = createHotStream();
+    Stream cold = createColdStream();
+    hot.run();
+    parallel.run();
+    cold.run();
+    LNGHeatExchanger exchanger = new LNGHeatExchanger("crossed terminal");
+    exchanger.addInStreamMSHE(hot, "hot", -40.0);
+    exchanger.addInStreamMSHE(parallel, "hot", 10.0);
+    exchanger.addInStreamMSHE(cold, "cold", 20.0);
+    exchanger.run();
+    assertEquals(-7.0, exchanger.getHotCompositeCurve()[0][1] - exchanger.getColdCompositeCurve()[0][1], 1.0e-8);
+    assertTrue(exchanger.getMITA() <= -7.0 + 1.0e-8);
+    assertFalse(exchanger.isExergyBalanceValid());
   }
 }
