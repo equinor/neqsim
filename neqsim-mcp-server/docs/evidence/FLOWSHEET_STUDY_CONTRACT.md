@@ -34,8 +34,9 @@ sampled duty. Repeating the same request must return the same response.
   packaged STDIO server.
 - `neqsim-mcp-server/tests/protocol/test_mcp_server.py` retains comprehensive
   surface, access, response, and inventory accounting.
-- `McpEvidenceInventoryFoundationTest` freezes version 1.52, the 20/53/1
-  accounting, evidence-source lists, and the non-claim boundary.
+- `McpEvidenceInventoryFoundationTest` retains the version 1.52 promotion
+  evidence and checks inventory 1.53 accounting (20/54/0), evidence sources
+  and the limits of each claim.
 
 ## Canonical-model and ownership boundary
 
@@ -74,6 +75,7 @@ does **not** establish:
 Engineers must review the canonical input, assumptions, units, constraints,
 objective, utility basis, convergence and mass-balance evidence, sampled
 bounds, warnings, and all executed-case limitations before using the result.
-`characterizeFluid` remains a separate `CONFIRMED_GAP`: its promotion requires
-scientific/numerical characterization evidence rather than this bounded
+`characterizeFluid` is separately `CONTRACT_TESTED` in inventory 1.53 using
+public-bottle scientific/numerical evidence. That qualification is recorded in
+`FLUID_CHARACTERIZATION_CONTRACT.md`; it is not inferred from this bounded
 flowsheet software-contract evidence.

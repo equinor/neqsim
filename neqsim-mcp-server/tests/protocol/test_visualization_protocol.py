@@ -282,13 +282,13 @@ def test_inventory_records_atomic_promotion(client):
     limitations = inventory.get("knownLimitations", {})
     record = limitations.get("coverageRecords", {}).get("generateVisualization", {})
     require(
-        inventory.get("inventoryVersion") == "1.52",
+        inventory.get("inventoryVersion") == "1.53",
         "inventory version drifted",
         inventory,
     )
     require(
-        limitations.get("contractTestedToolCount") == 53
-        and limitations.get("confirmedGapToolCount") == 1,
+        limitations.get("contractTestedToolCount") == 54
+        and limitations.get("confirmedGapToolCount") == 0,
         "promotion accounting drifted",
         limitations,
     )

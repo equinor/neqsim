@@ -128,6 +128,112 @@ class SteadyStateIntakeTest {
     }
   }
 
+  /** A positive absolute setpoint can still demand the wrong direction of work. */
+  @Test
+  void rejectsPressureGainAcrossValveAndLossAcrossCompressor() {
+    JsonObject model = fixture("recycle");
+    JsonArray train = model.getAsJsonArray("process");
+    JsonObject valve = train.get(3).getAsJsonObject().getAsJsonObject("properties");
+    valve.add("outletPressure", JsonParser.parseString("[4.01,\"MPa\"]"));
+    blocked(SteadyStateIntake.prepare(model), "letdown: valve");
+    valve.addProperty("outletPressure", 10);
+    JsonObject compressor = train.get(5).getAsJsonObject().getAsJsonObject("properties");
+    compressor.add("outletPressure", JsonParser.parseString("[999,\"kPa\"]"));
+    SimulationResult conflict = SteadyStateIntake.prepare(model);
+    blocked(conflict, "boost: compressor");
+    blocked(conflict, "letdown: valve");
+  }
+
+  /** Equal mixed-unit setpoints are allowed at zero head. A real reversal must still be detected. */
+  @Test
+  void distinguishesRoundOffFromReversedHead() {
+    JsonObject model = fixture("recycle");
+    JsonArray train = model.getAsJsonArray("process");
+    JsonObject valve = train.get(3).getAsJsonObject().getAsJsonObject("properties");
+    valve.add("outletPressure", JsonParser.parseString("[4000,\"kPa\"]"));
+    SimulationResult equal = SteadyStateIntake.prepare(model);
+    assertTrue(equal.isSuccess(), equal::toString);
+    valve.addProperty("outletPressure", 40.000001);
+    blocked(SteadyStateIntake.prepare(model), "letdown: valve");
+  }
+
+  /** A differential specification consumes the available absolute pressure. The outlet must remain positive. */
+  @Test
+  void checksDifferentialPressureAndRunsValidCase() {
+    JsonObject model = fixture("recycle");
+    JsonObject valve = model.getAsJsonArray("process").get(3).getAsJsonObject().getAsJsonObject("properties");
+    valve.remove("outletPressure");
+    for (String drop : new String[] {"[4,\"MPa\"]", "[4100,\"kPa\"]"}) {
+      valve.add("deltaPressure", JsonParser.parseString(drop));
+      blocked(SteadyStateIntake.prepare(model), "letdown: nonpositive outlet");
+    }
+    valve.add("deltaPressure", JsonParser.parseString("[3000,\"kPa\"]"));
+    JsonObject original = model.deepCopy();
+    SimulationResult result = SteadyStateIntake.prepare(model);
+    assertTrue(result.isSuccess(), result::toString);
+    assertNull(result.getReportJson());
+    assertEquals(original, model);
+    ProcessSystem process = result.getProcessSystem();
+    process.run();
+    assertTrue(((Recycle) process.getUnit("returnGas")).solved());
+    // Both active inlets are at 40 bara. The 3000 kPa drop leaves 10 bara at the LP separator.
+    assertEquals(10.0, process.getUnit("LP").getInletStreams().get(0).getPressure("bara"), 1e-9);
+  }
+
+  /** Propagate the specified return through the cooler and mixer independently of the tear seed. */
+  @Test
+  void usesReturnPressureAndLowestActiveMixerInlet() {
+    JsonObject model = fixture("recycle");
+    JsonArray train = model.getAsJsonArray("process");
+    JsonObject tear = train.get(8).getAsJsonObject().getAsJsonObject("properties");
+    tear.addProperty("pressure", 2);
+    SimulationResult prepared = SteadyStateIntake.prepare(model);
+    assertTrue(prepared.isSuccess(), prepared::toString);
+    tear.addProperty("pressure", 50);
+    train.get(5).getAsJsonObject().getAsJsonObject("properties").addProperty("outletPressure", 30);
+    JsonObject valve = train.get(3).getAsJsonObject().getAsJsonObject("properties");
+    valve.addProperty("outletPressure", 35);
+    blocked(SteadyStateIntake.prepare(model), "letdown: valve");
+    valve.addProperty("outletPressure", 25);
+    prepared = SteadyStateIntake.prepare(model);
+    assertTrue(prepared.isSuccess(), prepared::toString);
+  }
+
+  /** A tear guess cannot fix the pressure in a loop of passive operations and a specified loss. */
+  @Test
+  void requiresAnIndependentPressureInTheRecycle() {
+    JsonObject model = fixture("recycle");
+    JsonArray train = model.getAsJsonArray("process");
+    JsonObject valve = train.get(3).getAsJsonObject().getAsJsonObject("properties");
+    valve.remove("outletPressure");
+    valve.add("deltaPressure", JsonParser.parseString("[30,\"bar\"]"));
+    JsonObject heater = train.get(5).getAsJsonObject();
+    heater.addProperty("type", "Heater");
+    heater.add("properties", JsonParser.parseString("{\"outTemperature\":320}"));
+    blocked(SteadyStateIntake.prepare(model), "unresolved pressure");
+  }
+
+  /** A lower second feed bounds the mixed pressure even when listed after the high-pressure feed. */
+  @Test
+  void followsNamedFluidsAndStreamOverrides() {
+    JsonObject model = fixture("recycle");
+    JsonArray train = model.getAsJsonArray("process");
+    JsonObject low = train.get(0).getAsJsonObject().deepCopy();
+    low.addProperty("name", "low");
+    low.addProperty("fluidRef", "lowFluid");
+    JsonObject named = new JsonObject();
+    JsonObject fluid = model.getAsJsonObject("fluid").deepCopy();
+    fluid.add("pressure", JsonParser.parseString("[0.9,\"MPa\"]"));
+    named.add("lowFluid", fluid);
+    model.add("fluids", named);
+    train.add(low);
+    train.get(1).getAsJsonObject().getAsJsonArray("inlets").add("low");
+    blocked(SteadyStateIntake.prepare(model), "letdown: valve");
+    low.getAsJsonObject("properties").add("pressure", JsonParser.parseString("[1100,\"kPa\"]"));
+    SimulationResult prepared = SteadyStateIntake.prepare(model);
+    assertTrue(prepared.isSuccess(), prepared::toString);
+  }
+
   /** Exercises dropped inlet, disconnected tear, competing pressure targets and an uncut cycle. */
   @Test
   void rejectsPartialAndUnderspecifiedTrains() {

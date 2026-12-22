@@ -233,11 +233,11 @@ def test_inventory_promotion(client):
     records = limitations.get("coverageRecords", {})
     product = records.get("checkProductSpecs", {})
     optimization = records.get("runOptimization", {})
-    remaining = records.get("characterizeFluid", {})
+    characterization = records.get("characterizeFluid", {})
     require(
-        inventory.get("inventoryVersion") == "1.52"
-        and limitations.get("contractTestedToolCount") == 53
-        and limitations.get("confirmedGapToolCount") == 1
+        inventory.get("inventoryVersion") == "1.53"
+        and limitations.get("contractTestedToolCount") == 54
+        and limitations.get("confirmedGapToolCount") == 0
         and limitations.get("contractPromotionCandidateCount") == 0
         and product.get("coverageStatus") == "CONTRACT_TESTED"
         and optimization.get("coverageStatus") == "CONTRACT_TESTED"
@@ -247,7 +247,7 @@ def test_inventory_promotion(client):
         in product.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_flowsheet_study_protocol.py"
         in optimization.get("contractEvidenceSources", [])
-        and remaining.get("coverageStatus") == "CONFIRMED_GAP",
+        and characterization.get("coverageStatus") == "CONTRACT_TESTED",
         "flowsheet-study inventory promotion drifted",
         limitations,
     )
