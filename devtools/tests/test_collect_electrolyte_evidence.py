@@ -135,7 +135,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         manifest, errors = self.collect(selected)
         self.assertEqual(errors, [])
         self.assertTrue(manifest["selected_evidence_complete"])
-        self.assertEqual(manifest["selected_assessment_count"], 64)
+        self.assertEqual(manifest["selected_assessment_count"], 66)
         self.assertEqual(
             [item["data_rows"] for item in manifest["assessments"]],
             [
@@ -179,6 +179,8 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 10,
                 8,
                 105,
+                8,
+                1,
                 9,
                 1,
                 7,
@@ -206,7 +208,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            sum(item["data_rows"] for item in manifest["assessments"]), 2484
+            sum(item["data_rows"] for item in manifest["assessments"]), 2493
         )
         assessments = {item["producer"]: item for item in manifest["assessments"]}
         archer = assessments[
