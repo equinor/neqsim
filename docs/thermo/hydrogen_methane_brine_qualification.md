@@ -269,14 +269,18 @@ Run the diagnostic with:
 ./mvnw -Dtest=MethaneWaterCpaTemperatureAssessmentTest -DexcludedTestGroups= test
 ```
 
-It writes `methane-water-cpa-temperature-calibration.csv` and
-`methane-water-cpa-temperature-mcgee1981-holdout.csv`, plus summary files.
+It writes `methane-water-cpa-temperature-calibration.csv`,
+`methane-water-cpa-temperature-mcgee1981-holdout.csv` and
+`methane-water-cpa-temperature-ou2015-holdout.csv`, plus summary files.
 Rows include the base, slope, effective interaction, local objective
 sensitivity, stated validity interval, total-pressure/fugacity basis and
 closure residuals. Every row is `MODEL_SELECTION_DIAGNOSTIC`; the study
 does not activate a database parameter, pressure term or gas-ion correction.
-Independent review and the prospective Ou et al. high-pressure pure-water
-evidence remain promotion gates.
+All 239 Ou et al. (2015) pure-water rows are a frozen independent
+high-pressure holdout, never calibration data. They preserve the published
+273.15--603.15 K, 5--140 MPa, total-pressure and mol-per-kg-water conventions,
+with the source's less-than-3-percent uncertainty bound. Independent review and
+separate single-salt identifiability evidence remain promotion gates.
 
 Related guides: [Statoil electrolyte CPA](ElectrolyteCPAModel.md),
 [Henry-law reference](henry_law_reference.md), and

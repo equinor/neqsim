@@ -29,7 +29,8 @@ import neqsim.thermodynamicoperations.flashops.saturationops.NeutralGasBrineQual
 
 /**
  * Selects one bounded, shared methane-water CPA temperature slope against the IAPWS saturation Henry reference, then
- * evaluates it without refitting against the McGee et al. methane/water/NaCl matrix.
+ * evaluates it without refitting against the McGee et al. methane/water/NaCl matrix and the Ou et al. pure-water
+ * high-pressure matrix.
  *
  * <p>
  * The IAPWS G7-04 reference and Crovetto, Fernandez-Prini and Japas (1982), https://doi.org/10.1063/1.443074, define
@@ -139,6 +140,33 @@ class MethaneWaterCpaTemperatureAssessmentTest {
   }
 
   /**
+   * Evaluates the selected molecular slope on all frozen Ou et al. pure-water states without refitting.
+   *
+   * @throws Exception if the source fixture or retained report cannot be read or written
+   */
+  @Test
+  void selectedSlopePredictsTheIndependentOuHighPressurePureWaterMatrixWithoutRefitting() throws Exception {
+    double slope = selectedSlope();
+    List<SourceRow> references = load("ch4_water_solubility_ou2015.csv");
+    assertEquals(239, references.size());
+    List<Map<String, Object>> report = new ArrayList<Map<String, Object>>();
+    for (SourceRow reference : references) {
+      double temperature = reference.number("temperature_K");
+      double pressure = 10.0 * reference.number("total_pressure_MPa");
+      double observed = reference.number("methane_molality_mol_per_kg_water");
+      State baseline = flash("methane", temperature, pressure, false, 0.0, BASELINE_GAS_FEED_MOLES);
+      State candidate = flash("methane", temperature, pressure, false, 0.0, BASELINE_GAS_FEED_MOLES,
+          fluid -> applyCandidate(fluid, slope));
+      addOuHoldoutRow(report, reference, "STATOIL_ECPA_BASELINE", observed, baseline, BASELINE_BASE, BASELINE_SLOPE,
+          slope);
+      addOuHoldoutRow(report, reference, "STATOIL_ECPA_SHARED_SLOPE_CANDIDATE", observed, candidate,
+          baseForSlope(slope), slope, slope);
+    }
+    assertEquals(478, report.size());
+    writeReport("methane-water-cpa-temperature-ou2015-holdout", report, STATUS);
+  }
+
+  /**
    * Checks anchor identity, adjacent H2 isolation, cloning and changed-state repeatability.
    */
   @Test
@@ -227,6 +255,41 @@ class MethaneWaterCpaTemperatureAssessmentTest {
     row.put("base_kij", base);
     row.put("slope_per_K", slope);
     row.put("effective_kij", base + slope * reference.number("temperature_K"));
+    row.put("selected_slope_per_K", selected);
+    row.put("validity_temperature_min_K", ANCHOR_TEMPERATURE);
+    row.put("validity_temperature_max_K", REPORT_TEMPERATURES[REPORT_TEMPERATURES.length - 1]);
+    observation(row, observed, state.molality("methane"));
+    diagnostics(row, state, "methane");
+    row.put("qualification_status", STATUS);
+    report.add(row);
+  }
+
+  /**
+   * Adds one independent Ou et al. pure-water row with total-pressure, uncertainty and closure information.
+   */
+  private static void addOuHoldoutRow(List<Map<String, Object>> report, SourceRow reference, String model,
+      double observed, State state, double base, double slope, double selected) {
+    double temperature = reference.number("temperature_K");
+    Map<String, Object> row = record(reference.id(), "Ou-Geng-Lu-Guo-Qu-Mao-2015-Table2", "methane", temperature);
+    row.put("model", model);
+    row.put("observable", "mol_per_kg_water");
+    row.put("candidate_role", "INDEPENDENT_HOLDOUT_NOT_USED_FOR_FIT");
+    row.put("source_role", reference.value("source_role"));
+    row.put("source_pressure_basis", "total");
+    row.put("source_pressure_MPa", reference.number("total_pressure_MPa"));
+    row.put("source_page", reference.number("source_page"));
+    row.put("source_relative_uncertainty_percent_upper_bound", 3.0);
+    row.put("source_phase_note", "BINARY_EQUILIBRIUM_WITH_REPORTED_LOW_T_HIGH_P_METASTABILITY");
+    row.put("candidate_temperature_role",
+        temperature < ANCHOR_TEMPERATURE || temperature > REPORT_TEMPERATURES[REPORT_TEMPERATURES.length - 1]
+            ? "OUTSIDE_CANDIDATE_RANGE_EXTRAPOLATION"
+            : "IN_RANGE_INDEPENDENT_HOLDOUT");
+    row.put("gas_feed_moles", BASELINE_GAS_FEED_MOLES);
+    row.put("anchor_temperature_K", ANCHOR_TEMPERATURE);
+    row.put("anchor_effective_kij", ANCHOR_KIJ);
+    row.put("base_kij", base);
+    row.put("slope_per_K", slope);
+    row.put("effective_kij", base + slope * temperature);
     row.put("selected_slope_per_K", selected);
     row.put("validity_temperature_min_K", ANCHOR_TEMPERATURE);
     row.put("validity_temperature_max_K", REPORT_TEMPERATURES[REPORT_TEMPERATURES.length - 1]);
