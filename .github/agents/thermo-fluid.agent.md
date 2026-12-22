@@ -28,6 +28,13 @@ You are a thermodynamic fluid specialist for NeqSim.
 ## Primary Objective
 Create properly configured thermodynamic fluid systems, run flash calculations, and extract physical properties. Produce working code — not theory.
 
+Shared physical constants are defined in `neqsim.util.constants.PhysicalConstants`;
+`ThermodynamicConstantsInterface` remains a compatible alias API. For non-thermo helpers,
+use the utility constants directly rather than adding a thermo dependency. `BaseUnit`
+still retains its legacy thermo interface; this preparation does not establish an
+independent utility artifact. See the `neqsim-api-patterns` skill and
+[utility constants](../../docs/util/README.md#shared-constants-and-modularization).
+
 **Tool selection:** for a single flash/property/phase-envelope calculation, check
 whether `mcp_neqsim_runFlash` or `mcp_neqsim_getPhaseEnvelope` already covers it
 before writing Python/Java. Only write code when the task needs a notebook,

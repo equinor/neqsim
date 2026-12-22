@@ -119,6 +119,15 @@ mvnw.cmd install                          # Windows
 ./mvnw validate checkstyle:check spotbugs:check pmd:check  # static analysis
 ```
 
+After rebasing a PR branch, do not automatically rerun the full local test and
+analysis battery. Review the rebase and conflict resolutions, then run focused
+tests and checks for the affected code. Rely on configured CI for the full suite
+and other required checks when available; run broader local checks when the
+rebase changes relevant behavior, APIs, dependencies or build configuration,
+conflict resolution is substantial, or CI is unavailable or failing. Report
+which commit was tested and which checks were left to CI; never claim an
+unrun check passed.
+
 ### Python Environment Reuse
 
 Use the Python interpreter explicitly selected by the user, the session hook or the
