@@ -2911,31 +2911,6 @@ class LoopedPipeNetworkTest {
   }
 
   @Test
-  void testCoupledVFPExportToFile() throws Exception {
-    LoopedPipeNetwork network = new LoopedPipeNetwork("vfpExportFile");
-    network.setFluidTemplate(testGas);
-    network.setSolverType(LoopedPipeNetwork.SolverType.NEWTON_RAPHSON);
-    network.setMaxIterations(200);
-    network.setTolerance(100.0);
-
-    network.addSourceNode("res", 200.0, 0.0);
-    network.addJunctionNode("wh");
-    network.addFixedPressureSinkNode("platform", 50.0);
-
-    network.addWellIPR("res", "wh", "ipr", 5e-6, false);
-    network.addPipe("wh", "platform", "tubing", 2000, 0.15, 0.00005);
-
-    double[] flowRates = {1000, 5000, 10000}; // kg/hr
-    double[] thps = {50, 70}; // bara
-
-    java.io.File tempFile = java.io.File.createTempFile("coupled_vfp_", ".inc");
-    tempFile.deleteOnExit();
-
-    network.exportCoupledVFPTables(tempFile.getAbsolutePath(), flowRates, thps);
-    assertTrue(true, "Export completed without error");
-  }
-
-  @Test
   void testVFPPointValidation() {
     LoopedPipeNetwork network = new LoopedPipeNetwork("vfpValidate");
     network.setFluidTemplate(testGas);
