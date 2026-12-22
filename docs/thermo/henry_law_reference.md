@@ -228,6 +228,16 @@ logarithmic correction and phase-boundary closure diagnostics. It selects or
 fits no pressure term. The full 131-row source family remains frozen, and the
 independent Bermejo CO2–Na2SO4 family remains a separate saline holdout.
 
+The same assessment now reinitializes the converged boundary phases at each
+measured total pressure without flashing or changing either phase composition.
+It records the boundary and source-pressure CO2 gas fugacity coefficient, gas
+fugacity, aqueous fugacity and water activity, then checks the exact
+fixed-composition logarithmic fugacity identity. These are model-side
+decomposition fields: Guo reports total pressure and dissolved molality, not a
+measured gas fugacity coefficient or phase composition. The decomposition
+therefore cannot qualify a pressure term or convert the frozen source family
+into calibration data.
+
 These tests are implementation and source-table regressions. They are separate
 from independent VLE/VLLE or brine validation. In particular, six held-out
 CO2-Na2SO4 bubble pressures from Bermejo et al. (2005),

@@ -46,3 +46,31 @@ be selected only after calibration and holdout families are frozen by source,
 its temperature and pressure derivatives are implemented consistently, and
 the existing hydrate, scale, mixed-brine, clone, changed-state, stability and
 neutral-EOS controls pass unchanged.
+
+## Fixed-composition pressure decomposition
+
+For each matrix point, the executable diagnostic also retains the converged gas
+and aqueous compositions at the model gas-appearance pressure. It then changes
+only the pressure to the measured total pressure and reinitializes both phases
+without flashing. The report separates
+
+$$
+\Delta_g=\ln\frac{f_{CO_2}^{g}(P_{src},\mathbf{x}_g^b)}
+{f_{CO_2}^{g}(P_b,\mathbf{x}_g^b)},\qquad
+\Delta_{aq}=\ln\frac{f_{CO_2}^{aq}(P_{src},\mathbf{x}_{aq}^b)}
+{f_{CO_2}^{aq}(P_b,\mathbf{x}_{aq}^b)},
+$$
+
+and records water activity at both pressures. The accounting identity
+
+$$
+\ln\frac{f_{CO_2}^{g}}{f_{CO_2}^{aq}}\bigg|_{P_{src}}
+=\Delta_g-\Delta_{aq}
+$$
+
+holds because the boundary gas and aqueous fugacities are equal within the
+phase-boundary tolerance. This identifies the numerical side of the current
+pressure response without treating the model gas fugacity coefficient as an
+experimental observable. Guo reports total pressure and dissolved molality,
+not gas composition or fugacity, so every source-pressure fugacity field is
+explicitly a fixed-composition model decomposition.
