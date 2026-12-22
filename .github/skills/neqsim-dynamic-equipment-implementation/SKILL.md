@@ -1,7 +1,7 @@
 ---
 name: neqsim-dynamic-equipment-implementation
 description: "Implement and test NeqSim process-equipment runTransient support. USE WHEN: adding dynamic simulation behavior to any ProcessEquipmentInterface class, including inventory volume, pressure/level/temperature state, controller response, and JUnit regression tests for transient timesteps."
-last_verified: "2026-12-21"
+last_verified: "2026-12-19"
 ---
 
 # Dynamic Equipment Implementation
@@ -16,7 +16,7 @@ This complements `neqsim-dynamic-simulation`, which explains how to run dynamic 
 - `ProcessSystem.runTransient(dt, id)` steps each `ProcessEquipmentInterface` through a skip-aware wrapper and calls `unit.runTransient(dt, id)`.
 - Equipment that has real dynamic behavior must override `runTransient(double dt, UUID id)`.
 - Existing reference implementations include `Separator`, `ThreePhaseSeparator`, `Tank`, `Compressor`, `ThrottlingValve`, `SafetyValve`, `BlowdownValve`, `PipeBeggsAndBrills`, `WaterHammerPipe`, `SimpleReservoir`, and `WellFlow`.
-- All dynamic equipment code must remain Java 17 compatible, use Log4j2 for logging, and pass Spotless formatting.
+- Dynamic equipment code targets Java 17, uses Log4j2 for logging, and passes Spotless formatting.
 
 ## Implementation Decision Tree
 
@@ -196,7 +196,7 @@ from downstream outlet arrivals without depositing overlay mass into Eulerian ce
 - Re-flashing every outlet stream after an inventory flash. For phase-separating equipment, rebuild outlets from the
    freshly flashed inventory phases, preserve configured valve-capacity flow rates, and initialize properties without
    another equilibrium flash. This keeps outlets current and avoids multiplying expensive CPA flashes per timestep.
-- Introducing library APIs newer than Java 17.
+- Introducing Java 9+ syntax such as `var`, `List.of`, `Map.of`, text blocks, or `String.repeat`.
 - Adding `System.out.println` in tests or examples; use assertions or Log4j2 logger output.
 - Adding non-serializable fields to equipment without `transient`.
 
@@ -206,6 +206,6 @@ Before considering a dynamic equipment implementation complete, confirm:
 
 - The equipment has a documented physical capacity model or a documented reason why it remains algebraic.
 - `runTransient(dt, id)` has both steady-state fallback and real dynamic branch behavior.
-- New setters/getters have JavaDoc and Java 17-compatible signatures.
+- New setters/getters have JavaDoc and signatures compatible with the supported Java 17 target.
 - Tests exercise the real dynamic branch and at least one process-level `ProcessSystem.runTransient(dt, id)` path when practical.
 - Spotless and the focused test pass.

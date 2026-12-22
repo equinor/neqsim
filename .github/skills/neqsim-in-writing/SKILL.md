@@ -6,7 +6,7 @@ description: |
   the dual-boot setup cell, claim → test linkage, equation → Java method
   cross-references, units enforcement against `nomenclature.yaml`, and
   notebook-driven figure / results-table injection.
-last_verified: "2026-12-21"
+last_verified: "2026-09-12"
 ---
 
 # NeqSim integration for scientific writing
@@ -253,7 +253,8 @@ CITATION.cff file at the repo root.
 
 * **Numbers without provenance** — every numeric in prose must trace to a
   notebook cell or a JUnit test.
-* **APIs newer than Java 17** in core examples (see `neqsim-java-rules`).
+* **`var`, `List.of`, text blocks** in any Java snippet shown in the book
+  (Java 17 core target — see `neqsim-java-rules`).
 * **Bare `JClass("...")` calls** in book code — readers will not find the
   class. Use named bindings (§1).
 * **Editing inside `@neqsim:table` blocks** — overwritten on next build.
