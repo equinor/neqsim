@@ -1,5 +1,6 @@
 ---
 name: gas-quality
+last_verified: "2026-12-19"
 description: Calculates gas properties per industry standards — ISO 18453 (GERG-water water dew point), ISO 6976 (calorific value, Wobbe index, density), ISO 6578 (LNG custody transfer), AGA 3/7 (flow measurement), GPA 2145/2172 (physical constants), and European gas quality standards (EN 16723, EN 16726). Handles fiscal metering, sales gas specs, and quality compliance checking.
 required_skills:
 - neqsim-api-patterns
@@ -38,6 +39,11 @@ All classes in `neqsim.standards.gasquality`:
 | GPA 2172 | `Standard_GPA2172` | Gas analysis |
 | EN 16723 | `Standard_EN16723` | Natural gas and biomethane specs |
 | EN 16726 | `Standard_EN16726` | European gas quality |
+
+For a hydrocarbon dew point at a specified pressure, report the
+[onset of condensation on cooling](../../docs/standards/dew_point_standards.md).
+Give the pressure and units. If the analyser cannot verify a root, report it as unresolved.
+Use an envelope for the maximum over pressures.
 
 For a named ISO 5167 calculation, prefer `Iso5167OrificeMeteringKernel` over `Standard_AGA3`.
 Supply upstream properties from the governing process condition, select gas/vapour service and the
@@ -99,6 +105,13 @@ double gcv = iso6976.getValue("SuperiorCalorificValue");
 double wobbe = iso6976.getValue("SuperiorWobbeIndex");
 double relDensity = iso6976.getValue("RelativeDensity");
 ```
+
+For MCP ISO 6976 check `edition`, `energyUnit` and both reference temperatures
+before comparing results. Do not read a mass or normal-volume result as `Sm3`.
+
+Use the [ISO 6976 unit guide](../../docs/standards/iso6976_calorific_values.md#stream-convenience-method-summary)
+to label each result. Record both temperatures and the basis. Relative density is dimensionless.
+For legacy stream calls, `volume` returns J/m³ while the standard returns kJ/m³.
 
 ## Reference Conditions
 - Standard: 15°C, 1.01325 bara (most European)
@@ -215,7 +228,7 @@ double z = iso12213.getValue("CompressionFactor");
 ```
 
 ## Shared Skills
-- Java 8 rules: See `neqsim-java8-rules` skill for forbidden features
+- Java rules: See `neqsim-java-rules` skill for module-specific targets
 - API patterns: See `neqsim-api-patterns` skill for fluid creation
 - CCS/hydrogen: See `neqsim-ccs-hydrogen` skill for H2 blending analysis
 - Standards: See `neqsim-standards-lookup` skill for standards database
@@ -228,7 +241,7 @@ Do NOT assume API patterns — check constructors, method names, and parameter t
 `neqsim.standards.salescontract` — for gas sales agreement compliance.
 
 ## Shared Skills
-- Java 8 rules: See `neqsim-java8-rules` skill
+- Java rules: See `neqsim-java-rules` skill
 - API patterns: See `neqsim-api-patterns` skill for fluid/equipment usage
 
 ## Code Verification for Documentation

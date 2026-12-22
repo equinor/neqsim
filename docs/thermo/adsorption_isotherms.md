@@ -514,7 +514,21 @@ methane, CO2, nitrogen, argon, ethane, propane, H2S, water, hydrogen, n-butane
 
 ### Fallback Parameters
 
-When specific isotherm parameters are not available in the database, models fall back to DRA parameters with the following conversions:
+Check each gas and solid together. After a database-backed calculation, call
+`usedGenericParameters(i)` for each zero-based component index. A missing or
+unreadable pair returns `true`. For example, Zeolite 4A has entries for CO₂ and
+methane but uses generic values for ethane. An unknown material can flag every
+component. Langmuir defaults to 5 mol/kg, 0.1 per bar and −20 kJ/mol. Exclude
+such predictions from material rankings. In competitive adsorption a generic
+term can affect the loadings of other components through the shared denominator.
+
+The flag records the lookup decision, not whether a value was measured. A
+pair-specific estimate from DRA returns `false`. Check before applying manual
+overrides. A calculation without lookup information, including a manual-only
+fit, raises `IllegalStateException` on this query. Recalculate after changing
+the solid. The query does not repeat the database lookup.
+
+When a pair has DRA data but lacks specific isotherm parameters, models use the following conversions:
 
 | Isotherm | Fallback Expression |
 |----------|-------------------|

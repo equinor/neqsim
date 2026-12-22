@@ -1222,6 +1222,26 @@ public final class DrawioPfdExporter {
   }
 
   /**
+   * Tests whether an editable review copy would contain anything beyond crossings and stream-number collisions. Unknown
+   * defects block export. This does not replace the strict {@link #hasLayoutDefects()} check or the external sheet
+   * review.
+   *
+   * @return true for blocking geometry on any process sheet
+   */
+  public boolean hasBlockingLayoutDefects() {
+    for (Area area : areas) {
+      for (Sheet sheet : area.sheets) {
+        for (String defect : sheet.defects) {
+          if (!defect.startsWith("CROSSING: ") && !defect.startsWith("NUMBER_OVERLAP: ")) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
    * Returns warnings collected during the last export (unmapped equipment, missing stream data).
    *
    * @return warnings
@@ -1388,6 +1408,7 @@ public final class DrawioPfdExporter {
     }
     connectBoundaries(outs, ins);
     int logical = 0;
+    boolean drewControllers = false;
     for (Area area : areas) {
       for (Link link : area.links) {
         link.logical = ++logical;
@@ -1405,7 +1426,9 @@ public final class DrawioPfdExporter {
         addInstruments(area);
       }
       if (showControlLoops) {
+        int before = area.nodes.size();
         addControlLoops(area);
+        drewControllers |= area.nodes.size() > before;
       }
       if (showSafetySystems) {
         addSafetyLogicNodes(area);
@@ -1420,6 +1443,9 @@ public final class DrawioPfdExporter {
           improveSheet(sheet);
         }
       }
+    }
+    if (showControlLoops && !drewControllers) {
+      warnings.add("No controllers were drawn. Check the controllers attached to the displayed equipment.");
     }
     List<String[]> pages = new ArrayList<String[]>();
     int page = multiArea && includeOverview ? 1 : 0;

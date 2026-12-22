@@ -193,6 +193,9 @@ public class MechanicalDesignResponse implements java.io.Serializable {
   /** Flag indicating if this is a system-level response. */
   private boolean isSystemLevel = false;
 
+  /** Warnings attached to the reported system weights. */
+  private List<String> sizingWarnings;
+
   /** Process/system name. */
   private String processName;
 
@@ -445,6 +448,7 @@ public class MechanicalDesignResponse implements java.io.Serializable {
     this.maxHeight = sysMecDesign.getMaxEquipmentHeight();
 
     // Breakdowns
+    this.sizingWarnings = sysMecDesign.getSizingWarnings();
     this.weightByType = new LinkedHashMap<String, Double>(sysMecDesign.getWeightByEquipmentType());
     this.countByType = new LinkedHashMap<String, Integer>(sysMecDesign.getEquipmentCountByType());
     this.weightByDiscipline = new LinkedHashMap<String, Double>(sysMecDesign.getWeightByDiscipline());

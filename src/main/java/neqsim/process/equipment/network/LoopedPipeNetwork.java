@@ -35,6 +35,7 @@ import neqsim.process.equipment.pipeline.VfpTable;
 import neqsim.fluidmechanics.util.FrictionFactorCalculator;
 import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.pump.PumpChartInterface;
+import neqsim.process.equipment.reservoir.InflowPerformance;
 import neqsim.process.equipment.reservoir.SimpleReservoir;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -2748,6 +2749,58 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
 
   /** Optional per-solve callback, excluded from persisted networks. */
   private transient java.util.function.BooleanSupplier cancelled;
+  private transient String residualElement;
+  private transient String residualNode;
+
+  /**
+   * Return the element with the largest head imbalance in the last Newton iteration.
+   *
+   * @return element name or null before residual evaluation
+   */
+  String residualElement() {
+    return residualElement;
+  }
+
+  /**
+   * Return the junction with the largest mass imbalance in the last Newton iteration.
+   *
+   * @return junction name or null before residual evaluation
+   */
+  String residualNode() {
+    return residualNode;
+  }
+
+  /**
+   * A local state could not be established for a JSON thermal solve.
+   *
+   * @author NeqSim contributors
+   * @version 1.0
+   */
+  static final class NetworkFlashException extends IllegalStateException {
+    private static final long serialVersionUID = 1L;
+    final String element;
+    final String node;
+
+    /**
+     * Capture the physical node and edge at the failed flash.
+     *
+     * @param element edge name
+     * @param node physical node name
+     * @param cause underlying flash or property failure
+     */
+    NetworkFlashException(String element, String node, Exception cause) {
+      super("Thermal state failed for " + element + " at " + node + ": " + cause.getMessage(), cause);
+      this.element = element;
+      this.node = node;
+    }
+  }
+
+  private transient boolean strictThermalStates;
+
+  /** Reject local flash failures rather than reporting a thermal solution with stale properties. */
+  void requireThermalStates() {
+    strictThermalStates = true;
+  }
 
   /**
    * Set a cooperative cancellation check on a network owned by a background worker.
@@ -3920,7 +3973,6 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     }
 
     // Calculate per-pipe sand concentration and erosion
-    double pipeMaterialDensity = 7800.0; // kg/m3 carbon steel
     double particleDiameter = 0.0003; // m (300 micron default sand)
 
     for (NetworkPipe pipe : pipes.values()) {
@@ -4983,7 +5035,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       }
       fluid.initProperties();
       double density = fluid.getDensity("kg/m3");
-      double viscosity = fluid.getViscosity("kg/msec");
+      fluid.getViscosity("kg/msec");
 
       for (NetworkPipe pipe : pipes.values()) {
         NetworkNode fromNode = nodes.get(pipe.getFromNode());
@@ -5012,8 +5064,8 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
               pRes = fromNode.getPressure();
             }
             double pWf = Math.max(pRes - absDp, pRes * 0.5);
-            double p2d = pRes * pRes - pWf * pWf;
-            qEstimate = pipe.getFetkovichC() * Math.pow(Math.max(p2d, 0.0), pipe.getFetkovichN()) * Math.signum(dP);
+            qEstimate = InflowPerformance.backPressureRate(pipe.getFetkovichC(), pipe.getFetkovichN(), pRes, pWf)
+                * Math.signum(dP);
             break;
           case PRODUCTIVITY_INDEX:
           default:
@@ -5370,6 +5422,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       operations.TPflash();
       localFluid.initProperties();
     } catch (Exception ex) {
+      if (strictThermalStates) {
+        throw new NetworkFlashException(pipe.getName(), upstreamNodeName, ex);
+      }
       logger.warn("Failed to initialize local fluid for edge {}, using the supplied state: {}", pipe.getName(),
           ex.getMessage());
     }
@@ -5424,6 +5479,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
         outletFluid.initProperties();
       }
     } catch (Exception ex) {
+      if (strictThermalStates) {
+        throw new NetworkFlashException(pipe.getName(), downstreamNodeName, ex);
+      }
       logger.warn("Failed to update thermodynamic state for edge {}: {}", pipe.getName(), ex.getMessage());
     }
 
@@ -5683,12 +5741,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       if (cCoeff < 1e-20) {
         return 0.0;
       }
-      double p2diff = Math.pow(flowKgs / cCoeff, 1.0 / nExp);
-      double pwf2 = pRes * pRes - p2diff;
-      if (pwf2 < 0) {
-        pwf2 = 0.0; // Beyond AOF
-      }
-      dP = pRes - Math.sqrt(pwf2);
+      dP = pRes - InflowPerformance.backPressureBottomHolePressure(cCoeff, nExp, pRes, flowKgs);
       break;
 
     case PRODUCTIVITY_INDEX:
@@ -7198,16 +7251,14 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       }
       // Pwf^2 = Pr^2 - (q/C)^(1/n)
       // dPwf/dq = -(1/(2*n*C)) * (q/C)^(1/n - 1) / sqrt(Pr^2 - (q/C)^(1/n))
-      double p2diff = Math.pow(flowKgs / cCoeff, 1.0 / nExp);
-      double pwf2 = pRes * pRes - p2diff;
-      if (pwf2 < pRes * pRes * 0.01) {
+      double pwf = InflowPerformance.backPressureBottomHolePressure(cCoeff, nExp, pRes, flowKgs);
+      if (pwf < pRes * 0.1) {
         // Near or beyond AOF: Pwf ~ 0, derivative singular
         // Use secant approximation: d(dP)/dQ ≈ 2*dP/Q
         // dP is approximately pRes when near AOF
-        double dPApprox = pRes - Math.sqrt(Math.max(pwf2, 0.0));
+        double dPApprox = pRes - pwf;
         return 2.0 * dPApprox / flowKgs;
       }
-      double pwf = Math.sqrt(pwf2);
       double dPwf_dq = (1.0 / (2.0 * nExp * cCoeff)) * Math.pow(flowKgs / cCoeff, 1.0 / nExp - 1.0) / pwf;
       return dPwf_dq;
 
@@ -9367,10 +9418,8 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
               bhp = pRes * pwfRatio;
               break;
             case FETKOVICH:
-              double cCoeff = pipe.getFetkovichC();
-              double nExp = pipe.getFetkovichN();
-              double p2d = Math.pow(Math.abs(qKgs) / cCoeff, 1.0 / nExp);
-              bhp = Math.sqrt(Math.max(pRes * pRes - p2d, 0.0));
+              bhp = InflowPerformance.backPressureBottomHolePressure(pipe.getFetkovichC(), pipe.getFetkovichN(), pRes,
+                  Math.abs(qKgs));
               break;
             default:
               double pi = pipe.getProductivityIndex();
@@ -10017,10 +10066,8 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       double pwfRatio = (-0.2 + Math.sqrt(0.04 + 3.2 * (1.0 - qRatio))) / 1.6;
       return pResPa * Math.max(pwfRatio, 0.0);
     case FETKOVICH:
-      double cCoeff = iprPipe.getFetkovichC();
-      double nExp = iprPipe.getFetkovichN();
-      double p2diff = Math.pow(Math.abs(qKgs) / cCoeff, 1.0 / nExp);
-      return Math.sqrt(Math.max(pResPa * pResPa - p2diff, 0.0));
+      return InflowPerformance.backPressureBottomHolePressure(iprPipe.getFetkovichC(), iprPipe.getFetkovichN(), pResPa,
+          Math.abs(qKgs));
     default:
       if (iprPipe.isGasIPR()) {
         return Math.sqrt(Math.max(pResPa * pResPa - Math.abs(qKgs) / pi, 0.0));
@@ -10136,7 +10183,6 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     double[] pressures = new double[flowRates_kghr.length];
 
     // Save original state
-    Map<String, Double> origSourceFlows = new LinkedHashMap<>();
     Map<String, Double> origSourcePressures = new LinkedHashMap<>();
     for (NetworkNode node : nodes.values()) {
       if (node.getType() == NodeType.SOURCE) {
@@ -10857,6 +10903,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
 
       for (int i = 0; i < np; i++) {
         NetworkPipe pipe = pipes.get(pipeList.get(i));
+        if (strictThermalStates) {
+          checkCancellation();
+        }
         pipeFlowsSI[i] = pipe.getFlowRate(); // Already in kg/s
 
         // Calculate head loss using the element-specific model
@@ -10996,10 +11045,20 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       // overshooting, especially for mixed element networks (IPR + choke + pipe).
       // Limit this Newton step using its own residual, including the first step of a fresh solve.
       maxResidual = 0.0;
+      residualElement = null;
+      residualNode = null;
       for (int i = 0; i < np; i++) {
+        if (Math.abs(f1[i]) > maxResidual) {
+          residualElement = pipeList.get(i);
+        }
         maxResidual = Math.max(maxResidual, Math.abs(f1[i]));
       }
+      double largestImbalance = 0.0;
       for (int j = 0; j < nn; j++) {
+        if (Math.abs(f2[j]) > largestImbalance) {
+          largestImbalance = Math.abs(f2[j]);
+          residualNode = freeNodeList.get(j);
+        }
         maxResidual = Math.max(maxResidual, Math.abs(f2[j]) * 1e5);
       }
       double stepRelax = relaxationFactor;

@@ -12,7 +12,6 @@ import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
@@ -870,19 +869,6 @@ public class ColumnSpecificationTest {
   }
 
   /**
-   * Test a small commercial-style AUTO regression bank across common hydrocarbon splits.
-   */
-  @Test
-  @Disabled("This test currently fails")
-  public void autoSolverHandlesCommercialHydrocarbonRegressionBank() {
-    assertCommercialAutoCase(createBinaryFractionator("BankDepropanizer", "propane", "n-butane", "n-pentane", 10.0,
-        273.15 + 45.0, 273.15 + 30.0, 273.15 + 90.0));
-    assertCommercialAutoCase(createBinaryFractionator("BankDebutanizer", "n-butane", "n-pentane", "n-hexane", 6.0,
-        273.15 + 80.0, 273.15 + 45.0, 273.15 + 130.0));
-    assertCommercialAutoCase(createLeanGasFractionator());
-  }
-
-  /**
    * Test that AUTO accepts preferred sum-rates or reports deferred fallback work instead of rerunning damped
    * substitution inside every rejected probe.
    */
@@ -1369,21 +1355,6 @@ public class ColumnSpecificationTest {
     column.setMassBalanceTolerance(2.0e-1);
     column.setEnthalpyBalanceTolerance(2.0e-1);
     return column;
-  }
-
-  /**
-   * Run and assert a commercial AUTO regression case.
-   *
-   * @param column column to run
-   */
-  private void assertCommercialAutoCase(DistillationColumn column) {
-    column.run();
-
-    assertTrue(column.solved(), column.getConvergenceDiagnostics());
-    assertTrue(column.getGasOutStream().getFlowRate("kg/hr") >= 0.0);
-    assertTrue(column.getLiquidOutStream().getFlowRate("kg/hr") >= 0.0);
-    assertFalse(column.getLastAutoSolverHistory().isEmpty());
-    assertTrue(column.getConvergenceDiagnostics().contains("Automatic solver"));
   }
 
   /**

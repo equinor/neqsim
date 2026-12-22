@@ -9,14 +9,20 @@ repos:
         pass_filenames: false
         stages: [pre-commit]
         verbose: false
-      - id: engineering-capability-coverage
-        name: Build Engineering Capability Coverage
-        entry: bash .github/hooks/run_uv.sh run --project devtools --locked devtools/build_engineering_coverage.py
+      - id: pmd-unused-locals
+        name: PMD Unused Java Locals
+        entry: bash ./mvnw -B -ntp -pl :neqsim-process -Pcode-health-source pmd:check
         language: system
-        files: ^(src/(main|test)/java/|src/main/resources/neqsim/mcp/|\.github/(skills|agents)/|devtools/(engineering_capabilities\.json|build_engineering_coverage\.py))
+        files: ^src/(main|test)/java/.*\.java$
         pass_filenames: false
         stages: [pre-commit]
-        verbose: true
+      - id: pmd-unused-locals-mcp
+        name: PMD Unused Java Locals (MCP)
+        entry: "bash -c './mvnw -B -ntp -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true && ./mvnw -B -ntp -f neqsim-mcp-server/pom.xml -Pcode-health-source pmd:check'"
+        language: system
+        files: ^neqsim-mcp-server/src/(main|test)/java/.*\.java$
+        pass_filenames: false
+        stages: [pre-commit]
       - id: ruff-devtools
         name: Ruff (Python devtools)
         entry: uv run --project devtools --locked --group lint ruff check

@@ -1,5 +1,6 @@
 package neqsim.util.database;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.net.URL;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -32,9 +33,12 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
   private static String username = "remote";
   private static String password = "remote";
 
-  // Default databasetype
+  /** URL of the default in-memory thermodynamic database. */
+  private static final String EMBEDDED_URL = "jdbc:h2:mem:neqsimthermodatabase";
+  /** URL used to retain the populated database between connections. */
+  private static final String EMBEDDED_PERSISTENT_URL = EMBEDDED_URL + ";DB_CLOSE_DELAY=-1";
   private static String dataBaseType = "H2fromCSV";
-  private static String connectionString = "jdbc:h2:mem:neqsimthermodatabase";
+  private static String connectionString = EMBEDDED_URL;
   /** True if h2 database has been initialized, i.e., populated with tables */
   private static volatile boolean h2IsInitialized = false;
   /** True while h2 database is being initialized. */
@@ -263,6 +267,16 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
   }
 
   /**
+   * Checks whether lookups use the default embedded thermodynamic database.
+   *
+   * @return true if the built-in H2 connection is in use without a connection override
+   */
+  public static boolean usesDefaultThermodynamicDatabase() {
+    return System.getenv("NEQSIMTHERMODB_CS") == null && ("H2fromCSV".equals(dataBaseType) || "H2".equals(dataBaseType))
+        && (EMBEDDED_URL.equals(connectionString) || EMBEDDED_PERSISTENT_URL.equals(connectionString));
+  }
+
+  /**
    * Setter for the field <code>connectionString</code>.
    *
    * @param aConnectionString the connectionString to set
@@ -296,7 +310,7 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
    * @return True if component is found.
    */
   public static boolean hasComponent(String name) {
-    return countRowsByName("comp", name) > 0;
+    return containsComponent("comp", name);
   }
 
   /**
@@ -306,11 +320,11 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
    * @return True if component is found.
    */
   public static boolean hasTempComponent(String name) {
-    return countRowsByName("comptemp", name) > 0;
+    return containsComponent("comptemp", name);
   }
 
   /**
-   * Count the rows of a table whose NAME column equals the given value.
+   * Check whether a table contains a row with the given component name.
    *
    * <p>
    * The name is bound as a parameter rather than concatenated into the SQL text. Component names legitimately contain
@@ -320,19 +334,19 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
    *
    * @param tableName Name of the table to query; must be a literal known to this class.
    * @param name Value to match against the NAME column.
-   * @return Number of matching rows.
+   * @return true if a matching row exists
    */
-  private static int countRowsByName(String tableName, String name) {
+  private static boolean containsComponent(String tableName, String name) {
     if (name == null) {
-      return 0;
+      return false;
     }
-    String sql = "select count(*) from " + tableName + " WHERE NAME=?";
-    try (neqsim.util.database.NeqSimDataBase database = new neqsim.util.database.NeqSimDataBase();
+    String sql = "SELECT 1 FROM " + tableName + " WHERE NAME=?";
+    try (NeqSimDataBase database = new NeqSimDataBase();
         java.sql.PreparedStatement statement = database.getConnection().prepareStatement(sql)) {
       statement.setString(1, name);
-      try (java.sql.ResultSet dataSet = statement.executeQuery()) {
-        dataSet.next();
-        return dataSet.getInt(1);
+      statement.setMaxRows(1);
+      try (ResultSet dataSet = statement.executeQuery()) {
+        return dataSet.next();
       }
     } catch (Exception ex) {
       throw new RuntimeException(ex);
@@ -362,8 +376,7 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
    */
   public static void useExtendedComponentDatabase(boolean useExtendedDatabase) {
     if (useExtendedDatabase) {
-      updateTable("COMP", "data/COMP_EXT.csv");
-      includeMissingStandardComponents();
+      loadExtendedComponentTable();
     } else {
       updateTable("COMP", "data/COMP.csv");
     }
@@ -377,7 +390,7 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
   }
 
   /**
-   * Preserve standard components and optional columns when loading the extended database.
+   * Load the extended component table and merge standard components and optional columns.
    *
    * <p>
    * The standard resource is authoritative for shared neutral components. Existing extended rows retain their own ID
@@ -387,12 +400,19 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
    * optional identity metadata.
    * </p>
    */
-  private static void includeMissingStandardComponents() {
+  @SuppressFBWarnings(value = {"SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE",
+      "SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING"}, justification = "Statements use only packaged classpath CSV URLs and quoted ResultSet metadata; no caller input reaches the generated SQL.")
+  private static void loadExtendedComponentTable() {
+    URL extended = NeqSimDataBase.class.getClassLoader().getResource("data/COMP_EXT.csv");
     URL standard = NeqSimDataBase.class.getClassLoader().getResource("data/COMP.csv");
+    if (extended == null || standard == null) {
+      throw new IllegalStateException("Extended component loading requires data/COMP_EXT.csv and data/COMP.csv");
+    }
+    String extendedSource = "CSVREAD('file:" + extended + "')";
     String source = "CSVREAD('file:" + standard + "')";
     try (NeqSimDataBase database = new NeqSimDataBase()) {
       java.util.Set<String> extendedColumns = new java.util.HashSet<String>();
-      try (ResultSet columns = database.getResultSet("SELECT * FROM COMP WHERE 1=0")) {
+      try (ResultSet columns = database.getResultSet("SELECT * FROM " + extendedSource + " WHERE 1=0")) {
         java.sql.ResultSetMetaData metadata = columns.getMetaData();
         for (int i = 1; i <= metadata.getColumnCount(); i++) {
           extendedColumns.add(metadata.getColumnName(i));
@@ -405,12 +425,13 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
           standardColumns.add(metadata.getColumnName(i));
         }
       }
+      StringBuilder extraColumns = new StringBuilder();
       StringBuilder names = new StringBuilder();
       StringBuilder values = new StringBuilder();
       for (String column : standardColumns) {
         String quoted = "\"" + column.replace("\"", "\"\"") + "\"";
         if (!extendedColumns.contains(column)) {
-          database.execute("ALTER TABLE COMP ADD " + quoted + " VARCHAR");
+          extraColumns.append(", CAST(NULL AS VARCHAR) AS ").append(quoted);
         }
         if (names.length() > 0) {
           names.append(',');
@@ -423,6 +444,11 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
           values.append("standard.").append(quoted);
         }
       }
+      // Project missing columns during import. H2 otherwise copies the entire extended table for each ALTER.
+      database.execute("DROP TABLE IF EXISTS COMP");
+      database.execute("CREATE TABLE COMP AS SELECT *" + extraColumns + " FROM " + extendedSource);
+      // The merge and property updates probe NAME for every standard component. Names need not be unique.
+      database.execute("CREATE INDEX COMP_NAME_IDX ON COMP(NAME)");
       database.execute("INSERT INTO COMP (" + names + ") SELECT " + values + " FROM " + source
           + " standard WHERE NOT EXISTS (SELECT 1 FROM COMP extended WHERE extended.NAME=standard.NAME)");
       // Standard component properties also govern matching neutral names already in COMP_EXT.
@@ -494,7 +520,7 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
         }
         update.executeBatch();
       }
-    } catch (Exception ex) {
+    } catch (SQLException | RuntimeException ex) {
       throw new IllegalStateException("Failed to preserve standard components in the extended database", ex);
     }
   }
@@ -530,6 +556,11 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
       database.execute("DROP TABLE IF EXISTS " + tableName);
       String sqlString = "CREATE TABLE " + tableName + " AS SELECT * FROM CSVREAD('file:" + url + "')";
       database.execute(sqlString);
+      if ("COMP".equalsIgnoreCase(tableName) && "data/COMP_EXT.csv".equals(path)
+          && database.getConnection().getMetaData().getURL().startsWith("jdbc:h2:")) {
+        createLookupIndex(database, "CREATE INDEX COMP_NAME_IDX ON COMP(NAME)");
+      }
+      createInteractionIndex(database, tableName);
       // System.out.println("Updated table " + tableName + " from file: " + url.getPath());
     } catch (Exception ex) {
       logger.error("Failed updating table " + tableName, ex);
@@ -547,6 +578,7 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
       database.execute("DROP TABLE IF EXISTS " + tableName);
       String sqlString = "CREATE TABLE " + tableName + " AS SELECT * FROM CSVREAD('" + path + "')";
       database.execute(sqlString);
+      createInteractionIndex(database, tableName);
     } catch (Exception ex) {
       logger.error("Failed updating table " + tableName + " from " + path, ex);
       // Restore a usable table (falling back to the bundled default CSV) so the database is not
@@ -562,11 +594,37 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
   }
 
   /**
+   * Indexes the pair columns when an H2 interaction table is created or replaced.
+   *
+   * @param database database that owns the table
+   * @param tableName name of the table just created
+   */
+  private static void createInteractionIndex(NeqSimDataBase database, String tableName) {
+    if ("INTER".equalsIgnoreCase(tableName) && database.getConnection() instanceof org.h2.jdbc.JdbcConnection) {
+      createLookupIndex(database, "CREATE INDEX INTER_PAIR_IDX ON INTER(COMP1, COMP2)");
+    }
+  }
+
+  /**
+   * Adds an optional index without treating a successfully loaded table as invalid if indexing fails.
+   *
+   * @param database database that owns the table
+   * @param sql index definition
+   */
+  private static void createLookupIndex(NeqSimDataBase database, String sql) {
+    try {
+      database.getStatement().execute(sql);
+    } catch (SQLException ex) {
+      logger.warn("Could not create lookup index: {}", sql, ex);
+    }
+  }
+
+  /**
    * initH2DatabaseFromCSVfiles.
    */
   public static void initH2DatabaseFromCSVfiles() {
     h2IsInitalizing = true;
-    neqsim.util.database.NeqSimDataBase.connectionString = "jdbc:h2:mem:neqsimthermodatabase;DB_CLOSE_DELAY=-1";
+    neqsim.util.database.NeqSimDataBase.connectionString = EMBEDDED_PERSISTENT_URL;
     neqsim.util.database.NeqSimDataBase.dataBaseType = "H2";
 
     try {

@@ -383,8 +383,9 @@ public class PipelineMechanicalDesign extends MechanicalDesign {
    * @param locationClass location class 1-4
    */
   public void setLocationClass(int locationClass) {
+    PipeMechanicalDesignCalculator.validateLocationClass(locationClass);
     locationClassExplicitlySet = true;
-    this.locationClass = Math.max(1, Math.min(4, locationClass));
+    this.locationClass = locationClass;
     if (calculator != null) {
       calculator.setLocationClass(this.locationClass);
     }
@@ -668,7 +669,7 @@ public class PipelineMechanicalDesign extends MechanicalDesign {
     MechanicalDesignResponse response = new MechanicalDesignResponse(this);
 
     // Add pipeline-specific data from calculator
-    java.util.Map<String, Object> calcData = getCalculator().toMap();
+    getCalculator().toMap();
 
     // Merge calculator data into response
     com.google.gson.JsonObject jsonObj = com.google.gson.JsonParser.parseString(response.toJson()).getAsJsonObject();

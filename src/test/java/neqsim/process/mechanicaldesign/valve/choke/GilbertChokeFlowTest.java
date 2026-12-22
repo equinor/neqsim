@@ -6,6 +6,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * Tests for the Gilbert empirical choke flow correlations.
@@ -27,9 +28,10 @@ public class GilbertChokeFlowTest {
     twoPhaseFluid.addComponent("nC10", 0.05);
     twoPhaseFluid.setMixingRule(2);
     twoPhaseFluid.setMultiPhaseCheck(true);
-    twoPhaseFluid.init(0);
-    twoPhaseFluid.init(1);
-    twoPhaseFluid.initPhysicalProperties();
+    // Both unflashed trial phases can select the same dense root. The correlations require a gas-oil split.
+    new ThermodynamicOperations(twoPhaseFluid).TPflash();
+    twoPhaseFluid.initProperties();
+    assertTrue(twoPhaseFluid.hasPhaseType("gas") && twoPhaseFluid.hasPhaseType("oil"));
 
     gilbertModel = new GilbertChokeFlow();
     gilbertModel.setChokeDiameter(32, "64ths"); // 32/64" = 0.5"
@@ -213,6 +215,6 @@ public class GilbertChokeFlowTest {
   @Test
   void testGLRCalculation() {
     double glr = gilbertModel.calculateGLR(twoPhaseFluid);
-    assertTrue(glr >= 0, "GLR should be non-negative");
+    assertTrue(Double.isFinite(glr) && glr > 0.0, "A gas-oil feed must have a finite positive GLR");
   }
 }

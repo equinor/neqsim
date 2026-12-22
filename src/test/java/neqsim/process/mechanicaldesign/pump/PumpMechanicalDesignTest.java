@@ -51,13 +51,8 @@ public class PumpMechanicalDesignTest {
   }
 
   @Test
-  public void testMechanicalDesignNotNull() {
-    assertNotNull(mechDesign, "Mechanical design should not be null");
-    assertNotNull(pump.getMechanicalDesign(), "getMechanicalDesign should return the same object");
-  }
-
-  @Test
   public void testImpellerDiameter() {
+    assertNotNull(pump.getMechanicalDesign(), "Mechanical design should remain available after sizing");
     double impellerDiam = mechDesign.getImpellerDiameter();
     assertTrue(impellerDiam > 0, "Impeller diameter should be positive");
     assertTrue(impellerDiam < 2000, "Impeller diameter should be reasonable (< 2m)");

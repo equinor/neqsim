@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -529,29 +528,6 @@ public class TransientPipeVsBeggsAndBrillsComparisonTest {
     assertTrue(pressureDropBB > 0, "Beggs & Brill should have positive pressure drop");
   }
 
-  /**
-   * Summary comparison with multiple scenarios printed for review.
-   *
-   * <p>
-   * This test runs multiple scenarios and prints a summary table.
-   * </p>
-   */
-  @Test
-  @DisplayName("Summary comparison table")
-  public void testSummaryComparison() {
-    logger.info("\n========================================================");
-    logger.info("TransientPipe vs Beggs & Brill Comparison Summary");
-    logger.info("========================================================");
-    logger.info("Note: Some variation expected due to different modeling approaches:");
-    logger.info("- TransientPipe: Drift-flux mechanistic model");
-    logger.info("- Beggs & Brill: Empirical correlation");
-    logger.info("Typical expected tolerance: ±20-30% for multiphase flow");
-    logger.info("========================================================");
-
-    // This test just prints the header - individual tests print their results
-    assertTrue(true, "Summary test executed");
-  }
-
   // ========== Temperature Comparison Tests ==========
 
   /**
@@ -757,111 +733,6 @@ public class TransientPipeVsBeggsAndBrillsComparisonTest {
   }
 
   /**
-   * Compare adiabatic operation (no heat transfer).
-   *
-   * <p>
-   * When heat transfer is disabled, temperature changes should be due to Joule-Thomson effect only in TransientPipe,
-   * while Beggs & Brill should show no temperature change.
-   * </p>
-   */
-  @Test
-  @Disabled("Test disabled due to SRK EOS instability at extreme outlet conditions")
-  @DisplayName("Compare adiabatic operation - Joule-Thomson effect")
-  public void testAdiabaticJouleThomson() {
-    // High pressure gas with significant pressure drop
-    double temperature = 320.0; // K (47°C)
-    double pressure = 100.0; // bar - high pressure
-    int nSections = 20;
-
-    // Set up Beggs and Brill pipe - adiabatic
-    SystemInterface systemBB = createGasSystem(temperature, pressure);
-    flashAndInitialize(systemBB, 20000.0, "kg/hr"); // High flow for pressure drop
-
-    Stream streamBB = new Stream("feedBB", systemBB);
-    PipeBeggsAndBrills pipeBB = new PipeBeggsAndBrills("BeggsBrill", streamBB);
-    pipeBB.setDiameter(0.1016); // 4 inch - smaller for more pressure drop
-    pipeBB.setLength(10000.0); // 10 km
-    pipeBB.setElevation(0.0);
-    pipeBB.setPipeWallRoughness(1e-5);
-    pipeBB.setNumberOfIncrements(nSections);
-    // Default is adiabatic (runAdiabatic = true), no heat transfer setup needed
-
-    ProcessSystem processBB = new ProcessSystem();
-    processBB.add(streamBB);
-    processBB.add(pipeBB);
-    processBB.run();
-
-    double outletTempBB = pipeBB.getOutletTemperature(); // K
-    double outletPressureBB = pipeBB.getOutletPressure(); // bar
-    double pressureDropBB = pressure - outletPressureBB;
-    double tempChangeBB = outletTempBB - temperature;
-
-    // Set up TransientPipe with Joule-Thomson effect only (no heat transfer to ambient)
-    SystemInterface systemTP = createGasSystem(temperature, pressure);
-    flashAndInitialize(systemTP, 20000.0, "kg/hr");
-
-    Stream streamTP = new Stream("feedTP", systemTP);
-    streamTP.run();
-
-    TransientPipe pipeTP = new TransientPipe("TransientPipe", streamTP);
-    pipeTP.setDiameter(0.1016);
-    pipeTP.setLength(10000.0);
-    pipeTP.setRoughness(1e-5);
-    pipeTP.setNumberOfSections(nSections);
-    pipeTP.setInclinationProfile(createUniformInclinationProfile(nSections, 0.0));
-    pipeTP.setOutletBoundaryCondition(TransientPipe.BoundaryCondition.CONSTANT_PRESSURE);
-    pipeTP.setOutletPressure(outletPressureBB); // bara
-    pipeTP.setMaxSimulationTime(600.0);
-
-    // Enable energy equation but with minimal ambient heat transfer
-    // This isolates the Joule-Thomson effect
-    // JT coefficient is now auto-calculated from gas phase thermodynamics
-    pipeTP.setIncludeHeatTransfer(true);
-    pipeTP.setAmbientTemperature(temperature); // Same as inlet - no driving force
-    pipeTP.setOverallHeatTransferCoeff(0.1); // Very small but non-zero for numerical stability
-
-    pipeTP.run();
-
-    double[] tempProfileTP = pipeTP.getTemperatureProfile();
-    double[] pressureProfileTP = pipeTP.getPressureProfile();
-    assertNotNull(tempProfileTP, "TransientPipe should produce temperature profile");
-
-    double inletTempTP = tempProfileTP[0];
-    double outletTempTP = tempProfileTP[tempProfileTP.length - 1];
-    double tempChangeTP = outletTempTP - inletTempTP;
-    double inletPressureTP = pressureProfileTP[0] / 1e5;
-    double outletPressureTP = pressureProfileTP[pressureProfileTP.length - 1] / 1e5;
-    double pressureDropTP = inletPressureTP - outletPressureTP;
-
-    // Calculate expected JT cooling
-    double muJT = 1e-6; // K/Pa
-    double expectedJTCooling = muJT * pressureDropBB * 1e5; // Convert bar to Pa
-
-    // Document comparison results
-    logger.info("\n=== Adiabatic Operation: Joule-Thomson Effect ===");
-    logger.info("Conditions:");
-    logger.info("  Inlet temperature: " + String.format("%.2f", temperature) + " K");
-    logger.info("  Inlet pressure: " + String.format("%.1f", pressure) + " bar");
-    logger.info("  Pipe length: 10000 m");
-    logger.info("\nPressure Drop:");
-    logger.info("  Beggs & Brill: " + String.format("%.2f", pressureDropBB) + " bar");
-    logger.info("  TransientPipe: " + String.format("%.2f", pressureDropTP) + " bar");
-    logger.info("\nTemperature Change:");
-    logger.info("Beggs & Brill (adiabatic - no JT):");
-    logger.info("  Outlet temperature: " + String.format("%.2f", outletTempBB) + " K");
-    logger.info("  Temperature change: " + String.format("%.2f", tempChangeBB) + " K");
-    logger.info("TransientPipe (with JT effect, μ_JT = 1e-6 K/Pa):");
-    logger.info("  Outlet temperature: " + String.format("%.2f", outletTempTP) + " K");
-    logger.info("  Temperature change: " + String.format("%.2f", tempChangeTP) + " K");
-    logger.info("  Expected JT cooling: " + String.format("%.2f", expectedJTCooling) + " K");
-    logger.info("\nNote: Beggs & Brill adiabatic mode has no JT effect.");
-    logger.info("TransientPipe energy equation includes JT cooling during gas expansion.");
-
-    // B&B adiabatic should have minimal temp change
-    assertTrue(Math.abs(tempChangeBB) < 1.0, "Beggs & Brill adiabatic should have minimal temperature change");
-  }
-
-  /**
    * Test temperature profile along pipe length.
    *
    * <p>
@@ -953,23 +824,12 @@ public class TransientPipeVsBeggsAndBrillsComparisonTest {
   }
 
   /**
-   * Test enhanced Beggs &amp; Brill energy equation with Joule-Thomson effect.
-   *
-   * <p>
-   * Compares the original Beggs &amp; Brill (LMTD only) with the enhanced version that includes Joule-Thomson cooling
-   * during gas expansion. The JT effect can be significant for high pressure gas pipelines with large pressure drops.
-   * </p>
-   *
-   * <p>
-   * The Joule-Thomson coefficient is automatically calculated from gas phase thermodynamics using the equation of
-   * state. No manual input of JT coefficient is required. Typical values for natural gas are in the range of 3-5 × 10⁻⁶
-   * K/Pa (0.3-0.5 K/bar).
-   * </p>
+   * Both legacy JT settings use the same PH flash and wall heat transfer.
    *
    * @see PipeBeggsAndBrills#setIncludeJouleThomsonEffect(boolean)
    */
   @Test
-  @DisplayName("Compare enhanced B&B energy equation with JT effect")
+  @DisplayName("Compare both legacy JT settings in the PH energy balance")
   public void testEnhancedEnergyEquationWithJouleThomson() {
     // High pressure gas with significant pressure drop
     double temperature = 330.0; // K (57°C)
@@ -978,7 +838,7 @@ public class TransientPipeVsBeggsAndBrillsComparisonTest {
     double heatTransferCoeff = 20.0; // W/(m²·K)
     int nSections = 20;
 
-    // Set up original Beggs and Brill pipe (LMTD only)
+    // Use the default legacy flag
     SystemInterface systemOriginal = createGasSystem(temperature, pressure);
     flashAndInitialize(systemOriginal, 15000.0, "kg/hr");
 
@@ -1000,7 +860,7 @@ public class TransientPipeVsBeggsAndBrillsComparisonTest {
     double outletTempOriginal = pipeOriginal.getOutletTemperature();
     double pressureDropOriginal = pipeOriginal.getPressureDrop();
 
-    // Set up enhanced Beggs and Brill pipe with JT effect
+    // Repeat with the legacy flag enabled
     SystemInterface systemEnhanced = createGasSystem(temperature, pressure);
     flashAndInitialize(systemEnhanced, 15000.0, "kg/hr");
 
@@ -1013,7 +873,6 @@ public class TransientPipeVsBeggsAndBrillsComparisonTest {
     pipeEnhanced.setNumberOfIncrements(nSections);
     pipeEnhanced.setConstantSurfaceTemperature(ambientTemp, "K");
     pipeEnhanced.setHeatTransferCoefficient(heatTransferCoeff);
-    // Enable Joule-Thomson effect (coefficient auto-calculated from thermodynamics)
     pipeEnhanced.setIncludeJouleThomsonEffect(true);
 
     ProcessSystem processEnhanced = new ProcessSystem();
@@ -1024,37 +883,8 @@ public class TransientPipeVsBeggsAndBrillsComparisonTest {
     double outletTempEnhanced = pipeEnhanced.getOutletTemperature();
     double pressureDropEnhanced = pipeEnhanced.getPressureDrop();
 
-    // Calculate expected JT cooling contribution
-    double expectedJTCooling = 3e-6 * pressureDropEnhanced * 1e5; // K
-
-    // Document results
-    logger.info("\n=== Enhanced Energy Equation: Joule-Thomson Effect ===");
-    logger.info("Conditions:");
-    logger.info("  Inlet temperature: " + String.format("%.2f", temperature) + " K ("
-        + String.format("%.1f", temperature - 273.15) + " °C)");
-    logger.info("  Ambient temperature: " + String.format("%.2f", ambientTemp) + " K ("
-        + String.format("%.1f", ambientTemp - 273.15) + " °C)");
-    logger.info("  Pipe length: 8000 m");
-    logger.info("  JT coefficient: 3e-6 K/Pa");
-    logger.info("\nPressure Drop:");
-    logger.info("  Original: " + String.format("%.2f", pressureDropOriginal) + " bar");
-    logger.info("  Enhanced: " + String.format("%.2f", pressureDropEnhanced) + " bar");
-    logger.info("\nTemperature Results:");
-    logger.info("Original B&B (LMTD only):");
-    logger.info("  Outlet temperature: " + String.format("%.2f", outletTempOriginal) + " K ("
-        + String.format("%.1f", outletTempOriginal - 273.15) + " °C)");
-    logger.info("  Temperature drop: " + String.format("%.2f", temperature - outletTempOriginal) + " K");
-    logger.info("Enhanced B&B (LMTD + JT):");
-    logger.info("  Outlet temperature: " + String.format("%.2f", outletTempEnhanced) + " K ("
-        + String.format("%.1f", outletTempEnhanced - 273.15) + " °C)");
-    logger.info("  Temperature drop: " + String.format("%.2f", temperature - outletTempEnhanced) + " K");
-    System.out.println("  Expected JT contribution: " + String.format("%.2f", expectedJTCooling) + " K");
-
-    // Enhanced model should show more cooling due to JT effect
-    double tempDiffOriginal = temperature - outletTempOriginal;
-    double tempDiffEnhanced = temperature - outletTempEnhanced;
-    logger.info("\nAnalysis:");
-    logger.info("  Additional cooling from JT: " + String.format("%.2f", tempDiffEnhanced - tempDiffOriginal) + " K");
+    org.junit.jupiter.api.Assertions.assertEquals(outletTempOriginal, outletTempEnhanced, 1.0e-8);
+    org.junit.jupiter.api.Assertions.assertEquals(pressureDropOriginal, pressureDropEnhanced, 1.0e-8);
 
     // Verify both temperatures are in reasonable range
     assertTrue(outletTempOriginal > 273.15 && outletTempOriginal < temperature,

@@ -1,5 +1,6 @@
 ---
 name: gas-processing-refining
+last_verified: "2026-12-19"
 description: "Models gas-processing and refinery-type units with NeqSim - Claus sulfur recovery and tail gas, amine/membrane/PSA acid-gas removal, crude assay characterization, crude blending and hydrotreating balances, tray and packed (rate-based) column hydraulics, and produced-water/solids separation - and states which results are rigorous versus screening."
 required_skills:
 - neqsim-sulfur-recovery
@@ -46,6 +47,20 @@ Read only the skill that matches the request, plus the general ones:
 | Produced-water oil removal, solids, filtration | `neqsim-produced-water-and-solids-separation` | `ProducedWaterTreatmentTrain`, `Hydrocyclone`, `SolidsSeparator` |
 
 ## Operating Principles
+
+For TEG contactors, check the gas-phase flow and rich glycol density after condensate routing. Distinguish the lean equilibrium dew point from the treated gas dew point. Report a zero or non-finite equilibrium result as unavailable.
+
+For steady single-phase aqueous `watertreatment.Hydrocyclone` runs, include both treated water and the reject stream in mass closure. Report dispersed oil separately and qualify the cut-size estimate against liner data.
+
+For three-phase carry-over use `setEntrainment` with `mole`, `feed`, `oil` to
+`aqueous` (reverse for water in oil), not efficiency. State the fraction of the
+source phase, and give the source of dispersed oil in mg/L at each hydrocyclone
+and flotation inlet. Keep dissolved hydrocarbons separate.
+
+For Norwegian offshore discharge, follow the section 60 calendar-period checks
+in `neqsim-produced-water-and-solids-separation`. Report monthly and annual
+results separately where applicable; never turn the train's 30 mg/L flag into
+a permit verdict.
 
 1. **Classify rigorous vs screening** before quoting a number: the simple amine absorber is efficiency-based, hydrotreating receipts are algebraic balances, `PackedColumn` is still equilibrium stages, the produced-water train is an empirical stage screen.
 2. **Fluid first.** Choose the EOS and mixing rule from the skill (numeric rule for CPA, amine thermo systems differ), then flash and `initProperties()` before reading transport properties.

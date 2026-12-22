@@ -922,13 +922,12 @@ public class TwoFluidPipeBenchmarkTest {
       proc.run();
 
       double[] liquidHoldup = pipe.getLiquidHoldupProfile();
-      double[] pressureProfile = pipe.getPressureProfile();
+      pipe.getPressureProfile();
 
       logger.info("=== 5.3 Holdup Consistency ===");
       int holdupViolations = 0;
       for (int i = 0; i < liquidHoldup.length; i++) {
         double alphaL = liquidHoldup[i];
-        double alphaG = 1.0 - alphaL; // By definition
 
         if (alphaL < -0.01 || alphaL > 1.01) {
           holdupViolations++;
@@ -1008,7 +1007,6 @@ public class TwoFluidPipeBenchmarkTest {
 
       logger.info("  After 100% flow increase (dt=0.5s):");
 
-      boolean anyChange = false;
       for (int step = 0; step < nSteps; step++) {
         pipe.runTransient(dt, java.util.UUID.randomUUID());
 
@@ -1031,11 +1029,6 @@ public class TwoFluidPipeBenchmarkTest {
 
         assertTrue(!Double.isNaN(outP), "Outlet pressure must not be NaN");
         assertTrue(outP > 0.1, "Outlet pressure must be positive");
-
-        // Check if holdup or outlet are different from initial
-        if (Math.abs(avgH - initialAvgHoldup) > 0.0001) {
-          anyChange = true;
-        }
       }
 
       // The simulation should complete without NaN or crash

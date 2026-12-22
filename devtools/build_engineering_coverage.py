@@ -3,8 +3,8 @@
 
 Source mentions are discovery evidence, never proof of execution or qualification.
 The denominator is public top-level Java source types, not engineering operations.
-CI rebuilds the inventory; --check is an optional local freshness check.
-Regenerate after changing sources, skills or registrations, including after merges.
+CI regenerates the inventory when relevant inputs change and before release
+packaging; --check is an optional local freshness check.
 """
 
 import argparse
@@ -16,12 +16,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = Path("devtools/engineering_capabilities.json")
-OUTPUT = Path("src/main/resources/neqsim/mcp/engineering-coverage.json")
+OUTPUT = Path(
+    "neqsim-mcp-server/src/main/resources/neqsim/mcp/engineering-coverage.json"
+)
 LEXICAL = re.compile(
     r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', re.DOTALL
 )
 OPERATION_CLASSIFICATIONS = ("supported", "internal", "experimental", "deprecated")
-TEST_SOURCE_PREFIXES = ("src/test/java/", "neqsim-mcp-server/tests/")
+TEST_SOURCE_PREFIXES = (
+    "src/test/java/",
+    "neqsim-mcp-server/src/test/java/",
+    "neqsim-mcp-server/tests/",
+)
 
 
 def read_source(path):
@@ -31,31 +37,38 @@ def read_source(path):
     return path.read_text(encoding="utf-8")
 
 
+def primary_java_type(source, stem):
+    """Return the public primary type identity and kind, or None."""
+    text = LEXICAL.sub(" ", source)
+    package = re.search(r"\bpackage\s+([\w.]+)\s*;", text)
+    pattern = (
+        r"\bpublic\s+(?:(?:abstract|final|strictfp)\s+)*(class|interface|enum)\s+"
+        + re.escape(stem)
+        + r"\b"
+    )
+    declaration = re.search(pattern, text)
+    if not package or not declaration:
+        return None
+    before = text[: declaration.start()]
+    if before.count("{") != before.count("}"):
+        return None
+    return package.group(1) + "." + stem, declaration.group(1)
+
+
 def java_types(root):
     """Inventory public primary types; ignore comments, literals and nested types."""
     result = {}
-    for path in sorted((root / "src/main/java/neqsim").rglob("*.java")):
-        source = read_source(path)
-        text = LEXICAL.sub(" ", source)
-        package = re.search(r"\bpackage\s+([\w.]+)\s*;", text)
-        pattern = (
-            r"\bpublic\s+(?:(?:abstract|final|strictfp)\s+)*(class|interface|enum)\s+"
-            + re.escape(path.stem)
-            + r"\b"
-        )
-        declaration = re.search(pattern, text)
-        if not package or not declaration:
+    paths = sorted((root / "src/main/java/neqsim").rglob("*.java"))
+    paths += sorted((root / "neqsim-mcp-server/src/main/java/neqsim").rglob("*.java"))
+    for path in paths:
+        identity = primary_java_type(read_source(path), path.stem)
+        if identity is None:
             continue
-        # A matching nested type is not a primary public API.
-        before = text[: declaration.start()]
-        if before.count("{") != before.count("}"):
-            continue
-        name = package.group(1) + "." + path.stem
+        name, kind = identity
         result[name] = {
             "id": name,
-            "kind": declaration.group(1),
+            "kind": kind,
             "source": path.relative_to(root).as_posix(),
-            "sourceDigest": hashlib.sha256(source.encode()).hexdigest(),
             "domain": name.split(".")[1],
             "skills": [],
             "agents": [],
@@ -63,6 +76,23 @@ def java_types(root):
             "disposition": "review_required",
         }
     return result
+
+
+def mentioned_apis(text, apis, names):
+    """Resolve skill mentions using the inventory's ambiguity rules."""
+    tokens = set(re.findall(r"\b[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*", text))
+    return {
+        token if token in apis else names[token][0]
+        for token in tokens
+        if token in apis or (token in names and len(names[token]) == 1)
+    }
+
+
+def required_skills(text):
+    """Read the agent frontmatter's required skill list."""
+    front = text.split("---", 2)[1] if text.startswith("---") else ""
+    match = re.search(r"(?m)^required_skills:\s*\n((?:- [^\n]+\n)*)", front)
+    return re.findall(r"(?m)^- (\S+)", match.group(1)) if match else []
 
 
 def validate_operation(root, row, operation, apis):
@@ -141,22 +171,14 @@ def build(root):
         name = path.parent.name
         skill_paths[name] = path.relative_to(root).as_posix()
         text = path.read_text(encoding="utf-8")
-        tokens = set(re.findall(r"\b[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*", text))
-        mentioned = set()
-        for token in tokens:
-            if token in apis:
-                mentioned.add(token)
-            elif token in names and len(names[token]) == 1:
-                mentioned.add(names[token][0])
+        mentioned = mentioned_apis(text, apis, names)
         skill_mentions[name] = mentioned
         for fqn in mentioned:
             apis[fqn]["skills"].append(name)
     agents = {}
     for path in sorted((root / ".github/agents").glob("*.agent.md")):
         text = path.read_text(encoding="utf-8")
-        front = text.split("---", 2)[1] if text.startswith("---") else ""
-        match = re.search(r"(?m)^required_skills:\s*\n((?:- [^\n]+\n)*)", front)
-        required = re.findall(r"(?m)^- (\S+)", match.group(1)) if match else []
+        required = required_skills(text)
         handle = path.name.removesuffix(".agent.md")
         agents[handle] = required
         for skill in required:
@@ -165,7 +187,8 @@ def build(root):
 
     registry = json.loads((root / REGISTRY).read_text(encoding="utf-8"))
     bindings = (
-        root / "src/main/java/neqsim/mcp/runners/McpImplementationInventory.java"
+        root
+        / "neqsim-mcp-server/src/main/java/neqsim/mcp/runners/McpImplementationInventory.java"
     ).read_text()
     tools = set(re.findall(r'bind\(implementations,\s*"(\w+)"', bindings))
     seen = set()
@@ -262,7 +285,12 @@ def build(root):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true")
+    parser.add_argument(
+        "--check", action="store_true", help="report stale output without writing it"
+    )
+    parser.add_argument(
+        "--json", action="store_true", help="also print the full summary as JSON"
+    )
     args = parser.parse_args(argv)
     data = build(ROOT)
     # One API per line keeps regeneration diffs reviewable across domain PRs. The summary and
@@ -283,16 +311,25 @@ def main(argv=None):
     )
     rendered += "\n  ]\n}\n"
     path = ROOT / OUTPUT
-    if args.check:
-        if not path.exists() or path.read_text() != rendered:
-            print(
-                "Engineering coverage is stale; run uv run --project devtools --locked devtools/build_engineering_coverage.py"
-            )
-            return 1
-    else:
+    current = path.exists() and path.read_text(encoding="utf-8") == rendered
+    if args.check and not current:
+        print(
+            "Engineering coverage is stale; run uv run --project devtools --locked devtools/build_engineering_coverage.py"
+        )
+        return 1
+    if not current:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(rendered, encoding="utf-8")
-    print(json.dumps(data["summary"], indent=2))
+    summary = data["summary"]
+    state = "is current" if current else "updated"
+    print(
+        f"Engineering coverage {state}: {summary['publicTypes']} public types, "
+        f"{summary['registeredCapabilities']} capabilities, "
+        f"{summary['supportedOperations']} supported operations, "
+        f"{summary['reviewRequired']} review required"
+    )
+    if args.json:
+        print(json.dumps(summary, indent=2))
     return 0
 
 

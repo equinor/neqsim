@@ -231,11 +231,6 @@ public class Graph2b extends javax.swing.JFrame {
     // Add your handling code here:
   } // GEN-LAST:event_exit
 
-  private void buttonclick(java.awt.event.MouseEvent evt) { // GEN-FIRST:event_buttonclick
-    // Add your handling code here:
-    this.setVisible(false);
-  } // GEN-LAST:event_buttonclick
-
   /**
    * createCategoryDataSource.
    *

@@ -1,19 +1,89 @@
 """Validate emitted source frames and deliberate corruptions against Draft 2020-12.
 
 Requires jsonschema only in the validation environment, never in the NeqSim runtime.
-Run SourceTermFrameTest first to create the actual serialized fixtures.
+Run SourceTermFrameTest, IdealGasFannoPipeReleaseModelTest and ReleaseQualificationDecisionTest first.
 """
 
 import copy
+import hashlib
 import json
+import re
+from datetime import datetime
 from pathlib import Path
 
 from jsonschema import Draft202012Validator, FormatChecker
 
 
+def validate_decisions(root):
+    """Audit only the synthetic decision fixtures, never infer reviewer authority."""
+    schema = root / "src/main/resources/neqsim/process/safety/release/schema/release-qualification.schema.json"
+    definition = json.loads(schema.read_text(encoding="utf-8"))
+    Draft202012Validator.check_schema(definition)
+    formats = FormatChecker()
+
+    @formats.checks("date-time", raises=ValueError)
+    def utc_instant(value):
+        """Check explicit UTC instants even without optional format libraries."""
+        if not isinstance(value, str) or not re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z",
+            value,
+        ):
+            return False
+        datetime.fromisoformat(value[:-1])
+        return True
+
+    validator = Draft202012Validator(definition, format_checker=formats)
+    directory = root / "target/source-term-benchmarks/qualification"
+    # Compare the wire text too: datetime.fromisoformat truncates sub-microsecond digits.
+    boundary_times = {
+        "first": "0001-01-01T00:00:00Z",
+        "leap": "2024-02-29T23:59:59.123456789Z",
+        "last": "9999-12-31T23:59:59.999999999Z",
+    }
+    fixtures = {}
+    for name in ("UNQUALIFIED", "REJECTED", "QUALIFIED_FOR_SCOPE", *boundary_times):
+        path = directory / f"{name}.json"
+        state = "REJECTED" if name in boundary_times else name
+        decision = json.loads(path.read_text(encoding="utf-8"))
+        validator.validate(decision)
+        payload = {k: v for k, v in decision.items() if k != "fingerprint"}
+        canonical = json.dumps(payload, separators=(",", ":"), sort_keys=True, ensure_ascii=False)
+        if hashlib.sha256(canonical.encode("utf-8")).hexdigest() != decision["fingerprint"]:
+            raise AssertionError(f"Fingerprint mismatch: {name}")
+        if decision["disposition"] != state or decision["manifestId"] != "test-model:1.0.0":
+            raise AssertionError(f"Unexpected synthetic qualification fixture: {name}")
+        if name in boundary_times and decision["review"]["reviewedAt"] != boundary_times[name]:
+            raise AssertionError(f"Review instant changed: {name}")
+        fixtures[name] = decision
+    qualified = fixtures["QUALIFIED_FOR_SCOPE"]
+    review = qualified["review"]
+    invalid = [
+        {**qualified, "reviewedApplicability": []},
+        {**qualified, "review": {**review, "independent": "true"}},
+        {**qualified, "evidenceRecordIds": qualified["evidenceRecordIds"] * 2},
+        {**qualified, "unknown": True},
+        {**fixtures["UNQUALIFIED"], "review": review},
+        {**fixtures["REJECTED"], "pendingActions": ["REVIEW"]},
+    ]
+    for timestamp in (
+        "yesterday",
+        "0000-01-01T00:00:00Z",
+        "+10000-01-01T00:00:00Z",
+        "2025-02-29T12:00:00Z",
+        "2024-02-29T23:59:59.1234567890Z",
+        "2024-02-29T23:59:59+01:00",
+    ):
+        invalid.append({**qualified, "review": {**review, "reviewedAt": timestamp}})
+    for index, decision in enumerate(invalid):
+        if validator.is_valid(decision):
+            raise AssertionError(f"Invalid qualification mutation {index} was accepted")
+    print(f"Validated {len(fixtures)} synthetic decisions and rejected {len(invalid)} invalid mutations")
+
+
 def main():
     """Check schema, emitted fixtures and invalid unit/status/version mutations."""
     root = Path(__file__).resolve().parents[1]
+    validate_decisions(root)
     schema_path = root / (
         "src/main/resources/neqsim/process/safety/release/schema/"
         "safety-source-term.schema.json"

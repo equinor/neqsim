@@ -54,6 +54,54 @@ class ProcessDiagramExporterTest {
     process = new ProcessSystem("Test Gas Processing");
   }
 
+  /** Verifies that tags cannot determine vessel orientation or force intermediate units to the outlet rank. */
+  @Test
+  void engineeringStyleUsesModelOrientationAndConnectivity() {
+    Stream feed = new Stream("Feed", fluid);
+    Separator separator = new Separator("V-101", feed);
+    separator.setOrientation("vertical");
+    Compressor compressor = new Compressor("export compressor", separator.getGasOutStream());
+    process.add(feed);
+    process.add(separator);
+    process.add(compressor);
+    ProcessDiagramExporter exporter = process.createDiagramExporter().setShowStreamValues(false);
+    assertFalse(exporter.toDOT().contains("pfd_VERTICAL_VESSEL"));
+    exporter.setDiagramStyle(DiagramStyle.ISO_10628);
+    String dot = exporter.toDOT();
+    assertTrue(dot.contains("pfd_VERTICAL_VESSEL"));
+    assertTrue(dot.contains("pfd_COMPRESSOR"));
+    assertFalse(dot.contains("rank=max"));
+    assertFalse(dot.contains("legend_gas"));
+    assertTrue(dot.contains("\"V-101\" -> \"export compressor\""));
+    separator.setOrientation("horizontal");
+    assertTrue(exporter.toDOT().contains("pfd_HORIZONTAL_VESSEL"));
+  }
+
+  /**
+   * Verifies actual Graphviz geometry and XML escaping in the notebook export path.
+   *
+   * @throws IOException if rendering fails
+   */
+  @Test
+  void engineeringSvgEmbedsCatalogueStrokes() throws IOException {
+    Assumptions.assumeTrue(ProcessDiagramExporter.isGraphvizAvailable());
+    Stream feed = new Stream("Feed", fluid);
+    ThrottlingValve valve = new ThrottlingValve("V & B", feed);
+    Cooler cooler = new Cooler("E-101", valve.getOutletStream());
+    process.add(feed);
+    process.add(valve);
+    process.add(cooler);
+    String svg = process.createDiagramExporter().setDiagramStyle(DiagramStyle.ISO_10628).setShowStreamValues(false)
+        .toSVG();
+    assertTrue(svg.contains("V &amp; B"));
+    assertTrue(svg.contains("pfd_CONTROL_VALVE"));
+    assertTrue(svg.contains("pfd_HEAT_EXCHANGER"));
+    assertTrue(svg.contains("<polyline"));
+    assertFalse(svg.contains(">VLV</text>"));
+    assertFalse(svg.contains(">E</text>"));
+    assertFalse(svg.contains("<image"));
+  }
+
   @Test
   void testBasicDOTExport() {
     // Create a simple process
@@ -991,7 +1039,7 @@ class ProcessDiagramExporterTest {
   @Test
   void testLayoutPolicyProcessPositionAndPhaseZone() {
     // Test the new ProcessPosition and PhaseZone enums
-    PFDLayoutPolicy policy = new PFDLayoutPolicy();
+    new PFDLayoutPolicy();
 
     // Test ProcessPosition enum values
     assertEquals(0, PFDLayoutPolicy.ProcessPosition.INLET.getHorizontalRank());

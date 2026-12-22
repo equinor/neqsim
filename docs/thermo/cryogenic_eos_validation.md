@@ -8,6 +8,24 @@ runs the public bubble-point temperature and TP flash APIs. All pressures are ab
 Density is phase mass per volume in the saturation and measured cases, and total mass per
 phase-additive volume in the synthetic TP sweep. All mixture compositions are mole fractions.
 
+## Hydrogen vapor below the critical temperature
+
+A subcritical isotherm can have a stable vapor root and no liquid root at the
+requested pressure. For an ordinary pure-hydrogen TP flash, the Leachman model
+checks the minimum pressure on the dense branch using the isothermal pressure
+derivative. Below that minimum it accepts the vapor only when the density solve
+succeeds, the density is below the isomer's critical density, the pressure
+residual closes and the slope is positive. Where a dense root is possible, the
+usual Gibbs energy comparison still applies. An explicitly forced liquid still
+requires a stable liquid root.
+
+For example, normal hydrogen at 30 K and 1.2 bara has a density of about
+1.0103 kg/m³. Raising the pressure to 12 bara on the same system gives about
+56.99 kg/m³. The [vapor-root tests](../../src/test/java/neqsim/thermo/system/LeachmanVaporRootTest.java)
+compare density against CoolProp HEOS 8.1.0 for normal, para and ortho hydrogen
+and repeat the pressure cycle for normal hydrogen. These are thermodynamic
+checks. They do not qualify spin-specific transport properties.
+
 ## Reference implementation comparisons
 
 The following fixtures use CoolProp HEOS 8.1.0, revision

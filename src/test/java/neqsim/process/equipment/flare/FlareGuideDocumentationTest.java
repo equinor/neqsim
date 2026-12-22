@@ -78,10 +78,9 @@ class FlareGuideDocumentationTest extends NeqSimTest {
     String classPath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
     StringWriter diagnostics = new StringWriter();
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
-      Boolean successful = compiler
-          .getTask(diagnostics, manager, null, Arrays.asList("-source", "8", "-target", "8", "-proc:none", "-classpath",
-              classPath, "-d", outputDirectory.toString()), null, manager.getJavaFileObjects(javaSource.toFile()))
-          .call();
+      Boolean successful = compiler.getTask(diagnostics, manager, null,
+          Arrays.asList("--release", "17", "-proc:none", "-classpath", classPath, "-d", outputDirectory.toString()),
+          null, manager.getJavaFileObjects(javaSource.toFile())).call();
       assertTrue(Boolean.TRUE.equals(successful), diagnostics.toString());
     }
 

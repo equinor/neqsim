@@ -71,11 +71,7 @@ class PracticalOptimizationDocumentationTest extends NeqSimTest {
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
       List<String> options = new ArrayList<String>(Arrays.asList("-classpath", System.getProperty("java.class.path"),
           "-d", output.toString(), "-encoding", "UTF-8", "-proc:none"));
-      if (System.getProperty("java.specification.version").equals("1.8")) {
-        options.addAll(Arrays.asList("-source", "8", "-target", "8"));
-      } else {
-        options.addAll(Arrays.asList("--release", "8"));
-      }
+      options.addAll(Arrays.asList("--release", "17"));
       assertTrue(compiler.getTask(null, manager, diagnostics, options, null, manager.getJavaFileObjectsFromFiles(files))
           .call(), diagnostics.getDiagnostics().toString());
     }

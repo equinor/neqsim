@@ -436,7 +436,7 @@ coverage is in [LbcFluidRoundTripTest](../../src/test/java/neqsim/thermo/util/re
 
 ### Java API
 
-The following quick start is a complete Java 8 program. Pass one E300 file path as
+The following quick start is a complete Java 17 program. Pass one E300 file path as
 its command-line argument. It reads the file, checks the automatic multiphase
 setting for water-containing slates, performs a TP flash at 100 bara and 90 °C,
 initializes physical properties, and fails if the first-phase density is not
@@ -524,6 +524,12 @@ properties, BIPs, shifts and supported viscosity settings as
 `readForProcess(path)`. It does not enable the opt-in PR `OMEGAB` behavior or
 perform model conversion. Compare thermodynamic outputs at relevant conditions
 before treating a transferred deck as independently qualified.
+
+`JsonProcessBuilder` exposes this boundary as
+`"e300":{"text":"...","sha256":"..."}` inside a `fluid` or named
+`fluids` entry. The checksum is calculated over the decoded JSON string's UTF-8
+bytes and is verified before parsing. See
+[Process JSON Export and E300 Fluid Characterization](../process/process_json_export_and_e300_fluids.md#compact-embedded-e300-input).
 
 ### Python API (neqsim-python)
 

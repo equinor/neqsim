@@ -76,15 +76,6 @@ public class DependencyAnalyzerTest {
     Map<String, String> toMonitor = analyzer.getEquipmentToMonitor("HP Separator");
 
     assertNotNull(toMonitor);
-    // Should include downstream equipment
-    boolean hasDownstream = false;
-    for (String key : toMonitor.keySet()) {
-      if (toMonitor.get(key).contains("Direkte påvirket") || toMonitor.get(key).contains("HØY")) {
-        hasDownstream = true;
-      }
-    }
-    // The exact result depends on topology detection
-    assertNotNull(toMonitor);
   }
 
   @Test

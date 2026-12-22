@@ -65,13 +65,16 @@ class SeparatorCoreDocumentationTest(unittest.TestCase):
         self.assertIn("producedLiquidMassFlow > 0.0", self.guide)
 
     def test_multiphase_check_is_not_documented_as_a_prerequisite(self):
-        for source_contract in (
-            "if (!thermoSystem2.doMultiPhaseCheck())",
-            "thermoSystem2.setMultiPhaseCheck(true)",
-            "thermoSystem2.setMultiPhaseCheck(false)",
-        ):
-            with self.subTest(source_contract=source_contract):
-                self.assertIn(source_contract, self.three_phase_source)
+        source = " ".join(self.three_phase_source.split())
+        enable = (
+            "useTempMultiPhaseCheck = !thermoSystem2.doMultiPhaseCheck(); "
+            "if (useTempMultiPhaseCheck) { thermoSystem2.setMultiPhaseCheck(true); }"
+        )
+        restore = (
+            "if (useTempMultiPhaseCheck) { thermoSystem2.setMultiPhaseCheck(false); }"
+        )
+        self.assertIn(enable, source)
+        self.assertIn(restore, source.split(enable, 1)[1])
         self.assertIn("not a separator prerequisite", self.guide_prose)
         self.assertNotIn("REQUIRED for three-phase separation", self.guide)
 

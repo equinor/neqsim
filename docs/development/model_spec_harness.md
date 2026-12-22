@@ -19,9 +19,9 @@ From the repository root:
 ./mvnw test "-Dtest=ModelSpec*Test,ComponentCorrelationSpecTest" -Djacoco.skip=true
 ```
 
-The Java 8 dependency profile can be selected with `-f pomJava8.xml`.
-These tests also belong to the ordinary fast suite. The dedicated CI job runs Java 8
-and Java 21, fails if tests are not discovered, and retains Surefire and
+The core model-specification tests use the Java 17 target from the root Maven build.
+These tests also belong to the ordinary fast suite. The dedicated CI job runs Java 21,
+fails if tests are not discovered, and retains Surefire and
 `target/model-spec/results.tsv` and `coverage.tsv` evidence. The job summary reports
 partial coverage, unsupported contracts and temporary debt separately. Production component-data and test-resource
 changes select the build/test workflow, including changes containing only CSV or TSV data.
@@ -438,7 +438,7 @@ modified group-contribution variants and fitted/database activity models each re
 own parameter-formalism provenance and validation matrix; the original-UNIFAC anchors do not
 qualify them. Fitted NRTL mixtures and experimental VLE accuracy are likewise not implied by
 the prescribed equation checks. Subsequent work will
-then add typed availability and enum dispatch. Java 8 enum switches are not
+then add typed availability and enum dispatch. Java 17 enum switches are not
 compiler-exhaustive: each new fixture/form needs a coverage test and a fail-closed
 default. No public `double` signature is changed by this first increment.
 

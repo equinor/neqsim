@@ -1,12 +1,19 @@
 ---
 name: neqsim-reaction-engineering
 description: "Reaction engineering patterns for NeqSim. USE WHEN: modeling chemical reactors (equilibrium, kinetic, CSTR, PFR), setting up reaction systems, analyzing conversion/selectivity, or designing reactor networks. Covers GibbsReactor (equilibrium), PlugFlowReactor (kinetic PFR), StirredTankReactor (CSTR), KineticReaction setup, and CatalystBed configuration."
-last_verified: "2026-07-04"
+last_verified: "2026-12-15"
 ---
 
 # Reaction Engineering Patterns
 
 Guide for chemical reactor modeling in NeqSim using the reactor equipment classes.
+
+For a neutral reactive TP flash, check element closure with equilibrium amounts,
+including the change in total moles. For a converged isothermal `GibbsReactor`,
+report required heat input as `-getPower("kW")`. Check the element-balance flag
+and the formation-basis inlet and outlet enthalpies. For adiabatic operation,
+verify the energy residual separately. See the reaction-engineering agent and
+[reactor reference](../../../docs/process/gibbs-reactor-documentation.md).
 
 ## Reactor Type Selection
 

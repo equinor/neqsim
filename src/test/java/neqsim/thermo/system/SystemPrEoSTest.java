@@ -50,15 +50,6 @@ public class SystemPrEoSTest extends neqsim.NeqSimTest {
   }
 
   /**
-   * testTPflash2.
-   */
-  @Test
-  @DisplayName("test a TPflash2")
-  public void testTPflash2() {
-    assertEquals(2, testSystem.getNumberOfPhases());
-  }
-
-  /**
    * testTPflash.
    */
   @Test

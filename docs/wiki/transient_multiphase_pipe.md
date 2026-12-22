@@ -120,8 +120,33 @@ The model solves the conservation equations using:
 
 Conservative variables:
 ```
-U = [ρ_G·α_G, ρ_L·α_L, ρ_m·u, ρ_m·e]
+U = [ρ_G·α_G, ρ_L·α_L, ρ_G·α_G·v_G + ρ_L·α_L·v_L, ρ_m·e]
 ```
+
+The initial no-slip liquid fraction is the liquid volume rate divided by the
+total volume rate, using each phase's mass rate and physical density. Interfacial
+tension is supplied in N/m. In horizontal stratified flow the simplified momentum
+balance reduces to $\rho_G v_G^2 = \rho_L v_L^2$. The inlet uses the phase rates.
+Interior cells use the transported void fraction to reconstruct the velocities.
+
+The subsonic face velocity includes the linear acoustic correction from the
+pressure jump after subtracting hydrostatic head. This couples neighboring
+pressures even for an alternating pattern. The cell pressure update uses the
+phase volume residual before normalization and the homogeneous compressibility
+$\sum_i \alpha_i/(\rho_i c_i^2)$. A change in the phase split at constant volume
+does not by itself require a pressure change.
+
+For a constant-feed `TransientPipe` check, reconstruct each inlet phase mass rate
+from density, holdup, cross-sectional area and phase velocity at zero time.
+Inspect the full pressure and velocity profiles after advancing. The inherited
+`isSimulationValid()` check alone cannot establish numerical stability. Compare
+CFL 0.5 with 0.1. Values below 0.1 are clamped to 0.1.
+
+The horizontal regression uses 80/20 mol% methane/n-pentane at 300 K and 50 bara,
+5 kg/s, 1 km length, 0.2 m diameter and 50 sections. At zero time the no-slip
+liquid holdup is about 0.064. The 10 s check requires forward gas flow and a
+non-increasing pressure profile for this case. Slugs, terrain and changing
+boundary conditions can produce physical reversals in other cases.
 
 ## Quick Start
 

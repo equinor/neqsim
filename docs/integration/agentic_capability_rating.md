@@ -28,7 +28,7 @@ Production-ready for read/write and steady-state agents; dynamics and synthesis 
 | 9 | State lifecycle & reproducibility | 8/10 | `ProcessSystemState` / `ProcessModelState` — JSON snapshot, save/load, `validate()`, `compare()` with `ModelDiff`, gzip transfer. Git-diffable. |
 | 10 | Skill / agent ecosystem | 9/10 | 45+ skills, 30+ agents, semantic skill search, CI-enforced agent↔skill mapping. |
 | 11 | Multi-area orchestration | 7/10 | `ProcessModel` with area-qualified addresses (`Area::Unit.property`), scheduler/integrator propagation, plant-wide `getAutomation()`. |
-| 12 | Documentation & onboarding | 8/10 | `AGENTS.md`, `copilot-instructions.md`, `CHANGELOG_AGENT_NOTES.md`, `TASK_LOG.md`, dynamic-simulation skill all current. |
+| 12 | Documentation & onboarding | 8/10 | Shared agent guidance in `AGENTS.md`, with `TASK_LOG.md` and the dynamic-simulation skill. |
 
 ## Before vs. after v1
 

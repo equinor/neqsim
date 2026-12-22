@@ -4,7 +4,6 @@ description: "Screen primary DLE measurements for necessary adjacent-stage oil a
 keywords: "DLE, differential liberation, differential vaporization, laboratory PVT, mass closure, solution GOR, oil formation volume factor, residual oil"
 ---
 
-# Differential liberation laboratory mass audit
 
 Use `pvt_dle_mass.audit_dle_mass` to screen an isothermal differential
 liberation experiment with no material addition and gas as the sole removed
@@ -16,7 +15,7 @@ holdout acceptance require separate evidence.
 
 Supply `protocol: DLE` and identify the sample, experiment, source, data-use
 terms, final differential residual oil and meaning of the input bounds. See the
-[synthetic JSON contract](../../devtools/pvt_examples/dle_mass_audit.json)
+[synthetic JSON contract](../../devtools/examples/pvt_examples/dle_mass_audit.json)
 with both gas-volume routes.
 Use one experiment temperature in K. Stage pressures are absolute in bara and
 decrease with nonoverlapping pressure intervals. Every stage needs a unique ID
@@ -91,7 +90,7 @@ import json
 from pathlib import Path
 from pvt_dle_mass import audit_dle_mass
 
-source = Path("devtools/pvt_examples/dle_mass_audit.json")
+source = Path("devtools/examples/pvt_examples/dle_mass_audit.json")
 report = audit_dle_mass(json.loads(source.read_text(encoding="utf-8")))
 print([transition["status"] for transition in report["transitions"]])
 ```

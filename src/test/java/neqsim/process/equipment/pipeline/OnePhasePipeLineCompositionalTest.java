@@ -621,25 +621,6 @@ public class OnePhasePipeLineCompositionalTest {
     assertTrue(methaneMoleFrac > 0.5, "Methane should be dominant component");
   }
 
-  @Test
-  @DisplayName("Advection scheme properties should be accessible")
-  void testAdvectionSchemeProperties() {
-    logger.info("=== Advection Scheme Selection for Gas Switching ===\n");
-
-    logger.info("Scheme                  | Order | Max CFL | Dispersion Reduction");
-    logger.info("------------------------|-------|---------|---------------------");
-
-    for (AdvectionScheme scheme : AdvectionScheme.values()) {
-      logger.printf(org.apache.logging.log4j.Level.INFO, "%-23s | %5d | %7.1f | %dx%n", scheme.getDisplayName(),
-          scheme.getOrder(), scheme.getMaxCFL(), Math.round(1.0 / scheme.getDispersionReductionFactor()));
-    }
-
-    logger.info("RECOMMENDATION for gas switching:");
-    logger.info("  - TVD_VAN_LEER: Best balance of accuracy and stability");
-    logger.info("  - TVD_SUPERBEE: Sharpest fronts, use for critical tracking");
-    logger.info("  - FIRST_ORDER_UPWIND: Use only for coarse/quick estimates");
-  }
-
   private static OnePhasePipeLine createTransmissionPipe(Stream inlet) {
     OnePhasePipeLine pipe = new OnePhasePipeLine("3 km conservative gas pipe", inlet);
     pipe.setNumberOfLegs(1);
@@ -787,5 +768,46 @@ public class OnePhasePipeLineCompositionalTest {
       total += value;
     }
     return total;
+  }
+
+  @Test
+  void steadyThermalLinePreservesFeedAtEveryNodeUnderRefinement() {
+    SystemSrkEos gas = new SystemSrkEos(323.15, 220.0);
+    gas.addComponent("CO2", 1.0);
+    gas.addComponent("nitrogen", 1.0);
+    gas.addComponent("methane", 92.0);
+    gas.addComponent("ethane", 5.0);
+    gas.addComponent("propane", 1.0);
+    gas.setMixingRule(2);
+    Stream feed = new Stream("export", gas);
+    feed.setFlowRate(65.0, "MSm3/day");
+    feed.run();
+    double expected = feed.getFlowRate("kg/sec");
+    for (int count : new int[] {10, 20, 50, 100}) {
+      OnePhasePipeLine line = new OnePhasePipeLine("line", feed);
+      line.setNumberOfLegs(2);
+      line.setNumberOfNodesInLeg(count);
+      line.setLegPositions(new double[] {0.0, 50000.0, 100000.0});
+      line.setHeightProfile(new double[3]);
+      line.setPipeDiameters(new double[] {1.0, 1.0, 1.0});
+      line.setPipeWallRoughness(new double[] {50e-6, 50e-6, 50e-6});
+      line.setPipeOuterHeatTransferCoefficients(new double[] {25.0, 25.0, 25.0});
+      line.setPipeWallHeatTransferCoefficients(new double[] {35.0, 35.0, 35.0});
+      line.setOuterTemperatures(new double[] {323.15, 323.15, 323.15});
+      line.run();
+      for (int i = 0; i < line.getPipe().getTotalNumberOfNodes(); i++) {
+        double density = line.getPipe().getNode(i).getBulkSystem().getDensity("kg/m3");
+        double flux = density * line.getPipe().getNode(i).getVelocity() * Math.PI / 4.0;
+        assertEquals(expected, flux, expected * 1.0e-8, "cell " + i + " with nodes per leg " + count);
+      }
+      assertEquals(expected, line.getOutletStream().getFlowRate("kg/sec"), expected * 1.0e-9);
+      assertEquals(203.05, line.getOutletStream().getPressure("bara"), 0.05);
+      // Also exercise the staggered momentum boundary. A zero ghost velocity used in the
+      // outlet average makes the terminal face velocity depart further as the grid is refined.
+      int last = line.getPipe().getTotalNumberOfNodes() - 1;
+      double cellSpeed = line.getPipe().getNode(last).getVelocity();
+      double faceSpeed = line.getPipe().getNode(last).getVelocityIn().doubleValue();
+      assertEquals(cellSpeed, faceSpeed, cellSpeed * 0.05 / count);
+    }
   }
 }

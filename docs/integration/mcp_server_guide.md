@@ -37,14 +37,18 @@ neqsim-mcp-server/                         # Separate Maven project (Java 21+)
     ├── NeqSimResources.java                # 7 @Resource + 6 @ResourceTemplate
     └── NeqSimPrompts.java                  # 9 @Prompt guided workflows
 
-Delegates to the framework-agnostic core layer in neqsim (neqsim.mcp.*):
+The Java 21 MCP server module contains the runner layer and Quarkus transport:
 ├── runners/   → FlashRunner, ProcessRunner, WaterHammerRunner, Validator, ComponentQuery, CapabilitiesRunner
 ├── model/     → ApiEnvelope, FlashRequest, FlashResult, ValueWithUnit, DiagnosticIssue
 └── catalog/   → ExampleCatalog and SchemaCatalog for examples and JSON schemas
 ```
 
-The MCP server is a **thin Quarkus wrapper** around a framework-agnostic
-runner layer in neqsim core. This means:
+The MCP server packages its runner layer and Quarkus transport together, with
+the runner and server packages kept distinct in source. It depends directly on
+`neqsim-process`.
+The core `com.equinor.neqsim:neqsim` distribution remains independent of the MCP
+server. The Quarkus server is included in the reactor only with the `server` profile.
+This means:
 
 - **Stability** — Runners, schemas, examples, capability descriptors, and response contracts are covered by focused JUnit tests in the neqsim project
 - **Portability** — Runners can be reused with any MCP framework, REST API, or CLI
@@ -52,13 +56,13 @@ runner layer in neqsim core. This means:
 
 ### Build and release version contract
 
-The MCP server remains a separate Maven project and executable artifact, but its
-NeqSim core dependency must match the root `pom.xml` revision. The MCP POM's
-`revision` is a development fallback and must stay aligned with that revision;
-CI builds the core first and passes its resolved version to the MCP package.
-The packaged-artifact contract test checks both the POM fallback and the core
-version embedded in the built runner JAR's Maven metadata. The MCP server's own
-artifact version remains independent.
+The MCP server is a separate Maven project and executable artifact. Its
+`neqsim-process` dependency must match the root `pom.xml` revision. The MCP server POM's `revision` is a development
+fallback and must stay aligned with that revision. CI builds the reactor first
+and passes its resolved version to the MCP server package. The packaged-artifact
+contract test checks the fallback, the embedded process module's Maven metadata,
+its classes against the reactor JAR, and the presence of MCP runner classes.
+The MCP server's own artifact version remains independent.
 
 ---
 
@@ -66,15 +70,15 @@ artifact version remains independent.
 
 | Requirement | Version | Notes |
 |---|---|---|
-| JDK | 21+ | Quarkus requires Java 21. NeqSim core compiles with Java 8. |
+| JDK | 21+ | Quarkus requires Java 21. The core library targets Java 17. |
 | Maven | 3.9+ | Or use the Maven wrapper (`mvnw`/`mvnw.cmd`) from the parent project |
-| NeqSim core | 3.12.0+ | Must be installed to local Maven repo first |
+| NeqSim library | Matching reactor version | Install the core and MCP modules to the local Maven repository first. |
 
 ---
 
 ## Installation
 
-### Step 1: Install NeqSim Core
+### Step 1: Install NeqSim library modules
 
 From the **parent neqsim directory**:
 
@@ -86,7 +90,7 @@ From the **parent neqsim directory**:
 .\mvnw.cmd install -DskipTests "-Dmaven.javadoc.skip=true"
 ```
 
-This installs `com.equinor.neqsim:neqsim:3.12.0` to Maven's local repository.
+This installs the core, MCP and compatibility artifacts to your local Maven repository.
 
 ### Step 2: Build the MCP Server
 
@@ -222,7 +226,37 @@ thermal conductivities, heat capacities, compressibility factors, and compositio
 | `eos` | string | Yes | Equation of state model |
 | `flashType` | string | Yes | Flash type algorithm |
 
-**Supported EOS models:** `SRK`, `PR`, `CPA`, `GERG2008`, `PCSAFT`, `UMRPRU`
+**Supported EOS models:** `SRK`, `PR`, `CPA`, `GERG2008`, `PCSAFT`, `UMRPRU`, `ECPA`
+
+Use `eos: "ECPA"` (`model: "ECPA"` in the runner JSON) for nonreactive `TP` and
+`hydrateTP` flashes with water. This selects `SystemElectrolyteCPAstatoil`, rule 10
+and multiphase checking. Supply explicit, charge-balanced ions on the same molar
+basis as water and gas. For example, these tool arguments add about 1 mol NaCl
+per kilogram of feed water.
+
+```json
+{
+  "components": {"methane": 0.9, "water": 0.1, "Na+": 0.0018015, "Cl-": 0.0018015},
+  "temperature": 20, "temperatureUnit": "C", "pressure": 100, "pressureUnit": "bara",
+  "eos": "ECPA", "flashType": "TP"
+}
+```
+
+Read the following literal keys in `data.fluid.properties.aqueous`. Each entry
+has a `value` and a `unit`. For multiple aqueous phases use `aqueous[i]` with the
+zero-based phase index in `data.flash.phases`.
+
+| Property | Meaning |
+|---|---|
+| `waterActivity` | Water mole fraction times `activityCoefficient.water`, relative to pure water |
+| `activityCoefficient.Na+`, `activityCoefficient.Cl-` | Single-ion mole-fraction coefficients at infinite-dilution reference in water, convention dependent |
+| `meanMolalActivityCoefficient.Na+.Cl-` | Mean molal coefficient for the ion pair |
+| `molality.Na+`, `molality.Cl-` | Moles per kg of water remaining in the aqueous phase |
+
+For the hydrate boundary, change `flashType` to `hydrateTP` and read
+`data.fluid.conditions.temperature_K`. The calculation requires a hydrate guest.
+The result describes the model boundary. It does not establish salt precipitation,
+reactive speciation, or experimental accuracy for a particular brine.
 
 **Supported flash types:** `TP`, `PH`, `PS`, `TV`, `dewPointT`, `dewPointP`, `bubblePointT`, `bubblePointP`, `hydrateTP`
 
@@ -467,6 +501,74 @@ Accepting tools: `runProcess`, `validateInput`, `listSimulationUnits`,
 `listUnitVariables`, `getSimulationVariable`, `setSimulationVariable`,
 `saveSimulationState`, `diagnoseAutomation`, `getAutomationLearningReport`,
 `getAdjustableParameters`, `runProcessLoop`.
+
+For scalar and batch reads, `getSimulationVariable` also accepts an absolute path to a readable
+UTF-8 `.json` process file on the server (up to 25 MB). A local client path is only
+usable when the server has access to that file. Prefer a registered model for reuse.
+
+`getSimulationVariable` accepts a single dot-notation address or a JSON array encoded
+as a string in `address`. Each of the 1–64 objects has an `address` and an optional
+`unit` overriding the call’s default. All rows use one solved model. Check `status`
+and `data.failedCount` before consuming `data.readings`. Failed rows have a code
+and no value. Successful rows retain their order even if another lookup fails.
+
+For example, use `unit` = `C` and pass this text as the `address` argument
+with the simple-separation example.
+
+```json
+[
+  {"address": "HP Sep.gasOutStream.temperature"},
+  {"address": "HP Sep.gasOutStream.pressure", "unit": "bara"},
+  {"address": "HP Sep.gasOutStream.temperature", "unit": "K"}
+]
+```
+
+Use the same registered `modelId` as `processJson` for `listSimulationUnits`,
+`listUnitVariables` and `getSimulationVariable`. Sequential calls reuse the solved
+flowsheet while it remains cached for the same caller and revision. A revision
+invalidates the solve. Discover the addresses again if equipment or outlets change.
+Inline definitions still run independently on each call.
+
+Use the exact `address` and `defaultUnit` returned by `listUnitVariables`. For
+example, a two-phase separator exposes `HP Sep.liquidOutStream.flowRate`.
+A three-phase separator exposes `HP Sep.oilOutStream.flowRate` and
+`HP Sep.waterOutStream.flowRate`. The oil row can be named `HP Sep.liquidOut`
+in the compact report. A report label or JSON connection such as `HP Sep.oil`
+is not a variable address.
+
+Batch reads skip fuzzy correction and
+keep repeated addresses. `requestedUnit` records the supplied unit. Use the
+documented basis for fixed-unit properties. Invalid request shapes fail before
+solving. Limit the array text to 32,768 characters, each address to 256 and
+each unit to 32. Split larger requests and reuse a registered model ID.
+
+To request a stream table without a ZIP, set `includeOperatingReport` to `true` inside
+the `runProcess` definition. Read `operatingReport.streams` by stream name for a single
+system. For a `ProcessModel`, select the area first, for example
+`operatingReport["separation"].streams["feed"]`.
+When trimming, the server prefers this requested table to the automatic `report`.
+Both the top-level table and its copy under `data` count toward the byte limit.
+Requested drawing and ZIP downloads retain priority over the table. Check
+`truncation.omitted` since large tables can also exceed the response budget. For
+selected values use `manageSession` with `create` followed by `getValues` on the
+same session and close the session afterwards.
+
+For a compact MCP table set `includeStreamSummary` to `true` **instead of**
+`includeOperatingReport`. Use the same stream and area keys. Each material
+port with fluid reports pressure (bara), temperature (K), mass flow (kg/h)
+and molar flow (mol/s). For a flowing stream, `vaporMoleFraction` is the sum
+of the gas phase mole fractions of the total stream. It is unavailable for an
+empty outlet. Read `operatingReport.equipment` for compressor and pump
+`power_kW` and heater or cooler `duty_kW`. Cooling duty is negative.
+
+Successful compact responses omit composition and phase arrays, the bulk
+`report`, `processDefinition` and `pythonScript`. Add `includeDesignReport: true`
+to retain the inline design report. Outside compact mode this report remains on
+by default and `includeDesignReport: false` hides it. This selection happens at
+the MCP transport boundary after validation and requested download generation.
+A direct Java runner call still has the untrimmed fields. Leave both
+`includeFullReport` and `includeEquipmentList` off for a table without a ZIP.
+Check `truncation.omitted` even in compact mode.
 
 Registration is content-addressed, so registering the same definition twice
 returns the same handle while the content matches. Handles expire on server
@@ -818,14 +920,15 @@ cd neqsim-mcp-server
 python tests/protocol/test_mcp_server.py
 ```
 
-### Unit Tests (Core Layer)
+### Unit Tests (MCP API Module)
 
-The runner layer in neqsim core has focused JUnit 5 coverage for runners, schemas,
+The runner layer has focused JUnit coverage for runners, schemas,
 examples, capability descriptors, standard response contracts, and validation behavior:
 
 ```bash
-# From neqsim root
-./mvnw test -Dtest="neqsim.mcp.**"
+# From the repository root: install core, then run MCP tests with Java 21.
+./mvnw -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
+./mvnw -f neqsim-mcp-server/pom.xml test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
 ---
@@ -843,8 +946,8 @@ cd ..  # parent neqsim directory
 
 ### "No matching toolchain found for JDK 21+"
 
-The MCP server requires JDK 21+. Check with `java -version`. The parent neqsim
-project compiles with Java 8 — both can coexist.
+The MCP server requires JDK 21+. Check with `java -version`. The parent NeqSim
+core targets Java 17 and builds with JDK 21 or newer.
 
 ### Server Hangs or Returns Garbled Output
 
@@ -864,6 +967,24 @@ discover canonical database names.
 Unknown names and ambiguous stereoisomer names remain errors. A spelling
 suggestion is advisory and is never substituted automatically. Do not replace a
 rejected name with a suggested component unless it is the intended molecule.
+
+### Diagnosing a failed pipe pressure calculation
+
+For a single-area `runProcess` call, a nonpositive or nonfinite trial pressure in a forward
+`PipeBeggsAndBrills` calculation keeps the status at `error` and the quality gate at `failed`.
+When the failed pipe and its pressure trace are available, look for `PROCESS_EXECUTION_FAILED`
+in `errors`. The entry names the unit and includes `partialResults` with the following fields.
+
+| Field | Meaning |
+|---|---|
+| `failedIncrement`, `totalIncrements` | First rejected step and configured number of steps |
+| `lastValidIncrement`, `lastValidPressureBara` | Final accepted point, with the inlet numbered zero |
+| `firstReportedIncrement`, `pressureBara` | Starting point and up to 32 consecutive accepted pressures ending at the last valid point |
+
+The rejected trial is excluded. Use these pressures only for diagnosis. They do not establish an
+outlet pressure or downstream conditions. Check the inlet state, rate, diameter and elevation,
+then rerun and check the effect of step size. The typed Java error carries the step and pressure
+in its message. Inverse boundary searches do not expose trial profiles as partial results.
 
 ### `runProcess` returns `UNIT_NOT_CREATED`, `INLET_NOT_WIRED` or `PROPERTY_NOT_APPLIED`
 

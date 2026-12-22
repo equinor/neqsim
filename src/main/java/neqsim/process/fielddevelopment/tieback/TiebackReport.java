@@ -4,6 +4,7 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Report containing tieback analysis results for a discovery.
@@ -410,9 +411,10 @@ public class TiebackReport implements Serializable {
         "Host,Distance_km,WaterDepth_m,Wells,CAPEX_MUSD,NPV_MUSD,IRR_pct,Payback_yr," + "Feasible,FlowAssurance\n");
 
     for (TiebackOption opt : options) {
-      sb.append(String.format("%s,%.1f,%.0f,%d,%.1f,%.1f,%.1f,%.1f,%s,%s%n", opt.getHostName(), opt.getDistanceKm(),
-          opt.getMaxWaterDepthM(), opt.getWellCount(), opt.getTotalCapexMusd(), opt.getNpvMusd(), opt.getIrr() * 100,
-          opt.getPaybackYears(), opt.isFeasible() ? "Yes" : "No", opt.getOverallFlowAssuranceResult()));
+      sb.append(String.format(Locale.ROOT, "%s,%.1f,%.0f,%d,%.1f,%.1f,%.1f,%.1f,%s,%s%n", opt.getHostName(),
+          opt.getDistanceKm(), opt.getMaxWaterDepthM(), opt.getWellCount(), opt.getTotalCapexMusd(), opt.getNpvMusd(),
+          opt.getIrr() * 100, opt.getPaybackYears(), opt.isFeasible() ? "Yes" : "No",
+          opt.getOverallFlowAssuranceResult()));
     }
 
     return sb.toString();

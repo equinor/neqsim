@@ -1226,7 +1226,10 @@ Methane production then follows:
 $$V_{CH_4}=\dot{m}_{wet}\,TS\,\frac{VS}{TS}\,X\,Y_{CH_4}$$
 
 Hydrogen sulfide is derived from feed sulfur and the configured sulfur-to-gas fraction. It is not generated as a fixed
-fraction of methane. Water in the gas can be saturated at digester temperature and pressure using phase equilibrium.
+fraction of methane. The default wet stream uses SRK-CPA (Statoil, mixing rule 10) for the
+water saturation calculation at digester temperature and 1.01325 bara. Downstream units that clone
+this stream retain the same equation of state. At 37 °C, food-waste biogas contains about 6.25 mol%
+water. Use `setSaturateBiogasWithWater(false)` to keep the dry SRK stream.
 
 ```java
 AnaerobicDigester digester = new AnaerobicDigester("AD-1", feedStream);
@@ -1421,6 +1424,11 @@ ready-to-use biorefinery process chains.
 ### BiogasToGridModule
 
 Anaerobic digestion + biogas upgrading + compression + cooling for grid injection.
+
+`getBiomethaneFlowNm3PerHour()` and the JSON field `biomethaneFlow_Nm3_per_hr` report the
+upgrader product's total molar flow multiplied by 22.414 L/mol at 0 °C and 1 atm, converted to
+Nm³/h. The product includes residual water. Compression and cooling conserve total moles.
+Use `getBiomethaneOutStream().getFlowRate("kg/hr")` for mass flow.
 
 ```java
 BiogasToGridModule module = new BiogasToGridModule("BTG-Plant");

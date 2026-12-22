@@ -15,7 +15,6 @@ import java.util.function.ToDoubleFunction;
 
 import org.junit.jupiter.api.Test;
 
-import neqsim.integration.EOSComparison;
 import neqsim.fluidmechanics.flowsolver.AxialDispersionBoundaryCondition;
 import neqsim.fluidmechanics.flowsolver.ConstantAxialDispersion;
 import neqsim.fluidmechanics.flowsolver.SpeciesAdvectionScheme;
@@ -91,6 +90,7 @@ import neqsim.pvtsimulation.flowassurance.HydrateRiskMapper;
 import neqsim.pvtsimulation.flowassurance.ScaleMassCalculator;
 import neqsim.pvtsimulation.flowassurance.ScalePredictionCalculator;
 import neqsim.pvtsimulation.flowassurance.WaterCompatibilityScreener;
+import neqsim.pvtsimulation.simulation.ConstantVolumeDepletion;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.phase.PitzerParameterDatasets;
 import neqsim.thermo.phase.PitzerParameterQualification;
@@ -105,6 +105,7 @@ import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermo.system.SystemUMRPRUMCEos;
 import neqsim.thermo.util.mercury.MercuryPhaseEquilibrium;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.util.exception.IsNaNException;
 
 /**
  * Verifies that every code example shown in the engineering utilities documentation actually compiles and runs without
@@ -828,7 +829,7 @@ public class DocExamplesCompilationTest {
     neqsim.process.equipment.util.ConvergenceDiagnostics.DiagnosticReport report = diag.analyze();
 
     // Doc API calls
-    boolean converged = report.isConverged();
+    report.isConverged();
     List<String> suggestions = report.getSuggestions();
     String json = report.toJson();
     assertNotNull(json);
@@ -862,9 +863,7 @@ public class DocExamplesCompilationTest {
 
     for (HydrateRiskMapper.RiskPoint rp : profile.getPoints()) {
       // doc references these exact fields
-      double dist = rp.distanceKm;
       HydrateRiskMapper.RiskLevel level = rp.riskLevel;
-      double subcooling = rp.subcoolingC;
       assertNotNull(level);
     }
 
@@ -898,7 +897,7 @@ public class DocExamplesCompilationTest {
 
     double siCaCO3 = calc.getCaCO3SaturationIndex();
     double siBaSO4 = calc.getBaSO4SaturationIndex();
-    boolean risk = calc.hasScalingRisk();
+    calc.hasScalingRisk();
     String calculatorJson = calc.toJson();
     assertTrue(Double.isFinite(siCaCO3));
     assertTrue(Double.isFinite(siBaSO4));
@@ -982,26 +981,6 @@ public class DocExamplesCompilationTest {
     assertTrue(solidSolution.getBaSO4MoleFraction() <= 1.0);
     assertTrue(Double.isFinite(solidSolution.getTotalSaturationIndex()));
     assertNotNull(solidSolution.toJson());
-  }
-
-  /**
-   * EOSComparison usage from docs.
-   */
-  @Test
-  public void testEOSComparisonDoc() {
-    EOSComparison comp = new EOSComparison();
-    comp.addComponent("methane", 0.85);
-    comp.addComponent("ethane", 0.10);
-    comp.addComponent("propane", 0.05);
-    comp.setConditions(273.15 + 25.0, 60.0);
-    comp.setEOSTypes(EOSComparison.EOSType.SRK, EOSComparison.EOSType.PR, EOSComparison.EOSType.GERG2008);
-
-    EOSComparison.ComparisonResult result = comp.compare();
-    assertNotNull(result.toJson());
-
-    // Check property deviations as in doc
-    double densityDev = result.getMaxDeviation("density");
-    assertTrue(densityDev >= 0);
   }
 
   /**
@@ -1266,9 +1245,9 @@ public class DocExamplesCompilationTest {
     analyzer.analyze();
 
     // All doc API calls
-    double pinchT = analyzer.getPinchTemperature();
-    double minHot = analyzer.getMinHotUtilityDuty();
-    double minCold = analyzer.getMinColdUtilityDuty();
+    analyzer.getPinchTemperature();
+    analyzer.getMinHotUtilityDuty();
+    analyzer.getMinColdUtilityDuty();
     double recovery = analyzer.getEnergyRecoveryFraction();
     List<PinchAnalyzer.HeatExchangerMatch> matches = analyzer.getMatches();
 
@@ -1312,10 +1291,10 @@ public class DocExamplesCompilationTest {
 
     dcf.calculate();
 
-    double npv = dcf.getNPV();
-    double irr = dcf.getIRR();
-    int payback = dcf.getPaybackYear();
-    double pi = dcf.getProfitabilityIndex();
+    dcf.getNPV();
+    dcf.getIRR();
+    dcf.getPaybackYear();
+    dcf.getProfitabilityIndex();
     double[] cashFlow = dcf.getAnnualCashFlow();
     double[] discounted = dcf.getDiscountedCashFlow();
     String json = dcf.toJson();
@@ -1350,21 +1329,12 @@ public class DocExamplesCompilationTest {
     analyzer.setCriticalThreshold(0.95);
     analyzer.analyze();
 
-    String primary = analyzer.getPrimaryBottleneck();
-    double util = analyzer.getOverallUtilization();
-    int overloaded = analyzer.getOverloadedCount();
+    analyzer.getPrimaryBottleneck();
+    analyzer.getOverallUtilization();
+    analyzer.getOverloadedCount();
 
-    List<DebottleneckAnalyzer.EquipmentStatus> ranked = analyzer.getRankedEquipment();
-    for (DebottleneckAnalyzer.EquipmentStatus es : ranked) {
-      // doc references these exact fields
-      String name = es.name;
-      String type = es.type;
-      double maxU = es.maxUtilization;
-      String status = es.status;
-      String suggestion = es.suggestion;
-    }
-
-    List<DebottleneckAnalyzer.EquipmentStatus> constrained = analyzer.getConstrainedEquipment();
+    analyzer.getRankedEquipment();
+    analyzer.getConstrainedEquipment();
     String json = analyzer.toJson();
     assertNotNull(json);
   }
@@ -1395,13 +1365,13 @@ public class DocExamplesCompilationTest {
     process.add(heater);
     process.run();
 
-    double absorbedDuty = heater.getAbsorbedDuty("kW");
-    double firedDuty = heater.getFiredDuty("kW");
-    double stackLoss = heater.getStackLoss("kW");
-    double fuel = heater.getFuelConsumption("kg/hr");
-    double co2 = heater.getCO2Emissions("kg/hr");
-    double co2Annual = heater.getCO2Emissions("tonnes/hr") * 8760;
-    double nox = heater.getNOxEmissions("kg/hr");
+    heater.getAbsorbedDuty("kW");
+    heater.getFiredDuty("kW");
+    heater.getStackLoss("kW");
+    heater.getFuelConsumption("kg/hr");
+    heater.getCO2Emissions("kg/hr");
+    heater.getCO2Emissions("tonnes/hr");
+    heater.getNOxEmissions("kg/hr");
     String json = heater.toJson();
     assertNotNull(json);
   }
@@ -1431,20 +1401,12 @@ public class DocExamplesCompilationTest {
     validator.setPressureLimits(1.0, 500.0);
     validator.validate();
 
-    boolean passed = validator.isValid();
-    int errors = validator.getErrorCount();
-    int warnings = validator.getWarningCount();
+    validator.isValid();
+    validator.getErrorCount();
+    validator.getWarningCount();
 
-    List<ProcessValidator.ValidationIssue> issues = validator.getIssues();
-    for (ProcessValidator.ValidationIssue issue : issues) {
-      // doc references these exact fields
-      ProcessValidator.Severity sev = issue.severity;
-      String loc = issue.location;
-      String msg = issue.message;
-      double val = issue.value;
-    }
-
-    List<ProcessValidator.ValidationIssue> errorsOnly = validator.getErrors();
+    validator.getIssues();
+    validator.getErrors();
     String json = validator.toJson();
     assertNotNull(json);
   }
@@ -1467,9 +1429,9 @@ public class DocExamplesCompilationTest {
 
     double cwFlow = cws.getTotalCWFlowRate();
     double pumpPower = cws.getPumpPower();
-    double fanPower = cws.getTowerFanPower();
-    double totalPower = cws.getTotalElectricalPower();
-    double annualCost = cws.getAnnualOperatingCost();
+    cws.getTowerFanPower();
+    cws.getTotalElectricalPower();
+    cws.getAnnualOperatingCost();
     String json = cws.toJson();
 
     assertNotNull(json);
@@ -2637,4 +2599,57 @@ public class DocExamplesCompilationTest {
     assertEquals(co2.getCondenserDuty(), highStage.getRefrigerationDuty(), 1.0e-6);
     assertEquals(1.51, cascadeCop, 0.05);
   }
+
+  /**
+   * Covers the upper-pressure and direct hydrocarbon dew-point examples in docs/thermo/flash_calculations_guide.md.
+   *
+   * @throws IsNaNException if the direct dew-point flash fails
+   */
+  @Test
+  void testFlashCalculationsGuideDewPointExamples() throws IsNaNException {
+    SystemInterface condensate = new SystemSrkEos(353.15, 140.0);
+    condensate.addComponent("nitrogen", 0.010);
+    condensate.addComponent("CO2", 0.020);
+    condensate.addComponent("methane", 0.760);
+    condensate.addComponent("ethane", 0.080);
+    condensate.addComponent("propane", 0.050);
+    condensate.addComponent("i-butane", 0.015);
+    condensate.addComponent("n-butane", 0.020);
+    condensate.addComponent("i-pentane", 0.010);
+    condensate.addComponent("n-pentane", 0.010);
+    condensate.addComponent("n-hexane", 0.010);
+    condensate.addComponent("n-heptane", 0.008);
+    condensate.addComponent("n-octane", 0.007);
+    condensate.setMixingRule("classic");
+    condensate.init(0);
+
+    ConstantVolumeDepletion cell = new ConstantVolumeDepletion(condensate.clone());
+    cell.setRefineSaturationConditions(true);
+    cell.calcSaturationConditions();
+    assertEquals(120.292, cell.getSaturationPressure(), 0.01);
+
+    SystemInterface insideEnvelope = condensate.clone();
+    insideEnvelope.setPressure(120.29, "bara");
+    new ThermodynamicOperations(insideEnvelope).TPflash();
+    assertTrue(insideEnvelope.hasPhaseType("gas"));
+    assertTrue(insideEnvelope.hasPhaseType("oil"));
+
+    SystemInterface outsideEnvelope = condensate.clone();
+    outsideEnvelope.setPressure(120.30, "bara");
+    new ThermodynamicOperations(outsideEnvelope).TPflash();
+    assertTrue(outsideEnvelope.hasPhaseType("gas"));
+    assertFalse(outsideEnvelope.hasPhaseType("oil"));
+
+    SystemInterface gas = new SystemSrkEos(298.15, 50.0);
+    gas.addComponent("methane", 0.85);
+    gas.addComponent("ethane", 0.08);
+    gas.addComponent("propane", 0.04);
+    gas.addComponent("n-butane", 0.02);
+    gas.addComponent("n-pentane", 0.01);
+    gas.setMixingRule("classic");
+
+    new ThermodynamicOperations(gas).dewPointTemperatureFlash();
+    assertTrue(Double.isFinite(gas.getTemperature("C")));
+  }
+
 }

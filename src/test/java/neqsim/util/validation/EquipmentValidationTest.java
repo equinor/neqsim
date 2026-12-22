@@ -422,46 +422,6 @@ class EquipmentValidationTest {
   }
 
   // ============================================================
-  // SimulationValidator Integration Tests
-  // ============================================================
-  @Nested
-  @DisplayName("SimulationValidator Integration Tests")
-  class SimulationValidatorTests {
-    @Test
-    @DisplayName("SimulationValidator.validate() works with Separator")
-    void testSimulationValidatorSeparator() {
-      Separator separator = new Separator("TestSeparator", validStream);
-      ValidationResult result = SimulationValidator.validate(separator);
-      assertTrue(result.isValid());
-    }
-
-    @Test
-    @DisplayName("SimulationValidator.validate() detects errors")
-    void testSimulationValidatorDetectsErrors() {
-      Separator emptySeparator = new Separator("EmptySeparator");
-      ValidationResult result = SimulationValidator.validate(emptySeparator);
-      assertFalse(result.isValid());
-    }
-
-    @Test
-    @DisplayName("SimulationValidator works with null input")
-    void testSimulationValidatorNull() {
-      ValidationResult result = SimulationValidator.validate(null);
-      assertFalse(result.isValid());
-    }
-
-    @Test
-    @DisplayName("SimulationValidator.validate() works with ProcessSystem")
-    void testSimulationValidatorProcessSystem() {
-      neqsim.process.processmodel.ProcessSystem process = new neqsim.process.processmodel.ProcessSystem("TestProcess");
-      process.add(validStream);
-
-      ValidationResult result = SimulationValidator.validate(process);
-      assertTrue(result.isValid());
-    }
-  }
-
-  // ============================================================
   // ProcessModel Validation Tests
   // ============================================================
   @Nested

@@ -1,8 +1,13 @@
 package neqsim.process.equipment.util;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -10,6 +15,8 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import neqsim.process.util.uncertainty.SensitivityMatrix;
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * RecycleController class for managing multiple recycle streams in process simulations.
@@ -39,6 +46,12 @@ public class RecycleController implements Serializable {
   private int currentPriorityLevel = 100;
   private int minimumPriorityLevel = 100;
   private int maximumPriorityLevel = 100;
+
+  /** One-use observations taken before Recycle.run replaces the outlet fluid. */
+  private transient Map<Recycle, TearInput> tearInputs;
+
+  /** Coordinates for the current secant history, in recycle and component order. */
+  private ArrayList<String> compositionCoordinates;
 
   /** Coordinated Broyden accelerator for multi-recycle systems. */
   private BroydenAccelerator coordinatedAccelerator = null;
@@ -83,6 +96,8 @@ public class RecycleController implements Serializable {
       }
     }
 
+    tearInputs = null;
+    compositionCoordinates = null;
     // Reset coordinated accelerator
     if (coordinatedAccelerator != null) {
       coordinatedAccelerator.reset();
@@ -118,6 +133,14 @@ public class RecycleController implements Serializable {
     if (recycle.getPriority() == getCurrentPriorityLevel()) {
       if (recycle.iterations == 0 && containsIdentity(acceptedRecycleSeeds(), recycle)) {
         recycle.iterations = 1;
+      }
+      if (useCoordinatedAcceleration && recycle.getOutletStream() != null
+          && recycle.getOutletStream().getFluid() != null
+          && recycle.getOutletStream().getFluid().getNumberOfPhases() > 0) {
+        if (tearInputs == null) {
+          tearInputs = new IdentityHashMap<>();
+        }
+        tearInputs.put(recycle, new TearInput(recycle));
       }
       return true;
     } else {
@@ -169,9 +192,15 @@ public class RecycleController implements Serializable {
    *
    * @param recycle recycle to test
    * @return true when the recycle is locked inactive or has been auto-deactivated on low flow
+   * @throws IllegalStateException if bypass would hide a stale or unconverged native tracer criterion
    */
   private static boolean isDeactivated(Recycle recycle) {
-    return recycle.isLockedInactive() || !recycle.isActive();
+    boolean skipped = recycle.isLockedInactive() || !recycle.isActive();
+    if (skipped && !(recycle.getMaxNormalizedAqueousTracerError() <= 1.0)) {
+      throw new IllegalStateException("Cannot bypass recycle '" + recycle.getName()
+          + "' without a current converged aqueous-tracer comparison; unlock/reactivate and solve the native transport");
+    }
+    return skipped;
   }
 
   /**
@@ -285,6 +314,8 @@ public class RecycleController implements Serializable {
    */
   private static boolean hasReusableAcceptedState(Recycle recycle) {
     return recycle.getIterations() > 1 && recycle.solved()
+        && recycle.getMaxNormalizedComponentError() <= ACCEPTED_STATE_TOLERANCE_FRACTION
+        && recycle.getMaxNormalizedAqueousTracerError() <= ACCEPTED_STATE_TOLERANCE_FRACTION
         && isWithinReuseTolerance(recycle.getErrorFlow(), recycle.getFlowTolerance())
         && isWithinReuseTolerance(recycle.getErrorComposition(), recycle.getCompositionTolerance())
         && isWithinReuseTolerance(recycle.getErrorTemperature(), recycle.getTemperatureTolerance())
@@ -305,9 +336,9 @@ public class RecycleController implements Serializable {
 
   /**
    * Compute the maximum tolerance-normalized error across all registered recycles. Each recycle contributes the largest
-   * of its flow, composition, temperature and pressure errors divided by the corresponding tolerance. A value below 1.0
-   * means every recycle is within its tolerances. Used by the process solver to detect a stalled (non-improving)
-   * recycle set so it can stop early instead of iterating to the cap.
+   * of its flow, composition, temperature, pressure, selected component and native aqueous-tracer errors divided by
+   * their tolerances. A value below 1.0 means every recycle is within its tolerances. Used by the process solver to
+   * detect a stalled (non-improving) recycle set so it can stop early instead of iterating to the cap.
    *
    * @return the maximum normalized recycle error, or 0.0 when there are no recycles
    */
@@ -317,6 +348,8 @@ public class RecycleController implements Serializable {
       if (isDeactivated(recyc)) {
         continue;
       }
+      maxNorm = Math.max(maxNorm, recyc.getMaxNormalizedComponentError());
+      maxNorm = Math.max(maxNorm, recyc.getMaxNormalizedAqueousTracerError());
       maxNorm = Math.max(maxNorm, normalizedError(recyc.getErrorFlow(), recyc.getFlowTolerance()));
       maxNorm = Math.max(maxNorm, normalizedError(recyc.getErrorComposition(), recyc.getCompositionTolerance()));
       maxNorm = Math.max(maxNorm, normalizedError(recyc.getErrorTemperature(), recyc.getTemperatureTolerance()));
@@ -342,6 +375,7 @@ public class RecycleController implements Serializable {
    * clear.
    */
   public void clear() {
+    discardCoordinatedHistory();
     recycleArray.clear();
     acceptedRecycleSeeds().clear();
     priorityArray.clear();
@@ -442,6 +476,9 @@ public class RecycleController implements Serializable {
    * @param useCoordinatedAcceleration true to enable coordinated acceleration
    */
   public void setUseCoordinatedAcceleration(boolean useCoordinatedAcceleration) {
+    if (this.useCoordinatedAcceleration != useCoordinatedAcceleration) {
+      discardCoordinatedHistory();
+    }
     this.useCoordinatedAcceleration = useCoordinatedAcceleration;
     if (useCoordinatedAcceleration && coordinatedAccelerator == null) {
       coordinatedAccelerator = new BroydenAccelerator();
@@ -493,173 +530,145 @@ public class RecycleController implements Serializable {
   // ============ SIMULTANEOUS MODULAR SOLVING ============
 
   /**
-   * Performs simultaneous modular solving for all recycles at the current priority level.
+   * Restore completed secants only. An interrupted pass cannot supply both sides of a new observation.
    *
-   * <p>
-   * This method collects all tear stream variables from recycles at the current priority level into a single vector and
-   * applies global Broyden acceleration. This approach can significantly improve convergence for tightly coupled
-   * recycle loops compared to solving each recycle independently.
+   * @param input serialized controller
+   * @throws IOException if the state cannot be read
+   * @throws ClassNotFoundException if a stored class cannot be loaded
+   */
+  private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
+    input.defaultReadObject();
+    tearInputs = null;
+  }
+
+  /** Independent observation of an overall tear composition before a physical pass. */
+  private static final class TearInput {
+    final int iteration;
+    final String[] names;
+    final double[] fractions;
+
+    TearInput(Recycle recycle) {
+      SystemInterface fluid = recycle.getOutletStream().getFluid();
+      iteration = recycle.getIterations();
+      names = fluid.getComponentNames();
+      fractions = fluid.getMolarComposition();
+    }
+  }
+
+  /**
+   * Check the flashed phase split against each requested overall fraction. The absolute 1e-9 mole-fraction tolerance is
+   * a numerical material-balance check, independent of the configured recycle tolerances.
    *
-   * <p>
-   * The algorithm:
-   * <ol>
-   * <li>Extracts current tear stream values from all recycles at current priority</li>
-   * <li>Runs all equipment between tear streams to get updated outputs</li>
-   * <li>Applies global Broyden acceleration to the combined variable vector</li>
-   * <li>Updates all tear streams with accelerated values</li>
-   * </ol>
+   * @param fluid proposed flashed return
+   * @param z proposed overall mole fractions
+   * @return whether the phase amounts reproduce the proposed composition
+   */
+  private static boolean closesMaterialBalance(SystemInterface fluid, double[] z) {
+    for (int i = 0; i < z.length; i++) {
+      double overall = 0.0;
+      for (int phase = 0; phase < fluid.getNumberOfPhases(); phase++) {
+        overall += fluid.getBeta(phase) * fluid.getPhase(phase).getComponent(i).getx();
+      }
+      if (!Double.isFinite(overall) || Math.abs(overall - z[i]) > 1e-9) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** Keep direct substitution after an incomplete pass or a rejected coordinated step. */
+  private void discardCoordinatedHistory() {
+    tearInputs = null;
+    compositionCoordinates = null;
+    if (coordinatedAccelerator != null) {
+      coordinatedAccelerator.reset();
+    }
+  }
+
+  /**
+   * Applies one coordinated composition step after the current priority group has run. Each
+   * {@link #doSolveRecycle(Recycle)} captures the previous estimate before the outlet and mixed fluid alias. Following
+   * {@link BroydenAccelerator}, the residual is g(z) - z for overall mole fractions. Temperature, pressure and total
+   * molar flow retain their physical return values, as in individual recycle acceleration.
    *
-   * @return true if all recycles at current priority are converged
+   * @return convergence of the measured physical pass, never inferred from an accelerated estimate
    */
   public boolean runSimultaneousAcceleration() {
-    List<Recycle> currentRecycles = getRecyclesAtCurrentPriority();
-    if (currentRecycles.isEmpty()) {
+    List<Recycle> group = getRecyclesAtCurrentPriority();
+    Map<Recycle, TearInput> inputs = tearInputs;
+    tearInputs = null;
+    if (solvedCurrentPriorityLevel()) {
       return true;
     }
-
-    // Calculate total dimension across all recycles
-    int totalDimension = 0;
-    int[] dimensions = new int[currentRecycles.size()];
-    for (int i = 0; i < currentRecycles.size(); i++) {
-      Recycle recycle = currentRecycles.get(i);
-      if (recycle.getOutletStream() != null && recycle.getOutletStream().getThermoSystem() != null) {
-        int numComponents = recycle.getOutletStream().getThermoSystem().getPhase(0).getNumberOfComponents();
-        dimensions[i] = 3 + numComponents; // T, P, flow, compositions
-        totalDimension += dimensions[i];
+    ArrayList<String> coordinates = new ArrayList<>();
+    for (Recycle recycle : group) {
+      TearInput input = inputs == null ? null : inputs.get(recycle);
+      if (input == null || input.fractions.length == 0 || input.iteration + 1 != recycle.getIterations()
+          || isDeactivated(recycle) || recycle.getAccelerationMethod() != AccelerationMethod.DIRECT_SUBSTITUTION
+          || !Arrays.equals(input.names, recycle.getThermoSystem().getComponentNames())) {
+        discardCoordinatedHistory();
+        return false;
+      }
+      for (String name : input.names) {
+        coordinates.add(recycle.getName() + ".z." + name);
       }
     }
-
-    if (totalDimension == 0) {
-      return true;
+    if (!coordinates.equals(compositionCoordinates)) {
+      coordinatedAccelerator.initialize(coordinates.size());
+      compositionCoordinates = coordinates;
     }
-
-    // Initialize coordinated accelerator if needed
-    if (coordinatedAccelerator == null) {
-      coordinatedAccelerator = new BroydenAccelerator(totalDimension);
-    }
-
-    // Extract combined input vector (current tear stream values)
-    double[] combinedInput = new double[totalDimension];
+    double[] x = new double[coordinates.size()];
+    double[] output = new double[x.length];
     int offset = 0;
-    for (int i = 0; i < currentRecycles.size(); i++) {
-      Recycle recycle = currentRecycles.get(i);
-      double[] values = extractRecycleInputValues(recycle);
-      if (values != null) {
-        System.arraycopy(values, 0, combinedInput, offset, values.length);
-        offset += values.length;
-      }
+    for (Recycle recycle : group) {
+      double[] previous = inputs.get(recycle).fractions;
+      System.arraycopy(previous, 0, x, offset, previous.length);
+      System.arraycopy(recycle.getThermoSystem().getMolarComposition(), 0, output, offset, previous.length);
+      offset += previous.length;
     }
 
-    // Extract combined output vector (after running equipment)
-    double[] combinedOutput = new double[totalDimension];
+    double[] proposal = coordinatedAccelerator.accelerate(x, output);
+    if (Arrays.equals(output, proposal)) {
+      return false;
+    }
+    // Only publish after every proposed fluid is usable. Do not overwrite phase x with overall z.
+    SystemInterface[] candidates = new SystemInterface[group.size()];
     offset = 0;
-    for (int i = 0; i < currentRecycles.size(); i++) {
-      Recycle recycle = currentRecycles.get(i);
-      double[] values = extractRecycleOutputValues(recycle);
-      if (values != null) {
-        System.arraycopy(values, 0, combinedOutput, offset, values.length);
-        offset += values.length;
-      }
-    }
-
-    // Apply global Broyden acceleration
-    double[] accelerated = coordinatedAccelerator.accelerate(combinedInput, combinedOutput);
-
-    // Apply accelerated values back to recycles
-    offset = 0;
-    for (int i = 0; i < currentRecycles.size(); i++) {
-      Recycle recycle = currentRecycles.get(i);
-      double[] values = new double[dimensions[i]];
-      System.arraycopy(accelerated, offset, values, 0, dimensions[i]);
-      applyAcceleratedValuesToRecycle(recycle, values);
-      offset += dimensions[i];
-    }
-
-    // Check convergence
-    return solvedCurrentPriorityLevel();
-  }
-
-  /**
-   * Extracts input values from a recycle's last iteration stream.
-   *
-   * @param recycle the recycle to extract from
-   * @return array of [temperature, pressure, flow, mole_fractions...]
-   */
-  private double[] extractRecycleInputValues(Recycle recycle) {
-    if (recycle.getOutletStream() == null || recycle.getOutletStream().getThermoSystem() == null) {
-      return null;
-    }
-
-    neqsim.thermo.system.SystemInterface fluid = recycle.getOutletStream().getThermoSystem();
-    int numComponents = fluid.getPhase(0).getNumberOfComponents();
-    double[] values = new double[3 + numComponents];
-
-    values[0] = fluid.getTemperature();
-    values[1] = fluid.getPressure();
-    values[2] = fluid.getFlowRate("mole/sec");
-
-    for (int i = 0; i < numComponents; i++) {
-      values[3 + i] = fluid.getPhase(0).getComponent(i).getx();
-    }
-    return values;
-  }
-
-  /**
-   * Extracts output values from a recycle's mixed stream (after mixing inputs).
-   *
-   * @param recycle the recycle to extract from
-   * @return array of [temperature, pressure, flow, mole_fractions...]
-   */
-  private double[] extractRecycleOutputValues(Recycle recycle) {
-    if (recycle.getThermoSystem() == null) {
-      return null;
-    }
-
-    neqsim.thermo.system.SystemInterface fluid = recycle.getThermoSystem();
-    int numComponents = fluid.getPhase(0).getNumberOfComponents();
-    double[] values = new double[3 + numComponents];
-
-    values[0] = fluid.getTemperature();
-    values[1] = fluid.getPressure();
-    values[2] = fluid.getFlowRate("mole/sec");
-
-    for (int i = 0; i < numComponents; i++) {
-      values[3 + i] = fluid.getPhase(0).getComponent(i).getx();
-    }
-    return values;
-  }
-
-  /**
-   * Applies accelerated values to a recycle's outlet stream.
-   *
-   * @param recycle the recycle to update
-   * @param values array of [temperature, pressure, flow, mole_fractions...]
-   */
-  private void applyAcceleratedValuesToRecycle(Recycle recycle, double[] values) {
-    if (recycle.getOutletStream() == null || recycle.getOutletStream().getThermoSystem() == null) {
-      return;
-    }
-
-    neqsim.thermo.system.SystemInterface fluid = recycle.getOutletStream().getThermoSystem();
-    int numComponents = fluid.getPhase(0).getNumberOfComponents();
-
-    // Apply composition changes (normalized)
-    if (values.length >= 3 + numComponents) {
-      double sum = 0.0;
-      for (int i = 0; i < numComponents; i++) {
-        values[3 + i] = Math.max(0.0, values[3 + i]); // Ensure non-negative
-        sum += values[3 + i];
-      }
-
-      if (sum > 1e-15) {
-        for (int i = 0; i < numComponents; i++) {
-          double normalizedX = values[3 + i] / sum;
-          for (int phase = 0; phase < fluid.getNumberOfPhases(); phase++) {
-            fluid.getPhase(phase).getComponent(i).setx(normalizedX);
+    for (int i = 0; i < group.size(); i++) {
+      Recycle recycle = group.get(i);
+      SystemInterface raw = recycle.getThermoSystem();
+      int end = offset + raw.getNumberOfComponents();
+      double[] z = Arrays.copyOfRange(proposal, offset, end);
+      if (!recycle.solved() && !Arrays.equals(z, raw.getMolarComposition())) {
+        for (double fraction : z) {
+          if (!Double.isFinite(fraction) || fraction < 0.0) {
+            discardCoordinatedHistory();
+            return false;
           }
         }
+        try {
+          SystemInterface candidate = raw.clone();
+          candidate.setMolarComposition(z);
+          new ThermodynamicOperations(candidate).TPflashForModel();
+          if (!closesMaterialBalance(candidate, z)) {
+            discardCoordinatedHistory();
+            return false;
+          }
+          candidates[i] = candidate;
+        } catch (RuntimeException ex) {
+          logger.debug("Rejected coordinated tear estimate for {}", recycle.getName(), ex);
+          discardCoordinatedHistory();
+          return false;
+        }
+      }
+      offset = end;
+    }
+    for (int i = 0; i < group.size(); i++) {
+      if (candidates[i] != null) {
+        group.get(i).publishCoordinatedEstimate(candidates[i]);
       }
     }
+    return false;
   }
 
   /**
@@ -753,15 +762,7 @@ public class RecycleController implements Serializable {
       return null;
     }
 
-    // Build variable names from recycles at current priority
-    List<String> varNames = new ArrayList<>();
-    for (Recycle recycle : getRecyclesAtCurrentPriority()) {
-      String baseName = recycle.getName();
-      varNames.add(baseName + ".temperature");
-      varNames.add(baseName + ".pressure");
-      varNames.add(baseName + ".flowRate");
-    }
-
+    List<String> varNames = getTearStreamVariableNames();
     String[] names = varNames.toArray(new String[0]);
     int dim = Math.min(names.length, invJ.length);
 
@@ -771,8 +772,7 @@ public class RecycleController implements Serializable {
 
     SensitivityMatrix matrix = new SensitivityMatrix(actualNames, actualNames);
 
-    // The inverse Jacobian approximates -(I - dg/dx)^{-1}
-    // Sensitivity is -invJ (since B ≈ I - dg/dx, B^{-1} ≈ dx*/dg)
+    // For f = g(z) - z, the response to an additive perturbation of g is approximately -invJ.
     for (int i = 0; i < dim; i++) {
       for (int j = 0; j < dim; j++) {
         matrix.setSensitivity(actualNames[i], actualNames[j], -invJ[i][j]);
@@ -803,6 +803,9 @@ public class RecycleController implements Serializable {
    * @return list of variable names corresponding to Jacobian rows/columns
    */
   public List<String> getTearStreamVariableNames() {
+    if (compositionCoordinates != null) {
+      return new ArrayList<>(compositionCoordinates);
+    }
     List<String> varNames = new ArrayList<>();
     for (Recycle recycle : getRecyclesAtCurrentPriority()) {
       String baseName = recycle.getName();
@@ -856,7 +859,7 @@ public class RecycleController implements Serializable {
     return new Snapshot(getTransientStateIdentity(), new ArrayList<Recycle>(recycleArray),
         new ArrayList<Integer>(priorityArray), currentPriorityLevel, minimumPriorityLevel, maximumPriorityLevel,
         useCoordinatedAcceleration, coordinatedAccelerator == null ? null : coordinatedAccelerator.captureState(),
-        acceptedSeedIndexes);
+        acceptedSeedIndexes, compositionCoordinates);
   }
 
   /**
@@ -881,6 +884,8 @@ public class RecycleController implements Serializable {
     maximumPriorityLevel = snapshot.maximumPriorityLevel;
     useCoordinatedAcceleration = snapshot.useCoordinatedAcceleration;
 
+    tearInputs = null;
+    compositionCoordinates = snapshot.compositionCoordinates;
     if (snapshot.coordinatedAcceleratorState == null) {
       coordinatedAccelerator = null;
     } else {
@@ -912,11 +917,13 @@ public class RecycleController implements Serializable {
     private final boolean useCoordinatedAcceleration;
     private final BroydenAccelerator.Snapshot coordinatedAcceleratorState;
     private final ArrayList<Integer> acceptedSeedIndexes;
+    /** Coordinate labels matching the stored inverse Jacobian, absent for legacy snapshots. */
+    private final ArrayList<String> compositionCoordinates;
 
     private Snapshot(String stateIdentity, ArrayList<Recycle> recycles, ArrayList<Integer> priorities,
         int currentPriorityLevel, int minimumPriorityLevel, int maximumPriorityLevel,
         boolean useCoordinatedAcceleration, BroydenAccelerator.Snapshot coordinatedAcceleratorState,
-        ArrayList<Integer> acceptedSeedIndexes) {
+        ArrayList<Integer> acceptedSeedIndexes, ArrayList<String> compositionCoordinates) {
       this.stateIdentity = stateIdentity;
       this.recycles = recycles;
       this.priorities = priorities;
@@ -926,6 +933,7 @@ public class RecycleController implements Serializable {
       this.useCoordinatedAcceleration = useCoordinatedAcceleration;
       this.coordinatedAcceleratorState = coordinatedAcceleratorState;
       this.acceptedSeedIndexes = acceptedSeedIndexes;
+      this.compositionCoordinates = compositionCoordinates == null ? null : new ArrayList<>(compositionCoordinates);
     }
   }
 }

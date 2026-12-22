@@ -71,6 +71,9 @@ executing the state equations.
 Activation is intentionally type-specific rather than inferred from `calculateSteadyState` alone. Current audited
 examples illustrate why:
 
+- `GasTurbineUnit` is inactive in steady mode. In dynamic mode, `isShaftConfigured()` checks for a configured
+  governor and shaft, specification, fuel connection and synchronized compressor loads with positive finite
+  rotor inertias and no conflicting steady overrides. Activation does not validate the running map or fuel quality.
 - `HeatExchanger` enters its wall-energy transient path only when `dynamicModelEnabled` is true and both wall mass and
   heat-transfer area are positive. Requesting dynamic mode while those prerequisites are missing is reported as
   `INCOMPLETE_CONFIGURATION` and blocks strict preflight.
@@ -149,6 +152,56 @@ physical-step identifier, comparison tolerance, activity, unit, name, and an ide
 membership. Both blocks reject duplicate advancement for the same non-null physical-step identifier and allow exact
 continuation after rollback or Java serialization. Subclasses fail closed until they extend the snapshot for any
 additional mutable state.
+
+Registered process-level control structures execute after equipment and before standalone controllers. The process
+passes the same physical-step UUID to the structure and then suppresses a standalone controller scan when that
+controller reports the UUID as already accepted. Structure registration is opt-in; legacy direct structure calls and
+unregistered process behavior are unchanged. Managed dependencies exposed by the structure are included in transaction
+preflight once by Java object identity.
+
+The concrete `RatioControllerStructure` is a covered participant. Its snapshot includes stable transaction identity,
+name/tag, controller and reference-measurement bindings, ratio, output, activity, and accepted UUID. It consumes the
+current held `TransientMeasurementDevice` sample when present, rejects non-finite ratio/input/setpoint/output values,
+and advances its controller with the same UUID.
+
+The concrete `CascadeControllerStructure` is also covered. It executes the outer controller, transfers the finite outer
+response to the inner setpoint, and executes the inner controller with the same UUID. Its managed dependencies include
+both controllers and their non-null transmitters, coalesced once by Java identity. The snapshot preserves stable
+transaction identity, name/tag, exact controller bindings, output, activity, and accepted UUID; controller and sampled
+measurement snapshots are supplied by those managed dependencies. Null or aliased controller bindings, invalid time
+steps, and non-finite responses fail before structure completion. The analytical regression uses a held measurement of
+4.0, outer manual response 6.0, inner output initialized to 0.0, and inner PI parameters $K_p=2$,
+$T_i=10\ \mathrm{s}$ at 0.5 s: the first accepted scan has output -0.2 and dimensionless IAE 1.0, while the next has
+output -0.4 and IAE 2.0. Duplicate-UUID execution is idempotent, and rejected-step replay is bit-identical.
+
+The concrete `OverrideControllerStructure` is covered on the same transaction boundary. It executes distinct non-null
+primary and override controllers once on the shared UUID, then applies strict HIGH-select or LOW-select comparison to
+their common normalized output basis. Its managed dependencies include both controllers and non-null transmitters,
+coalesced once by Java identity. The snapshot preserves stable transaction identity, name/tag, exact controller bindings,
+selection type, output, override-active flag, active state, and accepted UUID; controller and sampled-measurement state
+comes from those dependencies. The selector regression requires 40%/70% HIGH-select to return 70%, 70%/40% LOW-select
+to return 40%, and 50%/50% to return 50% with the primary retained. Duplicate UUIDs do not advance events, output, or
+controller state. Rollback replay is bit-identical and serialization preserves next-step continuation. Null or aliased
+bindings, a null selection type, invalid time steps, and non-finite responses fail before structure completion.
+
+The concrete `FeedForwardControllerStructure` is covered for a declared signal transform
+`u = u_fb + K_ff d`. It advances the feedback controller once on the shared UUID and consumes a held disturbance sample
+when available. The gain unit is controller-output unit per declared disturbance-measurement unit; no conversion or
+clamping is inferred. The analytical regression requires 40% feedback plus gain 2%/unit times disturbance 5 to return
+exactly 50%. Managed dependencies preserve the controller, its transmitter, and the separate disturbance measurement
+once by identity. Snapshot, rollback, replay, and serialization preserve exact bindings, gain, output, activity, and
+accepted UUID. Non-finite gain, input, controller response, or combined output fails before completion.
+
+The concrete `SplitRangeControllerStructure` is covered for normalized 0-100% controller output. Each element has
+finite bounds `0 <= low < high <= 100`; its demand is zero below the lower bound, 100 above the upper bound, and linear
+between them. Overlaps and gaps remain caller-declared. Equal [0,50]/[50,100] ranges map 75% to 100%/50%, while a
+[0,40]/[60,100] gap maps 50% to 100%/0%. The structure advances its controller once per UUID, exposes the controller and
+transmitter for transaction coverage, and snapshots exact bindings, copied ranges, raw and element outputs, activity,
+and accepted UUID. Invalid ranges, timing, or non-finite controller responses fail before completion.
+
+Subclasses and the minimum-speed/recycle control structure remain fail-closed until they provide complete snapshots and
+dependency declarations. Passing these gates proves scan, transform, rollback, replay, and restart mechanics only; it
+does not qualify loop tuning, actuator physics, final-element flow, or safety integrity.
 
 This is an additive compatibility boundary. Legacy `runTransient(...)`, `reset()`, and the two-argument
 `runTransientAdaptive(dt, id)` retain their current behavior. Built-in equipment must adopt the participant contract
@@ -231,6 +284,15 @@ extrapolation. The full-step trial is rolled back before the half-step trial. Ex
 and a smaller retry within the configured bounds. Nonfinite state, changed coverage/schema, event failure and other
 execution failures restore the original model and propagate an error rather than being reported as accepted progress.
 Minimum-step or attempt exhaustion also leaves the requested step uncommitted.
+
+Concrete initialized equilibrium separators can use `SeparatorTransientErrorStateProvider` for component/phase
+inventories, energy, pressure, temperature and outlet transport rates. Its eight absolute physical-unit scales and
+relative tolerance are explicit caller inputs; it performs no flash or timestep selection. The bounded CPA MEG
+regression includes complete test-owned providers for the feed and four valves and compares actual outlet breakthrough
+and common-grid recovery against independent fixed-step references. It does not qualify arbitrary attached controllers
+or other equipment automatically. Local evidence completed the composition-only comparisons; the pressure-disturbed
+adaptive trajectory remains unqualified after a bounded incomplete run. See [separator initial inventories and numerical state](equipment/separators.md#independent-initial-oil-and-aqueous-inventories)
+for the API, physical volume basis and operating limits.
 
 `AdaptiveTransientException` distinguishes `MINIMUM_STEP`, `ATTEMPT_LIMIT` and `UNREPRESENTABLE_INTERVAL` termination.
 Its getters expose the reason, number of attempted trials, attempted interval in seconds, last normalized error and
@@ -398,7 +460,7 @@ boundary has an audited state-ownership category:
   `WellFlow` IPR pressure-flow relations, `Heater`, `Mixer`, `Splitter`, `MembraneSeparator`, the quasi-steady
   `AdiabaticPipe`, and the quasi-steady `FlareHeaderNetwork` (no line pack; it re-solves the header hydraulics for the
   source flows of each timestep);
-- lumped: separators, `Tank`, `MountainCavern` and `VesselDepressurization`, two-stream heat exchangers, compressors/expanders, pumps,
+- lumped: separators, `Tank`, `MountainCavern` and `VesselDepressurization`, two-stream heat exchangers, compressors/expanders, `GasTurbineUnit`, pumps,
   throttling/control/safety valves, `EnergyConverter` families, `BatteryStorage`, `Filter`,
   `CommittedEnergyGenerator`, `Electrolyzer`, `ReleaseInventory`, and `NonEquilibriumReleaseInventory`;
 - distributed: `OnePhasePipeLine`, `TwoFluidPipe`, drift-flux `TransientPipe`, `WaterHammerPipe`, the generic
@@ -591,11 +653,10 @@ one process system and coordinated multi-area process models, and restart eviden
 its closed snapshot. Concrete descendants and online-signal operation remain fail-closed.
 
 Transaction coverage applies to local instruments whose measured-value path calls
-`applySignalModifiers(...)`. `VolumeFlowTransmitter` is covered separately by the opt-in physical-scan contract below;
-its legacy direct-read path intentionally remains raw for compatibility. The total/oil/water level-transmitter families
-still return raw values without advancing inherited signal state, so they are intentionally not presented as
-transaction participants. Other state-owning analysers remain unaudited until all device-specific iteration, cache,
-configuration and binding state is covered.
+`applySignalModifiers(...)`. `VolumeFlowTransmitter` and the total/oil/water level-transmitter families are covered
+separately by opt-in physical-scan contracts below; their legacy direct-read paths intentionally remain raw for
+compatibility. Other state-owning analysers remain unaudited until all device-specific iteration, cache, configuration
+and binding state is covered.
 
 Passing this rollback gate does not qualify laboratory or online analyser accuracy, phase-sampling fidelity, wet-gas or
 metering standards, allocation, emissions or export-spec decisions, alarm/trip integrity, external I/O, safety action,
@@ -827,10 +888,11 @@ fail-closed in-memory orchestration and deterministic replay only; it does not q
 side-effect compensation, safety action, virtual commissioning, OTS behavior or adaptive timestep rejection.
 
 
-## Opt-in physical transmitter and flow-ratio scans
+## Opt-in physical transmitter, interface-level and flow-ratio scans
 
-A registered concrete `PressureTransmitter`, `TemperatureTransmitter`, `VolumeFlowTransmitter` or `FlowRatioMeter` can
-opt into one sample-and-hold update per physical transient step. The devices are disabled by default for compatibility. When enabled,
+A registered concrete `PressureTransmitter`, `TemperatureTransmitter`, `VolumeFlowTransmitter`, `FlowRatioMeter`,
+`LevelTransmitter`, `OilLevelTransmitter` or `WaterLevelTransmitter` can opt into one sample-and-hold update per physical
+transient step. The devices are disabled by default for compatibility. When enabled,
 `ProcessSystem` samples them after due events and INPUT field values have been applied and before equipment and controller
 execution. An equipment-owned or standalone controller, the measurement-history row and alarm evaluation then consume
 the same held value for that physical-step UUID.
@@ -856,8 +918,24 @@ with 1440.835 kg/hr peak, 123 s settling, 10836.375 kg/hr-s IAE and 22.298 perce
 mass, component and relative enthalpy-rate residuals are respectively 2.274e-13 kg/hr, 3.553e-15 mol/s and 1.054e-14.
 Changing the scan from 1.0 s to 0.5 s changes the 60 s flow by 0.653 kg/hr and opening by 0.023 percentage points.
 
+The three-phase interface pair binds to one `ThreePhaseSeparator`: `WaterLevelTransmitter` samples the water/oil
+interface and `OilLevelTransmitter` samples the total liquid height (oil/gas interface), both in metres from the vessel
+bottom. Each owns an independent stable transaction identity and held sample while both snapshots preserve the shared
+separator reference. With a 2 s signal-filter time constant and a 1 s step, a 0.4-to-0.8 m water-interface change gives
+0.557387736115 m and a 1.2-to-1.8 m total-liquid change gives 1.436081604172 m from the exact constant-input exponential.
+Two 0.5 s scans agree with each 1 s result within 1e-12 m. A 0.5 s scan with declared linear drifts of +0.02 and
+-0.01 m/s gives 0.360 and 1.095 m respectively. Tests also cover same-UUID idempotence, coordinated two-area
+`ProcessModel` rollback/replay with noise/filter/delay/drift, complete `ProcessSystem` transaction coverage, foreign
+snapshot rejection, fail-closed subclasses and shared-binding Java restart continuation.
+
+These interface signals reuse the separator's existing lumped phase inventories; they add no instrument chamber,
+bridle, displacer, nozzle-elevation, impulse-line or wet-leg inventory. The numerical contract therefore qualifies scan
+ordering and deterministic signal/transaction mechanics, not vendor technology, installation response, calibration,
+range selection, alarm/trip margins, voting, independence or SIL credit.
+
 Legacy direct `getMeasuredValue(...)` calls retain their prior behavior: pressure, temperature and flow ratio use the
-historical one-second-per-read modifier path, while flow remains an unmodified raw reading. Other instrument families
+historical one-second-per-read modifier path, while flow and all three level families remain unmodified raw readings.
+Other instrument families
 remain on their existing paths until separately audited. The device must be registered in the process measurement list to
 participate in the shared scan. Sample delay is a discrete scan delay, not a continuous transport delay. The synthetic
 stuck-FT case demonstrates that a frozen sensor can hide more than 300 kg/hr of actual error; it is a failed-control

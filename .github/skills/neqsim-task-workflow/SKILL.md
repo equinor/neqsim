@@ -1,7 +1,7 @@
 ---
 name: neqsim-task-workflow
 description: "The full NeqSim engineering task workflow that @solve-task orchestrates. USE WHEN: executing any Standard or Comprehensive task end to end - setup and scale classification, scope and research, deep analysis, notebooks with benchmark validation and uncertainty/risk, quality gates, report and work record, knowledge capture, task-type guidance, delegation, NeqSim Improvement Proposals and lessons learned. Load one phase section at a time."
-last_verified: "2026-12-06"
+last_verified: "2026-12-21"
 ---
 
 # NeqSim Task Workflow
@@ -42,6 +42,53 @@ should be able to recover the exact starting input from it.
 
 Do NOT paraphrase, summarise, or "clean up" the user's wording. Paste it as
 given. Never delete previous entries — only append.
+
+**`user_input.md` is an audit log, not a draft.** Never delete, recreate,
+overwrite or reorder it, and never edit the prompt under
+`<!-- ORIGINAL_USER_PROMPT -->` once it is seeded — not even to "fix" a
+paraphrase. If an earlier entry is wrong (for example the seeded prompt was an
+agent paraphrase, or a facility name was later corrected), leave it in place
+and append an entry to **section 6 (Corrections)** that quotes what was wrong,
+gives the verbatim correct text, and states who made the correction and when.
+`neqsim new-task` fingerprints the seeded prompt and the validator warns when it
+has changed or the log is missing.
+
+### Quality gates are protections, not configuration to tune
+
+`study_config.yaml` `quality_gates` (benchmark validation, work record,
+uncertainty, risk register, figure discussion, consistency checker, notebook
+execution, `minimum_figures`, human review) define what "done" means. **Never
+loosen a gate to make a task pass or to fit a smaller workflow** - not to
+`skip`/`optional`, not by lowering `minimum_figures`, not by removing a key.
+
+- A gate may be waived only when the user explicitly asks for it, or the user
+  approves your proposal after you have explained what the gate protects and
+  why it does not apply. An explicit selection in a user-supplied initial
+  configuration is approval for that selection: record its source and rationale
+  without asking again. Do not infer approval from silence or a generic request
+  for less work. Ask before changing agreed gates later; do not edit and explain
+  afterwards.
+- Record every approved waiver in `results.json` `gate_waivers` as
+  `{"gate", "reason", "approved_by"}`. The validator warns about any `skip`
+  without such an entry.
+- A gate that cannot be met is a **finding**, not a setting: leave the gate
+  as it is and record the reason in `results.json` limitations/`data_gaps`.
+- Changing the analysis engine (for example `notebooks.required: false` for a
+  script-backed study) does not change the gates. Keep the configuration
+  consistent: the validator flags `notebooks.required: false` together with
+  `quality_gates.notebook_execution: required` - resolve it with the user, or
+  report it in the final answer; never resolve it by silently relaxing the gate.
+
+### Report attempted, denied and partial edits plainly
+
+When an edit is denied by the user or a tool, it is **not applied**; do not
+retry it through another tool, a different patch shape, a shell command or a
+delete-and-recreate. After a multi-file patch fails or is partly denied,
+re-read each touched file to establish exactly which hunks landed before
+continuing. In the final answer, separate **applied** changes from **attempted
+but not applied** ones, describe destructive operations literally ("deleted and
+recreated `user_input.md`", not "corrected the log"), and list any
+inconsistency the partial edits left behind.
 
 ### All downloaded documents go INSIDE the task folder
 
@@ -188,7 +235,7 @@ checks before writing Step 1 content:
      Continuous Improvement Rule).
 3. **NeqSim codebase review (ALWAYS).** Before writing custom code, review the
    NeqSim codebase to find existing functionality that solves the task:
-   - Consult `neqsim-capability-map` and `CHANGELOG_AGENT_NOTES.md`, then use
+   - Consult `neqsim-capability-map`, then use
      `semantic_search` / `grep_search` / `file_search` over
      `src/main/java/neqsim/` for the relevant classes (equipment, EOS,
      standards, mechanical design).
@@ -240,7 +287,7 @@ checks before writing Step 1 content:
        --json --out step1_scope_and_research/agent_plan.json
    ```
 
-     Then search `CHANGELOG_AGENT_NOTES.md`, `src/main/java/neqsim/`, neighboring
+     Then search `src/main/java/neqsim/`, neighboring
      JUnit tests, and the locally resolved NeqSim dependency/JAR for the required
      equipment, thermodynamics, standards, safety, mechanical-design, and utility
      functionality. Verify constructors, method signatures, units, limitations,
@@ -446,7 +493,9 @@ notebooks:
      files are present.
 3. If `study.scale`, `report.depth`, `notebooks.plan`, `inputs.documents`, or
    `quality_gates` are set to anything other than `auto`, treat those values as
-   higher priority than scale inferred from the prompt.
+   higher priority than scale inferred from the prompt. The agent never lowers
+   a `quality_gates` value itself; see section 0.5 "Quality gates are
+   protections, not configuration to tune".
 4. If `inputs.documents_required` is true or `inputs.documents` lists source
   files, verify the files are under `step1_scope_and_research/references/`,
   classify them, extract relevant engineering data, normalize units/component
@@ -528,9 +577,8 @@ notebooks:
       `enterprise-stea-automation-agent` (it can build and run a local STEA project in
       the desktop client), keep the NeqSim result as the labelled screening case and
       record `economics_engine` in `notes.md`; otherwise use NeqSim economics only.
-   5. **Uncertainty scope**: Which parameters are most uncertain? Should Monte
-      Carlo use full NeqSim process simulations (slower, more accurate) or
-      simplified correlations (faster)?
+   5. **Uncertainty scope**: Which parameters matter to the decision, and what
+      validation supports the chosen uncertainty method?
    6. **Deliverables**: What output format — quick answer, notebook only, or full
       Word + HTML report? Are benchmarks against published data required?
    7. **Risk categories**: Which risk categories matter most (market, technical,
@@ -665,7 +713,6 @@ notebooks:
 
 6b. **Gather background knowledge** for the task:
    - Search the NeqSim codebase for existing classes/methods relevant to the task
-   - Check `CHANGELOG_AGENT_NOTES.md` for any recent API changes affecting this task
    - Use web search if available for engineering reference data
    - **Retrieve vendor documents** if the task references specific equipment tags.
      Load the enterprise skill `enterprise-stid-document-retrieval` (when installed) for document retrieval patterns:
@@ -1324,19 +1371,19 @@ tables. Schema and rules: `neqsim-professional-reporting` Principle 9a.
 
 ### Uncertainty & Risk Analysis (conditional)
 
-15b. Create a dedicated uncertainty/risk notebook for workflow, economics,
-  reserves/resource, concept selection, or when explicitly requested.
-  For smaller design/process/property tasks, uncertainty can be a compact
-  section in the main notebook unless deeper treatment is needed.
+15b. Analyze uncertainty when it is decision-relevant, required by the agreed
+  gates, or explicitly requested. Choose scenarios, analytical propagation,
+  Monte Carlo, or a validated surrogate according to the decision and evidence.
+  Document inputs, dependencies, method, validation and limitations. Report a
+  required analysis that cannot be completed as a limitation, not as passed.
 
-     **Core principle: use NeqSim process simulations, not simplified Python models.**
-     Every Monte Carlo iteration should run the same NeqSim equipment classes used
-     in the main analysis. Simplified correlations are only acceptable when NeqSim
-     has no equivalent class for that calculation.
+     Use the reference NeqSim model where appropriate. Analytical or surrogate
+     methods may be used when their domain and accuracy are checked against
+     independent evidence or representative reference-model cases, including
+     decision-relevant boundaries. Disclose discrepancies and do not extrapolate
+     or claim an accuracy the validation does not support.
 
      #### Uncertain Input Parameters (7–10 parameters typical)
-
-     Always include **resource/reserve estimates** as uncertain parameters:
 
      | Parameter Type | Example | Distribution | Required? |
      |----------------|---------|--------------|----------|
@@ -1348,25 +1395,9 @@ tables. Schema and rules: `neqsim-professional-reporting` Principle 9a.
      | OPEX | Annual operating cost | Triangular | Yes (if economics) |
      | Financial | Discount rate | Uniform | Optional |
 
-     #### Monte Carlo with NeqSim
-
-     ```python
-     # CORRECT: Full NeqSim process simulation per iteration
-     def run_neqsim_production(gip_volume, reservoir_pres, plateau_rate):
-         fluid = SystemSrkEos(273.15 + 75.0, reservoir_pres)
-         fluid.addComponent("methane", 0.90)
-         # ... add components, set mixing rule
-         reservoir = SimpleReservoir("res")
-         reservoir.setReservoirFluid(fluid.clone(), gip_volume, 1.0, 1e7)
-         well = WellFlow("well")
-         pipe = PipeBeggsAndBrills("export", well.getOutletStream())
-         # ... configure and run
-         return gas_rate_profile, gip_gsm3
-
-     # WRONG: Simplified Python model
-     def run_simple_decline(gip_volume, plateau_rate):
-         return plateau_rate * np.exp(-decline_rate * years)  # NO!
-     ```
+     When using Monte Carlo, state the sampled distributions, correlations,
+     random seed, failures and percentile convention; demonstrate convergence
+     of the decision-relevant outputs.
 
      #### Performance Optimisation Patterns
 
@@ -1388,10 +1419,10 @@ tables. Schema and rules: `neqsim-professional-reporting` Principle 9a.
      backends for the interactions a tornado cannot see. Prefer it over
      re-implementing the loop.
 
-    #### Minimum Simulation Count (when Monte Carlo is used)
+    #### Simulation Count (when Monte Carlo is used)
 
-     - **With NeqSim simulations:** N ≥ 200 (each takes ~0.5–1.0 sec)
-     - **Simplified models only:** N ≥ 1000
+     Select and report a sample count supported by a convergence check; a fixed
+     count alone is not evidence that tail probabilities or quantiles converged.
 
      #### Tornado Sensitivity (Smart Classification)
 
@@ -1897,7 +1928,7 @@ Document the independent check in `step2_analysis/notes.md` under a
 
 ### Type E — Feature Tasks
 - Search existing source code first to avoid duplication
-- **Implement the Java class** with complete JavaDoc (Java 8 compatible)
+- **Implement the Java class** with complete JavaDoc (Java 17 core target)
 - Write JUnit 5 tests that validate against known physical results
 - Build with `mvnw.cmd package -DskipTests` to verify compilation
 - Write a notebook showing the new feature in action
@@ -2169,28 +2200,28 @@ void testBasicCase() {
 **Estimated complexity:** Small (1-2 days) / Medium (3-5 days) / Large (1-2 weeks)
 ```
 
-### 6.3 — Implementation During Task (MANDATORY, not optional)
+### 6.3 — Implementation During Task (when appropriate)
 
-A gap that blocked or slowed THIS task is closed in THIS task. Deferring it to a
-proposal is only acceptable when the fix is genuinely larger than the task
-itself — and then the NIP must say why.
+Assess whether implementing a gap is appropriate within the task and authorized
+scope. Otherwise record its impact, any workaround and proposed follow-up.
+Do not present an unvalidated workaround as a validated result.
 
-For a NeqSim gap:
+When implementing a NeqSim gap:
 
-1. **Implement the Java class** under the appropriate package (Java 8 only)
+1. **Implement the Java class** under the appropriate package using Java 17 features and APIs
 2. **Write complete JavaDoc** (per MANDATORY requirements)
 3. **Add a JUnit 5 test** with physical validation
 4. **Format**: `./mvnw spotless:apply` (Windows: `mvnw.cmd spotless:apply`), then verify `./mvnw test -Dtest=...`. CI runs `spotless:check` and fails on any unformatted file; use the wrapper, never bare `mvn`.
 5. **Use the new class** in the task notebook — a class nothing calls is not evidence
-6. **Include in the PR** as a NeqSim contribution before the task closes
+6. Prepare a NeqSim contribution when authorized and appropriate.
 
-For an agent or skill gap (a wrong/missing API recipe, an undocumented gotcha, a
+When fixing an agent or skill gap (a wrong/missing API recipe, an undocumented gotcha, a
 missing hand-off between two skills, a useful new composition): edit the
 `SKILL.md` / `*.agent.md` in the right repo — community content stays
 plant-agnostic, site-specific detail goes to the enterprise repos — and update
 the "Loaded skills" / router guidance if the pipeline changed.
 
-Then record it in **both** places, every task:
+Record identified gaps and changes in **both** places:
 
 - `step1_scope_and_research/neqsim_improvements.md` → section 1 "Delivered"
 - `results.json` → `improvements` array, e.g.
@@ -2206,7 +2237,7 @@ Then record it in **both** places, every task:
 
 If nothing needed changing, say so explicitly — `validate_task_results.py`
 warns on a silent record, because silence means the question was never asked.
-Never ask the user for permission to do this step.
+Publishing changes requires the user's authorization.
 
 This turns every task into a potential NeqSim enhancement — the development
 flywheel: **task → gap → implementation → better next task**.
@@ -2404,7 +2435,7 @@ Add these sections to the report (as `manual_sections` entries in
 ## 8 ── CRITICAL RULES
 
 0. **NeqSim API first.** Every thermodynamic property, flash calculation, process simulation, and equipment sizing must use NeqSim Java classes (via `neqsim_dev_setup.py`/`ns.*` in task notebooks, runner scripts, or JUnit tests). Never substitute a simplified Python correlation, regression, or hand-formula when a NeqSim class exists for the same calculation. Search the Java source first. If no class exists, that is a gap — see Rule 21.
-1. **Create a task folder under the resolved task root FIRST for new tasks — this is non-negotiable.** Always run `neqsim new-task "TITLE" --type X --author "Agent" --prompt "<verbatim user request>"` before writing any files. For resume requests, read the existing task's `progress.json` first instead of creating a duplicate. ALL deliverables (task_spec.md, executable calculations, notes.md, results.json, figures/) MUST be placed inside the generated task folder. Never write analysis files to the workspace root, `examples/`, or any other location. If the folder was not created for a new task, STOP and create it now.
+1. **For formal tasks, create a task folder under the resolved task root first.** Run `neqsim new-task "TITLE" --type X --author "Agent" --prompt "<verbatim user request>"` before writing task files. For resume requests, read the existing task's `progress.json` first instead of creating a duplicate. Keep all task deliverables inside that folder. A bounded, low-consequence answer without requested artifacts may use the agent's Quick Answer Fast Path instead.
 2. **Scale to the task.** Quick tasks get minimal ceremony. Comprehensive tasks get full documentation. Don't over-engineer a simple property lookup or under-deliver a field development study.
 3. **Fill in the task spec.** Standards, methods, and deliverables must be defined in `task_spec.md` before analysis. For Quick scale, only essential fields.
 4. **Deep analysis before code (when applicable).** For high-consequence Design/Development tasks, write `analysis.md` before coding. For Screening tasks, a condensed analysis in notes.md is sufficient.
@@ -2424,7 +2455,7 @@ Add these sections to the report (as `manual_sections` entries in
 18. **After first draft, always self-review calculations.** Before delivering, re-read every formula cell and check: correct signs (revenue positive, cost negative in cash flow), no double-counting (CAPEX in both investment and operating cost), correct time indexing (year-0 vs year-1), tax model matches the jurisdiction's actual law.
 19. **Units matter.** Kelvin for constructors, unit strings for setters. Always state units in output.
 20. **No `pip install neqsim` for local task notebooks or runner scripts.** Use `neqsim_dev_setup.py` and `ns.*`/`ns.JClass(...)` so runner jobs use workspace Java classes.
-21. **Extend NeqSim when gaps are found.** When a task needs a capability NeqSim lacks, don't just work around it — write a NIP in `neqsim_improvements.md`, and when feasible within the session, implement the new Java class with complete JavaDoc and JUnit tests. This is a primary output of the agent, not a side activity. For minor one-off gaps, document the limitation and Python workaround used.
+21. **Record NeqSim gaps.** Document material gaps, limitations and workarounds in `neqsim_improvements.md`. Implement an improvement with JavaDoc and JUnit tests when appropriate to the task and authorized scope; otherwise record follow-up.
 22. **Engineering interpretation matters.** Reports should explain what results mean, not just what the numbers are. In Design/Development mode, every key result needs context, implication, and recommendation. In Screening mode, brief interpretation of key findings is sufficient.
 23. **Answer the insight questions.** When Phase 1.5 was performed, engineering insight questions should be explicitly answered in the report conclusions.
 24. **Discuss key figures proportionately.** Provide discussion cells for all decision-critical figures, and for all figures in Design/Development mode deliverables. Populate `figure_discussion` accordingly.

@@ -67,6 +67,19 @@ process.run();
 
 ## Steady-to-Dynamic Handoff
 
+External mass balance can close while an internal loop is still drifting:
+the return cancels at the flowsheet boundary. For each tear, retain the inlet
+guess **before** the iteration updates it and compare it with the calculated
+return at the same boundary. Check component rates, temperature and pressure
+against the specified tolerances. Two references to the same updated stream
+cannot establish closure.
+
+When a heater or pressure sweep produces a sharp rise in recycle relative to
+fresh feed, replay the point from an independent initial state and check
+equipment capacity. High circulation alone does not prove divergence. Do not
+initialize a transient from a point with unresolved residuals, even if the
+process quality gate passed.
+
 Use the same `Recycle` object for the converged steady state and the following
 transient. In steady state, `ProcessSystem` iterates the tear stream with the
 configured direct-substitution, Wegstein, or Broyden method. In transient mode,
@@ -110,8 +123,8 @@ recycle.setTolerance(1e-6);
 // Separate tolerances for flow and composition
 recycle.setFlowTolerance(1e-4);
 recycle.setCompositionTolerance(1e-6);
-recycle.setTemperatureTolerance(0.1);  // K
-recycle.setPressureTolerance(0.01);    // bar
+recycle.setTemperatureTolerance(0.1);  // percent
+recycle.setPressureTolerance(0.01);    // percent
 ```
 
 `setFlowTolerance()` retains its legacy units: **kg/s below 1 kg/s** loop
@@ -128,7 +141,7 @@ first when an absolute limit should govern convergence.
 
 ```java
 // Limit iterations
-recycle.setMaximumIterations(50);
+recycle.setMaxIterations(50);
 ```
 
 ### Damping
@@ -253,7 +266,7 @@ mixer.addStream(solventRecycle.getOutletStream());
 process.run();
 
 // Check convergence
-if (solventRecycle.isConverged()) {
+if (solventRecycle.solved()) {
     System.out.println("Recycle converged in " + 
         solventRecycle.getIterations() + " iterations");
 }
@@ -317,33 +330,39 @@ process.add(innerRecycle);
 
 ## Convergence Monitoring
 
-### Check Status
+### Trace components
+
+A trace component can double while the sum of absolute changes in mole
+fraction remains below the bulk tolerance. To check a specific species,
+configure its exact fluid name before solving. For example, after wiring
+the recycle and adding the units to the process, use the following calls.
 
 ```java
-// Check if converged
-boolean converged = recycle.isConverged();
-
-// Get number of iterations
-int iterations = recycle.getIterations();
-
-// Get current error
-double error = recycle.getError();
-
-System.out.println("Recycle status:");
-System.out.println("  Converged: " + converged);
-System.out.println("  Iterations: " + iterations);
-System.out.println("  Error: " + error);
+recycle.setComponentTolerance("methanol", 1e-4);
+process.run();
+boolean converged = recycle.solved();
+double methanolChange = recycle.getComponentFlowResidual("methanol");
 ```
 
-### Convergence History
+The residual compares the previous tear rate and the newly calculated return
+before Wegstein or Broyden acceleration. It uses total component molar flow
+across all phases. Divide the absolute difference by the larger absolute rate.
+Two zero rates give zero. A change from zero to a positive rate gives one.
+The example requires a change below 0.01 percent. Near zero this can be
+very strict, so check the actual rates and the process iteration limit.
 
-```java
-// Get convergence history for debugging
-double[] errorHistory = recycle.getErrorHistory();
-for (int i = 0; i < errorHistory.length; i++) {
-    System.out.println("Iteration " + i + ": error = " + errorHistory[i]);
-}
-```
+Every configured component must pass in addition to the bulk checks on an
+active loop. `setTolerance` changes the four bulk tolerances independently.
+Call `clearComponentTolerances()` to remove all component checks.
+
+The getter returns the last comparison. A repeated evaluation can legitimately
+give zero. A missing comparison, an unconfigured name or a low-flow bypass
+returns `NaN`. A configured name missing from the active return raises an
+error. A newly introduced species requires another pass before comparison.
+
+Use `getIterations()`, `getErrorComposition()`, `getErrorFlow()`,
+`getErrorTemperature()` and `getErrorPressure()` for the bulk diagnostics.
+Check external component balances separately, including each product phase.
 
 ---
 
@@ -371,7 +390,7 @@ recycle.setDampingFactor(0.8);
 ```java
 // Heavy damping for oscillating systems
 recycle.setDampingFactor(0.3);
-recycle.setMaximumIterations(100);
+recycle.setMaxIterations(100);
 ```
 
 ### Non-Convergence

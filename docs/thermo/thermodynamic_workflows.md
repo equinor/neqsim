@@ -10,7 +10,7 @@ bara unless an API call supplies another unit explicitly.
 
 ## Build, flash, and branch a characterized fluid
 
-The complete Java 8 program below adds database components and one TBP pseudo-component, loads
+The complete Java 17 program below adds database components and one TBP pseudo-component, loads
 mixture interaction parameters, performs a TP flash, initializes physical properties, and clones
 the flashed fluid for a second operating point. Run it with assertions enabled (`java -ea ...`).
 

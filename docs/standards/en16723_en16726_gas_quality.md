@@ -13,7 +13,7 @@ The two classes are coupled: EN 16723 Part 1 delegates its base-gas checks to an
 internal `Standard_EN16726` instance. Use them only after validating the exact class
 behavior below against the governing contract and standards editions.
 
-## Complete Java 8 example
+## Complete Java 17 example
 
 The fixture is a normalized dry biomethane composition. Assertions deliberately use
 only result keys implemented by the current classes.
@@ -87,17 +87,18 @@ overall mole fractions from phase 0.
 
 | Result key | Reported unit | Current calculation |
 | --- | --- | --- |
-| `WobbeIndex` or `WI` | MJ/m3 | Superior Wobbe index from the internal ISO 6976 calculation |
-| `GCV` or `grossCalorificValue` | MJ/m3 | Superior calorific value from the internal ISO 6976 calculation |
-| `relativeDensity` | dimensionless | Relative density from the internal ISO 6976 calculation |
-| `CO2`, `O2`, `H2` | mol% | Phase-0 overall mole fraction multiplied by 100 |
-| `H2S` | mg/m3 | Approximate H2S compound concentration at 0 °C and 1 atm |
+| `WobbeIndex`, `WI` or `SuperiorWobbeIndex` | MJ/m3 | Superior Wobbe index from the internal ISO 6976 calculation |
+| `GCV`, `grossCalorificValue` or `SuperiorCalorificValue` | MJ/m3 | Superior calorific value from the internal ISO 6976 calculation |
+| `relativeDensity` or `RelativeDensity` | dimensionless | Relative density from the internal ISO 6976 calculation |
+| `CO2`, `O2` (alias `oxygen`), `H2` | mol% | Phase-0 overall mole fraction multiplied by 100 |
+| `H2S`, `COS` | mg/m3 | Approximate individual compound concentrations at 0 °C and 1 atm |
 | `totalSulfur` | mg/m3 | Implementation proxy that adds approximate H2S and COS compound concentrations |
 | `water` | mg/m3 | Approximate water concentration at 0 °C and 1 atm |
 
 The two-argument getter ignores its unit argument. Use the fixed units returned by
-`getUnit(...)`; it does not convert results. Unknown result keys currently fall back
-to the Wobbe index, so validate keys before calling the generic getter.
+`getUnit(...)`. Unknown result keys raise `IllegalArgumentException` in both value
+getters and in `getUnit(...)`. Callers that relied on the old fallback should request
+`WobbeIndex` explicitly. Keys are case-sensitive.
 
 `isOnSpec()` applies the class's embedded Wobbe-index, relative-density, CO2, H2S,
 total-sulfur, O2, and H2 limits. It does **not** calculate or check water dew point,
@@ -122,7 +123,7 @@ Supported composition-result keys are `methane`, `methaneContent`, `CO2`, `O2`,
 those contaminants. Fluorine and chlorine limits exist internally but have no public
 result key. None of these trace-contaminant limits participates in `isOnSpec()`.
 
-As with EN 16726, the two-argument getter performs no conversion and an unknown key
+The EN 16723 two-argument getter performs no conversion. An unknown key in EN 16723 still
 falls back to the Wobbe index. Retrieve the coupled base screen with `getEN16726()`
 when the individual EN 16726 results are required.
 

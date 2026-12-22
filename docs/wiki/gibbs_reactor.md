@@ -7,7 +7,7 @@ description: "Run and qualify Gibbs free-energy equilibrium calculations with Ne
 
 ## Execution contract
 
-The example below is one complete Java 8 program. It uses an isothermal methane/oxygen fixture already exercised by the reactor regression suite. Temperatures are in K, pressure is absolute bara, and reported compositions are dimensionless mole fractions.
+The example below is one complete Java 17 program. It uses an isothermal methane/oxygen fixture already exercised by the reactor regression suite. Temperatures are in K, pressure is absolute bara, and reported compositions are dimensionless mole fractions.
 
 ```java
 package examples;
@@ -103,6 +103,17 @@ The zero-amount `CO2` and `water` entries deliberately make those products avail
 
 Select the enum form when possible. The string setter accepts only `"isothermal"` and `"adiabatic"` case-insensitively and rejects other values.
 
+For adiabatic `GibbsReactor` studies with reviewed formation data, select
+`setUseFormationEnthalpyBalance(true)` before running. Check `hasConverged()`,
+`getAdiabaticEnergyResidual()` in W and each element balance. A passing
+element-derived mass check can coexist with a failed stream-mass check
+when component molar masses are rounded. Report both.
+
+The legacy incremental temperature update remains the default. The opt-in
+balance requires formation data for every selected species. It checks the
+flashed outlet against the original feed and reports zero external heat only
+on convergence. Missing formation data cause an exception.
+
 ## Species ownership
 
 By default, `useAllDatabaseSpecies` is false. In that mode the caller owns the candidate-species list and should add allowed products at zero amount before running the reactor. Setting it true admits all species that the implementation can load from the packaged Gibbs database; that broader search can change the solution space and must be qualified for the intended chemistry.
@@ -131,7 +142,8 @@ Do not tighten tolerances or increase iteration limits merely to force a nominal
 | `getFinalConvergenceError()` | Final implemented convergence metric |
 | `getMassBalanceError()` | Relative stream-mass difference in percent |
 | `getElementMassBalanceError()` | Supported-element-derived relative mass difference in percent |
-| `getEnthalpyOfReactions()` | Cumulative implemented reaction-enthalpy diagnostic in kJ |
+| `getEnthalpyOfReactions()` | Isothermal heat input in kW, legacy adiabatic diagnostic or zero for converged formation-balanced adiabatic operation |
+| `getAdiabaticEnergyResidual()` | Flashed outlet minus feed on the formation basis in W, or NaN when unavailable |
 | `getTemperatureChange()` | Cumulative implemented temperature-change diagnostic in K |
 | `getPower("W"|"kW"|"MW")` | Signed heat-effect diagnostic in the requested supported unit |
 | `getGibbsEnergyHistory()` | Recorded iteration history for diagnostic review |

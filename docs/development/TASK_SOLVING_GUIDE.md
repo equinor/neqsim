@@ -311,6 +311,17 @@ consistency checks are missing, `python step3_report/generate_report.py` prints
 warnings and includes them in the generated report. Treat required warnings as
 blockers unless the task owner explicitly accepts the limitation.
 
+Quality gates are protections, not settings an agent tunes to make a task pass.
+A gate is weakened (`skip`, `optional` for a required gate, `minimum_figures:
+0`) only with the task owner's explicit approval, recorded in `results.json` as
+`gate_waivers: [{"gate", "reason", "approved_by"}]`; `validate_task_results`
+warns about any weakened gate without one. It also warns when a script-backed
+study (`notebooks.required: false`) keeps `notebook_execution: required` without
+declared `analysis.scripts`, and when the original prompt that `neqsim new-task`
+seeded into the append-only `user_input.md` has been edited or the log deleted
+(fingerprint in `.user_input_fingerprint.json`). Corrections to the log go to
+its section 6 (Corrections).
+
 By default, task notebooks use **NeqSim Runner** (`execution_engine:
 neqsim_runner`) instead of a shared VS Code/Jupyter kernel. Each notebook run is
 submitted through `neqsim_runner.agent_bridge.AgentBridge`, executed in an
@@ -455,7 +466,7 @@ you or the AI agent performs.
 ```
 AI reads:  CONTEXT.md           → repo map, build commands, constraints
            TASK_LOG.md          → similar past solutions
-           copilot-instructions → API rules, Java 8, patterns
+           copilot-instructions → API rules, Java 17, patterns
 ```
 
 **What you do:** Describe the task in natural language. The AI handles the rest.
@@ -521,7 +532,7 @@ Run the checklist:
 - Do tests pass? (`.\mvnw.cmd test -Dtest=YourTest`)
 - Are the numbers physically reasonable?
 - Does checkstyle pass? (`.\mvnw.cmd checkstyle:check`)
-- Java 8 compatible? (no `var`, `List.of()`, etc.)
+- Does Java code use language features available in its module target (Java 17 core, Java 21 MCP)?
 
 ### Phase 5: Log
 
@@ -686,7 +697,7 @@ Key patterns:
 
 | Aspect | Detail |
 |--------|--------|
-| Pattern | Mechanical Design section in `.github/copilot-instructions.md` |
+| Pattern | [Mechanical Design & Well Design](AGENT_REFERENCE.md#mechanical-design--well-design-mandatory) |
 | Design data | `src/main/resources/designdata/` |
 | AI agent | `@mechanical-design` |
 
@@ -810,7 +821,7 @@ The AI reads actual Java source files, so it:
 - Verifies method signatures before calling them (no hallucinated APIs)
 - Reads existing tests to match coding style
 - Checks `TASK_LOG.md` for prior solutions
-- Follows `copilot-instructions.md` rules (Java 8, JavaDoc, checkstyle)
+- Uses the rules in `AGENTS.md` (Java 17 core / Java 21 MCP, JavaDoc, Checkstyle)
 - Can run `mvnw.cmd test` and read the output
 
 ### What the AI Cannot Do (Limitations)
@@ -999,7 +1010,7 @@ Before considering a task done:
   - Densities in expected range (gas: 1–200 kg/m3, liquid: 500–1500 kg/m3)
   - Compressor outlet hotter than inlet
   - JT cooling positive for most gases
-- [ ] **Java 8**: No `var`, `List.of()`, `String.repeat()`, text blocks
+- [ ] **Java target**: Core targets Java 17; MCP server uses Java 21
 - [ ] **Style**: `.\mvnw.cmd checkstyle:check` passes
 - [ ] **JavaDoc**: All methods documented with `@param`, `@return`, `@throws`
 - [ ] **Logged**: Entry added to `docs/development/TASK_LOG.md`
@@ -1744,7 +1755,7 @@ Codex can run the **full workflow autonomously** — from task creation to PR �
 because:
 
 1. It reads `AGENTS.md` at the repo root for project-level instructions
-2. The `.openapi/codex.yaml` installs Java 8, Maven, Python, and `gh` CLI in the sandbox
+2. The `.openapi/codex.yaml` installs Java 21, Maven, Python, and `gh` CLI in the sandbox
 3. It can run terminal commands, create files, execute Python, and use `gh pr create`
 
 **One-shot prompt for Codex** (paste this into Codex Web or CLI):
@@ -1834,4 +1845,4 @@ gh pr create --title "Add [description]" --body "From task-solving workflow"
 | `docs/development/extending_thermodynamic_models.md` | Adding new EOS |
 | `docs/development/extending_physical_properties.md` | Adding property models |
 | `docs/development/jupyter_development_workflow.md` | Jupyter + Java dev loop |
-| `.github/copilot-instructions.md` | Full AI coding rules |
+| [AGENTS.md](../../AGENTS.md) | Shared agent instructions |

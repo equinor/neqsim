@@ -1,10 +1,16 @@
 ---
 name: neqsim-power-generation
 description: "Power generation patterns for NeqSim. USE WHEN: modeling gas turbines, steam turbines, HRSG, combined cycle systems, waste heat recovery, or calculating fuel gas consumption and thermal efficiency. Covers GasTurbine, SteamTurbine, HRSG, CombinedCycleSystem classes and heat integration with PinchAnalysis."
-last_verified: "2026-12-03"
+last_verified: "2026-12-19"
 ---
 
 # Power Generation with NeqSim
+
+For pure-water cycle calculations, use `SystemWaterIF97` with `PSflash` for
+the isentropic discharge and `PHflash` for the actual enthalpy target.
+Check the [steam-table limits](../../../docs/wiki/steam_tables_if97.md).
+For wet steam, verify the vapor phase before reporting `getBeta(0)` as quality.
+The thermo-fluid agent covers the reference state and unit checks.
 
 ## Integrated compression supplies
 
@@ -391,6 +397,16 @@ compressor shaft is modelled with `CompressorShaft.setGasTurbineUnitDriver` (see
 The vendor table overrides the linear lapse; keep the catalog only for slopes when vendor data exist.
 
 ### Linking turbine shaft to compressor demand
+
+For heat recovery use `getExhaustStream()` (not the legacy consumed-fuel
+outlet). Match fuel supply to the calculated demand. For direct transient
+drives use `configureShaft` with driver-only inertia, run equal-speed
+algebraic compressors before the driver and disable independent speed
+control. A type/name-only JSON declaration creates an unconfigured turbine.
+Supply `catalogModel` for operation and reference preceding `compressors`
+when using a `shaft`. Check `DynamicActivationResolver.resolve(gt)` for active configuration;
+`DYNAMIC_LUMPED` alone does not establish shaft readiness. See
+`docs/process/equipment/power_generation.md` for assumptions.
 
 Each `GasTurbineUnit` aggregates the live shaft demand from any number of
 `Compressor` objects in the same flowsheet — the dispatcher reads it on every

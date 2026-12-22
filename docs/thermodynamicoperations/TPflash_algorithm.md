@@ -325,6 +325,7 @@ The following flowchart shows the complete two-phase flash algorithm as implemen
 | `maxNumberOfIterations` | 50 | Maximum iterations per convergence loop |
 | Convergence tolerance | 1e-10 | Update threshold for substitution and Newton steps |
 | Gibbs increase tolerance | 1e-8 | Relative increase that triggers K-reset |
+| Direct normalized TPD limit | -1e-8 | Re-evaluate the fugacities of a normalized, downhill VLE trial. Require finite K values and a Rachford–Rice root strictly inside the phase-fraction interval before seeding the ordinary split. |
 | Supplementary stability TPD limit | -1e-6 | Accept a converged amplified-K or composition-perturbation trial only when its reduced TPD exceeds that SSI solve's residual/step resolution and the trial composition is non-trivial |
 | Low-pressure heavy-tail stability retry | Unconstrained cubic-EOS VLE, `P < 50 bar`, at least four active hydrocarbon/inert components, `z_methane >= 0.5`, `sum(z_i; T_ci > T + 80 K) >= 0.01`, active `Delta T_c >= 300 K`, and both Wilson sums `> 2.4` | Run up to five tangent-plane trials, including heavy/light composition perturbations. Use a non-trivial negative-TPD trial to start a material-balanced Newton solve. Transfer K-values only from a distinct equilibrium with lower Gibbs energy, closed component balances, and log-fugacity residual below `1e-8`. |
 | Ordinary water-rich refinement feed threshold | 0.01 mole fraction water | Avoid phase-search overhead for valid trace-water flashes. An already-active neutral aqueous split bypasses only this feed threshold when `max abs(Delta z_i)` is non-finite or above `1e-8`, allowing the bounded beta correction below without another stability calculation. An incipient trace-water GAS+OIL endpoint with `min(beta) <= 1e-4` also bypasses the threshold when its confirmed log-fugacity residual is non-finite or at least `1e-8`; the guarded candidate must then pass the strict feasibility and lower-Gibbs gates. |
@@ -551,13 +552,45 @@ history-independent. An outer flash that needs each inner result to be
 independent calls `Flash.discardSecondOrderSolver()` before the run, as
 `OptimizedVUflash` does for every trial state.
 
-**Newton step rejection.** If no line-search trial is accepted, the solver can
-take the shortest trial step (1/256). It discards that step if it moves any
-component by more than its feed amount $z_i$ or changes the phase fraction by
-more than one. The solver restores the previous iterate and reports the discard
-through `wasLastStepDiscarded()`. `TPflash` then takes a successive substitution
-step, and the next Newton iteration starts from that state. Smaller steps can
-cross the phase-fraction limit and enter endpoint recovery.
+**Safeguarded Newton steps.** The TP iteration uses a descent line search when a
+normalized tangent-plane trial supplies an interior split or a registered
+component has zero inventory. Each Armijo trial evaluates the reduced Gibbs
+energy with the trial amounts and their own fugacities. If the Hessian is
+indefinite, the Newton direction can point uphill. In that case the solver
+reverses the direction before backtracking. If all eight trials fail, it
+restores the previous iterate and reports the rejection through
+`wasLastStepDiscarded()`. `TPflash` takes a successive substitution step
+and restarts Newton from that state. When the relative change in phase
+amounts falls to $10^{-10}$ or less, the safeguarded step also checks
+the maximum absolute log-fugacity ratio using the accepted trial's cached
+fugacities. Both measures must meet the stopping tolerance.
+
+For a split initialized by the direct stability trial, the relative
+regularization of the active Hessian follows the squared maximum absolute
+log-fugacity residual, bounded between `1e-12` and `1e-8`. This allows smaller
+corrections to the vapor fraction near the phase boundary. When both the
+predicted Armijo decrease and the observed energy change are within eight
+units in the last place of the current reduced Gibbs energy, the trial must
+decrease the maximum log-fugacity residual.
+
+At 301.48 K and 80 bara, classic SRK gives a vapor mole fraction
+of 0.38858652 for a dry feed of 96 mol% CO₂, 1.5 mol% nitrogen, 1.5 mol%
+hydrogen and 1 mol% methane. The regression compares fresh and reverse
+pressure sweeps from 79.6 to 80.5 bara with an independent numerical solve
+of the same equilibrium equations at three pressures.
+
+The same feed has a calculated bubble pressure of 80.953811 bara at 301.48 K.
+At 80.94 bara a 1,000 kg/h stream yields about 7.015 kg/h of gas. At 80.96 bara
+the remaining liquid leaves through the liquid outlet. At 301.55 and 301.60 K
+the gas rates at 80.94 bara are 6.492 and 2.874 kg/h, respectively. The tests
+compare against a separate log-K and Rachford–Rice solve with the same EOS.
+These checks cover numerical consistency. See [dense SRK roots](../thermo/mathematical_models.md#dense-roots-in-standard-srk)
+for the single-phase labelling convention.
+
+**Other Newton steps.** The ordinary iteration retains its fixed-weight trial
+comparison and endpoint recovery. When all eight trials fail, it can take
+a step of 1/256 unless that step exceeds the feasible interval of a component
+or of the phase fraction. A discarded step triggers successive substitution.
 
 **Fresh-state stability recovery.** A fresh TP flash runs composition-perturbation
 tangent-plane trials when all of the following hold: pressure is below 50 bar; at least four active
@@ -635,6 +668,38 @@ $$\text{tm} = 1 - \sum_{i=1}^{N_c} W_i$$
 - If $\text{tm} \geq 0$ for all stationary points → **Stable** (single phase)
 - If $\text{tm} < 0$ for any stationary point → **Unstable** (phase split occurs)
 
+**Direct check near saturation.** A single normalized trial with negative TPD proves
+instability even before the trial reaches a stationary point. For eligible dry
+gas–oil trials and dry CO₂ feeds, the default flash can retain such a trial
+when the model supports direct seeding. Standard SRK qualifies at both the
+bubble and dew boundaries. A zero water entry leaves the dry path eligible.
+The ordinary screening estimate must be below `-1e-8`. A slow, distinct trial
+can stop short of a shallow minimum with a slightly positive estimate.
+After more than two acceleration intervals, a square-root-weighted residual
+norm $r<10^{-3}$, an estimate below $10r^2$ and an L1 composition distance
+from the feed above $10r$ allow two bounded extrapolations of the log
+weights. The second step updates the dominant-mode estimate from the
+observed response. These are numerical work limits for the additional
+search. In all cases the normalized TPD with fresh fugacities must be
+below `-1e-8`. The separate amplified-K iteration retains its `-1e-6`
+threshold on the reduced estimate.
+
+For a vapor trial, $K_i=\phi_i(\mathbf z)/\phi_i(\mathbf w)$.
+A liquid trial uses the reciprocal. Both $\sum_i z_i K_i$ and
+$\sum_i z_i/K_i$ must exceed one so that Rachford–Rice has an interior root.
+The flash uses these ratios only if the existing supplementary trials do not
+find a split. A zero feed fraction contributes nothing to either sum or to
+the TPD. Both the primary and supplementary trials use a finite floor
+for the logarithm of a zero feed fraction. This adds no material to the feed.
+
+In the two-phase Newton calculation, zero inventory fixes a component's amount
+in both phases at zero. The solver constrains its increment to zero and omits
+its logarithmic residual and Gibbs term. The remaining components keep the
+usual Newton step. For a second-phase fraction below `1e-4`, the Newton solver normalizes its composition
+by summing the component amounts $z_i-u_i$ directly. Here $u_i$ is the first
+phase inventory per mole of feed. This avoids magnifying rounding error by
+subtracting the first-phase fraction from one.
+
 ### 2.4 Solution Algorithm
 
 NeqSim implements a hybrid algorithm combining successive substitution with Newton's method:
@@ -698,6 +763,24 @@ To avoid converging to trivial solutions (identical to existing phases):
 $$\sum_i |w_i - x_i^{\text{existing}}| < \epsilon_{\text{trivial}}$$
 
 If the trial composition is too close to an existing phase, it is rejected.
+
+**Ammonia–water vapor trials**
+
+For a molecular ammonia–water binary in standard PR or SRK, a strongly
+attractive interaction can yield a dense feed and an ammonia-rich vapor
+trial. Before accepting a single phase, the solver checks the normalized
+trial against the feed tangent plane. It retains the fugacity ratios only
+when the tangent-plane distance is sufficiently negative and the
+Rachford–Rice equation has a root strictly between zero and one. The
+ordinary flash still determines the final phase amounts.
+
+For example, at 385 K, 15 bara and 40 mol% ammonia, PR with a specified
+classic interaction parameter of $-0.27$ gives liquid and vapor ammonia
+mole fractions near 0.3387 and 0.9366. The lever rule gives a vapor
+fraction near 0.1025. This is a consistency check for that parameter
+choice. It does not calibrate the interaction parameter or change the
+database default. See [Michelsen (1982), Part I, Stability](https://doi.org/10.1016/0378-3812(82)85001-2)
+for the tangent-plane criterion.
 
 ---
 
@@ -1999,7 +2082,9 @@ Commercial process simulators do not publish all implementation details, but pub
 - Multiphase stability cleanup merges two same-type liquid phases when their maximum component-composition difference
   is below `1e-6` and they are either a supported CPA duplicate or the two hydrocarbon roots beside an aqueous phase in
   a neutral cubic-EOS three-phase trial. Their phase fractions are added before the redundant phase is removed, so the
-  resulting two-phase endpoint retains material balance. Compositionally distinct gas/oil/aqueous equilibria remain
+  resulting two-phase endpoint retains material balance. The earlier density check applies the same composition
+  criterion to duplicate oil roots beside neutral water, even when no vapour remains. Otherwise it could discard
+  the larger oil inventory before the composition check. Compositionally distinct gas/oil/aqueous equilibria remain
   three phase.
 - A water-rich ordinary two-phase endpoint that fails the strict equilibrium gate can retain useful phase-composition
   information even when its cold multiphase candidate collapses to one phase. After that cold candidate is rejected,

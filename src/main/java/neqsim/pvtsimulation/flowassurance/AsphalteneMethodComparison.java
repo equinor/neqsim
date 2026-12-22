@@ -120,8 +120,8 @@ public class AsphalteneMethodComparison {
     report.append(String.format("│ Undersaturation:        %8.1f bar                          │%n",
         reservoirPressure - bubblePointPressure));
     report.append(String.format("│ In-situ Density:        %8.1f kg/m³                        │%n", inSituDensity));
-    report.append(String.format("│ API Gravity:            %8.1f                              │%n",
-        deBoerScreening.getAPIGravity()));
+    report.append(String.format("│ In-situ API equivalent: %8.1f                              │%n",
+        deBoerScreening.getInSituAPIEquivalent()));
     report.append("└────────────────────────────────────────────────────────────────┘\n\n");
 
     // Section 2: SARA Analysis (independent)

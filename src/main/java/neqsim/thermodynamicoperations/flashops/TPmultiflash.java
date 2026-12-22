@@ -19,6 +19,7 @@ import neqsim.chemicalreactions.chemicalreaction.ChemicalReactionDataSource;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.thermo.system.SystemFurstElectrolyteEos;
 import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
@@ -66,6 +67,8 @@ public class TPmultiflash extends TPflash {
   private static final int MAX_RERUN_DEPTH = 4;
   /** Exact reaction-adjusted overall species inventory during coupled phase/chemical equilibrium. */
   private transient double[] reactiveOverallMoles;
+  /** Keep the entry decision fixed while stability trials change the active phases and strip ions. */
+  private transient volatile boolean standardBrineInventory;
   /** Normalized reaction-adjusted species fractions used by the multiphase beta equations. */
   private transient double[] reactiveOverallFractions;
   /** True only while refining an existing split on the restored non-reactive ionic inventory. */
@@ -145,7 +148,7 @@ public class TPmultiflash extends TPflash {
         // Stability trials can activate stored phases containing ions stripped from the feed.
         // Clear them on every molecular-basis update, before normalization dilutes the molecules.
         if (isIon(i) && overallFraction <= 1.0e-100) {
-          system.getPhase(k).getComponent(i).setx(1.0e-50);
+          system.getPhase(k).getComponent(i).setx(overallFraction == 0.0 ? 0.0 : 1.0e-50);
           continue;
         }
         if (overallFraction > 1e-100) {
@@ -3247,7 +3250,8 @@ public class TPmultiflash extends TPflash {
    * @return true for a coupled reactive route
    */
   private boolean isCoupledReactiveInventoryFlash() {
-    return system.isChemicalSystem() && (system.getHydrateCheck() || supportsCoupledCarbonateFlash(system));
+    return system.isChemicalSystem()
+        && (standardBrineInventory || system.getHydrateCheck() || supportsCoupledCarbonateFlash(system));
   }
 
   /**
@@ -3501,6 +3505,9 @@ public class TPmultiflash extends TPflash {
     int aqueousPhaseNumber = 0;
     enhancedStabilityChecked = false;
     betaSolveStalled = false;
+    // Standard brines retain TPflash's final chemical refinement on the conserved phase split.
+    standardBrineInventory = system.getClass() == SystemElectrolyteCPAstatoil.class
+        && ((SystemElectrolyteCPAstatoil) system).supportsStandardBrineInventory();
     if (isCoupledReactiveInventoryFlash()) {
       initializeReactiveOverallInventory();
     }
@@ -3512,7 +3519,9 @@ public class TPmultiflash extends TPflash {
     // reaction-adjusted species inventory to the phase-fraction solve.
     double[] ionFreeOverallZ = null;
     double[] legacyIonicZ = null;
-    boolean hasIons = system.hasIons();
+    // Stripping replaces ionic fractions with numerical seeds. With no ionic inventory
+    // there is nothing to restore, and those seeds would become part of the feed.
+    boolean hasIons = system.isChemicalSystem() ? system.hasIons() : system.hasIonicInventory();
     boolean useIonFreeFlash = hasIons && (!system.isChemicalSystem() || isCoupledReactiveInventoryFlash());
 
     // Coupled and non-reactive electrolyte flashes stay on a normalized molecular basis until conservative
@@ -3887,23 +3896,8 @@ public class TPmultiflash extends TPflash {
                 maxCompDiffDup = Math.max(maxCompDiffDup,
                     Math.abs(system.getPhase(i).getComponent(k).getx() - system.getPhase(j).getComponent(k).getx()));
               }
-              // Merge the phase fractions (mass-conserving) only when the two
-              // phases are genuine
-              // composition duplicates AND the system still contains a
-              // genuine vapour (GAS) phase.
-              // A redundant duplicate that appears alongside a dominant
-              // vapour phase (e.g. the
-              // trace oil at a dew point in the UMR-PR-UMC trace oil-dropout
-              // regression) must have
-              // its mass merged back into its twin so the trace liquid is not
-              // halved. When NO gas
-              // phase is present the multiphase flash has collapsed to a
-              // vapour-less trivial
-              // solution (e.g. three identical liquid phases in
-              // TPFlashTest.testRun5); in that
-              // case discard one duplicate and let the bounded rerun
-              // re-separate the genuine
-              // phases.
+              // A trace liquid beside a real vapour must retain its inventory (UMR-PR-UMC).
+              // Without gas, keep the bounded rerun for collapsed trials such as TPFlashTest.testRun5.
               boolean systemHasGasPhase = false;
               for (int p = 0; p < system.getNumberOfPhases(); p++) {
                 if (system.getPhase(p).getType() == PhaseType.GAS) {
@@ -3911,7 +3905,12 @@ public class TPmultiflash extends TPflash {
                   break;
                 }
               }
-              boolean genuineDuplicate = maxCompDiffDup < 1.0e-4 && systemHasGasPhase;
+              // The composition pass below also merges duplicate oil roots in neutral oil/water
+              // flashes. Do not discard either oil inventory here just because the gas is gone.
+              boolean duplicateOil = maxCompDiffDup < 1.0e-6 && system.getNumberOfPhases() == 3
+                  && system.getPhase(i).getType() == PhaseType.OIL && system.getPhase(j).getType() == PhaseType.OIL
+                  && system.hasPhaseType(PhaseType.AQUEOUS) && !hasIons && !system.isChemicalSystem();
+              boolean genuineDuplicate = (maxCompDiffDup < 1.0e-4 && systemHasGasPhase) || duplicateOil;
               // Protect aqueous phase in ionic systems from trivial-solution
               // removal
               if (hasIons && system.getPhase(j).getType() == PhaseType.AQUEOUS) {

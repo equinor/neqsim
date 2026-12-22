@@ -88,17 +88,15 @@ public class TestUMRPRU {
     // testSystem.saveFluid(30, "Norne");
     testSystem.display();
     testSystem.init(3);
-    double cp = testSystem.getPhase(1).getCp();
+    testSystem.getPhase(1).getCp();
 
     testSystem.setTemperature(testSystem.getTemperature() + 0.001);
     testSystem.init(3);
-    double ent1 = testSystem.getPhase(1).getEnthalpy();
+    testSystem.getPhase(1).getEnthalpy();
 
     testSystem.setTemperature(testSystem.getTemperature() - 0.002);
     testSystem.init(3);
-    double ent2 = testSystem.getPhase(1).getEnthalpy();
-
-    double numCp = (ent1 - ent2) / 0.002;
+    testSystem.getPhase(1).getEnthalpy();
 
     // logger.info("Cp " + cp + " numCp " + numCp);
     // logger.info("entropy " + testSystem.getPhase(1).getEntropy());

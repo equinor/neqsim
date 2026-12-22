@@ -7,7 +7,7 @@ Usage in any notebook::
     ns = neqsim_init(recompile=True)   # cell 1: start JVM
     ns = neqsim_classes(ns)            # cell 2: import classes
 
-    # Use classes from target/classes, with dependencies from target JAR or Maven classpath
+    # Use compiled module classes with dependencies from the Maven runtime classpath
     fluid = ns.SystemSrkEos(273.15 + 25.0, 60.0)
 
 Re-running the init cell after editing Java code will compile, restart
@@ -107,7 +107,13 @@ def _find_packaged_jars():
 
 
 def _is_source_checkout(root):
-    return root is not None and (Path(root) / "pom.xml").exists()
+    # A cone-mode checkout of devtools also contains the top-level POM but
+    # lacks the Java tree. Select the packaged path before attempting Maven.
+    return (
+        root is not None
+        and (Path(root) / "pom.xml").is_file()
+        and (Path(root) / "src/main/java").is_dir()
+    )
 
 
 # Representative class used to find where the running JVM loaded NeqSim from.
@@ -273,7 +279,9 @@ def _long_path(path):
     # Generated NeqSim class names exceed MAX_PATH on Windows without the extended prefix.
     text = str(Path(path).resolve())
     if os.name == "nt" and not text.startswith("\\\\?\\"):
-        text = "\\\\?\\UNC\\" + text[2:] if text.startswith("\\\\") else "\\\\?\\" + text
+        text = (
+            "\\\\?\\UNC\\" + text[2:] if text.startswith("\\\\") else "\\\\?\\" + text
+        )
     return text
 
 
@@ -396,12 +404,33 @@ def find_task_dir(start=None):
     return start_path
 
 
+def _has_legacy_embedded_mcp_outputs(root):
+    """Detect MCP classes left in core by a pre-module build."""
+    core = root / "target" / "classes" / "neqsim" / "mcp"
+    return (core / "runners" / "FlashRunner.class").is_file() or (
+        core / "engineering-coverage.json"
+    ).is_file()
+
+
+def _mcp_module_root(root):
+    """Return the MCP server module directory in the checkout."""
+    module_root = root / "neqsim-mcp-server"
+    if (module_root / "pom.xml").is_file():
+        return module_root
+    raise FileNotFoundError(
+        f"No MCP runner module found under {root}; expected neqsim-mcp-server."
+    )
+
+
 def _run_compile(root):
-    """Run mvnw compile and raise on failure."""
+    """Compile core and the MCP server, cleaning stale embedded MCP outputs."""
     print("Compiling... ", end="", flush=True)
     mvnw = root / "mvnw.cmd" if os.name == "nt" else root / "mvnw"
+    _mcp_module_root(root)
+    goals = ["clean", "compile"] if _has_legacy_embedded_mcp_outputs(root) else ["compile"]
+    command = [str(mvnw), "-Pserver", "-pl", ":neqsim-mcp-server", "-am", *goals, "-q"]
     result = subprocess.run(
-        [str(mvnw), "compile", "-q"],
+        command,
         cwd=str(root),
         capture_output=True,
         text=True,
@@ -409,6 +438,8 @@ def _run_compile(root):
         env={**os.environ, "JAVA_HOME": os.environ.get("JAVA_HOME", "")},
     )
     if result.returncode == 0:
+        # Re-resolve runtime dependencies after a successful compile or kernel restart.
+        (root / "target" / "neqsim-dev-classpath.inputs").unlink(missing_ok=True)
         print("OK")
     else:
         print("FAILED")
@@ -424,16 +455,59 @@ def _has_compiled_classes(classes_dir):
 
 def _build_dependency_classpath(root):
     """Build and return Maven runtime dependency classpath entries."""
+    root = root.resolve()
     target_dir = root / "target"
     target_dir.mkdir(exist_ok=True)
     classpath_file = target_dir / "neqsim-dev-classpath.txt"
-    if not classpath_file.exists():
+    inputs_file = target_dir / "neqsim-dev-classpath.inputs"
+    inputs = [
+        root / "pom.xml",
+        root / "pom-process.xml",
+        root / "neqsim-mcp-server" / "pom.xml",
+        root / ".mvn" / "wrapper" / "maven-wrapper.properties",
+        root / "mvnw",
+        root / "mvnw.cmd",
+        root / ".mvn" / "maven.config",
+        root / ".mvn" / "jvm.config",
+    ]
+    digest = hashlib.sha256()
+    for path in inputs:
+        digest.update(str(path.relative_to(root)).encode("utf-8"))
+        if path.is_file():
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    # Profiles and dependency resolution can depend on the selected JDK and
+    # Maven command-line options, even when the checkout has not changed.
+    for name in ("JAVA_HOME", "MAVEN_ARGS", "MAVEN_OPTS"):
+        digest.update(name.encode("utf-8"))
+        value = os.environ.get(name)
+        digest.update(b"\x00" if value is None else b"\x01")
+        if value is not None:
+            digest.update(hashlib.sha256(value.encode("utf-8")).digest())
+    fingerprint = digest.hexdigest()
+
+    def read_entries():
+        if not classpath_file.is_file():
+            return []
+        text = classpath_file.read_text(encoding="utf-8").strip()
+        return [entry for entry in text.split(os.pathsep) if entry]
+
+    entries = read_entries()
+    if (
+        not entries
+        or not all(Path(entry).is_file() for entry in entries)
+        or not inputs_file.is_file()
+        or inputs_file.read_text(encoding="utf-8").strip() != fingerprint
+    ):
+        inputs_file.unlink(missing_ok=True)
+        classpath_file.unlink(missing_ok=True)
         print("Building Maven dependency classpath... ", end="", flush=True)
         mvnw = root / "mvnw.cmd" if os.name == "nt" else root / "mvnw"
         result = subprocess.run(
             [
                 str(mvnw),
                 "-q",
+                "-pl",
+                ":neqsim-process",
                 "dependency:build-classpath",
                 f"-Dmdep.outputFile={classpath_file}",
                 f"-Dmdep.pathSeparator={os.pathsep}",
@@ -449,9 +523,12 @@ def _build_dependency_classpath(root):
             print(result.stdout)
             print(result.stderr)
             raise RuntimeError("Maven dependency classpath generation failed")
+        entries = read_entries()
+        if not entries or not all(Path(entry).is_file() for entry in entries):
+            raise RuntimeError("Maven generated an empty or incomplete dependency classpath")
+        inputs_file.write_text(fingerprint + "\n", encoding="utf-8")
         print("OK")
-    text = classpath_file.read_text(encoding="utf-8").strip()
-    return [entry for entry in text.split(os.pathsep) if entry]
+    return entries
 
 
 def neqsim_init(
@@ -527,12 +604,21 @@ def neqsim_init(
     if verbose:
         print(f"NeqSim project root: {root}")
 
-    _ensure_jvm_available(verbose)
+    module_root = _mcp_module_root(root)
+    mcp_classes_dir = module_root / "target" / "classes"
 
     # If JVM is already running, handle based on recompile flag
     if jpype.isJVMStarted():
+        from java_locator import parse_java_major
+
+        running_major = parse_java_major(
+            str(jpype.JClass("java.lang.System").getProperty("java.specification.version"))
+        )
+        if running_major is None or running_major < 21:
+            raise RuntimeError("The checkout MCP classes require Java 21 or newer; restart the JVM.")
         if recompile:
             # Must restart to reload freshly compiled classes
+            _ensure_checkout_jdk()
             print(
                 "JVM already running — compiling before kernel restart... ",
                 end="",
@@ -550,34 +636,33 @@ def neqsim_init(
             ns = types.SimpleNamespace()
             ns.PROJECT_ROOT = root
             ns.JClass = jpype.JClass
-            return _attach_source(ns, root / "target" / "classes", reused=True)
+            _attach_source(ns, root / "target" / "classes", reused=True)
+            _verify_mcp_runner_source(mcp_classes_dir, reused=True)
+            return ns
 
+    jvm_library = _ensure_checkout_jdk()
     classes_dir = root / "target" / "classes"
     resources_dir = root / "src" / "main" / "resources"
 
-    if recompile or not _has_compiled_classes(classes_dir):
+    if (
+        recompile
+        or _has_legacy_embedded_mcp_outputs(root)
+        or not _has_compiled_classes(classes_dir)
+        or not (mcp_classes_dir / "neqsim" / "mcp" / "runners" / "FlashRunner.class").is_file()
+    ):
         _run_compile(root)
 
-    # The shade plugin produces the shaded JAR as the main artifact
-    # (neqsim-X.Y.Z.jar) and renames the original to original-neqsim-X.Y.Z.jar.
-    # Exclude original-*, -sources, -javadoc JARs.
-    all_jars = sorted(root.glob("target/neqsim-*.jar"))
-    shaded_jars = [
-        j
-        for j in all_jars
-        if not j.name.startswith("original-")
-        and "-sources" not in j.name
-        and "-javadoc" not in j.name
+    # Prefer the owning module; the migration compile above removes stale
+    # pre-reactor core output and packaged artifacts before JVM startup.
+    classpath = [
+        str(mcp_classes_dir),
+        str(module_root / "src" / "main" / "resources"),
+        str(classes_dir),
+        str(resources_dir),
     ]
-    classpath = [str(classes_dir), str(resources_dir)]
-    if shaded_jars:
-        # Use the existing shaded JAR for dependencies when available. Fresh
-        # NeqSim classes still come first from target/classes.
-        classpath.append(str(shaded_jars[-1]))
-    else:
-        # No package step required: target/classes supplies NeqSim classes and
-        # Maven supplies runtime dependency JARs directly.
-        classpath.extend(_build_dependency_classpath(root))
+    # MCP runner classes use the core runtime dependencies; the server starts separately.
+    # Never put a stale packaged NeqSim artifact on a source-checkout classpath.
+    classpath.extend(_build_dependency_classpath(root))
     if extra_classpath:
         classpath.extend(extra_classpath)
 
@@ -588,7 +673,7 @@ def neqsim_init(
 
     # Suppress Java 22+ restricted method warnings from JPype native access
     jvm_args = _jvm_args()
-    jpype.startJVM(*jvm_args, classpath=classpath, convertStrings=convert_strings)
+    jpype.startJVM(jvm_library, *jvm_args, classpath=classpath, convertStrings=convert_strings)
     if verbose:
         print(f"\nJVM started: {jpype.getDefaultJVMPath()}")
 
@@ -620,6 +705,66 @@ def _jvm_args():
         # Version probing is optional; keep the default JVM arguments when it fails.
         pass
     return args
+
+
+def _ensure_checkout_jdk():
+    """Select a working JDK 21+ for the checkout's MCP classes and Maven build."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from java_locator import find_jdk_installs, inspect_jdk
+
+    current = os.environ.get("JAVA_HOME", "").strip()
+    install = inspect_jdk(current, min_major=21) if current else None
+    if install is None:
+        candidates = find_jdk_installs(min_major=21)
+        if not candidates:
+            raise RuntimeError(
+                "The checkout MCP classes require a working JDK 21 or newer. "
+                "Run devtools/java_locator.py to find an installed JDK."
+            )
+        install = candidates[0]
+    os.environ["JAVA_HOME"] = install.home
+    return install.jvm_library
+
+
+def _verify_mcp_runner_source(classes_dir, reused=False):
+    """Require the running MCP runner to come from the requested checkout output."""
+    runner = Path(classes_dir).resolve() / "neqsim" / "mcp" / "runners" / "FlashRunner.class"
+    if not runner.is_file():
+        raise NeqSimSourceMismatchError(
+            f"MCP runner classes are missing from the requested build: {runner}"
+        )
+    try:
+        loaded = loaded_neqsim_source("neqsim.mcp.runners.FlashRunner")
+    except (AttributeError, TypeError) as error:
+        raise NeqSimSourceMismatchError(
+            "Cannot determine the source of neqsim.mcp.runners.FlashRunner; "
+            f"expected {Path(classes_dir).resolve()}."
+        ) from error
+    if loaded is None:
+        raise NeqSimSourceMismatchError(
+            "Cannot determine the source of neqsim.mcp.runners.FlashRunner; "
+            f"expected {Path(classes_dir).resolve()}."
+        )
+    requested = Path(classes_dir).resolve()
+    if loaded != requested:
+        raise NeqSimSourceMismatchError(
+            "The running JVM loaded neqsim.mcp.runners.FlashRunner from a different "
+            "build than requested.\n"
+            f"  requested: {requested}\n"
+            f"  loaded:    {loaded}\n"
+            "Restart Python (or the notebook kernel) to load the requested MCP classes."
+        )
+    if reused:
+        changed = changed_since_jvm_start(requested)
+        if changed is not None:
+            raise NeqSimStaleClassesError(
+                "The MCP runner classes were rebuilt after this JVM started; the JVM "
+                "still runs the old classes.\n"
+                f"  loaded source: {requested}\n"
+                f"  changed:       {changed}\n"
+                "Restart Python (or the notebook kernel), or call "
+                "neqsim_init(recompile=True) in a notebook."
+            )
 
 
 def _ensure_jvm_available(verbose=True):

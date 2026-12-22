@@ -13,44 +13,41 @@ jobs:
   source:
     name: Code health source contracts
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 2
           persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Check source contracts and unused locals
+        run: |
+          ./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process validate checkstyle:check pmd:check
+          ./mvnw -B -ntp -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
+          ./mvnw -B -ntp -f neqsim-mcp-server/pom.xml -Pcode-health-source validate checkstyle:check pmd:check
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.13"
           enable-cache: true
           cache-dependency-glob: devtools/uv.lock
-      - name: Select reviewed base-branch policy
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
-        run: |
-          if git cat-file -e "$BASE_SHA:.config/code-health-baseline.json" 2>/dev/null; then
-            git show "$BASE_SHA:.config/code-health-baseline.json" > "$RUNNER_TEMP/code-health-baseline.json"
-          else
-            echo "::notice::Initial baseline bootstrap; review its findings before merge."
-            cp .config/code-health-baseline.json "$RUNNER_TEMP/code-health-baseline.json"
-          fi
-      - name: Test debt checks, coding grader and scalar parser
+      - name: Test coding grader, analyzer input and discovery contracts
         run: >-
           uv run --project devtools --locked --group test python -m pytest -q
-          devtools/tests/code_health/test_code_health.py devtools/tests/code_health/test_coding_eval.py
-          devtools/tests/code_health/test_prepare_code_health_input.py
+          devtools/tests/code_health/test_coding_eval.py devtools/tests/code_health/test_prepare_code_health_input.py
           devtools/tests/discovery/test_verify_skills_agents.py devtools/tests/discovery/test_agent_frontmatter.py
-      - name: Reject new source and dependency findings
-        run: >-
-          uv run --project devtools --locked devtools/code_health.py
-          --baseline "$RUNNER_TEMP/code-health-baseline.json"
-          --output target/code-health-source.json
       - name: Retain source-health evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: code-health-source
-          path: target/code-health-source.json
+          path: |
+            target/checkstyle-result.xml
+            target/pmd-unused-locals/pmd.xml
+            neqsim-mcp-server/target/checkstyle-result.xml
+            neqsim-mcp-server/target/pmd-unused-locals/pmd.xml
           if-no-files-found: warn
 
   static:
@@ -62,77 +59,73 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 2
           persist-credentials: false
-      - name: Determine analyzer impact
-        id: impact
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
-        run: |
-          if [ "$EVENT_NAME" = pull_request ] && git diff --quiet "$BASE_SHA" HEAD -- src/main/java pom.xml devtools/code_health.py devtools/prepare_code_health_input.py devtools/spotbugs-neqsim-rules .config/code-health-baseline.json .config/neqsim-rules-baseline.json .github/workflows/ai-code-health.yml; then
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Set up Java for static analysis
-        if: steps.impact.outputs.run == 'true'
-        uses: actions/setup-java@v6
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "17.0.21+9"
+          java-version: "21"
           cache: maven
-      - uses: astral-sh/setup-uv@v10.4.2
-        if: steps.impact.outputs.run == 'true'
+      - name: Compile classes
+        env:
+          MAVEN_OPTS: -Xmx3072m
+        run: |
+          ./mvnw -B -ntp -pl :neqsim-process -am -DskipTests -Dmaven.javadoc.skip=true install
+          ./mvnw -B -ntp -f neqsim-mcp-server/pom.xml -DskipTests -Dmaven.javadoc.skip=true compile
+      - uses: actions/setup-python@v7
+        id: python
         with:
           python-version: "3.13"
-          enable-cache: true
-          cache-dependency-glob: devtools/uv.lock
-      - name: Select reviewed base-branch policy
-        if: steps.impact.outputs.run == 'true'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+      - name: Prepare reproducible SpotBugs input
+        id: prepare
+        run: python -B devtools/prepare_code_health_input.py
+      - name: Reject blocking SpotBugs findings
+        id: spotbugs-check
+        run: ./mvnw -B -ntp -f neqsim-mcp-server/pom.xml -Pcode-health-blocking spotbugs:check
+      - name: Verify complete MCP analyzer classpath
         run: |
-          if git cat-file -e "$BASE_SHA:.config/code-health-baseline.json" 2>/dev/null; then
-            git show "$BASE_SHA:.config/code-health-baseline.json" > "$RUNNER_TEMP/code-health-baseline.json"
-          else
-            echo "::notice::Initial baseline bootstrap; review its findings before merge."
-            cp .config/code-health-baseline.json "$RUNNER_TEMP/code-health-baseline.json"
-          fi
-          if git cat-file -e "$BASE_SHA:.config/neqsim-rules-baseline.json" 2>/dev/null; then
-            git show "$BASE_SHA:.config/neqsim-rules-baseline.json" > "$RUNNER_TEMP/neqsim-rules-baseline.json"
-          else
-            echo "::notice::Initial NeqSim rules baseline bootstrap; review its findings before merge."
-            cp .config/neqsim-rules-baseline.json "$RUNNER_TEMP/neqsim-rules-baseline.json"
-          fi
-      - name: Compile clean classes and generate PMD report
-        if: steps.impact.outputs.run == 'true'
-        run: ./mvnw -B -ntp -Pcode-health -DskipTests clean compile pmd:pmd
-      - name: Prepare canonical static-analysis input
-        if: steps.impact.outputs.run == 'true'
-        run: uv run --project devtools --locked devtools/prepare_code_health_input.py
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          report = Path("neqsim-mcp-server/target/spotbugsXml.xml")
+          root = ET.parse(report).getroot()
+          project = root.find("Project")
+          if project is None:
+              raise SystemExit("SpotBugs report has no project metadata")
+          errors = root.find("Errors")
+          missing = [] if errors is None else [
+              item.text for item in errors.findall("MissingClass") if item.text
+          ]
+          if missing:
+              raise SystemExit("SpotBugs could not resolve classes: " + ", ".join(missing))
+          classpath = [entry.text or "" for entry in project.findall("AuxClasspathEntry")]
+          for dependency in ("quarkus-mcp-server-stdio", "quarkus-mcp-server-http", "neqsim-process"):
+              if not any(dependency in entry for entry in classpath):
+                  raise SystemExit(f"SpotBugs classpath is missing {dependency}")
+          print(f"SpotBugs resolved all classes using {len(classpath)} auxiliary classpath entries.")
+          PY
+      - name: Report PMD findings
+        id: pmd-report
+        if: ${{ !cancelled() && (steps.spotbugs-check.outcome == 'success' || steps.spotbugs-check.outcome == 'failure') }}
+        run: ./mvnw -B -ntp -Pserver -DskipTests -DlinkXRef=false compile pmd:pmd
       - name: Install NeqSim SpotBugs rules
-        if: steps.impact.outputs.run == 'true'
+        id: detectors
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         run: ./mvnw -B -ntp -f devtools/spotbugs-neqsim-rules/pom.xml install
-      - name: Generate complete SpotBugs report
-        if: steps.impact.outputs.run == 'true'
-        run: ./mvnw -B -ntp -Pcode-health spotbugs:spotbugs
-      - name: Reject new high-priority analyzer findings
-        if: steps.impact.outputs.run == 'true'
+      - name: Report all SpotBugs findings
+        if: ${{ !cancelled() && steps.detectors.outcome == 'success' }}
         run: >-
-          uv run --project devtools --locked devtools/code_health.py
-          --tools pmd,spotbugs --pmd target/pmd.xml --spotbugs target/spotbugsXml.xml
-          --baseline "$RUNNER_TEMP/code-health-baseline.json"
-          --rules-baseline "$RUNNER_TEMP/neqsim-rules-baseline.json"
-          --output target/code-health-static.json
-      - name: Retain analyzer and health evidence
-        if: always() && steps.impact.outputs.run == 'true'
+          ./mvnw -B -ntp -f neqsim-mcp-server/pom.xml -Pcode-health -Dspotbugs.threshold=Low
+          -Dspotbugs.outputXmlFilename=spotbugs-all.xml spotbugs:spotbugs
+      - name: Retain analyzer reports
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: code-health-static
           path: |
-            target/code-health-static.json
             target/pmd.xml
-            target/spotbugsXml.xml
+            neqsim-mcp-server/target/pmd.xml
+            neqsim-mcp-server/target/spotbugs-all.xml
+            neqsim-mcp-server/target/spotbugsXml.xml
             target/code-health-input/manifest.json
           if-no-files-found: warn

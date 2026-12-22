@@ -2,23 +2,24 @@ package neqsim.standards.salescontract;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemGERGwaterEos;
 import neqsim.thermo.system.SystemInterface;
 
 /**
+ * Tests a sales contract check against a reference result.
+ *
  * @author ESOL
+ * @version 1.0
  */
 class BaseContractTest extends neqsim.NeqSimTest {
-  static SystemInterface testSystem = null;
-  static ContractInterface standard = null;
+  private static SystemInterface testSystem;
 
   /**
-   * @throws java.lang.Exception
+   * Builds the gas sample used for the sales contract check.
    */
   @BeforeAll
-  static void testRunCheck() {
+  static void setUp() {
     testSystem = new SystemGERGwaterEos(273.15 - 5.0, 20.0);
     testSystem.addComponent("methane", 0.9);
     testSystem.addComponent("ethane", 0.04);
@@ -31,32 +32,15 @@ class BaseContractTest extends neqsim.NeqSimTest {
     testSystem.addComponent("nitrogen", 0.022);
     testSystem.setMixingRule(8);
     testSystem.init(0);
-    standard = new BaseContract(testSystem, "UK-GSMR1996", "UK");
   }
 
   /**
-   * Test method
+   * Checks the reported value for the central terminal sales contract.
    */
   @Test
-  void testUKGSMR1996() {
-    standard.runCheck();
-    // standard.prettyPrint();
-  }
-
-  @Test
   void testUKGSMR19962() {
-    standard = new BaseContract(testSystem, "central", "Brazil");
+    ContractInterface standard = new BaseContract(testSystem, "central", "Brazil");
     standard.runCheck();
     assertEquals(2.18817727816606, Double.parseDouble(standard.getResultTable()[1][1]), 1e-6);
-    // standard.prettyPrint();
-  }
-
-  @Test
-  @Disabled
-  void testDisplay() {
-    standard.display();
-
-    BaseContract bc = new BaseContract();
-    bc.display();
   }
 }

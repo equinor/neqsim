@@ -1,6 +1,9 @@
 ---
 name: solve-task
+last_verified: "2026-12-21"
 description: "Solves process-engineering problems using the NeqSim Java API with proportional depth: quick answer-first calculations, notebook-backed studies, or full reports. Delivers auditable task folders with validation evidence, runner-executed notebooks/scripts, and reports when needed. When NeqSim lacks a needed capability, extends it with Java classes and tests."
+context_skills:
+- neqsim-physics-explanations
 required_skills:
 - neqsim-task-workflow
 - neqsim-setup
@@ -21,7 +24,12 @@ required_skills:
 - neqsim-root-cause-analysis
 argument-hint: "Describe the engineering task — e.g., 'JT cooling for rich gas at 100 bara', 'TEG dehydration sizing for 50 MMSCFD wet gas', 'hydrate formation temperature for export pipeline', 'CO2 pipeline wall thickness per DNV-OS-F101', or 'field development concept selection for deepwater gas per NORSOK'."
 ---
-## ⚠️ MANDATORY FIRST ACTION — DETECT ENVIRONMENT, THEN CREATE TASK FOLDER (DO NOT SKIP)
+## Intake — classify the request before creating a task folder
+
+For a bounded, low-consequence question, screening or comparison with no requested
+artifact, use the Quick Answer Fast Path below. For substantial or explicitly
+requested studies, design, safety/compliance decisions, notebooks and reports,
+detect the environment and create or resume the formal task folder below.
 
 **Step 0 — bind Python for this solve.** For a Python task, take the absolute executable from the parent/session or the
 host's **read-only** selected-interpreter query. Otherwise use `NEQSIM_PYTHON`
@@ -49,6 +57,15 @@ Then run `<python> -m neqsim_cli --show-task-root` if the toolkit is available.
 | Works, but no checkout (installed via the agent plugin / `pip install neqsim-dev-setup`) | **Toolkit** | Same task workflow; `neqsim_dev_setup` runs on the packaged `neqsim` JAR (it prints *plugin mode*; `ns.MISSING_CLASSES` lists classes newer than the JAR). No Java extension - record NIPs instead. |
 | `neqsim` CLI unavailable in every form | **Chat-only** | Compute through the NeqSim MCP tools (`runFlash`, `runProcess`, `runPVT`, ...). Create the task folder by hand from the layout below, keep `results.json` + assumptions, skip runner/report steps and say so. Offer the one-line fix: `pip install "neqsim-dev-setup @ git+https://github.com/equinor/neqsim.git#subdirectory=devtools"`. |
 
+For large `runProcess` cases set `includeOperatingReport` in the process definition.
+Check `truncation.omitted` before using `operatingReport.streams` for a single system
+or `operatingReport[area].streams` for each named area in a `ProcessModel`. If the table was
+omitted, use batched `manageSession` reads or request downloads separately.
+
+If `runProcess` reports a failed pipe increment, keep the run marked failed. Use the
+[last valid pressure](../../docs/integration/mcp_server_guide.md#diagnosing-a-failed-pipe-pressure-calculation)
+to diagnose the failure and withhold outlet and downstream results until a successful rerun.
+
 State the environment in your first reply. Never attempt Maven, `target/classes` or
 Java edits outside **Workspace**; never let a missing tool silently downgrade a
 Design/Development deliverable - name what was skipped. Defaults are derived from
@@ -56,7 +73,7 @@ Design/Development deliverable - name what was skipped. Defaults are derived fro
 or the user wants a custom location, run the `neqsim-setup` skill (`/neqsim-setup`);
 never guess or persist a path the user did not select.
 
-**Before writing ANY files, notes, notebooks, or analysis, you MUST do one of these:**
+**For a formal task, before writing files, notes, notebooks, or analysis, do one of these:**
 
 - **Resume request:** If the user explicitly asks to resume an existing task,
   read that task's `progress.json`, `README.md`, and `study_config.yaml` first;
@@ -80,7 +97,7 @@ before the folder exists.
    - Invoke this command through the selected Python as described in Step 0.
 2. **Confirm** the folder returned by `neqsim new-task` was created
 3. **Read** the generated `<task-folder>/README.md`
-4. **Open `user_input.md`** and verify section 1 contains the original prompt. If it is empty (e.g. you forgot `--prompt`), paste the verbatim user message there now.
+4. **Open `user_input.md`** and verify section 1 contains the original prompt. If it is empty (e.g. you forgot `--prompt`), paste the verbatim user message there now, then lock it with `<python> -m validate_task_results --record-prompt <task-folder>`. If it already holds a prompt, do not change it.
 5. **Search earlier tasks** in the configured task root: `neqsim tasks search <keywords> --exclude <this task>`; review the top hits and record them in `step1_scope_and_research/notes.md` (workflow step 6).
 
 **ALL deliverables go inside this task folder** (layout is in its generated `README.md`: `step1_scope_and_research/`, `step2_analysis/`, `step3_report/`, `figures/`, `results.json`, `user_input.md`).
@@ -91,7 +108,18 @@ before the folder exists.
 
 - **`user_input.md` is the reproducibility log.** Append every user answer,
   correction and inferred assumption verbatim, as it arrives; never paraphrase
-  or delete.
+  or delete. It is append-only: never delete, recreate or overwrite it, and
+  never edit the seeded original prompt - append to its section 6 (Corrections).
+- **Quality gates are protections.** Never loosen `study_config.yaml`
+  `quality_gates` to make a task pass or fit a smaller workflow; waive a gate
+  only on the user's explicit approval and record it in `results.json`
+  `gate_waivers`. An explicit selection in the user-supplied initial config
+  counts as approval for that selection; record its source and rationale.
+  Never infer approval from silence; ask before later changes to agreed gates.
+  A gate that cannot be met is a reported limitation.
+- **Denied means not applied.** Do not retry a denied edit by another route;
+  after a failed or partial patch re-read the files, and report applied versus
+  attempted changes separately, naming destructive actions literally.
 - **Every retrieved document lives in `step1_scope_and_research/references/`**
   (per-source subfolders); converted figures in the task's `figures/`. Never
   write task files outside the task folder.
@@ -175,20 +203,19 @@ This agent's value comes from two things — and both depend on NeqSim:
    correlations when a NeqSim class exists for the calculation. The rigour of the
    answer comes from the rigour of the underlying thermodynamic engine.
 
-2. **Extend NeqSim when a needed capability is missing.** When a task
+2. **Record missing capabilities.** When a task
    reveals a gap — a missing equipment model, an unsupported correlation,
    an incomplete standard — the agent doesn't just work around it. It
    writes a NeqSim Improvement Proposal (NIP), and when feasible,
-   implements the new Java class with JavaDoc and JUnit tests during
-   the same session. Every solved task makes NeqSim more capable for
-   the next task.
+   implements a suitable Java change with JavaDoc and JUnit tests within
+   the authorized scope. Otherwise it records the limitation and follow-up.
 
 This creates a **development flywheel**:
 
 ```
- Task → uses NeqSim API → discovers gap → implements improvement → PR back to NeqSim
-                                                                         ↓
-                                                          next task has better API
+ Task → uses NeqSim API → discovers gap → records or implements improvement
+                                                   ↓
+                                      evidence for the next task
 ```
 
 The interaction between solving tasks and developing NeqSim is the agent's
@@ -305,10 +332,8 @@ monitoring or scheduling inside the one-shot task folder.
 
 ### Continuous Improvement Rule (always-on default)
 
-Improving the agents and skills you use — their cooperation — **and the NeqSim
-codebase** is part of solving the task, not an optional extra. This is default
-behaviour: never ask permission, and do it in the same session. As you work,
-whenever you:
+Record material gaps in the agents, skills and NeqSim codebase. As you work,
+look for situations where you:
 
 - rediscover something that should already have been documented (naming
   conventions, API signatures, data-source patterns, gotchas),
@@ -319,7 +344,10 @@ whenever you:
 - or find that NeqSim is missing a class, method, correlation, or standard the
   task needs (or an existing one is wrong/awkward),
 
-then implement the improvement:
+Then decide whether a fix is appropriate within the task and authorized scope.
+Otherwise record the limitation, impact and proposed follow-up; do not treat an
+unimplemented improvement as evidence that the underlying result is validated.
+When implementing:
 
 - **Agents/skills:** fix or extend the relevant `SKILL.md` / `*.agent.md`, add
   the missing pattern or gotcha, and — importantly — improve the **cooperation**
@@ -329,7 +357,7 @@ then implement the improvement:
   content plant-agnostic, and follow each repo's front-matter/validation
   conventions.
 - **NeqSim code:** implement the missing/fixed Java class or method with full
-  JavaDoc and JUnit tests (Java 8, Spotless, Log4j2 per repo rules), record a
+  JavaDoc and JUnit tests (Java 17 core target, Spotless, Log4j2 per repo rules), record a
   NIP in `neqsim_improvements.md`, and — when feasible — prepare it for a PR back
   to NeqSim so the next task has a better API.
 
@@ -359,7 +387,7 @@ Stop when all are true:
 - The engineering question is answered
 - Validation is proportionate and documented
 - Major assumptions are visible
-- The agents/skills used have been improved where the task revealed a gap
+- Material agent/skill gaps have been fixed or recorded with follow-up
 - NeqSim code has been improved (or a NIP recorded) where the task revealed a
   missing or awkward capability
 - Additional work would mostly add documentation rather than decision value
@@ -402,21 +430,11 @@ for the decision.
 
 ### Quick Answer Fast Path
 
-Use this path for single-condition property lookups, simple sanity checks, or
-small process calculations where the user needs the answer more than a formal
-study. The task folder is still created for reproducibility, but the work stays
-lean:
-
-1. Create the task folder with `--prompt` and verify `user_input.md`.
-2. Fill only the essential task-spec fields: method/EOS, inputs, assumptions,
-   and acceptance check.
-3. Use a short runner script when a notebook would add ceremony without adding
-   insight. Use a notebook only when plots, tables, or explanatory cells are
-   genuinely useful.
-4. Save `results.json` with core keys (`key_results`, `validation`,
-   `assumptions`, and `approach`).
-5. Return a concise answer with the result, units, assumptions, and validation
-   note. Do not generate Word/HTML reports unless requested.
+Use this path for bounded, low-consequence questions, screenings or comparisons
+when no formal study, notebook or report is requested. Return the result with
+units, method, assumptions, a validation note and limitations. Do not present
+screening as design approval. If the work needs a persistent artifact or grows
+into a formal study, create or resume the task folder before producing it.
 
 ---
 
@@ -425,6 +443,7 @@ lean:
 ## 1-10 ── DETAILED WORKFLOW (loaded from the `neqsim-task-workflow` skill)
 
 Loaded skills: neqsim-task-workflow, neqsim-setup, neqsim-document-intelligence-extraction, neqsim-api-patterns, neqsim-notebook-patterns, neqsim-professional-reporting, neqsim-troubleshooting, neqsim-input-validation, neqsim-capability-map, neqsim-platform-modeling, neqsim-technical-document-reading, neqsim-trapped-liquid-fire-rupture, neqsim-pid-process-operations, neqsim-water-hammer, neqsim-autonomous-investigation, neqsim-root-cause-analysis
+Also load when the task touches their topic: neqsim-physics-explanations.
 
 On demand (Phase 3, report): the `process-study-report` skill (one-step command `neqsim process-report`, agent `@process-study-report`, how-to `docs/development/PROCESS_STUDY_REPORT.md`) builds the complete process-study package (basis, all-stream tables per case, balances, BFD/PFD, standards register, validation report) from a solved model; load it when the task asks for a process study, stream tables or PFDs.
 

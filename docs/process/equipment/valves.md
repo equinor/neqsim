@@ -80,6 +80,13 @@ The outlet temperature is calculated by an isenthalpic flash. The sign and
 magnitude of the Joule–Thomson temperature change depend on the fluid,
 temperature, pressure, and thermodynamic model.
 
+When a liquid begins to boil, latent heat can make the equilibrium enthalpy
+rise steeply over a small temperature interval. The [mixture PH solver](../../thermodynamicoperations/README.md#fixed-temperature-entropy-and-fixed-pressure-enthalpy)
+uses the temperatures already evaluated on each side of the target to limit
+overshoot. For wet feeds that can split into gas, oil and water, enable the
+multiphase check before running the inlet stream so the inlet enthalpy and
+valve outlet use the same phase policy.
+
 ## Requested outlet pressure above the inlet
 
 A throttling valve is a pressure-letdown device: it does not add shaft work or
@@ -252,6 +259,21 @@ double targetOpening = valve.getTargetPercentValveOpening();
 
 For an on/off emergency function with a prescribed stroke time, use `ESDValve`.
 For blowdown activation logic, use `BlowdownValve`.
+
+## Transient safety valve lift
+
+With steady-state calculation disabled, `SafetyValve` opens linearly from
+the set pressure to full lift. When pressure falls, the model interpolates
+from the highest lift attained in this cycle to zero at the reseat pressure.
+A partial pressure recovery follows that same line until the previous peak.
+At reseat, the next cycle starts closed. Touching the set pressure without
+lifting does not start a closing cycle.
+
+For a simulated valve set at 60 bara, fully open at 66 bara with 7% blowdown,
+the reseat pressure is 55.8 bara. After full lift, the predicted openings at
+61 and 58 bara are 50.98% and 21.57%. These are values of the idealized
+characteristic. Actual lift, capacity and dynamic response require independent
+validation against the equipment data.
 
 ## Passive check-valve dispatch
 

@@ -115,10 +115,19 @@ qualify solid-phase stability.
 ## Pure-water Henry controls
 
 The Java assessment calls the existing `IapwsHenryLaw` implementation of
-IAPWS G7-04 at 298.15, 323.15, 373.15 and 423.15 K for each gas. These are
-**reference-correlation values**, not newly measured observations:
+IAPWS G7-04 at 298.15, 323.15, 373.15, 423.15, 473.15, 523.15 and
+573.15 K for each gas. These are **reference-correlation values**, not newly
+measured observations:
 
 <https://iapws.org/public/documents/yW0H3/HenGuide.pdf>
+
+The three added temperatures overlap the 464.75--565.45 K McGee holdout
+range. They test whether the molecular pure-water standard state already
+explains the high-temperature residual before introducing pressure or gas-ion
+parameters. The methane correlation is supported by high-temperature
+experimental literature including Crovetto, Fernandez-Prini and Japas (1982),
+*Solubilities of inert gases and methane in H2O and D2O in the temperature
+range of 300 to 600 K*, <https://doi.org/10.1063/1.443074>.
 
 The native CPA quantity is `lim(x_guest -> 0) phi_guest * P` in the forced
 aqueous phase. The pressure is IAPWS water saturation pressure from the existing
@@ -130,6 +139,19 @@ reference is examined before attributing all error to salt coefficients.
 The IAPWS guideline permits reproduction with attribution. Its Henry constant
 is defined at the solvent saturation pressure, not at arbitrary reservoir
 pressure. No high-pressure accuracy is inferred from this comparison alone.
+Ou et al. (2015), <https://doi.org/10.1016/j.fluid.2015.01.025>, is now a
+frozen independent high-pressure pure-water holdout. All 239 Table 2 rows span
+273.15--603.15 K and 5--140 MPa, retain the source's total-pressure and
+mol-per-kg-water bases, and carry the paper's stated less-than-3-percent
+solubility-uncertainty bound. No Ou row enters candidate selection or fitting.
+
+The redistributable transcription comes from AquaSolDB v2.1
+(<https://doi.org/10.5281/zenodo.23470595>), CC BY 4.0, repository commit
+`2a2baede2f5bb228d68dfcc796c29907d2b2dd8d`. The source table is pinned to
+`csv/solubility.csv` blob `ad22da8562cd10527f471287a68c46765e226793`;
+printed values and page references are pinned to
+`detail/printed_values.csv` blob `fffdbe18153ddece0985717cb15d47791461ffdf`.
+Both the original paper and the compilation must be cited.
 
 ## Reproducible computation and current limits
 
@@ -300,3 +322,84 @@ Do not count these rows as independent validation for that model.
 The original evidence roles for the other candidates remain unchanged.
 The 40 coupled calculations reuse the same measurements. The numerical
 sweep adds no new observations.
+
+## McGee et al. (1981) Table 1 methane holdout
+
+The retained 30-row matrix comes from K. A. McGee, N. J. Susak, A. J. Sutton
+and J. L. Haas, Jr., *The solubility of methane in sodium chloride brines*,
+U.S. Geological Survey Open-File Report 81-1294 (1981),
+[doi:10.3133/ofr811294](https://doi.org/10.3133/ofr811294), Table 1.
+The primary report gives temperature in degrees Celsius, total pressure in MPa,
+NaCl in mass percent and methane molality in mol/kg water. The report states
+pressure accuracy within 1 psi and methane precision within 0.0005 mol/kg.
+
+The fixture is transcribed from the exact GasBrineBench `v1.2.2` Git tag,
+file `transcriptions_v1_2/10.3133_ofr811294/table_1.csv`, Git blob
+`4bc066e4a43f56ab3ca2924837bfbad316b6bf29`. GasBrineBench data and
+documentation are CC-BY-4.0. The fixture retains the published mass-percent
+column and adds temperature in kelvin, pressure in bar and NaCl molality using
+the compilation's verified conversion. The original USGS source and the
+compilation are both attributed.
+
+All 30 rows are frozen evaluation evidence: seven pure-water references and
+twenty-three brines. They were not used in the Morrison-Billett candidate fit.
+The 464.75--565.45 K range is outside the low-pressure candidate's calibration
+domain and above the audited 0--200 degrees Celsius Burgoyne-Nielsen brine
+validation range. Results are therefore diagnostic extrapolations, never a
+parameter fit, promotion or qualification.
+
+
+
+## Bounded methane-water CPA temperature-slope model selection
+
+`MethaneWaterCpaTemperatureAssessmentTest` isolates the molecular interaction
+identified by the high-temperature IAPWS diagnostic. The bundled INTER row 6933
+uses
+
+```
+k_water,methane(T) = -0.827413423 + 0.0026055 T
+```
+
+with `T` in kelvin. The study preserves its 298.15 K effective value,
+`k_anchor = -0.050583598`, and varies only one shared slope `b`:
+
+```
+k_candidate(T) = k_anchor + b (T - 298.15)
+0 <= b <= 0.0026055 K^-1
+```
+
+The nonnegative lower bound prevents inversion of the existing temperature
+trend; the upper bound is the current production coefficient. Both directional
+composition limits retain the same base and slope, because the water-rich
+infinite-dilution data cannot identify four directional Tx parameters.
+
+Calibration uses only IAPWS G7-04 methane Henry values at 323.15, 373.15,
+423.15, 473.15, 523.15 and 573.15 K, evaluated at water saturation pressure.
+The objective is the unweighted mean squared logarithmic residual,
+
+```
+mean_i [ln(H_model(T_i) / H_IAPWS(T_i))]^2
+```
+
+and a deterministic 48-step golden-section search selects the bounded minimum.
+The 298.15 K point is reported as an anchor control, not included in the
+objective. IAPWS G7-04 and Crovetto, Fernandez-Prini and Japas (1982),
+<https://doi.org/10.1063/1.443074>, define this reference basis. The detailed
+report also evaluates the objective at slopes one fiftieth of the full bound
+below and above the selected value, clipped to the bounds, as a local
+sensitivity check.
+
+All 30 McGee et al. (1981) rows remain independent holdouts: seven pure-water
+and twenty-three NaCl-brine states at 464.75--565.45 K and 102.4--179.8 bara.
+Neither family enters the objective. Baseline and candidate use the same total
+pressure, final kg-aqueous-water basis, gas-ion terms, flash tolerances and
+closure checks. The reports retain actual methane fugacity, salt molality,
+phase topology, material balance, charge and molecular fugacity residuals.
+
+The candidate is applied only through each test system's mixing-rule setters.
+Fresh default systems, H2 controls, cloning and a changed-state return verify
+isolation. No database coefficient, production default, pressure term, gas-ion
+term, solver tolerance or public API changes. The selected value remains a
+`MODEL_SELECTION_DIAGNOSTIC`. The Ou matrix is now frozen and evaluated as an
+independent source-family holdout; independent scientific review and the
+separate single-salt identifiability evidence remain promotion gates.

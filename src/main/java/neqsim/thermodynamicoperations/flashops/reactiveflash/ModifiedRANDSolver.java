@@ -210,6 +210,8 @@ public class ModifiedRANDSolver implements java.io.Serializable {
     }
     b = specifiedElementBalance == null ? formulaMatrix.computeElementVector(feedMoles)
         : specifiedElementBalance.clone();
+    // Keep the ionic chemical-potential error within the CO2/brine state-consistency contract.
+    double chemicalTolerance = hasIonicSpecies ? 1.0e-5 : 1.0e-4;
     double elementTolerance = hasIonicSpecies ? 1.0e-8 : 1.0e-4;
 
     // When NR=0 (no independent reactions), the element balance constraints fully
@@ -250,6 +252,8 @@ public class ModifiedRANDSolver implements java.io.Serializable {
     // By comparing to N iterations ago, we detect the overall trend.
     final int WINDOW = 10;
     double windowResidual = Double.MAX_VALUE; // residual from WINDOW iterations ago
+    double windowChemicalResidual = Double.MAX_VALUE;
+    double windowElementResidual = Double.MAX_VALUE;
     int itersSinceWindowUpdate = 0;
 
     // Debug: log initial state
@@ -463,9 +467,8 @@ public class ModifiedRANDSolver implements java.io.Serializable {
       }
 
       // Relaxed convergence for multi-phase reactive systems.
-      // Keep the established non-ionic tolerance, but require strict conservation
-      // when a charge row is part of the element constraints.
-      if (np > 1 && maxE < 1.0e-4 && elemResid < elementTolerance) {
+      // The neutral inventory is reconciled once after the outer flash accepts a solution.
+      if (np > 1 && maxE < chemicalTolerance && elemResid < elementTolerance) {
         converged = true;
         break;
       }
@@ -500,7 +503,12 @@ public class ModifiedRANDSolver implements java.io.Serializable {
         }
         itersSinceWindowUpdate++;
         if (itersSinceWindowUpdate >= WINDOW) {
-          if (finalResidual < windowResidual * 0.5) {
+          // A damped Newton step contracts the linearized residual by (1 - damping). At 0.025,
+          // ten good steps leave 78%, so the usual 50% test can lock an ionic solve at low damping.
+          // Recover only when both the chemical and inventory errors are shrinking.
+          boolean recovering = hasIonicSpecies && damping < 0.1 && elemResid < windowElementResidual
+              && maxE < windowChemicalResidual * (1.0 - 0.5 * WINDOW * damping);
+          if (finalResidual < windowResidual * 0.5 || recovering) {
             double maxDamp = finalResidual > 10.0 ? 0.3 : (finalResidual > 1.0 ? 0.5 : 1.0);
             damping = Math.min(maxDamp, damping * 2.0);
             stagnationCount = 0;
@@ -509,6 +517,8 @@ public class ModifiedRANDSolver implements java.io.Serializable {
             stagnationCount += WINDOW;
           }
           windowResidual = finalResidual;
+          windowChemicalResidual = maxE;
+          windowElementResidual = elemResid;
           itersSinceWindowUpdate = 0;
         }
       }
@@ -596,6 +606,55 @@ public class ModifiedRANDSolver implements java.io.Serializable {
       logger.warn("ModifiedRANDSolver: did not converge after " + iterationsUsed + " iters, residual=" + finalResidual);
     }
     return converged;
+  }
+
+  /**
+   * Close the accepted neutral amounts on the original element balances before publishing. The relaxed multiphase
+   * stopping test permits a small but measurable inventory error. Minimize the weighted change sum(delta_n^2/n) subject
+   * to A delta_n = b - A n. Lagrange multipliers give delta_n = D A^T lambda, where D = diag(n), so the existing RAND
+   * matrix solves (A D A^T) lambda = b - A n. Apply the same relative correction to each phase for a species. This does
+   * not change the iteration or ionic path.
+   */
+  void publishNeutralAmounts() {
+    if (computeElementResidual() > TOL) {
+      double[][] matrix = new double[ne][ne];
+      double[] residual = b.clone();
+      for (int k = 0; k < ne; k++) {
+        for (int j = 0; j < np; j++) {
+          for (int i = 0; i < nc; i++) {
+            double atoms = A[k][i] * n[j][i];
+            residual[k] -= atoms;
+            for (int l = 0; l < ne; l++) {
+              matrix[k][l] += atoms * A[l][i];
+            }
+          }
+        }
+        // Same relative diagonal regularization as the iteration for dependent element rows.
+        matrix[k][k] += Math.max(1e-10 * matrix[k][k], 1e-14);
+      }
+      double[] delta = solveLinear(matrix, residual);
+      if (delta == null) {
+        throw new IllegalStateException("Singular element correction at reactive flash endpoint");
+      }
+      for (int i = 0; i < nc; i++) {
+        double factor = 1.0;
+        for (int k = 0; k < ne; k++) {
+          factor += A[k][i] * delta[k];
+        }
+        if (!(factor > 0.0) || !Double.isFinite(factor)) {
+          throw new IllegalStateException("Invalid element correction at reactive flash endpoint");
+        }
+        for (int j = 0; j < np; j++) {
+          n[j][i] *= factor;
+        }
+      }
+      recalcTotals();
+    }
+    finalElementResidual = computeElementResidual();
+    if (!Double.isFinite(finalElementResidual) || finalElementResidual > 1e-8) {
+      throw new IllegalStateException("Reactive flash failed to conserve neutral species elements");
+    }
+    updateSystem(true);
   }
 
   /**
@@ -985,8 +1044,18 @@ public class ModifiedRANDSolver implements java.io.Serializable {
    * Update the thermodynamic system from current mole fractions and phase fractions.
    */
   private void updateSystem() {
+    updateSystem(hasIonicSpecies);
+  }
+
+  /**
+   * Publish the accepted absolute RAND inventory. Neutral trial steps need only the phase fractions and compositions.
+   * For the final state the material balance requires N_i = sum_j n_ji, z_i = N_i/N and beta_j = N_j/N.
+   *
+   * @param publishAmounts true to synchronize the system, component and phase amounts before initialization
+   */
+  private void updateSystem(boolean publishAmounts) {
     double[] overallMoles = null;
-    if (hasIonicSpecies) {
+    if (publishAmounts) {
       overallMoles = new double[nc];
       for (int i = 0; i < nc; i++) {
         for (int j = 0; j < np; j++) {
@@ -999,12 +1068,12 @@ public class ModifiedRANDSolver implements java.io.Serializable {
       PhaseInterface ph = system.getPhase(j);
       for (int i = 0; i < nc; i++) {
         ph.getComponent(i).setx(x[j][i]);
-        if (hasIonicSpecies) {
+        if (publishAmounts) {
           ph.getComponent(i).setNumberOfmoles(overallMoles[i]);
           ph.getComponent(i).setz(overallMoles[i] / totalMoles);
         }
       }
-      if (hasIonicSpecies) {
+      if (publishAmounts) {
         system.setBeta(j, beta[j]);
       }
       ph.setBeta(beta[j]);

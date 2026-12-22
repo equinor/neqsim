@@ -50,7 +50,7 @@ public class EnGasQualityDocumentationTest extends NeqSimTest {
     assertFalse(DUPLICATE_H1.matcher(bodyWithoutFences).find());
     assertTrue(normalizedGuide.contains("does **not** calculate or check water dew point"));
     assertTrue(normalizedGuide.contains("It does not calculate those contaminants"));
-    assertTrue(normalizedGuide.contains("Unknown result keys currently fall back to the Wobbe index"));
+    assertTrue(normalizedGuide.contains("Unknown result keys raise `IllegalArgumentException`"));
     assertTrue(normalizedGuide.contains("Do not report a passing boolean as EN conformity"));
 
     assertNotNull(Standard_EN16726.class.getMethod("setNetworkType", String.class));
@@ -113,7 +113,7 @@ public class EnGasQualityDocumentationTest extends NeqSimTest {
     assertNotNull(compiler, "Documentation examples require a JDK compiler");
     DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<JavaFileObject>();
     String classPath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
-    Iterable<String> options = Arrays.asList("-source", "8", "-target", "8", "-classpath", classPath, "-d",
+    Iterable<String> options = Arrays.asList("--release", "17", "-classpath", classPath, "-d",
         outputDirectory.toString());
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
       Boolean successful = compiler

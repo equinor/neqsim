@@ -181,7 +181,7 @@ public final class ConstantMassExpansionExample {
 }
 ```
 
-The focused documentation regression compiles and executes this exact marked Java 8
+The focused documentation regression compiles and executes this exact marked Java 17
 fence, while its retained numerical regression checks representative values and array
 lengths. Treat calculated values as model results, not laboratory measurements.
 
@@ -213,6 +213,27 @@ each depletion step and the test temperature converted to kelvin from the unit p
 `setTemperature`. Before equinor/neqsim#5209 it used phase 0 of the final cell state for every
 step and the raw temperature value, so a temperature set in °C gave densities several times
 too high.
+
+### CCE temperature and compressibility
+
+Use `setTemperature(90.0, "C")` and `setPressures(pressuresBara)`, or pass the same
+363.15 K once per pressure to `setTemperaturesAndPressures`. Both routes set the cell
+temperature before the saturation search and pressure sweep, regardless of the feed
+temperature. Run separate expansions for different temperatures. Each needs its own
+saturation volume. Empty, mismatched or mixed-temperature arrays are rejected.
+
+For a single phase, `getIsoThermalCompressibility()` and the saturation result use the
+same volume basis as relative volume. At fixed temperature and composition the Peneloux
+shift is independent of pressure, so the translated compressibility in 1/bar equals
+the EOS compressibility times the ratio of EOS to translated volume. A central
+difference of log density versus pressure checks this independently. Multiphase rows
+return NaN. See [the CCE regressions](../../src/test/java/neqsim/pvtsimulation/simulation/ConstantMassExpansionTest.java).
+
+After initializing physical properties, use `phase.getCorrectedIsothermalCompressibility()`
+for this translated value. The original `phase.getIsothermalCompressibility()` remains
+on the EOS basis for thermodynamic derivatives. The two agree with volume translation off.
+The conversion assumes a pressure-independent shift and does not differentiate arbitrary
+density correlations.
 
 ### Saturation state in CCE and DL
 
@@ -274,7 +295,21 @@ arrays from `getGOR`, `getBofactor` and `getGasGravity` (NaN for a stage without
 the stock-tank results from `getStockTankOilDensity()` (kg/m³, volume-corrected),
 `getStockTankOilAPIGravity()` and `getStockTankGasGravity()` (NaN when no gas is released at
 standard conditions). The stock-tank flash equilibrates the liquid carried from the final
-separator stage at 288.15 K and 1.01325 bara. For named stages, reservoir-condition handling,
+separator stage at 288.15 K and 1.01325 bara.
+
+For gas–oil separations, each stage GOR divides that stage's gas volume at 288.15 K,
+1.01325 bara and Z = 1 by the final stock-tank oil volume. This matches the stream
+`Sm3/sec` convention. Include the stock tank explicitly in the stage list to count its
+gas in the sum. Bo divides the stage oil volume by that same stock-tank oil volume.
+A liquid-only stage has zero GOR and still has a Bo. Both oil volumes use mass divided
+by density at their own conditions, including the configured volume translation.
+
+**Migration from 3.31.0.** The earlier calculation used raw EOS oil volumes and real-gas
+volumes at standard conditions. Recheck fitted GOR and Bo targets, including sequential
+MCP `separatorTest` results. Disabling volume correction removes the oil shift while
+retaining the standard gas convention. See the [four-stage PR regression](../../src/test/java/neqsim/pvtsimulation/simulation/SeparatorTestTest.java).
+
+For named stages, reservoir-condition handling,
 stock-tank results, and cumulative GOR, prefer `MultiStageSeparatorTest`; see the
 [PVT simulation overview](README.md).
 

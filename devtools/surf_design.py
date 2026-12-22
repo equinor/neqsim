@@ -17,7 +17,6 @@ import surf_spec
 G = 9.80665
 STEEL_CP = 480.0
 STEEL_RHO = 7850.0
-WATER_CP = 4180.0
 MU_WATER = 1.0e-3
 
 
@@ -266,10 +265,9 @@ def derive_case(spec, model, concept_id, case_id, prod, inj, umb, curves):
         if v.get("erosional_ratio") is not None
     ]
     q["erosional_ratio_max"] = _q(max(er) if er else None, "-")
-    q["host_arrival_temperature_c"] = _q(
-        (prod["host"]["temperature_c"], "HOST-IN"), "C"
-    )
-    q["host_inlet_rate_kg_s"] = _q((prod["host"]["mass_rate_kg_s"], "HOST-IN"), "kg/s")
+    host_id = next(n for n in prod["nodes"] if model["nodes"][n]["kind"] == "host")
+    q["host_arrival_temperature_c"] = _q((prod["host"]["temperature_c"], host_id), "C")
+    q["host_inlet_rate_kg_s"] = _q((prod["host"]["mass_rate_kg_s"], host_id), "kg/s")
     fr = []
     for w in inj["wells"]:
         lim = model["nodes"][w["node"]]["well"]["fracture_pressure_bara"]
@@ -332,7 +330,7 @@ def _q(pair, unit):
 
 def cooldown(spec, model, edges, prod, per_edge, curve):
     """Lumped cooldown time from the solved trunk-line state to its hydrate temperature (time to a temperature, not a time to plug)."""
-    trunk = next((eid for eid, e in edges.items() if e["kind"] == "trunkline"), None)
+    trunk = surf_spec.cooldown_trunk(edges)
     if trunk is None:
         return None
     e, r, row = edges[trunk], prod["edges"][trunk], per_edge[trunk]
@@ -478,34 +476,75 @@ def concept_comparison(spec, concepts, criteria_by_concept, cost_by_concept):
 
 # --- hand checks and benchmarks ---------------------------------------------------------------------
 def swamee_jain(re_, rel_rough):
-    """Darcy friction factor (turbulent Swamee-Jain, laminar 64/Re below 2300)."""
+    """Return the Darcy friction factor for positive Re and relative roughness epsilon/D.
+
+    The turbulent expression follows Swamee and Jain (1976), Explicit Equations
+    for Pipe-Flow Problems, pp. 657-664, https://doi.org/10.1061/JYCEAJ.0004542.
+    This screening check switches from laminar 64/Re at Re = 2300 and does
+    not resolve the transition region.
+    """
     if re_ < 2300.0:
         return 64.0 / re_
     return 0.25 / (math.log10(rel_rough / 3.7 + 5.74 / re_**0.9)) ** 2
+
+
+def _mass_check(check_id, description, boundary_rate, wells):
+    """Missing solver output cannot establish mass closure, even for a stopped well."""
+    rates = [w.get("applied_rate_kg_s") for w in wells]
+    total = sum(rates) if all(map(_num, rates)) else None
+    tolerance = 1.0e-4 * max(total, 1.0) if total is not None else None
+    passed = (
+        _num(boundary_rate)
+        and total is not None
+        and abs(boundary_rate - total) <= tolerance
+    )
+    return {
+        "id": check_id,
+        "description": description,
+        "model": boundary_rate if _num(boundary_rate) else None,
+        "hand": total,
+        "unit": "kg/s",
+        "tolerance": tolerance,
+        "status": "PASS" if passed else "FAIL",
+        "independence": "mass closure",
+    }
 
 
 def hand_checks(spec, model, concept_id, case_id, prod, inj, umb):
     """Independent hydrostatic, single-phase friction, thermal and mass-closure hand checks against the solved records."""
     edges = surf_spec.case_for_concept(model, spec, concept_id)
     checks = []
-    for eid in ("RI-INJ", "IFL-1"):
-        if eid not in inj["edges"]:
+    # Use the first solved riser and flowline in specification order.
+    checked = set()
+    for eid, e in edges.items():
+        if (
+            eid not in inj["edges"]
+            or e["kind"] not in ("riser", "flowline")
+            or e["kind"] in checked
+        ):
             continue
-        e, r = edges[eid], inj["edges"][eid]
+        r = inj["edges"][eid]
         rho = (r.get("outlet_fluid") or {}).get("density_kg_m3")
-        if not rho:
+        flow = r.get("flow_kg_s")
+        # Neither Re nor the plug-flow residence time supports a stopped
+        # stream. derive_case already fails an unconverged network.
+        if not _num(rho) or rho <= 0 or not _num(flow) or flow <= 0:
             continue
-        q = abs(r["flow_kg_s"])
-        v = q / (rho * math.pi * e["id_m"] ** 2 / 4.0)
+        checked.add(e["kind"])
+        v = flow / (rho * math.pi * e["id_m"] ** 2 / 4.0)
         re_ = rho * v * e["id_m"] / MU_WATER
-        f = swamee_jain(re_, 0.05e-3 / e["id_m"])
+        # Use the same physical roughness (including concept overrides) as the
+        # generated pipe. Swamee-Jain takes relative roughness, epsilon / D.
+        roughness_m = float(e.get("roughness_mm", 0.05)) / 1000.0
+        f = swamee_jain(re_, roughness_m / e["id_m"])
         dz = e["points"][-1][2] - e["points"][0][2]
         dp_fric = f * e["installed_length_m"] / e["id_m"] * rho * v * v / 2.0 / 1.0e5
-        dp_hand = (
-            dp_fric - rho * G * (-dz) / 1.0e5
-        )  # pressure drop in the flow direction: friction minus the hydrostatic gain of a descending line
-        dp_model = r["inlet_pressure_bara"] - r["outlet_pressure_bara"]
-        tol = max(0.5, 0.01 * abs(dp_model))
+        # Inlet minus outlet pressure in bar. With z positive upward, a
+        # descending line gains hydrostatic head, reducing the net drop.
+        dp_hand = dp_fric + rho * G * dz / 1.0e5
+        p_in, p_out = r.get("inlet_pressure_bara"), r.get("outlet_pressure_bara")
+        dp_model = p_in - p_out if _num(p_in) and _num(p_out) else None
+        tol = max(0.5, 0.01 * abs(dp_model)) if dp_model is not None else None
         checks.append(
             {
                 "id": "HC-HYDRO-%s" % eid,
@@ -515,63 +554,71 @@ def hand_checks(spec, model, concept_id, case_id, prod, inj, umb):
                 "hand": dp_hand,
                 "unit": "bar",
                 "tolerance": tol,
-                "status": "PASS" if abs(dp_model - dp_hand) <= tol else "FAIL",
+                "status": (
+                    "PASS"
+                    if dp_model is not None and abs(dp_model - dp_hand) <= tol
+                    else "FAIL"
+                ),
                 "independence": "analytical hand calculation; NeqSim friction and density are not reused except the solved rate and density",
             }
         )
-        t_in, t_out = r["profile"]["temperature_c"][0], r["outlet_temperature_c"]
-        cp = (r.get("outlet_fluid") or {}).get("cp_j_kgk") or WATER_CP
-        amb = e["thermal"]["ambient_c"]
-        ua = r["u_value_w_m2k"] * math.pi * e["id_m"] * e["installed_length_m"]
-        t_hand = amb + (t_in - amb) * math.exp(-ua / (q * cp))
-        t_status = "PASS" if abs(t_out - t_hand) <= 0.5 else "FAIL"
+        temperatures = (r.get("profile") or {}).get("temperature_c")
+        t_in = temperatures[0] if temperatures else None
+        t_out = r.get("outlet_temperature_c")
+        cp = r["outlet_fluid"].get("cp_j_kgk")
+        u = r.get("u_value_w_m2k")
+        # A failed solve can leave either endpoint or Cp unavailable. Retain
+        # the evidence gap instead of substituting a nominal water property.
+        t_hand = None
+        if _num(t_in) and _num(cp) and cp > 0 and _num(u) and u >= 0:
+            amb = e["thermal"]["ambient_c"]
+            ua = u * math.pi * e["id_m"] * e["installed_length_m"]
+            t_hand = amb + (t_in - amb) * math.exp(-ua / (flow * cp))
+        t_ok = _num(t_out) and t_hand is not None and abs(t_out - t_hand) <= 0.5
         checks.append(
             {
                 "id": "HC-THERMAL-%s" % eid,
-                "description": "Plug-flow arrival temperature on %s with the stated U-value (cp %.0f J/kgK from the solved fluid)"
-                % (eid, cp),
-                "model": t_out,
+                "description": "Plug-flow arrival temperature on %s with the stated U-value and solved heat capacity"
+                % eid,
+                "model": t_out if _num(t_out) else None,
                 "hand": t_hand,
                 "unit": "degC",
                 "tolerance": 0.5,
-                "status": t_status,
+                "status": "PASS" if t_ok else "FAIL",
                 "independence": "analytical energy balance; checks the thermal-hydraulic solution, not the SRK heat capacity",
             }
         )
-    wells = sum(w["applied_rate_kg_s"] for w in prod["wells"])
-    host = prod["host"]["mass_rate_kg_s"]
     checks.append(
-        {
-            "id": "HC-MASS-PROD",
-            "description": "Total well rate equals host inlet rate (production)",
-            "model": host,
-            "hand": wells,
-            "unit": "kg/s",
-            "tolerance": 1.0e-4 * max(wells, 1.0),
-            "status": (
-                "PASS" if abs(host - wells) <= 1.0e-4 * max(wells, 1.0) else "FAIL"
-            ),
-            "independence": "mass closure",
-        }
+        _mass_check(
+            "HC-MASS-PROD",
+            "Total well rate equals host inlet rate (production)",
+            prod["host"]["mass_rate_kg_s"],
+            prod["wells"],
+        )
     )
-    pw = sum(w["applied_rate_kg_s"] for w in inj["wells"])
-    pump = (
-        abs(inj["edges"]["INJ-PUMP"]["flow_kg_s"])
-        if "INJ-PUMP" in inj["edges"]
-        else None
-    )
-    if pump is not None:
+    # Multiple pumps may be in series. Compare well demand with net supply
+    # across the source boundary, counting each crossing once.
+    sources = {
+        n for n, node in model["nodes"].items() if node["kind"] == "injection_source"
+    }
+    boundary = [
+        (eid, 1 if edge["from"] in sources else -1)
+        for eid, edge in edges.items()
+        if (edge["from"] in sources) != (edge["to"] in sources)
+    ]
+    if boundary:
+        supply = None
+        if all(_num(inj["edges"].get(eid, {}).get("flow_kg_s")) for eid, _ in boundary):
+            supply = sum(
+                sign * inj["edges"][eid]["flow_kg_s"] for eid, sign in boundary
+            )
         checks.append(
-            {
-                "id": "HC-MASS-INJ",
-                "description": "Pump rate equals total injection well rate",
-                "model": pump,
-                "hand": pw,
-                "unit": "kg/s",
-                "tolerance": 1.0e-4 * max(pw, 1.0),
-                "status": "PASS" if abs(pump - pw) <= 1.0e-4 * max(pw, 1.0) else "FAIL",
-                "independence": "mass closure",
-            }
+            _mass_check(
+                "HC-MASS-INJ",
+                "Net source rate equals total injection well rate",
+                supply,
+                inj["wells"],
+            )
         )
     for nid, b in prod["node_balance"].items():
         if model["nodes"][nid]["kind"] in (
@@ -598,28 +645,30 @@ def hand_checks(spec, model, concept_id, case_id, prod, inj, umb):
 
 
 def water_property_check(inj):
-    """Deviation of the SRK pure-water density and heat capacity from tabulated water at 15 degC and 1 atm (no pressure correction)."""
-    rec = next((e for e in inj["edges"].values() if e.get("outlet_fluid")), None)
-    if rec is None:
+    """Screen injection properties against water at 15 degC and 1 atm, without a pressure correction."""
+    if not inj["edges"]:
         return []
-    fl = rec["outlet_fluid"]
+    fl = next(
+        (e["outlet_fluid"] for e in inj["edges"].values() if e.get("outlet_fluid")),
+        {},
+    )
     out = []
     for name, val, ref_, unit in (
-        ("density", fl["density_kg_m3"], 999.1, "kg/m3"),
-        ("heat capacity", fl["cp_j_kgk"], 4189.0, "J/kgK"),
+        ("density", fl.get("density_kg_m3"), 999.1, "kg/m3"),
+        ("heat capacity", fl.get("cp_j_kgk"), 4189.0, "J/kgK"),
     ):
-        dev = abs(val - ref_) / ref_
+        dev = abs(val - ref_) / ref_ if _num(val) else None
         out.append(
             {
                 "id": "FP-WATER-" + name.split()[0].upper(),
-                "description": "SRK pure-water %s against tabulated water (15 degC, 1 atm; pressure effect below 2%% at 250 bara)"
+                "description": "Injection fluid %s against tabulated water (15 degC, 1 atm, without pressure correction)"
                 % name,
-                "model": val,
+                "model": val if _num(val) else None,
                 "reference": ref_,
                 "unit": unit,
                 "deviation": dev,
                 "tolerance": 0.05,
-                "status": "PASS" if dev <= 0.05 else "WARN",
+                "status": "PASS" if dev is not None and dev <= 0.05 else "WARN",
             }
         )
     return out

@@ -38,7 +38,7 @@ IEC, ISO, ASME PTC, GPSA, Energy Institute). Each calculator:
 | `GpsaOrificeCalculator` | `standards.gasquality` | GPSA / ISO 5167 / API 14.3 orifice metering (liquid/steam) | `calcFlow()` | — |
 | `CriticalFlowOrifice` | `standards.gasquality` | Choked (sonic) flow through a restriction | `calcCriticalFlow()` | — |
 | `OrificeWellTester` | `standards.gasquality` | GPSA critical-flow prover (orifice well tester) | `calcRate()` | — |
-| `CrudeDesalterCalculator` | `standards.oilquality` | Wash-water dilution desalter screening (ASTM D3230 companion) | `calcPerformance()` | `fromStreams(StreamInterface, StreamInterface, double)` |
+| `CrudeDesalterCalculator` | `standards.oilquality` | Wash-water dilution desalter screening (ASTM D3230 companion) | `calcPerformance()` | `fromFluids(SystemInterface, SystemInterface, double)` |
 
 ---
 
@@ -119,7 +119,7 @@ import neqsim.process.mechanicaldesign.pump.PumpHydraulicsNpshCalculator;
 
 PumpHydraulicsNpshCalculator pump = new PumpHydraulicsNpshCalculator();
 pump.setDutyPoint(100.0, 80.0, 850.0, 0.72);     // flow m3/h, head m, density kg/m3, efficiency
-pump.setSuctionConditions(3.0, 1.0, 2.0, 0.5, 3.0); // p_suct, p_vap (bar), static head, friction, NPSHr (m)
+pump.setSuctionConditions(3.0, 1.0, 2.0, 0.5, 3.0, 1.0); // bara, bara, static head, loss, NPSHr and margin (m)
 pump.calcHydraulics();
 
 double brakePower = pump.getBrakePower();        // W
@@ -130,6 +130,18 @@ PumpHydraulicsNpshCalculator fromUnit = new PumpHydraulicsNpshCalculator();
 fromUnit.fromPump(processPump);
 fromUnit.calcHydraulics();
 ```
+
+`fromPump` reads pressure at the inlet flange. It flashes a copy of the inlet for bubble
+pressure and assumes zero extra static head and friction loss. If the flash fails,
+supply measured data with `setSuctionConditions`. Explicit vapour pressure and line
+corrections persist across imports. Suction pressure always comes from the imported
+pump. Confirm NPSHr and margin against vendor data before using the result.
+
+For fixed-efficiency pumps without a specified shaft speed, `calcDesign()` estimates
+a standard 50 Hz motor speed from flow and head. Check `isRatedSpeedEstimated()` and
+set the actual rpm with `setSpeed` when known. Chart and controller speeds take precedence.
+The estimate leaves the process speed unchanged. The driver rating and sizing report
+use kW. Pump capacity and the internal maximum design power use W.
 
 ---
 
@@ -217,10 +229,10 @@ desalter.setStageConfiguration(2, 0.9, 0.003); // stages, stage efficiency, resi
 desalter.calcPerformance();
 double outletSalt = desalter.getOutletSaltContent();
 
-// Bridge: derive the effective wash fraction from crude and wash-water streams:
-CrudeDesalterCalculator fromStreams = new CrudeDesalterCalculator();
-fromStreams.fromStreams(crudeStream, washWaterStream, 50.0);
-fromStreams.calcPerformance();
+// Bridge: derive the effective wash fraction from the flashed crude and wash-water fluids:
+CrudeDesalterCalculator fromFluids = new CrudeDesalterCalculator();
+fromFluids.fromFluids(crudeStream.getFluid(), washWaterStream.getFluid(), 50.0);
+fromFluids.calcPerformance();
 ```
 
 ---

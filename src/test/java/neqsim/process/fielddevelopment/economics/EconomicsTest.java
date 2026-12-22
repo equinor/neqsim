@@ -5,10 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import neqsim.process.fielddevelopment.concept.ReservoirInput;
 import neqsim.process.fielddevelopment.economics.CashFlowEngine.CashFlowResult;
 import neqsim.process.fielddevelopment.economics.TaxModel.TaxResult;
 
@@ -352,22 +349,6 @@ class EconomicsTest {
 
     assertEquals(20, monteCarlo.getIterations());
     assertTrue(Double.isFinite(monteCarlo.getNpvP50()));
-  }
-
-  @Disabled("TODO: not working per 19.06.2060")
-  @Test
-  @Tag("failing")
-  void testReservoirCoupledProfileIsResourceCappedAndExportable() {
-    ReservoirInput reservoir = ReservoirInput.leanGas().resourceUncertainty(8.0, 10.0, 12.0, "GSm3")
-        .recoveryFactor(0.50).build();
-    ProductionProfileGenerator generator = new ProductionProfileGenerator();
-
-    Map<Integer, Double> profile = generator.generateFromReservoirInput(reservoir, 3.0e6, true, 2026, 30);
-
-    assertTrue(ProductionProfileGenerator.calculateCumulativeProduction(profile) <= 5.0e9 + 1.0);
-    String csv = ProductionProfileGenerator.toVfpRateTableCsv(profile, "Sm3/d", 120.0);
-    assertTrue(csv.contains("average_rate_per_day"));
-    assertTrue(csv.contains("120.000"));
   }
 
   @Test

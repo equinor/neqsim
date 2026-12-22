@@ -47,8 +47,8 @@ Core, community, enterprise and local-private capabilities remain distinct; see
 ## Build and validation
 
 [BUILD.md](docs/development/BUILD.md) owns build commands and Java-profile details.
-The project version is in [pom.xml](pom.xml); Java 8 source compatibility remains
-required by [AGENTS.md](AGENTS.md), with the separate `pomJava8.xml` CI profile.
+The project version is in [pom.xml](pom.xml); core sources target Java 17 and MCP
+server sources target Java 21, as required by [AGENTS.md](AGENTS.md).
 Formatting configuration is in `.config/`, and the current PR checks are listed in
 [the workflow catalog](.github/WORKFLOWS.md).
 
@@ -69,4 +69,3 @@ runtime live in [the notebook workflow](docs/development/jupyter_development_wor
 - [Full agent reference](docs/development/AGENT_REFERENCE.md): search the needed section
 - [Engineering capability coverage](docs/development/ENGINEERING_CAPABILITY_COVERAGE.md)
 - [Community and enterprise integration](docs/integration/enterprise_agent_skill_repos.md)
-- [API change history](CHANGELOG_AGENT_NOTES.md): search rather than loading the whole file

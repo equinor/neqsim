@@ -38,6 +38,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.process.ProcessElementInterface;
@@ -45,6 +46,7 @@ import neqsim.process.SimulationBaseClass;
 import neqsim.process.alarm.ProcessAlarmManager;
 import neqsim.process.conditionmonitor.ConditionMonitor;
 import neqsim.process.controllerdevice.ControllerDeviceInterface;
+import neqsim.process.controllerdevice.structure.ControlStructureInterface;
 import neqsim.process.dynamics.EventScheduler;
 import neqsim.process.dynamics.ExplicitEulerIntegrator;
 import neqsim.process.dynamics.IntegratorStrategy;
@@ -55,6 +57,7 @@ import neqsim.process.equipment.EquipmentEnum;
 import neqsim.process.equipment.EquipmentFactory;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.ProcessEquipmentInterface;
+import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.capacity.EquipmentDesignData;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.compressor.RecycleFlowCoordinator;
@@ -151,6 +154,7 @@ public class ProcessSystem extends SimulationBaseClass {
   private List<ProcessEquipmentInterface> unitOperations = new ArrayList<>();
   List<MeasurementDeviceInterface> measurementDevices = new ArrayList<MeasurementDeviceInterface>(0);
   List<ControllerDeviceInterface> controllerDevices = new ArrayList<ControllerDeviceInterface>(0);
+  List<ControlStructureInterface> controlStructures = new ArrayList<ControlStructureInterface>(0);
   private List<ProcessConnection> connections = new ArrayList<ProcessConnection>(0);
   private ProcessAlarmManager alarmManager = new ProcessAlarmManager();
   RecycleController recycleController = new RecycleController();
@@ -161,6 +165,8 @@ public class ProcessSystem extends SimulationBaseClass {
   private final Map<String, Integer> equipmentCounter = new HashMap<>();
   private ProcessEquipmentInterface lastAddedUnit = null;
   private transient ProcessSystem initialStateSnapshot;
+  // An absent field in older serialized processes defaults to false, preserving automatic capture.
+  private volatile boolean automaticInitialStateSnapshotDisabled;
   /**
    * Multiphase (three-phase) flash setting applied to every fluid in this process system. {@code null} means the
    * multiphase check of each fluid is left untouched. See {@link #setMultiPhaseCheck(boolean)}.
@@ -711,8 +717,30 @@ public class ProcessSystem extends SimulationBaseClass {
   }
 
   /**
-   * Returns an unmodifiable list of all process elements — equipment, measurement devices, and controllers — registered
-   * in this system.
+   * Adds a process-level control structure to the physical transient scan.
+   *
+   * <p>
+   * Registered structures execute after equipment and before standalone controllers. The process calculation UUID is
+   * passed through unchanged. Duplicate registration of the same Java object is coalesced for one physical step, and a
+   * controller advanced by the structure is skipped later when it reports the same UUID.
+   * </p>
+   *
+   * @param controlStructure non-null control structure
+   */
+  @SuppressFBWarnings(value = "USO_UNSAFE_METHOD_SYNCHRONIZATION", justification = "This overload preserves the same public registry lock contract as the existing synchronized add methods")
+  public synchronized void add(ControlStructureInterface controlStructure) {
+    if (controlStructure == null) {
+      throw new IllegalArgumentException("Control structure must not be null");
+    }
+    if (controlStructures == null) {
+      controlStructures = new ArrayList<ControlStructureInterface>(0);
+    }
+    controlStructures.add(controlStructure);
+  }
+
+  /**
+   * Returns all process elements — equipment, measurement devices, controllers, and control structures — registered in
+   * this system.
    *
    * @return list of all {@link neqsim.process.ProcessElementInterface} objects
    */
@@ -723,11 +751,19 @@ public class ProcessSystem extends SimulationBaseClass {
     if (controllerDevices == null) {
       controllerDevices = new ArrayList<ControllerDeviceInterface>(0);
     }
+    if (controlStructures == null) {
+      controlStructures = new ArrayList<ControlStructureInterface>(0);
+    }
     List<ProcessElementInterface> all = new ArrayList<ProcessElementInterface>(
-        unitOperations.size() + measurementDevices.size() + controllerDevices.size());
+        unitOperations.size() + measurementDevices.size() + controllerDevices.size() + controlStructures.size());
     all.addAll(unitOperations);
     all.addAll(measurementDevices);
     all.addAll(controllerDevices);
+    for (ControlStructureInterface structure : controlStructures) {
+      if (structure instanceof ProcessElementInterface) {
+        all.add((ProcessElementInterface) structure);
+      }
+    }
     return all;
   }
 
@@ -759,6 +795,18 @@ public class ProcessSystem extends SimulationBaseClass {
       controllerDevices = new ArrayList<ControllerDeviceInterface>(0);
     }
     return Collections.unmodifiableList(controllerDevices);
+  }
+
+  /**
+   * Returns control structures registered for the physical transient scan.
+   *
+   * @return unmodifiable registration-order view
+   */
+  public List<ControlStructureInterface> getControlStructures() {
+    if (controlStructures == null) {
+      controlStructures = new ArrayList<ControlStructureInterface>(0);
+    }
+    return Collections.unmodifiableList(controlStructures);
   }
 
   /**
@@ -3971,6 +4019,37 @@ public class ProcessSystem extends SimulationBaseClass {
   }
 
   /**
+   * A unit bypassed on an early recycle pass can receive material again on the next pass. Check live inlets rather than
+   * the internal mixed stream, which still describes the bypassed state. The unit itself rechecks its cutoff and any
+   * component or tracer residuals when it runs.
+   *
+   * @param unit unlocked inactive unit selected for recalculation
+   * @return whether the inlet flow warrants another physical pass
+   */
+  private static boolean hasRestoredFeed(ProcessEquipmentInterface unit) {
+    // A gas cooler and compressor may start dry together. Match their kg/hr bypass checks, without
+    // extending single-inlet recovery to other equipment such as multi-sided Heater subclasses.
+    if (unit instanceof Pump || unit.getClass() == Cooler.class || unit.getClass() == Heater.class
+        || unit.getClass() == Compressor.class) {
+      StreamInterface inlet = ((TwoPortEquipment) unit).getInletStream();
+      double rate = inlet == null ? 0.0 : inlet.getFlowRate("kg/hr");
+      return rate > 0.0 && rate >= unit.getMinimumFlow();
+    }
+    if (!(unit instanceof neqsim.process.equipment.separator.Separator) && !(unit instanceof Recycle)) {
+      return false;
+    }
+    double flow = 0.0;
+    for (StreamInterface inlet : unit.getInletStreams()) {
+      // A passive tracer still requires a physical balance even below the bulk flow cutoff.
+      if (inlet.getFluid().getAqueousTracerState().hasPositiveMass()) {
+        return true;
+      }
+      flow += inlet.getFlowRate("kg/hr");
+    }
+    return flow > 0.0 && flow >= unit.getMinimumFlow();
+  }
+
+  /**
    * Runs a single equipment unit with optional profiling.
    *
    * @param unit the equipment unit to run
@@ -3981,12 +4060,16 @@ public class ProcessSystem extends SimulationBaseClass {
       // Opt-in run budget tripped (time, stop request or stall): cooperative cancellation between units.
       return;
     }
-    if (unit.isLockedInactive() || !unit.isActive()) {
-      // Equipment is manually bypassed or auto-deactivated by a previous run() call in this
-      // solve pass (low-flow). Mark it as "executed" for the scheduler so downstream units
-      // see consistent calculation identifiers, then skip.
+    if (unit.isLockedInactive()) {
       unit.setCalculationIdentifier(id);
       return;
+    }
+    if (!unit.isActive()) {
+      if (!hasRestoredFeed(unit)) {
+        unit.setCalculationIdentifier(id);
+        return;
+      }
+      unit.isActive(true);
     }
     if (profilingEnabled) {
       long t0 = System.nanoTime();
@@ -4470,47 +4553,6 @@ public class ProcessSystem extends SimulationBaseClass {
       }
     }
     return cleared;
-  }
-
-  /**
-   * Mass flow that decides whether a unit is stagnant: its primary inlet stream, or - for source units such as a feed
-   * {@link neqsim.process.equipment.stream.Stream} - its own outlet.
-   *
-   * @param unit unit operation to inspect
-   * @return the deciding mass flow in kg/hr, or {@code Double.NaN} when it cannot be read
-   */
-  private double primaryFlowOf(ProcessEquipmentInterface unit) {
-    double flow = firstReadableFlow(unit.getInletStreams());
-    if (Double.isNaN(flow)) {
-      flow = firstReadableFlow(unit.getOutletStreams());
-    }
-    return flow;
-  }
-
-  /**
-   * Mass flow of the first stream in a list that can be read.
-   *
-   * @param streams streams to inspect; may be null or contain nulls
-   * @return the mass flow in kg/hr, or {@code Double.NaN} when none could be read
-   */
-  private double firstReadableFlow(java.util.List<neqsim.process.equipment.stream.StreamInterface> streams) {
-    if (streams == null) {
-      return Double.NaN;
-    }
-    for (neqsim.process.equipment.stream.StreamInterface stream : streams) {
-      if (stream == null) {
-        continue;
-      }
-      try {
-        double flow = stream.getFlowRate("kg/hr");
-        if (!Double.isNaN(flow) && !Double.isInfinite(flow)) {
-          return flow;
-        }
-      } catch (RuntimeException ex) {
-        logger.debug("Could not read flow rate while applying the automatic low-flow threshold", ex);
-      }
-    }
-    return Double.NaN;
   }
 
   /**
@@ -5532,6 +5574,9 @@ public class ProcessSystem extends SimulationBaseClass {
    */
   private void runTransientInternal(double dt, UUID id, boolean fireEndEvents) {
     validateTransientTimestep(dt);
+    if (controlStructures == null) {
+      controlStructures = new ArrayList<ControlStructureInterface>(0);
+    }
     ensureInitialStateSnapshot();
     applyFlowsheetWideSettings();
 
@@ -5617,6 +5662,20 @@ public class ProcessSystem extends SimulationBaseClass {
         for (int i = 0; i < unitOperations.size(); i++) {
           runUnitTransientSkippingInactive(unitOperations.get(i), dt, id);
         }
+      }
+    }
+
+    // Process-level control structures run after equipment and before standalone controllers. One Java object is
+    // scheduled at most once, while each qualified structure owns UUID idempotence across repeated process calls.
+    java.util.Set<ControlStructureInterface> scheduledStructures = java.util.Collections
+        .newSetFromMap(new IdentityHashMap<ControlStructureInterface, Boolean>());
+    for (int i = 0; i < controlStructures.size(); i++) {
+      ControlStructureInterface structure = controlStructures.get(i);
+      if (structure == null) {
+        throw new IllegalStateException("Process system '" + getName() + "' contains a null control structure");
+      }
+      if (scheduledStructures.add(structure) && structure.isActive() && !structure.hasRunTransient(id)) {
+        structure.runTransient(dt, id);
       }
     }
 
@@ -6200,6 +6259,13 @@ public class ProcessSystem extends SimulationBaseClass {
       }
     }
 
+    for (ControlStructureInterface structure : getControlStructures()) {
+      if (!(structure instanceof ProcessElementInterface)) {
+        blockingIssues.add("registered control structure " + describeControlStructure(structure)
+            + " does not implement ProcessElementInterface and cannot provide a transaction snapshot");
+      }
+    }
+
     if (parallelTransientEnabled) {
       blockingIssues.add("parallel transient execution may leave same-level workers running after one worker fails; "
           + "rollback cannot start until worker quiescence is guaranteed");
@@ -6357,6 +6423,22 @@ public class ProcessSystem extends SimulationBaseClass {
         }
       }
     }
+    for (ControlStructureInterface structure : getControlStructures()) {
+      Collection<ProcessElementInterface> dependencies = structure.getManagedProcessElements();
+      if (dependencies == null) {
+        throw new IllegalStateException(
+            "Control structure " + describeControlStructure(structure) + " returned a null dependency collection");
+      }
+      for (ProcessElementInterface dependency : dependencies) {
+        if (dependency == null) {
+          throw new IllegalStateException(
+              "Control structure " + describeControlStructure(structure) + " contains a null managed dependency");
+        }
+        if (seen.add(dependency)) {
+          unique.add(dependency);
+        }
+      }
+    }
     return unique;
   }
 
@@ -6393,6 +6475,22 @@ public class ProcessSystem extends SimulationBaseClass {
   private static String describeTransientElement(ProcessElementInterface element) {
     String name = element.getName();
     return "'" + (name == null ? "" : name) + "' (" + element.getClass().getName() + ")";
+  }
+
+  /**
+   * Returns a deterministic diagnostic label for a control structure without requiring process-element metadata.
+   *
+   * @param structure registered control structure
+   * @return diagnostic label
+   */
+  private static String describeControlStructure(ControlStructureInterface structure) {
+    if (structure == null) {
+      return "<null>";
+    }
+    if (structure instanceof ProcessElementInterface) {
+      return describeTransientElement((ProcessElementInterface) structure);
+    }
+    return "(" + structure.getClass().getName() + ")";
   }
 
   /**
@@ -7060,7 +7158,7 @@ public class ProcessSystem extends SimulationBaseClass {
       streamObj.addProperty("temperature_C", fluid.getTemperature("C"));
       streamObj.addProperty("pressure_bara", fluid.getPressure("bara"));
       streamObj.addProperty("massFlow_kg_hr", stream.getFlowRate("kg/hr"));
-      streamObj.addProperty("molarFlow_kmole_hr", fluid.getTotalNumberOfMoles() * 3600.0);
+      streamObj.addProperty("molarFlow_kmole_hr", fluid.getFlowRate("kmole/hr"));
 
       if (fluid.getNumberOfPhases() > 1) {
         streamObj.addProperty("vaporFraction", fluid.getBeta());
@@ -7194,6 +7292,28 @@ public class ProcessSystem extends SimulationBaseClass {
   }
 
   /**
+   * Controls automatic capture of the initial state for {@link #reset()}. Enabled by default. Disable before stepping a
+   * process with non-serializable units, such as Python proxies, when the caller owns initialization. This policy does
+   * not discard an existing snapshot, change explicit {@link #storeInitialState()} calls or relax the requirements for
+   * transactional stepping. Re-enabling capture without a stored snapshot makes the next transient step store its
+   * starting state.
+   *
+   * @param enabled whether to capture a missing reset snapshot before transient integration
+   */
+  public void setAutomaticInitialStateSnapshotEnabled(boolean enabled) {
+    automaticInitialStateSnapshotDisabled = !enabled;
+  }
+
+  /**
+   * Reports the automatic reset snapshot policy, independent of whether a snapshot already exists.
+   *
+   * @return true if a missing initial state is captured before transient integration
+   */
+  public boolean isAutomaticInitialStateSnapshotEnabled() {
+    return !automaticInitialStateSnapshotDisabled;
+  }
+
+  /**
    * Stores a snapshot of the current process system state that can later be restored with {@link #reset()}.
    */
   public void storeInitialState() {
@@ -7201,8 +7321,10 @@ public class ProcessSystem extends SimulationBaseClass {
   }
 
   /**
-   * Restores the process system to the stored initial state. The initial state is captured automatically the first time
-   * a transient run is executed, or manually via {@link #storeInitialState()}.
+   * Restores the process system to the stored initial state. By default the first transient step stores this state.
+   * With automatic capture disabled, use {@link #storeInitialState()} explicitly on a serializable process.
+   *
+   * @throws IllegalStateException if no initial state has been stored
    */
   public void reset() {
     if (initialStateSnapshot == null) {
@@ -7238,12 +7360,16 @@ public class ProcessSystem extends SimulationBaseClass {
   private void applyStateKeepingElements(ProcessSystem source) {
     List<ProcessEquipmentInterface> keptUnits = unitOperations;
     List<MeasurementDeviceInterface> keptDevices = measurementDevices;
+    List<ControllerDeviceInterface> keptControllers = controllerDevices;
+    List<ControlStructureInterface> keptControlStructures = controlStructures;
     RecycleController keptRecycleController = recycleController;
     Map<String, Integer> keptCounter = new HashMap<String, Integer>(equipmentCounter);
     ProcessEquipmentInterface keptLastAddedUnit = lastAddedUnit;
     applyState(source);
     unitOperations = keptUnits;
     measurementDevices = keptDevices;
+    controllerDevices = keptControllers;
+    controlStructures = keptControlStructures;
     recycleController = keptRecycleController;
     equipmentCounter.clear();
     equipmentCounter.putAll(keptCounter);
@@ -7263,7 +7389,9 @@ public class ProcessSystem extends SimulationBaseClass {
   }
 
   private void ensureInitialStateSnapshot() {
-    captureInitialState(false);
+    if (isAutomaticInitialStateSnapshotEnabled()) {
+      captureInitialState(false);
+    }
   }
 
   private void captureInitialState(boolean force) {
@@ -7296,6 +7424,10 @@ public class ProcessSystem extends SimulationBaseClass {
     timeStepNumber = source.timeStepNumber;
     unitOperations = new ArrayList<>(source.unitOperations);
     measurementDevices = new ArrayList<>(source.measurementDevices);
+    controllerDevices = source.controllerDevices == null ? new ArrayList<ControllerDeviceInterface>(0)
+        : new ArrayList<ControllerDeviceInterface>(source.controllerDevices);
+    controlStructures = source.controlStructures == null ? new ArrayList<ControlStructureInterface>(0)
+        : new ArrayList<ControlStructureInterface>(source.controlStructures);
     if (source.alarmManager != null) {
       alarmManager.applyFrom(source.alarmManager, measurementDevices);
     } else {
@@ -8379,6 +8511,8 @@ public class ProcessSystem extends SimulationBaseClass {
       List<Object> candidates = new ArrayList<Object>(elements);
       candidates.addAll(process.getUnitOperations());
       candidates.addAll(process.measurementDevices);
+      candidates.addAll(process.controllerDevices);
+      candidates.addAll(process.controlStructures);
       for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
         try {
           candidates.addAll(unit.getInletStreams());
@@ -10659,7 +10793,9 @@ public class ProcessSystem extends SimulationBaseClass {
             com.google.gson.JsonObject constraintObj = new com.google.gson.JsonObject();
             constraintObj.addProperty("name", constraint.getName());
             constraintObj.addProperty("currentValue", constraint.getCurrentValue());
-            constraintObj.addProperty("designValue", constraint.getDesignValue());
+            constraintObj.addProperty("designValue", constraint.getDisplayDesignValue());
+            constraintObj.addProperty("minimumConstraint", constraint.isMinimumConstraint());
+            constraintObj.addProperty("applicableLimit", constraint.getApplicableLimit());
             constraintObj.addProperty("unit", constraint.getUnit());
             constraintObj.addProperty("utilization", constraint.getUtilization() * 100.0);
             constraintObj.addProperty("violated", constraint.isViolated());

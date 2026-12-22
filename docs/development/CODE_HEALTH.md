@@ -1,6 +1,6 @@
 ---
 title: "Code health and agentic maintenance"
-description: "Measured maintainability checks, reviewed debt baselines, maintenance agents and protected coding-task evaluations."
+description: "Native Maven quality checks, analyzer reports, maintenance agents and protected coding-task evaluations."
 ---
 
 # Code health and agentic maintenance
@@ -9,42 +9,69 @@ Use `@code-health` to assess a package, `@refactor` to simplify one responsibili
 and `@code-review` for independent source review. Reuse `@neqsim-test` and
 `@documentation`. Task/report review remains with `@review`.
 The corresponding skills are `neqsim-code-health`, `neqsim-safe-refactoring` and
-`neqsim-code-review`. All tools use the selected Python interpreter; commands below
-use the locked repository runner.
+`neqsim-code-review`. The Python tools use the locked devtools runner.
 
 ## Run the checks
 
-The ordinary Maven Java build and test goals do not require `uv`. Run the
-applicable Maven build, test, formatting, Checkstyle and JavaDoc goals directly.
-The repository's source, PMD and SpotBugs comparison remains a default quality
-gate for Java source, test and Maven changes, including PR repairs. It uses the
-locked Python devtools runner for report preparation and baseline comparisons.
-If the runner is unavailable locally, report the gate as pending CI, not passed.
+The [Code Health workflow](../../.github/workflows/ai-code-health.yml) runs the
+native Maven check goals on the candidate checkout. A violation of any blocking
+rule fails the job, regardless of when it was introduced. The workflow uploads
+broader findings for review. Select local checks appropriate to the change and
+record their commands and results. The full checks below remain available locally
+and run in CI; report checks not run locally as pending CI, not as passed.
+When running these checks locally, use JDK 21 or newer; exact vendor and patch
+versions are not required. Inspect broader findings when assessing code health.
 
-Use fresh reports, Java 17 or newer and the reviewed base-branch baseline for
-local pre-publication checks. A missing report or new selected finding fails the
-local check. GitHub Actions runs the authoritative comparison on the exact
-workflow-pinned runtime; a local runtime mismatch is preliminary.
+For a full local run, perform the import and unused-local checks before compilation. The same Checkstyle
+run records console-output findings at `info` severity in
+`target/checkstyle-result.xml`. Only violations at `warning` or `error` fail
+the Checkstyle gate.
 
 ```bash
-uv run --project devtools --locked devtools/code_health.py --output target/code-health-source.json
-./mvnw -B -ntp -Pcode-health -DskipTests clean compile pmd:pmd
-uv run --project devtools --locked devtools/prepare_code_health_input.py
-./mvnw -B -ntp -f devtools/spotbugs-neqsim-rules/pom.xml install
-./mvnw -B -ntp -Pcode-health spotbugs:spotbugs
-uv run --project devtools --locked devtools/code_health.py --tools source,pmd,spotbugs --pmd target/pmd.xml --spotbugs target/spotbugsXml.xml --output target/code-health.json
+./mvnw -B -ntp -Pcode-health-source -pl :neqsim-process validate checkstyle:check pmd:check
+./mvnw -B -ntp -f neqsim-mcp-server/pom.xml -Pcode-health-source validate checkstyle:check pmd:check
 ```
 
-The opt-in `code-health` Maven profile gives SpotBugs a 2 GiB heap, bounds its
-JVM processor count to two, and makes
-analyzer execution errors fail Maven; ordinary build defaults are retained.
+Run the reports and compiled-code check with JDK 21 or newer:
+
+```bash
+./mvnw -B -ntp -Pserver -pl :neqsim-mcp-server -am -DskipTests -Dmaven.javadoc.skip=true install
+uv run --project devtools --locked devtools/prepare_code_health_input.py
+./mvnw -B -ntp -f neqsim-mcp-server/pom.xml -Pcode-health-blocking spotbugs:check
+./mvnw -B -ntp -Pserver -DskipTests -DlinkXRef=false compile pmd:pmd
+./mvnw -B -ntp -f devtools/spotbugs-neqsim-rules/pom.xml install
+./mvnw -B -ntp -f neqsim-mcp-server/pom.xml -Pcode-health -Dspotbugs.threshold=Low -Dspotbugs.outputXmlFilename=spotbugs-all.xml spotbugs:spotbugs
+```
+
+`code-health-blocking` runs native `spotbugs:check` on the prepared archive
+containing process and MCP runner classes. PMD runs alongside `compile` for both
+reactor modules, and the source-contract gate also checks the standalone MCP POM.
+The `code-health` profile reports all findings with NeqSim's additional detectors
+and uses a sorted class archive for reproducibility. Both profiles give SpotBugs
+a 2 GiB heap, bound its JVM processor count to two and fail on analyzer execution
+errors; ordinary build defaults are retained.
+
+| Tool | Fails CI on | Also reported |
+|---|---|---|
+| Checkstyle | JAMA imports and forbidden imports from thermodynamics packages, configured in `.config/checkstyle-code-health-checks.xml` | Direct `System.out` and `System.err` references |
+| PMD | Unused locals in production and test code, configured in `.config/pmd-unused-locals.xml` | All findings from Maven's default PMD ruleset, including lower priorities |
+| SpotBugs | Selected null, self-assignment, and comparison bugs in `.config/spotbugs-code-health-checks.xml` | All priorities, including NeqSim's thermodynamic-state rules |
+
+The initial blocking rules were selected against clean results for those rules.
+Expand their rulesets once existing findings for the additional rules have been
+fixed or specifically suppressed with a reviewed reason. Do not use global warning
+count allowances. The optional pre-commit hook uses the same blocking PMD rule for
+core and MCP production and test sources. Run it with
+`pre-commit run pmd-unused-locals --all-files`. Core Maven PMD analysis uses the
+same Java 17 language level as the core compiler. The MCP POM's code-health profile
+scans the consolidated MCP sources.
 
 ## NeqSim thermodynamic-state rules
 
 The `devtools/spotbugs-neqsim-rules` plugin adds SpotBugs rules for NeqSim's
 initialisation contract. It is build tooling only and is not shipped with NeqSim.
-Install it before running SpotBugs (see the commands above); the gate fails
-closed if the plugin did not load. The rules scan the bytecode of each method
+Maven loads it from the `code-health` profile after the installation step above.
+The rules scan the bytecode of each method
 linearly and skip the classes that implement the properties
 (`neqsim.thermo`, `neqsim.thermodynamicoperations`, `neqsim.physicalproperties`).
 
@@ -61,77 +88,49 @@ The stale-read, shared-mutation and mixing-rule rules need local evidence in one
 and forget state at jump targets, at overwritten variables and when the fluid is passed
 to another method or the class calls its own helper, so they report only certain cases.
 The first three rules also fire on accessors and helpers that take an initialised fluid
-from the caller; those are baselined and are not a sign of a defect by themselves.
-
-Existing findings are recorded in `.config/neqsim-rules-baseline.json`, which
-unlike the SpotBugs baseline does not depend on the analysis JDK. CI compares
-against the base branch's copy, so a new violation fails the **Code health
-static analysis** check while existing ones are tracked as debt. Fix a finding
-by initialising the fluid in the method that reads it, or by recording a
-reviewed baseline exception when the caller guarantees an initialised fluid.
-Regenerate the file only for a deliberate, reviewed change, using the same
-`read_analyzer` and `make_baseline` functions as the main baseline, and remove
-entries whose diagnostics disappeared. Detector changes that find more
-violations need a reviewed baseline update in the same PR.
+from the caller; inspect the caller before adding another initialisation. Fix genuine
+violations and narrowly scope any reviewed suppression of a demonstrated false
+positive. The full SpotBugs report includes these findings for review.
 CI separately caps Maven at 1 GiB so the parent and fork fit a normal hosted runner.
-The static job pins Temurin 17.0.21+9. Compile, prepare input, then analyze in that
+The static-analysis job uses JDK 21. Compile, prepare input, then analyze in that
 order. Preparation archives every compiled class in sorted entry order with fixed
 ZIP metadata; SpotBugs scans this single nested archive instead of filesystem order.
 The manifest records class count and content/archive fingerprints and is retained
 with the CI reports. No detector or finding priority is disabled by canonicalization.
-The source check requires no Java build or third-party Python package. The full
-check requires completed PMD and SpotBugs XML reports. Missing, malformed or failed
-analysis is a failed check, including reported missing classes. A successful check
-means no **new findings in the selected checks** against the reviewed baseline;
-it does not mean the repository has no existing findings.
+Inspect the SpotBugs XML report for the plugin, missing classes and class inventory
+when verifying analyzer coverage. The native Maven check fails on selected findings
+and nonzero analyzer process exits; missing auxiliary classes can be reported in
+the XML without a failing exit status.
 
-Source rules reject new console output and JAMA imports in production Java, and
-dependencies from `thermo`/`thermodynamicoperations` into `process`, `mcp` or
-`util.agentic`. These are lexical import rules, not a complete bytecode architecture
-analysis: reflection, fully qualified uses and transitive cycles need separate review.
-PMD priorities 1–2 and SpotBugs priorities 1–2 are compared as counted findings.
-For public-field warnings, the comparison uses the declaring class and field signature.
-SpotBugs can select a different access site for the same inherited field between builds.
-Analyzer versions and the SpotBugs analysis JDK/runtime versions are recorded.
-GitHub Actions requires the SpotBugs runtime to match the reviewed baseline.
-Locally, a different runtime still compares findings but emits a warning and reports
-`preliminary` rather than `passed` when no new findings are found. A preliminary
-result exits successfully and satisfies the local runtime requirement before
-publication, but does not replace the authoritative GitHub Actions result. Analyzer
-errors and new findings still fail locally.
-Differences in findings can arise from the runtime, not source changes.
-Generate the reviewed baseline with the pinned CI runtime.
-JDK updates and analysis-input format changes also require an explicit baseline
-comparison. SpotBugs 4.10.5 enumerates class directories in filesystem order
+Keep the JDK major version and analysis-input format consistent when comparing reports.
+SpotBugs 4.10.5 enumerates class directories in filesystem order
 ([upstream implementation](https://github.com/spotbugs/spotbugs/blob/4.10.5/spotbugs/src/main/java/edu/umd/cs/findbugs/RecursiveFileSearch.java));
 its inferred clone-nullness diagnostics can differ between unchanged local and
 hosted builds. Canonical input alone is insufficient: measured byte-identical
 archives still produced different clone-inference findings under OpenJDK 17.0.20
-and Temurin 17.0.21+9. Keep both the canonical input and the exact runtime pin in
-the pipeline, and qualify the initial baseline from the hosted report.
-Line numbers are display metadata; normal line shifts do not create new debt.
+and Temurin 17.0.21+9. Treat clone diagnostics as runtime-sensitive when comparing
+results across JDK distributions or patch releases; exact runtime pins are not
+a prerequisite for local checks.
 
 Clone-failure findings require source inspection across the inheritance chain. A
 catch-and-log wrapper must not return null or a partially copied object when a
 parent clone or an owned-state copy fails. Preserve successful deep-copy and cache
 reset behavior, and propagate failure with its cause. Test both injected copy
 failures and normal clone independence. Do not hide inherited clone diagnostics
-with nullable annotations or broaden the reviewed baseline to obtain a pass.
+with nullable annotations or coarse suppressions.
 
-Keep provided annotation dependencies synchronized between `pom.xml` and
-`pomJava8.xml`. A `--release 8` compile against the modern POM does not verify the
-Java 8 dependency graph; also build and test the Java 8 POM on a Java 8 runtime.
+Keep provided annotation dependencies synchronized across the current root and
+module POMs when both declare them. Validate the supported Java 17 artifact with
+the current Maven build; Java 8 compatibility is no longer a release gate.
 
 ## Interpret the evidence
 
 | Evidence | Meaning and limit |
 |---|---|
-| Lines, branch tokens, imports | Triage proxies; branch tokens are not a formal cyclomatic complexity score |
-| Duplicate windows | Exact normalized 12-line Java windows across files, including overlaps; inspect examples before calling them duplication |
-| Optional `--history 100` | Changes in at most 100 available Git commits; shallow/snapshot history is incomplete |
-| Optional `--jacoco target/site/jacoco/jacoco.xml` | Measured coverage counters; omitted coverage is explicitly unmeasured |
-| New/resolved findings | Difference from the reviewed multiset, with repeat occurrences counted |
-| Existing debt | Recorded findings, not accepted correctness or permission to copy them |
+| `checkstyle-result.xml` | Blocking import violations and informational console-output findings |
+| `pmd-unused-locals/pmd.xml`, `spotbugsXml.xml` | Reports for the blocking rules |
+| `pmd.xml`, `spotbugs-all.xml` | Broader findings for review |
+| `code-health-input/manifest.json` | SpotBugs class inventory and reproducible input |
 
 Use change frequency, branch counts, dependency impact, duplication candidates and
 regression evidence together. First measured candidates include large process,
@@ -139,27 +138,9 @@ distillation and pipeline classes; choose a responsibility only after reading it
 callers. Preserve one coherent maintenance PR and coordinate overlap with active
 domain campaigns. Do not rank code quality by lines removed, PR count or coverage alone.
 
-## Baseline governance
-
-`.config/code-health-baseline.json` records the source revision and selected tools.
-It is generated data: use the CLI summary and retained analyzer reports rather than
-loading the entire baseline into an agent context. Normal checks never change it. CI compares against the base branch's copy, so
-adding exceptions in a candidate baseline cannot hide a new finding. The first
-delivery bootstraps this file and requires its initial contents to be reviewed.
-
-To propose a deliberate baseline change, rerun complete selected analyzers and use
-`--write-baseline --revision <tested-commit> --tools source,pmd,spotbugs` with the
-report arguments above. Review each added exception, its reason, owner and follow-up.
-Remove resolved debt after confirming that the diagnostic actually disappeared.
-Never regenerate a baseline merely to make CI green. Analyzer upgrades need a
-separate reviewed baseline comparison because rules and diagnostics can change.
-
-Adding a workflow does not make it a required merge check. Administrators should
-require **Code health source contracts** and **Code health static analysis** after
-the bootstrap PR passes; retain the existing test, formatting and numerical gates.
-Fast source checks and focused tests provide early feedback; broader suites still
-run according to change risk. Do not install expensive analyzer work in every local
-commit hook.
+Preserve the **Code health source contracts** and **Code health static analysis**
+check names for existing branch protection. Keep heavyweight analysis out of the
+pre-commit hook.
 
 ## Preserve engineering and integration contracts
 

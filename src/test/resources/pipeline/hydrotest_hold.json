@@ -1,0 +1,26 @@
+{
+  "liquidDensityKgM3": 1000.0,
+  "chainageM": [
+    0.0,
+    1000.0
+  ],
+  "elevationM": [
+    0.0,
+    0.0
+  ],
+  "pipeSegments": [
+    {
+      "firstSpan": 0,
+      "endSpanExclusive": 1,
+      "id": "hold",
+      "grade": "X65; illustrative 448 MPa",
+      "outsideDiameterM": 0.6,
+      "nominalWallM": 0.012,
+      "assessmentWallM": 0.012,
+      "smysMPa": 448.0,
+      "minimumPressureMPa": 8.0,
+      "maximumHoopFraction": 0.95,
+      "reference": "Synthetic thermal-hold project; code factors externally supplied"
+    }
+  ]
+}

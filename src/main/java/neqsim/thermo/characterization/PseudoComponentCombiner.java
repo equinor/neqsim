@@ -1156,12 +1156,8 @@ public final class PseudoComponentCombiner {
     List<PseudoComponentProfile> result = new ArrayList<>(groupCount);
 
     double totalFluidMass = 0.0;
-    double totalFluidMoles = 0.0;
     for (double mass : fluidMassTotals) {
       totalFluidMass += mass;
-    }
-    for (double moles : fluidMoleTotals) {
-      totalFluidMoles += moles;
     }
 
     for (int group = 0; group < groupCount; group++) {

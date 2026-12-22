@@ -2,6 +2,7 @@ package neqsim.standards.oilquality;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.unit.TemperatureUnit;
@@ -73,9 +74,23 @@ public class Standard_ASTM_D97 extends neqsim.standards.Standard {
     super("Standard_ASTM_D97", "ASTM D97 - Pour Point of Petroleum Products", thermoSystem);
   }
 
+  private String calculationMessage = "Not calculated";
+
+  /**
+   * Describes unavailable results from the latest calculation.
+   *
+   * @return diagnostic text, or an empty string when the calculation succeeded
+   */
+  public String getCalculationMessage() {
+    return calculationMessage;
+  }
+
   /** {@inheritDoc} */
   @Override
   public void calculate() {
+    calculationMessage = "";
+    pourPointK = Double.NaN;
+    int failedSteps = 0;
     double startTempC = 50.0;
     double endTempC = -60.0;
     double stepC = 3.0;
@@ -97,7 +112,7 @@ public class Standard_ASTM_D97 extends neqsim.standards.Standard {
         int oilPhase = findOilPhase(fluid);
         if (oilPhase >= 0) {
           double viscosity = fluid.getPhase(oilPhase).getViscosity("kg/msec") * 1000.0; // mPa.s
-          if (viscosity > nonFlowViscosityThreshold) {
+          if (Double.isFinite(viscosity) && viscosity > nonFlowViscosityThreshold) {
             gelTempC = tempC;
             break;
           }
@@ -108,8 +123,8 @@ public class Standard_ASTM_D97 extends neqsim.standards.Standard {
           // Check wax fraction; if very high, oil won't flow
           double solidFraction = 0.0;
           for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
-            String phaseType = fluid.getPhase(i).getType().toString();
-            if ("wax".equals(phaseType) || "solid".equals(phaseType)) {
+            PhaseType phaseType = fluid.getPhase(i).getType();
+            if (phaseType == PhaseType.WAX || phaseType == PhaseType.SOLID) {
               solidFraction += fluid.getPhase(i).getBeta();
             }
           }
@@ -119,6 +134,7 @@ public class Standard_ASTM_D97 extends neqsim.standards.Standard {
           }
         }
       } catch (Exception ex) {
+        failedSteps++;
         logger.debug("Flash failed at {} C: {}", tempC, ex.getMessage());
       }
     }
@@ -126,6 +142,10 @@ public class Standard_ASTM_D97 extends neqsim.standards.Standard {
     if (!Double.isNaN(gelTempC)) {
       // Pour point is 3 C above the gel point (per ASTM D97 convention)
       pourPointK = 273.15 + gelTempC + pourPointOffset;
+    } else {
+      calculationMessage = "No pour point detected. The cooling scan found neither non-flow viscosity nor sufficient "
+          + "wax/solid fraction. Failed cooling steps: " + failedSteps;
+      logger.warn("{}", calculationMessage);
     }
   }
 
@@ -137,13 +157,10 @@ public class Standard_ASTM_D97 extends neqsim.standards.Standard {
    */
   private int findOilPhase(SystemInterface fluid) {
     for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
-      String phaseType = fluid.getPhase(i).getType().toString();
-      if ("oil".equals(phaseType) || "liquid".equals(phaseType)) {
+      PhaseType phaseType = fluid.getPhase(i).getType();
+      if (phaseType == PhaseType.OIL || phaseType == PhaseType.LIQUID) {
         return i;
       }
-    }
-    if (fluid.getNumberOfPhases() > 0) {
-      return 0;
     }
     return -1;
   }

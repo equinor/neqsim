@@ -1,7 +1,7 @@
 ---
 name: neqsim-produced-water-and-solids-separation
 description: "Guides agents through NeqSim produced-water treatment and solids separation. USE WHEN: users ask to screen produced-water oil removal, hydrocyclone or flotation performance, solids split/dewatering, filtration pressure drop, crystallization, liquid-liquid extraction, water degassing, or pipeline evaporation/dissolution. Anchors: ProducedWaterTreatmentTrain, Hydrocyclone, GasFlotationUnit, SolidsSeparator, Filter, Crystallizer, ProducedWaterDegassingSystem."
-last_verified: "2026-12-05"
+last_verified: "2026-12-20"
 ---
 
 # Produced Water and Solids Separation
@@ -36,6 +36,19 @@ This skill owns separation and treatment equipment. It does not own chemical sel
 
 ## Build pattern
 
+For a `ThreePhaseSeparator`, use `setEntrainment(0.01, "mole", "feed", "oil", "aqueous")`
+to route 1% of source oil-phase moles to water, not 1% of the whole feed. Reverse
+the phases for water in oil. Use one reference stream per vessel. In JSON supply
+`properties.entrainment` as objects in an array with `value`, `specType`,
+`specifiedStream`, `phaseFrom` and `phaseTo`. The default split is not controlled
+by `setEfficiency`, `setLiquidCarryoverFraction` or `setGasCarryunderFraction`.
+  For a product target, check the available free phase before interpreting the result.
+  A 1 vol% water target requires 1 volume of free water per 99 volumes of oil.
+Record each hydrocyclone and flotation inlet's dispersed oil (mg/L), water rate
+and measured source or assumed transfer. Keep mechanical carry-over separate from
+dissolved hydrocarbons; the outlet has no persistent droplet label. Do not infer
+discharge compliance from total hydrocarbons.
+
 `ProducedWaterTreatmentTrain` is a deterministic screening stage model. The stage efficiencies are user inputs as fractions from 0 to 1; they are not derived from hydrocyclone geometry. The example's flow and inlet OiW data are explicit.
 
 ```java
@@ -69,6 +82,20 @@ outlet_oiw_mg_l = train.getOilInWaterMgL()
 within_built_in_limit = train.isDischargeCompliant()
 ```
 
+### Norwegian offshore discharge to sea
+
+Check [Activities Regulations section 60](https://www.havtil.no/en/regulations/all-acts/the-activities-regulations3/XI/60/)
+and the field permit for the study date. Use dispersed oil in undiluted discharge
+on the section 70 measurement basis. Report dissolved BTEX separately, or mark
+it unavailable. Label inlet dispersed oil as measured, estimated or assumed.
+
+For 2025-2027 screen **both** 30 mg/L per calendar month and 15 mg/L per
+calendar year. From 1 January 2028 the scheduled section 60 change retains only
+the annual limit. Weight each concentration by its represented discharge volume
+within the period. Report period, volume, coverage, limit and margin. Missing
+coverage or zero total volume means `NOT ASSESSED`, not a pass. A steady outlet
+is a design screen only. See the [worked example](../../../docs/process/equipment/water_treatment.md#regulatory-compliance).
+
 ### Analyzer and monthly-monitor pattern
 
 Use the analyzer model to expose measurement bias and drift, then pass a corrected or conservative measured value and its sampled water volume to the monthly monitor. This is a monitoring calculation, not a chemical-dose recommendation.
@@ -101,6 +128,7 @@ For a mechanistic hydrocyclone case, use the water-treatment class with an inlet
 - `ProducedWaterTreatmentTrain.getOilInWaterMgL()` and `getOilInWaterPpm()` return **mg/L** and ppm respectively; the class documents them as numerically equivalent for water.
 - `getOverallEfficiency()` is a fraction from 0 to 1; `getRecoveredOilM3h()` is **m3/h**; `getAnnualOilDischargeTonnes(hours)` returns **tonnes** for the supplied annual operating hours.
 - `isDischargeCompliant()` checks the class's built-in `NCS_OIW_LIMIT_MGL` of 30 mg/L. Use `isCompliantWith(limitMgL)` for a different declared limit; do not present the built-in default as a project-specific permit.
+- For steady single-phase aqueous `watertreatment.Hydrocyclone` runs, connect `getLiquidOutStream()` and `getRejectOutStream()`. Check their combined mass against the inlet. Track dispersed oil independently with `getRemovedOilKgPerHour()` and the treated oil load on the inlet volume basis. Multiphase runs retain separator products. Validate cut size against liner data before using flow or pressure trends.
 - Water-treatment `Hydrocyclone.getD50Microns()` and `getEfficiencyForDropletSize(microns)` use **microns**; `getPressureDropBar()` is **bar**; capacity and reject-flow getters are **m3/h**; `getOutletOilMgL()` is **mg/L**.
 - `OilInWaterMonthlyComplianceMonitor.getWeightedAverageMgL()` is a water-volume-weighted **mg/L** result. Preserve sample volume and status, not only the mean.
 - `Filter.getDeltaP()` returns the internal pressure-drop value in **bar**. `setDeltaP(value, unit)` converts a differential-pressure unit to bar; filter curve methods take particle size in micrometres and flow in m3/hr as named by their parameters.
@@ -108,7 +136,7 @@ For a mechanistic hydrocyclone case, use the water-treatment class with an inlet
 
 ## Gotchas
 
-- `ProducedWaterDegassingSystem.setTunedInteractionParameters(true)` throws before changing state. Use defaults (`false`); legacy serialized true flags also fail at `build()` and both `run()` entry points. The old constants were never applied and do not define a validated model. `setSalinity` stores metadata only. Do not claim field accuracy, salt effects, or reporting qualification for this screening builder. See [the supported-model guide](../../../docs/process/equipment/util/produced_water_degassing.md) and `ProducedWaterDegassingTuningTest` / `ProducedWaterDegassingDocumentationTest`.
+- `ProducedWaterDegassingSystem.setTunedInteractionParameters(true)` throws before changing state. Use defaults (`false`); legacy serialized true flags also fail at `build()` and both `run()` entry points. The old constants were never applied and do not define a validated model. `setSalinity` stores metadata only for fixed loading. For two-phase gas/brine screening use `setEquilibriumGasContact(molGasPerMolWater)` with a stated dry gas feed, NaCl basis and water flow. The Søreide–Whitson contact retains only the aqueous inventory. Keep lab GWR independent. Do not claim field accuracy or reporting qualification. See [the supported-model guide](../../../docs/process/equipment/util/produced_water_degassing.md) and `ProducedWaterDegassingTuningTest` / `ProducedWaterDegassingDocumentationTest`.
 
 - The stage train computes sequential remaining concentration as `Cout = Cin * (1 - efficiency)` and expects each efficiency in **0-1**, not percent. It uses a default oil density of 850 kg/m3 for recovered-oil estimates.
 - The train's `getOverallEfficiency()` divides by inlet OiW. A zero inlet concentration can yield `NaN`; set a positive, measured inlet basis and guard zero before reporting efficiency.

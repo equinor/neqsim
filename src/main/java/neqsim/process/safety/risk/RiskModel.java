@@ -213,7 +213,6 @@ public class RiskModel {
     RiskResult result = new RiskResult(name + " (Deterministic)", 1, randomSeed);
 
     double totalRisk = 0.0;
-    double totalFreq = 0.0;
     double maxConsequence = 0.0;
     double sumConsequence = 0.0;
 
@@ -223,7 +222,6 @@ public class RiskModel {
       double risk = freq * severity;
 
       totalRisk += risk;
-      totalFreq += freq;
       maxConsequence = Math.max(maxConsequence, severity);
       sumConsequence += severity;
 

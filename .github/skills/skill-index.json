@@ -11,6 +11,10 @@
  "process model multi sheet pfd off-page connectors": ["neqsim-drawio-pfd"],
  "p&id safety studies": ["neqsim-pid-process-operations", "neqsim-process-safety"],
  "safeguard sizing from simulation": ["neqsim-pid-process-operations", "neqsim-process-safety"],
+ "sand fra brønn": ["neqsim-well-sand-erosion"],
+ "sandproduksjon": ["neqsim-well-sand-erosion"],
+ "erosjonsvurdering fra brønn": ["neqsim-well-sand-erosion"],
+ "well sand erosion": ["neqsim-well-sand-erosion"],
  "sand management": ["neqsim-sand-management", "neqsim-flow-assurance"],
  "sand erosion": ["neqsim-sand-management", "neqsim-flow-assurance"],
  "dnv rp o501": ["neqsim-sand-management"],
@@ -303,7 +307,7 @@
  "implement runTransient": [
   "neqsim-dynamic-equipment-implementation",
   "neqsim-dynamic-simulation",
-  "neqsim-java8-rules"
+  "neqsim-java-rules"
  ],
  "dynamic equipment implementation": [
   "neqsim-dynamic-equipment-implementation",
@@ -637,7 +641,7 @@
   "neqsim-ccs-hydrogen"
  ],
  "including tests": [
-  "neqsim-java8-rules"
+  "neqsim-java-rules"
  ],
  "injection wells": [
   "neqsim-ccs-hydrogen"
@@ -740,8 +744,8 @@
  "neqsim-input-validation": [
   "neqsim-input-validation"
  ],
- "neqsim-java8-rules": [
-  "neqsim-java8-rules"
+ "neqsim-java-rules": [
+   "neqsim-java-rules"
  ],
  "neqsim-model-calibration-and-data-reconciliation": [
   "neqsim-model-calibration-and-data-reconciliation"
@@ -1112,7 +1116,7 @@
   "neqsim-physics-explanations"
  ],
  "reviewing any java code for neqsim": [
-  "neqsim-java8-rules"
+  "neqsim-java-rules"
  ],
  "reviewing jupyter notebooks that use neqsim for process simulation": [
   "neqsim-notebook-patterns"
@@ -1228,7 +1232,7 @@
   "neqsim-technical-document-reading"
  ],
  "writing": [
-  "neqsim-java8-rules"
+  "neqsim-java-rules"
  ],
  "writing java": [
   "neqsim-api-patterns"
@@ -2102,22 +2106,22 @@
  ],
  "spotless check failed": [
   "neqsim-code-hygiene",
-  "neqsim-java8-rules"
+  "neqsim-java-rules"
  ],
  "checkstyle check failed": [
   "neqsim-code-hygiene",
-  "neqsim-java8-rules"
+  "neqsim-java-rules"
  ],
  "fix formatting violations": [
   "neqsim-code-hygiene",
-  "neqsim-java8-rules"
+  "neqsim-java-rules"
  ],
  "import ordering": [
   "neqsim-code-hygiene"
  ],
  "javadoc errors": [
   "neqsim-code-hygiene",
-  "neqsim-java8-rules"
+  "neqsim-java-rules"
  ],
  "javadocparagraph p tag": [
   "neqsim-code-hygiene"
@@ -2136,7 +2140,7 @@
  ],
  "make java file ci clean": [
   "neqsim-code-hygiene",
-  "neqsim-java8-rules"
+  "neqsim-java-rules"
  ],
  "unused variable warning": [
   "neqsim-code-hygiene"
@@ -2538,9 +2542,6 @@
  "maven dependency update": [
   "neqsim-maven-version-maintenance"
  ],
- "pomJava8.xml": [
-  "neqsim-maven-version-maintenance"
- ],
  "maven plugin version": [
   "neqsim-maven-version-maintenance"
  ],
@@ -2770,6 +2771,15 @@
   "neqsim-utilities-design-report",
   "neqsim-utility-design",
   "process-study-report"
+ ],
+ "labyrinth seal leakage": [
+  "neqsim-rotating-equipment-design"
+ ],
+ "balance piston clearance": [
+  "neqsim-rotating-equipment-design"
+ ],
+ "LabyrinthSealFlowCalculator": [
+  "neqsim-rotating-equipment-design"
  ],
  "dry gas seal": [
   "neqsim-rotating-equipment-design"

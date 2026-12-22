@@ -1,46 +1,57 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-12-13"
+last_verified: "2026-12-21"
 ---
 
 # NeqSim API Patterns
 
-Copy-paste reference for common NeqSim operations. All Java code must be Java 8 compatible.
+Copy-paste reference for common NeqSim operations. Java code targets Java 17 in core and Java 21 in the MCP server.
+
+For shared physical constants outside thermo, use `neqsim.util.constants.PhysicalConstants`;
+the legacy `ThermodynamicConstantsInterface` retains declared compile-time aliases.
+Do not claim unit conversions are fully independent yet: `BaseUnit` keeps the legacy
+thermo interface for type/serialization compatibility. See
+[utilities modularization](../../../docs/util/README.md#shared-constants-and-modularization).
 
 For declarative flowsheets, `ProcessSystem.fromYamlFile(path)` and `fromYaml(text)` accept the same named equipment, inlets and units as `fromJson`. See the [canonical process schema](../../../docs/process/json_process_models_and_systems.md).
 
 Use progressive disclosure: search headings and read only the task-relevant section.
 For property-model selection, diffusion or gas-oil-water interfacial tension, read
 [references/physical-properties.md](references/physical-properties.md) and its tested guides.
+For liquid hydrocarbon conductivity, inspect `getConductivityModelWarning()` on
+the phase physical properties after flashing and report any limitation.
 For black-oil tables, conversion and reservoir export, use `docs/blackoil/README.md` and
 the `pvt-simulation` agent. For APIs absent from this recipe list, follow
 [source/runtime discovery](../../../docs/development/AGENT_CAPABILITY_DISCOVERY.md).
 
 ## MCP server vs. Python/Java API — which to use
 
-**Default policy: MCP first.** For any single calculation, always check whether
-a NeqSim MCP tool (`mcp_neqsim_*`) already covers it before writing Python or
-Java. Only drop to code when MCP genuinely cannot do the job. Concretely:
+For TV/PV flashes pass explicit total volume (`m3`, `L`, `cm3`) or molar
+volume (`m3/mol`). On 3.32.0 use total `m3` only. The one-argument overload
+expects internal volume, not SI. Reject a pressure-limit failure.
+
+**Default policy: prefer MCP** for a bounded calculation when its capabilities
+and version fit the request. Reproducible Python or Java is also appropriate
+when better suited, particularly to test checkout behavior against a different
+MCP server version. Identify the source and version used. Concretely:
 
 1. **Curated tool exists** (`runFlash`, `runProcess`, `runPVT`, `getPhaseEnvelope`,
    `sizeEquipment`, `calculateStandard`, `runFlowAssurance`, `runBatch`, ...) →
-   use it directly. Confirm field names with `getSchema`/`validateInput` first.
+   prefer it. Confirm field names with `getSchema`/`validateInput` first.
    Pass structured arguments (`components`, `processJson`, `...Json`) as JSON
    objects. Pass batch cases, optimization trials and readbacks as arrays. Encoded JSON strings also work.
-2. **No curated tool, but it might still be reachable** → use `runCapability`
-   (`search` → `inspectApi` → invoke) before writing any code.
+2. **No curated tool, but it might still be reachable** → consider `runCapability`
+   (`search` → `inspectApi` → invoke).
 3. **`runCapability` reports `inspect-only`, or the task needs loops/plotting/
-   state/notebooks/reports** → fall back to the Python API (`import neqsim`)
-   or Java in a checkout. This is the *only* reason to write code for a
-   calculation MCP already exposes.
+   state/notebooks/reports** → use the Python API or Java in a checkout.
 4. **NeqSim itself lacks the capability** (not a packaging gap, an engine gap)
    → implement it in Java with tests (`spotless:apply`) rather than working
    around it with ad-hoc Python; see `neqsim-troubleshooting` and the
    continuous-improvement rule in `AGENTS.md`.
 
-Both the MCP tools and the Python/Java API call the same NeqSim engine — the
-difference is packaging, not physics — but MCP additionally gives a stable
+Both the MCP tools and the Python/Java API call NeqSim, but their deployed
+versions can differ and must not be assumed equivalent. MCP additionally gives a stable
 JSON contract, schema validation, and provenance/quality-gate info (EOS,
 convergence, benchmark trust, standards) for free.
 
@@ -53,12 +64,17 @@ convergence, benchmark trust, standards) for free.
 | Doing bounded discovery of a capability before writing code (`runCapability` search, `inspectApi`) | You need direct object access (intermediate phase properties, custom equipment subclassing, mechanical design classes) beyond what any tool exposes |
 
 In a session with both available (e.g. this workspace), default to a curated MCP
-tool for a single quick calculation or lookup; switch to writing code as soon as
-the task needs more than one call, custom logic, or a deliverable (notebook,
-report, task folder). See `neqsim-task-workflow` skill §0.6 for the matrix by
+tool for a single quick calculation or lookup when its version is suitable.
+Use code when it better fits the request or the task needs custom logic or a
+deliverable (notebook, report, task folder). See `neqsim-task-workflow` skill §0.6 for the matrix by
 *environment* (workspace checkout / pip toolkit / chat-only) rather than by task.
 
 ## MCP Runtime Capability Routing
+
+For ISO 6976 on `calculateStandard`, specify `volumeReferenceTemperature_C`,
+`energyReferenceTemperature_C` and `calculationType` together in `standardConfig`.
+Check `edition` and `energyUnit` before selecting a result key. Older 3.32.0
+servers ignore the 2016 reference options; use the four-argument Java constructor there.
 
 When a calculation is not exposed by a curated MCP domain tool, use the generic runtime index
 before proposing a new tool:
@@ -98,6 +114,10 @@ units of `"type": "Stream"`), `MISPLACED_UNIT_PARAMETERS` (keys beside `properti
 refuses to report success for a disconnected flowsheet. `runFlowAssurance` `hydrateRiskMap`
 requires `water` in the composition; an unavailable hydrate temperature is returned as
 `RESULT_NOT_AVAILABLE`, never as `LOW` risk (`RiskLevel.UNKNOWN` in Java).
+
+On a failed forward `PipeBeggsAndBrills` run, check the `PROCESS_EXECUTION_FAILED` entry for
+`partialResults`. Report `failedIncrement` and `lastValidPressureBara` as diagnostics only.
+Keep the failed quality gate. See the [pressure trace fields](../../../docs/integration/mcp_server_guide.md#diagnosing-a-failed-pipe-pressure-calculation).
 
 ## EOS Selection Guide
 
@@ -141,11 +161,17 @@ use the classic mixing rule with it. Workflow: `neqsim-mercury-distribution-stud
 cubic for ω > 0.49. Use PR-LK when matching commercial simulator models that use
 this EOS label.
 
+**Liquid diffusion** — For Wilke-Chang, verify the pure solvent viscosity in cP
+and the fitted range before interpreting a binary diffusivity.
+
 **Aqueous salt viscosity:** default `WaterPhysicalProperties` automatically
 selects the Laliberté correlation only for NaCl, including a balanced 1:1
 `Na+`/`Cl-` pair. Other active solutes use the general liquid-mixture
 calculation. Explicit `SaltWaterPhysicalProperties` retains the legacy
-recognized-salt options; their validity ranges are not qualified here. This does not
+recognized-salt options. With up to 2 mass % dissolved hydrocarbons in an
+otherwise water and salt phase, explicit brine viscosity uses the normalized
+water and salt mass. This screening approximation ignores the direct
+hydrocarbon contribution. This does not
 qualify isolated ions or other dissociated electrolyte mixtures; do not treat
 the component database's repeated `LIQVISC` tuple as measured transport data.
 See [viscosity model scope](../../../docs/wiki/viscosity_models.md#13-salt-water-laliberté).
@@ -208,6 +234,15 @@ components. Keep the exact source bytes and checksum in the enclosing artifact.
 This API preserves E300 parameters; it does not translate EOS models or activate
 the separate PR `OMEGAB` opt-in.
 
+When a loaded fluid is embedded in `ProcessSystem.toJson()` or `ProcessModel.toJson()`, binary
+interaction entries stay compact: `comp1`, `comp2`, and `kij` cover an ordinary symmetric pair.
+The optional `kijT1` field carries its shared temperature coefficient. Composition-dependent
+`CLASSIC_TX_CPA` pairs add `kji` and/or `kjiT1` only when the `comp2`-rich limit differs; `kij` and
+`kijT1` then denote the `comp1`-rich limit. The selected mixing rule defines the temperature law
+and coefficient units. Do not change the rule during transfer. Import rejects non-finite values
+and rule/field combinations that would otherwise ignore or symmetrize a coefficient. See the
+[process JSON and E300 guide](../../../docs/process/process_json_export_and_e300_fluids.md).
+
 **Required E300 sections**: `CNAMES`, `TCRIT`, `PCRIT`, `ACF`, `MW`, `TBOIL`,
 `VCRIT`, `PARACHOR`, `BIC`, `ZI`.
 
@@ -253,6 +288,11 @@ fluid = EclipseFluidReadWrite.read("path/to/fluid.e300", target_fluid)
 
 ## Flash Calculations and Property Retrieval
 
+Check `tools/list` for the optional `runFlash` targets `enthalpy` (PH, J/mol),
+`entropy` (PS, J/molK) and `volume` (TV, m3/mol). Pass the matching number or
+`{value, unit}` object at the top level. On older transports without these
+arguments use a single `runBatch` case with an explicit unit (total `m3` for TV).
+
 For model-specific TP flashes, see the [flash method reference](../../../docs/thermodynamicoperations/README.md#common-flash-specifications).
 
 ```java
@@ -278,6 +318,10 @@ double gasCp = fluid.getPhase("gas").getCp("J/kgK");
 int numPhases = fluid.getNumberOfPhases();
 boolean hasGas = fluid.hasPhaseType("gas");
 ```
+
+For [component reference properties](../../../docs/thermo/reading_fluid_properties.md#pure-component-properties),
+`getNormalLiquidDensity()` returns g/cm³ and `getPC()` returns bara. Request
+`"kg/m3"` and `"Pa"` explicitly for SI calculations.
 
 ### Other Flash Types
 
@@ -369,6 +413,7 @@ See [Unit Conversion Guide](../../../docs/util/unit_conversion.md).
 
 | Call | Returns | Trap |
 |------|---------|------|
+| `stream.getGCV("volume", 15, 15)` and `getWI` | **J/Sm³** | The last argument is combustion °C. For cross-version use, divide this legacy volume result by 1e6 for MJ/Sm³. Explicit MJ results on corrected builds need no further scaling. |
 | `Standard_ISO6976(sys, 15, 15, "volume").getValue("GCV")` | **kJ/Sm³** (~40 000) | Dividing by 1e6 gives a nonsense 0.04 MJ/Sm³ — divide by **1e3** |
 | `Standard_ISO6976(...).getValue("WI")` | **kJ/Sm³** | Same |
 | `Standard_ISO6976(...).getValue("GCV")` on a fluid never initialised | **0.0** (WI `NaN`) | Call `fluid.init(0)` after `setMixingRule`, before `calculate()`; `init(0)` alone is enough (tested 2026-11-26, 90 % CH4 / 10 % C2H6: 40 641 kJ/Sm³ GCV at 15/15) |
@@ -490,6 +535,11 @@ Physical dimensions, internals, and design parameters are configured through
 class handles process simulation (flash, entrainment); `SeparatorMechanicalDesign`
 owns the physical vessel design.
 
+Set the operating envelope before sizing. `calcDesign()` can resize the vessel.
+Read `wallThicknessBasis` in `design.toJson()` for the pressure and plate inputs used
+at the final diameter. A null value means the calculation basis is unavailable.
+See [Auditing separator wall thickness](../../../docs/process/mechanical_design.md#auditing-separator-wall-thickness).
+
 ```java
 // After process.run():
 sep.initMechanicalDesign();
@@ -568,6 +618,8 @@ sep.run();
   `gas→oil`, `gas→aqueous`, `oil→aqueous`, `aqueous→oil`.
 - With `specifiedStream="product"`, `val` is clamped: `≤0` transfers nothing,
   `≥1` transfers the entire source phase.
+  For a product target, check the available free phase before interpreting the result.
+  A 1 vol% water target requires 1 volume of free water per 99 volumes of oil.
 
 **Typical screening values** (indicative only — always defer to the project
 separation spec / datasheet; for rigorous physics use the enhanced entrainment
@@ -628,6 +680,10 @@ design.setEfficiencyModelEnabled(false);  // back to no-entrainment / manual set
 `Kmin ≤ K ≤ Kmax` → good performance band; `K > Kmax` → flooding / re-entrainment.
 
 ### Compressor
+
+The [polytropic method](../../../docs/process/equipment/compressors.md) defaults to
+`schultz`. Select `detailed` before studying the effect of `setNumberOfCompressorCalcSteps`.
+The step count alone leaves Schultz power unchanged.
 
 ```java
 Compressor comp = new Compressor("Comp", gasStream);
@@ -1621,4 +1677,3 @@ When writing code examples for documentation (markdown guides, cookbook recipes,
      `configureLumping().model("standard").totalPseudoComponents(n).build()`
      instead, confirmed by a failing-then-passing JUnit assertion
      (2026-10-12, PR review on `#4303`).
-

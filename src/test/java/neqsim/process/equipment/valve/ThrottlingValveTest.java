@@ -477,20 +477,34 @@ public class ThrottlingValveTest {
     testSystem2.addComponent("water", 1.0);
     testSystem2.setMixingRule(2);
 
+    // Actual volume is specified at 25 C and 10 bara. Establish the corresponding mass independently
+    // using a mass-specified liquid flash, before changing the valve inlet conditions.
+    Stream reference = new Stream("water density reference", testSystem2.clone());
+    reference.setFlowRate(1.0, "kg/sec");
+    reference.run();
+    double expectedMassRate = 100.0 * reference.getFluid().getDensity("kg/m3");
+
     Stream stream1 = new Stream("Stream1", testSystem2);
     stream1.setFlowRate(100.0, "Am3/hr");
     stream1.setPressure(14.8, "bara");
     stream1.setTemperature(15.0, "C");
     stream1.run();
 
+    double inletDensity = stream1.getFluid().getDensity("kg/m3");
+    double inletVolume = expectedMassRate / inletDensity;
+    assertEquals(expectedMassRate, stream1.getFlowRate("kg/hr"), 1.0e-6);
+    assertEquals(inletVolume, stream1.getFlowRate("Am3/hr"), 1.0e-8);
+
     ThrottlingValve valve1 = new ThrottlingValve("valve_1", stream1);
     valve1.setOutletPressure(4.46);
     valve1.setPercentValveOpening(100);
     valve1.run();
 
-    assertEquals(0.27564816, valve1.getKv(), 1e-2);
-    assertEquals(0.2756481, valve1.getCv("SI"), 1e-2);
-    assertEquals(0.318792288, valve1.getCv("US"), 1e-2);
+    // Full-open liquid sizing uses specific gravity relative to 1000 kg/m3 and pressure drop in bar.
+    double expectedKv = inletVolume * Math.sqrt((inletDensity / 1000.0) / (14.8 - 4.46));
+    assertEquals(expectedKv, valve1.getKv(), 1.0e-8);
+    assertEquals(expectedKv, valve1.getCv("SI"), 1.0e-8);
+    assertEquals(1.156 * expectedKv, valve1.getCv("US"), 1.0e-8);
   }
 
   @Test

@@ -121,7 +121,6 @@ public class WhitsonPVTReader {
   private void parseFile(String filePath) throws IOException {
     try (BufferedReader br = new BufferedReader(new FileReader(new File(filePath)))) {
       String line;
-      int section = 0; // 0=parameters, 1=components, 2=BIPs
 
       List<String> componentNames = new ArrayList<>();
       List<double[]> bipRows = new ArrayList<>();

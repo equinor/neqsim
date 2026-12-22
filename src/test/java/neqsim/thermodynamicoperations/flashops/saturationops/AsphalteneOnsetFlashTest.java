@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import neqsim.thermo.characterization.PedersenAsphalteneCharacterization;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
@@ -32,6 +33,69 @@ class AsphalteneOnsetFlashTest {
     result.addComponent("asphaltene", 0.05);
     result.setMixingRule("classic");
     return result;
+  }
+
+  /** Synthetic live oil from EvenSol/NeqSim-Colab#432 at 100 degrees C. */
+  private SystemInterface liveOil(double pressure) {
+    SystemInterface oil = new SystemSrkEos(373.15, pressure);
+    oil.getCharacterization().setTBPModel("PedersenSRK");
+    oil.addComponent("nitrogen", 0.005);
+    oil.addComponent("CO2", 0.02);
+    oil.addComponent("methane", 0.35);
+    oil.addComponent("ethane", 0.08);
+    oil.addComponent("propane", 0.05);
+    oil.addComponent("n-butane", 0.03);
+    oil.addComponent("n-pentane", 0.02);
+    oil.addTBPfraction("C7", 0.10, 0.096, 0.738);
+    oil.addTBPfraction("C10", 0.08, 0.134, 0.792);
+    oil.addTBPfraction("C15", 0.05, 0.206, 0.836);
+    oil.addTBPfraction("C20+", 0.03, 0.350, 0.890);
+    PedersenAsphalteneCharacterization model = new PedersenAsphalteneCharacterization();
+    model.setAsphalteneMW(850.0);
+    model.setAsphalteneDensity(1.12);
+    model.addAsphalteneToSystem(oil, 0.004);
+    oil.setMixingRule("classic");
+    oil.setMultiPhaseCheck(true);
+    oil.init(0);
+    model.applyAsphalteneKij(oil, 0.06);
+    return oil;
+  }
+
+  /** The two reference crossings are from the original successful 600 bara scan, not laboratory data. */
+  @Test
+  void defaultPressureGridReachesBothCrossingsFromHighPressure() {
+    for (double start : new double[] {600.0, 1000.0, 1200.0}) {
+      SystemInterface oil = liveOil(start);
+      AsphalteneOnsetPressureFlash scan = new AsphalteneOnsetPressureFlash(oil);
+      scan.run();
+      assertTrue(scan.isOnsetFound());
+      assertEquals(455.35, scan.getOnsetPressure(), 0.1);
+      assertEquals(108.01, scan.getLowerOnsetPressure(), 0.1);
+      assertEquals(scan.getOnsetPressure(), oil.getPressure(), 1e-9);
+    }
+  }
+
+  /** A finer grid needs more than 100 steps between precipitation and redissolution. */
+  @Test
+  void lowerSearchDistinguishesPersistenceFromTruncation() {
+    AsphalteneOnsetPressureFlash scan = new AsphalteneOnsetPressureFlash(liveOil(500.0));
+    scan.setPressureStep(2.5);
+    scan.run();
+    assertEquals(108.01, scan.getLowerOnsetPressure(), 0.1);
+    scan.setMaximumPressureSteps(100);
+    IllegalStateException failure = assertThrows(IllegalStateException.class, scan::run);
+    assertTrue(failure.getMessage().contains("lower onset"));
+    assertTrue(failure.getMessage().contains("setMaximumPressureSteps"));
+    assertFalse(scan.isOnsetFound());
+    assertTrue(Double.isNaN(scan.getOnsetPressure()));
+    assertTrue(Double.isNaN(scan.getLowerOnsetPressure()));
+    assertEquals(0.0, scan.getPrecipitatedFraction());
+
+    scan.setMaximumPressureSteps(200);
+    scan.setMinPressure(150.0);
+    scan.run();
+    assertTrue(scan.isOnsetFound());
+    assertTrue(Double.isNaN(scan.getLowerOnsetPressure()));
   }
 
   /** Missing characterization is an input error rather than a successful no-onset search. */
@@ -201,7 +265,11 @@ class AsphalteneOnsetFlashTest {
   void rejectsExhaustedCoarseSearches() {
     AsphalteneOnsetPressureFlash pressure = new AsphalteneOnsetPressureFlash(fluid(450.0, 500.0), 500.0, 495.0);
     pressure.setPressureStep(0.001);
-    assertThrows(IllegalStateException.class, pressure::run);
+    assertThrows(IllegalArgumentException.class, () -> pressure.setMaximumPressureSteps(0));
+    pressure.setMaximumPressureSteps(100);
+    IllegalStateException exhausted = assertThrows(IllegalStateException.class, pressure::run);
+    assertTrue(exhausted.getMessage().contains("upper onset search exhausted 100 pressure steps"));
+    assertTrue(exhausted.getMessage().contains("495.0 bara"));
     assertFalse(pressure.isOnsetFound());
     assertTrue(Double.isNaN(pressure.getOnsetPressure()));
     AsphalteneOnsetTemperatureFlash temperature = new AsphalteneOnsetTemperatureFlash(fluid(500.0, 500.0), 500.0, 495.0,

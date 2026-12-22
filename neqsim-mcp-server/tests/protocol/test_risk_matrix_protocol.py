@@ -17,7 +17,7 @@ TESTS_ROOT = Path(__file__).resolve().parents[1]
 if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
-from support.mcp_test_client import require  # noqa: E402
+from support.mcp_test_client import require
 
 JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
 
@@ -343,9 +343,9 @@ def test_inventory_is_promoted(client):
     record = limitations.get("coverageRecords", {}).get("runRiskMatrix", {})
     sources = record.get("contractEvidenceSources", [])
     require(
-        inventory.get("inventoryVersion") == "1.50"
-        and limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 4
+        inventory.get("inventoryVersion") == "1.53"
+        and limitations.get("contractTestedToolCount") == 54
+        and limitations.get("confirmedGapToolCount") == 0
         and limitations.get("contractPromotionCandidateCount") == 0,
         "risk-matrix promotion did not update inventory accounting",
         inventory,
@@ -356,7 +356,7 @@ def test_inventory_is_promoted(client):
         == "NOT_APPLICABLE_BOUNDED_GENERIC_RISK_SCREENING_SOFTWARE_CONTRACT"
         and record.get("contractEvidenceCount") == 7
         and "src/main/java/neqsim/process/safety/risk/RiskMatrix.java" in sources
-        and "src/test/java/neqsim/mcp/runners/RiskMatrixRunnerTest.java" in sources
+        and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/RiskMatrixRunnerTest.java" in sources
         and "neqsim-mcp-server/tests/protocol/test_risk_matrix_protocol.py" in sources
         and "neqsim-mcp-server/docs/evidence/RISK_MATRIX_SCREENING_CONTRACT.md"
         in sources

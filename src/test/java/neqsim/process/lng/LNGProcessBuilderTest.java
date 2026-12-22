@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import neqsim.process.equipment.capacity.CapacityConstraint;
 import neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType;
 import neqsim.process.equipment.compressor.Compressor;
@@ -163,6 +164,100 @@ class LNGProcessBuilderTest {
     assertEquals(30000.0, model.getFeedStream().getFlowRate("kg/hr"), 1.0e-9);
     model.registerOutputStream("CUSTOM_PRODUCT", feed);
     assertSame(feed, model.getOutputStream("CUSTOM_PRODUCT"));
+  }
+
+  @Test
+  @Tag("slow")
+  void sizesC3mrFromActualExchangerDuties() {
+    LNGProcessBuilder builder = new LNGProcessBuilder().setName("C3MR").setCycle(LNGProcessCycle.C3MR)
+        .setFeedFlowRate(20000.0).setFeedPressure(60.0).setNumberOfZones(6).setAdaptiveRefinement(false);
+    // Size from the initial solve. The subsequent plant rerun can change the refrigerant loads.
+    LNGProcessModel reference = builder.build();
+    reference.run();
+    LNGProcessModel model = builder.build();
+    LNGProcessModel.CapacityResult result = model.autoSizeAndEvaluateCapacity(1.2);
+    assertTrue(result.getAutoSizedEquipmentCount() >= 2);
+    assertEquals(2, model.getCryogenicHeatExchangers().size());
+    for (int i = 0; i < model.getCryogenicHeatExchangers().size(); i++) {
+      LNGHeatExchanger exchanger = model.getCryogenicHeatExchangers().get(i);
+      double designDuty = 1.2 * reference.getCryogenicHeatExchangers().get(i).getDuty();
+      assertTrue(exchanger.isAutoSized());
+      assertTrue(exchanger.isSpecificationMet());
+      assertTrue(exchanger.getDuty() > 0.0);
+      CapacityConstraint duty = exchanger.getCapacityConstraints().get("duty");
+      assertNotNull(duty);
+      assertEquals(designDuty, duty.getDesignValue(), 1.0);
+      assertEquals(exchanger.getDuty() / duty.getDesignValue(), duty.getUtilization(), 1.0e-10);
+      assertEquals(100.0 * duty.getUtilization(), result.getRankedUtilizationPercent().get(exchanger.getName()),
+          1.0e-8);
+
+      CapacityConstraint custom = new CapacityConstraint("custom", "W", ConstraintType.DESIGN).setDesignValue(1.0e8);
+      exchanger.addCapacityConstraint(custom);
+      double load = exchanger.getDuty();
+      exchanger.autoSize(1.3);
+      assertSame(custom, exchanger.getCapacityConstraints().get("custom"));
+      assertEquals(1.3 * load, exchanger.getMaxDesignDuty(), 1.0e-6);
+      assertEquals(1.0 / 1.3, exchanger.getCapacityConstraints().get("duty").getUtilization(), 1.0e-10);
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {6, 12, 24, 48})
+  void reportsClosedCompositeAndExergyBalancesForC3mr(int zones) {
+    LNGProcessModel model = new LNGProcessBuilder().setName("C3MR balance qualification").setCycle(LNGProcessCycle.C3MR)
+        .setFeedFlowRate(20000.0).setFeedPressure(60.0).setNumberOfZones(zones).setAdaptiveRefinement(false).build();
+    LNGProcessModel.Result result = model.run();
+    double exchangerExergySumKW = 0.0;
+
+    for (LNGHeatExchanger exchanger : model.getCryogenicHeatExchangers()) {
+      double[][] hotCurve = exchanger.getHotCompositeCurve();
+      double[][] coldCurve = exchanger.getColdCompositeCurve();
+      int lastPoint = hotCurve.length - 1;
+      double totalDutyKW = exchanger.getDuty() / 1000.0;
+      assertTrue(exchanger.isSpecificationMet(),
+          exchanger.getName() + " did not solve: " + exchanger.getSolverMessage());
+      assertEquals(0.0, exchanger.getSolverEnergyBalanceResidualKW(), 1.0e-3,
+          exchanger.getName() + " solver energy residual");
+      assertEquals(totalDutyKW, coldCurve[lastPoint][0], 1.0, exchanger.getName() + " cold composite duty");
+      assertEquals(totalDutyKW, hotCurve[lastPoint][0], 1.0, exchanger.getName() + " hot composite duty");
+      assertTrue(exchanger.getCompositeCurveDutyResidualKW() <= 1.0e-3,
+          exchanger.getName() + " composite endpoints must close after solver-duty reconciliation");
+      assertTrue(exchanger.isCompositeCurveClosureValid(), exchanger.getName() + " composite curve");
+      assertEquals(0.0, exchanger.getCompositeCurveProfileCorrectionFraction(), 1.0e-6, exchanger.getName());
+      assertTrue(exchanger.isExergyBalanceValid(), exchanger.getName() + " exergy balance should be valid");
+      exchangerExergySumKW += exchanger.getTotalExergyDestruction();
+    }
+    assertTrue(result.isExchangerExergyBalanceValid());
+    assertEquals(exchangerExergySumKW, result.getExchangerExergyDestructionKW(), 1.0e-6);
+  }
+
+  @Test
+  void rejectsMissingCryogenicStreamsAndInvalidDutyMargin() {
+    LNGHeatExchanger exchanger = new LNGHeatExchanger("unconnected");
+    assertThrows(IllegalStateException.class, () -> exchanger.autoSize(1.2));
+    assertThrows(IllegalArgumentException.class, () -> exchanger.autoSize(Double.NaN));
+    assertThrows(IllegalArgumentException.class, () -> exchanger.autoSize(0.8));
+    assertFalse(exchanger.isAutoSized());
+  }
+
+  @Test
+  void cannotSizeCryogenicExchangerFromUnbalancedFixedOutlets() {
+    LNGHeatExchanger exchanger = new LNGHeatExchanger("unbalanced");
+    SystemSrkEos nitrogen = new SystemSrkEos(373.15, 10.0);
+    nitrogen.addComponent("nitrogen", 1.0);
+    nitrogen.setMixingRule(2);
+    Stream hot = new Stream("hot", nitrogen);
+    hot.setFlowRate(5000.0, "kg/hr");
+    hot.run();
+    Stream cold = new Stream("cold", hot.getFluid().clone());
+    cold.setTemperature(0.0, "C");
+    cold.run();
+    exchanger.addInStreamMSHE(hot, "hot", 40.0);
+    exchanger.addInStreamMSHE(cold, "cold", 50.0);
+    exchanger.run();
+    assertFalse(exchanger.isSpecificationMet());
+    assertThrows(IllegalStateException.class, () -> exchanger.autoSize(1.2));
+    assertFalse(exchanger.isAutoSized());
   }
 
   @Test

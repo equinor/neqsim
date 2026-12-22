@@ -122,7 +122,7 @@ class LiquidAccumulationTrackerTest {
     double dt = 1.0; // 1 second time step
 
     // Initial state
-    double initialVolume = tracker.getTotalAccumulatedVolume();
+    tracker.getTotalAccumulatedVolume();
 
     // Run several time steps
     for (int step = 0; step < 100; step++) {
@@ -220,7 +220,7 @@ class LiquidAccumulationTrackerTest {
 
     tracker.identifyAccumulationZones(sections);
 
-    List<AccumulationZone> zones = tracker.getAccumulationZones();
+    tracker.getAccumulationZones();
     // Flat pipeline should have no terrain-induced accumulation zones
     // (though riser base detection might still trigger)
   }

@@ -4,6 +4,9 @@ This directory is the Python project for NeqSim development scripts, CLI tools,
 and Jupyter helpers. Use `uv` to resolve its dependencies and run its commands
 from the repository root.
 
+Runnable examples and synthetic test inputs are grouped under
+[`examples/`](examples/README.md); see its README for the contents.
+
 ## Repeated steady-state process calculations
 
 `process_workflow` provides three opt-in Python helpers. None modifies NeqSim
@@ -141,6 +144,39 @@ not changed. It runs `pip check` without changing dependencies and reports
 conflicts, including any from unrelated packages. Run `neqsim doctor` again
 after the update.
 
+On Windows, `neqsim doctor --repair-python` explicitly prepares a separate
+environment under the resolved NeqSim base, installs and verifies the selected
+core plugin and any co-located community and enterprise plugins, and asks
+before saving `NEQSIM_PYTHON` for the user. It never moves the old environment or changes
+folder permissions. Use `--plugin-root PATH` when the core plugin is
+ambiguous. Package installation may require network access; if it fails, or the
+folder is not writable, the existing selection remains unchanged. Ask IT for
+an approved writable folder or select an existing approved interpreter. To
+use a different approved base for the new environment without changing the
+task/document base, pass `--repair-base PATH`.
+Restart VS Code/Copilot after accepting the new selection.
+
+If `neqsim` resolves to an unwanted interpreter, run `neqsim doctor --fix-cli`
+and copy its command into the current PowerShell or POSIX shell. It verifies
+that `neqsim_cli` is available in `NEQSIM_PYTHON` (or the running interpreter
+when unset) and prints a session-only function that invokes that interpreter.
+The doctor process cannot change its parent shell; this does not change PATH,
+replace `neqsim.exe`, or persist after the shell closes. Existing aliases can
+take precedence in PowerShell. For POSIX shells the printed first line removes
+an existing `neqsim` alias before the function is defined. CMD is not supported.
+An inactive virtual environment is not selected automatically by an executable
+elsewhere on PATH.
+Use `neqsim doctor --help` to list the supported options. Unknown or abbreviated
+options fail without running the diagnostic; legacy `--fix` only runs checks.
+
+`neqsim doctor --update-neqsim` upgrades the `neqsim` Python package, including
+its packaged JAR, in the interpreter running the command. It verifies the
+installed JAR against the newest locally known NeqSim release when available;
+the Python package may lag that release. It does not repair or switch Python
+environments, update the plugin toolkit, or replace `NEQSIM_JAR`. To target a
+specific interpreter, run `<python> -m neqsim_cli doctor --update-neqsim`.
+Restart Python or the notebook kernel after updating.
+
 `build_agent_plugin.py` generates a configured `install_skill_packages.py`
 entry point and bundles `plugin_installer.py` alongside it in each plugin.
 Maintain the shared installer logic in `devtools/plugin_installer.py`, not in
@@ -151,8 +187,15 @@ the completed staging tree as the build source if the rename remains blocked.
 Skill bundles also include `skill-runtime-checks.json`, generated from each
 skill's mandatory project dependencies, frontmatter package declarations, and
 the transitive dependency closure of required skills. Missing required skills
-fail readiness. The installer verifies distribution versions as well as package
-imports before marking a skill ready. Its registry is scoped to the plugin
+fail readiness. Invalid PEP 508 declarations are omitted with a build warning;
+the installer also logs and skips invalid requirements in older manifests.
+Skipped declarations are not verified and should be corrected at their source.
+The installer verifies distribution versions as well as package
+imports before marking a skill ready. For legacy requirements naming a bundled
+skill, it checks that the skill's discovered packages import in the selected
+interpreter instead of checking individual distribution metadata. If no packages
+can be discovered, it checks the distribution normally. An import check does not
+verify the bundled skill's version. Its registry is scoped to the plugin
 root, version, and selected interpreter. Install and refresh workers atomically
 claim an ownership-token lock; a registry refresh is refused unless the matching
 installation stamp is still valid.
@@ -511,7 +554,7 @@ neqsim new-task TITLE    # create a task-solving workspace
 neqsim process-report MODEL   # process-study report (stream tables, BFD/PFD, balances, validation) from a Python/JSON/.neqsim model; see docs/development/PROCESS_STUDY_REPORT.md
 neqsim process-overview SRC --out DIR  # one-sheet A3 process overview (colour + mono) and 16:9 slide from process_data.json or a model; see docs/development/PROCESS_OVERVIEW.md
 neqsim flow-assurance-report ROUTE --basis B --cases C   # flow-assurance report + A3 pipeline drawings (--init DIR scaffolds inputs, --demo runs the synthetic example); see docs/development/FLOW_ASSURANCE_STUDY_REPORT.md
-neqsim surf-study STUDY.yaml --out DIR                    # SURF design study: generated and solved NeqSim network, concept comparison, 15 A3 sheets, 20-chapter report (--init DIR scaffolds, --demo runs the synthetic example, --stage build-model|run|report); see docs/development/SURF_DESIGN_STUDY.md
+neqsim surf-study STUDY.yaml --out DIR                    # SURF design study: generated and solved NeqSim network, concept comparison, up to 15 A3 sheets, 20-chapter report (--init DIR scaffolds, --demo runs the synthetic example, --stage build-model|run|report); see docs/development/SURF_DESIGN_STUDY.md
 neqsim file-issue TASK   # offer to file a recorded NeqSim gap as an issue (and PR)
 neqsim new-skill NAME    # scaffold a new AI skill
 neqsim skill CMD         # manage community/private skills (list/search/install/export/doctor)
@@ -521,7 +564,8 @@ neqsim agent CMD         # manage community/private agents (list/search/install/
 `neqsim doctor` also checks whether `uv` is available. It is optional: a missing
 or unusable `uv` produces a warning, not a failed health check. When available,
 `uv venv <path>` can create an isolated Python environment for the CLI and skill
-packages; doctor does not create an environment or install packages.
+packages. The normal health check does not create an environment or install
+packages; the explicit Windows `--repair-python` option does both.
 
 Flow-assurance report and solver tests are in `devtools/tests/flow_assurance/`.
 

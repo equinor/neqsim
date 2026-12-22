@@ -5,8 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.io.NotSerializableException;
+import java.lang.reflect.Proxy;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import neqsim.process.equipment.ProcessEquipmentInterface;
+import neqsim.process.equipment.stream.Stream;
 import neqsim.process.measurementdevice.MeasurementDeviceBaseClass;
 
 /** Tests for the ProcessSystem history buffer and reset behaviour. */
@@ -43,6 +48,61 @@ public class ProcessSystemResetTest extends neqsim.NeqSimTest {
 
     process.runTransient();
     assertEquals(1, process.getHistorySize());
+  }
+
+  /** A non-serializable invocation handler models the JPype boundary in NeqSim-Colab issue 456. */
+  @Test
+  void externalUnitCanStepOnlyAfterExplicitSnapshotOptOut() {
+    ProcessSystem process = new ProcessSystem();
+    Stream delegate = new Stream("external");
+    UUID id = UUID.randomUUID();
+    AtomicInteger calls = new AtomicInteger();
+    ProcessEquipmentInterface unit = (ProcessEquipmentInterface) Proxy.newProxyInstance(
+        ProcessEquipmentInterface.class.getClassLoader(), new Class<?>[] {ProcessEquipmentInterface.class},
+        (proxy, method, args) -> {
+          if ("runTransient".equals(method.getName())) {
+            assertEquals(5.0, ((Double) args[0]).doubleValue(), 0.0);
+            assertEquals(id, args[1]);
+            calls.incrementAndGet();
+            return null;
+          }
+          return method.invoke(delegate, args);
+        });
+    process.add(unit);
+    assertTrue(process.isAutomaticInitialStateSnapshotEnabled());
+    RuntimeException failure = assertThrows(RuntimeException.class, () -> process.runTransient(5.0, id));
+    assertTrue(failure.getCause() instanceof NotSerializableException);
+    assertEquals(0.0, process.getTime(), 0.0);
+    assertEquals(0, calls.get());
+
+    process.setAutomaticInitialStateSnapshotEnabled(false);
+    assertFalse(process.isAutomaticInitialStateSnapshotEnabled());
+    process.runTransient(5.0, id);
+    assertEquals(1, calls.get());
+    assertEquals(5.0, process.getTime(), 0.0);
+    assertThrows(IllegalStateException.class, process::reset);
+    assertThrows(RuntimeException.class, process::storeInitialState);
+    assertThrows(RuntimeException.class, process::copy);
+  }
+
+  /** Explicit snapshots and a later first automatic snapshot keep distinct reset baselines. */
+  @Test
+  void automaticCaptureCanResumeWithoutReplacingAnExplicitSnapshot() {
+    ProcessSystem process = new ProcessSystem();
+    process.setAutomaticInitialStateSnapshotEnabled(false);
+    process.runTransient(2.0, UUID.randomUUID());
+    process.setAutomaticInitialStateSnapshotEnabled(true);
+    process.runTransient(3.0, UUID.randomUUID());
+    process.reset();
+    assertEquals(2.0, process.getTime(), 0.0);
+
+    process.setAutomaticInitialStateSnapshotEnabled(false);
+    process.runTransient(4.0, UUID.randomUUID());
+    process.storeInitialState();
+    process.setAutomaticInitialStateSnapshotEnabled(true);
+    process.runTransient(1.0, UUID.randomUUID());
+    process.reset();
+    assertEquals(6.0, process.getTime(), 0.0);
   }
 
   @Test

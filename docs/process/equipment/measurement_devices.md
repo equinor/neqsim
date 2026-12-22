@@ -247,6 +247,33 @@ the measuring line there. A vessel's process inlet or phase outlet is never rela
 generated tank or separator measurements remain visibly and machine-readably marked as unreviewed measurement-only
 proposals.
 
+### Three-phase interface level transmitters
+
+`OilLevelTransmitter` reads the total liquid height (the oil/gas interface) and
+`WaterLevelTransmitter` reads the water/oil interface from one authoritative
+`ThreePhaseSeparator`. Both values are metres from the vessel bottom; the oil-layer thickness is
+`oilLevel - waterLevel`.
+
+```java
+WaterLevelTransmitter waterInterface =
+    new WaterLevelTransmitter("LIT-101B", threePhaseSeparator);
+OilLevelTransmitter totalLiquid =
+    new OilLevelTransmitter("LIT-101A", threePhaseSeparator);
+
+waterInterface.setTransientSamplingEnabled(true);
+totalLiquid.setTransientSamplingEnabled(true);
+process.add(waterInterface);
+process.add(totalLiquid);
+```
+
+The opt-in physical scan applies the inherited fault, Gaussian noise, exact first-order filter and
+discrete scan delay once per unique physical-step UUID. Both instruments participate independently
+in the same process transaction while retaining their shared separator binding. Rollback/replay and
+Java restart restore the held metre values, UUIDs and signal state. Sampling is disabled by default;
+legacy direct reads stay raw. This contract uses the separator's lumped phase inventories and does
+not add bridle/chamber, displacer, impulse-line, nozzle-elevation, wet-leg, vendor or external-I/O
+dynamics.
+
 ### VolumeFlowTransmitter
 
 Monitors volumetric flow rate.
@@ -776,8 +803,8 @@ Base class for stream-based measurement devices.
 ## Physical-step sample and hold
 
 `PressureTransmitter`, `DifferentialPressureTransmitter`, `TemperatureTransmitter`, `CompositionAnalyzer`,
-`FlowRatioMeter`, `GasDetector`, `VolumeFlowTransmitter` and the total-vessel-level `LevelTransmitter` support an additive
-physical-step sampling mode
+`FlowRatioMeter`, `GasDetector`, `VolumeFlowTransmitter`, the unitless total-vessel-level `LevelTransmitter`, and the
+metre-valued `OilLevelTransmitter`/`WaterLevelTransmitter` pair support an additive physical-step sampling mode
 that is disabled by default. When explicitly enabled and registered with a `ProcessSystem`, each advances its fault,
 noise, first-order filter and discrete-delay state once per physical-step UUID using the actual timestep. Controllers,
 history and alarm evaluation reuse the same held sample. This removes read-count dependence from qualified transient
@@ -826,8 +853,11 @@ state. Transient transactions and Java serialization retain the held sample, phy
 process binding. Concrete subclasses and external online-signal operation fail the transaction preflight until they
 define a complete state or external-I/O contract.
 
-Level is the unitless total-liquid fraction returned by a `Separator` or `Tank`; it is not an oil/water interface
-measurement. Composition sampling reads the declared component at the configured overall, gas or liquid pickup point
+The general `LevelTransmitter` reports the unitless total-liquid fraction returned by a `Separator` or `Tank`; it is not
+an oil/water interface measurement. The three-phase pair instead reports the separator-owned water/oil and oil/gas
+interface heights in metres and shares the separator object across transaction and restart. Neither path infers nozzle
+elevation, bridle or displacer dynamics. Composition sampling reads the declared component at the configured overall,
+gas or liquid pickup point
 and fails before publishing a new sample when that component or phase is unavailable. The overall pickup uses component
 and total mole amounts. Phase-specific pickups use the first active phase of the requested state of matter on the
 equilibrated stream, including a liquid that occupies phase slot zero. It does not infer sample-probe

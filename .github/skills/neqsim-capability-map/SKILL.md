@@ -1,7 +1,7 @@
 ---
 name: neqsim-capability-map
 description: "Structured inventory of NeqSim's capabilities by engineering discipline. USE WHEN: checking what NeqSim can do, planning implementations, assessing gaps for engineering tasks, or routing work to the right agent. Covers thermodynamics, process equipment, PVT, standards, mechanical design, flow assurance, safety, and economics."
-last_verified: "2026-11-22"
+last_verified: "2026-12-19"
 ---
 
 # NeqSim Capability Map
@@ -83,8 +83,8 @@ and campaign #3153 completion gates.
 
 | Class | Fluid Type | Notes |
 |-------|-----------|-------|
-| `SystemPCSAFT` | Polymers, associating | PC-SAFT |
-| `SystemPCSAFTa` | PC-SAFT variant | Alternative parameterization |
+| `SystemPCSAFT` | Polymers, non-associating fluids | PC-SAFT without site association |
+| `SystemPCSAFTa` | Associating fluids | Check the site schemes and SAFT energy/volume parameters. `PhasePCSAFTaTest` checks 2B methanol and 4C water/2B methanol site balances; it does not validate caloric properties. |
 
 ### Other / Specialized
 
@@ -144,7 +144,8 @@ transport properties (viscosity, thermal conductivity, density).
 | Class | Type | Package |
 |-------|------|---------|
 | `Separator` | 2-phase (gas/liquid) | `process.equipment.separator` |
-| `ThreePhaseSeparator` | 3-phase (gas/oil/water) | `process.equipment.separator` |
+| `ThreePhaseSeparator` | 3-phase (gas/oil/water); optional initial oil/aqueous volumes through `setInitialLiquidPhaseVolumes`, retaining global-equilibrium VU dynamics | `process.equipment.separator` |
+| `SeparatorTransientErrorStateProvider` | Read-only component/phase inventory, energy and outlet-transport vector for existing numerical adaptive stepping; explicit physical scales and other participant bindings required | `process.equipment.separator` |
 | `GasScrubber` | Gas scrubbing | `process.equipment.separator` |
 | `GasScrubberSimple` | Simplified scrubber | `process.equipment.separator` |
 | `NeqGasScrubber` | Non-equilibrium (mass-transfer) gas scrubber | `process.equipment.separator` |
@@ -578,6 +579,24 @@ The tested guides in `docs/physical_properties/` cover more than the short table
 
 ---
 
+### Onshore pipeline route and design screening
+
+| Capability | Native implementation | Evidence and scope |
+| --- | --- | --- |
+| B31.4/B31.8 straight pipe | `AsmeB314PipelineDesignKernel`, `AsmeB318PipelineDesignKernel` | Typed project factors, separate stress/test checks, wall selection and referrals; licensed-table verification remains open |
+| Buildings and route development | `ClassLocationStudy`, `ClassLocationRouteDesign` | Exact event-based counts and explicit boundary/facility rules; planning and standards inputs need review |
+| Hydrotest section planning | `PipelineHydrotestPlan` | Both ends of every span, varying grades, grid-minimum partition, fill and small-change sealed-hold response; independent 17/7/5/3 regression |
+| Buried restraint | `BuriedPipeRestraintAnalysis` | Soil-friction bounds, signed force, finite/free-end response and separate load cases; no nonlinear soil-spring station model |
+| Decompression and fracture | `PipelineDecompressionCurve`, `DuctileFractureArrestScreening` | Equilibrium sound-speed derivative and bounded toughness comparison; CO2, hydrogen and high-strength applicability referrals |
+| Onshore crossings and stability | `OnshoreRouteScreeningCalculator` | Explicit API RP 1102 chart factors, buoyancy and half-sine overbend screen; no automatic table interpretation or geotechnical qualification |
+
+Use the scalar JSON-text facade methods exposed by `OnshorePipelineScreening`,
+`ClassLocationScreening`, `PipelineFractureScreening` and `OnshoreRouteScreening`
+through the existing generic MCP route. Discover the installed runtime first;
+unmerged source and a test-source reference do not establish release availability,
+executed validation or engineering qualification. The community onshore design
+skill/agent orchestrates these APIs. See `docs/process/onshore_pipeline_design.md`.
+
 ## J. Known Gaps and Limitations
 
 ### Major Gaps (commonly requested but missing or incomplete)
@@ -652,7 +671,7 @@ Always load the skill before using the classes; it records the verified API and 
 
 | Capability | Key classes (package) | Verdict | Skill |
 |---|---|---|---|
-| VFPPROD / VFPINJ table build with axes, rate cap, sanity enforcement, deck text | `VfpTableBuilder`, `VfpDeckReader`, `EclipseVFPExporter` (`process.fielddevelopment.reservoir`, `process.util.optimizer`) | S/R (depends on calibration) | `neqsim-vfp-lift-curves` |
+| VFPPROD / VFPINJ table build with axes, rate cap, sanity enforcement, deck text | `VfpTableBuilder`, `EclipseVFPExporter` (`process.fielddevelopment.reservoir`, `process.util.optimizer`), `VfpDeckReader` (`process.equipment.pipeline`) | S/R (depends on calibration) | `neqsim-vfp-lift-curves` |
 | Pluggable lift model: deviated tubing survey, any forward pressure chain | `TubingVlpProvider`, `ForwardVlpProvider`, `RecombinationFluidFactory`, `TubingPerformance` (`process.equipment.pipeline`) | S | `neqsim-vfp-lift-curves` |
 
 ### Gas processing, refining, produced water (`@gas-processing-refining`)
@@ -781,9 +800,9 @@ Always load the skill before using the classes; it records the verified API and 
 
 ## L. Gap-Detection Protocol (for the Capability Scout — run in Step 1)
 
-Use this map together with `CHANGELOG_AGENT_NOTES.md` **before** a task reaches
-Step 2 (notebook analysis), so missing capability is discovered while the plan
-is still cheap to change — not mid-simulation.
+Use this map **before** a task reaches Step 2 (notebook analysis), so missing
+capability is discovered while the plan is still cheap to change — not
+mid-simulation.
 
 ### Classify every required capability
 

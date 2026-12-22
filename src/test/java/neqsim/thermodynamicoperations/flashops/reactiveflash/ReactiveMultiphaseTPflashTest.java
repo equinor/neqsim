@@ -5,6 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
+import neqsim.thermo.system.SystemFurstElectrolyteEos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -26,6 +30,99 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * @version 1.0
  */
 public class ReactiveMultiphaseTPflashTest {
+
+  /** Check the Furst aqueous state without caller-side level-zero initialization (issue #6216). */
+  @Test
+  void furstMatchesDirectEvaluation() {
+    CountingFurstSystem fluid = new CountingFurstSystem();
+    checkAqueousState(fluid, new SystemFurstElectrolyteEos(303.15, 14.0));
+
+    int setups = fluid.setups;
+    ReactiveMultiphaseTPflash repeat = new ReactiveMultiphaseTPflash(fluid);
+    repeat.run();
+    assertTrue(repeat.isConverged());
+    assertEquals(setups, fluid.setups, "A warm start must retain the previous phase split");
+
+    fluid.setMixingRule(4);
+    fluid.init(1);
+    assertTrue(fluid.getPhase(1).needsReactiveFlashInitialization());
+    fluid.init(0);
+    assertFalse(fluid.getPhase(1).needsReactiveFlashInitialization());
+  }
+
+  /**
+   * Count split resets independently of timing and solver tolerances.
+   *
+   * @author NeqSim
+   * @version 1.0
+   */
+  private static class CountingFurstSystem extends SystemFurstElectrolyteEos {
+    private static final long serialVersionUID = 1000;
+    private int setups;
+
+    /** Use the temperature and pressure from the reported feed. */
+    CountingFurstSystem() {
+      super(303.15, 14.0);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void init(int initType) {
+      if (initType == 0) {
+        setups++;
+      }
+      super.init(initType);
+    }
+  }
+
+  /** Check the same feed with association enabled. */
+  @Test
+  void electrolyteCpaMatchesDirectEvaluation() {
+    int iterations = checkAqueousState(new SystemElectrolyteCPAstatoil(303.15, 14.0),
+        new SystemElectrolyteCPAstatoil(303.15, 14.0));
+    // Leave room for platform differences while detecting the former 500-step damping stall.
+    assertTrue(iterations < 250, "Cold electrolyte CPA flash took " + iterations + " RAND iterations");
+  }
+
+  /**
+   * Evaluate the returned aqueous composition independently at the same temperature and pressure.
+   *
+   * @param fluid empty system for the reactive calculation
+   * @param direct fresh system for the fixed-composition calculation
+   * @return total RAND iterations for the cold flash
+   */
+  private int checkAqueousState(SystemInterface fluid, SystemInterface direct) {
+    String[] names = {"methane", "CO2", "water", "Na+", "Cl-", "OH-", "H3O+", "HCO3-", "CO3--"};
+    double[] feed = {7.0, 0.5, 2.3, 0.1, 0.1, 1e-10, 1e-10, 1e-10, 1e-10};
+    for (int i = 0; i < names.length; i++) {
+      fluid.addComponent(names[i], feed[i]);
+    }
+    fluid.chemicalReactionInit();
+    fluid.createDatabase(true);
+    fluid.setMixingRule(4);
+    fluid.setMultiPhaseCheck(true);
+    ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(fluid);
+    flash.run();
+
+    assertTrue(flash.isConverged());
+    assertTrue(flash.getFinalElementResidual() < 1e-8);
+    assertEquals(2, fluid.getNumberOfPhases());
+    PhaseInterface aqueous = fluid.getPhase(1);
+    assertEquals(PhaseType.AQUEOUS, aqueous.getType());
+    for (int i = 0; i < aqueous.getNumberOfComponents(); i++) {
+      direct.addComponent(aqueous.getComponent(i).getComponentName(), 10.0 * aqueous.getComponent(i).getx());
+    }
+    direct.createDatabase(true);
+    direct.setMixingRule(4);
+    direct.setMultiPhaseCheck(true);
+    direct.init(0);
+    direct.init(1);
+    PhaseInterface reference = direct.getPhase(1);
+    assertEquals(reference.getZ(), aqueous.getZ(), 1e-10);
+    assertEquals(reference.getComponent("methane").getLogFugacityCoefficient(),
+        aqueous.getComponent("methane").getLogFugacityCoefficient(), 1e-8);
+    return flash.getTotalIterations();
+  }
 
   /**
    * Test that FormulaMatrix correctly identifies elements and component relationships.
@@ -117,8 +214,8 @@ public class ReactiveMultiphaseTPflashTest {
     SystemInterface ref = system.clone();
     ThermodynamicOperations ops = new ThermodynamicOperations(ref);
     ops.TPflash();
-    double refBeta = ref.getBeta(0);
-    double refMethaneX0 = ref.getPhase(0).getComponent("methane").getx();
+    ref.getBeta(0);
+    ref.getPhase(0).getComponent("methane").getx();
 
     // Run the reactive flash
     ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(system);
@@ -246,7 +343,7 @@ public class ReactiveMultiphaseTPflashTest {
     FormulaMatrix fm = new FormulaMatrix(system);
     ModifiedRANDSolver solver = new ModifiedRANDSolver(system, fm);
 
-    boolean converged = solver.solve();
+    solver.solve();
 
     // Should converge (essentially becomes a standard flash problem)
     assertNotNull(solver.getMoleFractions(), "Mole fractions should not be null");
@@ -330,7 +427,7 @@ public class ReactiveMultiphaseTPflashTest {
     ops.TPflash();
 
     int refPhases = system2.getNumberOfPhases();
-    double refBeta0 = system2.getBeta(0);
+    system2.getBeta(0);
 
     // Reactive flash
     ReactiveMultiphaseTPflash reactiveFlash = new ReactiveMultiphaseTPflash(system1);
@@ -451,5 +548,98 @@ public class ReactiveMultiphaseTPflashTest {
     assertTrue(flash.isConverged(), "Reactive TP flash should converge");
     assertEquals(1, system.getNumberOfPhases(), "The explicit one-phase limit must be preserved");
     assertEquals(1, system.getMaxNumberOfPhases(), "Initialization must not reset the phase limit");
+  }
+
+  /** Check a net mole increase, decrease and zero change against explicit C/H/O balances. */
+  @Test
+  void reformingMethanolAndShiftCloseAfterInit() {
+    checkInventory(1123.15, 25.0, new String[] {"methane", "water", "CO", "CO2", "hydrogen"},
+        new double[] {1, 3, 1e-8, 1e-8, 1e-8}, 1);
+    checkInventory(523.15, 80.0, new String[] {"CO", "hydrogen", "methanol"}, new double[] {1, 2, 1e-8}, -1);
+    checkInventory(700, 10, new String[] {"CO", "water", "CO2", "hydrogen"}, new double[] {0.4, 0.4, 0.1, 0.1}, 0);
+  }
+
+  /**
+   * Compare the element totals of the final phase inventories with the original feed.
+   *
+   * @param t temperature in K
+   * @param p pressure in bara
+   * @param names species names
+   * @param moles initial amounts in mol
+   * @param direction expected sign of the total mole change
+   */
+  private void checkInventory(double t, double p, String[] names, double[] moles, int direction) {
+    SystemInterface fluid = new SystemSrkEos(t, p);
+    for (int i = 0; i < names.length; i++) {
+      fluid.addComponent(names[i], moles[i]);
+    }
+    fluid.setMixingRule("classic");
+    fluid.init(0);
+    fluid.init(1);
+    double initial = fluid.getTotalNumberOfMoles();
+    FormulaMatrix formula = new FormulaMatrix(fluid);
+    double[] elements = formula.computeElementVector(moles);
+    ReactiveMultiphaseTPflash operation = new ReactiveMultiphaseTPflash(fluid);
+    operation.run();
+    assertTrue(operation.isConverged());
+    fluid.init(2);
+    double[] amounts = new double[names.length];
+    for (int i = 0; i < names.length; i++) {
+      for (int j = 0; j < fluid.getNumberOfPhases(); j++) {
+        amounts[i] += fluid.getPhase(j).getComponent(i).getNumberOfMolesInPhase();
+      }
+      assertEquals(fluid.getComponent(i).getNumberOfmoles(), amounts[i], 1e-8);
+    }
+    org.junit.jupiter.api.Assertions.assertArrayEquals(elements, formula.computeElementVector(amounts), 1e-7);
+    double change = fluid.getTotalNumberOfMoles() - initial;
+    if (direction == 0) {
+      assertEquals(0.0, change, 1e-7);
+    } else {
+      assertTrue(change * direction > 0);
+    }
+  }
+
+  /** Nitrogen and hydrogen inventories for N2 + 3 H2 = 2 NH3, including the initial trace ammonia. */
+  @Test
+  void ammoniaInventorySurvivesPropertyInitialization() {
+    for (double scale : new double[] {1.0, 10.0}) {
+      checkAmmoniaInventory(scale, false);
+      checkAmmoniaInventory(scale, true);
+    }
+  }
+
+  private void checkAmmoniaInventory(double scale, boolean singlePhase) {
+    SystemInterface fluid = new SystemSrkEos(723.15, 300);
+    fluid.addComponent("nitrogen", scale);
+    fluid.addComponent("hydrogen", 3 * scale);
+    fluid.addComponent("ammonia", 1e-8 * scale);
+    fluid.setMixingRule("classic");
+    // init(0) restores the two-phase trial. Exercise both the original unrestricted
+    // flash and a genuinely constrained homogeneous calculation.
+    fluid.init(0);
+    if (singlePhase) {
+      fluid.setMaxNumberOfPhases(1);
+      fluid.setNumberOfPhases(1);
+    }
+    assertEquals(singlePhase ? 1 : 2, fluid.getMaxNumberOfPhases());
+    fluid.init(1);
+    ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
+    ops.reactiveTPflash();
+    ReactiveMultiphaseTPflash flash = (ReactiveMultiphaseTPflash) ops.getOperation();
+    assertTrue(flash.isConverged());
+    assertEquals(flash.getEquilibriumTotalMoles(), fluid.getTotalNumberOfMoles(), 1e-9);
+    assertEquals(1, fluid.getNumberOfPhases());
+    assertEquals(1.0, fluid.getBeta(0), 1e-12);
+    fluid.init(2);
+    assertEquals(1, fluid.getNumberOfPhases());
+    assertEquals(fluid.getTotalNumberOfMoles(), fluid.getPhase(0).getNumberOfMolesInPhase(), 1e-9);
+    double ammonia = fluid.getComponent("ammonia").getNumberOfMolesInPhase();
+    assertEquals(0.3456, fluid.getComponent("ammonia").getx(), 0.001);
+    assertEquals((2 + 1e-8) * scale, 2 * fluid.getComponent("nitrogen").getNumberOfMolesInPhase() + ammonia,
+        1e-6 * scale);
+    assertEquals((6 + 3e-8) * scale, 2 * fluid.getComponent("hydrogen").getNumberOfMolesInPhase() + 3 * ammonia,
+        1e-6 * scale);
+    assertEquals(ammonia, fluid.getComponent("ammonia").getNumberOfmoles(), 1e-10);
+    assertEquals(fluid.getComponent("ammonia").getx(), fluid.getComponent("ammonia").getz(), 1e-10);
   }
 }

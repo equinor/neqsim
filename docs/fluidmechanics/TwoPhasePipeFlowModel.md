@@ -20,9 +20,9 @@ The NeqSim two-phase pipe flow model implements a **non-equilibrium thermodynami
 - Wall heat transfer with multiple boundary conditions
 - Steady-state and transient simulation capabilities
 - Bidirectional mass transfer (evaporation and dissolution)
-- Java 8+ compatible
+- Java 17+ compatible
 
-**Compatibility:** Java 8 and above (no Java 9+ features used)
+**Compatibility:** Java 17 and above
 
 ---
 
@@ -239,10 +239,61 @@ $$\phi_n = d'_n, \quad \phi_i = d'_i - c'_i \phi_{i+1}$$
 7. Check Convergence: If ||residual|| < tolerance, stop; else goto 2
 ```
 
+#### Steady vertical gas lift
+
+Use the default steady solver for one straight upward leg with a nonreactive, multicomponent
+gas and liquid at a common bulk temperature. Set the rise equal to the measured length.
+This path accepts phase-specific flows in mol/s and uses the selected flow pattern for the
+film area and transport coefficients. It assumes continuous liquid at the wall. It does not
+predict flow-regime transitions, the injection valve, or the creation of a missing phase.
+
+1. Flash the reservoir stream at the injection pressure and temperature. Add its gas and the
+   lift gas to phase 0 and its oil to phase 1 of a fresh fluid. Keep both phase rates positive.
+   Call `initProperties()` after setting the mixing rule. A TP flash of the combined inlet
+   would remove the imposed initial split.
+2. For a direct setup use `setLegPositions` and `setLegHeights` with endpoints 0 and $L$ in
+   metres. Omit all three leg thermal arrays for an adiabatic run, or supply temperatures
+   and both coefficient arrays at every endpoint. Call `createSystem()`, then `init()`.
+   The factory `verticalPipe(fluid, diameter, length, nodes, true)` initializes the pipe for
+   you. It takes diameter first, rejects lengths below one diameter, and defaults to a bubble
+   film. Select `WallHeatTransferModel.ADIABATIC` explicitly for an insulated factory pipe.
+3. Call `enableNonEquilibriumMassTransfer()`, choose a `MassTransferMode` and call `solve()`.
+   The legacy `solveSteadyState(2)` also uses the configured solver enum. Leave separate
+   phase heat transfer off for this common-temperature model. `FULL`, `SIMPLE`, equilibrium
+   mass transfer and transient calculations use other paths.
+
+The drift-flux closure follows the vertical Taylor-bubble relation used in
+`TubingPerformance`. With phase superficial velocities $j_g,j_l$ in m/s, ID $D$ in m
+and physical densities in kg/m³, the void fraction is
+
+$$\alpha_g=\frac{j_g}{1.2(j_g+j_l)+0.35\sqrt{gD(\rho_l-\rho_g)/\rho_l}}.$$
+
+Each pressure step uses the upstream holdup-weighted hydrostatic head and liquid wall
+friction over the actual vertical distance, including half cells at the boundaries.
+The energy step accounts for wall heat and the increase in potential energy. It solves for
+temperature at fixed phase inventories. Acceleration and kinetic energy changes are neglected.
+The Krishna–Standart film flux is limited by donor availability and a TP flash **on a copy**.
+Adaptive integration subdivides a step when the permitted transfer would move more than 1%
+of a component's total flow. Positive transfer adds to the liquid. `getMassTransferProfile`
+reports the applied cumulative rate in mol/s starting at zero.
+
+Check the pressure and holdup profiles, `getComponentMassBalance`, `getMassBalanceError`
+and `getEnergyBalanceError` before using results. Repeat on a finer grid. An infeasible
+pressure at or below 0.001 bara, failed film or energy convergence, or lost component balance
+raises an exception. Discard partial profiles after a failed solve.
+
+The executable example in `VerticalGasLiftTest` uses SRK with mixing rule 2 at 120 bara
+and 363.15 K. Its 100 mol/s feed contains CO₂, C1, C2, C3, nC4, nC5, nC6, nC7, nC8
+and nC10 at 2, 42, 7, 5, 4, 4, 4, 5, 5 and 22 mol/s respectively. Injection of
+40 mol/s of 88 mol% methane and 12 mol% CO₂ gives about 109 bara after 300 m in
+0.1 m ID adiabatic tubing. CO₂ dissolves while methane evaporates. This synthetic example
+checks conservation and grid sensitivity. Qualify the slip and interfacial area against
+measurements for the intended well, especially in gas-dominated or annular flow.
+
 #### Steady bubble flow with finite-rate mass transfer
 
-For a two-phase bubble-flow inlet, the default steady solver marches the phase component flow
-rates along the pipe. Each film transfer removes a component from one phase and adds the same
+Outside the vertical case above, the default steady solver marches the phase component flow
+rates for a two-phase bubble-flow inlet. Each film transfer removes a component from one phase and adds the same
 amount to the other. The available donor flow and a local TP flash at the liquid temperature
 and local pressure bound the transfer, so an explicit step cannot drive a component past that
 reference equilibrium. This reference uses the continuous-liquid temperature even when the two

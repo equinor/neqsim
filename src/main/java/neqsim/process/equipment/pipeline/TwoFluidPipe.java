@@ -2499,9 +2499,6 @@ public class TwoFluidPipe extends Pipeline {
           double rhoWater = flash.getPhase("aqueous").getDensity("kg/m3");
           double muOil = flash.getPhase("oil").getViscosity("kg/msec");
           double muWater = flash.getPhase("aqueous").getViscosity("kg/msec");
-          double waterCut = sec.getWaterCut();
-          double oilFraction = 1.0 - waterCut;
-
           // Use the same in-situ oil/water property closure as the hydraulic split.
           // A separate Brinkman formula here imposed a different viscosity every flash
           // and prevented the intervening momentum sweeps from reaching a fixed point.
@@ -3692,7 +3689,6 @@ public class TwoFluidPipe extends Pipeline {
     double rhoL = sec.getLiquidDensity();
     double sigma = sec.getSurfaceTension();
     double inclination = sec.getInclination(); // radians
-    double g = 9.81;
 
     // Conservative phase state owns phase presence. Flow direction does not determine phase
     // presence, so closures use mass-flow magnitudes while momentum transport retains its sign.
@@ -4770,7 +4766,6 @@ public class TwoFluidPipe extends Pipeline {
     // ========== UPHILL LIQUID FALLBACK ==========
     else if (isUphill) {
       double sinTheta = Math.sin(inclination);
-      double cosTheta = Math.cos(inclination);
 
       // Critical gas velocity for liquid carryover (Turner droplet model + film flow)
       // For film flow: vG_crit = C * sqrt(g * D * (rhoL - rhoG) * sin(theta) / rhoG)
@@ -4849,44 +4844,6 @@ public class TwoFluidPipe extends Pipeline {
     // 11.0 times the median of the same profile, which is far beyond what the momentum balance
     // alone produces on that terrain.
     return baseHoldup;
-  }
-
-  /**
-   * Check for and handle terrain-induced slug events.
-   *
-   * <p>
-   * Called during transient simulation to detect when accumulated liquid in low points reaches critical level and
-   * triggers a terrain-induced slug.
-   * </p>
-   *
-   * @param dt Time step (s)
-   */
-  private void checkTerrainSlugEvents(double dt) {
-    if (!enableTerrainTracking || !enableSevereSlugModel || sections == null || sections.length == 0) {
-      return;
-    }
-
-    for (int i = 0; i < sections.length; i++) {
-      TwoFluidSection sec = sections[i];
-      if (sec == null) {
-        continue;
-      }
-      if (sec.isTerrainSlugPending() && sec.getLiquidHoldup() > terrainSlugCriticalHoldup) {
-        // Initiate terrain-induced slug
-        if (slugTracker != null) {
-          // Create a new slug starting at this position
-          double slugVolume = sec.getArea() * sec.getLength() * sec.getLiquidHoldup();
-          double slugLength = sec.getLength() * sec.getLiquidHoldup() / 0.7; // Assume 70%
-                                                                             // holdup in
-          // slug
-
-          // Log terrain slug event
-          logger.debug("Terrain-induced slug initiated at section {} (position {} m), " + "volume {} m³", i,
-              sec.getPosition(), slugVolume);
-        }
-        sec.setTerrainSlugPending(false);
-      }
-    }
   }
 
   /**
@@ -8620,7 +8577,6 @@ public class TwoFluidPipe extends Pipeline {
           double volLiquid = volOil + volWater;
 
           double waterCut = volLiquid > 0 ? volWater / volLiquid : 0;
-          double oilFraction = 1.0 - waterCut;
           sec.setInputWaterVolumeFraction(waterCut);
 
           // Update individual phase properties for three-phase tracking
@@ -9774,7 +9730,6 @@ public class TwoFluidPipe extends Pipeline {
     // Incoming characteristic from boundary (J- carries back-pressure data)
     // Back-pressure determines the target pressure at outlet
     double Ptarget = outletPressureSet ? outletPressure : outlet.getPressure();
-    double rhoOutlet = Math.max(outlet.getGasDensity(), 0.1);
 
     // Sound speed at target pressure (isentropic relation)
     double cTarget = cInt
@@ -9974,6 +9929,105 @@ public class TwoFluidPipe extends Pipeline {
   }
 
   // ============ Result access methods ============
+
+  /** Gross inconsistency screen for published transient results, independent of solver convergence tolerances. */
+  private static final double TRANSIENT_VOLUME_ERROR_LIMIT = 0.10;
+
+  /**
+   * Measure cell filling directly from the current conservative inventories and phase densities.
+   *
+   * <p>
+   * In a finite volume of length L and area A the phase volumes must sum to A L. The common length cancels when using
+   * mass per unit length. The normalized holdups returned by primitive recovery lose this information. Unlike
+   * {@link #getCoupledPressureMomentumVolumeResidual()}, this check also covers the legacy pressure march and measures
+   * the published state, not an internal pressure iteration.
+   * </p>
+   *
+   * @return largest absolute fractional volume mismatch over all cells, NaN before initialization, or positive infinity
+   * for an invalid inventory, occupied-phase density or area
+   */
+  public synchronized double getMaximumRelativeCellVolumeResidual() {
+    if (sections == null || sections.length == 0) {
+      return Double.NaN;
+    }
+    double maximum = 0.0;
+    for (TwoFluidSection cell : sections) {
+      double area = cell.getArea();
+      double occupied = occupiedArea(cell.getGasMassPerLength(), cell.getGasDensity())
+          + occupiedArea(cell.getOilMassPerLength(), cell.getOilDensity())
+          + occupiedArea(cell.getWaterMassPerLength(), cell.getWaterDensity());
+      if (!(area > 0.0) || !Double.isFinite(area) || !Double.isFinite(occupied)) {
+        return Double.POSITIVE_INFINITY;
+      }
+      maximum = Math.max(maximum, Math.abs(occupied / area - 1.0));
+    }
+    return maximum;
+  }
+
+  private static double occupiedArea(double massPerLength, double density) {
+    if (massPerLength == 0.0) {
+      return 0.0;
+    }
+    if (!(massPerLength > 0.0) || !(density > 0.0) || !Double.isFinite(density)) {
+      return Double.POSITIVE_INFINITY;
+    }
+    return massPerLength / density;
+  }
+
+  /**
+   * Legacy primitive recovery can clip a published velocity even when pressure coupling closes the cell volume. Reuse
+   * the adaptive acceptance test with the unclipped momentum and phase masses. Check the published speed first to avoid
+   * allocating a state vector for ordinary cells. Conservative energy recovery does not impose these caps.
+   *
+   * @return the first resolved phase at a recovery bound, or null for an unclipped endpoint
+   */
+  private String transientVelocityWarning() {
+    if (useConservativeEnergyRecovery || sections == null) {
+      return null;
+    }
+    for (TwoFluidSection cell : sections) {
+      if (Math.abs(cell.getGasVelocity()) >= GAS_VELOCITY_RECOVERY_BOUND
+          || Math.abs(cell.getOilVelocity()) >= LIQUID_VELOCITY_RECOVERY_BOUND
+          || Math.abs(cell.getWaterVelocity()) >= LIQUID_VELOCITY_RECOVERY_BOUND) {
+        String warning = describeEngagedVelocityLimiter(cell.getStateVector(), cell.getPosition());
+        if (warning != null) {
+          return warning;
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Screen the current transient endpoint for a gross volume mismatch above 10% or a resolved phase at its velocity
+   * recovery bound. This diagnostic does not change the step, reject the result or certify transient accuracy.
+   *
+   * @return true if the inherited checks and both transient screens pass
+   */
+  @Override
+  public synchronized boolean isSimulationValid() {
+    return super.isSimulationValid()
+        && (lastMassBalanceReport == null || (getMaximumRelativeCellVolumeResidual() <= TRANSIENT_VOLUME_ERROR_LIMIT
+            && transientVelocityWarning() == null));
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public synchronized List<String> getSimulationValidationErrors() {
+    List<String> errors = super.getSimulationValidationErrors();
+    if (lastMassBalanceReport != null) {
+      double residual = getMaximumRelativeCellVolumeResidual();
+      if (!Double.isFinite(residual) || residual > TRANSIENT_VOLUME_ERROR_LIMIT) {
+        errors.add(getName() + ": transient cell-volume mismatch (maximum relative error " + residual + ", limit "
+            + TRANSIENT_VOLUME_ERROR_LIMIT + "). Check pressure coupling and phase inventories.");
+      }
+      String warning = transientVelocityWarning();
+      if (warning != null) {
+        errors.add(getName() + ": " + warning + " (velocity before clipping).");
+      }
+    }
+    return errors;
+  }
 
   /**
    * Get the total gas, oil, and water mass stored in the computational domain.
@@ -11444,7 +11498,6 @@ public class TwoFluidPipe extends Pipeline {
     // Compute desired section density (inverse of desired dx) along the pipe
     // Higher gradient → shorter sections
     double[] density = new double[baseSections];
-    double totalDensity = 0;
     double baseDx = length / baseSections;
     for (int i = 0; i < baseSections; i++) {
       double pos = (i + 0.5) * baseDx;
@@ -11455,7 +11508,6 @@ public class TwoFluidPipe extends Pipeline {
       double localGrad = gradients[idx] * (1 - frac) + gradients[idx + 1] * frac;
       // Refinement: scale by 1 to refinementFactor based on gradient
       density[i] = 1.0 + (refinementFactor - 1.0) * (localGrad / maxGrad);
-      totalDensity += density[i];
     }
 
     // Convert density to section lengths: higher density → shorter section

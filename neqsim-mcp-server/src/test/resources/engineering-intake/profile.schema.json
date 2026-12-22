@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NeqSim engineering hand-off 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "profileVersion",
+    "model"
+  ],
+  "properties": {
+    "profileVersion": {
+      "const": "1.0"
+    },
+    "model": {
+      "allOf": [
+        {
+          "$ref": "urn:neqsim:SchemaCatalog:processInputSchema"
+        },
+        {
+          "type": "object",
+          "required": [
+            "fluid",
+            "process"
+          ],
+          "properties": {
+            "fluid": {
+              "type": "object",
+              "required": [
+                "model",
+                "temperature",
+                "pressure",
+                "mixingRule",
+                "components"
+              ],
+              "properties": {
+                "temperature": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "K"
+                },
+                "pressure": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "bara"
+                },
+                "components": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "additionalProperties": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "propertyNames": {
+                    "pattern": "\\S"
+                  }
+                },
+                "model": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "mixingRule": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "pattern": "\\S"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                }
+              }
+            },
+            "process": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "type"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  },
+                  "type": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  }
+                }
+              }
+            },
+            "areas": false,
+            "interAreaLinks": false
+          }
+        }
+      ]
+    }
+  }
+}

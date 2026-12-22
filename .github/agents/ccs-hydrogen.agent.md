@@ -1,5 +1,6 @@
 ---
 name: ccs-hydrogen
+last_verified: "2026-12-15"
 description: "Models CO2 capture, transport, storage (CCS) value chains and hydrogen systems using NeqSim. Covers composition-specific CO2 phase behavior, DNV-RP-F104 transport-envelope screening, injection well analysis, impurity enrichment, shutdown transients, hydrogen blending, green/blue hydrogen, and full CCS chain integration."
 required_skills:
 - neqsim-phase-envelope
@@ -125,7 +126,7 @@ Use `CO2InjectionWellAnalyzer` for comprehensive safety assessment:
 - Check material compatibility (ASME B31.12)
 
 ### Blue Hydrogen (SMR/ATR + CCS)
-- Use `GibbsReactor` for equilibrium reforming/shift reactions
+- Use `GibbsReactor` for equilibrium reforming/shift reactions. For a converged isothermal case report heat input as `-getPower("kW")`. Verify adiabatic energy closure separately.
 - Model CO2 separation downstream
 - Integrate CCS chain for captured CO2
 

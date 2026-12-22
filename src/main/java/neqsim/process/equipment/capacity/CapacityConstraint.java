@@ -1,6 +1,7 @@
 package neqsim.process.equipment.capacity;
 
 import java.io.Serializable;
+import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 
 /**
@@ -248,6 +249,12 @@ public class CapacityConstraint implements Serializable {
    * serializable. After deserialization, this will be null and the cached currentValue will be used instead.
    */
   private transient DoubleSupplier valueSupplier;
+
+  /** Optional live configuration check, restored with the equipment's value supplier. */
+  private transient BooleanSupplier availabilitySupplier;
+
+  /** A detached constraint without its required live check must remain inactive. */
+  private boolean requiresAvailabilityCheck;
 
   /** Cached current value (updated when getCurrentValue() is called). */
   private double currentValue = 0.0;
@@ -951,9 +958,11 @@ public class CapacityConstraint implements Serializable {
   }
 
   /**
-   * Gets the design value.
+   * Returns the raw upper design setting. A minimum-only constraint leaves this unset. Use
+   * {@link #getDisplayDesignValue()} in equipment lists and {@link #getApplicableLimit()} when comparing the current
+   * value against an operating override.
    *
-   * @return the design value
+   * @return configured upper design value or {@link Double#MAX_VALUE} when unset
    */
   public double getDesignValue() {
     return designValue;
@@ -966,10 +975,7 @@ public class CapacityConstraint implements Serializable {
    * @return the design value for display purposes
    */
   public double getDisplayDesignValue() {
-    if (minValue > 0 && designValue == Double.MAX_VALUE) {
-      return minValue;
-    }
-    return designValue;
+    return getDesignLimit();
   }
 
   /**
@@ -1028,7 +1034,21 @@ public class CapacityConstraint implements Serializable {
    * @return true if the constraint is enabled
    */
   public boolean isEnabled() {
-    return enabled;
+    return enabled
+        && (!requiresAvailabilityCheck || (availabilitySupplier != null && availabilitySupplier.getAsBoolean()));
+  }
+
+  /**
+   * Checks a live prerequisite independently of the operator's enable switch. A standalone deserialized constraint
+   * requiring this check stays disabled until the supplier is reattached.
+   *
+   * @param supplier true when the measurement has a valid basis, or null to remove the check
+   * @return this constraint for chaining
+   */
+  public CapacityConstraint setAvailabilitySupplier(BooleanSupplier supplier) {
+    availabilitySupplier = supplier;
+    requiresAvailabilityCheck = supplier != null;
+    return this;
   }
 
   /**

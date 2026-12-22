@@ -12,6 +12,11 @@ EXCHANGER = (
     REPOSITORY_ROOT
     / "src/main/java/neqsim/process/equipment/heatexchanger/HeatExchanger.java"
 )
+SPECIFIED_OUTLET_DUTY_TEST = (
+    REPOSITORY_ROOT
+    / "src/test/java/neqsim/process/equipment/heatexchanger/"
+    "HeatExchangerSpecifiedOutletDutyTest.java"
+)
 CONDENSER = (
     REPOSITORY_ROOT
     / "src/main/java/neqsim/process/equipment/distillation/Condenser.java"
@@ -28,6 +33,9 @@ class HeatExchangerEquipmentDocumentationContractTest(unittest.TestCase):
         cls.guide = GUIDE.read_text(encoding="utf-8")
         cls.heater = HEATER.read_text(encoding="utf-8")
         cls.exchanger = EXCHANGER.read_text(encoding="utf-8")
+        cls.specified_outlet_duty_test = SPECIFIED_OUTLET_DUTY_TEST.read_text(
+            encoding="utf-8"
+        )
         cls.condenser = CONDENSER.read_text(encoding="utf-8")
         cls.sizing_result = SIZING_RESULT.read_text(encoding="utf-8")
 
@@ -86,6 +94,36 @@ class HeatExchangerEquipmentDocumentationContractTest(unittest.TestCase):
         self.assertNotIn("public double getNTU()", self.exchanger)
         self.assertIn("does not expose `getLMTD()` or `getNTU()`", self.guide)
         self.assertNotIn("setThermalMass", self.guide)
+
+    def test_fixed_outlet_duty_basis_and_sign_match_source(self):
+        self.assertIn(
+            "duty = outStreamSpecificationNumber == 1 ? "
+            "deltaEnthalpy : -deltaEnthalpy;",
+            self.exchanger,
+        )
+        for regression_contract in (
+            "dutyEqualsEnthalpyChangeOfStreamOneWhenStreamZeroIsSpecified",
+            "dutyEqualsEnthalpyChangeOfStreamOneWhenColdSideIsStreamZero",
+            '"duty must not be zero"',
+            '"cold stream 1 is heated"',
+            '"hot stream 1 is cooled"',
+        ):
+            with self.subTest(regression_contract=regression_contract):
+                self.assertIn(
+                    regression_contract,
+                    self.specified_outlet_duty_test,
+                )
+
+        for guide_contract in (
+            "stream 1's enthalpy-rate change",
+            "`outStream[1] - inStream[1]`",
+            "non-zero after a successful fixed-outlet",
+            "positive when stream 1 gains enthalpy",
+            "negative when stream 1 loses enthalpy",
+            "`HeatExchangerSpecifiedOutletDutyTest` pins both stream orderings",
+        ):
+            with self.subTest(guide_contract=guide_contract):
+                self.assertIn(guide_contract, self.guide)
 
     def test_zero_flow_dynamic_contract_matches_source(self):
         self.assertIn(

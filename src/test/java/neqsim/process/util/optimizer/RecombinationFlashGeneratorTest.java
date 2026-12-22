@@ -129,10 +129,10 @@ public class RecombinationFlashGeneratorTest {
     double pressure = 100.0;
 
     // First call - should miss cache
-    SystemInterface fluid1 = generator.generateFluid(targetGOR, waterCut, liquidRate, temperature, pressure);
+    generator.generateFluid(targetGOR, waterCut, liquidRate, temperature, pressure);
 
     // Second call with same GOR/WC - should hit cache
-    SystemInterface fluid2 = generator.generateFluid(targetGOR, waterCut, liquidRate, temperature, pressure);
+    generator.generateFluid(targetGOR, waterCut, liquidRate, temperature, pressure);
 
     String stats = generator.getCacheStatistics();
     assertNotNull(stats);

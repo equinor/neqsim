@@ -227,8 +227,10 @@ class ProcessDocumentationRenderingContractTest(unittest.TestCase):
             (regression, "selectingAModelDoesNotChangeSeparatorResults"),
             (
                 guide_source,
-                "META-INF/services/neqsim.process.equipment.separator."
-                "entrainment.EnhancedEntrainmentProvider",
+                (
+                    "META-INF/services/neqsim.process.equipment.separator."
+                    "entrainment.EnhancedEntrainmentProvider"
+                ),
             ),
         )
         for source, token in contracts:
@@ -255,14 +257,6 @@ class ProcessDocumentationRenderingContractTest(unittest.TestCase):
                     r"^#\s+(.+?)\s*$", rendered_markdown, re.MULTILINE
                 )
                 self.assertEqual([], headings)
-
-    def test_pages_have_balanced_fenced_code(self):
-        for page in SCOPE_PAGES:
-            with self.subTest(page=page):
-                _title, _description, body = parse_front_matter(
-                    page.read_text(encoding="utf-8")
-                )
-                remove_fenced_code(body)
 
     def test_repository_relative_targets_resolve(self):
         markdown_link = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")

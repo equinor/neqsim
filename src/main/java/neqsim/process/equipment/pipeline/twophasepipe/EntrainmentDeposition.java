@@ -332,7 +332,6 @@ public class EntrainmentDeposition implements Serializable {
   private double calculateEntrainmentFraction(double gasVelocity, double gasDensity, double liquidDensity,
       double liquidViscosity, double surfaceTension, double diameter, double reFilm) {
     // Ishii-Mishima equilibrium entrainment fraction
-    double viscosityNumber = liquidViscosity / Math.sqrt(liquidDensity * surfaceTension * diameter);
 
     // Modified Weber number
     double weCrit = criticalWeber;
@@ -437,7 +436,6 @@ public class EntrainmentDeposition implements Serializable {
     double tauP = liquidDensity * dropletDiameter * dropletDiameter / (18.0 * gasViscosity);
 
     // Turbulent timescale
-    double reG = gasDensity * gasVelocity * diameter / gasViscosity;
     double lTurb = 0.1 * diameter; // Turbulent length scale
     double uTurb = 0.05 * gasVelocity; // Turbulent velocity scale
     double tauT = lTurb / uTurb;
@@ -541,7 +539,6 @@ public class EntrainmentDeposition implements Serializable {
     double entrainedMassFlux = liquidMassFlux * entrainmentFraction;
 
     // Droplet concentration (mass per unit volume in gas core)
-    double gasHoldup = 1.0 - liquidHoldup + liquidHoldup * entrainmentFraction;
     double dropletConc = entrainedMassFlux / gasVelocity;
 
     return Math.max(0.0, dropletConc);

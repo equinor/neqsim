@@ -411,7 +411,9 @@ public abstract class StatisticsBaseClass implements Cloneable, StatisticsInterf
   }
 
   /**
-   * calcAbsDev.
+   * Calculates fitting statistics and logs sample residuals at DEBUG level. Bias and mean absolute relative deviation
+   * are percentages. The root mean square of the unscaled residuals is in the original observation units when all
+   * samples measure the same quantity.
    */
   public void calcAbsDev() {
     setFittingParameters(sampleSet.getSample(0).getFunction().getFittingParams());
@@ -421,9 +423,8 @@ public abstract class StatisticsBaseClass implements Cloneable, StatisticsInterf
     calcVal = new double[sampleSet.getLength()];
 
     double rmsDev = 0.0;
-    double dev = 0;
-    double dev2 = 0.0;
-    double shiSq = 0.0;
+    double weightedSumSquares = 0.0;
+    boolean debug = logger.isDebugEnabled();
 
     biasdev = 0.0;
     absStdDev = 0.0;
@@ -431,28 +432,30 @@ public abstract class StatisticsBaseClass implements Cloneable, StatisticsInterf
     for (int i = 0; i < sampleSet.getLength(); i++) {
       expVal[i] = this.calcTrueValue(sampleSet.getSample(i).getSampleValue(), sampleSet.getSample(i));
       calcVal[i] = this.calcTrueValue(sampleSet.getSample(i));
-      shiSq += Math.pow((calcVal[i] - expVal[i]) / sampleSet.getSample(i).getStandardDeviation(), 2.0);
-      absDev[i] = Math.abs((calcVal[i] - expVal[i]) / expVal[i] * 100.0);
-      dev = Math.abs((calcVal[i] - expVal[i]) / expVal[i] * 100.0);
-      dev2 = Math.pow(calcVal[i] - expVal[i], 2.0);
-      absStdDev += dev;
-      rmsDev += dev2;
-      System.out.println("x " + sampleSet.getSample(i).getDependentValue(0) + "  val: " + calcVal[i] + " exp val "
-          + expVal[i] + "  deviation " + dev);
+      double residual = calcVal[i] - expVal[i];
+      double relativePercent = residual / expVal[i] * 100.0;
+      weightedSumSquares += Math.pow(residual / sampleSet.getSample(i).getStandardDeviation(), 2.0);
+      absDev[i] = Math.abs(relativePercent);
+      absStdDev += absDev[i];
+      biasdev += relativePercent;
+      rmsDev += residual * residual;
+      if (debug) {
+        logger.debug("Sample {}: x={}, calculated={}, observed={}, absolute relative deviation={}%", i,
+            xVal.length == 0 ? null : sampleSet.getSample(i).getDependentValue(0), calcVal[i], expVal[i], absDev[i]);
+      }
       for (int j = 0; j < sampleSet.getSample(0).getDependentValues().length; j++) {
         xVal[j][i] = sampleSet.getSample(i).getDependentValue(j);
       }
-      biasdev += (calcVal[i] - expVal[i]) / expVal[i] * 100.0;
     }
     absStdDev /= sampleSet.getLength();
     rmsDev = Math.sqrt(rmsDev / sampleSet.getLength());
     biasdev /= sampleSet.getLength();
-    chiSquare = shiSq;
+    chiSquare = weightedSumSquares;
 
-    System.out.println("Shi-Square: " + shiSq);
-    System.out.println("bias dev: " + biasdev);
-    System.out.println("abs dev " + absStdDev);
-    System.out.println("rms dev " + rmsDev * 100);
+    if (debug) {
+      logger.debug("Chi-square={}, relative bias={}%, mean absolute relative deviation={}%, RMS residual={}", chiSquare,
+          biasdev, absStdDev, rmsDev);
+    }
   }
 
   /**

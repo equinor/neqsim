@@ -1,12 +1,20 @@
 ---
 name: neqsim-electrolyte-systems
 description: "Electrolyte and brine chemistry guidance for NeqSim. USE WHEN: modeling produced water, scale prediction, CO2/H2S in aqueous systems, MEG/DEG injection, hydrate inhibitor dosing, or any system with ions, salts, or electrolytes. Covers SystemElectrolyteCPAstatoil setup, ion components, scale risk assessment, and brine handling patterns."
-last_verified: "2026-12-12"
+last_verified: "2026-12-15"
 ---
 
 # Electrolyte Systems Guide
 
 Guide for modeling electrolyte/brine systems in NeqSim.
+
+For a nonreactive MCP `runFlash` use `eos="ECPA"` with `TP` or `hydrateTP`,
+positive water and explicit charge-balanced ions. The tool selects rule 10 and
+multiphase checking. Read `data.fluid.properties.aqueous` with literal keys
+such as `molality.Na+` (mol/kg water), `waterActivity` and
+`meanMolalActivityCoefficient.Na+.Cl-`. Single-ion coefficients depend on the
+reference convention. Use the thermo-fluid agent and the MCP server guide for
+the input example. Reactive speciation still needs a separate workflow.
 
 ## When to Use Electrolyte Models
 
@@ -218,6 +226,12 @@ selected basis before interpreting calcite SR. The
 covers the 44 to 3 bara PH path, with PHREEQC comparisons at the flashed states.
 Use the default reaction data for sulfide or amine speciation.
 
+For [gas over produced NaCl water](../../../docs/thermo/ElectrolyteCPAModel.md#gas-over-produced-nacl-water-with-standard-reactions)
+with methane, CO₂ and optional ethane or nitrogen, keep multiphase checking enabled.
+The standard reaction data retain the mole-fraction pH convention. Compare
+each aqueous salt ion to its pre-flash moles and check inorganic carbon
+across both phases before using the result.
+
 Once the SI/SR is known, the **inhibitor** side (minimum inhibitor concentration, residual SI
 after treatment, chemical compatibility, and what a pH adjuster or H2S scavenger does to the
 brine) lives in `neqsim-production-chemistry`
@@ -374,6 +388,11 @@ double hydrateT = wetGas.getTemperature() - 273.15;  // °C
 ```
 
 ## CO2 Solubility in Brine
+
+For produced water, check Na and Cl inventories and report the gas composition, salt basis and
+reaction setting. Verify salting-out magnitudes against independent data before estimating
+emissions. See the [mixed-gas NaCl example](../../../docs/thermo/ElectrolyteCPAModel.md#methane-and-co2-in-produced-water)
+for the limits of the default electrolyte CPA parameters.
 
 Important for CCS and EOR projects:
 

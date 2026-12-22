@@ -100,6 +100,11 @@ public class NeqSimDataBaseComponentLookupTest {
     Set<String> extended;
     try {
       NeqSimDataBase.useExtendedComponentDatabase(true);
+      try (NeqSimDataBase database = new NeqSimDataBase();
+          ResultSet plan = database.getResultSet("EXPLAIN SELECT * FROM COMP WHERE NAME='1-decene'")) {
+        boolean hasPlan = plan.next();
+        assertTrue(hasPlan && plan.getString(1).contains("COMP_NAME_IDX"));
+      }
       extended = new HashSet<String>(java.util.Arrays.asList(NeqSimDataBase.getComponentNames()));
     } finally {
       NeqSimDataBase.useExtendedComponentDatabase(false);

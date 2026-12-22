@@ -1,7 +1,7 @@
 ---
 name: neqsim-standards-lookup
 description: "Industry standards lookup and compliance tracking for NeqSim engineering tasks. USE WHEN: any engineering task requires standards compliance (API, ISO, NORSOK, DNV, ASME, EN, ASTM), ISO 18453 / GERG-water water dew point, risk assessment, or safety analysis. Provides equipment-to-standards mapping, calculation setup rules, database query patterns, results.json schema for standards_applied, and risk standards quick-reference."
-last_verified: "2026-12-06"
+last_verified: "2026-12-20"
 ---
 
 # NeqSim Standards Lookup
@@ -134,6 +134,8 @@ Use the [maintained executable example and validation boundaries](../../../docs/
 and route the task to the [gas-quality agent](../../agents/gas-quality.agent.md).
 `Draft_ISO18453` remains the legacy contract path; new direct calculations use
 `Standard_ISO18453`. Keep hydrocarbon dew point and cricondentherm separate.
+For a specified pressure, use the [stream cooling boundary](../../../docs/standards/dew_point_standards.md).
+An unresolved boundary cannot establish compliance. Use the phase envelope to check the pressure range.
 
 ### DNV-RP-F109 implementation status
 
@@ -149,6 +151,56 @@ and retain `engineeringApprovalRequired=true`. The DNV StableLines v1.7 public-e
 regressions check the 2017-era static-flotation equation and import its KP 0 required weights
 through the external-evidence route. They qualify the equation and evidence interface only, not
 the supported edition or StableLines response methods.
+
+### Pipeline stress and pressure screening
+
+Supply the installation-to-operating temperature difference and restraint explicitly
+when calculating equivalent stress. Record the case and effective wall basis. Review the
+reported design factor and any support spacing limit. The calculator requires source-labelled
+`setStressLimits`, `setTestPressureBasis`, B31.3 `setAllowableStress`, and bend requirements
+before those criteria can be evaluated. B31.3 test pressure additionally requires a reviewed
+allowable-stress ratio. Minimum test pressure follows design pressure or explicit intended MOP,
+not installed-wall capacity; upper test limits remain a separate test-plan check.
+Standalone B31.4/B31.8 use nominal wall unless an extra project/company tolerance is explicit.
+Select B31.8 Class 1 Division 1 explicitly before requesting factor 0.80. B31.8 temperature
+tables interpolate only within their supplied domain; B31.4 must not borrow that table.
+Missing reviewed inputs produce null/`NOT_EVALUATED` fields with reasons in exports while
+unaffected geometry and stress outputs remain available. Inspect `calculationStatus` and
+`notEvaluatedReasons`; source labels do not qualify licensed code tables or establish conformity.
+For collapse and propagation, avoid the deprecated pipe calculator shortcuts.
+For mutable pipeline screening, call each optional calculation with its intended load case before
+reading it. Geometry-only weights, areas and joints use current inputs immediately. Subsequent
+getters and exports refresh requested buoyancy cases and dependent estimates from current inputs. Preserve the exported contents density, support-deflection
+limit, current velocity and expansion case. Explicit flange and thickness selections remain inputs;
+rerun a sizing/selection method deliberately when a new selection is required. These state-refresh
+rules do not qualify the legacy engineering equations. Older serialized snapshots discard optional
+cached results whose load cases were not recorded; inspect `legacySerializedResultsDiscarded`
+and explicitly request those calculations again after migration.
+
+### Typed onshore B31.4/B31.8 and route screening
+
+Use `AsmeB314PipelineDesignKernel` or `AsmeB318PipelineDesignKernel` with an immutable
+`AsmePipelineDesignInput` for the implemented onshore straight-pipe checks. Require
+an explicit edition, class/division/facility, nominal or minimum wall convention,
+test-pressure basis, available stock walls and individually sourced factors. The
+2022/2025 equation adapters do not verify licensed tables. Preserve factor origin
+(`CODE`, `COMPANY`, `PROJECT`), reference and `EXTERNAL_REVIEW_REQUIRED` table status.
+
+Use `ClassLocationStudy`, `PipelineHydrotestPlan`, `BuriedPipeRestraintAnalysis`,
+`PipelineDecompressionCurve`, `DuctileFractureArrestScreening` and
+`OnshoreRouteScreeningCalculator` for their separate route decisions. Retain every
+check, failed input, selected-wall null and specialist referral. The corrected
+60 km hydrotest regression is 17/7/5/3 sections for Class 1 walls
+9.53/10.31/11.13/11.91 mm, including both sides of each pipe transition.
+
+Discover the runtime before invoking an API: unreleased source is not installed
+functionality. Generic MCP entry points use scalar JSON-text facades such as
+`OnshorePipelineScreening.calculateB318Json`; typed/map Java results are not the
+generic runner's supported return contract. The community onshore skill/agent owns
+data preparation and reporting, while core Java owns the numerical methods.
+Keep calculated results `CALCULATED_REVIEW_REQUIRED`, with the exact applicability
+limits in `docs/process/onshore_pipeline_design.md`. CO2, hydrogen, high-strength
+steel and unqualified fracture correction factors require specialist review.
 
 ### DNV-ST-F101 pipeline screening
 
@@ -533,7 +585,7 @@ In `neqsim.standards.oilquality`:
 | ASTM D86 | `Standard_ASTM_D86` | Distillation of petroleum products |
 | ASTM D1160 | `Standard_ASTM_D1160` | Vacuum distillation |
 | ASTM D2887 | `Standard_ASTM_D2887` | Simulated distillation (GC) |
-| ASTM D6377 | `Standard_ASTM_D6377` | Reid vapor pressure (VPCR4) |
+| ASTM D6377 | `Standard_ASTM_D6377` | Stream report RVP is raw VPCR4 at 37.8 C, not correlated RVPE. Match the overall stream composition and EOS. |
 
 ## Typical Standards by Task Type
 

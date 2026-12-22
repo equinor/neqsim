@@ -207,11 +207,10 @@ public class ProcessVariableAccessor {
       String propertyName = parts[parts.length - 1];
 
       // Handle indexed access
-      int arrayIndex = -1;
       if (propertyName.contains("[")) {
         int bracketStart = propertyName.indexOf('[');
         int bracketEnd = propertyName.indexOf(']');
-        arrayIndex = Integer.parseInt(propertyName.substring(bracketStart + 1, bracketEnd));
+        Integer.parseInt(propertyName.substring(bracketStart + 1, bracketEnd));
         propertyName = propertyName.substring(0, bracketStart);
       }
 
@@ -330,7 +329,7 @@ public class ProcessVariableAccessor {
       if (part.contains("[")) {
         int bracketStart = part.indexOf('[');
         int bracketEnd = part.indexOf(']');
-        int index = Integer.parseInt(part.substring(bracketStart + 1, bracketEnd));
+        Integer.parseInt(part.substring(bracketStart + 1, bracketEnd));
         part = part.substring(0, bracketStart);
       }
 

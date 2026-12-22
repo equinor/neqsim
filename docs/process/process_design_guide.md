@@ -169,7 +169,7 @@ See [Mechanical Design Database](mechanical_design_database) for executable CSV 
 
 ## Complete Example
 
-The documentation regression suite compiles and executes the exact source of this complete Java 8
+The documentation regression suite compiles and executes the exact source of this complete Java 17
 program. The example logs summaries at INFO level; enable INFO output in your Log4j2 configuration
 to see them. Its result checks run regardless of the logging level.
 

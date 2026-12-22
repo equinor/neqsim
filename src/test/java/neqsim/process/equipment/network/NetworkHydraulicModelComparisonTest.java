@@ -437,6 +437,21 @@ class NetworkHydraulicModelComparisonTest {
     }
   }
 
+  /**
+   * Create the high-pressure CO2 route. With 288.15 K ambient, the local fluid stays above the diagnostic mixture label
+   * change near 290 K. The colder case tests that transition separately.
+   *
+   * @param ambientTemperatureK flowline ambient temperature in K
+   * @return injection topology at 160 bara and 303.15 K with 85 mol% CO2
+   */
+  private FieldNetworkTopology carbonDioxideInjectionTopology(double ambientTemperatureK) {
+    FieldNetworkTopology topology = injectionTopology(1.0);
+    topology.getHydraulicNetwork().setFluidTemplate(carbonDioxideFluid(0.85));
+    topology.getHydraulicNetwork().setNodeFluid("host-injection", carbonDioxideFluid(0.85));
+    topology.getHydraulicNetwork().getPipe("injection-flowline").setAmbientTemperature(ambientTemperatureK);
+    return topology;
+  }
+
   /** Continue the finer receipt across lean gas, liquid-rich and CO2-rich fluids. */
   @Test
   void continuesFinerSpatialRefinementAcrossFluidCompositions() {
@@ -450,9 +465,7 @@ class NetworkHydraulicModelComparisonTest {
     liquidRichProduction.getHydraulicNetwork().setNodeFluid("well-a", richFluid(0.75));
     liquidRichProduction.getHydraulicNetwork().setNodeFluid("well-b", richFluid(0.65));
 
-    FieldNetworkTopology carbonDioxideInjection = injectionTopology(1.0);
-    carbonDioxideInjection.getHydraulicNetwork().setFluidTemplate(carbonDioxideFluid(0.85));
-    carbonDioxideInjection.getHydraulicNetwork().setNodeFluid("host-injection", carbonDioxideFluid(0.85));
+    FieldNetworkTopology carbonDioxideInjection = carbonDioxideInjectionTopology(288.15);
 
     FieldNetworkTopology[] topologies = new FieldNetworkTopology[] {leanProduction, liquidRichProduction,
         carbonDioxideInjection};
@@ -469,6 +482,13 @@ class NetworkHydraulicModelComparisonTest {
       for (int segments : sensitivity.getSegmentCounts()) {
         assertEquals(0.0, sensitivity.getResult(segments).getBeggsBrillMassBalanceErrorKgS(), 1.0e-6);
         assertEquals(0.0, sensitivity.getResult(segments).getTwoFluidMassBalanceErrorKgS(), 1.0e-6);
+        if (caseIndex == 2) {
+          EdgeComparison edge = sensitivity.getResult(segments).getEdgeComparison(edgeId);
+          for (ModelProfiles profiles : Arrays.asList(edge.getBeggsBrillProfiles(), edge.getTwoFluidProfiles())) {
+            assertEquals(0.0, max(profiles.getLiquidHoldup()), 0.0);
+            assertEquals(0.0, max(profiles.getLiquidSuperficialVelocityMs()), 0.0);
+          }
+        }
       }
       for (PipeModelType modelType : Arrays.asList(PipeModelType.BEGGS_BRILL, PipeModelType.TWO_FLUID)) {
         for (ProfileQuantity quantity : ProfileQuantity.values()) {
@@ -517,9 +537,7 @@ class NetworkHydraulicModelComparisonTest {
     liquidRichProduction.getHydraulicNetwork().setNodeFluid("well-a", richFluid(0.75));
     liquidRichProduction.getHydraulicNetwork().setNodeFluid("well-b", richFluid(0.65));
 
-    FieldNetworkTopology carbonDioxideInjection = injectionTopology(1.0);
-    carbonDioxideInjection.getHydraulicNetwork().setFluidTemplate(carbonDioxideFluid(0.85));
-    carbonDioxideInjection.getHydraulicNetwork().setNodeFluid("host-injection", carbonDioxideFluid(0.85));
+    FieldNetworkTopology carbonDioxideInjection = carbonDioxideInjectionTopology(288.15);
 
     FieldNetworkTopology[] topologies = new FieldNetworkTopology[] {leanProduction, liquidRichProduction,
         carbonDioxideInjection};
@@ -562,12 +580,39 @@ class NetworkHydraulicModelComparisonTest {
     assertEquals(0.80, leanHoldup.getTolerance().getRelativeTolerance(), 0.0);
   }
 
+  /** Cooling at high pressure crosses a diagnostic root label while the SRK fluid stays homogeneous. */
+  @Test
+  void coldCarbonDioxideInjectionChangesLabelWithoutPhaseSplit() {
+    FieldNetworkTopology topology = carbonDioxideInjectionTopology(277.15);
+    topology.getHydraulicNetwork().getPipe("injection-flowline").setMultiphaseSegments(18);
+    Result result = new NetworkHydraulicModelComparison(topology).compare(Arrays.asList("injection-flowline"),
+        UUID.randomUUID());
+    assertEquals(0.0, result.getBeggsBrillMassBalanceErrorKgS(), 1.0e-6);
+    assertEquals(0.0, result.getTwoFluidMassBalanceErrorKgS(), 1.0e-6);
+    EdgeComparison edge = result.getEdgeComparison("injection-flowline");
+    for (ModelProfiles profiles : Arrays.asList(edge.getBeggsBrillProfiles(), edge.getTwoFluidProfiles())) {
+      double[] temperatures = profiles.getTemperatureK();
+      double[] pressures = profiles.getPressurePa();
+      for (int cell = 0; cell < temperatures.length; cell++) {
+        SystemInterface local = carbonDioxideFluid(0.85, temperatures[cell], pressures[cell] / 1.0e5);
+        new ThermodynamicOperations(local).TPflash();
+        assertEquals(1, local.getNumberOfPhases(), "cell " + cell);
+        if (cell == 0) {
+          assertTrue(local.hasPhaseType("gas"));
+        } else if (cell == temperatures.length - 1) {
+          assertTrue(local.hasPhaseType("oil"));
+        }
+      }
+    }
+  }
+
   /** Compare both hydraulic models while a CO2-rich injection stream condenses along the route. */
   @Test
   void comparesCarbonDioxideInjectionAcrossPhaseBoundary() {
     SystemInterface sourceFluid = carbonDioxideFluid(0.85, 293.15, 70.0);
     new ThermodynamicOperations(sourceFluid).TPflash();
     assertEquals(1, sourceFluid.getNumberOfPhases());
+    assertTrue(sourceFluid.hasPhaseType("gas"));
     SystemInterface coldFluid = sourceFluid.clone();
     coldFluid.setTemperature(283.15);
     coldFluid.setPressure(70.0);
@@ -597,9 +642,12 @@ class NetworkHydraulicModelComparisonTest {
     assertFalse(original.isConverged());
     assertProfilesPhysical(edge.getBeggsBrillProfiles());
     assertProfilesPhysical(edge.getTwoFluidProfiles());
-    assertEquals(0.0, edge.getBeggsBrillProfiles().getLiquidHoldup()[0], 0.0);
+    // Beggs-Brill averages both ends of each cell. Cooling can cause condensation in the first cell.
+    ModelProfiles beggsBrill = edge.getBeggsBrillProfiles();
+    assertEquals(0.5 * beggsBrill.getCellLengthM()[0], beggsBrill.getPositionM()[0], 1.0e-9);
+    assertTrue(beggsBrill.getTemperatureK()[0] < sourceFluid.getTemperature());
     assertEquals(0.0, edge.getTwoFluidProfiles().getLiquidHoldup()[0], 0.0);
-    assertTrue(max(edge.getBeggsBrillProfiles().getLiquidHoldup()) > 0.0,
+    assertTrue(max(beggsBrill.getLiquidHoldup()) > beggsBrill.getLiquidHoldup()[0],
         "holdup=" + Arrays.toString(edge.getBeggsBrillProfiles().getLiquidHoldup()) + " temperature="
             + Arrays.toString(edge.getBeggsBrillProfiles().getTemperatureK()) + " pressure="
             + Arrays.toString(edge.getBeggsBrillProfiles().getPressurePa()));

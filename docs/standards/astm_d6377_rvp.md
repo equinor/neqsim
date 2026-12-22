@@ -12,6 +12,13 @@ acceptance.
 
 ## Quantities and Method Boundaries
 
+The stream JSON report lists the vapor pressure basis under `properties.oil`.
+`RVP` is raw VPCR4 and `TVP` is two-phase bubble pressure, both at 37.8 C.
+Despite the location of these fields, the calculations use the overall stream
+composition. For a liquid-product comparison, use the separated liquid stream
+and keep the EOS, mixing rule, heavy fractions, water content and pressure units
+identical. Rebuilding the oil phase with another EOS is not a like-for-like test.
+
 The class calculates several distinct quantities at one configured reference temperature.
 
 | NeqSim result | Current calculation | Interpretation |
@@ -36,6 +43,30 @@ flag. Use `getValue("RVP", unit)` only for the currently selected method and
 `getValue("VPCR4", unit)`; that return-parameter name is not supported by the unit-aware legacy
 getter.
 
+## Oil with a separate water phase
+
+The conventional `TVP` output calls `bubblePointPressureFlash(false)`, which
+treats the feed as a single liquid in equilibrium with incipient vapor. Enabling
+multiphase checks does not change that assumption. With free water, the reported
+pressure can rise artificially as more water is added.
+
+For a wet oil, call `calculateFreeWaterTVP(lowerBara, upperBara)` at the selected
+reference temperature. First locate a narrow pressure interval with one gas
+transition. At the lower pressure expect gas, oil and aqueous phases. At the
+upper pressure expect only oil and aqueous phases. Both liquids must persist
+throughout. The method bisects this interval using fresh multiphase TP flashes
+and returns the midpoint in bara once the interval is at most 0.000001 bar wide.
+The interval width measures numerical resolution. Physical accuracy depends on
+the EOS, composition, interaction parameters and gas detection near onset.
+
+This separate screening result leaves the feed and cached results unchanged.
+It does not replace VPCR4 or the laboratory measurement. A missing bracket or
+loss of the aqueous phase raises an exception. For the SRK regression in
+`FreeWaterTvpTest`, adding 0.005, 0.010 or 0.020 mol of water to the same oil
+gives gas onset near 1.8293 bara at 37.8 °C using 1.7 to 2.0 bara. For the
+smallest water addition, the aqueous phase disappears at 1.0 bara. Using
+that lower bound would put the trial outside the free-water regime.
+
 ## State Ownership and Model Selection
 
 `calculate()` sets temperature and pressure and performs flashes on the `SystemInterface`
@@ -54,7 +85,7 @@ but the result must then be reported at that configured temperature rather than 
 37.8 degrees Celsius standard result. The current `isOnSpec()` implementation always returns
 `true`; apply project or contract limits explicitly instead of using it as a compliance check.
 
-## Executable Java 8 Workflow
+## Executable Java 17 Workflow
 
 The program below preserves the source fluid, selects the D6377-labelled correlation, checks the
 structured result, reads the EOS bubble-point pressure, compares VPCR4 and its water-free variant,

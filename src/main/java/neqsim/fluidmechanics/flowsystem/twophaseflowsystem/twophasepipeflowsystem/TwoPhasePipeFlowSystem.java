@@ -301,6 +301,11 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
     validateFluid(fluid);
     validateGeometry(diameterMeters, lengthMeters, nodes);
 
+    if (lengthMeters < diameterMeters) {
+      throw new IllegalArgumentException(
+          "Vertical pipe length is shorter than its diameter. Check argument order" + " (diameter in m, length in m).");
+    }
+
     FlowPattern defaultPattern = upwardFlow ? FlowPattern.BUBBLE : FlowPattern.ANNULAR;
 
     return builder().withFluid(fluid).withDiameter(diameterMeters, "m").withLength(lengthMeters, "m").withNodes(nodes)
@@ -406,10 +411,10 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
    * @throws IllegalArgumentException if any geometry parameter is invalid
    */
   private static void validateGeometry(double diameter, double length, int nodes) {
-    if (diameter <= 0) {
+    if (!Double.isFinite(diameter) || diameter <= 0) {
       throw new IllegalArgumentException("Diameter must be positive, got: " + diameter);
     }
-    if (length <= 0) {
+    if (!Double.isFinite(length) || length <= 0) {
       throw new IllegalArgumentException("Length must be positive, got: " + length);
     }
     if (nodes < 2) {
@@ -420,7 +425,9 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
   /** {@inheritDoc} */
   @Override
   public void createSystem() {
-    // thermoSystem.init(1);
+    if (preparePipeThermalBoundaries() && wallHeatTransferModel == WallHeatTransferModel.CONVECTIVE_BOUNDARY) {
+      wallHeatTransferModel = WallHeatTransferModel.ADIABATIC;
+    }
     flowLeg = new neqsim.fluidmechanics.flowleg.pipeleg.PipeLeg[this.getNumberOfLegs()];
 
     for (int i = 0; i < getNumberOfLegs(); i++) {
@@ -451,6 +458,11 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
 
     super.createSystem();
     this.setNodes();
+    // Direct leg coordinates carry the orientation even when no builder angle was supplied.
+    if (getNumberOfLegs() == 1 && getSystemLength() > 0.0
+        && Math.abs(getLegHeights()[1] - getLegHeights()[0] - getSystemLength()) < 1e-9 * getSystemLength()) {
+      inclination = Math.PI / 2;
+    }
   }
 
   /** {@inheritDoc} */
@@ -477,6 +489,7 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
   /** {@inheritDoc} */
   @Override
   public void solveSteadyState(int type, UUID id) {
+    calcIdentifier = null;
     double[] times = {0.0};
     display = new neqsim.fluidmechanics.util.fluidmechanicsvisualization.flowsystemvisualization.twophaseflowvisualization.twophasepipeflowvisualization.TwoPhasePipeFlowVisualization(
         this.getTotalNumberOfNodes(), 1);
@@ -701,9 +714,11 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
   }
 
   /**
-   * Enables non-equilibrium mass transfer calculation using the Krishna-Standart film model. When enabled, mass
-   * transfer fluxes are calculated based on driving forces (chemical potential differences) and mass transfer
-   * coefficients.
+   * Enables non-equilibrium mass transfer calculation using the Krishna-Standart film model. For steady vertical gas
+   * lift, supply the reservoir and injected gas in phase 0 and the oil in phase 1, then call this method after
+   * initialization. The default single-leg upflow solver uses drift flux for holdup and a common temperature. When
+   * enabled, mass transfer fluxes are calculated based on driving forces (chemical potential differences) and mass
+   * transfer coefficients.
    */
   public void enableNonEquilibriumMassTransfer() {
     setEquilibriumMassTransfer(false);
@@ -720,7 +735,8 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
   /**
    * Calculates the total mass transfer rate for a component along the pipe.
    *
-   * For the steady bubble-flow march, this is the net transfer applied by the solver, positive from gas to liquid.
+   * For the steady bubble-flow and vertical marches, this is the net transfer applied by the solver, positive from gas
+   * to liquid.
    *
    * @param componentIndex the component index
    * @return the total molar mass transfer rate in mol/s
@@ -739,12 +755,22 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
   @Override
   public double getTotalMolarMassTransferRate(int component, int lastNode) {
     if (flowSolver instanceof TwoPhaseFixedStaggeredGridSolver
-        && ((TwoPhaseFixedStaggeredGridSolver) flowSolver).usesSteadyBubbleMarch()) {
+        && ((TwoPhaseFixedStaggeredGridSolver) flowSolver).usesConservativeMarch()) {
       // Film fluxes are evaluated before limiting. Report the transfer actually applied up to this node.
       return flowNode[lastNode].getBulkSystem().getPhase(1).getComponent(component).getNumberOfMolesInPhase()
           - flowNode[0].getBulkSystem().getPhase(1).getComponent(component).getNumberOfMolesInPhase();
     }
     return super.getTotalMolarMassTransferRate(component, lastNode);
+  }
+
+  /**
+   * Select diagnostics consistent with the steady vertical momentum and energy balances.
+   *
+   * @return true for the steady vertical drift-flux march
+   */
+  private boolean usesVerticalMarch() {
+    return flowSolver instanceof TwoPhaseFixedStaggeredGridSolver
+        && ((TwoPhaseFixedStaggeredGridSolver) flowSolver).usesSteadyVerticalMarch();
   }
 
   /**
@@ -754,6 +780,13 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
    */
   public double getTotalHeatLoss() {
     double totalHeatLoss = 0.0;
+    if (usesVerticalMarch()) {
+      for (int i = 0; i < getTotalNumberOfNodes() - 1; i++) {
+        double dz = flowNode[i + 1].getVerticalPositionOfNode() - flowNode[i].getVerticalPositionOfNode();
+        totalHeatLoss -= calculateWallHeatFlux(i) * flowNode[i].getGeometry().getCircumference() * dz;
+      }
+      return totalHeatLoss;
+    }
     for (int i = 0; i < getTotalNumberOfNodes() - 1; i++) {
       double nodeLength = flowNode[i].getGeometry().getNodeLength();
       double diameter = flowNode[i].getGeometry().getDiameter();
@@ -802,6 +835,12 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
    */
   public double[] getPositionProfile() {
     double[] positions = new double[getTotalNumberOfNodes()];
+    if (isVertical() && isUpwardFlow()) {
+      for (int i = 0; i < positions.length; i++) {
+        positions[i] = flowNode[i].getVerticalPositionOfNode() - flowNode[0].getVerticalPositionOfNode();
+      }
+      return positions;
+    }
     double cumulativeLength = 0.0;
     for (int i = 0; i < getTotalNumberOfNodes(); i++) {
       positions[i] = cumulativeLength;
@@ -956,6 +995,13 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
    */
   public double[] getMassTransferProfile(int componentIndex) {
     double[] massTransfer = new double[getTotalNumberOfNodes()];
+    if (flowSolver instanceof TwoPhaseFixedStaggeredGridSolver
+        && ((TwoPhaseFixedStaggeredGridSolver) flowSolver).usesConservativeMarch()) {
+      for (int i = 0; i < massTransfer.length; i++) {
+        massTransfer[i] = getTotalMolarMassTransferRate(componentIndex, i);
+      }
+      return massTransfer;
+    }
     double cumulativeTransfer = 0.0;
     for (int i = 0; i < getTotalNumberOfNodes(); i++) {
       double flux = flowNode[i].getFluidBoundary().getInterphaseMolarFlux(componentIndex);
@@ -1978,6 +2024,10 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
 
     // Wall heat loss
     double qWall = getTotalHeatLoss();
+    if (usesVerticalMarch()) {
+      double mass = flowNode[0].getMassFlowRate(0) + flowNode[0].getMassFlowRate(1);
+      hOut += mass * neqsim.thermo.ThermodynamicConstantsInterface.gravity * getSystemLength();
+    }
 
     if (Math.abs(hIn) > 1e-10) {
       return (hIn - hOut - qWall) / Math.abs(hIn);
@@ -1992,7 +2042,6 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
    */
   public double[] getCumulativeEnergyLossProfile() {
     double[] loss = new double[getTotalNumberOfNodes()];
-    double cumulative = 0.0;
     double inletEnthalpy = flowNode[0].getBulkSystem().getEnthalpy();
 
     for (int i = 0; i < getTotalNumberOfNodes(); i++) {
@@ -2258,7 +2307,9 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
     for (int i = 1; i < getTotalNumberOfNodes(); i++) {
       double p1 = flowNode[i - 1].getBulkSystem().getPressure() * 1e5; // Pa
       double p2 = flowNode[i].getBulkSystem().getPressure() * 1e5; // Pa
-      double dx = flowNode[i].getGeometry().getNodeLength();
+      double dx = usesVerticalMarch()
+          ? flowNode[i].getVerticalPositionOfNode() - flowNode[i - 1].getVerticalPositionOfNode()
+          : flowNode[i].getGeometry().getNodeLength();
       if (dx > 0) {
         dPdx[i] = (p1 - p2) / dx;
       }
@@ -2441,6 +2492,11 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
       double diameter = flowNode[i].getGeometry().getDiameter();
       double dx = flowNode[i].getGeometry().getNodeLength();
 
+      if (usesVerticalMarch()) {
+        double dz = flowNode[i + 1].getVerticalPositionOfNode() - flowNode[i].getVerticalPositionOfNode();
+        totalFrictional += fL * rhoL * uL * uL * dz / (2.0 * diameter);
+        continue;
+      }
       // Frictional pressure drop per phase
       double dpFricG = 2.0 * fG * rhoG * uG * uG / diameter * alpha * dx;
       double dpFricL = 2.0 * fL * rhoL * uL * uL / diameter * (1 - alpha) * dx;
@@ -2458,7 +2514,7 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
    */
   public double getGravitationalPressureDrop() {
     double totalGravity = 0.0;
-    final double g = 9.81;
+    final double g = usesVerticalMarch() ? neqsim.thermo.ThermodynamicConstantsInterface.gravity : 9.81;
 
     for (int i = 0; i < getTotalNumberOfNodes() - 1; i++) {
       double rhoG = flowNode[i].getBulkSystem().getPhase(0).getPhysicalProperties().getDensity();
@@ -2484,6 +2540,10 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
    * @return the acceleration pressure drop in bar
    */
   public double getAccelerationPressureDrop() {
+    if (usesVerticalMarch()) {
+      // The steady vertical model neglects acceleration.
+      return 0.0;
+    }
     // Change in momentum flux between inlet and outlet
     double rhoG_in = flowNode[0].getBulkSystem().getPhase(0).getPhysicalProperties().getDensity();
     double rhoL_in = flowNode[0].getBulkSystem().getPhase(1).getPhysicalProperties().getDensity();

@@ -271,9 +271,9 @@ def test_inventory_promoted(client):
     limitations = inventory.get("knownLimitations", {})
     record = limitations.get("coverageRecords", {}).get("solveTask", {})
     require(
-        inventory.get("inventoryVersion") == "1.50"
-        and limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 4
+        inventory.get("inventoryVersion") == "1.53"
+        and limitations.get("contractTestedToolCount") == 54
+        and limitations.get("confirmedGapToolCount") == 0
         and limitations.get("contractPromotionCandidateCount") == 0,
         "task-solver promotion accounting drifted",
         inventory,

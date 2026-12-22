@@ -65,26 +65,26 @@ See [neqsim-python](https://github.com/equinor/neqsim-python) for more details.
 <dependency>
   <groupId>com.equinor.neqsim</groupId>
   <artifactId>neqsim</artifactId>
-  <version>3.31.0</version>
+  <version>3.32.0</version>
 </dependency>
 ```
 
 Verify availability on Maven Central before using a newly announced version.
-Read the [3.31.0 release and migration notes](docs/development/release-notes-3.31.0.md)
-before upgrading, especially for CPA-MM fluids and saved models.
-The [3.30.0 migration notes](docs/development/release-notes-3.30.0.md),
+Read the [3.32.0 release and migration notes](docs/development/release-notes-3.32.0.md)
+before upgrading, especially for saved models and transient simulations.
+The [3.31.0 migration notes](docs/development/release-notes-3.31.0.md),
+[3.30.0 migration notes](docs/development/release-notes-3.30.0.md),
 [3.29.0 migration notes](docs/development/release-notes-3.29.0.md),
 [3.28.0 migration notes](docs/development/release-notes-3.28.0.md),
 [3.27.0 migration notes](docs/development/release-notes-3.27.0.md) and
 [3.26.0 migration notes](docs/development/release-notes-3.26.0.md) remain relevant
 when upgrading from an older version.
-Release publishing retains the Maven 3.9.16 wrapper qualified for 3.25.0: the
-Java 8 release profile still uses Sonatype publishing plugin 0.11.0, whose
-bundles included local metadata with Maven 3.10.0. The standard release profile
-uses plugin 0.12.0. Both profiles wait for Sonatype to report `PUBLISHED`;
+Both release profiles use Sonatype publishing plugin 0.12.0, which removes
+the local Maven repository metadata that caused plugin 0.11.0 bundles to fail
+with Maven 3.10. Both profiles wait for Sonatype to report `PUBLISHED`;
 a successful build alone does not establish publication.
 
-The program below is complete Java 8-compatible source. Run it with assertions enabled
+The program below is complete source for Java 17 or newer. Run it with assertions enabled
 (`java -ea ReadmeQuickstart`) so invalid results fail visibly.
 
 ```java
@@ -377,7 +377,8 @@ Decide by **coupling and confidentiality**, not by "coding vs using":
 | Uses internal knowledge, internal tools, company policy, or confidential thresholds | **enterprise** (private repos) | never committed to public repos |
 
 One-line test: **validated & API-coupled → this repo · educational screening → community · company policy or confidential → enterprise/private.**
-See [VISION_AGENTS.md](VISION_AGENTS.md) and the [Where Does This Go? guide](https://github.com/equinor/neqsim-community-skills/blob/main/docs/where-does-this-go.md) for the full decision tree.
+See [Contributing skills and agents](CONTRIBUTING.md#contributing-skills-and-agents) for authoring and review rules
+and the [Where Does This Go? guide](https://github.com/equinor/neqsim-community-skills/blob/main/docs/where-does-this-go.md) for the full decision tree.
 
 ---
 
@@ -387,7 +388,7 @@ See [VISION_AGENTS.md](VISION_AGENTS.md) and the [Where Does This Go? guide](htt
 <dependency>
   <groupId>com.equinor.neqsim</groupId>
   <artifactId>neqsim</artifactId>
-  <version>3.31.0</version>
+  <version>3.32.0</version>
 </dependency>
 ```
 
@@ -563,7 +564,7 @@ code .
 
 ```mermaid
 graph TB
-    subgraph core["NeqSim Core (Java 8+)"]
+    subgraph core["NeqSim Core (Java 17+)"]
         THERMO["Thermodynamics<br/>60+ EOS models"]
         PROCESS["Process Simulation<br/>33+ equipment types"]
         PVT["PVT Simulation"]
@@ -593,7 +594,7 @@ graph TB
 |---|---|---|
 | Quick property lookup via LLM | [MCP Server](neqsim-mcp-server/) + any LLM client | Java 21+ (or Docker) |
 | Python scripting / Jupyter notebooks | `pip install neqsim` | Python 3.9+, JVM |
-| Embed in a Java application | Maven dependency | Java 17+ (default) or Java 8+ (use the `-Java8` artifact) |
+| Embed in a Java application | Maven dependency | Java 17+ |
 | Full engineering study with reports | `@solve-task` agent in VS Code | VS Code + GitHub Copilot |
 | .NET / MATLAB integration | [Language bindings](#other-language-bindings) | See linked repos |
 
@@ -601,8 +602,7 @@ graph TB
 
 | Component | Java Version | Notes |
 |---|---|---|
-| **NeqSim core library** | 17+ (default) | Default `neqsim` artifact targets Java 17 bytecode |
-| **NeqSim core library (`-Java8`)** | 8+ | Java 8 compatible artifact built from `pomJava8.xml` |
+| **NeqSim core library** | 17+ | The published `neqsim` artifact targets Java 17 bytecode |
 | **MCP server** | 21+ | Quarkus-based; thin wrapper around core |
 | **Python users** | No Java coding | JVM bundled via jpype |
 | **Running prebuilt MCP jar** | 21+ | Download from [releases](https://github.com/equinor/neqsim/releases) |
@@ -687,7 +687,7 @@ neqsim doctor              # quick diagnostic if something isn't working
 ```
 
 - [CONTRIBUTING.md](CONTRIBUTING.md) - Code of conduct, PR process, AI-assisted contributions
-- [VISION_AGENTS.md](VISION_AGENTS.md) - What belongs in the agentic system (core vs. community)
+- [Contributing skills and agents](CONTRIBUTING.md#contributing-skills-and-agents) - Repository placement, authoring, and review
 - [Developer setup guide](docs/development/DEVELOPER_SETUP.md) - Build, test, and project structure
 - [Contributing structure](docs/development/contributing-structure.md) - Where to place code, tests, and resources
 
@@ -814,7 +814,7 @@ If NeqSim contributes to a publication, report, or product, please cite it. The 
 
 **APA-style citation** (software):
 
-> Solbraa, E., & NeqSim Contributors. (2026). *NeqSim: A library for thermodynamic and process simulation* (Version 3.31.0) [Computer software]. Equinor. https://github.com/equinor/neqsim
+> Solbraa, E., & NeqSim Contributors. (2026). *NeqSim: A library for thermodynamic and process simulation* (Version 3.32.0) [Computer software]. Equinor. https://github.com/equinor/neqsim
 
 **BibTeX:**
 
@@ -823,7 +823,7 @@ If NeqSim contributes to a publication, report, or product, please cite it. The 
   author       = {Solbraa, Even and {NeqSim Contributors}},
   title        = {NeqSim: A library for thermodynamic and process simulation},
   year         = {2026},
-  version      = {3.31.0},
+  version      = {3.32.0},
   publisher    = {Equinor},
   url          = {https://github.com/equinor/neqsim},
   license      = {Apache-2.0}

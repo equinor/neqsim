@@ -179,11 +179,8 @@ public class MultiphaseFlowRegime implements Serializable {
     double vsl = liquidSuperficialVelocity;
 
     // Property correction factors (Mandhane et al., 1974)
-    double rhoRatio = gasDensity / 1.2; // Air reference density
-    double muRatio = liquidViscosity / 1.0e-3; // Water reference viscosity
 
     // Froude number for stratified-wavy transition
-    double froudeSG = vsg / Math.sqrt(G * pipeDiameter);
 
     // Simplified regime map boundaries
     if (vsl < 0.01) {

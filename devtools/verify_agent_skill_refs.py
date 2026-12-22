@@ -7,7 +7,7 @@ Checks:
    .github/skills/, or is declared in .github/external-skill-refs.txt (or
    resolvable in a checked-out sibling *-skills repo)
 2. Every skill folder in .github/skills/ contains a SKILL.md file
-3. Every skill name referenced in copilot-instructions.md has a matching folder
+3. Skill references in AGENTS.md are checked against the same inventory
 4. Reports orphaned skill folders (exist but not referenced by any agent)
 5. Every skill has a USE WHEN clause in its frontmatter
 6. Every agent file (except README.md/router) references at least one skill
@@ -31,6 +31,8 @@ import os
 import re
 import sys
 from pathlib import Path
+
+from paperlab_install import shared_skill_ids
 
 # Repository identifiers used by agent_search and skill_search discovery, not
 # individual skills. Keep this list exact: arbitrary *-skills/*-agents names may
@@ -314,7 +316,6 @@ def main():
     root = find_repo_root()
     agents_dir = root / ".github" / "agents"
     skills_dir = root / ".github" / "skills"
-    copilot_instructions = root / ".github" / "copilot-instructions.md"
     agents_md = root / "AGENTS.md"
 
     strict = "--strict" in sys.argv
@@ -335,8 +336,6 @@ def main():
     md_files = []
     if agents_dir.is_dir():
         md_files.extend(agents_dir.glob("*.md"))
-    if copilot_instructions.exists():
-        md_files.append(copilot_instructions)
     if agents_md.exists():
         md_files.append(agents_md)
 
@@ -363,19 +362,11 @@ def main():
             ".github/external-skill-refs.txt".format(ref, ", ".join(sources))
         )
 
-    # Skills mirrored from the neqsim-paperlab subsystem follow their own
-    # conventions (narrative descriptions, invoked by the paperlab router or
-    # directly in research notebooks rather than via the agent loaded-skills
-    # graph), so they are exempt from the discovery-oriented orphan and
-    # USE-WHEN checks.
-    paperlab_skills_dir = root / "neqsim-paperlab" / "skills"
-    paperlab_managed = set()
-    if paperlab_skills_dir.is_dir():
-        paperlab_managed = {
-            entry.name
-            for entry in paperlab_skills_dir.iterdir()
-            if entry.is_dir() and (entry / "SKILL.md").is_file()
-        }
+    # Shared PaperLab skills are exempt from the orphan and USE-WHEN checks:
+    # they use narrative descriptions and can be loaded by PaperLab itself.
+    paperlab_managed = shared_skill_ids(root / "neqsim-paperlab" / "skills")
+    for name in sorted(paperlab_managed - skill_folders):
+        errors.append(f"MISSING SKILL.md: Shared PaperLab skill '{name}'")
 
     # 4. Check: orphaned skill folders (exist but never referenced by ANY agent).
     # Use the combined cross-repo reference set so neqsim-mirrored skills consumed

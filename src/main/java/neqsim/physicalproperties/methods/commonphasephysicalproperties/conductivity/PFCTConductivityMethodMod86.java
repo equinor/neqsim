@@ -1,7 +1,9 @@
 package neqsim.physicalproperties.methods.commonphasephysicalproperties.conductivity;
 
+import neqsim.physicalproperties.methods.commonphasephysicalproperties.PFCTReferencePhase;
 import neqsim.physicalproperties.system.PhysicalProperties;
 import neqsim.thermo.ThermodynamicConstantsInterface;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
@@ -154,7 +156,7 @@ public class PFCTConductivityMethodMod86 extends Conductivity {
     } catch (Exception ex) {
       logger.error(ex.getMessage(), ex);
     }
-    double molDens = 1.0 / referenceSystem.getLowestGibbsEnergyPhase().getMolarVolume() * 100.0;
+    double molDens = 1.0 / PFCTReferencePhase.select(phase, referenceSystem).getMolarVolume() * 100.0;
     double critMolDens = 10.1521197;
     double redDens = molDens / critMolDens;
 
@@ -217,11 +219,12 @@ public class PFCTConductivityMethodMod86 extends Conductivity {
     referenceSystem.setTemperature(temp);
     referenceSystem.setPressure(pres);
     referenceSystem.init(1);
-    double molDens = 1.0 / referenceSystem.getLowestGibbsEnergyPhase().getMolarVolume() * 100.0; // mol/dm^3
+    PhaseInterface referencePhase = PFCTReferencePhase.select(phase, referenceSystem);
+    double molDens = 1.0 / referencePhase.getMolarVolume() * 100.0; // mol/dm^3
     double critMolDens = 10.15;
     double redMolDens = (molDens - critMolDens) / critMolDens;
     // density in gr/cm^3
-    molDens = referenceSystem.getLowestGibbsEnergyPhase().getDensity() * 1e-3;
+    molDens = referencePhase.getDensity() * 1e-3;
 
     double viscRefO = GVcoef[0] * Math.pow(temp, -1.0) + GVcoef[1] * Math.pow(temp, -2.0 / 3.0)
         + GVcoef[2] * Math.pow(temp, -1.0 / 3.0) + GVcoef[3] + GVcoef[4] * Math.pow(temp, 1.0 / 3.0)

@@ -46,6 +46,7 @@ import neqsim.physicalproperties.methods.methodinterface.ViscosityInterface;
 import neqsim.physicalproperties.mixingrule.PhysicalPropertyMixingRuleInterface;
 import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
 
 /**
  * Abstract PhysicalProperties class.
@@ -182,9 +183,10 @@ public abstract class PhysicalProperties implements Cloneable, ThermodynamicCons
   }
 
   /**
-   * setConductivityModel.
+   * Selects the thermal conductivity method. Check {@link #getConductivityModelWarning()} after the flash when the
+   * phase is unknown at selection time or logging is disabled.
    *
-   * @param model a {@link java.lang.String} object
+   * @param model conductivity model name
    */
   public void setConductivityModel(String model) {
     if ("PFCT".equals(model)) {
@@ -208,6 +210,41 @@ public abstract class PhysicalProperties implements Cloneable, ThermodynamicCons
     } else {
       conductivityCalc = new PFCTConductivityMethodMod86(this);
     }
+    String warning = getConductivityModelWarning();
+    if (!warning.isEmpty()) {
+      logger.warn("{}", warning);
+    }
+  }
+
+  /**
+   * Reports a known limitation of the selected conductivity method for the current phase. This check reads the phase
+   * label and composition without a flash or property calculation. An empty result does not certify accuracy.
+   *
+   * @return warning for the selected model and phase, or an empty string when no warning applies
+   */
+  public String getConductivityModelWarning() {
+    if (phase == null || (phase.getType() != PhaseType.OIL && phase.getType() != PhaseType.LIQUID)) {
+      return "";
+    }
+    String model;
+    if (conductivityCalc instanceof ChungDenseConductivityMethod) {
+      model = "Chung-dense";
+    } else if (conductivityCalc instanceof FrictionTheoryConductivityMethod) {
+      model = "friction theory";
+    } else {
+      return "";
+    }
+
+    // This is a NeqSim qualification warning, not a published phase cutoff. For SRK n-heptane at 300 K
+    // and 10 bara the two models give 0.0392 and 0.7382 W/(m K). See the saturated-liquid comparison
+    // in ThermalConductivityTest and docs/physical_properties/thermal_conductivity_models.md.
+    for (int i = 0; i < phase.getNumberOfComponents(); i++) {
+      if (phase.getComponent(i).isHydrocarbon() && phase.getComponent(i).getx() > 0.0) {
+        return model + " thermal conductivity is outside the validated range for liquid hydrocarbons in NeqSim. "
+            + "Check independent liquid data before using this estimate for heat transfer.";
+      }
+    }
+    return "";
   }
 
   /**

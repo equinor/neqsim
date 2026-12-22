@@ -499,15 +499,6 @@ public class FieldDevelopmentCostEstimator implements Serializable {
   }
 
   /**
-   * Estimate subsea infrastructure costs.
-   *
-   * @return subsea CAPEX in USD
-   */
-  private double estimateSubseaCosts() {
-    return estimateSurfCosts() + estimateDrilexCosts();
-  }
-
-  /**
    * Estimate SURF infrastructure costs.
    *
    * @return SURF CAPEX in USD

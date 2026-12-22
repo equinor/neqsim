@@ -1399,8 +1399,8 @@ reservoir is reflashed at each pressure and acoustic compatibility supplies sign
 pressure traction alone is not treated as refill. Its prescribed-area
 screen exercises the finite heat limit. Historical 12/24-cell differences used a level outlet
 defined by cell count and cannot isolate spatial error. Conservative recovery explicitly retains the requested EOS root
-across the cubic model's diagnostic $V/B=1.75$ phase-label transition while preserving positive
-compressibility and Jacobian/admissibility guards. This is numerical screening for the declared heat
+across the generic $V/B=1.75$ cutoff and across a change in the SRK diagnostic label.
+Positive compressibility and the Jacobian and admissibility checks remain mandatory. This is numerical screening for the declared heat
 input, not physical shutdown/restart or predictive depletion qualification.
 
 For a stationary or slowly draining stratified pool, opt into

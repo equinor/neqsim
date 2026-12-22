@@ -86,6 +86,7 @@ class PipeSectionTest {
     assertEquals(50 * 0.4, U[0], 1e-6);
     // U[1] = ρ_L * α_L
     assertEquals(800 * 0.6, U[1], 1e-6);
+    assertEquals(50 * 0.4 * 3 + 800 * 0.6 * 1, U[2], 1e-6);
   }
 
   @Test
@@ -224,7 +225,7 @@ class PipeSectionTest {
     assertFalse(detector.isUseMinimumSlipCriterion());
     assertEquals(FlowRegimeDetector.DetectionMethod.MECHANISTIC, detector.getDetectionMethod());
 
-    FlowRegime mechanisticRegime = detector.detectFlowRegime(section);
+    detector.detectFlowRegime(section);
 
     // Enable minimum slip criterion
     detector.setUseMinimumSlipCriterion(true);

@@ -57,6 +57,14 @@ Key characteristics:
 - **Loaded at runtime** into an in-memory H2 database
 - **Extensible** via temporary tables or database modification
 
+The H2 loader indexes `NAME` when it loads the bundled extended component table.
+Component existence checks and the property lookup used by `addComponent` stop at the first matching row.
+
+For repeated cases with the same equation of state, component order, and interaction parameters,
+configure one fluid and `clone()` it for each case. Set temperature and pressure on the clone and
+use `setMolarFlowRates(...)` with amounts in the template's component order to avoid repeating the
+database lookups.
+
 ---
 
 ## Database Location and Format
@@ -254,6 +262,33 @@ Polynomial coefficients for ideal gas heat capacity: $C_p^{ig} = A + BT + CT^2 +
 | `CPliquid1-5` | Liquid phase Cp coefficients | J/(mol·K) |
 
 **Usage:** Enthalpy, entropy, and Gibbs energy departure functions for all EoS models.
+
+#### High-temperature combustion gases
+
+The standard database rows for nitrogen, oxygen, carbon dioxide and water use the
+stored polynomial through 800 K. Above 800 K, `Component.getCp0(T)` uses the
+gas-phase Shomate coefficients in the NIST Chemistry WebBook, SRD 69
+(Chase, NIST-JANAF Thermochemical Tables, 1998).
+
+| Species and source | Shomate switch (K) | Cp at 1500 K | Cp at 2000 K | Cp at 2500 K |
+|---|---:|---:|---:|---:|
+| [N₂](https://webbook.nist.gov/cgi/cbook.cgi?ID=C7727379&Mask=1) | 2000 | 34.85 | 35.98 | 36.62 |
+| [O₂](https://webbook.nist.gov/cgi/cbook.cgi?ID=C7782447&Mask=1) | 2000 | 36.55 | 37.75 | 38.85 |
+| [CO₂](https://webbook.nist.gov/cgi/cbook.cgi?ID=C124389&Mask=1) | 1200 | 58.40 | 60.34 | 61.47 |
+| [H₂O](https://webbook.nist.gov/cgi/cbook.cgi?ID=C7732185&Mask=1) | 1700 | 47.11 | 51.20 | 53.89 |
+
+All Cp values are in J/(mol K). For t = T/1000, the reference function is
+`A + B*t + C*t² + D*t³ + E/t²`. To keep Cp continuous, NeqSim adds the mismatch
+at 800 K and reduces that correction linearly to zero at 1000 K. At the tabulated
+switch it removes the small mismatch between the fits in the same way over 100 K.
+The analytical integrals of Cp and Cp/T include both corrections. They preserve
+the sensible enthalpy and entropy references and any formation enthalpy offset.
+
+Changing any of the five Cp coefficients selects the supplied polynomial instead.
+The raw coefficients alone do not describe the high-temperature branch. Above
+6000 K the model holds Cp at its last value for numerical continuation only.
+The fit describes intact ideal-gas molecules. It does not model dissociation or
+validate a combustion process, flame temperature or turbine performance.
 
 #### Copied ideal-gas heat capacities (issue #5313)
 
@@ -480,6 +515,8 @@ Cp continues to use NeqSim's existing polynomial, not the Shomate correlation.
 
 | Component | Formation enthalpy at 298.15 K (kJ/mol) | Source |
 |---|---:|---|
+| acetic acid | -433 | [NIST average of eight gas values](https://webbook.nist.gov/cgi/cbook.cgi?ID=C64197&Mask=1) |
+| formic acid | -378.600 | [Guthrie 1974](https://webbook.nist.gov/cgi/cbook.cgi?ID=C64186&Mask=1) |
 | methane | -74.87310 | [Chase 1998](https://webbook.nist.gov/cgi/cbook.cgi?ID=C74828&Mask=1) |
 | CO2 | -393.5224 | [Chase 1998](https://webbook.nist.gov/cgi/cbook.cgi?ID=C124389&Mask=1) |
 | water (ideal gas) | -241.8264 | [Chase 1998](https://webbook.nist.gov/cgi/cbook.cgi?ID=C7732185&Mask=1) |
@@ -501,8 +538,53 @@ unreviewed. The optional column is also preserved when adding missing standard
 components. Older custom databases without the column continue to work in
 legacy mode; they cannot silently opt into formation-based enthalpy.
 
-Blank provenance does not mean that formation enthalpy is physically zero.
-It means the entry has not been reviewed for this gas-phase reference. Supply
+#### Formic acid and missing Gibbs energies
+
+For HCOOH(g) at 298.15 K, the [WebBook gas data](https://webbook.nist.gov/cgi/cbook.cgi?ID=C64186&Mask=1)
+include the Guthrie formation enthalpy above and Millikan's entropy of 248.70 J/(mol K).
+The stored Gibbs energy is a **derived estimate**. For formation from one mole each of
+[graphite](https://webbook.nist.gov/cgi/cbook.cgi?ID=C7782425&Mask=2),
+[H2](https://webbook.nist.gov/cgi/cbook.cgi?ID=C1333740&Mask=1) and
+[O2](https://webbook.nist.gov/cgi/cbook.cgi?Name=O2&cTG=on),
+use ΔfS° ≈ 248.70 − 5.6 − 130.680 − 205.152 J/(mol K).
+Then ΔfG° = ΔfH° − TΔfS° ≈ −351 kJ/mol. The rounding reflects the spread in
+reported enthalpies and the precision of the entropy inputs. This is a gas reference,
+independent of liquid association parameters.
+
+Check `Double.isFinite(component.getIdealGasGibbsEnergyOfFormation())` before using
+the result. An unassigned zero now gives NaN. The recognized elemental gases H2, N2,
+O2, Cl2, Ar, Ne and He return zero by definition. The legacy reaction-potential accessor
+`getGibbsEnergyOfFormation()` continues to return the database field.
+
+#### Acetic acid gas reference
+
+For CH3COOH(g), use the [NIST WebBook gas-phase data for CAS 64-19-7](https://webbook.nist.gov/cgi/cbook.cgi?ID=C64197&Mask=1).
+At 298.15 K the average formation enthalpy is −433 ± 3 kJ/mol (eight values).
+With the WebBook entropy of 282.84 J/(mol K) from Weltner (1955) and the
+elemental entropies linked above, the formation reaction is
+2 C(graphite) + 2 H2(g) + O2(g) → CH3COOH(g). The entropy change is
+282.84 − 2 × 5.6 − 2 × 130.680 − 205.152 = −194.872 J/(mol K).
+The **derived** Gibbs energy is approximately −375 kJ/mol. The rounding allows for
+the enthalpy uncertainty and variation among published third-law entropies.
+The database stores the gas monomer reference. Liquid, associated vapor and
+aqueous acetate calculations require their own phase and speciation models.
+
+The previous zero Cp coefficients gave zero ideal-gas enthalpy change on heating.
+Both sensible and formation-based enthalpies now integrate a cubic fitted to
+Chao (1986) gas Cp data in the same WebBook entry. Use it over **273.15–1500 K**.
+For reproducibility, set x = (T − 298.15 K) / 1000 K and fit Cp − 63.44 J/(mol K)
+by unweighted least squares on x, x² and x³ at 273.15, 400, 600, 700, 800, 900,
+1100, 1200, 1300 and 1500 K. This fixes Cp at 298.15 K by construction.
+The expanded coefficients in `COMP.csv` take T in kelvin. The largest absolute
+error is 0.31 J/(mol K) over all 15 points and below 0.04 J/(mol K) at the
+four held-out temperatures (300, 500, 1000 and 1400 K). These checks measure
+agreement with the tabulation, not experimental uncertainty. Heating the ideal
+gas from 298.15 to 650 K adds 31.47 kJ/mol under either reference convention.
+No CPA association parameters change.
+
+#### Components without reviewed provenance
+
+Blank provenance means the gas-phase reference is unreviewed. Supply
 a finite value with `setIdealGasEnthalpyOfFormation(value)` on each phase's
 component before enabling the system option, or add a sourced database entry.
 The setter marks the value as `user-supplied`. Aqueous ionic formation properties
@@ -1049,6 +1131,7 @@ names. The source CSV for the extended database can therefore differ from the ac
 | i-propanol | 2 | 293.15–333.15 | 1 bar, Moreau et al. | 0.03% |
 | ammonia | 3 | 200–360 | Saturated liquid, Monogenidou et al. | 0.94% |
 | H2O2 | 2 | 273.15–293.15 | Anhydrous liquid, atmospheric pressure | 1.42% |
+| n-heptane | 3 | 250–360 | Saturated liquid, Michailidou et al., Table 5 | 1.39% |
 
 The deviations summarize the selected checks below. They are not uncertainty estimates
 over the entire range. The database also uses the existing methanol coefficients for
@@ -1062,7 +1145,19 @@ To reproduce the coefficients, regress the natural log of the reference viscosit
 in mPa·s divided by NeqSim's pressure factor, `(1 + getViscosityPressureCorrection(i)) / 2`,
 at each reference temperature and absolute pressure. Use equal weights. Model 2 fits
 the intercept and inverse-temperature term. For model 3 include the linear temperature
-term, and include the quadratic term only for ammonia.
+term, and include the quadratic term for ammonia and n-heptane.
+
+- For n-heptane use all 12 saturated-liquid values at 10 K intervals in Table 5 of
+  [Michailidou et al. (2014), Reference Correlation of the Viscosity of n-Heptane
+  from the Triple Point to 600 K and up to 248 MPa](https://doi.org/10.1063/1.4875930).
+  Divide µPa·s by 1000 for mPa·s. For the pressure factor use the existing n-heptane
+  Antoine estimate in bar, $10^{5.040191-1678.1823/(T+251.953-273.15)}$.
+  The resulting four coefficients are a NeqSim fit, not the authors' full correlation.
+  The five checks in `PureLiquidViscosityDataTest` use separate Appendix 6
+  measurements at 298.30 K (1, 25, 50 bara) and 350.10 K (1, 25 bara).
+  The pressure correction is unchanged. At 350.10 K and 500 bara the prediction
+  is about 22% low. Use an independently validated method for high pressures
+  or outside the fitted temperature interval.
 
 - For acetone and 1-propanol, evaluate saturated-liquid PPDS9 at 5 K intervals across
   the indicated range, including both ends. Evaluate pressure at the same temperatures

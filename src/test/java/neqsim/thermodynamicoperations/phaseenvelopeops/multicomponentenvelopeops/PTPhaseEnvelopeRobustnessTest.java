@@ -8,8 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Arrays;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.junit.jupiter.api.Disabled;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
@@ -32,40 +30,6 @@ public class PTPhaseEnvelopeRobustnessTest {
   private static final Logger logger = LogManager.getLogger(PTPhaseEnvelopeRobustnessTest.class);
 
   // ========================== PURE COMPONENTS ==========================
-
-  /**
-   * Pure methane: The phase envelope degenerates to the vapor pressure curve. The cricondenbar and cricondentherm
-   * should both be near the critical point (Tc=190.56 K, Pc=45.99 bar). NIST reference: Tc=190.564 K, Pc=45.992 bar.
-   */
-  @Disabled("TODO: not working per 19.06.2060")
-  @Test
-  @Tag("failing")
-  void testPureMethane() {
-    SystemInterface fluid = new SystemSrkEos(150.0, 10.0);
-    fluid.addComponent("methane", 1.0);
-    fluid.setMixingRule("classic");
-
-    ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-    assertDoesNotThrow(() -> ops.calcPTphaseEnvelope());
-
-    double[] cricondenbar = ops.get("cricondenbar");
-    double[] cricondentherm = ops.get("cricondentherm");
-    double[] dewT = ops.get("dewT");
-    double[] dewP = ops.get("dewP");
-
-    assertNotNull(cricondenbar, "Pure methane should produce cricondenbar");
-    assertNotNull(dewT, "Pure methane should produce dew points");
-    assertTrue(dewT.length > 0, "Should have dew point data");
-
-    // For pure component, cricondenbar ~ Pc and cricondentherm ~ Tc
-    // SRK Tc for methane ~ 190.6 K, Pc ~ 46.0 bar
-    double ccbP = cricondenbar[1];
-    double cctT = cricondentherm[0];
-
-    // SRK overpredicts Pc for methane (~58 bar vs NIST 46 bar)
-    assertTrue(ccbP > 40.0 && ccbP < 65.0, "Pure CH4 cricondenbar should be near Pc=46 bar (SRK ~58), got " + ccbP);
-    assertTrue(cctT > 180.0 && cctT < 200.0, "Pure CH4 cricondentherm should be near Tc=190.6 K, got " + cctT);
-  }
 
   /**
    * Pure ethane: Tc=305.33 K, Pc=48.72 bar (NIST). Validates the algorithm handles a heavier pure component.
@@ -164,7 +128,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     ops.calcPTphaseEnvelope();
 
     double[] cricondenbar = ops.get("cricondenbar");
-    double[] cricondentherm = ops.get("cricondentherm");
+    ops.get("cricondentherm");
     double[] dewT = ops.get("dewT");
 
     assertNotNull(dewT, "Binary CH4/CO2 should have dew curve");
@@ -188,10 +152,10 @@ public class PTPhaseEnvelopeRobustnessTest {
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
     ops.calcPTphaseEnvelope();
 
-    double[] cricondenbar = ops.get("cricondenbar");
+    ops.get("cricondenbar");
     double[] cricondentherm = ops.get("cricondentherm");
     double[] dewT = ops.get("dewT");
-    double[] bubT = ops.get("bubT");
+    ops.get("bubT");
 
     assertNotNull(dewT, "Binary CH4/C3 should have dew curve");
     assertTrue(dewT.length >= 3, "Dew curve should have enough points");
@@ -264,7 +228,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     ops.calcPTphaseEnvelope();
 
     double[] cricondenbar = ops.get("cricondenbar");
-    double[] cricondentherm = ops.get("cricondentherm");
+    ops.get("cricondentherm");
     double[] dewT = ops.get("dewT");
 
     assertNotNull(dewT, "CH4/nC6 should have dew curve");
@@ -337,7 +301,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     ops.calcPTphaseEnvelope();
 
     double[] dewT = ops.get("dewT");
-    double[] bubT = ops.get("bubT");
+    ops.get("bubT");
     double[] cricondenbar = ops.get("cricondenbar");
     double[] cricondentherm = ops.get("cricondentherm");
 
@@ -681,7 +645,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     ops.calcPTphaseEnvelopeWithQualityLines(betas);
 
     double[] cricondenbar = ops.get("cricondenbar");
-    double[] cricondentherm = ops.get("cricondentherm");
+    ops.get("cricondentherm");
 
     for (double beta : betas) {
       String key = String.valueOf(beta);
@@ -719,7 +683,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     ops.calcPTphaseEnvelope();
 
     double[] cricondenbar = ops.get("cricondenbar");
-    double[] cricondentherm = ops.get("cricondentherm");
+    ops.get("cricondentherm");
     double[] critPt = ops.get("criticalPoint1");
 
     // Literature: CH4/C2H6 90/10 cricondenbar is ~55-62 bar for SRK
@@ -818,7 +782,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     ops.calcPTphaseEnvelope();
 
     double[] dewT = ops.get("dewT");
-    double[] bubT = ops.get("bubT");
+    ops.get("bubT");
     double[] cricondenbar = ops.get("cricondenbar");
     double[] critPt = ops.get("criticalPoint1");
 
@@ -851,7 +815,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     ops.calcPTphaseEnvelope();
 
     double[] dewT = ops.get("dewT");
-    double[] cricondenbar = ops.get("cricondenbar");
+    ops.get("cricondenbar");
     double[] cricondentherm = ops.get("cricondentherm");
 
     assertNotNull(dewT, "Very lean gas should have dew curve");
@@ -952,7 +916,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     ops.calcPTphaseEnvelope();
 
     double[] dewT = ops.get("dewT");
-    double[] bubT = ops.get("bubT");
+    ops.get("bubT");
     double[] cricondenbar = ops.get("cricondenbar");
     double[] cricondentherm = ops.get("cricondentherm");
 
@@ -1001,9 +965,9 @@ public class PTPhaseEnvelopeRobustnessTest {
     double[] cct = ops.get("cricondentherm");
     double[] crit = ops.get("criticalPoint1");
     double[] dewT = ops.get("dewT");
-    double[] dewP = ops.get("dewP");
+    ops.get("dewP");
     double[] bubT = ops.get("bubT");
-    double[] bubP = ops.get("bubP");
+    ops.get("bubP");
 
     logger.info("=== Phase Envelope Reference Values (SRK EOS) ===");
     logger.info("Composition: N2=0.5%, CO2=2%, CH4=85%, C2=6%, C3=3%, " + "iC4=1%, nC4=1.5%, iC5=0.5%, nC5=0.5%");

@@ -1,22 +1,27 @@
 ---
 name: neqsim-code-health
 description: "Assess NeqSim maintainability, technical debt, dependency boundaries, complexity hotspots, duplication and new static-analysis findings. Use for code-health triage, a maintenance backlog, or planning a bounded refactoring with evidence."
+last_verified: "2026-12-20"
 ---
 
 # Assess code health
 
-Read `docs/development/CODE_HEALTH.md` for commands, baseline policy and limitations.
+Read `docs/development/CODE_HEALTH.md` for native checks, report scope and limitations.
+Run the modern Maven build and code-health checks on JDK 21 or newer.
+Prepare the combined process and agentic class archive before either SpotBugs check;
+the PMD reactor invocation includes `compile` to resolve the process dependency.
 Use current source and the exact base/head revisions. Discover existing implementations
 with `devtools/capability_search.py` before proposing new APIs.
 In connector-only sessions, inspect current GitHub source and CI artifacts; mark
 local checks unrun instead of assuming that a checkout or build tool is available.
 
-1. Run `devtools/code_health.py --output <evidence.json>` with the selected Python
-   executable. Inspect findings and measured file metrics, not just the exit code.
-2. Generate and supply PMD and SpotBugs reports for a static-analysis assessment.
+1. Run the native Checkstyle, PMD and SpotBugs checks documented in the guide.
+   Inspect the full reports as well as the blocking checks. Use both base and
+   candidate reports when assessing the effect of a refactor.
+2. Verify analyzer completion for a static-analysis assessment.
    Missing reports or analysis errors are failures. Distinguish unmeasured coverage
    and unavailable history from measured zero values.
-   Use Java 17 or newer locally; a different runtime from the reviewed CI JDK yields
+   Use the workflow-pinned JDKs locally; a different runtime yields
    a preliminary comparison and can introduce runtime-dependent differences in findings.
    The workflow-pinned GitHub Actions result is the authoritative gate. For clone warnings,
    inspect parent and owned-state copies,
@@ -37,6 +42,6 @@ local checks unrun instead of assuming that a checkout or build tool is availabl
    and `@documentation` for distinct test and documentation work.
 
 Return a ranked, source-linked backlog and a bounded first task. Record exact checks,
-exit results and unresolved evidence. Never refresh the baseline to make a failure pass;
-propose each baseline change explicitly with a reason. Do not call discovery coverage
-or a maintenance metric numerical qualification.
+exit results and unresolved evidence. Do not suppress a new finding to make a check
+pass; document the evidence and scope of any reviewed false-positive suppression.
+Do not call discovery coverage or a maintenance metric numerical qualification.

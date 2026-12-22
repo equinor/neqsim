@@ -579,15 +579,11 @@ public class HydrateComprehensiveTest extends neqsim.NeqSimTest {
 
     System.out.println("\nAt " + (hydrateTemp - 5.0) + "°C (below hydrate point) using hydrateTPflash:");
     logger.info("Number of phases: " + fluid.getNumberOfPhases());
-    boolean hasHydrate = false;
     boolean hasGas = false;
     for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
       String phaseType = fluid.getPhase(i).getType().toString();
       double beta = fluid.getBeta(i);
       logger.info("  Phase " + i + ": " + phaseType + ", beta=" + beta);
-      if (phaseType.contains("HYDRATE")) {
-        hasHydrate = true;
-      }
       if (phaseType.contains("GAS")) {
         hasGas = true;
       }

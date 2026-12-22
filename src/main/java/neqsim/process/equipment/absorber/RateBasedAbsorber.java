@@ -470,7 +470,6 @@ public class RateBasedAbsorber extends SimpleAbsorber {
     // Liquid flows downward (stage 1 = top, stage N = bottom)
     // We solve from bottom to top for gas, tracking transferred moles
 
-    double totalMolesTransferred = 0.0;
     double avgKGa = 0.0;
     double avgKLa = 0.0;
     double avgWettedArea = 0.0;
@@ -479,7 +478,6 @@ public class RateBasedAbsorber extends SimpleAbsorber {
       StageResult result = calculateStage(gasPhase, liquidPhase, stageHeight, stage);
       stageResults.add(result);
 
-      totalMolesTransferred += result.molesTransferred;
       avgKGa += result.kGa;
       avgKLa += result.kLa;
       avgWettedArea += result.wettedArea;
@@ -764,7 +762,6 @@ public class RateBasedAbsorber extends SimpleAbsorber {
 
     // Schmidt numbers
     double scG = muG / (rhoG * dG);
-    double scL = muL / (rhoL * dL);
 
     // Billet-Schultes gas-side MTC
     double kG = billetCV / Math.pow(dh, 0.5) * Math.sqrt(dG) * Math.pow(Math.max(reG, 0.01), 0.75)

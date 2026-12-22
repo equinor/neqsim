@@ -1,5 +1,6 @@
 package neqsim.thermo.util;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -67,5 +68,26 @@ class WellstreamRecombinerTest {
     WellstreamRecombiner recombiner = new WellstreamRecombiner(reservoirFluid());
     assertThrows(IllegalArgumentException.class, () -> recombiner.recombine(-1.0, 0.1));
     assertThrows(IllegalArgumentException.class, () -> recombiner.recombine(100.0, 1.0));
+  }
+
+  /** A sampled composition retains its components and standard liquid basis. */
+  @Test
+  void existingFluidRoundTrip() {
+    WellstreamRecombiner.Wellstream original = new WellstreamRecombiner(reservoirFluid()).recombine(250, 0.3);
+    SystemInterface feed = original.getFluid();
+    feed.setTotalFlowRate(17, "mol/sec");
+    double[] z = feed.getMolarComposition();
+    WellstreamRecombiner.Wellstream sample = WellstreamRecombiner.Wellstream.fromFluid(feed);
+    assertEquals(17, feed.getFlowRate("mol/sec"), 1e-9);
+    feed.setPressure(10);
+    assertEquals(250, sample.getFluid().getPressure(), 1e-9);
+    assertArrayEquals(z, sample.getFluid().getMolarComposition(), 1e-12);
+    assertEquals(original.getGasOilRatio(), sample.getGasOilRatio(), 0.06 * 250);
+    assertEquals(original.getWaterCut(), sample.getWaterCut(), 0.01);
+    assertEquals(original.getMolesPerSm3Oil(), sample.getMolesPerSm3Oil(), 0.03 * original.getMolesPerSm3Oil());
+    SystemInterface gas = new SystemSrkEos(300, 10);
+    gas.addComponent("methane", 1);
+    gas.setMixingRule("classic");
+    assertThrows(IllegalArgumentException.class, () -> WellstreamRecombiner.Wellstream.fromFluid(gas));
   }
 }

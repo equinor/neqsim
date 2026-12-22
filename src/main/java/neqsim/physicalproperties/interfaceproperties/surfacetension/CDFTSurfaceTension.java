@@ -581,16 +581,6 @@ public class CDFTSurfaceTension extends SurfaceTension {
       }
     }
 
-    // Mixture parameters for bulk phases
-    double bMixLiq = 0.0;
-    double aMixLiq = 0.0;
-    for (int i = 0; i < nc; i++) {
-      bMixLiq += (rhoLiq[i] / totalRhoLiq) * bComp[i];
-      for (int j = 0; j < nc; j++) {
-        aMixLiq += (rhoLiq[i] / totalRhoLiq) * (rhoLiq[j] / totalRhoLiq) * aij[i][j];
-      }
-    }
-
     // EOS type dispatch
     double delta1;
     double delta2;

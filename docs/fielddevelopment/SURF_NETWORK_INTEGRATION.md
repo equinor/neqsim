@@ -298,7 +298,8 @@ mesh independence. Broader fluid and operating-envelope cases, then independent 
 commercial-simulator comparisons, remain required before either correlation is qualified.
 
 The next 8/12/18-cell continuation holds topology, route geometry, boundary rates and
-per-edge model selection fixed while changing only the SRK fluid composition. Every mesh
+per-edge model selection fixed. The CO2-rich gas-only case uses 288.15 K flowline ambient
+temperature so the entire profile stays above the SRK diagnostic label change. Every mesh
 again closes both network mass-balance residuals below 1e-6 kg/s, localizes every maximum
 profile discrepancy and leaves the caller edge mesh and `NOT_RUN` model status unchanged:
 
@@ -332,6 +333,15 @@ blocked: lean Beggs-Brill retains non-monotonic holdup and liquid velocity, and 
 Beggs-Brill retains non-monotonic temperature and holdup. The lean two-fluid 79.44% normalized
 holdup discrepancy is therefore bounded but not disguised. These values describe retained
 synthetic regression cases; they are not allowable project error bands.
+
+### Single-phase cooling and the SRK label
+
+At 160 bara and 303.15 K, the 0.85 CO2 / 0.15 methane injection stream also runs on the
+18-cell flowline with 277.15 K ambient temperature. Fresh SRK flashes at the local pressure and
+temperature of every cell in both models return one phase. The diagnostic label changes from
+gas to oil as the stream cools through roughly 290 K with classic SRK. Beggs-Brill assigns the local volume to
+that labelled phase, whereas the two-fluid model with phase transfer disabled retains the inlet
+inventory. A change in plotted holdup on this path does not establish vapour–liquid coexistence.
 
 ### CO2-rich injection phase-boundary acceptance
 
@@ -997,6 +1007,36 @@ the field pressures and flows.
 
 Production `WellSystem` bindings retain their full IPR/VLP calculation and expose the
 inner convergence flag, pressure residual and iteration count in the coupled result.
+Linear productivity may be supplied on either a standard-volume basis
+(`Sm3/day/bar`) or a mass basis (`kg/hr/bar`); the latter is converted with the bound
+reservoir fluid composition. The full `BEGGS_BRILL` and `HAGEDORN_BROWN` modes close
+the tubing calculation to the pressure imposed by the canonical live-well node. A
+minimal coupled setup is therefore:
+
+```java
+well.setProductionIndex(500.0, "Sm3/day/bar");
+well.setVLPSolverMode(WellSystem.VLPSolverMode.BEGGS_BRILL);
+coupler.bindProductionWell("producer", well);
+FieldWellNetworkCoupler.CouplingResult result = coupler.run();
+```
+
+`FieldWellNetworkCouplerTest` replays the same vertical production case with physically
+equivalent standard-volume and mass productivity indices for both full correlations. It
+requires identical coupled pressure/rate operating points, an inner wellhead-pressure
+residual below 0.1 bar, the configured outer pressure/rate tolerances and conservative
+network mass balance. This qualifies unit preservation and numerical hand-off between
+the existing well and network solvers for the synthetic fixture; it is not an independent
+correlation, fluid-PVT or field well-performance qualification.
+The mixed-VLP production regression puts one Hagedorn-Brown and one Beggs-Brill
+`WellSystem` behind unequal typed flowline branches, a canonical manifold and one
+shared riser. It solves 45 and 65 bara host boundaries from separated low/high
+well-node pressure guesses. Acceptance requires both cold starts to reach the same
+per-well pressure/rate operating point, every inner well solve to close, the two
+branch rates to equal the shared-riser rate, conservative network mass closure and
+lower production from each well at higher host backpressure. This is synthetic
+implementation regression evidence; it does not independently qualify either VLP
+correlation, the fluid PVT, branch hydraulics or a field design.
+
 Production `WellFlow` bindings reuse the selected IPR model in pressure-to-rate mode.
 Liquid `InflowPerformance` bindings additionally require
 `WellFlow.setProducedMassPerStockTankVolume(kgPerSm3)`: their solved stock-tank liquid
@@ -1525,7 +1565,8 @@ finest pair must differ by less than 0.1%. Differences must remain above 1e-10 s
 roundoff-level comparison cannot be presented as resolved refinement evidence.
 
 On baseline `f5487f2cb13295fb20d30024b8d63697df927997`, Linux OpenJDK 17.0.20 with
-`pomJava8.xml` produced these observations (not replacement hard-coded targets):
+The historical `pomJava8.xml` build produced these observations (not replacement
+hard-coded targets); Java 8 build support has since been retired:
 
 | Compared step counts | Maximum common-time relative difference | As percent |
 | --- | --- | --- |
@@ -1670,8 +1711,10 @@ second transition detector or interpret a heuristic `OPTIMAL` status as operatin
    fresh cycle-bound receipt to the invalidated proposal. This exercises #4187 resume/change semantics without adding
    another task-state system or reusing stale simulator evidence. The public HE-36 envelope and
    separate KGS fracture threshold now qualify the explicit liquid mass-injectivity mapping and
-   fail-closed canonical coupling over their stated bounds. Next replace those public acceptance
-   fixtures with project-specific injectivity/fracture evidence and feed accepted
+   fail-closed canonical coupling over their stated bounds. Linear production PI units and full
+   Beggs-Brill/Hagedorn-Brown tubing pressure closure now also retain the same canonical
+   well/network operating point across equivalent standard-volume and mass bases. Next replace
+   those public acceptance fixtures with project-specific injectivity/fracture evidence and feed accepted
    map-region/driver-limit migrations into these diagnostics
    without creating a second scheduler or optimizer.
 2. Qualify steady arrival temperature, DNV-ST-F101 and DNV-RP-F109 route cases against independent

@@ -7,7 +7,7 @@ import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
-/** Solves a pure EOS-CG two-phase VU state along its saturation line. */
+/** Solves a pure two-phase VU state along the supplied model's saturation line. */
 final class EOSCGSaturationVUFlash {
   private static final Logger logger = LogManager.getLogger(EOSCGSaturationVUFlash.class);
   private static final int SATURATION_SCAN_INTERVALS = 32;
@@ -21,7 +21,7 @@ final class EOSCGSaturationVUFlash {
   /**
    * Create the saturation-line solver.
    *
-   * @param system pure-component EOS-CG system
+   * @param system pure-component system
    * @param targetVolume specified volume in NeqSim internal volume units
    * @param targetInternalEnergy specified total internal energy in J
    */
@@ -67,6 +67,45 @@ final class EOSCGSaturationVUFlash {
     apply(solution);
     validateSpecifications();
     return true;
+  }
+
+  /**
+   * Refine a pure-fluid energy split near the previous transient pressure. The saturation calculation uses the supplied
+   * system's EOS. Secant trials use clones and the existing bracket search handles ill-conditioned steps.
+   *
+   * @return true only for a two-phase solution meeting both specifications
+   */
+  boolean solveFromCurrentPressure() {
+    double moles = system.getTotalNumberOfMoles();
+    double volume = targetVolume / moles;
+    double energy = targetInternalEnergy / moles;
+    double previousPressure = system.getPressure();
+    double previousResidual = system.getVolume() / moles - volume;
+    // A small relative perturbation estimates dV/dP along the saturation
+    // curve at fixed U. Limit local iterations before the bracketed solve.
+    double pressure = previousPressure * (1.0 + Math.copySign(1.0e-5, previousResidual));
+    double criticalPressure = system.getPhase(0).getComponent(0).getPC();
+    double triplePressure = Math.max(0.0, system.getPhase(0).getComponent(0).getTriplePointPressure());
+    for (int iteration = 0; iteration < 5 && pressure > triplePressure && pressure < criticalPressure; iteration++) {
+      Candidate trial = evaluate(pressure, volume, energy);
+      if (trial == null || !trial.physical) {
+        break;
+      }
+      if (withinVolumeTolerance(trial, volume)) {
+        apply(trial);
+        validateSpecifications();
+        return true;
+      }
+      double difference = trial.volumeResidual - previousResidual;
+      if (difference == 0.0) {
+        break;
+      }
+      double nextPressure = pressure - trial.volumeResidual * (pressure - previousPressure) / difference;
+      previousPressure = pressure;
+      previousResidual = trial.volumeResidual;
+      pressure = nextPressure;
+    }
+    return solve();
   }
 
   private Candidate[] findBracket(double lowerPressureBar, double upperPressureBar, double targetMolarVolume,

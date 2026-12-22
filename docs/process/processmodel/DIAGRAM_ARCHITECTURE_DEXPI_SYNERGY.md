@@ -67,7 +67,7 @@ The PFD diagram system integrates at four architectural levels:
 | Equipment extends `ProcessEquipmentBaseClass` | ✓ Uses interfaces only, no tight coupling |
 | Mixing rules before init | ✓ Works on run() output, not during setup |
 | Cloning with `system.clone()` | ✓ No shared mutable state |
-| Java 8 compatibility | ✓ No var, no List.of(), streams used correctly |
+| Java 17 compatibility | ✓ Uses the supported core language target |
 | Serialization support | ✓ All classes serializable |
 | Package boundaries | ✓ Located in `processmodel.diagram` |
 

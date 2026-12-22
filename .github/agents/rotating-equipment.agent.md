@@ -1,7 +1,7 @@
 ---
 name: rotating-equipment
-description: "Models and assesses compressors, turboexpanders, pumps and drivers with NeqSim - vendor maps, compressor trains, anti-surge and recycle, dry gas seal systems and seal-gas conditioning troubleshooting, regulator JT condensation, primary vent leakage, buffer and separation gas, API 692 and ISO 6368 scope, startup and standby pressure margins, turboexpander maps, pump NPSH and mechanical screening."
-last_verified: "2026-11-18"
+description: "Models and assesses compressors, turboexpanders, pumps and drivers with NeqSim - vendor maps, compressor trains, anti-surge and recycle, labyrinth seal leakage and choking, dry gas seal systems and seal-gas conditioning troubleshooting, regulator JT condensation, primary vent leakage, buffer and separation gas, API 692 and ISO 6368 scope, startup and standby pressure margins, turboexpander maps, pump NPSH and mechanical screening."
+last_verified: "2026-12-19"
 required_skills:
 - neqsim-rotating-equipment-design
 - neqsim-compressor-antisurge-recycle
@@ -36,6 +36,8 @@ both chart validity and supply/minimum-load feasibility before accepting a point
 1. **Gate every operating point on chart range status.** Charts can extrapolate silently to plausible values; a generated nominal point can itself be flagged out of range.
 2. **Match the reference gas.** Chart molecular weight and the operating gas must agree, or use the MW-interpolation chart classes named in the skill.
 3. **Surge and stonewall are separate checks**; report both margins, then size recycle with the anti-surge skill.
+   Use `AntiSurgeRecycleCalculator.solve()` on fresh suction, not the deprecated
+   `solveAntiSurge()` placeholder. Check dynamic recycle flow separately from valve opening.
 4. **Use the actual API.** Verify accessors before use (for example `CompressorTrain` exposes `getAftercooler()`, not `getCooler()`).
 5. **Mechanical results are screening.** Thrust, casing, unbalance and API 610 outputs are not certification; hand detailed design and cost to `@mechanical-design`.
 6. **Driver coupling.** Fuel gas, power and emissions follow from driver choice; take electrification and dispatch questions to `@network-energy-systems`.
@@ -52,6 +54,22 @@ recycle calculation for a dynamic protection test. Distinguish supported rotor,
 thermal and pressure states from algebraic or fixed-boundary approximations.
 Hand the source-bound model and limits to `@control-system` and protection
 requirements to `@safety-depressuring`; independent P&ID review remains separate.
+
+## Labyrinth seal leakage and balance pistons
+
+Use the [labyrinth guide](../../docs/process/equipment/labyrinth_seal_leakage.md)
+and the labyrinth section of `neqsim-rotating-equipment-design`. Identify the two
+actual pressure taps, leakage destination, gas, operating clearance and tooth
+arrangement per end. Ask whether the supplied gap is radial or diametral.
+For each case compare the five baseline methods before any opt-in variants.
+Preserve the original results. Report the law, coefficient source, flow basis,
+first wet cavity, choking and model spread. Keep each invalid case visible.
+
+Only prefer a variant when independent measurements support it in that
+operating range. Check warm and cold clearance and an off-design pressure
+pair. A normalized pressure curve alone cannot qualify an absolute flow.
+Reconcile internal return, seal-gas consumption and vent loss separately.
+The calculator leaves compressor duty and process stream rates unchanged.
 
 ## Dry gas seal systems and troubleshooting
 

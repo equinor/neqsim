@@ -2,7 +2,7 @@
 name: process-study-report
 version: "1.1.0"
 description: "Produces a complete, validated engineering process-study report (Word + PDF) from a solved NeqSim ProcessModel or ProcessSystem: engineering basis, all-stream/all-case tables, balances, BFD and A3 PFD sheets (SVG/PDF), standards register (ISO 10628, NORSOK P-002) and a fail-closed validation report. USE WHEN: a task asks for a process study report, design basis, heat and material balance, stream tables, PFD/BFD drawings or a reviewable model documentation package from NeqSim."
-last_verified: "2026-10-21"
+last_verified: "2026-12-19"
 requires:
   python_packages: [python-docx, matplotlib, pymupdf, openpyxl, pyyaml, jpype1]
 ---
@@ -14,7 +14,7 @@ composition tables for every operating case, material/component/energy balances,
 diagram (BFD), A3 PFD sheets with stream numbers, a standards register, appendices and a
 machine-readable validation report. The toolkit lives in `devtools/` (flat modules, no extra
 environment): `psr_extract`, `psr_balances`, `psr_basis`, `psr_diagrams`, `psr_report`,
-`psr_validate`, `process_study_report` (CLI and `run_pipeline`), `psr_demo` (synthetic fixture).
+`psr_validate`, `process_study_report` (CLI and `run_pipeline`), `examples.psr_demo` (synthetic fixture).
 
 ## Quick start (one step)
 
@@ -163,11 +163,18 @@ parser. Document-package rules (depth minimums, authored chapters consumed, verd
   added to the fluid are positive. Phase fractions are mole fractions (beta); mass fractions and
   actual-volume fractions are derived. Enthalpy is on the NeqSim reference (relative only).
 - **Value classes in tables:** `0` exact zero; `<1e-6` trace; `n/a` not available from the model
-  (None); streams whose solver fluid has no moles are flagged `zero_flow` and shown `n/a`, never 0.
+  (None); `zero_flow` compositions stay `n/a`. Document expected idle streams with
+  `known_zero_flow_exceptions: [{id: S002, case: A, state: closed, explanation: Anti-surge bypass idle}]`.
+  Omit `case` for all cases and omit `state` for ordinary no flow. Only explained numerically empty flows
+  clear `DATA-ZERO-FLOW`; never infer closure from a stream name.
 - **Every narrative number is a token** resolved from data: `[[stream:S067:mass_kg_h:A]]`,
   `[[unit:K-100:power_kw:A|.1f]]`, `[[balance:overall:A:mass_rel|.2e]]`, `[[fact:power_total_A]]`
   (dotted keys ok, e.g. `std_flash_m3_h.oil`). Unresolved tokens fail validation; the executive
   summary is checked number by number against facts, data and basis.
+  Use `[[unit:K-1:extras.speed_rpm:B|.0f]]` for equipment-specific values. Optional `extras.` keys:
+  compressor `speed_rpm`, `pressure_ratio`, `isentropic_efficiency`, `polytropic_efficiency`, `polytropic_head_kj_kg`;
+  pump `isentropic_efficiency`; valve `opening_percent`; none for other categories. Check the case-specific
+  suggestions in `DOC-REFS-RESOLVED`.
 - **Unit categories** (`psr_extract.classify`): valve, mixer, splitter, separator (incl. scrubbers),
   cooler, heater, exchanger, compressor, pump, expander, ejector, column, pipe, reactor, recycle
   (numerical convergence element, drawn as a dashed `R`), logic (not drawn), other.
@@ -214,6 +221,14 @@ evidence) and are rendered in Appendix G.
 
 ## Diagrams
 
+### Phase-specific vessel outlets
+
+Use the same convention for separators, knockout drums, scrubbers, absorbers and distillation columns. Gas leaves the top vertically, the heaviest liquid leaves the bottom vertically and lighter liquid draws leave the side. A single liquid outlet is a bottom draw. Keep actual side products distinct from overhead and bottoms. These are schematic conventions, not mechanical nozzle specifications.
+
+For extracted JSON, equipment may provide `outlet_phases`, a map from stream ID to `gas`, `oil`, `liquid` or `aqueous`. Preserve these roles for zero-flow products. Use comparable liquid densities from the same operating case when available. Otherwise check the aqueous-bottom assumption against the fluid basis. Identify unresolved ports explicitly and check them against the process definition before issue.
+
+Inspect the first segment of each path and the associated `ports.out` coordinates in the PFD layout spec. Trace every line to its consumer or boundary in the SVG/PDF, including return streams and off-sheet connectors. Check that the tag and equipment data clear the nozzles and that separate streams never share an unmarked junction.
+
 **Gate:** every BFD/PFD sheet must pass `neqsim pfd-check` (skill `neqsim-pfd-layout-review`, agent `pfd-layout-review`)
 before issue. `process_study_report.build_diagrams` runs it and writes `diagrams/layout_review/summary.json`
 (`diagrams.layout_review` in the run summary); FAIL sheets are fixed in the layout inputs and regenerated, WARN sheets
@@ -234,6 +249,9 @@ short disconnected train over the full sheet width), `boundary_label_chars` (lon
 ellipsis), `title_block` (`case_note`, `utility_note`, `omitted_systems`,
 `revision_history`, `readiness_note`); in a basis file the same options are the keys `pfd_sheets`, `layout_overrides`,
 `pfd_feeds_left`, `pfd_stretch_components`, `pfd_boundary_label_chars`, `pfd_ordering` read by `process_study_report`.
+Group BFD blocks by `areas` and/or exact `tags` (`bfd_blocks: [{name: Stage 1, tags: [M-1, K-1]}]`).
+Automatic PFD cuts prefer intact recycle stages; neighbouring sheets merge only within the unit and geometry
+limits. Short trains can use larger symbols. Explicit sheet boundaries are not merged.
 BFD blocks stacked in one layer keep a clear gap of `BLOCK_MARGIN`. Typical WARN fixes: `FEED_POSITION` and
 `TEXT_TOO_SMALL` (diamond text shrunk on a crowded sheet) with `feeds_left` and fewer units per sheet;
 `WHITESPACE_POCKET` with `stretch_components`, regrouping units by tag so no sheet has a lone short train, or an

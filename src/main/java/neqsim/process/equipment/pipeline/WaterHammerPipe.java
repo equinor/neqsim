@@ -7,7 +7,9 @@ import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.thermo.WaterReferenceConstants;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.util.humidair.HumidAir;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
@@ -223,6 +225,12 @@ public class WaterHammerPipe extends Pipeline {
   private long initializedConfigurationVersion;
   /** Whether wave speed is an explicit measured/user override rather than EOS-derived. */
   private boolean waveSpeedOverride;
+
+  /** Absolute saturation pressure of the pure liquid water inlet in Pa, or NaN when unavailable. */
+  private volatile double waterVaporPressurePa = Double.NaN;
+  /** First accepted sample below water saturation pressure, indexed by time and distance from the inlet. */
+  private volatile double firstLowPressureTime = Double.NaN;
+  private volatile double firstLowPressurePosition = Double.NaN;
 
   /**
    * Constructor for WaterHammerPipe.
@@ -992,11 +1000,15 @@ public class WaterHammerPipe extends Pipeline {
   }
 
   /**
-   * Calculate the effective wave speed including pipe elasticity (Korteweg formula).
+   * Return the selected override, or calculate wave speed including pipe elasticity (Korteweg formula). Use
+   * {@link #setWaveSpeed(double)} with -1 and rerun the pipe to return to automatic calculation.
    *
    * @return Effective wave speed in m/s
    */
   public double calcEffectiveWaveSpeed() {
+    if (waveSpeedOverride) {
+      return waveSpeed;
+    }
     if (fluidDensity <= 0 || fluidSoundSpeed <= 0) {
       throw new IllegalStateException("Fluid acoustic properties are unavailable");
     }
@@ -1249,6 +1261,14 @@ public class WaterHammerPipe extends Pipeline {
     }
 
     currentTime = 0.0;
+    firstLowPressureTime = Double.NaN;
+    firstLowPressurePosition = Double.NaN;
+    double temperature = system.getTemperature();
+    waterVaporPressurePa = system.getNumberOfComponents() == 1 && system.hasComponent("water")
+        && neqsim.thermo.phase.StateOfMatter.isLiquid(system.getPhase(0).getType()) && temperature >= 273.16
+        && temperature < WaterReferenceConstants.CRITICAL_TEMPERATURE_K ? HumidAir.saturationPressureWater(temperature)
+            : Double.NaN;
+    checkWaterPressure(0.0);
     initializedConfigurationVersion = configurationVersion;
     initialized = true;
 
@@ -1366,7 +1386,7 @@ public class WaterHammerPipe extends Pipeline {
       // Signed backward Darcy solve q + source*q*abs(q) = forced; no clipping.
       trialFlow[i] = forced / (0.5 + 0.5 * Math.sqrt(rootArgument));
       if (!Double.isFinite(trialHead[i]) || trialHead[i] <= 0.0 || !Double.isFinite(trialFlow[i])) {
-        throw new IllegalStateException("Invalid acoustic cell state; interval not accepted");
+        throw rejectedState("cell state", endpoint, (i + 0.5) * segmentLength, trialHead[i]);
       }
       frictionSum += trialFlow[i] * Math.abs(trialFlow[i]);
     }
@@ -1378,7 +1398,7 @@ public class WaterHammerPipe extends Pipeline {
     }
     for (int i = 0; i < numberOfNodes; i++) {
       if (!Double.isFinite(traceHead[i]) || traceHead[i] <= 0.0 || !Double.isFinite(traceFlow[i])) {
-        throw new IllegalStateException("Invalid acoustic endpoint trace; interval not accepted");
+        throw rejectedState("endpoint trace", endpoint, i * segmentLength, traceHead[i]);
       }
     }
     double pumpWork = pumpBoundary == null ? 0.0
@@ -1422,6 +1442,7 @@ public class WaterHammerPipe extends Pipeline {
       minPressureEnvelope[i] = Math.min(minPressureEnvelope[i], pressureProfile[i]);
     }
 
+    checkWaterPressure(endpoint);
     // Store history
     pressureHistory.add(pressureProfile[numberOfNodes - 1]);
     timeHistory.add(endpoint);
@@ -1921,6 +1942,82 @@ public class WaterHammerPipe extends Pipeline {
   }
 
   /**
+   * Report an invalid trial without recording it in the accepted pressure history.
+   *
+   * @param location type of sample
+   * @param time trial endpoint in seconds
+   * @param position distance from the inlet in m
+   * @param hydraulicHead trial pressure head in m
+   * @return exception with the rejected pressure and its coordinates
+   */
+  private IllegalStateException rejectedState(String location, double time, double position, double hydraulicHead) {
+    double pressure = hydraulicHead * fluidDensity * GRAVITY;
+    String detail = pressure < waterVaporPressurePa
+        ? " below water vapor pressure " + waterVaporPressurePa + " Pa. Column separation is not modeled."
+        : "";
+    return new IllegalStateException("Invalid acoustic " + location + "; interval not accepted at t=" + time + " s, x="
+        + position + " m, absolute pressure=" + pressure + " Pa" + detail);
+  }
+
+  /**
+   * Screen accepted face traces and cell means without clipping pressures or changing acoustic inventory.
+   *
+   * @param time accepted physical endpoint in seconds
+   */
+  private void checkWaterPressure(double time) {
+    if (!(waterVaporPressurePa > 0.0) || Double.isFinite(firstLowPressureTime)) {
+      return;
+    }
+    double limit = waterVaporPressurePa / (fluidDensity * GRAVITY);
+    for (int i = 0; i < head.length; i++) {
+      boolean face = head[i] < limit;
+      if (face || (i < cellHead.length && cellHead[i] < limit)) {
+        firstLowPressurePosition = (face ? i : i + 0.5) * segmentLength;
+        firstLowPressureTime = time;
+        logger.warn("Pressure below water vapor pressure in {} at t={} s, x={} m. Column separation is not modeled.",
+            getName(), time, firstLowPressurePosition);
+        return;
+      }
+    }
+  }
+
+  /**
+   * Return the pure-water screening threshold at the frozen inlet temperature.
+   *
+   * @return absolute pressure in Pa, or NaN when this screen is unavailable
+   */
+  public double getWaterVaporPressurePa() {
+    return waterVaporPressurePa > 0.0 ? waterVaporPressurePa : Double.NaN;
+  }
+
+  /**
+   * Check the accepted samples of this run. Check {@link #getWaterVaporPressurePa()} for applicability.
+   *
+   * @return true if an accepted sample fell below the pure-water saturation pressure
+   */
+  public boolean hasWaterVaporPressureCrossing() {
+    return waterVaporPressurePa > 0.0 && Double.isFinite(firstLowPressureTime);
+  }
+
+  /**
+   * Get the first sampled crossing time, including internal Courant steps.
+   *
+   * @return elapsed seconds or NaN if no crossing was recorded
+   */
+  public double getFirstWaterVaporPressureCrossingTime() {
+    return hasWaterVaporPressureCrossing() ? firstLowPressureTime : Double.NaN;
+  }
+
+  /**
+   * Get the first downstream location below the limit at the first crossing time.
+   *
+   * @return distance from inlet in m or NaN if no crossing was recorded
+   */
+  public double getFirstWaterVaporPressureCrossingPosition() {
+    return hasWaterVaporPressureCrossing() ? firstLowPressurePosition : Double.NaN;
+  }
+
+  /**
    * Get the current simulation time.
    *
    * @return Time in seconds
@@ -1994,6 +2091,9 @@ public class WaterHammerPipe extends Pipeline {
    */
   public void reset() {
     initialized = false;
+    waterVaporPressurePa = Double.NaN;
+    firstLowPressureTime = Double.NaN;
+    firstLowPressurePosition = Double.NaN;
     currentTime = 0.0;
     valveOpening = valveBoundary == null ? 1.0 : valveBoundary.getOpening(0.0);
     if (pressureHistory != null) {

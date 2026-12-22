@@ -3,6 +3,7 @@ package neqsim.thermo.system;
 import neqsim.chemicalreactions.chemicalreaction.ChemicalReactionConcentrationBasis;
 import neqsim.chemicalreactions.chemicalreaction.ChemicalReactionDataSource;
 import neqsim.thermo.phase.PhaseElectrolyteCPAstatoil;
+import neqsim.thermo.phase.PhaseType;
 
 /**
  * This class defines a thermodynamic system using the electrolyte CPA EoS Statoil model.
@@ -13,6 +14,10 @@ import neqsim.thermo.phase.PhaseElectrolyteCPAstatoil;
 public class SystemElectrolyteCPAstatoil extends SystemFurstElectrolyteEos {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+
+  /** Water and carbonate products, the NaCl pair and the light gas feed covered by the standard inventory solve. */
+  private static final java.util.List<String> STANDARD_BRINE_COMPONENTS = java.util.Arrays.asList("water", "Na+", "Cl-",
+      "H3O+", "OH-", "CO2", "HCO3-", "CO3--", "methane", "ethane", "propane", "nitrogen");
 
   /** Whether carbonate chemistry uses the molality-based reaction data. */
   private boolean useMolalCarbonateChemistry;
@@ -55,6 +60,18 @@ public class SystemElectrolyteCPAstatoil extends SystemFurstElectrolyteEos {
       phaseArray[i].setPressure(P);
     }
     this.useVolumeCorrection(true);
+  }
+
+  /**
+   * The isolated petroleum cut has no ions or association sites. Its reference volume therefore follows the molecular
+   * SRK-CPA equation with the same attractive term (15). Evaluating the electrolyte derivatives with the placeholder
+   * cut's zero permittivity can instead give an ideal-gas volume and a negative Rackett parameter.
+   *
+   * @return neutral model for the pure cut only, leaving the mixture and its electrolyte profile unchanged
+   */
+  @Override
+  SystemInterface newTbpReferenceSystem() {
+    return new SystemSrkCPAstatoil();
   }
 
   /**
@@ -126,6 +143,37 @@ public class SystemElectrolyteCPAstatoil extends SystemFurstElectrolyteEos {
     }
 
     return clonedSystem;
+  }
+
+  /**
+   * Check whether an existing gas and NaCl brine split can use the conservative aqueous inventory with standard
+   * mole-fraction reactions. The phase check excludes single-liquid states and duplicate aqueous stability seeds.
+   * Evaluate before the multiphase stability trial temporarily strips ions from the feed.
+   *
+   * @return true for a reactive methane and CO2 gas over NaCl brine, optionally containing ethane, propane or nitrogen
+   */
+  public boolean supportsStandardBrineInventory() {
+    if (useMolalCarbonateChemistry || !isChemicalSystem() || getHydrateCheck() || !doMultiPhaseCheck()
+        || getNumberOfPhases() != 2 || !hasPhaseType(PhaseType.GAS) || !hasPhaseType(PhaseType.AQUEOUS)) {
+      return false;
+    }
+    for (String name : getComponentNames()) {
+      if (!STANDARD_BRINE_COMPONENTS.contains(name)) {
+        return false;
+      }
+    }
+    return hasComponent("HCO3-") && hasPositiveFeed("water") && hasPositiveFeed("Na+") && hasPositiveFeed("Cl-")
+        && hasPositiveFeed("CO2") && hasPositiveFeed("methane");
+  }
+
+  /**
+   * Check that a named feed component is present in a material amount.
+   *
+   * @param name component name
+   * @return true when the overall mole fraction exceeds the numerical trace threshold
+   */
+  private boolean hasPositiveFeed(String name) {
+    return hasComponent(name) && getComponent(name).getz() > 1.0e-30;
   }
 
   /**

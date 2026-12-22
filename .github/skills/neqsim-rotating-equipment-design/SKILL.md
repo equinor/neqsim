@@ -1,10 +1,15 @@
 ---
 name: neqsim-rotating-equipment-design
-description: "NeqSim rotating-equipment studies. USE WHEN: dry gas seal or seal gas conditioning troubleshooting, regulator JT condensation, primary vent leakage, buffer/separation gas, API 692/ISO 6368 scope, startup and standby margins, compressor vendor maps/trains, turboexpanders, pump NPSH/API 610 or mechanical screening. APIs: DryGasSealAnalyzer, SealGasSupplyConditioning, DryGasSealMonitor, LabyrinthSealFlowCalculator, CompressorThermalModel."
-last_verified: "2026-12-04"
+description: "NeqSim rotating-equipment studies. USE WHEN: labyrinth seal leakage, balance piston, choking, dry gas seal or seal gas conditioning troubleshooting, regulator JT condensation, primary vent leakage, buffer/separation gas, API 692/ISO 6368 scope, startup and standby margins, compressor vendor maps/trains, turboexpanders, pump NPSH/API 610 or mechanical screening. APIs: DryGasSealAnalyzer, SealGasSupplyConditioning, DryGasSealMonitor, LabyrinthSealFlowCalculator, CompressorThermalModel."
+last_verified: "2026-12-19"
 ---
 
 # Rotating Equipment Design
+
+For explicit design-point generation, the default fan-law chart anchors its
+reduced head and efficiency fits at the supplied suction flow and rpm. This
+does not apply to ordinary `setCurves` imports. Keep the design specification
+for replay: refitting a sampled grid need not reproduce the same point.
 
 ## When to use this
 
@@ -104,9 +109,44 @@ Reuse #4144/#4145 and roadmap #4149; do not claim that source discovery adds a c
 MCP operation. Keep expensive diagnostics optional so ordinary compressor runs do
 not gain extra flashes.
 
+## Straight-through labyrinth seals
+
+Use the [leakage guide](../../../docs/process/equipment/labyrinth_seal_leakage.md)
+with `@rotating-equipment`. Record the actual source and receiving cavity in
+bara, inlet total temperature, fluid and mixing rule, hot radial clearance,
+shaft diameter, pitch, tip width and tooth count. A single shaft may have
+several different return paths. Keep one calculation per path and operating
+point. Distinguish running conditions from the stationary model assumption.
+
+1. Use `LabyrinthSealFlowCalculator` on a gas clone and the validated geometry.
+   Start with `calculateAllMethods()` in kg/s. Save the returned map and
+   `getValidityViolations()` before selecting individual methods. Recalculate
+   after every input change. Check `hasLiquidAtInlet()` on each case.
+2. Select `NEUMANN`, run the original law, then repeat with
+   `setUseIsentropicNozzle(true)`. Compare pressure and temperature profiles,
+   `getFirstWetTooth()`, mass flow and `isChoked()`. Request
+   `getCriticalBackPressure("bara")` only for a limit study. Recheck validity
+   after the search or JSON export. Distinguish receiver and limiting pressure.
+3. For `VERMES` with 3 to 34 teeth, only set
+   `setMartinVermesFlowCoefficient(k)` with a traceable orifice coefficient or
+   an explicitly labelled sensitivity. Use `clearMartinVermesFlowCoefficient()`
+   and `setUseIsentropicNozzle(false)` to restore the workbook definitions.
+4. Test the as-built, hot and worn clearances at common boundaries. Compare
+   kg/s against an independent, corrected meter on the same branch. Document
+   gas basis, temperature, absolute reference pressure, range and uncertainty.
+   A common supply meter includes other users. Reconcile them before fitting.
+   Report signed bias and worst deviation on withheld points. Keep predictions
+   unresolved for wet cavities, uncertain gap, reverse flow or unverified
+   rotation effects. Never add internal recirculation to net vent emissions.
+
+The 2026-12-15 comparison in the guide shows the nozzle option improves
+normalized pressure response on a three-tooth rig. Hot absolute leakage on
+another rig favored the original law. Retain the configured baseline when
+there is no evidence for changing it.
+
 ## Build pattern
 
-This Java 8 example follows the `CompressorTrain` usage shown in source. It creates a simple gas feed, runs a scrubber-compressor-aftercooler unit and reads shaft power. Replace the illustrative conditions and efficiencies with a controlled design basis.
+This basic Java example follows the `CompressorTrain` usage shown in source. It creates a simple gas feed, runs a scrubber-compressor-aftercooler unit and reads shaft power. Replace the illustrative conditions and efficiencies with a controlled design basis.
 
 ```java
 import neqsim.process.equipment.compressor.CompressorTrain;
@@ -211,6 +251,10 @@ Lessons from a multi-platform compressor-limit study (generic; verify against th
   "moves" with it is a bug and one that does not move is correct. Treat a factor `f` outside about 0.75-1.25 as a
   validity flag, not a result, and say which charts are informative before presenting a gas sensitivity. Nothing in
   `CompressorMapSimilarity` changes a chart silently; connecting it to a chart lookup is an explicit, opt-in step.
+- **Report the efficiency basis.** For chart-free, fixed discharge pressure and single-phase gas with
+  ordinary EOS properties, isentropic runs report a Schultz endpoint estimate for polytropic head.
+  In detailed or Schultz polytropic runs read the overall isentropic efficiency after the run.
+  Read results before changing modes. See [compressor efficiency relationships](../../../docs/process/equipment/compressors.md#efficiency-relationships).
 - **Effective efficiency absorbs losses.** Calibrating a polytropic efficiency on a measured discharge temperature
   folds heat loss, instrument offset, seal/bearing losses and (for a turboexpander-driven compressor) shaft-closure
   error into one number. It is a calibrated item, not a machine property: never score the discharge temperature as
@@ -258,6 +302,8 @@ Lessons from a multi-platform compressor-limit study (generic; verify against th
 - Use `getAftercooler()` on `CompressorTrain`; the earlier source Javadoc example calling `getCooler()` was corrected 2026-10.
 - Do not infer chart units from array names. Flow points are inlet actual m3/hr in `CompressorChartCalibrator.fitSurgeCurve`; head must match the chart head unit; verify map reader metadata and reference conditions.
 - `PumpApi610DesignCalculator` compares caller-supplied duty, BEP, NPSH, pressure, driver and mechanical evidence. It does not derive missing vendor data or certify API 610 compliance.
+- For a fixed-efficiency pump check `isRatedSpeedEstimated()` on its mechanical design after sizing. Supply the actual speed when known. Driver ratings are kW and pump capacity is W.
+- `PumpHydraulicsNpshCalculator.fromPump` uses inlet bubble pressure and zero extra flange corrections unless explicit suction data are supplied. Verify NPSHr independently.
 - NPSH margin is a screening result only when suction pressure, vapor pressure, static head, duty and NPSHr provenance are correct and use compatible units.
 - A turboexpander anchor-point map is only as good as its reference fluid and anchor provenance. Confirm power balance, shaft mode/speed limits, cold-end temperature and hydrate margin.
 - Compressor thermal/startup/shutdown models do not by themselves establish a stable controller or machine protection function; pair with dynamic process and anti-surge workflows as needed.
@@ -278,4 +324,3 @@ Use `CompressorTrainTest`, `CompressorChartGeneratorTest`, `CompressorChartSpeed
 - `neqsim-power-generation` — gas-turbine/driver coupling
 - `neqsim-dynamic-simulation` — transient controllers and process response
 - `neqsim-vfp-lift-curves` — compressor capacity vs suction pressure as a VFP rate cap (scan the feasible flow band; a chart at low pressure ratio is not a bisection problem)
-

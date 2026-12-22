@@ -270,6 +270,8 @@ public abstract class Component implements ComponentInterface {
     java.sql.ResultSet dataSet = null;
     try (neqsim.util.database.NeqSimDataBase database = new neqsim.util.database.NeqSimDataBase()) {
       if (!name.equals("default")) {
+        // Only the first match is used, so H2 can stop scanning once it finds one.
+        database.getStatement().setMaxRows(1);
         try {
           if (NeqSimDataBase.createTemporaryTables()) {
             dataSet = database.getResultSet(("SELECT * FROM comptemp WHERE name='" + name + "'"));
@@ -882,7 +884,15 @@ public abstract class Component implements ComponentInterface {
   /** {@inheritDoc} */
   @Override
   public final double getIdealGasGibbsEnergyOfFormation() {
-    return idealGasGibbsEnergyOfFormation;
+    // COMP uses zero for missing values as well as for elements in their standard states.
+    // Identify the reference gases by CAS so aliases work. Sulfur vapor, for example, is
+    // not the reference state of sulfur at 298.15 K. Keep legacy reaction potentials separate.
+    if ("1333-74-0".equals(CASnumber) || "7727-37-9".equals(CASnumber) || "7782-44-7".equals(CASnumber)
+        || "7782-50-5".equals(CASnumber) || "7440-37-1".equals(CASnumber) || "7440-01-9".equals(CASnumber)
+        || "7440-59-7".equals(CASnumber)) {
+      return 0.0;
+    }
+    return idealGasGibbsEnergyOfFormation == 0.0 ? Double.NaN : idealGasGibbsEnergyOfFormation;
   }
 
   /** {@inheritDoc} */
@@ -1765,6 +1775,12 @@ public abstract class Component implements ComponentInterface {
   /** {@inheritDoc} */
   @Override
   public final double getCp0(double temperature) {
+    if (temperature > CombustionGasCaloric.START) {
+      CombustionGasCaloric fit = CombustionGasCaloric.match(this);
+      if (fit != null) {
+        return fit.cp(temperature);
+      }
+    }
     return getCpA() + getCpB() * temperature + getCpC() * Math.pow(temperature, 2) + getCpD() * Math.pow(temperature, 3)
         + getCpE() * Math.pow(temperature, 4);
   }
@@ -1772,8 +1788,7 @@ public abstract class Component implements ComponentInterface {
   /** {@inheritDoc} */
   @Override
   public final double getCv0(double temperature) {
-    return getCpA() + getCpB() * temperature + getCpC() * Math.pow(temperature, 2) + getCpD() * Math.pow(temperature, 3)
-        + getCpE() * Math.pow(temperature, 4) - R;
+    return getCp0(temperature) - R;
   }
 
   /** {@inheritDoc} */
@@ -1803,6 +1818,12 @@ public abstract class Component implements ComponentInterface {
    * @return sensible ideal-gas molar enthalpy in J/mol
    */
   private double getSensibleIdealGasEnthalpy(double T) {
+    if (T > CombustionGasCaloric.START) {
+      CombustionGasCaloric fit = CombustionGasCaloric.match(this);
+      if (fit != null) {
+        return getSensibleIdealGasEnthalpy(CombustionGasCaloric.START) + fit.change(T, false);
+      }
+    }
     return (getCpA() * T + 1.0 / 2.0 * getCpB() * T * T + 1.0 / 3.0 * getCpC() * T * T * T
         + 1.0 / 4.0 * getCpD() * T * T * T * T)
         + 1.0 / 5.0 * getCpE() * T * T * T * T * T
@@ -1823,6 +1844,12 @@ public abstract class Component implements ComponentInterface {
   /** {@inheritDoc} */
   @Override
   public double getIdEntropy(double temperature) {
+    if (temperature > CombustionGasCaloric.START) {
+      CombustionGasCaloric fit = CombustionGasCaloric.match(this);
+      if (fit != null) {
+        return getIdEntropy(CombustionGasCaloric.START) + fit.change(temperature, true);
+      }
+    }
     return (getCpE() * temperature * temperature * temperature * temperature / 4.0
         + getCpD() * temperature * temperature * temperature / 3.0 + getCpC() * temperature * temperature / 2.0
         + getCpB() * temperature + getCpA() * Math.log(temperature)

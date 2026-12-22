@@ -23,9 +23,176 @@ The `EngineeringDesignCase.Type` taxonomy includes steady and accidental names s
 The name does not make the calculation method credible: a case called `FIRE` that only changes a steady feed rate is
 not a fire analysis.
 
+## Apply a case sheet before building the process
+
+Use `neqsim.process.engineering.designcase.EngineeringCaseSheet` when several operating cases share one
+single-area process JSON definition. Resolve a fresh model for each run. This lets a case select a named
+fluid before the builder constructs streams. Use `EngineeringDesignCase` for a configurator on an already
+constructed process. A case sheet does not register a live case or change a running model.
+
+For example, the following input changes the mass rate of the stream named `feed` to 9,000 kg/h.
+
+```json
+{
+  "caseId": "turndown",
+  "inputs": [
+    {
+      "target": "feed",
+      "field": "flowRate",
+      "value": [2.5, "kg/sec"],
+      "source": "synthetic design basis",
+      "revision": "A",
+      "assumed": false,
+      "approval": "REVIEW_REQUIRED"
+    }
+  ]
+}
+```
+
+With Gson objects `definition` (the sheet above) and `base` (the unmodified process), construct
+`EngineeringCaseSheet sheet = new EngineeringCaseSheet(definition)`. Pass
+`sheet.resolve(base).toString()` to `JsonProcessBuilder.buildAndRun` or `ProcessRunner.run`.
+Check the returned diagnostics and convergence. Save `sheet.toJsonObject()` with the original model revision
+and results. The resolved JSON contains only process inputs. Source, revision, assumption flag and approval
+text are mandatory per value and remain in the separate sheet. Recording approval does not grant approval.
+
+| Target | Field | Value and behavior |
+| --- | --- | --- |
+| Stream | `flowRate` | Nonnegative mass rate with kg/sec, kg/min, kg/hr or kg/day |
+| Stream | `temperature`, `pressure` | Temperature and pressure pairs converted by NeqSim to K and bara |
+| Stream | `fluidRef` | Key in the model's `fluids` object. The builder handles embedded E300 data and checksum validation. The sheet never reads a file. |
+| Heater or Cooler | `outTemperature` | Outlet temperature pair, for example `[25, "C"]` |
+| Compressor or ThrottlingValve | `outletPressure` | Outlet pressure pair, for example `[1.2, "MPa"]` |
+| ThrottlingValve | `deltaPressure` | Positive pressure drop, for example `[3000, "kPa"]`. Only the scale changes, with no gauge offset. |
+| Single-inlet consumer | `inletPhase` | Select gas or liquid on the existing Separator, or gas, oil or water on a ThreePhaseSeparator. Supports heaters, coolers, valves, compressors and separators. |
+| Recycle | `tear` | Confirm the named outlet Stream, or assign an unused seed Stream when a consumer already references the recycle by its explicit outlet port. Target the seed flow rate to change the initial guess. |
+| Recycle | `tolerance`, `maxIterations` | Positive solver settings such as `[1e-9, "1"]` and `[100, "1"]`. Tolerance sets the existing combined convergence setting. The iteration limit must be an integer. |
+
+Use exact equipment names from the selected model revision. A new value replaces the same field.
+Remove competing constraints from the base first, such as a fixed valve outlet pressure when studying
+pressure drop. Phase and tear specifications require inline connections. Replacing an already assigned tear,
+omitting a valve or remapping renamed equipment requires an explicit topology revision. Unrecognized
+fields, duplicate targets for the same field and incompatible quantities fail before execution. A valid
+sheet does not guarantee hydraulic feasibility or complete specification of the base model.
+
+The synthetic `engineering-intake/recycle.json` and `engineering-intake/turndown.sheet.json` resources
+in the MCP server module are exercised by `EngineeringCaseSheetTest`. It compares the resolved result with
+an independent inline definition, checks the gas and liquid outlets against the fresh feed and verifies
+the runner report. Internal recycle is excluded from the external mass balance.
+
+## Check steady separator-train wiring before execution
+
+For a single-area separator train, call `SteadyStateIntake.prepare(model)` in
+`neqsim.process.engineering.designcase` with the resolved canonical Gson object. This opt-in route forces
+`autoRun` off on a copy. On failure inspect `getErrors()` and `getWarnings()`. A failed check never
+returns a partial process. On success call `getProcessSystem().run()` separately, then check recycle
+convergence and external balances. Successful preparation alone does not establish feasibility.
+
+The steady profile checks a limited set of explicit specifications. Unsupported equipment or properties
+are reported instead of silently skipped. Use the ordinary builder for other supported process models.
+
+| Operation | Required steady information |
+| --- | --- |
+| Stream | Explicit fluid model, mixing rule and normalized mole fractions, or a checksum-verified embedded E300 source. Specify temperature, absolute pressure and a positive mass rate with units. Use named fluids for distinct feeds. |
+| Separator | Use `gasOut` or `liquidOut` for downstream references. |
+| ThreePhaseSeparator | Use `gasOut`, `oilOut` or `waterOut`. A bare separator name is ambiguous. |
+| Mixer | Two or more ordered inlets, all resolved. |
+| ThrottlingValve | Either an outlet pressure or a pressure drop with units. |
+| Compressor | Outlet pressure and isentropic efficiency as a fraction. |
+| Heater or Cooler | One outlet temperature specification. |
+| Recycle | A named tear stream, initial conditions and a return path to the recycle inlet. Tolerance and maximum iterations are optional. |
+
+Use inline `inlet` or `inlets` fields and exact unit names without dots. Reference streams by name and
+other single outlets as `name.outlet`. One material stream cannot feed multiple consumers in this profile.
+For example, `HP.liquidOut` can supply the letdown valve, but another consumer needs a separate split.
+The checker verifies the actual Java inlet objects after construction. A warning, such as a mixer inlet
+that could only be partially connected, prevents release.
+
+**Steady pressure basis**
+
+The check assumes that every declared branch carries material. Feed pressure comes from the
+stream override or its fluid. The checker propagates absolute pressure in bara across each
+phase outlet, heater and cooler with zero specified loss. It uses the lowest inlet pressure
+for a mixer, following `Mixer.mixStream()` for active streams. The running mixer can ignore
+a branch with negligible flow. Exclude inactive branches explicitly from the study.
+
+A specified valve drop gives $p_{out} = p_{in} - \Delta p$ with $\Delta p$ in bar.
+The outlet must stay positive. A valve cannot raise pressure and a compressor cannot reduce it.
+Equal setpoints are permitted. The direction check allows four units in the last place at the
+larger pressure for conversion round-off. This allowance has no physical design margin.
+
+For example, in `engineering-intake/recycle.json` the feed and compressor return are both
+40 bara. A 3000 kPa valve drop leaves 10 bara at the LP separator. A 4000 kPa drop would
+leave zero absolute pressure. With a 30 bara return the mixer instead supplies 30 bara,
+so a valve targeting 35 bara fails even if the tear starts at 50 bara.
+
+The tear pressure initializes iteration. Only an independent absolute pressure setting breaks
+the pressure dependency around a recycle. With a passive loop, a positive loss cannot be
+recovered and a zero loss leaves the return pressure undetermined. Check the resolved case
+before running it. These checks do not predict phase availability, hydraulic capacity or
+convergence. See the pressure cases in `SteadyStateIntakeTest` and `SteadyMaterialProjectionTest`.
+
+Keep the fluid definition to the fields in the table and optional boolean `multiPhaseCheck` and
+`useVolumeCorrection` flags. Embedded E300 supplies its own equation of state and interactions.
+Inline petroleum cuts and interaction overrides are outside this profile.
+
+For a merged register, call `SteadyStateIntake.prepare(topology, sheet, graph, omissions)`. Supply an
+`EngineeringCaseSheet`, an `EngineeringGraph` and a map of registered node IDs to reasons for omission.
+The graph may contain several sheet occurrences per asset. Equipment, lines, boundaries and instruments
+require register identities. Every registered asset needs a binding for this
+case or a nonblank reason, such as an indicator excluded from steady material flow. Direct `CONNECTS_TO`
+links with role `MATERIAL:liquidOut:inlet`, for example, must match exactly one mapped source and consumer.
+Inspect `getMetadata().getAsJsonObject("engineeringIntake")` for the graph revision, original sheet,
+bindings and exclusions. Keep the graph as the authoritative drawing record.
+
+The tests in `SteadyStateIntakeTest` cover the synthetic recycle and three-phase examples. They exercise
+a vessel on two sheets, an outlet-pressure valve and an omitted pressure indicator. This route consumes
+already merged inputs. It does not parse native drawings, prove a full equation rank, bind controllers
+or qualify dynamic and safety studies.
+
+### Derive inlets from a complete material register
+
+Use `SteadyStateIntake.prepareFromGraph(template, sheet, graph, omissions)` when the merged graph
+is authoritative for **every** material connection. Keep the equipment list, fluid definitions,
+stream conditions, ordered mixer references and recycle tear in the canonical template. Single inlets
+may be absent. If present, they must agree with the drawing. Pass the original case sheet so that a
+phase choice conflicting with a nozzle stops preparation. The template and graph remain unchanged.
+
+Each runtime unit needs one registered owner for this case. Bind a stream to a line or equipment
+asset. Map a pressure-changing valve to a `ThrottlingValve` and specify either a pressure drop or
+an outlet pressure. An omitted isolation valve needs a reason and must be outside the material path.
+Removing an in-line valve would change the pressure constraints, so this check never bypasses one.
+
+For example, the synthetic turndown case connects the HP separator to the letdown valve over two
+sheets. These are the direct `CONNECTS_TO` edges of the existing `EngineeringGraph`.
+
+| Edge ID | Source | Target | Role |
+| --- | --- | --- | --- |
+| HP-tie | HP | tie | `MATERIAL:liquidOut:inlet` |
+| tie-pipe | tie | pipe | `MATERIAL:outlet:inlet` |
+| pipe-letdown | pipe | letdown | `MATERIAL:outlet:inlet` |
+
+The excluded boundary `tie` has `resolved=true`, a nonblank `connectedDocumentReference` and
+registered occurrences on the two sheets. The excluded line `pipe` has negligible pressure loss
+in this study. Each continuation has exactly one incoming and one outgoing link. With no storage,
+loss or mixing along that path, the same material stream reaches the downstream valve. Preparation
+therefore assigns `HP.liquidOut` to `letdown.inlet`. A branch requires explicit equipment outside
+this profile. Detailed port and pipe-segment edges, when present, must agree with the direct links.
+
+Inspect `result.getMetadata().getAsJsonObject("engineeringIntake")` on success. The
+`materialPaths` entry keyed by `HP-tie` contains the ordered edge IDs, source reference and consumer.
+A pressure indicator attached through `HAS_PORT` to a process tap that `MEASURES` the line appears
+in `measurements` under its register ID with the value `HP.liquidOut`. It consumes no flow.
+This records the measurement location only. Signal and energy coupling require separate qualification.
+
+Run `SteadyMaterialProjectionTest` in the MCP server module for the complete examples. The tests compare
+the two-sheet model at 2.5 kg/s with explicit canonical wiring and check gas, oil and water ports on
+the three-phase case. The graph must already be merged and use explicit material roles. This method
+does not pair raw off-page symbols, infer hydraulic losses, or infer controller actions.
+
 ## Complete executable example
 
-This Java 8 example creates a controlled methane feed, evaluates normal and maximum absolute-pressure cases, and
+This Java 17 example creates a controlled methane feed, evaluates normal and maximum absolute-pressure cases, and
 retains the governing value without mutating the source process. Temperature is in K, pressure is absolute bara, and
 mass flow is in kg/h.
 

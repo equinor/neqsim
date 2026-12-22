@@ -68,9 +68,25 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
    * screening studies independent of the detailed air-compressor / expander pressure-ratio assumptions. The default of
    * 0 keeps the detailed Brayton-cycle power balance.
    */
-  private double thermalEfficiency = 0.0;
+  private volatile double thermalEfficiency = 0.0;
+
+  /** Last successful detailed-cycle result, kept separate from the simple-cycle input. */
+  private volatile double calculatedThermalEfficiency;
 
   public double power = 0.0;
+
+  /** Fuel lower heating value rate used by the current turbine calculation, in W. */
+  private volatile double fuelEnergyInput;
+
+  /**
+   * Returns the fuel input on the same basis as the turbine efficiency, without another ISO 6976 calculation. The
+   * detailed combustor uses the 0 C reference, while specified efficiency and power demand use 15.55 C.
+   *
+   * @return lower heating value rate in W
+   */
+  public double getFuelEnergyInput() {
+    return fuelEnergyInput;
+  }
 
   /**
    * Required net shaft/electric power in Watts for the inverse (power-demand) mode. When {@link #powerDemandMode} is
@@ -335,6 +351,8 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    calculatedThermalEfficiency = 0.0;
+    fuelEnergyInput = 0.0;
     EnergyPort shaftPowerPort = getEnergyPort("shaftPower");
     if (shaftPowerPort.isConnected() && shaftPowerPort.getMode() == EnergyPortMode.SPECIFICATION) {
       requiredPower = shaftPowerPort.getPowerMagnitude();
@@ -374,6 +392,7 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
     calorificValue.calculate();
     double heatOfCombustion = calorificValue.getValue("InferiorCalorificValue") * 1000.0
         * inStream.getFlowRate("mole/sec");
+    fuelEnergyInput = heatOfCombustion;
     thermoSystem.init(2);
     double targetEnthalpy = airCompressor.getOutletStream().getFluid().getEnthalpy() + thermoSystem.getEnthalpy()
         + heatOfCombustion;
@@ -425,11 +444,16 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
     // Use the legacy 15.55 C combustion reference on a molar basis.
     if (thermalEfficiency > 0.0) {
       double fuelHeat = getFuelMolarLCV() * inStream.getFlowRate("mole/sec");
+      fuelEnergyInput = fuelHeat;
       power = thermalEfficiency * fuelHeat;
       this.heat = fuelHeat - power;
     }
     publishEnergyPorts();
     setCalculationIdentifier(id);
+    if (thermalEfficiency == 0.0 && Double.isFinite(heatOfCombustion) && heatOfCombustion > 0.0
+        && Double.isFinite(power)) {
+      calculatedThermalEfficiency = power / heatOfCombustion;
+    }
   }
 
   /**
@@ -460,6 +484,7 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
     inStream.run(id);
     double lcvMolar = getFuelMolarLCV(); // J/mol
     double fuelHeat = requiredPower / thermalEfficiency; // W
+    fuelEnergyInput = fuelHeat;
     double requiredMolarFlow = lcvMolar > 0.0 ? fuelHeat / lcvMolar : 0.0; // mol/s
     inStream.setFlowRate(requiredMolarFlow, "mole/sec");
     inStream.run(id);
@@ -783,11 +808,21 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
   }
 
   /**
-   * Get the simple-cycle thermal efficiency used to report net shaft power.
+   * Returns the specified efficiency or the net shaft power divided by fuel LHV from the detailed run. Use
+   * {@link #getSpecifiedThermalEfficiency()} to inspect the configuration.
    *
-   * @return thermal efficiency (0 = disabled, detailed Brayton-cycle balance used)
+   * @return net thermal efficiency, or zero before a detailed result is available
    */
   public double getThermalEfficiency() {
+    return thermalEfficiency > 0.0 ? thermalEfficiency : calculatedThermalEfficiency;
+  }
+
+  /**
+   * Returns the simple-cycle input without substituting a calculated result.
+   *
+   * @return specified efficiency, or zero for detailed operation
+   */
+  public double getSpecifiedThermalEfficiency() {
     return thermalEfficiency;
   }
 
@@ -802,16 +837,18 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
     if (thermalEfficiency < 0.0 || thermalEfficiency > 1.0) {
       throw new IllegalArgumentException("thermal efficiency must be between 0 and 1");
     }
+    calculatedThermalEfficiency = 0.0;
     this.thermalEfficiency = thermalEfficiency;
   }
 
   /**
-   * Get the heat rate implied by the current simple-cycle thermal efficiency.
+   * Get the heat rate implied by the specified or calculated net thermal efficiency.
    *
-   * @return heat rate in kJ of fuel (LHV) per kWh of net shaft power, or {@link Double#NaN} when no efficiency is set
+   * @return heat rate in kJ of fuel (LHV) per kWh of net shaft power, or {@link Double#NaN} without positive efficiency
    */
   public double getHeatRate() {
-    return thermalEfficiency > 0.0 ? 3600.0 / thermalEfficiency : Double.NaN;
+    double efficiency = getThermalEfficiency();
+    return efficiency > 0.0 ? 3600.0 / efficiency : Double.NaN;
   }
 
   /**
@@ -824,6 +861,7 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
     if (heatRateKJperKWh <= 0.0) {
       throw new IllegalArgumentException("heat rate must be positive");
     }
+    calculatedThermalEfficiency = 0.0;
     this.thermalEfficiency = 3600.0 / heatRateKJperKWh;
   }
 

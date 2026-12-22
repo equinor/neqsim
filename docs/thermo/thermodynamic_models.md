@@ -207,6 +207,27 @@ at 5–60 °C. An opt-in, caloric-data-fitted water alpha is available through
 | 2B | 1 donor + 1 acceptor | Alcohols |
 | CR-1 | Cross-association | Water-MEG, Water-methanol |
 
+**Pure methanol and the liquid branch.** In simplified SRK-CPA, the generic
+cubic volume-to-covolume threshold can be crossed while methanol is still
+a compressed liquid. For pure methanol below its critical temperature, a
+root below the component critical volume keeps the polar liquid label
+(`aqueous`). The label selects liquid transport correlations. It does not
+imply that the feed contains water. At 50 bara the CPA bubble temperature
+is about 486.2 K, so the 190–200 °C interval is on the liquid side.
+
+**Choosing methanol–water interaction parameters.** For this binary,
+`SystemSrkCPAstatoil` with mixing rule 10 uses the CPA interaction value
+$k_{ij}=-0.153$ from `INTER.csv` (row ID 7225). The zero cross-association
+type selects the geometric mean of the two self-association strengths
+(Elliott combining rule, ECR) in `CPAMixingRuleHandler`. This differs
+from the CR-1 option in the table. The numerical value and combining rule
+match the binary freezing-curve fit in [Folas (2007), Chapter 2, pp. 29–31 and
+Fig. 2.8](https://backend.orbit.dtu.dk/ws/portalfiles/portal/123926886/CDocuments_and_SettingsalbDesktopPh.D._Georgios_K._Folas.pdf.pdf#page=50).
+The row does not record its original regression dataset. A fit to solid–liquid
+equilibrium need not predict atmospheric distillation accurately. For a VLE
+study, check both bubble temperatures and vapor compositions against
+independent measurements and keep any refit local to that study.
+
 **Trace associating components and the volume root.** A component keeps its
 association sites in a phase where it is depleted, so one phase can hold water in
 bulk and CO2 or a glycol at a mole fraction of $10^{-30}$. Each row of the
@@ -517,6 +538,15 @@ derivatives `getdrhodP()` and `getdrhodT()` therefore return (kg/m3)/bar and (kg
 The utility `NeqSimSpanWagner.getPressureDerivatives(T, rho)` accepts Kelvin and mol/m3
 and returns `[dP/dT, dP/drho]` in Pa/K and Pa/(mol/m3), without another density solve.
 
+For pure ammonia, `PhaseAmmoniaEos.getViscosity()` returns Pa·s. It evaluates the
+[Monogenidou, Assael and Huber (2018) correlation](https://doi.org/10.1063/1.5036724)
+using the molar density of the selected Gao EOS branch. The correlation includes a
+dilute-gas term, an initial-density correction and a residual term. Its published
+range extends from the triple point to 725 K at pressures up to 50 MPa. Outside
+this range the result is an extrapolation. For example, at 30 bara the viscosity
+is about 25.14 µPa·s at 700 K. The value at 773.15 K (27.54 µPa·s) lies outside
+the published temperature range. These values concern pure ammonia only.
+
 For pure ammonia, `PhaseAmmoniaEos.getGibbsEnergy()` returns extensive Gibbs energy
 in J. Divide by the phase mole count for J/mol. With enthalpy in J/mol and entropy
 in J/(mol K), its Helmholtz relation is $g = h - Ts$ at the same temperature in K.
@@ -534,6 +564,62 @@ root and the label is not changed. TP flashes on 15 isobars from 0.1 to 1000 bar
 2026-12-12) agree with CoolProp 8.1.0 within 3e-5 in density and 0.3 J/(kg K) in entropy,
 with liquid and gas labels matching below the critical temperature. Saturation, two-phase
 flashes and transport properties were not part of that comparison.
+
+### Simplified SRK-CPA for ammonia
+
+The stock ammonia row duplicates methanol's 2B parameter set. For that exact
+set, `ComponentSrkCPAs` uses the ammonia fit of
+[Aasen et al. (2024)](https://doi.org/10.1016/j.fluid.2024.114125) with the
+simplified radial distribution function. The values correspond to
+[Thermopack's ammonia CPA-5 entry](https://github.com/thermotools/thermopack/blob/ae68b6d9beb598f8bbfa1da3b04374454741c6c8/fluids/Ammonia.json#L206-L220).
+
+| Quantity | Value |
+| --- | --- |
+| Attraction parameter at the critical temperature | 0.21956 Pa m⁶/mol² |
+| Co-volume | 20.137 cm³/mol |
+| Alpha parameter | 1.0899 |
+| Association energy | 5823 J/mol |
+| Dimensionless association volume | 0.71921 |
+
+At −5 °C and 2.9 bara, `SystemSrkCPAstatoil` gives a gas density of
+2.308 kg/m³. The pure ammonia reference EOS gives 2.330 kg/m³. The regression
+checks saturation and phase selection from −20 to 80 °C. The fit also applies
+to ammonia in mixtures using this component class. Binary interaction
+parameters are unchanged and require separate mixture validation.
+Other CPA component classes and custom parameter sets retain their own data.
+
+### Ammonia refrigeration flash specifications
+
+`SystemAmmoniaEos` starts with one mole of ammonia. Calling
+`addComponent("ammonia", 1.0)` brings the inventory to two moles. The one-argument
+`PSflash` and `PHflash` methods expect total entropy (J/K) and enthalpy (J).
+For molar targets, pass the unit with the value. This keeps the following
+calculation independent of feed amount.
+
+```python
+from neqsim import jneqsim
+
+fluid = jneqsim.thermo.system.SystemAmmoniaEos(268.15, 2.9064)
+ops = jneqsim.thermodynamicoperations.ThermodynamicOperations(fluid)
+ops.TPflash()
+fluid.initProperties()
+entropy = fluid.getEntropy("J/molK")
+fluid.setPressure(13.5)
+ops.PSflash(entropy, "J/molK")  # isentropic discharge near 107.38 °C
+fluid.setTemperature(303.15)
+ops.TPflash()
+fluid.initProperties()
+enthalpy = fluid.getEnthalpy("J/mol")
+fluid.setPressure(2.9064)
+ops.PHflash(enthalpy, "J/mol")
+fluid.initProperties()
+assert fluid.getNumberOfPhases() == 2
+assert abs(fluid.getTemperature("C") + 10.0) < 0.01
+```
+
+The expansion has a vapor mole fraction near 0.1447. The saturation calculation
+uses the current liquid and vapor fugacity coefficients to find the two endpoints.
+These checks apply to the pure ammonia reference model only.
 
 ---
 
@@ -1014,7 +1100,7 @@ fluid.autoSelectMixingRule();  // Automatically sets appropriate mixing rule
 | `SystemPrCPA` | CPA | PR-CPA |
 | `SystemUMRCPAEoS` | CPA | UMR-CPA |
 | `SystemPCSAFT` | SAFT | PC-SAFT |
-| `SystemPCSAFTa` | SAFT | PC-SAFT variant |
+| `SystemPCSAFTa` | SAFT | PC-SAFT with self- and cross-association. For components with site schemes and SAFT association parameters, site balances are solved at each trial volume for residual Helmholtz energy, pressure and fugacity coefficients. |
 | `SystemGERG2008Eos` | Reference | GERG-2008 (ISO 20765-2) |
 | `SystemGERG2004Eos` | Reference | GERG-2004 (older version) |
 | `SystemGERGwaterEos` | Reference | GERG with water |

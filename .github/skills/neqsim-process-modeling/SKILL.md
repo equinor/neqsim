@@ -1,7 +1,7 @@
 ---
 name: neqsim-process-modeling
 description: "Process modeling and flowsheet construction patterns for NeqSim. USE WHEN: building executable NeqSim process simulations, ProcessSystem flowsheets, or runnable process models with streams, separators, compressors, heat exchangers, valves, pumps, distillation columns, recycles, adjusters, topology checks, result extraction, and engineering validation - for example a multi-stage gas compression train with intercooling, an HP/LP separation train, or a gas treatment unit."
-last_verified: "2026-11-21"
+last_verified: "2026-12-20"
 ---
 
 # NeqSim Process Modeling Skill
@@ -44,10 +44,27 @@ specialists such as mechanical design, safety, plant data, and reporting.
    `makeRecycles()` or `setAutoRecycles(true)` for supported mixer/manifold loops.
    For coupled models, check the boolean from `runUntilConverged(n)` and retain
    residual/iteration evidence. A returned `run()` call is not convergence proof.
+   A passing `runProcess` quality gate or external mass balance cannot prove
+   internal recycle closure. Compare each calculated return with the tear guess
+   used in that iteration (component rates, temperature and pressure). Do not
+   compare two aliases of the updated stream. If evidence is unavailable, mark
+   closure unverified. For abrupt circulation changes, repeat from an independent
+   initialization and check equipment capacity before accepting the point.
+   Where supported, use `Recycle.setComponentTolerance(name, fraction)` for a
+   circulating trace species. Check `getComponentFlowResidual(name)` after
+   solving. An unavailable value leaves that comparison unverified. See
+   [recycle diagnostics](../../../docs/process/equipment/util/recycles.md).
 6. **Validate each accepted case**: external total/component balances, energy
    closure where heat/work matters, phase identity, feasible equipment limits,
    independent benchmark and repeat/nearby-point behavior. Missing evidence
    stays incomplete; never insert zero as a closure result.
+   For a solved steady process, use `ComponentFateReport.forProcess(process, componentName)`
+   to discover external streams and read component and phase rates independently.
+   Review its undeclared-port and unconnected-stream diagnostics; use `forBoundary`
+   when the boundary must be explicitly selected. Undefined zero-inlet percentages
+   remain null. This snapshot does not prove internal recycle convergence or add
+   passive salt transport. See the [component fate guide](../../../docs/process/component_fate_report.md)
+   and its executable `ComponentFateReportDocumentationTest`.
 7. **Deliver reusable outputs** with explicit units, inputs, version, assumptions,
    data gaps, failed cases and validation evidence. Store notebooks/scripts in
    the task folder; publish sanitized examples only when requested.
@@ -58,7 +75,22 @@ screening case may use labeled assumptions; an asset-specific verdict must
 identify missing decision-critical data. A thermodynamic operating-point model
 can answer duties without establishing installed capacity or safe operation.
 
+## Native aqueous tracer workflows
+
+For conservative salt or aqueous markers in a molecular-EOS process, check runtime
+availability of `Stream.setAqueousTracer` and follow the
+[native tracer guide](../../../docs/process/aqueous_tracer_transport.md).
+Use `AqueousTracerProcessSupport.requireSupported(process)` before the solve;
+never substitute an external feed-minus-products salt ledger for native transport.
+Check all actual outlet tracer and water-component amounts, dry/rewet behavior,
+and raw `Recycle.getAqueousTracerResidual` evidence. Preserve the explicit
+concentration/reference-volume basis. Unsupported equipment, electrolyte properties,
+density coupling and dynamic vessel tracer residence times remain unqualified.
+
 ## Modeling Choices
+
+Use `waterOut` for the three-phase separator water product. Repeated references
+share the same stream after JSON reload; use a splitter to allocate flow.
 
 | Situation | Recommended Pattern |
 |-----------|---------------------|
@@ -115,6 +147,22 @@ Source geometry and Cv from the line list, valve/choke datasheets, and instrumen
 index; maps from vendor curve sheets; limits from datasheets + piping class. For
 the governed enterprise checklist and readiness gates use
 `enterprise-process-model-build-verify` (`target_fidelity="optimization_ready"`).
+
+For MCP `runProcess` balances without composition arrays, set `includeStreamSummary`
+instead of `includeOperatingReport`. Read the same stream keys and check
+`truncation.omitted`. Request `includeDesignReport` explicitly in compact mode.
+See the [MCP guide](../../../docs/integration/mcp_server_guide.md).
+
+For a large MCP `runProcess` result, request `includeOperatingReport` in the process
+definition and check `truncation.omitted` before reading `operatingReport.streams`.
+For a `ProcessModel`, read `operatingReport[area].streams` for each named area.
+The table takes priority over the default report but can itself exceed the byte limit.
+Use `manageSession` with `getValues` for batched reads on the same solved process.
+
+For single-process `runProcess` screening, use per-compressor `compressorChart.generate`
+with `ratedSpeed` (rpm) and `numberOfSpeeds`, or select a named `template`.
+Keep global auto-sizing disabled. Verify duty, map coverage and the exported speed
+lines. Preserve screening provenance on replay and use qualified curves for rating.
 
 For MCP `runProcess` compressor protection, keep embedded compressor
 `antiSurge` as screening control only. Use root-level `antiSurgeSystems` when
@@ -223,6 +271,11 @@ plant.setAutoRecycles(True)             # or let run()/runUntilConverged() do it
 
 ## Required Checks
 
+For a process-model agent reading several quantities from one solved state, pass
+`getSimulationVariable` a JSON array encoded as the address string. Use the
+[MCP guide](../../../docs/integration/mcp_server_guide.md) for units and limits.
+Check both the envelope and each reading before calculating balances.
+
 - Temperatures and pressures use explicit units in setters.
 - Fluids have a mixing rule before simulation.
 - Branching streams use cloned fluids or well-defined equipment outlet streams.
@@ -231,9 +284,17 @@ plant.setAutoRecycles(True)             # or let run()/runUntilConverged() do it
 - `getInletStreams()` and `getOutletStreams()` contain every externally connected,
   live stream. Their entries remain object-identical across reruns so downstream
   equipment never retains a stale product reference.
-- After solving a phase separator or column, verify the gas outlet contains a gas
-  phase, the liquid outlet contains an oil/liquid/aqueous phase, and total plus
-  per-component balances close. Getter existence alone is not product validation.
+- After solving a separator or column, verify the expected phases in each flowing
+  outlet. Check total and component balances across all products, including the
+  negligible flows used for absent phases. A stream getter alone cannot verify a split.
+- On a dry `ThreePhaseSeparator`, two distinct liquids can both be `OIL`. Use the
+  full oil stream for the balance and inspect its active phases by index to
+  distinguish the two inventories.
+- For adiabatic `GibbsReactor` studies with reviewed formation data, select
+  `setUseFormationEnthalpyBalance(true)` before running. Check `hasConverged()`,
+  `getAdiabaticEnergyResidual()` in W and each element balance. A passing
+  element-derived mass check can coexist with a failed stream-mass check
+  when component molar masses are rounded. Report both.
 - Every equipment item has a unique name inside the process.
 - Recycles and adjusters are added after their connected equipment.
 - **Pick the separator class by orientation, or set it explicitly.** Gas-capacity
@@ -339,6 +400,9 @@ of percent.
 - `neqsim-input-validation` — pre-simulation physical bounds and component checks.
 - `neqsim-troubleshooting` — flash and process convergence recovery.
 - `neqsim-process-extraction` — JSON builder and route extraction from documents.
+  For `SimpleTEGAbsorber`, list wet gas then lean solvent in `inlets`; use
+  `gasOut` and `liquidOut`. Column `condenserTemperature` and `reboilerTemperature`
+  accept kelvin or a value/unit pair such as `[200, "C"]`.
 - `neqsim-notebook-patterns` — executable notebook structure and devtools setup.
 - `neqsim-process-safety` — barrier, HAZOP, LOPA and SIL framing for the safety
   step above.

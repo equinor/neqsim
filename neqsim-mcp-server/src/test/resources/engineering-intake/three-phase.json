@@ -1,0 +1,32 @@
+{
+  "autoRun": true,
+  "fluid": {
+    "model": "SRK",
+    "temperature": 298.15,
+    "pressure": 40,
+    "mixingRule": "classic",
+    "multiPhaseCheck": true,
+    "components": {
+      "methane": 0.7,
+      "n-heptane": 0.2,
+      "water": 0.1
+    }
+  },
+  "process": [
+    {
+      "type": "Stream",
+      "name": "feed",
+      "properties": {
+        "flowRate": [
+          10000,
+          "kg/hr"
+        ]
+      }
+    },
+    {
+      "type": "ThreePhaseSeparator",
+      "name": "V101",
+      "inlet": "feed"
+    }
+  ]
+}

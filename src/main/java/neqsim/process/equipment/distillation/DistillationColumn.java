@@ -74,6 +74,8 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
   private static final double DEFAULT_TEMPERATURE_TOLERANCE = 2.0e-2;
   /** Recommended base mass balance tolerance for adaptive defaults. */
   private static final double DEFAULT_MASS_BALANCE_TOLERANCE = 1.6e-2;
+  /** Relative external closure required by default after side-draw products have been reconciled. */
+  private static final double DEFAULT_SIDE_DRAW_PRODUCT_TOLERANCE = 1.0e-6;
   /** Recommended base enthalpy balance tolerance for adaptive defaults. */
   private static final double DEFAULT_ENTHALPY_BALANCE_TOLERANCE = 1.6e-2;
   /** Default scaled MESH residual tolerance when residual gating is enabled. */
@@ -4131,31 +4133,6 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
     lastNaphtaliBlockLinearSolveCount = solver.getLastBlockLinearSolveCount();
     lastNaphtaliDenseLinearSolveCount = solver.getLastDenseLinearSolveCount();
     lastNaphtaliLinearSolveTimeSeconds = solver.getLastLinearSolveTimeSeconds();
-  }
-
-  /**
-   * Return the smaller of two finite values, or the finite value when only one is finite.
-   *
-   * @param first first candidate value
-   * @param second second candidate value
-   * @return finite minimum, or zero if neither value is finite
-   */
-  private double finiteMinimum(double first, double second) {
-    if (Double.isFinite(first) && Double.isFinite(second)) {
-      return Math.min(first, second);
-    }
-    return finiteOr(first, finiteOr(second, 0.0));
-  }
-
-  /**
-   * Return a fallback for non-finite values.
-   *
-   * @param value value to inspect
-   * @param fallback fallback value
-   * @return value when finite, otherwise fallback
-   */
-  private double finiteOr(double value, double fallback) {
-    return Double.isFinite(value) ? value : fallback;
   }
 
   /**
@@ -10294,16 +10271,6 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
   }
 
   /**
-   * Compute the average absolute temperature residual across all trays. The residual is the difference between the
-   * tray's stored temperature and its thermo system temperature after a flash.
-   *
-   * @return average absolute temperature change per tray (K)
-   */
-  private double computeTemperatureResidual() {
-    return computeTemperatureResidual(captureStoredTrayTemperatures());
-  }
-
-  /**
    * Capture current tray thermodynamic temperatures.
    *
    * @return current tray thermodynamic temperatures in Kelvin
@@ -10312,19 +10279,6 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
     double[] temperatures = new double[numberOfTrays];
     for (int i = 0; i < numberOfTrays; i++) {
       temperatures[i] = trays.get(i).getThermoSystem().getTemperature();
-    }
-    return temperatures;
-  }
-
-  /**
-   * Capture tray stored temperatures.
-   *
-   * @return tray stored temperatures in Kelvin
-   */
-  private double[] captureStoredTrayTemperatures() {
-    double[] temperatures = new double[numberOfTrays];
-    for (int i = 0; i < numberOfTrays; i++) {
-      temperatures[i] = trays.get(i).getTemperature();
     }
     return temperatures;
   }
@@ -11667,7 +11621,8 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
   }
 
   /**
-   * Access the configured relative mass balance tolerance.
+   * Access the configured relative mass balance tolerance for tray convergence. With default tolerances, columns with
+   * side draws also require the final external product balance to close within 1 ppm of feed mass flow.
    *
    * @return mass balance tolerance
    */
@@ -13331,7 +13286,8 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
   }
 
   /**
-   * Set mass balance convergence tolerance.
+   * Set the relative mass balance convergence tolerance for both tray and external product balances. An explicit value
+   * replaces the default side-draw product closure threshold.
    *
    * @param tol the tolerance
    */
@@ -14177,6 +14133,18 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
       setLastSolveStatus(SolveStatus.FAILED, "Residual convergence gates were not satisfied");
       return;
     }
+    // The adaptive tray tolerance can exceed 2%. Reconciliation cannot remove excess material
+    // already withdrawn in side products by reducing terminal component flows below zero.
+    // Check the public mass balance separately, without tightening the inner iteration tolerance.
+    if (!massBalanceToleranceCustomized && lastMassResidual > DEFAULT_SIDE_DRAW_PRODUCT_TOLERANCE
+        && hasActiveSideDrawFractions()) {
+      double productError = getExternalMassBalanceError();
+      if (!Double.isFinite(productError) || productError > DEFAULT_SIDE_DRAW_PRODUCT_TOLERANCE) {
+        setLastSolveStatus(SolveStatus.FAILED, "External side-draw product mass imbalance " + productError + " exceeds "
+            + DEFAULT_SIDE_DRAW_PRODUCT_TOLERANCE);
+        return;
+      }
+    }
     if (productReconciled) {
       if (!isEffectiveMeshResidualToleranceEnforced()) {
         setLastSolveStatus(SolveStatus.RECONCILED_PRODUCTS,
@@ -14408,6 +14376,12 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
     updateProductStreamFromComponentMoles(gasOutStream, balancedTopProductComponentMoles, id);
     updateProductStreamFromComponentMoles(liquidOutStream, balancedBottomProductComponentMoles, id);
 
+    if (hasReboiler && !hasCondenser && !materialChange && bottomTraySystem.getNumberOfPhases() == 1
+        && bottomTraySystem.hasPhaseType("oil")) {
+      tryPreservingReboilerDraw(topProductComponentMoles, bottomProductComponentMoles, balancedTopProductComponentMoles,
+          balancedBottomProductComponentMoles);
+    }
+
     // Per-component scaling can shift a borderline bottom composition across the dew-point
     // boundary at the reboiler T/P, leaving the bottom stream single-phase gas. When that
     // happens, retry with a uniform scalar scale that preserves the oil-phase composition
@@ -14444,6 +14418,63 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
       materialChange = true;
     }
     return materialChange;
+  }
+
+  /**
+   * Retry a balanced stripper split if component scaling pushed the saturated reboiler draw across its bubble point.
+   *
+   * <p>
+   * The two terminal flows have one material balance per component. Preserve the original liquid draw and assign the
+   * remaining component inventory to the overhead. Try this only when the vapor amount can be accounted for by the
+   * correction itself. Both products must independently flash to the intended phases at their own conditions.
+   * </p>
+   *
+   * @param rawTop component molar flows in the top tray vapor
+   * @param rawBottom component molar flows in the reboiler liquid
+   * @param balancedTop proportionally reconciled overhead component molar flows
+   * @param balancedBottom proportionally reconciled bottoms component molar flows
+   */
+  private void tryPreservingReboilerDraw(double[] rawTop, double[] rawBottom, double[] balancedTop,
+      double[] balancedBottom) {
+    SystemInterface bottoms = liquidOutStream.getThermoSystem();
+    if (bottoms.getNumberOfPhases() != 2 || !bottoms.hasPhaseType("gas") || !bottoms.hasPhaseType("oil")) {
+      return;
+    }
+    double vaporFraction = bottoms.getPhaseFraction("gas", "mole");
+    if (!Double.isFinite(vaporFraction) || vaporFraction <= TERMINAL_PRODUCT_TRACE_PHASE_FRACTION) {
+      return;
+    }
+
+    double correction = 0.0;
+    double[] overhead = new double[rawTop.length];
+    double overheadTotal = 0.0;
+    for (int i = 0; i < rawTop.length; i++) {
+      double adjustment = balancedBottom[i] - rawBottom[i];
+      correction += Math.abs(adjustment);
+      overhead[i] = balancedTop[i] + adjustment;
+      if (!Double.isFinite(overhead[i]) || overhead[i] < 0.0 || !Double.isFinite(rawBottom[i]) || rawBottom[i] < 0.0) {
+        return;
+      }
+      overheadTotal += overhead[i];
+    }
+    if (overheadTotal <= 1.0e-20 || vaporFraction * bottoms.getTotalNumberOfMoles() > correction
+        || componentMolesMateriallyDiffer(rawTop, overhead)) {
+      return;
+    }
+
+    try {
+      SystemInterface liquid = flashProductFromComponentMoles(liquidOutStream, rawBottom);
+      if (liquid.getNumberOfPhases() != 1 || !liquid.hasPhaseType("oil")) {
+        return;
+      }
+      SystemInterface vapor = flashProductFromComponentMoles(gasOutStream, overhead);
+      if (vapor.getNumberOfPhases() == 1 && vapor.hasPhaseType("gas")) {
+        liquidOutStream.setThermoSystem(liquid);
+        gasOutStream.setThermoSystem(vapor);
+      }
+    } catch (RuntimeException ex) {
+      logger.debug("Retaining the proportionally balanced products after a failed reboiler draw trial", ex);
+    }
   }
 
   /**
@@ -14499,6 +14530,18 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
    * @param id calculation identifier to assign after the update
    */
   private void updateProductStreamFromComponentMoles(StreamInterface productStream, double[] componentMoles, UUID id) {
+    productStream.setThermoSystem(flashProductFromComponentMoles(productStream, componentMoles));
+    productStream.setCalculationIdentifier(id);
+  }
+
+  /**
+   * Flash a proposed product inventory at the stream conditions without modifying the published stream.
+   *
+   * @param productStream stream defining the model, temperature and pressure
+   * @param componentMoles component molar flows
+   * @return initialized equilibrium product
+   */
+  private SystemInterface flashProductFromComponentMoles(StreamInterface productStream, double[] componentMoles) {
     SystemInterface balancedSystem = productStream.getThermoSystem().clone();
     double productTemperature = productStream.getTemperature("K");
     double productPressure = productStream.getPressure("bara");
@@ -14510,8 +14553,7 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
     operations.TPflash();
     balancedSystem.init(3);
     balancedSystem.initProperties();
-    productStream.setThermoSystem(balancedSystem);
-    productStream.setCalculationIdentifier(id);
+    return balancedSystem;
   }
 
   /**

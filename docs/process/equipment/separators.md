@@ -34,6 +34,34 @@ Without an explicit retention-time setter, sizing enforces the loaded oil retent
 and the water minimum when an aqueous phase is present. These are preliminary cylindrical-volume
 checks; detailed level geometry and separation performance still require their dedicated methods.
 
+### Calculate a wall and weight at specified separator dimensions
+
+For a standard two- or three-phase separator, `calcDesign()` selects new dimensions.
+For a single calculation at supplied dimensions, set the diameter and tangent length
+on the separator and call `calcDesignForSpecifiedGeometry()`. Both objects share the
+same dimensions, so set them again if a sizing pass has already replaced them.
+
+```java
+separator.setInternalDiameter(2.8); // m
+separator.setSeparatorLength(11.2); // m
+separator.run();
+SeparatorMechanicalDesign design = separator.getMechanicalDesign();
+design.setMaxOperationPressure(60.0, "bara");
+design.setMaxOperationTemperature(70.0, "C");
+design.calcDesignForSpecifiedGeometry();
+```
+
+Supply the project operating envelope explicitly. The example values are illustrative.
+Check `wallThicknessBasis` in `design.toJson()` for the pressure, material stress, joint
+efficiency and allowance used by the standard calculation. The method recalculates the
+wall even if one was imported. It uses the horizontal design liquid area fraction for
+gas capacity and the full cross-section for vertical gas capacity. It skips liquid
+retention sizing, so verify retention, operating levels and separation separately.
+
+The option applies to this call only. Running `calcDesign()`, automatic sizing or a
+system design and cost pass afterwards can replace the dimensions. Specialised equipment
+such as gas scrubbers uses its own design routines.
+
 ## Table of Contents
 
 - [Overview](#overview)
@@ -70,6 +98,14 @@ checks; detailed level geometry and separation performance still require their d
 ## Separator Types
 
 ### Two-Phase Separator
+
+`Separator` has one gas outlet and one combined liquid outlet. A flash can
+produce two distinct liquids with the same phase type, for example a
+hydrocarbon-rich liquid and a CO₂-rich liquid both labelled `oil`. Both
+contribute to the liquid outlet, even with multiphase checking disabled.
+If no gas forms, the liquid outlet carries the entire feed. Use the outlet's
+total flow for the liquid balance. Looking up a phase by name returns only
+the first matching phase.
 
 ```java
 import neqsim.process.equipment.separator.Separator;
@@ -142,7 +178,14 @@ StreamInterface condensate = scrubber.getLiquidOutStream();
 
 The `ThreePhaseSeparator` extends `Separator` and separates a multiphase feed into three outlet streams: gas, oil, and water (aqueous). During `run()`, it temporarily enables the thermodynamic multiphase check for its internal flash and restores the cloned fluid setting afterward. Calling `setMultiPhaseCheck(true)` on the feed is therefore not a separator prerequisite; use it when the upstream feed itself must be initialized or inspected as multiphase. Distinct oil and aqueous phases still depend on the selected thermodynamic model, composition, temperature, and pressure.
 
-The steady three-phase separator initializes the separated oil outlet directly when it receives neither gas nor aqueous entrainment. For a hybrid EOS–GE fluid, the extracted oil retains its EOS oil role during initialization. It reflashes the oil outlet when either phase enters it, so any entrained inventory can equilibrate at the outlet conditions.
+A dry feed can separate into two liquids that both have phase type `OIL`, for example
+a hydrocarbon-rich liquid and a CO₂-rich liquid. The steady-state oil product retains
+both phases, with their individual compositions and amounts. Use the flow of
+`getOilOutStream()` for the total oil rate. For a phase breakdown, iterate over
+the active phases by index. A lookup by the name `oil` returns only the first match.
+Free aqueous liquid goes to the water outlet.
+
+The steady three-phase separator initializes the separated oil outlet directly when it receives neither gas nor aqueous entrainment. For a hybrid EOS–GE fluid, the extracted oil retains its EOS oil role during initialization. It reflashes the oil outlet when either phase enters it, so any entrained inventory can equilibrate at the outlet conditions. Changing an entrainment specification forces the next run to update the products even at unchanged inlet conditions.
 
 With entrainment, an outlet's name identifies its destination rather than a guaranteed single thermodynamic phase. For example, water entrained into the oil outlet can form a separate aqueous phase when that outlet is flashed. Retaining this split conserves the entrained component inventory and determines the outlet enthalpy used by downstream valves and other equipment.
 
@@ -290,10 +333,40 @@ void setEntrainment(double val, String specType, String specifiedStream,
 
 ### Specified Stream (`specifiedStream`)
 
-- **`"feed"`** - The fraction is relative to the feed stream composition
+- **`"feed"`** - The fraction is taken from the source phase present at transfer, not from the total mixed feed.
 - **`"product"`** - The fraction is relative to the outlet product stream composition
 
+For one product transfer with fraction $f$ between zero and one, the requested amount is
+$f/(1-f)$ times the receiving phase inventory on the selected basis. A 1 vol% specification
+therefore needs 1 m³ of free water per 99 m³ of oil. The calculation uses phase mass divided
+by density and transfers at most the available free water. Dissolved water is already part
+of the oil phase. Reflashing the outlet can redistribute the transferred components.
+
 > **Note:** When `specifiedStream` is `"product"`, `val` is clamped to the physical range: a value of `0` or less transfers nothing, and a value of `1` or more transfers the entire source phase. Use `"product"` when you want the entrainment expressed as a fraction of the receiving outlet stream (e.g., 0.5 mass% water-in-oil in the oil product).
+
+### Carry-over into produced water
+
+For a `ThreePhaseSeparator`, `setEntrainment(0.01, "mole", "feed", "oil", "aqueous")`
+transfers 1% of the oil-phase moles with their phase composition. Reverse the
+last two arguments for water in oil. Both phases must exist. All transfers on
+one vessel share `specifiedStream`; do not mix feed and product references.
+On the default three-phase path `setEfficiency`, `setLiquidCarryoverFraction`
+and `setGasCarryunderFraction` do not specify this split. Each stores its value
+and logs a warning on first use per three-phase separator.
+
+In process JSON use an array of objects under the separator's `properties`:
+
+```json
+{"entrainment":[{"value":0.01,"specType":"mole","specifiedStream":"feed",
+                 "phaseFrom":"oil","phaseTo":"aqueous"}]}
+```
+
+This models mechanical carry-over, not an increase in equilibrium solubility.
+The outlet does not retain a droplet tracer. Track the transferred oil separately
+from dissolved hydrocarbons; neither total aqueous hydrocarbons nor a feed
+fraction is a measured discharge concentration. For hydrocyclone and flotation
+feeds report dispersed oil in mg/L, the water flow, and the measurement source
+or the assumed transfer and its basis. Check treated and reject flows separately.
 
 ### Two-Phase Separator Entrainment
 
@@ -916,6 +989,128 @@ and the separator then rejects the step with a message saying the vessel is liqu
 level control can make the liquid outflow exceed the inflow: setpoint below the maximum level, an inlet
 valve minimum opening that passes less than the liquid outlet capacity.
 
+### Independent initial oil and aqueous inventories
+
+By default, `ThreePhaseSeparator.initializeTransientCalculation()` divides the
+selected total liquid volume between oil and water in proportion to their steady
+equilibrium phase volume rates. Both liquid phases therefore start with the same
+hydraulic residence time. A mechanical-design interface height alone does not
+replace those dynamic component inventories.
+
+For a known initial oil/water pad, select both volumes before transient
+initialization:
+
+```java
+separator.setInternalDiameter(3.6);       // m
+separator.setSeparatorLength(14.0);       // m
+separator.run();                         // solve the steady throughput first
+separator.setCalculateSteadyState(false);
+separator.setInitialLiquidPhaseVolumes(45.0, 33.0); // oil, aqueous; m3
+separator.initializeTransientCalculation();
+```
+
+The gas volume is the remaining cylindrical vessel volume. The initial inventory
+uses the equilibrium phase compositions and EOS phase volumes at the solved
+pressure and temperature. For component $i$, it forms
+
+$$n_{i,0}=\sum_{p\in\{gas,oil,aqueous\}}
+\frac{V_{p,0}}{\dot V_{p,feed}}\dot n_{i,p,feed}.$$
+
+Here the feed terms are the solved throughput system's phase quantities. Use
+those same phase volumes to calculate $\tau_p=V_{p,0}/\dot V_{p,feed}$;
+independently flashed outlet-stream volumetric rates use a different basis.
+The common pressure/temperature flash then establishes the initial equilibrium
+inventory. All subsequent steps retain the existing component and internal-energy
+balances and global equilibrium VU flash. The selected pad volumes are initial
+conditions; they do not hold the liquid levels fixed during the trajectory.
+
+Both inputs must be finite and nonnegative. A zero pad is allowed. Their sum must
+leave the existing minimum gas space, and a positive pad requires that phase in
+the solved feed. Only horizontal and vertical cylindrical vessels with one phase
+of each present gas/oil/aqueous type are covered. Invalid explicit initialization
+restores the previous vessel, outlets and initialization state and throws an
+actionable exception. After correcting the configuration, initialization may be
+retried. `clearInitialLiquidPhaseVolumes()` restores the original allocation
+before initialization; selecting or clearing pad volumes after initialization is
+rejected to prevent an implicit inventory replacement.
+
+`getInitialOilVolumeM3()` and `getInitialAqueousVolumeM3()` return the selected
+values, or `null` for the default. The selection participates in serialization
+and transient snapshots. Existing serialized objects without these fields retain
+the default allocation.
+
+### Component-aware adaptive error state
+
+`SeparatorTransientErrorStateProvider` supplies read-only numerical state for an
+initialized concrete `Separator` or `ThreePhaseSeparator`. It includes every
+component's total and gas/oil/aqueous inventory, phase volumes, internal energy,
+pressure, temperature, geometry volumes, outlet component/phase molar rates,
+outlet enthalpy rates and three-phase outlet flow fractions. Expected absent
+phases/components remain in the vector at zero; unexpected component identities
+or phase families are rejected.
+
+The caller supplies a positive absolute tolerance for each of eight units and
+one nonnegative relative tolerance. This example uses the explicit scales from
+the MEG refinement regression; each engineering study must select and validate
+its own scales:
+
+```java
+java.util.Map<String, Double> scales = new java.util.LinkedHashMap<>();
+scales.put("mol", 0.05);
+scales.put("mol/s", 1.0e-5);
+scales.put("m3", 1.0e-4);
+scales.put("J", 1000.0);
+scales.put("W", 100.0);
+scales.put("Pa", 10.0);
+scales.put("K", 1.0e-3);
+scales.put("1", 1.0e-5);
+SeparatorTransientErrorStateProvider provider =
+    new SeparatorTransientErrorStateProvider(separator, scales, 1.0e-4);
+TransientErrorStateBinding separatorBinding = provider.asBinding();
+```
+
+Add that binding to the existing three-argument
+`process.runTransientAdaptive(requestedDt, parentId, options)` policy. Every
+other participant, including feed streams, valves and attached controllers,
+still needs its own complete numerical provider. The provider changes no flash,
+timestep or automatic subdivision setting. The coordinator may accept less than
+the requested interval; advance scenario bookkeeping using its accepted duration.
+See the [numerical acceptance contract](../dynamic-capability-contract.md#opt-in-numerical-adaptive-acceptance)
+for rejection, rollback, event timing and cost.
+
+Pressure and level agreement alone cannot qualify composition transport.
+`ThreePhaseSeparatorMegAdaptiveTest` uses the six-unit CPA feed/valve/vessel case
+from [Colab issue 581](https://github.com/EvenSol/NeqSim-Colab/issues/581), with
+45 m3 oil and 33 m3 aqueous initial volumes. It compares a 1-to-500 kg/h MEG step
+at constant total mass flow, both with and without an upstream pressure step,
+against independently advanced 0.25 and 0.125 s references. Outlet breakthrough
+and recovery use common 0/20/40/60 s sampling, so integration-grid differences do
+not masquerade as a transport improvement. The regression records accepted and
+rejected steps and measured runtime; adaptive speedup is not assumed.
+
+The bounded local run completed all composition-only comparisons. Its 0.25 and
+0.125 s outlet MEG results differed by 0.00760%. Against the 0.125 s reference,
+the 20 s coarse result was 1.22863% high; numerical adaptive stepping was
+0.11166% high in outlet flow and 0.10294% high in common-grid recovery. The latter
+accepted 16 intervals and rejected two trials. The original automatic
+subdivision gave a 0.04309% outlet-flow difference with 72 internal substeps.
+These are accuracy/cost observations for this fixture and these explicit scales.
+
+The pressure-step fixed references also completed: 43.304111 kg/h at 0.25 s and
+43.300581 kg/h at 0.125 s, compared with 43.940203 kg/h for the 20 s coarse run.
+The local adaptive pressure trajectory remained incomplete at its bounded run
+limit; its accuracy and runtime are **not qualified by these results**. The full
+slow regression remains enabled for CI, and
+[qualification issue 6175](https://github.com/equinor/neqsim/issues/6175) stays
+open for the outstanding pressure-adaptive and physical-domain evidence.
+
+The inventory tests independently check component and energy balances, empty and
+tiny initial pads, vertical geometry, serialization, and rejected-step rollback.
+These cases cover an equilibrium CPA MEG transport model. Finite-rate interphase
+mass transfer, non-equilibrium phase compartments, severe drainage, reversed
+flow, other thermodynamic models and whole-plant adaptive coverage require their
+own physical and refinement evidence.
+
 ---
 
 ## Separation Efficiency
@@ -990,6 +1185,24 @@ double kFactor = separator.getGasLoadFactor();
 separator.setDesignGasLoadFactor(0.10);  // Typical for horizontal separator
 separator.setDesignGasLoadFactor(0.07);  // Typical for vertical scrubber
 ```
+
+### Operating height and design area
+
+On a horizontal vessel, `setLiquidLevel(0.7)` places the liquid surface at 70% of the
+diameter. Gas flows through the circular segment above it (about 25.2% of the section).
+The gas load, allowable flow, capacity assessment and superficial velocity use that area.
+Without an explicit height, the design **area fraction** still sets the available gas
+area. A vertical vessel uses its full cross-section. Sizing inputs remain unchanged.
+
+For a horizontal three-phase vessel the operating height replaces NLL in oil retention.
+The normal interface (NIL) stays fixed unless the liquid surface drops below it. Water
+then occupies all remaining liquid, with zero oil holdup. Both calculations use the
+effective liquid length. With only one liquid present it occupies the entire liquid
+segment. These are steady rating calculations, not a dynamic interface prediction.
+
+`calcKValueAtHLL()` continues to evaluate the separate high-level design case. The
+`gasLoadFactor` and `kValue` constraints can still have different limits. Compare
+the actual K values at the same height before comparing utilisation percentages.
 
 ### Dry Gas Handling
 

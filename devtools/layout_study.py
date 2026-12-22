@@ -20,7 +20,7 @@ from copy import deepcopy
 from pathlib import Path
 
 from layout_engine import check_layout, generate_layouts
-from layout_examples import demo_study
+from examples.layout_examples import demo_study
 from layout_inventory import build_inventory
 from layout_model import normalize_study, study_fingerprint
 
@@ -33,7 +33,7 @@ IMPLEMENTATION_MODULES = (
     "layout_engine",
     "layout_optimizer",
     "layout_routing",
-    "layout_examples",
+    "examples.layout_examples",
     "layout_process",
     "layout_inventory",
     "layout_drawings",
@@ -85,7 +85,7 @@ def _tool_fingerprint():
     directory = Path(__file__).resolve().parent
     hashes = {}
     for name in IMPLEMENTATION_MODULES:
-        path = directory / (name + ".py")
+        path = directory / (name.replace(".", os.sep) + ".py")
         hashes[name] = (
             hashlib.sha256(path.read_bytes()).hexdigest()
             if path.exists()

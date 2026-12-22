@@ -1,5 +1,8 @@
 package neqsim.process.processmodel;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -16,8 +19,11 @@ import neqsim.process.equipment.EquipmentFactory;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.capacity.EquipmentDesignData;
 import neqsim.process.equipment.compressor.AntiSurge;
+import neqsim.process.equipment.absorber.SimpleTEGAbsorber;
 import neqsim.process.equipment.compressor.Compressor;
+import neqsim.process.equipment.compressor.CompressorChartGenerator;
 import neqsim.process.equipment.compressor.CompressorChartInterface;
+import neqsim.process.equipment.compressor.CompressorCurveTemplate;
 import neqsim.process.equipment.compressor.CompressorDriver;
 import neqsim.process.equipment.compressor.DriverType;
 import neqsim.process.equipment.compressor.SafeSplineStoneWallCurve;
@@ -30,7 +36,10 @@ import neqsim.process.equipment.manifold.Manifold;
 import neqsim.process.equipment.subsea.PLEM;
 import neqsim.process.equipment.subsea.SubseaManifold;
 import neqsim.process.equipment.mixer.Mixer;
+import neqsim.process.equipment.powergeneration.gasturbine.GasTurbineCatalog;
+import neqsim.process.equipment.powergeneration.gasturbine.GasTurbineUnit;
 import neqsim.process.equipment.separator.Separator;
+import neqsim.process.equipment.separator.ThreePhaseSeparator;
 import neqsim.process.equipment.splitter.ComponentSplitter;
 import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.stream.Stream;
@@ -44,6 +53,9 @@ import neqsim.process.equipment.util.StreamTransition;
 import neqsim.process.equipment.util.SetPoint;
 import neqsim.thermo.component.ComponentEos;
 import neqsim.thermo.component.ComponentInterface;
+import neqsim.thermo.mixingrule.EosMixingRuleType;
+import neqsim.thermo.mixingrule.EosMixingRulesInterface;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPCSAFT;
@@ -117,6 +129,8 @@ public class JsonProcessBuilder {
 
   /** Warnings accumulated during build. */
   private final List<String> warnings = new ArrayList<>();
+  private final Map<String, JsonObject> pendingCharts = new LinkedHashMap<>();
+  private boolean autoRun;
 
   /**
    * Constructs a new JsonProcessBuilder.
@@ -169,6 +183,8 @@ public class JsonProcessBuilder {
   public SimulationResult buildFromJsonObject(JsonObject root, SystemInterface preBuiltFluid) {
     errors.clear();
     warnings.clear();
+    pendingCharts.clear();
+    autoRun = root.has("autoRun") && root.get("autoRun").getAsBoolean();
     transitions.clear();
     namedFluids.clear();
     namedEquipment.clear();
@@ -420,42 +436,10 @@ public class JsonProcessBuilder {
     }
 
     // Step 4: Optionally run
-    boolean autoRun = root.has("autoRun") && root.get("autoRun").getAsBoolean();
     if (autoRun) {
-      // A single process.run() iterates the internal recycle controller once.
-      // For flowsheets whose recycle tear streams are forward references
-      // (a recycle inlet produced by a downstream unit, wired in Pass 2),
-      // nested loops seeded at ~zero flow need several outer passes before
-      // they propagate real flow and converge — the same reason the reference
-      // notebooks loop run() when composing multi-area plants. Iterate a
-      // bounded number of outer passes and stop as soon as the process
-      // reports solved(). Each pass is guarded independently: a single unit
-      // that throws on an early pass (e.g. a loop-fed branch still seeded at
-      // zero flow) must not abort the whole run, otherwise later passes never
-      // get the chance to propagate flow into that branch and converge.
-      if (process.hasRecycles()) {
-        String lastRunError = null;
-        for (int pass = 0; pass < MAX_AUTORUN_PASSES; pass++) {
-          try {
-            process.run();
-            lastRunError = null;
-          } catch (Exception e) {
-            lastRunError = e.getMessage();
-          }
-          if (process.solved()) {
-            break;
-          }
-        }
-        if (lastRunError != null) {
-          warnings.add(
-              "process.run() threw on the final pass: " + lastRunError + " — partial results may still be available");
-        }
-      } else {
-        try {
-          process.run();
-        } catch (Exception e) {
-          warnings.add("process.run() threw: " + e.getMessage() + " — partial results may still be available");
-        }
+      boolean ran = runProcessPasses(process);
+      if (!pendingCharts.isEmpty()) {
+        generateScreeningCharts(process, root, ran);
       }
       for (StreamTransition transition : transitions) {
         String problem = transition.getMappingError();
@@ -478,6 +462,183 @@ public class JsonProcessBuilder {
     }
 
     return SimulationResult.success(process, null, warnings, metadata);
+  }
+
+  /**
+   * Run the bounded recycle loop for either the design duty or the mapped process. Forward references can start near
+   * zero. A later pass can recover once downstream units supply their recycle streams.
+   *
+   * @param process configured process
+   * @return true when the final pass returned without throwing
+   */
+  private boolean runProcessPasses(ProcessSystem process) {
+    if (!process.hasRecycles()) {
+      try {
+        process.run();
+        return true;
+      } catch (Exception e) {
+        warnings.add("process.run() threw: " + e.getMessage() + " — partial results may still be available");
+        return false;
+      }
+    }
+    String lastRunError = null;
+    for (int pass = 0; pass < MAX_AUTORUN_PASSES; pass++) {
+      try {
+        process.run();
+        lastRunError = null;
+      } catch (Exception e) {
+        lastRunError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+      }
+      if (process.solved()) {
+        break;
+      }
+    }
+    if (lastRunError != null) {
+      warnings
+          .add("process.run() threw on the final pass: " + lastRunError + " — partial results may still be available");
+    }
+    return lastRunError == null;
+  }
+
+  /**
+   * The chart generator scales its reference curves using actual inlet volume and polytropic head. Obtain these from a
+   * solved duty before changing any map. All requested machines share one design run, including compressors downstream
+   * of other machines or recycle joins.
+   *
+   * @param process initialized equipment and connections
+   * @param root request containing execution options
+   * @param ran whether the final design pass returned without throwing
+   */
+  private void generateScreeningCharts(ProcessSystem process, JsonObject root, boolean ran) {
+    String unit = null;
+    try {
+      if (root.has("autoSizing") && root.get("autoSizing").isJsonObject()
+          && root.getAsJsonObject("autoSizing").has("enabled")
+          && root.getAsJsonObject("autoSizing").get("enabled").getAsBoolean()) {
+        throw new IllegalArgumentException("Disable global autoSizing when generating individual charts.");
+      }
+      if (!ran || !completedDuty(process)) {
+        throw new IllegalArgumentException("The design run did not converge.");
+      }
+      for (Map.Entry<String, JsonObject> request : pendingCharts.entrySet()) {
+        unit = request.getKey();
+        Compressor compressor = (Compressor) process.getUnit(unit);
+        generateScreeningChart(compressor, request.getValue());
+        warnings.add("Generated a screening compressor chart for " + unit + " from the operating point. "
+            + "Check map coverage and replace it with measured curves for equipment qualification.");
+      }
+      unit = null;
+      if (!runProcessPasses(process) || !completedDuty(process)) {
+        throw new IllegalArgumentException("The process did not converge with the generated compressor charts.");
+      }
+      for (String name : pendingCharts.keySet()) {
+        Compressor mapped = (Compressor) process.getUnit(name);
+        if (!mapped.isSpeedWithinRange()) {
+          warnings.add("Compressor " + name + " operates outside the generated speed lines. Check extrapolation.");
+        }
+      }
+    } catch (RuntimeException ex) {
+      errors.add(new SimulationResult.ErrorDetail("INVALID_COMPRESSOR_CHART",
+          "Cannot generate compressor chart" + (unit == null ? "" : " on " + unit) + ": " + ex.getMessage(), unit,
+          "Check the design duty, speed range and chart specification, or supply measured curves."));
+    }
+  }
+
+  /**
+   * Check both equipment convergence and the execution status before trusting a design point.
+   *
+   * @param process process after a run
+   * @return true only for a successful, completed and solved process
+   */
+  private boolean completedDuty(ProcessSystem process) {
+    return process.solved() && process.getRunStatus().isCompleted() && process.getRunStatus().isSuccess();
+  }
+
+  /**
+   * Anchor the map at the actual operating duty. Keep a separate requested shaft speed for off-design runs.
+   *
+   * @param compressor solved compressor before map attachment
+   * @param properties compressor properties including the generation request
+   */
+  private void generateScreeningChart(Compressor compressor, JsonObject properties) {
+    JsonObject chart = properties.getAsJsonObject("compressorChart");
+    double flow = compressor.getInletStream().getFlowRate("m3/hr");
+    double head = compressor.getPolytropicFluidHead();
+    double speed = compressor.getSpeed();
+    int count = 5;
+    String option = "normal curves";
+    String template = null;
+    if (chart.size() != 1) {
+      throw new IllegalArgumentException("Supply generate, template or explicit curves separately.");
+    }
+    if (chart.has("template")) {
+      if (!chart.get("template").isJsonPrimitive() || !chart.getAsJsonPrimitive("template").isString()) {
+        throw new IllegalArgumentException("The template must be a name.");
+      }
+      template = chart.get("template").getAsString().toUpperCase(java.util.Locale.ROOT);
+      if (!java.util.Arrays.asList(CompressorCurveTemplate.getAvailableTemplates()).contains(template)) {
+        throw new IllegalArgumentException("Unknown compressor chart template " + template);
+      }
+    } else {
+      if (!chart.get("generate").isJsonObject()) {
+        throw new IllegalArgumentException("Expected compressorChart.generate to be an object.");
+      }
+      JsonObject spec = chart.getAsJsonObject("generate");
+      for (String key : spec.keySet()) {
+        if (!spec.get(key).isJsonPrimitive()
+            || !java.util.Arrays.asList("designPoint", "ratedSpeed", "numberOfSpeeds", "option").contains(key)) {
+          throw new IllegalArgumentException("Unsupported key or value for compressorChart.generate." + key);
+        }
+      }
+      if (spec.has("designPoint") && !"operating".equals(spec.get("designPoint").getAsString())) {
+        throw new IllegalArgumentException("Only the operating designPoint is supported.");
+      }
+      if (spec.has("ratedSpeed")) {
+        if (!spec.getAsJsonPrimitive("ratedSpeed").isNumber()) {
+          throw new IllegalArgumentException("ratedSpeed must be numeric.");
+        }
+        speed = spec.get("ratedSpeed").getAsDouble();
+      }
+      if (spec.has("numberOfSpeeds")) {
+        if (!spec.getAsJsonPrimitive("numberOfSpeeds").isNumber()) {
+          throw new IllegalArgumentException("numberOfSpeeds must be an integer.");
+        }
+        try {
+          count = spec.get("numberOfSpeeds").getAsBigDecimal().intValueExact();
+        } catch (ArithmeticException invalidCount) {
+          throw new IllegalArgumentException("numberOfSpeeds must be an integer from 1 to 100.", invalidCount);
+        }
+      }
+      if (spec.has("option")) {
+        option = spec.get("option").getAsString();
+      }
+      if (!"normal curves".equals(option) && !"mid range".equals(option)) {
+        throw new IllegalArgumentException("Use normal curves or mid range.");
+      }
+    }
+    // Bound synthetic map allocation independently of the length of the JSON number.
+    if (count < 1 || count > 100 || !(speed > 0.0) || !Double.isFinite(speed)) {
+      throw new IllegalArgumentException("Provide positive ratedSpeed in rpm and 1 to 100 speed lines.");
+    }
+    if (speed < compressor.getMinimumSpeed() || speed > compressor.getMaximumSpeed()) {
+      throw new IllegalArgumentException("Rated speed is outside the configured compressor speed limits.");
+    }
+    if (!(flow > 0.0) || !Double.isFinite(flow) || !(head > 0.0) || !Double.isFinite(head)) {
+      throw new IllegalArgumentException("A positive inlet flow and polytropic head are required.");
+    }
+    CompressorChartGenerator generator = new CompressorChartGenerator(compressor)
+        .setChartType("interpolate and extrapolate");
+    if (template != null) {
+      compressor.setCompressorChart(generator.generateFromTemplate(template, count));
+    } else {
+      // The explicit design-point generator inserts the rated line even when uniform spacing
+      // would miss it. This avoids interpolation bias at the known duty.
+      compressor.setCompressorChart(generator.generateChartFromDesignPoint(speed, flow, head,
+          compressor.getPolytropicEfficiency(), option, count));
+      if (!properties.has("speed")) {
+        compressor.setSpeed(speed);
+      }
+    }
   }
 
   /**
@@ -891,9 +1052,10 @@ public class JsonProcessBuilder {
    * Builds a fluid (SystemInterface) from a JSON definition.
    *
    * <p>
-   * With {@code "e300FilePath"} and a {@code "model"} containing {@code UMR} the fluid of the file is converted to
-   * UMR-PRU-MC for mercury studies; an optional {@code "mercuryContent": [value, "unit"]} gives the mercury content of
-   * the whole fluid, see {@link MercuryFluidConverter}.
+   * With {@code "e300FilePath"} or an embedded {@code "e300": {"text": ..., "sha256": ...}} and a {@code "model"}
+   * containing {@code UMR} the imported fluid is converted to UMR-PRU-MC for mercury studies; an optional
+   * {@code "mercuryContent": [value, "unit"]} gives the mercury content of the whole fluid, see
+   * {@link MercuryFluidConverter}.
    * </p>
    *
    * @param fluidDef the JSON object defining the fluid
@@ -906,25 +1068,21 @@ public class JsonProcessBuilder {
 
       String model = fluidDef.has("model") ? fluidDef.get("model").getAsString().toUpperCase() : "SRK";
 
+      boolean embeddedE300 = fluidDef.has("e300");
+      boolean pathE300 = fluidDef.has("e300FilePath");
+      if (embeddedE300 && pathE300) {
+        throw new IllegalArgumentException("Choose one E300 source: e300 or e300FilePath");
+      }
+      boolean e300Source = embeddedE300 || pathE300;
       boolean inlineCuts = fluidDef.has("tbpFractions") || fluidDef.has("plusFraction");
-      if (inlineCuts && (fluidDef.has("e300FilePath") || fluidDef.has("characterizedComponents"))) {
+      if (inlineCuts && (e300Source || fluidDef.has("characterizedComponents"))) {
         throw new IllegalArgumentException("Choose one petroleum basis: E300, characterizedComponents or inline cuts");
       }
       SystemInterface fluid;
-      if (fluidDef.has("e300FilePath")) {
-        String e300FilePath = fluidDef.get("e300FilePath").getAsString();
-        fluid = EclipseFluidReadWrite.readForProcess(e300FilePath);
-        fluid.setTemperature(temperature, "K");
-        fluid.setPressure(pressure, "bara");
-        if (fluidDef.has("model") && model.contains("UMR")) {
-          // Mercury study: the characterized E300 fluid is carried over to UMR-PRU-MC.
-          if (fluidDef.has("mercuryContent")) {
-            JsonArray content = fluidDef.getAsJsonArray("mercuryContent");
-            fluid = MercuryFluidConverter.toUmrPruMc(fluid, content.get(0).getAsDouble(), content.get(1).getAsString());
-          } else {
-            fluid = MercuryFluidConverter.toUmrPruMc(fluid);
-          }
-        }
+      if (embeddedE300) {
+        fluid = readEmbeddedE300(fluidDef.get("e300"));
+      } else if (pathE300) {
+        fluid = EclipseFluidReadWrite.readForProcess(fluidDef.get("e300FilePath").getAsString());
       } else {
         fluid = createFluidByModel(model, temperature, pressure);
         if (fluid == null) {
@@ -934,8 +1092,21 @@ public class JsonProcessBuilder {
         }
       }
 
+      if (e300Source) {
+        fluid.setTemperature(temperature, "K");
+        fluid.setPressure(pressure, "bara");
+        if (fluidDef.has("model") && model.contains("UMR")) {
+          if (fluidDef.has("mercuryContent")) {
+            JsonArray content = fluidDef.getAsJsonArray("mercuryContent");
+            fluid = MercuryFluidConverter.toUmrPruMc(fluid, content.get(0).getAsDouble(), content.get(1).getAsString());
+          } else {
+            fluid = MercuryFluidConverter.toUmrPruMc(fluid);
+          }
+        }
+      }
+
       // Add standard database components
-      if (!fluidDef.has("e300FilePath") && fluidDef.has("components")) {
+      if (!e300Source && fluidDef.has("components")) {
         JsonObject components = fluidDef.getAsJsonObject("components");
         for (Map.Entry<String, JsonElement> comp : components.entrySet()) {
           // Clamp tiny negative mole fractions (numerical noise) to zero so addComponent does not
@@ -953,7 +1124,7 @@ public class JsonProcessBuilder {
       }
 
       // Add characterized (TBP/plus) components with full properties
-      if (!fluidDef.has("e300FilePath") && fluidDef.has("characterizedComponents")) {
+      if (!e300Source && fluidDef.has("characterizedComponents")) {
         JsonArray charComps = fluidDef.getAsJsonArray("characterizedComponents");
         for (int i = 0; i < charComps.size(); i++) {
           JsonObject cc = charComps.get(i).getAsJsonObject();
@@ -981,12 +1152,12 @@ public class JsonProcessBuilder {
         }
       }
 
-      if (!fluidDef.has("e300FilePath") && fluidDef.has("componentProperties")) {
+      if (!e300Source && fluidDef.has("componentProperties")) {
         applyComponentProperties(fluid, fluidDef.getAsJsonArray("componentProperties"));
       }
 
       // Set mixing rule
-      if (!fluidDef.has("e300FilePath")) {
+      if (!e300Source) {
         String mixingRule = fluidDef.has("mixingRule") ? fluidDef.get("mixingRule").getAsString()
             : neqsim.thermo.mixingrule.EosMixingRuleType.defaultForModel(model).name();
         applyMixingRule(fluid, mixingRule);
@@ -997,7 +1168,7 @@ public class JsonProcessBuilder {
       }
 
       // Apply binary interaction parameters (BICs)
-      if (!fluidDef.has("e300FilePath") && fluidDef.has("binaryInteractionParameters")) {
+      if (!e300Source && fluidDef.has("binaryInteractionParameters")) {
         // Build a mapping from exported names to actual system names
         // addTBPfraction appends "_PC" to component names
         Map<String, String> nameMap = createComponentNameMap(fluid);
@@ -1007,10 +1178,6 @@ public class JsonProcessBuilder {
           JsonObject bic = bics.get(i).getAsJsonObject();
           String comp1 = bic.get("comp1").getAsString();
           String comp2 = bic.get("comp2").getAsString();
-          double kij = bic.get("kij").getAsDouble();
-          if (inlineCuts && !Double.isFinite(kij)) {
-            throw new IllegalArgumentException("Nonfinite kij for " + comp1 + "/" + comp2);
-          }
           String mapped1 = nameMap.get(comp1);
           String mapped2 = nameMap.get(comp2);
           if (mapped1 == null || mapped2 == null) {
@@ -1020,7 +1187,9 @@ public class JsonProcessBuilder {
             continue; // Preserve compatibility with older exported pseudo-components.
           }
           try {
-            fluid.setBinaryInteractionParameter(mapped1, mapped2, kij);
+            applyBinaryInteractionParameter(fluid, bic, mapped1, mapped2);
+          } catch (IllegalArgumentException ex) {
+            throw ex;
           } catch (Exception ex) {
             if (inlineCuts) {
               throw new IllegalArgumentException("Could not set BIC for " + mapped1 + "/" + mapped2, ex);
@@ -1042,6 +1211,111 @@ public class JsonProcessBuilder {
           "Check component names and fluid parameters"));
       return null;
     }
+  }
+
+  /**
+   * Applies a compact symmetric or directional binary-interaction entry to every EoS phase.
+   *
+   * <p>
+   * The legacy shape containing only {@code kij} remains symmetric. Optional {@code kijT1} is a shared temperature
+   * coefficient unless either {@code kji} or {@code kjiT1} is present. A directional entry uses
+   * {@code kij}/{@code kijT1} for the first-component-rich limit and defaults an omitted second-component-rich value to
+   * the corresponding first limit.
+   * </p>
+   *
+   * @param fluid fluid being reconstructed
+   * @param entry binary-interaction JSON object
+   * @param firstName mapped first component name
+   * @param secondName mapped second component name
+   */
+  private static void applyBinaryInteractionParameter(SystemInterface fluid, JsonObject entry, String firstName,
+      String secondName) {
+    String pair = firstName + "/" + secondName;
+    double kij = finiteBinaryInteractionParameter(entry, "kij", true, 0.0, pair);
+    boolean directional = entry.has("kji") || entry.has("kjiT1");
+    double kijT1 = finiteBinaryInteractionParameter(entry, "kijT1", false, 0.0, pair);
+    double kji = finiteBinaryInteractionParameter(entry, "kji", false, kij, pair);
+    double kjiT1 = finiteBinaryInteractionParameter(entry, "kjiT1", false, kijT1, pair);
+    EosMixingRuleType ruleType = EosMixingRuleType.byValue(fluid.getMixingRule().getValue());
+
+    if (directional && ruleType != EosMixingRuleType.CLASSIC_TX_CPA) {
+      throw new IllegalArgumentException(
+          "Directional BIPs require mixingRule CLASSIC_TX_CPA for " + pair + ", not " + ruleType.name());
+    }
+    if ((entry.has("kijT1") || entry.has("kjiT1")) && !supportsTemperatureDependentBips(ruleType)) {
+      throw new IllegalArgumentException(
+          "Temperature-dependent BIPs are not active for mixingRule " + ruleType.name() + " at " + pair);
+    }
+
+    int first = fluid.getComponent(firstName).getComponentNumber();
+    int second = fluid.getComponent(secondName).getComponentNumber();
+    for (PhaseInterface phase : fluid.getPhases()) {
+      if (phase == null || !(phase.getMixingRule() instanceof EosMixingRulesInterface)) {
+        continue;
+      }
+      EosMixingRulesInterface eosRule = (EosMixingRulesInterface) phase.getMixingRule();
+      if (directional) {
+        eosRule.setBinaryInteractionParameterij(first, second, kij);
+        eosRule.setBinaryInteractionParameterji(first, second, kji);
+        eosRule.setBinaryInteractionParameterijT1(first, second, kijT1);
+        eosRule.setBinaryInteractionParameterjiT1(first, second, kjiT1);
+        phase.resetMixingRule(EosMixingRuleType.CLASSIC_TX_CPA);
+      } else {
+        eosRule.setBinaryInteractionParameter(first, second, kij);
+        if (entry.has("kijT1")) {
+          eosRule.setBinaryInteractionParameterT1(first, second, kijT1);
+        }
+        if (ruleType == EosMixingRuleType.CLASSIC_TX_CPA) {
+          // A compact scalar entry is symmetric even for the composition-dependent CPA rule. Keep the
+          // legacy shared matrix for API compatibility and override both active composition limits so
+          // the requested value affects thermodynamics rather than only surviving as dormant metadata.
+          eosRule.setBinaryInteractionParameterij(first, second, kij);
+          eosRule.setBinaryInteractionParameterji(first, second, kij);
+          if (entry.has("kijT1")) {
+            eosRule.setBinaryInteractionParameterijT1(first, second, kijT1);
+            eosRule.setBinaryInteractionParameterjiT1(first, second, kijT1);
+          }
+          phase.resetMixingRule(EosMixingRuleType.CLASSIC_TX_CPA);
+        }
+      }
+    }
+  }
+
+  /**
+   * Reads a finite binary interaction value from an entry.
+   *
+   * @param entry binary-interaction JSON object
+   * @param field field to read
+   * @param required whether the field is required
+   * @param defaultValue value used when an optional field is absent
+   * @param pair component-pair description for diagnostics
+   * @return finite field or default value
+   * @throws IllegalArgumentException when a required field is absent or a supplied value is not finite
+   */
+  private static double finiteBinaryInteractionParameter(JsonObject entry, String field, boolean required,
+      double defaultValue, String pair) {
+    if (!entry.has(field)) {
+      if (required) {
+        throw new IllegalArgumentException("Missing " + field + " for " + pair);
+      }
+      return defaultValue;
+    }
+    double value = entry.get(field).getAsDouble();
+    if (!Double.isFinite(value)) {
+      throw new IllegalArgumentException("Nonfinite " + field + " for " + pair);
+    }
+    return value;
+  }
+
+  /**
+   * Returns whether a mixing rule evaluates the shared temperature coefficient.
+   *
+   * @param ruleType selected EoS mixing rule
+   * @return true for the temperature-dependent classic rules
+   */
+  private static boolean supportsTemperatureDependentBips(EosMixingRuleType ruleType) {
+    return ruleType == EosMixingRuleType.CLASSIC_T || ruleType == EosMixingRuleType.CLASSIC_T_CPA
+        || ruleType == EosMixingRuleType.CLASSIC_TX_CPA || ruleType == EosMixingRuleType.CLASSIC_T2;
   }
 
   /**
@@ -1106,6 +1380,43 @@ public class JsonProcessBuilder {
     } else {
       fluid.addTBPfraction(name, fraction, mass, density);
     }
+  }
+
+  /**
+   * Verifies and reads one self-contained E300 deck without opening a host path.
+   *
+   * @param value exact object containing UTF-8 text and its lowercase SHA-256
+   * @return imported process fluid
+   * @throws NoSuchAlgorithmException if SHA-256 is unavailable
+   */
+  private static SystemInterface readEmbeddedE300(JsonElement value) throws NoSuchAlgorithmException {
+    if (!value.isJsonObject()) {
+      throw new IllegalArgumentException("e300 must be an object with text and sha256");
+    }
+    JsonObject asset = value.getAsJsonObject();
+    if (asset.size() != 2 || !asset.has("text") || !asset.has("sha256") || !asset.get("text").isJsonPrimitive()
+        || !asset.get("text").getAsJsonPrimitive().isString() || !asset.get("sha256").isJsonPrimitive()
+        || !asset.get("sha256").getAsJsonPrimitive().isString()) {
+      throw new IllegalArgumentException("e300 requires exactly string fields text and sha256");
+    }
+    byte[] bytes = asset.get("text").getAsString().getBytes(StandardCharsets.UTF_8);
+    if (bytes.length == 0 || bytes.length > 2 * 1024 * 1024) {
+      throw new IllegalArgumentException("e300.text must contain 1 to 2097152 UTF-8 bytes");
+    }
+    String expected = asset.get("sha256").getAsString();
+    if (!expected.matches("[0-9a-f]{64}")) {
+      throw new IllegalArgumentException("e300.sha256 must be 64 lowercase hexadecimal characters");
+    }
+    byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
+    StringBuilder actual = new StringBuilder(64);
+    for (byte item : digest) {
+      actual.append(Character.forDigit((item >>> 4) & 0x0f, 16));
+      actual.append(Character.forDigit(item & 0x0f, 16));
+    }
+    if (!expected.contentEquals(actual)) {
+      throw new IllegalArgumentException("e300.sha256 does not match e300.text UTF-8 bytes");
+    }
+    return EclipseFluidReadWrite.readForProcess(bytes);
   }
 
   /**
@@ -1337,6 +1648,33 @@ public class JsonProcessBuilder {
         transition.setOutletStream(new Stream(name + " out", destination.clone()));
         transitions.add(transition);
         equipment = transition;
+      } else if ("GasTurbineUnit".equalsIgnoreCase(type)
+          && (unitDef.has("catalogModel") || unitDef.has("compressors") || unitDef.has("shaft"))) {
+        GasTurbineUnit turbine = new GasTurbineUnit(name);
+        if (!unitDef.has("catalogModel")) {
+          throw new IllegalArgumentException("A configured turbine requires catalogModel");
+        }
+        turbine.setSpec(GasTurbineCatalog.get(unitDef.get("catalogModel").getAsString()));
+        java.util.Set<String> loads = new java.util.HashSet<>();
+        JsonArray compressors = unitDef.has("compressors") ? unitDef.getAsJsonArray("compressors") : new JsonArray();
+        for (JsonElement element : compressors) {
+          String load = element.getAsString();
+          if (!loads.add(load) || !(namedEquipment.get(load) instanceof Compressor)) {
+            throw new IllegalArgumentException("Expected a unique preceding compressor: " + load);
+          }
+          turbine.addPowerConsumer((Compressor) namedEquipment.get(load));
+        }
+        if (unitDef.has("shaft")) {
+          JsonObject shaft = unitDef.getAsJsonObject("shaft");
+          if (loads.isEmpty()) {
+            throw new IllegalArgumentException("A dynamic shaft requires at least one compressor");
+          }
+          turbine.configureShaft(shaft.get("ratedRpm").getAsDouble(), shaft.get("minRpm").getAsDouble(),
+              shaft.get("maxRpm").getAsDouble(), shaft.get("inertiaKgM2").getAsDouble(),
+              shaft.get("droop").getAsDouble(), shaft.get("strokeRatePerS").getAsDouble());
+          turbine.setCalculateSteadyState(false);
+        }
+        equipment = turbine;
       } else if ("Calculator".equalsIgnoreCase(type) && unitDef.has("properties")
           && unitDef.getAsJsonObject("properties").has("calculationType")
           && "antiSurge".equalsIgnoreCase(unitDef.getAsJsonObject("properties").get("calculationType").getAsString())) {
@@ -1383,7 +1721,9 @@ public class JsonProcessBuilder {
         // a near-zero flow so recycle loops build up from ~0 and converge on the
         // outer auto-run passes instead of starting at the full default-fluid
         // flow, which can make cross-connected loops diverge (runaway flow).
-        if (equipment instanceof Recycle && defaultFluid != null) {
+        // With an explicit outlet, wait for the named stream. A consumer wired to a temporary
+        // guess would retain that object even after the recycle starts updating the real stream.
+        if (equipment instanceof Recycle && defaultFluid != null && !unitDef.has("outlet")) {
           SystemInterface guessFluid = defaultFluid.clone();
           StreamInterface guessStream = new Stream(name + "_guess", guessFluid);
           try {
@@ -1470,19 +1810,39 @@ public class JsonProcessBuilder {
     }
     try {
       if (hasCondenser && props.has("condenserTemperature")) {
-        column.getCondenser().setOutletTemperature(props.getAsJsonArray("condenserTemperature").get(0).getAsDouble());
+        column.getCondenser().setOutletTemperature(fluidTemperatureK(props.get("condenserTemperature")));
       }
       if (hasReboiler && props.has("reboilerTemperature")) {
-        column.getReboiler().setOutletTemperature(props.getAsJsonArray("reboilerTemperature").get(0).getAsDouble());
+        column.getReboiler().setOutletTemperature(fluidTemperatureK(props.get("reboilerTemperature")));
       }
     } catch (RuntimeException ex) {
-      warnings.add("Could not set condenser or reboiler temperature on column " + name + ": " + ex.getMessage());
+      errors.add(new SimulationResult.ErrorDetail("INVALID_COLUMN_TEMPERATURE",
+          "Could not set condenser or reboiler temperature on column " + name + ": " + ex.getMessage(), name,
+          "Specify a temperature in kelvin or a [value, unit] pair"));
     }
-    if (props.has("topPressure")) {
-      column.setTopPressure(props.get("topPressure").getAsDouble());
-    }
-    if (props.has("bottomPressure")) {
-      column.setBottomPressure(props.get("bottomPressure").getAsDouble());
+    for (String key : new String[] {"topPressure", "bottomPressure"}) {
+      if (!props.has(key)) {
+        continue;
+      }
+      JsonElement value = props.get(key);
+      try {
+        if (value.isJsonArray() && value.getAsJsonArray().size() != 2) {
+          throw new IllegalArgumentException("Expected a [value, unit] pair");
+        }
+        double pressure = fluidPressureBara(value);
+        if (!Double.isFinite(pressure) || pressure <= 0) {
+          throw new IllegalArgumentException("Absolute pressure must be finite and positive");
+        }
+        if ("topPressure".equals(key)) {
+          column.setTopPressure(pressure);
+        } else {
+          column.setBottomPressure(pressure);
+        }
+      } catch (IllegalArgumentException | IllegalStateException | UnsupportedOperationException ex) {
+        errors.add(new SimulationResult.ErrorDetail("INVALID_COLUMN_PRESSURE",
+            "Could not set " + key + " on column " + name + ": " + ex.getMessage(), name,
+            "Specify pressure in bara or a [value, unit] pair"));
+      }
     }
     if (hasCondenser && props.has("refluxRatio")) {
       try {
@@ -1515,6 +1875,12 @@ public class JsonProcessBuilder {
    * @param unitDef the JSON definition
    */
   private void reportUnwiredUnit(String name, JsonObject unitDef) {
+    ProcessEquipmentInterface unit = namedEquipment.get(name);
+    if (unit instanceof Recycle && unitDef.has("outlet") && ((Recycle) unit).getOutletStream() == null) {
+      errors.add(new SimulationResult.ErrorDetail("INVALID_RECYCLE_OUTLET",
+          "Cannot resolve recycle outlet '" + unitDef.get("outlet").getAsString() + "' for '" + name + "'", name,
+          "Name an existing tear stream or omit outlet to use the default fluid guess"));
+    }
     if (unitDef.has("inlets")) {
       JsonArray inletsArr = unitDef.getAsJsonArray("inlets");
       for (JsonElement inletElem : inletsArr) {
@@ -1531,46 +1897,6 @@ public class JsonProcessBuilder {
       if (stream == null) {
         warnings.add("Unresolved inlet '" + inletRef + "' for unit '" + name
             + "' (source may be in sub-flowsheet or skipped operation)");
-      }
-    }
-  }
-
-  /**
-   * Pass 2: Wires inlet connections for a unit (all units now exist).
-   *
-   * @param name the unit name
-   * @param unitDef the JSON definition
-   */
-  private void wireUnit(String name, JsonObject unitDef) {
-    ProcessEquipmentInterface equipment = namedEquipment.get(name);
-    if (equipment == null || equipment instanceof StreamInterface) {
-      return; // Streams don't need wiring
-    }
-
-    // Handle multiple inlets (e.g., Mixer)
-    if (unitDef.has("inlets")) {
-      JsonArray inletsArr = unitDef.getAsJsonArray("inlets");
-      for (JsonElement inletElem : inletsArr) {
-        String inletRef = inletElem.getAsString();
-        StreamInterface stream = resolveStreamReference(inletRef);
-        if (stream == null) {
-          errors.add(new SimulationResult.ErrorDetail("STREAM_NOT_FOUND",
-              "Inlet reference '" + inletRef + "' not found for unit '" + name + "'", name,
-              "Ensure the referenced unit exists and was defined before this unit"));
-        } else {
-          wireInletStream(equipment, stream);
-        }
-      }
-    } else if (unitDef.has("inlet")) {
-      // Single inlet
-      String inletRef = unitDef.get("inlet").getAsString();
-      StreamInterface inletStream = resolveStreamReference(inletRef);
-      if (inletStream == null) {
-        errors.add(new SimulationResult.ErrorDetail("STREAM_NOT_FOUND",
-            "Inlet reference '" + inletRef + "' not found for unit '" + name + "'", name,
-            "Ensure the referenced unit exists"));
-      } else {
-        wireInletStream(equipment, inletStream);
       }
     }
   }
@@ -1604,22 +1930,8 @@ public class JsonProcessBuilder {
   }
 
   /**
-   * Attempts to wire all inlet references for a unit. Returns true only if ALL references resolve successfully,
-   * allowing downstream units to use this unit's outlets. Does not add error details on failure (those are added by the
-   * fallback wireUnit call).
-   *
-   * @param name the unit name
-   * @param unitDef the JSON definition
-   * @return true if all inlet references resolved and were wired
-   */
-  private boolean tryWireUnit(String name, JsonObject unitDef) {
-    return tryWireUnit(name, unitDef, false);
-  }
-
-  /**
-   * Attempts to wire all inlet references for a unit. Returns true only if the unit's inlets could be wired, allowing
-   * downstream units to use this unit's outlets. Does not add error details on failure (those are added by the fallback
-   * wireUnit call).
+   * Attempts to wire inlet references so downstream units can use this unit's outlets. The caller reports any units
+   * that remain unwired after the final attempt.
    *
    * <p>
    * During the iterative wiring pass {@code allowPartial} is {@code false}, so a Mixer/Manifold with a not-yet-resolved
@@ -1643,6 +1955,16 @@ public class JsonProcessBuilder {
       return false;
     }
 
+    // Resolve the tear before the inlet. The inlet may depend on a mixer that needs this very
+    // outlet to close the loop. Do not reattach inlets or reset the tear on later wiring passes.
+    if (equipment instanceof Recycle && unitDef.has("outlet") && ((Recycle) equipment).getOutletStream() == null) {
+      StreamInterface tearStream = resolveStreamReference(unitDef.get("outlet").getAsString());
+      if (tearStream == null) {
+        return false;
+      }
+      ((Recycle) equipment).setOutletStream(tearStream);
+    }
+
     if (unitDef.has("inlets")) {
       JsonArray inletsArr = unitDef.getAsJsonArray("inlets");
       List<StreamInterface> resolved = new ArrayList<>();
@@ -1660,7 +1982,19 @@ public class JsonProcessBuilder {
       // retried on later iterations. Only wire a partial set as a final
       // fallback (allowPartial=true) to keep the unit rather than drop it.
       // For HeatExchanger: need both sides.
-      if (equipment instanceof Mixer || equipment instanceof Manifold) {
+      if (equipment instanceof SimpleTEGAbsorber) {
+        if (inletsArr.size() != 2) {
+          errors.add(new SimulationResult.ErrorDetail("INVALID_ABSORBER_INLETS",
+              "Expected two inlets on TEG absorber '" + name + "'", name, "Supply gas first and solvent second"));
+          return false;
+        }
+        if (!allResolved) {
+          return false;
+        }
+        SimpleTEGAbsorber absorber = (SimpleTEGAbsorber) equipment;
+        absorber.addGasInStream(resolved.get(0));
+        absorber.addSolventInStream(resolved.get(1));
+      } else if (equipment instanceof Mixer || equipment instanceof Manifold) {
         if (allResolved) {
           for (StreamInterface stream : resolved) {
             wireInletStream(equipment, stream);
@@ -1740,13 +2074,6 @@ public class JsonProcessBuilder {
     }
 
     // Apply all properties AFTER wiring (outlet stream now exists)
-    if (equipment instanceof Recycle && unitDef.has("outlet")) {
-      StreamInterface tearStream = resolveStreamReference(unitDef.get("outlet").getAsString());
-      if (tearStream == null) {
-        return false;
-      }
-      ((Recycle) equipment).setOutletStream(tearStream);
-    }
     if (unitDef.has("properties")) {
       JsonObject props = unitDef.getAsJsonObject("properties");
       // Handle split factors specially (Splitter needs inlet stream first)
@@ -1844,74 +2171,6 @@ public class JsonProcessBuilder {
     }
 
     return true;
-  }
-
-  /**
-   * Builds a single process unit from its JSON definition and adds it to the process.
-   *
-   * @param process the process system to add the unit to
-   * @param unitDef the JSON object defining the unit
-   * @param defaultFluid the default fluid to use for streams
-   * @param index the unit index (for error reporting)
-   * @deprecated Use createUnit + wireUnit two-pass approach instead
-   */
-  @Deprecated
-  private void buildUnit(ProcessSystem process, JsonObject unitDef, SystemInterface defaultFluid, int index) {
-    createUnit(process, unitDef, defaultFluid, index);
-    String type = unitDef.has("type") ? unitDef.get("type").getAsString() : "";
-    String name = unitDef.has("name") ? unitDef.get("name").getAsString() : type + "_" + (index + 1);
-    wireUnit(name, unitDef);
-  }
-
-  /**
-   * Creates a unit and wires its inlet stream based on the JSON definition.
-   *
-   * @param process the process system
-   * @param type the equipment type
-   * @param name the equipment name
-   * @param unitDef the JSON definition
-   * @param defaultFluid the default fluid
-   * @return the created equipment, or null if creation failed
-   */
-  private ProcessEquipmentInterface createAndWireUnit(ProcessSystem process, String type, String name,
-      JsonObject unitDef, SystemInterface defaultFluid) {
-
-    // Handle Stream type specially - it needs a fluid
-    if ("Stream".equalsIgnoreCase(type)) {
-      return createStream(name, unitDef, defaultFluid);
-    }
-
-    // Create equipment via factory
-    ProcessEquipmentInterface equipment = EquipmentFactory.createEquipment(name, type);
-
-    // Handle multiple inlets (e.g., Mixer with "inlets" array)
-    if (unitDef.has("inlets")) {
-      JsonArray inletsArr = unitDef.getAsJsonArray("inlets");
-      for (JsonElement inletElem : inletsArr) {
-        String inletRef = inletElem.getAsString();
-        StreamInterface stream = resolveStreamReference(inletRef);
-        if (stream == null) {
-          errors.add(new SimulationResult.ErrorDetail("STREAM_NOT_FOUND",
-              "Inlet reference '" + inletRef + "' not found for unit '" + name + "'", name,
-              "Ensure the referenced unit exists and was defined before this unit"));
-        } else {
-          wireInletStream(equipment, stream);
-        }
-      }
-    } else if (unitDef.has("inlet")) {
-      // Single inlet
-      String inletRef = unitDef.get("inlet").getAsString();
-      StreamInterface inletStream = resolveStreamReference(inletRef);
-      if (inletStream == null) {
-        errors.add(new SimulationResult.ErrorDetail("STREAM_NOT_FOUND",
-            "Inlet reference '" + inletRef + "' not found for unit '" + name + "'", name,
-            "Ensure the referenced unit exists and was defined before this unit"));
-        return null;
-      }
-      wireInletStream(equipment, inletStream);
-    }
-
-    return equipment;
   }
 
   /**
@@ -2113,6 +2372,45 @@ public class JsonProcessBuilder {
   }
 
   /**
+   * Resolve splitter outlets without the generic first-outlet fallback. Forward references can be retried until the
+   * splitter has been wired and its outlet count is known.
+   *
+   * @param unit splitter or component splitter
+   * @param port lower-case outlet alias
+   * @param ref original reference for diagnostics
+   * @return the requested branch, or null if unavailable
+   */
+  private StreamInterface splitterOutlet(ProcessEquipmentInterface unit, String port, String ref) {
+    List<StreamInterface> outlets = unit.getOutletStreams();
+    if (unit.getInletStreams().isEmpty() || outlets.isEmpty()) {
+      return null;
+    }
+    if ("out".equals(port) || "outlet".equals(port) || "outstream".equals(port)) {
+      return outlets.get(0);
+    }
+    String prefix = port.startsWith("splitstream_") ? "splitstream_" : "split";
+    if (port.startsWith(prefix)) {
+      String suffix = port.substring(prefix.length());
+      if (suffix.matches("[0-9]+")) {
+        try {
+          int index = Integer.parseInt(suffix);
+          if (index < outlets.size()) {
+            return outlets.get(index);
+          }
+        } catch (NumberFormatException overflow) {
+          // An index outside the integer range is also an invalid port.
+        }
+      }
+    }
+    String message = "Invalid splitter port '" + ref + "' on " + unit.getName();
+    if (errors.stream().noneMatch(error -> message.equals(error.getMessage()))) {
+      errors.add(new SimulationResult.ErrorDetail("INVALID_SPLITTER_PORT", message, unit.getName(),
+          "Use " + unit.getName() + ".splitN with a zero-based index from 0 to " + (outlets.size() - 1)));
+    }
+    return null;
+  }
+
+  /**
    * Resolves a stream reference string to an actual StreamInterface.
    *
    * <p>
@@ -2145,6 +2443,9 @@ public class JsonProcessBuilder {
       return null;
     }
 
+    if (unit instanceof Splitter || unit instanceof ComponentSplitter) {
+      return splitterOutlet(unit, port, normalizedRef);
+    }
     if (unit instanceof SubseaManifold) {
       if ("test".equals(port) || "production".equals(port) || "outlet".equals(port) || "out".equals(port)) {
         return ((SubseaManifold) unit).bindHeader("test".equals(port));
@@ -2328,9 +2629,18 @@ public class JsonProcessBuilder {
     if (equipment instanceof Recycle) {
       applyRecycleProperties((Recycle) equipment, properties);
     }
-    if (equipment instanceof Compressor && properties.has("compressorChart")
-        && properties.get("compressorChart").isJsonObject()) {
-      applyCompressorChart((Compressor) equipment, properties.getAsJsonObject("compressorChart"));
+    if (properties.has("compressorChart")) {
+      if (equipment instanceof Compressor && properties.get("compressorChart").isJsonObject()) {
+        JsonObject chart = properties.getAsJsonObject("compressorChart");
+        if (autoRun && (chart.has("generate") || chart.has("template"))) {
+          pendingCharts.put(equipment.getName(), properties);
+        } else {
+          applyCompressorChart((Compressor) equipment, chart);
+        }
+      } else {
+        warnings
+            .add("Property 'compressorChart' on " + equipment.getName() + " requires a Compressor and a chart object.");
+      }
     }
     if (equipment instanceof Compressor && properties.has("antiSurge") && properties.get("antiSurge").isJsonObject()) {
       applyAntiSurge((Compressor) equipment, properties.getAsJsonObject("antiSurge"));
@@ -2361,6 +2671,13 @@ public class JsonProcessBuilder {
         continue;
       }
       if (handledProps.contains(propName)) {
+        continue;
+      }
+      if (equipment instanceof neqsim.process.equipment.pipeline.PipeBeggsAndBrills
+          && ("outTemperature".equals(propName) || "outletTemperature".equals(propName))) {
+        warnings.add("Property '" + propName + "' on " + equipment.getName()
+            + " was not applied. PipeBeggsAndBrills calculates outlet temperature. Set ambientTemperature and "
+            + "heatTransferCoefficient to specify heat loss.");
         continue;
       }
       // entrainment is handled specially for separators (multi-param setter)
@@ -2439,6 +2756,15 @@ public class JsonProcessBuilder {
    */
   private void applyCompressorChart(Compressor compressor, JsonObject chartJson) {
     try {
+      List<String> chartKeys = java.util.Arrays.asList("chartType", "class", "headUnit", "useRealKappa",
+          "chartConditions", "speeds", "flows", "heads", "polytropicEfficiencies", "surgeCurve", "stoneWallCurve",
+          "useCompressorChart");
+      for (String key : chartJson.keySet()) {
+        if (!chartKeys.contains(key)) {
+          warnings.add("Unsupported property 'compressorChart." + key + "' on " + compressor.getName()
+              + " was ignored. Supply speeds, flows, heads and polytropicEfficiencies for a measured map.");
+        }
+      }
       if (chartJson.has("chartType")) {
         compressor.setCompressorChartType(chartJson.get("chartType").getAsString());
       }
@@ -3010,27 +3336,58 @@ public class JsonProcessBuilder {
    * @param entrainmentElement the JSON element (expected to be a JsonArray)
    */
   private void applyEntrainment(Separator separator, JsonElement entrainmentElement) {
+    String problem = "Property 'entrainment' on " + separator.getName() + " was not applied: ";
     if (!entrainmentElement.isJsonArray()) {
-      warnings.add("Entrainment property on " + separator.getName() + " must be a JSON array");
+      warnings.add(problem + "expected an array of transfer objects");
       return;
     }
     JsonArray specs = entrainmentElement.getAsJsonArray();
+    String reference = null;
     for (JsonElement specElem : specs) {
       if (!specElem.isJsonObject()) {
-        continue;
+        warnings.add(problem + "expected objects with value, specType, specifiedStream, phaseFrom and phaseTo");
+        return;
       }
       JsonObject spec = specElem.getAsJsonObject();
+      if (!spec.has("value") || !spec.has("phaseFrom") || !spec.has("phaseTo")) {
+        warnings.add(problem + "value, phaseFrom and phaseTo are required");
+        return;
+      }
       try {
         double value = spec.get("value").getAsDouble();
         String specType = spec.has("specType") ? spec.get("specType").getAsString() : "volume";
         String specifiedStream = spec.has("specifiedStream") ? spec.get("specifiedStream").getAsString() : "product";
         String phaseFrom = spec.get("phaseFrom").getAsString();
         String phaseTo = spec.get("phaseTo").getAsString();
+        boolean validPair = separator instanceof ThreePhaseSeparator
+            ? isSeparatorPhase(phaseFrom) && isSeparatorPhase(phaseTo) && !phaseFrom.equals(phaseTo)
+            : ("gas".equals(phaseTo) && ("oil".equals(phaseFrom) || "aqueous".equals(phaseFrom)))
+                || ("gas".equals(phaseFrom) && "liquid".equals(phaseTo));
+        if (!validPair || !Double.isFinite(value) || value < 0 || value > 1
+            || !("volume".equals(specType) || "mass".equals(specType) || "mole".equals(specType))
+            || !("feed".equals(specifiedStream) || "product".equals(specifiedStream))
+            || (reference != null && !reference.equals(specifiedStream))) {
+          warnings.add(problem
+              + "use a supported phase pair, fraction in [0,1], mole/mass/volume basis and one shared feed/product reference");
+          return;
+        }
+        reference = specifiedStream;
         separator.setEntrainment(value, specType, specifiedStream, phaseFrom, phaseTo);
-      } catch (Exception e) {
-        warnings.add("Error applying entrainment on " + separator.getName() + ": " + e.getMessage());
+      } catch (IllegalArgumentException | IllegalStateException | UnsupportedOperationException e) {
+        warnings.add(problem + e.getMessage());
+        return;
       }
     }
+  }
+
+  /**
+   * Checks the phase names accepted by the three-phase entrainment setter.
+   *
+   * @param phase phase name from JSON
+   * @return whether the setter recognizes the phase
+   */
+  private static boolean isSeparatorPhase(String phase) {
+    return "gas".equals(phase) || "oil".equals(phase) || "aqueous".equals(phase);
   }
 
   /**

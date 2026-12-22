@@ -1,6 +1,7 @@
 # NeqSim — Agent Instructions
 
-> Read automatically by VS Code Copilot, OpenAI Codex, Claude Code and other agents.
+> Repository-wide guidance for coding agents that load `AGENTS.md`, including
+> OpenCode, Codex, Cursor Agent, VS Code Copilot Chat, and current Claude Code.
 > This file is kept short on purpose because it is resent on every model call.
 > **It is already in your context — do not `read_file` it.** Detail lives in:
 > - [docs/development/AGENT_REFERENCE.md](docs/development/AGENT_REFERENCE.md) — full
@@ -12,12 +13,13 @@
 
 ## Hard constraints (CI fails otherwise)
 
-- **Java 8 everywhere, tests included.** Never `var`, `List.of/Set.of/Map.of`,
-  `String.repeat` (use `StringUtils.repeat`), `isBlank/strip/lines` (use `trim()`),
-  text blocks, records, pattern-matching `instanceof`, `Optional.isEmpty()`.
+- **Java 17 core, Java 21 MCP server.** Core sources and tests compile with
+  `--release 17`; MCP server sources use Java 21. Build with JDK 21 or newer.
 - **Logging:** Log4j2 only (`private static final Logger logger = LogManager.getLogger(X.class);`,
   parameterized `logger.info("{}", v)`). Never `System.out/err.println`, also not in tests or examples.
-- **Spotless and staging:** After Java edits, run `./mvnw spotless:apply` (`.\mvnw.cmd` on Windows).
+- **Spotless and staging:** After Java edits, run `bash devtools/run_spotless.sh apply`
+  (or both the root and `neqsim-mcp-server/pom.xml` Spotless goals directly).
+  This formats core and MCP Java sources. (`.\mvnw.cmd` on Windows for direct Maven goals.)
   CI runs `spotless:check`; never use `--no-verify`. In all agent workflows, stage only when the user
   asks to stage or commit, and use explicit paths or hunks.
 - **JavaDoc on every class and method, private included:** description, `@param` for each
@@ -31,8 +33,8 @@
   convenience overloads, enum locations or getter arguments.
 - **Java builds use Maven:** the ordinary Java build and test goals do not require `uv`.
   Python package and devtools work uses its Python-specific setup. Repository-wide quality gates,
-  including code-health comparisons and engineering coverage regeneration, still use the locked
-  devtools runner where specified. If it is unavailable locally, record validation as pending;
+  including engineering coverage regeneration, still use the locked devtools runner where
+  specified. If it is unavailable locally, record validation as pending;
   do not bypass the corresponding CI gates.
 - **Discover across all functionality:** in a source checkout use
   `uv run --project devtools --locked devtools/capability_search.py "<task or API>" --json`.
@@ -42,11 +44,11 @@
   functionality absent. Routing coverage and test references do not establish qualification.
 - **Code health is a default Java coding gate:** before publishing Java source/test or Maven changes,
   run the current source, PMD and SpotBugs checks in `docs/development/CODE_HEALTH.md` locally
-  with Java 17 or newer and the reviewed base-branch baseline. Generate fresh reports;
-  missing input or new findings are not a pass. A different analysis runtime is preliminary;
-  the workflow-pinned GitHub Actions check remains authoritative. Keep `pom.xml` and
-  `pomJava8.xml` coordinated and test dependency changes on actual Java 8. Never refresh the
-  baseline merely to make a PR green. Record commands and exact-head results.
+  with JDK 21 or newer; exact vendor and patch versions are not required. Generate fresh reports
+  and inspect findings outside the blocking rules as well. The GitHub Actions check remains
+  authoritative for CI. Keep the root and module POMs coordinated where they
+  declare the same dependencies. Do not loosen a
+  blocking rule merely to make a PR green. Record commands and exact-head results.
 - **Ruff is a required pre-push gate for Python changes:** run
   `uvx --from ruff==0.17.6 ruff check <changed .py/.ipynb files>` from the repository root.
   This pinned, isolated tool invocation does not require a globally installed Ruff or modify the
@@ -77,14 +79,11 @@
   the user for the ONE `login` command it prints. Skill repos enforce it with `test_quiet_processes.py` and
   `test_no_implicit_interactive_login.py`; exceptions need `# quiet-ok: <reason>` / `# interactive-ok: <reason>`.
   Full rule: "Quiet by default" in each skills/agents repo's `CONTRIBUTING.md`.
-- **Agent/MCP coverage:** `src/main/resources/neqsim/mcp/engineering-coverage.json` is a generated snapshot,
-  not a source of truth. After Java formatting or agent/skill mapping changes, regenerate it with
-  `uv run --project devtools --locked devtools/build_engineering_coverage.py`.
-  Resolve source and registry conflicts before regenerating. Never hand-merge or combine snapshots.
-  CI rebuilds, validates and retains the snapshot as an artifact. It commits changed output back to
-  eligible same-repository PR branches when permissions and branch protection allow. Default-branch
-  runs, fork PRs and Dependabot PRs validate and retain output without pushing.
-  Register new engineering operations with routes and evidence; source presence is not validation.
+- **Agent/MCP coverage:** CI and release builds regenerate
+  `neqsim-mcp-server/src/main/resources/neqsim/mcp/engineering-coverage.json`; don't regenerate it routinely or edit it by
+  hand (merge conflicts: `docs/development/ENGINEERING_CAPABILITY_COVERAGE.md`). Register engineering
+  operations with routes and evidence in `devtools/engineering_capabilities.json`; source presence is
+  not validation.
 - **Plugin updates use pushed default branches only:** before generating a plugin update, verify every
   source repository is clean and its checked-out commit exactly matches its fetched remote default-branch
   head. Never generate an update from uncommitted changes, local overlays, unmerged branches, or stale
@@ -116,15 +115,16 @@
 ## Maintaining source code
 
 Use `@code-health` for measured debt triage, `@refactor` for bounded source changes,
-and `@code-review` for independent code review. Commands and baseline policy live in
+and `@code-review` for independent code review. Commands and blocking rules live in
 [docs/development/CODE_HEALTH.md](docs/development/CODE_HEALTH.md).
 
 ## Running calculations
 
-- **MCP first:** for a single flash/PVT/process/standards/sizing calculation use a curated
+- **Prefer MCP:** for a single flash/PVT/process/standards/sizing calculation, prefer a curated
   `mcp_neqsim_*` tool (confirm fields with `getSchema`/`validateInput`), then `runCapability`
-  (`search` → `inspectApi` → invoke). Write Python/Java only for loops, plotting, state,
-  notebooks, reports, or inside `/solve-task`. If NeqSim lacks a capability, add it in Java + tests.
+  (`search` → `inspectApi` → invoke). Use a reproducible Python or Java calculation when it is
+  better suited to the request, especially when testing checkout behavior against a different MCP
+  version. State the calculation source and version. If NeqSim lacks a capability, add it in Java + tests.
 - **Python:** use the interpreter selected by the user, the session hook or the parent workflow;
   else `NEQSIM_PYTHON` if set; else the interpreter that already has `neqsim` and the task toolkit
   installed (`neqsim doctor` names it). Always call it by absolute path (`<python>` in examples);
@@ -138,8 +138,15 @@ and `@code-review` for independent code review. Commands and baseline policy liv
   (`recompile=True` or `mvnw compile`). Without another selected interpreter use the toolkit
   environment: `uv run --project devtools --locked python <script>`.
   Java not found → `uv run --project devtools --locked devtools/java_locator.py` / `ensure_java_home()` before declaring it missing.
-- **Build/test:** `mvnw.cmd install`; single test `mvnw.cmd test -Dtest=Class#method`;
-  static analysis `checkstyle:check spotbugs:check pmd:check`.
+- **Build/test:** `mvnw.cmd install`; focused core test `mvnw.cmd -pl :neqsim-process test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
+  For a focused MCP/agent-tooling test (`neqsim.mcp`, `util.agentic`, `util.validation` facade, `integration`),
+  first install core with `mvnw.cmd -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true`,
+  then use `mvnw.cmd -f neqsim-mcp-server/pom.xml test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
+  The core artifact requires Java 17 or newer. Do not suppress missing-test failures globally.
+  Static analysis `checkstyle:check spotbugs:check pmd:check`.
+- **Layering:** `ArchitectureLayeringTest` (core) fails when thermo/standards, fluidmechanics, pvtsimulation or
+  `process.equipment` reach into a higher layer; move the type down instead of adding an exception
+  (rules and tracked exceptions: `docs/development/BUILD.md` "Layering rules").
 - **Concurrent agent builds:** Before a build, test, formatter or analyzer that writes this checkout,
   coordinate with other sessions and atomically acquire the checkout-root `.agent-build.lock` directory
   (`mkdir`, not a check followed by creation). Record the owning host, PID and task inside it; hold the
@@ -170,8 +177,8 @@ and `@code-review` for independent code review. Commands and baseline policy liv
   `neqsim-thermodynamic-initialization` skill.
 - **Initialise before reading, once, and only what is needed** (enforced by SpotBugs rules
   `NEQSIM_CALORIC_WITHOUT_INIT`, `NEQSIM_PHYSICAL_WITHOUT_INIT`, `NEQSIM_REDUNDANT_INIT`,
-  `NEQSIM_STALE_PROPERTY_READ`, `NEQSIM_SHARED_FLUID_MUTATION`, `NEQSIM_MISSING_MIXING_RULE`, baseline
-  `.config/neqsim-rules-baseline.json`; see `docs/development/CODE_HEALTH.md`): call `init(2)` or
+  `NEQSIM_STALE_PROPERTY_READ`, `NEQSIM_SHARED_FLUID_MUTATION`, `NEQSIM_MISSING_MIXING_RULE`; see the
+  full SpotBugs report and `docs/development/CODE_HEALTH.md`): call `init(2)` or
   higher (or `initProperties()`/`initThermoProperties()`) before enthalpy/entropy/Cp/Cv; for a single
   physical property use `initPhysicalProperties("density"|"viscosity"|"conductivity")`, the fastest
   option; never repeat an identical init on an unchanged fluid.
@@ -190,8 +197,9 @@ and `@code-review` for independent code review. Commands and baseline policy liv
 
 ## Solving engineering tasks
 
-Use the `solve-task` agent; its workflow is the `neqsim-task-workflow` skill (load per phase).
-Non-negotiables:
+For substantial or explicitly requested studies, design, safety/compliance decisions, and
+notebook or report deliverables, use the `solve-task` agent and its `neqsim-task-workflow` skill.
+For these formal tasks:
 
 1. **Create the task folder first:** `neqsim new-task "title" --type X --author "Name" --prompt "<verbatim request>"`
   (`neqsim` not found → `<python> -m neqsim_cli ...`, same arguments). Root:
@@ -210,7 +218,7 @@ Non-negotiables:
    keyword variants (standard number, topic, vendor) before concluding a document is missing.
 3. Standard/Comprehensive: `capability_assessment.md`, `analysis.md`, skill + agent discovery
    (`devtools/skill_search.py`, `devtools/agent_search.py`), benchmark validation against
-   independent data, Monte Carlo P10/P50/P90 + tornado, ISO 31000 risk register,
+   independent data, uncertainty analysis where decision-relevant, ISO 31000 risk register,
    `devtools/consistency_checker.py` before the report.
 4. `results.json` passes `TaskResultValidator` / `devtools/validate_task_results.py`, with
    `assumptions` and `data_gaps` always filled (schema: AGENT_REFERENCE.md Part A).
@@ -218,10 +226,10 @@ Non-negotiables:
    language from `report.language`. Hand-written prose goes in
    `step3_report/report_sections.json` — **never open, edit or copy `generate_report.py`**
    (~320 KB). The report run also writes `WORK_RECORD.md`; fill its narrative blocks.
-6. **Improve the tooling every task** (Java + JUnit for NeqSim gaps, `SKILL.md`/`*.agent.md`
-   for tooling gaps), commit and push each fix to the repo that owns it, and record it in
-   `neqsim_improvements.md` and `results.json` `improvements` (or state that nothing was needed).
-   Never commit task output or company data to a code repo.
+6. **Capture material tooling gaps:** record their impact and any improvements in
+   `neqsim_improvements.md` and `results.json` `improvements` (or state that none were found).
+   Fix a gap in its owning repository when appropriate to the task and authorized scope;
+   otherwise record limitations and follow-up. Never commit task output or company data.
 7. **Close the loop upstream.** Prefer the connected GitHub capability when available or required.
    Honor existing user/campaign authorization for issues and PRs; otherwise ask once whether
    to file it on `equinor/neqsim` now: `neqsim file-issue <task>` (`--list` to preview, `--pr` to
@@ -233,7 +241,8 @@ Non-negotiables:
    a form is not a filed issue. Details: `neqsim-task-workflow` §6.4.
 8. Close with a privacy-safe `docs/development/TASK_LOG.md` entry.
 
-Quick tasks skip the ceremony: answer with units, assumptions and a validation note.
+Quick answers can include bounded, low-consequence screenings or comparisons: provide units,
+assumptions, validation and limitations, and do not present screening as design approval.
 
 ## Token budget (every call resends the whole context)
 
@@ -254,9 +263,9 @@ Full rules: AGENT_REFERENCE.md Part B.
 
 ## Continuous improvement
 
-Improving the docs, agents and skills used — and their hand-offs — is part of every task, not a
-follow-up. Fix missing patterns, API signatures and gotchas in the owning `SKILL.md`/`*.agent.md`,
-add cross-references both ways, and keep site-specific detail in the enterprise repos.
+Record material gaps in the docs, agents, skills and their hand-offs. Fix them when appropriate
+to the task and authorized scope; otherwise document the limitation and follow-up. Keep
+site-specific detail in the enterprise repos.
 
 **Where new agents, skills and tooling go (mandatory):**
 - Equinor- or company-specific content (internal systems, shares, asset data, TRs, policy) goes in

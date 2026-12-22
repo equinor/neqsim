@@ -99,7 +99,11 @@ class DriftFluxModelTest {
 
     DriftFluxParameters params = model.calculateDriftFlux(section);
 
-    // For stratified, holdup is calculated from momentum balance
+    // The horizontal balance equates the two phase momentum flux densities.
+    assertEquals(section.getGasDensity() * params.gasVelocity * params.gasVelocity,
+        section.getLiquidDensity() * params.liquidVelocity * params.liquidVelocity, 1e-8);
+    assertEquals(0.7 * 3, params.voidFraction * params.gasVelocity, 1e-10);
+    assertEquals(0.3 * 0.5, params.liquidHoldup * params.liquidVelocity, 1e-10);
     assertTrue(params.liquidHoldup >= 0 && params.liquidHoldup <= 1);
     assertTrue(params.voidFraction >= 0 && params.voidFraction <= 1);
     assertEquals(1.0, params.liquidHoldup + params.voidFraction, 1e-10);

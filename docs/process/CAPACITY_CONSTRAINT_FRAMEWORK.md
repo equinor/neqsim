@@ -24,7 +24,7 @@ The Capacity Constraint Framework extends NeqSim's existing bottleneck analysis 
 
 ## Running the examples
 
-The examples use the current Java API and Java 8 syntax. Put imports at the top of a
+The examples use the current Java API and Java 17 syntax. Put imports at the top of a
 source file, statement snippets in a method, and class definitions in their own source
 files (or as nested classes). Run each alternative example in a fresh scope. In addition
 to imports shown locally, the equipment examples use:
@@ -608,6 +608,13 @@ CapacityConstraint speedConstraint = new CapacityConstraint("speed", "RPM", Cons
 > service- and pump-specific; use vendor or applicable Hydraulic Institute design data instead of
 > treating a generic screening default as an approved installed limit.
 
+For equipment lists use `getDisplayDesignValue()`. The raw upper setting from `getDesignValue()`
+stays at `Double.MAX_VALUE` for a minimum-only constraint. For example, with 8.3 minutes of oil
+retention and a 3 minute minimum, `ProcessSystem.getDesignReportJson()` reports `designValue = 3`
+and `minimumConstraint = true`. If an operating rule raises the minimum to 4 minutes,
+`applicableLimit` becomes 4 and utilization increases from 36.1% to 48.2% (4 / 8.3).
+The design value and the ranked equipment's `DebottleneckAnalyzer` design limit remain 3 minutes.
+
 `ProcessModelSimulationEvaluator.BottleneckStatus` and `ThroughputCaseRow` preserve this direction
 with `isMinimumConstraint()`. Their reported design value is the applicable finite limit. The
 engineering-unit capacity margin is positive on the feasible side: `limit - current` for maximum
@@ -1006,7 +1013,7 @@ for (CapacityConstrainedEquipment equip : process.getConstrainedEquipment()) {
     logger.info(((ProcessEquipmentInterface) equip).getName() + ":");
     for (CapacityConstraint c : equip.getCapacityConstraints().values()) {
         logger.info(String.format("  %s: %.2f / %.2f %s%n",
-            c.getName(), c.getCurrentValue(), c.getDesignValue(), c.getUnit()));
+            c.getName(), c.getCurrentValue(), c.getDisplayDesignValue(), c.getUnit()));
     }
 }
 
@@ -1219,7 +1226,7 @@ logger.info("Available margin: " + compressor.getAvailableMarginPercent() + "%")
 Map<String, CapacityConstraint> constraints = compressor.getCapacityConstraints();
 for (CapacityConstraint c : constraints.values()) {
     logger.info(String.format("  %s: %.1f / %.1f %s (%.1f%% utilized)\n",
-        c.getName(), c.getCurrentValue(), c.getDesignValue(),
+        c.getName(), c.getCurrentValue(), c.getDisplayDesignValue(),
         c.getUnit(), c.getUtilizationPercent()));
 }
 
@@ -1263,7 +1270,7 @@ compressor.run();
 // View existing constraints
 logger.info("Current constraints:");
 for (CapacityConstraint c : compressor.getCapacityConstraints().values()) {
-    logger.info("  " + c.getName() + ": " + c.getDesignValue() + " " + c.getUnit());
+    logger.info("  " + c.getName() + ": " + c.getDisplayDesignValue() + " " + c.getUnit());
 }
 
 // ADD a new custom constraint (discharge temperature)
@@ -1424,7 +1431,7 @@ try {
 
 Changing a gas-load-factor limit changes allowable loading; it does not enlarge vessel
 geometry. A vessel upgrade requires new diameter/length, a new solve, and new rating
-constraints. Archive validated BHP tables with Java 8 APIs:
+constraints. Archive validated BHP tables with Java 17 APIs:
 
 ```java
 // In a method declaring throws java.io.IOException, after populating exporter:
@@ -1612,8 +1619,9 @@ pipe.addCapacityConstraint(gradient);
 
 **Notes:**
 - **COMPRESSOR_MIN_SPEED**: This is a "minimum constraint" - utilization is calculated as `minSpeed / currentSpeed`. Values < 1.0 mean operating safely above minimum; values > 1.0 mean operating below minimum (violation).
-- **COMPRESSOR_POWER**: Utilization vs speed-dependent max power from driver curve. Shows actual operating margin at current speed. 100% means the driver is at its maximum power output at the current speed.
-- **ratedPower**: Utilization vs driver's rated power (for capacity planning). Shows what fraction of the motor's full rating is being used, regardless of current speed.
+- The compressor's native `power` constraint reports shaft duty as a percentage of available power at the current speed. Without a speed-based driver limit it uses mechanical design power, then 110% of the driver rating. A separate user-defined kW constraint retains its own basis.
+- The planning constraint `ratedPower` reports shaft duty as a percentage of the driver rating, falling back to mechanical design power.
+- Check `isEnabled()` before interpreting either percentage. With no finite positive basis the constraint is disabled and its raw zero is a placeholder. A configured idle machine can legitimately report 0%. Assigning mechanical design power in kW activates the applicable constraints without rebuilding the chart. Explicitly disabled constraints stay disabled when that rating changes.
 - **COMPRESSOR_SURGE_MARGIN** and **COMPRESSOR_STONEWALL_MARGIN**: Minimum margin utilization is `requiredMargin / currentMargin`. Safe margins exceed the required minimum. Read the actual constraint direction and unit; legacy strategy constraints can use different definitions.
 
 ## Flow-Induced Vibration (FIV) Analysis
@@ -1998,8 +2006,8 @@ if (strategy != null) {
     if (!violations.isEmpty()) {
         logger.info("Constraint violations:");
         for (CapacityConstraint v : violations) {
-            logger.info(String.format("  - %s: %.2f exceeds %.2f\n",
-                v.getName(), v.getCurrentValue(), v.getDesignValue()));
+            logger.info(String.format("  - %s: %.2f outside limit %.2f\n",
+                v.getName(), v.getCurrentValue(), v.getApplicableLimit()));
         }
     }
 

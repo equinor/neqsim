@@ -178,7 +178,7 @@ def _contribute_bugfix():
     print("    1. Check existing issues: github.com/equinor/neqsim/issues")
     print("    2. Create a branch:")
     print("         git checkout -b fix/your-description")
-    print("    3. Make changes (all Java code must be Java 8 compatible)")
+    print("    3. Make changes (core targets Java 17; MCP server uses Java 21)")
     print("    4. Run tests:")
 
     if os.name == "nt":
@@ -190,7 +190,7 @@ def _contribute_bugfix():
 
     print("    5. Submit a PR with a clear description")
     print()
-    print("  AI-assisted PRs welcome! Mark with [AI-Assisted] in the title.")
+    print("  AI-assisted PRs welcome!")
     print("  See CONTRIBUTING.md for full guidelines.")
     print()
 

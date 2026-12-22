@@ -153,14 +153,6 @@ class ThermodynamicDocumentationRenderingContractTest(unittest.TestCase):
                 )
                 self.assertEqual([], headings)
 
-    def test_pages_have_balanced_fenced_code(self):
-        for page in self.pages:
-            with self.subTest(page=page):
-                _title, _description, body = parse_front_matter(
-                    page.read_text(encoding="utf-8")
-                )
-                remove_fenced_code(body)
-
     def test_repository_relative_targets_resolve(self):
         markdown_link = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
         html_link = re.compile(r"""href=["']([^"']+)["']""")

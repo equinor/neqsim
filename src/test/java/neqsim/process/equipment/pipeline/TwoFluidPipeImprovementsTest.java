@@ -36,13 +36,6 @@ class TwoFluidPipeImprovementsTest {
   class IMEXTests {
 
     @Test
-    @DisplayName("IMEX method exists in TimeIntegrator enum")
-    void testIMEXMethodExists() {
-      TimeIntegrator.Method method = TimeIntegrator.Method.IMEX_PRESSURE_CORRECTION;
-      assertNotNull(method);
-    }
-
-    @Test
     @DisplayName("IMEX timestep is larger than acoustic CFL timestep")
     void testIMEXTimestepLarger() {
       TimeIntegrator integrator = new TimeIntegrator();
@@ -234,14 +227,6 @@ class TwoFluidPipeImprovementsTest {
   @Nested
   @DisplayName("G2: Characteristic boundary conditions")
   class CharacteristicBCTests {
-
-    @Test
-    @DisplayName("CHARACTERISTIC boundary condition type exists")
-    void testCharacteristicEnumExists() {
-      TwoFluidPipe.BoundaryCondition bc = TwoFluidPipe.BoundaryCondition.CHARACTERISTIC;
-      assertNotNull(bc);
-      assertEquals("CHARACTERISTIC", bc.name());
-    }
 
     @Test
     @DisplayName("All five BC types are available")
@@ -468,8 +453,7 @@ class TwoFluidPipeImprovementsTest {
       OilWaterFlowRegimeDetector detector = new OilWaterFlowRegimeDetector();
 
       // Horizontal pipe, moderate velocity, oil-continuous
-      OilWaterResult horizontal = detector.detect(0.15, 1.5, RHO_OIL, RHO_WATER, MU_OIL, MU_WATER, SIGMA_OW, DIAMETER,
-          0.0);
+      detector.detect(0.15, 1.5, RHO_OIL, RHO_WATER, MU_OIL, MU_WATER, SIGMA_OW, DIAMETER, 0.0);
 
       // Same conditions but steep uphill (5 degree)
       OilWaterResult uphill = detector.detect(0.15, 1.5, RHO_OIL, RHO_WATER, MU_OIL, MU_WATER, SIGMA_OW, DIAMETER,

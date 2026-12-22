@@ -7,6 +7,31 @@ description: "Guide to the Modified RAND method for simultaneous chemical and ph
 
 The reactive flash solves **simultaneous chemical equilibrium (CE) and phase equilibrium (PE)** by minimizing the total Gibbs energy subject to element balance constraints. Unlike stoichiometric methods that require explicit reactions and equilibrium constants, this **non-stoichiometric approach** (Modified RAND method) only needs the elemental composition of each component — reactions are discovered automatically from the formula matrix.
 
+For a converged neutral `reactiveTPflash`, read amounts from the updated system.
+The modified RAND solver minimizes Gibbs energy subject to the feed element
+inventory. The total can change when the stoichiometric mole change is nonzero.
+Use the equilibrium total rather than multiplying final fractions by feed moles.
+Check `isConverged()` and `getFinalElementResidual()` before accepting a result.
+
+After acceptance, a small residual from the relaxed stopping criterion is
+corrected on the original element balances. The correction minimizes the sum
+of squared changes divided by each amount. It applies the same relative change
+to a species across all phases. A nonpositive correction factor or a remaining
+normalized element residual above 1e-8 rejects the update. The existing ionic
+path retains its own charge and element checks.
+
+For a neutral two-phase candidate, the final publication also checks the
+existing phase-fraction cutoff of 1e-12. A vanishing trial phase can remain
+when RAND accepts a small residual before the regular phase-removal step.
+Its inventory is included in the retained phase. Two finite phases are only
+coalesced when both compressibility and composition agree. Read the active
+phases from the fluid after the flash. `getEquilibriumMoles()` exposes the
+solver rows before coalescence.
+
+For a deliberately homogeneous calculation, call `init(0)` before setting
+both the maximum and active phase counts to one. Reversing that order can
+restore a second phase slot and turn the calculation into a phase search.
+
 **Key capabilities:**
 
 - Single-phase chemical equilibrium (gas-phase reactions, aqueous chemistry)
@@ -90,9 +115,9 @@ system.addComponent("water", 0.25);
 system.addComponent("CO2", 0.25);
 system.addComponent("hydrogen", 0.25);
 system.setMixingRule("classic");
+system.init(0);
 system.setMaxNumberOfPhases(1);
 system.setNumberOfPhases(1);
-system.init(0);
 system.init(1);
 
 // Option 1: Via ThermodynamicOperations (simplest)
@@ -121,9 +146,9 @@ system.addComponent("water", 0.25)
 system.addComponent("CO2", 0.25)
 system.addComponent("hydrogen", 0.25)
 system.setMixingRule("classic")
+system.init(0)
 system.setMaxNumberOfPhases(1)
 system.setNumberOfPhases(1)
-system.init(0)
 system.init(1)
 
 # Option 1: Via ThermodynamicOperations
@@ -157,9 +182,9 @@ system.addComponent("CO", 0.15);
 system.addComponent("CO2", 0.10);
 system.addComponent("hydrogen", 0.25);
 system.setMixingRule("classic");
+system.init(0);
 system.setMaxNumberOfPhases(1);
 system.setNumberOfPhases(1);
-system.init(0);
 system.init(1);
 
 ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(system);
@@ -178,9 +203,9 @@ system.addComponent("nitrogen", 0.375);
 system.addComponent("hydrogen", 0.375);
 system.addComponent("ammonia", 0.25);
 system.setMixingRule("classic");
+system.init(0);
 system.setMaxNumberOfPhases(1);
 system.setNumberOfPhases(1);
-system.init(0);
 system.init(1);
 
 ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(system);
@@ -313,9 +338,9 @@ SystemInterface system = new SystemElectrolyteCPAstatoil(298.15, 1.0);
 system.addComponent("CO2", 0.01);
 system.addComponent("water", 0.99);
 system.setMixingRule(10);
+system.init(0);
 system.setMaxNumberOfPhases(1);
 system.setNumberOfPhases(1);
-system.init(0);
 system.init(1);
 
 ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(system);
@@ -475,7 +500,9 @@ When `SystemInterface.setUseIdealGasEnthalpyOfFormation(true)` is enabled before
 calculating the feed enthalpy, the PH solver uses that formation-referenced stream
 enthalpy directly. It does not add the formation inventory a second time. With the
 default legacy reference, the existing sensible-plus-formation correction remains
-in place. See [formation enthalpy references](reading_fluid_properties.md#formation-enthalpy-reference)
+in place. The initial correction uses the overall component amounts once. Trial
+phases can each contain the entire feed before the first reactive TP solve.
+Subsequent residuals use the resolved phase amounts. See [formation enthalpy references](reading_fluid_properties.md#formation-enthalpy-reference)
 for the 298.15 K convention, supported data and migration of numerical PH targets.
 
 **Convergence**: Typically 5-10 outer iterations for perturbations up to ±400 K, with sub-millikelvin temperature accuracy.

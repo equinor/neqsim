@@ -2,6 +2,7 @@ package neqsim.process.util.monitor;
 
 import java.util.HashMap;
 import neqsim.process.equipment.pipeline.Pipeline;
+import neqsim.thermo.util.readwrite.Value;
 
 /**
  * PipelineResponse class for JSON serialization of Pipeline equipment.

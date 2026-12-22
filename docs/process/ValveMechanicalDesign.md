@@ -93,6 +93,31 @@ Engineering context:
   metallic brick stoppers as impact protection and identifies trim capacity and design Cv as key
   selection inputs.
 
+## Pure-liquid choking in the IEC methods
+
+For a single liquid phase with one component, `IEC 60534` and `IEC 60534 full`
+use the component vapour-pressure correlation at inlet temperature and the
+component critical pressure. Both are converted from bara to Pa for the
+scalar equations. Sizing, flow, travel and pressure inversion share these
+inputs. No additional flash is performed. With choking enabled, unavailable
+or invalid pure-component pressure inputs raise an exception.
+
+For turbulent flow without attached fittings, IEC 60534-2-1 limits the
+pressure drop to `FL² (P1 − FF Pv)`, with `FF = 0.96 − 0.28 sqrt(Pv/Pc)`.
+Use absolute pressures in consistent units. For example, at 90 °C, 6 bara
+and 50,000 kg/h of water with SRK-CPA Statoil, the component correlation
+gives about 0.700 bara. At FL = 0.9 the limiting drop is about 4.32 bar
+and the required full-travel Kv levels off near 24.39. A bubble-point flash
+can give a slightly different vapour pressure. Check the correlation range
+and use the applicable valve data before interpreting these estimates.
+
+The automatic mixture paths retain their legacy approximations. For a
+liquid mixture with independently established pressures, call
+`sizeControlValveLiquid(rho, Psat, Pc, P1, P2, Q, percentOpening)` with
+pressures in Pa, density in kg/m³ and actual flow in m³/s. A pure-component
+correlation does not establish a mixture bubble point. This calculation
+does not predict cavitation damage.
+
 ## Consistent sizing and pressure inversion
 
 Run the inlet stream at the design conditions before `valve.autoSize(1.0, 100.0)`.
@@ -390,22 +415,25 @@ mechDesign.setValveSizingStandard("IEC 60534");
 
 ### Configuring IEC 60534 Parameters
 
-When using IEC 60534 sizing, the following parameters can be configured on the
-sizing method object:
+Select the standard before setting the factors. Selecting a standard creates a fresh
+sizing method. The design reports the active method's factors, including changes made
+directly on the IEC sizing object. The legacy `default` method leaves choking disabled.
+For gas sizing with a choked capacity limit, select `IEC 60534` or explicitly enable
+the limit on the default method. Supply the valve data sheet value for $x_T$.
 
 | Parameter | Method | Default | Description |
 |-----------|--------|---------|-------------|
 | $x_T$ | `setxT(double)` | 0.137 | Pressure drop ratio factor at choked flow. Typical values: globe valve 0.69-0.80, butterfly 0.25-0.50, ball 0.15-0.25 |
-| $F_L$ | `setFL(double)` | 1.0 | Liquid pressure recovery factor |
-| $F_D$ | `setFD(double)` | 1.0 | Valve style modifier |
+| $F_L$ | `setFL(double)` | 0.90 | Liquid pressure recovery factor for IEC methods |
+| $F_D$ | `setFd(double)` | 1.0 | Valve style modifier |
 | Choked-flow capacity limit | `setAllowChoked(boolean)` | `true` | Caps gas flow at the configured $F_\gamma x_T$ limit; the legacy `default` sizing strategy instead defaults to `false` |
 
 ```java
-// Access the sizing method and configure parameters
+// Illustrative factors. Use the applicable trim and travel data for the selected service.
 mechDesign.setValveSizingStandard("IEC 60534");
-mechDesign.getValveSizingMethod().setxT(0.75);  // Globe valve typical value
-mechDesign.getValveSizingMethod().setFL(0.90);   // Liquid recovery factor
-valve.setAllowChoked(true);                      // Set explicitly for this service
+mechDesign.setxT(0.75);
+mechDesign.setFL(0.90);  // Available on IEC 60534 and IEC 60534 full
+valve.setAllowChoked(true);
 ```
 
 ### Computing and Retrieving Cv/Kv
@@ -424,7 +452,8 @@ valve.calcKv();
 
 double kv = valve.getKv();  // Flow coefficient (metric)
 double cv = valve.getCv();  // Flow coefficient (US/imperial, Cv = 1.156 * Kv)
-double cg = valve.getCg();  // Gas sizing coefficient
+double cg = valve.getCg();          // Legacy ISA scale, 1360 times Cv
+double vendorCg = valve.getCg(32.0); // Example only, replace 32 with the vendor C1
 
 System.out.printf("Kv = %.2f, Cv = %.2f, Cg = %.2f%n", kv, cv, cg);
 ```

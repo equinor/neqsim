@@ -371,6 +371,62 @@ The subset remains qualified for aqueous activity and water/osmotic targets only
 `GAS_AQUEOUS_VLE` fails closed through the observable-specific gate. No Pitzer coefficient, Henry
 correlation, Poynting correction, or reaction row is changed to fit these six points.
 
+Before fitting any aqueous pressure term, an identifiability screen retains all six Bermejo states as
+holdouts and transforms only the frozen total-pressure residuals:
+
+```math
+\delta_i=\ln\left(\frac{P_i^{\mathrm{exp}}}{P_i^{\mathrm{model}}}\right),\qquad
+V_{\mathrm{eq},i}=\frac{R T_i\delta_i}{P_i^{\mathrm{exp}}-P_{\mathrm{ref}}},
+\quad P_{\mathrm{ref}}=1.01325\ \mathrm{bara}.
+```
+
+Pressure differences are converted to pascals, so the second quantity has molar-volume units.
+
+| Point | $\delta_i$ | $V_{\mathrm{eq},i}$, cm³/mol |
+| --- | ---: | ---: |
+| B2005-01 | 0.39497 | 237.89 |
+| B2005-02 | 0.39385 | 170.11 |
+| B2005-03 | 0.42172 | 140.29 |
+| B2005-04 | 0.46777 | 112.87 |
+| B2005-05 | 0.40587 | 157.05 |
+| B2005-06 | 0.57570 | 145.98 |
+
+`V_eq` is deliberately named an equivalent, not an infinite-dilution partial molar volume: replacing
+the required fugacity correction by a total-pressure ratio leaves gas EOS fugacity, liquid
+composition, the Henry reference and neutral-ion interactions coupled. Its 112.87–237.89 cm³/mol
+range spans a factor above two. These holdouts therefore do not identify a constant aqueous pressure
+term, and no bounded fit of such a term is promoted.
+
+The follow-up pressure diagnostic separates phase responses without changing the boundary
+compositions. For the converged gas and aqueous compositions $\mathbf{x}_g^b$ and
+$\mathbf{x}_{aq}^b$ at model boundary pressure $P_b$, it evaluates both phases at the experimental
+pressure without another flash:
+
+```math
+\Delta_g=\ln\frac{f_{CO_2}^g(P_{exp},\mathbf{x}_g^b)}{f_{CO_2}^g(P_b,\mathbf{x}_g^b)},\qquad
+\Delta_{aq}=\ln\frac{f_{CO_2}^{aq}(P_{exp},\mathbf{x}_{aq}^b)}{f_{CO_2}^{aq}(P_b,\mathbf{x}_{aq}^b)}.
+```
+
+Every point satisfies the exact accounting identity
+
+```math
+\ln\frac{f_{CO_2}^g}{f_{CO_2}^{aq}}\bigg|_{P_{exp}}
+=\Delta_g-\Delta_{aq}
++\ln\frac{f_{CO_2}^g}{f_{CO_2}^{aq}}\bigg|_{P_b}.
+```
+
+Across the six holdouts, $\Delta_g$ is 0.28645019–0.32381171, while
+$\Delta_{aq}$ is zero to $10^{-12}$ and the remaining log-fugacity mismatch is
+0.28645019–0.32381171. Phase mole fractions and water activity are unchanged to $10^{-12}$;
+the solved boundary also retains charge, ion-confinement, material-balance and fugacity-closure
+checks. The numerical cause is therefore explicit: the current aqueous formulation has no pressure
+response at fixed composition, while the SRK gas fugacity changes materially over the measured
+pressure step. This supports a missing aqueous-pressure formulation term, but the six total-pressure
+holdouts alone still do not identify its functional form or parameter values. An independent
+pure-water pressure series and a separate electrolyte family remain required before calibration,
+with source-family holdouts frozen in advance. No production term, coefficient, tolerance or
+qualification is changed by this diagnostic.
+
 For a per-solute runtime report, use `SystemPitzer.getGasSolubilityDiagnostic("CO2")` after
 initializing the current component amounts. It reports the actual Henry reference, the separate
 IAPWS temperature-range status, any insoluble numerical limit, the current pressure in bara,

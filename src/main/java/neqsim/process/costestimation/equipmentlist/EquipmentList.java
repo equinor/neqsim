@@ -855,6 +855,11 @@ public class EquipmentList {
         if (unit == null || unit instanceof StreamInterface) {
           continue;
         }
+        if (unit instanceof neqsim.process.equipment.powergeneration.GasTurbine
+            && !excludedForEstimate.containsKey(unit.getName())) {
+          notListed.add(area + ": " + unit.getName() + " - gas turbine package requires separate vendor estimate");
+          continue;
+        }
         if (excludedForEstimate.containsKey(unit.getName())) {
           notListed.add(area + ": " + unit.getName() + " - " + excludedForEstimate.get(unit.getName()));
           continue;
@@ -2101,7 +2106,11 @@ public class EquipmentList {
     if (inlets.size() == 1 && outlets.size() == 1) {
       data.add(String.format(Locale.ROOT, "%.0f -> %.0f C", inlets.get(0).getTemperature("C"),
           outlets.get(0).getTemperature("C")));
-      item.remarks.add("Utility side (cooling/heating medium) not modelled; area at assumed U");
+      if (unit instanceof Heater && (!((Heater) unit).getUtilitySpecification().hasSupplyTemperature()
+          || !((Heater) unit).getUtilitySpecification().hasOverallHeatTransferCoefficient())) {
+        item.remarks.add("Utility side (cooling/heating medium) not fully specified");
+        item.holds.add("Confirm utility temperatures and heat transfer coefficient before adopting area");
+      }
     }
     item.keyData = join(data, "; ");
     item.size = Double.isNaN(item.areaM2) ? ""

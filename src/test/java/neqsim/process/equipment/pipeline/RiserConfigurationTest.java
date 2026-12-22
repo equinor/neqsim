@@ -148,7 +148,7 @@ class RiserConfigurationTest {
     // SCR should have elevation profile set
     // The riser starts deep (negative) and ends at surface (zero or near zero)
     double outletPressure = riser.getOutletStream().getPressure("bara");
-    double inletPressure = inletStream.getPressure("bara");
+    inletStream.getPressure("bara");
 
     // Pressure should decrease as we go up (hydrostatic head reduction)
     // For gas-dominated flow, pressure drop should be positive overall

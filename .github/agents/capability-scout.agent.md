@@ -93,10 +93,7 @@ an absent MCP wrapper, search miss or stale catalog snapshot.
 3. **Check the capability map** skill for known coverage:
    - Load `neqsim-capability-map` skill for the structured inventory
 
-4. **Check for recent changes**:
-   - Read `CHANGELOG_AGENT_NOTES.md` for any recent additions
-
-5. **Use runtime MCP discovery when the server is available**:
+4. **Use runtime MCP discovery when the server is available**:
    - Call `runCapability` with `action: search` and a domain phrase to search the exact NeqSim
      artifact currently deployed, including functionality absent from curated MCP tools.
    - Route `static-json` matches back to `runCapability`; route `process-json` matches to
@@ -170,7 +167,7 @@ For each ❌ Missing or ⚠️ Partial capability:
 - Used by: [which agents or workflows will use this]
 
 **Acceptance Criteria:**
-- [ ] Compiles with Java 8
+- [ ] Compiles with the supported module target
 - [ ] Has JUnit 5 tests
 - [ ] Matches reference values within [tolerance]
 - [ ] Has complete JavaDoc
@@ -198,7 +195,7 @@ Based on the task requirements, recommend which existing skills should be loaded
 | `neqsim-regression-baselines` | When modifying EOS or solver code |
 | `neqsim-notebook-patterns` | When creating Jupyter notebooks |
 | `neqsim-agent-handoff` | When composing multi-agent pipelines |
-| `neqsim-java8-rules` | When writing any Java code |
+| `neqsim-java-rules` | When writing any Java code |
 | `neqsim-capability-map` | When checking what NeqSim can do |
 | `neqsim-process-safety` | When the task includes hazard ID, LOPA, SIL, or risk evaluation |
 
@@ -454,7 +451,7 @@ Reference these skills during capability assessment:
 2. Capability map: See `neqsim-capability-map` for structured NeqSim inventory
 3. Input validation: See `neqsim-input-validation` to validate task inputs
 4. Troubleshooting: See `neqsim-troubleshooting` for known failure modes
-5. Java 8 rules: See `neqsim-java8-rules` before proposing any Java implementation
+5. Java rules: See `neqsim-java-rules` before proposing any Java implementation
 
 ---
 

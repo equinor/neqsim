@@ -71,6 +71,13 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
         boundary, cells, cfl);
   }
 
+  private static RealGasPipeDecompression radialWallPipe(int radialNodes, int cells, double cfl) {
+    RealGasPipeDecompression.WallThermalBoundary boundary = RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalRadialWall(0.15, 0.01, 7850.0, 500.0, 45.0, 80.0, 35.0, 330.0, 360.0, radialNodes);
+    return new RealGasPipeDecompression("real-multi-node-radial-wall-linepack", gas(80.0), 40.0, 0.15, 1.0, 101325.0,
+        0.01, 0.20, boundary, cells, cfl);
+  }
+
   private static RealGasPipeDecompression predictiveFilmWallPipe(int cells, double cfl) {
     RealGasPipeDecompression.WallThermalBoundary boundary = RealGasPipeDecompression.WallThermalBoundary
         .cylindricalTwoNodeWallWithPredictiveGasFilm(0.005, 0.001, 7850.0, 500.0, 45.0, 35.0, 330.0, 360.0);
@@ -131,6 +138,29 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
         .withCapacitiveCylindricalInsulation(0.003, 0.04, 120.0, 1000.0, 330.0);
     return new RealGasPipeDecompression("real-capacitive-insulated-wall-linepack", gas(20.0), 4.0, 0.005, 1.0, 101325.0,
         0.01, 0.005, boundary, cells, cfl);
+  }
+
+  private static RealGasPipeDecompression radialInsulatedWallPipe(int radialNodes, int cells, double cfl) {
+    return radialInsulatedWallPipe(radialNodes, cells, cfl, 0.0);
+  }
+
+  private static RealGasPipeDecompression radialInsulatedWallPipe(int radialNodes, int cells, double cfl,
+      double contactResistanceM2KPerW) {
+    RealGasPipeDecompression.WallThermalBoundary boundary = RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalTwoNodeWall(0.005, 0.001, 7850.0, 500.0, 45.0, 80.0, 10.0, 330.0, 300.0)
+        .withDiffuseGrayRadiation(0.8, 0.35, 315.0).withRadiallyDiscretizedCylindricalInsulation(0.003, 0.04, 120.0,
+            1000.0, 330.0, radialNodes, contactResistanceM2KPerW);
+    return new RealGasPipeDecompression("real-radial-insulated-wall-linepack", gas(20.0), 4.0, 0.005, 1.0, 101325.0,
+        0.01, 0.005, boundary, cells, cfl);
+  }
+
+  private static RealGasPipeDecompression radialGradientInsulatedWallPipe(int radialNodes, int cells, double cfl) {
+    RealGasPipeDecompression.WallThermalBoundary boundary = RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalTwoNodeWall(0.005, 0.001, 7850.0, 500.0, 45.0, 80.0, 10.0, 360.0, 300.0)
+        .withDiffuseGrayRadiation(0.8, 0.35, 315.0)
+        .withRadiallyDiscretizedCylindricalInsulation(0.003, 0.04, 120.0, 1000.0, 330.0, radialNodes);
+    return new RealGasPipeDecompression("real-radial-gradient-insulated-wall-linepack", gas(20.0), 4.0, 0.005, 1.0,
+        101325.0, 0.01, 0.005, boundary, cells, cfl);
   }
 
   private static RealGasPipeDecompression predictiveInsulatedAmbientWallPipe(int mode, boolean capacitive, int cells,
@@ -674,6 +704,98 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
       assertTrue(provenance.get("pipeMeanOuterWallTemperatureK").getAsDouble() > provenance
           .get("pipeMeanInnerWallTemperatureK").getAsDouble());
       write("source-term-contract-fixtures", "real-gas-radial-wall-pipe-" + useModel + ".json", frame.toJson());
+    }
+  }
+
+  @Test
+  void multiNodeCylindricalWallClosesGeometryEnergyAndRadialRefinement() throws Exception {
+    int radialNodes = 4;
+    double innerRadiusM = 0.075;
+    double outerRadiusM = 0.085;
+    double totalCapacity = 7850.0 * 500.0 * (outerRadiusM * outerRadiusM - innerRadiusM * innerRadiusM)
+        / (2.0 * outerRadiusM);
+    RealGasPipeDecompression algebra = radialWallPipe(radialNodes, 8, 0.20);
+    assertTrue(algebra.hasRadiallyDiscretizedWallConduction());
+    assertFalse(algebra.hasTwoNodeRadialWallConduction());
+    assertEquals(radialNodes, algebra.getWallRadialNodeCount());
+    double[] radii = algebra.getWallRadialNodeRadiiM();
+    double[] capacities = algebra.getWallRadialNodeArealHeatCapacitiesJPerM2K();
+    double[] conductances = algebra.getWallRadialInterfaceConductancesWPerM2K();
+    assertEquals(radialNodes, radii.length);
+    assertEquals(radialNodes, capacities.length);
+    assertEquals(radialNodes - 1, conductances.length);
+    for (int radialNode = 0; radialNode < radialNodes; radialNode++) {
+      assertTrue(radii[radialNode] > (radialNode == 0 ? innerRadiusM : radii[radialNode - 1]));
+      assertTrue(radii[radialNode] < outerRadiusM);
+      assertEquals(totalCapacity / radialNodes, capacities[radialNode], totalCapacity * 1.0e-14);
+      if (radialNode > 0) {
+        double expectedConductance = 45.0 / (outerRadiusM * Math.log(radii[radialNode] / radii[radialNode - 1]));
+        assertEquals(expectedConductance, conductances[radialNode - 1], expectedConductance * 1.0e-14);
+      }
+    }
+    assertEquals(8 * radialNodes, algebra.getWallRadialTemperatureProfileK().length);
+    assertEquals(radialNodes, algebra.getWallRadialTemperatureProfileK(0).length);
+    assertThrows(IllegalArgumentException.class, () -> algebra.getWallRadialTemperatureProfileK(-1));
+    assertThrows(IllegalArgumentException.class, () -> algebra.getWallRadialTemperatureProfileK(8));
+
+    int[] meshes = new int[] {2, 4, 8, 16};
+    double[] environmentHeat = new double[meshes.length];
+    StringBuilder receipt = new StringBuilder(
+        "radial_nodes,environment_heat_J,mean_inner_wall_temperature_K,mean_outer_wall_temperature_K,energy_residual_J\n");
+    for (int mesh = 0; mesh < meshes.length; mesh++) {
+      RealGasPipeDecompression pipe = radialWallPipe(meshes[mesh], 12, 0.20);
+      pipe.runTransient(0.20, UUID.randomUUID());
+      double[] firstCell = pipe.getWallRadialTemperatureProfileK(0);
+      for (int radialNode = 1; radialNode < firstCell.length; radialNode++) {
+        assertTrue(firstCell[radialNode] > firstCell[radialNode - 1]);
+      }
+      environmentHeat[mesh] = pipe.getCumulativeHeatTransferJ();
+      double residual = pipe.getRemainingEnergyJ() + pipe.getReleasedEnergyJ() - pipe.getInitialEnergyJ()
+          - pipe.getCumulativeHeatTransferJ();
+      assertEquals(0.0, residual, Math.abs(pipe.getInitialEnergyJ()) * 3.0e-10);
+      receipt.append(meshes[mesh]).append(',').append(environmentHeat[mesh]).append(',')
+          .append(mean(pipe.getWallTemperatureProfileK())).append(',')
+          .append(mean(pipe.getOuterWallTemperatureProfileK())).append(',').append(residual).append('\n');
+    }
+    double fineMeshHeat = environmentHeat[3];
+    assertTrue(Math.abs(environmentHeat[2] - fineMeshHeat) < Math.abs(environmentHeat[1] - fineMeshHeat),
+        receipt.toString());
+    assertTrue(Math.abs(environmentHeat[1] - fineMeshHeat) < Math.abs(environmentHeat[0] - fineMeshHeat),
+        receipt.toString());
+    assertTrue((environmentHeat[1] - environmentHeat[0]) * (environmentHeat[2] - environmentHeat[1]) > 0.0,
+        receipt.toString());
+    assertTrue((environmentHeat[2] - environmentHeat[1]) * (environmentHeat[3] - environmentHeat[2]) > 0.0,
+        receipt.toString());
+    write("source-term-benchmarks", "real-gas-pipe-radial-wall-mesh-refinement.csv", receipt.toString());
+  }
+
+  @Test
+  void multiNodeCylindricalWallFramesAreSchemaValidForBothProcessContainers() throws Exception {
+    for (boolean useModel : new boolean[] {false, true}) {
+      RealGasPipeDecompression pipe = radialWallPipe(4, 8, 0.20);
+      ProcessSystem process = new ProcessSystem();
+      process.add(pipe);
+      SourceTermSession session;
+      if (useModel) {
+        ProcessModel model = new ProcessModel();
+        model.add("pipeline", process);
+        session = new SourceTermSession("real-multi-node-radial-wall-linepack", model);
+        session.addInventorySource("rupture", "pipeline", "real-multi-node-radial-wall-linepack");
+      } else {
+        session = new SourceTermSession("real-multi-node-radial-wall-linepack", process);
+        session.addInventorySource("rupture", "real-multi-node-radial-wall-linepack");
+      }
+      session.runSteadyState();
+      SourceTermFrame frame = session.step(0.20).get(0);
+      SourceTermFrame.verifyEnvelope(frame.toJson());
+      JsonObject provenance = JsonParser.parseString(frame.toJson()).getAsJsonObject().getAsJsonObject("provenance");
+      assertEquals("CYLINDRICAL_4_NODE_MATERIAL_WALL_FIXED_ENVIRONMENT",
+          provenance.get("pipeHeatTransferBoundary").getAsString());
+      assertEquals(4, provenance.get("pipeWallRadialNodes").getAsInt());
+      assertEquals(4, provenance.get("pipeWallRadialNodeRadiiM").getAsString().split(",").length);
+      assertEquals(3, provenance.get("pipeWallRadialInterfaceConductancesWPerM2K").getAsString().split(",").length);
+      write("source-term-contract-fixtures", "real-gas-multi-node-radial-wall-pipe-" + useModel + ".json",
+          frame.toJson());
     }
   }
 
@@ -1279,6 +1401,190 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
   }
 
   @Test
+  void radialCylindricalInsulationClosesGeometryEnergyAndMeshRefinement() throws Exception {
+    int radialNodes = 4;
+    double wallOuterRadiusM = 0.0035;
+    double insulationOuterRadiusM = 0.0065;
+    double conductivityWPerMK = 0.04;
+    double densityKgPerM3 = 120.0;
+    double specificHeatJPerKgK = 1000.0;
+    double totalCapacity = densityKgPerM3 * specificHeatJPerKgK
+        * (insulationOuterRadiusM * insulationOuterRadiusM - wallOuterRadiusM * wallOuterRadiusM)
+        / (2.0 * wallOuterRadiusM);
+    double totalConductance = conductivityWPerMK
+        / (wallOuterRadiusM * Math.log(insulationOuterRadiusM / wallOuterRadiusM));
+
+    RealGasPipeDecompression algebra = radialInsulatedWallPipe(radialNodes, 8, 0.20);
+    assertEquals(radialNodes, algebra.getCylindricalInsulationRadialNodeCount());
+    double[] radii = algebra.getCylindricalInsulationRadialNodeRadiiM();
+    double[] capacities = algebra.getCylindricalInsulationRadialNodeArealHeatCapacitiesJPerM2K();
+    double[] conductances = algebra.getCylindricalInsulationRadialInterfaceConductancesWPerM2K();
+    assertEquals(radialNodes, radii.length);
+    assertEquals(radialNodes, capacities.length);
+    assertEquals(radialNodes + 1, conductances.length);
+    double capacitySum = 0.0;
+    for (int node = 0; node < radialNodes; node++) {
+      assertTrue(radii[node] > (node == 0 ? wallOuterRadiusM : radii[node - 1]));
+      assertTrue(radii[node] < insulationOuterRadiusM);
+      assertEquals(totalCapacity / radialNodes, capacities[node], totalCapacity * 1.0e-14);
+      capacitySum += capacities[node];
+    }
+    assertEquals(totalCapacity, capacitySum, totalCapacity * 1.0e-14);
+    double seriesResistance = 0.0;
+    for (double conductance : conductances) {
+      seriesResistance += 1.0 / conductance;
+    }
+    assertEquals(1.0 / totalConductance, seriesResistance, 1.0e-14);
+    assertEquals(8 * radialNodes, algebra.getCylindricalInsulationTemperatureProfileK().length);
+    assertEquals(radialNodes, algebra.getCylindricalInsulationRadialTemperatureProfileK(0).length);
+    assertThrows(IllegalArgumentException.class, () -> algebra.getCylindricalInsulationRadialTemperatureProfileK(-1));
+    assertThrows(IllegalArgumentException.class,
+        () -> RealGasPipeDecompression.WallThermalBoundary
+            .cylindricalTwoNodeWall(0.005, 0.001, 7850.0, 500.0, 45.0, 80.0, 10.0, 330.0, 300.0)
+            .withRadiallyDiscretizedCylindricalInsulation(0.003, 0.04, 120.0, 1000.0, 330.0, 1));
+
+    double expectedStoredEnergyJ = totalCapacity * Math.PI * 0.007 * 4.0 * 330.0;
+    assertEquals(expectedStoredEnergyJ, algebra.getCylindricalInsulationStoredEnergyJ(),
+        expectedStoredEnergyJ * 1.0e-12);
+    algebra.runTransient(0.02, UUID.randomUUID());
+
+    RealGasPipeDecompression gradient = radialGradientInsulatedWallPipe(radialNodes, 8, 0.20);
+    gradient.runTransient(0.02, UUID.randomUUID());
+    double[] radialTemperature = gradient.getCylindricalInsulationRadialTemperatureProfileK(0);
+    for (int node = 1; node < radialTemperature.length; node++) {
+      assertTrue(radialTemperature[node - 1] > radialTemperature[node]);
+    }
+    RealGasPipeDecompression copy = (RealGasPipeDecompression) algebra.copy();
+    assertArrayEquals(algebra.getCylindricalInsulationTemperatureProfileK(),
+        copy.getCylindricalInsulationTemperatureProfileK(), 0.0);
+    assertArrayEquals(radii, copy.getCylindricalInsulationRadialNodeRadiiM(), 0.0);
+    assertArrayEquals(capacities, copy.getCylindricalInsulationRadialNodeArealHeatCapacitiesJPerM2K(), 0.0);
+    assertArrayEquals(conductances, copy.getCylindricalInsulationRadialInterfaceConductancesWPerM2K(), 0.0);
+    double residual = algebra.getRemainingEnergyJ() + algebra.getReleasedEnergyJ() - algebra.getInitialEnergyJ()
+        - algebra.getCumulativeHeatTransferJ();
+    assertEquals(0.0, residual, Math.abs(algebra.getInitialEnergyJ()) * 3.0e-10);
+
+    int[] meshes = new int[] {2, 4, 8};
+    double[] environmentHeat = new double[meshes.length];
+    StringBuilder receipt = new StringBuilder("radial_nodes,environment_heat_J,stored_energy_J,energy_residual_J\n");
+    for (int i = 0; i < meshes.length; i++) {
+      RealGasPipeDecompression pipe = radialInsulatedWallPipe(meshes[i], 12, 0.20);
+      pipe.runTransient(0.02, UUID.randomUUID());
+      environmentHeat[i] = pipe.getCumulativeHeatTransferJ();
+      double energyResidual = pipe.getRemainingEnergyJ() + pipe.getReleasedEnergyJ() - pipe.getInitialEnergyJ()
+          - pipe.getCumulativeHeatTransferJ();
+      assertEquals(0.0, energyResidual, Math.abs(pipe.getInitialEnergyJ()) * 3.0e-10);
+      receipt.append(meshes[i]).append(',').append(environmentHeat[i]).append(',')
+          .append(pipe.getCylindricalInsulationStoredEnergyJ()).append(',').append(energyResidual).append('\n');
+    }
+    assertTrue(Math.abs(environmentHeat[2] - environmentHeat[1]) < Math.abs(environmentHeat[1] - environmentHeat[0]),
+        receipt.toString());
+    write("source-term-benchmarks", "real-gas-pipe-radial-insulation-mesh-refinement.csv", receipt.toString());
+  }
+
+  @Test
+  void radialCylindricalInsulationFramesAreSchemaValidForBothProcessContainers() throws Exception {
+    for (boolean useModel : new boolean[] {false, true}) {
+      RealGasPipeDecompression pipe = radialInsulatedWallPipe(4, 8, 0.20, 0.01);
+      ProcessSystem process = new ProcessSystem();
+      process.add(pipe);
+      SourceTermSession session;
+      if (useModel) {
+        ProcessModel model = new ProcessModel();
+        model.add("pipeline", process);
+        session = new SourceTermSession("real-radial-insulated-wall-linepack", model);
+        session.addInventorySource("rupture", "pipeline", "real-radial-insulated-wall-linepack");
+      } else {
+        session = new SourceTermSession("real-radial-insulated-wall-linepack", process);
+        session.addInventorySource("rupture", "real-radial-insulated-wall-linepack");
+      }
+      session.runSteadyState();
+      SourceTermFrame frame = session.step(0.01).get(0);
+      SourceTermFrame.verifyEnvelope(frame.toJson());
+      JsonObject provenance = JsonParser.parseString(frame.toJson()).getAsJsonObject().getAsJsonObject("provenance");
+      assertEquals("4_NODE_FINITE_CAPACITANCE_CONSTANT_PROPERTY_CYLINDRICAL_INSULATION",
+          provenance.get("pipeInsulationModel").getAsString());
+      assertEquals(4, provenance.get("pipeInsulationRadialNodes").getAsInt());
+      assertEquals(0.01, provenance.get("pipeInsulationContactResistanceM2KPerW").getAsDouble(), 0.0);
+      assertTrue(provenance.get("pipeHeatTransferBoundary").getAsString()
+          .endsWith("_THROUGH_4_NODE_CAPACITIVE_CYLINDRICAL_INSULATION"));
+      assertTrue(provenance.get("pipeInsulationStoredEnergyJ").getAsDouble() > 0.0);
+      write("source-term-contract-fixtures", "real-gas-radial-insulated-wall-pipe-" + useModel + ".json",
+          frame.toJson());
+    }
+  }
+
+  @Test
+  void insulationContactResistanceClosesSeriesGeometryEnergyAndCopy() throws Exception {
+    double contactResistanceM2KPerW = 0.01;
+    double wallOuterRadiusM = 0.0035;
+    double insulationOuterRadiusM = 0.0065;
+    double insulationResistanceM2KPerW = wallOuterRadiusM * Math.log(insulationOuterRadiusM / wallOuterRadiusM) / 0.04;
+    StringBuilder receipt = new StringBuilder(
+        "model,total_resistance_m2_K_per_W,environment_heat_J,energy_residual_J\n");
+    for (int model = 0; model < 3; model++) {
+      RealGasPipeDecompression.WallThermalBoundary boundary = RealGasPipeDecompression.WallThermalBoundary
+          .cylindricalTwoNodeWall(0.005, 0.001, 7850.0, 500.0, 45.0, 80.0, 10.0, 330.0, 300.0)
+          .withDiffuseGrayRadiation(0.8, 0.35, 315.0);
+      if (model == 0) {
+        boundary = boundary.withCylindricalInsulation(0.003, 0.04, contactResistanceM2KPerW);
+      } else if (model == 1) {
+        boundary = boundary.withCapacitiveCylindricalInsulation(0.003, 0.04, 120.0, 1000.0, 330.0,
+            contactResistanceM2KPerW);
+      } else {
+        boundary = boundary.withRadiallyDiscretizedCylindricalInsulation(0.003, 0.04, 120.0, 1000.0, 330.0, 4,
+            contactResistanceM2KPerW);
+      }
+      RealGasPipeDecompression pipe = new RealGasPipeDecompression("contact-resistance-" + model, gas(20.0), 4.0, 0.005,
+          1.0, 101325.0, 0.01, 0.005, boundary, 8, 0.20);
+      assertEquals(contactResistanceM2KPerW, pipe.getCylindricalInsulationContactResistanceM2KPerW(), 0.0);
+      assertEquals(contactResistanceM2KPerW + insulationResistanceM2KPerW,
+          1.0 / pipe.getCylindricalInsulationConductanceWPerM2K(), 1.0e-14);
+      if (model > 0) {
+        double seriesResistanceM2KPerW = 0.0;
+        for (double conductance : pipe.getCylindricalInsulationRadialInterfaceConductancesWPerM2K()) {
+          seriesResistanceM2KPerW += 1.0 / conductance;
+        }
+        assertEquals(contactResistanceM2KPerW + insulationResistanceM2KPerW, seriesResistanceM2KPerW, 1.0e-14);
+      }
+      pipe.runTransient(0.02, UUID.randomUUID());
+      double residual = pipe.getRemainingEnergyJ() + pipe.getReleasedEnergyJ() - pipe.getInitialEnergyJ()
+          - pipe.getCumulativeHeatTransferJ();
+      assertEquals(0.0, residual, Math.abs(pipe.getInitialEnergyJ()) * 3.0e-10);
+      RealGasPipeDecompression copy = (RealGasPipeDecompression) pipe.copy();
+      assertEquals(contactResistanceM2KPerW, copy.getCylindricalInsulationContactResistanceM2KPerW(), 0.0);
+      receipt.append(model).append(',').append(contactResistanceM2KPerW + insulationResistanceM2KPerW).append(',')
+          .append(pipe.getCumulativeHeatTransferJ()).append(',').append(residual).append('\n');
+    }
+    double previousConductanceWPerM2K = Double.POSITIVE_INFINITY;
+    double previousHeatMagnitudeJ = Double.POSITIVE_INFINITY;
+    for (double contactResistance : new double[] {0.0, 0.01, 0.03}) {
+      RealGasPipeDecompression.WallThermalBoundary boundary = RealGasPipeDecompression.WallThermalBoundary
+          .cylindricalTwoNodeWall(0.005, 0.001, 7850.0, 500.0, 45.0, 80.0, 10.0, 330.0, 300.0)
+          .withCylindricalInsulation(0.003, 0.04, contactResistance).withDiffuseGrayRadiation(0.8, 0.35, 315.0);
+      RealGasPipeDecompression pipe = new RealGasPipeDecompression("contact-resistance-sweep-" + contactResistance,
+          gas(20.0), 4.0, 0.005, 1.0, 101325.0, 0.01, 0.005, boundary, 8, 0.20);
+      assertTrue(pipe.getCylindricalInsulationConductanceWPerM2K() < previousConductanceWPerM2K);
+      pipe.runTransient(0.02, UUID.randomUUID());
+      double heatMagnitudeJ = Math.abs(pipe.getCumulativeHeatTransferJ());
+      assertTrue(heatMagnitudeJ < previousHeatMagnitudeJ);
+      double residual = pipe.getRemainingEnergyJ() + pipe.getReleasedEnergyJ() - pipe.getInitialEnergyJ()
+          - pipe.getCumulativeHeatTransferJ();
+      assertEquals(0.0, residual, Math.abs(pipe.getInitialEnergyJ()) * 3.0e-10);
+      previousConductanceWPerM2K = pipe.getCylindricalInsulationConductanceWPerM2K();
+      previousHeatMagnitudeJ = heatMagnitudeJ;
+      receipt.append("massless-").append(contactResistance).append(',')
+          .append(contactResistance + insulationResistanceM2KPerW).append(',').append(pipe.getCumulativeHeatTransferJ())
+          .append(',').append(residual).append('\n');
+    }
+    assertThrows(IllegalArgumentException.class,
+        () -> RealGasPipeDecompression.WallThermalBoundary
+            .cylindricalTwoNodeWall(0.005, 0.001, 7850.0, 500.0, 45.0, 80.0, 10.0, 330.0, 300.0)
+            .withCylindricalInsulation(0.003, 0.04, -0.01));
+    write("source-term-benchmarks", "real-gas-pipe-insulation-contact-resistance.csv", receipt.toString());
+  }
+
+  @Test
   void predictiveAmbientFilmsUseInsulationSurfaceAndDiameterConservatively() {
     double expectedForcedCoefficient = expectedInsulatedForcedCoefficientWPerM2K();
     for (int mode = 0; mode < 3; mode++) {
@@ -1398,6 +1704,10 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
         .cylindricalLumpedWall(0.15, 0.02, 7850.0, 500.0, 1.0, 1000.0, 35.0, 330.0, 360.0));
     assertThrows(IllegalArgumentException.class, () -> RealGasPipeDecompression.WallThermalBoundary
         .cylindricalTwoNodeWall(0.15, 0.01, 7850.0, 500.0, 0.0, 80.0, 35.0, 330.0, 360.0));
+    assertThrows(IllegalArgumentException.class, () -> RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalRadialWall(0.15, 0.01, 7850.0, 500.0, 45.0, 80.0, 35.0, 330.0, 360.0, 1));
+    assertThrows(IllegalArgumentException.class, () -> RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalRadialWall(0.15, 0.01, 7850.0, 500.0, 45.0, 80.0, 35.0, 330.0, 360.0, 21));
     RealGasPipeDecompression.WallThermalBoundary radial = RealGasPipeDecompression.WallThermalBoundary
         .cylindricalTwoNodeWall(0.15, 0.02, 7850.0, 500.0, 1.0, 1000.0, 35.0, 330.0, 360.0);
     assertNotNull(radial);

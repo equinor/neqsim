@@ -543,7 +543,7 @@ public class CompressorDesignFeasibilityReport {
         return suppliers;
       }
       BufferedReader reader = new BufferedReader(new InputStreamReader(is, "UTF-8"));
-      String header = reader.readLine(); // skip header
+      reader.readLine(); // skip header
       String line;
       while ((line = reader.readLine()) != null) {
         if (line.trim().isEmpty()) {

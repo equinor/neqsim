@@ -7,6 +7,8 @@ on:
   pull_request:
     paths:
       - "devtools/**"
+      - "pom*.xml"
+      - "neqsim-mcp-server/pom.xml"
       - ".github/skills/neqsim-process-scale/scripts/**"
       - ".github/hooks/run_uv.sh"
       - ".pre-commit-config.yaml"
@@ -36,6 +38,8 @@ on:
     branches: [master]
     paths:
       - "devtools/**"
+      - "pom*.xml"
+      - "neqsim-mcp-server/pom.xml"
       - ".github/skills/neqsim-process-scale/scripts/**"
       - ".github/hooks/run_uv.sh"
       - ".pre-commit-config.yaml"
@@ -132,13 +136,11 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - name: Compile workspace for reservoir source handoff
-        run: >-
-          ./mvnw -B -ntp -DskipTests compile
-          org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath
-          -Dmdep.outputFile=target/neqsim-dev-classpath.txt
+        # The source bootstrap resolves runtime dependencies from :neqsim-process.
+        run: ./mvnw -B -ntp -DskipTests compile
 
       - name: Qualify reservoir source handoff against workspace Java
         env:
@@ -181,6 +183,7 @@ jobs:
             devtools/tests/discovery/test_discovery_registry.py \
             devtools/tests/discovery/test_verify_agent_skill_refs.py \
             devtools/tests/test_neqsim_dev_setup_source.py \
+            devtools/tests/test_neqsim_dev_setup.py \
             devtools/tests/flow_assurance/test_fa_solver_runtime.py \
             devtools/tests/pvt/test_pvt_dle_mass.py \
             devtools/tests/pvt/test_pvt_separator_mass.py \
@@ -231,6 +234,11 @@ jobs:
 
       - name: Verify pure-CO2 retained-data auditor guards
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_pure_co2.py -v
+
+      - name: Verify SURF study inputs, hand checks and drawing layouts
+        run: >-
+          uv run --project devtools --locked --group test python -m pytest -q
+          devtools/tests/test_surf_study.py -k "not e2e"
 
       - name: Verify process overview and drawing regressions
         run: |
@@ -336,7 +344,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - name: Verify SRK local-flux receipts and rejection controls
         run: |

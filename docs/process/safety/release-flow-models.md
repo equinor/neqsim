@@ -852,6 +852,7 @@ ReleaseQualificationDecision decision =
         Arrays.asList(
             "INDEPENDENT_DOMAIN_REVIEW",
             "EXPERIMENTAL_VALIDATION"));
+ReleaseQualificationDecision.verifyEnvelope(decision.toJson(), model.getEvidence());
 ```
 
 The resulting JSON uses
@@ -868,11 +869,27 @@ A reviewed `QUALIFIED_FOR_SCOPE` decision requires all of the following:
 - a nonempty applicability subset already declared by the evidence manifest;
 - reviewed evidence identifiers already present in the manifest;
 - at least one reviewed record marked as independently produced;
-- a durable decision reference and UTC review timestamp.
+- a durable decision reference and UTC review timestamp (years 0001–9999 inclusive,
+  with a trailing `Z` and up to nine fractional second digits).
+
+The writer and reader reject timestamps outside this range so that the independent Python
+check and Java agree. Do not use extreme instants as sentinels for missing reviews; use
+`unqualified` with the pending review action instead.
 
 `REJECTED` retains the reviewed evidence and accountable identities without creating a qualified
 scope. An unqualified decision cannot contain reviewer fields, reviewed applicability or evidence
 identifiers. `verifyEnvelope` checks the version, fingerprint and these fail-closed invariants.
+
+Use the two-argument overload for imported decisions. Obtain the manifest from the expected
+model version, independently of the incoming JSON. The verifier checks the manifest ID,
+ordered applicability, retained limitations and referenced record IDs. A qualified decision
+must select at least one independent record; an unselected record cannot establish independence.
+An unqualified decision must retain every declared limitation. Duplicate manifest record IDs,
+repeated JSON keys, padded identifiers and non-boolean attestations fail verification.
+
+The one-argument overload checks structure and content integrity only. A fingerprint can be
+recomputed by the sender. Neither overload authenticates the signer or assesses engineering
+adequacy; retain the original review and verify its authority separately.
 
 The class cannot establish that a reviewer is competent, independent or authorized. Those are
 governance facts that must be supported by the referenced review. Software checks, publication

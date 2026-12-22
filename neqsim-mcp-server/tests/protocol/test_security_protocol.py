@@ -14,12 +14,11 @@ import time
 from pathlib import Path
 
 ADMIN_TOKEN = "neqsim-protocol-test-admin"
-
 TESTS_ROOT = Path(__file__).resolve().parents[1]
 if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
-from support.mcp_test_client import require  # noqa: E402
+from support.mcp_test_client import require
 
 JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
 
@@ -303,13 +302,13 @@ def test_phase0_inventory_promotes_security_contract(client):
     records = limitations.get("coverageRecords", {})
     record = records.get("manageSecurity", {})
     require(
-        inventory.get("inventoryVersion") == "1.50",
+        inventory.get("inventoryVersion") == "1.53",
         "inventory version drifted",
         inventory,
     )
     require(
-        limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 4,
+        limitations.get("contractTestedToolCount") == 54
+        and limitations.get("confirmedGapToolCount") == 0,
         "security promotion accounting drifted",
         limitations,
     )
@@ -327,9 +326,9 @@ def test_phase0_inventory_promotes_security_contract(client):
     sources = record.get("contractEvidenceSources", [])
     require(
         record.get("contractEvidenceCount") == len(sources)
-        and "src/main/java/neqsim/mcp/runners/SecurityRunner.java" in sources
-        and "src/test/java/neqsim/mcp/runners/SecurityRunnerTest.java" in sources
-        and "src/test/java/neqsim/mcp/runners/McpSecurityEnforcementTest.java"
+        and "neqsim-mcp-server/src/main/java/neqsim/mcp/runners/SecurityRunner.java" in sources
+        and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/SecurityRunnerTest.java" in sources
+        and "neqsim-mcp-server/src/test/java/neqsim/mcp/runners/McpSecurityEnforcementTest.java"
         in sources
         and "neqsim-mcp-server/tests/protocol/test_security_protocol.py" in sources
         and "neqsim-mcp-server/docs/evidence/SECURITY_MANAGEMENT_CONTRACT.md"
@@ -379,6 +378,7 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception as error:
+    # Keep a concise failure message at this command-line test boundary.
+    except Exception as error:  # noqa: BLE001
         print("FAIL:", error, file=sys.stderr)
         sys.exit(1)

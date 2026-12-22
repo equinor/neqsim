@@ -1,27 +1,28 @@
 ---
 title: Getting Started with NeqSim in Java
-description: Install NeqSim 3.31.0, run source-verified Java thermodynamics and process examples, and understand model and validation boundaries.
+description: Install NeqSim 3.32.0, run source-verified Java thermodynamics and process examples, and understand model and validation boundaries.
 ---
 
-This guide provides a maintained starting path for NeqSim 3.31.0. It covers the
+This guide provides a maintained starting path for NeqSim 3.32.0. It covers the
 published Java distributions, one thermodynamic calculation, one process simulation,
 model selection, and repository development.
 
 ## Choose the correct Java distribution
 
-This guide targets NeqSim 3.31.0. Select the runtime before copying an example.
-Check that v3.31.0 is published before using its release assets or Maven coordinates.
+This guide targets NeqSim 3.32.0. Select the runtime before copying an example.
+Check that v3.32.0 is published before using its release assets or Maven coordinates.
 
 | Use case | Distribution | Required runtime |
 | --- | --- | --- |
-| New Maven or Gradle application | `com.equinor.neqsim:neqsim:3.31.0` | Java 17 or newer |
-| Existing Java 8 application | `neqsim-3.31.0-Java8.jar` release asset | Java 8 or newer |
-| Build or contribute to NeqSim | Repository source and Maven wrapper | Source must remain Java 8 compatible; CI covers Java 8 and 21 |
+| New Maven or Gradle application | `com.equinor.neqsim:neqsim:3.32.0` | Java 17 or newer |
+| Existing Java 8 application using NeqSim 3.32.0 or earlier | Historical `neqsim-3.32.0-Java8.jar` release asset | Java 8 or newer |
+| Build or contribute to NeqSim | Repository source and Maven wrapper | Core targets Java 17; build with JDK 21 or newer |
 | Run the MCP server | MCP runner or container | Follow the [MCP server README](https://github.com/equinor/neqsim/tree/master/neqsim-mcp-server#readme) |
 
-The normal `neqsim-3.31.0.jar` release asset and Maven Central artifact require Java
-17 or newer. The separately published Java 8 asset exists for compatibility. Do not
-silently substitute one artifact for the other.
+The normal `neqsim-3.32.0.jar` release asset and Maven Central artifact require Java
+17 or newer. The 3.32.0 Java 8 asset is the final legacy variant; future releases
+no longer publish Java 8 artifacts. Upgrade the runtime to Java 17 or newer to use
+future NeqSim releases.
 
 Install a suitable JDK and verify it with `java -version`. A separate Maven
 installation is not needed when building NeqSim itself because the repository includes
@@ -35,14 +36,15 @@ Add the current Maven Central artifact to your application's `pom.xml`:
 <dependency>
   <groupId>com.equinor.neqsim</groupId>
   <artifactId>neqsim</artifactId>
-  <version>3.31.0</version>
+  <version>3.32.0</version>
 </dependency>
 ```
 
-Maven resolves NeqSim and its transitive dependencies. Java 8 users should instead
+Maven resolves NeqSim and its transitive dependencies. Users maintaining an existing
+Java 8 application on NeqSim 3.32.0 or earlier should instead
 download the explicit
-[`neqsim-3.31.0-Java8.jar`](https://github.com/equinor/neqsim/releases/download/v3.31.0/neqsim-3.31.0-Java8.jar)
-asset from the [v3.31.0 release](https://github.com/equinor/neqsim/releases/tag/v3.31.0).
+[`neqsim-3.32.0-Java8.jar`](https://github.com/equinor/neqsim/releases/download/v3.32.0/neqsim-3.32.0-Java8.jar)
+asset from the [v3.32.0 release](https://github.com/equinor/neqsim/releases/tag/v3.32.0).
 The large release jar is the supported standalone distribution; a thin project jar
 without its dependencies is not a complete classpath.
 
@@ -208,7 +210,8 @@ physical trends, and case-specific validation evidence.
 
 ## Build and test NeqSim from source
 
-Clone the repository and use its wrapper:
+Use JDK 21 or newer to build the standard artifact from source. The resulting
+library runs on Java 17 or newer. Clone the repository and use its wrapper:
 
 ```bash
 git clone https://github.com/equinor/neqsim.git
@@ -226,9 +229,9 @@ uv run --project devtools --locked devtools/run_spotless.py check
 uv run --project devtools --locked devtools/check_documentation_search.py
 ```
 
-All contributed Java source must remain Java 8 compatible even when the build runs on
-a newer JDK. New behavior needs focused JUnit coverage, documentation impact must be
-assessed, and examples presented as complete programs must compile and execute.
+Core Java source targets Java 17, while MCP server source uses Java 21; build with
+JDK 21 or newer. New behavior needs focused JUnit coverage, documentation impact
+must be assessed, and examples presented as complete programs must compile and execute.
 
 The repository also provides a
 [development container](https://github.com/equinor/neqsim/tree/master/.devcontainer).

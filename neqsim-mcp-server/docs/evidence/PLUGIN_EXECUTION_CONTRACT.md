@@ -28,9 +28,9 @@ in force.
 
 Direct evidence:
 
-- `src/main/java/neqsim/mcp/runners/PluginRegistry.java`;
-- `src/main/java/neqsim/mcp/runners/McpRunnerPlugin.java`;
-- `src/test/java/neqsim/mcp/runners/PluginRegistryContractTest.java`;
+- `neqsim-mcp/src/main/java/neqsim/mcp/runners/PluginRegistry.java`;
+- `neqsim-mcp/src/main/java/neqsim/mcp/runners/McpRunnerPlugin.java`;
+- `neqsim-mcp/src/test/java/neqsim/mcp/runners/PluginRegistryContractTest.java`;
 - `neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimTools.java`;
 - `neqsim-mcp-server/tests/protocol/test_plugin_protocol.py`;
 - `.github/workflows/ai-mcp-protocol-qualification.yml`;
@@ -47,7 +47,7 @@ envelopes, and real STDIO transport.
 Inventory `1.30 / 20 explicit + 30 contract-tested + 21 confirmed gaps`
 recorded the promotion together with the machine-readable coverage record,
 Java assertions, focused packaged-MCP accounting, and comprehensive protocol
-accounting. Current inventory `1.50 / 20 explicit + 50 contract-tested + 4
+accounting. Current inventory `1.53 / 20 explicit + 54 contract-tested + 0
 confirmed gaps` retains that classification.
 Coverage remains incomplete and `scientificValidationComplete=false`; this is a
 bounded software-contract classification, not a scientific benchmark claim.

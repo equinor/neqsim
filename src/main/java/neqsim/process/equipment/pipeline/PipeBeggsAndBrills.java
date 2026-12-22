@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.UUID;
 import com.google.gson.GsonBuilder;
 import neqsim.process.electricaldesign.pipeline.PipelineElectricalDesign;
+import neqsim.process.equipment.capacity.CapacityConstraint;
+import neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.util.heattransfer.BarePipeSurfaceTemperature;
 import neqsim.process.util.monitor.PipeBeggsBrillsResponse;
@@ -170,7 +172,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  *
  * <h2>Energy Equation Components</h2>
  * <p>
- * The energy balance can include three optional components:
+ * The following effects influence outlet temperature:
  * </p>
  * <ul>
  * <li><b>Wall heat transfer</b> - Heat exchange with surroundings using NTU-effectiveness method</li>
@@ -180,7 +182,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  *
  * <h3>Joule-Thomson Coefficient</h3>
  * <p>
- * The JT coefficient is calculated from rigorous thermodynamics (mass-weighted average across phases). Typical values:
+ * The pressure-enthalpy flash captures the expansion response directly. Typical local coefficients:
  * </p>
  * <ul>
  * <li>Methane: ~4×10⁻⁶ K/Pa (0.4 K/bar)</li>
@@ -263,7 +265,6 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * <pre>{@code
  * // High-pressure gas expansion
  * pipe.setHeatTransferMode(HeatTransferMode.ADIABATIC);
- * pipe.setIncludeJouleThomsonEffect(true);
  * pipe.run();
  *
  * // For natural gas with ~20 bar pressure drop:
@@ -724,8 +725,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
 
   private HeatTransferMode heatTransferMode = HeatTransferMode.ESTIMATED_INNER_H;
 
-  // Joule-Thomson effect: temperature change during gas expansion
-  // When enabled, JT coefficient is calculated from gas phase thermodynamics
+  // Retained for serialized configurations and bean accessors.
   private boolean includeJouleThomsonEffect = false;
 
   // Friction heating parameters for viscous dissipation
@@ -977,6 +977,38 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     if (runIsothermal) {
       this.heatTransferMode = HeatTransferMode.ISOTHERMAL;
     }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void setAmbientTemperature(double temperature) {
+    super.setAmbientTemperature(temperature);
+    constantSurfaceTemperature = temperature;
+  }
+
+  /**
+   * Set the surrounding temperature used by the pipe energy balance.
+   *
+   * @param temperature ambient temperature
+   * @param unit temperature unit (K, C, F or R)
+   */
+  public void setAmbientTemperature(double temperature, String unit) {
+    setAmbientTemperature(neqsim.util.unit.TemperatureUnit.convert(temperature, unit, "K"));
+  }
+
+  /**
+   * Set the overall heat transfer coefficient and select specified U.
+   *
+   * @param coefficient overall heat transfer coefficient
+   * @param unit W/m2K or W/(m2 K)
+   * @throws IllegalArgumentException for an unsupported unit
+   */
+  public void setHeatTransferCoefficient(double coefficient, String unit) {
+    String key = unit.trim().replace("²", "2").replace(" ", "").replace("·", "");
+    if (!"W/m2K".equals(key) && !"W/(m2K)".equals(key) && !"W/m2/K".equals(key)) {
+      throw new IllegalArgumentException("Unsupported heat transfer coefficient unit: " + unit);
+    }
+    setHeatTransferCoefficient(coefficient);
   }
 
   /**
@@ -1546,6 +1578,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     }
     hydrostaticPressureDrop = mixtureDensity * 32.2 * elevation; // 32.2 - g
 
+    liquidHoldup = El;
     liquidHoldupProfile.add(El);
 
     return hydrostaticPressureDrop;
@@ -2679,7 +2712,6 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
    * <ul>
    * <li>Gravitational potential energy, with static enthalpy decreasing as elevation increases</li>
    * <li>Wall heat transfer (LMTD method) - when not adiabatic</li>
-   * <li>Joule-Thomson effect - cooling/heating due to pressure change (calculated from thermodynamics)</li>
    * <li>Friction heating - viscous dissipation</li>
    * </ul>
    *
@@ -2712,35 +2744,11 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
       enthalpy = enthalpy + directElectricalHeatingPowerPerMeter * length;
     }
 
-    // 2. Joule-Thomson effect: temperature change due to pressure drop
-    // JT coefficient calculated from mixture thermodynamics (mass-weighted average)
-    // dH_JT = m_dot * Cp * μ_JT * dP (where dP is pressure drop, positive value)
-    if (includeJouleThomsonEffect) {
-      try {
-        double jouleThomsonCoeff = 0.0;
-        double totalMassFlow = system.getFlowRate("kg/sec");
+    // The downstream PH flash already evaluates (dT/dP)_h = mu_JT through the EOS.
+    // A temperature change at constant enthalpy is not a heat source. Adding m Cp mu_JT dP
+    // here would count expansion twice, even when the wall also exchanges heat.
 
-        // Calculate mass-weighted average JT coefficient across all phases
-        for (int phaseNum = 0; phaseNum < system.getNumberOfPhases(); phaseNum++) {
-          double phaseMassFlow = system.getPhase(phaseNum).getFlowRate("kg/sec");
-          double phaseFraction = phaseMassFlow / totalMassFlow;
-          double phaseJT = system.getPhase(phaseNum).getJouleThomsonCoefficient("K/Pa");
-          if (!Double.isNaN(phaseJT) && !Double.isInfinite(phaseJT)) {
-            jouleThomsonCoeff += phaseFraction * phaseJT;
-          }
-        }
-
-        if (jouleThomsonCoeff > 0) {
-          double pressureDropPa = pressureDrop * 1e5; // bar to Pa
-          double dT_JT = -jouleThomsonCoeff * pressureDropPa; // Cooling for expansion
-          enthalpy = enthalpy + massFlowRate * Cp * dT_JT;
-        }
-      } catch (Exception ex) {
-        // Skip JT effect if calculation fails
-      }
-    }
-
-    // 3. Friction heating: viscous dissipation adds energy to the fluid
+    // 2. Friction heating: viscous dissipation adds energy to the fluid
     // Q_friction = dP_friction * volumetric_flow_rate
     // Note: Use only friction pressure drop, not total (which includes hydrostatic)
     // Hydrostatic pressure change is reversible work, not dissipation
@@ -2762,38 +2770,19 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   }
 
   /**
-   * Sets whether to include Joule-Thomson effect in energy calculations.
+   * Stores the legacy Joule-Thomson flag for configuration round trips. The pressure-enthalpy flash includes the
+   * thermodynamic response to pressure changes for either setting. Isothermal operation holds temperature fixed.
    *
-   * <p>
-   * The Joule-Thomson effect accounts for temperature change during gas expansion. For natural gas, this typically
-   * results in cooling during pressure drop. The JT coefficient is automatically calculated from the gas phase
-   * thermodynamics using NeqSim's rigorous equation of state, providing accurate values for the actual fluid
-   * composition and conditions.
-   * </p>
-   *
-   * <p>
-   * Typical Joule-Thomson coefficients (calculated automatically):
-   * <ul>
-   * <li>Methane: ~4×10⁻⁶ K/Pa (0.4 K/bar)</li>
-   * <li>Natural gas: 3-5×10⁻⁶ K/Pa</li>
-   * <li>CO2: ~10⁻⁵ K/Pa (1 K/bar)</li>
-   * </ul>
-   *
-   * @param include true to include JT effect, false otherwise
+   * @param include legacy preference, with no additional heat term
    */
   public void setIncludeJouleThomsonEffect(boolean include) {
     this.includeJouleThomsonEffect = include;
   }
 
   /**
-   * Gets whether Joule-Thomson effect is included in energy calculations.
+   * Returns the stored legacy preference, independent of the selected thermal boundary condition.
    *
-   * <p>
-   * When enabled, the energy equation accounts for temperature change due to gas expansion, typically resulting in
-   * cooling for natural gas flows. The JT coefficient is automatically calculated from the gas phase thermodynamics.
-   * </p>
-   *
-   * @return true if JT effect is included in the energy balance
+   * @return the last configured flag
    * @see #setIncludeJouleThomsonEffect(boolean)
    */
   public boolean isIncludeJouleThomsonEffect() {
@@ -3714,7 +3703,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   /**
    * Getter for the field <code>mixtureViscosityProfile</code>.
    *
-   * @return list of mixture viscosity
+   * @return no-slip mixture viscosity by segment in cP (mPa s)
    */
   public List<Double> getMixtureViscosityProfile() {
     return new ArrayList<>(mixtureViscosityProfile);
@@ -3839,10 +3828,10 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   }
 
   /**
-   * getSegmentMixtureViscosity.
+   * Get the no-slip mixture viscosity.
    *
    * @param index segment number
-   * @return Double
+   * @return viscosity in cP (mPa s)
    */
   public Double getSegmentMixtureViscosity(int index) {
     if (index >= 0 && index < mixtureViscosityProfile.size()) {
@@ -3961,6 +3950,9 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
    */
   private RhonePoulencVelocity rhonePoulencVelocity = null;
 
+  /** SI coefficient for the no-slip screen. Zero preserves the legacy default on older serialized pipes. */
+  private volatile double erosionalCFactorSI;
+
   /**
    * Get support arrangement for FIV calculations.
    *
@@ -3977,6 +3969,34 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
    */
   public void setSupportArrangement(String arrangement) {
     this.supportArrangement = arrangement;
+  }
+
+  /**
+   * Set C in the US customary units of API RP 14E, section 2.5(a)(1). For example, use 100 for a continuous-service
+   * screen or 125 for intermittent service where applicable. The explicit velocity and profile overloads still take SI
+   * coefficients. Rhone-Poulenc retains priority when enabled.
+   *
+   * @param cFactor coefficient for velocity in ft/s and no-slip density in lb/ft3
+   * @throws IllegalArgumentException if the converted coefficient is non-positive or non-finite
+   */
+  public void setApiRp14eCFactor(double cFactor) {
+    // Convert both ft/s and lb/ft3. With the exact foot and pound definitions the multiplier
+    // simplifies to sqrt(kg per lb / metres per ft), approximately 1.2199.
+    double converted = cFactor * Math.sqrt(0.45359237 / 0.3048);
+    if (!Double.isFinite(converted) || converted <= 0.0) {
+      throw new IllegalArgumentException("API RP 14E C-factor must be positive and finite in SI units");
+    }
+    erosionalCFactorSI = converted;
+    clearCapacityConstraints();
+  }
+
+  /**
+   * Get the effective coefficient for the erosional velocity and profile ratio.
+   *
+   * @return SI coefficient for m/s and kg/m3, default 100 (about 82 in US customary units)
+   */
+  public double getErosionalCFactorSI() {
+    return erosionalCFactorSI > 0.0 ? erosionalCFactorSI : 100.0;
   }
 
   /**
@@ -4067,12 +4087,22 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   }
 
   /**
-   * Calculate erosional velocity with default C-factor of 100.
+   * Get the maximum profile ratio with the same coefficient as {@link #getErosionalVelocity()}.
+   *
+   * @return maximum velocity ratio along the pipe, or NaN when no profile is available
+   */
+  public double getMaxErosionalVelocityRatio() {
+    return getMaxErosionalVelocityRatio(getErosionalCFactorSI());
+  }
+
+  /**
+   * Calculate erosional velocity using the configured SI coefficient (legacy default 100). Use
+   * {@link #setApiRp14eCFactor(double)} to specify C in US customary units.
    *
    * @return erosional velocity in m/s
    */
   public double getErosionalVelocity() {
-    return getErosionalVelocity(100.0);
+    return getErosionalVelocity(getErosionalCFactorSI());
   }
 
   /**
@@ -4365,6 +4395,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
 
     result.put("supportArrangement", supportArrangement);
     result.put("mixtureVelocity_m_s", getMixtureVelocity());
+    result.put("erosionalCFactorSI", getErosionalCFactorSI());
     result.put("erosionalVelocity_m_s", getErosionalVelocity());
     result.put("velocityRatio",
         getErosionalVelocity() > 0 ? getMixtureVelocity() / getErosionalVelocity() : Double.NaN);
@@ -4517,7 +4548,8 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
    * Get the effective maximum allowable velocity using the currently configured method.
    *
    * <p>
-   * Returns Rhone-Poulenc max velocity if enabled, otherwise the API RP 14E erosional velocity.
+   * Returns Rhone-Poulenc max velocity if enabled, otherwise the erosional velocity with the configured
+   * {@link #getErosionalCFactorSI() SI coefficient}. The legacy default is SI 100, about 82 in US customary units.
    * </p>
    *
    * @return maximum allowable velocity in m/s
@@ -4532,6 +4564,8 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
 
   /**
    * Get the name of the currently active maximum velocity method.
+   *
+   * The method identifies the correlation. See {@link #getErosionalCFactorSI()} for its coefficient.
    *
    * @return "RHONE_POULENC" or "API_RP_14E"
    */
@@ -4699,15 +4733,26 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     if (getInletStream() == null) {
       throw new IllegalStateException("Cannot auto-size pipeline without inlet stream");
     }
-
-    // Run the pipeline first to establish operating conditions
-    run();
+    if (getMechanicalDesign() == null) {
+      initMechanicalDesign();
+    }
+    if (!Double.isFinite(safetyFactor) || safetyFactor <= 1.0) {
+      throw new IllegalArgumentException("safetyFactor must be finite and greater than 1.0");
+    }
 
     // Calculate optimal diameter based on velocity criteria
-    double volumetricFlowRate = getInletStream().getFluid().getFlowRate("m3/sec");
+    SystemInterface inletFluid = getInletStream().getFluid().clone();
+    inletFluid.initThermoProperties();
+    double volumetricFlowRate = inletFluid.getFlowRate("m3/sec");
+    if (!Double.isFinite(volumetricFlowRate)) {
+      throw new IllegalStateException("Cannot auto-size pipeline with non-finite inlet volume flow");
+    }
+    if (volumetricFlowRate < 0.0) {
+      throw new IllegalArgumentException("Cannot auto-size pipeline with negative inlet volume flow");
+    }
 
     // Handle zero flow case - use minimum default diameter
-    if (Double.isNaN(volumetricFlowRate) || volumetricFlowRate <= 0) {
+    if (volumetricFlowRate == 0.0) {
       // For zero-flow pipe, set reasonable minimum design values
       double minDesignDiameter = 0.0254 * 2.0; // 2 inch minimum
       setDiameter(minDesignDiameter);
@@ -4717,9 +4762,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
       getMechanicalDesign().maxDesignVolumeFlow = 100.0 * safetyFactor; // 100 m3/hr default
       getMechanicalDesign().maxDesignPressureDrop = 1.0; // 1 bar default
 
-      // Clear and reinitialize capacity constraints with new design values
-      clearCapacityConstraints();
-      initializeCapacityConstraints();
+      reinitializeCapacityConstraintsPreservingCustom();
 
       autoSized = true;
       return;
@@ -4727,11 +4770,10 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
 
     // Target velocity depends on fluid type (gas vs liquid)
     double targetVelocity;
-    if (getInletStream().getFluid().hasPhaseType("gas") && !getInletStream().getFluid().hasPhaseType("oil")
-        && !getInletStream().getFluid().hasPhaseType("aqueous")) {
+    if (inletFluid.hasPhaseType("gas") && !inletFluid.hasPhaseType("oil") && !inletFluid.hasPhaseType("aqueous")) {
       // Gas pipeline - typical 15-20 m/s
       targetVelocity = 15.0 / safetyFactor;
-    } else if (!getInletStream().getFluid().hasPhaseType("gas")) {
+    } else if (!inletFluid.hasPhaseType("gas")) {
       // Liquid pipeline - typical 2-3 m/s
       targetVelocity = 2.5 / safetyFactor;
     } else {
@@ -4744,45 +4786,145 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
 
     // Apply safety factor to diameter
     double designDiameter = requiredDiameter * Math.sqrt(safetyFactor);
+    if (!Double.isFinite(designDiameter) || designDiameter <= 0.0) {
+      throw new IllegalStateException("Cannot calculate a finite positive pipeline diameter for " + getName());
+    }
 
     // Round up to nearest standard pipe size (in inches)
     double diameterInches = designDiameter / 0.0254;
     double standardDiameter = selectStandardPipeSize(diameterInches);
-
-    // Set the diameter
-    setDiameter(standardDiameter * 0.0254); // Convert back to meters
-
-    // Re-run to update calculations with new diameter
-    run();
-
-    // Set design values for capacity constraints
-    try {
-      double currentVelocity = getMixtureVelocity();
-      double currentVolumeFlow = outStream != null ? outStream.getFlowRate("m3/hr") : 0.0;
-      double currentPressureDrop = getPressureDrop();
-
-      // Set default values if current values are invalid
-      if (Double.isNaN(currentVelocity) || currentVelocity <= 0) {
-        currentVelocity = targetVelocity;
+    double originalDiameter = getDiameter();
+    List<Double> candidateSizes = new ArrayList<>();
+    for (double size : getStandardPipeSizes()) {
+      if (size >= standardDiameter) {
+        candidateSizes.add(size);
       }
-      if (Double.isNaN(currentVolumeFlow) || currentVolumeFlow <= 0) {
-        currentVolumeFlow = volumetricFlowRate * 3600.0; // m3/sec to m3/hr
+    }
+    if (candidateSizes.isEmpty()) {
+      for (double size = standardDiameter; size < standardDiameter + 60.0; size += 6.0) {
+        candidateSizes.add(size);
       }
-
-      getMechanicalDesign().maxDesignVelocity = currentVelocity * safetyFactor;
-      getMechanicalDesign().maxDesignVolumeFlow = currentVolumeFlow * safetyFactor;
-      if (!Double.isNaN(currentPressureDrop) && currentPressureDrop > 0) {
-        getMechanicalDesign().maxDesignPressureDrop = currentPressureDrop * safetyFactor;
-      }
-
-      // Clear and reinitialize capacity constraints with new design values
-      clearCapacityConstraints();
-      initializeCapacityConstraints();
-    } catch (Exception e) {
-      // Continue without constraint design values
     }
 
+    List<CapacityConstraint> declaredConstraints = new ArrayList<>(getCapacityConstraints().values());
+    double declaredMaxPressureDrop = getMechanicalDesign() == null ? 0.0 : getMechanicalDesign().maxDesignPressureDrop;
+    CapacityConstraint pressureDropConstraint = getCapacityConstraints().get("pressureDrop");
+    if (pressureDropConstraint != null && pressureDropConstraint.getDesignValue() > 0.0) {
+      declaredMaxPressureDrop = declaredMaxPressureDrop > 0.0
+          ? Math.min(declaredMaxPressureDrop, pressureDropConstraint.getDesignValue())
+          : pressureDropConstraint.getDesignValue();
+    }
+
+    String lastCandidateFailure = "No candidate met the velocity and declared capacity constraints.";
+    boolean feasibleCandidateFound = false;
+    for (double candidateSizeInches : candidateSizes) {
+      setDiameter(candidateSizeInches * 0.0254);
+      try {
+        run();
+      } catch (HydraulicDomainException ex) {
+        lastCandidateFailure = ex.getMessage();
+        continue;
+      }
+
+      double outletPressure = outStream == null ? Double.NaN : outStream.getPressure("bara");
+      double currentVelocity = getMixtureVelocity();
+      double currentPressureDrop = getPressureDrop();
+      if (!Double.isFinite(outletPressure) || outletPressure <= 0.0 || !Double.isFinite(currentVelocity)
+          || currentVelocity <= 0.0 || currentVelocity > targetVelocity || !Double.isFinite(currentPressureDrop)
+          || (declaredMaxPressureDrop > 0.0 && currentPressureDrop > declaredMaxPressureDrop)) {
+        lastCandidateFailure = "Candidate " + candidateSizeInches + " in failed outlet-pressure, velocity, or "
+            + "pressure-drop feasibility.";
+        continue;
+      }
+
+      boolean declaredConstraintsMet = true;
+      for (CapacityConstraint constraint : declaredConstraints) {
+        if (constraint.getType() == ConstraintType.HARD || constraint.getType() == ConstraintType.DESIGN) {
+          double utilization = constraint.getUtilization();
+          boolean invalid = !Double.isFinite(utilization);
+          boolean exceeded = constraint.getType() == ConstraintType.HARD ? constraint.isHardLimitExceeded()
+              : utilization > 1.0;
+          if (!invalid && !exceeded) {
+            continue;
+          }
+          declaredConstraintsMet = false;
+          lastCandidateFailure = "Candidate " + candidateSizeInches + " in has an invalid or exceeded "
+              + constraint.getType().name().toLowerCase() + " constraint " + constraint.getName() + ".";
+          break;
+        }
+      }
+      if (declaredConstraintsMet) {
+        feasibleCandidateFound = true;
+        break;
+      }
+    }
+    if (!feasibleCandidateFound) {
+      setDiameter(originalDiameter);
+      autoSized = false;
+      throw new IllegalStateException(
+          "No hydraulically feasible standard diameter found for " + getName() + ": " + lastCandidateFailure);
+    }
+
+    // Set design values for capacity constraints
+    double currentVelocity = getMixtureVelocity();
+    double currentVolumeFlow = outStream != null ? outStream.getFlowRate("m3/hr") : 0.0;
+    double currentPressureDrop = getPressureDrop();
+
+    if (!Double.isFinite(currentVelocity) || currentVelocity <= 0.0) {
+      currentVelocity = targetVelocity;
+    }
+    if (!Double.isFinite(currentVolumeFlow) || currentVolumeFlow <= 0.0) {
+      currentVolumeFlow = volumetricFlowRate * 3600.0;
+    }
+
+    getMechanicalDesign().maxDesignVelocity = currentVelocity * safetyFactor;
+    getMechanicalDesign().maxDesignVolumeFlow = currentVolumeFlow * safetyFactor;
+    if ((!Double.isFinite(declaredMaxPressureDrop) || declaredMaxPressureDrop <= 0.0)
+        && Double.isFinite(currentPressureDrop) && currentPressureDrop > 0.0) {
+      getMechanicalDesign().maxDesignPressureDrop = currentPressureDrop * safetyFactor;
+    }
+
+    reinitializeCapacityConstraintsPreservingCustom();
+
     autoSized = true;
+  }
+
+  /**
+   * Rebuild built-in sizing constraints while preserving constraints supplied by callers.
+   */
+  private void reinitializeCapacityConstraintsPreservingCustom() {
+    List<CapacityConstraint> customConstraints = new ArrayList<>();
+    for (java.util.Map.Entry<String, CapacityConstraint> entry : getCapacityConstraints().entrySet()) {
+      if (!isBuiltInCapacityConstraint(entry.getKey())) {
+        customConstraints.add(entry.getValue());
+      }
+    }
+    clearCapacityConstraints();
+    initializeCapacityConstraints();
+    for (CapacityConstraint constraint : customConstraints) {
+      addCapacityConstraint(constraint);
+    }
+  }
+
+  /**
+   * Get standard nominal pipe sizes used by the auto-sizer.
+   *
+   * @return standard nominal sizes in inches
+   */
+  private double[] getStandardPipeSizes() {
+    return new double[] {0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0,
+        24.0, 30.0, 36.0, 42.0, 48.0};
+  }
+
+  /**
+   * Check whether a capacity constraint is generated by this pipeline's built-in design model.
+   *
+   * @param name capacity constraint name
+   * @return true for a built-in pipeline constraint
+   */
+  private boolean isBuiltInCapacityConstraint(String name) {
+    return "velocity".equals(name) || "LOF".equals(name) || "FRMS".equals(name) || "AIV".equals(name)
+        || "volumeFlow".equals(name) || "pressureDrop".equals(name);
   }
 
   /**
@@ -4792,13 +4934,8 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
    * @return nearest standard pipe nominal diameter in inches
    */
   private double selectStandardPipeSize(double calculatedDiameterInches) {
-    // Standard NPS sizes (nominal pipe size in inches) - using inside diameter
-    // approximations
-    double[] standardSizes = {0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0,
-        20.0, 24.0, 30.0, 36.0, 42.0, 48.0};
-
     // Find the next size up that meets the requirement
-    for (double size : standardSizes) {
+    for (double size : getStandardPipeSizes()) {
       if (size >= calculatedDiameterInches) {
         return size;
       }

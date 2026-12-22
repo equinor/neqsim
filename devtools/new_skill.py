@@ -21,7 +21,6 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 SKILLS_DIR = os.path.join(PROJECT_ROOT, ".github", "skills")
 AGENTS_DIR = os.path.join(PROJECT_ROOT, ".github", "agents")
-COPILOT_INSTRUCTIONS = os.path.join(PROJECT_ROOT, ".github", "copilot-instructions.md")
 
 
 SKILL_TEMPLATE = """---
@@ -68,7 +67,7 @@ Explanation here.
 ### Pattern: Basic Setup
 
 ```java
-// Java 8 compatible — no var, List.of(), etc.
+// Java 17 compatible
 // TODO: Add your NeqSim code pattern here
 ```
 
@@ -92,7 +91,7 @@ from neqsim import jneqsim
 
 <!-- How to verify the skill's patterns produce correct results. -->
 
-- [ ] Code compiles with Java 8
+- [ ] Code compiles against the supported module target
 - [ ] Flash + `initProperties()` called before reading transport properties
 - [ ] Mixing rule set before flash
 - [ ] Results validated against reference data
@@ -190,7 +189,7 @@ def create_skill(name, description=None):
     print(f"  1. Edit {skill_file} with your domain knowledge")
     print("  2. Add code patterns, common mistakes, and validation steps")
     print("  3. Reference the skill from the agents that should load it")
-    print("     (not from AGENTS.md / copilot-instructions.md, which stay lean)")
+    print("     Keep AGENTS.md focused on repository-wide rules")
     print("  4. Test by asking an agent a question in the skill's domain")
     print()
     print("Tip: Look at existing skills for examples:")

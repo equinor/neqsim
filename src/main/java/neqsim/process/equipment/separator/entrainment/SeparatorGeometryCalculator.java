@@ -203,12 +203,10 @@ public class SeparatorGeometryCalculator implements Serializable {
 
     // Gravity section
     gravitySectionLength = tangentToTangentLength * (weirPosition - inletDevicePosition);
-    double oilCompartmentLength = tangentToTangentLength * (mistEliminatorPosition - weirPosition);
 
     // Volumes
     double oilArea = calcSegmentArea(internalDiameter, liquidHeight)
         - calcSegmentArea(internalDiameter, waterLayerHeight);
-    double waterArea = calcSegmentArea(internalDiameter, waterLayerHeight);
     gasVolume = gasArea * tangentToTangentLength;
     liquidVolume = liquidArea * tangentToTangentLength;
     totalVolume = totalArea * tangentToTangentLength;
@@ -222,7 +220,6 @@ public class SeparatorGeometryCalculator implements Serializable {
     }
 
     double oilVolume = oilArea * gravitySectionLength;
-    double waterVolume = waterArea * gravitySectionLength;
 
     if (oilVolumeFlow > 0 && oilVolume > 0) {
       liquidResidenceTime = oilVolume / oilVolumeFlow;

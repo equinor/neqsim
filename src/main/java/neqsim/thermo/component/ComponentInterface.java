@@ -736,9 +736,10 @@ public interface ComponentInterface extends ThermodynamicConstantsInterface, Clo
   public void addMolesChemReac(double dn, double totdn);
 
   /**
-   * getIdealGasGibbsEnergyOfFormation.
+   * Returns the ideal-gas Gibbs energy of formation at 298.15 K. Check availability before computing equilibrium
+   * constants. A nonzero database entry alone does not imply reviewed provenance.
    *
-   * @return a double
+   * @return J/mol, zero for recognized elemental reference gases, or NaN for a missing zero placeholder
    */
   public double getIdealGasGibbsEnergyOfFormation();
 
@@ -953,17 +954,19 @@ public interface ComponentInterface extends ThermodynamicConstantsInterface, Clo
   public double getLiquidConductivityParameter(int i);
 
   /**
-   * getNormalLiquidDensity.
+   * Returns the stored normal liquid density of this component, independent of the current phase state.
    *
-   * @return a double
+   * @return normal liquid density in g/cm3
+   * @see #getNormalLiquidDensity(String)
    */
   public double getNormalLiquidDensity();
 
   /**
-   * getNormalLiquidDensity.
+   * Returns the component reference density in the requested unit. Use {@code "kg/m3"} for liquid mass density in SI
+   * units. The legacy {@code "kg/Sm3"} option instead computes ideal gas density at standard conditions.
    *
-   * @param unit i String with unit of return return a double
-   * @return a double
+   * @param unit one of {@code "kg/m3"}, {@code "lb/ft3"}, {@code "mol/m3"} or {@code "kg/Sm3"}
+   * @return reference density in the specified unit
    */
   public double getNormalLiquidDensity(String unit);
 

@@ -9,8 +9,9 @@ This folder is the **core NeqSim workspace discovery layer**. Core NeqSim skills
 Installed community/private skills are canonical under `<user-home>/.neqsim/skills/` and should not be
 committed here. For VS Code, `neqsim skill export <name> --target vscode` defaults to the user's private
 prompts skills folder; use `--vscode-scope workspace` only when a maintainer intentionally wants a
-generated workspace copy. PaperLab keeps its full canonical library under `neqsim-paperlab/skills/`;
-only the `@paperlab` gateway's public skills are exported for VS Code by default.
+generated workspace copy. The [shared PaperLab skills](../../neqsim-paperlab/skills/core-skills.txt)
+live here; PaperLab-only skills live under `neqsim-paperlab/skills/`. The PaperLab installer
+exports the `@paperlab` gateway's declared skills for VS Code by default.
 
 ## Code Maintenance
 
@@ -84,6 +85,7 @@ and point the tool at `<user-home>/.neqsim/export/generic/manifest.json` or the 
 | `neqsim-api-patterns`                              | Core NeqSim API patterns — EOS selection, fluid creation, flash, property access, equipment setup                                             | All agents                                  |
 | `neqsim-capability-map`                            | Structured inventory of NeqSim capabilities by engineering discipline, gap identification                                                     | capability.scout, solve.task                |
 | `neqsim-ccs-hydrogen`                              | CO2 capture/transport/storage and hydrogen systems — phase behavior, impurity management, injection wells                                     | ccs.hydrogen                                |
+| `neqsim-well-sand-erosion` | Well-to-separator sand balance, cumulative erosion and well-equivalent limits | well-sand-erosion |
 | `neqsim-sand-management`                           | DNV-RP-O501 sand erosion models, tolerable sand rate, erosion probe and acoustic sand detector quantification, sand transport screening       | sand-management, flow.assurance, solve.task |
 | `neqsim-choke-valve-practice`                      | Choke Cv/orifice/Cd conversion, operating-range, clean-up, sand and collapse-capacity screening, bean-up, Cv condition monitoring             | choke-valve, process.model, solve.task      |
 | `neqsim-controllability-operability`               | Operability — operating envelope mapping, turndown, control-valve sizing (ISA-75), startup/shutdown sequencing, recycle stability             | control.system, process.model, solve.task   |
@@ -100,7 +102,7 @@ and point the tool at `<user-home>/.neqsim/export/generic/manifest.json` or the 
 | `neqsim-water-hammer`                              | Water/liquid hammer screening — fast valve closure, pump trip, STID route geometry, tagreader event windows, MCP runWaterHammer               | flow.assurance, process.model, plant.data   |
 | `neqsim-heat-integration`                          | Pinch analysis & HEN — composite curves, ΔTmin, MER, grand composite, retrofit diagnostics                                                    | process.model, solve.task                   |
 | `neqsim-input-validation`                          | Pre-simulation input validation — T, P, composition checks, component name verification                                                       | All simulation agents                       |
-| `neqsim-java8-rules`                               | Java 8 compatibility rules — forbidden Java 9+ features, replacement patterns, JavaDoc requirements                                           | neqsim.test, All Java-writing agents        |
+| `neqsim-java-rules`                                | Java 17 core and Java 21 MCP targets, API verification, JavaDoc and serialization rules                                                        | neqsim.test, All Java-writing agents        |
 | `neqsim-notebook-patterns`                         | Jupyter notebook patterns — dual-boot setup, class imports, structure, visualization, results.json                                            | notebook.example, solve.task, solve.process |
 | `neqsim-optimization-and-doe`                      | Process flowsheet optimization & DoE — SQP, Nelder-Mead, Particle Swarm, Pareto, Monte Carlo, BatchStudy, SciPy/Pyomo bridge                  | optimize, solve.task, process.model         |
 | `neqsim-pdf-ocr`                                   | OCR text extraction from scanned PDFs and P&IDs — OCRmyPDF, Tesseract, pytesseract, tag-pattern post-filtering                                | technical.reader, solve.task                |
@@ -182,29 +184,28 @@ Every code example must work against NeqSim's actual API. Test by:
 **4. Register the skill:**
 
 - Add an entry to the **Skill Index** table in this README
-- Do **not** add it to `AGENTS.md` or `.github/copilot-instructions.md`: those are resent on
-  every model call and stay lean. VS Code lists skills from their frontmatter, and
-  `devtools/skill_search.py` indexes them; reference the skill from the agents that use it.
+- Reference the skill from the agents that use it, and keep `AGENTS.md` focused on repository-wide rules.
+  VS Code lists skills from their frontmatter, and `devtools/skill_search.py` indexes them.
 
 **5. Submit a PR:**
 
 - One skill per PR
 - Title: `[Skill] Add neqsim-my-topic skill`
-- AI-assisted PRs are welcome — mark as `[AI-Assisted]` in the title
+- AI-assisted PRs are welcome
 
 ### What makes a great skill?
 
 | Quality                     | Example                                                        |
 | --------------------------- | -------------------------------------------------------------- |
 | Specific trigger conditions | "USE WHEN: predicting hydrate formation temperature"           |
-| Tested code patterns        | Java 8 code that compiles and runs against NeqSim API          |
+| Tested code patterns        | Java code that compiles and runs against the supported NeqSim API |
 | Real engineering context    | "Wire mesh demisters have K-factor 0.107 m/s per NORSOK"       |
 | Common mistakes with fixes  | "Calling getViscosity() without initProperties() returns zero" |
 | Reference to standards      | "Per API 521 Section 5.2, fire case heat flux is..."           |
 
 ### When to contribute to core vs. keep personal
 
-See `VISION_AGENTS.md` for the full policy. Quick rule:
+See [Contributing skills and agents](../../CONTRIBUTING.md#contributing-skills-and-agents) for the full policy. Quick rule:
 
 - **Core skill** — references NeqSim Java classes, useful to multiple users, verified
 - **Community skill** — public, reusable workflow guidance that does not need to live in core
@@ -336,8 +337,7 @@ neqsim skill list                          # community skills (catalog)
 1. Run `neqsim new-skill "name"` to scaffold
 2. Edit `.github/skills/neqsim-<name>/SKILL.md`
 3. Test all code patterns against the actual API
-4. Register in this README and in the agents that load it (not in `AGENTS.md` /
-   `copilot-instructions.md`, which are kept lean)
+4. Register in this README and in the agents that load it
 5. Submit PR with `[Skill]` prefix
 
 ### Skill File Format
@@ -369,7 +369,7 @@ Brief domain explanation.
 ### Pattern: Basic Setup
 
 \```java
-// Java 8 compatible
+// Java 17 compatible
 SystemInterface fluid = new SystemSrkEos(273.15 + 25.0, 60.0);
 \```
 
@@ -381,7 +381,7 @@ SystemInterface fluid = new SystemSrkEos(273.15 + 25.0, 60.0);
 
 ## Validation Checklist
 
-- [ ] Code compiles with Java 8
+- [ ] Code compiles against the supported module target
 - [ ] Results validated against reference data
 
 ## References

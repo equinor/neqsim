@@ -388,66 +388,16 @@ class AccelerationMethodTest {
   }
 
   /**
-   * Performance benchmark comparing acceleration methods on mathematical convergence.
-   *
-   * <p>
-   * This tests the core acceleration algorithms on a simple fixed-point iteration, showing the iteration reduction that
-   * can be expected in real process simulations.
-   * </p>
-   *
-   * <p>
-   * <b>Note:</b> The bounds on Wegstein's q-factor determine whether it accelerates or damps:
-   * </p>
-   * <ul>
-   * <li>q in [-5, 0] (current default): Damping mode, improves stability</li>
-   * <li>q unbounded: Acceleration mode, faster convergence for linear problems</li>
-   * </ul>
+   * Smoke test for the Broyden accelerator.
    */
   @Nested
-  @DisplayName("Acceleration Performance Benchmark")
+  @DisplayName("Broyden Accelerator Smoke Test")
   class PerformanceBenchmarkTests {
-    /** Demonstrate Wegstein formula and q-factor calculation. */
-
-    @Test
-    @DisplayName("Benchmark: Wegstein formula demonstration")
-    void demonstrateWegsteinFormula() {
-      logger.info("\n===== Wegstein Method Demonstration =====");
-      logger.info("Problem: g(x) = 0.5*x + 1, fixed point at x=2");
-
-      logger.info("Wegstein formula: x_{n+1} = q·g(x_n) + (1-q)·x_n");
-      logger.info("where q = s/(s-1) and s = (g(x_n)-g(x_{n-1}))/(x_n-x_{n-1})");
-
-      // For g(x) = 0.5x + 1, the slope s = 0.5 everywhere
-      double s = 0.5;
-      double q = s / (s - 1); // q = 0.5 / -0.5 = -1
-      logger.printf(org.apache.logging.log4j.Level.INFO, "For this linear function: s = %.1f, q = %.1f%n", s, q);
-
-      logger.info("With q = -1:");
-      logger.info("  x_{n+1} = -1·g(x_n) + 2·x_n = 2·x_n - (0.5·x_n + 1)");
-      logger.info("         = 1.5·x_n - 1");
-
-      logger.info("Starting from x=0:");
-      double x = 0.0;
-      for (int i = 0; i < 5; i++) {
-        double gx = 0.5 * x + 1;
-        double xAccel = q * gx + (1 - q) * x;
-        logger.printf(org.apache.logging.log4j.Level.INFO, "  Iter %d: x=%.4f, g(x)=%.4f, x_accel=%.4f%n", i + 1, x, gx,
-            xAccel);
-        x = xAccel;
-      }
-
-      logger.info("Note: With damping bounds q∈[-5,0], Wegstein acts as a damper,");
-      logger.info("which improves stability but may not accelerate convergence.");
-      logger.info("==========================================\n");
-
-      assertTrue(true); // Demonstration test
-    }
-
     /**
      * Test BroydenAccelerator basic functionality.
      */
     @Test
-    @DisplayName("Benchmark: Broyden accelerator basic test")
+    @DisplayName("Broyden accelerator returns a two-element result")
     void benchmarkBroyden() {
       logger.info("\n===== Broyden Accelerator Test =====");
 
@@ -466,40 +416,6 @@ class AccelerationMethodTest {
       logger.info("  g(x):  [1, 1]");
       logger.printf(org.apache.logging.log4j.Level.INFO, "  Next:  [%.4f, %.4f]%n", xNew[0], xNew[1]);
       logger.info("====================================\n");
-    }
-
-    /**
-     * Summary of expected benefits from acceleration methods.
-     */
-    @Test
-    @DisplayName("Summary: When acceleration helps")
-    void summarizeExpectedBenefits() {
-      logger.info("\n===== Acceleration Methods: When They Help =====");
-
-      logger.info("DIRECT SUBSTITUTION (default):");
-      logger.info("  - Simple, robust");
-      logger.info("  - Works well when recycle variables converge quickly");
-      logger.info("  - May be slow for tightly coupled systems");
-
-      logger.info("WEGSTEIN (q bounded in [-5, 0]):");
-      logger.info("  - Current implementation uses DAMPING mode");
-      logger.info("  - Improves STABILITY, not necessarily speed");
-      logger.info("  - Helps when direct substitution oscillates");
-      logger.info("  - Good for divergent/oscillatory recycles");
-
-      logger.info("BROYDEN'S METHOD:");
-      logger.info("  - Multi-variable quasi-Newton method");
-      logger.info("  - Best for tightly coupled multi-recycle systems");
-      logger.info("  - Builds up Jacobian approximation over iterations");
-      logger.info("  - May accelerate when variables are coupled");
-
-      logger.info("RECOMMENDATION:");
-      logger.info("  1. Start with DIRECT_SUBSTITUTION");
-      logger.info("  2. If oscillating, try WEGSTEIN (stabilizes)");
-      logger.info("  3. For coupled recycles, try BROYDEN");
-      logger.info("================================================\n");
-
-      assertTrue(true);
     }
   }
 

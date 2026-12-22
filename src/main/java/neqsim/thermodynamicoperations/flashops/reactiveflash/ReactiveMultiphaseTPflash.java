@@ -101,7 +101,7 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
   private double finalGibbsEnergy;
 
   /** Equilibrium total moles (may differ from 1 when reactions change total moles). */
-  private double equilibriumTotalMoles = 1.0;
+  private volatile double equilibriumTotalMoles = 1.0;
 
   /** Reference to the last solver used (transient, not serializable). */
   private transient ModifiedRANDSolver solver;
@@ -179,7 +179,16 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       // Resolve effective maxPhases: prefer user-set value, fall back to system
       int effectiveMaxPhases = userMaxPhases > 0 ? userMaxPhases : system.getMaxNumberOfPhases();
 
-      // Step 0: Initialize system
+      // Level zero builds electrolyte interactions and CPA sites, but also erases a converged split.
+      // Reuse prepared phases. Automatic reaction discovery initializes after adding its species.
+      if (!useChemicalReactionInit) {
+        for (int j = 0; j < system.getNumberOfPhases(); j++) {
+          if (system.getPhase(j).needsReactiveFlashInitialization() && system.hasIons()) {
+            system.init(0);
+            break;
+          }
+        }
+      }
       system.init(1);
 
       // Step 0.5: Auto-discover reactions and add missing ionic/product species
@@ -287,7 +296,10 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
           logger.debug("Phase-stable, solving single-phase CE");
           solveSinglePhaseChemicalEquilibrium();
           logger.debug("Single-phase CE done, converged=" + converged + " iters=" + totalIterations);
-          converged = true;
+          if (formulaMatrix.hasIonicSpecies()) {
+            // Preserve the established stability-based acceptance for the separate electrolyte path.
+            converged = true;
+          }
           return;
         }
         unstableTrials = stability.getUnstableTrialCompositions();
@@ -322,13 +334,23 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
           // Accept near-converged multi-phase solutions to prevent outer loop
           // from restarting and overshooting a good solution
           if (system.getNumberOfPhases() > 1 && randSolver.getFinalResidual() < 5.0e-3
-              && (!formulaMatrix.hasIonicSpecies() || randSolver.getFinalElementResidual() < 1.0e-8)) {
+              && randSolver.getFinalElementResidual() < 1.0e-8) {
             converged = true;
             logger.info("Accepted near-converged (residual=" + randSolver.getFinalResidual() + ")");
             break;
           }
         }
 
+        // Preserve the accepted overall inventory before dropping a vanishing phase changes the indices.
+        if (randConverged && !formulaMatrix.hasIonicSpecies() && system.getNumberOfPhases() > 1) {
+          for (int j = 0; j < system.getNumberOfPhases(); j++) {
+            if (system.getBeta(j) < MIN_PHASE_FRACTION) {
+              randSolver.publishNeutralAmounts();
+              equilibriumTotalMoles = randSolver.getTotalMoles();
+              break;
+            }
+          }
+        }
         // Step 4b: Remove phases with negligible fractions
         boolean phaseRemoved = removeNegligiblePhases();
         logger.debug("phaseRemoved=" + phaseRemoved + " np=" + system.getNumberOfPhases());
@@ -383,6 +405,10 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
         }
       }
 
+      // Stability trials can replace the current composition. Publish only once the outer loop accepts a state.
+      if (converged && solver != null && solver.getMoles().length == system.getNumberOfPhases()) {
+        publishNeutralInventory(solver);
+      }
       // Compute final Gibbs energy
       finalGibbsEnergy = computeGibbsEnergy();
 
@@ -394,6 +420,7 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       }
 
     } catch (Exception ex) {
+      converged = false;
       logger.error("ReactiveMultiphaseTPflash failed: " + ex.getMessage(), ex);
     }
   }
@@ -694,6 +721,64 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
     totalIterations += ceSolver.getIterationsUsed();
     equilibriumTotalMoles = ceSolver.getTotalMoles();
     this.solver = ceSolver;
+    if (converged) {
+      publishNeutralInventory(ceSolver);
+    }
+  }
+
+  /**
+   * Synchronize a neutral solution only after acceptance. The ionic path already synchronizes every iterate. A single
+   * physical root can occur twice after the initial vapor/liquid trial. Remove a vanishing phase using the outer loop
+   * threshold. Coalesce two finite phases only when both composition and compressibility coincide, keeping distinct
+   * liquid and vapor roots at saturation.
+   *
+   * @param accepted converged RAND solution before any change to phase indexing
+   */
+  private void publishNeutralInventory(ModifiedRANDSolver accepted) {
+    if (formulaMatrix.hasIonicSpecies()) {
+      return;
+    }
+    accepted.publishNeutralAmounts();
+    equilibriumTotalMoles = accepted.getTotalMoles();
+    if (system.getNumberOfPhases() != 2) {
+      return;
+    }
+    // Near-converged RAND solutions can leave the outer loop before its phase
+    // removal step. Use the accepted betas here, after correcting the inventory.
+    // The surviving phase must inherit the overall amounts, including trace species.
+    if (system.getBeta(0) < MIN_PHASE_FRACTION) {
+      system.removePhaseKeepTotalComposition(0);
+    } else if (system.getBeta(1) < MIN_PHASE_FRACTION || sameNeutralRoot(system.getPhase(0), system.getPhase(1))) {
+      system.removePhaseKeepTotalComposition(1);
+    } else {
+      return;
+    }
+    system.setBeta(0, 1.0);
+    PhaseInterface survivor = system.getPhase(0);
+    for (int i = 0; i < survivor.getNumberOfComponents(); i++) {
+      survivor.getComponent(i).setx(survivor.getComponent(i).getz());
+    }
+    system.init(1);
+  }
+
+  /**
+   * Distinguish a duplicated root from two finite phases at saturation.
+   *
+   * @param first first accepted phase
+   * @param second second accepted phase
+   * @return true when compressibility and all mole fractions agree
+   */
+  private boolean sameNeutralRoot(PhaseInterface first, PhaseInterface second) {
+    if (!Double.isFinite(first.getZ()) || !Double.isFinite(second.getZ())
+        || Math.abs(first.getZ() - second.getZ()) > 1e-8) {
+      return false;
+    }
+    for (int i = 0; i < first.getNumberOfComponents(); i++) {
+      if (Math.abs(first.getComponent(i).getx() - second.getComponent(i).getx()) > 1e-8) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**

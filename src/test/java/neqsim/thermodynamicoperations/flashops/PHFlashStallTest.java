@@ -1,10 +1,15 @@
 package neqsim.thermodynamicoperations.flashops;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
+import neqsim.thermo.ThermodynamicModelSettings;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemPrEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermo.system.SystemSrkEos;
 
@@ -22,6 +27,67 @@ import neqsim.thermo.system.SystemSrkEos;
  * @version 1.0
  */
 class PHFlashStallTest {
+  /**
+   * Reproduce the produced-water pressure drop in EvenSol/NeqSim-Colab issue 437. Component amounts are moles,
+   * temperatures are kelvin and pressures are absolute bar.
+   *
+   * @param multiphase whether to test for additional fluid phases
+   * @return equilibrated valve feed at 65.9 degrees Celsius
+   */
+  private SystemInterface producedWater(boolean multiphase) {
+    SystemInterface feed = new SystemPrEos(273.15 + 65.9, 51.21);
+    String[] components = {"methane", "ethane", "propane", "n-butane", "n-pentane", "water", "n-hexane", "n-heptane",
+        "n-nonane", "nC10", "nC20"};
+    double[] moles = {0.00265, 0.00110, 0.00108, 0.0012, 0.001, 0.984, 0.001, 0.0024, 0.0025, 0.0023, 0.0019};
+    for (int i = 0; i < components.length; i++) {
+      feed.addComponent(components[i], moles[i]);
+    }
+    feed.setMixingRule("classic");
+    feed.setMultiPhaseCheck(multiphase);
+    new ThermodynamicOperations(feed).TPflash();
+    feed.initProperties();
+    return feed;
+  }
+
+  /** The diagnostic must explain the rejected state without changing the caller's phase policy. */
+  @Test
+  void producedWaterLetdownReportsMissingPhaseOnFailure() {
+    SystemInterface feed = producedWater(false);
+    double enthalpy = feed.getEnthalpy();
+    feed.setPressure(1.01325);
+    boolean warm = ThermodynamicModelSettings.isUseWarmStartKValues();
+    PHflash.ConvergenceException failure = assertThrows(PHflash.ConvergenceException.class,
+        () -> new ThermodynamicOperations(feed).PHflash(enthalpy));
+    assertTrue(failure.getMessage().contains("relative enthalpy residual"));
+    assertTrue(failure.getMessage().contains("setMultiPhaseCheck(true)"), failure.getMessage());
+    assertFalse(feed.doMultiPhaseCheck());
+    assertEquals(2, feed.getNumberOfPhases());
+    assertEquals(1.01325, feed.getPressure(), 1e-10);
+    assertEquals(warm, ThermodynamicModelSettings.isUseWarmStartKValues());
+  }
+
+  /** Rebuild and equilibrate the feed before retrying so the inlet enthalpy uses the same phase policy. */
+  @Test
+  void producedWaterLetdownClosesWithThreePhases() {
+    SystemInterface feed = producedWater(true);
+    double enthalpy = feed.getEnthalpy();
+    feed.setPressure(1.01325);
+    new ThermodynamicOperations(feed).PHflash(enthalpy);
+    assertEquals(3, feed.getNumberOfPhases());
+    assertTrue(feed.hasPhaseType("gas") && feed.hasPhaseType("oil") && feed.hasPhaseType("aqueous"));
+    assertEquals(64.423, feed.getTemperature("C"), 0.01);
+    assertEquals(enthalpy, feed.getEnthalpy(), 1e-8 * Math.max(1.0, Math.abs(enthalpy)));
+  }
+
+  /** A stalled binary gas flash has no evidence of a missing liquid phase. */
+  @Test
+  void unrelatedStallHasNoMultiphaseAdvice() {
+    ScriptedResidualPHflash flash = new ScriptedResidualPHflash(new double[] {0.01});
+    PHflash.ConvergenceException failure = assertThrows(PHflash.ConvergenceException.class, flash::solveQ);
+    assertTrue(failure.getMessage().contains("relative enthalpy residual"));
+    assertFalse(failure.getMessage().contains("setMultiPhaseCheck"));
+  }
+
   /**
    * Controlled residuals isolate the outer solver's stop condition from TP-flash numerical noise.
    *

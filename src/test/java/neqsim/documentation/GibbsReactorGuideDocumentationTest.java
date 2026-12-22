@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -66,10 +65,10 @@ public class GibbsReactorGuideDocumentationTest extends NeqSimTest {
     assertFalse(source.contains("thermodynam..."));
   }
 
-  /** Compiles the exact Java fence for Java 8 and runs it with assertions enabled. */
+  /** Compiles the exact Java fence for Java 17 and runs it with assertions enabled. */
   @Test
   @Timeout(value = 180, unit = TimeUnit.SECONDS)
-  void exactGuideProgramCompilesForJava8AndRuns() throws Exception {
+  void exactGuideProgramCompilesForJava17AndRuns() throws Exception {
     List<String> programs = javaPrograms(readGuide());
     assertEquals(1, programs.size());
 
@@ -84,7 +83,7 @@ public class GibbsReactorGuideDocumentationTest extends NeqSimTest {
     assertNotNull(compiler, "Documentation examples require a JDK compiler");
     DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<JavaFileObject>();
     String classPath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
-    Iterable<String> options = Arrays.asList("-source", "8", "-target", "8", "-classpath", classPath, "-d",
+    Iterable<String> options = Arrays.asList("--release", "17", "-classpath", classPath, "-d",
         outputDirectory.toString());
 
     try (StandardJavaFileManager manager = compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {

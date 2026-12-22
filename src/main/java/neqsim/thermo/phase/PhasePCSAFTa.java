@@ -22,7 +22,7 @@ public class PhasePCSAFTa extends PhasePCSAFT implements PhaseCPAInterface {
 
   public CPAMixingRuleHandler cpaSelect = new CPAMixingRuleHandler();
   public CPAMixingRulesInterface cpamix;
-  double hcpatot = 1.0;
+  double hcpatot = 0.0;
   double hcpatotdT = 0.0;
   double hcpatotdTdT = 0.0;
   int cpaon = 1;
@@ -81,26 +81,29 @@ public class PhasePCSAFTa extends PhasePCSAFT implements PhaseCPAInterface {
         + 1.0 / getGhsSAFT() * dgHSSAFTdNdN * getDnSAFTdV() * getDnSAFTdV()
         + 1.0 / getGhsSAFT() * getDgHSSAFTdN() * dnSAFTdVdV;
     gcpavvv = 0.0;
+    // Component derivatives also call volInit on perturbed clones, including preliminary
+    // calls before the parent phase has assigned a physical volume.
+    if (getNSAFT() > 0.0 && getNSAFT() < 1.0 && !solveX()) {
+      throw new IllegalStateException("PC-SAFT association site fractions did not converge");
+    }
   }
 
   /** {@inheritDoc} */
   @Override
   public void init(double totalNumberOfMoles, int numberOfComponents, int initType, PhaseType pt, double beta) {
-    if (initType == 0) {
+    if (initType == 0 || selfAccociationScheme == null || selfAccociationScheme.length != numberOfComponents) {
+      totalNumberOfAccociationSites = 0;
       selfAccociationScheme = new int[numberOfComponents][0][0];
       crossAccociationScheme = new int[numberOfComponents][numberOfComponents][0][0];
       for (int i = 0; i < numberOfComponents; i++) {
+        totalNumberOfAccociationSites += getComponent(i).getNumberOfAssociationSites();
         selfAccociationScheme[i] = cpaSelect.setAssociationScheme(i, this);
         for (int j = 0; j < numberOfComponents; j++) {
           crossAccociationScheme[i][j] = cpaSelect.setCrossAssociationScheme(i, j, this);
         }
       }
     }
-    int solveXAttempts = 0;
-    do {
-      super.init(totalNumberOfMoles, numberOfComponents, initType, pt, beta);
-      solveXAttempts++;
-    } while (!solveX() && solveXAttempts < 50);
+    super.init(totalNumberOfMoles, numberOfComponents, initType, pt, beta);
   }
 
   /** {@inheritDoc} */
@@ -145,8 +148,6 @@ public class PhasePCSAFTa extends PhasePCSAFT implements PhaseCPAInterface {
     double molarVolPlus = (totalV + h) / numberOfMolesInPhase;
     plus.setMolarVolume(molarVolPlus);
     plus.volInit();
-    plus.solveX();
-    plus.hcpatot = plus.calc_hCPA();
     plus.hcpatotdT = plus.calc_hCPAdT();
     double dFdTplus = plus.dFCPAdT();
 
@@ -155,8 +156,6 @@ public class PhasePCSAFTa extends PhasePCSAFT implements PhaseCPAInterface {
     double molarVolMinus = (totalV - h) / numberOfMolesInPhase;
     minus.setMolarVolume(molarVolMinus);
     minus.volInit();
-    minus.solveX();
-    minus.hcpatot = minus.calc_hCPA();
     minus.hcpatotdT = minus.calc_hCPAdT();
     double dFdTminus = minus.dFCPAdT();
 
@@ -330,30 +329,44 @@ public class PhasePCSAFTa extends PhasePCSAFT implements PhaseCPAInterface {
   }
 
   /**
-   * solveX.
+   * Solve mass action simultaneously to preserve equivalent donor and acceptor fractions. Half steps in log space damp
+   * oscillations in strongly associating liquids.
    *
-   * @return a boolean
+   * @return true when all site balances converge
    */
   public boolean solveX() {
-    double err = .0;
-    int iter = 0;
-
-    do {
-      iter++;
-      err = 0.0;
+    if (totalNumberOfAccociationSites == 0) {
+      hcpatot = 0.0;
+      return true;
+    }
+    double[] next = new double[totalNumberOfAccociationSites];
+    for (int iter = 0; iter < 100; iter++) {
+      double err = 0.0;
+      int index = 0;
       for (int i = 0; i < numberOfComponents; i++) {
         for (int j = 0; j < getComponent(i).getNumberOfAssociationSites(); j++) {
           double old = ((ComponentPCSAFTa) getComponent(i)).getXsite()[j];
-          double neeval = cpamix.calcXi(selfAccociationScheme, crossAccociationScheme, j, i, this, temperature,
+          double target = cpamix.calcXi(selfAccociationScheme, crossAccociationScheme, j, i, this, temperature,
               pressure, numberOfComponents);
-          ((ComponentCPAInterface) getComponent(i)).setXsite(j, neeval);
-          err += Math.abs((old - neeval) / neeval);
+          if (!(target > 0.0 && target <= 1.0)) {
+            return false;
+          }
+          next[index++] = Math.sqrt(old * target);
+          err = Math.max(err, Math.abs(old / target - 1.0));
         }
       }
-      // System.out.println("err " + err);
-    } while (Math.abs(err) > 1e-10 && iter < 100);
-    // System.out.println("iter " +iter);
-    return Math.abs(err) < 1e-10;
+      if (err < 1e-12) {
+        hcpatot = calc_hCPA();
+        return true;
+      }
+      index = 0;
+      for (int i = 0; i < numberOfComponents; i++) {
+        for (int j = 0; j < getComponent(i).getNumberOfAssociationSites(); j++) {
+          ((ComponentCPAInterface) getComponent(i)).setXsite(j, next[index++]);
+        }
+      }
+    }
+    return false;
   }
 
   /** {@inheritDoc} */
@@ -391,85 +404,43 @@ public class PhasePCSAFTa extends PhasePCSAFT implements PhaseCPAInterface {
   @Override
   public double molarVolume(double pressure, double temperature, double A, double B, PhaseType pt)
       throws neqsim.util.exception.IsNaNException, neqsim.util.exception.TooManyIterationsException {
-    double BonV = pt == PhaseType.GAS ? pressure * getB() / (numberOfMolesInPhase * temperature * R)
-        : 2.0 / (2.0 + temperature / getPseudoCriticalTemperature());
-    BonV = Math.max(1.0e-4, Math.min(1.0 - 1.0e-4, BonV));
-    double BonVold = BonV;
-    double Btemp = 0;
-    double h = 0;
-    double dh = 0;
-    // double gvvv = 0, fvvv = 0, dhh = 0, d2 = 0;
-    double d1 = 0;
-    Btemp = getB();
-    if (Btemp <= 0) {
-      logger.info("b negative in volume calc");
+    if (totalNumberOfAccociationSites == 0) {
+      return super.molarVolume(pressure, temperature, A, B, pt);
     }
-    setMolarVolume(1.0 / BonV * Btemp / numberOfMolesInPhase);
-    int iterations = 0;
-    int maxIterations = 1000;
-    // System.out.println("volume " + getVolume());
-    do {
-      iterations++;
-      this.volInit();
-      solveX();
-      hcpatot = calc_hCPA();
-
-      // System.out.println("saft volume " + getVolumeSAFT());
-      BonVold = BonV;
-      h = BonV - Btemp / numberOfMolesInPhase * dFdV() - pressure * Btemp / (numberOfMolesInPhase * R * temperature);
-      dh = 1.0 + Btemp / Math.pow(BonV, 2.0) * (Btemp / numberOfMolesInPhase * dFdVdV());
-      // dhh = -2.0 * Btemp / Math.pow(BonV, 3.0) * (Btemp / numberOfMolesInPhase * dFdVdV())-
-      // Math.pow(Btemp, 2.0) / Math.pow(BonV, 4.0) * (Btemp / numberOfMolesInPhase * dFdVdVdV());
-
-      d1 = -h / dh;
-      // d2 = -dh / dhh;
-      BonV += d1; // (1.0+0.5*-1.0);
-      // if(Math.abs(d1/d2)<=1.0){
-      // BonV += d1*(1.0+0.5*d1/d2);
-      // } else if(d1/d2<-1){
-      // BonV += d1*(1.0+0.5*-1.0);
-      // } else if(d1/d2>1){
-      // BonV += d2;
-      // double hnew = h +d2*-h/d1;
-      // if(Math.abs(hnew)>Math.abs(h)){
-      // System.out.println("volume correction needed....");
-      // BonV = phase== 1 ?
-      // 2.0/(2.0+temperature/getPseudoCriticalTemperature()):pressure*getB()/(numberOfMolesInPhase*temperature*R);
-      // }
-      // }
-
-      // if(BonV>1){
-      // BonV=1.0-1.0e-6;
-      // BonVold=10;
-      // }
-
-      setMolarVolume(1.0 / BonV * Btemp / numberOfMolesInPhase);
-      Z = pressure * getMolarVolume() / (R * temperature);
-      // System.out.println("Z " + Z);
-    } while (Math.abs((BonV - BonVold) / BonV) > 1.0e-10 && iterations < maxIterations);
-    // System.out.println("error BonV " + Math.abs((BonV-BonVold)/BonV));
-    // System.out.println("iterations " + iterations);
-    if (BonV < 0) {
-      BonV = pressure * getB() / (numberOfMolesInPhase * temperature * R);
-      setMolarVolume(1.0 / BonV * Btemp / numberOfMolesInPhase);
-      Z = pressure * getMolarVolume() / (R * temperature);
+    // Strong association can remove the gas root. Search from the requested side and
+    // bracket in packing fraction rather than stepping through negative volumes.
+    double packedVolume = Math.PI / 6.0 * avagadroNumber * calcdSAFT() * 1e5;
+    double lower = 0.0;
+    double upper = 0.95;
+    boolean gas = pt == PhaseType.GAS;
+    double eta = gas ? Math.min(0.1, packedVolume * pressure / (R * temperature)) : 0.6;
+    boolean bracketed = false;
+    int maxIterations = 500;
+    for (int iter = 0; iter < maxIterations; iter++) {
+      setMolarVolume(packedVolume / eta);
+      volInit();
+      double residual = calcPressure() - pressure;
+      if (!Double.isFinite(residual)) {
+        throw new neqsim.util.exception.IsNaNException(this, "molarVolume", "Pressure residual");
+      }
+      if (Math.abs(residual) < 1e-10 * Math.max(1.0, pressure)) {
+        Z = pressure * getMolarVolume() / (R * temperature);
+        return getMolarVolume();
+      }
+      if (residual > 0.0) {
+        upper = eta;
+        bracketed |= gas;
+      } else {
+        lower = eta;
+        bracketed |= !gas;
+      }
+      if (bracketed) {
+        eta = (lower + upper) / 2.0;
+      } else {
+        eta = gas ? Math.min(upper, eta * 1.1) : eta / 1.1;
+      }
     }
-    if (iterations >= maxIterations) {
-      throw new neqsim.util.exception.TooManyIterationsException(this, "molarVolume", maxIterations);
-    }
-    if (Double.isNaN(getMolarVolume())) {
-      throw new neqsim.util.exception.IsNaNException(this, "molarVolume", "Molar volume");
-      // if(pt==0)
-      // System.out.println("density " +
-      // getDensity()); //"BonV: " + BonV + "
-      // "+" itert: " +
-      // iterations +" " + " phase " +
-      // pt+ " " + h +
-      // " +dh + " B " + Btemp + " D " +
-      // Dtemp + " gv" + gV()
-      // + " fv " + fv() + " fvv" + fVV());
-    }
-    return getMolarVolume();
+    throw new neqsim.util.exception.TooManyIterationsException(this, "molarVolume", maxIterations);
   }
 
   /** {@inheritDoc} */

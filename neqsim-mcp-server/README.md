@@ -134,7 +134,7 @@ Each tool has documented accuracy bounds and clear error behavior.
 
 | Tool                            | Category    | Description                                                     |
 | ------------------------------- | ----------- | --------------------------------------------------------------- |
-| `runFlash`                    | CALCULATION | Phase equilibrium flash (TP, PH, PS, dew/bubble point, hydrate) |
+| `runFlash`                    | CALCULATION | Phase equilibrium flash (TP, PH, PS, TV, dew/bubble point, hydrate) |
 | `runProcess`                  | CALCULATION | ProcessSystem or ProcessModel simulation from JSON definition   |
 | `calculateStandard`           | CALCULATION | Gas/oil quality per 22 standards (ISO, AGA, GPA, EN)            |
 | `getPropertyTable`            | CALCULATION | Property table across T or P range                              |
@@ -150,7 +150,7 @@ Each tool has documented accuracy bounds and clear error behavior.
 | `manageIndustrialProfile`     | ADVISORY    | Deployment profile management                                   |
 | `listSimulationUnits`         | ADVISORY    | List addressable units in a process                             |
 | `listUnitVariables`           | ADVISORY    | List INPUT/OUTPUT variables for a unit                          |
-| `getSimulationVariable`       | ADVISORY    | Read a variable by string address                               |
+| `getSimulationVariable`       | ADVISORY    | Read one address or a batch on one solved model                |
 | `compareSimulationStates`     | ADVISORY    | Diff two process state snapshots                                |
 | `diagnoseAutomation`          | ADVISORY    | Self-healing diagnostics for automation addresses               |
 | `getAutomationLearningReport` | ADVISORY    | Automation correction and failure history                       |
@@ -173,6 +173,12 @@ runProcess("model_a1b2c3d4e5f6a7b8")
 listSimulationUnits("model_a1b2c3d4e5f6a7b8")
 getAdjustableParameters("model_a1b2c3d4e5f6a7b8")
 ```
+
+Use the same registered `modelId` as `processJson` for `listSimulationUnits`,
+`listUnitVariables` and `getSimulationVariable`. Sequential calls reuse the solved
+flowsheet while it remains cached for the same caller and revision. A revision
+invalidates the solve. Discover the addresses again if equipment or outlets change.
+Inline definitions still run independently on each call.
 
 This avoids re-sending and re-parsing a multi-kilobyte flowsheet on every question,
 keeps a chat session anchored to one model, and gives results a revision to cite.
@@ -476,7 +482,7 @@ Write operations (`setSimulationVariable`, `saveSimulationState`) are
 | ------------------------------- | ---------------------------------------------------------- |
 | `listSimulationUnits`         | List all addressable equipment in a process                |
 | `listUnitVariables`           | List all variables (INPUT/OUTPUT) for a unit               |
-| `getSimulationVariable`       | Read a variable by dot-notation address                    |
+| `getSimulationVariable`       | Read one address or a batch on one solved model           |
 | `setSimulationVariable`       | Set an INPUT variable and re-run the process               |
 | `saveSimulationState`         | Save a complete process state as a JSON snapshot           |
 | `compareSimulationStates`     | Diff two state snapshots to find what changed              |
@@ -863,9 +869,9 @@ If you want to build from source (for development or to use the latest unrelease
 
 | Requirement | Version | Notes                                                                      |
 | ----------- | ------- | -------------------------------------------------------------------------- |
-| JDK         | 21+     | Quarkus requires 21+. NeqSim core still compiles with Java 8.              |
+| JDK         | 21+     | Quarkus requires 21+. The NeqSim core library targets Java 17. |
 | Maven       | 3.9+    | Or use the Maven wrapper (`mvnw` / `mvnw.cmd`) from the parent project |
-| NeqSim core | 3.12.1  | Must be installed to local Maven repo first (see below)                    |
+| NeqSim library | Matching reactor version | Install the core and MCP modules to the local Maven repo first (see below). |
 
 ### Build steps
 
@@ -992,6 +998,12 @@ runFlash({
 })
 ```
 
+For `PH`, `PS` or `TV`, keep the same starting inputs and add the corresponding
+top-level target: `enthalpy` (J/mol), `entropy` (J/molK) or `volume` (m3/mol).
+Pass a number in the default unit or an object such as
+`"volume": {"value": 0.28366408527, "unit": "L"}`. Litres specify total
+volume, not molar volume. Missing required targets return `MISSING_SPEC`.
+
 **LLM responds:** "The gas density is approximately 62.3 kg/m³ at 80 bara and 35°C
 (SRK equation of state, single gas phase, Z-factor = 0.88)."
 
@@ -1008,7 +1020,7 @@ neqsim-mcp-server/                        # Separate Maven project (Java 21+)
     ├── NeqSimResources.java               # 7 @Resource + 6 @ResourceTemplate (13 endpoints)
     └── NeqSimPrompts.java                 # 9 @Prompt guided workflows
 
-Delegates to runner layer in neqsim core (src/main/java/neqsim/mcp/):
+Delegates to the framework-independent neqsim-mcp module (neqsim-mcp/src/main/java/neqsim/mcp/):
 ├── runners/
 │   │  ── Core ──
 │   ├── FlashRunner.java                   # Flash calculations (9 flash types × 6 EOS)
@@ -1061,8 +1073,10 @@ Delegates to runner layer in neqsim core (src/main/java/neqsim/mcp/):
     └── SchemaCatalog.java                 # JSON Schema definitions for all 74 MCP tools
 ```
 
-The MCP server is a **thin Quarkus wrapper** around the framework-agnostic
-runner layer in neqsim core. This design means:
+The MCP server packages its runner layer and Quarkus transport together and
+depends directly on `neqsim-process`. The core `com.equinor.neqsim:neqsim`
+distribution remains independent of the MCP server, which is included in the
+reactor only with the `server` profile. This design means:
 
 - **Stability** — Runners are tested with JUnit 5 tests in the neqsim project
 - **Portability** — Runners can be used with any other MCP framework, REST API, or CLI
@@ -1075,13 +1089,16 @@ runner layer in neqsim core. This design means:
 
 ### Unit Tests (Runner Layer)
 
-The runner layer in neqsim core has focused JUnit 5 coverage across runners,
+The runner layer has focused JUnit coverage across runners,
 schemas, examples, capability descriptors, standard response contracts, capability-graph metadata,
 setup templates, and validation behavior:
 
 ```bash
-# Run all MCP runner tests
-./mvnw test -pl . -Dtest="neqsim.mcp.**"
+# From the repository root, install the matching core dependency first
+./mvnw -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
+
+# Run all MCP runner tests; fail if no selected tests execute
+./mvnw -f neqsim-mcp-server/pom.xml test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
 ### Integration Tests (MCP Server)
@@ -1134,9 +1151,9 @@ python tests/protocol/test_mcp_server.py
 
 ## Troubleshooting
 
-### Build Fails — "Could not find artifact com.equinor.neqsim:neqsim:3.12.1"
+### Build Fails — "Could not find artifact com.equinor.neqsim:neqsim-mcp"
 
-The neqsim core library must be installed first:
+The matching NeqSim library modules must be installed first:
 
 ```bash
 cd ..  # go to parent neqsim directory
@@ -1146,7 +1163,7 @@ cd ..  # go to parent neqsim directory
 ### Build Fails — "No matching toolchain found for JDK 21+"
 
 This project requires JDK 21+. Check with `java -version`.
-The parent neqsim project compiles with Java 8. Both can coexist — just ensure
+The parent NeqSim core targets Java 17 and builds with JDK 21 or newer. Ensure
 `JAVA_HOME` points to JDK 21+ when building this project.
 
 ### Server Hangs or Returns Garbled Output

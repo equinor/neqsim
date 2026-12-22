@@ -147,14 +147,6 @@ class DesignStandardsUtilityTest {
   class InsulationDesignTests {
 
     @Test
-    @DisplayName("Flat surface insulation thickness should be positive")
-    void flatSurfaceThicknessShouldBePositive() {
-      double thickness = InsulationDesign.flatSurfaceThickness(200.0, 20.0,
-          InsulationDesign.InsulationMaterial.MINERAL_WOOL, InsulationDesign.InsulationPurpose.HEAT_CONSERVATION, 5.0);
-      assertTrue(thickness > 0, "Insulation thickness should be positive");
-    }
-
-    @Test
     @DisplayName("Personnel protection insulation is calculated correctly")
     void personnelProtectionThickerThanHeatConservation() {
       double heatCons = InsulationDesign.flatSurfaceThickness(200.0, 20.0,

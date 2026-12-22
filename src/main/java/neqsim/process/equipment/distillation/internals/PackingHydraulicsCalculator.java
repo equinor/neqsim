@@ -245,12 +245,10 @@ public class PackingHydraulicsCalculator implements Serializable {
    * </p>
    */
   private void calculatePressureDrop() {
-    double g = 9.81;
 
     // Dry packing pressure drop (Ergun equation adapted for packing):
     // dP/dz = (a1 * Fp * rho_v * uv^2 / epsilon^3) * (1 + a2 * (uL/uV))
     double a1 = 1.0; // Empirical coefficient
-    double a2 = 40.0; // Liquid loading correction
 
     // Simplified Leva approach: dP/dz_wet = dP/dz_dry * 10^(C * L)
     // where L is liquid mass rate per unit area [kg/(m2.s)]

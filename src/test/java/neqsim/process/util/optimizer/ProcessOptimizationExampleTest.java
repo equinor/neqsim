@@ -145,38 +145,6 @@ public class ProcessOptimizationExampleTest {
   }
 
   /**
-   * Demonstrates basic bottleneck detection in the process.
-   *
-   * <p>
-   * Shows how to identify the limiting equipment and its utilization using the capacity constraint framework.
-   */
-  @Test
-  public void testBasicBottleneckDetection() {
-    logger.info("\n=== Basic Bottleneck Detection ===");
-    logger.info("Feed rate: " + feedStream.getFlowRate("kg/hr") + " kg/hr");
-
-    // Find the bottleneck equipment
-    ProcessEquipmentInterface bottleneck = process.getBottleneck();
-
-    if (bottleneck != null) {
-      logger.info("\nBottleneck equipment: " + bottleneck.getName());
-
-      double utilization = 0.0;
-      if (bottleneck.getCapacityMax() > 0) {
-        utilization = bottleneck.getCapacityDuty() / bottleneck.getCapacityMax();
-      }
-      logger.printf(org.apache.logging.log4j.Level.INFO, "Utilization: %.1f%%%n", utilization * 100);
-    }
-
-    // Print utilization for all key equipment
-    logger.info("\n--- Equipment Utilization Summary ---");
-    printEquipmentUtilization(hpSeparator);
-    printEquipmentUtilization(gasScrubber);
-    printEquipmentUtilization(firstStageCompressor);
-    printEquipmentUtilization(secondStageCompressor);
-  }
-
-  /**
    * Demonstrates separator capacity estimation based on Souders-Brown K-factor.
    *
    * <p>
@@ -221,58 +189,6 @@ public class ProcessOptimizationExampleTest {
       // Note: utilization can exceed 100% if separator is undersized for the flow
       logger.printf(org.apache.logging.log4j.Level.INFO,
           "HP Separator utilization: %.1f%% (may exceed 100%% if undersized)%n", hpUtilization * 100);
-    }
-  }
-
-  /**
-   * Demonstrates compressor curve generation and capacity constraints.
-   *
-   * <p>
-   * Shows how to:
-   * <ul>
-   * <li>Generate compressor performance curves</li>
-   * <li>Set up surge and stonewall curves</li>
-   * <li>Monitor distance to surge/stonewall</li>
-   * </ul>
-   */
-  @Test
-  public void testCompressorCurveSetup() {
-    logger.info("\n=== Compressor Curve Setup ===");
-
-    // Generate curves for first stage compressor
-    CompressorChartGenerator generator1 = new CompressorChartGenerator(firstStageCompressor);
-    generator1.setChartType("interpolate and extrapolate");
-    CompressorChartInterface chart1 = generator1.generateCompressorChart("normal curves", 5);
-    firstStageCompressor.setCompressorChart(chart1);
-    firstStageCompressor.getCompressorChart().setUseCompressorChart(true);
-
-    // Generate curves for second stage compressor
-    CompressorChartGenerator generator2 = new CompressorChartGenerator(secondStageCompressor);
-    generator2.setChartType("interpolate and extrapolate");
-    CompressorChartInterface chart2 = generator2.generateCompressorChart("normal curves", 5);
-    secondStageCompressor.setCompressorChart(chart2);
-    secondStageCompressor.getCompressorChart().setUseCompressorChart(true);
-
-    // Re-run process with compressor charts
-    process.run();
-
-    // Reinitialize capacity constraints with curve values
-    firstStageCompressor.reinitializeCapacityConstraints();
-    secondStageCompressor.reinitializeCapacityConstraints();
-
-    // Print compressor operating points
-    logger.info("\n--- 1st Stage Compressor ---");
-    printCompressorStatus(firstStageCompressor, chart1);
-
-    logger.info("\n--- 2nd Stage Compressor ---");
-    printCompressorStatus(secondStageCompressor, chart2);
-
-    // Print capacity constraints for first stage compressor
-    logger.info("\n--- 1st Stage Compressor Constraints ---");
-    Map<String, CapacityConstraint> constraints = firstStageCompressor.getCapacityConstraints();
-    for (CapacityConstraint c : constraints.values()) {
-      logger.printf(org.apache.logging.log4j.Level.INFO, "  %s: current=%.2f, design=%.2f, utilization=%.1f%%%n",
-          c.getName(), c.getCurrentValue(), c.getDesignValue(), c.getUtilization() * 100);
     }
   }
 
@@ -461,47 +377,6 @@ public class ProcessOptimizationExampleTest {
   }
 
   /**
-   * Demonstrates optimization with varying inlet conditions.
-   *
-   * <p>
-   * Shows how bottleneck shifts with changing feed composition and conditions.
-   */
-  @Test
-  public void testOptimizationWithVaryingConditions() {
-    logger.info("\n=== Optimization with Varying Conditions ===");
-
-    // Set up compressor charts
-    setupCompressorCharts();
-
-    ProductionOptimizer optimizer = new ProductionOptimizer();
-    OptimizationConfig config = new OptimizationConfig(10000.0, 150000.0).rateUnit("kg/hr");
-
-    // Test at different inlet pressures
-    double[] inletPressures = {60.0, 80.0, 100.0};
-
-    logger.info("\n--- Effect of Inlet Pressure ---");
-    logger.printf(org.apache.logging.log4j.Level.INFO, "%-15s %-15s %-20s %-15s%n", "Inlet P (bara)",
-        "Max Rate (kg/hr)", "Bottleneck", "Utilization");
-    logger.info("----------------------------------------------------------------------");
-
-    for (double pressure : inletPressures) {
-      // Update inlet pressure
-      feedStream.setPressure(pressure, "bara");
-      feedStream.setFlowRate(50000.0, "kg/hr"); // Reset flow
-      process.run();
-
-      // Optimize
-      OptimizationResult result = optimizer.optimize(process, feedStream, config, Collections.emptyList(),
-          Collections.emptyList());
-
-      String bottleneckName = result.getBottleneck() != null ? result.getBottleneck().getName() : "None";
-
-      logger.printf(org.apache.logging.log4j.Level.INFO, "%-15.0f %-15.0f %-20s %-15.1f%%%n", pressure,
-          result.getOptimalRate(), bottleneckName, result.getBottleneckUtilization() * 100);
-    }
-  }
-
-  /**
    * Demonstrates manual flow optimization using bisection method.
    *
    * <p>
@@ -656,38 +531,6 @@ public class ProcessOptimizationExampleTest {
     if (!Double.isNaN(surgeMargin)) {
       logger.printf(org.apache.logging.log4j.Level.INFO, "  Surge margin: %.1f%%%n", surgeMargin);
     }
-  }
-
-  /**
-   * Prints detailed compressor operating status.
-   *
-   * @param compressor the compressor
-   * @param chart the compressor chart
-   */
-  private void printCompressorStatus(Compressor compressor, CompressorChartInterface chart) {
-    logger.printf(org.apache.logging.log4j.Level.INFO, "Inlet flow: %.1f m³/hr%n",
-        compressor.getInletStream().getFlowRate("m3/hr"));
-    logger.printf(org.apache.logging.log4j.Level.INFO, "Polytropic head: %.2f kJ/kg%n",
-        compressor.getPolytropicFluidHead());
-    logger.printf(org.apache.logging.log4j.Level.INFO, "Polytropic efficiency: %.1f%%%n",
-        compressor.getPolytropicEfficiency() * 100);
-    logger.printf(org.apache.logging.log4j.Level.INFO, "Power: %.1f kW%n", compressor.getPower("kW"));
-    logger.printf(org.apache.logging.log4j.Level.INFO, "Speed: %.0f RPM%n", compressor.getSpeed());
-
-    // Chart limits
-    logger.printf(org.apache.logging.log4j.Level.INFO, "Speed range: %.0f - %.0f RPM%n", chart.getMinSpeedCurve(),
-        chart.getMaxSpeedCurve());
-
-    // Surge/stonewall margins
-    double surgeMargin = compressor.getDistanceToSurge();
-    double stonewallMargin = compressor.getDistanceToStoneWall();
-    logger.printf(org.apache.logging.log4j.Level.INFO, "Distance to surge: %.1f%%%n", surgeMargin);
-    logger.printf(org.apache.logging.log4j.Level.INFO, "Distance to stonewall: %.1f%%%n", stonewallMargin);
-
-    // Operating status
-    boolean inSurge = compressor.isSurge();
-    boolean inStonewall = compressor.isStoneWall();
-    logger.printf(org.apache.logging.log4j.Level.INFO, "In surge: %b, In stonewall: %b%n", inSurge, inStonewall);
   }
 
   /**

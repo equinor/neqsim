@@ -242,7 +242,9 @@ public class AsphalteneMultiMethodBenchmark {
       result.bubblePointPressure = bubbleP;
       result.details.put("risk_index", riskIndex);
       result.details.put("undersaturation_bar", reservoirPressure - bubbleP);
-      result.details.put("api_gravity", screening.getAPIGravity());
+      // Preserve the historical numeric key and distinguish it from the separately supplied crude API gravity.
+      result.details.put("api_gravity", screening.getInSituAPIEquivalent());
+      result.details.put("api_gravity_basis", "in_situ_density");
       result.details.put("description", risk.getDescription());
 
     } catch (Exception e) {

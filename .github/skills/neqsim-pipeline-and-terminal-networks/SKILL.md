@@ -1,7 +1,7 @@
 ---
 name: neqsim-pipeline-and-terminal-networks
 description: "Guides agents through NeqSim pipeline and terminal networks. USE WHEN: users ask to solve a looped gathering/export network, optimize well and choke settings, apply nominations or quality limits, track gas linepack or transient composition, blend crude, or schedule terminal tanks and cargoes. Anchors: LoopedPipeNetwork, NetworkOptimizer, TransientGasNetwork, TransientCompositionalPipeNetwork, NetworkQualityProfile, OilNetworkSchedule."
-last_verified: "2026-12-09"
+last_verified: "2026-12-19"
 ---
 
 # Pipeline and Terminal Networks
@@ -55,6 +55,11 @@ stand-alone `PipeHagedornBrown` within 0.5 bar; linear VFP table reproduced to 0
 2026-11-23). It is not benchmarked against GAP/PROSPER field cases.
 
 ## Well networks: solver rules and the JSON entry point
+
+- Set `fluid.temperature_C` even in isothermal mode. For thermal networks,
+  prefer `streamSimulation` (`startWellNetwork` then `pollResults`) or request
+  a cooperative `settings.timeout_ms` below the transport limit. Inspect
+  element/node diagnostics and never use the last unconverged iterate.
 
 - Always `setSolverType(SolverType.NEWTON_RAPHSON)` for a network with `WELL_IPR`, `TUBING` or `CHOKE` elements or
   a fixed-pressure sink. `HARDY_CROSS` is still the default and now throws an `IllegalStateException` for these;
@@ -397,6 +402,10 @@ For transient gas, follow `TransientGasNetworkTest`: define nodes and pipe cells
 - `OilNetworkScheduleResult.getMassBalanceResidualKg()` and `getMaxComponentBalanceResidualKg()` are closure checks in kg; `getCargoes()` and `getTerminalInventories()` provide the scheduled outcomes.
 
 ## Gotchas
+
+For `PipeBeggsAndBrills`, choose the thermal boundary condition explicitly. Its PH
+flash includes Joule-Thomson cooling or warming. The legacy JT flag adds no heat.
+Check the enthalpy balance against elevation, wall duty and applied heating.
 
 - `PipeBeggsAndBrills` transient outlets require a TP flash after composition assignment and before `initProperties()`. Property initialization alone does not restore equilibrium phase fractions after `setMolarComposition(...)` resets phase information. `PipeBeggsAndBrillsTransientSystemTest` checks repeated gas/oil/water outlet updates against a separately flashed inlet template.
 - `LoopedPipeNetwork.run()` needs at least one edge and a fluid template; with no pipes it returns without solving. It throws if the template is missing.

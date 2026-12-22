@@ -47,11 +47,6 @@ public class TankMechanicalDesignTest {
   }
 
   @Test
-  public void testMechanicalDesignNotNull() {
-    assertNotNull(mechDesign, "Mechanical design should not be null");
-  }
-
-  @Test
   public void testTankDimensions() {
     double diameter = mechDesign.getTankDiameter();
     double height = mechDesign.getTankHeight();

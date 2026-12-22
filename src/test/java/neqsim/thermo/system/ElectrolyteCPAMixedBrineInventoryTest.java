@@ -87,9 +87,10 @@ class ElectrolyteCPAMixedBrineInventoryTest extends neqsim.NeqSimTest {
     fluid.init(1);
     assertTrue(fluid.getGibbsEnergy() < referenceGibbs,
         "The infeasible state reproduces the former lower-Gibbs rejection condition");
-    Method refinement = TPflash.class.getDeclaredMethod("refineIonicGasAqueousEndpoint");
+    // The hydrate endpoint is a non-reactive brine. Use the same path as an ordinary ionic TP flash.
+    Method refinement = TPflash.class.getDeclaredMethod("refineIonicGasAqueousEndpoint", boolean.class);
     refinement.setAccessible(true);
-    refinement.invoke(new TPflash(fluid));
+    refinement.invoke(new TPflash(fluid), false);
     assertEquivalent(reference, fluid);
   }
 

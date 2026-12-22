@@ -226,9 +226,7 @@ public class WellDesignCalculator implements Serializable {
 
     // ---- Burst Load ----
     // Worst case: full reservoir pressure at surface (gas-filled)
-    double burstPressure = reservoirPressure; // bara at surface
     // External pressure at shoe (mud hydrostatic)
-    double externalAtShoe = PORE_PRESSURE_GRADIENT * productionCasingDepth;
     // Net burst at surface
     double netBurstSurface = maxWellheadPressure;
 

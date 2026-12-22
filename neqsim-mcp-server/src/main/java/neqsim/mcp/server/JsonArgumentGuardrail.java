@@ -30,12 +30,16 @@ public class JsonArgumentGuardrail implements ToolInputGuardrail {
     JsonObject coerced = null;
     for (ToolManager.ToolArgument argument : context.getTool().arguments()) {
       Object value = arguments.getValue(argument.name());
-      if (!(value instanceof JsonObject) && !(value instanceof JsonArray)) {
+      boolean numericTarget = value instanceof Number && String.class.equals(argument.type())
+          && JsonTextInputSchemaGenerator.isFlashSpecification(argument.name());
+      if (!numericTarget && !(value instanceof JsonObject) && !(value instanceof JsonArray)) {
         continue;
       }
       String shape = JsonTextInputSchemaGenerator.structuredType(argument);
       String encoded;
-      if ("object".equals(shape) && value instanceof JsonObject) {
+      if (numericTarget) {
+        encoded = value.toString();
+      } else if ("object".equals(shape) && value instanceof JsonObject) {
         encoded = ((JsonObject) value).encode();
       } else if ("array".equals(shape) && value instanceof JsonArray) {
         encoded = ((JsonArray) value).encode();

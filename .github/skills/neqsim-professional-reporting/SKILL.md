@@ -210,6 +210,12 @@ References:
 
 Avoid: "as is well known", "industry standard says". State the source.
 
+In `results.json` give each reference an `id` (`{"id": "API521-2020", "text": "..."}`) and
+cite it in prose as `[API521-2020]` or `{cite:API521-2020}`. The report turns the citation
+into a live, numbered Word cross-reference to the reference list (see "Report presentation
+conventions"); never type the list number by hand.
+
+
 **Name the document and the place for every fact taken from a document (MANDATORY).** This applies to
 company documents, tickets, meeting notes, spreadsheets and drawings as well as standards. When a
 number, limit, constraint or statement from a document enters a calculation, a table or the text, give
@@ -333,6 +339,25 @@ prefix (`fig01_`, `01_`); otherwise alphabetically. Write the captions in narrat
   document order.
 - `{fig:fig02_pressure}` (file name, extension optional) in any prose field becomes a live
   Word cross-reference (REF field) and an HTML link. Never type "Figure 3" by hand.
+- **Every reference is a live cross-reference (MANDATORY).** Never type a table, equation,
+  chapter or reference number by hand; use a marker so Word renumbers everything when an
+  item is deleted or moved and fields are updated (Ctrl+A, F9). A reference to something
+  deleted then shows "Error! Reference source not found", which shows the reader the text
+  that needs fixing.
+
+  | Marker | Target | Word shows | Key |
+  |---|---|---|---|
+  | `{tab:pressure}` | table caption | Table 2 | `tables[].id`, else the table title |
+  | `{eq:ideal_gas}` | display equation | Equation (1) | `equations[].id`, else the label |
+  | `{sec:conclusions}` | numbered heading | Section 9 | heading text without number; start of the title is enough |
+  | `{cite:API521}` or `[API521]` | reference list entry | [1] | `references[].id` |
+  | `{cite:API521,TURTON}` | several entries | [1], [3] | comma-separated ids |
+
+  Give every `tables[]`, `equations[]` and `references[]` entry a short `id`. Do not write
+  "Table", "Equation" or "Section" in front of the marker; the marker supplies the word.
+  The reference list is numbered with a SEQ field, so deleting an entry renumbers the list
+  and every citation. An unknown key prints `Warning: unresolved cross-references` when the
+  report is built; fix it before delivery.
 - Mark the 5-10 decisive `key_results` with `"headline": true` (plus `label`, `unit`,
   `decimals`, optional `group`), or list them in a top-level `headline_results` array. The
   Results section then shows only those; the complete list moves to an appendix. A

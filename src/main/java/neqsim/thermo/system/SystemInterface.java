@@ -16,6 +16,7 @@ import neqsim.thermo.mixingrule.EosMixingRuleType;
 import neqsim.thermo.mixingrule.MixingRuleTypeInterface;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.tracer.AqueousTracerState;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 import neqsim.util.unit.TemperatureUnit;
 
@@ -26,6 +27,55 @@ import neqsim.util.unit.TemperatureUnit;
  * @version $Id: $Id
  */
 public interface SystemInterface extends Cloneable, java.io.Serializable {
+  /** Preserves class tokens serialized by NeqSim 3.31.0. */
+  long serialVersionUID = 7858167945950718241L;
+
+  /**
+   * Returns immutable passive aqueous tracer amounts on this fluid's extensive material basis.
+   *
+   * @return kilograms for an inventory, interpreted as kg/s by a process stream
+   */
+  default AqueousTracerState getAqueousTracerState() {
+    return AqueousTracerState.empty();
+  }
+
+  /**
+   * Replaces the complete passive tracer state without modifying any EOS species or properties.
+   *
+   * @param state nonnull immutable tracer state on the same extensive basis as this fluid
+   * @throws UnsupportedOperationException if a custom fluid does not support nonempty tracer state
+   */
+  default void setAqueousTracerState(AqueousTracerState state) {
+    if (state == null) {
+      throw new IllegalArgumentException("Aqueous tracer state is required");
+    }
+    if (!state.isEmpty()) {
+      throw new UnsupportedOperationException("This fluid implementation does not support aqueous tracers");
+    }
+  }
+
+  /**
+   * Transfers a phase fraction and reports the actual fraction of the donor inventory moved.
+   *
+   * <p>
+   * This is the native mechanical transfer used for separator entrainment. Returning the actual donor fraction lets
+   * passive material follow the same operation without reconstructing a small transfer by subtraction of two large
+   * component inventories.
+   * </p>
+   *
+   * @param fraction specified entrainment fraction
+   * @param specification mole, mass or volume basis
+   * @param specifiedStream feed or product interpretation
+   * @param fromPhaseName donor phase name
+   * @param toPhaseName receiving phase name
+   * @return actual fraction of the donor phase transferred, or zero when no transfer occurred
+   * @throws UnsupportedOperationException if the fluid does not expose a native transfer fraction
+   */
+  default double transferPhaseFractionToPhase(double fraction, String specification, String specifiedStream,
+      String fromPhaseName, String toPhaseName) {
+    throw new UnsupportedOperationException("This fluid does not expose native phase-transfer fractions");
+  }
+
   /**
    * return two fluid added as a new fluid.
    *
@@ -94,11 +144,14 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   public void addComponent(int index, double moles);
 
   /**
-   * addComponent.
+   * Change an existing component in one phase. A withdrawal is limited to that phase's available component inventory.
+   * The phase, overall component and system totals all change by the amount actually applied.
    *
-   * @param index Component number to add
-   * @param moles number of moles (per second) of the component to be added to the fluid
-   * @param phaseNumber Number of the phase to add the component to
+   * @param index component number
+   * @param moles signed change in mol or mol/s, negative for withdrawal
+   * @param phaseNumber logical phase number as in {@link #getPhase(int)}
+   * @throws IllegalArgumentException if the amount is non-finite, the phase is invalid or a withdrawal targets an
+   * inactive phase
    */
   public void addComponent(int index, double moles, int phaseNumber);
 
@@ -140,11 +193,14 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   public void addComponent(String name, double moles, double TC, double PC, double acs);
 
   /**
-   * add a component to a fluid. If component already exists, the moles will be added to the existing component.
+   * Add a component to one phase or withdraw up to the amount of an existing component in that phase.
    *
    * @param name Name of the component to add. See NeqSim database for component in the database.
-   * @param moles number of moles (per second) of the component to be added to the fluid
-   * @param phaseNumber Number of the phase to add the component to
+   * @param moles signed change in mol or mol/s, negative for withdrawal
+   * @param phaseNumber logical phase number as in {@link #getPhase(int)}
+   * @throws IllegalArgumentException if the amount is non-finite, the phase is invalid or a withdrawal targets an
+   * inactive phase
+   * @see #addComponent(int, double, int)
    */
   public void addComponent(String name, double moles, int phaseNumber);
 
@@ -159,12 +215,15 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   public void addComponent(String name, double value, String unitName);
 
   /**
-   * add a component to a fluid. I component already exists, it will be added to the component
+   * Change a component rate in one phase. The phase withdrawal limit applies after conversion to mol/s.
    *
    * @param name Name of the component to add. See NeqSim database for component in the database.
-   * @param value rate of the component to add to the fluid
+   * @param value signed component rate, negative for withdrawal
    * @param unitName the unit of the flow rate (eg. mol/sec, kg/sec, etc.)
-   * @param phaseNumber Number of the phase to add the component to
+   * @param phaseNumber logical phase number as in {@link #getPhase(int)}
+   * @throws IllegalArgumentException if the rate is non-finite, the phase is invalid or a withdrawal targets an
+   * inactive phase
+   * @see #addComponent(String, double, int)
    */
   public void addComponent(String name, double value, String unitName, int phaseNumber);
 
@@ -210,16 +269,16 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   public SystemInterface addFluid(SystemInterface addSystem, int phaseNum);
 
   /**
-   * addGasToLiquid.
+   * Transfer a fraction of phase zero to phase one. A single phase is left unchanged.
    *
-   * @param fraction a double
+   * @param fraction fraction of the gas to transfer
    */
   public void addGasToLiquid(double fraction);
 
   /**
-   * addLiquidToGas.
+   * Transfer a fraction of phase one to phase zero. A single phase is left unchanged.
    *
-   * @param fraction a double
+   * @param fraction fraction of the liquid to transfer
    */
   public void addLiquidToGas(double fraction);
 
@@ -1463,6 +1522,22 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   public String getModelName();
 
   /**
+   * Reports whether this exact thermodynamic model has qualified direct tangent-plane seeding for incipient
+   * vapor-liquid equilibrium.
+   *
+   * <p>
+   * The default is deliberately conservative. A model implementation should return {@code true} only after its vapor-
+   * and liquid-root behavior has been qualified at both bubble and dew boundaries. Flash algorithms use this capability
+   * instead of model-name checks.
+   * </p>
+   *
+   * @return {@code true} when direct incipient-VLE tangent-plane seeding is qualified
+   */
+  public default boolean supportsDirectTpdStabilitySeed() {
+    return false;
+  }
+
+  /**
    * Returns the overall mole composition vector in unit mole fraction.
    *
    * @return an array of type double
@@ -1779,6 +1854,12 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
    * Legacy molar-phase-fraction weighted average of phase sound speeds.
    *
    * <p>
+   * For a single SRK gas phase, the speed uses the untranslated EOS volume. Use {@code getMass("kg") / getVolume("m3")}
+   * for the corresponding density. With volume correction enabled, {@code getDensity("kg/m3")} can include a Peneloux
+   * translation that the acoustic derivative excludes.
+   * </p>
+   *
+   * <p>
    * This is neither a homogeneous-equilibrium derivative nor a frozen-phase mixture acoustic model. For decompression
    * studies use {@link #calculateEquilibriumSoundSpeed()}.
    * </p>
@@ -2042,6 +2123,24 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   public default boolean hasIons() {
     for (int i = 0; i < getPhase(0).getNumberOfComponents(); i++) {
       if (getPhase(0).getComponent(i).getIonicCharge() != 0 || getPhase(0).getComponent(i).isIsIon()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Checks for ionic material in the overall feed, including positive trace amounts. Unlike {@link #hasIons()}, this
+   * ignores registered ions with exactly zero moles. Chemical reactions can populate initially absent species, so
+   * reactive calculations that need the species list should continue to use {@link #hasIons()}.
+   *
+   * @return true if any ionic component has positive overall moles
+   */
+  public default boolean hasIonicInventory() {
+    PhaseInterface phase = getPhase(0);
+    for (int i = 0; i < phase.getNumberOfComponents(); i++) {
+      ComponentInterface component = phase.getComponent(i);
+      if ((component.getIonicCharge() != 0 || component.isIsIon()) && component.getNumberOfmoles() > 0.0) {
         return true;
       }
     }
@@ -3311,5 +3410,16 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
     }
 
     return result;
+  }
+
+  /**
+   * Optionally use a model's direct saturation relation to set a bubble point.
+   *
+   * @param fixedTemperature true to solve for pressure, false to solve for temperature
+   * @return true if the model initialized the bubble point, false to use the general solver without changing state
+   * @throws neqsim.util.exception.IsNaNException if the state is outside the supported range of the direct relation
+   */
+  default boolean tryDirectBubblePoint(boolean fixedTemperature) throws neqsim.util.exception.IsNaNException {
+    return false;
   }
 }

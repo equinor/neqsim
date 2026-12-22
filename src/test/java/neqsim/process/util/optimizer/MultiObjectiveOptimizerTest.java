@@ -262,7 +262,6 @@ public class MultiObjectiveOptimizerTest {
   public void testWithCapacityConstraints() {
     ProcessSystem process = createTestProcess();
     Stream feed = (Stream) process.getUnit("Feed");
-    Compressor compressor = (Compressor) process.getUnit("Gas Compressor");
 
     // Objectives
     List<ObjectiveFunction> objectives = Arrays.asList(StandardObjective.MAXIMIZE_THROUGHPUT,
@@ -397,7 +396,7 @@ public class MultiObjectiveOptimizerTest {
           solution != null ? String.format("Flow=%.0f", solution.getRawValue(0)) : "N/A");
     });
 
-    ParetoFront front = moo.optimizeWeightedSum(process, feed, objectives, config, 5);
+    moo.optimizeWeightedSum(process, feed, objectives, config, 5);
 
     Assertions.assertTrue(progressCalls[0] > 0, "Progress callback should be called");
     logger.info("Progress callbacks: " + progressCalls[0]);

@@ -290,6 +290,24 @@ public class CompressorChart implements CompressorChartInterface, java.io.Serial
   }
 
   /**
+   * Translate generated fan-law fits through the specified design point without changing their slopes.
+   *
+   * @param speed design rpm
+   * @param flow design suction flow in m3/hr
+   * @param head design head in kJ/kg
+   * @param efficiency design efficiency as a fraction
+   */
+  void anchorDesignPoint(double speed, double flow, double head, double efficiency) {
+    double reducedFlow = flow / speed;
+    double[] headCoefficients = reducedHeadFitterFunc.getCoefficients();
+    headCoefficients[0] += head / (speed * speed) - reducedHeadFitterFunc.value(reducedFlow);
+    reducedHeadFitterFunc = new PolynomialFunction(headCoefficients);
+    double[] efficiencyCoefficients = reducedPolytropicEfficiencyFunc.getCoefficients();
+    efficiencyCoefficients[0] += efficiency * 100.0 - reducedPolytropicEfficiencyFunc.value(reducedFlow);
+    reducedPolytropicEfficiencyFunc = new PolynomialFunction(efficiencyCoefficients);
+  }
+
+  /**
    * fitReducedCurve.
    */
   public void fitReducedCurve() {
@@ -533,8 +551,8 @@ public class CompressorChart implements CompressorChartInterface, java.io.Serial
   }
 
   /**
-   * Checks flow against the digitized minimum-flow endpoint at the nearest map speed. This endpoint is a screening
-   * bound and may differ from the OEM surge curve.
+   * Checks flow against the digitized minimum-flow endpoint interpolated between bracketing speeds. This endpoint is a
+   * screening bound and may differ from the OEM surge curve.
    *
    * @param flow actual suction volume in m3/hr
    * @param speed ordinate in rpm
@@ -552,8 +570,8 @@ public class CompressorChart implements CompressorChartInterface, java.io.Serial
   }
 
   /**
-   * Checks flow against the digitized maximum-flow endpoint at the nearest map speed. This endpoint is a screening
-   * bound and may differ from the OEM choke curve.
+   * Checks flow against the digitized maximum-flow endpoint interpolated between bracketing speeds. This endpoint is a
+   * screening bound and may differ from the OEM choke curve.
    *
    * @param flow actual suction volume in m3/hr
    * @param speed ordinate in rpm
@@ -827,46 +845,80 @@ public class CompressorChart implements CompressorChartInterface, java.io.Serial
   }
 
   /**
-   * Get the surge flow (minimum flow) at a specific speed.
-   * <p>
-   * This method finds the compressor curve closest to the specified speed and returns the minimum flow on that curve.
-   * This is useful for single speed compressors where the surge curve is not active, as well as for multi-speed
-   * compressors to get the surge point at a specific speed.
-   * </p>
+   * Read a digitized flow limit or its paired head. Scan in acquisition order without sorting or changing the chart. A
+   * single line or an out-of-range speed uses the closest available endpoint. These limits are independent of the
+   * explicit OEM surge curve, which takes head as its argument.
    *
-   * @param speed The compressor speed in RPM
-   * @return The surge flow (minimum flow) at the specified speed in m3/hr, or Double.NaN if no curves exist
+   * @param rpm queried speed in rpm
+   * @param minimum true for the minimum-flow endpoint, false for maximum flow
+   * @param headValue true to return the paired head instead of flow
+   * @return interpolated endpoint or NaN without a usable speed line
    */
-  @Override
-  public double getSurgeFlowAtSpeed(double speed) {
-    if (chartValues.isEmpty()) {
+  private double mapEndpoint(double rpm, boolean minimum, boolean headValue) {
+    if (!Double.isFinite(rpm)) {
       return Double.NaN;
     }
-
-    // Find the curve closest to the specified speed
-    CompressorCurve closestCurve = chartValues.get(0);
-    double minSpeedDiff = Math.abs(closestCurve.speed - speed);
-
+    CompressorCurve lower = null;
+    CompressorCurve upper = null;
     for (CompressorCurve curve : chartValues) {
-      double speedDiff = Math.abs(curve.speed - speed);
-      if (speedDiff < minSpeedDiff) {
-        minSpeedDiff = speedDiff;
-        closestCurve = curve;
+      if (curve.speed == rpm) {
+        return endpointValue(curve, minimum, headValue);
+      }
+      if (curve.speed < rpm && (lower == null || curve.speed > lower.speed)) {
+        lower = curve;
+      }
+      if (curve.speed > rpm && (upper == null || curve.speed < upper.speed)) {
+        upper = curve;
       }
     }
-
-    // Return the minimum flow on this curve (first element is typically minimum)
-    double minFlow = closestCurve.flow[0];
-    for (double flow : closestCurve.flow) {
-      if (flow < minFlow) {
-        minFlow = flow;
-      }
+    if (lower == null || upper == null) {
+      return endpointValue(lower == null ? upper : lower, minimum, headValue);
     }
-    return minFlow;
+    double low = endpointValue(lower, minimum, headValue);
+    double high = endpointValue(upper, minimum, headValue);
+    double weight = (rpm - lower.speed) / (upper.speed - lower.speed);
+    // Flow scales with N. Interpolate head against N squared when both speed lines are nonnegative.
+    if (headValue && lower.speed >= 0.0) {
+      weight *= (rpm + lower.speed) / (upper.speed + lower.speed);
+    }
+    return low + weight * (high - low);
   }
 
   /**
-   * Get the stonewall / overload flow (maximum flow) of the curve closest to a specific speed.
+   * Select the extremum by flow even when the digitized points are unsorted.
+   *
+   * @param curve measured speed line
+   * @param minimum true for minimum flow
+   * @param headValue true for the head at the selected point
+   * @return endpoint value in chart units
+   */
+  private static double endpointValue(CompressorCurve curve, boolean minimum, boolean headValue) {
+    if (curve == null || curve.flow == null || curve.flow.length == 0) {
+      return Double.NaN;
+    }
+    int index = 0;
+    for (int i = 1; i < curve.flow.length; i++) {
+      if (minimum ? curve.flow[i] < curve.flow[index] : curve.flow[i] > curve.flow[index]) {
+        index = i;
+      }
+    }
+    return headValue ? curve.head[index] : curve.flow[index];
+  }
+
+  /**
+   * Interpolate the minimum digitized flow linearly in speed. For the explicit surge curve use {@link #getSurgeCurve()}
+   * with the operating head.
+   *
+   * @param speed compressor speed in rpm
+   * @return minimum actual flow in m3/hr, or NaN without a map
+   */
+  @Override
+  public double getSurgeFlowAtSpeed(double speed) {
+    return mapEndpoint(speed, true, false);
+  }
+
+  /**
+   * Get the stonewall / overload flow (maximum flow) at the queried map speed.
    *
    * @param speed The compressor speed in RPM
    * @return The maximum flow at the specified speed in m3/hr, or Double.NaN if no curves exist
@@ -877,9 +929,9 @@ public class CompressorChart implements CompressorChartInterface, java.io.Serial
   }
 
   /**
-   * Classify an operating flow against the digitized flow range of the curve closest to the given speed. This lets a
-   * caller detect when a vendor performance curve is being used outside its validity (extrapolated), which otherwise
-   * happens silently.
+   * Classify an operating flow against the digitized flow range at the queried map speed. This lets a caller detect
+   * when a vendor performance curve is being used outside its validity (extrapolated), which otherwise happens
+   * silently.
    *
    * @param flow the actual inlet volumetric flow in m3/hr
    * @param speed the compressor speed in RPM
@@ -908,124 +960,22 @@ public class CompressorChart implements CompressorChartInterface, java.io.Serial
     return "IN_RANGE";
   }
 
-  /**
-   * Get the surge head (polytropic head at minimum flow) at a specific speed.
-   * <p>
-   * This method finds the compressor curve closest to the specified speed and returns the polytropic head at the
-   * minimum flow point (surge point) on that curve.
-   * </p>
-   *
-   * @param speed The compressor speed in RPM
-   * @return The surge head at the specified speed in kJ/kg or meter (depending on headUnit), or Double.NaN if no curves
-   * exist
-   */
+  /** {@inheritDoc} */
   @Override
   public double getSurgeHeadAtSpeed(double speed) {
-    if (chartValues.isEmpty()) {
-      return Double.NaN;
-    }
-
-    // Find the curve closest to the specified speed
-    CompressorCurve closestCurve = chartValues.get(0);
-    double minSpeedDiff = Math.abs(closestCurve.speed - speed);
-
-    for (CompressorCurve curve : chartValues) {
-      double speedDiff = Math.abs(curve.speed - speed);
-      if (speedDiff < minSpeedDiff) {
-        minSpeedDiff = speedDiff;
-        closestCurve = curve;
-      }
-    }
-
-    // Find the minimum flow index
-    int minFlowIdx = 0;
-    double minFlow = closestCurve.flow[0];
-    for (int i = 1; i < closestCurve.flow.length; i++) {
-      if (closestCurve.flow[i] < minFlow) {
-        minFlow = closestCurve.flow[i];
-        minFlowIdx = i;
-      }
-    }
-    return closestCurve.head[minFlowIdx];
+    return mapEndpoint(speed, true, true);
   }
 
-  /**
-   * Get the stone wall flow (maximum flow) at a specific speed.
-   * <p>
-   * This method finds the compressor curve closest to the specified speed and returns the maximum flow on that curve
-   * (choke limit). This is useful for single speed compressors where the stone wall curve is not active.
-   * </p>
-   *
-   * @param speed The compressor speed in RPM
-   * @return The stone wall flow (maximum flow) at the specified speed in m3/hr, or Double.NaN if no curves exist
-   */
+  /** {@inheritDoc} */
   @Override
   public double getStoneWallFlowAtSpeed(double speed) {
-    if (chartValues.isEmpty()) {
-      return Double.NaN;
-    }
-
-    // Find the curve closest to the specified speed
-    CompressorCurve closestCurve = chartValues.get(0);
-    double minSpeedDiff = Math.abs(closestCurve.speed - speed);
-
-    for (CompressorCurve curve : chartValues) {
-      double speedDiff = Math.abs(curve.speed - speed);
-      if (speedDiff < minSpeedDiff) {
-        minSpeedDiff = speedDiff;
-        closestCurve = curve;
-      }
-    }
-
-    // Return the maximum flow on this curve (last element is typically maximum)
-    double maxFlow = closestCurve.flow[0];
-    for (double flow : closestCurve.flow) {
-      if (flow > maxFlow) {
-        maxFlow = flow;
-      }
-    }
-    return maxFlow;
+    return mapEndpoint(speed, false, false);
   }
 
-  /**
-   * Get the stone wall head (polytropic head at maximum flow) at a specific speed.
-   * <p>
-   * This method finds the compressor curve closest to the specified speed and returns the polytropic head at the
-   * maximum flow point (choke limit) on that curve.
-   * </p>
-   *
-   * @param speed The compressor speed in RPM
-   * @return The stone wall head at the specified speed in kJ/kg or meter (depending on headUnit), or Double.NaN if no
-   * curves exist
-   */
+  /** {@inheritDoc} */
   @Override
   public double getStoneWallHeadAtSpeed(double speed) {
-    if (chartValues.isEmpty()) {
-      return Double.NaN;
-    }
-
-    // Find the curve closest to the specified speed
-    CompressorCurve closestCurve = chartValues.get(0);
-    double minSpeedDiff = Math.abs(closestCurve.speed - speed);
-
-    for (CompressorCurve curve : chartValues) {
-      double speedDiff = Math.abs(curve.speed - speed);
-      if (speedDiff < minSpeedDiff) {
-        minSpeedDiff = speedDiff;
-        closestCurve = curve;
-      }
-    }
-
-    // Find the maximum flow index
-    int maxFlowIdx = 0;
-    double maxFlow = closestCurve.flow[0];
-    for (int i = 1; i < closestCurve.flow.length; i++) {
-      if (closestCurve.flow[i] > maxFlow) {
-        maxFlow = closestCurve.flow[i];
-        maxFlowIdx = i;
-      }
-    }
-    return closestCurve.head[maxFlowIdx];
+    return mapEndpoint(speed, false, true);
   }
 
   /** {@inheritDoc} */

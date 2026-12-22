@@ -101,7 +101,7 @@ class ProcessConstraintEvaluatorTest {
     assertNotNull(bottleneck);
 
     // Test feasibility
-    boolean feasible = result.isFeasible();
+    result.isFeasible();
     // Just verify it returns a value
 
     // Test violation count
@@ -225,12 +225,6 @@ class ProcessConstraintEvaluatorTest {
   }
 
   @Test
-  void testClearCache() {
-    evaluator.clearCache();
-    // Should not throw
-  }
-
-  @Test
   void testSetCacheTTL() {
     evaluator.setCacheTTLMillis(30000);
     assertEquals(30000, evaluator.getCacheTTLMillis());
@@ -250,15 +244,6 @@ class ProcessConstraintEvaluatorTest {
     assertNotNull(result);
     assertTrue(result.isFeasible());
     assertEquals(0, result.getTotalViolationCount());
-  }
-
-  @Test
-  void testGetStrategiesForEquipment() {
-    // This tests the internal strategy lookup
-    ProcessConstraintEvaluator.ConstraintEvaluationResult result = evaluator.evaluate();
-
-    // Should have evaluated equipment
-    assertNotNull(result);
   }
 
   @Test

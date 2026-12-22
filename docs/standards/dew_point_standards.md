@@ -17,6 +17,7 @@ contract.
 | --- | --- | --- |
 | Water dew point at one pressure | `Standard_ISO18453` | Converts a non-GERG-water input composition to an internal `SystemGERGwaterEos` and runs `waterDewPointTemperatureFlash()` |
 | Legacy database-backed water-dew-point rows | `Draft_ISO18453` | Retained for compatibility in `BaseContract`; new direct calculations should use `Standard_ISO18453` |
+| Hydrocarbon dew point at a specified pressure | `Stream.getHydrocarbonDewPoint` or `HydrocarbonDewPointAnalyser` | Checks condensation on cooling on a water-free copy using the stream fluid model |
 | Hydrocarbon dew point at the class's fixed pressure | `BestPracticeHydrocarbonDewPoint` | Copies non-water components into an internal SRK system, applies mixing rule 2, and calculates at 50 bara |
 | Dew-point curve, cricondentherm, or cricondenbar | Phase-envelope or saturation operations | The fixed-pressure standards classes do not calculate these envelope extrema |
 
@@ -36,7 +37,7 @@ or `setReferencePressure(double)` before `calculate()`. The primary result key
 is `dewPointTemperature`; the no-unit getter returns degrees Celsius, while the
 two-argument getter recognizes `"K"` and `"F"` conversions.
 
-### Executable Java 8 example
+### Executable Java 17 example
 
 ```java
 import neqsim.standards.gasquality.Standard_ISO18453;
@@ -198,7 +199,7 @@ saturated outlet: water dry-out is therefore a lower bound for the stated film
 mass and flow. Glycol dry-out uses a CPA flash with a vapour-pressure fallback;
 it is not a sensor-recovery guarantee.
 
-### Executable Java 8 screening example
+### Executable Java 17 screening example
 
 <!-- analyser-sample-system-example: complete -->
 ```java
@@ -281,7 +282,7 @@ The inherited `setReferencePressure(double)` method does not change
 `specPressure`, and changing the pressure of the input fluid after construction
 does not change the calculation pressure.
 
-### Executable Java 8 example
+### Executable Java 17 example
 
 ```java
 import neqsim.standards.gasquality.BestPracticeHydrocarbonDewPoint;
@@ -330,6 +331,25 @@ boolean withinHydrocarbonDewPointLimit =
 The value above only illustrates caller-owned comparison logic. Replace it with
 the controlled limit, pressure range, uncertainty, and rounding rules from the
 governing agreement.
+
+## Hydrocarbon dew point on cooling
+
+For a gas stream at a specified pressure, use `getHydrocarbonDewPoint` with a temperature
+unit, pressure and pressure unit. The stream converts the pressure to bara. The analyser
+takes bara directly. Both operate on a copy after removing water. Other components such
+as glycol remain in the sample.
+
+At a retrograde pressure the saturation equation can have two temperature roots.
+The analyser tests each candidate with independent TP flashes 0.05 K above and below
+it. The warmer state must be gas alone and the colder state must contain gas and oil.
+A pure component can change directly from gas to liquid. The check rejects the lower
+boundary, where cooling removes liquid.
+
+The search uses a bounded set of starting temperatures. If it cannot verify a boundary,
+it throws `IllegalStateException`. Record the result as unresolved and withhold a
+pass/fail decision. A very narrow two-phase interval can escape the local check.
+Failure alone does not establish that the pressure exceeds the cricondenbar.
+Use the full phase envelope to investigate that distinction or multiple liquid regions.
 
 ## Curves and envelope extrema
 

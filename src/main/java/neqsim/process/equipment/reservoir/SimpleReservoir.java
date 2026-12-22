@@ -103,6 +103,21 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
    */
 
   /**
+   * Scale an extracted tank phase to an initial well flow.
+   *
+   * @param fluid separate producer fluid with one active phase
+   */
+  private static void initializeProducerFlow(SystemInterface fluid) {
+    fluid.setTotalFlowRate(1.0e-1, "kg/sec");
+    // phaseToSystem retains inactive phase slots from the tank. After rescaling, the liquid trial can
+    // still carry tank-scale derivatives and lose the oil split in the first stock-tank stability
+    // check (NeqSim-Colab #420). Refresh the trial once without activating it or changing the feed.
+    if (fluid.doMultiPhaseCheck() && fluid.getMaxNumberOfPhases() > 1 && fluid.isPhase(1)) {
+      fluid.init(2, 1);
+    }
+  }
+
+  /**
    * addGasProducer.
    *
    * @param name a {@link java.lang.String} object
@@ -113,7 +128,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     gasProducer.add(newWell);
     StreamInterface gasOutStream = new Stream("gasOutStream");
     gasOutStream.setFluid(thermoSystem.phaseToSystem("gas"));
-    gasOutStream.getFluid().setTotalFlowRate(1.0e-1, "kg/sec");
+    initializeProducerFlow(gasOutStream.getFluid());
     newWell.setStream(gasOutStream);
     return newWell.getStream();
   }
@@ -129,7 +144,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     oilProducer.add(newWell);
     StreamInterface oilOutStream = Stream.liquidWellBoundary("oilOutStream", "oil");
     oilOutStream.setFluid(thermoSystem.phaseToSystem("oil"));
-    oilOutStream.getFluid().setTotalFlowRate(1.0e-1, "kg/sec");
+    initializeProducerFlow(oilOutStream.getFluid());
     newWell.setStream(oilOutStream);
     return newWell.getStream();
   }
@@ -335,12 +350,18 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * setReservoirFluid.
+   * Initializes the tank from phase volumes at reservoir conditions.
+   *
+   * <p>
+   * If a positive water volume requires a new water component, the configured mixing rule is rebuilt for the expanded
+   * component list. For custom binary interaction parameters, include water before setting the rule and tuning the
+   * parameters so that the tank does not need to rebuild the interaction matrices.
+   * </p>
    *
    * @param thermoSystem a {@link neqsim.thermo.system.SystemInterface} object
-   * @param gasVolume a double
-   * @param oilVolume a double
-   * @param waterVolume a double
+   * @param gasVolume initial gas volume in untranslated EOS m3 at reservoir conditions
+   * @param oilVolume initial oil volume in untranslated EOS m3 at reservoir conditions
+   * @param waterVolume initial water volume in untranslated EOS m3 at reservoir conditions
    */
   public void setReservoirFluid(SystemInterface thermoSystem, double gasVolume, double oilVolume, double waterVolume) {
     externalReplayWaterVolumeM3 = 0.0;
@@ -353,7 +374,12 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     ops.TPflash();
 
     if (waterVolume > 1e-10 && !thermoSystem.hasPhaseType("aqueous")) {
+      boolean newComponent = !thermoSystem.hasComponent("water");
       thermoSystem.addComponent("water", thermoSystem.getTotalNumberOfMoles());
+      if (newComponent) {
+        // The first flash sized the binary interaction matrices for the dry component list.
+        thermoSystem.setMixingRule(thermoSystem.getMixingRule());
+      }
       ops.TPflash();
     }
 

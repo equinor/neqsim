@@ -42,6 +42,7 @@ pom.xml.releaseBackup
 pom.xml.versionsBackup
 pom.xml.next
 .flattened-pom.xml
+.flattened-*-pom.xml
 release.properties
 dependency-reduced-pom.xml
 buildNumber.properties
@@ -162,3 +163,4 @@ benchmark_results.txt
 
 # Local OTS SDK authentication cache (credentials)
 /ots_sdk_auth.json
+/target-parent/

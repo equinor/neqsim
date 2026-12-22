@@ -16,6 +16,9 @@ import org.junit.jupiter.api.Test;
 import neqsim.thermo.ThermodynamicModelSettings;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
+import neqsim.thermo.system.SystemSrkEos;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import neqsim.thermo.util.EquilibriumSoundSpeed.Result;
 import neqsim.thermo.util.EquilibriumSoundSpeed.State;
 import neqsim.thermo.util.EquilibriumSoundSpeed.Status;
@@ -80,6 +83,49 @@ class EquilibriumSoundSpeedTest extends neqsim.NeqSimTest {
     check(dilute);
     double ideal = Math.sqrt(gas.getCp() / gas.getCv() * 8.314462618 * 350.0 / gas.getMolarMass());
     assertEquals(ideal, dilute.getSoundSpeed(), ideal * 2.0e-4);
+  }
+
+  /**
+   * Match the single-phase SRK acoustic derivative to a constant-entropy pressure perturbation.
+   *
+   * @param temperature gas temperature in kelvin
+   * @param pressure gas pressure in bara
+   * @param expectedSpeed SRK sound speed in m/s
+   */
+  @ParameterizedTest
+  @CsvSource({"298.15,60.0,393.03", "273.15,120.0,409.37"})
+  void srkPhaseSpeedUsesUntranslatedDensity(double temperature, double pressure, double expectedSpeed) {
+    SystemInterface gas = new SystemSrkEos(temperature, pressure);
+    gas.addComponent("nitrogen", 0.010);
+    gas.addComponent("CO2", 0.020);
+    gas.addComponent("methane", 0.860);
+    gas.addComponent("ethane", 0.070);
+    gas.addComponent("propane", 0.030);
+    gas.addComponent("n-butane", 0.010);
+    gas.setMixingRule("classic");
+    gas.useVolumeCorrection(true);
+    new ThermodynamicOperations(gas).TPflash();
+    gas.initProperties();
+    assertEquals(1, gas.getNumberOfPhases());
+    double entropy = gas.getEntropy("J/K");
+    double speed = gas.getSoundSpeed();
+    assertEquals(expectedSpeed, speed, 0.02);
+    assertEquals(gas.getPhase(0).getSoundSpeed(), speed, 1.0e-9);
+
+    double[] eos = new double[2];
+    double[] corrected = new double[2];
+    for (int i = 0; i < 2; i++) {
+      SystemInterface sample = gas.clone();
+      sample.setPressure(pressure + i - 0.5);
+      new ThermodynamicOperations(sample).PSflash(entropy);
+      sample.initProperties();
+      assertEquals(1, sample.getNumberOfPhases());
+      eos[i] = sample.getMass("kg") / sample.getVolume("m3");
+      corrected[i] = sample.getDensity("kg/m3");
+    }
+    // The two isentropic samples span one bar.
+    assertEquals(speed, Math.sqrt(1.0e5 / (eos[1] - eos[0])), 0.01);
+    assertTrue(Math.sqrt(1.0e5 / (corrected[1] - corrected[0])) < speed - 1.0);
   }
 
   @Test

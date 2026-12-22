@@ -40,7 +40,7 @@ Set all inputs before calling `calculate()`. These mutable calculators retain th
 state and results. Create separate instances for independent cases, or reset every case-defining
 input explicitly.
 
-## Executable Java 8 screening example
+## Executable Java 17 screening example
 
 The following program executes cooldown, simplified corrosion, and mineral-scale screens. The
 focused regression in
@@ -187,9 +187,15 @@ A positive SI is a supersaturation flag in this calculator. `getScaleRisks()` an
 positive values up to `0.5` as moderate. These labels are screen presentation, not a kinetic or
 operability acceptance criterion.
 
-Record the original water-analysis units and sampling conditions. `enableAutoPH()` estimates pH
-from configured conditions; use measured or independently calculated aqueous-phase pH when the
-decision requires it. For high salinity, mixed waters, coupled precipitation, or chemical
+Record the original water-analysis units and sampling conditions. With positive bicarbonate and
+CO₂ partial pressure, `enableAutoPH()` uses the [Plummer and Busenberg (1982)](https://doi.org/10.1016/0016-7037(82)90056-4)
+CO₂ solubility and first dissociation constants. Supply CO₂ partial pressure in bar. The screen
+converts it to atmospheres and approximates bicarbonate mol/L as mol/kg of water. For example,
+at 60 °C, 1 bar CO₂ and 1000 mg/L bicarbonate, the estimate is pH 6.295.
+`WaterCompatibilityScreener` uses this estimate at each mixing ratio.
+
+This dilute-water approximation omits salting out and gas fugacity corrections. Use `setPH()`
+on the scale calculator for a measured or independently calculated aqueous-phase pH. For high salinity, mixed waters, coupled precipitation, or chemical
 treatment, continue with [mineral-scale formation](../mineral_scale_formation.md),
 [scale-prediction API details](../scale_prediction_api.md), and
 [chemical-treatment validation](../mineral_scale_chemical_treatment_validation.md).

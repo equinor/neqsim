@@ -23,6 +23,17 @@ public class PhaseWaterIAPWS extends PhaseEos {
   private double soundSpeed = 0.0; // m/s
   /** Reference-composition salinity [g/kg solution]; zero for ordinary IF97 water. */
   private double salinity = 0.0;
+  /** Vapor at exact coexistence, where temperature and pressure alone do not determine the branch. */
+  private boolean saturatedVapor;
+
+  /**
+   * Select the vapor endpoint of an IF97 saturation split for subsequent property initialization.
+   *
+   * @param vapor true to use the vapor root on the saturation line
+   */
+  public void setSaturatedVapor(boolean vapor) {
+    saturatedVapor = vapor;
+  }
 
   /**
    * Sets bulk salinity. Use SystemSeawater to construct a complete saline utility fluid.
@@ -81,24 +92,28 @@ public class PhaseWaterIAPWS extends PhaseEos {
     double pMPa = pressure / 10.0; // convert bar to MPa
     double molarMass = getMolarMass();
 
-    double vSpec = Iapws_if97.v_pt(pMPa, temperature); // m3/kg
+    if (saturatedVapor && (initType == 0 || salinity > 0 || Math.abs(temperature - Iapws_if97.tsat_p(pMPa)) > 1e-9)) {
+      saturatedVapor = false;
+    }
+    boolean liquid = !saturatedVapor && Iapws_if97.isLiquid(pMPa, temperature);
+    double vSpec = Iapws_if97.v_pt(pMPa, temperature, liquid); // m3/kg
     double vMolar = vSpec * molarMass; // m3/mol
     // NeqSim stores volume in m3 * 1e5; only unit-bearing volume getters return SI.
     this.molarVolume = vMolar * 1e5;
     this.phaseVolume = molarVolume * numberOfMolesInPhase;
 
-    // Keep phase publication consistent with the Region 1/2 boundary used by
+    // Keep phase publication consistent with the saturation boundary used by
     // Iapws_if97 for all property calculations.
-    if (temperature <= Iapws_if97.T4_p(pMPa)) {
+    if (liquid) {
       setType(PhaseType.AQUEOUS);
     } else {
       setType(PhaseType.GAS);
     }
 
-    double hSpec = Iapws_if97.h_pt(pMPa, temperature); // kJ/kg
-    double sSpec = Iapws_if97.s_pt(pMPa, temperature); // kJ/kg/K
-    double cpSpec = Iapws_if97.cp_pt(pMPa, temperature); // kJ/kg/K
-    double cvSpec = Iapws_if97.cv_pt(pMPa, temperature); // kJ/kg/K
+    double hSpec = Iapws_if97.h_pt(pMPa, temperature, liquid); // kJ/kg
+    double sSpec = Iapws_if97.s_pt(pMPa, temperature, liquid); // kJ/kg/K
+    double cpSpec = Iapws_if97.cp_pt(pMPa, temperature, liquid); // kJ/kg/K
+    double cvSpec = Iapws_if97.cv_pt(pMPa, temperature, liquid); // kJ/kg/K
     double gSpec = hSpec - temperature * sSpec; // kJ/kg
 
     enthalpy = hSpec * molarMass * 1e3; // J/mol
@@ -107,7 +122,7 @@ public class PhaseWaterIAPWS extends PhaseEos {
     cv = cvSpec * molarMass * 1e3; // J/mol/K
     gibbsEnergy = gSpec * molarMass * 1e3; // J/mol
     internalEnergy = enthalpy - pressure * 1e5 * vMolar; // J/mol
-    soundSpeed = Iapws_if97.w_pt(pMPa, temperature);
+    soundSpeed = Iapws_if97.w_pt(pMPa, temperature, liquid);
 
     if (salinity > 0.0) {
       double g = SeawaterProperties.gibbsDerivative(temperature, pressure, salinity, 0, 0);
@@ -204,7 +219,8 @@ public class PhaseWaterIAPWS extends PhaseEos {
   @Override
   public double molarVolume(double pressure, double temperature, double A, double B, PhaseType pt) {
     double pMPa = pressure / 10.0;
-    double vSpec = Iapws_if97.v_pt(pMPa, temperature);
+    boolean vaporEndpoint = saturatedVapor && Math.abs(temperature - Iapws_if97.tsat_p(pMPa)) <= 1e-9;
+    double vSpec = Iapws_if97.v_pt(pMPa, temperature, !vaporEndpoint && Iapws_if97.isLiquid(pMPa, temperature));
     if (salinity > 0.0) {
       vSpec = SeawaterProperties.gibbsDerivative(temperature, pressure, salinity, 0, 1);
     }
@@ -218,11 +234,15 @@ public class PhaseWaterIAPWS extends PhaseEos {
     double molarMass = getMolarMass();
     double vSpec = molarVolume / molarMass / 1e5;
     double pMPa = pressure / 10.0;
+    if (salinity == 0 && Iapws_if97.isRegion3(pMPa, temperature)) {
+      return 10 * Iapws_if97.region3Pressure(1 / vSpec, temperature);
+    }
+    boolean liquidBranch = !saturatedVapor && Iapws_if97.isLiquid(pMPa, temperature);
     for (int iter = 0; iter < 20; iter++) {
       double vCalc = salinity > 0.0 ? SeawaterProperties.gibbsDerivative(temperature, pMPa * 10.0, salinity, 0, 1)
-          : Iapws_if97.v_pt(pMPa, temperature);
+          : Iapws_if97.v_pt(pMPa, temperature, liquidBranch);
       double dvdp = salinity > 0.0 ? SeawaterProperties.gibbsDerivative(temperature, pMPa * 10.0, salinity, 0, 2) * 1e6
-          : (Iapws_if97.v_pt(pMPa + 1e-6, temperature) - vCalc) / 1e-6;
+          : (Iapws_if97.v_pt(pMPa + 1e-6, temperature, liquidBranch) - vCalc) / 1e-6;
       double error = vCalc - vSpec;
       if (Math.abs(error) < Math.abs(vSpec) * 1e-12) {
         break;
@@ -235,6 +255,10 @@ public class PhaseWaterIAPWS extends PhaseEos {
   /** {@inheritDoc} */
   @Override
   public double calcPressuredV() {
+    if (salinity == 0 && Iapws_if97.isRegion3(pressure / 10, temperature)) {
+      double rho = getMolarMass() * 1e5 / molarVolume;
+      return -10 * Iapws_if97.region3PressureDerivative(rho, temperature) * rho / molarVolume;
+    }
     // Numerical derivative of pressure with respect to volume
     double oldVolume = molarVolume;
     double dpdV;

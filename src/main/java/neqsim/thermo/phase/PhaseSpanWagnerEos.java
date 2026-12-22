@@ -60,21 +60,16 @@ public class PhaseSpanWagnerEos extends PhaseEos {
       // Determine correct phase type before calling Span-Wagner
       // CO2 critical point: Tc = 304.1282 K, Pc = 7.3773 MPa = 73.773 bar
       PhaseType effectiveType = pt;
+      boolean inVaporLiquidRange = temperature >= 216.592 && temperature < 304.1282;
       if (temperature < 304.1282) {
-        // Below critical temperature: determine phase from saturation pressure
-        double pSat = NeqSimSpanWagner.getSaturationPressure(temperature);
-        if (pressure * 1e5 > pSat) {
-          // Above saturation pressure = liquid
+        // Compare in the same units as SystemSpanWagnerEos.tryDirectBubblePoint. At the ancillary
+        // pressure both roots are needed, including on subsequent property initializations.
+        double saturationBara = NeqSimSpanWagner.getSaturationPressure(temperature) / 1.0e5;
+        if (pressure > saturationBara) {
           effectiveType = PhaseType.LIQUID;
-        } else {
-          // Below saturation pressure = gas
+        } else if (pressure < saturationBara || !inVaporLiquidRange || pt != PhaseType.LIQUID) {
           effectiveType = PhaseType.GAS;
         }
-      } else {
-        // Supercritical: use density-based criterion
-        // At critical point, rhoc = 467.6 kg/m3 = 10624.9 mol/m3
-        // Use gas-like initial guess and let algorithm find the solution
-        effectiveType = pt;
       }
 
       // PhaseEos.init updates its own Z and component state before this method runs. On a cache
@@ -99,9 +94,11 @@ public class PhaseSpanWagnerEos extends PhaseEos {
       double[] pressureDerivatives = NeqSimSpanWagner.getPressureDerivatives(temperature, molarDensity);
       pressureDerivativeTemperature = pressureDerivatives[0];
       pressureDerivativeDensity = pressureDerivatives[1];
-      // Set phase type based on calculated density
-      // CO2 critical density: 10624.9 mol/m3
-      if (molarDensity > 10624.9 * 0.5) {
+      // Retain the density-based label outside the vapor-liquid range.
+      if (inVaporLiquidRange) {
+        // Saturated vapor can exceed half the critical density near Tc.
+        setType(effectiveType);
+      } else if (molarDensity > 10624.9 * 0.5) {
         setType(PhaseType.LIQUID);
       } else {
         setType(PhaseType.GAS);

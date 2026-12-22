@@ -26,11 +26,18 @@ FIXTURE_DIR = "src/test/resources/data/chemistry_benchmarks/"
 KAMPS_SENSITIVITY_CSV = "co2-kcl-kamps2007-furst-loading-sensitivity-assessment.csv"
 NEUTRAL_GAS_PRODUCER = "NeutralGasBrineQualificationAssessmentTest"
 METHANE_CANDIDATE_PRODUCER = "MethaneNaClCandidateAssessmentTest"
+METHANE_WATER_TEMPERATURE_PRODUCER = "MethaneWaterCpaTemperatureAssessmentTest"
 REFERENCE_CORRELATIONS_BY_OUTPUT = {
     "neutral-gas-pure-water-iapws-henry.csv": (
         "src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
     ),
     "neutral-gas-pure-water-iapws-henry-summary.csv": (
+        "src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
+    ),
+    "methane-water-cpa-temperature-calibration.csv": (
+        "src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
+    ),
+    "methane-water-cpa-temperature-calibration-summary.csv": (
         "src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
     ),
 }
@@ -308,6 +315,18 @@ ASSESSMENTS = (
         ),
     ),
     (
+        "PitzerCo2PureWaterPressureAssessmentTest",
+        "pitzer-co2-guo2014-pure-water-pressure-holdout.csv",
+        8,
+        "co2_water_solubility_guo2014.csv",
+    ),
+    (
+        "PitzerCo2PureWaterPressureAssessmentTest",
+        "pitzer-co2-guo2014-pure-water-pressure-holdout-summary.csv",
+        1,
+        "co2_water_solubility_guo2014.csv",
+    ),
+    (
         NEUTRAL_GAS_PRODUCER,
         "neutral-gas-h2-elegancy2019.csv",
         9,
@@ -346,7 +365,7 @@ ASSESSMENTS = (
     (
         NEUTRAL_GAS_PRODUCER,
         "neutral-gas-pure-water-iapws-henry.csv",
-        16,
+        28,
         None,
     ),
     (
@@ -354,6 +373,90 @@ ASSESSMENTS = (
         "neutral-gas-pure-water-iapws-henry-summary.csv",
         4,
         None,
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "neutral-gas-pressure-controls.csv",
+        92,
+        (
+            "gas_water_pressure_controls.csv",
+            "h2_nacl_solubility_elegancy2019.csv",
+        ),
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "neutral-gas-pressure-controls-summary.csv",
+        9,
+        (
+            "gas_water_pressure_controls.csv",
+            "h2_nacl_solubility_elegancy2019.csv",
+        ),
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "pitzer-gas-pressure-controls.csv",
+        40,
+        (
+            "gas_water_pressure_controls.csv",
+            "h2_nacl_solubility_elegancy2019.csv",
+        ),
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "pitzer-gas-pressure-controls-summary.csv",
+        4,
+        (
+            "gas_water_pressure_controls.csv",
+            "h2_nacl_solubility_elegancy2019.csv",
+        ),
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "methane-nacl-mcgee1981-holdout.csv",
+        60,
+        "ch4_nacl_solubility_mcgee1981.csv",
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "methane-nacl-mcgee1981-holdout-summary.csv",
+        4,
+        "ch4_nacl_solubility_mcgee1981.csv",
+    ),
+    (
+        METHANE_WATER_TEMPERATURE_PRODUCER,
+        "methane-water-cpa-temperature-calibration.csv",
+        14,
+        None,
+    ),
+    (
+        METHANE_WATER_TEMPERATURE_PRODUCER,
+        "methane-water-cpa-temperature-calibration-summary.csv",
+        2,
+        None,
+    ),
+    (
+        METHANE_WATER_TEMPERATURE_PRODUCER,
+        "methane-water-cpa-temperature-mcgee1981-holdout.csv",
+        60,
+        "ch4_nacl_solubility_mcgee1981.csv",
+    ),
+    (
+        METHANE_WATER_TEMPERATURE_PRODUCER,
+        "methane-water-cpa-temperature-mcgee1981-holdout-summary.csv",
+        4,
+        "ch4_nacl_solubility_mcgee1981.csv",
+    ),
+    (
+        METHANE_WATER_TEMPERATURE_PRODUCER,
+        "methane-water-cpa-temperature-ou2015-holdout.csv",
+        478,
+        "ch4_water_solubility_ou2015.csv",
+    ),
+    (
+        METHANE_WATER_TEMPERATURE_PRODUCER,
+        "methane-water-cpa-temperature-ou2015-holdout-summary.csv",
+        2,
+        "ch4_water_solubility_ou2015.csv",
     ),
     (
         METHANE_CANDIDATE_PRODUCER,
@@ -390,6 +493,10 @@ PROVENANCE_BY_PRODUCER = {
         "src/test/resources/data/chemistry_benchmarks/"
         "neutral_gas_brine_qualification.md"
     ),
+    METHANE_WATER_TEMPERATURE_PRODUCER: (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "neutral_gas_brine_qualification.md"
+    ),
     "PitzerPureWaterFourPhaseReferenceAssessmentTest": (
         "src/test/resources/data/chemistry_benchmarks/"
         "co2_water_four_phase_q1_melnikov2023.md"
@@ -405,6 +512,10 @@ PROVENANCE_BY_PRODUCER = {
     "PitzerKClLatrach2025TransferAssessmentTest": (
         "src/test/resources/data/chemistry_benchmarks/"
         "pitzer_kcl_latrach2025_transfer_matrix.md"
+    ),
+    "PitzerCo2PureWaterPressureAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "co2_water_guo2014_pressure_holdout.md"
     ),
     "ElectrolyteCPAMMMousaviLoadingKernelAssessmentTest": (
         "src/test/resources/data/chemistry_benchmarks/"

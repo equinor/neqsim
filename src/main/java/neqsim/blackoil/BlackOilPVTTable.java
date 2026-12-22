@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.ToDoubleFunction;
-import neqsim.pvtsimulation.util.BlackOilTableValidator;
 
 /**
  * Black-Oil PVT table with linear interpolation in pressure. Units (recommended): P: bar (or Pa, but be consistent

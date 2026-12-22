@@ -63,6 +63,8 @@ ID,COMP1,COMP2,HVTYPE,KIJSRK,KIJTSRK,KIJTType,KIJPR,KIJTPR,KIJPCSAFT,...
 | `COMP2` | String | Second component name (must match COMP table) |
 
 **Important:** Component pairs are symmetric. NeqSim searches for both `(COMP1=A, COMP2=B)` and `(COMP1=B, COMP2=A)`.
+For the regular H2 `INTER` table, cubic EOS mixing-rule setup reuses an indexed query for both orientations.
+If both orientations have been entered, it reads the first stored row as before.
 
 ---
 

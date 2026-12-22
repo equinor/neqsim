@@ -471,17 +471,24 @@ double chemPot = fluid.getPhase("gas").getComponent("methane").getChemicalPotent
 |--------|-------------|------|
 | `getMolarMass()` | Molar mass | kg/mol |
 | `getTC()` | Critical temperature | K |
-| `getPC()` | Critical pressure | Pa |
+| `getPC()` | Critical pressure | bara |
 | `getAcentricFactor()` | Acentric factor (ω) | - |
 | `getNormalBoilingPoint()` | Normal boiling point | K |
-| `getNormalLiquidDensity()` | Liquid density at NBP | kg/m3 |
+| `getNormalLiquidDensity()` | Stored component liquid density | g/cm³ |
+| `getNormalLiquidDensity("kg/m3")` | Same reference density in SI units | kg/m³ |
 | `getIdealGasEnthalpyOfFormation()` | ΔHf° (ideal gas) | J/mol |
 
 ```java
 double Tc = fluid.getComponent("methane").getTC();  // Critical temp in Kelvin
-double Pc = fluid.getComponent("methane").getPC();  // Critical pressure in Pa
+double Pc = fluid.getComponent("methane").getPC("Pa");  // Critical pressure in Pa
 double omega = fluid.getComponent("methane").getAcentricFactor();
 ```
+
+For specific gravity, divide densities in matching units and state the water reference.
+For example, n-heptane has a stored density of 0.690 g/cm³. With a water reference of
+999 kg/m³, the ratio is 690 / 999 ≈ 0.691. Use `getNormalLiquidDensity("kg/m3")` for
+this calculation. The `"kg/Sm3"` option gives an ideal gas reference instead. To obtain
+density at the actual temperature and pressure, use the flashed phase's `getDensity("kg/m3")`.
 
 ### Formation enthalpy reference
 

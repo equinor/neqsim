@@ -1,9 +1,7 @@
 package neqsim.thermo.util.example;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
@@ -31,17 +29,6 @@ public class SrkEoSTest {
     thermoSystem.addComponent("n-heptane", 10.1);
     thermoSystem.createDatabase(true);
     thermoSystem.setMixingRule(2);
-  }
-
-  /**
-   * testSaturateWIthWater.
-   */
-  @Test
-  @Disabled
-  public void testSaturateWIthWater() {
-    ThermodynamicOperations testOps = new ThermodynamicOperations(thermoSystem);
-    testOps.saturateWithWater();
-    assertTrue(thermoSystem.getPhase(0).hasComponent("water"));
   }
 
   /**

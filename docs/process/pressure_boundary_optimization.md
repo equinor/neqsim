@@ -420,7 +420,7 @@ The `PressureBoundaryOptimizer` is **NOT** thread-safe. The underlying `ProcessS
 
 ## Example: Complete Workflow
 
-The following continues the quick start and writes the two exports with Java 8 APIs.
+The following continues the quick start and writes the two exports with Java 17 APIs.
 Run it in a method declaring `throws java.io.IOException`:
 
 ```java

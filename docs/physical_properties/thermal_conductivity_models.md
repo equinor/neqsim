@@ -9,6 +9,7 @@ This guide documents the thermal conductivity calculation methods available in N
 
 - [Overview](#overview)
 - [Available Models](#available-models)
+  - [Pure methanol vapour](#pure-methanol-vapour)
   - [PFCT (Pedersen)](#pfct-pedersen)
   - [Chung Method](#chung-method)
   - [Chung Dense Method](#chung-dense-method)
@@ -46,11 +47,29 @@ use one of the documented keys and cover model selection in tests.
 
 ## Available Models
 
+### Pure methanol vapour
+
+The default gas method for pure methanol uses the dilute term and residual
+polynomial of [Sykioti et al. (2013)](https://doi.org/10.1063/1.4829449),
+Eqs. (8) and (9). It omits the critical enhancement. Use a reference model
+for near-critical work. The [vapour viscosity guide](viscosity_models#pure-methanol-vapour)
+describes the common temperature and density transition to PFCT. During that
+transition the residual polynomial uses at most 660 K, the upper limit of the
+published correlation. Select `PFCT` explicitly to recover the previous gas
+method. Liquid and mixture model selection is unchanged.
+
 ### PFCT (Pedersen)
 
 The Pedersen Corresponding States method uses methane as a reference fluid with molecular weight corrections.
 
 **Class:** `PFCTConductivityMethodMod86`
+
+For a pure subcritical hydrocarbon with the standard SRK equation of state, PFCT
+uses the denser methane root when the solved molar volume is below the SRK
+critical volume. The scaled methane state can cross saturation before the target
+fluid boils. For example, at 20 bara propane retains liquid conductivity and
+viscosity at 53 °C, even if its phase label reads `gas`. The root selection
+does not change the flash or the phase label.
 
 **Principle:**
 Uses corresponding states with methane as reference:
@@ -290,15 +309,31 @@ See the [method audit](method_alignment_audit) for frozen equation values and ex
 |-------------|-------------------|-------|
 | Petroleum mixtures | PFCT | Corresponding states with MW correction |
 | Low-density gas | Chung | Dilute-gas contribution |
-| Dense gas or liquid | Chung-dense | Includes density-dependent contribution |
+| Dense gas | Chung-dense | Includes density-dependent contribution |
+| Liquid hydrocarbons | PFCT | Check against liquid data for the fluid and state |
 | Simple liquid mixtures | polynom | Uses database parameters |
 | Pure CO₂ | CO2Model | Rejects mixtures; validate extrapolation |
 | Wide P-T range | PFCT | Robust extrapolation |
 | Polar systems | Chung | Includes polar corrections |
 
 Additional implemented keys are `friction theory`, `WaterModel`, and `H2Model`.
-They are specialized models and should be selected only with a composition and phase appropriate
-to the underlying correlation.
+
+**Liquid hydrocarbon warning.** Check `Chung-dense` and `friction theory` against
+independent liquid data before using them for heat-transfer calculations. For
+liquid n-heptane at 300 K and 10 bara with SRK, the two conductivity models give
+0.0392 and 0.7382 W/(m·K), respectively. PFCT gives 0.1121 W/(m·K), compared
+with the 0.1232 W/(m·K) saturated-liquid benchmark used by the conductivity tests.
+This benchmark is an approximate comparison at 10 bara. These differences
+concern conductivity only. They motivate a warning for NeqSim's implementations.
+The comparison does not establish a universal temperature or pressure cutoff.
+
+Selecting either method on an oil or liquid phase with positive hydrocarbon mole
+fraction emits a Log4j warning if WARN is enabled. After a flash, read
+`phase.getPhysicalProperties().getConductivityModelWarning()` to check the
+current selection even with logging disabled. The check uses the phase label and
+composition. It does not infer phase from density, change the requested method,
+or repeat the log message during property initialization. An empty string
+means no specific warning applies. It does not certify the result.
 
 ---
 
@@ -306,7 +341,7 @@ to the underlying correlation.
 
 ### Basic Conductivity Calculation
 
-This complete Java 8 program is compiled and executed directly from this page by the
+This complete Java 17 program is compiled and executed directly from this page by the
 documentation regression suite.
 
 <!-- thermal-conductivity-example: basic -->

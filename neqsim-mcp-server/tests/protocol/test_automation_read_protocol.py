@@ -244,6 +244,26 @@ def test_variable_read(client, process_json):
         result,
     )
 
+    batch = [
+        {"address": "HP Sep.gasOutStream.temperature"},
+        {"address": "HP Sep.gasOutStream.pressure", "unit": "bara"},
+        {"address": "HP Sep.gasOutStream.temperature", "unit": "K"},
+    ]
+    response = client.call_tool(
+        "getSimulationVariable",
+        {"processJson": process_json, "address": json.dumps(batch), "unit": "C"},
+    )
+    grouped = payload(response)
+    rows = grouped.get("readings", [])
+    require(grouped.get("status") == "success" and len(rows) == 3, "batch failed", response)
+    require(
+        abs(rows[0]["value"] - data["value"]) < 1e-8
+        and rows[1]["requestedUnit"] == "bara"
+        and abs(rows[2]["value"] - data["value"] - 273.15) < 1e-8,
+        "batch did not preserve order or units",
+        response,
+    )
+
 
 def test_diagnostic_advice(client, process_json):
     failed_address = "Missing Unit.temperature"
@@ -388,18 +408,18 @@ def test_contract_classification_is_promoted_atomically(client):
         result,
     )
     require(
-        inventory.get("inventoryVersion") == "1.50",
+        inventory.get("inventoryVersion") == "1.53",
         "unexpected evidence inventory version",
         result,
     )
     limitations = inventory.get("knownLimitations", {})
     require(
-        limitations.get("contractTestedToolCount") == 50,
+        limitations.get("contractTestedToolCount") == 54,
         "contract-tested count did not promote",
         result,
     )
     require(
-        limitations.get("confirmedGapToolCount") == 4,
+        limitations.get("confirmedGapToolCount") == 0,
         "confirmed-gap count did not promote",
         result,
     )

@@ -135,7 +135,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         manifest, errors = self.collect(selected)
         self.assertEqual(errors, [])
         self.assertTrue(manifest["selected_evidence_complete"])
-        self.assertEqual(manifest["selected_assessment_count"], 52)
+        self.assertEqual(manifest["selected_assessment_count"], 66)
         self.assertEqual(
             [item["data_rows"] for item in manifest["assessments"]],
             [
@@ -179,14 +179,28 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 10,
                 8,
                 105,
+                8,
+                1,
                 9,
                 1,
                 7,
                 2,
                 7,
                 1,
-                16,
+                28,
                 4,
+                92,
+                9,
+                40,
+                4,
+                60,
+                4,
+                14,
+                2,
+                60,
+                4,
+                478,
+                2,
                 4,
                 1,
                 7,
@@ -194,7 +208,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            sum(item["data_rows"] for item in manifest["assessments"]), 1703
+            sum(item["data_rows"] for item in manifest["assessments"]), 2493
         )
         assessments = {item["producer"]: item for item in manifest["assessments"]}
         archer = assessments[
@@ -226,10 +240,46 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 1,
                 "ch4_nacl_ostwald_eucken_hertzberg1950.csv",
             ),
-            "neutral-gas-pure-water-iapws-henry.csv": (16, None),
+            "neutral-gas-pure-water-iapws-henry.csv": (28, None),
             "neutral-gas-pure-water-iapws-henry-summary.csv": (4, None),
+            "neutral-gas-pressure-controls.csv": (
+                92,
+                (
+                    "gas_water_pressure_controls.csv",
+                    "h2_nacl_solubility_elegancy2019.csv",
+                ),
+            ),
+            "neutral-gas-pressure-controls-summary.csv": (
+                9,
+                (
+                    "gas_water_pressure_controls.csv",
+                    "h2_nacl_solubility_elegancy2019.csv",
+                ),
+            ),
+            "pitzer-gas-pressure-controls.csv": (
+                40,
+                (
+                    "gas_water_pressure_controls.csv",
+                    "h2_nacl_solubility_elegancy2019.csv",
+                ),
+            ),
+            "pitzer-gas-pressure-controls-summary.csv": (
+                4,
+                (
+                    "gas_water_pressure_controls.csv",
+                    "h2_nacl_solubility_elegancy2019.csv",
+                ),
+            ),
+            "methane-nacl-mcgee1981-holdout.csv": (
+                60,
+                "ch4_nacl_solubility_mcgee1981.csv",
+            ),
+            "methane-nacl-mcgee1981-holdout-summary.csv": (
+                4,
+                "ch4_nacl_solubility_mcgee1981.csv",
+            ),
         }
-        self.report(producer=producer, tests=5)
+        self.report(producer=producer, tests=8)
         originals = {}
         for filename, (count, _) in expected.items():
             originals[filename] = self.csv(filename=filename, rows=count).read_bytes()
@@ -261,7 +311,12 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                         "sha256": evidence.digest(self.root / provenance),
                     },
                 )
-                if fixture:
+                if isinstance(fixture, tuple):
+                    self.assertEqual(
+                        item["fixtures"],
+                        [self.fixture_digest(name) for name in fixture],
+                    )
+                elif fixture:
                     self.assertEqual(item["fixture"], self.fixture_digest(fixture))
                 else:
                     correlation = evidence.REFERENCE_CORRELATIONS_BY_OUTPUT[filename]
@@ -275,15 +330,22 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                     )
 
     def test_henry_outputs_require_the_actual_reference_correlation_source(self):
-        producer = evidence.NEUTRAL_GAS_PRODUCER
-        self.report(producer=producer, tests=5)
+        producers = {
+            evidence.NEUTRAL_GAS_PRODUCER: 8,
+            evidence.METHANE_WATER_TEMPERATURE_PRODUCER: 3,
+        }
+        for producer, tests in producers.items():
+            self.report(producer=producer, tests=tests)
         for owner, filename, rows, _ in evidence.ASSESSMENTS:
-            if owner == producer:
+            if owner in producers:
                 self.csv(filename=filename, rows=rows)
         correlation = next(iter(evidence.REFERENCE_CORRELATIONS_BY_OUTPUT.values()))
         (self.root / correlation).unlink()
-        manifest, errors = self.collect({evidence.PACKAGE + producer})
-        self.assertEqual(len(errors), 2)
+        selected_producers = {
+            evidence.PACKAGE + producer for producer in producers
+        }
+        manifest, errors = self.collect(selected_producers)
+        self.assertEqual(len(errors), 4)
         self.assertTrue(all("Not a regular evidence file" in error for error in errors))
         self.assertFalse(manifest["selected_evidence_complete"])
         affected = {
@@ -302,7 +364,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertFalse(manifest["selected_evidence_complete"])
         selected = [item for item in manifest["assessments"] if item["selected"]]
-        self.assertEqual(len(selected), 8)
+        self.assertEqual(len(selected), 14)
         self.assertEqual(sum(item["output_present"] for item in selected), 1)
         self.assertTrue(
             all(item["producer_result"]["status"] == "failed" for item in selected)
@@ -311,7 +373,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
 
     def test_neutral_gas_passed_producer_requires_every_summary(self):
         producer = evidence.NEUTRAL_GAS_PRODUCER
-        self.report(producer=producer, tests=5)
+        self.report(producer=producer, tests=8)
         missing = "neutral-gas-nacl-morrison-billett1952-summary.csv"
         for owner, filename, rows, _ in evidence.ASSESSMENTS:
             if owner == producer and filename != missing:
@@ -324,6 +386,69 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
             item for item in manifest["assessments"] if item["output"] == missing
         )
         self.assertFalse(absent["output_present"])
+
+    def test_methane_water_temperature_outputs_keep_calibration_and_holdout_separate(self):
+        producer = evidence.METHANE_WATER_TEMPERATURE_PRODUCER
+        expected = {
+            "methane-water-cpa-temperature-calibration.csv": (14, None),
+            "methane-water-cpa-temperature-calibration-summary.csv": (2, None),
+            "methane-water-cpa-temperature-mcgee1981-holdout.csv": (
+                60,
+                "ch4_nacl_solubility_mcgee1981.csv",
+            ),
+            "methane-water-cpa-temperature-mcgee1981-holdout-summary.csv": (
+                4,
+                "ch4_nacl_solubility_mcgee1981.csv",
+            ),
+            "methane-water-cpa-temperature-ou2015-holdout.csv": (
+                478,
+                "ch4_water_solubility_ou2015.csv",
+            ),
+            "methane-water-cpa-temperature-ou2015-holdout-summary.csv": (
+                2,
+                "ch4_water_solubility_ou2015.csv",
+            ),
+        }
+        self.report(producer=producer, tests=4)
+        originals = {}
+        for filename, (count, _) in expected.items():
+            originals[filename] = self.csv(filename=filename, rows=count).read_bytes()
+        manifest, errors = self.collect({evidence.PACKAGE + producer})
+        self.assertEqual(errors, [])
+        self.assertTrue(manifest["selected_evidence_complete"])
+        selected = {
+            item["output"]: item
+            for item in manifest["assessments"]
+            if item["selected"]
+        }
+        self.assertEqual(set(selected), set(expected))
+        provenance = evidence.PROVENANCE_BY_PRODUCER[producer]
+        for filename, item in selected.items():
+            with self.subTest(filename=filename):
+                count, fixture = expected[filename]
+                self.assertEqual(item["data_rows"], count)
+                self.assertEqual(
+                    item["sha256"], hashlib.sha256(originals[filename]).hexdigest()
+                )
+                self.assertEqual(
+                    item["provenance"],
+                    {
+                        "path": provenance,
+                        "sha256": evidence.digest(self.root / provenance),
+                    },
+                )
+                if fixture:
+                    self.assertEqual(item["fixture"], self.fixture_digest(fixture))
+                else:
+                    correlation = evidence.REFERENCE_CORRELATIONS_BY_OUTPUT[filename]
+                    self.assertEqual(
+                        item["fixture"],
+                        {
+                            "path": correlation,
+                            "basis": "production reference correlation",
+                            "sha256": evidence.digest(self.root / correlation),
+                        },
+                    )
 
     def test_methane_candidate_preserves_source_roles_and_experimental_status(self):
         producer = evidence.METHANE_CANDIDATE_PRODUCER
@@ -1069,9 +1194,9 @@ class EvidenceWorkflowContractTest(unittest.TestCase):
         self.assertEqual(upload["with"]["path"], "target/electrolyte-evidence/")
         self.assertEqual(upload["with"]["if-no-files-found"], "error")
         self.assertNotIn("continue-on-error", collector)
-        self.assertEqual(
-            by_name["Retain slow-test reports"]["with"]["path"],
-            "target/surefire-reports/",
+        self.assertCountEqual(
+            by_name["Retain slow-test reports"]["with"]["path"].splitlines(),
+            ["target/surefire-reports/", "neqsim-mcp-server/target/surefire-reports/"],
         )
 
     def test_changes_trigger_full_existing_matrix_and_keep_required_gate(self):

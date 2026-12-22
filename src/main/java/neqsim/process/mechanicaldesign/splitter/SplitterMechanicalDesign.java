@@ -138,11 +138,9 @@ public class SplitterMechanicalDesign extends MechanicalDesign {
 
     // Calculate wall thickness based on pressure vessel code
     double designPressure = getMaxOperationPressure() * 1.1; // 10% margin
-    double designTemperature = getMaxOperationTemperature();
 
     // ASME B31.3 wall thickness for pipe: t = PD / (2SE + 2YP)
     double S = getTensileStrength() * 0.4; // Allowable stress (40% of tensile)
-    double E = getJointEfficiency();
     double Y = 0.4; // Temperature coefficient
 
     double tMin = (designPressure * headerDiameter * 1000) / (2.0 * S + 2.0 * Y * designPressure);

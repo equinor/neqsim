@@ -319,24 +319,22 @@ public class SeparatorSizingCalculator implements Serializable {
     // Get phase properties
     double gasDensity = 0.0;
     double liquidDensity = 0.0;
-    double gasViscosity = 0.0;
-    double liquidViscosity = 0.0;
     double gasVolumeFlow = 0.0; // m³/s
     double liquidVolumeFlow = 0.0; // m³/s
 
     if (fluid.hasPhaseType("gas")) {
       gasDensity = fluid.getPhase("gas").getDensity("kg/m3");
-      gasViscosity = fluid.getPhase("gas").getViscosity("kg/msec");
+      fluid.getPhase("gas").getViscosity("kg/msec");
       gasVolumeFlow = fluid.getPhase("gas").getVolume("m3") / 1.0; // per second at conditions
     }
 
     if (fluid.hasPhaseType("oil")) {
       liquidDensity = fluid.getPhase("oil").getDensity("kg/m3");
-      liquidViscosity = fluid.getPhase("oil").getViscosity("kg/msec");
+      fluid.getPhase("oil").getViscosity("kg/msec");
       liquidVolumeFlow = fluid.getPhase("oil").getVolume("m3") / 1.0;
     } else if (fluid.hasPhaseType("aqueous")) {
       liquidDensity = fluid.getPhase("aqueous").getDensity("kg/m3");
-      liquidViscosity = fluid.getPhase("aqueous").getViscosity("kg/msec");
+      fluid.getPhase("aqueous").getViscosity("kg/msec");
       liquidVolumeFlow = fluid.getPhase("aqueous").getVolume("m3") / 1.0;
     }
 

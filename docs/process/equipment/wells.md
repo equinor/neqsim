@@ -32,7 +32,7 @@ standard volume, stock-tank liquid volume, or actual volume at process condition
 | `ThrottlingValve` | `neqsim.process.equipment.valve` | Pressure reduction and valve/choke calculations |
 | `ESPPump` | `neqsim.process.equipment.pump` | Electrical submersible pump equipment |
 
-Each Java block is a complete Java 8 program. Save it using its public class name and run with
+Each Java block is a complete Java 17 program. Save it using its public class name and run with
 NeqSim and its dependencies on the classpath. Enable assertions with `java -ea` to verify the
 stated results. `ControllersAndWellsDocumentationTest` compiles and runs these exact blocks.
 
@@ -89,7 +89,7 @@ conditions**: $J_m=\rho_{ref}J_v/86400$. Do not use the gas-standard `MSm3/day`
 conversion for a liquid volume. No density is assumed or fitted by this API. A
 constant coefficient assumes approximately constant viscosity/density and formation
 properties over its calibrated pressure/temperature range; phase screening alone does
-not establish that range. `InflowPerformance` remains the separate stock-tank-liquid
+not establish that range. `InflowPerformance` remains the separate
 **production** IPR owner; its nonnegative production drawdown cannot be reused as
 injection acceptance by reversing or silently rescaling its coefficients.
 The field-development `InjectionWellModel` also remains a separate rate-specified
@@ -246,6 +246,37 @@ $$q = PI\left(P_r^2-P_{wf}^2\right)$$
 Both pressures are absolute, in bara. `WellSystem.setProductionIndex` accepts a unit string
 and commonly uses **Sm3/day/bar²**; the numerical PI values differ by a factor of one million.
 
+`WellSystem.setProductionIndex(double, String)` distinguishes quadratic gas PI from linear
+standard-volume and mass PI. Use only the supported unit strings below:
+
+| Unit string | Inflow law and handling |
+| --- | --- |
+| `Sm3/day/bar2` or `Sm3/day/bar²` | Quadratic standard-volume law, $q = PI(P_r^2-P_{wf}^2)$ |
+| `bbl/day/psi2` | Same quadratic law, converted internally to `Sm3/day/bar2` |
+| `Sm3/day/bar` | Linear standard-volume law, $q = PI(P_r-P_{wf})$ |
+| `kg/hr/bar` | Linear mass law; conversion is deferred until the reservoir fluid is available and uses its current molar mass |
+
+An unsupported unit throws `IllegalArgumentException`. In particular, do not attach a squared
+pressure unit to a linear liquid or mass PI.
+
+The default `SIMPLIFIED` solver estimates tubing midpoint pressure and evaluates gas
+compressibility and rough-pipe friction at tubing conditions. `DRIFT_FLUX` adds slip only
+when liquid and gas coexist. Both are estimates. For lift tables, check each returned
+bottom-hole pressure by running the specified correlation back to the wellhead.
+The reservoir-package `TubingPerformance.generateVLPCurve` returns NaN for unresolved
+bottom-hole pressures. See [gas-well pressure and rate checks](../../simulation/well_simulation_guide.md#gas-well-pressure-and-rate-checks)
+for input units, limits and a numerical example.
+
+For `HAGEDORN_BROWN` and `BEGGS_BRILL`, `WellSystem` closes the operating point by forwarding
+each candidate rate and bottom-hole pressure through `TubingPerformance` and comparing the
+calculated wellhead pressure with the requested wellhead pressure. The signed mismatch is
+available through `getOperatingPointResidual("bar")`; `isOperatingPointConverged()` becomes
+true only after its absolute value meets the pressure tolerance. Inclination is measured in
+degrees from horizontal, so a vertical well includes more hydrostatic head than a horizontal
+well with the same measured length. The executable regression replays both correlations for dry
+and rich gas and verifies the target wellhead pressure rather than accepting a narrow rate
+bracket alone.
+
 ```java
 import neqsim.process.equipment.reservoir.WellFlow;
 import neqsim.process.equipment.stream.Stream;
@@ -302,6 +333,25 @@ Its rate basis and applicability must match the well test used to fit the curve.
 [Well Simulation Guide](../../simulation/well_simulation_guide.md) and
 [Integrated Production Modelling](../../fielddevelopment/INTEGRATED_PRODUCTION_MODELLING.md)
 for the available inflow models and calibration workflows.
+
+For gas wells, `InflowPerformance.backPressure(C, n, reservoirPressure)` uses
+the Rawlins–Schellhardt (Fetkovich) law $q=C(P_r^2-P_{wf}^2)^n$ with pressures
+in bara. The rate basis comes from $C$, for example gas Sm3/day per
+$\mathrm{bar}^{2n}$. `fitBackPressure(reservoirPressure, bottomHolePressures, rates)`
+fits both parameters by unweighted least squares in log space. Use positive
+stabilized rates at two or more distinct flowing pressures below the same
+reservoir pressure. Inspect `getBackPressureCoefficient()` and
+`getBackPressureExponent()` rather than `getProductivityIndex()` (undefined
+for this model). The exponent is typically 0.5–1; check the fitted value
+before extrapolating to absolute open flow. Use `copy()` to calibrate
+reservoir pressure independently without refitting the coefficients.
+
+`FlowlineWellGroup` expects **total liquid** Sm3/day. For fixed positive
+standard gas/oil ratio and water cut $0\le f_w<1$, convert the gas coefficient
+to $C_{\mathrm{liq}}=C_{\mathrm{gas}}/[\mathrm{GOR}(1-f_w)]$ and keep $n$
+unchanged. This conversion does not apply to a dry gas well with no liquid
+basis. `LoopedPipeNetwork.addWellIPRFetkovich` instead uses kg/s and Pa;
+do not reuse a coefficient across unit systems without conversion.
 
 When a pressure-to-rate liquid `WellFlow` is bound to `FieldWellNetworkCoupler`, also call
 `setProducedMassPerStockTankVolume(kgPerSm3)`. The factor converts the IPR's stock-tank

@@ -1,6 +1,7 @@
 package neqsim.process.lng;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -38,24 +39,38 @@ public class LNGProcessBuilderRefrigerantTest {
   }
 
   /**
-   * Builds an SMR model with a calibrated refrigerant inventory.
+   * Builds the same synthetic SMR inventory at the requested low-side pressure.
+   *
+   * @param suctionPressure return pressure in bara
    *
    * @return built model
    */
-  private LNGProcessModel calibratedSmr() {
+  private LNGProcessModel smrAtPressure(double suctionPressure) {
     return new LNGProcessBuilder().setName("SMR calibrated").setCycle(LNGProcessCycle.SMR).setFeedFluid(feed())
         .setFeedFlowRate(100000.0).setFeedTemperature(25.0).setFeedPressure(60.0)
         .setTargetLiquefactionTemperature(-158.0)
         .setRefrigerantComposition(new String[] {"nitrogen", "methane", "ethane", "propane", "i-butane"},
             new double[] {0.08, 0.34, 0.34, 0.12, 0.12})
-        .setRefrigerantCirculationRatio(2.5).setRefrigerantSuctionPressure(4.0).setRefrigerantDischargePressure(45.0)
-        .build();
+        .setRefrigerantCirculationRatio(2.5).setRefrigerantSuctionPressure(suctionPressure)
+        .setRefrigerantDischargePressure(45.0).build();
   }
 
-  /** A calibrated refrigerant inventory must place the SMR inside its published band. */
+  /** The 1 bara SMR case matches the energy band despite a cold-end temperature cross. */
   @Test
-  void calibratedRefrigerantLandsInsideThePublishedBand() {
-    LNGProcessModel.Result result = calibratedSmr().run();
+  void energyInsideThePublishedBandDoesNotQualifyCrossedSmr() {
+    LNGProcessModel model = smrAtPressure(1.0);
+    LNGProcessModel.Result result = model.run();
+    // Compare the feed outlet directly with the JT return entering the cold end.
+    var exchanger = model.getCryogenicHeatExchangers().get(0);
+    double coldEndApproach = exchanger.getOutTemperature(0) - exchanger.getInTemperature(2);
+    assertTrue(coldEndApproach < 0.0, "expected a cold-end temperature cross");
+    assertEquals(coldEndApproach, result.getMinimumInternalTemperatureApproachC(), 1.0e-6);
+    assertFalse(result.isTemperatureApproachValid());
+    LNGProcessBenchmark.Assessment assessment = result.assessBenchmark();
+    assertTrue(assessment.isEnergyWithinRange());
+    assertFalse(assessment.isTemperatureApproachValid());
+    assertFalse(assessment.isWithinRange());
+
     double specificEnergy = result.getSpecificEnergyKWhPerKgLNG();
     LNGProcessBenchmark.Benchmark band = LNGProcessBenchmark.get(LNGProcessCycle.SMR);
 
@@ -63,6 +78,39 @@ public class LNGProcessBuilderRefrigerantTest {
     assertTrue(specificEnergy >= band.getMinimumSpecificEnergy() && specificEnergy <= band.getMaximumSpecificEnergy(),
         "calibrated SMR specific energy " + specificEnergy + " kWh/kg is outside the published band ["
             + band.getMinimumSpecificEnergy() + ", " + band.getMaximumSpecificEnergy() + "]");
+  }
+
+  /** Verify the original 4/45 bara request against the actual train, including the return after a second run. */
+  @Test
+  void pressureSelectionSurvivesRecycle() {
+    LNGProcessModel model = smrAtPressure(4.0);
+    for (int i = 0; i < 2; i++) {
+      LNGProcessModel.Result result = model.run();
+      assertEquals(4.0, model.getCompressors().get(0).getInletStream().getPressure("bara"), 1.0e-6);
+      assertEquals(Math.sqrt(4.0 * 45.0), model.getCompressors().get(0).getOutletStream().getPressure("bara"), 1.0e-6);
+      assertEquals(45.0, model.getCompressors().get(1).getOutletStream().getPressure("bara"), 1.0e-6);
+      assertEquals(result.isTemperatureApproachValid(), result.assessBenchmark().isTemperatureApproachValid());
+    }
+  }
+
+  /** Report a temperature cross even when specific energy alone looks plausible. */
+  @Test
+  void crossedSmrIsFlaggedOnTheResult() {
+    SystemInterface lean = new SystemSrkEos(298.15, 60.0);
+    lean.addComponent("nitrogen", 0.005);
+    lean.addComponent("methane", 0.890);
+    lean.addComponent("ethane", 0.065);
+    lean.addComponent("propane", 0.025);
+    lean.addComponent("i-butane", 0.007);
+    lean.addComponent("n-butane", 0.008);
+    lean.setMixingRule("classic");
+    LNGProcessModel.Result result = new LNGProcessBuilder().setCycle(LNGProcessCycle.SMR).setFeedFluid(lean)
+        .setFeedFlowRate(20000.0).setFeedTemperature(25.0).setFeedPressure(60.0).setProductPressure(1.2)
+        .setTargetLiquefactionTemperature(-155.0).setMinimumApproach(3.0).setNumberOfZones(12)
+        .setCompressorEfficiency(0.78).setRefrigerantCirculationRatio(2.0).build().run();
+    assertTrue(result.getMinimumInternalTemperatureApproachC() < 0.0);
+    assertFalse(result.isTemperatureApproachValid());
+    assertFalse(result.assessBenchmark().isTemperatureApproachValid());
   }
 
   /** Circulation ratio must change the compressor duty, proving the setting is wired through. */
@@ -112,6 +160,8 @@ public class LNGProcessBuilderRefrigerantTest {
         () -> builder.setRefrigerantComposition(new String[] {"methane", "ethane"}, new double[] {1.0, -0.5}));
     assertThrows(IllegalArgumentException.class, () -> builder.setRefrigerantCirculationRatio(0.0));
     assertThrows(IllegalArgumentException.class, () -> builder.setRefrigerantSuctionPressure(-1.0));
+    assertThrows(IllegalArgumentException.class, () -> new LNGProcessBuilder().setCycle(LNGProcessCycle.SMR)
+        .setRefrigerantSuctionPressure(30.0).setRefrigerantDischargePressure(30.0).build());
     assertThrows(IllegalArgumentException.class, () -> builder.setRefrigerantDischargePressure(0.0));
   }
 

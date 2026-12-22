@@ -513,16 +513,6 @@ public class ProcessSystemTest extends neqsim.NeqSimTest {
   }
 
   @Test
-  void testClear() {
-    p.clear();
-  }
-
-  @Test
-  void testClearAll() {
-    p.clearAll();
-  }
-
-  @Test
   void testCopy() {
     ProcessSystem sys2 = p.copy();
     // ProcessSystem uses identity equality, so a copy is deliberately not equal to its source.
@@ -537,114 +527,6 @@ public class ProcessSystemTest extends neqsim.NeqSimTest {
       sys2.getUnitOperations().get(0).setName(originalName + " copy");
       Assertions.assertEquals(originalName, p.getUnitOperations().get(0).getName());
     }
-  }
-
-  @Test
-  void testGetAllUnitNames() {
-  }
-
-  @Test
-  void testGetConditionMonitor() {
-  }
-
-  @Test
-  void testGetCoolerDuty() {
-  }
-
-  @Test
-  void testGetCostEstimator() {
-  }
-
-  @Test
-  void testGetEntropyProduction() {
-  }
-
-  @Test
-  void testGetExergyChange() {
-  }
-
-  @Test
-  void testGetHeaterDuty() {
-  }
-
-  @Test
-  void testGetMeasurementDevice() {
-  }
-
-  @Test
-  void testGetMechanicalWeight() {
-  }
-
-  @Test
-  void testGetPower() {
-  }
-
-  @Test
-  void testGetSurroundingTemperature() {
-  }
-
-  @Test
-  void testGetSystemMechanicalDesign() {
-  }
-
-  @Test
-  void testGetUnit() {
-  }
-
-  @Test
-  void testGetUnitOperations() {
-  }
-
-  @Test
-  void testOpen() {
-  }
-
-  @Test
-  void testPrintLogFile() {
-  }
-
-  @Test
-  void testReplaceObject() {
-  }
-
-  @Test
-  void testReportMeasuredValues() {
-  }
-
-  @Test
-  void testReportResults() {
-  }
-
-  @Test
-  void testRun() {
-  }
-
-  @Test
-  void testRunAsThread() {
-  }
-
-  @Test
-  void testSave() {
-  }
-
-  @Test
-  void testSetFluid() {
-  }
-
-  @Test
-  void testSetName() {
-  }
-
-  @Test
-  void testSetSystemMechanicalDesign() {
-  }
-
-  @Test
-  void testSize() {
-  }
-
-  @Test
-  void testView() {
   }
 
   @Test
@@ -1287,21 +1169,19 @@ public class ProcessSystemTest extends neqsim.NeqSimTest {
 
     Separator separator1 = process1.addUnit("Separator 1", "Separator");
 
-    Stream gasOut = (Stream) process1.addUnit("GasOut", separator1.getGasOutStream());
+    process1.addUnit("GasOut", separator1.getGasOutStream());
     Compressor compressor1 = process1.addUnit("Compressor 1", "Compressor");
     compressor1.setOutletPressure(50.0, "bara");
 
     Compressor compressor2 = process1.addUnit("Compressor 2", "Compressor", separator1.getGasOutStream());
     compressor2.setOutletPressure(50.0, "bara");
 
-    Stream liquidOut = (Stream) process1.addUnit(separator1.getLiquidOutStream());
+    process1.addUnit(separator1.getLiquidOutStream());
     ThrottlingValve valve2 = process1.addUnit("Valve 2", "ThrottlingValve");
     valve2.setOutletPressure(1.0, "bara");
-    Stream stableoil = process1.addUnit("stableoil", "Stream");
+    process1.addUnit("stableoil", "Stream");
 
     process1.run();
-
-    // logger.info("name " + liquidOut.getName());
 
     // compressor1.getOutletStream().getFluid().prettyPrint();
 

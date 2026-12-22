@@ -516,7 +516,7 @@ public class CompressorChartGeneratorTest {
     double[][] heads = chart.getHeads();
     double[][] effs = chart.getPolytropicEfficiencies();
     double[][] powers = chart.getPowers();
-    double[][] pressureRatios = chart.getPressureRatios();
+    chart.getPressureRatios();
     double density = chart.getReferenceDensity();
 
     // Check consistency at design point
@@ -668,18 +668,57 @@ public class CompressorChartGeneratorTest {
    */
   @Test
   public void testCompressorGenerateChartFromDesignPoint() {
-    double designSpeed = 7551.0;
+    double designSpeed = 9000.25;
     double designFlow = compressor.getInletStream().getFlowRate("m3/hr");
     double designHead = compressor.getPolytropicFluidHead();
     double designEff = compressor.getPolytropicEfficiency();
 
-    compressor.generateCompressorChartFromDesignPoint(designSpeed, designFlow, designHead, designEff, 5);
+    compressor.setCompressorChartType("simple");
+    compressor.generateCompressorChartFromDesignPoint(designSpeed, designFlow, designHead, designEff, 7);
 
     assertNotNull(compressor.getCompressorChart(), "Compressor should have a chart");
     assertTrue(compressor.getCompressorChart().isUseCompressorChart(), "Compressor chart should be active");
-    assertEquals(designSpeed, compressor.getSpeed(), 1.0, "Compressor speed should be set to the design speed");
+    assertEquals(designSpeed, compressor.getSpeed(), 1e-9, "Compressor speed should be set to the design speed");
     double headAtDesign = compressor.getCompressorChart().getPolytropicHead(designFlow, designSpeed);
-    assertEquals(designHead, headAtDesign, Math.abs(designHead) * 0.02,
-        "Chart head at design point should match the design head");
+    assertEquals(designHead, headAtDesign, 1e-9, "Chart head at design point should match the design head");
+    assertEquals(designEff * 100.0, compressor.getCompressorChart().getPolytropicEfficiency(designFlow, designSpeed),
+        1e-9);
+  }
+
+  /** Checks the default seven-line chart at the reported lean-gas design coordinates. */
+  @Test
+  void defaultDesignMapAnchorsReducedHeadAndEfficiency() {
+    compressor.generateCompressorChartFromDesignPoint(9000, 13829.5, 185.34, 0.75, 7);
+    CompressorChartInterface chart = compressor.getCompressorChart();
+    assertEquals(185.34, chart.getPolytropicHead(13829.5, 9000), 1e-9);
+    assertEquals(75, chart.getPolytropicEfficiency(13829.5, 9000), 1e-9);
+    assertEquals(185.34 * 0.81, chart.getPolytropicHead(13829.5 * 0.9, 8100), 1e-9);
+  }
+
+  /** A pressure rise changes discharge volume, but map limits refer to suction conditions. */
+  @Test
+  void generatedMapStatusUsesTheInletAfterCompression() {
+    double q = inletStream.getFlowRate("m3/hr");
+    double rpm = compressor.getSpeed();
+    CompressorChartGenerator generator = new CompressorChartGenerator(compressor);
+    generator.setChartType("interpolate and extrapolate");
+    CompressorChartInterface map = generator.generateChartFromDesignPoint(rpm, q, 160.0, 0.80, "normal curves", 7);
+    compressor.setCompressorChart(map);
+    compressor.setSolveSpeed(false);
+    compressor.run();
+    assertEquals("IN_RANGE", map.getFlowRangeStatus(q, rpm));
+    assertEquals("EXTRAPOLATED_LOW_FLOW",
+        map.getFlowRangeStatus(compressor.getOutletStream().getFlowRate("m3/hr"), rpm));
+    assertEquals("IN_RANGE", compressor.getChartFlowStatus());
+    assertFalse(compressor.isChartExtrapolated());
+
+    for (double fraction : new double[] {0.2, 2.0}) {
+      inletStream.setFlowRate(10000.0 * fraction, "kg/hr");
+      inletStream.run();
+      String expected = fraction < 1.0 ? "EXTRAPOLATED_LOW_FLOW" : "EXTRAPOLATED_HIGH_FLOW";
+      assertEquals(expected, compressor.getChartFlowStatus());
+      assertTrue(compressor.isChartExtrapolated());
+      assertTrue(Double.isNaN(compressor.getValidatedDistanceToSurge()));
+    }
   }
 }

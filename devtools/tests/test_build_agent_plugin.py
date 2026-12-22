@@ -99,7 +99,8 @@ def _mini_repo(root: Path) -> bap.PluginSpec:
     )
     _write(
         skills / "cat" / "neqsim-beta" / "pyproject.toml",
-        '[project]\nname = \'beta\'\nversion = \'0\'\ndependencies = ["alpha", "msal", "neqsim-skill-gamma"]\n'
+        '[project]\nname = \'beta\'\nversion = \'0\'\n'
+        'dependencies = ["alpha", "beta>=99", "msal", "neqsim-skill-gamma"]\n'
         '[project.optional-dependencies]\ndev = ["pytest>=8.0"]\n'
         'live = [\n  "requests>=2.28",\n  "msal>=1.24",\n'
         '  "pypdm @ git+https://github.com/equinor/PyPDM.git",\n]\n'
@@ -129,6 +130,33 @@ def _args(**overrides):
     )
     base.update(overrides)
     return SimpleNamespace(**base)
+
+
+class SkillLoadingBlockTest(unittest.TestCase):
+    def test_frontmatter_only_skills_become_visible_in_body(self):
+        text = (
+            "---\nname: a\nrequired_skills:\n- neqsim-alpha\n"
+            "context_skills:\n- neqsim-beta\n---\n# Purpose\nUse neqsim-alpha.\n"
+        )
+        out = bap.add_skill_loading_block(text)
+        _, body = bap.af.split_frontmatter(out)
+        self.assertTrue(body.startswith(bap.SKILL_BLOCK_HEADING))
+        self.assertIn("Load before starting: `neqsim-alpha`.", body)
+        self.assertIn("their topic: `neqsim-beta`.", body)
+        self.assertTrue(body.rstrip().endswith("Use neqsim-alpha."))
+        # context skills must not be promoted to required by the shared reader
+        self.assertEqual(bap.af.extract_required_skills(out), ["neqsim-alpha"])
+        self.assertEqual(bap.add_skill_loading_block(out), out)
+
+    def test_body_that_names_every_skill_is_unchanged(self):
+        text = (
+            "---\nname: a\nrequired_skills:\n- neqsim-alpha\n---\n"
+            "Loaded skills: neqsim-alpha\n"
+        )
+        self.assertEqual(bap.add_skill_loading_block(text), text)
+        # a longer skill id must not count as a mention of a shorter one
+        prefix = "---\nname: a\nrequired_skills:\n- neqsim-alpha\n---\nneqsim-alpha-x\n"
+        self.assertIn(bap.SKILL_BLOCK_HEADING, bap.add_skill_loading_block(prefix))
 
 
 class BuildPluginTest(unittest.TestCase):
@@ -364,6 +392,33 @@ class BuildPluginTest(unittest.TestCase):
         self.assertEqual(worker_args[3], "--lock-token")
         self.assertEqual(worker_args[4], ns["current_worker_token"]())
 
+    def test_runtime_checks_validate_frontmatter_requirements(self):
+        skill = self.root / "example"
+        _write(
+            skill / "SKILL.md",
+            "---\nname: example\n"
+            "python_packages: ['requests>=2,<3', 'neqsim (>=3.29)', "
+            "'neqsim 3.29 or later (for the mineral buffer)', "
+            "'pypdm 1.7.4 on Python 3.11 / 1.8.0 on Python 3.12+']\n"
+            "required_packages:\n"
+            '- "numpy>=1; python_version >= \'3.11\'"\n'
+            "---\n",
+        )
+        warnings = []
+        checks = bap.skill_runtime_checks([skill], warnings=warnings)
+        self.assertEqual(
+            checks["example"]["requirements"],
+            [
+                "neqsim (>=3.29)",
+                "numpy>=1; python_version >= '3.11'",
+                "requests>=2,<3",
+            ],
+        )
+        self.assertEqual(len(warnings), 2)
+        self.assertTrue(
+            all("example:" in warning and "not checked" in warning for warning in warnings)
+        )
+
     def test_live_requirements_aggregated_and_installed_by_hook(self):
         result = self._build()
         self.assertEqual(result["errors"], [])
@@ -398,7 +453,6 @@ class BuildPluginTest(unittest.TestCase):
         self.assertEqual(
             runtime_checks["neqsim-beta"]["requirements"],
             [
-                "alpha",
                 "msal",
                 "neqsim-skill-gamma",
                 "numpy",
@@ -426,6 +480,37 @@ class BuildPluginTest(unittest.TestCase):
         self.assertTrue(
             all(not Path(source).is_absolute() for source in manifest["sources"])
         )
+
+    def test_runtime_checks_skip_distributions_of_skills_bundled_elsewhere(self):
+        skills = {
+            name: path for name, path in bap.iter_skills(self.spec.skills_roots)
+        }
+        beta = skills["neqsim-beta"]
+        bundled = self.root / "other" / "neqsim-cross"
+        _write(
+            bundled / "SKILL.md",
+            "---\nname: neqsim-cross\ndescription: Cross.\n---\n",
+        )
+        _write(
+            bundled / "pyproject.toml",
+            "[project]\nname = 'neqsim-cross-dist'\nversion = '0'\n",
+        )
+        _write(bundled / "src" / "cross_package" / "__init__.py", "")
+        pyproject = beta / "pyproject.toml"
+        pyproject.write_text(
+            pyproject.read_text(encoding="utf-8").replace(
+                'dependencies = ["alpha",',
+                'dependencies = ["alpha", "neqsim-cross-dist",',
+            ),
+            encoding="utf-8",
+        )
+
+        checks = bap.skill_runtime_checks([beta], [*skills.values(), bundled])[
+            "neqsim-beta"
+        ]
+        self.assertNotIn("neqsim-cross-dist", checks["requirements"])
+        self.assertIn("cross_package", checks["packages"])
+        self.assertIn("neqsim-cross", checks["required_skills"])
 
     def test_core_plugin_has_no_live_requirements(self):
         spec = bap.PluginSpec(
@@ -1654,6 +1739,178 @@ class HookPluginOnlyTest(unittest.TestCase):
             "FAILED distribution:neqsim-missing-distribution",
             self.ns["log"].read_text(encoding="utf-8"),
         )
+
+    def test_import_check_warns_about_invalid_legacy_requirement_and_continues(self):
+        _write(self.root / "skills" / "alpha" / "SKILL.md", "alpha")
+        runtime_checks = {
+            "schema_version": 2,
+            "skills": {
+                "alpha": {
+                    "packages": [],
+                    "requirements": [
+                        "neqsim 3.29 or later (for the mineral buffer)",
+                        "python>=3.0",
+                        "neqsim-missing-distribution>=99",
+                    ],
+                    "required_skills": [],
+                    "missing_skills": [],
+                }
+            },
+        }
+        _write(self.root / "skill-runtime-checks.json", json.dumps(runtime_checks))
+        with self.ns["log"].open("w", encoding="utf-8") as out:
+            ok, failed = self.ns["import_check"](sys.executable, out)
+        self.assertFalse(ok)
+        self.assertEqual(failed, {"distribution:neqsim-missing-distribution"})
+        text = self.ns["log"].read_text(encoding="utf-8")
+        self.assertIn("WARNING invalid requirement", text)
+        self.assertIn("not checked", text)
+        self.assertIn("IMPORT_OK=2 IMPORT_FAILED=1", text)
+
+        runtime_checks["skills"]["alpha"]["requirements"].pop()
+        _write(self.root / "skill-runtime-checks.json", json.dumps(runtime_checks))
+        with self.ns["log"].open("w", encoding="utf-8") as out:
+            self.assertEqual(self.ns["import_check"](sys.executable, out), (True, set()))
+        self.assertIn(
+            "IMPORT_OK=2 IMPORT_FAILED=0",
+            self.ns["log"].read_text(encoding="utf-8"),
+        )
+
+    def test_import_check_skips_requirements_for_bundled_skill_distributions(self):
+        skill_root = self.root / "skills" / "alpha"
+        _write(skill_root / "SKILL.md", "alpha")
+        _write(
+            skill_root / "pyproject.toml",
+            "[project]\nname = 'neqsim-bundled-skill'\n",
+        )
+        _write(skill_root / "src" / "json" / "__init__.py", "")
+        sibling_skill = (
+            self.root.parent
+            / "neqsim-community"
+            / "skills"
+            / "engineering-data"
+            / "cross-plugin-screening"
+        )
+        _write(
+            sibling_skill.parent.parent.parent / "plugin.json",
+            '{"name":"neqsim-community","version":"1.0.0"}',
+        )
+        _write(
+            sibling_skill / "SKILL.md",
+            "---\nname: cross-plugin-screening\ndescription: Synthetic fixture.\n---\n",
+        )
+        _write(
+            sibling_skill / "pyproject.toml",
+            "[project]\nname = 'neqsim-skill-cross-plugin-screening'\n",
+        )
+        _write(sibling_skill / "src" / "json" / "__init__.py", "")
+        runtime_checks = {
+            "schema_version": 2,
+            "skills": {
+                "alpha": {
+                    "packages": ["json", "_neqsim_cross_plugin_missing_module_"],
+                    "requirements": [
+                        "neqsim-bundled-skill>=99",
+                        "neqsim-skill-cross-plugin-screening",
+                        "neqsim-bundled-skill 1.0 or later",
+                        "neqsim-missing-runtime>=1.0",
+                    ],
+                    "required_skills": [],
+                    "missing_skills": [],
+                }
+            },
+        }
+        _write(self.root / "skill-runtime-checks.json", json.dumps(runtime_checks))
+        with self.ns["log"].open("w", encoding="utf-8") as out:
+            self.assertEqual(
+                self.ns["import_check"](sys.executable, out),
+                (
+                    False,
+                    {
+                        "_neqsim_cross_plugin_missing_module_",
+                        "distribution:neqsim-missing-runtime",
+                    },
+                ),
+            )
+        self.assertIn(
+            "IMPORT_FAILED=2",
+            self.ns["log"].read_text(encoding="utf-8"),
+        )
+        self.assertIn(
+            "FAILED _neqsim_cross_plugin_missing_module_",
+            self.ns["log"].read_text(encoding="utf-8"),
+        )
+        self.assertIn(
+            "WARNING invalid requirement 'neqsim-bundled-skill 1.0 or later'",
+            self.ns["log"].read_text(encoding="utf-8"),
+        )
+        self.assertNotIn(
+            "neqsim-skill-cross-plugin-screening",
+            self.ns["log"].read_text(encoding="utf-8"),
+        )
+
+    def test_import_check_verifies_sibling_requirement_without_explicit_import(self):
+        _write(self.root / "skills" / "alpha" / "SKILL.md", "alpha")
+        sibling = self.root.parent / "community"
+        _write(sibling / "plugin.json", '{"name":"community","version":"1"}')
+        skill = sibling / "skills" / "category" / "example"
+        _write(skill / "SKILL.md", "example")
+        _write(skill / "pyproject.toml", "[project]\nname = 'sibling-example'\n")
+        _write(skill / "src" / "_sibling_example_test" / "__init__.py", "")
+        checks = {
+            "schema_version": 2,
+            "skills": {
+                "alpha": {
+                    "packages": [],
+                    "requirements": ["sibling-example"],
+                    "required_skills": [],
+                    "missing_skills": [],
+                }
+            },
+        }
+        _write(self.root / "skill-runtime-checks.json", json.dumps(checks))
+        site = self.root.parent / "test-site"
+        site.mkdir()
+        with mock.patch.dict(os.environ, {"PYTHONPATH": str(site)}):
+            with self.ns["log"].open("w", encoding="utf-8") as out:
+                ok, failed = self.ns["import_check"](sys.executable, out)
+            self.assertFalse(ok)
+            self.assertEqual(failed, {"distribution:sibling-example"})
+            self.ns["write_skill_registry"](sys.executable, "ready", failed)
+            registry = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
+            self.assertEqual(registry["skills"]["alpha"]["status"], "failed")
+
+            _write(site / "_sibling_example_test" / "__init__.py", "")
+            with self.ns["log"].open("w", encoding="utf-8") as out:
+                self.assertEqual(self.ns["import_check"](sys.executable, out), (True, set()))
+
+            _write(
+                site / "_sibling_example_test" / "__init__.py",
+                "raise RuntimeError('broken dependency')\n",
+            )
+            with self.ns["log"].open("w", encoding="utf-8") as out:
+                self.assertEqual(
+                    self.ns["import_check"](sys.executable, out),
+                    (False, {"distribution:sibling-example"}),
+                )
+            self.assertIn("broken dependency", self.ns["log"].read_text(encoding="utf-8"))
+
+            checks["skills"]["alpha"]["requirements"] = [
+                'sibling-example; python_version < "0"'
+            ]
+            (site / "_sibling_example_test" / "__init__.py").unlink()
+            _write(self.root / "skill-runtime-checks.json", json.dumps(checks))
+            with self.ns["log"].open("w", encoding="utf-8") as out:
+                self.assertEqual(self.ns["import_check"](sys.executable, out), (True, set()))
+
+            checks["skills"]["alpha"]["requirements"] = ["sibling-example"]
+            _write(self.root / "skill-runtime-checks.json", json.dumps(checks))
+            (skill / "src" / "_sibling_example_test" / "__init__.py").unlink()
+            with self.ns["log"].open("w", encoding="utf-8") as out:
+                self.assertEqual(
+                    self.ns["import_check"](sys.executable, out),
+                    (False, {"distribution:sibling-example"}),
+                )
 
     def test_import_check_rejects_unbundled_required_skills(self):
         _write(self.root / "skills" / "alpha" / "SKILL.md", "alpha")

@@ -1177,7 +1177,7 @@ class ProcessAutomationTest {
       boolean readOne = false;
       for (SimulationVariable v : vars) {
         try {
-          double val = auto.getVariableValue(v.getAddress(), null);
+          auto.getVariableValue(v.getAddress(), null);
           readOne = true;
           break;
         } catch (Exception e) {

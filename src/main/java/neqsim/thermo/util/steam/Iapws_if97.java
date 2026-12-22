@@ -10,6 +10,13 @@ package neqsim.thermo.util.steam;
  * @author esol
  */
 public final class Iapws_if97 {
+  /** Critical temperature in K. */
+  public static final double TC = 647.096;
+  /** Critical pressure in MPa. */
+  public static final double PC = 22.064;
+  /** Upper pressure limit of Regions 1-3 in MPa. */
+  public static final double MAX_PRESSURE = 100.0;
+
   /** Specific gas constant for water [kJ/(kg*K)]. */
   private static final double R = 0.461526;
 
@@ -57,6 +64,9 @@ public final class Iapws_if97 {
    * @return pressure in MPa
    */
   public static double p4_T(double T) {
+    if (T == TC) {
+      return PC;
+    }
     double theta = T - 0.23855557567849 / (T - 650.17534844798);
     double a = theta * theta + 1167.0521452767 * theta - 724213.16703206;
     double b = -17.073846940092 * theta * theta + 12020.82470247 * theta - 3232555.0322333;
@@ -72,6 +82,9 @@ public final class Iapws_if97 {
    * @return temperature in K
    */
   public static double T4_p(double p) {
+    if (p == PC) {
+      return TC;
+    }
     double beta = Math.pow(p, 0.25);
     double e = beta * beta - 17.073846940092 * beta + 14.91510861353;
     double f = 1167.0521452767 * beta * beta + 12020.82470247 * beta - 4823.2657361591;
@@ -222,8 +235,22 @@ public final class Iapws_if97 {
    * @return specific volume in m^3/kg
    */
   public static double v_pt(double p, double T) {
-    double ts = T4_p(p);
-    if (T <= ts) { // Region 1
+    return v_pt(p, T, isLiquid(p, T));
+  }
+
+  /**
+   * Evaluate a specified IF97 branch, including either endpoint at saturation.
+   *
+   * @param p pressure in MPa
+   * @param T temperature in K
+   * @param liquid true for liquid, false for vapor at saturation
+   * @return specific volume in m3/kg
+   */
+  public static double v_pt(double p, double T, boolean liquid) {
+    if (If97Region3.contains(p, T)) {
+      return If97Region3.at(p, T, liquid).v;
+    }
+    if (liquid) { // Region 1
       double pi = p / 16.53;
       double tau = 1386.0 / T;
       return R * T / p * pi * gamma1_pi(pi, tau) / 1000.0;
@@ -245,8 +272,22 @@ public final class Iapws_if97 {
    * @return enthalpy in kJ/kg
    */
   public static double h_pt(double p, double T) {
-    double ts = T4_p(p);
-    if (T <= ts) { // Region 1
+    return h_pt(p, T, isLiquid(p, T));
+  }
+
+  /**
+   * Evaluate a specified IF97 branch, including either endpoint at saturation.
+   *
+   * @param p pressure in MPa
+   * @param T temperature in K
+   * @param liquid true for liquid, false for vapor at saturation
+   * @return specific enthalpy in kJ/kg
+   */
+  public static double h_pt(double p, double T, boolean liquid) {
+    if (If97Region3.contains(p, T)) {
+      return If97Region3.at(p, T, liquid).h;
+    }
+    if (liquid) { // Region 1
       double pi = p / 16.53;
       double tau = 1386.0 / T;
       return R * T * tau * gamma1_tau(pi, tau);
@@ -268,8 +309,22 @@ public final class Iapws_if97 {
    * @return entropy in kJ/kg/K
    */
   public static double s_pt(double p, double T) {
-    double ts = T4_p(p);
-    if (T <= ts) { // Region 1
+    return s_pt(p, T, isLiquid(p, T));
+  }
+
+  /**
+   * Evaluate a specified IF97 branch, including either endpoint at saturation.
+   *
+   * @param p pressure in MPa
+   * @param T temperature in K
+   * @param liquid true for liquid, false for vapor at saturation
+   * @return specific entropy in kJ/(kg K)
+   */
+  public static double s_pt(double p, double T, boolean liquid) {
+    if (If97Region3.contains(p, T)) {
+      return If97Region3.at(p, T, liquid).s;
+    }
+    if (liquid) { // Region 1
       double pi = p / 16.53;
       double tau = 1386.0 / T;
       double g = gamma1(pi, tau);
@@ -295,8 +350,22 @@ public final class Iapws_if97 {
    * @return specific heat capacity in kJ/kg/K
    */
   public static double cp_pt(double p, double T) {
-    double ts = T4_p(p);
-    if (T <= ts) {
+    return cp_pt(p, T, isLiquid(p, T));
+  }
+
+  /**
+   * Evaluate a specified IF97 branch, including either endpoint at saturation.
+   *
+   * @param p pressure in MPa
+   * @param T temperature in K
+   * @param liquid true for liquid, false for vapor at saturation
+   * @return specific isobaric heat capacity in kJ/(kg K)
+   */
+  public static double cp_pt(double p, double T, boolean liquid) {
+    if (If97Region3.contains(p, T)) {
+      return If97Region3.at(p, T, liquid).cp;
+    }
+    if (liquid) {
       double pi = p / 16.53;
       double tau = 1386.0 / T;
       return -R * tau * tau * gamma1_tautau(pi, tau);
@@ -314,16 +383,31 @@ public final class Iapws_if97 {
    * @return specific isochoric heat capacity [kJ/(kg K)]
    */
   public static double cv_pt(double p, double T) {
-    if (T <= T4_p(p)) {
+    return cv_pt(p, T, isLiquid(p, T));
+  }
+
+  /**
+   * Evaluate a specified IF97 branch, including either endpoint at saturation.
+   *
+   * @param p pressure in MPa
+   * @param T temperature in K
+   * @param liquid true for liquid, false for vapor at saturation
+   * @return specific isochoric heat capacity in kJ/(kg K)
+   */
+  public static double cv_pt(double p, double T, boolean liquid) {
+    if (If97Region3.contains(p, T)) {
+      return If97Region3.at(p, T, liquid).cv;
+    }
+    if (liquid) {
       double pi = p / 16.53;
       double tau = 1386.0 / T;
       double term = gamma1_pi(pi, tau) - tau * gamma1_pitau(pi, tau);
-      return cp_pt(p, T) + R * term * term / gamma1_pipi(pi, tau);
+      return cp_pt(p, T, liquid) + R * term * term / gamma1_pipi(pi, tau);
     }
     double pi = p;
     double tau = 540.0 / T;
     double term = 1.0 + pi * gammar_pi(pi, tau) - tau * pi * gammar_pitau(pi, tau);
-    return cp_pt(p, T) - R * term * term / (1.0 - pi * pi * gammar_pipi(pi, tau));
+    return cp_pt(p, T, liquid) - R * term * term / (1.0 - pi * pi * gammar_pipi(pi, tau));
   }
 
   /**
@@ -371,8 +455,22 @@ public final class Iapws_if97 {
    * @return speed of sound in m/s
    */
   public static double w_pt(double p, double T) {
-    double ts = T4_p(p);
-    if (T <= ts) {
+    return w_pt(p, T, isLiquid(p, T));
+  }
+
+  /**
+   * Evaluate a specified IF97 branch, including either endpoint at saturation.
+   *
+   * @param p pressure in MPa
+   * @param T temperature in K
+   * @param liquid true for liquid, false for vapor at saturation
+   * @return specific sound speed in m/s
+   */
+  public static double w_pt(double p, double T, boolean liquid) {
+    if (If97Region3.contains(p, T)) {
+      return If97Region3.at(p, T, liquid).w;
+    }
+    if (liquid) {
       double pi = p / 16.53;
       double tau = 1386.0 / T;
       double gpi = gamma1_pi(pi, tau);
@@ -416,5 +514,60 @@ public final class Iapws_if97 {
    */
   public static double psat_t(double T) {
     return p4_T(T);
+  }
+
+  /**
+   * Identify the dense-fluid region using the IF97 B23 boundary.
+   *
+   * @param p pressure in MPa
+   * @param t temperature in K
+   * @return true for Region 3
+   */
+  public static boolean isRegion3(double p, double t) {
+    return If97Region3.contains(p, t);
+  }
+
+  /**
+   * Evaluate Eq. 28 directly for a Region 3 density and temperature.
+   *
+   * @param rho density in kg/m³
+   * @param t temperature in K
+   * @return pressure in MPa
+   */
+  public static double region3Pressure(double rho, double t) {
+    return If97Region3.direct(rho, t, false);
+  }
+
+  /**
+   * Evaluate the analytic pressure slope at fixed temperature in Region 3.
+   *
+   * @param rho density in kg/m³
+   * @param t temperature in K
+   * @return pressure derivative in MPa per kg/m³
+   */
+  public static double region3PressureDerivative(double rho, double t) {
+    return If97Region3.direct(rho, t, true);
+  }
+
+  /**
+   * Split the monotone caloric inversion at saturation. Above critical pressure the two endpoints coincide at a regular
+   * single-phase state, so no quality interval is introduced.
+   *
+   * @param p pressure in MPa
+   * @return branch boundary in K
+   */
+  public static double branchTemperature(double p) {
+    return p >= PC ? TC : Math.max(273.15, Math.min(TC, T4_p(p)));
+  }
+
+  /**
+   * Select the liquid branch at saturation, allowing for roundoff in the inverse Region 4 equation.
+   *
+   * @param p pressure in MPa
+   * @param T temperature in K
+   * @return true on the liquid side of the saturation curve
+   */
+  public static boolean isLiquid(double p, double T) {
+    return p >= PC ? T <= TC : T <= T4_p(p) + 1e-9;
   }
 }

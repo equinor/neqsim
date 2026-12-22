@@ -285,7 +285,7 @@ public class BottleneckAnalyzer implements Serializable {
     result.equipmentName = valve.getName();
     result.equipmentType = EquipmentType.VALVE;
 
-    double cv = valve.getCv();
+    valve.getCv();
     double percentOpen = valve.getPercentValveOpening();
 
     result.currentValue = percentOpen;

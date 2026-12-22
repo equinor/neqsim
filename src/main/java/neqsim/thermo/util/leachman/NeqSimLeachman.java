@@ -120,6 +120,52 @@ public class NeqSimLeachman {
   }
 
   /**
+   * Check whether a subcritical hydrogen TP flash has only a vapor root. Call on the vapor trial after init(0).
+   *
+   * <p>
+   * The liquid spinodal is the pressure minimum on the dense side of the subcritical isotherm. Locate it from the sign
+   * of the analytic isothermal pressure derivative in the Leachman et al. Helmholtz EOS (J. Phys. Chem. Ref. Data 38,
+   * 721-748, 2009, doi:10.1063/1.3160306). Below this minimum the liquid trial has no root. Above it, retain the
+   * ordinary Gibbs comparison, even when the vapor itself is mechanically stable.
+   * </p>
+   *
+   * @return true only for a stable vapor that reproduces the specified pressure below the dense branch
+   */
+  public boolean hasOnlyVaporRoot() {
+    double temperature = phase.getTemperature();
+    double target = phase.getPressure() * 100.0;
+    if (!(temperature > 0.0 && temperature < Leachman.Tc && target > 0.0)) {
+      return false;
+    }
+    double lower = Leachman.Dc;
+    double upper = 2.0 * Leachman.Dc;
+    // The dense branch starts at Dc. Very close to Tc the rounded model constants may already
+    // give a positive slope at Dc. In that case the minimum approaches the lower endpoint.
+    if (!(pressureResidual(temperature, lower, target) > 0.0) || !Double.isFinite(Leachman.dPdDsave)
+        || !(pressureResidual(temperature, upper, target) > 0.0) || !(Leachman.dPdDsave > 0.0)) {
+      return false;
+    }
+    double tolerance = Math.max(1.0e-10, target * 1.0e-10);
+    // Halving the density interval 32 times places the minimum to within 4e-9 mol/L.
+    for (int step = 0; step < 32; step++) {
+      double middle = 0.5 * (lower + upper);
+      if (!(pressureResidual(temperature, middle, target) > tolerance) || !Double.isFinite(Leachman.dPdDsave)) {
+        return false;
+      }
+      if (Leachman.dPdDsave > 0.0) {
+        upper = middle;
+      } else {
+        lower = middle;
+      }
+    }
+    doubleW density = new doubleW(0.0);
+    intW error = new intW(0);
+    Leachman.DensityLeachman(0, temperature, target, density, error, new StringW(""));
+    return error.val == 0 && density.val > 0.0 && density.val < Leachman.Dc
+        && Math.abs(pressureResidual(temperature, density.val, target)) <= tolerance && Leachman.dPdDsave > 0.0;
+  }
+
+  /**
    * Finds the highest mechanically stable density root above the critical density. The scan is deliberately independent
    * of {@link Leachman#DensityLeachman(int, double, double, doubleW, intW, StringW)} because that routine may restart
    * on the vapor branch and return its ideal-gas fallback after a failed liquid iteration.
@@ -341,7 +387,6 @@ public class NeqSimLeachman {
     // Create and initialize a 4x4 array for the derivatives.
     // Assuming doubleW is a simple wrapper with a public field 'val'.
     int rows = 4;
-    int cols = 4;
     doubleW[] a0 = new doubleW[rows];
     for (int i = 0; i < rows; i++) {
       a0[i] = new doubleW(0.0);

@@ -31,6 +31,28 @@ NeqSim reports distance-to-surge with `Compressor.getDistanceToSurge()`. Positiv
 
 ### Anti-surge control line and recycle energy penalty
 
+Use `AntiSurgeRecycleCalculator.solve()` rather than the deprecated, non-solving
+`Compressor.solveAntiSurge()`. Each call starts from the supplied fresh stream,
+not the previous mixed suction. Check convergence and the returned recycle mass
+flow (kg/h). This ideal cooled return does not calculate valve travel.
+
+For common-shaft turndown, use `CompressorShaft.solveSpeed` with a callback
+that solves each stage in order at each trial speed, passing **net** mass
+and floating discharge pressure to the next intercooled stage. The bracket
+selects one solution, not necessarily the lowest-power solution. Nonlinear
+flowsheets can have multiple roots; compare independent starts and smaller
+brackets. `AntiSurgeRecycleCalculatorTest` compares 100/85/70/55/40% with a
+70-to-40% jump at 150 bara and 10% margin for three ideal cold returns.
+Agreement for this synthetic train does not establish uniqueness for physical
+valve loops with different inventories or starting states.
+
+In `runDynamic`, a declared `surgeMargin` loop on a valve directly downstream
+of a splitter raises a warning for a prescribed split or an open valve with
+no forward flow at a transient sample. Inspect `warnings` and the quality
+gate even on a successful run. A zero initial branch flow can prevent valve
+flow from starting; check the split, pressure difference and valve sizing.
+The diagnostic does not change hydraulic boundary conditions.
+
 The anti-surge **control line** sits a fixed flow margin to the right of the surge
 line — it is the line the controller actually acts on. NeqSim exposes it as a
 first-class concept on `Compressor` (operating-point schema `1.1`):

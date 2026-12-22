@@ -61,8 +61,25 @@ System.out.println("Liquid holdup: " + liquidHoldup);
 
 ## Mukherjee-Brill Correlation
 
-The Mukherjee-Brill (1985) correlation extends the Beggs-Brill approach with improved
-holdup predictions for all pipe inclinations and an updated flow pattern map.
+Mukherjee and Brill (1985), *Pressure Drop Correlations for Inclined Two-Phase
+Flow*, equation (10) and Table 1, give the following liquid holdup.
+
+$$
+H_L = \exp\left[(C_1+C_2\sin\theta+C_3\sin^2\theta+C_4 N_L^2)
+\frac{N_{gv}^{C_5}}{N_{Lv}^{C_6}}\right]
+$$
+
+The gas velocity number multiplies the bracket through its power. With
+$N_{Lv}=1.73$, $N_{gv}=18.8$, $N_L=0.0027$ and $\sin\theta=0.01$, the
+uphill coefficients give $H_L=0.271013$. The pipe retains its no-slip lower
+bound and reports the last computed segment through `getLiquidHoldup()`.
+
+For Mukherjee-Brill holdup, compare the final segment with the local gas and liquid
+velocity numbers. Horizontal and uphill flow share coefficients. Downhill flow
+uses separate stratified and non-stratified sets. In wet condensate with both
+oil and water present, this correlation uses gas and oil only. Treat the result
+as a two-phase screen. Beggs-Brill mixture viscosity profiles use cP.
+
 
 ### Flow Patterns
 
@@ -166,7 +183,7 @@ increment) for integration with plotting tools:
 |--------|---------|-------------|
 | `getPressureProfile()` | `double[]` | All three |
 | `getTemperatureProfile()` | `double[]` | All three |
-| `getLiquidHoldup()` | `double` | HagedornBrown, MukherjeeAndBrill |
+| `getLiquidHoldup()` | `double` | BeggsAndBrills, HagedornBrown, MukherjeeAndBrill |
 | `getFlowPatternProfile()` | `List<String>` | MukherjeeAndBrill only |
 | `getFlowPattern()` | `String` | MukherjeeAndBrill |
 | `getFlowPatternEnum()` | `FlowPattern` | MukherjeeAndBrill |

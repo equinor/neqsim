@@ -233,10 +233,11 @@ engineering approval.
 `phase0EvidenceInventory` adds source-counted Java and real-protocol test inventories, eight MCP
 guide paths, acceptance fixtures and their bounded baseline contract, the campaign matrix, and a
 runtime reconciliation of `getBenchmarkTrust`. Its `complete` flag remains false: all 74 tools
-have coverage records, but only 20 have tool-specific trust pages; 50 generic-fallback tools have
-bounded `CONTRACT_TESTED` evidence and 4 remain `CONFIRMED_GAP`. Test presence is not test
+have coverage records, but only 20 have tool-specific trust pages; all 54 generic-fallback tools have
+bounded `CONTRACT_TESTED` evidence and none remain `CONFIRMED_GAP`. Scientific validation remains
+incomplete outside each tool's explicitly bounded evidence. Test presence is not test
 execution, and generic `TESTED` maturity is not a benchmark, accuracy,
-applicability, or no-limitations claim. The default 280 KiB transport response-size guard retains both
+applicability, or no-limitations claim. The default 300 KiB transport response-size guard retains both
 `implementationInventory` and `phase0EvidenceInventory` when larger capability-catalog sections
 must be omitted.
 
@@ -375,6 +376,16 @@ models, and returns HAZOP rows with simulation evidence.
 Use `getExample` with category `safety` and name `hazop-study` for a complete
 template. Use `getSchema` with tool name `run_hazop` for JSON Schema.
 
+Inventory 1.51 classifies this surface as `CONTRACT_TESTED` for bounded
+first-pass HAZOP preparation through the canonical `ProcessSystem`, existing
+failure-mode/worksheet machinery, normal access enforcement, and packaged MCP
+transport. The classification does not establish source/tag/model fidelity;
+hazard, node, deviation, cause, consequence, safeguard, action, or scenario
+completeness; numerical or risk accuracy; standards applicability or
+conformance; safe operating limits; plant or control authority; certification;
+workshop completion; or accountable HAZOP/process-safety approval. See
+`docs/evidence/HAZOP_STUDY_CONTRACT.md`.
+
 ---
 
 ## `manageModel` — Reusable Process Models
@@ -478,6 +489,25 @@ Accepting tools: `runProcess`, `validateInput`, `listSimulationUnits`,
 `listUnitVariables`, `getSimulationVariable`, `setSimulationVariable`,
 `saveSimulationState`, `diagnoseAutomation`, `getAutomationLearningReport`,
 `getAdjustableParameters`, `runProcessLoop`.
+
+`getSimulationVariable` accepts a single dot-notation address or a JSON array encoded
+as a string in `address`. Each of the 1–64 objects has an `address` and an optional
+`unit` overriding the call’s default. All rows use one solved model. Check `status`
+and `data.failedCount` before consuming `data.readings`. Failed rows have a code
+and no value. Successful rows retain their order even if another lookup fails.
+
+Use the same registered `modelId` as `processJson` for `listSimulationUnits`,
+`listUnitVariables` and `getSimulationVariable`. Sequential calls reuse the solved
+flowsheet while it remains cached for the same caller and revision. A revision
+invalidates the solve. Discover the addresses again if equipment or outlets change.
+Inline definitions still run independently on each call.
+
+Use the exact `address` and `defaultUnit` returned by `listUnitVariables`. For
+example, a two-phase separator exposes `HP Sep.liquidOutStream.flowRate`.
+A three-phase separator exposes `HP Sep.oilOutStream.flowRate` and
+`HP Sep.waterOutStream.flowRate`. The oil row can be named `HP Sep.liquidOut`
+in the compact report. A report label or JSON connection such as `HP Sep.oil`
+is not a variable address.
 
 ---
 
@@ -803,6 +833,12 @@ C10+ mass of 320 g/mol. Omit fit to leave it fixed. Set massSource to
 measured only for a reported mass. Initial methane to plus-group kij
 defaults to zero.
 
+For a gas or condensate without a resolved bubble point, omit `fit`, `lab`
+and `flashLabMolPct`. The component split and E300 deck remain available
+with a warning, and `pbBara`, `gor`, `bo` and `pbDensityKgM3` are null.
+`upperDewBara` is returned only if the dry sample passes the CVD upper
+dew equilibrium checks. No wet dew point is inferred.
+
 With fit present, a bounded two-variable Newton iteration rebuilds the fluid
 and recomputes the single flash for each perturbation. Acceptance requires
 absolute residuals below 0.01 bara and 0.01 standard m³/m³. Fitting this
@@ -817,3 +853,11 @@ and gas gravity (0.882 versus 0.885). Flash composition errors are predicted
 minus observed mole percentage points after aggregating the plus groups.
 The result includes cut properties and an E300 deck with RTEMP. The regression
 test reimports that deck and compares bubble pressure and GOR.
+
+Inventory 1.53 qualifies only this public bottle, its same-bottle holdouts,
+deterministic runner behavior, fail-closed admission and E300 replay as a
+bounded `CONTRACT_TESTED` record. It does not establish uncertainty, an
+independent hold-out bottle, other fluids or EOS/lumping choices, general
+thermodynamic accuracy, portable-storage completeness, facility applicability,
+or accountable engineering approval. See the
+[fluid-characterization evidence](evidence/FLUID_CHARACTERIZATION_CONTRACT.md).

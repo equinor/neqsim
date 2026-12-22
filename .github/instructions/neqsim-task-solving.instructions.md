@@ -5,9 +5,10 @@ applyTo: "**"
 
 # Solving a NeqSim engineering task
 
-A quick answer needs no ceremony: give the result with units, assumptions and a validation note.
-Anything that is a study, design, screening, comparison, notebook or report is a **task** and follows
-this workflow. Do not improvise your own folder layout or report format.
+A quick answer can include a bounded, low-consequence screening or comparison: give results
+with units, assumptions, validation and limitations. Use the full workflow for substantial or
+explicitly requested studies, design, safety/compliance decisions, and notebook or report deliverables.
+Do not treat a screening result as a design approval.
 
 ## Route first
 
@@ -39,9 +40,10 @@ this workflow. Do not improvise your own folder layout or report format.
    or P&ID unavailable. Check installed data-source agents (STID, PDM, plant data) against the request and
    record each in `results.json` `agent_workflow_plan.evidence_sources`.
 3. **Step 2, analysis:** scripts and notebooks run end to end in this folder (never unexecuted).
-   Use an MCP tool for a single calculation; write Python only for loops, plots, state or notebooks.
+   Prefer an appropriate MCP tool for a single calculation; use reproducible Python or Java
+   when it better fits the request. Record the source and version used.
    Validate against independent data or a hand calculation; for Standard/Comprehensive tasks also run
-   Monte Carlo P10/P50/P90 with a tornado, an ISO 31000 risk register and
+   decision-relevant uncertainty analysis, an ISO 31000 risk register and
    `-m consistency_checker <task>` before the report. Every flow diagram passes `neqsim pfd-check`.
 4. **`results.json`** passes `-m validate_task_results <task>`; `assumptions` and `data_gaps` are always
    filled (`data_gaps` entries are objects with `gap`, `source`, `status`, `assumed`, `effect`;
@@ -56,6 +58,24 @@ this workflow. Do not improvise your own folder layout or report format.
    `results.json` `improvements` (or state that nothing was needed). Offer
    `neqsim file-issue <task>` for NeqSim gaps; file only with the user's authorization and remove private
    task data first.
+
+## Protect quality gates and the audit trail
+
+- **Never weaken `study_config.yaml` `quality_gates` to make a task pass** (no `skip`/`optional`, no lower
+  `minimum_figures`, no removed keys). A gate is waived only on the user's explicit request or approval,
+  obtained before the edit, and recorded in `results.json` `gate_waivers` (`gate`, `reason`,
+  `approved_by`). An explicit gate selection in a user-supplied initial configuration is approval for
+  that selection; record its source and rationale without asking again. Do not infer approval from
+  silence or a generic request for a smaller task. Later changes to the agreed gates still require
+  prior user approval. A gate that cannot be met is a limitation to report, not a setting to change.
+- Keep the configuration consistent: a script-backed study (`notebooks.required: false`) still has
+  `quality_gates.notebook_execution`; surface that conflict to the user instead of relaxing the gate.
+- **`user_input.md` is append-only.** Never delete, recreate or overwrite it, and never edit the seeded
+  original prompt. Append corrections to its section 6 (Corrections) with the wrong text, the verbatim
+  correct text, who corrected it and when.
+- A denied edit is not applied: do not retry it by another route. After a failed or partly denied
+  patch, re-read the files to see what landed. In the answer, list applied and attempted-but-not-applied
+  changes separately, name destructive actions literally, and report remaining inconsistencies.
 
 ## Without a NeqSim checkout
 

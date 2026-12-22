@@ -98,6 +98,96 @@ public class DiffusivityModelsTest {
     }
   }
 
+  /**
+   * Check the Wilke-Chang solvent input on the 10/90 molar mixture. The cP targets are rounded evaluations of the
+   * n-heptane fit documented in the component database guide, including the 10 bara pressure factor.
+   * PureLiquidViscosityDataTest separately checks measurements excluded from that fit.
+   */
+  @Test
+  void wilkeChangUsesHeptaneLiquidViscosity() {
+    SystemInterface oil = new SystemSrkEos(293.15, 10.0);
+    oil.addComponent("n-hexane", 0.1);
+    oil.addComponent("n-heptane", 0.9);
+    oil.setMixingRule("classic");
+    ThermodynamicOperations ops = new ThermodynamicOperations(oil);
+    double previous = 0.0;
+    double[] temperatures = {273.15, 293.15, 313.15};
+    double[] solventCp = {0.5266, 0.4151, 0.3362};
+    for (int k = 0; k < temperatures.length; k++) {
+      oil.setTemperature(temperatures[k]);
+      ops.TPflash();
+      PhysicalProperties properties = oil.getPhase("oil").getPhysicalProperties();
+      properties.setDiffusionCoefficientModel("Wilke-Chang");
+      oil.initPhysicalProperties();
+      assertEquals(solventCp[k], properties.getPureComponentViscosity(1), 0.001);
+
+      // Wilke and Chang (1955), Correlation of Diffusion Coefficients in Dilute Solutions,
+      // AIChE J. 1, 264-270, DOI 10.1002/aic.690010222.
+      // Check the limiting direction before the binary composition correction. The model uses the
+      // normal-density volume estimate (cm3/mol) and phi = 1 for n-heptane. Convert cm2/s to m2/s.
+      double volume = 86.177 / 0.664;
+      double expected = 7.4e-12 * Math.sqrt(100.205) * temperatures[k] / (solventCp[k] * Math.pow(volume, 0.6));
+      double binary = properties.getDiffusionCoefficient("n-hexane", "n-heptane");
+      assertTrue(binary > previous);
+      previous = binary;
+      assertEquals(expected, properties.diffusivityCalc.calcBinaryDiffusionCoefficient(0, 1, 0), expected * 0.005);
+    }
+  }
+
+  /** Compare the pressure factor with an independent liquid flash on both sides of 10 bara. */
+  @Test
+  void liquidPressureCorrectionFollowsIsothermalCompression() {
+    SystemInterface oil = new SystemSrkEos(298.15, 1.0);
+    oil.addComponent("n-hexane", 0.1);
+    oil.addComponent("n-heptane", 0.9);
+    oil.setMixingRule("classic");
+    ThermodynamicOperations ops = new ThermodynamicOperations(oil);
+    ops.TPflash();
+    double referenceDensity = oil.getPhase("oil").getDensity();
+    for (double pressure : new double[] {1.0, 9.99, 10.0, 10.01, 100.0, 200.0, 10.0}) {
+      oil.setPressure(pressure);
+      ops.TPflash();
+      PhysicalProperties properties = oil.getPhase("oil").getPhysicalProperties();
+      properties.setDiffusionCoefficientModel("Hayduk-Minhas");
+      oil.initPhysicalProperties();
+      double base = properties.getDiffusionCoefficient("n-hexane", "n-heptane");
+      double density = oil.getPhase("oil").getDensity();
+      double expected = referenceDensity / density;
+      properties.setDiffusionCoefficientModel("High Pressure");
+      oil.initPhysicalProperties();
+      double corrected = properties.getDiffusionCoefficient("n-hexane", "n-heptane");
+      assertEquals(expected, corrected / base, 1e-8, "Liquid diffusion factor at " + pressure + " bara");
+      assertTrue(corrected > 0.9 * base && corrected <= base);
+      assertEquals(pressure, oil.getPhase("oil").getPressure(), 1e-10);
+      assertEquals(density, oil.getPhase("oil").getDensity(), 1e-8);
+      assertEquals(0.9, oil.getPhase("oil").getComponent(1).getx(), 1e-10);
+    }
+  }
+
+  /** Verify that rebinding a copied model uses the new solvent properties and leaves the original intact. */
+  @Test
+  void clonedPressureModelKeepsItsOwnBaseCorrelation() {
+    SystemInterface oil = new SystemSrkEos(298.15, 10.0);
+    oil.addComponent("n-hexane", 0.1);
+    oil.addComponent("n-heptane", 0.9);
+    oil.setMixingRule("classic");
+    new ThermodynamicOperations(oil).TPflash();
+    oil.initPhysicalProperties();
+    HighPressureDiffusivity model = new HighPressureDiffusivity(oil.getPhase("oil").getPhysicalProperties());
+    double original = model.calcBinaryDiffusionCoefficient(0, 1, 0);
+    SystemInterface hot = oil.clone();
+    hot.setTemperature(320.0);
+    hot.setPressure(100.0);
+    new ThermodynamicOperations(hot).TPflash();
+    hot.initPhysicalProperties();
+    PhysicalProperties properties = hot.getPhase("oil").getPhysicalProperties();
+    HighPressureDiffusivity copy = model.clone();
+    copy.setPhase(properties);
+    double expected = new HighPressureDiffusivity(properties).calcBinaryDiffusionCoefficient(0, 1, 0);
+    assertEquals(expected, copy.calcBinaryDiffusionCoefficient(0, 1, 0), 1e-18);
+    assertEquals(original, model.calcBinaryDiffusionCoefficient(0, 1, 0), 1e-18);
+  }
+
   @Test
   void testHighPressureDiffusivity() {
     ThermodynamicOperations ops = new ThermodynamicOperations(highPressureSystem);
