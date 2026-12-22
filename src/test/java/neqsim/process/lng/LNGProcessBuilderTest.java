@@ -222,14 +222,8 @@ class LNGProcessBuilderTest {
       assertEquals(totalDutyKW, hotCurve[lastPoint][0], 1.0, exchanger.getName() + " hot composite duty");
       assertTrue(exchanger.getCompositeCurveDutyResidualKW() <= 1.0e-3,
           exchanger.getName() + " composite endpoints must close after solver-duty reconciliation");
-      if (exchanger.getName().contains("propane precooler")) {
-        assertFalse(exchanger.isCompositeCurveClosureValid(),
-            exchanger.getName() + " profile/solver mismatch must remain visible");
-        assertTrue(exchanger.getCompositeCurveProfileCorrectionFraction() > 1.0e-3,
-            exchanger.getName() + " must report nontrivial profile correction");
-      } else {
-        assertTrue(exchanger.isCompositeCurveClosureValid(), exchanger.getName() + " composite curve");
-      }
+      assertTrue(exchanger.isCompositeCurveClosureValid(), exchanger.getName() + " composite curve");
+      assertEquals(0.0, exchanger.getCompositeCurveProfileCorrectionFraction(), 1.0e-6, exchanger.getName());
       assertTrue(exchanger.isExergyBalanceValid(), exchanger.getName() + " exergy balance should be valid");
       exchangerExergySumKW += exchanger.getTotalExergyDestruction();
     }

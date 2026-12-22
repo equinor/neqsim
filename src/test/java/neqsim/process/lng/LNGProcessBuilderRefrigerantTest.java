@@ -55,11 +55,22 @@ public class LNGProcessBuilderRefrigerantTest {
         .setRefrigerantDischargePressure(45.0).build();
   }
 
-  /** The original energy screening point actually returned to 1 bara. Keep the published band unchanged. */
+  /** The 1 bara SMR case matches the energy band despite a cold-end temperature cross. */
   @Test
-  void calibratedRefrigerantLandsInsideThePublishedBand() {
-    LNGProcessModel.Result result = smrAtPressure(1.0).run();
-    assertTrue(result.isTemperatureApproachValid());
+  void energyInsideThePublishedBandDoesNotQualifyCrossedSmr() {
+    LNGProcessModel model = smrAtPressure(1.0);
+    LNGProcessModel.Result result = model.run();
+    // Compare the feed outlet directly with the JT return entering the cold end.
+    var exchanger = model.getCryogenicHeatExchangers().get(0);
+    double coldEndApproach = exchanger.getOutTemperature(0) - exchanger.getInTemperature(2);
+    assertTrue(coldEndApproach < 0.0, "expected a cold-end temperature cross");
+    assertEquals(coldEndApproach, result.getMinimumInternalTemperatureApproachC(), 1.0e-6);
+    assertFalse(result.isTemperatureApproachValid());
+    LNGProcessBenchmark.Assessment assessment = result.assessBenchmark();
+    assertTrue(assessment.isEnergyWithinRange());
+    assertFalse(assessment.isTemperatureApproachValid());
+    assertFalse(assessment.isWithinRange());
+
     double specificEnergy = result.getSpecificEnergyKWhPerKgLNG();
     LNGProcessBenchmark.Benchmark band = LNGProcessBenchmark.get(LNGProcessCycle.SMR);
 
