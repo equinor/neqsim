@@ -922,8 +922,7 @@ public class TubingPerformance extends Pipeline {
       // Hasan-Kabir uses drift-flux model
       double C0 = 1.2; // Distribution coefficient
       double vd = 1.53
-          * Math.pow(ThermodynamicConstantsInterface.gravity * sigma * (rhoL - rhoG) / (rhoL * rhoL + 1e-10), 0.25); //
-          * Drift
+          * Math.pow(ThermodynamicConstantsInterface.gravity * sigma * (rhoL - rhoG) / (rhoL * rhoL + 1e-10), 0.25); // Drift
       // velocity
 
       double lambdaL = vsL / (vm + 1e-10);
