@@ -37,8 +37,8 @@ class PitzerCo2PureWaterPressureAssessmentTest {
    */
   @Test
   void independentPureWaterIsothermReportsPressureResidualWithoutFitting() throws Exception {
-    List<NeutralGasBrineQualificationAssessmentTest.SourceRow> references =
-        NeutralGasBrineQualificationAssessmentTest.load(FIXTURE);
+    List<NeutralGasBrineQualificationAssessmentTest.SourceRow> references = NeutralGasBrineQualificationAssessmentTest
+        .load(FIXTURE);
     assertEquals(131, references.size(), "complete Guo source family");
     List<Map<String, Object>> report = new ArrayList<Map<String, Object>>();
 
@@ -51,13 +51,12 @@ class PitzerCo2PureWaterPressureAssessmentTest {
       double measuredMolality = reference.number("co2_molality_mol_per_kg_water");
       SystemPitzer system = createSystem(temperature, measuredPressureBara, measuredMolality);
       ElectrolytePhaseBoundaryResult result = new ThermodynamicOperations(system)
-          .electrolytePhaseBoundaryPressureFlash(PhaseType.GAS, MINIMUM_PRESSURE_BARA, MAXIMUM_PRESSURE_BARA, 0.1,
-              40);
+          .electrolytePhaseBoundaryPressureFlash(PhaseType.GAS, MINIMUM_PRESSURE_BARA, MAXIMUM_PRESSURE_BARA, 0.1, 40);
       double calculatedPressureBara = result.getBoundaryValue();
 
       assertEquals(PhaseType.GAS, result.getTargetPhase(), reference.id());
-      assertTrue(calculatedPressureBara > MINIMUM_PRESSURE_BARA
-          && calculatedPressureBara < MAXIMUM_PRESSURE_BARA, reference.id());
+      assertTrue(calculatedPressureBara > MINIMUM_PRESSURE_BARA && calculatedPressureBara < MAXIMUM_PRESSURE_BARA,
+          reference.id());
       assertTrue(result.getBracketWidth() <= 0.1, reference.id());
       assertTrue(result.getTargetPhaseFraction() > 1.0e-10, reference.id());
       assertTrue(result.getMaximumMaterialBalanceResidual() <= 1.0e-7, reference.id());
@@ -78,8 +77,8 @@ class PitzerCo2PureWaterPressureAssessmentTest {
       row.put("source_pressure_bara", measuredPressureBara);
       row.put("source_co2_molality_mol_per_kg_water", measuredMolality);
       row.put("source_page_ref", reference.value("source_page_ref"));
-      row.put("source_co2_liquid_mole_fraction", measuredMolality
-          / (measuredMolality + 1.0 / IapwsHenryLaw.WATER_MOLAR_MASS_KG_PER_MOL));
+      row.put("source_co2_liquid_mole_fraction",
+          measuredMolality / (measuredMolality + 1.0 / IapwsHenryLaw.WATER_MOLAR_MASS_KG_PER_MOL));
       NeutralGasBrineQualificationAssessmentTest.observation(row, measuredPressureBara, calculatedPressureBara);
       row.put("observed_to_model_pressure_ratio", measuredPressureBara / calculatedPressureBara);
       row.put("required_log_pressure_correction", Math.log(measuredPressureBara / calculatedPressureBara));
@@ -97,8 +96,8 @@ class PitzerCo2PureWaterPressureAssessmentTest {
     }
 
     assertEquals(8, report.size(), "predeclared 313.15 K pressure matrix");
-    NeutralGasBrineQualificationAssessmentTest.writeReport(
-        "pitzer-co2-guo2014-pure-water-pressure-holdout", report, STATUS);
+    NeutralGasBrineQualificationAssessmentTest.writeReport("pitzer-co2-guo2014-pure-water-pressure-holdout", report,
+        STATUS);
   }
 
   /**
