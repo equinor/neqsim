@@ -21,6 +21,12 @@ permissions:
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Core release tag to publish (must match the POM version)"
+        required: true
+        type: string
 
 env:
   IMAGE: ghcr.io/equinor/neqsim
@@ -38,15 +44,24 @@ jobs:
       - name: Compare release tag with core version
         id: version
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$GITHUB_REF_NAME" != "$DEFAULT_BRANCH" ]]; then
+            echo "::error::Manual image publication must run from the default branch ($DEFAULT_BRANCH)."
+            exit 1
+          fi
           core=$(python3 -c 'import sys, xml.etree.ElementTree as ET; v = ET.parse("pom.xml").getroot().findtext("{http://maven.apache.org/POM/4.0.0}properties/{http://maven.apache.org/POM/4.0.0}revision"); sys.exit("Missing core revision") if not v or not v.strip() else print(v.strip())')
           if [[ -z "$RELEASE_TAG" ]]; then
             echo "::error::Release tag is missing."
             exit 1
           fi
           if [[ "${RELEASE_TAG#v}" == "$core" ]]; then
+            echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
             echo "publish=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "::error::Release tag $RELEASE_TAG does not match core $core."
+            exit 1
           else
             echo "Skipping core image: release tag $RELEASE_TAG does not match core $core."
             echo "publish=false" >> "$GITHUB_OUTPUT"
@@ -82,8 +97,8 @@ jobs:
           images: ${{ env.IMAGE }}
           flavor: latest=false
           tags: |
-            type=raw,value=latest,enable=${{ !github.event.release.prerelease && !contains(github.event.release.tag_name, '-') }}
-            type=ref,event=tag
+            type=raw,value=latest,enable=${{ github.event_name == 'release' && !github.event.release.prerelease && !contains(github.event.release.tag_name, '-') }}
+            type=raw,value=${{ needs.check_core_release.outputs.release_tag }}
             type=sha,format=short
 
       - name: Build and push
