@@ -387,8 +387,8 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
    * Finds the pressure where the fluid fills the tank at constant temperature.
    *
    * <p>
-   * The rigid tank on the untranslated volume uses the TV flash. The other cases solve for pressure with TP flashes. The
-   * fluid volume falls and the pore volume rises with pressure, so there is one solution.
+   * The rigid tank on the untranslated volume uses the TV flash. The other cases solve for pressure with TP flashes.
+   * The fluid volume falls and the pore volume rises with pressure, so there is one solution.
    * </p>
    */
   private void closeTankVolume() {
