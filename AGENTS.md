@@ -197,8 +197,9 @@ and `@code-review` for independent code review. Commands and blocking rules live
 
 ## Solving engineering tasks
 
-Use the `solve-task` agent; its workflow is the `neqsim-task-workflow` skill (load per phase).
-Non-negotiables:
+For substantial or explicitly requested studies, design, safety/compliance decisions, and
+notebook or report deliverables, use the `solve-task` agent and its `neqsim-task-workflow` skill.
+For these formal tasks:
 
 1. **Create the task folder first:** `neqsim new-task "title" --type X --author "Name" --prompt "<verbatim request>"`
   (`neqsim` not found → `<python> -m neqsim_cli ...`, same arguments). Root:
@@ -240,7 +241,8 @@ Non-negotiables:
    a form is not a filed issue. Details: `neqsim-task-workflow` §6.4.
 8. Close with a privacy-safe `docs/development/TASK_LOG.md` entry.
 
-Quick tasks skip the ceremony: answer with units, assumptions and a validation note.
+Quick answers can include bounded, low-consequence screenings or comparisons: provide units,
+assumptions, validation and limitations, and do not present screening as design approval.
 
 ## Token budget (every call resends the whole context)
 
