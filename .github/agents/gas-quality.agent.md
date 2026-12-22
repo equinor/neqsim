@@ -228,7 +228,7 @@ double z = iso12213.getValue("CompressionFactor");
 ```
 
 ## Shared Skills
-- Java 8 rules: See `neqsim-java8-rules` skill for forbidden features
+- Java rules: See `neqsim-java-rules` skill for module-specific targets
 - API patterns: See `neqsim-api-patterns` skill for fluid creation
 - CCS/hydrogen: See `neqsim-ccs-hydrogen` skill for H2 blending analysis
 - Standards: See `neqsim-standards-lookup` skill for standards database
@@ -241,7 +241,7 @@ Do NOT assume API patterns — check constructors, method names, and parameter t
 `neqsim.standards.salescontract` — for gas sales agreement compliance.
 
 ## Shared Skills
-- Java 8 rules: See `neqsim-java8-rules` skill
+- Java rules: See `neqsim-java-rules` skill
 - API patterns: See `neqsim-api-patterns` skill for fluid/equipment usage
 
 ## Code Verification for Documentation

@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.UUID;
 import com.google.gson.GsonBuilder;
 import neqsim.process.electricaldesign.pipeline.PipelineElectricalDesign;
+import neqsim.process.equipment.capacity.CapacityConstraint;
+import neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.util.heattransfer.BarePipeSurfaceTemperature;
 import neqsim.process.util.monitor.PipeBeggsBrillsResponse;
@@ -4731,15 +4733,26 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     if (getInletStream() == null) {
       throw new IllegalStateException("Cannot auto-size pipeline without inlet stream");
     }
-
-    // Run the pipeline first to establish operating conditions
-    run();
+    if (getMechanicalDesign() == null) {
+      initMechanicalDesign();
+    }
+    if (!Double.isFinite(safetyFactor) || safetyFactor <= 1.0) {
+      throw new IllegalArgumentException("safetyFactor must be finite and greater than 1.0");
+    }
 
     // Calculate optimal diameter based on velocity criteria
-    double volumetricFlowRate = getInletStream().getFluid().getFlowRate("m3/sec");
+    SystemInterface inletFluid = getInletStream().getFluid().clone();
+    inletFluid.initThermoProperties();
+    double volumetricFlowRate = inletFluid.getFlowRate("m3/sec");
+    if (!Double.isFinite(volumetricFlowRate)) {
+      throw new IllegalStateException("Cannot auto-size pipeline with non-finite inlet volume flow");
+    }
+    if (volumetricFlowRate < 0.0) {
+      throw new IllegalArgumentException("Cannot auto-size pipeline with negative inlet volume flow");
+    }
 
     // Handle zero flow case - use minimum default diameter
-    if (Double.isNaN(volumetricFlowRate) || volumetricFlowRate <= 0) {
+    if (volumetricFlowRate == 0.0) {
       // For zero-flow pipe, set reasonable minimum design values
       double minDesignDiameter = 0.0254 * 2.0; // 2 inch minimum
       setDiameter(minDesignDiameter);
@@ -4749,9 +4762,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
       getMechanicalDesign().maxDesignVolumeFlow = 100.0 * safetyFactor; // 100 m3/hr default
       getMechanicalDesign().maxDesignPressureDrop = 1.0; // 1 bar default
 
-      // Clear and reinitialize capacity constraints with new design values
-      clearCapacityConstraints();
-      initializeCapacityConstraints();
+      reinitializeCapacityConstraintsPreservingCustom();
 
       autoSized = true;
       return;
@@ -4759,11 +4770,10 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
 
     // Target velocity depends on fluid type (gas vs liquid)
     double targetVelocity;
-    if (getInletStream().getFluid().hasPhaseType("gas") && !getInletStream().getFluid().hasPhaseType("oil")
-        && !getInletStream().getFluid().hasPhaseType("aqueous")) {
+    if (inletFluid.hasPhaseType("gas") && !inletFluid.hasPhaseType("oil") && !inletFluid.hasPhaseType("aqueous")) {
       // Gas pipeline - typical 15-20 m/s
       targetVelocity = 15.0 / safetyFactor;
-    } else if (!getInletStream().getFluid().hasPhaseType("gas")) {
+    } else if (!inletFluid.hasPhaseType("gas")) {
       // Liquid pipeline - typical 2-3 m/s
       targetVelocity = 2.5 / safetyFactor;
     } else {
@@ -4776,45 +4786,145 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
 
     // Apply safety factor to diameter
     double designDiameter = requiredDiameter * Math.sqrt(safetyFactor);
+    if (!Double.isFinite(designDiameter) || designDiameter <= 0.0) {
+      throw new IllegalStateException("Cannot calculate a finite positive pipeline diameter for " + getName());
+    }
 
     // Round up to nearest standard pipe size (in inches)
     double diameterInches = designDiameter / 0.0254;
     double standardDiameter = selectStandardPipeSize(diameterInches);
-
-    // Set the diameter
-    setDiameter(standardDiameter * 0.0254); // Convert back to meters
-
-    // Re-run to update calculations with new diameter
-    run();
-
-    // Set design values for capacity constraints
-    try {
-      double currentVelocity = getMixtureVelocity();
-      double currentVolumeFlow = outStream != null ? outStream.getFlowRate("m3/hr") : 0.0;
-      double currentPressureDrop = getPressureDrop();
-
-      // Set default values if current values are invalid
-      if (Double.isNaN(currentVelocity) || currentVelocity <= 0) {
-        currentVelocity = targetVelocity;
+    double originalDiameter = getDiameter();
+    List<Double> candidateSizes = new ArrayList<>();
+    for (double size : getStandardPipeSizes()) {
+      if (size >= standardDiameter) {
+        candidateSizes.add(size);
       }
-      if (Double.isNaN(currentVolumeFlow) || currentVolumeFlow <= 0) {
-        currentVolumeFlow = volumetricFlowRate * 3600.0; // m3/sec to m3/hr
+    }
+    if (candidateSizes.isEmpty()) {
+      for (double size = standardDiameter; size < standardDiameter + 60.0; size += 6.0) {
+        candidateSizes.add(size);
       }
-
-      getMechanicalDesign().maxDesignVelocity = currentVelocity * safetyFactor;
-      getMechanicalDesign().maxDesignVolumeFlow = currentVolumeFlow * safetyFactor;
-      if (!Double.isNaN(currentPressureDrop) && currentPressureDrop > 0) {
-        getMechanicalDesign().maxDesignPressureDrop = currentPressureDrop * safetyFactor;
-      }
-
-      // Clear and reinitialize capacity constraints with new design values
-      clearCapacityConstraints();
-      initializeCapacityConstraints();
-    } catch (Exception e) {
-      // Continue without constraint design values
     }
 
+    List<CapacityConstraint> declaredConstraints = new ArrayList<>(getCapacityConstraints().values());
+    double declaredMaxPressureDrop = getMechanicalDesign() == null ? 0.0 : getMechanicalDesign().maxDesignPressureDrop;
+    CapacityConstraint pressureDropConstraint = getCapacityConstraints().get("pressureDrop");
+    if (pressureDropConstraint != null && pressureDropConstraint.getDesignValue() > 0.0) {
+      declaredMaxPressureDrop = declaredMaxPressureDrop > 0.0
+          ? Math.min(declaredMaxPressureDrop, pressureDropConstraint.getDesignValue())
+          : pressureDropConstraint.getDesignValue();
+    }
+
+    String lastCandidateFailure = "No candidate met the velocity and declared capacity constraints.";
+    boolean feasibleCandidateFound = false;
+    for (double candidateSizeInches : candidateSizes) {
+      setDiameter(candidateSizeInches * 0.0254);
+      try {
+        run();
+      } catch (HydraulicDomainException ex) {
+        lastCandidateFailure = ex.getMessage();
+        continue;
+      }
+
+      double outletPressure = outStream == null ? Double.NaN : outStream.getPressure("bara");
+      double currentVelocity = getMixtureVelocity();
+      double currentPressureDrop = getPressureDrop();
+      if (!Double.isFinite(outletPressure) || outletPressure <= 0.0 || !Double.isFinite(currentVelocity)
+          || currentVelocity <= 0.0 || currentVelocity > targetVelocity || !Double.isFinite(currentPressureDrop)
+          || (declaredMaxPressureDrop > 0.0 && currentPressureDrop > declaredMaxPressureDrop)) {
+        lastCandidateFailure = "Candidate " + candidateSizeInches + " in failed outlet-pressure, velocity, or "
+            + "pressure-drop feasibility.";
+        continue;
+      }
+
+      boolean declaredConstraintsMet = true;
+      for (CapacityConstraint constraint : declaredConstraints) {
+        if (constraint.getType() == ConstraintType.HARD || constraint.getType() == ConstraintType.DESIGN) {
+          double utilization = constraint.getUtilization();
+          boolean invalid = !Double.isFinite(utilization);
+          boolean exceeded = constraint.getType() == ConstraintType.HARD ? constraint.isHardLimitExceeded()
+              : utilization > 1.0;
+          if (!invalid && !exceeded) {
+            continue;
+          }
+          declaredConstraintsMet = false;
+          lastCandidateFailure = "Candidate " + candidateSizeInches + " in has an invalid or exceeded "
+              + constraint.getType().name().toLowerCase() + " constraint " + constraint.getName() + ".";
+          break;
+        }
+      }
+      if (declaredConstraintsMet) {
+        feasibleCandidateFound = true;
+        break;
+      }
+    }
+    if (!feasibleCandidateFound) {
+      setDiameter(originalDiameter);
+      autoSized = false;
+      throw new IllegalStateException(
+          "No hydraulically feasible standard diameter found for " + getName() + ": " + lastCandidateFailure);
+    }
+
+    // Set design values for capacity constraints
+    double currentVelocity = getMixtureVelocity();
+    double currentVolumeFlow = outStream != null ? outStream.getFlowRate("m3/hr") : 0.0;
+    double currentPressureDrop = getPressureDrop();
+
+    if (!Double.isFinite(currentVelocity) || currentVelocity <= 0.0) {
+      currentVelocity = targetVelocity;
+    }
+    if (!Double.isFinite(currentVolumeFlow) || currentVolumeFlow <= 0.0) {
+      currentVolumeFlow = volumetricFlowRate * 3600.0;
+    }
+
+    getMechanicalDesign().maxDesignVelocity = currentVelocity * safetyFactor;
+    getMechanicalDesign().maxDesignVolumeFlow = currentVolumeFlow * safetyFactor;
+    if ((!Double.isFinite(declaredMaxPressureDrop) || declaredMaxPressureDrop <= 0.0)
+        && Double.isFinite(currentPressureDrop) && currentPressureDrop > 0.0) {
+      getMechanicalDesign().maxDesignPressureDrop = currentPressureDrop * safetyFactor;
+    }
+
+    reinitializeCapacityConstraintsPreservingCustom();
+
     autoSized = true;
+  }
+
+  /**
+   * Rebuild built-in sizing constraints while preserving constraints supplied by callers.
+   */
+  private void reinitializeCapacityConstraintsPreservingCustom() {
+    List<CapacityConstraint> customConstraints = new ArrayList<>();
+    for (java.util.Map.Entry<String, CapacityConstraint> entry : getCapacityConstraints().entrySet()) {
+      if (!isBuiltInCapacityConstraint(entry.getKey())) {
+        customConstraints.add(entry.getValue());
+      }
+    }
+    clearCapacityConstraints();
+    initializeCapacityConstraints();
+    for (CapacityConstraint constraint : customConstraints) {
+      addCapacityConstraint(constraint);
+    }
+  }
+
+  /**
+   * Get standard nominal pipe sizes used by the auto-sizer.
+   *
+   * @return standard nominal sizes in inches
+   */
+  private double[] getStandardPipeSizes() {
+    return new double[] {0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0,
+        24.0, 30.0, 36.0, 42.0, 48.0};
+  }
+
+  /**
+   * Check whether a capacity constraint is generated by this pipeline's built-in design model.
+   *
+   * @param name capacity constraint name
+   * @return true for a built-in pipeline constraint
+   */
+  private boolean isBuiltInCapacityConstraint(String name) {
+    return "velocity".equals(name) || "LOF".equals(name) || "FRMS".equals(name) || "AIV".equals(name)
+        || "volumeFlow".equals(name) || "pressureDrop".equals(name);
   }
 
   /**
@@ -4824,13 +4934,8 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
    * @return nearest standard pipe nominal diameter in inches
    */
   private double selectStandardPipeSize(double calculatedDiameterInches) {
-    // Standard NPS sizes (nominal pipe size in inches) - using inside diameter
-    // approximations
-    double[] standardSizes = {0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0,
-        20.0, 24.0, 30.0, 36.0, 42.0, 48.0};
-
     // Find the next size up that meets the requirement
-    for (double size : standardSizes) {
+    for (double size : getStandardPipeSizes()) {
       if (size >= calculatedDiameterInches) {
         return size;
       }

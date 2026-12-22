@@ -22,7 +22,7 @@ Per-tool evidence counts and historical promotion records remain independent.
 | Tool implementations | 74 bindings / 62 classes | `getCapabilities.implementationInventory` | `McpImplementationInventory` |
 | Factory equipment | 207 types | `getCapabilities.implementationInventory` | `EquipmentFactory` |
 | Engineering report paths | 2 | `getCapabilities.implementationInventory` | `ReportRunner`, `TaskWorkflowBridge` |
-| MCP Java test classes | 88 | `getCapabilities.phase0EvidenceInventory` | `neqsim-agentic/src/test/java/neqsim/mcp/**/*Test.java` |
+| MCP Java test classes | 97 | `getCapabilities.phase0EvidenceInventory` | `neqsim-mcp-server/src/test/java/neqsim/mcp/**/*Test.java` |
 | MCP protocol scenarios | 103 | `getCapabilities.phase0EvidenceInventory` | `tests/protocol/test_mcp_server.py` |
 | Focused API protocol scenarios | 3 | `getCapabilities.phase0EvidenceInventory` | `tests/protocol/test_inspect_api_protocol.py` |
 | MCP guides | 8 | `getCapabilities.phase0EvidenceInventory` | Core guides, foundation traceability, fixtures, baseline harness, and campaign matrix |
@@ -93,8 +93,8 @@ does not claim that an external Word/HTML artifact has been generated or enginee
 ## Tests, guides, and known limitations
 
 `getCapabilities.phase0EvidenceInventory` freezes the remaining source-evidence dimensions of the
-Phase 0 inventory. The exact current source contains 88 JUnit test classes under
-`neqsim-agentic/src/test/java/neqsim/mcp`, 103 named scenarios in the primary real-STDIO JSON-RPC harness
+Phase 0 inventory. The exact current source contains 97 JUnit test classes matching `*Test.java` under
+`neqsim-mcp-server/src/test/java/neqsim/mcp`, 103 named scenarios in the primary real-STDIO JSON-RPC harness
 `neqsim-mcp-server/tests/protocol/test_mcp_server.py`, and three focused packaged-MCP API-inspection scenarios in
 `neqsim-mcp-server/tests/protocol/test_inspect_api_protocol.py`. The primary protocol regression independently
 recounts its source tree and fails if the manifest drifts. The dependency-free
@@ -179,7 +179,7 @@ accuracy claim.
 
 Inventory version 1.12 promotes `getProgress` to `CONTRACT_TESTED` using the already merged bounded
 evidence: `ProgressTracker`, the focused lifecycle regression in
-`McpEvidenceInventoryFoundationTests`, the real-MCP `getProgress(action=listActive)` scenario, and
+`McpEvidenceInventoryFoundationTest`, the real-MCP `getProgress(action=listActive)` scenario, and
 `docs/evidence/PROGRESS_RETRIEVAL_CONTRACT.md`. The machine-readable classification and packaged
 protocol expectation move together on the same exact head, changing coverage accounting from
 20/8/43 to 20/9/42.
@@ -482,15 +482,11 @@ deployment-profile names, tool-capability reconciliation, schema resource graph,
 graph, tool implementation bindings, factory-backed equipment, report paths, test sources, guides,
 merged-foundation reconciliation, four public synthetic acceptance scales, bounded acceptance
 baseline harness, campaign traceability/maturity matrix, and explicit trust-coverage status for
-every published tool. Thirty-eight bounded discovery, catalog, lookup, progress, trust-retrieval,
-governance, validation-profile, API-inspection, model-registry, session-lifecycle, security-management,
-persisted-state, adjustable-parameter discovery, pre-flight validation, result-validation, reporting handoff,
-process-local plugin execution, automation advisory, simulation-variable mutation, paired snapshot, and
-visualization-generation, bounded runtime-capability, composed-workflow, task-solver, streaming-simulation, multi-server-composition, risk-matrix-screening, LOPA-screening, and SIF-PFD-screening contracts are contract-tested, leaving 14 confirmed trust gaps and no queued promotion candidate.
+every published tool. Inventory 1.53 records 20 explicit benchmarks and 54 bounded
+software contracts across 74 tools. No confirmed gap or queued candidate remains.
+This count describes evidence coverage. Scientific validation remains incomplete.
 
-Follow-up work should continue auditing remaining confirmed gaps and promote only when concrete
-source/test/public-benchmark evidence or a clearly bounded software contract supports a precise
-classification. Explicit numeric component, energy, and facility-wide conservation/report gaps
+Explicit numeric component, energy, and facility-wide conservation/report gaps
 remain separate work and must not be reconstructed as a second MCP-side physics model. Later-phase
 campaign criteria remain incomplete until their own merged acceptance evidence exists.
 

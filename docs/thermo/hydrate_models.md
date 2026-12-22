@@ -621,7 +621,7 @@ double requiredMEGwt = fluid.getPhase("aqueous").getComponent("MEG").getwtfrac()
 
 ### Basic Hydrate Check
 
-The program below is complete Java 8 source. It calculates the hydrate formation temperature at
+The program below is complete Java 17 source. It calculates the hydrate formation temperature at
 100 bara and fails closed if the operation returns a non-finite or physically implausible result.
 The `main` method propagates `IsNaNException` if the hydrate calculation cannot return a result.
 

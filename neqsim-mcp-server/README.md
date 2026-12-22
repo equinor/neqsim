@@ -869,7 +869,7 @@ If you want to build from source (for development or to use the latest unrelease
 
 | Requirement | Version | Notes                                                                      |
 | ----------- | ------- | -------------------------------------------------------------------------- |
-| JDK         | 21+     | Quarkus requires 21+. The modern library targets Java 17; `pomJava8.xml` builds the separately pinned Java 8 variant. |
+| JDK         | 21+     | Quarkus requires 21+. The NeqSim core library targets Java 17. |
 | Maven       | 3.9+    | Or use the Maven wrapper (`mvnw` / `mvnw.cmd`) from the parent project |
 | NeqSim library | Matching reactor version | Install the core and MCP modules to the local Maven repo first (see below). |
 
@@ -1073,10 +1073,10 @@ Delegates to the framework-independent neqsim-mcp module (neqsim-mcp/src/main/ja
     └── SchemaCatalog.java                 # JSON Schema definitions for all 74 MCP tools
 ```
 
-The MCP server is a **thin Quarkus wrapper** around the framework-agnostic
-runner layer in `neqsim-agentic`, which depends on `neqsim-process`. The legacy
-`com.equinor.neqsim:neqsim` artifact remains the single-JAR distribution.
-The server is included in the reactor only with the `server` profile. This design means:
+The MCP server packages its runner layer and Quarkus transport together and
+depends directly on `neqsim-process`. The core `com.equinor.neqsim:neqsim`
+distribution remains independent of the MCP server, which is included in the
+reactor only with the `server` profile. This design means:
 
 - **Stability** — Runners are tested with JUnit 5 tests in the neqsim project
 - **Portability** — Runners can be used with any other MCP framework, REST API, or CLI
@@ -1089,7 +1089,7 @@ The server is included in the reactor only with the `server` profile. This desig
 
 ### Unit Tests (Runner Layer)
 
-The runner layer in `neqsim-agentic` has focused JUnit coverage across runners,
+The runner layer has focused JUnit coverage across runners,
 schemas, examples, capability descriptors, standard response contracts, capability-graph metadata,
 setup templates, and validation behavior:
 
@@ -1098,7 +1098,7 @@ setup templates, and validation behavior:
 ./mvnw -pl :neqsim-process -am install -DskipTests -Dmaven.javadoc.skip=true
 
 # Run all MCP runner tests; fail if no selected tests execute
-./mvnw -pl :neqsim-agentic test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
+./mvnw -f neqsim-mcp-server/pom.xml test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
 ### Integration Tests (MCP Server)
@@ -1163,7 +1163,7 @@ cd ..  # go to parent neqsim directory
 ### Build Fails — "No matching toolchain found for JDK 21+"
 
 This project requires JDK 21+. Check with `java -version`.
-The parent neqsim project compiles with Java 8. Both can coexist — just ensure
+The parent NeqSim core targets Java 17 and builds with JDK 21 or newer. Ensure
 `JAVA_HOME` points to JDK 21+ when building this project.
 
 ### Server Hangs or Returns Garbled Output

@@ -958,9 +958,11 @@ public class CapacityConstraint implements Serializable {
   }
 
   /**
-   * Gets the design value.
+   * Returns the raw upper design setting. A minimum-only constraint leaves this unset. Use
+   * {@link #getDisplayDesignValue()} in equipment lists and {@link #getApplicableLimit()} when comparing the current
+   * value against an operating override.
    *
-   * @return the design value
+   * @return configured upper design value or {@link Double#MAX_VALUE} when unset
    */
   public double getDesignValue() {
     return designValue;
@@ -973,10 +975,7 @@ public class CapacityConstraint implements Serializable {
    * @return the design value for display purposes
    */
   public double getDisplayDesignValue() {
-    if (minValue > 0 && designValue == Double.MAX_VALUE) {
-      return minValue;
-    }
-    return designValue;
+    return getDesignLimit();
   }
 
   /**

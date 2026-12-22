@@ -25,9 +25,9 @@ claims or source-measurement uncertainty bounds.
 
 ## Evidence
 
-- `neqsim-agentic/src/main/java/neqsim/mcp/runners/FluidCharacterizationRunner.java`
+- `neqsim-mcp-server/src/main/java/neqsim/mcp/runners/FluidCharacterizationRunner.java`
   contains the bounded split, fit, residual and E300-export route.
-- `neqsim-agentic/src/test/java/neqsim/mcp/runners/FlowsheetStudyTest.java`
+- `neqsim-mcp-server/src/test/java/neqsim/mcp/runners/FlowsheetStudyTest.java`
   checks deterministic public-case execution, fitted targets, independent
   same-bottle holdouts, phase-composition residuals, invalid-total rejection and
   E300 reimport/reflash.
@@ -35,7 +35,9 @@ claims or source-measurement uncertainty bounds.
   complete input, explicit assumed C6–C9 densities, fit bounds and measured
   versus assumed heavy-end information.
 - `neqsim-mcp-server/tests/protocol/test_fluid_characterization_protocol.py`
-  exercises the published tool through the packaged MCP server.
+  checks both phase totals and all 28 calculated-minus-measured residuals
+  through the packaged MCP server, recombining the eight plus groups for C10+.
+  This verifies residual reporting without asserting a phase-composition accuracy limit.
 - `docs/pvtsimulation/pedersen_method_qualification.md` defines implemented,
   numerically verified and experimentally validated evidence levels and lists
   the broader heavy-fraction and PVT qualification dependencies.
