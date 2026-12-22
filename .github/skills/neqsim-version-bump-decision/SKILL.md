@@ -1,7 +1,7 @@
 ---
 name: neqsim-version-bump-decision
 description: "USE WHEN: deciding whether a NeqSim project version request should be a patch or minor release. Classifies fixes, refactors, and additive features; checks Java serialization compatibility. Major-version decisions remain manual."
-last_verified: "2026-12-21"
+last_verified: "2026-12-22"
 ---
 
 # NeqSim Version Bump Decision
@@ -85,8 +85,9 @@ UID alone.
    Review the full candidate diff and release history from that base, including
    merged changes beyond the requested PR. Check whether the candidate version
    already exists. Confirm the core revision in `pom.xml` and
-   `neqsim-mcp-server/pom.xml`. The MCP server's own artifact version is
-   separate; do not change it as part of a NeqSim core version bump. MCP CI
+   `neqsim-mcp-server/pom.xml`. The MCP artifact has its own version field:
+   combined releases require the same full version as core; an independently
+   released MCP server may use the same major/minor and a higher patch. MCP CI
    checks that the MCP POM fallback revision matches the root core revision
    and that the MCP package resolves the matching `neqsim-process` revision while
    bundling its runner classes in the MCP distribution. Run

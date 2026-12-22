@@ -29,7 +29,7 @@ cd neqsim-mcp-server
 ```
 
 This produces a single jar:
-`neqsim-mcp-server/target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar` (~55 MB).
+`neqsim-mcp-server/target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar`.
 
 ## 2. Connect to Your LLM Client (1 minute)
 
@@ -43,7 +43,7 @@ Add to `.vscode/mcp.json`:
     "neqsim": {
       "type": "stdio",
       "command": "java",
-      "args": ["-jar", "/path/to/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"]
+      "args": ["-jar", "/path/to/neqsim-mcp-server-4.0.0-alpha.1-runner.jar"]
     }
   }
 }
@@ -58,7 +58,7 @@ Add to `claude_desktop_config.json`:
   "mcpServers": {
     "neqsim": {
       "command": "java",
-      "args": ["-jar", "/path/to/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"]
+      "args": ["-jar", "/path/to/neqsim-mcp-server-4.0.0-alpha.1-runner.jar"]
     }
   }
 }

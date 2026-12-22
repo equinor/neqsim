@@ -1,6 +1,7 @@
 """Exercise the release workflow's version gate against real Git commits."""
 
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -131,41 +132,151 @@ class ReleaseVersionGateTest(unittest.TestCase):
                     f"version={revision}\n" if revision else "",
                 )
 
-    def test_unqualified_reactor_publication_fails_closed(self):
+    def test_central_requires_matching_selected_tag_and_poms(self):
         central_workflow = WORKFLOW.with_name("publish-package-to-maven-central.yml")
         central_jobs = yaml.safe_load(central_workflow.read_text(encoding="utf-8"))[
             "jobs"
         ]
-        for steps in (
-            self.jobs["get_versions"]["steps"],
-            central_jobs["publish"]["steps"],
+        step = next(
+            step for step in central_jobs["publish"]["steps"]
+            if step.get("id") == "release_version"
+        )
+        scripts = self.repo / ".github/scripts"
+        scripts.mkdir(parents=True)
+        shutil.copy2(WORKFLOW.parent.parent / "scripts/release_versions.py", scripts)
+        mcp = self.repo / "neqsim-mcp-server"
+        mcp.mkdir()
+        version = "4.0.0-alpha.1"
+        self.commit(version)
+        (mcp / "pom.xml").write_text(
+            '<project xmlns="http://maven.apache.org/POM/4.0.0">'
+            f"<version>{version}</version><properties><revision>{version}"
+            "</revision></properties></project>",
+            encoding="utf-8",
+        )
+        for ref_type, ref, expected in (
+            ("tag", f"v{version}", True),
+            ("tag", "v4.0.0-alpha.2", False),
+            ("branch", "master", False),
         ):
-            guard = next(
-                step
-                for step in steps
-                if step.get("name") == "Reject unqualified modular release"
+            output = self.repo / "output"
+            output.write_text("", encoding="utf-8")
+            result = subprocess.run(
+                ["bash", "-e", "-c", step["run"]],
+                cwd=self.repo,
+                env=dict(
+                    os.environ,
+                    GITHUB_OUTPUT=str(output),
+                    GITHUB_REF_TYPE=ref_type,
+                    GITHUB_REF_NAME=ref,
+                    RELEASE_TAG="",
+                ),
+                capture_output=True,
+                text=True,
+                check=False,
             )
-            for marker in (
-                None,
-                "pom-process.xml",
-            ):
-                with self.subTest(marker=marker, guard=guard):
-                    if marker:
-                        (self.repo / marker).touch()
-                    try:
-                        result = subprocess.run(
-                            ["bash", "-e", "-c", guard["run"]],
-                            cwd=self.repo,
-                            capture_output=True,
-                            text=True,
-                            check=False,
-                        )
-                        self.assertEqual(result.returncode, int(marker is not None))
-                        if marker:
-                            self.assertIn("Modular NeqSim release is blocked", result.stdout)
-                    finally:
-                        if marker:
-                            (self.repo / marker).unlink()
+            with self.subTest(ref=ref):
+                self.assertEqual(result.returncode == 0, expected, result.stderr)
+                self.assertEqual(
+                    output.read_text(encoding="utf-8"),
+                    f"version={version}\n" if expected else "",
+                )
+
+        steps = central_jobs["publish"]["steps"]
+        names = [item.get("name") for item in steps]
+        self.assertLess(names.index("Rehearse signed reactor bundle without uploading"),
+                        names.index("Verify signed reactor bundle"))
+        self.assertLess(names.index("Verify signed reactor bundle"),
+                        names.index("Publish package"))
+        rehearsal = steps[names.index("Rehearse signed reactor bundle without uploading")]
+        self.assertIn("-DskipUpload=true", rehearsal["run"])
+        self.assertIn("-DcentralBaseUrl=http://127.0.0.1:9", rehearsal["run"])
+
+    def test_prerelease_container_does_not_replace_latest(self):
+        workflow = yaml.safe_load(
+            WORKFLOW.with_name("publish-build-mcp-server-release.yml").read_text(
+                encoding="utf-8"
+            )
+        )
+        step = next(
+            item for item in workflow["jobs"]["build_docker"]["steps"]
+            if item.get("name") == "Push qualified image"
+        )
+        fake_bin = self.repo / "bin"
+        fake_bin.mkdir()
+        docker = fake_bin / "docker"
+        docker.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$DOCKER_LOG"\n')
+        docker.chmod(0o755)
+        log = self.repo / "docker.log"
+        for version, latest in (("4.0.0-alpha.1", False), ("4.0.0", True)):
+            log.write_text("")
+            subprocess.run(
+                ["bash", "-e", "-c", step["run"]],
+                cwd=self.repo,
+                env=dict(os.environ, PATH=f"{fake_bin}:{os.environ['PATH']}",
+                         DOCKER_LOG=str(log), IMAGE="example/image", VERSION=version),
+                check=True,
+            )
+            self.assertEqual("example/image:latest" in log.read_text(), latest)
+
+    def test_independent_mcp_uses_server_tag_and_core_dependency(self):
+        workflow = yaml.safe_load(
+            WORKFLOW.with_name("publish-build-mcp-server-release.yml").read_text(
+                encoding="utf-8"
+            )
+        )
+        step = next(
+            item for item in workflow["jobs"]["build_mcp_server"]["steps"]
+            if item.get("id") == "mcp_version"
+        )
+        scripts = self.repo / ".github/scripts"
+        scripts.mkdir(parents=True)
+        shutil.copy2(WORKFLOW.parent.parent / "scripts/release_versions.py", scripts)
+        mcp = self.repo / "neqsim-mcp-server"
+        mcp.mkdir()
+        self.commit("4.0.0")
+        (mcp / "pom.xml").write_text(
+            '<project xmlns="http://maven.apache.org/POM/4.0.0">'
+            "<version>4.0.2</version><properties><revision>4.0.0"
+            "</revision></properties></project>",
+            encoding="utf-8",
+        )
+        fake_bin = self.repo / "bin"
+        fake_bin.mkdir()
+        maven = fake_bin / "mvn"
+        maven.write_text(
+            '#!/bin/sh\ncase "$*" in *neqsim-mcp-server/pom.xml*) echo 4.0.2;; '
+            '*) echo 4.0.0;; esac\n'
+        )
+        maven.chmod(0o755)
+        for ref_type, ref, expected in (
+            ("tag", "v4.0.2", True),
+            ("tag", "v4.0.0", False),
+            ("branch", "master", False),
+        ):
+            output = self.repo / "output"
+            output.write_text("", encoding="utf-8")
+            result = subprocess.run(
+                ["bash", "-e", "-c", step["run"]],
+                cwd=self.repo,
+                env=dict(
+                    os.environ,
+                    PATH=f"{fake_bin}:{os.environ['PATH']}",
+                    GITHUB_OUTPUT=str(output),
+                    GITHUB_EVENT_NAME="workflow_dispatch",
+                    GITHUB_REF_TYPE=ref_type,
+                    GITHUB_REF_NAME=ref,
+                ),
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            with self.subTest(ref=ref):
+                self.assertEqual(result.returncode == 0, expected, result.stderr)
+                self.assertEqual(
+                    output.read_text(encoding="utf-8"),
+                    "core_version=4.0.0\nneqsim_version=4.0.2\n" if expected else "",
+                )
 
     def test_mcp_qualification_precedes_publication(self):
         mcp_workflow = WORKFLOW.with_name("publish-build-mcp-server-release.yml")

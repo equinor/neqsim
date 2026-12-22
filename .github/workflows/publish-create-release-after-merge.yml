@@ -69,18 +69,18 @@ jobs:
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
             output.write("release_requested={}\n".format(str(before != after).lower()))
         PY
-    - name: Reject unqualified modular release
+    - name: Validate combined release versions
       if: steps.release-gate.outputs.release_requested == 'true'
-      run: |
-        if [[ -f pom-process.xml ]]; then
-          echo "::error::Modular NeqSim release is blocked until reactor-wide Maven Central deployment, signing and attachments are qualified."
-          exit 1
-        fi
+      run: python3 .github/scripts/release_versions.py --combined
     - name: Get version number for pom.xml
       id: java
       run: |
         VERSION="$(python3 -c 'import xml.etree.ElementTree as ET; print(ET.parse("pom.xml").getroot().findtext("{*}properties/{*}revision", default="").strip())')"
         test -n "$VERSION"
+        if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && ( "$GITHUB_REF_TYPE" != tag || "${GITHUB_REF_NAME#v}" != "$VERSION" ) ]]; then
+          echo "::error::Select the matching release tag for a manual repair."
+          exit 1
+        fi
         echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
   compile_java:
@@ -145,6 +145,8 @@ jobs:
       - name: Verify the packaged engineering capability inventory
         working-directory: neqsim-mcp-server
         run: python3 tests/protocol/test_capability_protocol.py
+      - name: Verify the packaged reactor and MCP classes
+        run: python3 neqsim-mcp-server/tests/protocol/test_artifact_version_contract.py
       - name: Run MCP JSON-RPC integration tests
         run: cd neqsim-mcp-server && python tests/protocol/test_mcp_server.py
       - name: Rename and checksum MCP jar
@@ -152,7 +154,7 @@ jobs:
           VERSION=${{ needs.get_versions.outputs.version }}
           mkdir staging
           # Rename to clearly versioned name
-          cp neqsim-mcp-server/target/neqsim-mcp-server-*-runner.jar "staging/neqsim-mcp-server-${VERSION}-runner.jar"
+          cp "neqsim-mcp-server/target/neqsim-mcp-server-${VERSION}-runner.jar" staging/
           # Generate per-file SHA-256 checksum
           cd staging
           sha256sum "neqsim-mcp-server-${VERSION}-runner.jar" > "neqsim-mcp-server-${VERSION}-runner.jar.sha256"
@@ -201,6 +203,7 @@ jobs:
           tag: v${{ needs.get_versions.outputs.version }}
           commit: ${{ github.sha }}
           draft: ${{ steps.publication.outputs.draft }}
+          prerelease: ${{ contains(needs.get_versions.outputs.version, '-') }}
           generateReleaseNotes: true
           allowUpdates: true
           # Ordinary merges may refresh a draft, but must leave published assets alone.
@@ -292,7 +295,7 @@ jobs:
         # Cross-repo dispatch needs a PAT with `repo` scope on equinor/neqsim-copilot-plugin
         # stored as NEQSIM_PLUGIN_DISPATCH_TOKEN. Without it the plugin repo's daily check
         # still picks the release up within a day.
-        if: steps.publication.outputs.draft == 'false' && env.TOKEN != ''
+        if: steps.publication.outputs.draft == 'false' && !contains(needs.get_versions.outputs.version, '-') && env.TOKEN != ''
         env:
           TOKEN: ${{ secrets.NEQSIM_PLUGIN_DISPATCH_TOKEN }}
           RELEASE_VERSION: ${{ needs.get_versions.outputs.version }}

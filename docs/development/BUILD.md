@@ -104,7 +104,10 @@ The release profile is configured in the reactor parents so the parent and libra
 artifacts are signed and staged together. Its parent output uses `target-parent/`;
 the distribution module copies its JAR to the existing root `target/` location.
 The distribution is staged with process-only source and Javadoc archives.
-Release packaging must be qualified before publishing to Central.
+Before publishing to Central, the release workflow rehearses the signed reactor
+bundle without upload and checks its coordinates, contents, checksums and
+signatures. This local rehearsal does not establish Central's remote acceptance.
+The selected tag must match the core and MCP POM versions for a combined release.
 
 `neqsim.util.validation` is a split package: `ValidationResult` stays in process because every
 `validateSetup()` returns it; the facade classes are packaged with the MCP server.

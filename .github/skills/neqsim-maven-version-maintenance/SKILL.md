@@ -1,7 +1,7 @@
 ---
 name: neqsim-maven-version-maintenance
 description: "USE WHEN: updating or reviewing dependency or Maven plugin versions in NeqSim. Keeps the active root and module Maven configurations coordinated and verifies the supported Java targets."
-last_verified: "2026-12-21"
+last_verified: "2026-12-22"
 ---
 
 # NeqSim Maven Version Maintenance
@@ -41,4 +41,6 @@ dependency or plugin is declared instead of assuming every POM needs a copy.
   cover Maven build plugins. Review each category separately.
 - Do not use `versions:use-latest-*` or bulk rewrite goals without reviewing
   every proposed change for project compatibility.
-- Keep the MCP server artifact's version separate from the NeqSim core revision.
+- The MCP artifact version is separately declared. Combined releases require
+  the exact core version; independent MCP releases must keep the same
+  major/minor and use either the identical version or a higher patch.

@@ -10,30 +10,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Reject unqualified modular release
-        run: |
-          if [[ -f pom-process.xml ]]; then
-            echo "::error::Modular NeqSim release is blocked until reactor-wide Maven Central deployment, signing and attachments are qualified."
-            exit 1
-          fi
       - name: Determine release version
         id: release_version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          TAG="${{ github.event.release.tag_name || '' }}"
-
-          # Use release tag when valid, otherwise fall back to pom.xml revision for manual runs.
-          if [[ -n "$TAG" && "$TAG" =~ ^v?[0-9]+(\.[0-9]+){1,3}([-.][0-9A-Za-z]+)?$ ]]; then
-            VERSION="${TAG#v}"
-            echo "Using version from tag: $VERSION"
-          else
-            VERSION="$(awk -F'[<>]' '/<revision>/{print $3; exit}' pom.xml)"
-            if [[ -z "$VERSION" ]]; then
-              echo "Failed to resolve version from tag or pom.xml"
-              exit 1
-            fi
-            echo "Tag missing/invalid ('$TAG'). Using version from pom.xml: $VERSION"
+          python3 .github/scripts/release_versions.py --combined
+          if [[ "$GITHUB_REF_TYPE" != tag ]]; then
+            echo "::error::Select a release tag, not a branch."
+            exit 1
           fi
-
+          TAG="${RELEASE_TAG:-$GITHUB_REF_NAME}"
+          VERSION="$(python3 -c 'import xml.etree.ElementTree as ET; print(ET.parse("pom.xml").getroot().findtext("{*}properties/{*}revision", default="").strip())')"
+          if [[ "${TAG#v}" != "$VERSION" || "${GITHUB_REF_NAME#v}" != "$VERSION" ]]; then
+            echo "::error::Selected release tag does not match the POM versions."
+            exit 1
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
       # Clean Maven cache for critical dependencies to avoid stale class issues
       - name: Clean dependency cache for EJML
@@ -61,6 +53,12 @@ jobs:
         run: ./mvnw -B -ntp -Pserver -pl :neqsim-mcp-server -am install -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }}
       - name: Test MCP runner
         run: ./mvnw -B -ntp -f neqsim-mcp-server/pom.xml test -Dneqsim.version=${{ steps.release_version.outputs.version }} -Dtest=GeneralCapabilityRunnerTest -Dsurefire.failIfNoSpecifiedTests=true -Djacoco.skip=true
+      - name: Rehearse signed reactor bundle without uploading
+        run: ./mvnw -P release --batch-mode clean deploy -DskipTests -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }} -DskipUpload=true -DcentralBaseUrl=http://127.0.0.1:9 -DcentralSnapshotsUrl=http://127.0.0.1:9 -ntp
+        env:
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_SIGNING_KEY_PASSWORD }}
+      - name: Verify signed reactor bundle
+        run: python3 .github/scripts/verify_central_bundle.py target-parent/central-publishing/central-bundle.zip "${{ steps.release_version.outputs.version }}"
       - name: Publish package
         run: ./mvnw -P release --batch-mode clean deploy -DskipTests -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }} -ntp
         env:

@@ -7,6 +7,9 @@ on:
     paths:
       - '.github/workflows/publish-build-mcp-server-release.yml'
       - 'devtools/check_mcp_image.py'
+      - '.github/scripts/release_versions.py'
+      - 'neqsim-mcp-server/mcp_artifacts.py'
+      - 'neqsim-mcp-server/tests/protocol/**'
       - 'pom*.xml'
       - 'neqsim-distribution/pom*.xml'
       - 'neqsim-mcp-server/Dockerfile'
@@ -50,16 +53,23 @@ jobs:
       - name: Resolve reactor version
         id: mcp_version
         run: |
-          version=$(mvn -N help:evaluate -Dexpression=project.version -q -DforceStdout)
-          [[ "$version" =~ ^[0-9][A-Za-z0-9_.-]{0,127}$ ]]
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            [[ "${GITHUB_REF_NAME#v}" == "$version" ]]
+          python3 .github/scripts/release_versions.py
+          core=$(mvn -N help:evaluate -Dexpression=project.version -q -DforceStdout)
+          server=$(mvn -N -f neqsim-mcp-server/pom.xml help:evaluate -Dexpression=project.version -q -DforceStdout)
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF_TYPE" != tag ]]; then
+            echo "::error::Select the MCP release tag for a manual publication."
+            exit 1
           fi
-          echo "neqsim_version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF_TYPE" == tag && "${GITHUB_REF_NAME#v}" != "$server" ]]; then
+            echo "::error::Selected tag does not match the MCP server version."
+            exit 1
+          fi
+          echo "core_version=$core" >> "$GITHUB_OUTPUT"
+          echo "neqsim_version=$server" >> "$GITHUB_OUTPUT"
 
       - name: Package complete reactor and verify process distributions
         env:
-          VERSION: ${{ steps.mcp_version.outputs.neqsim_version }}
+          VERSION: ${{ steps.mcp_version.outputs.core_version }}
         run: |
           mvn -B -ntp -Pserver clean package -Dneqsim.version="$VERSION" \
             -DskipTests -Dmaven.javadoc.skip=true -Djacoco.skip=true
@@ -75,6 +85,8 @@ jobs:
       - name: Verify the packaged engineering capability inventory
         working-directory: neqsim-mcp-server
         run: python3 tests/protocol/test_capability_protocol.py
+      - name: Verify the packaged reactor and MCP classes
+        run: python3 neqsim-mcp-server/tests/protocol/test_artifact_version_contract.py
 
       - name: Run MCP JSON-RPC integration tests
         run: cd neqsim-mcp-server && python tests/protocol/test_mcp_server.py
@@ -85,11 +97,9 @@ jobs:
         env:
           VERSION: ${{ steps.mcp_version.outputs.neqsim_version }}
         run: |
-          runners=(neqsim-mcp-server-*-runner.jar)
-          test "${#runners[@]}" -eq 1
           mkdir release
           jar="neqsim-mcp-server-$VERSION-runner.jar"
-          cp "${runners[0]}" "release/$jar"
+          cp "$jar" "release/$jar"
           cd release
           sha256sum "$jar" > "$jar.sha256"
           echo "digest=$(cut -d ' ' -f1 "$jar.sha256")" >> "$GITHUB_OUTPUT"
@@ -168,5 +178,7 @@ jobs:
         if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
         run: |
           docker push "$IMAGE:$VERSION"
-          docker tag "$IMAGE:$VERSION" "$IMAGE:latest"
-          docker push "$IMAGE:latest"
+          if [[ "$VERSION" != *-* ]]; then
+            docker tag "$IMAGE:$VERSION" "$IMAGE:latest"
+            docker push "$IMAGE:latest"
+          fi
