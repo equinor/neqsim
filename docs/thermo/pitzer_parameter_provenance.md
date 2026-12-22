@@ -395,9 +395,37 @@ Pressure differences are converted to pascals, so the second quantity has molar-
 the required fugacity correction by a total-pressure ratio leaves gas EOS fugacity, liquid
 composition, the Henry reference and neutral-ion interactions coupled. Its 112.87–237.89 cm³/mol
 range spans a factor above two. These holdouts therefore do not identify a constant aqueous pressure
-term, and no bounded fit of such a term is promoted. The next model check requires same-state CO2
-fugacity decomposition plus an independent pure-water pressure series and a separate electrolyte
-family before calibration and source-family holdouts can be frozen.
+term, and no bounded fit of such a term is promoted.
+
+The follow-up pressure diagnostic separates phase responses without changing the boundary
+compositions. For the converged gas and aqueous compositions $\mathbf{x}_g^b$ and
+$\mathbf{x}_{aq}^b$ at model boundary pressure $P_b$, it evaluates both phases at the experimental
+pressure without another flash:
+
+```math
+\Delta_g=\ln\frac{f_{CO_2}^g(P_{exp},\mathbf{x}_g^b)}{f_{CO_2}^g(P_b,\mathbf{x}_g^b)},\qquad
+\Delta_{aq}=\ln\frac{f_{CO_2}^{aq}(P_{exp},\mathbf{x}_{aq}^b)}{f_{CO_2}^{aq}(P_b,\mathbf{x}_{aq}^b)}.
+```
+
+Every point satisfies the exact accounting identity
+
+```math
+\ln\frac{f_{CO_2}^g}{f_{CO_2}^{aq}}\bigg|_{P_{exp}}
+=\Delta_g-\Delta_{aq}
++\ln\frac{f_{CO_2}^g}{f_{CO_2}^{aq}}\bigg|_{P_b}.
+```
+
+Across the six holdouts, $\Delta_g$ is 0.28645019–0.32381171, while
+$\Delta_{aq}$ is zero to $10^{-12}$ and the remaining log-fugacity mismatch is
+0.28645019–0.32381171. Phase mole fractions and water activity are unchanged to $10^{-12}$;
+the solved boundary also retains charge, ion-confinement, material-balance and fugacity-closure
+checks. The numerical cause is therefore explicit: the current aqueous formulation has no pressure
+response at fixed composition, while the SRK gas fugacity changes materially over the measured
+pressure step. This supports a missing aqueous-pressure formulation term, but the six total-pressure
+holdouts alone still do not identify its functional form or parameter values. An independent
+pure-water pressure series and a separate electrolyte family remain required before calibration,
+with source-family holdouts frozen in advance. No production term, coefficient, tolerance or
+qualification is changed by this diagnostic.
 
 For a per-solute runtime report, use `SystemPitzer.getGasSolubilityDiagnostic("CO2")` after
 initializing the current component amounts. It reports the actual Henry reference, the separate
