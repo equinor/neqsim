@@ -5,10 +5,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import yaml
 
+MAVEN_NAMESPACE = {"m": "http://maven.apache.org/POM/4.0.0"}
 WORKFLOW = (
     Path(__file__).resolve().parents[2]
     / ".github/workflows/publish-create-release-after-merge.yml"
@@ -25,6 +27,21 @@ class ReleaseVersionGateTest(unittest.TestCase):
         self.git("init", "-q")
         self.git("config", "user.name", "Release gate test")
         self.git("config", "user.email", "test@example.invalid")
+        project = ET.parse(WORKFLOW.parents[2] / "pom.xml").getroot()
+        self.release_revision = project.findtext(
+            "m:properties/m:revision", namespaces=MAVEN_NAMESPACE
+        )
+        if not self.release_revision:
+            raise AssertionError("Missing Maven revision in root pom.xml")
+        self.stable_revision = self.release_revision.split("-", maxsplit=1)[0]
+        stable_prefix, patch = self.stable_revision.rsplit(".", maxsplit=1)
+        if not patch.isdigit():
+            raise AssertionError(
+                f"Root Maven revision is not a numeric patch version: {self.release_revision}"
+            )
+        self.next_patch_revision = f"{stable_prefix}.{int(patch) + 1}"
+        self.prerelease_revision = f"{self.stable_revision}-candidate"
+        self.next_revision = f"{self.release_revision}-candidate"
         workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
         self.jobs = workflow["jobs"]
         self.step = next(
@@ -71,9 +88,9 @@ class ReleaseVersionGateTest(unittest.TestCase):
         return result, output.read_text(encoding="utf-8")
 
     def test_push_compares_before_and_after_not_only_last_commit(self):
-        before = self.commit("3.30.0")
-        intermediate = self.commit("3.30.1")
-        after = self.commit("3.30.1", "<description>changed</description>")
+        before = self.commit(self.release_revision)
+        intermediate = self.commit(self.next_revision)
+        after = self.commit(self.next_revision, "<description>changed</description>")
         for start, expected in ((before, "true"), (intermediate, "false")):
             with self.subTest(start=start):
                 result, output = self.run_gate("push", start, after)
@@ -81,7 +98,7 @@ class ReleaseVersionGateTest(unittest.TestCase):
                 self.assertEqual(output, f"release_requested={expected}\n")
 
     def test_missing_revision_fails_closed(self):
-        before = self.commit("3.30.0")
+        before = self.commit(self.release_revision)
         after = self.commit(None)
         result, output = self.run_gate("push", before, after)
         self.assertNotEqual(result.returncode, 0)
@@ -89,8 +106,8 @@ class ReleaseVersionGateTest(unittest.TestCase):
         self.assertEqual(output, "")
 
     def test_shallow_checkout_fetches_before_commit(self):
-        before = self.commit("3.30.0")
-        after = self.commit("3.30.1")
+        before = self.commit(self.release_revision)
+        after = self.commit(self.next_revision)
         clone = self.repo / "shallow"
         subprocess.run(
             ["git", "clone", "-q", "--depth", "1", self.repo.as_uri(), str(clone)],
@@ -108,7 +125,7 @@ class ReleaseVersionGateTest(unittest.TestCase):
 
     def test_reactor_versions_resolve_revision_and_reject_missing_values(self):
         steps = {step.get("id"): step for step in self.jobs["get_versions"]["steps"]}
-        for revision in ("3.30.0", ""):
+        for revision in (self.release_revision, ""):
             with self.subTest(revision=revision):
                 (self.repo / "pom.xml").write_text(
                     "<project><properties>"
@@ -146,7 +163,8 @@ class ReleaseVersionGateTest(unittest.TestCase):
         shutil.copy2(WORKFLOW.parent.parent / "scripts/release_versions.py", scripts)
         mcp = self.repo / "neqsim-mcp-server"
         mcp.mkdir()
-        version = "4.0.0-alpha.1"
+        version = self.release_revision
+        mismatched_tag = f"v{version}-candidate"
         self.commit(version)
         (mcp / "pom.xml").write_text(
             '<project xmlns="http://maven.apache.org/POM/4.0.0">'
@@ -156,7 +174,7 @@ class ReleaseVersionGateTest(unittest.TestCase):
         )
         for ref_type, ref, expected in (
             ("tag", f"v{version}", True),
-            ("tag", "v4.0.0-alpha.2", False),
+            ("tag", mismatched_tag, False),
             ("branch", "master", False),
         ):
             output = self.repo / "output"
@@ -213,9 +231,9 @@ class ReleaseVersionGateTest(unittest.TestCase):
         docker.chmod(0o755)
         log = self.repo / "docker.log"
         for version, stable_release, latest in (
-            ("4.0.0-alpha.1", "true", False),
-            ("4.0.0", "false", False),
-            ("4.0.0", "true", True),
+            (self.prerelease_revision, "true", False),
+            (self.stable_revision, "false", False),
+            (self.stable_revision, "true", True),
         ):
             log.write_text("")
             subprocess.run(
@@ -240,7 +258,8 @@ class ReleaseVersionGateTest(unittest.TestCase):
         metadata = next(step for step in build["steps"] if step.get("id") == "meta")
         self.assertEqual(metadata["with"]["flavor"], "latest=false")
         self.assertIn(
-            "type=raw,value=latest,enable=${{ !github.event.release.prerelease "
+            "type=raw,value=latest,enable=${{ github.event_name == 'release' "
+            "&& !github.event.release.prerelease "
             "&& !contains(github.event.release.tag_name, '-') }}",
             metadata["with"]["tags"],
         )
@@ -250,10 +269,14 @@ class ReleaseVersionGateTest(unittest.TestCase):
             if step.get("id") == "version"
         )
         for revision, tag, expected in (
-            ("4.0.0", "v4.0.0", True),
-            ("4.0.0", "4.0.0", True),
-            ("4.0.0", "v4.0.2", False),
-            ("4.0.0-alpha.1", "v4.0.0-alpha.1", True),
+            (self.stable_revision, f"v{self.stable_revision}", True),
+            (self.stable_revision, self.stable_revision, True),
+            (self.stable_revision, f"v{self.stable_revision}-candidate", False),
+            (
+                self.prerelease_revision,
+                f"v{self.prerelease_revision}",
+                True,
+            ),
         ):
             with self.subTest(revision=revision, tag=tag):
                 self.commit(revision)
@@ -268,22 +291,29 @@ class ReleaseVersionGateTest(unittest.TestCase):
                     check=False,
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
+                expected_output = f"publish={str(expected).lower()}\n"
+                if expected:
+                    expected_output = f"release_tag={tag}\n" + expected_output
                 self.assertEqual(
                     output.read_text(encoding="utf-8"),
-                    f"publish={str(expected).lower()}\n",
+                    expected_output,
                 )
         self.commit(None)
         result = subprocess.run(
             ["bash", "-e", "-c", gate["run"]],
             cwd=self.repo,
-            env=dict(os.environ, RELEASE_TAG="v4.0.0", GITHUB_OUTPUT=str(output)),
+            env=dict(
+                os.environ,
+                RELEASE_TAG=f"v{self.stable_revision}",
+                GITHUB_OUTPUT=str(output),
+            ),
             capture_output=True,
             text=True,
             check=False,
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Missing core revision", result.stderr)
-        self.commit("4.0.0")
+        self.commit(self.stable_revision)
         result = subprocess.run(
             ["bash", "-e", "-c", gate["run"]],
             cwd=self.repo,
@@ -310,10 +340,12 @@ class ReleaseVersionGateTest(unittest.TestCase):
         shutil.copy2(WORKFLOW.parent.parent / "scripts/release_versions.py", scripts)
         mcp = self.repo / "neqsim-mcp-server"
         mcp.mkdir()
-        self.commit("4.0.0")
+        core_version = self.release_revision
+        server_version = self.next_patch_revision
+        self.commit(core_version)
         (mcp / "pom.xml").write_text(
             '<project xmlns="http://maven.apache.org/POM/4.0.0">'
-            "<version>4.0.2</version><properties><revision>4.0.0"
+            f"<version>{server_version}</version><properties><revision>{core_version}"
             "</revision></properties></project>",
             encoding="utf-8",
         )
@@ -321,13 +353,13 @@ class ReleaseVersionGateTest(unittest.TestCase):
         fake_bin.mkdir()
         maven = fake_bin / "mvn"
         maven.write_text(
-            '#!/bin/sh\ncase "$*" in *neqsim-mcp-server/pom.xml*) echo 4.0.2;; '
-            '*) echo 4.0.0;; esac\n'
+            '#!/bin/sh\ncase "$*" in *neqsim-mcp-server/pom.xml*) echo "$SERVER_VERSION";; '
+            '*) echo "$CORE_VERSION";; esac\n'
         )
         maven.chmod(0o755)
         for ref_type, ref, expected in (
-            ("tag", "v4.0.2", True),
-            ("tag", "v4.0.0", False),
+            ("tag", f"v{server_version}", True),
+            ("tag", f"v{core_version}", False),
             ("branch", "master", False),
         ):
             output = self.repo / "output"
@@ -342,6 +374,8 @@ class ReleaseVersionGateTest(unittest.TestCase):
                     GITHUB_EVENT_NAME="workflow_dispatch",
                     GITHUB_REF_TYPE=ref_type,
                     GITHUB_REF_NAME=ref,
+                    SERVER_VERSION=server_version,
+                    CORE_VERSION=core_version,
                 ),
                 capture_output=True,
                 text=True,
@@ -351,7 +385,9 @@ class ReleaseVersionGateTest(unittest.TestCase):
                 self.assertEqual(result.returncode == 0, expected, result.stderr)
                 self.assertEqual(
                     output.read_text(encoding="utf-8"),
-                    "core_version=4.0.0\nneqsim_version=4.0.2\n" if expected else "",
+                    f"core_version={core_version}\nneqsim_version={server_version}\n"
+                    if expected
+                    else "",
                 )
 
     def test_mcp_qualification_precedes_publication(self):
@@ -382,12 +418,17 @@ class ReleaseVersionGateTest(unittest.TestCase):
                 "github.event_name == 'release' || github.event_name == 'workflow_dispatch'",
             )
 
-        jar = self.repo / "neqsim-mcp-server-3.32.0-runner.jar"
+        runner_version = self.release_revision
+        jar = self.repo / f"neqsim-mcp-server-{runner_version}-runner.jar"
         jar.write_bytes(b"tested runner")
         checksum = subprocess.check_output(["sha256sum", jar.name], cwd=self.repo)
         sidecar = self.repo / (jar.name + ".sha256")
         sidecar.write_bytes(checksum)
-        env = dict(os.environ, VERSION="3.32.0", DIGEST=checksum.decode().split()[0])
+        env = dict(
+            os.environ,
+            VERSION=runner_version,
+            DIGEST=checksum.decode().split()[0],
+        )
 
         def check(expected):
             result = subprocess.run(
