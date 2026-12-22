@@ -100,7 +100,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * <p>
  * <b>Scope:</b> screening / research method for a pure (or pseudo-pure) liquid. It predicts the <i>limit</i> of
  * metastability, not the subsequent two-phase flashing flow. For the equilibrium blowdown driving force use
- * {@link neqsim.process.safety.depressurization.DepressurizationSimulator}; for the metastable / spinodal region
+ * {@code neqsim.process.safety.depressurization.DepressurizationSimulator}; for the metastable / spinodal region
  * classification use {@link SpinodalDecompositionDetector}.
  * </p>
  *
