@@ -57,6 +57,7 @@ import neqsim.process.equipment.EquipmentEnum;
 import neqsim.process.equipment.EquipmentFactory;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.ProcessEquipmentInterface;
+import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.capacity.EquipmentDesignData;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.compressor.RecycleFlowCoordinator;
@@ -4018,17 +4019,19 @@ public class ProcessSystem extends SimulationBaseClass {
   }
 
   /**
-   * A scrubber, pump or recycle bypassed on an early pass can receive material again on the next pass. Check live
-   * inlets rather than the internal mixed stream, which still describes the bypassed state. The unit itself rechecks
-   * its cutoff and any component or tracer residuals when it runs.
+   * A unit bypassed on an early recycle pass can receive material again on the next pass. Check live inlets rather than
+   * the internal mixed stream, which still describes the bypassed state. The unit itself rechecks its cutoff and any
+   * component or tracer residuals when it runs.
    *
    * @param unit unlocked inactive unit selected for recalculation
    * @return whether the inlet flow warrants another physical pass
    */
   private static boolean hasRestoredFeed(ProcessEquipmentInterface unit) {
-    if (unit instanceof Pump) {
-      // Produced water can first appear during a recycle pass. Match the pump's kg/hr bypass test.
-      StreamInterface inlet = ((Pump) unit).getInletStream();
+    // A gas cooler and compressor may start dry together. Match their kg/hr bypass checks, without
+    // extending single-inlet recovery to other equipment such as multi-sided Heater subclasses.
+    if (unit instanceof Pump || unit.getClass() == Cooler.class || unit.getClass() == Heater.class
+        || unit.getClass() == Compressor.class) {
+      StreamInterface inlet = ((TwoPortEquipment) unit).getInletStream();
       double rate = inlet == null ? 0.0 : inlet.getFlowRate("kg/hr");
       return rate > 0.0 && rate >= unit.getMinimumFlow();
     }
