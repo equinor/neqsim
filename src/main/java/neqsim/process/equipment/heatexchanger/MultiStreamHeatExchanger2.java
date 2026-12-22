@@ -95,6 +95,8 @@ public class MultiStreamHeatExchanger2 extends Heater implements MultiStreamHeat
   private java.util.Map<String, java.util.List<java.util.Map<String, Object>>> compositeCurvePoints = new java.util.HashMap<>();
   private List<Double> hInlet = new ArrayList<>();
   private List<SystemInterface> fluidInlet = new ArrayList<>();
+  /** Mutable per-stream flash states, kept separate from the inlet snapshots to preserve solver warm starts. */
+  private List<SystemInterface> flashStates;
 
   private List<Double> allLoad = new ArrayList<>();
   private List<Double> hotTempAll = new ArrayList<>();
@@ -254,6 +256,7 @@ public class MultiStreamHeatExchanger2 extends Heater implements MultiStreamHeat
   private void runCalculation(UUID id) {
     hInlet.clear();
     fluidInlet.clear();
+    flashStates = new ArrayList<>();
     prevOutletTemps = null;
     stallCounter = 0;
 
@@ -266,6 +269,7 @@ public class MultiStreamHeatExchanger2 extends Heater implements MultiStreamHeat
       massFlows.set(i, inStreams.get(i).getFlowRate("kg/sec"));
       hInlet.add(fluid.getEnthalpy("kJ/kg"));
       fluidInlet.add(fluid);
+      flashStates.add(fluid.clone());
     }
 
     int undefinedCount = 0;
@@ -1052,7 +1056,15 @@ public class MultiStreamHeatExchanger2 extends Heater implements MultiStreamHeat
   // ================================================================
 
   private double enthalpyTPFlash(int index, double pressure, double temperature) {
-    SystemInterface thermoSystem = fluidInlet.get(index).clone();
+    // Rebuild scratch states lazily for models saved before the flash-state cache was added.
+    // Never flash the captured inlet states.
+    if (flashStates == null) {
+      flashStates = new ArrayList<>();
+      for (SystemInterface inlet : fluidInlet) {
+        flashStates.add(inlet.clone());
+      }
+    }
+    SystemInterface thermoSystem = flashStates.get(index);
     thermoSystem.setPressure(pressure, "bara");
     thermoSystem.setTemperature(temperature, "C");
 
