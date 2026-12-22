@@ -169,6 +169,15 @@ Any type registered in `EquipmentFactory` is supported, including:
 
 `Stream`, `Separator`, `ThreePhaseSeparator`, `Compressor`, `Expander`, `Pump`, `Heater`, `Cooler`, `HeatExchanger`, `Mixer`, `Splitter`, `ThrottlingValve` (`Valve`), `Recycle`, `Adjuster`, `Tank`, `Flare`, `Ejector`, and more.
 
+### Recycle loops
+
+Give the return stream a start value as a `Stream`, and close the loop with a `Recycle` whose `outlet` is that stream.
+
+A closed loop that loses material in every pass, such as glycol that leaves with the dry gas, needs a makeup stream.
+Without one, the only steady state is an empty loop. The solver then converges and `isSuccess()` is true. The result
+holds a warning that names the recycle and the flow its return stream started with. The same warning appears for a
+return that is dry by design, for example a scrubber without liquid.
+
 ### Multistream exchangers
 
 Order the exchanger feeds in an `inlets` array. `E.hx0`, `E.hx1`, and

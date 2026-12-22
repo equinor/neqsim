@@ -437,9 +437,13 @@ public class JsonProcessBuilder {
 
     // Step 4: Optionally run
     if (autoRun) {
+      Map<Recycle, Double> returnFlows = recycleReturnFlows(process);
       boolean ran = runProcessPasses(process);
       if (!pendingCharts.isEmpty()) {
         generateScreeningCharts(process, root, ran);
+      }
+      if (ran) {
+        warnAboutDrainedRecycles(returnFlows);
       }
       for (StreamTransition transition : transitions) {
         String problem = transition.getMappingError();
@@ -462,6 +466,44 @@ public class JsonProcessBuilder {
     }
 
     return SimulationResult.success(process, null, warnings, metadata);
+  }
+
+  /**
+   * Read the flow of every recycle return stream.
+   *
+   * @param process configured process
+   * @return recycle to return flow in kg/h
+   */
+  private static Map<Recycle, Double> recycleReturnFlows(ProcessSystem process) {
+    Map<Recycle, Double> flows = new java.util.IdentityHashMap<Recycle, Double>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (unit instanceof Recycle && ((Recycle) unit).getOutletStream() != null
+          && ((Recycle) unit).getOutletStream().getThermoSystem() != null) {
+        flows.put((Recycle) unit, ((Recycle) unit).getOutletStream().getFlowRate("kg/hr"));
+      }
+    }
+    return flows;
+  }
+
+  /**
+   * Warn when a return stream that was defined with flow is empty after the run. A closed loop that loses a little
+   * material in every pass and has no makeup has only this steady state, so it converges without an error.
+   *
+   * @param returnFlows recycle to return flow in kg/h before the run
+   */
+  private void warnAboutDrainedRecycles(Map<Recycle, Double> returnFlows) {
+    for (Map.Entry<Recycle, Double> entry : returnFlows.entrySet()) {
+      Recycle recycle = entry.getKey();
+      double initialFlow = entry.getValue();
+      double finalFlow = recycle.getOutletStream().getFlowRate("kg/hr");
+      if (initialFlow > recycle.getMinimumFlow() && initialFlow > 0.0 && finalFlow <= 1.0e-6 * initialFlow) {
+        warnings.add("Recycle '" + recycle.getName() + "' converged without flow. Its return stream '"
+            + recycle.getOutletStream().getName() + "' was defined with "
+            + String.format(java.util.Locale.ROOT, "%.4g", initialFlow)
+            + " kg/hr. A loop that loses material in every pass and has no makeup drains to this state. "
+            + "Add a makeup stream, or ignore this warning if the return is expected to be dry.");
+      }
+    }
   }
 
   /**

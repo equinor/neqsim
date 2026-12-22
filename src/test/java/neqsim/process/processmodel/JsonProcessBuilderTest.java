@@ -44,6 +44,38 @@ import neqsim.thermo.system.SystemSrkEos;
  * @author Even Solbraa
  */
 class JsonProcessBuilderTest {
+  /**
+   * A closed liquid loop without makeup evaporates into the gas and converges empty. The result must say so, and must
+   * stay silent when the return keeps its flow.
+   */
+  @Test
+  void warnsWhenAClosedLoopDrains() {
+    for (double returnFlow : new double[] {500.0, 0.0}) {
+      String feedHeptane = returnFlow > 0.0 ? "0.0" : "0.05";
+      SimulationResult result = ProcessSystem.fromJsonAndRun(
+          "{\"fluid\":{\"model\":\"SRK\",\"temperature\":303.15,\"pressure\":50,\"mixingRule\":\"classic\",\"components\":{"
+              + "\"methane\":0.95,\"n-heptane\":0.05}},\"process\":["
+              + "{\"type\":\"Stream\",\"name\":\"gas\",\"composition\":{\"methane\":0.95,\"n-heptane\":" + feedHeptane
+              + "},\"properties\":{\"flowRate\":[100000,\"kg/hr\"]}},"
+              + "{\"type\":\"Stream\",\"name\":\"solvent\",\"composition\":{\"methane\":0.0,\"n-heptane\":1.0},"
+              + "\"properties\":{\"flowRate\":[500,\"kg/hr\"]}},"
+              + "{\"type\":\"Separator\",\"name\":\"contactor\",\"inlets\":[\"gas\",\"solvent\"]},"
+              + "{\"type\":\"Splitter\",\"name\":\"purge\",\"inlet\":\"contactor.liquidOut\",\"properties\":{"
+              + "\"splitFactors\":[0.5,0.5]}},"
+              + "{\"type\":\"Recycle\",\"name\":\"solvent recycle\",\"inlet\":\"purge.split0\",\"outlet\":\"solvent\"}]}");
+      String warnings = String.valueOf(result.getWarnings());
+      double left = ((StreamInterface) result.getProcessSystem().getUnit("solvent")).getFlowRate("kg/hr");
+      if (returnFlow > 0.0) {
+        assertEquals(0.0, left, 1.0e-6);
+        assertTrue(warnings.contains("'solvent recycle' converged without flow"), warnings);
+        assertTrue(warnings.contains("500.0 kg/hr") && warnings.contains("makeup"), warnings);
+      } else {
+        assertTrue(left > 1000.0, "return flow " + left);
+        assertFalse(warnings.contains("converged without flow"), warnings);
+      }
+    }
+  }
+
 
   private static String embeddedE300Deck() {
     return "METRIC\n\nNCOMPS\n3 /\n\nEOS\nPR /\nPRLKCORR\n\n" + "CNAMES\nC1\nOilPseudo*\nC7plus /\n\n"
