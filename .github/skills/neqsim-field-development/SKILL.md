@@ -1,7 +1,7 @@
 ---
 name: neqsim-field-development
 description: "Field development workflows, concept selection, and integrated project evaluation using NeqSim. USE WHEN: performing field development studies, concept screening, tieback analysis, production forecasting, or integrated field planning. Covers the full lifecycle from discovery through operations with NeqSim's field development classes."
-last_verified: "2026-12-05"
+last_verified: "2026-12-22"
 ---
 
 # NeqSim Field Development Skill
@@ -196,15 +196,18 @@ See `docs/fielddevelopment/FIELD_LIFECYCLE_SIMULATION.md` for the connection poi
 
 ```java
 SimpleReservoir reservoir = new SimpleReservoir("Main Reservoir");
-reservoir.setReservoirFluid(fluid.clone(), giipSm3, reservoirThickness, reservoirArea);
-reservoir.addOilProducer("P1");
-reservoir.addWaterInjector("I1");
+reservoir.setUseCorrectedVolume(true);  // before setReservoirFluid; same basis as stream volume rates
+// Gas, oil and water volumes in m3 at reservoir conditions
+reservoir.setReservoirFluid(fluid.clone(), gasVolume, oilVolume, waterVolume);
+reservoir.setRockCompressibility(5.0e-5);     // 1/bar, optional
+reservoir.setPotAquifer(5.0e6, 1.0e-4);       // m3 and 1/bar, optional
+StreamInterface producer = reservoir.addOilProducer("P1");
+producer.setFlowRate(oilRateKgPerDay, "kg/day");
+reservoir.run(UUID.randomUUID());
 
-// Depletion with time steps
-for (int year = 0; year < 20; year++) {
-    reservoir.setProductionRate(annualRate[year]);
-    reservoir.run();
-    pressureProfile[year] = reservoir.getReservoirPressure();
+for (int month = 0; month < 240; month++) {
+    reservoir.runTransient(30.0 * 24.0 * 3600.0, UUID.randomUUID());
+    pressureProfile[month] = reservoir.getReservoirFluid().getPressure("bara");
 }
 ```
 
