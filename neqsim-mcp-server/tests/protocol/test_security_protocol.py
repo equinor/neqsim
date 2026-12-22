@@ -302,13 +302,13 @@ def test_phase0_inventory_promotes_security_contract(client):
     records = limitations.get("coverageRecords", {})
     record = records.get("manageSecurity", {})
     require(
-        inventory.get("inventoryVersion") == "1.52",
+        inventory.get("inventoryVersion") == "1.53",
         "inventory version drifted",
         inventory,
     )
     require(
-        limitations.get("contractTestedToolCount") == 53
-        and limitations.get("confirmedGapToolCount") == 1,
+        limitations.get("contractTestedToolCount") == 54
+        and limitations.get("confirmedGapToolCount") == 0,
         "security promotion accounting drifted",
         limitations,
     )

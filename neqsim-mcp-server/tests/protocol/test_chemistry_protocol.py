@@ -251,9 +251,9 @@ def test_phase0_contract_is_promoted(client):
     limitations = inventory.get("knownLimitations", {})
     record = limitations.get("coverageRecords", {}).get("runChemistry", {})
     require(
-        inventory.get("inventoryVersion") == "1.52"
-        and limitations.get("contractTestedToolCount") == 53
-        and limitations.get("confirmedGapToolCount") == 1
+        inventory.get("inventoryVersion") == "1.53"
+        and limitations.get("contractTestedToolCount") == 54
+        and limitations.get("confirmedGapToolCount") == 0
         and limitations.get("contractPromotionCandidateCount") == 0
         and record.get("coverageStatus") == "CONTRACT_TESTED"
         and record.get("benchmarkApplicability")

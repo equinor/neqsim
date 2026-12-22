@@ -216,6 +216,9 @@ jobs:
       - name: Run focused real-MCP flowsheet-study qualification
         run: cd neqsim-mcp-server && python tests/protocol/test_flowsheet_study_protocol.py
 
+      - name: Run focused real-MCP fluid-characterization qualification
+        run: cd neqsim-mcp-server && python tests/protocol/test_fluid_characterization_protocol.py
+
       - name: Run comprehensive real-MCP protocol regression
         run: cd neqsim-mcp-server && python tests/protocol/test_mcp_server.py
 
