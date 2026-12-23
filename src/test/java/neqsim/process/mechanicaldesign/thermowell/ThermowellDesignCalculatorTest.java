@@ -90,4 +90,36 @@ public class ThermowellDesignCalculatorTest {
     assertTrue(relaxed || !strict, "Relaxing the limit cannot make a passing case fail");
     assertFalse(strict && !relaxed, "A case passing the strict limit must also pass the relaxed limit");
   }
+
+  /**
+   * Reproduces the worked example published by ASME for PTC 19.3 TW (tapered carbon steel well in steam), in SI units.
+   */
+  @Test
+  void testAsmePublishedExample() {
+    double inch = 0.0254;
+    double psi = 6894.757;
+    ThermowellDesignCalculator calc = new ThermowellDesignCalculator();
+    calc.setGeometry(4.06 * inch, 1.5 * inch, 1.0 * inch, 0.26 * inch, 0.188 * inch);
+    calc.setMaterial(0.284 * 27679.9, 27.5e6 * psi, 19800.0 * psi, 2816.0 * psi);
+    calc.setProcessConditions(0.499 * 16.01846, 295.0 * 0.3048, 0.0171e-3, 235.0 * psi);
+    calc.calcAll();
+
+    assertEquals(2095.0, calc.getNaturalFrequency(), 3.0);
+    assertEquals(2176.0, calc.getInstalledNaturalFrequency(), 4.0);
+    assertEquals(778.8, calc.getVortexSheddingFrequency(), 0.5);
+    assertEquals(4.525, calc.getScrutonNumber(), 0.01);
+    assertFalse(calc.isInLineResonanceSuppressed());
+    assertEquals(58430.0, calc.getInLineResonanceStress() / psi, 200.0);
+    assertEquals(0.4, calc.getPermittedFrequencyRatio(), 1.0e-9);
+    assertEquals(191.0, calc.getStaticStress() / psi, 1.0);
+    assertEquals(348.9, calc.getDynamicStress() / psi, 2.0);
+    assertEquals(9389.0, calc.getMaxAllowablePressure() / psi, 10.0);
+    assertTrue(calc.isDesignAcceptable());
+
+    // Above 0.4 the same well is rejected because it cannot tolerate the in-line resonance.
+    calc.setProcessConditions(0.499 * 16.01846, 370.0 * 0.3048, 0.0171e-3, 235.0 * psi);
+    calc.calcAll();
+    assertTrue(calc.getFrequencyRatio() > 0.4 && calc.getFrequencyRatio() < 0.8);
+    assertFalse(calc.isFrequencyCheckPassed());
+  }
 }
