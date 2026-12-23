@@ -214,6 +214,26 @@ One physical UUID must cover the held FT, calculated function, controller and va
 
 Actual native compressor speed control uses an explicit RPM command function and RPM bounds/rates, rather than treating the compressor as a percent-opening valve. Native driver stop is an actual stop-profile command function. Neither function adds a physical motor, VFD, utility valve, PLC or installed independence claim. DEXPI 2.0.1 and P&ID export retain the actual process topology and true functional signal chain. See [the runnable compressor automation workflow](../safety/compressor-automation-workflow).
 
+## Sizing the Anti-Surge Valve
+
+`AntiSurgeValveSizing` sizes the recycle valve from the compressor chart. It runs a copy of the compressor at the surge
+point of every speed line, takes the full compressor flow through the valve, and uses the IEC 60534-2-1 gas equation with
+choked flow. The largest coefficient governs. It is often found at the lowest speed, where the pressure ratio is small.
+
+```java
+AntiSurgeValveSizing sizing = new AntiSurgeValveSizing(compressor);
+sizing.setValveInletTemperature(40.0, "C");   // cold recycle after the aftercooler; omit for hot recycle
+sizing.setLinePressureDrops(0.5, 0.2);        // cooler and recycle line, bar
+AntiSurgeValveSizing.Result result = sizing.size();
+double cv = result.getDesignCv();             // surge-point Cv times the capacity factor
+sizing.applyTo(antiSurgeValve);               // sets the coefficient on a ThrottlingValve
+List<String> findings = sizing.check(antiSurgeValve);
+```
+
+The capacity factor is 2.0 by default (`setCapacityFactor`). `check` reports a valve outside 1.8 to 2.2 times the
+surge-point requirement, or an opening time above 2 s (`setMaximumOpeningTime`). These are common screening limits. Use
+the compressor vendor's values when they exist, and verify the trip case with a dynamic simulation.
+
 ## Advanced Screening and Fault-Tolerant Logic
 
 NeqSim also provides `AdvancedAntiSurgeControlSystem` for public, screening-level implementations of the more advanced anti-surge ideas often described in compressor-control literature. It is intentionally separate from the basic dynamic `AntiSurgeController` so a normal process model can keep the simple PI/recycle-valve loop, while studies that need more instrumentation and supervisory behavior can opt in.
@@ -227,7 +247,7 @@ The class includes:
 | Transmitter range, lag, and faults | `InstrumentSignal` | Model filtered transmitter readings with range validation and stuck, bias, drift, or invalid faults. |
 | Sensor voting | `vote(...)` | Combine redundant signals by median, average, select-low, or select-high voting and report degraded status when signals disagree or fail validation. |
 | Fault-tolerant supervisory decision | `evaluateFaultTolerant(...)` | Vote redundant surge-margin signals, fall back to a conservative valve opening when the vote is degraded, and force recycle open when no valid signal remains. |
-| Recycle valve and piping-volume screening | `sizeRecycleSystem(...)` | Estimate required recycle flow, a screening valve coefficient, and whether recycle piping volume can respond within a target time. |
+| Recycle valve and piping-volume screening | `sizeRecycleSystem(...)` | Estimate required recycle flow, a conservative one-point US Cv (use `AntiSurgeValveSizing` to size from the chart), and whether recycle piping volume can respond within a target time. |
 | Dual hot/cold recycle command split | `splitDualRecycleCommand(...)` | Keep the normal cold recycle path active for sustained control and open a fast hot recycle command during low-margin or fast-approach events. |
 | Advanced control policies | `setAlgorithm(...)` with `PI`, `PREDICTIVE_PI`, `FUZZY_SCREENING`, or `MPC_SCREENING` | Compare classical PI, predicted-margin PI, rule-based fuzzy screening, and one-step screening MPC valve demand. |
 | Surge oscillation screening | `stepSurgeOscillation(...)` | Run a lumped two-state oscillation indicator for educational controller tests. |

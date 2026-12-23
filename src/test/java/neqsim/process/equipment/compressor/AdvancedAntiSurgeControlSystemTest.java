@@ -82,6 +82,8 @@ public class AdvancedAntiSurgeControlSystemTest {
     Assertions.assertTrue(largeDeficit.getValveCvScreening() > smallDeficit.getValveCvScreening());
     Assertions.assertFalse(largeDeficit.isVolumeResponseAcceptable(),
         "large recycle piping volume should fail a very fast response target");
+    // 2900 m3/hr * 35 kg/m3 / (27.3 * 2/3 * sqrt(4 bar * 35 kg/m3)) / 0.865 = 544.9 US Cv
+    Assertions.assertEquals(544.9, largeDeficit.getValveCvScreening(), 0.5);
   }
 
   @Test
