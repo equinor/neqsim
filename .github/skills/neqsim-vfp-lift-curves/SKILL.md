@@ -191,6 +191,9 @@ exporter uses a placeholder correlation and logs a warning. The JSON face is `ne
 - **Forward model that jumps across the target** (flow-regime switch or a riser going from liquid-loaded to flowing): no inlet pressure gives the target outlet pressure, and
   the secant and bisection used to end in NaN ("Infeasible VFP coordinate"; a 1050-point riser table failed after 51 minutes). `ForwardVlpProvider` returns the bracket midpoint only when finite forward evaluations straddle the target
   and the inlet interval is narrower than `setBracketTolerance(bar)` (default 0.001 bar). A collapsed evaluation guides the search only. If the target remains below the feasible outlets, the provider returns `NaN`. Report `getDiscontinuousRoots()` with the table.
+- **Oil wells and `RateMonotoneMode.FULL`.** The mode raises the stable branch to the low-rate pressure: 115 points and up to 76 bar for one 2950 m oil-well
+  tubing. Hold the unstable branch down at the minimum instead (running minimum from the high-rate end, then `build` again), and keep the raw curve for the
+  minimum stable rate. OPM Flow ran such tables for eight wells with its network option; the raw U-shape stalled one run.
 - **Monotonicity repairs change the physics at low rates.** For a 3.1 km riser with 100 m rise, `RateMonotoneMode.FULL` raised 253 of 1050 points (largest 4.5 bar) and the
   outlet-pressure repair another 97 (largest 10.7 bar). The table then overstated the riser inlet pressure by up to 4.1 bar against the live `PipeBeggsAndBrills` model at
   late-life rates, worth 17 % on field oil rate in a coupled well-network solution (measured 2026-11). The simulator needs the monotone table; report the repair count and

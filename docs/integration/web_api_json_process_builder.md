@@ -87,8 +87,10 @@ A JSON process definition has three top-level sections:
 | `temperature` | number | `288.15` | Temperature in Kelvin |
 | `pressure` | number | `1.01325` | Pressure in bara |
 | `mixingRule` | string | `"classic"` | Mixing rule name |
-| `multiPhaseCheck` | boolean | `false` | Enable multi-phase detection |
+| `multiPhaseCheck` | boolean | `false`; `true` for a fluid with water when the flowsheet has a three-phase separator | Enable multi-phase detection |
 | `components` | object | — | Map of component name to mole fraction |
+
+A three-phase separator always looks for an aqueous phase. With `multiPhaseCheck` off, the streams that feed it can report the same fluid as two phases, and enthalpy does not close over the separator. An explicit `false` is kept, and the result then carries a warning. A fluid passed in from Java or an API is never changed, so call `setMultiPhaseCheck(true)` on it first.
 
 ### Multiple Named Fluids
 

@@ -7309,6 +7309,15 @@ public class Compressor extends TwoPortEquipment
     // Select template based on application (can be overridden via setCurveTemplate)
     CompressorChartInterface generatedChart = chartGenerator.generateFromTemplate(curveTemplate, numberOfSpeedCurves);
 
+    // The top template curve is the current speed. Flow follows speed, so the flow margin needs the same speed margin.
+    double marginSpeed = getSpeed() * safetyFactor;
+    if (marginSpeed > generatedChart.getMaxSpeedCurve()) {
+      double[] templateSpeeds = generatedChart.getSpeeds();
+      double[] speedsWithMargin = java.util.Arrays.copyOf(templateSpeeds, templateSpeeds.length + 1);
+      speedsWithMargin[templateSpeeds.length] = marginSpeed;
+      generatedChart = chartGenerator.generateFromTemplate(curveTemplate, speedsWithMargin);
+    }
+
     // Set the chart on the compressor
     setCompressorChart(generatedChart);
     getCompressorChart().setUseCompressorChart(true);

@@ -46,7 +46,7 @@ ALWAYS read these skills before proceeding:
    `getAdjustableParameters()` surfaces automatically.
 3. **Never optimize an ADJUSTER-controlled knob** — the model already solves it.
 4. **Gate every trial.** Use `runUntilConverged` + `getRunStatus().success` +
-   `getConvergenceReportJson()`. A non-converged or failed-unit trial returns a
+   `isMassBalanceClosed()` + `getConvergenceReportJson()`. A non-converged or failed-unit trial returns a
    large penalty, never a misleading objective and never a crash.
 5. **Score from real equipment.** Compression power and surge margins come from
    `Compressor.getOperatingPoint()`; RVP comes from `Standard_ASTM_D6377` `RvpResult`.

@@ -27,6 +27,9 @@ Deck formatting and unit conversion are delegated to `EclipseVFPExporter`
 | `VfpDeckReader` (`neqsim.process.equipment.pipeline`) | Parses a `VFPPROD`/`VFPINJ` keyword back to numbers, for round-trip checks; returned header definitions, axes and pressure arrays are independent snapshots |
 | `VfpDeckReader` (`neqsim.process.fielddevelopment.reservoir`) | Legacy API delegating to the pipeline reader; its returned definitions and arrays remain mutable for compatibility |
 
+On oil-well tables `GOR` is gas per stock-tank oil volume and `GLR` is gas per liquid volume, for both the `OIL` and the
+`LIQ` rate basis. The same stream therefore gives the same fluid in all four notations.
+
 When a low-inlet-pressure profile fails with `NaN`, `setCollapsedProfileDrop` lets the search move
 to a higher inlet pressure. The synthetic outlet can guide the search only. For example, if the
 first feasible inlet is 16.5 bara and the valid pressure drop is 12 bar, a 5 bara outlet target

@@ -2,7 +2,7 @@
 name: neqsim-agentic-process-optimization
 version: "1.0.0"
 description: "Agentic closed-loop optimization of large multi-area NeqSim ProcessModel plants with convergence gating and equipment introspection. USE WHEN: an agent must optimize a live full-plant flowsheet (setpoints, compressor pressures, heater temperatures, routing fractions) across years/scenarios with surge/RVP/spec constraints and per-trial feasibility gating. Covers getAdjustableParameters, runUntilConverged, RunStatus, getOperatingPoint surge margins, RVP, copy() sweeps."
-last_verified: "2026-06-13"
+last_verified: "2026-12-22"
 requires:
   java_packages:
     - neqsim.process.automation
@@ -32,7 +32,7 @@ and score the objective from real equipment results.
 |------|-----|---------|
 | Decision space (bounded knobs) | `ProcessAutomation.getAdjustableParameters()` / `getAdjustableParametersJson()` | `List<AdjustableParameter>` with `name/address/unit/lowerBound/upperBound/source` |
 | Robust convergence of a coupled plant | `ProcessModel.runUntilConverged(int maxIterations, double tolerance)` | `boolean` converged; pair with `getConvergenceReportJson()` |
-| Per-trial feasibility / failure gating | `ProcessModel.getRunStatus()` / `getRunStatusJson()`, `ProcessSystem.getRunStatus()` | `RunStatus` (completed/success/failedUnitName/failedUnitError) |
+| Per-trial feasibility / failure gating | `ProcessModel.getRunStatus()` / `getRunStatusJson()`, `ProcessSystem.getRunStatus()` | `RunStatus` (completed/success/failedUnitName/failedUnitError, massBalanceClosed/massImbalances) |
 | Objective + constraints from equipment | `Compressor.getOperatingPoint()`, `Standard_ASTM_D6377.RvpResult` | power, surge/stonewall margins; certified RVP |
 
 > **Why these matter for an agent:** they replace the fragile "call `.run()` twice
@@ -108,9 +108,12 @@ def converge(plant, max_iter=30, tol=5e-3, settle_passes=2, soft_maxerr=0.05):
     report = json.loads(str(plant.getConvergenceReportJson()))   # str() — jpype String
     status = json.loads(str(plant.getRunStatusJson()))           # str() — jpype String
     failed = status.get("failedUnitName") not in (None, "", "null")
+    # The status lists errors above 0.1 %. Loose tears can reach that, so gate on 1 % and exempt units that remove
+    # mass by design (scavengers, saturators).
+    leaks = [m["unitName"] for m in status.get("massImbalances", []) if abs(m["percentError"]) > 1.0]
     max_err = report.get("maxError", float("inf"))
     soft_ok = (max_err == max_err) and (max_err < soft_maxerr)   # not NaN and small
-    ok = (not failed) and (converged or soft_ok)
+    ok = (not failed) and (not leaks) and (converged or soft_ok)
     return ok, report, status
 
 def evaluate(plant, setpoints, *, max_iter=30, tol=5e-3):

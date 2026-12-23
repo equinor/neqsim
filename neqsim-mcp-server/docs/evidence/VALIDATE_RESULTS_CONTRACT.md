@@ -18,7 +18,7 @@ The input is a JSON object containing a result package plus a context string. Th
 first numeric value for each implemented field name and applies deterministic rules for:
 
 - temperature and pressure bounds;
-- compressor efficiency, ratio, discharge temperature and power;
+- compressor efficiency, ratio, discharge temperature and power (see below);
 - separator residence time and gas velocity;
 - heat-exchanger approach and duty;
 - pipeline velocity and pressure-drop ratio;
@@ -26,12 +26,19 @@ first numeric value for each implemented field name and applies deterministic ru
 - supplied mass- and energy-balance error fields; and
 - supplied convergence status.
 
+The compressor efficiency, ratio and power rules run once per unit whose declared `type` is a compressor, and each
+finding names the unit. A plain `power` field is read as compressor power only for such a unit, or, in JSON without
+equipment types, when the context or an enclosing section name says compressor. Pumps report a plain `power` in W and are
+never checked by these rules.
+
 The output reports `validationContext`, finding counts, `passed`, `verdict`, and findings with stable code, severity,
 message and remediation fields. Parse failure is blocking. Warnings and information remain non-blocking.
 
 ## Units, assumptions and validity range
 
-The validator does not infer or convert unit metadata. Implemented bare numeric fields use the rule's documented basis:
+Compressor power is the exception to the rule below: `power_kW` and `power` objects with a unit of W, kW or MW are
+converted to kW. Otherwise the validator does not infer or convert unit metadata. Implemented bare numeric fields use
+the rule's documented basis:
 temperature in degrees Celsius, pressure in bara, velocity in m/s, power in kW, residence time in seconds, and mass- or
 energy-balance errors as fractions. Callers must normalize producer output to those field names and bases before relying
 on a rule. Missing fields are skipped; validation is therefore not proof that a result package is complete.
@@ -41,7 +48,8 @@ component, total-mass, enthalpy or facility-wide closure from a canonical `Proce
 
 ## Acceptance evidence
 
-- `EngineeringValidatorTest` covers clean, warning-only, blocking, nested and malformed inputs.
+- `EngineeringValidatorTest` covers clean, warning-only, blocking, nested and malformed inputs, and per-unit compressor
+  checks on a solved flowsheet with a pump.
 - `tests/protocol/test_validate_results_protocol.py` repeats those boundaries through the real packaged STDIO server and proves that
   inventory 1.42 records 20 explicit + 42 contract-tested + 9 confirmed gaps.
 - `tests/protocol/test_mcp_server.py` retains the broad real-protocol `validateResults` call.

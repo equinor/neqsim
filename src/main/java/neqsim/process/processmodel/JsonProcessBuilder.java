@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -131,6 +132,8 @@ public class JsonProcessBuilder {
   private final List<String> warnings = new ArrayList<>();
   private final Map<String, JsonObject> pendingCharts = new LinkedHashMap<>();
   private boolean autoRun;
+  /** True when the definition being built holds a three-phase separator. */
+  private boolean hasThreePhaseSeparator;
 
   /**
    * Constructs a new JsonProcessBuilder.
@@ -185,6 +188,7 @@ public class JsonProcessBuilder {
     warnings.clear();
     pendingCharts.clear();
     autoRun = root.has("autoRun") && root.get("autoRun").getAsBoolean();
+    hasThreePhaseSeparator = containsThreePhaseSeparator(root);
     transitions.clear();
     namedFluids.clear();
     namedEquipment.clear();
@@ -197,6 +201,9 @@ public class JsonProcessBuilder {
     if (preBuiltFluid != null) {
       // Use the externally provided fluid (e.g., from E300 file import)
       defaultFluid = preBuiltFluid;
+      if (needsMultiPhaseCheck(defaultFluid)) {
+        warnings.add(multiPhaseCheckWarning("The supplied fluid"));
+      }
       namedFluids.put("default", defaultFluid);
     } else if (root.has("fluid")) {
       defaultFluid = buildFluid(root.getAsJsonObject("fluid"));
@@ -1202,6 +1209,11 @@ public class JsonProcessBuilder {
       // Multi-phase check
       if (fluidDef.has("multiPhaseCheck")) {
         fluid.setMultiPhaseCheck(fluidDef.get("multiPhaseCheck").getAsBoolean());
+        if (needsMultiPhaseCheck(fluid)) {
+          warnings.add(multiPhaseCheckWarning("A fluid"));
+        }
+      } else if (needsMultiPhaseCheck(fluid)) {
+        fluid.setMultiPhaseCheck(true);
       }
 
       fluid.init(0);
@@ -1211,6 +1223,55 @@ public class JsonProcessBuilder {
           "Check component names and fluid parameters"));
       return null;
     }
+  }
+
+  /**
+   * Checks whether a process definition holds a three-phase separator or scrubber.
+   *
+   * @param root the root JSON object
+   * @return true when at least one unit in the process array separates three phases
+   */
+  private static boolean containsThreePhaseSeparator(JsonObject root) {
+    if (!root.has("process") || !root.get("process").isJsonArray()) {
+      return false;
+    }
+    for (JsonElement element : root.getAsJsonArray("process")) {
+      if (element.isJsonObject() && element.getAsJsonObject().has("type")
+          && element.getAsJsonObject().get("type").isJsonPrimitive()) {
+        String type = element.getAsJsonObject().get("type").getAsString().toLowerCase(Locale.ROOT);
+        if (type.contains("threephase") || type.contains("3phase")) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Checks whether a fluid can lose its aqueous phase upstream of a three-phase separator.
+   *
+   * <p>
+   * {@link ThreePhaseSeparator} always looks for a third phase. A stream with the multiphase check off reports the same
+   * fluid as two phases, so the enthalpy does not close over the separator.
+   * </p>
+   *
+   * @param fluid the fluid used by the flowsheet
+   * @return true when the flowsheet separates three phases, the fluid holds water and the multiphase check is off
+   */
+  private boolean needsMultiPhaseCheck(SystemInterface fluid) {
+    return hasThreePhaseSeparator && !fluid.doMultiPhaseCheck() && fluid.hasComponent("water");
+  }
+
+  /**
+   * Describes the energy gap caused by a fluid with the multiphase check off.
+   *
+   * @param subject the start of the sentence naming the fluid
+   * @return the warning text
+   */
+  private static String multiPhaseCheckWarning(String subject) {
+    return subject + " with water has multiPhaseCheck off in a flowsheet with a three-phase separator. "
+        + "Streams may miss the aqueous phase that the separator finds, so enthalpy may not close over the separator. "
+        + "Set multiPhaseCheck to true.";
   }
 
   /**

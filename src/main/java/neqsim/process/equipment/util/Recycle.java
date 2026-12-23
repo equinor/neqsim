@@ -65,6 +65,10 @@ public class Recycle extends ProcessEquipmentBaseClass
   boolean firstTime = true;
   int iterations = 0;
   int maxIterations = 10;
+  /** Largest number of iterations kept for {@link #getTearStreamDiagnostics()}. */
+  public static final int MAX_RECORDED_ITERATIONS = 200;
+  /** Residuals of the current solve, oldest first. */
+  private transient List<TearStreamDiagnostics.Iteration> recordedIterations;
   private double errorComposition = 1e10;
   private double errorFlow = 1e10;
   private double errorTemperature = 1e10;
@@ -262,6 +266,7 @@ public class Recycle extends ProcessEquipmentBaseClass
    */
   public void resetIterations() {
     iterations = 0;
+    recordedIterations = null;
     phaseStructureChanged = false;
     resetAccelerationState();
   }
@@ -275,6 +280,29 @@ public class Recycle extends ProcessEquipmentBaseClass
       accelerationAutoUpgraded = false;
     }
     resetAccelerationState();
+  }
+
+  /**
+   * Gets the convergence record of the last solve: iterations, residual of each variable and limiting variable.
+   *
+   * @return the convergence record
+   */
+  public TearStreamDiagnostics getTearStreamDiagnostics() {
+    List<TearStreamDiagnostics.Iteration> recorded = recordedIterations == null
+        ? Collections.<TearStreamDiagnostics.Iteration>emptyList()
+        : recordedIterations;
+    return new TearStreamDiagnostics(this, recorded);
+  }
+
+  /** Records the residuals of the current iteration, keeping the latest {@link #MAX_RECORDED_ITERATIONS}. */
+  private void recordIteration() {
+    if (recordedIterations == null) {
+      recordedIterations = new ArrayList<TearStreamDiagnostics.Iteration>();
+    } else if (recordedIterations.size() >= MAX_RECORDED_ITERATIONS) {
+      recordedIterations.remove(0);
+    }
+    recordedIterations.add(new TearStreamDiagnostics.Iteration(iterations, mixedStream.getFlowRate("kg/hr"), errorFlow,
+        errorComposition, errorTemperature, errorPressure));
   }
 
   /**
@@ -472,15 +500,19 @@ public class Recycle extends ProcessEquipmentBaseClass
    * @param id current calculation identifier; {@code null} leaves existing recycle and outlet identifiers unchanged
    */
   private void deactivateOnLowFlow(SystemInterface inletSystem, UUID id) {
+    // Units upstream of the tear still carry the previous return flow in the pass where the loop collapses.
+    double previousFlow = lastIterationStream.getFlowRate("kg/hr");
+    boolean collapsed = iterations > 0 && previousFlow >= minimumFlow && previousFlow > absoluteFlowTolerance;
     measureAqueousTracerFlows(lastIterationStream.getFluid(), inletSystem);
-    isActive(!aqueousTracersConverged());
+    isActive(collapsed || !aqueousTracersConverged());
     mixedStream.setThermoSystem(inletSystem);
     setErrorCompositon(0.0);
-    setErrorFlow(0.0);
+    setErrorFlow(collapsed ? flowBalanceCheck() : 0.0);
     setErrorTemperature(0.0);
     setErrorPressure(0.0);
-    phaseStructureChanged = false;
-    absoluteFlowChange = 0.0;
+    phaseStructureChanged = collapsed;
+    absoluteFlowChange = collapsed ? previousFlow : 0.0;
+    recordIteration();
     lastIterationStream = mixedStream.clone();
     outletStream.setThermoSystem(mixedStream.getThermoSystem());
     if (id != null) {
@@ -545,6 +577,7 @@ public class Recycle extends ProcessEquipmentBaseClass
     phaseStructureChanged = !sameActivePhases(mixedStream.getThermoSystem(), lastIterationStream.getThermoSystem());
     setErrorTemperature(temperatureBalanceCheck());
     setErrorPressure(pressureBalanceCheck());
+    recordIteration();
     if (componentTolerances != null) {
       measureComponentFlows(lastIterationStream.getFluid(), mixedStream.getFluid());
     }

@@ -274,7 +274,7 @@ public class CompressorChartGenerator {
    * Generates a compressor chart from a predefined curve template with specific speeds.
    *
    * @param templateName Name of the template to use
-   * @param speeds Array of speed values in RPM to generate curves for
+   * @param speeds Array of speed values in RPM to generate curves for, in increasing order
    * @return A {@link neqsim.process.equipment.compressor.CompressorChartInterface} object
    */
   public CompressorChartInterface generateFromTemplate(String templateName, double[] speeds) {
@@ -284,29 +284,7 @@ public class CompressorChartGenerator {
     double designFlow = compressor.getInletStream().getFlowRate("m3/hr");
     double designHead = compressor.getPolytropicFluidHead();
 
-    // Use the template's scaling but with custom speeds
-    return scaleTemplateWithSpeeds(template, designSpeed, designFlow, designHead, speeds);
-  }
-
-  /**
-   * Scale a template to specific speed values.
-   *
-   * @param template the compressor curve template
-   * @param designSpeed the design speed in RPM
-   * @param designFlow the design flow in m3/hr
-   * @param designHead the design head in kJ/kg
-   * @param targetSpeeds array of target speeds
-   * @return the scaled compressor chart
-   */
-  private CompressorChartInterface scaleTemplateWithSpeeds(CompressorCurveTemplate template, double designSpeed,
-      double designFlow, double designHead, double[] targetSpeeds) {
-    // Scale the template to match design point, then use the specified speeds
-    CompressorChartInterface baseChart = template.scaleToDesignPoint(designSpeed, designFlow, designHead,
-        targetSpeeds.length, chartType);
-
-    // If the number of speeds matches, return directly
-    // Otherwise, generate new curves at specified speeds using fan laws from the base
-    return baseChart;
+    return template.scaleToDesignPoint(designSpeed, designFlow, designHead, speeds, chartType);
   }
 
   /**
