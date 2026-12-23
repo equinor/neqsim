@@ -1719,7 +1719,8 @@ public class JsonProcessExporter {
   }
 
   /**
-   * Exports the tray layout, feed trays, pressures and condenser/reboiler specifications of a distillation column.
+   * Exports the tray layout, solver, feed trays, pressures and condenser/reboiler specifications of a distillation
+   * column.
    *
    * @param column the column to export
    * @param props the property object to add to
@@ -1729,6 +1730,10 @@ public class JsonProcessExporter {
     props.addProperty("numberOfTrays", localTrays);
     props.addProperty("hasReboiler", column.hasReboiler());
     props.addProperty("hasCondenser", column.hasCondenser());
+    // The default solver is left out, so definitions that never named a solver stay unchanged.
+    if (column.getSolverType() != DistillationColumn.SolverType.DIRECT_SUBSTITUTION) {
+      props.addProperty("solverType", column.getSolverType().name());
+    }
     if (column.getTopPressure() > 0.0) {
       props.addProperty("topPressure", column.getTopPressure());
     }

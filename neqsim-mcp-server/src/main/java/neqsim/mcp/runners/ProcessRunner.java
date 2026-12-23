@@ -273,23 +273,52 @@ public class ProcessRunner {
           extractMixingRule(normalizedJson), extractEquipmentCount(normalizedJson));
       provenance.setBenchmarkTrustLevel(BenchmarkTrust.getMaturityLevel("runProcess"));
       provenance.addValidationPassed("Process simulation completed");
+      UnsolvedUnits unsolved = UnsolvedUnits.of(process);
+      provenance.setConverged(unsolved.isEmpty());
 
       ApiEnvelope<ProcessResult> envelope = ApiEnvelope.success(result).withProvenance(provenance)
           .withTool("runProcess")
-          .withValidation(ApiEnvelope.validationStatus(true, "simulation", "Typed process execution completed"))
-          .withQualityGate(ApiEnvelope.qualityGate("passed", "Process simulation completed", true));
+          .withValidation(typedValidation(unsolved, "Typed process execution completed"))
+          .withQualityGate(typedQualityGate(unsolved, "Process simulation completed"));
 
       for (String warning : simResult.getWarnings()) {
         envelope.addWarning(warning);
       }
 
       warnMixerLetdown(process, "", envelope::addWarning);
+      unsolved.getWarnings().forEach(envelope::addWarning);
       return envelope;
     } catch (Exception e) {
       return typedError("SIMULATION_ERROR", "Process simulation failed: " + e.getMessage(),
           "Use Validator.validate() first, then compare the definition with getSchema(run_process,input) and "
               + "the mixer-splitter-recycle example. Check inlet ports, forward references, named fluids, and area links.");
     }
+  }
+
+  /**
+   * Builds the validation block of a typed result. Estimated column products are not valid results.
+   *
+   * @param unsolved units that did not converge
+   * @param completedMessage message for a usable result
+   * @return validation block
+   */
+  private static JsonObject typedValidation(UnsolvedUnits unsolved, String completedMessage) {
+    return unsolved.hasEstimatedProducts() ? ApiEnvelope.validationStatus(false, "convergence", unsolved.getSummary())
+        : ApiEnvelope.validationStatus(true, "simulation", completedMessage);
+  }
+
+  /**
+   * Builds the quality gate of a typed result with the same verdicts as the JSON response.
+   *
+   * @param unsolved units that did not converge
+   * @param completedSummary summary when every unit converged
+   * @return quality gate block
+   */
+  private static JsonObject typedQualityGate(UnsolvedUnits unsolved, String completedSummary) {
+    if (unsolved.isEmpty()) {
+      return ApiEnvelope.qualityGate("passed", completedSummary, true);
+    }
+    return ApiEnvelope.qualityGate(unsolved.hasEstimatedProducts() ? "failed" : "warning", unsolved.getSummary(), true);
   }
 
   /**
@@ -348,6 +377,7 @@ public class ProcessRunner {
 
     JsonObject simObj = JsonParser.parseString(simJson).getAsJsonObject();
     String responseProcessJson = normalizedJson;
+    UnsolvedUnits unsolved = null;
     if (!result.isError() && result.getProcessSystem() != null) {
       ProcessSystem process = result.getProcessSystem();
       JsonObject autoSizing = applyAutoSizing(process, normalizedJson);
@@ -366,13 +396,19 @@ public class ProcessRunner {
           refreshProcessReport(simObj, process);
         }
       }
-      warnMixerLetdown(process, "", warning -> {
+      Consumer<String> addWarning = warning -> {
         if (!simObj.has("warnings")) {
           simObj.add("warnings", new JsonArray());
         }
         simObj.getAsJsonArray("warnings").add(warning);
         provenance.addLimitation(warning);
-      });
+      };
+      warnMixerLetdown(process, "", addWarning);
+      // Autosizing and anti-surge maps rerun the process above, so convergence is read only now.
+      unsolved = UnsolvedUnits.of(process);
+      provenance.setConverged(unsolved.isEmpty());
+      unsolved.getWarnings().forEach(addWarning);
+      addUnsolvedUnits(simObj, unsolved);
       for (Validator.Issue issue : Validator.valvePressureIssues(process)) {
         validationIssues.add(issue.toJson());
         provenance.addLimitation(issue.message);
@@ -400,12 +436,36 @@ public class ProcessRunner {
     simObj.add("provenance", GSON.toJsonTree(provenance));
     addProcessDefinition(simObj, responseProcessJson);
     ensureProcessDataBlock(simObj);
-    applyProcessValidation(simObj, provenance, preValidationPassed, validationIssues, result.isError());
+    applyProcessValidation(simObj, provenance, preValidationPassed, validationIssues, result.isError(), unsolved);
     FullProcessReport.attachIfRequested(request, simObj,
         FullProcessReport.wantsEquipment(request) && result.isSuccess() && result.getProcessSystem() != null
             ? new EquipmentList(result.getProcessSystem())
             : null);
     return GSON.toJson(simObj);
+  }
+
+  /**
+   * Checks convergence of a multi-area model. A model with one area has no boundary streams to iterate on, so its units
+   * decide alone.
+   *
+   * @param model model after its last run
+   * @param unsolved units that did not converge
+   * @return true when the units and the area boundaries converged
+   */
+  private static boolean isModelSolved(ProcessModel model, UnsolvedUnits unsolved) {
+    return unsolved.isEmpty() && (model.isModelConverged() || model.size() <= 1);
+  }
+
+  /**
+   * Lists unsolved units in the response. The field is left out when every unit converged.
+   *
+   * @param response process response to extend
+   * @param unsolved units that did not converge
+   */
+  private static void addUnsolvedUnits(JsonObject response, UnsolvedUnits unsolved) {
+    if (!unsolved.isEmpty()) {
+      response.add("unsolvedUnits", unsolved.toJson());
+    }
   }
 
   /**
@@ -419,12 +479,41 @@ public class ProcessRunner {
    */
   static void applyProcessValidation(JsonObject simObj, ResultProvenance provenance, boolean preValidationPassed,
       JsonArray validationIssues, boolean simulationFailed) {
+    applyProcessValidation(simObj, provenance, preValidationPassed, validationIssues, simulationFailed, null);
+  }
+
+  /**
+   * Reports execution, unit convergence and the configured unit mass-balance checks in the public response.
+   *
+   * <p>
+   * Estimated column products fail the gate, because they are not a separation result. Any other unsolved unit gives
+   * the verdict {@code warning}: its numbers can be close to the solution, but the caller has to check them.
+   * </p>
+   *
+   * @param simObj response containing the unit report
+   * @param provenance simulation provenance
+   * @param preValidationPassed whether preflight passed
+   * @param validationIssues preflight issues
+   * @param simulationFailed whether execution failed
+   * @param unsolved units that did not converge, or {@code null} when convergence was not checked
+   */
+  private static void applyProcessValidation(JsonObject simObj, ResultProvenance provenance,
+      boolean preValidationPassed, JsonArray validationIssues, boolean simulationFailed, UnsolvedUnits unsolved) {
     JsonObject validation = buildProcessValidationBlock(preValidationPassed, validationIssues);
     JsonObject report = simObj.has("report") && simObj.get("report").isJsonObject() ? simObj.getAsJsonObject("report")
         : null;
     boolean balanceFailed = report != null && report.has("massBalanceEvidence")
         && report.getAsJsonObject("massBalanceEvidence").get("failedUnitCount").getAsInt() > 0;
     String summary = simulationFailed ? "Process simulation returned errors" : "Process simulation completed";
+    boolean unitsUnsolved = unsolved != null && !unsolved.isEmpty();
+    boolean productsEstimated = unitsUnsolved && unsolved.hasEstimatedProducts();
+    if (unitsUnsolved && !simulationFailed) {
+      summary = unsolved.getSummary();
+      if (productsEstimated) {
+        validation = ApiEnvelope.validationStatus(false, "convergence", summary);
+        validation.add("issues", validationIssues != null ? validationIssues : new JsonArray());
+      }
+    }
     if (balanceFailed) {
       summary = "One or more units failed the configured mass-balance threshold";
       validation = ApiEnvelope.validationStatus(false, "massBalance", summary);
@@ -443,8 +532,10 @@ public class ProcessRunner {
         }
       }
     }
-    ApiEnvelope.applyStandardFields(simObj, "runProcess", provenance, validation, ApiEnvelope
-        .qualityGate(simulationFailed || balanceFailed || pressureFailed ? "failed" : "passed", summary, true));
+    boolean failed = simulationFailed || balanceFailed || pressureFailed || productsEstimated;
+    String verdict = failed ? "failed" : unitsUnsolved ? "warning" : "passed";
+    ApiEnvelope.applyStandardFields(simObj, "runProcess", provenance, validation,
+        ApiEnvelope.qualityGate(verdict, summary, true));
   }
 
   /**
@@ -1159,6 +1250,9 @@ public class ProcessRunner {
     for (String area : buildResult.model.getProcessSystemNames()) {
       warnMixerLetdown(buildResult.model.get(area), area + ": ", buildResult.warnings::add);
     }
+    UnsolvedUnits unsolved = UnsolvedUnits.of(buildResult.model);
+    buildResult.warnings.addAll(unsolved.getWarnings());
+    addUnsolvedUnits(result, unsolved);
     if (!buildResult.warnings.isEmpty()) {
       JsonArray warnings = new JsonArray();
       for (String warning : buildResult.warnings) {
@@ -1211,7 +1305,7 @@ public class ProcessRunner {
         extractMixingRule(normalizedJson), extractEquipmentCount(normalizedJson));
     provenance.setBenchmarkTrustLevel(BenchmarkTrust.getMaturityLevel("runProcess"));
     provenance.setComputationTimeMs(System.currentTimeMillis() - startTime);
-    provenance.setConverged(buildResult.model.isModelConverged() || buildResult.model.size() <= 1);
+    provenance.setConverged(isModelSolved(buildResult.model, unsolved));
     provenance.addAssumption("Multi-area ProcessModel executed from top-level JSON areas");
     provenance.addLimitation("ProcessModel contains " + buildResult.model.size()
         + " areas - verify inter-area stream references and convergence summary");
@@ -1232,7 +1326,7 @@ public class ProcessRunner {
     result.add("provenance", GSON.toJsonTree(provenance));
     addProcessDefinition(result, exportCanonicalProcessModel(buildResult.model, normalizedJson));
     ensureProcessDataBlock(result);
-    applyProcessValidation(result, provenance, preValidationPassed, validationIssues, false);
+    applyProcessValidation(result, provenance, preValidationPassed, validationIssues, false, unsolved);
 
     FullProcessReport.attachIfRequested(request, result,
         FullProcessReport.wantsEquipment(request) ? new EquipmentList(buildResult.model) : null);
@@ -1443,9 +1537,12 @@ public class ProcessRunner {
           extractMixingRule(normalizedJson), extractEquipmentCount(normalizedJson));
       provenance.setBenchmarkTrustLevel(BenchmarkTrust.getMaturityLevel("runProcess"));
       provenance.addAssumption("Multi-area ProcessModel executed from top-level JSON areas");
+      UnsolvedUnits unsolved = UnsolvedUnits.of(buildResult.model);
+      provenance.setConverged(isModelSolved(buildResult.model, unsolved));
+      buildResult.warnings.addAll(unsolved.getWarnings());
       envelope.withProvenance(provenance)
-          .withValidation(ApiEnvelope.validationStatus(true, "simulation", "Typed ProcessModel execution completed"))
-          .withQualityGate(ApiEnvelope.qualityGate("passed", "ProcessModel simulation completed", true));
+          .withValidation(typedValidation(unsolved, "Typed ProcessModel execution completed"))
+          .withQualityGate(typedQualityGate(unsolved, "ProcessModel simulation completed"));
       for (String warning : buildResult.warnings) {
         envelope.addWarning(warning);
       }

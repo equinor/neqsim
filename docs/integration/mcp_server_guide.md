@@ -986,6 +986,21 @@ outlet pressure or downstream conditions. Check the inlet state, rate, diameter 
 then rerun and check the effect of step size. The typed Java error carries the step and pressure
 in its message. Inverse boundary searches do not expose trial profiles as partial results.
 
+### `runProcess` warns `COLUMN_PRODUCTS_ESTIMATED` or `UNIT_NOT_SOLVED`
+
+A run can finish without an error and still not be solved. `status` is then `success`, `provenance.converged` is
+`false`, and `unsolvedUnits` lists each unit with its name, type and reason (and its area in a multi-area model).
+The field is left out when every active unit converged. Bypassed and locked units are not checked.
+
+| Warning | `qualityGate.verdict` | Meaning | What to do |
+|---------|-----------------------|---------|------------|
+| `COLUMN_PRODUCTS_ESTIMATED` | `failed` | The column rejected its tray solution. Its products are a flash of the mixed feed, not a separation result | Do not use the products or duties. Check that the feed can boil at the reboiler temperature and column pressure, or try `"solverType": "AUTO"` in the column's `properties` |
+| `UNIT_NOT_SOLVED` | `warning` | A column, recycle loop, adjuster or other unit stopped before its tolerance was met | Read the reason, adjust the specification or solver, and rerun before using the numbers |
+
+With `includeStreamSummary` or `includeOperatingReport`, the entry for a column in `operatingReport.equipment` gives
+`solved`, `solveStatus`, `solveStatusReason`, `reboilerDuty_kW` and `condenserDuty_kW`. `runParametricStudy` and
+`compareProcesses` use the same check for `converged`. `runDynamic` does not start from estimated column products.
+
 ### `runProcess` returns `UNIT_NOT_CREATED`, `INLET_NOT_WIRED` or `PROPERTY_NOT_APPLIED`
 
 A process whose units could not all be created, wired and configured is reported as an error, with

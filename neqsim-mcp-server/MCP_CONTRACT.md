@@ -307,6 +307,8 @@ codes where a machine-readable code is available:
 | `MISSING_REFERENCE_DATA` | WARNING | No experimental data available for this binary pair |
 | `TWO_PHASE_UNCERTAINTY` | CAUTION | Near phase boundary; small input changes may shift phase count |
 | `NEAR_CRITICAL` | CAUTION | Operating within 10% of critical point |
+| `COLUMN_PRODUCTS_ESTIMATED` | ERROR | A distillation column did not converge and its products are an estimate. The quality gate is `failed` |
+| `UNIT_NOT_SOLVED` | WARNING | Another unit in the process did not converge. The quality gate is `warning` |
 | `CONVERGENCE_WARNING` | WARNING | Converged but residual above typical threshold |
 | `COMPOSITION_NORMALIZED` | INFO | Input composition did not sum to 1.0; was normalized |
 | `HYDRATE_APPROXIMATE` | INFO | Hydrate model is correlative, not rigorous |

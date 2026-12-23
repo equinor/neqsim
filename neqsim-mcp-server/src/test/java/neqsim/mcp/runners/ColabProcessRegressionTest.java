@@ -9,13 +9,18 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
+import neqsim.mcp.model.ProcessResult;
+import neqsim.process.equipment.util.Recycle;
+import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.util.readwrite.EclipseFluidReadWrite;
 
 /**
- * Regression cases from NeqSim-Colab issues 231, 234 through 236, 271 and 306.
+ * Regression cases from NeqSim-Colab issues 231, 234 through 236, 271, 306 and 669.
  *
  * @author Even Solbraa
  * @version 1.0
@@ -232,5 +237,135 @@ class ColabProcessRegressionTest {
     assertTrue(rejected.contains("ZI sum"), rejected);
     assertTrue(assertThrows(IllegalArgumentException.class, () -> EclipseFluidReadWrite.readForProcess(sum.toString()))
         .getMessage().contains("ZI sum"));
+  }
+
+  /**
+   * Builds an invented depropanizer. It converges at 16.5 bara. At 30 bara the feed has no vapor at the specified
+   * reboiler temperature, so the column falls back to estimated products.
+   *
+   * @param topPressure column top pressure in bara
+   * @param refluxRatio condenser reflux ratio
+   * @return single-area process definition
+   */
+  private static JsonObject depropanizer(double topPressure, double refluxRatio) {
+    String input = "{'fluid':{'model':'PR','temperature':323.15,'pressure':17.0,'mixingRule':'classic',"
+        + "'components':{'ethane':0.03,'propane':0.42,'i-butane':0.12,'n-butane':0.25,'n-pentane':0.18}},'process':["
+        + "{'type':'Stream','name':'ngl','properties':{'flowRate':[50000,'kg/hr'],'temperature':[60,'C'],'pressure':["
+        + (topPressure + 1.0) + ",'bara']}},"
+        + "{'type':'DistillationColumn','name':'col','inlet':'ngl','properties':{'numberOfTrays':18,"
+        + "'hasReboiler':true,'hasCondenser':true,'feedTray':9,'topPressure':" + topPressure + ",'bottomPressure':"
+        + (topPressure + 0.5) + ",'refluxRatio':" + refluxRatio + ",'reboilerTemperature':[383.15,'K']}}]}";
+    return JsonParser.parseString(input).getAsJsonObject();
+  }
+
+  /**
+   * Runs a process and checks its verdict and convergence flag.
+   *
+   * @param input process definition
+   * @param verdict expected quality gate verdict
+   * @return process response
+   */
+  private static JsonObject runWithVerdict(JsonObject input, String verdict) {
+    JsonObject response = JsonParser.parseString(ProcessRunner.validateAndRun(input.toString())).getAsJsonObject();
+    assertEquals("success", response.get("status").getAsString(), response::toString);
+    assertEquals(verdict, response.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertEquals("passed".equals(verdict), response.getAsJsonObject("provenance").get("converged").getAsBoolean());
+    return response;
+  }
+
+  /** Estimated column products conserve mass, so only the solve status can reveal them. */
+  @Test
+  void estimatedColumnProductsFailTheGate() {
+    JsonObject input = depropanizer(30.0, 2.5);
+    input.addProperty("includeStreamSummary", true);
+    JsonObject response = runWithVerdict(input, "failed");
+    assertFalse(response.getAsJsonObject("validation").get("valid").getAsBoolean());
+    assertEquals(1, response.getAsJsonArray("warnings").size(), response.get("warnings").toString());
+    String warning = response.getAsJsonArray("warnings").get(0).getAsString();
+    assertTrue(warning.startsWith("COLUMN_PRODUCTS_ESTIMATED: col: "), warning);
+
+    JsonObject unsolved = response.getAsJsonArray("unsolvedUnits").get(0).getAsJsonObject();
+    assertEquals("col", unsolved.get("name").getAsString());
+    assertEquals("FALLBACK_PRODUCTS", unsolved.get("solveStatus").getAsString());
+    assertTrue(unsolved.get("productsEstimated").getAsBoolean());
+
+    JsonObject column = response.getAsJsonObject("operatingReport").getAsJsonObject("equipment").getAsJsonObject("col");
+    assertFalse(column.get("solved").getAsBoolean());
+    assertEquals("FALLBACK_PRODUCTS", column.get("solveStatus").getAsString());
+    assertTrue(column.has("reboilerDuty_kW") && column.has("condenserDuty_kW"), column.toString());
+
+    ApiEnvelope<ProcessResult> typed = ProcessRunner.runTyped(input.toString());
+    assertTrue(typed.getWarnings().contains(warning), typed.getWarnings().toString());
+    assertFalse(typed.getProvenance().isConverged());
+  }
+
+  /** A converged column gives a clean reply, and a column that stopped early gives a warning, not a failure. */
+  @Test
+  void columnVerdictFollowsItsSolveStatus() {
+    JsonObject converged = runWithVerdict(depropanizer(16.5, 2.5), "passed");
+    assertEquals(0, converged.getAsJsonArray("warnings").size(), converged.get("warnings").toString());
+    assertFalse(converged.has("unsolvedUnits"));
+
+    JsonObject stopped = runWithVerdict(depropanizer(16.5, 5.0), "warning");
+    assertTrue(stopped.getAsJsonObject("validation").get("valid").getAsBoolean());
+    JsonObject unsolved = stopped.getAsJsonArray("unsolvedUnits").get(0).getAsJsonObject();
+    assertEquals("FAILED", unsolved.get("solveStatus").getAsString());
+    assertFalse(unsolved.get("productsEstimated").getAsBoolean());
+    assertTrue(stopped.getAsJsonArray("warnings").get(0).getAsString().startsWith("UNIT_NOT_SOLVED: col "));
+  }
+
+  /** The unsolved column is named with its area. A model with one area is checked like a single process. */
+  @Test
+  void unsolvedColumnIsNamedWithItsArea() {
+    JsonObject areas = new JsonObject();
+    areas.add("NGL", depropanizer(30.0, 2.5));
+    JsonObject input = new JsonObject();
+    input.add("areas", areas);
+    JsonObject response = runWithVerdict(input, "failed");
+    assertEquals("NGL", response.getAsJsonArray("unsolvedUnits").get(0).getAsJsonObject().get("area").getAsString());
+    assertTrue(response.getAsJsonArray("warnings").toString().contains("NGL: col"));
+  }
+
+  /** Studies and comparisons must not count a completed but unsolved case as converged. */
+  @Test
+  void studiesReportUnsolvedCases() {
+    JsonObject study = JsonParser.parseString("{'sweeps':[{'address':'ngl.temperature','unit':'C','values':[60]}],"
+        + "'outputs':[{'address':'ngl.temperature','unit':'C'}]}").getAsJsonObject();
+    study.add("baseProcess", depropanizer(30.0, 2.5));
+    JsonObject result = JsonParser.parseString(ParametricStudyRunner.run(study.toString())).getAsJsonObject();
+    assertEquals(0, result.get("convergedCases").getAsInt(), result::toString);
+    JsonObject studyCase = result.getAsJsonArray("cases").get(0).getAsJsonObject();
+    assertFalse(studyCase.has("error"), studyCase::toString);
+    assertEquals("col", studyCase.getAsJsonArray("unsolvedUnits").get(0).getAsJsonObject().get("name").getAsString());
+
+    JsonArray cases = new JsonArray();
+    for (double pressure : new double[] {30.0, 16.5}) {
+      JsonObject entry = depropanizer(pressure, 2.5);
+      entry.addProperty("name", "top " + pressure);
+      cases.add(entry);
+    }
+    JsonObject comparison = new JsonObject();
+    comparison.add("cases", cases);
+    JsonArray compared = JsonParser.parseString(ProcessComparisonRunner.run(comparison.toString())).getAsJsonObject()
+        .getAsJsonArray("cases");
+    assertFalse(compared.get(0).getAsJsonObject().get("converged").getAsBoolean());
+    assertTrue(compared.get(1).getAsJsonObject().get("converged").getAsBoolean());
+  }
+
+  /** An open recycle is listed with its residuals. A bypassed one is not part of the solution. */
+  @Test
+  void openRecycleIsListedUnlessBypassed() {
+    Recycle recycle = new Recycle("loop");
+    ProcessSystem process = new ProcessSystem();
+    process.add(recycle);
+    UnsolvedUnits open = UnsolvedUnits.of(process);
+    assertFalse(open.isEmpty());
+    assertFalse(open.hasEstimatedProducts());
+    assertTrue(open.getWarnings().get(0).startsWith("UNIT_NOT_SOLVED: loop did not converge. The loop is still open"),
+        open.getWarnings().get(0));
+
+    recycle.setLockedInactive(true);
+    assertTrue(UnsolvedUnits.of(process).isEmpty());
+    assertTrue(UnsolvedUnits.of((ProcessSystem) null).isEmpty());
   }
 }

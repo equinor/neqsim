@@ -127,11 +127,11 @@ public final class ProcessComparisonRunner {
       for (int index = 0; index < caseResults.size(); index++) {
         JsonObject entry = new JsonObject();
         JsonObject caseResult = caseResults.get(index);
-        boolean converged = !hasError(caseResult);
+        boolean failed = hasError(caseResult);
         entry.addProperty("name", caseNames.get(index));
-        entry.addProperty("converged", converged);
+        entry.addProperty("converged", !failed && isConverged(caseResult));
         entry.add("result", caseResult);
-        if (!converged) {
+        if (failed) {
           entry.addProperty("error", errorMessage(caseResult));
         }
         individualResults.add(entry);
@@ -209,6 +209,20 @@ public final class ProcessComparisonRunner {
     comparison.addProperty("comparisonNote",
         "Compare cases[i].result.report only after confirming complete=true and compatible case bases");
     return comparison;
+  }
+
+  /**
+   * Reads whether every unit of a completed case is solved.
+   *
+   * @param result process response
+   * @return the convergence flag of the process run, or true when the response has none
+   */
+  private static boolean isConverged(JsonObject result) {
+    if (!result.has("provenance") || !result.get("provenance").isJsonObject()) {
+      return true;
+    }
+    JsonObject provenance = result.getAsJsonObject("provenance");
+    return !provenance.has("converged") || provenance.get("converged").getAsBoolean();
   }
 
   private static boolean hasError(JsonObject result) {
