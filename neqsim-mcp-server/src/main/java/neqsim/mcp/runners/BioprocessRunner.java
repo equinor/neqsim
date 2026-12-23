@@ -317,8 +317,8 @@ public class BioprocessRunner {
    *
    * <p>
    * The composition may be given on a dry basis (the elements and ash add up to 100) or on a dry-ash-free basis (the
-   * elements add up to 100). Only the ratios between the elements are used: they are scaled to 100 % of the dry-ash-free
-   * material, which gives the correct composition for both.
+   * elements add up to 100). Only the ratios between the elements are used: they are scaled to 100 % of the
+   * dry-ash-free material, which gives the correct composition for both.
    * </p>
    *
    * @param input biomass object of the request
