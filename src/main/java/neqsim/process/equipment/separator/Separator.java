@@ -4235,7 +4235,8 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    *
    * <p>
    * For separators, maximum capacity is defined by the mechanical design's maximum gas volume flow in m³/hr. If not
-   * set, the value is derived from the gas load factor design: {@code designGasLoadFactor * crossSectionalArea * 3600}.
+   * set, the value is the Souders-Brown gas rate {@code K * sqrt((rhoL - rhoG) / rhoG) * gasArea * 3600}, the same
+   * basis as {@link #getCapacityUtilization()}. Returns 0 when that rate cannot be calculated.
    * </p>
    *
    * @return maximum design gas volume flow in m³/hr
@@ -4249,8 +4250,10 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     }
     // Fall back to gas load factor based capacity if mechanical design not set
     if (designGasLoadFactor > 0 && getInternalDiameter() > 0) {
-      double area = Math.PI * Math.pow(getInternalDiameter() / 2.0, 2);
-      return designGasLoadFactor * area * 3600.0; // Convert m/s * m² to m³/hr
+      double maxFlow = getMaxAllowableGasFlowRate();
+      if (maxFlow > 0.0 && maxFlow < Double.MAX_VALUE) {
+        return maxFlow * 3600.0; // m3/s to m3/hr
+      }
     }
     return 0.0;
   }

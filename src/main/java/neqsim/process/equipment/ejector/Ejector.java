@@ -1318,7 +1318,7 @@ public class Ejector extends ProcessEquipmentBaseClass
 
     // Apply safety factor
     this.designEntrainmentRatio = currentEntrainmentRatio * safetyFactor;
-    this.designCompressionRatio = currentCompressionRatio;
+    this.designCompressionRatio = currentCompressionRatio * safetyFactor;
     this.designMotiveFlowRate = motiveFlowRate * safetyFactor;
     this.maxCriticalBackPressure = dischargePressure * 1.1; // 10% margin
 
