@@ -146,8 +146,8 @@ class VfpTableBuilderTest {
 
     VfpTableBuilder.Result well = gasBuilder().setOutletPressures(new double[] {120.0, 160.0, 180.0}).build(topside);
     assertEquals(160.0, well.getBhp(0, 1, 0, 0, 0), 1.0e-9);
-    assertThrows(IllegalStateException.class, () -> gasBuilder().setBoostedBranch(true)
-        .build((rate, thp, wr, gr, alq) -> thp - 100.0));
+    assertThrows(IllegalStateException.class,
+        () -> gasBuilder().setBoostedBranch(true).build((rate, thp, wr, gr, alq) -> thp - 100.0));
     assertThrows(IllegalArgumentException.class, () -> VfpTableBuilder.injector(1, "GAS").setBoostedBranch(true));
   }
 
