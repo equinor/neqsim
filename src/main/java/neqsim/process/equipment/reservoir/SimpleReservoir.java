@@ -161,6 +161,76 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
   }
 
   /**
+   * Adds an oil producer that also draws mobile water and gas from the tank.
+   *
+   * <p>
+   * {@link #addOilProducer(String)} takes the reservoir oil phase only. With a fractional flow model the well stream is
+   * a mixture of the reservoir phases, so water cut and gas-oil ratio follow the tank saturations. The mixture is
+   * updated after each transient step at a constant molar rate. Set the flow rate again after each step to hold an oil
+   * rate in Sm3/day or a mass rate. Saturations use the volume basis of the tank, and flowing volumes are converted to
+   * amounts with the phase densities.
+   * </p>
+   *
+   * @param name well name
+   * @param fractionalFlow relative permeability model of the well
+   * @return the well stream. Sm3/day uses flashed stock-tank oil.
+   * @throws IllegalArgumentException if the model is null
+   * @throws IllegalStateException if no reservoir phase is mobile
+   */
+  public StreamInterface addOilProducer(String name, CoreyFractionalFlow fractionalFlow) {
+    if (fractionalFlow == null) {
+      throw new IllegalArgumentException("A fractional flow model is required");
+    }
+    double[] composition = flowingComposition(fractionalFlow);
+    if (composition == null) {
+      throw new IllegalStateException("Reservoir " + getName() + " has no mobile phase for well " + name);
+    }
+    StreamInterface stream = addOilProducer(name);
+    oilProducer.get(oilProducer.size() - 1).setFractionalFlow(fractionalFlow);
+    stream.getFluid().setMolarComposition(composition);
+    stream.run();
+    return stream;
+  }
+
+  /**
+   * Calculates the composition that a well with fractional flow draws from the tank.
+   *
+   * @param model relative permeability model
+   * @return mole fractions of the well stream, or null if no phase is mobile
+   */
+  private double[] flowingComposition(CoreyFractionalFlow model) {
+    String[] phaseTypes = {"gas", "oil", "aqueous"};
+    double[] volumes = new double[3];
+    double[] viscosities = new double[3];
+    for (int i = 0; i < 3; i++) {
+      if (thermoSystem.hasPhaseType(phaseTypes[i])) {
+        volumes[i] = thermoSystem.getPhase(phaseTypes[i]).getVolume("m3");
+        viscosities[i] = thermoSystem.getPhase(phaseTypes[i]).getViscosity("kg/msec");
+      }
+    }
+    double[] flow = model.calculate(volumes, viscosities);
+    double[] composition = new double[thermoSystem.getNumberOfComponents()];
+    double total = 0.0;
+    for (int i = 0; i < 3; i++) {
+      if (flow[i] > 0.0) {
+        PhaseInterface phase = thermoSystem.getPhase(phaseTypes[i]);
+        double moles = flow[i] * phase.getDensity("kg/m3") / phase.getMolarMass();
+        for (int j = 0; j < composition.length; j++) {
+          composition[j] += moles * phase.getComponent(j).getx();
+        }
+        total += moles;
+      }
+    }
+    if (!(total > 0.0)) {
+      return null;
+    }
+    for (int j = 0; j < composition.length; j++) {
+      composition[j] /= total;
+    }
+    return composition;
+  }
+
+  /**
    * Add a water injector. Sm3/day uses the flashed aqueous volume at 15 C and 1.01325 bara.
    *
    * @param name a {@link java.lang.String} object
@@ -806,11 +876,16 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
         gasProducer.get(k).getStream().run(id);
       }
     }
-    if (thermoSystem.hasPhaseType("oil")) {
-      for (int k = 0; k < oilProducer.size(); k++) {
-        oilProducer.get(k).getStream().getFluid()
-            .setMolarComposition(thermoSystem.getPhase("oil").getMolarComposition());
-        oilProducer.get(k).getStream().run(id);
+    for (Well well : oilProducer) {
+      double[] composition = null;
+      if (well.getFractionalFlow() != null) {
+        composition = flowingComposition(well.getFractionalFlow());
+      } else if (thermoSystem.hasPhaseType("oil")) {
+        composition = thermoSystem.getPhase("oil").getMolarComposition();
+      }
+      if (composition != null) {
+        well.getStream().getFluid().setMolarComposition(composition);
+        well.getStream().run(id);
       }
     }
     /*
