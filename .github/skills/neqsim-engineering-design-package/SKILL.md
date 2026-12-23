@@ -35,9 +35,11 @@ Run stages in this order:
    Record drawing occurrences and case-local bindings before calling `toNode`. Check `validateAssetOccurrences()`
    and `affectedDesignCaseIds` across revisions. Report missing mappings separately. Never infer register
    identity from a normalized tag or silently rebind a replacement to an earlier case.
-   For complete graph and case-sheet snapshots use `EngineeringCaseReview.compare` to trace connected
-   changes on both revisions. Report invalidated, held and retained case IDs with reasons. Check unresolved
-   nodes, current `PidSimulationBindings` and required study tags before proposing reuse. Preserve approvals.
+   Use `neqsim.process.engineering.model.EngineeringCaseReview` for complete graph and case-sheet snapshots.
+   Call `compare` with both graphs and both overlay collections. Report invalidated, held and retained IDs
+   with reasons. Resolve `getUnresolvedNodeIds()` before reuse. For each retained case call `assertCurrent`
+   and `requireBindings` on its `PidSimulationBindings` with the proposed project, drawing and required
+   study tags. Preserve approvals.
 
 For process topology construction, operating actions, and DEXPI context, use `neqsim-pid-process-operations` and `neqsim-process-modeling`. This skill adds the typed design loop, package coordination, qualification, change, and approval APIs; it does not replace those workflows.
 
