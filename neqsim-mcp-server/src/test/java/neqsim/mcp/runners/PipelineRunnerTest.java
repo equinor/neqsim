@@ -244,9 +244,10 @@ class PipelineRunnerTest {
   @Test
   void testBothSolversReturnCommonProfile() {
     JsonObject input = twoFluidInput();
-    input.add("pipe", JsonParser.parseString("{\"length_m\":1000.0,\"diameter_m\":0.254,\"roughness_m\":4.6e-5,"
-        + "\"numberOfIncrements\":10,\"elevation_m\":20.0,\"heatTransferCoefficient_W_m2K\":5.0,"
-        + "\"surfaceTemperature_C\":4.0}"));
+    input.add("pipe",
+        JsonParser.parseString("{\"length_m\":1000.0,\"diameter_m\":0.254,\"roughness_m\":4.6e-5,"
+            + "\"numberOfIncrements\":10,\"elevation_m\":20.0,\"heatTransferCoefficient_W_m2K\":5.0,"
+            + "\"surfaceTemperature_C\":4.0}"));
     JsonObject twoFluid = run(input).getAsJsonObject("data").getAsJsonObject("profile");
     input.addProperty("solver", "beggsBrill");
     JsonObject data = run(input).getAsJsonObject("data");
@@ -346,10 +347,11 @@ class PipelineRunnerTest {
    * @return runner input without heat transfer
    */
   private static JsonObject longGasLine() {
-    return JsonParser.parseString("{\"model\":\"SRK\","
-        + "\"components\":{\"methane\":0.90,\"ethane\":0.06,\"propane\":0.03,\"CO2\":0.01},"
-        + "\"temperature_C\":40.0,\"pressure_bara\":90.0,\"flowRate\":{\"value\":50000.0,\"unit\":\"kg/hr\"},"
-        + "\"pipe\":{\"length_m\":20000.0,\"diameter_m\":0.25,\"roughness_m\":4.5e-5,\"numberOfIncrements\":40}}")
+    return JsonParser
+        .parseString("{\"model\":\"SRK\","
+            + "\"components\":{\"methane\":0.90,\"ethane\":0.06,\"propane\":0.03,\"CO2\":0.01},"
+            + "\"temperature_C\":40.0,\"pressure_bara\":90.0,\"flowRate\":{\"value\":50000.0,\"unit\":\"kg/hr\"},"
+            + "\"pipe\":{\"length_m\":20000.0,\"diameter_m\":0.25,\"roughness_m\":4.5e-5,\"numberOfIncrements\":40}}")
         .getAsJsonObject();
   }
 

@@ -688,8 +688,7 @@ public class PipelineRunner {
       provenance.addApplicabilityWarning(warning);
     }
     result.add("warnings", published);
-    result.add("qualityGate",
-        ApiEnvelope.qualityGate("warning", "Calculation completed with warnings", true));
+    result.add("qualityGate", ApiEnvelope.qualityGate("warning", "Calculation completed with warnings", true));
   }
 
   /**
