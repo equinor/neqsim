@@ -137,6 +137,26 @@ adds an **OR** acceptance criterion: it can relax the legacy criterion, but it
 cannot make a loose legacy tolerance stricter. Tighten `setFlowTolerance()`
 first when an absolute limit should govern convergence.
 
+### Tolerance on a product
+
+A small return stream may need many passes to meet its own tolerance although the products no longer change. Set the
+tolerance on the product instead:
+
+```java
+process.setRecycleProductTolerance(exportOil, 1.0e-4); // export oil mass flow within 0.01 %
+process.run();
+```
+
+The change from one pass to the next is not the error: a loop that returns most of its own flow moves in small steps
+although it is far from the solution. NeqSim estimates the remaining error from how fast the steps shrink. If the last
+two changes have the ratio `r`, the estimate is `change / (1 - r)`. It must be below the tolerance in two successive
+passes, and the open mass balance over all recycles must be below the same amount.
+
+The product tolerances replace the flow, composition and temperature tolerances of every `Recycle` in the process.
+Tolerances on pressure, selected components and aqueous tracers still apply. Only mass flow is controlled, so add a
+tolerance for each product that matters and check quality targets such as vapour pressure separately.
+`clearRecycleProductTolerances()` returns to the tolerances of each `Recycle`.
+
 ### Maximum Iterations
 
 ```java
