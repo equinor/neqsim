@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-12-21"
+last_verified: "2026-12-23"
 ---
 
 # NeqSim API Patterns
@@ -361,6 +361,13 @@ ops.calcPTphaseEnvelope();              // Phase envelope
 >     ThermodynamicOperations(c).TPflash(); phases.append(c.getNumberOfPhases())
 > assert phases == [2, 1], "bubble point not bracketed by a phase change"
 > ```
+>
+> **Pure components are different.** `bubblePointPressureFlash()` and
+> `dewPointPressureFlash()` return a vapor pressure only for two separate density roots
+> with equal fugacity, whatever the start pressure, and throw otherwise. NeqSim 3.32.0 and
+> older could return the starting guess for CPA, PC-SAFT and other models that are not plain
+> SRK or PR (CPA propane at 340 K: 38.0 bara instead of 23.9). With those releases, use SRK
+> or PR for the vapor pressure of a pure hydrocarbon.
 
 ### Re-flashing a characterised fluid many times (CRITICAL for loops)
 
