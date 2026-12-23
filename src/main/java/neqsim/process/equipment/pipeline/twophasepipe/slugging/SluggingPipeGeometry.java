@@ -19,6 +19,8 @@ public final class SluggingPipeGeometry implements Serializable {
 
   /** Smallest rise of a cell, as a fraction of its length, that counts as rising when locating a riser base. */
   private static final double RISER_SINE_THRESHOLD = 0.5;
+  /** Largest number of cells a mesh may have. */
+  private static final int MAXIMUM_CELLS = 1000000;
 
   private final double[] cellLengthsM;
   private final double[] faceElevationsM;
@@ -142,7 +144,12 @@ public final class SluggingPipeGeometry implements Serializable {
       if (!(length > 0.0) || Double.isInfinite(length)) {
         throw new IllegalArgumentException("route distances must be finite and strictly increasing, segment " + s);
       }
-      cellsPerSegment[s] = Math.max(1, (int) Math.ceil(length / targetCellLengthM - 1.0e-9));
+      double count = Math.max(1.0, Math.ceil(length / targetCellLengthM - 1.0e-9));
+      if (totalCells + count > MAXIMUM_CELLS) {
+        throw new IllegalArgumentException(
+            "target cell length " + targetCellLengthM + " m gives more than " + MAXIMUM_CELLS + " cells");
+      }
+      cellsPerSegment[s] = (int) count;
       totalCells += cellsPerSegment[s];
     }
     if (totalCells < 2) {
@@ -270,33 +277,58 @@ public final class SluggingPipeGeometry implements Serializable {
   }
 
   /**
-   * Find the first cell of the riser that ends at the outlet.
+   * Find the last cell of the riser at the outlet end.
    *
    * <p>
-   * The riser is the longest run of cells at the outlet end that all rise by at least half their length, which is 30
-   * degrees from horizontal. A pipe without such a run has no riser.
+   * The riser is the last run of cells that all rise by at least half their length, which is 30 degrees from
+   * horizontal. Topside piping after it is accepted when it is shorter than the riser is high.
    * </p>
    *
-   * @return index of the first riser cell, or -1 when the outlet end does not rise steeply
+   * @return index of the last riser cell, or -1 when the pipe has no riser at its outlet end
+   */
+  private int getRiserTopCell() {
+    int top = cellLengthsM.length - 1;
+    double tail = 0.0;
+    while (top >= 0 && getSineOfInclination(top) < RISER_SINE_THRESHOLD) {
+      tail += cellLengthsM[top];
+      top--;
+    }
+    if (top < 0) {
+      return -1;
+    }
+    int base = top;
+    while (base > 0 && getSineOfInclination(base - 1) >= RISER_SINE_THRESHOLD) {
+      base--;
+    }
+    return tail <= faceElevationsM[top + 1] - faceElevationsM[base] ? top : -1;
+  }
+
+  /**
+   * Find the first cell of the riser at the outlet end.
+   *
+   * <p>
+   * The riser is the last run of cells that all rise by at least half their length, which is 30 degrees from
+   * horizontal. It may be followed by topside piping shorter than the riser is high. On an S-shaped riser this is the
+   * upper limb only. A pipe without such a run has no riser.
+   * </p>
+   *
+   * @return index of the first riser cell, or -1 when the pipe has no riser at its outlet end
    */
   public int getRiserBaseCell() {
-    int base = -1;
-    for (int i = cellLengthsM.length - 1; i >= 0; i--) {
-      if (getSineOfInclination(i) < RISER_SINE_THRESHOLD) {
-        break;
-      }
-      base = i;
+    int base = getRiserTopCell();
+    while (base > 0 && getSineOfInclination(base - 1) >= RISER_SINE_THRESHOLD) {
+      base--;
     }
     return base;
   }
 
   /**
-   * Vertical height of the riser that ends at the outlet.
+   * Vertical height of the riser at the outlet end.
    *
-   * @return riser height in m, or zero when the outlet end does not rise steeply
+   * @return riser height in m, or zero when the pipe has no riser at its outlet end
    */
   public double getRiserHeight() {
-    int base = getRiserBaseCell();
-    return base < 0 ? 0.0 : faceElevationsM[cellLengthsM.length] - faceElevationsM[base];
+    int top = getRiserTopCell();
+    return top < 0 ? 0.0 : faceElevationsM[top + 1] - faceElevationsM[getRiserBaseCell()];
   }
 }

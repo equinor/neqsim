@@ -243,6 +243,49 @@ class TwoFluidSluggingSolverTest {
     assertEquals(0, solver.getRejectedSteps());
   }
 
+  /** Dry gas in a vertical pipe rubs on the wall: the pressure drop is the gas head plus the Haaland friction. */
+  @Test
+  void dryGasInAVerticalPipeHasWallFriction() {
+    SluggingPipeGeometry geometry = SluggingPipeGeometry
+        .fromProfile(new double[] {0.0, 100.0}, new double[] {0.0, 100.0}, 0.1, 2.0).withRoughness(4.5e-5);
+    ConstantSluggingFluid fluid = airWater();
+    TwoFluidSluggingSolver solver = new TwoFluidSluggingSolver(geometry, fluid);
+    double massRate = 1.4;
+    solver.setInletMassFlowRates(massRate, 0.0, 0.0);
+    solver.setOutletPressure(10.0e5);
+    solver.initializeUniform(0.0, 0.0);
+    solver.advance(120.0);
+
+    double density = fluid.gasDensity(solver.getPressure(25));
+    double velocity = massRate / (density * geometry.getArea());
+    double friction = SlugFlowClosures.fanningFrictionFactor(density * velocity * 0.1 / 1.8e-5, 4.5e-5 / 0.1);
+    double expected = 2.0 * friction * density * velocity * velocity / 0.1 + density * G;
+    double gradient = (solver.getPressure(20) - solver.getPressure(30)) / 20.0;
+    assertEquals(expected, gradient, 0.05 * expected);
+    assertTrue(gradient > 2.0 * density * G, "wall friction must add to the gas head: " + gradient);
+  }
+
+  /**
+   * A large upstream gas volume with a liquid-filled inlet cell keeps the cell volume: the gas the cell cannot return
+   * to the volume is not booked in the pressure equation.
+   */
+  @Test
+  void aLargeUpstreamGasVolumeKeepsTheInletCellVolume() {
+    SluggingPipeGeometry geometry = SluggingPipeGeometry.flowlineRiser(19.81, -3.0, 14.94, 0.0762, 1.0);
+    TwoFluidSluggingSolver solver = new TwoFluidSluggingSolver(geometry,
+        ConstantSluggingFluid.airAndLiquid(298.15, 856.0, 0.020));
+    double area = geometry.getArea();
+    solver.setInletMassFlowRates(1.0 * area * AIR_STANDARD_DENSITY, 0.5 * area * 856.0, 0.0);
+    solver.setOutletPressure(101325.0);
+    solver.setUpstreamGasVolume(2.0);
+    solver.initializeUniform(0.4, 0.0);
+    solver.advance(200.0);
+
+    assertTrue(solver.getMaximumVolumeError() < 0.05, "volume error " + solver.getMaximumVolumeError());
+    assertEquals(0.0, solver.getMassBalanceResidualsKg()[TwoFluidSluggingSolver.OIL], 1.0e-7);
+    assertTrue(solver.getUpstreamGasMassKg() > 0.0);
+  }
+
   /** Without an upstream gas volume or flowline gas the same riser is stable. */
   @Test
   void aRiserWithoutUpstreamGasVolumeIsSteady() {

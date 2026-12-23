@@ -125,6 +125,18 @@ class SevereSluggingStudyTest {
     assertFalse(SevereSluggingStudy.flowMapToJson(map).isEmpty());
   }
 
+  /** A gas-lift position given at the riser base lands in the first riser cell on every mesh. */
+  @Test
+  void gasLiftAtTheBendGoesIntoTheRiser() {
+    for (double cellLength : new double[] {1.0, 0.5, 0.2, 0.1}) {
+      SluggingPipeGeometry geometry = SluggingPipeGeometry.flowlineRiser(19.81, -3.0, 14.94, 0.0762, cellLength);
+      SevereSluggingStudy study = new SevereSluggingStudy(geometry,
+          ConstantSluggingFluid.airAndLiquid(298.15, 856.0, 0.020));
+      study.setGasLift(19.81, 0.001);
+      assertEquals(geometry.getRiserBaseCell(), study.getGasLiftCell(), "cell length " + cellLength);
+    }
+  }
+
   /** Invalid settings are rejected. */
   @Test
   void rejectsInvalidSettings() {

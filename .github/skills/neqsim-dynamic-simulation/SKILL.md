@@ -1198,8 +1198,10 @@ stability, conservation, benchmark parity, controls performance, or safety suita
 label to claim severe-slugging or liquid-rich transient validity. Use `TwoFluidPipe` only when the requested
 configuration fits a numerically verified or experimentally qualified evidence-matrix row. For flowline–riser and
 terrain severe slugging use the semi-implicit slugging solver (`pipe.setSluggingSolverEnabled(true)` after
-`pipe.run()`, or `SevereSluggingStudy`): on 2026-12-23 it reproduced twelve measured cycles of the Tengesdal 3 in.
-rig with a period error of 10.9 % mean absolute and one fitted input, the upstream gas volume
+`pipe.run()`, or `SevereSluggingStudy`): on 2026-12-23 the solver, run with ideal air and constant
+liquid properties, reproduced twelve measured cycles of the Tengesdal 3 in. rig with a period error of 11.2 % mean
+absolute and one fitted input, the upstream gas volume; through `TwoFluidPipe` with an SRK surrogate fluid the fitted
+case is 13 % long
 (`docs/process/two-fluid-slugging-solver.md` gives the validation and the limits: isothermal, no mass transfer, one
 liquid velocity). Route other failed or unsupported slug-statistics and boundary-composition cases to a separately
 qualified model or controlled experimental study.

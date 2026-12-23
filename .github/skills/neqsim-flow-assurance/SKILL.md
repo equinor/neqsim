@@ -1042,11 +1042,13 @@ for (double qgMSm3d : gasRates) {
 > (stable, oscillation, severe slugging 1/2/3), period, pressure swing, liquid surge
 > volume and peak rates, and has choke, gas-lift and upstream-volume sweeps. Measured
 > 2026-12-23 against published air–liquid experiments: Tengesdal 3 in. rig, twelve
-> cycles, period error 10.9 % mean absolute and cycle maximum/minimum pressure 1.9 %/6.6 %
-> with one fitted input (upstream gas volume); 111 of 124 severe and stable flow-map
+> cycles, period error 11.2 % mean absolute and cycle maximum/minimum pressure 1.9 %/6.8 %
+> with one fitted input (upstream gas volume); 109 of 124 severe and stable flow-map
 > points classified correctly (the Taitel criterion scores 70.7 % on the -3° map);
-> Malekzadeh 100 m loop, nothing fitted, period error 7/28/12 % for severe slugging
-> 1/2/3 against 9/32/5 % printed for OLGA 5.3. Always state the upstream compressible
+> Malekzadeh 100 m loop, nothing fitted, period error 9/37/3 % for severe slugging
+> 1/2/3 against 9/32/5 % printed for OLGA 6.3.0. These numbers are for the solver with
+> ideal air and constant liquid properties; through `TwoFluidPipe` with an SRK surrogate
+> fluid the fitted Test 3 period is 42.3 s against 37.4 s measured. Always state the upstream compressible
 > gas volume: the period is roughly proportional to it. Limits: isothermal, no mass
 > transfer, one diameter, oil and water share one velocity (no three-phase
 > measurements), cycles are over-predicted in part of the measured-steady and

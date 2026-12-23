@@ -25,6 +25,10 @@
  * properties as functions of pressure;
  * {@link neqsim.process.equipment.pipeline.twophasepipe.slugging.ConstantSluggingFluid} is an ideal gas with weakly
  * compressible liquids for laboratory rigs.</li>
+ * <li>{@link neqsim.process.equipment.pipeline.twophasepipe.slugging.TabulatedSluggingFluid} - phase properties
+ * tabulated from a NeqSim fluid at one temperature.</li>
+ * <li>{@link neqsim.process.equipment.pipeline.twophasepipe.slugging.SlugFlowCharacteristics} - translational velocity,
+ * frequency and holdup of hydrodynamic slugs from correlations.</li>
  * <li>{@link neqsim.process.equipment.pipeline.twophasepipe.slugging.SlugFlowClosures} - friction, stratified geometry,
  * slug-bubble and dispersion-viscosity relations.</li>
  * <li>{@link neqsim.process.equipment.pipeline.twophasepipe.slugging.TwoFluidSluggingSolver} - the transient

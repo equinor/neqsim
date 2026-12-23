@@ -132,6 +132,20 @@ class SluggingCycleAnalysisTest {
     assertTrue(Double.isNaN(result.getPeriodSeconds()));
   }
 
+  /** A window that ends on the flat, blocked build-up of a slow cycle is not called stable. */
+  @Test
+  void aBlockedFlatWindowIsNotStable() {
+    SluggingTimeSeries series = new SluggingTimeSeries();
+    for (int i = 0; i <= 400; i++) {
+      double time = 0.5 * i;
+      double pressure = time < 60.0 ? 1.5e5 + 500.0 * time : 1.8e5;
+      series.add(time, pressure, pressure, 0.0, GAS_RATE, 0.0, 1.0, 0.6, 3.0, 20.0);
+    }
+    SluggingCycleAnalysis.Result result = SluggingCycleAnalysis.analyze(series, 0.0, HEAD, GAS_RATE, DENSITY);
+    assertEquals(1.0, result.getBlockedTimeFraction(), 1.0e-9);
+    assertEquals(SluggingType.NOT_SETTLED, result.getType());
+  }
+
   /** Invalid arguments are rejected. */
   @Test
   void rejectsInvalidArguments() {

@@ -63,7 +63,10 @@ class SlugFlowCharacteristicsTest {
     assertEquals(7.2, slug.getTranslationalVelocity(), 1.0e-12);
   }
 
-  /** An upward slope raises the slug frequency and a downward slope turns the drift against the flow. */
+  /**
+   * An upward slope raises the slug frequency. On a down slope a slow flow lets the bubble drift up the slope against
+   * the flow, while a faster flow turns it so that it travels with the flow, as on a level pipe.
+   */
   @Test
   void respondsToInclination() {
     SlugFlowCharacteristics level = SlugFlowCharacteristics.estimate(1.0, 0.5, 0.1, 0.0);
@@ -71,8 +74,16 @@ class SlugFlowCharacteristicsTest {
     SlugFlowCharacteristics downward = SlugFlowCharacteristics.estimate(1.0, 0.5, 0.1, Math.toRadians(-5.0));
     assertTrue(upward.getSlugFrequency() > level.getSlugFrequency());
     assertEquals(level.getSlugFrequency(), downward.getSlugFrequency(), 1.0e-12);
-    assertTrue(downward.getDriftVelocity() < 0.0);
-    assertTrue(downward.getTranslationalVelocity() < level.getTranslationalVelocity());
+    assertTrue(downward.getDriftVelocity() > 0.0);
+    assertEquals(level.getTranslationalVelocity(), downward.getTranslationalVelocity(),
+        0.05 * level.getTranslationalVelocity());
+    assertEquals(level.getTranslationalVelocity(),
+        SlugFlowCharacteristics.estimate(1.0, 0.5, 0.1, -1.0e-9).getTranslationalVelocity(), 1.0e-6);
+
+    SlugFlowCharacteristics slow = SlugFlowCharacteristics.estimate(0.1, 0.1, 0.1, Math.toRadians(-5.0));
+    assertTrue(slow.getDriftVelocity() < 0.0);
+    assertTrue(slow.getTranslationalVelocity() < 0.0);
+    assertTrue(Double.isNaN(slow.getSlugUnitLength()));
   }
 
   /** Invalid arguments are rejected. */

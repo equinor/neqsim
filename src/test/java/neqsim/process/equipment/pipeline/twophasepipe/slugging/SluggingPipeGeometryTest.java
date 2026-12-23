@@ -143,6 +143,26 @@ class SluggingPipeGeometryTest {
   }
 
   /**
+   * Short topside piping after the riser does not hide the riser, and a pipe that only ends level has none.
+   */
+  @Test
+  void findsTheRiserBelowTopsidePiping() {
+    SluggingPipeGeometry bare = SluggingPipeGeometry.flowlineRiser(20.0, -3.0, 15.0, 0.0762, 1.0);
+    double drop = 20.0 * Math.sin(Math.toRadians(-3.0));
+    SluggingPipeGeometry topside = SluggingPipeGeometry.fromProfile(new double[] {0.0, 20.0, 35.0, 37.0},
+        new double[] {0.0, drop, drop + 15.0, drop + 15.0}, 0.0762, 1.0);
+    assertEquals(bare.getRiserBaseCell(), topside.getRiserBaseCell());
+    assertEquals(15.0, topside.getRiserHeight(), 1.0e-9);
+
+    SluggingPipeGeometry longTail = SluggingPipeGeometry.fromProfile(new double[] {0.0, 20.0, 35.0, 135.0},
+        new double[] {0.0, drop, drop + 15.0, drop + 15.0}, 0.0762, 1.0);
+    assertEquals(-1, longTail.getRiserBaseCell());
+    assertEquals(0.0, longTail.getRiserHeight(), 0.0);
+    assertThrows(IllegalArgumentException.class,
+        () -> SluggingPipeGeometry.flowlineRiser(20.0, -3.0, 15.0, 0.0762, 1.0e-7));
+  }
+
+  /**
    * The mesh is immutable: it copies its input arrays and hands out copies.
    */
   @Test

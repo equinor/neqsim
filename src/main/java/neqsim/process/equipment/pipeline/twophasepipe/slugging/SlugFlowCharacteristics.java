@@ -103,7 +103,11 @@ public final class SlugFlowCharacteristics implements Serializable {
     double distribution = SlugFlowClosures.bendiksenDistributionParameter(froude, sine);
     double drift = 0.35 * scale * sine;
     if (SlugFlowClosures.hasHorizontalDrift(froude)) {
-      drift += 0.54 * scale * Math.cos(inclinationRad) * (sine < 0.0 ? -1.0 : 1.0);
+      double horizontal = 0.54 * scale * Math.cos(inclinationRad);
+      // On a down slope the bubble drifts up the slope only while it then travels against the flow; a faster flow
+      // turns the bubble, which then drifts with the flow (Bendiksen, 1984).
+      boolean againstFlow = sine < 0.0 && distribution * mixture + drift - horizontal < 0.0;
+      drift += againstFlow ? -horizontal : horizontal;
     }
     double translational = distribution * mixture + drift;
     double bodyHoldup = 1.0 / (1.0 + Math.pow(mixture / GREGORY_VELOCITY, GREGORY_EXPONENT));

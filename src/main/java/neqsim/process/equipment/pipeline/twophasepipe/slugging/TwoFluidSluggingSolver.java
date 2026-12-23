@@ -18,10 +18,10 @@ import neqsim.process.equipment.pipeline.twophasepipe.PipeSection.FlowRegime;
  * Each step solves the two momentum equations of every face for the velocities as linear functions of the new pressure
  * difference across the face, with wall friction, interfacial friction and the outlet choke linearised by Newton's
  * method. Substituting them into the volume balance of every cell (the mass equations divided by the phase densities
- * and summed) gives one tridiagonal equation for the pressure change. Masses are then moved with donor-cell fluxes, so
- * each phase is conserved to round-off. Because pressure is implicit the time step follows the fluid velocity, not the
- * speed of sound. Any volume error left by the linearisation is fed back into the next pressure equation instead of
- * being discarded.
+ * and summed) gives one tridiagonal equation for the pressure change. Masses are then moved with upwind face fluxes,
+ * reconstructed with a slope limiter, so each phase is conserved to round-off. Because pressure is implicit the time
+ * step follows the fluid velocity, not the speed of sound. Any volume error left by the linearisation is fed back into
+ * the next pressure equation instead of being discarded.
  * </p>
  *
  * <p>
@@ -205,6 +205,7 @@ public final class TwoFluidSluggingSolver implements Serializable {
   private double lastInletGasRate;
   private double bufferOffset;
   private double bufferSlope;
+  private boolean bufferReturnLimited;
   private long acceptedSteps;
   private long rejectedSteps;
   private String lastRejection = "";
@@ -564,6 +565,9 @@ public final class TwoFluidSluggingSolver implements Serializable {
     clippedMassKg = 0.0;
     cumulativeGasLiftKg = 0.0;
     Arrays.fill(lastOutletRate, 0.0);
+    Arrays.fill(gasFlux, 0.0);
+    Arrays.fill(oilFlux, 0.0);
+    Arrays.fill(waterFlux, 0.0);
     Arrays.fill(cumulativeInletKg, 0.0);
     Arrays.fill(cumulativeOutletKg, 0.0);
     regimesInitialized = false;
@@ -628,7 +632,9 @@ public final class TwoFluidSluggingSolver implements Serializable {
     while (target - time > 1.0e-12 * Math.max(1.0, target)) {
       double step = Math.min(nextTimeStep, target - time);
       if (step(step)) {
-        nextTimeStep = Math.min(Math.min(step * STEP_GROWTH, maximumTimeStep), velocityLimitedTimeStep());
+        // a step cut short to land on the target must not shrink the steps that follow
+        double grown = step < nextTimeStep ? nextTimeStep : step * STEP_GROWTH;
+        nextTimeStep = Math.min(Math.min(grown, maximumTimeStep), velocityLimitedTimeStep());
         nextTimeStep = Math.max(nextTimeStep, 10.0 * MINIMUM_TIME_STEP);
       } else {
         rejectedSteps++;
@@ -681,11 +687,22 @@ public final class TwoFluidSluggingSolver implements Serializable {
     assembleFaceCoefficients(dt);
     predictVelocities();
     reconstructFaceMasses(fluid.gasDensity(outletPressure));
+    bufferReturnLimited = false;
     for (int iteration = 0; iteration < MAXIMUM_DONOR_ITERATIONS; iteration++) {
       solvePressureChange(dt);
-      if (!updateVelocitiesAndDetectReversal()) {
+      boolean changed = updateVelocitiesAndDetectReversal();
+      if (upstreamGasVolume > 0.0 && !bufferReturnLimited
+          && bufferOffset - bufferSlope * pressureChange[0] < -availableInletGas(dt)) {
+        bufferReturnLimited = true;
+        changed = true;
+      }
+      if (!changed) {
         break;
       }
+    }
+    if (bufferReturnLimited) {
+      solvePressureChange(dt);
+      updateVelocitiesAndDetectReversal();
     }
     for (int i = 0; i < n; i++) {
       double newPressure = pressure[i] + pressureChange[i];
@@ -807,8 +824,8 @@ public final class TwoFluidSluggingSolver implements Serializable {
         double gas = 0.5 * (gasVelocity[i] + gasVelocity[i + 1]);
         double liquid = 0.5 * (liquidVelocity[i] + liquidVelocity[i + 1]);
         double interfaceWidth = Math.max(diameter * Math.sin(halfAngle[i]), 1.0e-9);
-        double critical = (1.0 - liquidHeight[i] / diameter) * Math.sqrt((liquidDensity[i] - gasDensity[i]) * G
-            * Math.max(cosine[i], 0.05) * voidFraction[i] * area / (gasDensity[i] * interfaceWidth));
+        double critical = (1.0 - liquidHeight[i] / diameter) * Math.sqrt(Math.max(liquidDensity[i] - gasDensity[i], 0.0)
+            * G * Math.max(cosine[i], 0.05) * voidFraction[i] * area / (gasDensity[i] * interfaceWidth));
         double ratio = Math.abs(gas - liquid) / Math.max(critical, 1.0e-6);
         stableWeight = 1.0 - SlugFlowClosures.smoothStep((ratio - 0.9) / 0.3);
       }
@@ -916,11 +933,16 @@ public final class TwoFluidSluggingSolver implements Serializable {
       double liquidWallAnnular = 2.0 * filmFriction / diameter * rhoLiquid
           * Math.min(1.0, liquidInertia / GEOMETRY_FRACTION_FLOOR);
       double wallis = 0.005 * (1.0 + 75.0 * liquidFraction);
+      double filmCover = Math.min(1.0, liquidInertia / GEOMETRY_FRACTION_FLOOR);
       double interfaceAnnular = 2.0 * wallis / diameter * rhoGas
-          * Math.sqrt(Math.max(gasFraction, GEOMETRY_FRACTION_FLOOR));
+          * Math.sqrt(Math.max(gasFraction, GEOMETRY_FRACTION_FLOOR)) * filmCover;
+      // where the film vanishes the gas rubs on the dry wall
+      double gasFrictionDry = SlugFlowClosures.fanningFrictionFactor(rhoGas * Math.abs(gasOld) * diameter / muGas,
+          roughness / diameter);
+      double gasWallAnnular = 2.0 * gasFrictionDry / diameter * rhoGas * (1.0 - filmCover);
 
       // blend the closures
-      double gasWall = weightStratified * gasWallStratified + weightSlug * gasWallSlug;
+      double gasWall = weightStratified * gasWallStratified + weightSlug * gasWallSlug + weightAnnular * gasWallAnnular;
       double liquidWall = weightStratified * liquidWallStratified + weightSlug * liquidWallSlug
           + weightAnnular * liquidWallAnnular;
       double slipDrag = weightStratified * interfaceStratified + weightAnnular * interfaceAnnular;
@@ -1049,6 +1071,8 @@ public final class TwoFluidSluggingSolver implements Serializable {
         continue;
       }
       double halfStep = before * after / (before + after) * dx[i];
+      double bound = Math.min(Math.abs(cell[i + 1] - cell[i]), Math.abs(cell[i] - cell[i - 1]));
+      halfStep = Math.max(-bound, Math.min(bound, halfStep));
       forward[i + 1] = cell[i] + halfStep;
       backward[i] = cell[i] - halfStep;
     }
@@ -1112,6 +1136,11 @@ public final class TwoFluidSluggingSolver implements Serializable {
           bufferOffset = dt * conductance * (difference * densitySlope * upstreamGasVolume + dt * inletGasRate)
               / denominator;
           bufferSlope = dt * conductance * densitySlope * upstreamGasVolume / denominator;
+          if (bufferReturnLimited) {
+            // the inlet cell cannot return more gas than it holds: fix the return and drop its pressure response
+            bufferSlope = 0.0;
+            bufferOffset = -availableInletGas(dt);
+          }
           storage += bufferSlope / (gasDensity[i] * cellVolume);
           source += bufferOffset / (gasDensity[i] * cellVolume);
         } else {
@@ -1155,6 +1184,17 @@ public final class TwoFluidSluggingSolver implements Serializable {
     for (int i = n - 2; i >= 0; i--) {
       pressureChange[i] = (rightHandSide[i] - upper[i] * pressureChange[i + 1]) / diagonal[i];
     }
+  }
+
+  /**
+   * Gas mass that the inlet cell can return to the upstream gas volume in one step.
+   *
+   * @param dt time step in s
+   * @return gas mass in kg held by the inlet cell after the gas that leaves it downstream
+   */
+  private double availableInletGas(double dt) {
+    double leaving = dt / dx[0] * Math.max(gasDonor(1, newGasVelocity[1]) * newGasVelocity[1], 0.0);
+    return Math.max(gasMass[0] - leaving, 0.0) * area * dx[0];
   }
 
   /**

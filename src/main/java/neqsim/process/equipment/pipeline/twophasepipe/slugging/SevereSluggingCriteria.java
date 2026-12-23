@@ -4,7 +4,7 @@ package neqsim.process.equipment.pipeline.twophasepipe.slugging;
  * Published screening criteria for severe slugging in a pipeline-riser system.
  *
  * <p>
- * The functions are closed-form results of quasi-steady force balances at the riser base. They take seconds to evaluate
+ * The functions are closed-form results of quasi-steady force balances at the riser base. They cost nothing to evaluate
  * and are meant as a cross-check of a transient simulation with {@link SevereSluggingStudy}, not as a replacement: they
  * assume stratified flow in the pipeline, neglect friction and inertia, and need the gas holdup of the pipeline as
  * input. All arguments and results are in SI units.

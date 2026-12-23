@@ -160,10 +160,15 @@ public final class SluggingCycleAnalysis {
         ? timeFractionBelow(t, riserGasRate, BLOCKED_GAS_RATE_FRACTION * meanInletGasRateKgPerS)
         : 0.0;
     result.maximumRiserHoldup = maximum(riserHoldup);
-    result.type = classify(result.relativeAmplitude, result.latePressureAmplitudePa / riserLiquidHeadPa,
-        result.blockedTimeFraction, result.maximumRiserHoldup);
+    // a flat second half with a blocked riser base is the plateau or the slow build-up of a cycle, not steady flow
+    boolean blockedLate = meanInletGasRateKgPerS > 0.0 && lateTimeFractionBelow(t, riserGasRate,
+        BLOCKED_GAS_RATE_FRACTION * meanInletGasRateKgPerS) > BLOCKED_TIME_FRACTION;
+    result.type = classify(result.relativeAmplitude,
+        blockedLate ? Double.NaN : result.latePressureAmplitudePa / riserLiquidHeadPa, result.blockedTimeFraction,
+        result.maximumRiserHoldup);
+    boolean blockedButFlat = blockedLate && result.type == SluggingType.STABLE;
 
-    double[] starts = result.type == SluggingType.STABLE ? new double[0]
+    double[] starts = result.type == SluggingType.STABLE && !blockedButFlat ? new double[0]
         : cycleStarts(t, basePressure, result.riserBasePressureMinimumPa, result.riserBasePressureMaximumPa,
             result.riserBasePressureMeanPa);
     result.completedCycles = Math.max(0, starts.length - 1);
@@ -180,7 +185,7 @@ public final class SluggingCycleAnalysis {
       result.periodStandardDeviationSeconds = Math.sqrt(squares / result.completedCycles);
     }
 
-    if (result.type != SluggingType.STABLE && result.completedCycles < MINIMUM_CYCLES) {
+    if ((result.type != SluggingType.STABLE || blockedButFlat) && result.completedCycles < MINIMUM_CYCLES) {
       result.type = SluggingType.NOT_SETTLED;
     }
 
@@ -195,8 +200,10 @@ public final class SluggingCycleAnalysis {
     } else {
       double surgeKg = 0.0;
       if (result.completedCycles >= 1) {
+        // the mean over whole cycles; the window mean is biased by the incomplete cycles at its ends
+        double cycleMean = meanBetween(t, liquidRate, starts[0], starts[starts.length - 1]);
         for (int k = 1; k < starts.length; k++) {
-          surgeKg = Math.max(surgeKg, excessMass(t, liquidRate, mean, starts[k - 1], starts[k]));
+          surgeKg = Math.max(surgeKg, excessMass(t, liquidRate, cycleMean, starts[k - 1], starts[k]));
         }
       } else {
         surgeKg = largestContiguousExcessMass(t, liquidRate, mean);
@@ -374,6 +381,33 @@ public final class SluggingCycleAnalysis {
   }
 
   /**
+   * Fraction of the second half of the window in which a rate is below a limit.
+   *
+   * @param t sample times in s
+   * @param values samples, each standing for the interval that ends at the sample
+   * @param limit limit
+   * @return fraction from zero to one; zero if a sample is NaN or the second half has no duration
+   */
+  private static double lateTimeFractionBelow(double[] t, double[] values, double limit) {
+    double middle = 0.5 * (t[0] + t[t.length - 1]);
+    double below = 0.0;
+    double total = 0.0;
+    for (int i = 1; i < t.length; i++) {
+      if (t[i - 1] < middle) {
+        continue;
+      }
+      if (Double.isNaN(values[i])) {
+        return 0.0;
+      }
+      total += t[i] - t[i - 1];
+      if (values[i] < limit) {
+        below += t[i] - t[i - 1];
+      }
+    }
+    return total > 0.0 ? below / total : 0.0;
+  }
+
+  /**
    * Longest unbroken time in which a rate is below a limit.
    *
    * @param t sample times in s
@@ -414,6 +448,26 @@ public final class SluggingCycleAnalysis {
       }
     }
     return mass;
+  }
+
+  /**
+   * Time mean of a rate between two times.
+   *
+   * @param t sample times in s
+   * @param values rate samples, each standing for the interval that ends at the sample
+   * @param from start time in s
+   * @param to end time in s, after the start time
+   * @return time mean of the rate
+   */
+  private static double meanBetween(double[] t, double[] values, double from, double to) {
+    double integral = 0.0;
+    for (int i = 1; i < t.length; i++) {
+      double overlap = Math.min(t[i], to) - Math.max(t[i - 1], from);
+      if (overlap > 0.0) {
+        integral += values[i] * overlap;
+      }
+    }
+    return integral / (to - from);
   }
 
   /**

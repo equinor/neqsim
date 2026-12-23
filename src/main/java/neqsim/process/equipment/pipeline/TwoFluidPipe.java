@@ -424,7 +424,7 @@ public class TwoFluidPipe extends Pipeline {
   private static final double SLUGGING_TABLE_POINTS_PER_DECADE = 40.0;
 
   /** Largest cell-volume mismatch of the slugging kernel that can still be published. */
-  private static final double SLUGGING_PUBLICATION_VOLUME_TOLERANCE = 0.5;
+  private static final double SLUGGING_PUBLICATION_VOLUME_TOLERANCE = 0.05;
 
   /** Outlet mass rate below which the slugging route publishes an empty outlet stream (kg/s). */
   private static final double SLUGGING_EMPTY_OUTFLOW_KG_PER_S = 1.0e-12;
@@ -6510,6 +6510,9 @@ public class TwoFluidPipe extends Pipeline {
    * it.</li>
    * <li>The settings of the legacy transient (time integrator, coupled pressure, interfacial pressure, adaptive time
    * steps, slug tracking in any mode and its slug statistics) are ignored.</li>
+   * <li>Gas can always return through the outlet and is then the pipe's own gas at the outlet pressure;
+   * {@link #setAllowOutletPhaseBackflow(boolean)} and the outlet boundary fluid are ignored. Liquid never returns.</li>
+   * <li>A closed inlet stops the feed, but an upstream gas volume keeps exchanging gas with the first cell.</li>
    * </ul>
    *
    * <p>
@@ -7557,9 +7560,33 @@ public class TwoFluidPipe extends Pipeline {
     if (cellFaceElevationProfile != null && cellFaceElevationProfile.length == cells + 1) {
       System.arraycopy(cellFaceElevationProfile, 0, faces, 0, cells + 1);
     } else {
+      // Section elevations are cell-centre values, so each face is as far above one centre as it is below the next.
       faces[0] = sections[0].getElevation() - 0.5 * lengths[0] * Math.sin(sections[0].getInclination());
-      for (int i = 0; i < cells; i++) {
-        faces[i + 1] = faces[i] + lengths[i] * Math.sin(sections[i].getInclination());
+      boolean consistent = true;
+      for (int i = 0; i < cells && consistent; i++) {
+        faces[i + 1] = 2.0 * sections[i].getElevation() - faces[i];
+        consistent = Math.abs(faces[i + 1] - faces[i]) <= lengths[i] * (1.0 + 1.0e-9);
+      }
+      // One sample that is off a straight run makes the recursion alternate for the rest of the pipe, so the
+      // result is used only if every cell has the slope of the centre line to one of its neighbours.
+      for (int i = 0; i < cells && consistent; i++) {
+        double slope = (faces[i + 1] - faces[i]) / lengths[i];
+        boolean forward = i < cells - 1
+            && Math.abs(slope - (sections[i + 1].getElevation() - sections[i].getElevation())
+                / (0.5 * (lengths[i] + lengths[i + 1]))) <= 1.0e-6;
+        boolean backward = i > 0 && Math.abs(slope - (sections[i].getElevation() - sections[i - 1].getElevation())
+            / (0.5 * (lengths[i] + lengths[i - 1]))) <= 1.0e-6;
+        consistent = forward || backward;
+      }
+      if (!consistent) {
+        faces[0] = sections[0].getElevation() - 0.5 * lengths[0] * Math.sin(sections[0].getInclination());
+        logger.warn(
+            "{}: the section elevation profile does not place its bends on cell faces; the slugging solver "
+                + "uses the section inclinations. Set a cell-face elevation profile for an exact riser geometry.",
+            getName());
+        for (int i = 0; i < cells; i++) {
+          faces[i + 1] = faces[i] + lengths[i] * Math.sin(sections[i].getInclination());
+        }
       }
     }
     double lowestFace = faces[0];
@@ -7609,7 +7636,8 @@ public class TwoFluidPipe extends Pipeline {
     int cell = -1;
     for (int i = 0; i < lengths.length && cell < 0; i++) {
       end += lengths[i];
-      if (sluggingGasLiftPosition < end) {
+      // a position on a cell face belongs to the downstream cell
+      if (sluggingGasLiftPosition < end - 1.0e-9 * Math.max(1.0, sluggingGasLiftPosition)) {
         cell = i;
       }
     }
@@ -7803,11 +7831,10 @@ public class TwoFluidPipe extends Pipeline {
       return outFluid;
     }
     for (int component = 0; component < components; component++) {
-      moles[component] /= totalMoles;
+      moles[component] /= elapsed;
     }
-    outFluid.setMolarComposition(moles);
-    // setTotalFlowRate resets the phase split, so every rate change comes before the flash.
-    outFluid.setTotalFlowRate(massRate, "kg/sec");
+    // Molar rates set both composition and rate, also when the inlet fluid clone carries no moles (shut-in feed).
+    outFluid.setMolarFlowRates(moles);
     try {
       new ThermodynamicOperations(outFluid).TPflash();
       outFluid.initProperties();

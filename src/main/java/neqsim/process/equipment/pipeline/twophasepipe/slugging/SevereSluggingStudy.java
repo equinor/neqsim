@@ -324,9 +324,11 @@ public final class SevereSluggingStudy implements Serializable {
     }
     double end = 0.0;
     int cells = geometry.getNumberOfCells();
+    double tolerance = 1.0e-9 * geometry.getTotalLength();
     for (int i = 0; i < cells; i++) {
       end += geometry.getCellLength(i);
-      if (gasLiftPositionM < end) {
+      // a position on a cell face belongs to the downstream cell
+      if (gasLiftPositionM < end - tolerance) {
         return i;
       }
     }
@@ -416,7 +418,7 @@ public final class SevereSluggingStudy implements Serializable {
   private double referenceHeight(int probeCell) {
     double lowest = Math.min(geometry.getFaceElevation(probeCell), geometry.getFaceElevation(probeCell + 1));
     double highest = lowest;
-    for (int face = probeCell; face <= geometry.getNumberOfCells(); face++) {
+    for (int face = probeCell + 1; face <= geometry.getNumberOfCells(); face++) {
       highest = Math.max(highest, geometry.getFaceElevation(face));
     }
     return Math.max(highest - lowest, geometry.getDiameter());

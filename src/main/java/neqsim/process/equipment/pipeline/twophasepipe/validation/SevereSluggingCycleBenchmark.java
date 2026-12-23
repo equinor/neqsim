@@ -951,6 +951,20 @@ public final class SevereSluggingCycleBenchmark {
       return !failed && completeCycles >= MINIMUM_CYCLES
           && getAmplitudeFractionOfRiserHead() >= amplitudeFractionOfRiserHead;
     }
+
+    /**
+     * Whether the pressure swing reaches a fraction of the riser liquid head, whatever the number of completed cycles.
+     *
+     * <p>
+     * Unlike {@link #isCyclic(double)} this also counts a cycle too slow to complete twice in the simulated time.
+     * </p>
+     *
+     * @param amplitudeFractionOfRiserHead smallest swing as a fraction of the riser liquid head
+     * @return true if the run completed and its swing over the settled window is at least that large
+     */
+    public boolean hasSwing(double amplitudeFractionOfRiserHead) {
+      return !failed && getAmplitudeFractionOfRiserHead() >= amplitudeFractionOfRiserHead;
+    }
   }
 
   /** Immutable pair of a case and its prediction with the relative errors. */
@@ -2024,6 +2038,36 @@ public final class SevereSluggingCycleBenchmark {
    * @return confusion matrix with cyclic as the positive class
    */
   public static ConfusionMatrix confusionMatrix(List<Comparison> comparisons, final double cyclicAmplitudeFraction) {
+    return confusionMatrix(comparisons, cyclicAmplitudeFraction, true);
+  }
+
+  /**
+   * Severe-slugging against stable confusion matrix of a flow map, scored on the pressure swing alone.
+   *
+   * <p>
+   * A case is predicted severe when its swing over the settled window is at least the given fraction of the riser
+   * liquid head, whether or not two cycles completed in the simulated time. Use it for flow maps simulated for one
+   * fixed time, where the slowest severe-slugging cycles complete fewer than two periods.
+   * </p>
+   *
+   * @param comparisons comparisons to classify
+   * @param severeAmplitudeFraction smallest swing, as a fraction of the riser liquid head, of a predicted severe case
+   * @return confusion matrix with severe slugging as the positive class
+   */
+  public static ConfusionMatrix swingConfusionMatrix(List<Comparison> comparisons, double severeAmplitudeFraction) {
+    return confusionMatrix(comparisons, severeAmplitudeFraction, false);
+  }
+
+  /**
+   * Confusion matrix of a set of comparisons.
+   *
+   * @param comparisons comparisons to classify
+   * @param amplitudeFraction smallest swing, as a fraction of the riser liquid head, of the positive class
+   * @param requireCycles whether a positive prediction also needs two completed cycles
+   * @return confusion matrix
+   */
+  private static ConfusionMatrix confusionMatrix(List<Comparison> comparisons, final double amplitudeFraction,
+      final boolean requireCycles) {
     List<FlowMapPoint> points = new ArrayList<FlowMapPoint>();
     final List<Comparison> scored = new ArrayList<Comparison>();
     for (Comparison comparison : comparisons) {
@@ -2050,8 +2094,10 @@ public final class SevereSluggingCycleBenchmark {
       /** {@inheritDoc} */
       @Override
       public SevereSluggingBenchmarkHarness.Prediction classify(FlowMapPoint point) {
-        return scored.get(point.getRunNumber()).getPrediction().isCyclic(cyclicAmplitudeFraction)
-            ? SevereSluggingBenchmarkHarness.Prediction.SEVERE_SLUG
+        Prediction prediction = scored.get(point.getRunNumber()).getPrediction();
+        boolean positive = requireCycles ? prediction.isCyclic(amplitudeFraction)
+            : prediction.hasSwing(amplitudeFraction);
+        return positive ? SevereSluggingBenchmarkHarness.Prediction.SEVERE_SLUG
             : SevereSluggingBenchmarkHarness.Prediction.STABLE;
       }
     });

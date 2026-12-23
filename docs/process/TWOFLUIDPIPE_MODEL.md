@@ -1496,9 +1496,11 @@ Multiphase Flow 12(2), 203–217, [doi:10.1016/0301-9322(86)90026-1](https://doi
 ### Public severe-slugging benchmark
 
 **Use the semi-implicit slugging solver for severe-slugging transients.** `setSluggingSolverEnabled(true)` selects a
-separate transient kernel that reproduces the measured cycles of this benchmark: with an upstream gas volume of
-0.0784 m³, fitted to the period of Test 3, the twelve measured cycles of the report have a period error of 10.9 %
-mean absolute and cycle maximum and minimum pressures within 1.9 % and 6.6 % (2026-12-23). Model, validation and
+separate transient kernel that reproduces the measured cycles of this benchmark. Run on its own with ideal air and
+an oil of 856 kg/m³ and 0.020 Pa s, and with an upstream gas volume of 0.0784 m³ fitted to the period of Test 3, it
+gives the twelve measured cycles of the report with a period error of 11.2 % mean absolute and cycle maximum and
+minimum pressures within 1.9 % and 6.8 % (2026-12-23). Through `TwoFluidPipe` with the SRK surrogate fluid of the
+fixture below, the Test 3 period is 42.3 s against 37.4 s measured. Model, validation and
 limits are in the [two-fluid slugging solver](two-fluid-slugging-solver.md) guide. The rest of this section records
 the explicit and coupled transient routes, which remain unqualified for this case.
 

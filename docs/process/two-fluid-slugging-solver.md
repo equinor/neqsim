@@ -132,7 +132,7 @@ pressure inlet and the other transient routes. Slug-tracking settings are ignore
 | `getRiserBasePressureMinimumPa()` / `MaximumPa()`, `getInletPressureMinimumPa()` / `MaximumPa()` | Pressure extremes |
 | `getBlockedTimeFraction()` | Fraction of the time in which no gas enters the riser |
 | `getLiquidSurgeVolumeM3()` | Largest liquid volume delivered above the mean rate in one cycle |
-| `getPeakOutletLiquidRateKgPerS()`, `getPeakOutletGasRateKgPerS()` | Peak rates into the separator |
+| `getPeakOutletLiquidRateKgPerS()`, `getPeakOutletGasRateKgPerS()` | Peak rates into the separator, each a mean over one sample interval; shorten `setSampleInterval` for sharper peaks |
 | `getLongestNoProductionSeconds()` | Longest time without liquid production |
 | `getMaximumLiquidPenetrationM()` | Longest liquid-filled length of flowline upstream of the riser base |
 
@@ -144,10 +144,13 @@ The flow type follows the usual taxonomy (Malekzadeh et al., 2012):
 - **Severe slugging 3.** No blockage; gas enters the riser all the time, but the pressure still swings by at least
   40 % of the liquid head.
 - **Oscillation.** A sustained cycle of smaller amplitude.
-- **Stable.** The swing is below 5 % of the liquid head, or dies out.
-- **Not settled.** The pressure still changes but fewer than two cycles completed. Simulate longer.
+- **Stable.** The swing is below 5 % of the liquid head, or dies out while gas keeps entering the riser.
+- **Not settled.** The pressure still changes, or the riser base is blocked, but fewer than two cycles completed.
+  Simulate longer.
 
-The thresholds are constants of `SluggingCycleAnalysis`. `SevereSluggingStudy.Result` adds the screening numbers of
+The thresholds are constants of `SluggingCycleAnalysis`. The riser is the last run of cells steeper than 30° at the
+outlet end, optionally followed by topside piping shorter than the riser is high; on an S-shaped riser that is the
+upper limb only. Without a riser the lowest point of the pipe is the probe. `SevereSluggingStudy.Result` adds the screening numbers of
 Bøe (1981), Pots et al. (1987) and Taitel (1986) from `SevereSluggingCriteria`, evaluated at the simulated state, so
 a study can show the dynamic result next to the classical criteria. `SluggingTimeSeries.toCsv()` writes the recorded
 series, and `TwoFluidSluggingSolver` gives the full profiles.
@@ -233,8 +236,9 @@ dispersion: the continuous liquid is water above a water fraction of 0.5 and oil
   not the speed of sound.
 - **Transport.** Masses move with face fluxes at the new velocities. The mass carried through a face is reconstructed
   linearly in the upwind cell with the van Leer (1974) limiter. Each phase is conserved to round-off.
-- **Volume error.** The linearised pressure equation leaves a small difference between the phase volumes and the pipe
-  volume. It is carried into the next pressure equation, not discarded.
+- **Volume error.** The linearised pressure equation leaves a difference between the phase volumes and the pipe
+  volume, normally below 0.5 % of a cell and up to 1 to 3 % in single cells during a blowout. It is carried into the
+  next pressure equation, not discarded, and `getMaximumVolumeError()` reports the largest value of a run.
 - **Vanishing phases.** A phase that is absent on both sides of a face takes the velocity of the other phase. The
   momentum equation of a nearly absent phase keeps a volume-fraction floor of $10^{-7}$ in every term.
 - **Time step.** The step is the smallest of the user limit (default: shortest cell divided by 10 m/s), 1.2 times the
@@ -265,7 +269,13 @@ The rig is 19.81 m of 76.2 mm pipe at -1°, -3° or -5°, a 14.94 m vertical ris
 assumed. The report says gas tanks could extend the effective pipeline length to 280 ft, but not which volume was
 connected. Without an upstream gas volume the solver predicts steady flow at the rates of the measured severe-slugging
 cycles, so a volume was connected. **One number was fitted: the upstream gas volume, 0.0784 m³, chosen so that the
-period of Test 3 is reproduced.** Everything else below uses that volume unchanged, on 0.5 m cells.
+period of Test 3 is reproduced.** Everything else below uses that volume unchanged, on 0.5 m cells, with the solver
+and `ConstantSluggingFluid` (ideal air, oil of 856 kg/m³ and 0.020 Pa s).
+
+Through `TwoFluidPipe` with an SRK nitrogen and oil-fraction surrogate, as in `TwoFluidPipeSluggingSolverTest`, the
+same volume gives a Test 3 period of 42.3 s against 37.4 s measured and a cycle minimum of 119.5 kPa against 132.6 kPa.
+The surrogate oil has a viscosity of 0.0068 Pa s, and 13.5 % of the feed gas is dissolved in the oil of the 2.3 bara
+inlet stream and stays there, because the solver has no mass transfer.
 
 ![Measured and simulated inlet pressure for Tengesdal Tests 1 to 4](figures/severe-slugging-tengesdal-tests.svg)
 
@@ -276,32 +286,32 @@ Twelve measured cycles (Tests 1–4 and Figures 4-42 and B-1 to B-7):
 
 | Quantity | Mean absolute error | Bias | Within 20 % | Within 30 % |
 | --- | ---: | ---: | ---: | ---: |
-| Period | 10.9 % | +6.0 % | 10 of 12 | 11 of 12 |
+| Period | 11.2 % | +5.7 % | 10 of 12 | 11 of 12 |
 | Cycle maximum pressure | 1.9 % | +1.6 % | 12 of 12 | 12 of 12 |
-| Cycle minimum pressure | 6.6 % | -3.0 % | 12 of 12 | 12 of 12 |
-| Pressure swing | 13.4 % | +8.6 % | 10 of 12 | 12 of 12 |
+| Cycle minimum pressure | 6.8 % | -2.8 % | 12 of 12 | 12 of 12 |
+| Pressure swing | 13.6 % | +8.2 % | 10 of 12 | 12 of 12 |
 
 | Case | Inclination | $v_{SL}$ m/s | $v_{SG}$ m/s (std) | Period measured / simulated, s | Maximum, kPa | Minimum, kPa |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Test 1 | -1° | 0.32 | 0.35 | 83.0 / 90.9 | 222.1 / 229.0 | 121.3 / 123.5 |
-| Test 2 | -1° | 0.20 | 0.68 | 63.9 / 62.6 | 210.6 / 207.0 | 115.5 / 116.0 |
-| Test 3 (fitted) | -3° | 0.50 | 1.00 | 37.4 / 37.0 | 227.4 / 231.7 | 132.6 / 125.0 |
-| Test 4 | -5° | 0.51 | 1.01 | 38.4 / 39.8 | 217.4 / 230.9 | 119.6 / 120.0 |
-| Fig. 4-42 | -5° | 0.71 | 0.39 | 68.5 / 85.8 | 225.9 / 225.7 | 148.1 / 129.6 |
-| Fig. B-1 | -1° | 0.40 | 0.39 | 70.5 / 61.5 | 224.3 / 229.8 | 131.2 / 143.2 |
-| Fig. B-2 | -1° | 0.60 | 0.24 | 65.6 / 56.7 | 225.4 / 229.3 | 157.7 / 173.0 |
+| Test 1 | -1° | 0.32 | 0.35 | 83.0 / 91.1 | 222.1 / 229.0 | 121.3 / 123.8 |
+| Test 2 | -1° | 0.20 | 0.68 | 63.9 / 62.6 | 210.6 / 206.9 | 115.5 / 116.0 |
+| Test 3 (fitted) | -3° | 0.50 | 1.00 | 37.4 / 37.0 | 227.4 / 231.6 | 132.6 / 125.0 |
+| Test 4 | -5° | 0.51 | 1.01 | 38.4 / 39.9 | 217.4 / 230.9 | 119.6 / 120.0 |
+| Fig. 4-42 | -5° | 0.71 | 0.39 | 68.5 / 85.7 | 225.9 / 225.7 | 148.1 / 129.6 |
+| Fig. B-1 | -1° | 0.40 | 0.39 | 70.5 / 60.2 | 224.3 / 229.7 | 131.2 / 144.5 |
+| Fig. B-2 | -1° | 0.60 | 0.24 | 65.6 / 55.4 | 225.4 / 229.8 | 157.7 / 175.3 |
 | Fig. B-3 | -3° | 0.20 | 0.80 | 51.6 / 56.6 | 196.2 / 200.0 | 122.7 / 113.5 |
-| Fig. B-4 | -3° | 0.50 | 0.60 | 53.8 / 57.7 | 225.9 / 229.1 | 131.9 / 123.5 |
-| Fig. B-5 | -3° | 0.70 | 0.30 | 75.6 / 99.9 | 226.0 / 227.4 | 151.8 / 135.9 |
-| Fig. B-6 | -5° | 0.30 | 1.01 | 41.8 / 44.2 | 209.9 / 210.1 | 122.9 / 113.2 |
-| Fig. B-7 | -5° | 0.52 | 0.81 | 44.4 / 48.0 | 225.6 / 229.1 | 129.0 / 119.7 |
+| Fig. B-4 | -3° | 0.50 | 0.60 | 53.8 / 57.7 | 225.9 / 229.1 | 131.9 / 123.6 |
+| Fig. B-5 | -3° | 0.70 | 0.30 | 75.6 / 99.9 | 226.0 / 227.3 | 151.8 / 135.9 |
+| Fig. B-6 | -5° | 0.30 | 1.01 | 41.8 / 44.2 | 209.9 / 210.1 | 122.9 / 113.3 |
+| Fig. B-7 | -5° | 0.52 | 0.81 | 44.4 / 48.0 | 225.6 / 229.1 | 129.0 / 119.8 |
 
 The two largest period errors are at the highest liquid rates with little gas (Fig. 4-42 and B-5), where the
 solver empties the riser further than measured.
 
 **Pressure fluctuation across the map.** Table 4-3 of the report gives the measured inlet-pressure fluctuation at
-17 rate pairs at -3°, from severe slugging through the transition region to stable flow (31 to 106 kPa). The
-simulated swing has a mean absolute error of 13.8 % and a bias of +0.4 %; 13 of 17 are within 20 % and 16 within 30 %.
+17 rate pairs at -3°, in the severe-slugging and transition regions of the map (31 to 106 kPa). The
+simulated swing has a mean absolute error of 14.1 % and a bias of -0.1 %; 13 of 17 are within 20 % and 16 within 30 %.
 
 **Flow maps.** The report classifies 166 rate pairs at -1°, -3° and -5° as severe slugging (80), transition (42) or
 stable (44). Calling a simulated point severe when its inlet-pressure swing is at least half the liquid head of the
@@ -310,30 +320,34 @@ riser gives:
 | Measured | Simulated severe | Simulated not severe |
 | --- | ---: | ---: |
 | Severe slugging | 72 | 8 |
-| Stable | 5 | 39 |
-| Transition (not scored) | 12 | 30 |
+| Stable | 7 | 37 |
+| Transition (not scored) | 13 | 29 |
 
-That is 89.5 % of the severe and stable points. With a threshold of 40 % of the head it is 91.9 % (78 of 80 severe,
-36 of 44 stable), and with 60 % it is 86.3 %. The quasi-steady Taitel (1986) criterion scores 70.7 % on the -3°
-map (`SevereSluggingBenchmarkHarnessTest`). All 172 runs completed.
+That is 87.9 % of the severe and stable points. With a threshold of 40 % of the head it is 91.1 % (78 of 80 severe,
+35 of 44 stable), and with 60 % it is 84.7 %. The threshold was chosen after the runs, so read the three numbers as
+a range. Each point was simulated for 600 s and scored on its swing alone
+(`SevereSluggingCycleBenchmark.swingConfusionMatrix`): the slowest cycles complete fewer than two periods in that
+time. The quasi-steady Taitel (1986) criterion scores 70.7 % on the -3° map
+(`SevereSluggingBenchmarkHarnessTest`). All 172 runs completed.
 
 ### Malekzadeh (2012): 100 m air–water line, 15.5 m riser
 
 The loop has 65 m of horizontal and 35 m of -2.54° pipe of 50.8 mm bore, a 15.5 m riser, a 250 L gas buffer and a
 riser-top choke; the riser bore is 45 mm, and the solver uses 50.8 mm throughout. Table 7.1 of the thesis lists 46
-cases with the measured regime, period and riser pressure swing, and the predictions of OLGA 5.3. Nothing was
+cases with the measured regime, period and riser pressure swing, and the predictions of OLGA 6.3.0. Nothing was
 fitted. On 1 m cells:
 
 | Measured regime | Cases | Period error, solver | Period error, OLGA | Swing error, solver | Swing error, OLGA |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Severe slugging 1 | 10 | 7 % | 9 % | 4 % | 16 % |
-| Severe slugging 2 | 8 | 28 % | 32 % | 21 % | 35 % |
-| Severe slugging 3 | 11 | 12 % | 5 % | 13 % | 20 % |
-| Unstable oscillation | 9 | 35 % | 37 % | 196 % | 229 % |
-| Stable | 8 | 68 % | 228 % | 151 % | 138 % |
+| Severe slugging 1 | 10 | 9 % | 9 % | 1 % | 16 % |
+| Severe slugging 2 | 8 | 37 % | 32 % | 32 % | 35 % |
+| Severe slugging 3 | 11 | 3 % | 5 % | 12 % | 20 % |
+| Unstable oscillation | 9 | 47 % | 37 % | 161 % | 229 % |
+| Stable | 8 | 74 % | 228 % | 143 % | 138 % |
 
-Errors are mean absolute relative errors against the measurement. For the three severe-slugging regimes the solver
-is as close as the commercial code. In the oscillating and stable regimes both predict a swing two to three times
+Errors are mean absolute relative errors against the measurement, over the cases with a simulated cycle; three
+type 2 cases and one type 3 case completed fewer than two cycles. For severe slugging of type 1 and 3 the solver is
+as close as the commercial code; type 2, the transition between them, is the least certain for both. In the oscillating and stable regimes both predict a swing two to three times
 the measured one: the solver keeps cycling where the experiment shows small, irregular fluctuations.
 
 ### Taitel et al. (1990) and Jansen et al. (1996): 2.54 cm air–water rig, 3 m riser
@@ -344,13 +358,14 @@ Taitel et al. (1990) tabulate the flow type and cycle time of 122 points at -5°
 The pool of liquid behind the blocked riser base has a tail of length $D / \tan|\theta|$, here 0.29 m. The simulated
 period depends on the cell length until cells are well below that: one point (buffer 5.1 m, gas 0.063 m/s, liquid
 0.206 m/s, measured 34 s) gives 28.8, 33.6, 38.5 and 41.2 s on cells of 0.5, 0.25, 0.125 and 0.0625 m. The table
-is for 0.125 m cells; the last column is the quasi-equilibrium model of the paper on the same points.
+is for 0.125 m cells; the last column is the quasi-equilibrium model of the paper on the points it covers. The six
+points measured as unstable oscillations with the 10 m buffer are counted as cyclic.
 
 | Buffer | Measured cyclic, simulated cyclic | Measured steady, simulated steady | Period error (cases) | Period error, paper's model |
 | --- | ---: | ---: | ---: | ---: |
-| 1.69 m | 11 of 16 | 10 of 16 | 8.2 %, bias -2.4 % (11) | 12.0 %, bias -12.0 % |
-| 5.1 m | 36 of 36 | 0 of 14 | 16.0 %, bias +14.1 % (36) | 9.1 %, bias +4.6 % |
-| 10 m | 30 of 30 | 0 of 4 | 46.0 %, bias +46.0 % (30) | 36.4 %, bias +36.4 % |
+| 1.69 m | 11 of 16 | 10 of 16 | 8.1 %, bias -2.5 % (11) | 12.0 %, bias -12.0 % |
+| 5.1 m | 36 of 36 | 0 of 14 | 17.8 %, bias +15.9 % (36) | 9.1 %, bias +4.6 % |
+| 10 m | 36 of 36 | 0 of 4 | 43.6 %, bias +43.6 % (36) | 36.4 %, bias +36.4 % |
 
 Two limits show here. The period is over-predicted with the larger buffers, as it is by the model of the paper.
 And with the two larger buffers every point measured as steady is predicted to cycle. A check from a choke-stabilised
@@ -363,13 +378,13 @@ Jansen et al. (1996) used the same rig at -1° with a 10 m buffer, on 0.25 m cel
 | Data set | Measured cyclic, simulated cyclic | Measured steady, simulated steady | Period error (cases) |
 | --- | ---: | ---: | ---: |
 | Riser-top choke, $C = 120{,}000$ Pa s²/m² | 4 of 7 | 7 of 7 | 22.6 %, bias +22.6 % (5) |
-| Riser-base gas lift, 0.091 m/s | 12 of 13 | 1 of 4 | 25.8 %, bias +25.8 % (13) |
+| Riser-base gas lift, 0.091 m/s | 12 of 13 | 1 of 4 | 25.5 %, bias +25.5 % (13) |
 
 ### Fabre et al. (1990)
 
 For the 25 m horizontal line and 13.5 m riser of 53 mm bore (air–water, 0.447 and 0.064 m/s), measured as a 55 s
 cycle of about 40 kPa, the solver predicts steady flow. The thesis of Malekzadeh reports the same result for OLGA
-5.3 without slug tracking. A horizontal feed line with no upstream gas volume is outside what the solver cycles on.
+5.3.2 without slug tracking. A horizontal feed line with no upstream gas volume is outside what the solver cycles on.
 
 ### Hydrodynamic slug statistics
 
@@ -384,7 +399,7 @@ predicted.
   upstream gas volume, a choke, gas lift and three phases.
 - Single-phase liquid flow reproduces the Haaland pressure gradient to four digits, single-phase gas to 2.5 %.
 - Liquid at rest under gas in a vertical pipe stays at rest.
-- Tengesdal Test 3 on cells of 1.0, 0.5 and 0.25 m: period 37.7, 37.0 and 36.8 s.
+- Tengesdal Test 3 on cells of 1.0, 0.5 and 0.25 m: period 37.8, 37.0 and 36.6 s.
 - A 700 s run of the 35 m rig on 0.5 m cells takes about 20,000 steps and 3 s.
 
 ## Limits

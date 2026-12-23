@@ -118,6 +118,30 @@ class TwoFluidPipeSluggingSolverTest {
     assertNull(pipe.getSluggingSolver());
   }
 
+  /** Shutting in the feed stream keeps the pipe running while the riser still delivers fluid. */
+  @Test
+  void keepsRunningAfterTheFeedIsShutIn() {
+    TwoFluidPipe pipe = tengesdalTestThree(10, 8);
+    pipe.setSluggingSolverEnabled(true);
+    pipe.setSluggingUpstreamGasVolume(0.0784);
+    pipe.setSluggingGasLift(FLOWLINE_LENGTH_M, 0.002);
+    UUID id = UUID.randomUUID();
+    for (int call = 0; call < 20; call++) {
+      pipe.runTransient(0.5, id);
+    }
+    assertEquals(10, pipe.getSluggingSolver().getGeometry().getRiserBaseCell());
+    assertTrue(pipe.getSluggingSolver().getCumulativeGasLiftMassKg() > 0.0);
+    Stream feed = (Stream) pipe.getInletStream();
+    feed.setFlowRate(0.0, "kg/sec");
+    feed.run();
+    for (int call = 0; call < 20; call++) {
+      pipe.runTransient(0.5, id);
+      assertTrue(pipe.getLastMassBalanceReport().getRelativeResidual(Phase.TOTAL) < 1.0e-9);
+      assertTrue(Double.isFinite(pipe.getOutletStream().getFlowRate("kg/sec")));
+    }
+    assertEquals(20.0, pipe.getSimulationTime(), 1.0e-9);
+  }
+
   /**
    * The pipe reproduces the measured severe-slugging cycle of Tengesdal (2002) Test 3 and publishes a consistent state
    * after every call.
