@@ -453,11 +453,15 @@ per-well gas ceilings, and emits an operator-ranked action list.
 
 ```java
 // NIP-1: build a per-well GLPC anchored on a rigorous WellSystem nodal solve.
-//        base oil rate comes from NeqSim IPR-VLP; the lift response is fitted to a
-//        well-test peak (optimumLift, peakOil) or a fractional uplift.
+//        base oil rate (stock-tank oil, not the Sm3/day gas volume of WellSystem) comes from
+//        NeqSim IPR-VLP; the lift response is fitted to a well-test peak (optimumLift, peakOil)
+//        or a fractional uplift.
 GasLiftPerformanceCurve curve =
     GasLiftPerformanceCurve.fromWellSystem(wellSystem, 60000.0, peakOil, 150000.0);
 // or: GasLiftPerformanceCurve.fromWellSystemUplift(wellSystem, 0.25, 50000.0, 150000.0);
+// No well test, or a well that is dead without lift: solve every lift rate from inflow and tubing.
+// GasLiftResponse r = new GasLiftResponse(inflow, vlpProvider, whpBara, waterCut, gor, liftRates);
+// curve = r.getCurve();   r.getKickOffLiftRate() is the lift rate where the well starts to flow
 
 // NIP-2: a chokeable, gas-lifted well with bounds and operational locks.
 ChokeableGasLiftWell w = new ChokeableGasLiftWell("S-24", curve)
