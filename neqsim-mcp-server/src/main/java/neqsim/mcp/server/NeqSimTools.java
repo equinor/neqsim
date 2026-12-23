@@ -1453,8 +1453,9 @@ public class NeqSimTools {
       + "(FOOD_WASTE, MANURE, SEWAGE_SLUDGE, etc.), 'feedRate_kgPerHr', "
       + "'totalSolidsFraction', 'temperature_C'. For fermentation: 'kineticModel' "
       + "(MONOD, CONTOIS), 'maxSpecificGrowthRate', 'yieldBiomass', 'yieldProduct'. "
-      + "For gasifier: 'biomass' ({carbon, hydrogen, oxygen, nitrogen, sulfur, ash}), "
-      + "'gasifierType' (DOWNDRAFT, UPDRAFT, FLUIDIZED_BED), 'agentType' (AIR, OXYGEN, STEAM). "
+      + "For gasifier: 'biomass' ({carbon, hydrogen, oxygen, nitrogen, sulfur, ash} in wt%, moisture as fraction), "
+      + "'agentType' (AIR, OXYGEN, STEAM, AIR_STEAM), 'equivalenceRatio', 'steamToBiomassRatio', "
+      + "'temperature_C' (omit for a balance without heat loss). "
       + "For pyrolysis: 'biomass' (same), 'mode' (SLOW, FAST, FLASH), " + "'temperature_C'.") String bioprocessJson) {
     String policyBlocked = enforceToolAccess("runBioprocess");
     if (policyBlocked != null) {

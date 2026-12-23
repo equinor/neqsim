@@ -1886,6 +1886,12 @@ public final class SchemaCatalog {
     properties.put("feedRate_kgPerHr", numberProp("Feed rate in kg/hr"));
     properties.put("temperature_C", numberProp("Operating temperature (C)"));
     properties.put("volume_m3", numberProp("Reactor volume (m3)"));
+    properties.put("agentType",
+        enumProp("Gasification agent (gasifier); default AIR", Arrays.asList("AIR", "OXYGEN", "STEAM", "AIR_STEAM")));
+    properties.put("equivalenceRatio",
+        numberProp("Oxygen supplied divided by oxygen for complete combustion, 0 to 1 (gasifier); default 0.25"));
+    properties.put("steamToBiomassRatio",
+        numberProp("kg steam per kg dry biomass (gasifier with STEAM or AIR_STEAM); default 0"));
 
     schema.put("properties", properties);
     schema.put("required", Collections.singletonList("reactorType"));

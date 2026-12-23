@@ -1288,22 +1288,45 @@ in `AnaerobicDigestionResult.getDigestateSolidsKgPerDay()` because they are not 
 ### BiomassGasifier
 
 **Package:** `neqsim.process.equipment.reactor`
-**Extends:** `StirredTankReactor`
+**Extends:** `ProcessEquipmentBaseClass`
 
-Thermochemical gasification of biomass, producing syngas (H2, CO, CO2, CH4, N2).
+Thermochemical gasification of biomass, producing syngas (H2, CO, CO2, CH4, H2O, N2, H2S).
 
 ```java
 BiomassGasifier gasifier = new BiomassGasifier("Gasifier-1");
-BiomassCharacterization wood = new BiomassCharacterization("wood_chips");
-// set proximate/ultimate analysis on wood...
-wood.calculate();
-gasifier.setBiomass(wood, 5000.0);  // 5 t/hr
+BiomassCharacterization wood = BiomassCharacterization.library("wood_chips");
+gasifier.setBiomass(wood, 1000.0);  // kg/hr, dry basis
+gasifier.setEquivalenceRatio(0.3);
 gasifier.setGasificationTemperature(273.15 + 850.0);
 gasifier.run();
 
 StreamInterface syngas = gasifier.getSyngasOutStream();
-StreamInterface charAsh = gasifier.getCharAshOutStream();
+double yield = gasifier.getSyngasYieldNm3PerKg();       // 3.10 Nm3 wet syngas per kg dry biomass
+double efficiency = gasifier.getColdGasEfficiency();    // 0.78
+List<String> warnings = gasifier.getWarnings();         // empty for this case
 ```
+
+**How it works**
+
+1. The dry-ash-free biomass, its moisture and the agent are converted to flows of C, H, O, N and S.
+2. The equivalence ratio is the supplied oxygen divided by the oxygen for complete combustion of the dry biomass,
+   C + H/4 + S - O/2 in mol O2.
+3. Carbon that is not converted (`setCarbonConversionEfficiency`, default 0.95) leaves with the ash.
+4. The rest is brought to gas-phase equilibrium at the gasification temperature.
+
+If no temperature is set, it is calculated from an energy balance without heat loss. Air, oxygen and biomass enter at
+25 °C, and agent steam enters as vapour at 25 °C. The example above then gives 923 K. The balance covers 700 to 2500 K;
+outside this range `run()` throws an exception. It also throws an exception when the equilibrium does not converge, or
+when the carbon has too little oxygen and hydrogen to become a gas.
+
+**Limits**
+
+- Tar and solid carbon are not product species. Equilibrium gives less methane than most real gasifiers below about
+  900 °C.
+- The gasifier type and `setAgentInletStream` do not change the result.
+- A cold gas efficiency outside 0.1 to 1 gives a warning. Above 1, the set temperature needs external heat that the
+  efficiency does not include.
+- The char stream carries its carbon as the same molar flow of methane. Use `getCharYieldFraction()` for the mass.
 
 ### BiogasUpgrader
 
@@ -1453,11 +1476,9 @@ Biomass gasification + syngas cooling + Fischer-Tropsch synthesis + product sepa
 
 ```java
 GasificationSynthesisModule module = new GasificationSynthesisModule("GTL");
-BiomassCharacterization wood = new BiomassCharacterization("wood_chips");
-// configure biomass...
-wood.calculate();
+BiomassCharacterization wood = BiomassCharacterization.library("wood_chips");
 module.setBiomass(wood, 5000.0);
-module.setGasificationTemperatureC(850.0);
+module.setGasifierTemperatureC(850.0);
 module.setFtReactorTemperatureC(220.0);
 module.run();
 ```
