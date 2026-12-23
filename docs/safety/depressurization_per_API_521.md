@@ -23,30 +23,41 @@ $$
 Q_{fire} = C_1 \cdot F \cdot A_{wetted}^{0.82}
 $$
 
-with $C_1 = 43.2$ kW/m² (adequate drainage + prompt firefighting; otherwise
-$C_1 = 70.9$).
+with $Q_{fire}$ in kW and $A$ in m², and $C_1 = 43.2$ (adequate drainage + prompt
+firefighting; otherwise $C_1 = 70.9$). The simulator takes the heat input in **W**, so
+use $C_1 = 43\,200$ or $70\,900$ in code.
 
 ## Code pattern
 
 ```java
-SystemInterface fluid = new SystemSrkEos(273.15 + 25.0, 100.0);
-fluid.addComponent("methane", 0.85);
-fluid.addComponent("ethane", 0.10);
-fluid.addComponent("propane", 0.05);
-fluid.setMixingRule("classic");
-fluid.setTotalNumberOfMoles(5000.0);  // initial inventory
-fluid.init(3);
+SystemInterface gas = new SystemSrkEos(273.15 + 25.0, 100.0); // K, bara
+gas.addComponent("methane", 0.85);
+gas.addComponent("ethane", 0.10);
+gas.addComponent("propane", 0.05);
+gas.setMixingRule("classic");
 
-DepressurizationSimulator sim = new DepressurizationSimulator(fluid);
-sim.setVesselVolume(50.0);          // m³
-sim.setOrificeArea(0.001);          // m² (BDV throat)
-sim.setBackPressure(1.5);           // bara
-sim.setHeatInput(150.0);            // kW (API 521 fire case)
-sim.run(900.0, 1.0);                // 15 min, 1 s steps
+// Vessel volume (m3), orifice diameter (m), discharge coefficient, back pressure (Pa absolute)
+DepressurizationSimulator sim = new DepressurizationSimulator(gas, 50.0, 0.035, 0.72, 1.5e5);
+sim.setWall(40000.0, 90.0, 470.0, 50.0); // steel kg, inside area m2, J/(kg K), film W/(m2 K)
+sim.setTimeStep(1.0).setMaxTime(900.0);  // s
+DepressurizationResult result = sim.run();
 
-double tHalf = sim.timeToPressure(50.0);  // s to 50 bara
-double Tmin  = sim.minTemperatureC();     // for MDMT check
-double mdotMax = sim.peakMassFlow();      // for flare network sizing
+double halfPressureTimeS = result.timeToHalfPressure;          // NaN when not reached
+double coldestFluidC = result.minFluidTemperatureK - 273.15;
+double coldestWallC = result.minWallTemperatureK - 273.15;     // for the MDMT check
+double peakKgPerS = Collections.max(result.massFlowKgPerS);    // for flare network sizing
+```
+
+The back pressure is in Pa and the result pressures are in bara. The simulator scales the fluid
+to the vessel volume. `run()` changes the fluid, so clone it first if you need the start state.
+
+For a fire case, set the heat input before `run()`:
+
+```java
+double wettedAreaM2 = 40.0;
+double environmentFactor = 1.0; // bare vessel
+double fireHeatW = 43200.0 * environmentFactor * Math.pow(wettedAreaM2, 0.82); // W
+sim.setFireHeatInput(fireHeatW);
 ```
 
 ## Dynamic flare header and knockout loads

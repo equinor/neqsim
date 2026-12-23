@@ -59,7 +59,7 @@ referenced output suitable for facility siting (API 752), HSE-case justification
 | Pump deadhead / min-flow (NO/LESS FLOW) deviation     | `PumpDeadheadAnalyzer`                                         |
 | Runaway / exothermic (OTHER_THAN REACTION) deviation  | `RunawayReactionAnalyzer`                                      |
 | Blowdown P(t), T(t), m(t)                             | `DepressurizationSimulator`                                    |
-| MDMT vs UCS-66 / API 579                              | `MDMTCalculator`                                               |
+| MDMT vs UCS-66 (screening)                            | `MDMTCalculator`                                               |
 
 ## Required Workflow
 

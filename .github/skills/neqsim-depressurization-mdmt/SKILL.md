@@ -1,8 +1,8 @@
 ---
 name: neqsim-depressurization-mdmt
-version: "1.0.0"
+version: "1.1.0"
 description: "Emergency depressurization (blowdown) per API 521 and MDMT assessment per ASME UCS-66 / API 579 / EN 13445 with a VU-flash transient model. USE WHEN: sizing a blowdown valve, producing a P-vs-time curve under fire or depressurization, checking MDMT against blowdown end-temperature, supplying relief/flare source terms, or separating blowdown from trapped-liquid rupture. Anchors on DepressurizationSimulator and MDMTCalculator."
-last_verified: "2026-12-14"
+last_verified: "2026-12-23"
 requires:
   java_packages:
     - neqsim.process.safety.depressurization
@@ -48,93 +48,124 @@ specific blowdown + MDMT pair.
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.process.safety.depressurization.DepressurizationSimulator;
+import neqsim.process.safety.depressurization.DepressurizationSimulator.DepressurizationResult;
 
-SystemInterface gas = new SystemSrkEos(273.15 + 50.0, 100.0);
-gas.addComponent("methane", 0.92);
-gas.addComponent("ethane",  0.05);
-gas.addComponent("propane", 0.03);
+SystemInterface gas = new SystemSrkEos(273.15 + 25.0, 100.0); // K, bara
+gas.addComponent("methane", 0.85);
+gas.addComponent("ethane", 0.10);
+gas.addComponent("propane", 0.05);
 gas.setMixingRule("classic");
-gas.setTotalNumberOfMoles(5000.0); // mol — representative of vessel inventory
 
-DepressurizationSimulator sim = new DepressurizationSimulator(gas);
-sim.setVesselVolume(50.0);     // m³
-sim.setOrificeArea(5.0e-4);    // m² — BDV equivalent area
-sim.setBackPressure(1.5);      // bara — flare KO drum
-sim.setHeatInput(0.0);         // adiabatic; > 0 for fire case
-sim.run(900.0, 1.0);           // 15 min, 1 s timestep
+// Vessel volume (m3), orifice diameter (m), discharge coefficient, back pressure (Pa absolute)
+DepressurizationSimulator sim = new DepressurizationSimulator(gas, 50.0, 0.035, 0.72, 1.5e5);
+sim.setWall(40000.0, 90.0, 470.0, 50.0); // steel kg, inside area m2, J/(kg K), film W/(m2 K)
+sim.setTimeStep(1.0).setMaxTime(900.0);  // s
+DepressurizationResult result = sim.run();
 
-double[] t = sim.timeSeries();
-double[] p = sim.pressureSeries();
-double[] T = sim.temperatureSeries();
-double[] m = sim.massFlowSeries();
-double pEnd = p[p.length - 1];
-double tEnd = T[T.length - 1];
-double t50  = sim.timeToPressure(50.0);  // s, time to 50 bar
+List<Double> timeS = result.time;
+List<Double> pressureBara = result.pressureBara;
+List<Double> fluidTemperatureK = result.temperatureK;
+List<Double> massFlowKgPerS = result.massFlowKgPerS;
+double halfPressureTimeS = result.timeToHalfPressure; // NaN when not reached
+double coldestWallC = result.minWallTemperatureK - 273.15;
 ```
 
-The simulator uses the U–V flash (`ops.VUflash(V, U)`) at every step — internal
-energy decreases by `h_out · ṁ · Δt` and volume is held constant by the vessel,
-so each step is a fully consistent thermodynamic state. Joule-Thomson cooling
-across the BDV is captured via an isenthalpic flash to the back pressure for the
-exit-temperature output.
+Vessel volume, orifice and back pressure are constructor arguments. The back pressure is in **Pa**, the
+result pressures are in bara. The simulator scales the amount of fluid to the vessel volume, so the number
+of moles in the fluid does not matter. `run()` changes the fluid: clone it first if you need the start state.
+
+The simulator uses the U–V flash at every step: internal energy decreases by `h_out · ṁ · Δt` and the
+volume is held constant, so each step is a consistent thermodynamic state. Without `setWall` the wall
+temperature is the fluid temperature, which is much colder than a thick steel wall gets.
 
 ### Fire case
 
+API 521 fire heat input for a wetted area A in m² (adequate drainage and prompt firefighting):
+
+`Q = 43 200 · F · A^0.82  [W]`, which is `43.2 · F · A^0.82  [kW]`
+
+Without adequate drainage and firefighting the constant is 70 900 for W. F is the environment factor, 1.0
+for a bare vessel. Take a lower factor for insulation from API 521, and only when the insulation stays in
+place in a fire.
+
 ```java
-sim.setHeatInput(60_000.0); // W — API 521 fire heat input
+double wettedAreaM2 = 40.0;
+double environmentFactor = 1.0; // bare vessel
+double fireHeatW = 43200.0 * environmentFactor * Math.pow(wettedAreaM2, 0.82); // W
+sim.setFireHeatInput(fireHeatW); // W, before sim.run()
 ```
 
-API 521 fire heat input on uninsulated vessels:
-
-`Q = 43.2 · F · A^0.82  [W]`
-
-with environment factor F (= 1.0 for un-insulated, 0.30 for fireproof
-insulation, 0.075 for water-spray) and wetted area A in m². The simulator
-accepts the value directly so any of the API 521, NFPA 30 or NORSOK
-correlations can be used upstream.
+The simulator takes the heat input directly, so any API 521, NFPA 30 or NORSOK correlation can be used
+upstream. Check the unit: this value is in W.
 
 ## Method 2 — BDV Sizing Iteration
 
-Typical workflow:
+1. Start from a target such as 50 % of the initial pressure in 15 min (API 521), 7 barg in 15 min, or the relevant company/project criterion from the private basis.
+2. Run the simulator for an orifice diameter and read `timeToHalfPressure` or `timeTo7BargS`.
+3. Repeat until the target is met without choking the flare header. There is no built-in sizing method. The time falls when the diameter grows, so bisection works:
 
-1. Start from a target such as 50 % of design pressure in 15 min (API 521), 7 bar in 15 min, or the relevant company/project criterion from the private basis.
-2. Guess BDV `Cd · A`, run `sim.run(...)`, read `sim.timeToPressure(target)`.
-3. Iterate area until target is met without choking the flare header.
-4. Verify the *minimum* T(t) is above the vessel MDMT.
+```java
+double smallM = 0.005;
+double largeM = 0.100;
+for (int i = 0; i < 12; i++) {
+  double diameterM = 0.5 * (smallM + largeM);
+  DepressurizationResult trial =
+      new DepressurizationSimulator(gas.clone(), 50.0, diameterM, 0.72, 1.5e5).setTimeStep(2.0).run();
+  if (trial.halfPressureCriterionMet) {
+    largeM = diameterM; // fast enough, try a smaller orifice
+  } else {
+    smallM = diameterM;
+  }
+}
+double orificeDiameterM = largeM;
+```
 
-A reference iteration loop is available as
-`DepressurizationSimulator.sizeForTargetPressure(targetBar, targetTimeS)`.
+Start `gas` in the initial state here, not after a `run()`, and check that the largest diameter meets the target.
+
+4. Run the final size with `setWall` and check the coldest wall temperature against the MDMT (Method 3).
 
 ## Method 3 — MDMT Assessment
 
 ```java
 import neqsim.process.safety.mdmt.MDMTCalculator;
+import neqsim.process.safety.mdmt.MDMTCalculator.MaterialCurve;
 
-MDMTCalculator mdmt = new MDMTCalculator();
-mdmt.setMaterial("SA-516-70N");      // normalised CMn, common for CS vessels
-mdmt.setThicknessMM(50.0);
-mdmt.setStressRatio(0.35);           // operating / allowable stress ratio
-double mdmtC = mdmt.computeUCS66();  // °C — ASME UCS-66 + UCS-66.1 reduction
+// SA-516 Gr 70, normalized: curve D. Governing thickness in mm.
+MDMTCalculator mdmt = new MDMTCalculator(MaterialCurve.D, 50.0);
+mdmt.setStressRatio(0.80); // stress at the coldest condition / allowable stress
+double mdmtC = mdmt.getMDMT_C(); // about -31 °C
+List<String> warnings = mdmt.getWarnings();
 ```
 
-The calculator implements:
+You choose the curve from the notes to Fig. UCS-66. The calculator does not look up a material name.
 
-- **UCS-66 Curve A / B / C / D** lookup vs material specification
-- **UCS-66.1** stress-ratio reduction (lower stress → lower MDMT)
-- **API 579 §3** Fitness-for-Service path for in-service vessels with crack
-  reassessment factors
-- **EN 13445-2** Annex B alternative if requested
+| Curve | Examples |
+|---|---|
+| A | Steel that is not listed for another curve, SA-105 flanges as forged |
+| B | SA-516 Gr 65 and 70 not normalized, SA-106 Gr B pipe |
+| C | SA-516 Gr 55 and 60 not normalized |
+| D | SA-516 normalized (all grades), SA-537 |
+
+The calculator covers UCS-66 (curves A to D) and UCS-66.1 (reduction for low stress), and never goes below
+-48 °C. It does not cover UCS-66(b)(3) for a stress ratio of 0.35 or lower, PWHT credit, UG-20(f),
+stainless steel, API 579 or EN 13445. Above 100 mm it returns 50 °C, because welded parts then need impact
+testing. `getWarnings()` tells when one of these limits applies. This is screening: confirm the value in the code
+edition of the project before you select a material.
+
+NeqSim 3.32.0 and older give an MDMT that is up to about 30 °C too cold, which is unsafe. With those
+versions, read the figures in the code instead of using this class.
 
 ### Pass / fail check
 
 ```java
-double bdvEndTemp = sim.minTemperatureC();  // °C from blowdown sim
-boolean acceptable = bdvEndTemp >= mdmtC;
-if (!acceptable) {
-    // Either:  thicker vessel, lower stress ratio, LTCS / 3.5%Ni material,
-    //          slower BDV, or accept impact testing per UG-84.
-}
+double marginC = 5.0; // project margin
+boolean acceptable = mdmt.isAcceptable(coldestWallC - marginC);
+String report = mdmt.report(coldestWallC);
 ```
+
+If it fails: tougher or impact tested steel, a slower blowdown, or a lower stress at the coldest
+condition. A **thicker** wall makes the exemption temperature warmer, but it also lowers the stress ratio
+and cools more slowly, so calculate it and do not assume that it helps.
 
 Many company practices add a 5-10 °C margin between blowdown end-temperature
 and MDMT. Record the actual project or operator margin in the private task
@@ -143,16 +174,13 @@ basis instead of hard-coding it in public guidance.
 ## Method 4 — Source Term to Flare Network
 
 ```java
-double[] mdot = sim.massFlowSeries();
-double[] T    = sim.temperatureSeries();
-double[] P    = sim.pressureSeries();
-// Pass to ReliefValveSizing peak-load aggregator or to
-// FlareStack.estimateRadiationHeatFlux at peak ṁ.
-double mdotPeak = sim.peakMassFlow();
+double peakKgPerS = Collections.max(result.massFlowKgPerS);
+int peakIndex = result.massFlowKgPerS.indexOf(peakKgPerS);
+double peakTimeS = result.time.get(peakIndex);
 ```
 
-This is the standard handoff between the depressurization model and the flare
-network sizing skill (`neqsim-relief-flare-network`).
+Use the peak flow for the flare header and the radiation check. For several vessels use
+`MultiVesselBlowdownStudy` (Method 5), and see `neqsim-relief-flare-network` for the network.
 
 ## Method 4b — Separators with Live Liquid: Vapour-Only Withdrawal (MANDATORY CHECK)
 
