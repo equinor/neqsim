@@ -1343,11 +1343,11 @@ class JsonProcessBuilderTest {
    * @return the simulation result
    */
   private static SimulationResult runWetThreePhaseCase(String multiPhaseCheck, String separatorType) {
-    return ProcessSystem.fromJsonAndRun("{\"fluid\":{\"model\":\"CPA\",\"temperature\":333.15,\"pressure\":70,"
-        + "\"mixingRule\":10," + multiPhaseCheck
-        + "\"components\":{\"methane\":0.70,\"propane\":0.10,\"nC10\":0.17,\"water\":0.03}},"
-        + "\"process\":[{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[100000,\"kg/hr\"]}},"
-        + "{\"type\":\"" + separatorType + "\",\"name\":\"sep\",\"inlet\":\"feed\"}]}");
+    return ProcessSystem
+        .fromJsonAndRun("{\"fluid\":{\"model\":\"CPA\",\"temperature\":333.15,\"pressure\":70," + "\"mixingRule\":10,"
+            + multiPhaseCheck + "\"components\":{\"methane\":0.70,\"propane\":0.10,\"nC10\":0.17,\"water\":0.03}},"
+            + "\"process\":[{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[100000,\"kg/hr\"]}},"
+            + "{\"type\":\"" + separatorType + "\",\"name\":\"sep\",\"inlet\":\"feed\"}]}");
   }
 
   /**

@@ -166,8 +166,8 @@ public class RunStatus implements Serializable {
    *
    * <p>
    * A run can finish without an exception and report converged recycles while a unit loses mass. Check this value
-   * before using a result in a study or an optimizer. It is true before the first run and after a run that threw, so check
-   * {@link #isSuccess()} as well.
+   * before using a result in a study or an optimizer. It is true before the first run and after a run that threw, so
+   * check {@link #isSuccess()} as well.
    * </p>
    *
    * @return true if no unit imbalance was recorded

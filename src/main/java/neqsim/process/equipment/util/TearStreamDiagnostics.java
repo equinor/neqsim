@@ -104,8 +104,7 @@ public final class TearStreamDiagnostics implements Serializable {
     String[] names = {"flow", "composition", "temperature", "pressure"};
     double[] ratios = {Math.abs(last.flowResidual) / flowTolerance,
         Math.abs(last.compositionResidual) / compositionTolerance,
-        Math.abs(last.temperatureResidual) / temperatureTolerance,
-        Math.abs(last.pressureResidual) / pressureTolerance};
+        Math.abs(last.temperatureResidual) / temperatureTolerance, Math.abs(last.pressureResidual) / pressureTolerance};
     int worst = 0;
     for (int i = 1; i < ratios.length; i++) {
       if (ratios[i] > ratios[worst]) {
