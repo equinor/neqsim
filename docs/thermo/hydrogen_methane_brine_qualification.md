@@ -79,9 +79,10 @@ NaCl observations at 295.15--373.15 K and approximately 43--199 bar. It is
 independent of the earlier ELEGANCY brine and IAPWS reference-correlation
 evidence. All rows are retained before evaluating model accuracy.
 
-Only the pure-water rows are currently executed. The reports compare the
-unchanged Statoil e-CPA baseline, the pressure/salt diagnostic and the
-experimental SRK--Pitzer calculation. They retain the reported pressure and
+Only the pure-water rows are currently executed. The unchanged Statoil e-CPA
+baseline covers all 16 points. The pressure/salt diagnostic and experimental
+SRK--Pitzer calculation cover the 12 points at or above their declared
+298.15 K lower bound; the four 295.15 K rows are not extrapolated. They retain the reported pressure and
 actual modeled hydrogen fugacity separately. The source labels pressure only
 as `P (bar)`, so this is a total-absolute-pressure scenario and not a claim
 that reported pressure equals hydrogen fugacity.
