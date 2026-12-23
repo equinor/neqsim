@@ -657,7 +657,29 @@ the simplified tubing model and `DARCY_WEISBACH` pipes there and run correlation
 | `pipe` `hydraulicModel` | `BEGGS_BRILL` (default), `DARCY_WEISBACH`, `TWO_FLUID` |
 | pipe thermal fields | `heatTransferCoefficient_W_m2K`, `ambientTemperature_C`, `wallThickness_m` |
 | `settings.thermal` | carries source temperature downstream and applies pipe heat transfer |
+| `settings.couplingFlowTolerance_kg_s` | largest accepted change of any element rate between two outer iterations, default 1e-6 kg/s |
+| `settings.couplingPressureTolerance_Pa` | largest accepted change of any node pressure between two outer iterations, default 10 Pa |
+| `settings.couplingMaxIterations` | limit of the outer loop, default 20 |
 | `settings.timeout_ms` | optional positive integer solve budget, checked cooperatively between iterations and thermal edges, not during a flash |
+
+#### Coupling tolerances for thermal and multi-fluid networks
+
+A network with `thermal`, `compositional` or a fluid per well has two loops. The inner loop solves the hydraulics to
+`tolerance_Pa`. The outer loop repeats it with updated fluid properties until rates and pressures stop changing. The
+default outer tolerances are tight, and Beggs-Brill with multiphase flashes can have more numerical noise than that, so a
+large network can return `not_converged` with an inner residual below `tolerance_Pa`.
+
+The reply then shows which loop stopped the calculation. `coupling` holds `outerIterations`, `flowResidual_kg_s`,
+`pressureResidual_Pa`, `temperatureResidual_K`, the tolerances in use, and `unmetCriteria` with any of `hydraulic`,
+`compositionAndTemperature`, `couplingFlow` and `couplingPressure`. If only the last two are listed, choose tolerances
+that suit the study, for example:
+
+```json
+"settings": {"tolerance_Pa": 200.0, "thermal": true, "couplingFlowTolerance_kg_s": 0.02,
+             "couplingPressureTolerance_Pa": 2000.0, "couplingMaxIterations": 20}
+```
+
+Compare the reported residuals with the accuracy you need before you use the result.
 
 Set `fluid.temperature_C` explicitly even with `thermal: false`. The template
 temperature affects hydraulic properties and is reported as `fluidTemplateTemperature_C`

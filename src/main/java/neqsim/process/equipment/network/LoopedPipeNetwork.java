@@ -4547,6 +4547,33 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
   }
 
   /**
+   * Get the maximum number of hydraulic-property outer iterations.
+   *
+   * @return maximum iteration count
+   */
+  public int getCouplingMaxIterations() {
+    return couplingMaxIterations;
+  }
+
+  /**
+   * Get the outer coupling flow tolerance.
+   *
+   * @return maximum accepted edge flow change between outer iterations in kg/s
+   */
+  public double getCouplingFlowTolerance() {
+    return couplingFlowToleranceKgS;
+  }
+
+  /**
+   * Get the outer coupling pressure tolerance.
+   *
+   * @return maximum accepted node pressure change between outer iterations in Pa
+   */
+  public double getCouplingPressureTolerance() {
+    return couplingPressureTolerancePa;
+  }
+
+  /**
    * Get the most recent hydraulic-property coupling report.
    *
    * @return coupling report, or null before a coupled run
