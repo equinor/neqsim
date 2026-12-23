@@ -1220,6 +1220,8 @@ public abstract class ProcessEquipmentBaseClass extends SimulationBaseClass
       MechanicalDesign design = getMechanicalDesign();
       if (design != null) {
         List<CapacityConstraint> derived = design.getDesignCapacityConstraints();
+        // Pipes create their built-in constraints only while their map is empty, so create them before adding.
+        getCapacityConstraints();
         if (derived != null) {
           for (CapacityConstraint constraint : derived) {
             if (constraint != null) {
