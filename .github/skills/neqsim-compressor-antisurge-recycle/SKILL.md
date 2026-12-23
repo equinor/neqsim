@@ -3,7 +3,7 @@ name: neqsim-compressor-antisurge-recycle
 calculation_basis: "neqsim-java"
 version: "1.0.0"
 description: "Anti-surge recycle for centrifugal compressors in NeqSim: chart generation, AntiSurgeRecycleCalculator, dynamic AntiSurgeController, CompressorAntiSurgeApplication binding, MinimumSpeedRecycleControllerStructure split-range control, speed-solve convergence and recycle power/CO2 savings. USE WHEN: a task must protect a compressor from surge with a recycle loop, coordinate speed and recycle at minimum speed, or value avoided recycle."
-last_verified: "2026-12-19"
+last_verified: "2026-12-22"
 requires:
   python_packages: []
   java_packages:
@@ -446,8 +446,10 @@ For `Compressor.setSolveSpeed(true)`, check `isSpeedSolveConverged()` after `run
 before accepting an optimization point. Read actual pressure from the outlet
 stream and the signed pressure error in bar from `getSpeedSolvePressureResidual()`.
 `getOutletPressure()` retains the requested setpoint, including after failure.
-The returned state uses the fixed-speed forward calculation, including anti-surge
-flow changes; these can leave the requested pressure unmet. `setLimitSpeed(false)`
+The returned state uses the fixed-speed forward calculation. With the embedded
+anti-surge control active, the search evaluates the map at the recycled gross flow,
+so the target is also met inside surge. Releases up to 3.32.0 searched on the net
+flow and missed the target there. `setLimitSpeed(false)`
 allows extrapolation, so pressure convergence does not establish mechanical
 feasibility. Check speed and operating-envelope constraints separately.
 `ProductionOptimizer` treats `Compressor.SpeedSolveException` as an infeasible
