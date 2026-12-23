@@ -132,7 +132,8 @@ pressure on mixing or phase redistribution even when the incoming and outgoing v
 | `addGasProducer(String)` | Add gas production well |
 | `addOilProducer(String)` | Add oil production well |
 | `addWaterProducer(String)` | Add water production well |
-| `addGasInjector(String)` | Add gas injection well |
+| `addGasInjector(String)` | Add gas injection well with the reservoir gas composition |
+| `addGasInjector(String, SystemInterface)` | Add gas injection well with a given composition |
 | `addWaterInjector(String)` | Add water injection well |
 | `getGasInPlace(String)` | Get remaining gas in place |
 | `getOilInPlace(String)` | Get remaining oil in place |
@@ -156,6 +157,24 @@ StreamInterface waterInjStream = reservoir.addWaterInjector("Well-WI1");
 reservoir.getGasProducer(0).getStream().setFlowRate(1.0, "MSm3/day");
 reservoir.getOilProducer(0).getStream().setFlowRate(1000, "m3/day");
 ```
+
+### Gas Injection Without a Reservoir Gas Phase
+
+An undersaturated oil reservoir has no gas phase, and `addGasInjector("GI-1")` then starts
+with the composition of another phase, normally the oil, and logs a warning. Give the
+injection gas instead:
+
+```java
+SystemInterface leanGas = new SystemSrkEos(288.15, 10.0);
+leanGas.addComponent("methane", 95.0);
+leanGas.addComponent("ethane", 5.0);
+StreamInterface injection = reservoir.addGasInjector("GI-1", leanGas);
+injection.setFlowRate(1.0, "MSm3/day");
+```
+
+Components are matched by name. Each one must be in the reservoir fluid before
+`setReservoirFluid`, if necessary in a small amount. In the MCP tool `runReservoir`, give the
+`gasInjector` entry a `composition` map.
 
 ### Retrieving Wells
 

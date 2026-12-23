@@ -40,6 +40,9 @@ and decline curves are explicit simplifications. Use the installed reservoir
 specialist and an external reservoir engine such as OPM Flow when spatial
 reservoir simulation is needed; keep its deck, PVT/VFP interface and provenance.
 Do not substitute a tank for a requested 3D model without making that gap explicit.
+For gas injection into an undersaturated `SimpleReservoir`, use
+`addGasInjector(name, injectionGas)`, or `composition` on the MCP `gasInjector` entry.
+`addGasInjector(name)` takes the reservoir gas, and starts with oil when there is none.
 Use Beggs & Brill for an applicable steady correlation model, and assess the
 current `TwoFluidPipe` qualification for transient/slugging requirements. Neither
 an agent name nor source presence qualifies all requested regimes.

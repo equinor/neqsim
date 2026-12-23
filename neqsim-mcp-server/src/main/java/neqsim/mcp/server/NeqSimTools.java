@@ -1341,7 +1341,7 @@ public class NeqSimTools {
           + "'model' (SRK/PR), 'reservoirTemperature_C', 'reservoirPressure_bara', "
           + "'gasVolume_Sm3', 'oilVolume_Sm3', 'waterVolume_Sm3', "
           + "volumes in reservoir m3, types gas (default), oil, water, waterInjector or gasInjector, "
-          + "'producers' (array of {name, type, flowRate: {value, unit}}), "
+          + "'producers' (array of {name, type, flowRate: {value, unit}}, with composition for a gasInjector), "
           + "'simulationYears' (optional), 'timeStepDays' (optional).") String reservoirJson) {
     String policyBlocked = enforceToolAccess("runReservoir");
     if (policyBlocked != null) {
