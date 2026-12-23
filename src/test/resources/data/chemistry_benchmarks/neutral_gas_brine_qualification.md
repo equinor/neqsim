@@ -174,7 +174,10 @@ pressure, while the apparatus measures reactor pressure. The table does not
 make the wet/partial, total/guest, or absolute/gauge convention explicit.
 The pure-water diagnostic therefore evaluates a total-absolute-pressure
 **scenario**, retains the actual modeled hydrogen fugacity, and does not
-relabel the reported pressure as fugacity.
+relabel the reported pressure as fugacity. The production baseline covers all
+16 water rows. The pressure/salt screen and experimental SRK--Pitzer solver
+cover only the 12 rows at or above their declared 298.15 K lower bound; the
+four 295.15 K rows are not extrapolated.
 
 The brine is specified as 3 mol/L NaCl (175.3 g/L TDS), not 3 mol/kg water.
 A conversion to molality requires the preparation density and temperature or
