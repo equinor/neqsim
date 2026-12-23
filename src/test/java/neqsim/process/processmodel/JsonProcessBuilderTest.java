@@ -76,7 +76,6 @@ class JsonProcessBuilderTest {
     }
   }
 
-
   private static String embeddedE300Deck() {
     return "METRIC\n\nNCOMPS\n3 /\n\nEOS\nPR /\nPRLKCORR\n\n" + "CNAMES\nC1\nOilPseudo*\nC7plus /\n\n"
         + "TCRIT\n190.560\n640.000\n700.000 /\n\n" + "PCRIT\n45.9900\n20.0000\n18.0000 /\n\n"
