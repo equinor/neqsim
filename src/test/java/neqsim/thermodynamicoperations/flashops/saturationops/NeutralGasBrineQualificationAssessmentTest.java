@@ -730,6 +730,73 @@ class NeutralGasBrineQualificationAssessmentTest {
   }
 
   /**
+   * Retains the Wolff et al. 2026 hydrogen observations and evaluates only the unambiguous pure-water composition.
+   *
+   * <p>
+   * Table 5 labels pressure only as {@code P (bar)}. The calculation therefore records a total-absolute-pressure
+   * scenario without relabeling it as a measured hydrogen fugacity. The 3 mol/L NaCl rows remain frozen but are not
+   * converted to molality until the preparation density or a gravimetric recipe is available.
+   * </p>
+   *
+   * @throws Exception if a source fixture or output report cannot be read or written
+   */
+  @Test
+  void hydrogenWolff2026HoldoutRetainsPressureAndConcentrationAmbiguities() throws Exception {
+    List<SourceRow> references = load("h2_water_nacl_wolff2026.csv");
+    assertEquals(32, references.size());
+    List<Map<String, Object>> report = new ArrayList<Map<String, Object>>();
+    List<Map<String, Object>> coupled = new ArrayList<Map<String, Object>>();
+    int waterRows = 0;
+    int brineRows = 0;
+    for (SourceRow reference : references) {
+      if ("pure_water".equals(reference.value("solution"))) {
+        double pressure = reference.number("reported_pressure_bar");
+        int reportStart = report.size();
+        int coupledStart = coupled.size();
+        addPressureControl(report, coupled, reference, "hydrogen", pressure, 0.0,
+            reference.number("h2_molality_mol_per_kg_water"));
+        for (int index = reportStart; index < report.size(); index++) {
+          annotateWolff2026(report.get(index), reference, pressure);
+        }
+        for (int index = coupledStart; index < coupled.size(); index++) {
+          annotateWolff2026(coupled.get(index), reference, pressure);
+        }
+        waterRows++;
+      } else {
+        assertEquals("NaCl_3_mol_per_L", reference.value("solution"));
+        assertEquals(3.0, reference.number("nacl_concentration_mol_per_L"), 0.0);
+        brineRows++;
+      }
+    }
+    assertEquals(16, waterRows);
+    assertEquals(16, brineRows);
+    assertEquals(32, report.size());
+    assertEquals(16, coupled.size());
+    writeReport("h2-wolff2026-pure-water-pressure-scenario", report);
+    writeReport("pitzer-h2-wolff2026-pure-water-pressure-scenario", coupled);
+  }
+
+  /**
+   * Adds the unresolved source conventions and the modeled fugacity response to a Wolff evidence row.
+   *
+   * @param row named-column evidence record
+   * @param reference frozen Wolff source observation
+   * @param pressure reported pressure in bar
+   */
+  private static void annotateWolff2026(Map<String, Object> row, SourceRow reference, double pressure) {
+    row.put("source_role", reference.value("source_role"));
+    row.put("source_solution", reference.value("solution"));
+    row.put("source_reported_pressure_bar", pressure);
+    row.put("source_pressure_label", reference.value("pressure_label"));
+    row.put("source_pressure_interpretation", "total_absolute_scenario_only");
+    row.put("source_concentration_basis", reference.value("concentration_basis"));
+    row.put("source_density_reduction", reference.value("density_reduction"));
+    row.put("source_license", reference.value("license"));
+    double fugacity = ((Number) row.get("actual_guest_fugacity_bara")).doubleValue();
+    row.put("model_guest_fugacity_to_reported_pressure_ratio", fugacity / pressure);
+  }
+
+  /**
    * Checks the frozen pressure controls separately from gas-ion calibration data.
    *
    * @throws Exception if source or report access fails
