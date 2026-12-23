@@ -34,8 +34,7 @@ class MeasurementDeviceDocumentationTest {
     double oilFlow = mpm.getMeasuredValue("Oil Flow Rate", "m3/hr");
     double waterFlow = mpm.getMeasuredValue("Water Flow Rate", "m3/hr");
     double liquidVolumeFlow = oilFlow + waterFlow;
-    double waterCut =
-        liquidVolumeFlow > 0.0 ? waterFlow / liquidVolumeFlow : Double.NaN;
+    double waterCut = liquidVolumeFlow > 0.0 ? waterFlow / liquidVolumeFlow : Double.NaN;
     double gor = mpm.getMeasuredValue("GOR", "");
 
     assertTrue(Double.isFinite(gasFlow) && gasFlow > 0.0);
@@ -53,8 +52,7 @@ class MeasurementDeviceDocumentationTest {
 
     double measured = monitor.getMeasuredValue("distance to surge");
 
-    assertEquals(Double.doubleToLongBits(compressor.getDistanceToSurge()),
-        Double.doubleToLongBits(measured));
+    assertEquals(Double.doubleToLongBits(compressor.getDistanceToSurge()), Double.doubleToLongBits(measured));
   }
 
   @Test
@@ -76,8 +74,8 @@ class MeasurementDeviceDocumentationTest {
     assertEquals(allocatedTotal, allocatedGas + allocatedOil, 1.0e-9 * allocatedTotal);
   }
 
-  private static Stream createStream(String name, double methaneMoles, double heptaneMoles,
-      double waterMoles, double flowKgPerHour) {
+  private static Stream createStream(String name, double methaneMoles, double heptaneMoles, double waterMoles,
+      double flowKgPerHour) {
     SystemInterface fluid = new SystemSrkEos(298.15, 10.0);
     fluid.addComponent("methane", methaneMoles);
     fluid.addComponent("n-heptane", heptaneMoles);
