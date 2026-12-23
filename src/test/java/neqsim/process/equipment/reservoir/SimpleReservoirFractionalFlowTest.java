@@ -29,6 +29,19 @@ class SimpleReservoirFractionalFlowTest {
    * @return the tank
    */
   private static SimpleReservoir tank(double methane, double oil, double water) {
+    return tank(methane, oil, water, false);
+  }
+
+  /**
+   * Creates the test tank on the requested volume basis.
+   *
+   * @param methane methane amount per 70 mol of n-heptane and n-decane
+   * @param oil oil volume in m3 on the selected basis
+   * @param water water volume in m3 on the selected basis
+   * @param corrected whether to use density-corrected volumes
+   * @return the tank
+   */
+  private static SimpleReservoir tank(double methane, double oil, double water, boolean corrected) {
     SystemInterface fluid = new SystemSrkEos(358.15, 235.0);
     fluid.addComponent("methane", methane);
     fluid.addComponent("n-heptane", 35.0);
@@ -37,8 +50,25 @@ class SimpleReservoirFractionalFlowTest {
     fluid.setMixingRule(2);
     fluid.setMultiPhaseCheck(true);
     SimpleReservoir tank = new SimpleReservoir("tank");
+    tank.setUseCorrectedVolume(corrected);
     tank.setReservoirFluid(fluid, 0.0, oil, water);
     return tank;
+  }
+
+  /** A corrected tank with 40% water must use that saturation when computing producer mobility. */
+  @Test
+  void correctedTankUsesCorrectedSaturationsForFractionalFlow() {
+    SimpleReservoir tank = tank(30.0, 6.0e6, 4.0e6, true);
+    SystemInterface fluid = tank.getReservoirFluid();
+    double muOil = fluid.getPhase("oil").getViscosity("kg/msec");
+    double muWater = fluid.getPhase("aqueous").getViscosity("kg/msec");
+    CoreyFractionalFlow model = new CoreyFractionalFlow();
+    double expected = model.calculate(new double[] {0.0, 0.6, 0.4}, new double[] {0.0, muOil, muWater})[2];
+
+    SystemInterface produced = tank.addOilProducer("OP", model).getFluid();
+    double water = produced.getPhase("aqueous").getCorrectedVolume();
+    double oil = produced.getPhase("oil").getCorrectedVolume();
+    assertEquals(expected, water / (water + oil), 1.0e-3);
   }
 
   /** Compare with hand calculations of the two-phase and three-phase equations. */

@@ -204,7 +204,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     double[] viscosities = new double[3];
     for (int i = 0; i < 3; i++) {
       if (thermoSystem.hasPhaseType(phaseTypes[i])) {
-        volumes[i] = thermoSystem.getPhase(phaseTypes[i]).getVolume("m3");
+        volumes[i] = phaseVolume(thermoSystem.getPhase(phaseTypes[i]));
         viscosities[i] = thermoSystem.getPhase(phaseTypes[i]).getViscosity("kg/msec");
       }
     }
