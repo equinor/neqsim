@@ -199,7 +199,8 @@ rotor inertia, torsional analysis, AC power flow or electrical protection studie
 
 `GasTurbineUnit`'s outlet represents consumed fuel, not a material exhaust stream.
 For a closed process mass balance, extract the calculated fuel with a real process
-splitter and converge that flow with the process model. Do not connect the fuel
+splitter and converge that flow with the process model.
+[`FuelGasBalance`](util/fuel_gas_system.md#gas-turbine-fuel-taken-from-the-process) does this automatically. Do not connect the fuel
 outlet to an HRSG as if it were exhaust. The adapter calculates supply conversion
 requirements without changing motor/generator port allocation. Use the existing
 typed energy buses and `CoupledProcessEnergySolver` for shared generation,
