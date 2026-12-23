@@ -469,6 +469,7 @@ power, speed and the outlet flash. Guard with `Double.isNaN(...)` explicitly —
 | 3 | Use `SystemSrkEos` instead of `SystemSrkCPAstatoil` if water interaction isn't critical |
 | 4 | Reduce iteration limits for screening-level work |
 | 5 | Profile with `System.currentTimeMillis()` around expensive operations |
+| 6 | `multiPhaseCheck` makes a wet CPA flowsheet several times slower. Keep it on where water can form a phase of its own, and pass the MCP client a longer time limit or run the case in Java or Python directly |
 
 ## Common Exception Messages
 

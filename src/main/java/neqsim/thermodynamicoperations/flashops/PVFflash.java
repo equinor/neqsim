@@ -9,8 +9,8 @@ import neqsim.thermo.system.SystemInterface;
  *
  * <p>
  * Given a specified pressure and molar vapor fraction (quality), this flash determines the temperature at which the
- * system achieves the specified vapor fraction. Uses a Newton-Raphson iteration on temperature, adjusting until the
- * computed vapor fraction matches the target.
+ * system achieves the specified vapor fraction. A bracketed search on temperature adjusts until the computed vapor
+ * fraction matches the target.
  * </p>
  *
  * <p>
@@ -33,11 +33,32 @@ public class PVFflash extends Flash {
   /** Internal TP flash for intermediate calculations. */
   private Flash tpFlash;
 
-  /** Maximum number of iterations for the Newton solver. */
+  /** Maximum number of iterations for the temperature search. */
   private int maxIterations = 200;
 
   /** Convergence tolerance for vapor fraction. */
   private double tolerance = 1.0e-8;
+
+  /** Bracket width in Kelvin below which the temperature is resolved. */
+  private static final double TEMPERATURE_RESOLUTION = 1.0e-10;
+
+  /** Largest vapor fraction residual accepted for the final state. */
+  private static final double ACCEPTED_RESIDUAL = 1.0e-6;
+
+  /** Whether trial flashes may start from the K-values of the previous trial. */
+  private boolean warmStartTrials;
+
+  /** Lowest temperature searched in Kelvin. */
+  private static final double MIN_TEMPERATURE = 50.0;
+
+  /** Highest temperature searched in Kelvin. */
+  private static final double MAX_TEMPERATURE = 2000.0;
+
+  /** First step away from the start temperature, as a fraction of it. The step doubles until it brackets. */
+  private static final double FIRST_BRACKET_STEP = 0.02;
+
+  /** Number of TP flashes spent on trial temperatures in the last run. */
+  private int temperatureTrials;
 
   /**
    * Constructor for PVFflash.
@@ -58,6 +79,7 @@ public class PVFflash extends Flash {
   /** {@inheritDoc} */
   @Override
   public void run() {
+    temperatureTrials = 0;
     // First TPflash runs COLD (Wilson K) to avoid bias from stale K-values
     // left by a previous unrelated flash. Warm-start is enabled only for the
     // subsequent inner TPflash iterations within the outer vapor-fraction
@@ -88,89 +110,123 @@ public class PVFflash extends Flash {
 
     // General case: iterate on temperature to match the specified vapor fraction
     // (first TPflash cold, subsequent internal calls warm)
-    tpFlash.run();
-    neqsim.thermo.ThermodynamicModelSettings
-        .setUseWarmStartKValues(neqsim.thermo.ThermodynamicModelSettings.isInnerFlashWarmStartSafe(system));
+    double start = system.getTemperature();
+    warmStartTrials = neqsim.thermo.ThermodynamicModelSettings.isInnerFlashWarmStartSafe(system);
+    double residual = searchTemperature(start);
+    if (warmStartTrials && !(Math.abs(residual) < ACCEPTED_RESIDUAL)) {
+      // A warm-started trial can miss a phase. Repeat the search with independent flashes.
+      warmStartTrials = false;
+      residual = searchTemperature(start);
+    }
+    if (!(Math.abs(residual) < ACCEPTED_RESIDUAL)) {
+      logger.warn("PVF flash ended at vapor fraction {} for specification {} at {} K and {} bara",
+          residual + vaporFractionSpec, vaporFractionSpec, system.getTemperature(), system.getPressure());
+    }
     system.init(2);
+  }
 
-    double tempLow = estimateLowTemperature();
-    double tempHigh = estimateHighTemperature();
-
-    // Bisection + secant method hybrid for robustness
-    double betaLow = computeBeta(tempLow);
-    double betaHigh = computeBeta(tempHigh);
-
-    // Ensure bracket: betaLow < vaporFractionSpec < betaHigh
-    // If initial bracket doesn't contain the root, widen it
-    int bracketAttempts = 0;
-    while (betaLow > vaporFractionSpec && bracketAttempts < 20) {
-      tempLow -= 10.0;
-      if (tempLow < 50.0) {
-        tempLow = 50.0;
-        break;
-      }
-      betaLow = computeBeta(tempLow);
-      bracketAttempts++;
+  /**
+   * Brackets the specified vapor fraction from a start temperature, solves it and leaves the system flashed there.
+   *
+   * <p>
+   * The flash at the start temperature gives one end of the bracket. Flashes far into the single-phase regions cost
+   * several times a two-phase flash, so the other end is searched outwards from the start temperature.
+   * </p>
+   *
+   * @param start start temperature in Kelvin
+   * @return vapor fraction residual of the final state
+   */
+  private double searchTemperature(double start) {
+    neqsim.thermo.ThermodynamicModelSettings.setUseWarmStartKValues(false);
+    system.setTemperature(start);
+    tpFlash.run();
+    double startResidual = currentVaporFraction() - vaporFractionSpec;
+    if (Math.abs(startResidual) < tolerance) {
+      return startResidual;
     }
-    bracketAttempts = 0;
-    while (betaHigh < vaporFractionSpec && bracketAttempts < 20) {
-      tempHigh += 10.0;
-      if (tempHigh > 2000.0) {
-        tempHigh = 2000.0;
-        break;
-      }
-      betaHigh = computeBeta(tempHigh);
-      bracketAttempts++;
+    double direction = startResidual > 0.0 ? -1.0 : 1.0;
+    double nearT = start;
+    double nearF = startResidual;
+    double farT = start;
+    double farF = startResidual;
+    double span = FIRST_BRACKET_STEP * start;
+    while (Math.signum(farF) == Math.signum(startResidual) && farT > MIN_TEMPERATURE && farT < MAX_TEMPERATURE) {
+      nearT = farT;
+      nearF = farF;
+      farT = Math.max(MIN_TEMPERATURE, Math.min(MAX_TEMPERATURE, farT + direction * span));
+      farF = computeBeta(farT) - vaporFractionSpec;
+      span *= 2.0;
     }
+    return computeBeta(solveTemperature(nearT, nearF, farT, farF)) - vaporFractionSpec;
+  }
 
-    // Illinois method (regula falsi with acceleration)
-    double tA = tempLow;
-    double tB = tempHigh;
-    double fA = betaLow - vaporFractionSpec;
-    double fB = betaHigh - vaporFractionSpec;
-
+  /**
+   * Finds the temperature of the specified vapor fraction with Chandrupatla's bracketed method.
+   *
+   * <p>
+   * The vapor fraction is flat outside the two-phase region and steep inside it. Inverse quadratic interpolation is
+   * used only where the last three points support it; bisection covers the flat parts and any jump in the vapor
+   * fraction. The bracket always shrinks from both sides, so few of the expensive TP flashes are spent.
+   * </p>
+   *
+   * @param tempNear temperature at one end of the bracket in Kelvin
+   * @param residualNear vapor fraction residual at {@code tempNear}
+   * @param tempFar temperature at the other end of the bracket in Kelvin
+   * @param residualFar vapor fraction residual at {@code tempFar}
+   * @return temperature in Kelvin with the smallest residual at the end of the search
+   */
+  private double solveTemperature(double tempNear, double residualNear, double tempFar, double residualFar) {
+    double newT = tempFar;
+    double newF = residualFar;
+    double oppositeT = tempNear;
+    double oppositeF = residualNear;
+    double step = 0.5;
     for (int iter = 0; iter < maxIterations; iter++) {
-      double tC = tA - fA * (tB - tA) / (fB - fA);
-
-      // Clamp to valid range
-      if (tC < 50.0) {
-        tC = 50.0;
+      boolean newIsBest = Math.abs(newF) < Math.abs(oppositeF);
+      double bestT = newIsBest ? newT : oppositeT;
+      double width = Math.abs(oppositeT - newT);
+      if (Math.min(Math.abs(newF), Math.abs(oppositeF)) < tolerance || width < TEMPERATURE_RESOLUTION) {
+        return bestT;
       }
-      if (tC > 2000.0) {
-        tC = 2000.0;
-      }
+      // Keep the trial a resolvable distance away from both ends of the bracket.
+      double margin = Math.min(0.5, 0.5 * TEMPERATURE_RESOLUTION / width);
+      step = Math.max(margin, Math.min(1.0 - margin, step));
 
-      double fC = computeBeta(tC) - vaporFractionSpec;
-
-      if (Math.abs(fC) < tolerance) {
-        // Converged — set final temperature
-        system.setTemperature(tC);
-        tpFlash.run();
-        system.init(2);
-        return;
-      }
-
-      if (fC * fB < 0.0) {
-        // Root is in [tC, tB]
-        tA = tC;
-        fA = fC;
+      double trialT = newT + step * (oppositeT - newT);
+      double trialF = computeBeta(trialT) - vaporFractionSpec;
+      double previousT;
+      double previousF;
+      if (Math.signum(trialF) == Math.signum(newF)) {
+        previousT = newT;
+        previousF = newF;
       } else {
-        // Root is in [tA, tC] — Illinois acceleration
-        tB = tC;
-        fB = fC;
-        fA *= 0.5;
+        previousT = oppositeT;
+        previousF = oppositeF;
+        oppositeT = newT;
+        oppositeF = newF;
       }
+      newT = trialT;
+      newF = trialF;
 
-      if (Math.abs(tB - tA) < 1.0e-10) {
-        break;
+      double xi = (newT - oppositeT) / (previousT - oppositeT);
+      double phi = (newF - oppositeF) / (previousF - oppositeF);
+      if (phi * phi < xi && (1.0 - phi) * (1.0 - phi) < 1.0 - xi) {
+        step = newF / (oppositeF - newF) * previousF / (oppositeF - previousF)
+            + (previousT - newT) / (oppositeT - newT) * newF / (previousF - newF) * oppositeF / (previousF - oppositeF);
+      } else {
+        step = 0.5;
       }
     }
+    return Math.abs(newF) < Math.abs(oppositeF) ? newT : oppositeT;
+  }
 
-    // Final flash at best estimate
-    double tFinal = 0.5 * (tA + tB);
-    system.setTemperature(tFinal);
-    tpFlash.run();
-    system.init(2);
+  /**
+   * Number of trial temperatures flashed in the last run, the start temperature excluded.
+   *
+   * @return number of TP flashes at trial temperatures, zero for the bubble and dew point limits
+   */
+  int getTemperatureTrials() {
+    return temperatureTrials;
   }
 
   /**
@@ -180,10 +236,20 @@ public class PVFflash extends Flash {
    * @return molar vapor fraction
    */
   private double computeBeta(double temperature) {
+    temperatureTrials++;
+    // A single-phase state leaves no usable K-values, and starting from them hides the second phase.
+    neqsim.thermo.ThermodynamicModelSettings.setUseWarmStartKValues(warmStartTrials && system.getNumberOfPhases() > 1);
     system.setTemperature(temperature);
     tpFlash.run();
-    system.init(2);
+    return currentVaporFraction();
+  }
 
+  /**
+   * Vapor fraction of the last flashed state.
+   *
+   * @return molar vapor fraction, one for a single gas phase and zero for any other single phase
+   */
+  private double currentVaporFraction() {
     if (system.getNumberOfPhases() == 1) {
       if (system.getPhase(0).getType() == neqsim.thermo.phase.PhaseType.GAS) {
         return 1.0;
@@ -194,26 +260,6 @@ public class PVFflash extends Flash {
 
     // getBeta() returns the vapor phase fraction
     return system.getBeta();
-  }
-
-  /**
-   * Estimate a low temperature (below bubble point).
-   *
-   * @return estimated low temperature in Kelvin
-   */
-  private double estimateLowTemperature() {
-    double temp = system.getTemperature();
-    return Math.max(temp * 0.7, 100.0);
-  }
-
-  /**
-   * Estimate a high temperature (above dew point).
-   *
-   * @return estimated high temperature in Kelvin
-   */
-  private double estimateHighTemperature() {
-    double temp = system.getTemperature();
-    return Math.min(temp * 1.5, 1500.0);
   }
 
   /**
