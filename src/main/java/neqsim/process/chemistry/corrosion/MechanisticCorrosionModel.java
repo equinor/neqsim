@@ -12,8 +12,8 @@ import neqsim.process.corrosion.NorsokM506CorrosionRate;
 import neqsim.process.corrosion.NorsokM506Rev2;
 
 /**
- * CO2 corrosion screening model that combines a baseline rate, a CO2 diffusion limit and a Langmuir adsorption inhibitor
- * isotherm.
+ * CO2 corrosion screening model that combines a baseline rate, a CO2 diffusion limit and a Langmuir adsorption
+ * inhibitor isotherm.
  *
  * <p>
  * Three serial resistances control the observed corrosion rate of carbon steel under sweet (CO2) service:
@@ -266,8 +266,8 @@ public class MechanisticCorrosionModel implements Serializable {
     if (co2MoleFraction == 0.0) {
       return 0.0;
     }
-    warnings.add("No in-situ pH was supplied, so NORSOK M-506 Rev. 2 was not used. The baseline is the legacy screening "
-        + "rate (" + rateModel + "), which can differ from NORSOK M-506 by an order of magnitude.");
+    warnings.add("No in-situ pH was supplied, so NORSOK M-506 Rev. 2 was not used. The baseline is the legacy rate ("
+        + rateModel + "), which can differ from NORSOK M-506 by an order of magnitude.");
     screeningModel.calculate();
     return screeningModel.getCorrectedCorrosionRate();
   }
@@ -276,10 +276,10 @@ public class MechanisticCorrosionModel implements Serializable {
    * Evaluates NORSOK M-506 Rev. 2 with the supplied pH.
    *
    * <p>
-   * The correlation depends on temperature, CO2 fugacity, in-situ pH and wall shear stress only. Bicarbonate acts through
-   * the pH, so the rate does not change with bicarbonate when the pH is supplied. An input outside the range of the
-   * correlation is replaced by the nearest range limit and reported in the warnings. This keeps the rate continuous at
-   * the limits and avoids extrapolation of the fitted polynomials.
+   * The correlation depends on temperature, CO2 fugacity, in-situ pH and wall shear stress only. Bicarbonate acts
+   * through the pH, so the rate does not change with bicarbonate when the pH is supplied. An input outside the range of
+   * the correlation is replaced by the nearest range limit and reported in the warnings. This keeps the rate continuous
+   * at the limits and avoids extrapolation of the fitted polynomials.
    * </p>
    *
    * @return bare-steel rate [mm/yr]
@@ -310,15 +310,15 @@ public class MechanisticCorrosionModel implements Serializable {
   private double limitToNorsokRange(double value, double minimum, double maximum, String name) {
     double limited = Math.max(minimum, Math.min(maximum, value));
     if (limited != value) {
-      warnings.add("Outside the NORSOK M-506 Rev. 2 range: " + name + " is " + value + ", and the rate was evaluated at "
-          + limited + ". The actual rate can be higher or lower.");
+      warnings.add("Outside the NORSOK M-506 Rev. 2 range: " + name + " is " + value
+          + ", and the rate was evaluated at " + limited + ". The actual rate can be higher or lower.");
     }
     return limited;
   }
 
   /**
-   * Creates the legacy screening model with the inputs of this case. It gives the wall shear stress, and the rate when no
-   * pH is supplied. Inhibition is left out here because it is applied later from the Langmuir isotherm.
+   * Creates the legacy screening model with the inputs of this case. It gives the wall shear stress, and the rate when
+   * no pH is supplied. Inhibition is left out here because it is applied later from the Langmuir isotherm.
    *
    * @return configured screening model
    */
@@ -494,8 +494,8 @@ public class MechanisticCorrosionModel implements Serializable {
   }
 
   /**
-   * Returns standards used by this model. NORSOK M-506 is listed only when its Rev. 2 correlation gave the
-   * baseline rate and all inputs were inside its range.
+   * Returns standards used by this model. NORSOK M-506 is listed only when its Rev. 2 correlation gave the baseline
+   * rate and all inputs were inside its range.
    *
    * @return list of standard reference maps
    */

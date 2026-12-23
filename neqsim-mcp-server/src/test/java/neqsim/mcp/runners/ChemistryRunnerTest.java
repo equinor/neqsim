@@ -91,8 +91,9 @@ class ChemistryRunnerTest {
   /** A case outside the correlation range must show its warning at reply level and lower the quality gate. */
   @Test
   void mechanisticCorrosionOutsideRangeLowersQualityGate() {
-    JsonObject obj = JsonParser.parseString(ChemistryRunner.run("{\"analysis\":\"mechanisticCorrosion\","
-        + "\"co2_mol\":0.3}")).getAsJsonObject();
+    JsonObject obj = JsonParser
+        .parseString(ChemistryRunner.run("{\"analysis\":\"mechanisticCorrosion\"," + "\"co2_mol\":0.3}"))
+        .getAsJsonObject();
     assertEquals("success", obj.get("status").getAsString());
     assertTrue(obj.getAsJsonArray("warnings").get(0).getAsString().contains("CO2 fugacity"));
     assertEquals("warning", obj.getAsJsonObject("qualityGate").get("verdict").getAsString());
@@ -102,8 +103,9 @@ class ChemistryRunnerTest {
   /** Input that is not physical must give a structured error instead of a rate. */
   @Test
   void mechanisticCorrosionRejectsZeroDiameter() {
-    JsonObject obj = JsonParser.parseString(ChemistryRunner.run("{\"analysis\":\"mechanisticCorrosion\","
-        + "\"diameter_m\":0}")).getAsJsonObject();
+    JsonObject obj = JsonParser
+        .parseString(ChemistryRunner.run("{\"analysis\":\"mechanisticCorrosion\"," + "\"diameter_m\":0}"))
+        .getAsJsonObject();
     assertEquals("error", obj.get("status").getAsString());
   }
 
