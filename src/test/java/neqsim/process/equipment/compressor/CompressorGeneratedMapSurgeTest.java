@@ -83,8 +83,7 @@ class CompressorGeneratedMapSurgeTest extends NeqSimTest {
   @Test
   void singleSpeedMapUsesItsOwnSurgePoint() {
     CompressorChartGenerator generator = new CompressorChartGenerator(createCompressor());
-    CompressorChart chart = (CompressorChart) generator.generateCompressorChart("normal curves",
-        new double[] {9000.0});
+    CompressorChart chart = (CompressorChart) generator.generateCompressorChart("normal curves", new double[] {9000.0});
     assertEquals(chart.getFlows()[0][0], chart.getSurgeCurve().getSurgeFlow(chart.getHeads()[0][0]), 1.0e-9);
   }
 
