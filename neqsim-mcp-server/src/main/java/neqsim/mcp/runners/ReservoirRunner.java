@@ -119,8 +119,13 @@ public class ReservoirRunner {
         String type = prod.has("type") ? prod.get("type").getAsString() : "gas";
         types[i] = type;
         String phase = type.startsWith("water") ? "aqueous" : type.startsWith("gas") ? "gas" : "oil";
-        if (!fluid.hasPhaseType(phase)) {
-          throw new IllegalArgumentException("Well " + name + " requires reservoir phase " + phase);
+        boolean ownComposition = prod.has("composition");
+        if (ownComposition && !"gasInjector".equals(type)) {
+          throw new IllegalArgumentException("composition is only for gasInjector, not for " + name);
+        }
+        if (!ownComposition && !fluid.hasPhaseType(phase)) {
+          throw new IllegalArgumentException("Well " + name + " requires reservoir phase " + phase
+              + ("gasInjector".equals(type) ? ". Give the injection gas in composition" : ""));
         }
         StreamInterface stream;
         switch (type) {
@@ -137,7 +142,9 @@ public class ReservoirRunner {
           stream = reservoir.addWaterInjector(name);
           break;
         case "gasInjector":
-          stream = reservoir.addGasInjector(name);
+          stream = ownComposition
+              ? reservoir.addGasInjector(name, createInjectionGas(input, prod.getAsJsonObject("composition")))
+              : reservoir.addGasInjector(name);
           break;
         default:
           throw new IllegalArgumentException("Use gas, oil, water, gasInjector or waterInjector for " + name);
@@ -259,6 +266,19 @@ public class ReservoirRunner {
       return errorJson("RESERVOIR_ERROR", "Reservoir simulation failed: " + e.getMessage(),
           "Check fluid definition and reservoir parameters");
     }
+  }
+
+  /**
+   * Creates the injection gas of a gas injector with the model and conditions of the reservoir.
+   *
+   * @param input the reservoir input
+   * @param composition component names and mole amounts of the injection gas
+   * @return the injection gas
+   */
+  private static SystemInterface createInjectionGas(JsonObject input, JsonObject composition) {
+    JsonObject gas = input.deepCopy();
+    gas.add("components", composition);
+    return createFluidFromInput(gas);
   }
 
   /**

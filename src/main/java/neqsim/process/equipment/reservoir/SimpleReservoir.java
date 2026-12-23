@@ -138,7 +138,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     Well newWell = new Well(name);
     gasProducer.add(newWell);
     StreamInterface gasOutStream = new Stream("gasOutStream");
-    gasOutStream.setFluid(thermoSystem.phaseToSystem("gas"));
+    gasOutStream.setFluid(wellFluid(name, "gas"));
     initializeProducerFlow(gasOutStream.getFluid());
     newWell.setStream(gasOutStream);
     return newWell.getStream();
@@ -154,7 +154,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     Well newWell = new Well(name);
     oilProducer.add(newWell);
     StreamInterface oilOutStream = Stream.liquidWellBoundary("oilOutStream", "oil");
-    oilOutStream.setFluid(thermoSystem.phaseToSystem("oil"));
+    oilOutStream.setFluid(wellFluid(name, "oil"));
     initializeProducerFlow(oilOutStream.getFluid());
     newWell.setStream(oilOutStream);
     return newWell.getStream();
@@ -240,7 +240,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     Well newWell = new Well(name);
     waterInjector.add(newWell);
     StreamInterface waterInStream = Stream.liquidWellBoundary("waterInStream", "aqueous");
-    waterInStream.setFluid(thermoSystem.phaseToSystem("aqueous"));
+    waterInStream.setFluid(wellFluid(name, "aqueous"));
     // waterInStream.init(0);
     waterInStream.getFluid().setTotalFlowRate(1.0e-1, "kg/sec");
     newWell.setStream(waterInStream);
@@ -257,26 +257,97 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     Well newWell = new Well(name);
     waterProducer.add(newWell);
     StreamInterface waterOutStream = Stream.liquidWellBoundary("waterOutStream", "aqueous");
-    waterOutStream.setFluid(thermoSystem.phaseToSystem("aqueous"));
+    waterOutStream.setFluid(wellFluid(name, "aqueous"));
     waterOutStream.getFluid().setTotalFlowRate(1.0e-1, "kg/sec");
     newWell.setStream(waterOutStream);
     return newWell.getStream();
   }
 
   /**
-   * addGasInjector.
+   * Adds a gas injector with the composition of the reservoir gas.
+   *
+   * <p>
+   * An undersaturated reservoir has no gas phase, and the well then gets the composition of another phase. Use
+   * {@link #addGasInjector(String, SystemInterface)} for such a reservoir.
+   * </p>
    *
    * @param name a {@link java.lang.String} object
    * @return a {@link neqsim.process.equipment.stream.StreamInterface} object
    */
   public StreamInterface addGasInjector(String name) {
+    return connectGasInjector(name, wellFluid(name, "gas"));
+  }
+
+  /**
+   * Adds a gas injector with a given composition, for example lean gas into an undersaturated oil reservoir.
+   *
+   * <p>
+   * Components are matched by name. Reservoir components that the injection gas does not contain get zero flow. Only
+   * the composition is used: the stream starts at reservoir pressure and temperature and 0.1 kg/sec.
+   * </p>
+   *
+   * @param name well name
+   * @param injectionGas fluid with the injection gas composition. It is not changed.
+   * @return the injection stream
+   * @throws IllegalArgumentException if the injection gas is empty or has a component that the reservoir fluid lacks
+   */
+  public StreamInterface addGasInjector(String name, SystemInterface injectionGas) {
+    double[] composition = new double[thermoSystem.getNumberOfComponents()];
+    double total = 0.0;
+    for (int i = 0; i < injectionGas.getNumberOfComponents(); i++) {
+      double moles = injectionGas.getComponent(i).getNumberOfmoles();
+      if (!(moles > 0.0)) {
+        continue;
+      }
+      String component = injectionGas.getComponent(i).getComponentName();
+      if (!thermoSystem.hasComponent(component)) {
+        throw new IllegalArgumentException("Gas injector " + name + ": add " + component
+            + " to the reservoir fluid before setReservoirFluid, for example with a small amount");
+      }
+      composition[thermoSystem.getComponent(component).getComponentNumber()] += moles;
+      total += moles;
+    }
+    if (!(total > 0.0)) {
+      throw new IllegalArgumentException("Gas injector " + name + ": the injection gas has no composition");
+    }
+    for (int i = 0; i < composition.length; i++) {
+      composition[i] /= total;
+    }
+    SystemInterface fluid = thermoSystem.phaseToSystem(0);
+    fluid.setMolarComposition(composition);
+    return connectGasInjector(name, fluid);
+  }
+
+  /**
+   * Adds a gas injector that owns the given fluid.
+   *
+   * @param name well name
+   * @param fluid fluid on the component list of the reservoir
+   * @return the injection stream
+   */
+  private StreamInterface connectGasInjector(String name, SystemInterface fluid) {
     Well newWell = new Well(name);
     gasInjector.add(newWell);
     StreamInterface gasInStream = new Stream("gasInStream");
-    gasInStream.setFluid(thermoSystem.phaseToSystem("gas"));
+    gasInStream.setFluid(fluid);
     gasInStream.getFluid().setTotalFlowRate(1.0e-1, "kg/sec");
     newWell.setStream(gasInStream);
     return newWell.getStream();
+  }
+
+  /**
+   * Creates the start fluid of a well from a reservoir phase.
+   *
+   * @param wellName well name used in the warning
+   * @param phase phase type name: gas, oil or aqueous
+   * @return fluid with the composition of the phase, or of the first phase if the reservoir does not have it
+   */
+  private SystemInterface wellFluid(String wellName, String phase) {
+    if (!thermoSystem.hasPhaseType(phase)) {
+      logger.warn("Reservoir {} has no {} phase: well {} starts with the composition of the {} phase", getName(), phase,
+          wellName, thermoSystem.getPhase(0).getPhaseTypeName());
+    }
+    return thermoSystem.phaseToSystem(phase);
   }
 
   /**
@@ -718,7 +789,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
       gasInjector.get(i).getStream().run(id);
     }
 
-    // gasOutStream.setFluid(thermoSystem.phaseToSystem("gas"));
+    // gasOutStream.setFluid(wellFluid(name, "gas"));
     // gasOutStream.run(id);
 
     setCalculationIdentifier(id);

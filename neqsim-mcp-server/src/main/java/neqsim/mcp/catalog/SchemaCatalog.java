@@ -1669,6 +1669,8 @@ public final class SchemaCatalog {
     Map<String, Object> prodProps = new LinkedHashMap<String, Object>();
     prodProps.put("name", stringProp("Well name"));
     prodProps.put("type", stringProp("gas (default), oil, water, gasInjector or waterInjector"));
+    prodProps.put("composition", objectProp(
+        "gasInjector only: injection gas mole amounts by component. Required without a reservoir gas phase"));
     Map<String, Object> fr = new LinkedHashMap<String, Object>();
     fr.put("type", "object");
     fr.put("description", "value and unit. For liquids use kg/hr or stock-tank Sm3/day. Fixed initial mass basis.");
