@@ -971,16 +971,48 @@ public abstract class Component implements ComponentInterface {
     return gibbsEnergyOfFormation;
   }
 
-  /** {@inheritDoc} */
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * TBP and plus fractions have no dielectric data. Their value is estimated from the liquid density, see
+   * {@link #petroleumCutPermittivity()}.
+   * </p>
+   */
   @Override
   public double getDielectricConstant(double temperature) {
+    if (isTBPfraction || isPlusFraction) {
+      return petroleumCutPermittivity();
+    }
     return dielectricParameter[0] + dielectricParameter[1] / temperature + dielectricParameter[2] * temperature
         + dielectricParameter[3] * temperature * temperature + dielectricParameter[4] * Math.pow(temperature, 3.0);
+  }
+
+  /**
+   * Estimates the relative permittivity of a petroleum cut from its normal liquid density.
+   *
+   * <p>
+   * For nonpolar hydrocarbons the static permittivity is close to the squared refractive index, and the Lorentz-Lorenz
+   * specific refraction (n&sup2; - 1) / (n&sup2; + 2) / density is about 0.335 cm&sup3;/g from paraffins to aromatics.
+   * The estimate does not cover polar heavy ends, and its variation with temperature is neglected.
+   * </p>
+   *
+   * @return relative permittivity, or 2.0 if the density is outside 0.5 to 1.5 g/cm&sup3;
+   */
+  private double petroleumCutPermittivity() {
+    if (!(normalLiquidDensity >= 0.5 && normalLiquidDensity <= 1.5)) {
+      return 2.0;
+    }
+    double refraction = 0.335 * normalLiquidDensity;
+    return (1.0 + 2.0 * refraction) / (1.0 - refraction);
   }
 
   /** {@inheritDoc} */
   @Override
   public double getDielectricConstantdT(double temperature) {
+    if (isTBPfraction || isPlusFraction) {
+      return 0.0;
+    }
     return -dielectricParameter[1] / Math.pow(temperature, 2.0) + dielectricParameter[2]
         + 2.0 * dielectricParameter[3] * temperature + 3.0 * dielectricParameter[4] * Math.pow(temperature, 2.0);
   }
@@ -988,6 +1020,9 @@ public abstract class Component implements ComponentInterface {
   /** {@inheritDoc} */
   @Override
   public double getDielectricConstantdTdT(double temperature) {
+    if (isTBPfraction || isPlusFraction) {
+      return 0.0;
+    }
     return 2.0 * dielectricParameter[1] / Math.pow(temperature, 3.0) + 2.0 * dielectricParameter[3]
         + 6.0 * dielectricParameter[4] * Math.pow(temperature, 1.0);
   }
