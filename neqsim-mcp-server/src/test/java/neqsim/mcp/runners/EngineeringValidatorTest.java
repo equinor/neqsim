@@ -151,8 +151,8 @@ class EngineeringValidatorTest {
         .contains("HIGH_POWER"));
     assertFalse(EngineeringValidator.validate("{\"power\":152847}", "process").contains("HIGH_POWER"));
     assertFalse(EngineeringValidator.validate("{\"pump\":{\"power\":152847}}", "compressor").contains("HIGH_POWER"));
-    assertTrue(EngineeringValidator.validate("{\"export compressor\":{\"power\":60000}}", "process")
-        .contains("HIGH_POWER"));
+    assertTrue(
+        EngineeringValidator.validate("{\"export compressor\":{\"power\":60000}}", "process").contains("HIGH_POWER"));
   }
 
   /**
