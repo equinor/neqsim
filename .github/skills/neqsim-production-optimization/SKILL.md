@@ -627,6 +627,7 @@ Map<String, Double> consumers = efficiency.getPowerBreakdown();
 |----------|---------------|-------------------|
 | Infill drilling | New `WellSystem` + network rebalance | Marginal well economics |
 | Water shut-off | Adjust `WellSystem` water cut | Intervention cost vs benefit |
+| Gas, oil and water capacity of a sized plant | `PlantCapacityRating` | Enabled constraints per service; status `LIMITED` |
 | Gas lift optimization | `GasLiftOptimizer` | Declining reservoir pressure |
 | Choke + lift under gas/water/lift limits (strupe/øke list) | `ChokeAndGasLiftAllocationOptimizer` + `StrupeOkeReport` | Multi-constraint fleet, on/off locks |
 | Tie-back satellite | `TiebackAnalyzer` | Host capacity utilization |

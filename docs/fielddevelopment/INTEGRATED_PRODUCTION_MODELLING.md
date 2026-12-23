@@ -131,6 +131,34 @@ extrapolates its end segments, so keep optimisation within the assessed pressure
 At an interior crossing the result labels the binding side `FACILITY` even though both curves
 meet. A surrogate result requires replay against the detailed process and its constraints.
 
+`PlantCapacityRating` makes the capacity sweep from a sized `ProcessSystem`. It scales the feeds until
+the first capacity constraint of each service reaches 100 %, and names that constraint:
+
+```java
+import neqsim.process.util.optimizer.PlantCapacityRating;
+
+double[] pressures = {20.0, 30.0, 40.0};   // separator pressure in bara
+List<Map<String, PlantCapacityRating.Capacity>> ratings = new PlantCapacityRating(plant).addFeed(feed)
+    .addService("gas", () -> compressor.getOutletStream().getFlowRate("Sm3/day"), "gas compressor")
+    .addService("oil", () -> pump.getOutletStream().getFlowRate("kg/hr"), "oil pump")
+    .rate(inletValve::setOutletPressure, pressures);
+double[] gasCapacity = new double[pressures.length];
+for (int i = 0; i < pressures.length; i++) {
+  gasCapacity[i] = ratings.get(i).get("gas").getFlow();
+}
+SupplyCapacityBalance.PressureCapacityCurve curve =
+    new SupplyCapacityBalance.PressureCapacityCurve(pressures, gasCapacity);
+```
+
+- Size the equipment and check its enabled constraints first. List the equipment that carries each
+  service; without a list, every unit in the plant can limit it.
+- Check `getStatus()`. Only `LIMITED` is a capacity at 100 %. `ABOVE_RANGE` and `NOT_RESOLVED` are lower
+  bounds, and `NO_CAPACITY` means that a constraint is above 100 % at every feed scale tried.
+- The whole plant must solve, also the units outside the service.
+- The feed composition is constant. Set new feeds and rate the plant again when the gas-oil ratio or
+  water cut changes.
+- Water or gas injection with its own feed is a separate service in a separate rating.
+
 `GasValueChainSurrogatesTest` verifies synthetic history matching, pressure decline, pressure-unit
 conversion, deliverability and the supply/capacity crossing. These are regression fixtures,
 not field-data qualification.
