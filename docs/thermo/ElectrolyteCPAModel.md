@@ -651,6 +651,18 @@ permittivity calculation. For Looyenga the first, second and mixed temperature a
 composition derivatives include the outer cube. Ions enter the separate packing correction.
 Reinitialize after changing the rule. Molar averaging remains the default.
 
+### Petroleum cuts
+
+TBP and plus fractions get a permittivity of about 2 from their
+[liquid density](component_database_guide.md#static-relative-permittivity-of-pure-liquids).
+Versions up to 3.32.0 used zero, so an oil trial phase with only cuts and trace ions
+could stop the flash with `Electrolyte shielding requires a finite positive dielectric constant`.
+
+Check the phase split where most of the water evaporates, for example 3 mol NaCl per
+30 mol water with 38 mol methane at 80 °C and 1.2 bara. The remaining brine is then far
+above halite solubility, outside the range of the model, and the flash can return a
+split without an aqueous phase.
+
 ## Thermodynamic Consistency
 
 The model has been verified for thermodynamic consistency using built-in checks:

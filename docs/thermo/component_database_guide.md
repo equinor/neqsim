@@ -673,6 +673,13 @@ calculations. Gas and compressed-fluid permittivity depend on density, and
 experimental gas solubility in brine requires separate validation.
 [NeqSim issue #4334](https://github.com/equinor/neqsim/issues/4334)
 
+TBP and plus fractions have no database value. `getDielectricConstant` estimates
+theirs from the normal liquid density $\rho$ in g/cm³ with the Lorentz-Lorenz form
+$(\varepsilon-1)/(\varepsilon+2) = 0.335\,\rho$, without temperature dependence. This
+gives 1.97 at 0.73 g/cm³ and 2.36 at 0.93 g/cm³, and is within 4 % of the squared
+refractive index for n-hexane, n-decane, cyclohexane and toluene. Polar heavy ends
+such as asphaltenes have higher values that the estimate does not cover.
+
 ### Henry's Law Parameters
 
 | Column | Description | Unit |
