@@ -75,7 +75,8 @@ class PumpViscosityCorrectionTest {
 
     // But not too severe for moderate viscosity
     assertTrue(chart.getFlowCorrectionFactor() > 0.8, "Flow correction should not be too severe at 50 cSt");
-    assertTrue(chart.getEfficiencyCorrectionFactor() > 0.7, "Efficiency correction should not be too severe at 50 cSt");
+    // This small, slow pump has B = 7.6, where the efficiency loss is above 30 %.
+    assertEquals(0.637, chart.getEfficiencyCorrectionFactor(), 0.01);
   }
 
   @Test
@@ -146,8 +147,8 @@ class PumpViscosityCorrectionTest {
     double densityOnlyHead = chart.getCorrectedHead(30.0, 1000.0, actualDensity);
     double baseHead = chart.getHead(30.0, 1000.0);
 
-    // Density correction increases head (lighter fluid)
-    assertTrue(densityOnlyHead > baseHead, "Density correction should increase head for lighter fluid");
+    // Head does not depend on density
+    assertEquals(baseHead, densityOnlyHead, 1e-9);
 
     // Viscosity reduces head
     // The fully corrected head accounts for both effects

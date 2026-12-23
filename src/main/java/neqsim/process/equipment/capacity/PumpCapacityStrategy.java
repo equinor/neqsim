@@ -92,7 +92,8 @@ public class PumpCapacityStrategy implements EquipmentCapacityStrategy {
 
     // Use power utilization as primary capacity indicator
     double power = pump.getPower("kW");
-    double maxPower = pump.getCapacityMax();
+    // getCapacityMax is in W.
+    double maxPower = pump.getCapacityMax() / 1000.0;
 
     if (maxPower > 0 && power > 0) {
       return power / maxPower;
@@ -122,8 +123,8 @@ public class PumpCapacityStrategy implements EquipmentCapacityStrategy {
 
     Pump pump = (Pump) equipment;
 
-    // Power constraint
-    double maxPower = pump.getCapacityMax();
+    // Power constraint; getCapacityMax is in W and the constraint in kW.
+    double maxPower = pump.getCapacityMax() / 1000.0;
 
     if (maxPower > 0) {
       CapacityConstraint powerConstraint = new CapacityConstraint("power").setDesignValue(maxPower)

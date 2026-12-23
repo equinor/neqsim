@@ -221,13 +221,9 @@ class PumpChartAlternativeMapLookupExtrapolateTest {
     assertTrue(dcChart.hasDensityCorrection());
 
     double baseHead = dcChart.getHead(300, 3000);
-    // Lighter fluid → more head
-    double corrHead = dcChart.getCorrectedHead(300, 3000, 900.0);
-    assertTrue(corrHead > baseHead, "Lighter fluid (900 kg/m3 vs ref 998) should give more head");
-
-    // Heavier fluid → less head
-    double corrHead2 = dcChart.getCorrectedHead(300, 3000, 1100.0);
-    assertTrue(corrHead2 < baseHead, "Heavier fluid (1100 vs 998) should give less head");
+    // Head does not depend on density; only pressure rise and power do.
+    assertEquals(baseHead, dcChart.getCorrectedHead(300, 3000, 900.0), 1e-9);
+    assertEquals(baseHead, dcChart.getCorrectedHead(300, 3000, 1100.0), 1e-9);
   }
 
   @Test
