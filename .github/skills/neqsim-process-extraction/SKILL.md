@@ -245,7 +245,7 @@ Equipment is connected via dot-notation references in the `inlet` field.
 2. **Every subsequent equipment MUST have an `inlet` reference** pointing to a previously defined equipment
 3. **For separators, specify the port** — `gasOut`, `liquidOut`, `oilOut`, `waterOut`
 4. **For single-outlet equipment** — use `"name.outlet"` or just `"name"` (default resolves to outlet)
-5. **Do NOT create circular references** — the JSON builder does not support recycle loops directly (add `Recycle` equipment for convergence)
+5. **Do NOT create circular references** — the JSON builder does not support recycle loops directly (add `Recycle` equipment for convergence). A solvent loop with losses, such as TEG, also needs a makeup stream; without it the loop converges empty and the result carries a "converged without flow" warning. Read `getWarnings()` even when `isSuccess()` is true
 6. **Branching is supported** — multiple equipment can reference different ports of the same separator
 7. **Mixer multi-inlet: use `"inlets"` (plural)** — Mixers require `"inlets": ["stream1", "stream2"]` (array). Do NOT use `"inlet"` with an array — it will fail with "Array must have size 1"
 8. **Separator name without port returns null** — `resolveStreamReference("HP Sep")` returns `null`. Always use `"HP Sep.gasOut"` or `"HP Sep.liquidOut"`
