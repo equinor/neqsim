@@ -348,7 +348,28 @@ After a JSON round trip, consumers of that port share one stream. Connecting
 multiple consumers does not divide the flow; use a splitter for physical branches.
 Additional aliases accepted by the builder include `out`, `outStream`, `gasOutStream`,
 `liquidOutStream`, `split0`, `split1`, `splitStream_0`, `splitStream_1`, `outlet0`, `outlet1`,
-`hx0`, and `hx1`.
+`hx0`, and `hx1`. `outletN` selects an outlet by its zero-based number.
+
+Other outlets are named after their getter: `getPermeateStream` gives `mem.permeate`,
+`getRetentateStream` gives `mem.retentate` and `getAcidGasOutStream` gives `reg.acidGasOut`.
+
+A port that the unit does not have stops the build with `UNKNOWN_OUTLET_PORT`, and the message
+lists the ports of that unit. A two-phase `Separator` has no `oilOut` or `waterOut`; use
+`liquidOut`. Only a reference without a port, or with `outlet`, `out` or `outStream`, gives the
+first outlet of a unit that has several. NeqSim 3.32.0 and older return the first outlet for an
+unknown port, so `sep.oilOut` on a two-phase separator is the gas there.
+
+### Number of feeds
+
+`Mixer`, `Manifold`, separators, tanks, columns and exchangers accept several feeds in `inlets`.
+Units with one inlet, such as `Cooler`, `Compressor`, `ThrottlingValve`, `Pump` and the pipes,
+stop the build with `TOO_MANY_INLETS`. Add a `Mixer` in front of them, so that the pressure and
+temperature of the mixing point are visible. NeqSim 3.32.0 and older keep only the last feed.
+
+`SimpleTEGAbsorber` and `SimpleAmineAbsorber` need exactly two `inlets`: gas first, lean solvent
+second. Use `gasOut` for the treated gas and `liquidOut` for the rich solvent.
+`SimpleAmineRegenerator` takes the rich amine as `inlet` and has the ports `leanAmineOut` and
+`acidGasOut`.
 
 ### Programmatic Wiring on ProcessSystem
 

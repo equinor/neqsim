@@ -237,7 +237,13 @@ Equipment is connected via dot-notation references in the `inlet` field.
 | `HeatExchanger` | `"HX.outlet"` | Outlet stream |
 | `DistillationColumn` | `"Column.gasOut"` | Gas (overhead) outlet |
 | `DistillationColumn` | `"Column.liquidOut"` | Liquid (bottoms) outlet |
-| `Tank` | `"Tank.outlet"` | Outlet stream |
+| `Tank` | `"Tank.gasOut"`, `"Tank.liquidOut"` | Gas or liquid outlet |
+| `MembraneSeparator` | `"Membrane.permeate"`, `"Membrane.retentate"` | Permeate or retentate |
+| `SimpleTEGAbsorber`, `SimpleAmineAbsorber` | `"Abs.gasOut"`, `"Abs.liquidOut"` | Treated gas or rich solvent |
+| `SimpleAmineRegenerator` | `"Reg.leanAmineOut"`, `"Reg.acidGasOut"` | Lean amine or acid gas |
+
+The build stops with `UNKNOWN_OUTLET_PORT` for a port that the unit does not have. NeqSim 3.32.0 and older
+return the first outlet instead, so `oilOut` on a two-phase `Separator` gives the gas.
 
 ### Wiring Rules
 
@@ -247,7 +253,7 @@ Equipment is connected via dot-notation references in the `inlet` field.
 4. **For single-outlet equipment** — use `"name.outlet"` or just `"name"` (default resolves to outlet)
 5. **Do NOT create circular references** — the JSON builder does not support recycle loops directly (add `Recycle` equipment for convergence). A solvent loop with losses, such as TEG, also needs a makeup stream; without it the loop converges empty and the result carries a "converged without flow" warning. Read `getWarnings()` even when `isSuccess()` is true
 6. **Branching is supported** — multiple equipment can reference different ports of the same separator
-7. **Mixer multi-inlet: use `"inlets"` (plural)** — Mixers require `"inlets": ["stream1", "stream2"]` (array). Do NOT use `"inlet"` with an array — it will fail with "Array must have size 1"
+7. **Mixer multi-inlet: use `"inlets"` (plural)** — Mixers require `"inlets": ["stream1", "stream2"]` (array). Do NOT use `"inlet"` with an array — it will fail with "Array must have size 1". A unit with one inlet (cooler, compressor, valve, pump, pipe) needs a `Mixer` in front of it when it has several feeds: the build stops with `TOO_MANY_INLETS`, and NeqSim 3.32.0 and older silently keep only the last feed
 8. **Separator name without port returns null** — `resolveStreamReference("HP Sep")` returns `null`. Always use `"HP Sep.gasOut"` or `"HP Sep.liquidOut"`
 
 ### Branching Example
@@ -772,7 +778,7 @@ Build dynamically with equal pressure ratio per stage:
 
 **Pattern:** wet gas → TEG absorber ← lean TEG; dry gas out, rich TEG out
 
-**Note:** `SimpleTEGAbsorber` requires two input streams added via `addGasInStream()` and `addSolventInStream()`. The JSON builder currently wires via the `inlet` field, so for TEG dehydration, build the lean TEG stream as a separate feed with a TEG+water fluid.
+**Note:** `SimpleTEGAbsorber` needs two `inlets`, the wet gas first and the lean TEG second. The lean TEG is a separate feed with a TEG+water fluid.
 
 ```json
 {
@@ -791,7 +797,7 @@ Build dynamically with equal pressure ratio per stage:
   "process": [
     {"type": "Stream", "name": "wet gas feed", "fluidRef": "wet_gas", "properties": {"flowRate": ["$GAS_FLOW$", "kg/hr"]}},
     {"type": "Stream", "name": "lean TEG", "fluidRef": "lean_teg", "properties": {"flowRate": ["$TEG_FLOW$", "kg/hr"]}},
-    {"type": "SimpleTEGAbsorber", "name": "TEG absorber", "inlet": "wet gas feed",
+    {"type": "SimpleTEGAbsorber", "name": "TEG absorber", "inlets": ["wet gas feed", "lean TEG"],
       "properties": {"numberOfStages": "$STAGES$", "stageEfficiency": 0.5}},
     {"type": "Heater", "name": "TEG reboiler sim", "inlet": "TEG absorber.liquidOut",
       "properties": {"outTemperature": "$REBOILER_T_K$"}}
@@ -829,7 +835,7 @@ Build dynamically with equal pressure ratio per stage:
 
 **Pattern:** sour gas → amine absorber ← lean amine; sweet gas out, rich amine to regenerator
 
-**Note:** Uses `SimpleTEGAbsorber` which works for generic absorption. For amine-specific thermodynamics, the CPA EOS with MDEA is recommended.
+**Note:** `SimpleAmineAbsorber` removes the fractions of CO2 and H2S that you specify; it does not calculate them (see `neqsim-acid-gas-treating`). It needs two `inlets`, the sour gas first and the lean amine second. The lean amine must contain CO2 and H2S, also when the amounts are very small, because the removed gas is added to those components.
 
 ```json
 {
@@ -842,22 +848,24 @@ Build dynamically with equal pressure ratio per stage:
     "lean_amine": {
       "model": "CPA", "temperature": "$AMINE_T_K$", "pressure": "$FEED_P$",
       "mixingRule": "CLASSIC_TX_CPA",
-      "components": {"MDEA": 0.40, "water": 0.60}
+      "components": {"MDEA": 0.13, "water": 0.8687, "CO2": 0.0013, "H2S": 1e-6}
     }
   },
   "process": [
     {"type": "Stream", "name": "sour gas feed", "fluidRef": "sour_gas", "properties": {"flowRate": ["$GAS_FLOW$", "kg/hr"]}},
     {"type": "Stream", "name": "lean amine", "fluidRef": "lean_amine", "properties": {"flowRate": ["$AMINE_FLOW$", "kg/hr"]}},
-    {"type": "SimpleTEGAbsorber", "name": "amine absorber", "inlet": "sour gas feed",
-      "properties": {"numberOfStages": "$STAGES$", "stageEfficiency": 0.5}},
-    {"type": "Heater", "name": "amine regenerator sim", "inlet": "amine absorber.liquidOut",
-      "properties": {"outTemperature": "$REGEN_T_K$"}}
+    {"type": "SimpleAmineAbsorber", "name": "amine absorber", "inlets": ["sour gas feed", "lean amine"],
+      "properties": {"CO2RemovalEfficiency": 0.90, "H2SRemovalEfficiency": 0.99}},
+    {"type": "Heater", "name": "rich amine heater", "inlet": "amine absorber.liquidOut",
+      "properties": {"outTemperature": "$REGEN_FEED_T_K$"}},
+    {"type": "SimpleAmineRegenerator", "name": "amine regenerator", "inlet": "rich amine heater",
+      "properties": {"reboilerTemperatureC": 120.0}}
   ],
   "autoRun": true
 }
 ```
 
-**Typical defaults:** 10–20 stages, MDEA 40–50 wt%, amine circulation rate 50–100 L/kg acid gas, regenerator at 120–130°C. Use CPA EOS with mixing rule "CLASSIC_TX_CPA" for polar systems.
+**Typical defaults:** MDEA 40–50 wt% (13 mol% is 50 wt%), amine circulation rate 50–100 L/kg acid gas, regenerator at 120–130°C. Use CPA EOS with mixing rule "CLASSIC_TX_CPA" for polar systems.
 
 ### Template: Produced Water Treatment (Degassing)
 

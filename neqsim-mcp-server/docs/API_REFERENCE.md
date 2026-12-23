@@ -170,6 +170,10 @@ generic JSON pattern.
 | `<name>.liquidOut` | Liquid outlet from separator |
 | `<name>.oilOut` | Oil outlet from three-phase separator |
 | `<name>.waterOut` | Water outlet from three-phase separator |
+| `<name>.permeate`, `<name>.retentate` | Outlets of a membrane separator |
+
+A port that the unit does not have is refused with `UNKNOWN_OUTLET_PORT`. The message lists the ports
+of the unit. Two feeds to a unit with one inlet are refused with `TOO_MANY_INLETS`; add a `Mixer`.
 
 **Multiple fluids** — use `"fluids"` (plural) with named references:
 

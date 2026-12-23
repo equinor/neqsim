@@ -623,6 +623,36 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
   // STREAM INTROSPECTION
   // ============================================================================
 
+  /**
+   * Gets the sweet gas. The gas outlet inherited from the separator is not calculated by this absorber.
+   *
+   * @return sweet gas outlet stream, or null before the sour gas is connected
+   */
+  @Override
+  public StreamInterface getGasOutStream() {
+    return sweetGasOutStream;
+  }
+
+  /**
+   * Gets the rich amine. The liquid outlet inherited from the separator is not calculated by this absorber.
+   *
+   * @return rich amine outlet stream, or null before the lean amine is connected
+   */
+  @Override
+  public StreamInterface getLiquidOutStream() {
+    return richAmineOutStream;
+  }
+
+  /**
+   * Gets the sweet gas as the main outlet.
+   *
+   * @return sweet gas outlet stream, or null before the sour gas is connected
+   */
+  @Override
+  public StreamInterface getOutletStream() {
+    return sweetGasOutStream;
+  }
+
   /** {@inheritDoc} */
   @Override
   public List<StreamInterface> getInletStreams() {

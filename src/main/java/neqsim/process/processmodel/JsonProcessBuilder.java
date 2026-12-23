@@ -20,6 +20,8 @@ import neqsim.process.equipment.EquipmentFactory;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.capacity.EquipmentDesignData;
 import neqsim.process.equipment.compressor.AntiSurge;
+import neqsim.process.equipment.absorber.SimpleAmineAbsorber;
+import neqsim.process.equipment.absorber.SimpleAmineRegenerator;
 import neqsim.process.equipment.absorber.SimpleTEGAbsorber;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.compressor.CompressorChartGenerator;
@@ -52,6 +54,7 @@ import neqsim.process.equipment.util.Calculator;
 import neqsim.process.equipment.util.Recycle;
 import neqsim.process.equipment.util.StreamTransition;
 import neqsim.process.equipment.util.SetPoint;
+import neqsim.process.equipment.util.UnisimCalculator;
 import neqsim.thermo.component.ComponentEos;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.mixingrule.EosMixingRuleType;
@@ -97,6 +100,10 @@ public class JsonProcessBuilder {
    * real flow and converge; the loop stops early as soon as {@code solved()}.
    */
   private static final int MAX_AUTORUN_PASSES = 15;
+
+  /** Port that selects an outlet by number, for example split1, hx0 or outlet1. */
+  private static final java.util.regex.Pattern NUMBERED_PORT = java.util.regex.Pattern
+      .compile("(split|splitstream_|hx|outlet)([0-9]+)");
 
   /** Registry of named fluids created during build. */
   private final List<StreamTransition> transitions = new ArrayList<>();
@@ -239,6 +246,7 @@ public class JsonProcessBuilder {
       unitDefs.add(unitDef);
       createUnit(process, unitDef, defaultFluid, i);
     }
+    errors.addAll(JsonStreamConnections.check(unitDefs, namedEquipment));
 
     // Pass 2: Wire inlet connections iteratively (handles forward references).
     // Some references resolve only after upstream units are wired, so iterate
@@ -2085,18 +2093,11 @@ public class JsonProcessBuilder {
       // retried on later iterations. Only wire a partial set as a final
       // fallback (allowPartial=true) to keep the unit rather than drop it.
       // For HeatExchanger: need both sides.
-      if (equipment instanceof SimpleTEGAbsorber) {
-        if (inletsArr.size() != 2) {
-          errors.add(new SimulationResult.ErrorDetail("INVALID_ABSORBER_INLETS",
-              "Expected two inlets on TEG absorber '" + name + "'", name, "Supply gas first and solvent second"));
-          return false;
+      if (JsonStreamConnections.needsGasAndSolvent(equipment)) {
+        if (!allResolved || resolved.size() != 2) {
+          return false; // A wrong number of inlets is already reported by JsonStreamConnections.
         }
-        if (!allResolved) {
-          return false;
-        }
-        SimpleTEGAbsorber absorber = (SimpleTEGAbsorber) equipment;
-        absorber.addGasInStream(resolved.get(0));
-        absorber.addSolventInStream(resolved.get(1));
+        wireAbsorber(equipment, resolved.get(0), resolved.get(1));
       } else if (equipment instanceof Mixer || equipment instanceof Manifold) {
         if (allResolved) {
           for (StreamInterface stream : resolved) {
@@ -2274,6 +2275,23 @@ public class JsonProcessBuilder {
     }
 
     return true;
+  }
+
+  /**
+   * Connects the feeds of an absorber. These units do not use the inlet of the separator class they extend.
+   *
+   * @param absorber TEG or amine absorber
+   * @param gas gas feed
+   * @param solvent lean solvent feed
+   */
+  private void wireAbsorber(ProcessEquipmentInterface absorber, StreamInterface gas, StreamInterface solvent) {
+    if (absorber instanceof SimpleAmineAbsorber) {
+      ((SimpleAmineAbsorber) absorber).setSourGasInStream(gas);
+      ((SimpleAmineAbsorber) absorber).setLeanAmineInStream(solvent);
+    } else {
+      ((SimpleTEGAbsorber) absorber).addGasInStream(gas);
+      ((SimpleTEGAbsorber) absorber).addSolventInStream(solvent);
+    }
   }
 
   /**
@@ -2523,6 +2541,8 @@ public class JsonProcessBuilder {
    * <li>"unitName.gasOut" — resolves to gas outlet of a separator</li>
    * <li>"unitName.liquidOut" — resolves to liquid outlet of a separator</li>
    * <li>"unitName.outlet" — resolves to the outlet stream</li>
+   * <li>"unitName.outlet1", "unitName.split1", "unitName.hx1" — resolves to the outlet with this number</li>
+   * <li>"unitName.permeate" — resolves to the outlet with the getter {@code getPermeateStream}</li>
    * </ul>
    *
    * @param ref the stream reference string
@@ -2555,72 +2575,69 @@ public class JsonProcessBuilder {
       }
       return null;
     }
-    // If the unit is a Stream, return it directly
+    boolean mainOutlet = JsonStreamConnections.isMainOutlet(port);
     if (unit instanceof StreamInterface) {
-      return (StreamInterface) unit;
+      return mainOutlet ? (StreamInterface) unit : null;
     }
-
+    if (mainOutlet) {
+      return mainOutlet(unit);
+    }
+    // A numbered or named port must exist on the unit. Never fall back to another outlet: the flowsheet would run
+    // with the wrong product. JsonStreamConnections reports a port that the equipment type does not have.
+    java.util.regex.Matcher numbered = NUMBERED_PORT.matcher(port);
+    if (!numbered.matches()) {
+      return JsonStreamConnections.namedOutlet(unit, port);
+    }
     try {
-      switch (port) {
-      case "gasout":
-      case "gasoutstream":
-      case "gas":
-        return (StreamInterface) unit.getClass().getMethod("getGasOutStream").invoke(unit);
-      case "liquidout":
-      case "liquidoutstream":
-      case "liquid":
-        return (StreamInterface) unit.getClass().getMethod("getLiquidOutStream").invoke(unit);
-      case "oilout":
-      case "oil":
-        return (StreamInterface) unit.getClass().getMethod("getOilOutStream").invoke(unit);
-      case "waterout":
-      case "water":
-        return (StreamInterface) unit.getClass().getMethod("getWaterOutStream").invoke(unit);
-      case "out":
-      case "outstream":
-      case "outlet":
-      default:
-        // Handle legacy indexed split aliases: "splitStream_0", "splitStream_1", etc.
-        if (port.startsWith("splitstream_") && port.length() > 12) {
-          try {
-            int idx = Integer.parseInt(port.substring(12));
-            return (StreamInterface) unit.getClass().getMethod("getSplitStream", int.class).invoke(unit, idx);
-          } catch (NumberFormatException nfe) {
-            // fall through to default outlet
-          }
-        }
-        // Handle indexed split streams: "split0", "split1", etc.
-        if (port.startsWith("split") && port.length() > 5) {
-          try {
-            int idx = Integer.parseInt(port.substring(5));
-            return (StreamInterface) unit.getClass().getMethod("getSplitStream", int.class).invoke(unit, idx);
-          } catch (NumberFormatException nfe) {
-            // fall through to default outlet
-          }
-        }
-        // A side index must resolve on that exchanger. Never fall back to another outlet.
-        if ((unit instanceof HeatExchanger || unit instanceof MultiStreamHeatExchangerInterface)
-            && (port.startsWith("hx") || (port.startsWith("outlet") && port.length() > 6))) {
-          String suffix = port.substring(port.startsWith("hx") ? 2 : 6);
-          try {
-            int side = Integer.parseInt(suffix);
-            return unit instanceof HeatExchanger ? ((HeatExchanger) unit).getOutStream(side)
-                : ((MultiStreamHeatExchangerInterface) unit).getOutStream(side);
-          } catch (IndexOutOfBoundsException | NumberFormatException invalidSide) {
-            return null;
-          }
-        }
-        if (unit instanceof MultiStreamHeatExchangerInterface) {
-          List<StreamInterface> sides = unit.getOutletStreams();
-          return sides.isEmpty() ? null : sides.get(0);
-        }
-        // Handle HeatExchanger which uses getOutStream(int) instead of
-        // getOutletStream()
-        if (unit instanceof HeatExchanger) {
-          return ((HeatExchanger) unit).getOutStream(0);
-        }
-        return (StreamInterface) unit.getClass().getMethod("getOutletStream").invoke(unit);
+      return numberedOutlet(unit, numbered.group(1), Integer.parseInt(numbered.group(2)));
+    } catch (NumberFormatException overflow) {
+      return null; // The number is outside the integer range, so there is no such outlet.
+    }
+  }
+
+  /**
+   * Gets an outlet by its number.
+   *
+   * @param unit equipment that owns the outlet
+   * @param kind lower-case port name in front of the number
+   * @param index zero-based outlet number
+   * @return the stream, or null if the unit has no such outlet or has not created it yet
+   */
+  private StreamInterface numberedOutlet(ProcessEquipmentInterface unit, String kind, int index) {
+    try {
+      if (kind.startsWith("split")) {
+        return (StreamInterface) unit.getClass().getMethod("getSplitStream", int.class).invoke(unit, index);
       }
+      if (unit instanceof HeatExchanger) {
+        return ((HeatExchanger) unit).getOutStream(index);
+      }
+      if (unit instanceof MultiStreamHeatExchangerInterface) {
+        return ((MultiStreamHeatExchangerInterface) unit).getOutStream(index);
+      }
+      return "outlet".equals(kind) ? unit.getOutletStreams().get(index) : null;
+    } catch (ReflectiveOperationException | RuntimeException notAvailable) {
+      return null;
+    }
+  }
+
+  /**
+   * Gets the outlet for a reference without a port, or with the port out, outlet or outStream. This is the first outlet
+   * of a unit that has several.
+   *
+   * @param unit equipment that owns the outlet
+   * @return the stream, or null if the unit has not created it yet
+   */
+  private StreamInterface mainOutlet(ProcessEquipmentInterface unit) {
+    try {
+      if (unit instanceof MultiStreamHeatExchangerInterface) {
+        List<StreamInterface> sides = unit.getOutletStreams();
+        return sides.isEmpty() ? null : sides.get(0);
+      }
+      // HeatExchanger uses getOutStream(int) instead of getOutletStream()
+      if (unit instanceof HeatExchanger) {
+        return ((HeatExchanger) unit).getOutStream(0);
+      }
+      return (StreamInterface) unit.getClass().getMethod("getOutletStream").invoke(unit);
     } catch (NoSuchMethodException e) {
       // Fallback chain: getOutStream(int) -> getOutletStreams().get(0) ->
       // getOutStream()
@@ -2659,6 +2676,15 @@ public class JsonProcessBuilder {
     }
     if (equipment instanceof PLEM) {
       ((PLEM) equipment).addInletStream(stream);
+      return;
+    }
+    if (equipment instanceof UnisimCalculator) {
+      // Its setInletStream clears the feeds that are already connected.
+      ((UnisimCalculator) equipment).addStream(stream);
+      return;
+    }
+    if (equipment instanceof SimpleAmineRegenerator) {
+      ((SimpleAmineRegenerator) equipment).setRichAmineInStream(stream);
       return;
     }
     // Special handling for DistillationColumn — uses addFeedStream, not
