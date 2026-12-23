@@ -122,7 +122,9 @@ public class SubseaEquipmentCapacityStrategy implements EquipmentCapacityStrateg
     if (maxWhp > 0) {
       CapacityConstraint whpConstraint = new CapacityConstraint("wellheadPressure").setDesignValue(maxWhp)
           .setMaxValue(maxWhp * 1.1).setUnit("bara").setSeverity(CapacityConstraint.ConstraintSeverity.HARD)
-          .setWarningThreshold(0.9).setDescription("Wellhead pressure vs maximum design");
+          .setWarningThreshold(0.9).setDescription("Wellhead pressure vs maximum design").setValueSupplier(
+              () -> well.getOutletStream() == null || well.getOutletStream().getFluid() == null ? Double.NaN
+                  : well.getOutletStream().getPressure("bara"));
       constraints.put("wellheadPressure", whpConstraint);
     }
   }
@@ -138,7 +140,9 @@ public class SubseaEquipmentCapacityStrategy implements EquipmentCapacityStrateg
     if (designP > 0) {
       CapacityConstraint pressureConstraint = new CapacityConstraint("designPressure").setDesignValue(designP)
           .setMaxValue(designP * 1.1).setUnit("bara").setSeverity(CapacityConstraint.ConstraintSeverity.HARD)
-          .setWarningThreshold(0.9).setDescription("Operating pressure vs tree design pressure");
+          .setWarningThreshold(0.9).setDescription("Operating pressure vs tree design pressure")
+          .setValueSupplier(() -> tree.getInletStream() == null || tree.getInletStream().getFluid() == null ? Double.NaN
+              : tree.getInletStream().getPressure("bara"));
       constraints.put("designPressure", pressureConstraint);
     }
 
@@ -146,7 +150,8 @@ public class SubseaEquipmentCapacityStrategy implements EquipmentCapacityStrateg
     CapacityConstraint chokeConstraint = new CapacityConstraint("chokeOpening").setDesignValue(0.8).setMaxValue(1.0)
         .setMinValue(0.0).setUnit("fraction").setSeverity(CapacityConstraint.ConstraintSeverity.SOFT)
         .setWarningThreshold(0.9).setDescription("Choke opening fraction")
-        .setValueSupplier(() -> tree.getChokeOpening());
+        // SubseaTree reports the opening in percent; the constraint is a fraction.
+        .setValueSupplier(() -> tree.getChokeOpening() / 100.0);
     constraints.put("chokeOpening", chokeConstraint);
   }
 

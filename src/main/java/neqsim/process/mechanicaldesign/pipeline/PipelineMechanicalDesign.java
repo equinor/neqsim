@@ -1,5 +1,6 @@
 package neqsim.process.mechanicaldesign.pipeline;
 
+import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
 import neqsim.process.engineering.calculation.DnvStF101PipelineDesignKernel;
 import neqsim.process.engineering.calculation.EngineeringCalculationContext;
 import neqsim.process.engineering.calculation.EngineeringCalculationResult;
@@ -733,5 +734,44 @@ public class PipelineMechanicalDesign extends MechanicalDesign {
     // operations.getSystemMechanicalDesign().runDesignCalculation();
     // operations.getSystemMechanicalDesign().setDesign();
     operations.run();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  protected double getFlowDiameter() {
+    if (super.getFlowDiameter() > 0.0 || !(getProcessEquipment() instanceof PipeLineInterface)) {
+      return super.getFlowDiameter();
+    }
+    return ((PipeLineInterface) getProcessEquipment()).getDiameter();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  protected double getErosionalVelocityRatio(double cFactorSi) {
+    // A Beggs and Brill pipe or riser has a calculated profile, which also catches interior maxima.
+    if (getProcessEquipment() instanceof PipeBeggsAndBrills) {
+      double ratio = ((PipeBeggsAndBrills) getProcessEquipment()).getMaxErosionalVelocityRatio(cFactorSi);
+      if (Double.isFinite(ratio)) {
+        return ratio;
+      }
+    }
+    return super.getErosionalVelocityRatio(cFactorSi);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  protected double getLowestMixtureVelocity() {
+    if (getProcessEquipment() instanceof PipeBeggsAndBrills) {
+      double min = Double.NaN;
+      for (Double velocity : ((PipeBeggsAndBrills) getProcessEquipment()).getMixtureSuperficialVelocityProfile()) {
+        if (velocity > 0.0 && !(velocity >= min)) {
+          min = velocity;
+        }
+      }
+      if (Double.isFinite(min)) {
+        return min;
+      }
+    }
+    return super.getLowestMixtureVelocity();
   }
 }
