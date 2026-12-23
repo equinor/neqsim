@@ -81,6 +81,9 @@ stand-alone `PipeHagedornBrown` within 0.5 bar; linear VFP table reproduced to 0
   `action: "invoke"`; that route has a 5 s limit, so keep to `SIMPLIFIED` tubing and `DARCY_WEISBACH` pipes there.
   The schema is in `docs/process/equipment/production_well_networks.md`.
 - `toJson()`/`fromJson()` now keep inflow parameters and tubing inclination/model. A VFP table must be bound again.
+- In JSON, tubing accepts `gasLiftRate_kg_hr` or `gasLiftRate_Sm3_day` with `gasLiftDepth_m` and a top-level `liftGas`,
+  and `model: VFP_TABLE` with the deck text in `vfpTable`. Versions up to 3.32.0 ignored gas lift without a message.
+  Downstream pipes exclude the lift gas.
 
 Evidence: `WellNetworkSolverRobustnessTest`, `WellNetworkJsonSolverTest` (synthetic two-well template, 2026-12-09).
 These are solver and contract checks, not field qualification.

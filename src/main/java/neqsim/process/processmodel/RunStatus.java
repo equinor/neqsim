@@ -51,6 +51,7 @@ public class RunStatus implements Serializable {
   private String budgetReason = null;
   private String budgetUnitName = null;
   private final List<UnitRunStatus> units = new ArrayList<UnitRunStatus>();
+  private List<UnitMassImbalance> massImbalances = new ArrayList<UnitMassImbalance>();
 
   /**
    * Resets this status to begin recording a new run. Clears all per-unit entries and failure information.
@@ -63,6 +64,7 @@ public class RunStatus implements Serializable {
     budgetReason = null;
     budgetUnitName = null;
     units.clear();
+    massImbalances = new ArrayList<UnitMassImbalance>();
     converged = false;
     stagnated = false;
     passCount = 0;
@@ -145,6 +147,43 @@ public class RunStatus implements Serializable {
   public void markComplete(boolean overallSuccess) {
     completed = true;
     success = overallSuccess && failedUnitName == null;
+  }
+
+  /**
+   * Records the units that do not close their mass balance after a run.
+   *
+   * @param imbalances the unit imbalances to add
+   */
+  void recordMassImbalances(List<UnitMassImbalance> imbalances) {
+    if (massImbalances == null) {
+      massImbalances = new ArrayList<UnitMassImbalance>();
+    }
+    massImbalances.addAll(imbalances);
+  }
+
+  /**
+   * Returns whether every checked unit passed on the mass it received.
+   *
+   * <p>
+   * A run can finish without an exception and report converged recycles while a unit loses mass. Check this value
+   * before using a result in a study or an optimizer. It is true before the first run and after a run that threw, so
+   * check {@link #isSuccess()} as well.
+   * </p>
+   *
+   * @return true if no unit imbalance was recorded
+   */
+  public boolean isMassBalanceClosed() {
+    return getMassImbalances().isEmpty();
+  }
+
+  /**
+   * Returns the units whose outlet streams do not carry the mass of their inlet streams.
+   *
+   * @return an unmodifiable list, empty if the balance of every checked unit closed
+   */
+  public List<UnitMassImbalance> getMassImbalances() {
+    return massImbalances == null ? Collections.<UnitMassImbalance>emptyList()
+        : Collections.unmodifiableList(massImbalances);
   }
 
   /**
@@ -355,6 +394,12 @@ public class RunStatus implements Serializable {
       arr.add(u.toJsonObject());
     }
     root.add("units", arr);
+    root.addProperty("massBalanceClosed", isMassBalanceClosed());
+    JsonArray imbalanceArray = new JsonArray();
+    for (UnitMassImbalance imbalance : getMassImbalances()) {
+      imbalanceArray.add(imbalance.toJsonObject());
+    }
+    root.add("massImbalances", imbalanceArray);
     return root;
   }
 

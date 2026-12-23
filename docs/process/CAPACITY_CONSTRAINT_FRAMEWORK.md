@@ -946,6 +946,12 @@ comp.autoSize(1.2);
 // AND generates compressor curves, sets solveSpeed=true
 ```
 
+The safety factor applies to the compressor speed as well as to power and volume flow. The chart keeps the template
+speed lines up to the sizing speed and gets one more line at sizing speed × safety factor, which becomes the maximum
+speed. With `autoSize(1.2)` the speed utilization at the sizing point is therefore about 83 %. The added line is a
+fan-law extrapolation of the template and not a vendor speed limit: call `setMaximumSpeed(...)` when the machine data
+are known.
+
 ### Mechanical Design as Source of Constraint Values
 
 The `MechanicalDesign` class provides design values that become constraint limits:

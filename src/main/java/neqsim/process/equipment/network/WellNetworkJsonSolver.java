@@ -187,6 +187,9 @@ public final class WellNetworkJsonSolver {
     LoopedPipeNetwork network = new LoopedPipeNetwork(name);
     network.setFluidTemplate(createFluid(definition.getAsJsonObject("fluid")));
     network.setSolverType(SolverType.NEWTON_RAPHSON);
+    if (definition.has("liftGas")) {
+      network.setLiftGasFluid(createFluid(definition.getAsJsonObject("liftGas")));
+    }
 
     JsonObject settings = definition.has("settings") ? definition.getAsJsonObject("settings") : new JsonObject();
     if (settings.has("timeout_ms")) {
@@ -314,6 +317,88 @@ public final class WellNetworkJsonSolver {
   }
 
   /**
+   * Add one tubing element with a correlation or a VFPPROD table, and optional gas lift.
+   *
+   * @param network network under construction, with the lift gas already set
+   * @param element tubing definition
+   * @param from bottomhole node name
+   * @param to wellhead node name
+   * @param name element name
+   * @return the created element
+   * @throws IllegalArgumentException if fields are missing, invalid or do not work together
+   */
+  private static NetworkPipe addTubing(LoopedPipeNetwork network, JsonObject element, String from, String to,
+      String name) {
+    String where = "tubing '" + name + "'";
+    TubingModel model = element.has("model")
+        ? TubingModel.valueOf(element.get("model").getAsString().toUpperCase(Locale.ROOT))
+        : TubingModel.SIMPLIFIED;
+    boolean lifted = element.has("gasLiftRate_kg_hr") || element.has("gasLiftRate_Sm3_day");
+    if (element.has("gasLiftDepth_m") && !lifted) {
+      throw new IllegalArgumentException(where + " has gasLiftDepth_m but no gas-lift rate");
+    }
+    if (element.has("vfpTable") != (model == TubingModel.VFP_TABLE)) {
+      throw new IllegalArgumentException(where + " needs both model VFP_TABLE and vfpTable, or none of them");
+    }
+    if (model == TubingModel.VFP_TABLE) {
+      if (lifted) {
+        throw new IllegalArgumentException(
+            where + ": a VFP table has one fixed lift quantity. Use a table made for the gas-lift rate");
+      }
+      return network.addTubingVfp(from, to, name,
+          neqsim.process.equipment.pipeline.VfpTable.fromString(text(element, "vfpTable", where)));
+    }
+    require(element, "length_m", where);
+    require(element, "diameter_m", where);
+    double length = finiteNumber(element, "length_m");
+    NetworkPipe tubing = network.addTubing(from, to, name, length, finiteNumber(element, "diameter_m"),
+        number(element, "inclination_deg", 90.0), model);
+    if (lifted) {
+      if (model == TubingModel.SIMPLIFIED) {
+        throw new IllegalArgumentException(where + ": gas lift needs a correlation model, for example HAGEDORN_BROWN");
+      }
+      network.setGasLift(name, gasLiftRate(network, element, where));
+      if (element.has("gasLiftDepth_m")) {
+        double depth = finiteNumber(element, "gasLiftDepth_m");
+        if (!(depth > 0.0 && depth <= length)) {
+          throw new IllegalArgumentException(where + ": gasLiftDepth_m must be above 0 and not above length_m");
+        }
+        tubing.setGasLiftInjectionDepth(depth);
+      }
+    }
+    return tubing;
+  }
+
+  /**
+   * Read the gas-lift rate of a tubing element.
+   *
+   * @param network network with the lift gas already set
+   * @param element tubing definition
+   * @param where description used in error texts
+   * @return lift-gas rate in kg/hr
+   * @throws IllegalArgumentException if the rate is negative, given twice or cannot be converted to mass
+   */
+  private static double gasLiftRate(LoopedPipeNetwork network, JsonObject element, String where) {
+    boolean standard = element.has("gasLiftRate_Sm3_day");
+    if (standard && element.has("gasLiftRate_kg_hr")) {
+      throw new IllegalArgumentException(where + ": give gasLiftRate_kg_hr or gasLiftRate_Sm3_day, not both");
+    }
+    double rate = finiteNumber(element, standard ? "gasLiftRate_Sm3_day" : "gasLiftRate_kg_hr");
+    if (rate < 0.0) {
+      throw new IllegalArgumentException(where + ": the gas-lift rate must not be negative");
+    }
+    if (!standard) {
+      return rate;
+    }
+    SystemInterface liftGas = network.getLiftGasFluid();
+    double volumePerKg = liftGas == null ? 0.0 : LoopedPipeNetwork.standardGasSm3PerKgOfGas(liftGas);
+    if (!(volumePerKg > 0.0)) {
+      throw new IllegalArgumentException(where + ": gasLiftRate_Sm3_day needs a top-level liftGas that is gas at 15 C");
+    }
+    return rate / volumePerKg / 24.0;
+  }
+
+  /**
    * Add one element to the network.
    *
    * @param network network being built
@@ -337,13 +422,7 @@ public final class WellNetworkJsonSolver {
             false);
       }
     } else if ("tubing".equals(type)) {
-      require(element, "length_m", where);
-      require(element, "diameter_m", where);
-      TubingModel model = element.has("model")
-          ? TubingModel.valueOf(element.get("model").getAsString().toUpperCase(Locale.ROOT))
-          : TubingModel.SIMPLIFIED;
-      created = network.addTubing(from, to, name, finiteNumber(element, "length_m"),
-          finiteNumber(element, "diameter_m"), number(element, "inclination_deg", 90.0), model);
+      created = addTubing(network, element, from, to, name);
     } else if ("choke".equals(type)) {
       require(element, "kv", where);
       created = network.addChoke(from, to, name, finiteNumber(element, "kv"),
@@ -542,6 +621,13 @@ public final class WellNetworkJsonSolver {
           warnings
               .add("Tubing '" + name + "' did not use its selected lift correlation: " + pipe.getTubingModelStatus());
         }
+        if (String.valueOf(pipe.getTubingModelStatus()).endsWith("_EXTRAPOLATED")) {
+          warnings.add("Tubing '" + name + "' is outside the axes of its VFP table");
+        }
+        if (pipe.getGasLiftRate() > 0.0) {
+          element.addProperty("gasLiftRate_kg_hr", pipe.getGasLiftRate() * 3600.0);
+          warnings.add("Lift gas of '" + name + "' acts in the tubing only. Rates and downstream pipes exclude it");
+        }
       } else if (type == NetworkElementType.CHOKE) {
         element.addProperty("status", pipe.getChokeModelStatus());
       } else {
@@ -559,7 +645,9 @@ public final class WellNetworkJsonSolver {
       if (sources.contains(pipe.getToNode())) {
         inflow -= pipe.getFlowRate();
       }
-      if (type == NetworkElementType.TUBING || type == NetworkElementType.PIPE) {
+      // A VFP element has no real diameter, so it gets no velocity.
+      boolean table = type == NetworkElementType.TUBING && pipe.getTubingModel() == TubingModel.VFP_TABLE;
+      if ((type == NetworkElementType.TUBING || type == NetworkElementType.PIPE) && !table) {
         addVelocity(network, pipe, element, warnings, densityByNode);
         if (Double.isFinite(pipe.getLiquidHoldup()) && pipe.getLiquidHoldup() > 0.0 && pipe.getLiquidHoldup() <= 1.0) {
           element.addProperty("liquidHoldup", pipe.getLiquidHoldup());

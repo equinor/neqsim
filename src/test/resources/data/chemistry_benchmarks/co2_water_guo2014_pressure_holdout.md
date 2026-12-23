@@ -31,12 +31,18 @@ The other 123 rows remain frozen source-family context for later independently
 reviewed model selection and holdout planning.
 
 For each matrix row, the measured molality is loaded as the dissolved CO2
-inventory in one kilogram of water. The current Pitzer/IAPWS aqueous reference
-then predicts the pressure at which a gas phase appears. The report retains the
+inventory in one kilogram of water. The current pure-water reactive-CO2 Pitzer
+path retains its legacy database molality-scale Henry reference because no
+complete neutral-interaction family is active. It predicts the pressure at
+which a gas phase appears. The report retains the
 measured and calculated pressure, pressure ratio and logarithmic correction,
 together with phase-boundary width, phase fraction, material and element
 balances, phase normalization, charge, ion confinement, reaction residual and
-fugacity closure.
+fugacity closure. It also asserts the live reference-selection diagnostic,
+checks the selected-reference identity
+$f_{CO_2}^{aq}=m_{CO_2}\gamma_{CO_2}H_m$, and records the IAPWS saturation
+Henry reference as a separately labelled counterfactual. The counterfactual
+does not change the model or qualify either reference against this holdout.
 
 This is a `MODEL_FORM_DIAGNOSTIC`. It does not fit or activate a Poynting term,
 partial molar volume, neutral-ion interaction, database row, empirical offset,

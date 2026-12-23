@@ -124,11 +124,35 @@ for (int month = 0; month < 36; month++) {
 This keeps the pressure at 180 bara in the isothermal regression case. Other mixtures can change
 pressure on mixing or phase redistribution even when the incoming and outgoing volumes match.
 
+### Corrected volume basis, rock and aquifer support
+
+Three options make the tank usable for an oil reservoir with injection. All are off by default.
+
+```java
+SimpleReservoir reservoir = new SimpleReservoir("Oil Field");
+reservoir.setUseCorrectedVolume(true);      // before setReservoirFluid
+reservoir.setReservoirFluid(fluid, 0.0, 1.0e6, 2.0e5);
+reservoir.setRockCompressibility(5.0e-5);   // 1/bar
+reservoir.setPotAquifer(5.0e6, 1.0e-4);     // m3 and 1/bar
+```
+
+- With `setUseCorrectedVolume(true)` the tank uses mass divided by density, as stream volume rates do. Injecting the
+  reservoir volume that is produced then holds the pressure. On the default basis the same balance over-pressurizes an
+  SRK tank, because the EOS volume of water is about 30 % too large.
+- The rock changes the pore volume linearly with pressure from the initial pressure.
+- The pot aquifer is always at reservoir pressure. Its water takes up pore volume but is not mixed into the reservoir
+  fluid and cannot be produced. There is no time-dependent (Fetkovich) inflow.
+- `advanceComponentAmounts(...)` supports only the default rigid tank and rejects these options.
+
 ### Key Methods
 
 | Method | Description |
 |--------|-------------|
 | `setReservoirFluid(SystemInterface, double, double, double)` | Set fluid and gas, oil, water volumes in reservoir EOS m³ |
+| `setUseCorrectedVolume(boolean)` | Use volume-corrected m³ for the tank; call before `setReservoirFluid` |
+| `setRockCompressibility(double)` | Pore volume compressibility in 1/bar |
+| `setPotAquifer(double, double)` | Aquifer pore volume in m³ and total compressibility in 1/bar |
+| `getFluidPoreVolume()` / `getAquiferInflux()` | Volume available to the fluid and net water influx, in reservoir m³ |
 | `addGasProducer(String)` | Add gas production well |
 | `addOilProducer(String)` | Add oil production well that takes the reservoir oil phase |
 | `addWaterProducer(String)` | Add water production well |

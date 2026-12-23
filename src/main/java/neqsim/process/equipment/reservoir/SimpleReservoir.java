@@ -68,6 +68,16 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
   private boolean componentHistoryReplayUsed = false;
   /** Segregated support volume retained between measured-component intervals, reservoir m3. */
   private double externalReplayWaterVolumeM3;
+  /** True to measure the tank with the volume-corrected phase densities instead of the untranslated EOS volume. */
+  private boolean useCorrectedVolume = false;
+  /** Pore volume compressibility in 1/bar. */
+  private double rockCompressibility = 0.0;
+  /** Pore volume of the connected pot aquifer in m3 at the initial pressure. */
+  private double aquiferVolume = 0.0;
+  /** Total compressibility of the pot aquifer (water and rock) in 1/bar. */
+  private double aquiferCompressibility = 0.0;
+  /** Pressure at which the pore volume equals the initial fluid volume in bara. */
+  private double initialReservoirPressure = Double.NaN;
   /** Reservoir time at each recorded history point (s). */
   private final ArrayList<Double> timeHistory = new ArrayList<Double>();
   /** Average reservoir pressure at each recorded history point (bara). */
@@ -310,6 +320,200 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
   }
 
   /**
+   * Selects the volume basis of the tank. Call this method before {@link #setReservoirFluid}.
+   *
+   * <p>
+   * The default basis is the untranslated EOS volume. Phase densities, stream volume flows and surface rates use the
+   * volume correction, so the two bases differ, by about 30 % for SRK water. With this option on, the volumes given to
+   * {@link #setReservoirFluid}, the tank volume during {@link #runTransient(double, UUID)} and the volumes in place all
+   * use the corrected volume, so a voidage balance from stream rates agrees with the tank.
+   * </p>
+   *
+   * @param useCorrectedVolume true to use the volume-corrected basis
+   * @throws IllegalStateException if the reservoir fluid is already set
+   */
+  public void setUseCorrectedVolume(boolean useCorrectedVolume) {
+    if (thermoSystem != null) {
+      throw new IllegalStateException("Select the volume basis before setReservoirFluid");
+    }
+    this.useCorrectedVolume = useCorrectedVolume;
+  }
+
+  /**
+   * Returns the volume basis of the tank.
+   *
+   * @return true if the tank uses volume-corrected phase densities
+   */
+  public boolean isUseCorrectedVolume() {
+    return useCorrectedVolume;
+  }
+
+  /**
+   * Sets the pore volume compressibility used in {@link #runTransient(double, UUID)}.
+   *
+   * @param compressibility the relative pore volume change per bar, zero (default) for a rigid tank
+   */
+  public void setRockCompressibility(double compressibility) {
+    this.rockCompressibility = requireNonNegative(compressibility, "Rock compressibility");
+  }
+
+  /**
+   * Gets the pore volume compressibility.
+   *
+   * @return the relative pore volume change per bar
+   */
+  public double getRockCompressibility() {
+    return rockCompressibility;
+  }
+
+  /**
+   * Connects a pot aquifer that is always at reservoir pressure.
+   *
+   * <p>
+   * The aquifer delivers {@code volume * compressibility * (initial pressure - pressure)} of water to the pore space.
+   * The water is immiscible: it takes up volume but is not part of the reservoir fluid and cannot be produced.
+   * </p>
+   *
+   * @param volume the aquifer pore volume in m3
+   * @param compressibility the total compressibility of the aquifer (water and rock) in 1/bar
+   */
+  public void setPotAquifer(double volume, double compressibility) {
+    this.aquiferVolume = requireNonNegative(volume, "Aquifer volume");
+    this.aquiferCompressibility = requireNonNegative(compressibility, "Aquifer compressibility");
+  }
+
+  /**
+   * Gets the net volume of water that has entered the reservoir from the pot aquifer.
+   *
+   * @return the influx in reservoir m3, negative when the pressure is above the initial pressure
+   */
+  public double getAquiferInflux() {
+    double support = aquiferVolume * aquiferCompressibility;
+    return support > 0.0 ? support * (initialReservoirPressure - thermoSystem.getPressure("bara")) : 0.0;
+  }
+
+  /**
+   * Gets the volume available to the reservoir fluid at the current pressure.
+   *
+   * @return the initial fluid volume, plus the pore volume change of the rock and minus the aquifer influx, in m3
+   */
+  public double getFluidPoreVolume() {
+    return fluidPoreVolume(thermoSystem.getPressure("bara"));
+  }
+
+  /**
+   * Calculates the volume available to the reservoir fluid.
+   *
+   * @param pressure the reservoir pressure in bara
+   * @return the volume in m3
+   */
+  private double fluidPoreVolume(double pressure) {
+    double support = reservoirVolume * rockCompressibility + aquiferVolume * aquiferCompressibility;
+    return support > 0.0 ? reservoirVolume + support * (pressure - initialReservoirPressure) : reservoirVolume;
+  }
+
+  /**
+   * Checks an input that cannot be negative.
+   *
+   * @param value the value
+   * @param name the name used in the error text
+   * @return the value
+   */
+  private static double requireNonNegative(double value, String name) {
+    if (!Double.isFinite(value) || value < 0.0) {
+      throw new IllegalArgumentException(name + " must be finite and not negative");
+    }
+    return value;
+  }
+
+  /**
+   * Gets the volume of a phase on the selected basis.
+   *
+   * @param phase the phase, with physical properties initialized
+   * @return the volume in m3
+   */
+  private double phaseVolume(PhaseInterface phase) {
+    return useCorrectedVolume ? phase.getCorrectedVolume() : phase.getVolume("m3");
+  }
+
+  /**
+   * Flashes the tank fluid at reservoir temperature and a trial pressure.
+   *
+   * @param pressure the trial pressure in bara
+   * @return the fluid volume minus the available pore volume in m3
+   */
+  private double tankVolumeError(double pressure) {
+    thermoSystem.setPressure(pressure);
+    new ThermodynamicOperations(thermoSystem).TPflash();
+    thermoSystem.initProperties();
+    double volume = 0.0;
+    for (int i = 0; i < thermoSystem.getNumberOfPhases(); i++) {
+      volume += phaseVolume(thermoSystem.getPhase(i));
+    }
+    return volume - fluidPoreVolume(pressure);
+  }
+
+  /**
+   * Finds the pressure where the fluid fills the tank at constant temperature.
+   *
+   * <p>
+   * The rigid tank on the untranslated volume uses the TV flash. The other cases solve for pressure with TP flashes.
+   * The fluid volume falls and the pore volume rises with pressure, so there is one solution.
+   * </p>
+   */
+  private void closeTankVolume() {
+    boolean rigid = rockCompressibility == 0.0 && aquiferVolume * aquiferCompressibility == 0.0;
+    if (rigid && !useCorrectedVolume) {
+      new ThermodynamicOperations(thermoSystem).TVflash(reservoirVolume, "m3");
+      thermoSystem.initProperties();
+      return;
+    }
+    double tolerance = 1.0e-9 * reservoirVolume;
+    double low = thermoSystem.getPressure("bara");
+    double lowError = tankVolumeError(low);
+    if (Math.abs(lowError) <= tolerance) {
+      return;
+    }
+    // Step towards the solution until the error changes sign.
+    double high = low;
+    double highError = lowError;
+    double factor = 1.02;
+    while (lowError * highError > 0.0) {
+      low = high;
+      lowError = highError;
+      high = lowError > 0.0 ? low * factor : low / factor;
+      factor *= factor;
+      if (!Double.isFinite(high) || high > 1.0e4 || high < 1.0e-3) {
+        throw new IllegalStateException("Reservoir " + getName() + ": no pressure closes the tank volume");
+      }
+      highError = tankVolumeError(high);
+    }
+    for (int iteration = 0; iteration < 100 && Math.abs(highError) > tolerance; iteration++) {
+      // Illinois variant of the false position method, with bisection as a safeguard.
+      double trial = high - highError * (high - low) / (highError - lowError);
+      if (!(trial > Math.min(low, high) && trial < Math.max(low, high))) {
+        trial = 0.5 * (low + high);
+      }
+      double trialError = tankVolumeError(trial);
+      if (trialError * highError < 0.0) {
+        low = high;
+        lowError = highError;
+      } else {
+        lowError *= 0.5;
+      }
+      double step = Math.abs(trial - high);
+      high = trial;
+      highError = trialError;
+      if (step < 1.0e-12 * high) {
+        break;
+      }
+    }
+    if (!(Math.abs(highError) <= 1.0e-6 * reservoirVolume)) {
+      throw new IllegalStateException("Reservoir " + getName() + ": the tank volume did not close");
+    }
+  }
+
+  /**
    * getGasInPlace.
    *
    * @param unit a {@link java.lang.String} object
@@ -324,7 +528,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     locStream.initProperties();
     double volume = Double.NaN;
     if (locStream.hasPhaseType("gas")) {
-      volume = locStream.getPhase("gas").getVolume("m3");
+      volume = phaseVolume(locStream.getPhase("gas"));
     }
     if (unit.equals("GSm3")) {
       return volume / 1.0e9;
@@ -347,7 +551,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     locStream.initProperties();
     double volume = Double.NaN;
     if (locStream.hasPhaseType("oil")) {
-      volume = locStream.getPhase("oil").getVolume("m3");
+      volume = phaseVolume(locStream.getPhase("oil"));
     }
     if (unit.equals("MSm3")) {
       return volume / 1.0e6;
@@ -429,10 +633,14 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
    * parameters so that the tank does not need to rebuild the interaction matrices.
    * </p>
    *
+   * <p>
+   * The volumes are untranslated EOS volumes unless {@link #setUseCorrectedVolume(boolean)} is on.
+   * </p>
+   *
    * @param thermoSystem a {@link neqsim.thermo.system.SystemInterface} object
-   * @param gasVolume initial gas volume in untranslated EOS m3 at reservoir conditions
-   * @param oilVolume initial oil volume in untranslated EOS m3 at reservoir conditions
-   * @param waterVolume initial water volume in untranslated EOS m3 at reservoir conditions
+   * @param gasVolume initial gas volume in m3 at reservoir conditions
+   * @param oilVolume initial oil volume in m3 at reservoir conditions
+   * @param waterVolume initial water volume in m3 at reservoir conditions
    */
   public void setReservoirFluid(SystemInterface thermoSystem, double gasVolume, double oilVolume, double waterVolume) {
     externalReplayWaterVolumeM3 = 0.0;
@@ -459,14 +667,14 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     thermoSystem.setEmptyFluid();
     for (int j = 0; j < thermoSystem.getNumberOfPhases(); j++) {
       String phaseType = thermoSystem.getPhase(j).getPhaseTypeName();
-      double relFact = gasVolume / (thermoSystem2.getPhase(j).getVolume() * 1.0e-5);
+      double relFact = gasVolume / phaseVolume(thermoSystem2.getPhase(j));
       if (phaseType.equals("oil")) {
-        relFact = oilVolume / (thermoSystem2.getPhase(j).getVolume() * 1.0e-5);
+        relFact = oilVolume / phaseVolume(thermoSystem2.getPhase(j));
         // totalliquidVolume += oilVolume / thermoSystem2.getPhase(j).getMolarVolume();
       } else if (phaseType.equals("aqueous")) {
-        relFact = waterVolume / (thermoSystem2.getPhase(j).getVolume() * 1.0e-5);
+        relFact = waterVolume / phaseVolume(thermoSystem2.getPhase(j));
       } else {
-        relFact = gasVolume / (thermoSystem2.getPhase(j).getVolume() * 1.0e-5);
+        relFact = gasVolume / phaseVolume(thermoSystem2.getPhase(j));
       }
       for (int i = 0; i < thermoSystem.getPhase(j).getNumberOfComponents(); i++) {
         thermoSystem.addComponent(thermoSystem.getPhase(j).getComponent(i).getComponentNumber(),
@@ -478,6 +686,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
     ops2.TPflash();
     thermoSystem.initProperties();
     reservoirVolume = gasVolume + oilVolume + waterVolume;
+    initialReservoirPressure = thermoSystem.getPressure("bara");
 
     OOIP = getOilInPlace("Sm3");
     OGIP = getGasInPlace("Sm3");
@@ -649,9 +858,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
       }
     }
 
-    ThermodynamicOperations ops = new ThermodynamicOperations(thermoSystem);
-    ops.TVflash(reservoirVolume, "m3");
-    thermoSystem.initProperties();
+    closeTankVolume();
 
     /*
      * if (thermoSystem.hasPhaseType("gas")) System.out.println("gas volume " +
@@ -768,7 +975,8 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
    * @param externalWaterVolumeM3 cumulative segregated water occupying the fixed pore volume, reservoir m3
    * @param id accepted calculation identity
    * @throws IllegalArgumentException if amounts or the remaining tracked-fluid volume are invalid
-   * @throws IllegalStateException if setup or conservation checks fail
+   * @throws IllegalStateException if setup or conservation checks fail, or if corrected volume, rock compressibility or
+   * a pot aquifer is in use
    */
   public void advanceComponentAmounts(double dt, double[] producedMoles, double[] injectedMoles,
       double externalWaterVolumeM3, UUID id) {
@@ -776,6 +984,10 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
         || !(reservoirVolume > 0.0) || !Double.isFinite(reservoirVolume)) {
       throw new IllegalStateException("Component replay requires an initialized dedicated tank, no wells and "
           + "setRecordProductionHistory(false)");
+    }
+    if (useCorrectedVolume || rockCompressibility > 0.0 || aquiferVolume * aquiferCompressibility > 0.0) {
+      throw new IllegalStateException(
+          "Component replay supports only a rigid tank on the untranslated volume without a pot aquifer");
     }
     double trackedVolume = reservoirVolume - externalWaterVolumeM3;
     if (!Double.isFinite(externalWaterVolumeM3) || externalWaterVolumeM3 < 0.0 || !(trackedVolume > 0.0)) {

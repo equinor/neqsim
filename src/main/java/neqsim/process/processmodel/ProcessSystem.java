@@ -83,6 +83,7 @@ import neqsim.process.equipment.util.MultiVariableAdjuster;
 import neqsim.process.equipment.util.Recycle;
 import neqsim.process.equipment.util.RecycleController;
 import neqsim.process.equipment.util.Setter;
+import neqsim.process.equipment.util.TearStreamDiagnostics;
 import neqsim.process.measurementdevice.MeasurementDeviceInterface;
 import neqsim.process.processmodel.graph.ProcessEdge;
 import neqsim.process.processmodel.graph.ProcessGraph;
@@ -3356,7 +3357,7 @@ public class ProcessSystem extends SimulationBaseClass {
       try {
         finalizeRunStatus(runThrew);
       } finally {
-        lastRunDiagnostics = runBudget.snapshot(lastRunPasses);
+        lastRunDiagnostics = runBudget.snapshot(lastRunPasses, getTearStreamDiagnostics());
         runBudget.exit();
         exitRunScope();
       }
@@ -3392,6 +3393,9 @@ public class ProcessSystem extends SimulationBaseClass {
       }
     }
     lastRunStatus.markComplete(!runThrew);
+    if (!runThrew) {
+      lastRunStatus.recordMassImbalances(findMassImbalances());
+    }
     List<String> openRecycles = getOpenRecycles();
     boolean converged = !runThrew && openRecycles.isEmpty() && recycleController.solvedAll();
     final RunBudget runBudget = budget();
@@ -3416,6 +3420,63 @@ public class ProcessSystem extends SimulationBaseClass {
     if (runBudget.isTripped()) {
       lastRunStatus.recordBudget(runBudget.getOutcome(), runBudget.getReason(), runBudget.getTripUnit());
     }
+  }
+
+  /**
+   * Collects the convergence record of every recycle in this process.
+   *
+   * @return records in process order
+   */
+  private List<TearStreamDiagnostics> getTearStreamDiagnostics() {
+    List<TearStreamDiagnostics> tearStreams = new ArrayList<TearStreamDiagnostics>();
+    for (ProcessEquipmentInterface unit : unitOperations) {
+      if (unit instanceof Recycle && ((Recycle) unit).getOutletStream() != null) {
+        tearStreams.add(((Recycle) unit).getTearStreamDiagnostics());
+      }
+    }
+    return tearStreams;
+  }
+
+  /**
+   * Finds units whose declared outlet streams do not carry the mass of their declared inlet streams.
+   *
+   * <p>
+   * The check only reads stream flows. A unit that was bypassed on low flow is included when flow has returned to its
+   * inlet, because it then removes that flow from the process. Units without inlet or outlet streams, units locked
+   * inactive by the user and units below their low-flow cutoff are skipped.
+   * </p>
+   *
+   * @return the imbalances above the mass balance error threshold, in process order
+   */
+  private List<UnitMassImbalance> findMassImbalances() {
+    List<UnitMassImbalance> imbalances = new ArrayList<UnitMassImbalance>();
+    for (ProcessEquipmentInterface unit : unitOperations) {
+      if (unit == null) {
+        continue;
+      }
+      try {
+        List<StreamInterface> inlets = new ArrayList<StreamInterface>();
+        List<StreamInterface> outlets = new ArrayList<StreamInterface>();
+        addUniqueStreams(unit.getInletStreams(), inlets);
+        addUniqueStreams(unit.getOutletStreams(), outlets);
+        if (inlets.isEmpty() || outlets.isEmpty()) {
+          continue;
+        }
+        double inletFlow = sumStreamFlows(inlets, "kg/hr");
+        if (!(inletFlow > Math.max(minimumFlowForMassBalanceError * 3600.0, unit.getMinimumFlow()))) {
+          continue;
+        }
+        double outletFlow = sumStreamFlows(outlets, "kg/hr");
+        double percentError = calculatePercentError(outletFlow - inletFlow, inletFlow);
+        boolean imbalance = Double.isNaN(percentError) || percentError > massBalanceErrorThreshold;
+        if (imbalance && !unit.isLockedInactive()) {
+          imbalances.add(new UnitMassImbalance(unit.getName(), inletFlow, outletFlow, !unit.isActive(), null));
+        }
+      } catch (RuntimeException ex) {
+        logger.debug("Could not check the mass balance of unit {}: {}", unit.getName(), ex.getMessage());
+      }
+    }
+    return imbalances;
   }
 
   /**
@@ -4660,7 +4721,7 @@ public class ProcessSystem extends SimulationBaseClass {
       if (passBudget.isTripped()) {
         status.recordBudget(passBudget.getOutcome(), passBudget.getReason(), passBudget.getTripUnit());
       }
-      lastRunDiagnostics = passBudget.snapshot(passes);
+      lastRunDiagnostics = passBudget.snapshot(passes, getTearStreamDiagnostics());
       return converged;
     } finally {
       passBudget.exit();
