@@ -437,6 +437,16 @@ public class Heater extends TwoPortEquipment
     this.pressureOut = pressure;
   }
 
+  /**
+   * Checks whether the outlet temperature is an input. It is a result when it follows from a duty, a temperature change
+   * or a specified outlet stream.
+   *
+   * @return true if the outlet temperature is specified
+   */
+  public boolean isOutletTemperatureSpecified() {
+    return setTemperature && !isSetEnergyStream() && !"out stream".equals(getSpecification());
+  }
+
   /** {@inheritDoc} */
   @Override
   public boolean needRecalculation() {
