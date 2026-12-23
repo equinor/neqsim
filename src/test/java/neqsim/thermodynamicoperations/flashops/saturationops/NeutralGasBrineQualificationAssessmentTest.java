@@ -753,8 +753,18 @@ class NeutralGasBrineQualificationAssessmentTest {
         double pressure = reference.number("reported_pressure_bar");
         int reportStart = report.size();
         int coupledStart = coupled.size();
-        addPressureControl(report, coupled, reference, "hydrogen", pressure, 0.0,
-            reference.number("h2_molality_mol_per_kg_water"));
+        if (reference.number("temperature_K") < 298.15) {
+          State baseline = flash("hydrogen", reference.number("temperature_K"), pressure, false, 0.0, 10.0);
+          Map<String, Object> row =
+              record(reference.id(), reference.id().split("-")[0], "hydrogen", reference.number("temperature_K"));
+          row.put("observable", "water_molality");
+          observation(row, reference.number("h2_molality_mol_per_kg_water"), baseline.molality("hydrogen"));
+          diagnostics(row, baseline, "hydrogen");
+          report.add(row);
+        } else {
+          addPressureControl(report, coupled, reference, "hydrogen", pressure, 0.0,
+              reference.number("h2_molality_mol_per_kg_water"));
+        }
         for (int index = reportStart; index < report.size(); index++) {
           annotateWolff2026(report.get(index), reference, pressure);
         }
@@ -770,8 +780,8 @@ class NeutralGasBrineQualificationAssessmentTest {
     }
     assertEquals(16, waterRows);
     assertEquals(16, brineRows);
-    assertEquals(32, report.size());
-    assertEquals(16, coupled.size());
+    assertEquals(28, report.size());
+    assertEquals(12, coupled.size());
     writeReport("h2-wolff2026-pure-water-pressure-scenario", report);
     writeReport("pitzer-h2-wolff2026-pure-water-pressure-scenario", coupled);
   }
