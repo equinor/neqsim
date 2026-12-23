@@ -2,6 +2,7 @@ package neqsim.process.mechanicaldesign;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.ProcessEquipmentInterface;
@@ -9,6 +10,7 @@ import neqsim.process.equipment.capacity.CapacityConstraint;
 import neqsim.process.equipment.capacity.SubseaEquipmentCapacityStrategy;
 import neqsim.process.equipment.pipeline.AdiabaticPipe;
 import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
+import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.subsea.FlexiblePipe;
 import neqsim.process.equipment.subsea.SubseaTree;
@@ -187,5 +189,22 @@ class SurfDesignCapacityConstraintTest {
     assertEquals(0.5, opening.getUtilization(), 1e-9);
     CapacityConstraint pressure = new SubseaEquipmentCapacityStrategy().getConstraints(tree).get("designPressure");
     assertEquals(80.0 / tree.getDesignPressure(), pressure.getUtilization(), 1e-6);
+  }
+
+  /** Looking for design limits on equipment without any must not block transient snapshots. */
+  @Test
+  void readingAbsentLimitsLeavesTransientStateCovered() {
+    Stream feed = feed(20000.0);
+    Separator separator = new Separator("separator", feed);
+    separator.run();
+    assertNull(feed.getTransientStateCoverageIssue());
+    assertNull(separator.getTransientStateCoverageIssue());
+
+    assertEquals(0, feed.applyMechanicalDesignCapacityConstraints());
+    assertEquals(0, separator.applyMechanicalDesignCapacityConstraints());
+
+    assertFalse(feed.hasDesignConditions());
+    assertNull(feed.getTransientStateCoverageIssue());
+    assertNull(separator.getTransientStateCoverageIssue());
   }
 }

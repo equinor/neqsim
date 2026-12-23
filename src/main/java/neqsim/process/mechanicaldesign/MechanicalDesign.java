@@ -345,7 +345,9 @@ public class MechanicalDesign implements java.io.Serializable {
     if (processEquipment == null) {
       return;
     }
-    DesignConditions conditions = processEquipment.getDesignConditions();
+    // getDesignConditions() creates an empty holder, which blocks transient snapshots, so check before reading.
+    DesignConditions conditions = processEquipment.hasDesignConditions() ? processEquipment.getDesignConditions()
+        : null;
     if (conditions != null && conditions.isDesignPressureSet()) {
       addHardRating(constraints, "design pressure", "bara", conditions.getDesignPressure(),
           () -> getHighestStreamPressure());

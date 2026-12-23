@@ -80,6 +80,17 @@ public interface ProcessEquipmentInterface extends ProcessElementInterface, Simu
   }
 
   /**
+   * Checks whether any nameplate design condition has been declared. Unlike {@link #getDesignConditions()}, this check
+   * never creates the holder, so it can be used where reading must leave the equipment state unchanged.
+   *
+   * @return {@code true} when at least one design condition is set
+   */
+  default boolean hasDesignConditions() {
+    DesignConditions conditions = getDesignConditions();
+    return conditions != null && !conditions.isEmpty();
+  }
+
+  /**
    * Set the declared nameplate design conditions for the equipment. The default implementation is a no-op; equipment
    * backed by {@link neqsim.process.equipment.ProcessEquipmentBaseClass} stores the holder.
    *
