@@ -75,6 +75,40 @@ class ChemistryRunnerTest {
     assertEquals("success", obj.get("status").getAsString());
   }
 
+  /** An ordinary CO2 case must agree with NORSOK M-506 Rev. 2, name that correlation and carry no warning. */
+  @Test
+  void mechanisticCorrosionAgreesWithNorsokRev2() {
+    JsonObject obj = JsonParser.parseString(ChemistryRunner.run("{\"analysis\":\"mechanisticCorrosion\","
+        + "\"temperature_C\":60,\"pressure_bara\":80,\"co2_mol\":0.02,\"pH\":5.0,"
+        + "\"velocity_ms\":3,\"diameter_m\":0.25}")).getAsJsonObject();
+    JsonObject data = obj.getAsJsonObject("data");
+    assertEquals(8.08, data.get("mixedControlRateMmYr").getAsDouble(), 0.25);
+    assertEquals("NORSOK M-506 Rev. 2 section 5.2", data.get("rateModel").getAsString());
+    assertEquals(0, data.getAsJsonArray("warnings").size());
+    assertFalse(obj.has("qualityGate"), "the standard envelope sets the gate when there is no warning");
+  }
+
+  /** A case outside the correlation range must show its warning at reply level and lower the quality gate. */
+  @Test
+  void mechanisticCorrosionOutsideRangeLowersQualityGate() {
+    JsonObject obj = JsonParser
+        .parseString(ChemistryRunner.run("{\"analysis\":\"mechanisticCorrosion\"," + "\"co2_mol\":0.3}"))
+        .getAsJsonObject();
+    assertEquals("success", obj.get("status").getAsString());
+    assertTrue(obj.getAsJsonArray("warnings").get(0).getAsString().contains("CO2 fugacity"));
+    assertEquals("warning", obj.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertEquals(1, obj.getAsJsonObject("provenance").getAsJsonArray("applicabilityWarnings").size());
+  }
+
+  /** Input that is not physical must give a structured error instead of a rate. */
+  @Test
+  void mechanisticCorrosionRejectsZeroDiameter() {
+    JsonObject obj = JsonParser
+        .parseString(ChemistryRunner.run("{\"analysis\":\"mechanisticCorrosion\"," + "\"diameter_m\":0}"))
+        .getAsJsonObject();
+    assertEquals("error", obj.get("status").getAsString());
+  }
+
   @Test
   void langmuirInhibitorViaJson() {
     String json = "{\"analysis\":\"langmuirInhibitor\",\"temperature_C\":60,"

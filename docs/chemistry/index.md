@@ -24,7 +24,7 @@ exposed over the [Model Context Protocol](../integration/mcp_getting_started.md)
 | Pipeline deposition | `scale.ScaleDepositionAccumulator` | Calcite risk or material-balanced sulfate transport | NACE SP0775 |
 | Closed-loop deposition | `scale.ClosedLoopDepositionSolver` | Iterates effective diameter against deposition | NACE SP0775 |
 | CO2 corrosion | `corrosion.CorrosionCalculator` | NORSOK M-506 base | NORSOK M-506 |
-| CO2 corrosion (mechanistic) | `corrosion.MechanisticCorrosionModel` | NORSOK + Nesic Sherwood mass-transfer + Langmuir inhibitor | NORSOK M-506, NACE SP0775 |
+| CO2 corrosion (mechanistic) | `corrosion.MechanisticCorrosionModel` | NORSOK M-506 Rev. 2 + CO2 diffusion limit (Sherwood) + Langmuir inhibitor | NORSOK M-506, NACE SP0775 |
 | Inhibitor selection | `corrosion.LangmuirInhibitorIsotherm` | Van't Hoff temperature-dependent Langmuir | NACE SP0775 |
 | H2S scavenging | `scavenger.PackedBedScavengerReactor` | 1D plug-flow with capacity tracking | NACE TM0169 |
 | Acid gas chemistry | `acid.AcidGasCalculator` | Equilibrium-based H2S/CO2 partitioning | NACE MR0175 / ISO 15156 |

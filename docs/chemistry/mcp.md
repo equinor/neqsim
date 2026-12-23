@@ -215,8 +215,15 @@ Standards: NACE TM0374, NORSOK M-001.
 
 ### `mechanisticCorrosion`
 
-NORSOK M-506 base rate × Nesic mass-transfer (Sherwood correlation) × Langmuir
-inhibitor reduction. Standards: NORSOK M-506, NACE SP0775.
+NORSOK M-506 Rev. 2 bare-steel rate, in series with a CO2 diffusion limit
+(Sherwood correlation), reduced by a Langmuir inhibitor isotherm. Standards: NORSOK
+M-506, NACE SP0775.
+
+The reply names the correlation in `data.rateModel`. An input outside the NORSOK
+M-506 Rev. 2 range is evaluated at the nearest range limit; the reply then has
+`warnings` and the quality gate `warning`. A negative `pH` means unknown and
+selects the legacy screening rate, also with a warning. See the
+[model reference](mechanistic_corrosion.md).
 
 | Field | Unit | Default |
 |-------|------|---------|
@@ -224,8 +231,8 @@ inhibitor reduction. Standards: NORSOK M-506, NACE SP0775.
 | `pressure_bara` | bara | 80 |
 | `co2_mol`, `h2s_mol` | mol fraction | 0.05 / 0 |
 | `pH` | – | 5.5 |
-| `bicarb_mgL` | mg/L | 100 |
-| `ionicStrength_molL` | mol/L | 0.5 |
+| `bicarb_mgL` | mg/L | 100 (used only when the pH is unknown) |
+| `ionicStrength_molL` | mol/L | 0.5 (used only when the pH is unknown) |
 | `velocity_ms` | m/s | 2.0 |
 | `diameter_m` | m | 0.15 |
 | `density_kgm3` | kg/m³ | 1000 |
