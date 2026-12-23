@@ -5,7 +5,7 @@ description: Proposal for automatic complete-topology PHREEQC Pitzer parameter s
 
 # NRC-3144: Make the qualified PHREEQC Pitzer catalog the default
 
-- Status: PROPOSED
+- Status: ACCEPTED
 - Owners: @EvenSol (thermodynamics subsystem); independent domain reviewer required
 - Created: 2026-08-25
 - Target release: next major NeqSim release after acceptance
@@ -106,8 +106,11 @@ LTS support period required by the API lifecycle policy.
 
 ## Validation and qualification evidence
 
-The implementation PR is [#3249](https://github.com/equinor/neqsim/pull/3249), currently
-draft and blocked from merge until this NRC is accepted and its exact-head gates pass.
+The implementation PR [#3249](https://github.com/equinor/neqsim/pull/3249)
+merged before acceptance. Its description reports automatic catalog selection
+and an explicit legacy path, including legacy binary fallback. Reconcile that
+fallback with this NRC's single-dataset and missing-interaction requirements
+before claiming the entire contract is implemented or qualified.
 
 Required evidence includes:
 
@@ -162,9 +165,9 @@ retain their own independently qualified parameters.
 
 ## Rollback strategy
 
-Before release, rejection of this NRC means implementation PR #3249 does not merge with the
-new default. Its independent validation and diagnostics may be retained in a separately
-reviewed non-default form.
+Before release, an unresolved implementation or compatibility defect can be
+addressed by reverting or correcting the default. Independent validation and
+diagnostics may be retained in a separately reviewed non-default form.
 
 After release, users can immediately restore historical behavior per system with
 `useLegacyPitzerParameters()`. A defect in the selector or catalog can be mitigated by a
@@ -176,5 +179,11 @@ a corrected source is published under a new dataset identity with migration note
 
 - 2026-08-25: PROPOSED in response to issue #3144 and the explicit request that the largest
   qualified Pitzer database be used without manual parameter selection.
-- Acceptance requires the thermodynamics subsystem owner, one independent domain reviewer,
-  the release/versioning decision, and resolution of implementation PR #3249 review and CI.
+- Proposal PR [#3250](https://github.com/equinor/neqsim/pull/3250) merged under
+  the prior process without recording acceptance. Implementation PR #3249
+  merged before that proposal; its full contract conformance remains to be
+  reconciled as noted above.
+- ACCEPTED by the merge of the historical NRC reconciliation change; its PR
+  and merge timestamp are available in this file's Git history. Independent
+  domain review, compatibility and release decisions, and implementation
+  evidence are not inferred from that acceptance.

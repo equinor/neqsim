@@ -5,7 +5,7 @@ description: "Proposed ownership of reusable Java APIs and MCP runners, release 
 
 # NRC-5953: NeqSim 4.0 Java 17 library and MCP distribution
 
-- Status: PROPOSED
+- Status: ACCEPTED
 - Owners: @EvenSol (NeqSim and MCP), @fannemel (shared Java build)
 - Created: 2026-12-21
 - Target release: 4.0
@@ -89,6 +89,11 @@ clients to pin the last compatible release until a corrective release is ready.
 
 ## Decision record
 
-Proposed for independent review. No acceptance, release authorization or
-engineering approval is recorded. Record the reviewers, decision date and
-compatibility evidence here before treating this as accepted.
+The proposal was merged in [#6212](https://github.com/equinor/neqsim/pull/6212)
+under the prior process without recording acceptance. ACCEPTED by the merge of
+the historical NRC reconciliation change; its PR and merge timestamp are
+available in this file's Git history. Java 8 support was removed by
+[#6225](https://github.com/equinor/neqsim/pull/6225), before the proposal merged;
+that alone does not establish completion of every distribution and release gate.
+Independent compatibility review, release authorization and engineering
+qualification are not inferred from acceptance.

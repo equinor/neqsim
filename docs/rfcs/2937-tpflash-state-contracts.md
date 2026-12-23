@@ -5,7 +5,7 @@ description: "Proposed contracts for constrained fluid equilibrium, state owners
 
 # NRC-2937: TP-flash state and process-consumer contracts
 
-- Status: PROPOSED
+- Status: ACCEPTED
 - Owners: @EvenSol (thermodynamics and process simulation); independent domain and public-contract reviewers to be recorded
 - Created: 2026-10-14
 - Target release: UNPLANNED; compatibility and release classification pending review
@@ -15,10 +15,9 @@ description: "Proposed contracts for constrained fluid equilibrium, state owners
 - Hydrate integration: [#4277](https://github.com/equinor/neqsim/pull/4277)
 - Baseline master: `d28b180969e248837e68b5e982374db69e11a376`
 
-This proposal is not accepted and supplies no merge approval or engineering qualification.
-Publish it through a separate proposal-only draft PR under the [NRC process](../development/rfc-process.md).
-Authorized implementation and validation can continue while the proposal is reviewed.
-The final implementation must link the recorded decision and satisfy its own numerical and human-review gates.
+Acceptance records the architecture, not engineering qualification or approval
+of an implementation. Implementation must satisfy its own numerical and
+human-review gates under the [NRC process](../development/rfc-process.md).
 
 ## Context and problem
 
@@ -51,7 +50,7 @@ compatibility review. Retaining method signatures alone does not establish compa
 
 ## Decision
 
-The following decision is **proposed**, not accepted.
+The decision is:
 
 1. **Independent state ownership.** Public fluid, phase and component clones own mutable
    derivative and association state. Independent calculations, including concurrent ones,
@@ -234,8 +233,11 @@ provenance. Derivative and solver failures must not be concealed by discarding d
   contracts and the draft shared fluid/hydrate compatibility path.
 - Numbering follows the existing tracking-issue convention (NRC-2998, NRC-3144, NRC-3860);
   the process defines the filename format but no separate number allocator.
-- Proposal PR, owner acknowledgments, independent reviewers, final implementation tree,
-  compatibility/release classification and acceptance date: NOT RECORDED.
-- Status remains PROPOSED until material comments are resolved and an explicit ACCEPTED,
-  REJECTED or SUPERSEDED decision is recorded.
-- Acceptance would record architectural agreement, not method or engineering qualification.
+- Proposal PR [#4331](https://github.com/equinor/neqsim/pull/4331) merged under
+  the prior process without recording acceptance. Existing work includes
+  #4306 and #4320; that does not establish completion of the full NRC scope.
+- ACCEPTED by the merge of the historical NRC reconciliation change; its PR
+  and merge timestamp are available in this file's Git history. Previously
+  unrecorded independent reviewers, final implementation tree and
+  compatibility/release classification are not inferred by acceptance.
+  Acceptance does not establish method or engineering qualification.

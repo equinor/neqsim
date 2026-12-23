@@ -5,7 +5,7 @@ description: Proposal for model-explicit release physics, a versioned neutral ex
 
 # NRC-3860: Source-term platform for live safety-simulator input
 
-- Status: PROPOSED
+- Status: ACCEPTED
 - Owners: @EvenSol (safety, thermodynamics, and process subsystems); independent domain reviewer required
 - Created: 2026-09-20
 - Target release: UNPLANNED, after acceptance and staged implementation review
@@ -427,7 +427,7 @@ dedicated evidence PRs merge.
 
 The work is deliberately split so reviews remain focused:
 
-1. **NRC PR** — this proposal only; no production code.
+1. **NRC PR** — the original proposal, without production code.
 2. **Physics PR** — release-flow interface, legacy screening adapter, homogeneous-equilibrium
    model, stations, statuses, diagnostics, tests, and equations/applicability documentation.
 3. **Contract PR** — immutable source-term package, Draft 2020-12 schema, canonical JSON,
@@ -509,7 +509,10 @@ and do not by themselves qualify an implementation.
 ## Decision record
 
 - 2026-09-20: PROPOSED in response to issue #3860.
-- Acceptance requires the safety/process subsystem owner, one independent domain reviewer, and
-  agreement on schema identity, status/evidence semantics, model boundaries, and the staged PR
-  sequence.
-- Production implementation remains blocked until this NRC is accepted.
+- Proposal PR [#3861](https://github.com/equinor/neqsim/pull/3861) merged under
+  the prior process without recording acceptance.
+- ACCEPTED by the merge of the historical NRC reconciliation change; its PR
+  and merge timestamp are available in this file's Git history. This does not
+  establish implementation completion, independent domain review or
+  qualification. Each implementation layer retains its own review and
+  evidence gates.

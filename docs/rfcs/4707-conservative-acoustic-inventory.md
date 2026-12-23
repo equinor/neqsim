@@ -5,7 +5,7 @@ description: "Proposed cell-integrated characteristic, public diagnostic and che
 
 # NRC-4707: Safety Shutdown conservative acoustic inventory
 
-- Status: PROPOSED
+- Status: ACCEPTED
 - Owners: @EvenSol (process simulation and safety); independent domain/contract reviewers to be recorded
 - Created: 2026-10-29
 - Target release: UNPLANNED; compatibility classification pending owner review
@@ -13,11 +13,9 @@ description: "Proposed cell-integrated characteristic, public diagnostic and che
 - Baseline: `cc35f058e6076ce634fa7321fdc12bfb55501a28`
 - Tested implementation candidate: `23a94e08fc5ae0cff1901a2132c95858486f4552`
 
-This proposal is **not accepted** and provides no merge approval or engineering
-qualification. Publish it as a proposal-only draft under the
-[NRC process](../development/rfc-process.md). Keep the separately authorized,
-tested implementation in its sole draft PR. Neither draft may be described as
-ready until the relevant governance, compatibility, CI and human-review gates pass.
+Acceptance records the architecture, not engineering qualification or
+implementation approval. The [NRC process](../development/rfc-process.md) and
+the relevant governance, compatibility, CI and human-review gates still apply.
 
 ## Context and problem
 
@@ -36,7 +34,7 @@ Coupled pump/disc and process-inventory qualification must not rely on it.
 
 ## Decision
 
-The following decision is proposed, not accepted:
+The decision is:
 
 1. Integrate the **existing linear acoustic characteristics** over N-1 physical
    cells bounded by the N configured nodes. Use one shared pressure/flow Riemann
@@ -169,8 +167,7 @@ oracles are independent of that selection.
 
 ## Rollback strategy
 
-Keep this implementation draft until the governance and scientific gates pass.
-The branch is one coherent reversible increment from the exact recorded base;
+The implementation is one coherent reversible increment from the exact recorded base;
 do not force-push, overwrite another owner or silently restore a known-invalid
 prediction as qualified. Preserve baseline and rejected evidence.
 
@@ -186,7 +183,11 @@ checkpoint provenance and do not claim interchangeability between methods.
 - Formal sequence deviation: prototype implementation/validation preceded the
   proposal because governance review was completed late. It is disclosed here;
   it supplies no retrospective acceptance or independent approval.
-- Owner acknowledgment, independent domain/contract reviewers, release/major
-  version classification and acceptance decision: **NOT RECORDED**.
-- Status remains PROPOSED until an explicit ACCEPTED, REJECTED or SUPERSEDED
-  decision is recorded. Acceptance would record architecture, not plant qualification.
+- Proposal PR [#4723](https://github.com/equinor/neqsim/pull/4723) merged under
+  the prior process without recording acceptance. Implementation PR
+  [#4724](https://github.com/equinor/neqsim/pull/4724) subsequently merged;
+  its merge is not a plant qualification.
+- ACCEPTED by the merge of the historical NRC reconciliation change; its PR
+  and merge timestamp are available in this file's Git history. Earlier
+  owner acknowledgment, independent domain/contract review and release/major
+  version classification remain unrecorded.
