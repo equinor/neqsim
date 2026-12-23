@@ -18,6 +18,7 @@ import neqsim.mcp.catalog.SchemaChecker;
 import neqsim.process.equipment.EquipmentFactory;
 import neqsim.process.equipment.util.StreamTransition;
 import neqsim.process.processmodel.JsonProcessBuilder;
+import neqsim.process.processmodel.JsonStreamConnections;
 import neqsim.process.processmodel.ProcessJsonValidator;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.processmodel.SimulationResult;
@@ -478,6 +479,7 @@ public class Validator {
    */
   private static void validateProcessDefinition(JsonObject root, List<Issue> issues) {
     validateProcessDefinition(root, issues, Collections.<String>emptySet());
+    warnUnusedFeeds(root.get("process"), root, issues);
   }
 
   /**
@@ -559,6 +561,26 @@ public class Validator {
         }
       }
       validateInletReferences(unit, i, allNames, externallyFedUnits, issues);
+    }
+    for (SimulationResult.ErrorDetail problem : JsonStreamConnections.check(processArray)) {
+      issues.add(Issue.error(problem.getCode(), problem.getMessage(), problem.getRemediation()));
+    }
+  }
+
+  /**
+   * Warns about feed streams that nothing uses. The balance of each unit cannot show that their flow is missing.
+   *
+   * @param process process array with the feeds
+   * @param definition whole request, so that a use in another area or section counts
+   * @param issues issue list to populate
+   */
+  private static void warnUnusedFeeds(JsonElement process, JsonObject definition, List<Issue> issues) {
+    if (process == null || !process.isJsonArray()) {
+      return;
+    }
+    for (String feed : JsonStreamConnections.findUnusedFeeds(process.getAsJsonArray(), definition)) {
+      issues.add(Issue.warning("UNUSED_FEED", "Feed stream '" + feed + "' is not used by any unit",
+          "Use it as the inlet of a unit, or remove it"));
     }
   }
 
@@ -747,6 +769,7 @@ public class Validator {
       List<Issue> areaIssues = new ArrayList<Issue>();
       Set<String> fed = linkTargets.containsKey(areaName) ? linkTargets.get(areaName) : Collections.<String>emptySet();
       validateProcessDefinition(entry.getValue().getAsJsonObject(), areaIssues, fed);
+      warnUnusedFeeds(entry.getValue().getAsJsonObject().get("process"), root, areaIssues);
       for (Issue issue : areaIssues) {
         issues.add(issue.withPrefix("Area '" + areaName + "': "));
       }

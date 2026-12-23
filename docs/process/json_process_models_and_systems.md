@@ -144,6 +144,12 @@ Common aliases accepted by the builder and validator:
 | Three-phase liquid outlets | `Separator.oilOut`, `Separator.oil`, `Separator.waterOut`, `Separator.water` |
 | Splitter/manifold | `Splitter.split0`, `Splitter.split1`, `Splitter.splitStream_0`, `Splitter.splitStream_1` |
 | Heat exchanger | `HX.outlet`, `HX.outlet0`, `HX.outlet1`, `HX.hx0`, `HX.hx1` |
+| Membrane | `Membrane.permeate`, `Membrane.retentate` |
+| Amine regenerator | `Regenerator.leanAmineOut`, `Regenerator.acidGasOut` |
+
+A port that the unit does not have fails the build with `UNKNOWN_OUTLET_PORT`, and two feeds to a
+unit with one inlet fail with `TOO_MANY_INLETS`. See the
+[builder guide](../integration/web_api_json_process_builder.md#2-stream-wiring-api) for the rules.
 
 For a `Splitter` or `ComponentSplitter`, use zero-based `.splitN` or `.splitStream_N`.
 An explicit unknown or out-of-range port such as `Feed Splitter.1` fails the build
