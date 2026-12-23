@@ -650,7 +650,10 @@ the simplified tubing model and `DARCY_WEISBACH` pipes there and run correlation
 | node `type` | `source` (fixed pressure), `junction`, or `sink` with `pressure_bara` (fixed pressure) or `rate_kg_hr` |
 | node `fluid` | name of an entry under top-level `fluids`; turns on composition mixing |
 | `wellIPR` | `productivityIndex_kg_s_bar` for liquid inflow, `productivityIndex_kg_s_bar2` for gas |
-| `tubing` `model` | `SIMPLIFIED`, `BEGGS_BRILL`, `HAGEDORN_BROWN`, `GRAY`, `MUKHERJEE_BRILL` |
+| `tubing` `model` | `SIMPLIFIED`, `BEGGS_BRILL`, `HAGEDORN_BROWN`, `GRAY`, `MUKHERJEE_BRILL`, `VFP_TABLE` |
+| `tubing` `vfpTable` | VFPPROD text for `VFP_TABLE`. `length_m` and `diameter_m` are then not needed |
+| `tubing` gas lift | `gasLiftRate_kg_hr` or `gasLiftRate_Sm3_day`, and `gasLiftDepth_m` (default: tubing bottom) |
+| `liftGas` | top-level fluid with the lift-gas composition. The default is the produced gas |
 | `pipe` `hydraulicModel` | `BEGGS_BRILL` (default), `DARCY_WEISBACH`, `TWO_FLUID` |
 | pipe thermal fields | `heatTransferCoefficient_W_m2K`, `ambientTemperature_C`, `wallThickness_m` |
 | `settings.thermal` | carries source temperature downstream and applies pipe heat transfer |
@@ -676,6 +679,22 @@ well reports `FLOWING`, `NO_FLOW` or `CROSS_FLOW`. A `not_converged` result hold
 operating point. `toJson()` and `fromJson()` on `LoopedPipeNetwork` now also carry the inflow parameters and the
 tubing inclination, model and segment count, so a replayed well network gives the same solution. A VFP lift table
 is runtime data and must be bound again with `addTubingVfp`.
+
+#### Gas lift and VFP tables in JSON
+
+```json
+"liftGas": {"temperature_C": 80.0, "pressure_bara": 100.0, "components": {"methane": 0.9, "ethane": 0.1}},
+"elements": [
+  {"name": "W1_tubing", "type": "tubing", "from": "W1_bh", "to": "W1_wh", "length_m": 2500.0, "diameter_m": 0.1,
+   "model": "BEGGS_BRILL", "gasLiftRate_Sm3_day": 50000.0, "gasLiftDepth_m": 2000.0}]
+```
+
+`gasLiftDepth_m` is the measured depth below the tubing top. Gas lift needs a correlation model. The lift gas changes the
+pressure loss of the tubing only: the reported rates and the downstream pipes exclude it, and the reply has a warning.
+Add a gas source at the wellhead if the flowline must carry the gas. A VFP table has one fixed lift quantity, so a
+gas-lift rate together with `VFP_TABLE` is refused. The text of `vfpTable` follows the same rules as
+`VfpTable.fromString`: gas rate, WGR and OGR or GOR axes. The reply warns when the solution is outside the table axes and
+gives no velocity for the element. Versions up to 3.32.0 ignored the gas-lift fields without a message.
 
 ### Adaptive Relaxation
 
