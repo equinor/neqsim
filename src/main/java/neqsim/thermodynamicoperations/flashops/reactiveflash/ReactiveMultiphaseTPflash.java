@@ -5,11 +5,13 @@ import java.util.function.Consumer;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.ReactiveMegFlash;
 import neqsim.thermo.system.ReactiveElectrolyteCPAMMFlash;
 import neqsim.thermo.system.SystemElectrolyteCPAMM;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.BaseOperation;
+import neqsim.thermodynamicoperations.flashops.TPflash;
 
 /**
  * Multiphase TP flash with simultaneous chemical and phase equilibrium using the modified RAND method.
@@ -75,6 +77,12 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
 
   /** Minimum phase fraction to keep a phase. */
   private static final double MIN_PHASE_FRACTION = 1.0e-12;
+
+  /**
+   * Minimum phase fraction in ionic systems. The chemical-potential residual ignores neutral amounts below 1e-10, so
+   * the equilibrium of a smaller phase would not be verified.
+   */
+  private static final double MIN_IONIC_PHASE_FRACTION = 1.0e-9;
 
   /** Minimum moles. */
   private static final double MIN_MOLES = 1.0e-30;
@@ -219,16 +227,21 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       // Step 1: Build the formula matrix from component elemental composition
       formulaMatrix = new FormulaMatrix(system);
       numberOfReactions = formulaMatrix.getNumberOfIndependentReactions();
-      elementBalance = formulaMatrix.computeElementVector(getOverallMoles());
+      double[] feedMoles = getOverallMoles();
+      elementBalance = formulaMatrix.computeElementVector(feedMoles);
 
       logger.debug("ReactiveMultiphaseTPflash: " + formulaMatrix.getNumberOfComponents() + " components, "
           + formulaMatrix.getNumberOfElements() + " elements, " + numberOfReactions + " independent reactions");
 
       if (numberOfReactions == 0) {
         // No chemical reactions - composition is fully determined by element balance.
-        // For systems with ionic species, init(1) may create multiple phases but
-        // the composition is still fully constrained (NR=0 means element balance
-        // uniquely determines all mole fractions). Mark as converged directly.
+        if (formulaMatrix.hasIonicSpecies() && effectiveMaxPhases > 1) {
+          // The balances fix the species amounts but not their distribution between the phases.
+          logger.debug("No reactions in ionic system, running TP flash for the phase split");
+          new TPflash(system).run();
+          converged = true;
+          return;
+        }
         if (system.getNumberOfPhases() <= 1 || formulaMatrix.hasIonicSpecies()) {
           logger.debug("No reactions: composition is at equilibrium (NR=0)");
           converged = true;
@@ -240,6 +253,9 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
         return;
       }
 
+      // Reject ions without a defined reference state before changing the phase split.
+      new ReactiveStandardState(system, formulaMatrix).validateReactiveIons();
+
       // Step 2: Initialize phase split with a conventional (non-reactive) VLE flash.
       // This provides a much better starting point for the reactive RAND solver
       // than starting from a one-phase mixture of immiscible components.
@@ -249,15 +265,11 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       // Electrolyte CPA init may create 2 phases internally, but if user wants
       // single-phase CE (maxPhases=1), we should not honour those spurious phases.
       if (effectiveMaxPhases > 1) {
-        initializeWithVLEFlash();
-      }
-
-      if (isTraceIonMultiphaseCase(effectiveMaxPhases)) {
-        converged = true;
-        totalIterations = 0;
-        equilibriumTotalMoles = system.getNumberOfMoles();
-        finalGibbsEnergy = computeGibbsEnergy();
-        return;
+        if (formulaMatrix.hasIonicSpecies() && hasDuplicatePhases()) {
+          initializeIonicSplit();
+        } else {
+          initializeWithVLEFlash();
+        }
       }
 
       // Enforce effectiveMaxPhases: electrolyte CPA init may have created extra phases
@@ -268,6 +280,13 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
         // one-phase limit after initialization so stability analysis cannot add
         // a duplicate trial phase.
         system.setMaxNumberOfPhases(1);
+      }
+
+      if (effectiveMaxPhases == 1 && formulaMatrix.hasIonicSpecies()) {
+        // The caller asks for homogeneous speciation, so the stability of the phase is not a question here.
+        solveSinglePhaseChemicalEquilibrium();
+        finalGibbsEnergy = computeGibbsEnergy();
+        return;
       }
 
       // Step 2.5: Reactive stability analysis
@@ -296,10 +315,6 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
           logger.debug("Phase-stable, solving single-phase CE");
           solveSinglePhaseChemicalEquilibrium();
           logger.debug("Single-phase CE done, converged=" + converged + " iters=" + totalIterations);
-          if (formulaMatrix.hasIonicSpecies()) {
-            // Preserve the established stability-based acceptance for the separate electrolyte path.
-            converged = true;
-          }
           return;
         }
         unstableTrials = stability.getUnstableTrialCompositions();
@@ -331,10 +346,13 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
 
         if (!randConverged) {
           logger.warn("Modified RAND solver did not converge at outer iteration " + outerIter);
+          if (formulaMatrix.hasIonicSpecies() && outerIter > 0) {
+            break; // A restart did not help. Try the homogeneous solution below.
+          }
           // Accept near-converged multi-phase solutions to prevent outer loop
           // from restarting and overshooting a good solution
-          if (system.getNumberOfPhases() > 1 && randSolver.getFinalResidual() < 5.0e-3
-              && randSolver.getFinalElementResidual() < 1.0e-8) {
+          if (!formulaMatrix.hasIonicSpecies() && system.getNumberOfPhases() > 1
+              && randSolver.getFinalResidual() < 5.0e-3 && randSolver.getFinalElementResidual() < 1.0e-8) {
             converged = true;
             logger.info("Accepted near-converged (residual=" + randSolver.getFinalResidual() + ")");
             break;
@@ -408,6 +426,13 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       // Stability trials can replace the current composition. Publish only once the outer loop accepts a state.
       if (converged && solver != null && solver.getMoles().length == system.getNumberOfPhases()) {
         publishNeutralInventory(solver);
+      }
+      if (converged && formulaMatrix.hasIonicSpecies() && hasDuplicatePhases()) {
+        logger.debug("Reactive flash returned two copies of the same phase, which is not a phase split");
+        converged = false;
+      }
+      if (!converged && formulaMatrix.hasIonicSpecies()) {
+        solveStableHomogeneousState(feedMoles);
       }
       // Compute final Gibbs energy
       finalGibbsEnergy = computeGibbsEnergy();
@@ -684,25 +709,57 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
   }
 
   /**
-   * Detect multiphase electrolyte cases where all ionic species are only trace products. In this limit the
-   * chemical-equilibrium correction has negligible effect on the phase split, while the full RAND solve can spend
-   * thousands of iterations polishing near-zero ion amounts.
+   * Check for two active phases with the same composition. Level-zero initialization creates such copies. They meet
+   * every equilibrium condition without describing a phase split.
    *
-   * @param effectiveMaxPhases maximum phases allowed for this flash
-   * @return true when the current VLE state is already sufficient
+   * @return true if the first two active phases are identical
    */
-  private boolean isTraceIonMultiphaseCase(int effectiveMaxPhases) {
-    if (effectiveMaxPhases < 2 || system.getNumberOfPhases() < 2 || formulaMatrix == null
-        || !formulaMatrix.hasIonicSpecies()) {
-      return false;
+  private boolean hasDuplicatePhases() {
+    return system.getNumberOfPhases() == 2 && sameComposition(system.getPhase(0), system.getPhase(1));
+  }
+
+  /**
+   * Start an ionic feed from the conventional phase split at fixed species amounts. The reactive solver then only has
+   * to adjust the split for the chemistry.
+   */
+  private void initializeIonicSplit() {
+    boolean chemicalSystem = system.isChemicalSystem();
+    system.isChemicalSystem(false);
+    try {
+      new TPflash(system).run();
+    } finally {
+      system.isChemicalSystem(chemicalSystem);
     }
-    double ionZTotal = 0.0;
-    for (int i = 0; i < system.getPhase(0).getNumberOfComponents(); i++) {
-      if (system.getPhase(0).getComponent(i).getIonicCharge() != 0 || system.getPhase(0).getComponent(i).isIsIon()) {
-        ionZTotal += Math.abs(system.getPhase(0).getComponent(i).getz());
-      }
+    system.init(1);
+  }
+
+  /**
+   * Solve the feed as one liquid phase and accept the result only if that phase is stable. The initial split can hold a
+   * gas or oil phase that the reactions consume, for example carbon dioxide absorbed by caustic. The multiphase
+   * equations are singular when such a phase vanishes.
+   *
+   * @param feedMoles overall feed amounts in mol
+   */
+  private void solveStableHomogeneousState(double[] feedMoles) {
+    double total = 0.0;
+    for (double moles : feedMoles) {
+      total += moles;
     }
-    return ionZTotal < 1.0e-8;
+    system.setNumberOfPhases(1);
+    system.setPhaseType(0, PhaseType.LIQUID);
+    system.setBeta(0, 1.0);
+    system.setTotalNumberOfMoles(total);
+    for (int i = 0; i < feedMoles.length; i++) {
+      system.getPhase(0).getComponent(i).setNumberOfmoles(feedMoles[i]);
+      system.getPhase(0).getComponent(i).setz(feedMoles[i] / total);
+      system.getPhase(0).getComponent(i).setx(feedMoles[i] / total);
+    }
+    system.init(1);
+    solveSinglePhaseChemicalEquilibrium();
+    if (converged && new ReactiveStabilityAnalysis(system, formulaMatrix).run()) {
+      logger.warn("The homogeneous electrolyte solution is unstable and no phase split converged");
+      converged = false;
+    }
   }
 
   /**
@@ -773,6 +830,17 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
         || Math.abs(first.getZ() - second.getZ()) > 1e-8) {
       return false;
     }
+    return sameComposition(first, second);
+  }
+
+  /**
+   * Compare the compositions of two phases.
+   *
+   * @param first first phase
+   * @param second second phase
+   * @return true when all mole fractions agree
+   */
+  private boolean sameComposition(PhaseInterface first, PhaseInterface second) {
     for (int i = 0; i < first.getNumberOfComponents(); i++) {
       if (Math.abs(first.getComponent(i).getx() - second.getComponent(i).getx()) > 1e-8) {
         return false;
@@ -849,11 +917,12 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
    */
   private boolean removeNegligiblePhases() {
     boolean removed = false;
+    double minimumFraction = formulaMatrix.hasIonicSpecies() ? MIN_IONIC_PHASE_FRACTION : MIN_PHASE_FRACTION;
     for (int j = system.getNumberOfPhases() - 1; j >= 0; j--) {
       if (system.getNumberOfPhases() <= 1) {
         break; // Keep at least one phase
       }
-      if (system.getBeta(j) < MIN_PHASE_FRACTION) {
+      if (system.getBeta(j) < minimumFraction) {
         system.removePhaseKeepTotalComposition(j);
         removed = true;
         logger.debug("Removed phase " + j + " (negligible fraction)");
@@ -903,6 +972,12 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
 
   /**
    * Check if the flash converged.
+   *
+   * <p>
+   * True means that the solver met its residual tolerances for the returned phases. It is a local statement: the state
+   * satisfies the element, charge and equal chemical-potential conditions, but it is not proven to be the global Gibbs
+   * minimum. The returned state must not be used when this method gives false.
+   * </p>
    *
    * @return true if converged
    */

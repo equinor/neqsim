@@ -1,7 +1,10 @@
 package neqsim.thermodynamicoperations.flashops.reactiveflash;
 
+import java.util.HashMap;
+import java.util.Map;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.BaseOperation;
 
@@ -16,11 +19,13 @@ import neqsim.thermodynamicoperations.BaseOperation;
  * </p>
  *
  * <p>
- * The outer loop solves a thermochemical enthalpy balance. NeqSim's process-stream enthalpy uses a sensible-enthalpy
- * reference by default. In that legacy mode the species formation-enthalpy inventory is added to the supplied feed
- * enthalpy and each trial state. If the system explicitly enables the 298.15 K formation reference, its enthalpy is
- * used directly, without adding formation heat a second time. The secant updates capture composition-dependent reaction
- * heat while the first heat-capacity step supplies a robust initial estimate.
+ * The specification is the enthalpy or entropy that the system reports for the feed. NeqSim's stream enthalpy and
+ * entropy omit the formation terms by default, so each trial state is corrected with the change in species amounts from
+ * the feed times the molar reference from {@link ReactiveStandardState}. The same reference sets the standard chemical
+ * potentials, which makes dH = T dS hold along the equilibrium path at constant pressure. If the system enables the
+ * 298.15 K formation reference, its enthalpy already holds the formation heat of neutral species, and only the entropy
+ * and the ions are corrected. The secant updates capture composition-dependent reaction heat while the first
+ * heat-capacity step supplies a robust initial estimate.
  * </p>
  *
  * <p>
@@ -94,8 +99,14 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
   /** Relative residual tolerance used only when delegating to the nonreactive PH flash. */
   private double singleResidualTolerance;
 
-  /** Specified thermochemical enthalpy including ideal-gas formation enthalpies (J). */
-  private double thermochemicalEnthalpySpec;
+  /** Formation enthalpy of the feed (J), used only to scale the enthalpy residual. */
+  private double feedFormationEnthalpy;
+
+  /** Feed amounts by component name (mol). Reaction terms are proportional to the change from these amounts. */
+  private final Map<String, Double> feedMoles = new HashMap<String, Double>();
+
+  /** Reaction enthalpy (J) and entropy (J/K) from the feed species to the current species. */
+  private double[] reactionChange = new double[2];
 
   /** Specified entropy (J/K). If non-zero, overrides enthalpy mode. */
   private double entropySpec = 0.0;
@@ -136,7 +147,14 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
   public ReactiveMultiphasePHflash(SystemInterface system, double enthalpySpec) {
     this.system = system;
     this.enthalpySpec = enthalpySpec;
-    this.thermochemicalEnthalpySpec = enthalpySpec + getFormationEnthalpyInventory(true);
+    for (int i = 0; i < system.getPhase(0).getNumberOfComponents(); i++) {
+      ComponentInterface component = system.getComponent(i);
+      double moles = component.getNumberOfmoles();
+      feedMoles.put(component.getComponentName(), moles);
+      if (!system.isUsingIdealGasEnthalpyOfFormation()) {
+        feedFormationEnthalpy += moles * component.getIdealGasEnthalpyOfFormation();
+      }
+    }
     this.converged = false;
     this.outerIterations = 0;
     this.totalInnerIterations = 0;
@@ -247,7 +265,7 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
    * </p>
    */
   private void solveEnthalpySpec() {
-    double absHspec = Math.abs(thermochemicalEnthalpySpec);
+    double absHspec = Math.abs(enthalpySpec + feedFormationEnthalpy);
     if (absHspec < 1.0e-10) {
       absHspec = 1.0; // Prevent division by zero for near-zero enthalpy
     }
@@ -260,7 +278,7 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
 
     // Check if already converged
     if (Math.abs(error) < TOL) {
-      converged = true;
+      converged = lastTPflash.isConverged();
       equilibriumTemperature = T;
       outerIterations = 0;
       return;
@@ -293,7 +311,7 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
         if (Math.abs(Cp) < 1.0e-20) {
           Cp = 100.0;
         }
-        Tnew = T - (getThermochemicalEnthalpy() - thermochemicalEnthalpySpec) / Cp;
+        Tnew = T - (getThermochemicalEnthalpy() - enthalpySpec) / Cp;
       } else {
         // Secant method: interpolate using two successive (T, error) pairs.
         // This naturally captures the effective dH/dT including reaction enthalpy
@@ -306,7 +324,7 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
           if (Math.abs(Cp) < 1.0e-20) {
             Cp = 100.0;
           }
-          Tnew = T - (getThermochemicalEnthalpy() - thermochemicalEnthalpySpec) / Cp;
+          Tnew = T - (getThermochemicalEnthalpy() - enthalpySpec) / Cp;
         }
       }
 
@@ -351,20 +369,20 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
       }
 
       logger.debug("PH iter=" + iter + " T=" + String.format("%.4f", T) + " H_therm="
-          + String.format("%.4e", getThermochemicalEnthalpy()) + " Hspec_therm="
-          + String.format("%.4e", thermochemicalEnthalpySpec) + " err=" + String.format("%.3e", error) + " bracket=["
-          + String.format("%.2f", tLow) + "," + String.format("%.2f", tHigh) + "]");
+          + String.format("%.4e", getThermochemicalEnthalpy()) + " Hspec_therm=" + String.format("%.4e", enthalpySpec)
+          + " err=" + String.format("%.3e", error) + " bracket=[" + String.format("%.2f", tLow) + ","
+          + String.format("%.2f", tHigh) + "]");
 
       // Check convergence
       if (Math.abs(error) < TOL) {
-        converged = true;
+        converged = lastTPflash.isConverged();
         break;
       }
 
       // If bracket is very tight, declare convergence
       hasBracket = tLow > T_MIN && tHigh < T_MAX;
       if (hasBracket && (tHigh - tLow) < 1.0e-6) {
-        converged = true;
+        converged = isBracketAccepted(error * absHspec, system.getCp());
         break;
       }
     }
@@ -399,10 +417,10 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
     runInnerTPflash();
 
     double T = system.getTemperature();
-    double error = (system.getEntropy() - entropySpec) / absSspec;
+    double error = (getThermochemicalEntropy() - entropySpec) / absSspec;
 
     if (Math.abs(error) < TOL) {
-      converged = true;
+      converged = lastTPflash.isConverged();
       equilibriumTemperature = T;
       outerIterations = 0;
       return;
@@ -432,7 +450,7 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
         if (Math.abs(CpOverT) < 1.0e-20) {
           CpOverT = 1.0;
         }
-        Tnew = T - (system.getEntropy() - entropySpec) / CpOverT;
+        Tnew = T - (getThermochemicalEntropy() - entropySpec) / CpOverT;
       } else {
         // Secant method
         double dErrDT = (error - errPrev) / (T - Tprev);
@@ -443,7 +461,7 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
           if (Math.abs(CpOverT) < 1.0e-20) {
             CpOverT = 1.0;
           }
-          Tnew = T - (system.getEntropy() - entropySpec) / CpOverT;
+          Tnew = T - (getThermochemicalEntropy() - entropySpec) / CpOverT;
         }
       }
 
@@ -474,7 +492,7 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
       runInnerTPflash();
 
       T = system.getTemperature();
-      error = (system.getEntropy() - entropySpec) / absSspec;
+      error = (getThermochemicalEntropy() - entropySpec) / absSspec;
 
       if (error > 0 && T < tHigh) {
         tHigh = T;
@@ -485,13 +503,13 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
       logger.debug("PS iter=" + iter + " T=" + String.format("%.4f", T) + " err=" + String.format("%.3e", error));
 
       if (Math.abs(error) < TOL) {
-        converged = true;
+        converged = lastTPflash.isConverged();
         break;
       }
 
       hasBracket = tLow > T_MIN && tHigh < T_MAX;
       if (hasBracket && (tHigh - tLow) < 1.0e-6) {
-        converged = true;
+        converged = isBracketAccepted(error * absSspec, system.getCp() / T);
         break;
       }
     }
@@ -523,9 +541,45 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
     tpFlash.run();
     totalInnerIterations += tpFlash.getTotalIterations();
     lastTPflash = tpFlash;
+    if (!tpFlash.isConverged()) {
+      // An undefined ion reference state cannot be cured by another temperature.
+      new ReactiveStandardState(system, new FormulaMatrix(system)).validateReactiveIons();
+    }
 
     // init(2) computes enthalpy, Cp, entropy, etc.
     system.init(2);
+    updateReactionChange();
+  }
+
+  /**
+   * Accept a closed temperature bracket only if the balance closes too. The energy or entropy can jump inside a closed
+   * bracket when the inner flash fails or a phase changes at constant temperature.
+   *
+   * @param residual remaining enthalpy (J) or entropy (J/K) difference
+   * @param slope heat capacity (J/K), divided by temperature for an entropy residual
+   * @return true if the inner flash converged and the residual matches the remaining temperature uncertainty
+   */
+  private boolean isBracketAccepted(double residual, double slope) {
+    // The equilibrium heat capacity includes the reaction shift and can exceed the frozen value many times.
+    return lastTPflash.isConverged() && Math.abs(residual) < 1.0e-4 * Math.abs(slope);
+  }
+
+  /**
+   * Update the enthalpy and entropy of reaction from the feed species to the current species at the current temperature
+   * and pressure. The system values cover the change at fixed species amounts. The reference values multiply only the
+   * change in amounts, so a state that is already at equilibrium reproduces its own system enthalpy and entropy.
+   */
+  private void updateReactionChange() {
+    double[][] reference = new ReactiveStandardState(system, new FormulaMatrix(system)).getCaloricReference();
+    reactionChange = new double[2];
+    for (int i = 0; i < system.getPhase(0).getNumberOfComponents(); i++) {
+      double change = -feedMoles.getOrDefault(system.getComponent(i).getComponentName(), 0.0);
+      for (int j = 0; j < system.getNumberOfPhases(); j++) {
+        change += system.getPhase(j).getComponent(i).getNumberOfMolesInPhase();
+      }
+      reactionChange[0] += change * reference[0][i];
+      reactionChange[1] += change * reference[1][i];
+    }
   }
 
   /**
@@ -535,48 +589,29 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
    * @return (H_system - H_spec) / |H_spec|
    */
   private double computeEnthalpyResidual(double absHspec) {
-    return (getThermochemicalEnthalpy() - thermochemicalEnthalpySpec) / absHspec;
+    return (getThermochemicalEnthalpy() - enthalpySpec) / absHspec;
   }
 
   /**
-   * Calculate the current species formation-enthalpy inventory.
+   * Get the system enthalpy plus the reaction enthalpy from the feed species.
    *
-   * @param feed true for the overall feed before the first TP solve, false for resolved phase amounts
-   * @return sum of n_i times the ideal-gas formation enthalpy of species i, in J
-   */
-  private double getFormationEnthalpyInventory(boolean feed) {
-    if (system.isUsingIdealGasEnthalpyOfFormation()) {
-      return 0.0; // Already included in the selected 298.15 K stream reference.
-    }
-    // Before a TP solve, a tray can have two trial phases each holding a copy of the feed.
-    // The feed reference is sum_i N_i Hf_i, with each species counted once. After the TP
-    // solve use the materialized phase amounts to evaluate the reacting inventory.
-    double formationEnthalpy = 0.0;
-    int phaseCount = feed ? 1 : system.getNumberOfPhases();
-    for (int phaseIndex = 0; phaseIndex < phaseCount; phaseIndex++) {
-      for (int componentIndex = 0; componentIndex < system.getPhase(phaseIndex)
-          .getNumberOfComponents(); componentIndex++) {
-        double numberOfMoles = feed ? system.getComponent(componentIndex).getNumberOfmoles()
-            : system.getPhase(phaseIndex).getComponent(componentIndex).getNumberOfMolesInPhase();
-        double formationEnthalpyPerMole = system.getPhase(phaseIndex).getComponent(componentIndex)
-            .getIdealGasEnthalpyOfFormation();
-        formationEnthalpy += numberOfMoles * formationEnthalpyPerMole;
-      }
-    }
-    return formationEnthalpy;
-  }
-
-  /**
-   * Get sensible plus formation enthalpy for the current reactive state.
-   *
-   * @return thermochemical enthalpy in J
+   * @return enthalpy comparable with the specified feed enthalpy in J
    */
   private double getThermochemicalEnthalpy() {
-    return system.getEnthalpy() + getFormationEnthalpyInventory(false);
+    return system.getEnthalpy() + reactionChange[0];
   }
 
   /**
-   * Check if the flash converged.
+   * Get the system entropy plus the reaction entropy from the feed species.
+   *
+   * @return entropy comparable with the specified feed entropy in J/K
+   */
+  private double getThermochemicalEntropy() {
+    return system.getEntropy() + reactionChange[1];
+  }
+
+  /**
+   * Check if the flash converged. True requires a converged inner TP flash and a closed enthalpy or entropy balance.
    *
    * @return true if converged
    */
@@ -660,6 +695,11 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
    * Set entropy specification instead of enthalpy. When set, the flash finds the temperature at which the total entropy
    * equals the specified value.
    *
+   * <p>
+   * The value is the entropy of the feed at its feed species amounts, as returned by {@code system.getEntropy()}. The
+   * flash adds the entropy of reaction from absolute entropies.
+   * </p>
+   *
    * @param entropySpec the specified total entropy in J/K
    */
   public void setEntropySpec(double entropySpec) {
@@ -683,9 +723,13 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
     sb.append("  Inner iters:    ").append(totalInnerIterations).append("\n");
     sb.append("  Phases:         ").append(system.getNumberOfPhases()).append("\n");
     if (converged) {
-      sb.append("  H_process_spec: ").append(String.format("%.4e J", enthalpySpec)).append("\n");
-      sb.append("  H_therm_spec:   ").append(String.format("%.4e J", thermochemicalEnthalpySpec)).append("\n");
-      sb.append("  H_therm_actual: ").append(String.format("%.4e J", getThermochemicalEnthalpy())).append("\n");
+      sb.append(useEntropySpec ? "  S_spec:         " : "  H_spec:         ")
+          .append(String.format(useEntropySpec ? "%.4e J/K" : "%.4e J", useEntropySpec ? entropySpec : enthalpySpec))
+          .append("\n");
+      sb.append(useEntropySpec ? "  S_actual:       " : "  H_actual:       ")
+          .append(String.format(useEntropySpec ? "%.4e J/K" : "%.4e J",
+              useEntropySpec ? getThermochemicalEntropy() : getThermochemicalEnthalpy()))
+          .append("\n");
     }
     return sb.toString();
   }

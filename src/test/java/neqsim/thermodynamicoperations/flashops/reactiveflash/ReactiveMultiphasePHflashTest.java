@@ -428,7 +428,13 @@ public class ReactiveMultiphasePHflashTest {
         "Thermochemical enthalpy should close");
   }
 
-  /** Return the species formation-enthalpy inventory in J. */
+  /**
+   * Return the species formation-enthalpy inventory in J. The formation values hold at 298.15 K, so the sensible
+   * enthalpy between the 273.15 K system reference and 298.15 K is removed for each species.
+   *
+   * @param system fluid to evaluate
+   * @return enthalpy to add to the system enthalpy in J
+   */
   private double getFormationEnthalpyInventory(SystemInterface system) {
     double formationEnthalpy = 0.0;
     for (int phaseIndex = 0; phaseIndex < system.getNumberOfPhases(); phaseIndex++) {
@@ -436,7 +442,8 @@ public class ReactiveMultiphasePHflashTest {
           .getNumberOfComponents(); componentIndex++) {
         double numberOfMoles = system.getPhase(phaseIndex).getComponent(componentIndex).getNumberOfMolesInPhase();
         double formationEnthalpyPerMole = system.getPhase(phaseIndex).getComponent(componentIndex)
-            .getIdealGasEnthalpyOfFormation();
+            .getIdealGasEnthalpyOfFormation()
+            - system.getPhase(phaseIndex).getComponent(componentIndex).getHID(298.15, false);
         formationEnthalpy += numberOfMoles * formationEnthalpyPerMole;
       }
     }

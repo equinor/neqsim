@@ -318,6 +318,22 @@ public class FormulaMatrix implements java.io.Serializable {
   }
 
   /**
+   * Check whether the amount of a species can change by reaction. This is the case when its element and charge column
+   * is a linear combination of the other columns, so removing it leaves the rank unchanged.
+   *
+   * @param componentIndex component index
+   * @return true if at least one element-conserving reaction involves the species
+   */
+  public boolean isReactive(int componentIndex) {
+    double[][] others = new double[numElements][numComponents];
+    for (int k = 0; k < numElements; k++) {
+      others[k] = A[k].clone();
+      others[k][componentIndex] = 0.0;
+    }
+    return new FormulaMatrix(elementNames, componentNames, others).getRank() == getRank();
+  }
+
+  /**
    * Check whether the system contains ionic species.
    *
    * <p>

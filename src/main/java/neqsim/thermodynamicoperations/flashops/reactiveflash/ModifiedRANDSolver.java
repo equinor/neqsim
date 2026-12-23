@@ -3,7 +3,7 @@ package neqsim.thermodynamicoperations.flashops.reactiveflash;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.phase.PhaseInterface;
-import neqsim.thermo.system.SystemFurstElectrolyteEos;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -138,8 +138,8 @@ public class ModifiedRANDSolver implements java.io.Serializable {
   /** Flags: true if component i is ionic (charge != 0). */
   private boolean[] isIon;
 
-  /** Flags: true if phase j is a gas phase (ions cannot exist in gas). */
-  private boolean[] isGasPhase;
+  /** Flags: true for every phase except the aqueous one. A single ionic phase keeps the charge balance phase-local. */
+  private boolean[] excludesIons;
 
   /** Whether the system uses an electrolyte EOS (Born/MSA/CPA contributions). */
   private boolean isElectrolyteEOS;
@@ -174,7 +174,7 @@ public class ModifiedRANDSolver implements java.io.Serializable {
     this.hasIonicSpecies = formulaMatrix.hasIonicSpecies();
 
     // Detect electrolyte EOS (Born/MSA/SR2/CPA contributions in fugacity coefficients)
-    this.isElectrolyteEOS = (system instanceof SystemFurstElectrolyteEos);
+    this.isElectrolyteEOS = ReactiveStandardState.isElectrolyteModel(system);
 
     // Build ion flag array
     this.isIon = new boolean[nc];
@@ -199,6 +199,7 @@ public class ModifiedRANDSolver implements java.io.Serializable {
    */
   public boolean solve() {
     np = system.getNumberOfPhases();
+    prepareIonicPhase();
     initialize();
     computeG0();
 
@@ -440,7 +441,7 @@ public class ModifiedRANDSolver implements java.io.Serializable {
       int maxEphase = -1;
       for (int j = 0; j < np; j++) {
         for (int i = 0; i < nc; i++) {
-          if (n[j][i] > 1.0e-10 * totalMoles) {
+          if (isResidualActive(j, i)) {
             if (Math.abs(e[j][i]) > maxE) {
               maxE = Math.abs(e[j][i]);
               maxEcomp = i;
@@ -468,7 +469,7 @@ public class ModifiedRANDSolver implements java.io.Serializable {
 
       // Relaxed convergence for multi-phase reactive systems.
       // The neutral inventory is reconciled once after the outer flash accepts a solution.
-      if (np > 1 && maxE < chemicalTolerance && elemResid < elementTolerance) {
+      if ((np > 1 || hasIonicSpecies) && maxE < chemicalTolerance && elemResid < elementTolerance) {
         converged = true;
         break;
       }
@@ -484,7 +485,10 @@ public class ModifiedRANDSolver implements java.io.Serializable {
       // detect the overall convergence trend and allow damping to recover.
       if (np == 1) {
         // --- Single-phase: classic per-iteration damping ---
-        if (finalResidual < prevResidual * 0.9) {
+        // A step damped by d contracts the linearized residual by (1 - d). Below 0.1 it can never pass the 10% test,
+        // which would lock an ionic solve at low damping.
+        double requiredContraction = hasIonicSpecies ? Math.max(0.9, 1.0 - 0.5 * damping) : 0.9;
+        if (finalResidual < prevResidual * requiredContraction) {
           damping = Math.min(1.0, damping * 1.5);
           stagnationCount = 0;
         } else if (finalResidual > prevResidual * 1.1) {
@@ -524,7 +528,8 @@ public class ModifiedRANDSolver implements java.io.Serializable {
       }
 
       // If stagnating for many iterations at a small residual, accept
-      if (stagnationCount > 50 && maxE < 1.0e-3 && elemResid < elementTolerance) {
+      if (stagnationCount > 50 && maxE < (hasIonicSpecies ? chemicalTolerance : 1.0e-3)
+          && elemResid < elementTolerance) {
         converged = true;
         break;
       }
@@ -569,7 +574,7 @@ public class ModifiedRANDSolver implements java.io.Serializable {
             double diisMaxE = 0.0;
             for (int j = 0; j < np; j++) {
               for (int i = 0; i < nc; i++) {
-                if (n[j][i] > 1.0e-10 * totalMoles) {
+                if (isResidualActive(j, i)) {
                   double xi = x[j][i] > EPS ? x[j][i] : EPS;
                   double sumLA = 0.0;
                   for (int k = 0; k < ne; k++) {
@@ -655,6 +660,22 @@ public class ModifiedRANDSolver implements java.io.Serializable {
       throw new IllegalStateException("Reactive flash failed to conserve neutral species elements");
     }
     updateSystem(true);
+  }
+
+  /**
+   * Decide whether a species belongs to the chemical-potential residual. Neutral traces are ignored below a relative
+   * amount of 1e-10. Hydroxide or hydronium can lie below that limit at equilibrium, so ions in a liquid are included
+   * unless they sit on the numerical floor.
+   *
+   * @param phase phase index
+   * @param component component index
+   * @return true if the reduced chemical potential must vanish at convergence
+   */
+  private boolean isResidualActive(int phase, int component) {
+    if (hasIonicSpecies && isIon[component]) {
+      return !excludesIons[phase] && n[phase][component] > 1.0e-25 * totalMoles;
+    }
+    return n[phase][component] > 1.0e-10 * totalMoles;
   }
 
   /**
@@ -762,19 +783,39 @@ public class ModifiedRANDSolver implements java.io.Serializable {
   }
 
   /**
-   * Enforce ionic phase constraints: ions can only exist in liquid/aqueous phases.
+   * Select the phase that may hold ions: the phase other than a gas with the highest water fraction.
    *
    * <p>
-   * In gas phases, ionic moles are pinned to the minimum floor value (EPS). This prevents the solver from placing ions
-   * in the vapor phase, which is physically unrealistic for strong electrolytes in the condensed phase.
+   * The formula matrix has one charge row for the sum of all phases. With ions in one phase only, that row is the
+   * electroneutrality condition of this phase. With ions in two phases the solver could return phases with opposite net
+   * charges, so all other phases exclude ions.
    * </p>
    */
+  private void findIonicPhase() {
+    int ionicPhase = -1;
+    double highestWater = -1.0;
+    for (int j = 0; j < np; j++) {
+      PhaseInterface phase = system.getPhase(j);
+      double water = phase.hasComponent("water") ? phase.getComponent("water").getx() : 0.0;
+      if (phase.getType() != PhaseType.GAS && water > highestWater) {
+        ionicPhase = j;
+        highestWater = water;
+      }
+    }
+    for (int j = 0; j < np; j++) {
+      excludesIons[j] = j != ionicPhase;
+    }
+  }
+
+  /**
+   * Keep ions at the numerical floor in every phase except the aqueous phase.
+   */
   private void enforceIonPhaseConstraints() {
-    if (!hasIonicSpecies || isGasPhase == null) {
+    if (!hasIonicSpecies || excludesIons == null) {
       return;
     }
     for (int j = 0; j < np; j++) {
-      if (isGasPhase[j]) {
+      if (excludesIons[j]) {
         for (int i = 0; i < nc; i++) {
           if (isIon[i]) {
             n[j][i] = EPS;
@@ -785,11 +826,22 @@ public class ModifiedRANDSolver implements java.io.Serializable {
   }
 
   /**
+   * Give a single phase that holds reactive ions a liquid root. Ions are excluded from gas phases, so a phase that kept
+   * the default gas type after level-zero initialization could never satisfy the ion balances.
+   */
+  private void prepareIonicPhase() {
+    if (np == 1 && hasIonicSpecies && system.getPhase(0).getType() == PhaseType.GAS) {
+      system.setPhaseType(0, PhaseType.LIQUID);
+      system.init(1);
+    }
+  }
+
+  /**
    * Initialize arrays from system state.
    *
    * <p>
-   * Sets up moles, mole fractions, phase fractions from the current system. For systems with ionic species, detects gas
-   * phases and pins ionic moles to near-zero in non-aqueous phases (ions exist only in liquid/aqueous phases).
+   * Sets up moles, mole fractions, phase fractions from the current system. For systems with ionic species, selects the
+   * aqueous phase and pins ionic moles to the numerical floor in all other phases.
    * </p>
    */
   private void initialize() {
@@ -800,13 +852,9 @@ public class ModifiedRANDSolver implements java.io.Serializable {
     lnPhi = new double[np][nc];
     lambda = new double[ne];
 
-    // Detect gas phases for ion constraint enforcement
-    isGasPhase = new boolean[np];
+    excludesIons = new boolean[np];
     if (hasIonicSpecies) {
-      for (int j = 0; j < np; j++) {
-        String phaseType = system.getPhase(j).getPhaseTypeName();
-        isGasPhase[j] = "gas".equalsIgnoreCase(phaseType);
-      }
+      findIonicPhase();
     }
 
     double feedTotalMoles = system.getTotalNumberOfMoles();
@@ -822,8 +870,8 @@ public class ModifiedRANDSolver implements java.io.Serializable {
         if (n[j][i] < EPS) {
           n[j][i] = EPS;
         }
-        // Pin ions to EPS in gas phases
-        if (hasIonicSpecies && isIon[i] && isGasPhase[j]) {
+        // Pin ions to EPS outside the aqueous phase
+        if (hasIonicSpecies && isIon[i] && excludesIons[j]) {
           n[j][i] = EPS;
         }
       }
@@ -853,11 +901,8 @@ public class ModifiedRANDSolver implements java.io.Serializable {
    * </p>
    *
    * <p>
-   * For ionic species, the standard chemical potential is the Gibbs energy of formation in aqueous solution (from the
-   * component database). When using an electrolyte EOS (Born/MSA/SR2/CPA), the fugacity coefficient already captures
-   * the solvation departure from the aqueous standard state. To avoid double-counting, an infinite-dilution reference
-   * correction is applied: g0[i] = dGfAq/(RT) - ln(phi_inf[i]). For non-electrolyte EOS (e.g., plain SRK), ln(phi_inf)
-   * is not meaningful for ions, so g0[i] = dGfAq/(RT) is used directly.
+   * Ions refer to infinite dilution in water at 1 mol/kg, see {@link ReactiveStandardState}. For a model without an
+   * electrolyte reference the correction ln(phi_inf) is zero; such a system may only carry nonreactive ions.
    * </p>
    */
   private void computeG0() {
@@ -871,22 +916,15 @@ public class ModifiedRANDSolver implements java.io.Serializable {
 
     PhaseInterface ph = system.getPhase(0);
 
-    // For electrolyte EOS with ions, compute reference-state fugacity corrections
-    // This is done once before the iteration loop begins
-    if (hasIonicSpecies && isElectrolyteEOS) {
-      computeLnPhiRef(ph);
+    ReactiveStandardState standardState = new ReactiveStandardState(system, formulaMatrix);
+    if (hasIonicSpecies) {
+      standardState.validateReactiveIons();
     }
 
     for (int i = 0; i < nc; i++) {
-      // For ionic species, use aqueous-state Gibbs energy
       if (hasIonicSpecies && isIon[i]) {
-        double dGfAq = ph.getComponent(i).getGibbsEnergyOfFormation();
-        // With electrolyte EOS: subtract the infinite-dilution log fugacity coefficient
-        // so that g0 + ln(x) + ln(phi) gives the correct total chemical potential
-        // relative to the aqueous standard state:
-        // mu/RT = dGfAq/RT + ln(x * gamma*) = dGfAq/RT + ln(x) + ln(phi) - ln(phi_inf)
-        // => g0 = dGfAq/RT - ln(phi_inf)
-        g0[i] = dGfAq / RT - lnPhiRef[i];
+        lnPhiRef[i] = standardState.getLogReferenceFugacity(i);
+        g0[i] = standardState.getIonPotential(i, lnPhiRef[i]);
         continue;
       }
 
@@ -933,56 +971,6 @@ public class ModifiedRANDSolver implements java.io.Serializable {
   }
 
   /**
-   * Compute reference-state log fugacity coefficients for ionic species.
-   *
-   * <p>
-   * For ions (solutes), the reference state is infinite dilution in the solvent (typically water). For solvents, the
-   * reference state is the pure component. This correction ensures that the RAND decomposition g0 + ln(x) + ln(phi) is
-   * thermodynamically consistent with the activity coefficient convention used by the electrolyte EOS.
-   * </p>
-   *
-   * <p>
-   * The correction is: g0_ion = dGf_aq/RT - ln(phi_inf). With this, the total chemical potential becomes h = dGf_aq/RT
-   * + ln(x * gamma*), where gamma* is the activity coefficient in the unsymmetric (Henry's law) convention.
-   * </p>
-   *
-   * @param ph the phase to compute reference fugacities from
-   */
-  private void computeLnPhiRef(PhaseInterface ph) {
-    // Find water (or first solvent) index for binary reference phase
-    int solventIdx = -1;
-    for (int i = 0; i < nc; i++) {
-      if (!isIon[i] && "solvent".equals(ph.getComponent(i).getReferenceStateType())) {
-        solventIdx = i;
-        break;
-      }
-    }
-    // Fallback: use first non-ionic component as solvent
-    if (solventIdx < 0) {
-      for (int i = 0; i < nc; i++) {
-        if (!isIon[i]) {
-          solventIdx = i;
-          break;
-        }
-      }
-    }
-
-    for (int i = 0; i < nc; i++) {
-      if (isIon[i] && solventIdx >= 0) {
-        try {
-          lnPhiRef[i] = ph.getLogInfiniteDiluteFugacity(i, solventIdx);
-        } catch (Exception ex) {
-          logger.debug(
-              "Could not compute infinite-dilution fugacity for component " + i + ", using 0: " + ex.getMessage());
-          lnPhiRef[i] = 0.0;
-        }
-      } else {
-        lnPhiRef[i] = 0.0;
-      }
-    }
-  }
-
-  /**
    * Initialize Lagrange multipliers from current compositions using least-squares fit.
    *
    * <p>
@@ -993,9 +981,9 @@ public class ModifiedRANDSolver implements java.io.Serializable {
   private void initializeLambda() {
     // Choose the reference phase: prefer a non-gas phase when ions are present
     int refPhase = 0;
-    if (hasIonicSpecies && isGasPhase != null) {
+    if (hasIonicSpecies && excludesIons != null) {
       for (int j = 0; j < np; j++) {
-        if (!isGasPhase[j]) {
+        if (!excludesIons[j]) {
           refPhase = j;
           break;
         }
@@ -1271,7 +1259,7 @@ public class ModifiedRANDSolver implements java.io.Serializable {
    *
    * <p>
    * For non-ionic species: g0 = (Hf + dH_Cp - T*(S0 + dS_Cp))/(RT) + ln(P/Pref). For ionic species with electrolyte
-   * EOS: g0 = dGfAq/(RT) - ln(phi_inf). For ionic species with non-electrolyte EOS: g0 = dGfAq/(RT).
+   * EOS: g0 = (Hf - T*S0)/(RT) - ln(phi_inf) + ln(1/Mw), with the molar mass Mw of water in kg/mol.
    * </p>
    *
    * @return g0 array (dimensionless, divided by RT)

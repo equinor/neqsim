@@ -531,8 +531,8 @@ heat. At 298.15 K the ideal-gas methane combustion benchmark with water vapor is
 Select a common reference on all connected streams **before** recording PH-flash
 targets or energy balances. Do not reuse a saved numerical enthalpy target from
 another reference. `ReactiveMultiphasePHflash` detects the option and does not
-add formation heat again. Its legacy sensible-plus-formation convention remains
-available for existing workflows. Reactors or combustion equipment that calculate
+add formation heat again. Without the option it adds the formation heat of the
+species that reacted, so both references give the same outlet temperature. Reactors or combustion equipment that calculate
 reaction heat from separate datasets still have their own energy contracts; this
 option does not replace those correlations.
 
