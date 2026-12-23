@@ -171,8 +171,8 @@ class PlantCapacityRatingTest {
     assertEquals(Status.ABOVE_RANGE, open.getStatus());
     assertEquals(1.2, open.getFeedScale(), 1.0e-12);
 
-    pump.addCapacityConstraint(new CapacityConstraint("minimum flow", "kg/hr", ConstraintType.HARD)
-        .setMinValue(1.0e9).setValueSupplier(this::oilFlow));
+    pump.addCapacityConstraint(new CapacityConstraint("minimum flow", "kg/hr", ConstraintType.HARD).setMinValue(1.0e9)
+        .setValueSupplier(this::oilFlow));
     Capacity surge = rating().setScaleRange(0.5, 1.2).rate().get("oil");
     assertEquals(Status.NO_CAPACITY, surge.getStatus());
     assertTrue(Double.isNaN(surge.getFlow()));
