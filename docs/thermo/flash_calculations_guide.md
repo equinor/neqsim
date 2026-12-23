@@ -1196,6 +1196,24 @@ For example, at 28 °C the result is about 68.908 bara. A single liquid root ret
 for both phase requests cannot establish coexistence. Other EOS-CG components and
 mixtures use the general pressure solver.
 
+For a pure component in SRK and PR, `CubicPureSaturation` solves the two roots exactly.
+Every other model (CPA, electrolyte CPA, PC-SAFT, SAFT-VR Mie, volume-corrected cubics,
+EOS-CG and so on) uses a bracketed search on $\ln P$ that starts from the Wilson estimate.
+A trial pressure with two density roots gives a Newton step from the fugacity difference.
+A trial with one root only moves the bracket: a dilute root means that the pressure is too
+low, a dense root that it is too high. The pressure is returned only when the two roots are
+separate, mechanically stable, satisfy the pressure equation and have equal fugacity. If the
+model has no such pressure, the call throws `IsNaNException` and restores the pressure the
+fluid had before the call. This happens for example when a model has no parameters for the
+component, or close to the critical point when the critical temperature of the model is
+below the database value. The dew-pressure call uses the same search for a pure component.
+
+The result is the vapor pressure of the selected model. For propane at 340 K, where the
+reference value is 24.31 bara, CPA gives 23.95 bara, PC-SAFT 24.32 bara and
+`SystemRKEos` 26.04 bara. `SystemSrkPenelouxEos` gives 19.86 bara, because its correction
+changes the covolume and therefore also the vapor pressure. Do not use that class for
+vapor pressures of pure components.
+
 **Example:**
 ```java
 SystemInterface fluid = new SystemSrkEos(298.15, 10.0);
