@@ -36,8 +36,9 @@ class TPflashWetOilNewtonFeasibilityTest {
   private static final double[] WET_OIL = {0.008996, 0.424582, 0.062692, 0.047933, 0.032033, 0.036908, 0.073792,
       0.068781, 0.244282};
   /** Live oil recombined with 20.5 % water cut at a gas-liquid ratio of 288 Sm3/Sm3. */
-  private static final double[] MISSED_VAPOUR = {0.006928, 0.326977, 0.048284, 0.036926, 0.024698, 0.028574,
-      0.057255, 0.053368, 0.416990};
+  private static final double[] MISSED_VAPOUR = {0.006928, 0.326977, 0.048284, 0.036926, 0.024698, 0.028574, 0.057255,
+      0.053368, 0.416990};
+
   /**
    * Creates an unflashed SRK fluid with the multiphase check on.
    *
