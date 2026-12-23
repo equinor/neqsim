@@ -130,13 +130,14 @@ pressure on mixing or phase redistribution even when the incoming and outgoing v
 |--------|-------------|
 | `setReservoirFluid(SystemInterface, double, double, double)` | Set fluid and gas, oil, water volumes in reservoir EOS m³ |
 | `addGasProducer(String)` | Add gas production well |
-| `addOilProducer(String)` | Add oil production well |
+| `addOilProducer(String)` | Add oil production well that takes the reservoir oil phase |
 | `addWaterProducer(String)` | Add water production well |
 | `addGasInjector(String)` | Add gas injection well |
 | `addWaterInjector(String)` | Add water injection well |
 | `getGasInPlace(String)` | Get remaining gas in place |
 | `getOilInPlace(String)` | Get remaining oil in place |
 | `getReservoirFluid().getPressure("bara")` | Get current reservoir pressure |
+| `addOilProducer(String, CoreyFractionalFlow)` | Add oil production well with water cut and gas breakthrough |
 | `run()` | Update well streams |
 | `runTransient(double)` | Advance the material balance by the specified seconds |
 
@@ -170,6 +171,39 @@ Well namedWell = reservoir.getOilProducer("Well-O1");
 // Access well stream
 StreamInterface wellStream = gasWell.getStream();
 ```
+
+### Water Cut and Gas Breakthrough
+
+`addOilProducer("OP-1")` takes the reservoir oil phase only, so its water cut and gas-oil ratio do not follow
+waterflooding or gas coming out of solution. Give the well a `CoreyFractionalFlow` model to draw all mobile phases:
+
+```java
+CoreyFractionalFlow flow = new CoreyFractionalFlow();
+flow.setEndPointSaturations(0.20, 0.25, 0.20, 0.05); // Swc, Sorw, Sorg, Sgc
+flow.setEndPointPermeabilities(0.35, 1.0, 0.8);      // krw, kro, krg
+flow.setExponents(2.5, 2.0, 2.0);                    // water, oil, gas
+flow.setContactedFraction(0.6, 1.0);                 // pore volume reached by water and by gas
+
+StreamInterface oil = reservoir.addOilProducer("OP-1", flow);
+StreamInterface water = reservoir.addWaterInjector("WI-1");
+reservoir.run();
+for (int month = 0; month < 24; month++) {
+    oil.setFlowRate(3000.0, "Sm3/day");   // stock-tank oil. Set it again because the mixture changes.
+    water.setFlowRate(5000.0, "Sm3/day");
+    reservoir.runTransient(30.4375 * 86400.0);
+}
+double waterCut = reservoir.getOilProducer(0).getWaterCut();
+double gor = reservoir.getOilProducer(0).getGOR();
+```
+
+The flowing volume fractions are `(kr/mu)` of each phase divided by the sum, with tank saturations and NeqSim phase
+viscosities. Gravity, capillary pressure and coning are not included. The residual oil saturation with three phases is the
+average of `Sorw` and `Sorg`, weighted by mobile water and gas. The stream keeps its molar rate between steps when the
+rate is not set again.
+
+A tank has one average saturation. `setContactedFraction` concentrates the mobile water or the gas in part of the pore
+volume, which gives earlier breakthrough. Match it, together with the relative permeabilities, to production history or
+to a reservoir simulation. The defaults are placeholders and not data for a specific rock.
 
 ---
 

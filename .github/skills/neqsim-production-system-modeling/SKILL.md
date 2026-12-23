@@ -35,6 +35,11 @@ installed specialists across core, community, enterprise and plugins. Verify
 exact constructors, public methods, setup order, units and test assertions.
 Follow the core discovery guide `docs/development/AGENT_CAPABILITY_DISCOVERY.md`.
 
+For an oil producer on a tank, `SimpleReservoir.addOilProducer(name)` takes the reservoir oil
+phase only. For water cut and gas breakthrough use `addOilProducer(name, CoreyFractionalFlow)`,
+set the rate again each step, and match the curves and contacted fractions to data. The
+defaults are placeholders.
+
 Choose model fidelity per stage. `SimpleReservoir`, tank/material-balance drives
 and decline curves are explicit simplifications. Use the installed reservoir
 specialist and an external reservoir engine such as OPM Flow when spatial

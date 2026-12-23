@@ -17,6 +17,8 @@ public class Well extends NamedBaseClass {
   private static final long serialVersionUID = 1000;
 
   private StreamInterface stream = null;
+  /** Fractional flow of an oil producer that draws all mobile phases, or null for a single reservoir phase. */
+  private CoreyFractionalFlow fractionalFlow = null;
   double x;
   double y;
   double z;
@@ -46,6 +48,34 @@ public class Well extends NamedBaseClass {
    */
   public void setStream(StreamInterface stream) {
     this.stream = stream;
+  }
+
+  /**
+   * Gets the fractional flow model of a producer that draws all mobile phases.
+   *
+   * @return the model, or null if the well produces one reservoir phase
+   */
+  public CoreyFractionalFlow getFractionalFlow() {
+    return fractionalFlow;
+  }
+
+  /**
+   * Sets the fractional flow model.
+   *
+   * @param fractionalFlow the model
+   */
+  void setFractionalFlow(CoreyFractionalFlow fractionalFlow) {
+    this.fractionalFlow = fractionalFlow;
+  }
+
+  /**
+   * Gets the stock-tank water cut at 15 C and 1.01325 bara.
+   *
+   * @return water volume divided by oil and water volume, or NaN if the well produces no liquid
+   */
+  public double getWaterCut() {
+    double water = getStdWaterProduction();
+    return water / (water + getStdOilProduction());
   }
 
   /**
