@@ -84,6 +84,7 @@ public class Tank extends ProcessEquipmentBaseClass implements AutoSizeable, Cap
 
   double separatorLength = 40.0;
   double separatorDiameter = 60.0;
+  private boolean geometryConfigured;
   double liquidVolume = 235.0;
   double gasVolume = 15.0;
 
@@ -159,7 +160,9 @@ public class Tank extends ProcessEquipmentBaseClass implements AutoSizeable, Cap
    * <p>
    * This, together with {@link #getSeparatorLength()}, defines the fixed total volume (liquidVolume + gasVolume) used
    * by {@link #run(UUID)} and {@link #runTransient(double, UUID)} to solve the vessel pressure from a fixed-volume
-   * flash. Configuring it is required before using a Tank as a dynamic, pressure-building vessel (e.g. an underground
+   * flash. A single phase occupies the entire configured cylinder. With gas and liquid present the initial
+   * liquid fraction is preserved. Without explicit geometry the initial gas and liquid capacities are 15 and
+   * 235 cubic metres, respectively. Configure the geometry before using a Tank as a dynamic vessel (e.g. a
    * storage cavern), since the previously unused {@link #setVolume(double)} does not affect these calculations.
    * </p>
    *
@@ -175,6 +178,7 @@ public class Tank extends ProcessEquipmentBaseClass implements AutoSizeable, Cap
    * @param separatorDiameter separator (vessel) diameter in meter
    */
   public void setSeparatorDiameter(double separatorDiameter) {
+    geometryConfigured = true;
     this.separatorDiameter = separatorDiameter;
   }
 
@@ -193,6 +197,7 @@ public class Tank extends ProcessEquipmentBaseClass implements AutoSizeable, Cap
    * @param separatorLength separator (vessel) length in meter
    */
   public void setSeparatorLength(double separatorLength) {
+    geometryConfigured = true;
     this.separatorLength = separatorLength;
   }
 
@@ -212,6 +217,7 @@ public class Tank extends ProcessEquipmentBaseClass implements AutoSizeable, Cap
     if (totalVolume <= 0.0 || diameter <= 0.0) {
       throw new IllegalArgumentException("totalVolume and diameter must be positive");
     }
+    geometryConfigured = true;
     this.separatorDiameter = diameter;
     this.separatorLength = totalVolume / (Math.PI / 4.0 * diameter * diameter);
   }
@@ -386,7 +392,8 @@ public class Tank extends ProcessEquipmentBaseClass implements AutoSizeable, Cap
     SystemInterface thermoSystem2 = inletStreamMixer.getOutletStream().getThermoSystem().clone();
     ThermodynamicOperations ops = new ThermodynamicOperations(thermoSystem2);
     ops.VUflash(thermoSystem2.getVolume(), thermoSystem2.getInternalEnergy());
-    logger.info("Volume " + thermoSystem2.getVolume() + " internalEnergy " + thermoSystem2.getInternalEnergy());
+    logger.debug("Feed volume {} m3, internal energy {} J", thermoSystem2.getVolume("m3"),
+        thermoSystem2.getInternalEnergy());
     steelWallTemperature = thermoSystem2.getTemperature();
     if (thermoSystem2.hasPhaseType("gas")) {
       gasOutStream.setThermoSystemFromPhase(thermoSystem2, "gas");
@@ -396,18 +403,33 @@ public class Tank extends ProcessEquipmentBaseClass implements AutoSizeable, Cap
     if (thermoSystem2.hasPhaseType("oil")) {
       liquidOutStream.setThermoSystemFromPhase(thermoSystem2, "oil");
     } else {
-      gasOutStream.setThermoSystemFromPhase(thermoSystem2.getEmptySystemClone(), "oil");
+      liquidOutStream.setThermoSystemFromPhase(thermoSystem2.getEmptySystemClone(), "oil");
     }
 
+    double vesselVolume = getVesselVolume();
+    if (thermoSystem2.getNumberOfPhases() == 1 && !geometryConfigured) {
+      // Preserve the initial phase capacity for tanks without explicit dimensions.
+      double phaseVolume = thermoSystem2.hasPhaseType("gas") ? gasVolume : liquidVolume;
+      if (phaseVolume > 0.0) {
+        vesselVolume = phaseVolume;
+      }
+    } else if (thermoSystem2.getNumberOfPhases() == 2) {
+      double fill = liquidLevel > 0.0 && liquidLevel < 1.0 ? liquidLevel : designLiquidLevel;
+      liquidVolume = fill * vesselVolume;
+      gasVolume = vesselVolume - liquidVolume;
+    }
     thermoSystem = thermoSystem2.clone();
     thermoSystem.setTotalNumberOfMoles(1.0e-10);
     thermoSystem.init(1);
     logger.info("number of phases " + thermoSystem.getNumberOfPhases());
     for (int j = 0; j < thermoSystem.getNumberOfPhases(); j++) {
-      double relFact = gasVolume / (thermoSystem.getPhase(j).getVolume() * 1.0e-5);
-      if (j == 1) {
-        relFact = liquidVolume / (thermoSystem.getPhase(j).getVolume() * 1.0e-5);
+      double targetVolume = vesselVolume;
+      if (thermoSystem.getNumberOfPhases() == 2) {
+        targetVolume = j == 0 ? gasVolume : liquidVolume;
+      } else if (thermoSystem.getNumberOfPhases() > 2) {
+        targetVolume *= thermoSystem2.getPhase(j).getVolume("m3") / thermoSystem2.getVolume("m3");
       }
+      double relFact = targetVolume / thermoSystem.getPhase(j).getVolume("m3");
       for (int i = 0; i < thermoSystem.getPhase(j).getNumberOfComponents(); i++) {
         thermoSystem.addComponent(thermoSystem.getPhase(j).getComponent(i).getComponentName(),
             relFact * thermoSystem.getPhase(j).getComponent(i).getNumberOfMolesInPhase(), j);
@@ -422,18 +444,7 @@ public class Tank extends ProcessEquipmentBaseClass implements AutoSizeable, Cap
     }
     thermoSystem.init(3);
     logger.info("moles in separator " + thermoSystem.getNumberOfMoles());
-    double volume1 = thermoSystem.getVolume();
-    logger.info("volume1 bef " + volume1);
-    logger.info("beta " + thermoSystem.getBeta());
-
-    if (thermoSystem2.getNumberOfPhases() == 2) {
-      liquidLevel = thermoSystem.getPhase(1).getVolume() * 1e-5 / (liquidVolume + gasVolume);
-    } else {
-      liquidLevel = 1e-10;
-    }
-    liquidVolume = getLiquidLevel() * 3.14 / 4.0 * separatorDiameter * separatorDiameter * separatorLength;
-    gasVolume = (1.0 - getLiquidLevel()) * 3.14 / 4.0 * separatorDiameter * separatorDiameter * separatorLength;
-    logger.info("moles out" + liquidOutStream.getThermoSystem().getTotalNumberOfMoles());
+    updateLiquidLevel(vesselVolume);
 
     setCalculationIdentifier(id);
   }
@@ -456,30 +467,18 @@ public class Tank extends ProcessEquipmentBaseClass implements AutoSizeable, Cap
 
     inletStreamMixer.run(id);
 
-    System.out.println("moles out" + liquidOutStream.getThermoSystem().getTotalNumberOfMoles());
-    // double inMoles =
-    // inletStreamMixer.getOutStream().getThermoSystem().getTotalNumberOfMoles();
-    // double gasoutMoles = gasOutStream.getThermoSystem().getNumberOfMoles();
-    // double liqoutMoles = liquidOutStream.getThermoSystem().getNumberOfMoles();
     thermoSystem.init(3);
     gasOutStream.getThermoSystem().init(3);
     liquidOutStream.getThermoSystem().init(3);
     inletStreamMixer.getOutletStream().getThermoSystem().init(3);
-    double volume1 = thermoSystem.getVolume();
-    System.out.println("volume1 " + volume1);
+    double vesselVolume = getVesselVolume();
     double deltaEnergy = inletStreamMixer.getOutletStream().getThermoSystem().getEnthalpy()
         - gasOutStream.getThermoSystem().getEnthalpy() - liquidOutStream.getThermoSystem().getEnthalpy();
-    System.out.println("enthalph delta " + deltaEnergy);
     double wallHeatTransfer = heatTransferNumber * steelWallArea
         * (steelWallTemperature - thermoSystem.getTemperature()) * dt;
-    System.out.println("delta temp " + (steelWallTemperature - thermoSystem.getTemperature()));
     steelWallTemperature -= wallHeatTransfer / (steelCp * steelWallMass);
-    System.out.println("wall Temperature " + steelWallTemperature);
 
     double newEnergy = thermoSystem.getInternalEnergy() + dt * deltaEnergy + wallHeatTransfer;
-
-    System.out.println("energy cooling " + dt * deltaEnergy);
-    System.out.println("energy heating " + wallHeatTransfer / dt + " kW");
 
     for (int i = 0; i < thermoSystem.getPhase(0).getNumberOfComponents(); i++) {
       double dn = 0.0;
@@ -489,34 +488,47 @@ public class Tank extends ProcessEquipmentBaseClass implements AutoSizeable, Cap
       }
       dn = dn - gasOutStream.getThermoSystem().getPhase(0).getComponent(i).getNumberOfMolesInPhase()
           - liquidOutStream.getThermoSystem().getPhase(0).getComponent(i).getNumberOfMolesInPhase();
-      System.out.println("dn " + dn);
       thermoSystem.addComponent(
           inletStreamMixer.getOutletStream().getThermoSystem().getPhase(0).getComponent(i).getComponentName(), dn * dt);
     }
-    System.out.println("liquid level " + liquidLevel);
-    liquidVolume = getLiquidLevel() * 3.14 / 4.0 * separatorDiameter * separatorDiameter * separatorLength;
-    gasVolume = (1.0 - getLiquidLevel()) * 3.14 / 4.0 * separatorDiameter * separatorDiameter * separatorLength;
-
-    System.out.println("total moles " + thermoSystem.getTotalNumberOfMoles());
-
     ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
     // Preserve the nearby equilibrium seed only for associating fluids. Cubic EOS dynamics
     // retain the legacy cold initialization and its established trajectory.
     boolean warmStartInitialization = !neqsim.thermo.ThermodynamicModelSettings.isInnerFlashWarmStartSafe(thermoSystem);
-    thermoOps.VUflash(volume1, newEnergy, warmStartInitialization);
+    thermoOps.VUflash(vesselVolume, newEnergy, "m3", "J", warmStartInitialization);
 
     setOutComposition(thermoSystem);
     setTempPres(thermoSystem.getTemperature(), thermoSystem.getPressure());
 
-    if (thermoSystem.hasPhaseType("oil")) {
-      liquidLevel = thermoSystem.getPhase(1).getVolume() * 1e-5 / (liquidVolume + gasVolume);
-    } else {
-      liquidLevel = 1e-10;
-    }
-    System.out.println("liquid level " + liquidLevel);
-    liquidVolume = getLiquidLevel() * 3.14 / 4.0 * separatorDiameter * separatorDiameter * separatorLength;
-    gasVolume = (1.0 - getLiquidLevel()) * 3.14 / 4.0 * separatorDiameter * separatorDiameter * separatorLength;
+    updateLiquidLevel(vesselVolume);
     setCalculationIdentifier(id);
+  }
+
+  /**
+   * Calculate the fixed cylinder volume.
+   *
+   * @return vessel volume in cubic metres
+   */
+  private double getVesselVolume() {
+    if (!geometryConfigured) {
+      return gasVolume + liquidVolume;
+    }
+    return Math.PI / 4.0 * separatorDiameter * separatorDiameter * separatorLength;
+  }
+
+  /**
+   * Update the phase volumes from the flashed inventory.
+   *
+   * @param vesselVolume fixed volume in cubic metres
+   */
+  private void updateLiquidLevel(double vesselVolume) {
+    gasVolume = 0.0;
+    if (thermoSystem.hasPhaseType("gas")) {
+      gasVolume = thermoSystem.getNumberOfPhases() == 1 ? vesselVolume
+          : Math.min(thermoSystem.getPhase("gas").getVolume("m3"), vesselVolume);
+    }
+    liquidVolume = vesselVolume - gasVolume;
+    liquidLevel = liquidVolume / vesselVolume;
   }
 
   /**
@@ -745,6 +757,7 @@ public class Tank extends ProcessEquipmentBaseClass implements AutoSizeable, Cap
       // Total volume considering design liquid level
       this.designVolume = requiredLiquidVolume / designLiquidLevel;
       this.volume = designVolume;
+      liquidLevel = designLiquidLevel;
       this.liquidVolume = requiredLiquidVolume;
       this.gasVolume = volume - liquidVolume;
     }
