@@ -2372,6 +2372,28 @@ public class ProcessSystem extends SimulationBaseClass {
   }
 
   /**
+   * Controls whether units located downstream of all recycle loops are solved once after recycle convergence instead of
+   * on every recycle pass.
+   *
+   * @param defer true (default) to solve post-recycle units once after the loops have converged
+   */
+  public void setDeferPostRecycleUnits(boolean defer) {
+    if (this.deferPostRecycleUnits != defer) {
+      this.deferPostRecycleUnits = defer;
+      cachedHybridPlan = null;
+    }
+  }
+
+  /**
+   * Returns whether units downstream of all recycle loops are solved once after recycle convergence.
+   *
+   * @return true if post-recycle deferral is enabled
+   */
+  public boolean isDeferPostRecycleUnits() {
+    return deferPostRecycleUnits;
+  }
+
+  /**
    * Controls whether compressors inside recycle loops are estimated while the loops converge.
    *
    * <p>
@@ -2421,28 +2443,6 @@ public class ProcessSystem extends SimulationBaseClass {
       }
     }
     return new LoopCompressorDeferral(graph, iterativeUnits);
-  }
-
-  /**
-   * Controls whether units located downstream of all recycle loops are solved once after recycle convergence instead of
-   * on every recycle pass.
-   *
-   * @param defer true (default) to solve post-recycle units once after the loops have converged
-   */
-  public void setDeferPostRecycleUnits(boolean defer) {
-    if (this.deferPostRecycleUnits != defer) {
-      this.deferPostRecycleUnits = defer;
-      cachedHybridPlan = null;
-    }
-  }
-
-  /**
-   * Returns whether units downstream of all recycle loops are solved once after recycle convergence.
-   *
-   * @return true if post-recycle deferral is enabled
-   */
-  public boolean isDeferPostRecycleUnits() {
-    return deferPostRecycleUnits;
   }
 
   /**
