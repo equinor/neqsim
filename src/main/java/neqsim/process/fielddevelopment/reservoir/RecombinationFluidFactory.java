@@ -22,10 +22,13 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * <ul>
  * <li>GAS: rate is gas Sm3/day; gas ratio OGR is stock-tank liquid Sm3 per Sm3 gas; water ratio WGR is water Sm3 per
  * Sm3 gas.</li>
- * <li>OIL: rate is stock-tank oil Sm3/day; gas ratio GOR/GLR is gas Sm3 per Sm3 oil; water ratio WCT (fraction of
- * liquid, below 1) or WOR (water Sm3 per Sm3 oil).</li>
- * <li>LIQ: rate is oil plus water Sm3/day; gas ratio GOR/GLR is gas Sm3 per Sm3 liquid; water ratio WCT or WOR.</li>
+ * <li>OIL: rate is stock-tank oil in Sm3/day.</li>
+ * <li>LIQ: rate is oil plus water in Sm3/day.</li>
  * </ul>
+ * <p>
+ * For both OIL and LIQ, GOR measures gas Sm3 per Sm3 of stock-tank oil and GLR measures gas Sm3 per Sm3 of total liquid
+ * (oil plus water). WCT is the water fraction of total liquid (below 1) and WOR is water Sm3 per Sm3 of oil.
+ * </p>
  * <p>
  * Gas-lift quantity (ALQ, Sm3/day) is added as extra gas of the gas composition in the stream, i.e. it is assumed to
  * enter at the bottom of the modelled section.
