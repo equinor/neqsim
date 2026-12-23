@@ -11,6 +11,7 @@ import neqsim.process.equipment.stream.Stream;
 import neqsim.process.fielddevelopment.integrated.ChokeAndGasLiftAllocationOptimizer.AllocationResult;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * Unit tests for the choke-and-gas-lift optimisation stack (NIP-1..NIP-4): the {@link GasLiftPerformanceCurve}
@@ -23,18 +24,30 @@ import neqsim.thermo.system.SystemSrkEos;
 class ChokeGasLiftAllocationTest {
 
   /**
-   * Builds a simple runnable oil well system for the fromWellSystem bridge test.
+   * Builds the oil of the test well.
    *
-   * @return a configured well system
+   * @param temperature temperature in K
+   * @param pressure pressure in bara
+   * @return fluid with mixing rule
    */
-  private WellSystem simpleWell() {
-    SystemInterface fluid = new SystemSrkEos(373.15, 250.0);
+  private SystemInterface simpleFluid(double temperature, double pressure) {
+    SystemInterface fluid = new SystemSrkEos(temperature, pressure);
     fluid.addComponent("methane", 40.0);
     fluid.addComponent("ethane", 5.0);
     fluid.addComponent("propane", 3.0);
     fluid.addComponent("n-heptane", 52.0);
     fluid.setMixingRule("classic");
     fluid.setMultiPhaseCheck(true);
+    return fluid;
+  }
+
+  /**
+   * Builds a simple runnable oil well system for the fromWellSystem bridge test.
+   *
+   * @return a configured well system
+   */
+  private WellSystem simpleWell() {
+    SystemInterface fluid = simpleFluid(373.15, 250.0);
     Stream reservoirStream = new Stream("reservoir", fluid);
     reservoirStream.setFlowRate(5000.0, "Sm3/day");
     reservoirStream.run();
@@ -56,15 +69,23 @@ class ChokeGasLiftAllocationTest {
   @Test
   void testGlpcFromWellSystem() {
     WellSystem well = simpleWell();
+    well.setProductionIndex(5.0, "Sm3/day/bar2");
     well.run();
-    double base = well.getOperatingFlowRate("Sm3/day");
+    // Independent stock-tank rate: flash 1 mol of the feed and scale the oil by the total mass rate.
+    SystemInterface tank = simpleFluid(288.15, 1.01325);
+    new ThermodynamicOperations(tank).TPflash();
+    tank.initProperties();
+    double oilMassFraction = tank.getPhase("oil").getMass() / tank.getMass("kg");
+    double base = well.getOutletStream().getFlowRate("kg/day") * oilMassFraction
+        / tank.getPhase("oil").getDensity("kg/m3");
     assertTrue(base > 0.0, "well must produce a positive base rate");
+    assertTrue(well.getOperatingFlowRate("Sm3/day") > 100.0 * base, "the operating rate is a gas volume, not oil");
 
     double optimumLift = 60000.0;
     double peakOil = base * 1.30;
     GasLiftPerformanceCurve curve = GasLiftPerformanceCurve.fromWellSystem(well, optimumLift, peakOil, 150000.0);
     assertNotNull(curve);
-    assertEquals(base, curve.oilRateAt(0.0), 1.0e-6, "curve must pass through the base rate at zero lift");
+    assertEquals(base, curve.oilRateAt(0.0), 1.0e-3 * base, "curve must pass through the base rate at zero lift");
     assertEquals(peakOil, curve.oilRateAt(optimumLift), 1.0e-3, "curve must reach the peak at the optimum lift");
     assertEquals(optimumLift, curve.optimalLiftRate(), 1.0, "curve must peak at the optimum lift");
     assertTrue(curve.incrementalSlope(1000.0) > 0.0, "slope must be positive below the optimum");
@@ -76,10 +97,21 @@ class ChokeGasLiftAllocationTest {
   @Test
   void testGlpcFromWellSystemUplift() {
     WellSystem well = simpleWell();
-    well.run();
-    double base = well.getOperatingFlowRate("Sm3/day");
+    double base = GasLiftPerformanceCurve.fromWellSystem(well, 0.0, 0.0, 1.0).getBaseOilRate();
+    assertTrue(base > 0.0);
     GasLiftPerformanceCurve curve = GasLiftPerformanceCurve.fromWellSystemUplift(well, 0.25, 50000.0, 150000.0);
-    assertEquals(base * 1.25, curve.oilRateAt(50000.0), 1.0e-3);
+    assertEquals(base * 1.25, curve.oilRateAt(50000.0), 1.0e-6 * base);
+  }
+
+  /** A well that cannot reach its wellhead pressure has no base oil, although the solver stops at a non-zero rate. */
+  @Test
+  void deadWellHasNoBaseOil() {
+    WellSystem well = simpleWell();
+    well.setWellheadPressure(240.0, "bara");
+    GasLiftPerformanceCurve curve = GasLiftPerformanceCurve.fromWellSystem(well, 60000.0, 500.0, 150000.0);
+    assertFalse(well.isOperatingPointConverged());
+    assertEquals(0.0, curve.getBaseOilRate(), 0.0);
+    assertEquals(500.0, curve.oilRateAt(60000.0), 1.0e-6);
   }
 
   /**

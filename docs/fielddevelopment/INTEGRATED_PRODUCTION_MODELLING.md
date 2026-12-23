@@ -66,6 +66,7 @@ inside the Jacobian loop**, so the field-wide solve is fast and numerically robu
 | `OilTankDrive` | Reservoir | Undersaturated oil compressibility tank |
 | `WellDeliverabilityCurve` | Wells | Monotone IPR+VLP surrogate (back pressure vs. rate) |
 | `WellTestMatcher` | Wells | Fits an IPR (PI or Vogel) to well-test points |
+| `GasLiftResponse` | Wells | Gas-lift curve calculated from inflow and tubing models |
 | `NetworkNode` / `NetworkBranch` | Network | Nodes and branch interface |
 | `WellBranch` | Network | Reservoir-to-wellhead branch (curve + choke + lift) |
 | `FlowlineBranch` | Network | Quadratic pressure-drop tie-in |
@@ -298,6 +299,40 @@ double totalOil  = alloc.getTotalOil();
 double totalLift = alloc.getTotalLift();             // <= budget
 Map<String, Double> split = alloc.getLiftRates();    // Sm3/day per well
 ```
+
+### Curve from the inflow and tubing models
+
+`GasLiftResponse` solves the operating point at each lift-gas rate, so no measured peak is needed. It
+also finds the lift rate where a dead well starts to flow and adds it to the curve. An allocator then
+does not credit oil to a lift rate that is too low.
+
+```java
+RecombinationFluidFactory wellStream = new RecombinationFluidFactory(template, gas, oil)
+    .setRateBasis("OIL").setWaterRatioType("WCT").setGasRatioType("GOR");
+TubingVlpProvider tubing = new TubingVlpProvider(wellStream, 2500.0, 0.1)   // depth and diameter in m
+    .setCorrelation(TubingPerformance.CorrelationType.HASAN_KABIR).setTemperatures(80.0, 40.0)
+    .setNumberOfSegments(5);
+
+// Wellhead pressure 20 bara, water cut 0, GOR 30 Sm3/Sm3; productivity index on liquid rate
+GasLiftResponse response = new GasLiftResponse(InflowPerformance.linear(10.0, 160.0), tubing, 20.0, 0.0,
+    30.0, new double[] {0.0, 5.0e4, 1.0e5, 2.0e5, 4.0e5, 8.0e5});
+double startOfFlow = response.getKickOffLiftRate();   // Sm3/day, NaN if the well never flows
+lift.addWell("D", response.getCurve());
+```
+
+- The wellhead pressure is fixed. For wells that share a flowline, use
+  `LoopedPipeNetwork.calculateGasLiftResponse`.
+- `getKickOffLiftRate()` is the lowest calculated lift rate with a stable operating point. Starting a
+  dead well can need more gas.
+- The lift gas enters at the bottom of a `TubingVlpProvider`.
+- Correlations differ at low rates, so compare two of them for a well close to its start of flow.
+- Check `getFailedEvaluations()`. Rates where the tubing model has no solution count as not flowing.
+
+`GasLiftPerformanceCurve.fromWellSystem` fits the square-root shape to a measured peak instead. Its base
+rate is the stock-tank oil of the well stream. `WellSystem.getOperatingFlowRate("Sm3/day")` is the
+standard gas volume of the whole stream and must not be used as an oil rate.
+
+### Search for the marginal response
 
 The optimiser brackets $\lambda$ and finds it by bisection so the total allocated gas matches the
 budget; it never injects a well past its GLPC peak.
