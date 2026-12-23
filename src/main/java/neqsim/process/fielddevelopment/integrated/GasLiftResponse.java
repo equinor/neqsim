@@ -12,9 +12,9 @@ import neqsim.process.fielddevelopment.reservoir.VlpProvider;
  * {@link GasLiftPerformanceCurve#fromWellSystem} fits a square-root shape to one measured peak. This class solves the
  * operating point instead: the highest rate at which the reservoir still offers the bottom-hole pressure that the
  * tubing needs. That is the stable intersection of the inflow and lift curves when the lift curve is U-shaped. A well
- * without an intersection does not flow. Neither does a well below 1 % of its open-flow rate, where tubing
- * correlations are outside their range. The lift rate where it starts or stops flowing is located and added to the
- * curve, so that no production is interpolated across the jump.
+ * without an intersection does not flow. Neither does a well below 1 % of its open-flow rate, where tubing correlations
+ * are outside their range. The lift rate where it starts or stops flowing is located and added to the curve, so that no
+ * production is interpolated across the jump.
  * </p>
  *
  * <p>
