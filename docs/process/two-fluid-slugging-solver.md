@@ -418,6 +418,9 @@ predicted.
   $D / \tan|\theta|$. See the validation section.
 - **Unknown upstream gas volume.** The period is roughly proportional to the compressible gas volume upstream of the
   riser. State it, and run `runUpstreamVolumeSweep` when it is uncertain.
+- **No column separation.** In a pipe filled with liquid alone, a sudden drop of the outlet pressure by more than
+  the pressure that the liquid's inertia can absorb sends the pressure below 1000 Pa, and the run stops with an
+  `IllegalStateException` that names the cell. Ramp the outlet pressure, or start with some gas in the pipe.
 
 ## Reproducing the validation
 
