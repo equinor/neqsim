@@ -2772,6 +2772,12 @@ public class TPmultiflash extends TPflash {
         VAPOUR_RESTART_ACTIVE.set(Boolean.FALSE);
       }
       trial.init(1);
+      if (trial.getNumberOfPhases() > snapshot.numberOfPhases && !trial.hasPhaseType(PhaseType.GAS)) {
+        // The recovered vapour can occupy a storage slot that still carries a liquid label.
+        // TPflash corrects such labels only after this method, so apply the same ordering here.
+        trial.orderByDensity();
+        trial.init(1);
+      }
       boolean retainsOriginalPhases = true;
       for (int phase = 0; phase < snapshot.numberOfPhases; phase++) {
         if (!trial.hasPhaseType(snapshot.phaseTypes[phase])) {

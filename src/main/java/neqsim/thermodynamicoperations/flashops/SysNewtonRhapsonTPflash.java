@@ -350,9 +350,33 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
   }
 
   /**
+   * Check whether a step leaves a component with a negative amount in one phase while both phases remain present.
+   *
+   * <p>
+   * The composition update clips such a mole fraction to a numerical floor. The split then violates the material
+   * balance, the next Newton step can be negligibly small, and the iteration stops as if it had converged. A step that
+   * takes the phase fraction itself out of its interval is left to the caller, which collapses the phase.
+   * </p>
+   *
+   * @param alpha step length applied to the Newton direction
+   * @return true if the phase fraction stays between zero and one and a component amount leaves its feed interval
+   */
+  private boolean depletesComponentInsideSplit(double alpha) {
+    double betaTrial = 0.0;
+    boolean depleted = false;
+    for (int i = 0; i < numberOfComponents; i++) {
+      double amount = uVector[i] - alpha * dxVector.get(i, 0);
+      depleted |= z[i] > 0.0 && (amount < 0.0 || amount > z[i]);
+      betaTrial += amount;
+    }
+    return depleted && betaTrial > 0.0 && betaTrial < 1.0;
+  }
+
+  /**
    * Reports whether the line search restored the previous iterate. Direct VLE seeds and constrained active sets require
    * an accepted trial. The ordinary path discards an unaccepted step if it is longer than the feasible composition
-   * interval. After a discard the caller should take a successive substitution step.
+   * interval, or if it leaves a component with a negative amount while both phases remain present. After a discard the
+   * caller should take a successive substitution step.
    *
    * @return true if the last Newton step was discarded
    */
@@ -535,7 +559,7 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
       init();
       return 0.0;
     }
-    if (!accepted && (requireDescent || exceedsFeasibleInterval(alpha))) {
+    if (!accepted && (requireDescent || exceedsFeasibleInterval(alpha) || depletesComponentInsideSplit(alpha))) {
       // Preserve the feasible split instead of taking the untested next half-step.
       // Restore its K-values and fugacities before the caller continues by successive substitution.
       lastStepDiscarded = true;
