@@ -1,7 +1,7 @@
 ---
 name: neqsim-vfp-lift-curves
 description: "Generate deliverable VFPPROD and VFPINJ lift curve tables (vertical lift performance, tubing performance, THP and BHP tables) for Eclipse and OPM Flow from calibrated well, flowline and topside models with NeqSim VfpTableBuilder, TubingVlpProvider, ForwardVlpProvider and EclipseVFPExporter. USE WHEN: a simulator needs lift curves, a VFP table is built from tubing, flowline or full-system models and validated by IPR x VFP, or an existing deck shows U-shaped BHP, extrapolation or a dry-gas jump."
-last_verified: "2026-12-07"
+last_verified: "2026-12-22"
 ---
 
 # VFP lift curves (VFPPROD / VFPINJ) for Eclipse and OPM Flow
@@ -58,6 +58,9 @@ class FullSystemVlp:
         return my_chain_inlet_pressure(rate, thp, wr, gr, alq)   # NaN = infeasible
 ```
 
+Topside, booster or subsea-compression branches have inlet pressure below outlet pressure: call
+`setBoostedBranch(true)` so the builder does not raise the table to the THP axis.
+
 For a chain that only knows "outlet pressure from inlet pressure" (pipes, valves, a `ProcessSystem`), wrap it in
 `ForwardVlpProvider(model)` and the inverse solve (unit slope, secant, bisection) is done for you.
 `ReservoirCouplingExporter.setVlpProvider(...)` plugs the same provider into the legacy exporter; without it that
@@ -89,7 +92,8 @@ exporter uses a placeholder correlation and logs a warning. The JSON face is `ne
   tubing pressure drop by about 2x in near-vertical flow (holdup of the order of 2x the no-slip value); NeqSim now
   logs a warning for gas fraction above 0.97 and inclination above 30 degrees. Hagedorn-Brown, Hasan-Kabir and
   Duns-Ros currently address phases by index and can fail on 20+ component fluids; test before use.
-- **Oil wells**: `HASAN_KABIR` or `BEGGS_BRILL`, validated against test points; calibrate roughness and a liquid
+- **Oil wells**: `HASAN_KABIR` or `BEGGS_BRILL_FLOW_MAP` (same regime map as `PipeBeggsAndBrills`). `BEGGS_BRILL` uses
+  segregated-flow holdup in every regime and over-predicted a synthetic live-oil well by 20 bar in 80. Either way, validated against test points; calibrate roughness and a liquid
   holdup/friction multiplier on well tests, not on the VFP.
 - **Deviated wells**: give a survey (`md`, `tvd`, interval ID) instead of chained instances. Inclination follows from
   dTVD/dMD per interval; temperature is linear in TVD between bottomhole and wellhead temperature.
@@ -138,7 +142,9 @@ exporter uses a placeholder correlation and logs a warning. The JSON face is `ne
 - BHP above THP, strictly increasing axes and finite values are mandatory; the builder raises BHP to THP and
   enforces slope `>= 0.5` bar/bar in THP (`setMinThpSlope`) and records each repair.
 - **OPM Flow**: a table that is U-shaped in rate (high BHP at low rate) makes the well flip between rate and THP
-  control ("Oscillating behavior detected", steps shrink to 0.02 day). Use `RateMonotoneMode.FULL`, keep the raw
+  control ("Oscillating behavior detected", steps shrink to 0.02 day). Use `RateMonotoneMode.HOLD_MINIMUM`: it lowers
+  the unstable low-rate branch to the curve minimum and leaves the stable branch alone. `FULL` instead raises the stable
+  branch (up to 76 bar for one U-shaped oil well); use it only when the low-rate rise is small. Keep the raw
   curve for the minimum stable rate report. **Eclipse** is more tolerant; `ABOVE_MINIMUM` (default) keeps the
   loading side.
 - A rate cap penalty is not a physical limit; also set group or well rate limits in the deck.

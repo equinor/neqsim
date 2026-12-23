@@ -41,9 +41,10 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * solver {@link #calculateInletPressureForOutlet(SystemInterface, double, double)} gives the bottomhole pressure for a
  * wellhead pressure and underlies {@code neqsim.process.fielddevelopment.reservoir.TubingVlpProvider} and
  * {@code VfpTableBuilder}. For gas wells use {@link CorrelationType#GRAY}; Beggs-Brill over-predicts lean-gas tubing
- * pressure drop. For BEGGS_BRILL and GRAY, gas and liquid properties are read by phase type (all liquids combined), so
- * a trace of water or condensate does not change the correlation regime; the other correlations still address phases by
- * index.
+ * pressure drop. {@link CorrelationType#BEGGS_BRILL} is a simplified form without a flow-regime map; use
+ * {@link CorrelationType#BEGGS_BRILL_FLOW_MAP} for oil wells. For the Beggs-Brill options and GRAY, gas and liquid
+ * properties are read by phase type (all liquids combined), so a trace of water or condensate does not change the
+ * correlation regime; the other correlations still address phases by index.
  * </p>
  *
  * <h2>Example Usage</h2>
@@ -72,8 +73,17 @@ public class TubingPerformance extends Pipeline {
 
   /** VLP correlation types. */
   public enum CorrelationType {
-    /** Beggs and Brill (1973) - all inclinations. */
+    /**
+     * Simplified Beggs and Brill: the segregated-flow holdup constants are used for every flow regime, the liquid
+     * velocity number is fixed at one and the two-phase friction multiplier is left out. Kept unchanged for existing
+     * studies; it over-predicts the pressure drop of oil wells in intermittent and distributed flow.
+     */
     BEGGS_BRILL,
+    /**
+     * Beggs and Brill (1973) with the published flow-regime map, regime-specific holdup and inclination correction, and
+     * two-phase friction multiplier, as in {@link PipeBeggsAndBrills}.
+     */
+    BEGGS_BRILL_FLOW_MAP,
     /** Hagedorn and Brown (1965) - vertical oil wells. */
     HAGEDORN_BROWN,
     /** Gray (1974) - gas wells. */
@@ -95,6 +105,21 @@ public class TubingPerformance extends Pipeline {
     /** Hasan-Kabir energy balance model. */
     HASAN_KABIR
   }
+
+  /** Beggs and Brill (1973) horizontal holdup coefficients for segregated flow. */
+  private static final double[] SEGREGATED_HOLDUP = {0.98, 0.4846, 0.0868};
+  /** Beggs and Brill (1973) horizontal holdup coefficients for intermittent flow. */
+  private static final double[] INTERMITTENT_HOLDUP = {0.845, 0.5351, 0.0173};
+  /** Beggs and Brill (1973) horizontal holdup coefficients for distributed flow. */
+  private static final double[] DISTRIBUTED_HOLDUP = {1.065, 0.5824, 0.0609};
+  /** Uphill correction exponents (factor, liquid fraction, velocity number, Froude number), segregated flow. */
+  private static final double[] SEGREGATED_UPHILL = {0.011, -3.768, 3.539, -1.614};
+  /** Uphill correction exponents (factor, liquid fraction, velocity number, Froude number), intermittent flow. */
+  private static final double[] INTERMITTENT_UPHILL = {2.96, 0.305, -0.4473, 0.0978};
+  /** Downhill correction exponents (factor, liquid fraction, liquid velocity number, Froude number), all regimes. */
+  private static final double[] DOWNHILL = {4.70, -0.3692, 0.1244, -0.5056};
+  /** Lower bound of the gas-liquid surface tension in the flow-map option, N/m. */
+  private static final double MINIMUM_SURFACE_TENSION = 1.0e-3;
 
   /** Upper limit of the inlet pressure search in {@link #calculateInletPressureForOutlet}. */
   private static final double MAX_INLET_PRESSURE_BARA = 1500.0;
@@ -409,9 +434,11 @@ public class TubingPerformance extends Pipeline {
       return calculateHasanKabir(system, ops);
     case DUNS_ROS:
       return calculateDunsRos(system, ops);
+    case BEGGS_BRILL_FLOW_MAP:
+      return calculateBeggsBrill(system, ops, true);
     case BEGGS_BRILL:
     default:
-      return calculateBeggsBrill(system, ops);
+      return calculateBeggsBrill(system, ops, false);
     }
   }
 
@@ -420,9 +447,10 @@ public class TubingPerformance extends Pipeline {
    *
    * @param system thermodynamic system
    * @param ops thermodynamic operations
+   * @param useFlowMap true for the published flow-regime map and friction multiplier, false for the simplified form
    * @return pressure drop in bar
    */
-  private double calculateBeggsBrill(SystemInterface system, ThermodynamicOperations ops) {
+  private double calculateBeggsBrill(SystemInterface system, ThermodynamicOperations ops, boolean useFlowMap) {
     double segmentLength = length / numberOfSegments;
     double sinTheta = Math.sin(Math.toRadians(inclination));
     double totalDp = 0.0;
@@ -463,10 +491,16 @@ public class TubingPerformance extends Pipeline {
       // Froude number
       double nFr = vm * vm / (ThermodynamicConstantsInterface.gravity * diameter);
 
-      // Liquid velocity number
-
       // Determine flow pattern and holdup
-      double holdup = calculateBeggsBrillHoldup(lambdaL, nFr, inclination);
+      double holdup;
+      double frictionMultiplier = 1.0;
+      if (useFlowMap) {
+        double nLv = vsL * Math.pow(rhoL / (ThermodynamicConstantsInterface.gravity * state.sigma), 0.25);
+        holdup = calculateFlowMapHoldup(lambdaL, nFr, nLv, inclination);
+        frictionMultiplier = Math.exp(PipeBeggsAndBrills.frictionSlipExponent(lambdaL, holdup));
+      } else {
+        holdup = calculateBeggsBrillHoldup(lambdaL, nFr, inclination);
+      }
 
       // Mixture density
       double rhoM = holdup * rhoL + (1 - holdup) * rhoG;
@@ -479,7 +513,7 @@ public class TubingPerformance extends Pipeline {
 
       // Pressure gradients (Pa/m)
       double dpGravity = rhoM * ThermodynamicConstantsInterface.gravity * sinTheta;
-      double dpFriction = f * rhoNs * vm * vm / (2 * diameter);
+      double dpFriction = frictionMultiplier * f * rhoNs * vm * vm / (2 * diameter);
 
       // Total segment pressure drop (bar)
       double dpSegment = (dpGravity + dpFriction) * segmentLength / 1e5;
@@ -501,6 +535,72 @@ public class TubingPerformance extends Pipeline {
     }
 
     return totalDp;
+  }
+
+  /**
+   * Calculates the liquid holdup with the Beggs and Brill (1973) flow-regime map.
+   *
+   * <p>
+   * In the transition region the inclination-corrected holdups of segregated and intermittent flow are interpolated in
+   * the Froude number, so the holdup is continuous at both transition boundaries.
+   * </p>
+   *
+   * @param lambdaL input liquid fraction
+   * @param nFr mixture Froude number
+   * @param nLv liquid velocity number
+   * @param angle inclination angle (degrees from horizontal)
+   * @return liquid holdup between the input liquid fraction and one
+   */
+  private static double calculateFlowMapHoldup(double lambdaL, double nFr, double nLv, double angle) {
+    if (lambdaL <= 0.0 || nFr <= 0.0) {
+      return 0.0;
+    }
+    if (lambdaL >= 1.0) {
+      return 1.0;
+    }
+    double l1 = 316.0 * Math.pow(lambdaL, 0.302);
+    double l2 = 0.0009252 * Math.pow(lambdaL, -2.4684);
+    double l3 = 0.10 * Math.pow(lambdaL, -1.4516);
+    double l4 = 0.5 * Math.pow(lambdaL, -6.738);
+    double holdup;
+    if (lambdaL < 0.01 && nFr < l1 || lambdaL >= 0.01 && nFr < l2) {
+      holdup = regimeHoldup(SEGREGATED_HOLDUP, SEGREGATED_UPHILL, lambdaL, nFr, nLv, angle);
+    } else if (lambdaL >= 0.01 && nFr <= l3) {
+      double segregatedShare = (l3 - nFr) / (l3 - l2);
+      holdup = segregatedShare * regimeHoldup(SEGREGATED_HOLDUP, SEGREGATED_UPHILL, lambdaL, nFr, nLv, angle)
+          + (1.0 - segregatedShare) * regimeHoldup(INTERMITTENT_HOLDUP, INTERMITTENT_UPHILL, lambdaL, nFr, nLv, angle);
+    } else if (lambdaL >= 0.01 && nFr <= (lambdaL < 0.4 ? l1 : l4)) {
+      holdup = regimeHoldup(INTERMITTENT_HOLDUP, INTERMITTENT_UPHILL, lambdaL, nFr, nLv, angle);
+    } else {
+      holdup = regimeHoldup(DISTRIBUTED_HOLDUP, null, lambdaL, nFr, nLv, angle);
+    }
+    return Math.max(lambdaL, Math.min(1.0, holdup));
+  }
+
+  /**
+   * Calculates the inclination-corrected holdup of one Beggs and Brill flow regime.
+   *
+   * @param horizontal coefficients a, b and c of the horizontal holdup a lambda^b / Fr^c
+   * @param uphill coefficients d, e, f and g of the uphill correction, or null when the regime has none
+   * @param lambdaL input liquid fraction
+   * @param nFr mixture Froude number
+   * @param nLv liquid velocity number
+   * @param angle inclination angle (degrees from horizontal)
+   * @return liquid holdup before the final bounds are applied
+   */
+  private static double regimeHoldup(double[] horizontal, double[] uphill, double lambdaL, double nFr, double nLv,
+      double angle) {
+    double horizontalHoldup = Math.max(lambdaL,
+        horizontal[0] * Math.pow(lambdaL, horizontal[1]) / Math.pow(nFr, horizontal[2]));
+    double[] inclined = angle >= 0.0 ? uphill : DOWNHILL;
+    if (inclined == null) {
+      return horizontalHoldup;
+    }
+    double argument = inclined[0] * Math.pow(lambdaL, inclined[1]) * Math.pow(nLv, inclined[2])
+        * Math.pow(nFr, inclined[3]);
+    double c = argument > 0.0 ? Math.max(0.0, (1.0 - lambdaL) * Math.log(argument)) : 0.0;
+    double sine = Math.sin(1.8 * Math.toRadians(angle));
+    return horizontalHoldup * (1.0 + c * (sine - sine * sine * sine / 3.0));
   }
 
   /**
@@ -743,6 +843,7 @@ public class TubingPerformance extends Pipeline {
     private double muL = 1.0e-3;
     private double qG = 0.0;
     private double qL = 0.0;
+    private double sigma = 0.02;
   }
 
   /**
@@ -779,7 +880,10 @@ public class TubingPerformance extends Pipeline {
     }
     if (n >= 2) {
       // Keep the interfacial model's validation of the flashed phase pair.
-      flashed.getInterphaseProperties().getSurfaceTension(0, 1);
+      double sigma = flashed.getInterphaseProperties().getSurfaceTension(0, 1);
+      if (Double.isFinite(sigma)) {
+        st.sigma = Math.max(MINIMUM_SURFACE_TENSION, sigma);
+      }
     }
     return st;
   }

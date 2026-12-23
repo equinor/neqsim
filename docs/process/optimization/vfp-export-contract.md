@@ -91,6 +91,9 @@ preserve the documented axis order.
 
 - `EclipseVFPExporter.setLiftCurveData()` and `exportVFPEXP()` now throw
   `UnsupportedOperationException`. Capacity maxima cannot be transformed into well BHP.
+- The deck comment describes the column as "Supplied well BHP at datum". Set `setPressureDescription(...)` when the
+  column is another supplied pressure, such as the inlet pressure of a topside branch in a network deck. The comment
+  does not change the numbers or their validation.
 - `FlowRateOptimizer.ProcessCapacityTable.toEclipseFormat()` and
   `ProcessLiftCurveTable.toEclipseFormat()` now throw. Use their process diagnostic outputs.
 - `ProcessOptimizationEngine.generateLiftCurve(P,T,WC,GOR)` is deprecated. Only the legacy

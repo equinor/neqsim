@@ -44,6 +44,11 @@ import neqsim.process.util.optimizer.EclipseVFPExporter;
  * the cap by a steep penalty slope and records the cap in the deck header.
  * </p>
  *
+ * <p>
+ * A network branch with compression or pumping, such as a topside, can have an inlet pressure below its outlet
+ * pressure. {@link #setBoostedBranch(boolean)} removes the outlet-pressure floor for such tables.
+ * </p>
+ *
  * @author ESOL
  * @version 1.0
  */
@@ -74,8 +79,17 @@ public class VfpTableBuilder {
     OFF,
     /** Non-decreasing above the minimum of each rate curve; the liquid-loading side is kept (default). */
     ABOVE_MINIMUM,
-    /** Non-decreasing over the whole rate axis, as OPM Flow needs to avoid rate/THP control flipping. */
-    FULL
+    /**
+     * Non-decreasing over the whole rate axis by raising every later point to the highest pressure at a lower rate. For
+     * a U-shaped oil-well curve this moves the low-rate pressure into the stable operating range.
+     */
+    FULL,
+    /**
+     * Non-decreasing over the whole rate axis by lowering every point to the lowest pressure at a higher rate. The
+     * stable branch above the minimum is unchanged and the unstable low-rate branch is held at the minimum. The table
+     * then understates the pressure needed at low rates, so take the minimum stable rate from the unconditioned curve.
+     */
+    HOLD_MINIMUM
   }
 
   /** Handling of coordinates where the provider returns NaN or throws. */
@@ -85,6 +99,11 @@ public class VfpTableBuilder {
     /** Extrapolate linearly in rate from the two previous valid points of the same curve. */
     EXTRAPOLATE_RATE
   }
+
+  /** Default minimum d(BHP)/d(THP) for wells and flowlines, in bar per bar. */
+  private static final double DEFAULT_MIN_THP_SLOPE = 0.5;
+  /** Default minimum d(BHP)/d(THP) for boosted branches, in bar per bar. */
+  private static final double BOOSTED_MIN_THP_SLOPE = 0.01;
 
   private final boolean injection;
   private int tableNumber = 1;
@@ -105,7 +124,8 @@ public class VfpTableBuilder {
   private double capPenaltyBar = 0.0;
   private FailurePolicy failurePolicy = FailurePolicy.FAIL;
   private boolean enforceThpMonotone = true;
-  private double minThpSlope = 0.5;
+  private double minThpSlope = Double.NaN;
+  private boolean boostedBranch = false;
   private RateMonotoneMode rateMonotoneMode = RateMonotoneMode.ABOVE_MINIMUM;
   private double zeroRatioFloor = 0.0;
   private double continuityToleranceBar = 1.0;
@@ -460,11 +480,34 @@ public class VfpTableBuilder {
   /**
    * Sets the minimum slope d(BHP)/d(THP) in bar per bar used by the THP monotonicity enforcement.
    *
-   * @param slope minimum slope (default 0.5)
+   * @param slope minimum slope (default 0.5, or 0.01 for a boosted branch)
    * @return this builder
    */
   public VfpTableBuilder setMinThpSlope(double slope) {
     this.minThpSlope = slope;
+    return this;
+  }
+
+  /**
+   * Marks the table as a network branch with compression or pumping, for example a topside with 30 bara arrival and 160
+   * bara export pressure.
+   *
+   * <p>
+   * The tabulated pressure is then the branch inlet pressure and may be below the outlet pressure, so it is not raised
+   * to the outlet pressure. It must still be positive. The inlet pressure of a compressor changes much less than its
+   * outlet pressure, so the default minimum slope of {@link #setMinThpSlope(double)} becomes 0.01. All other settings
+   * work as for wells.
+   * </p>
+   *
+   * @param boosted true when the branch can raise the pressure
+   * @return this builder
+   * @throws IllegalArgumentException if a boosted branch is requested for an injection table
+   */
+  public VfpTableBuilder setBoostedBranch(boolean boosted) {
+    if (injection && boosted) {
+      throw new IllegalArgumentException("Boosted branches are production tables; VFPINJ has no outlet-pressure floor");
+    }
+    this.boostedBranch = boosted;
     return this;
   }
 
@@ -482,11 +525,12 @@ public class VfpTableBuilder {
 
   /**
    * Selects how the rate dependence of the flowing pressure is conditioned. OPM Flow can stall on a table that is
-   * U-shaped in rate because the well flips between rate and THP control; use {@link RateMonotoneMode#FULL} for such
-   * production decks and keep the raw curve for the minimum stable rate report. Injection tables retain the provider's
-   * rate dependence regardless of this setting.
+   * U-shaped in rate because the well flips between rate and THP control. Use {@link RateMonotoneMode#HOLD_MINIMUM} for
+   * such production decks: it leaves the stable branch as computed. {@link RateMonotoneMode#FULL} is also monotone but
+   * raises the stable branch when the curve has a high low-rate pressure. Keep the raw curve for the minimum stable
+   * rate report. Injection tables retain the provider's rate dependence regardless of this setting.
    *
-   * @param mode OFF, ABOVE_MINIMUM (default) or FULL
+   * @param mode OFF, ABOVE_MINIMUM (default), FULL or HOLD_MINIMUM
    * @return this builder
    */
   public VfpTableBuilder setRateMonotoneMode(RateMonotoneMode mode) {
@@ -723,6 +767,10 @@ public class VfpTableBuilder {
     int floorCount = 0;
     int thpCount = 0;
     int rateCount = 0;
+    double thpSlope = minThpSlope;
+    if (Double.isNaN(thpSlope)) {
+      thpSlope = boostedBranch ? BOOSTED_MIN_THP_SLOPE : DEFAULT_MIN_THP_SLOPE;
+    }
     double floorMax = 0.0;
     double thpMax = 0.0;
     double rateMax = 0.0;
@@ -736,7 +784,13 @@ public class VfpTableBuilder {
                     "Infeasible injection VFP coordinate after repair: rate %.6g, outlet pressure %.6g, BHP %.6g",
                     rates[f], outletPressures[t], bhp[f][t][w][g][a]));
               }
-              if (!injection && bhp[f][t][w][g][a] < outletPressures[t]) {
+              if (boostedBranch) {
+                if (!(bhp[f][t][w][g][a] > 0.0)) {
+                  throw new IllegalStateException(String.format(Locale.ROOT,
+                      "Infeasible boosted-branch coordinate: rate %.6g, outlet pressure %.6g, inlet pressure %.6g",
+                      rates[f], outletPressures[t], bhp[f][t][w][g][a]));
+                }
+              } else if (!injection && bhp[f][t][w][g][a] < outletPressures[t]) {
                 floorMax = Math.max(floorMax, outletPressures[t] - bhp[f][t][w][g][a]);
                 bhp[f][t][w][g][a] = outletPressures[t];
                 floorCount++;
@@ -754,7 +808,7 @@ public class VfpTableBuilder {
             for (int g = 0; g < ng; g++) {
               for (int a = 0; a < na; a++) {
                 for (int t = 1; t < nt; t++) {
-                  double min = bhp[f][t - 1][w][g][a] + minThpSlope * (outletPressures[t] - outletPressures[t - 1]);
+                  double min = bhp[f][t - 1][w][g][a] + thpSlope * (outletPressures[t] - outletPressures[t - 1]);
                   if (bhp[f][t][w][g][a] < min) {
                     thpMax = Math.max(thpMax, min - bhp[f][t][w][g][a]);
                     bhp[f][t][w][g][a] = min;
@@ -767,7 +821,24 @@ public class VfpTableBuilder {
           }
         }
       }
-      if (!injection && rateMonotoneMode != RateMonotoneMode.OFF) {
+      if (!injection && rateMonotoneMode == RateMonotoneMode.HOLD_MINIMUM) {
+        // Lowering to a minimum over higher rates keeps the outlet-pressure slope enforced above.
+        for (int t = 0; t < nt; t++) {
+          for (int w = 0; w < nw; w++) {
+            for (int g = 0; g < ng; g++) {
+              for (int a = 0; a < na; a++) {
+                for (int f = nf - 2; f >= 0; f--) {
+                  if (bhp[f][t][w][g][a] > bhp[f + 1][t][w][g][a]) {
+                    rateMax = Math.max(rateMax, bhp[f][t][w][g][a] - bhp[f + 1][t][w][g][a]);
+                    bhp[f][t][w][g][a] = bhp[f + 1][t][w][g][a];
+                    rateCount++;
+                  }
+                }
+              }
+            }
+          }
+        }
+      } else if (!injection && rateMonotoneMode != RateMonotoneMode.OFF) {
         for (int t = 0; t < nt; t++) {
           for (int w = 0; w < nw; w++) {
             for (int g = 0; g < ng; g++) {
@@ -799,6 +870,15 @@ public class VfpTableBuilder {
     }
     addRepairWarning(warnings, "BHP raised to the outlet pressure", floorCount, floorMax);
     addRepairWarning(warnings, "BHP raised to restore increase with outlet pressure", thpCount, thpMax);
+    if (rateMonotoneMode == RateMonotoneMode.HOLD_MINIMUM) {
+      if (rateCount > 0) {
+        warnings.add(String.format(Locale.ROOT,
+            "BHP lowered to the minimum at higher rate at %d points (largest change %.3f bar); the table does not show "
+                + "the unstable low-rate branch",
+            rateCount, rateMax));
+      }
+      return new int[] {floorCount, thpCount, rateCount};
+    }
     addRepairWarning(warnings,
         rateMonotoneMode == RateMonotoneMode.FULL ? "BHP raised to restore non-decreasing rate dependence"
             : "BHP raised to restore non-decreasing rate dependence above the minimum",
@@ -848,6 +928,7 @@ public class VfpTableBuilder {
    */
   public static class Result {
     private final boolean injection;
+    private final boolean boostedBranch;
     private final int tableNumber;
     private final double datumDepth;
     private final String title;
@@ -893,6 +974,7 @@ public class VfpTableBuilder {
         int capPointCount, int extrapolatedCount, int floorRepairs, int thpRepairs, int rateRepairs, double minCap,
         double maxCap) {
       this.injection = b.injection;
+      this.boostedBranch = b.boostedBranch;
       this.tableNumber = b.tableNumber;
       this.datumDepth = b.datumDepth;
       this.title = b.title;
@@ -1137,6 +1219,9 @@ public class VfpTableBuilder {
       exporter.setFlowRateType(rateBasis);
       exporter.setUnitSystem(unitSystem);
       exporter.setTableTitle(title);
+      if (boostedBranch) {
+        exporter.setPressureDescription("Branch inlet pressure of a boosted branch, may be below THP");
+      }
       exporter.setFlowRates(rates);
       exporter.setTHPs(outletPressures);
       if (!injection) {
@@ -1160,7 +1245,8 @@ public class VfpTableBuilder {
     public String toDeckString() {
       StringBuilder out = new StringBuilder();
       out.append("-- ").append(clean(title)).append('\n');
-      out.append("-- Built by NeqSim VfpTableBuilder; flowing pressure at datum ").append(datumDepth)
+      out.append("-- Built by NeqSim VfpTableBuilder; ")
+          .append(boostedBranch ? "branch inlet pressure" : "flowing pressure").append(" at datum ").append(datumDepth)
           .append(" m TVD, bara and Sm3/day before deck unit conversion\n");
       for (String line : provenance) {
         out.append("-- ").append(clean(line)).append('\n');
