@@ -807,6 +807,37 @@ independence or common cause, standards applicability or conformance, safe
 operating limits, plant or control authority, certification, or accountable
 engineering/process-safety approval.
 
+## `runPipeline` — Pipeline heat transfer, profiles and warnings
+
+Both solvers read `heatTransferCoefficient_W_m2K` and `surfaceTemperature_C`
+(or `surfaceTemperature_K`) from the `pipe` object or from the top level.
+
+| Input | `beggsBrill` (default) | `twoFluid` |
+| --- | --- | --- |
+| No coefficient | Isothermal | Adiabatic, cools on expansion |
+| Coefficient and surface temperature | Heat exchange with the surroundings | Heat exchange with the surroundings |
+| Coefficient of 0 | Adiabatic, cools on expansion | Adiabatic, cools on expansion |
+| Coefficient without surface temperature | 15 °C is assumed, with a warning | 15 °C is assumed, with a warning |
+| Surface temperature without coefficient | No effect, with a warning | No effect, with a warning |
+| `heatTransferProfile_W_m2K`, `surfaceTemperatureProfile_C/K`, `elevationProfile_m`, `sectionLengths_m` | Ignored, with a warning | Applied |
+
+`data.thermal.model` states what was calculated: `isothermal`, `adiabatic` or
+`heatTransferToSurroundings`. In the last case the block also gives the uniform
+coefficient and surface temperature that were used.
+
+Each pipe setting that the chosen solver ignores, also a misspelled name in the
+`pipe` object, is named in `warnings`. The verdict in `qualityGate` is then
+`warning`. A negative coefficient or a temperature at or below absolute zero
+returns an error.
+
+With `detailLevel` `FULL`, which is the default, `data.profile` holds `positionM`,
+`elevationM`, `pressureBara`, `temperatureC`, `liquidHoldup`, `gasVelocityMS`,
+`liquidVelocityMS` and `flowRegime` for both solvers. Two differences remain:
+
+- `beggsBrill` gives values at the inlet and at the end of each increment.
+  `twoFluid` gives values at the middle of each section.
+- Each solver uses the flow-regime names of its own flow-regime map.
+
 ## Pipeline control replay evidence
 
 For `runPipeline` with `analysis="wellToTopsideSlugControl"`, the runner returns

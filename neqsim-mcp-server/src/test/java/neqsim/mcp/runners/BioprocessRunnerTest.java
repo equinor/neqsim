@@ -1,7 +1,9 @@
 package neqsim.mcp.runners;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -36,5 +38,72 @@ class BioprocessRunnerTest {
     String result = BioprocessRunner.run(null);
     JsonObject obj = JsonParser.parseString(result).getAsJsonObject();
     assertEquals("error", obj.get("status").getAsString());
+  }
+
+  /**
+   * Runs a gasifier case that differs from the shipped example in one property.
+   *
+   * @param name property name
+   * @param value new value, or null to remove the property
+   * @return reply
+   */
+  private static JsonObject runGasifier(String name, Object value) {
+    JsonObject input = JsonParser.parseString(ExampleCatalog.bioprocessGasification()).getAsJsonObject();
+    input.remove(name);
+    if (value instanceof Number) {
+      input.addProperty(name, (Number) value);
+    } else if (value instanceof JsonObject) {
+      input.add(name, (JsonObject) value);
+    }
+    return JsonParser.parseString(BioprocessRunner.run(input.toString())).getAsJsonObject();
+  }
+
+  /** The shipped example gives a realistic syngas and passes without warnings. */
+  @Test
+  void testGasificationExampleIsRealistic() {
+    JsonObject reply = JsonParser.parseString(BioprocessRunner.run(ExampleCatalog.bioprocessGasification()))
+        .getAsJsonObject();
+    JsonObject data = reply.getAsJsonObject("data");
+    assertEquals(0.79, data.get("coldGasEfficiency").getAsDouble(), 0.03);
+    assertEquals(2.9, data.get("syngasYield_Nm3PerKg").getAsDouble(), 0.15);
+    assertEquals(850.0, data.get("syngasTemperature_C").getAsDouble(), 0.01);
+    assertTrue(data.getAsJsonObject("syngasComposition_molFrac").get("hydrogen").getAsDouble() > 0.1);
+    assertFalse(reply.has("qualityGate"));
+  }
+
+  /** A cold gas efficiency outside 0.1 to 1 does not pass the quality gate. */
+  @Test
+  void testImplausibleGasificationDoesNotPass() {
+    JsonObject reply = runGasifier("equivalenceRatio", 1.0);
+    assertTrue(reply.getAsJsonObject("data").get("coldGasEfficiency").getAsDouble() < 0.1);
+    assertEquals("warning", reply.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertEquals(1, reply.getAsJsonArray("warnings").size());
+  }
+
+  /** A dry-basis composition with ash and the same material on a dry-ash-free basis give the same result. */
+  @Test
+  void testCompositionBasisDoesNotChangeResult() {
+    JsonObject biomass = new JsonObject();
+    double[] dryBasis = {50.0, 6.0, 42.0, 0.5, 0.1};
+    String[] names = {"carbon", "hydrogen", "oxygen", "nitrogen", "sulfur"};
+    for (int i = 0; i < names.length; i++) {
+      biomass.addProperty(names[i], dryBasis[i] / 0.986);
+    }
+    biomass.addProperty("ash", 1.4);
+    biomass.addProperty("moisture", 0.15);
+    double expected = runGasifier("unused", null).getAsJsonObject("data").get("coldGasEfficiency").getAsDouble();
+    double actual = runGasifier("biomass", biomass).getAsJsonObject("data").get("coldGasEfficiency").getAsDouble();
+    assertEquals(expected, actual, 1.0e-6);
+  }
+
+  /** Missing or invalid biomass data gives an error reply. */
+  @Test
+  void testInvalidBiomassIsRejected() {
+    assertEquals("error", runGasifier("biomass", null).get("status").getAsString());
+    assertEquals("error", runGasifier("biomass", new JsonObject()).get("status").getAsString());
+    JsonObject moistureInPercent = new JsonObject();
+    moistureInPercent.addProperty("carbon", 50.0);
+    moistureInPercent.addProperty("moisture", 15.0);
+    assertEquals("error", runGasifier("biomass", moistureInPercent).get("status").getAsString());
   }
 }

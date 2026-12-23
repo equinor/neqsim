@@ -1,6 +1,6 @@
 ---
 name: flow-assurance
-last_verified: "2026-12-15"
+last_verified: "2026-12-23"
 description: "Performs flow assurance studies using NeqSim — hydrate formation temperature and margin, MEG/methanol inhibitor dosing for wet-gas export and subsea lines, wax appearance temperature, asphaltene stability, naphthenate and organic-acid soap precipitation, CO2/H2S corrosion, metal-loss, on-bottom stability, free-span, global-buckling and pipe-soil screening, pipeline pressure drop, slug flow and thermal-hydraulic analysis. Steady-state and transient pipe flow with heat transfer."
 required_skills:
 - neqsim-phase-envelope
@@ -212,7 +212,9 @@ pipe2.setAngle(0.0);          // inclination angle
 pipe2.setDiameter(0.508);
 ```
 
-For MCP execution, `runPipeline` defaults to `beggsBrill`. Select `twoFluid`
+For MCP execution, `runPipeline` defaults to `beggsBrill`, which is isothermal unless
+`heatTransferCoefficient_W_m2K` is given with `surfaceTemperature_C`. Give both for any
+arrival temperature, and confirm `data.thermal.model` and `warnings`. Select `twoFluid`
 only when section-resolved mechanistic outputs are required. Then pass equal-length
 section-length, elevation, U-value, and ambient-temperature arrays and request
 `FULL`, `SUMMARY`, or `MINIMUM` through `detailLevel`. Preserve the returned
@@ -361,8 +363,8 @@ O501), artificial lift, water handling, and GHG emissions. See
 ### Rigorous corrosion + scale coupling
 For an EOS-consistent CO2 corrosion rate from a brine composition, use
 `NorsokM506ElectrolyteBridge` (rigorous in-situ pH + FeCO3 film feedback into
-the legacy de Waard-Milliams screening model; check `isElectrolytePhaseSuspect()` —
-the electrolyte CPA pH of CO2 water runs high, so compare with the correlation pH).
+the legacy de Waard-Milliams screening model; check `isElectrolytePhaseSuspect()` and
+`getWarnings()` — with H2S or amines the pH runs about 0.9 high, so compare with the correlation pH).
 Chloride SCC does not apply to carbon steel: `ChlorideSCCAssessment` returns "Not susceptible". For a per-segment corrosion+scale profile
 along a line use `PipeSegmentIntegrity` (`fromPipe(PipeBeggsAndBrills)`). For
 scale: `ElectrolyteScaleCalculator` (SI), `ScaleKinetics` (induction time,

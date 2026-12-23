@@ -1280,7 +1280,8 @@ public final class SchemaCatalog {
         numberProp("Well-to-topside time-series sampling interval in seconds (default: 1)"));
     properties.put("meshRefinement", intProp("Well-to-topside mesh refinement: 1 for 60 cells or 2 for 120 cells"));
     properties.put("detailLevel",
-        enumProp("Two-fluid response detail (default: FULL)", Arrays.asList("FULL", "SUMMARY", "MINIMUM", "HIDE")));
+        enumProp("Response detail (default: FULL). beggsBrill returns the profile only with FULL",
+            Arrays.asList("FULL", "SUMMARY", "MINIMUM", "HIDE")));
     properties.put("model", enumProp("Thermodynamic model", Arrays.asList("SRK", "PR", "CPA")));
 
     Map<String, Object> components = new LinkedHashMap<String, Object>();
@@ -1318,15 +1319,18 @@ public final class SchemaCatalog {
     pipeProps.put("elevationProfile_m",
         numberArraySchema("Per-section elevations in metres for twoFluid; length must match the mesh"));
     pipeProps.put("heatTransferCoefficient_W_m2K",
-        numberProp("Uniform twoFluid overall heat-transfer coefficient in W/(m2 K)"));
+        numberProp("Uniform overall heat-transfer coefficient in W/(m2 K), both solvers. Without it beggsBrill is "
+            + "isothermal and twoFluid adiabatic; 0 gives an adiabatic pipe"));
     pipeProps.put("heatTransferProfile_W_m2K",
-        numberArraySchema("Per-section twoFluid overall heat-transfer coefficients in W/(m2 K)"));
-    pipeProps.put("surfaceTemperature_C", numberProp("Uniform twoFluid ambient/surface temperature in Celsius"));
-    pipeProps.put("surfaceTemperature_K", numberProp("Uniform twoFluid ambient/surface temperature in kelvin"));
+        numberArraySchema("Per-section overall heat-transfer coefficients in W/(m2 K), twoFluid only"));
+    pipeProps.put("surfaceTemperature_C",
+        numberProp("Uniform ambient/surface temperature in Celsius, both solvers. Used only with a heat-transfer "
+            + "coefficient; 15 C is assumed with a warning when it is missing"));
+    pipeProps.put("surfaceTemperature_K", numberProp("Uniform ambient/surface temperature in kelvin, both solvers"));
     pipeProps.put("surfaceTemperatureProfile_C",
-        numberArraySchema("Per-section twoFluid ambient/surface temperatures in Celsius"));
+        numberArraySchema("Per-section ambient/surface temperatures in Celsius, twoFluid only"));
     pipeProps.put("surfaceTemperatureProfile_K",
-        numberArraySchema("Per-section twoFluid ambient/surface temperatures in kelvin"));
+        numberArraySchema("Per-section ambient/surface temperatures in kelvin, twoFluid only"));
     pipeProps.put("steadyStateMaxWallClockTime_s",
         numberProp("Optional twoFluid steady-state wall-clock limit in seconds"));
     pipe.put("properties", pipeProps);
@@ -1886,6 +1890,12 @@ public final class SchemaCatalog {
     properties.put("feedRate_kgPerHr", numberProp("Feed rate in kg/hr"));
     properties.put("temperature_C", numberProp("Operating temperature (C)"));
     properties.put("volume_m3", numberProp("Reactor volume (m3)"));
+    properties.put("agentType",
+        enumProp("Gasification agent (gasifier); default AIR", Arrays.asList("AIR", "OXYGEN", "STEAM", "AIR_STEAM")));
+    properties.put("equivalenceRatio",
+        numberProp("Oxygen supplied divided by oxygen for complete combustion, 0 to 1 (gasifier); default 0.25"));
+    properties.put("steamToBiomassRatio",
+        numberProp("kg steam per kg dry biomass (gasifier with STEAM or AIR_STEAM); default 0"));
 
     schema.put("properties", properties);
     schema.put("required", Collections.singletonList("reactorType"));

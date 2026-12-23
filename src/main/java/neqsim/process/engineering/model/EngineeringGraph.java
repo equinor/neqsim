@@ -123,7 +123,7 @@ public final class EngineeringGraph implements Serializable {
    * @param node impacted node, possibly absent on this side
    * @param cases destination
    */
-  private static void collectCases(EngineeringNode node, Set<String> cases) {
+  static void collectCases(EngineeringNode node, Set<String> cases) {
     if (node == null) {
       return;
     }

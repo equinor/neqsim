@@ -186,6 +186,8 @@ public class Compressor extends TwoPortEquipment
   private boolean solveSpeed = false;
   /** Whether the latest speed solve delivered its requested pressure. */
   private boolean speedSolveConverged = false;
+  /** Whether the last run was already reported as outside the chart, so the warning is not repeated. */
+  private transient boolean outsideChartWarned = false;
   /** Achieved minus requested pressure in bar for the latest speed solve. */
   private double speedSolvePressureResidual = Double.NaN;
 
@@ -1296,6 +1298,7 @@ public class Compressor extends TwoPortEquipment
       outStream.setCalculationIdentifier(id);
     }
     setCalculationIdentifier(id);
+    warnIfOutsideChart();
   }
 
   /**
@@ -3347,12 +3350,58 @@ public class Compressor extends TwoPortEquipment
   }
 
   /**
+   * Check whether the current speed is outside the measured speed lines of the performance chart. Head and efficiency
+   * are then fan-law extrapolations. This happens when a speed is set outside the chart, and when
+   * {@link #setSolveSpeed(boolean)} needs another speed to reach the outlet pressure, which is always the case for a
+   * single-speed chart unless the target lies on that speed line. A relative tolerance of 0.1 percent is allowed.
+   *
+   * @return {@code true} if a chart is in use and the speed is outside its speed range
+   */
+  public boolean isSpeedExtrapolated() {
+    if (compressorChart == null || !compressorChart.isUseCompressorChart()) {
+      return false;
+    }
+    double minimum = compressorChart.getMinSpeedCurve();
+    double maximum = compressorChart.getMaxSpeedCurve();
+    return (minimum > 0.0 && speed < minimum * 0.999) || (maximum > 0.0 && speed > maximum * 1.001);
+  }
+
+  /**
+   * Log a warning the first time a result uses the chart beyond its speed range or past its last flow point.
+   */
+  private void warnIfOutsideChart() {
+    if (compressorChart == null || !compressorChart.isUseCompressorChart()) {
+      outsideChartWarned = false;
+      return;
+    }
+    boolean speedOutside = isSpeedExtrapolated();
+    String flowStatus = "NO_CHART";
+    try {
+      flowStatus = getChartFlowStatus();
+    } catch (RuntimeException ex) {
+      // A diagnostic must never fail a run that produced a result.
+      logger.debug("Could not classify chart flow range for {}: {}", getName(), ex.getMessage());
+    }
+    // Low flow is not reported here; surge protection covers it.
+    boolean outside = speedOutside || "EXTRAPOLATED_HIGH_FLOW".equals(flowStatus);
+    if (outside && !outsideChartWarned) {
+      logger.warn(
+          "Compressor {} operates outside its chart: speed {} rpm (chart {} to {} rpm), flow status {}. "
+              + "Head and efficiency are extrapolated.",
+          getName(), speed, compressorChart.getMinSpeedCurve(), compressorChart.getMaxSpeedCurve(), flowStatus);
+    }
+    outsideChartWarned = outside;
+  }
+
+  /**
    * Setter for the field <code>compressorChart</code>.
    *
    * @param compressorChart a {@link neqsim.process.equipment.compressor.CompressorChartInterface} object
    */
   public void setCompressorChart(CompressorChartInterface compressorChart) {
     this.compressorChart = compressorChart;
+    // Another map gives another result, so the next run must recalculate.
+    lastInletComposition = null;
   }
 
   /**
@@ -4297,6 +4346,14 @@ public class Compressor extends TwoPortEquipment
    * <td>limitingConstraint</td>
    * <td>"surge", "stonewall", "none" or "no_chart"</td>
    * </tr>
+   * <tr>
+   * <td>chartFlowStatus</td>
+   * <td>{@link #getChartFlowStatus()}; reports flow past the chart also without a stone wall curve</td>
+   * </tr>
+   * <tr>
+   * <td>speedExtrapolated</td>
+   * <td>{@link #isSpeedExtrapolated()}</td>
+   * </tr>
    * </table>
    *
    * @return an ordered map describing the operating point (never {@code null})
@@ -4319,6 +4376,14 @@ public class Compressor extends TwoPortEquipment
     boolean chartActive = safeBoolean(
         () -> getCompressorChart() != null && getCompressorChart().isUseCompressorChart());
     point.put("chartActive", chartActive);
+    String chartFlowStatus = "NO_CHART";
+    try {
+      chartFlowStatus = getChartFlowStatus();
+    } catch (RuntimeException ex) {
+      logger.debug("Could not classify chart flow range for {}: {}", getName(), ex.getMessage());
+    }
+    point.put("chartFlowStatus", chartFlowStatus);
+    point.put("speedExtrapolated", safeBoolean(this::isSpeedExtrapolated));
 
     double distanceToSurge = safeDouble(this::getDistanceToSurge);
     double distanceToStoneWall = safeDouble(this::getDistanceToStoneWall);

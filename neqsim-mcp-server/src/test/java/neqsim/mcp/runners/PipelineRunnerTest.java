@@ -5,9 +5,16 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.mcp.catalog.ExampleCatalog;
+import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
+import neqsim.process.equipment.stream.Stream;
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSrkEos;
 
 /**
  * Tests for {@link PipelineRunner}.
@@ -113,6 +120,268 @@ class PipelineRunnerTest {
     assertEquals("error", result.get("status").getAsString());
     assertEquals("UNKNOWN_PIPELINE_SOLVER",
         result.getAsJsonArray("errors").get(0).getAsJsonObject().get("code").getAsString());
+  }
+
+  /** The default solver must exchange heat like the direct class and agree with the two-fluid solver. */
+  @Test
+  void testBeggsBrillAppliesHeatTransferLikeDirectClassAndTwoFluid() {
+    JsonObject input = longGasLine();
+    addHeatTransfer(input, 5.0, 4.0);
+    JsonObject reply = run(input);
+    JsonObject data = reply.getAsJsonObject("data");
+    double outletTemperature = data.get("outletTemperature_C").getAsDouble();
+
+    PipeBeggsAndBrills direct = directLongGasLine(5.0, 4.0);
+    assertEquals(direct.getOutletStream().getTemperature("C"), outletTemperature, 1.0e-6);
+    assertEquals(direct.getOutletStream().getPressure("bara"), data.get("outletPressure_bara").getAsDouble(), 1.0e-6);
+
+    input.addProperty("solver", "twoFluid");
+    JsonObject twoFluid = run(input).getAsJsonObject("data");
+    assertEquals(twoFluid.get("outletTemperatureC").getAsDouble(), outletTemperature, 1.0);
+    // Hand calculation without expansion cooling: 4 + 36 exp(-UA/(m cp)) with cp = 2.5 kJ/(kg K) is about 8 C.
+    assertEquals(8.0, outletTemperature, 1.0);
+
+    assertFalse(reply.has("warnings"), "All settings are used: " + reply.get("warnings"));
+    for (JsonObject solverData : new JsonObject[] {data, twoFluid}) {
+      JsonObject thermal = solverData.getAsJsonObject("thermal");
+      assertEquals("heatTransferToSurroundings", thermal.get("model").getAsString());
+      assertEquals(5.0, thermal.get("heatTransferCoefficient_W_m2K").getAsDouble(), 0.0);
+      assertEquals(4.0, thermal.get("surfaceTemperature_C").getAsDouble(), 1.0e-9);
+    }
+  }
+
+  /** Top-level names, aliases and kelvin must give the same result as the documented nested keys. */
+  @Test
+  void testBeggsBrillHeatTransferAliasesAndKelvin() {
+    JsonObject nested = longGasLine();
+    addHeatTransfer(nested, 5.0, 4.0);
+    JsonObject alias = longGasLine();
+    alias.addProperty("uValue_W_m2K", 5.0);
+    alias.addProperty("ambientTemperature_K", 277.15);
+    assertEquals(outletTemperature(nested), outletTemperature(alias), 1.0e-9);
+  }
+
+  /** Without a coefficient the default solver is isothermal, and the reply says so. */
+  @Test
+  void testBeggsBrillWithoutHeatTransferReportsIsothermal() {
+    JsonObject reply = run(longGasLine());
+    JsonObject data = reply.getAsJsonObject("data");
+    assertEquals(40.0, data.get("outletTemperature_C").getAsDouble(), 1.0e-9);
+    assertEquals("isothermal", data.getAsJsonObject("thermal").get("model").getAsString());
+    assertFalse(reply.has("warnings"));
+    JsonArray temperature = data.getAsJsonObject("profile").getAsJsonArray("temperatureC");
+    assertEquals(41, temperature.size());
+    assertEquals(40.0, temperature.get(40).getAsDouble(), 1.0e-9);
+  }
+
+  /** A coefficient of zero is adiabatic, so expansion still cools the gas. */
+  @Test
+  void testBeggsBrillZeroCoefficientIsAdiabatic() {
+    JsonObject input = longGasLine();
+    addHeatTransfer(input, 0.0, 4.0);
+    JsonObject data = run(input).getAsJsonObject("data");
+    assertEquals("adiabatic", data.getAsJsonObject("thermal").get("model").getAsString());
+    double outletTemperature = data.get("outletTemperature_C").getAsDouble();
+    assertTrue(outletTemperature < 39.0 && outletTemperature > 36.0, "Expansion cooling only: " + outletTemperature);
+  }
+
+  /** Half a thermal boundary gives a warning with both solvers. */
+  @Test
+  void testIncompleteThermalBoundaryIsReported() {
+    for (String solver : new String[] {"beggsBrill", "twoFluid"}) {
+      JsonObject coefficientOnly = longGasLine();
+      coefficientOnly.addProperty("solver", solver);
+      coefficientOnly.getAsJsonObject("pipe").addProperty("heatTransferCoefficient_W_m2K", 5.0);
+      assertWarning(run(coefficientOnly), "assumed to be at 15.0 C");
+
+      JsonObject temperatureOnly = longGasLine();
+      temperatureOnly.addProperty("solver", solver);
+      temperatureOnly.getAsJsonObject("pipe").addProperty("surfaceTemperature_C", 4.0);
+      assertWarning(run(temperatureOnly), "surface temperature has no effect");
+    }
+  }
+
+  /** Every setting that the solver drops, known or misspelled, is named in the reply. */
+  @Test
+  void testIgnoredPipeSettingsAreNamed() {
+    JsonObject input = longGasLine();
+    JsonObject pipe = input.getAsJsonObject("pipe");
+    pipe.add("heatTransferProfile_W_m2K", JsonParser.parseString("[5.0, 5.0]"));
+    pipe.addProperty("heatTransferCoeficient", 5.0);
+    pipe.addProperty("name", "Export line");
+    pipe.add("angle_deg", JsonNull.INSTANCE);
+    input.add("elevationProfile_m", JsonParser.parseString("[0.0, 10.0]"));
+    JsonObject reply = run(input);
+    assertEquals(3, reply.getAsJsonArray("warnings").size(), reply.get("warnings").toString());
+    assertWarning(reply, "'heatTransferProfile_W_m2K' is ignored by solver beggsBrill. Use solver twoFluid");
+    assertWarning(reply, "'heatTransferCoeficient' is ignored");
+    assertWarning(reply, "'elevationProfile_m' is ignored");
+    assertEquals("isothermal", reply.getAsJsonObject("data").getAsJsonObject("thermal").get("model").getAsString());
+    assertEquals(3, reply.getAsJsonObject("provenance").getAsJsonArray("applicabilityWarnings").size());
+
+    JsonObject twoFluid = twoFluidInput();
+    twoFluid.getAsJsonObject("pipe").addProperty("angle_deg", 1.0);
+    assertWarning(run(twoFluid), "'angle_deg' is ignored by solver twoFluid. Use solver beggsBrill");
+  }
+
+  /** Values without physical meaning are rejected for both solvers. */
+  @Test
+  void testUnphysicalThermalInputIsRejected() {
+    for (String solver : new String[] {"beggsBrill", "twoFluid"}) {
+      JsonObject negativeCoefficient = longGasLine();
+      negativeCoefficient.addProperty("solver", solver);
+      addHeatTransfer(negativeCoefficient, -5.0, 4.0);
+      assertEquals("error", run(negativeCoefficient).get("status").getAsString());
+
+      JsonObject belowAbsoluteZero = longGasLine();
+      belowAbsoluteZero.addProperty("solver", solver);
+      addHeatTransfer(belowAbsoluteZero, 5.0, -300.0);
+      assertEquals("error", run(belowAbsoluteZero).get("status").getAsString());
+    }
+  }
+
+  /** Both solvers return the common profile names, also for a two-phase line with an elevation change. */
+  @Test
+  void testBothSolversReturnCommonProfile() {
+    JsonObject input = twoFluidInput();
+    input.add("pipe",
+        JsonParser.parseString("{\"length_m\":1000.0,\"diameter_m\":0.254,\"roughness_m\":4.6e-5,"
+            + "\"numberOfIncrements\":10,\"elevation_m\":20.0,\"heatTransferCoefficient_W_m2K\":5.0,"
+            + "\"surfaceTemperature_C\":4.0}"));
+    JsonObject twoFluid = run(input).getAsJsonObject("data").getAsJsonObject("profile");
+    input.addProperty("solver", "beggsBrill");
+    JsonObject data = run(input).getAsJsonObject("data");
+    JsonObject profile = data.getAsJsonObject("profile");
+    for (String field : new String[] {"positionM", "elevationM", "pressureBara", "temperatureC", "liquidHoldup",
+        "gasVelocityMS", "liquidVelocityMS", "flowRegime"}) {
+      assertEquals(11, profile.getAsJsonArray(field).size(), field);
+      assertEquals(10, twoFluid.getAsJsonArray(field).size(), field);
+    }
+    assertEquals(1000.0, last(profile, "positionM"), 1.0e-6);
+    assertEquals(20.0, last(profile, "elevationM"), 1.0e-6);
+    assertEquals(20.0, last(twoFluid, "elevationM"), 1.0e-6);
+    assertEquals(data.get("outletPressure_bara").getAsDouble(), last(profile, "pressureBara"), 1.0e-6);
+    assertEquals(data.get("outletTemperature_C").getAsDouble(), last(profile, "temperatureC"), 1.0e-6);
+    double holdup = last(profile, "liquidHoldup");
+    assertTrue(holdup > 0.0 && holdup < 1.0, "Two-phase holdup: " + holdup);
+    assertTrue(last(profile, "gasVelocityMS") >= last(profile, "liquidVelocityMS"), "Gas is not slower than liquid");
+  }
+
+  /** The profile can be left out, and an unknown detail level is an error. */
+  @Test
+  void testBeggsBrillDetailLevel() {
+    JsonObject input = longGasLine();
+    input.addProperty("detailLevel", "SUMMARY");
+    JsonObject data = run(input).getAsJsonObject("data");
+    assertFalse(data.has("profile"));
+    assertTrue(data.has("outletTemperature_C"));
+    input.addProperty("detailLevel", "EVERYTHING");
+    assertEquals("error", run(input).get("status").getAsString());
+  }
+
+  /**
+   * Runs the runner and parses the reply.
+   *
+   * @param input runner input
+   * @return parsed reply
+   */
+  private static JsonObject run(JsonObject input) {
+    return JsonParser.parseString(PipelineRunner.run(input.toString())).getAsJsonObject();
+  }
+
+  /**
+   * Returns the outlet temperature of a default-solver run.
+   *
+   * @param input runner input
+   * @return outlet temperature in Celsius
+   */
+  private static double outletTemperature(JsonObject input) {
+    return run(input).getAsJsonObject("data").get("outletTemperature_C").getAsDouble();
+  }
+
+  /**
+   * Returns the last value of a profile field.
+   *
+   * @param profile profile object
+   * @param field field name
+   * @return last value
+   */
+  private static double last(JsonObject profile, String field) {
+    JsonArray values = profile.getAsJsonArray(field);
+    return values.get(values.size() - 1).getAsDouble();
+  }
+
+  /**
+   * Checks that a successful reply holds a warning and has a lowered quality gate.
+   *
+   * @param reply runner reply
+   * @param text expected part of one warning
+   */
+  private static void assertWarning(JsonObject reply, String text) {
+    assertEquals("success", reply.get("status").getAsString(), reply.toString());
+    assertTrue(reply.has("warnings"), "Expected a warning with: " + text);
+    boolean found = false;
+    for (JsonElement warning : reply.getAsJsonArray("warnings")) {
+      found = found || warning.getAsString().contains(text);
+    }
+    assertTrue(found, text + " not in " + reply.get("warnings"));
+    assertEquals("warning", reply.getAsJsonObject("qualityGate").get("verdict").getAsString());
+  }
+
+  /**
+   * Adds a uniform thermal boundary to the pipe.
+   *
+   * @param input runner input
+   * @param coefficient overall heat transfer coefficient in W/(m2 K)
+   * @param surfaceTemperatureC temperature of the surroundings in Celsius
+   */
+  private static void addHeatTransfer(JsonObject input, double coefficient, double surfaceTemperatureC) {
+    JsonObject pipe = input.getAsJsonObject("pipe");
+    pipe.addProperty("heatTransferCoefficient_W_m2K", coefficient);
+    pipe.addProperty("surfaceTemperature_C", surfaceTemperatureC);
+  }
+
+  /**
+   * Creates the invented 20 km gas line.
+   *
+   * @return runner input without heat transfer
+   */
+  private static JsonObject longGasLine() {
+    return JsonParser
+        .parseString("{\"model\":\"SRK\","
+            + "\"components\":{\"methane\":0.90,\"ethane\":0.06,\"propane\":0.03,\"CO2\":0.01},"
+            + "\"temperature_C\":40.0,\"pressure_bara\":90.0,\"flowRate\":{\"value\":50000.0,\"unit\":\"kg/hr\"},"
+            + "\"pipe\":{\"length_m\":20000.0,\"diameter_m\":0.25,\"roughness_m\":4.5e-5,\"numberOfIncrements\":40}}")
+        .getAsJsonObject();
+  }
+
+  /**
+   * Runs the same line directly with the process equipment.
+   *
+   * @param coefficient overall heat transfer coefficient in W/(m2 K)
+   * @param surfaceTemperatureC temperature of the surroundings in Celsius
+   * @return solved pipe
+   */
+  private static PipeBeggsAndBrills directLongGasLine(double coefficient, double surfaceTemperatureC) {
+    SystemInterface fluid = new SystemSrkEos(313.15, 90.0);
+    fluid.addComponent("methane", 0.90);
+    fluid.addComponent("ethane", 0.06);
+    fluid.addComponent("propane", 0.03);
+    fluid.addComponent("CO2", 0.01);
+    fluid.setMixingRule("classic");
+    fluid.setMultiPhaseCheck(true);
+    Stream feed = new Stream("feed", fluid);
+    feed.setFlowRate(50000.0, "kg/hr");
+    feed.run();
+    PipeBeggsAndBrills pipe = new PipeBeggsAndBrills("pipe", feed);
+    pipe.setLength(20000.0);
+    pipe.setDiameter(0.25);
+    pipe.setPipeWallRoughness(4.5e-5);
+    pipe.setNumberOfIncrements(40);
+    pipe.setConstantSurfaceTemperature(surfaceTemperatureC, "C");
+    pipe.setHeatTransferCoefficient(coefficient);
+    pipe.run();
+    return pipe;
   }
 
   private JsonObject twoFluidInput() {
