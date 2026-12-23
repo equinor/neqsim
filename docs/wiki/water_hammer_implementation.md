@@ -997,8 +997,8 @@ curves and structural loads are distinct physical-model increments. Inlet liquid
 checking does not detect transient phase-boundary crossing. Check actual fluid
 phase limits separately; never add a pressure floor. Full pump-trip/slam,
 separator/compression Safety Shutdown, SIL/SRS/proof-test and piping/support
-approval remain **NOT_EVALUATED**. NRC-4707 acceptance and compatibility review
-remain separate from executed tests and draft delivery.
+approval remain **NOT_EVALUATED**. NRC-4707 acceptance is separate from the
+executed tests; compatibility and independent engineering review remain required.
 
 The retained sharp inlet-isolation example is deliberately **not mesh-qualified
 for slam**: first impact loss grows from 0.00945 J on 26 faces to 0.15431 J on 801 faces,

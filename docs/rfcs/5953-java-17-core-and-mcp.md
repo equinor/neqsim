@@ -89,6 +89,11 @@ clients to pin the last compatible release until a corrective release is ready.
 
 ## Decision record
 
-Proposed for independent review. No acceptance, release authorization or
-engineering approval is recorded. Record the reviewers, decision date and
-compatibility evidence here before treating this as accepted.
+The proposal was merged in [#6212](https://github.com/equinor/neqsim/pull/6212)
+under the prior process without recording acceptance. Java 8 support was removed
+by [#6225](https://github.com/equinor/neqsim/pull/6225), and the agentic module
+was consolidated into the MCP server by [#6224](https://github.com/equinor/neqsim/pull/6224).
+Reusable validation and benchmark classes remain in the MCP server rather than
+the core library, so the complete proposed boundary is not yet implemented.
+Status remains PROPOSED; independent compatibility review and release
+authorization are not inferred from the merged work.
