@@ -191,8 +191,8 @@ public class CoreyFractionalFlow implements Serializable {
     double residualOil = mobileWater + sg > 0.0
         ? (residualOilToWater * mobileWater + residualOilToGas * sg) / (mobileWater + sg)
         : residualOilToWater;
-    double krg = krgMax * normalizedPower(sg - criticalGas, 1.0 - connateWater - residualOilToGas - criticalGas,
-        gasExponent);
+    double krg = krgMax
+        * normalizedPower(sg - criticalGas, 1.0 - connateWater - residualOilToGas - criticalGas, gasExponent);
     double kro = kroMax * normalizedPower(so - residualOil, 1.0 - connateWater - residualOil, oilExponent);
     double krw = krwMax * normalizedPower(mobileWater, 1.0 - connateWater - residualOilToWater, waterExponent);
     return new double[] {krg, kro, krw};

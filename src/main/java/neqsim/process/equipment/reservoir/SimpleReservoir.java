@@ -154,11 +154,11 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
    * Adds an oil producer that also draws mobile water and gas from the tank.
    *
    * <p>
-   * {@link #addOilProducer(String)} takes the reservoir oil phase only. With a fractional flow model the well stream is a
-   * mixture of the reservoir phases, so water cut and gas-oil ratio follow the tank saturations. The mixture is updated
-   * after each transient step at a constant molar rate. Set the flow rate again after each step to hold an oil rate in
-   * Sm3/day or a mass rate. Saturations use the volume basis of the tank, and flowing volumes are converted to amounts
-   * with the phase densities.
+   * {@link #addOilProducer(String)} takes the reservoir oil phase only. With a fractional flow model the well stream is
+   * a mixture of the reservoir phases, so water cut and gas-oil ratio follow the tank saturations. The mixture is
+   * updated after each transient step at a constant molar rate. Set the flow rate again after each step to hold an oil
+   * rate in Sm3/day or a mass rate. Saturations use the volume basis of the tank, and flowing volumes are converted to
+   * amounts with the phase densities.
    * </p>
    *
    * @param name well name
