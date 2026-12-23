@@ -6307,7 +6307,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
    * @param fluid lift-gas or produced fluid
    * @return Sm3 gas per kg gas at 15 &deg;C and 1.01325 bara, or zero when there is no gas phase
    */
-  private static double standardGasSm3PerKgOfGas(SystemInterface fluid) {
+  static double standardGasSm3PerKgOfGas(SystemInterface fluid) {
     SystemInterface standard = fluid.clone();
     standard.setTemperature(288.15, "K");
     standard.setPressure(1.01325, "bara");
