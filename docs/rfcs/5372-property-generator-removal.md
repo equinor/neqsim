@@ -116,6 +116,7 @@ do not replace immutable published artifacts.
 ## Decision record
 
 Originally proposed in [#6284](https://github.com/equinor/neqsim/pull/6284).
-ACCEPTED when the implementing pull request merges into the default branch;
+ACCEPTED when implementing [PR #6302](https://github.com/equinor/neqsim/pull/6302)
+merges into the default branch;
 its merge timestamp is the decision date and its review history records reviewers.
 Acceptance does not imply engineering qualification or release authorization.
