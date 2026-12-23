@@ -1,6 +1,6 @@
 ---
 name: flow-assurance
-last_verified: "2026-12-15"
+last_verified: "2026-12-23"
 description: "Performs flow assurance studies using NeqSim — hydrate formation temperature and margin, MEG/methanol inhibitor dosing for wet-gas export and subsea lines, wax appearance temperature, asphaltene stability, naphthenate and organic-acid soap precipitation, CO2/H2S corrosion, metal-loss, on-bottom stability, free-span, global-buckling and pipe-soil screening, pipeline pressure drop, slug flow and thermal-hydraulic analysis. Steady-state and transient pipe flow with heat transfer."
 required_skills:
 - neqsim-phase-envelope
@@ -212,7 +212,9 @@ pipe2.setAngle(0.0);          // inclination angle
 pipe2.setDiameter(0.508);
 ```
 
-For MCP execution, `runPipeline` defaults to `beggsBrill`. Select `twoFluid`
+For MCP execution, `runPipeline` defaults to `beggsBrill`, which is isothermal unless
+`heatTransferCoefficient_W_m2K` is given with `surfaceTemperature_C`. Give both for any
+arrival temperature, and confirm `data.thermal.model` and `warnings`. Select `twoFluid`
 only when section-resolved mechanistic outputs are required. Then pass equal-length
 section-length, elevation, U-value, and ambient-temperature arrays and request
 `FULL`, `SUMMARY`, or `MINIMUM` through `detailLevel`. Preserve the returned

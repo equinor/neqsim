@@ -297,7 +297,7 @@ code-level `enforceAccess()` — returns structured error JSON, not a silent ski
 | Tool                            | Description                                                                                                                                          |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `runPVT`                      | PVT lab experiments (CME, CVD, DL, separator, swelling, GOR)                                                                                         |
-| `runPipeline`                 | Multiphase pipeline flow (Beggs & Brill)                                                                                                             |
+| `runPipeline`                 | Multiphase pipeline flow (Beggs & Brill or two-fluid) with heat transfer to the surroundings and profiles                                            |
 | `runFlowAssurance`            | Hydrate, wax, asphaltene, corrosion, erosion, cooldown, emulsion                                                                                     |
 | `runChemistry`                | Pitzer qualification, activity-consistent single/competing scale equilibrium, screening scale, corrosion, inhibitors, and scavengers        |
 | `runWaterHammer`              | Water/liquid-hammer screening for valve closure, pump trip, and check-valve scenarios                                                                |
