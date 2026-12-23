@@ -209,8 +209,7 @@ class BiomassGasifierTest {
     double[] steamRatios = {0.0, 0.5};
     for (double steamRatio : steamRatios) {
       BiomassGasifier gasifier = createWoodGasifier(1000.0);
-      gasifier.setAgentType(
-          steamRatio > 0.0 ? BiomassGasifier.AgentType.AIR_STEAM : BiomassGasifier.AgentType.AIR);
+      gasifier.setAgentType(steamRatio > 0.0 ? BiomassGasifier.AgentType.AIR_STEAM : BiomassGasifier.AgentType.AIR);
       gasifier.setSteamToBiomassRatio(steamRatio);
       gasifier.setGasificationTemperature(850.0, "C");
       gasifier.run();
@@ -225,8 +224,9 @@ class BiomassGasifierTest {
 
       double methane = syngasFlow(gasifier, "methane");
       double carbonOut = syngasFlow(gasifier, "CO") + syngasFlow(gasifier, "CO2") + methane;
-      double hydrogenOut = 2.0 * (syngasFlow(gasifier, "hydrogen") + syngasFlow(gasifier, "water")
-          + syngasFlow(gasifier, "H2S")) + 4.0 * methane;
+      double hydrogenOut = 2.0
+          * (syngasFlow(gasifier, "hydrogen") + syngasFlow(gasifier, "water") + syngasFlow(gasifier, "H2S"))
+          + 4.0 * methane;
       double oxygenOut = syngasFlow(gasifier, "CO") + 2.0 * syngasFlow(gasifier, "CO2") + syngasFlow(gasifier, "water")
           + 2.0 * syngasFlow(gasifier, "oxygen");
       assertEquals(0.95 * carbonIn, carbonOut, 1.0e-4 * carbonIn);

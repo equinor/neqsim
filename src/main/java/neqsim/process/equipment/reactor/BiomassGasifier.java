@@ -735,8 +735,8 @@ public class BiomassGasifier extends ProcessEquipmentBaseClass {
     }
     boolean usesSteam = agentType == AgentType.STEAM || agentType == AgentType.AIR_STEAM;
     if (usesSteam && steamToBiomassRatio <= 0.0) {
-      warnings.add("Agent type " + agentType
-          + " was selected with a steam-to-biomass ratio of zero, so no steam is added.");
+      warnings.add(
+          "Agent type " + agentType + " was selected with a steam-to-biomass ratio of zero, so no steam is added.");
     } else if (!usesSteam && steamToBiomassRatio > 0.0) {
       warnings.add("The steam-to-biomass ratio is not used with agent type " + agentType + ".");
     }
