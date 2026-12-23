@@ -152,10 +152,10 @@ fgSystem.run();
 System.out.println("Fuel Gas System Results:");
 System.out.println("  JT Cooling: " + fgSystem.getJTCooling() + " °C");
 System.out.println("  Heater Duty: " + fgSystem.getHeaterDutyKW() + " kW");
-System.out.println("  Dew Point: " + fgSystem.getDewPointC() + " °C");
-System.out.println("  Superheat: " + fgSystem.getSuperheatC() + " °C");
+System.out.println("  Dew Point: " + fgSystem.getDewPoint() + " °C");
+System.out.println("  Superheat: " + fgSystem.getSuperheat() + " °C");
 System.out.println("  Wobbe Index: " + fgSystem.getWobbeIndex() + " MJ/Sm³");
-System.out.println("  LHV: " + fgSystem.getLHV() + " MJ/kg");
+System.out.println("  LHV: " + fgSystem.getLowerHeatingValue() + " MJ/kg");
 
 // Get JSON report
 String report = fgSystem.toJson();
@@ -199,7 +199,7 @@ fg_system.run()
 
 print(f"Heater duty: {fg_system.getHeaterDutyKW():.1f} kW")
 print(f"Wobbe Index: {fg_system.getWobbeIndex():.1f} MJ/Sm³")
-print(f"Superheat: {fg_system.getSuperheatC():.1f} °C above dew point")
+print(f"Superheat: {fg_system.getSuperheat():.1f} °C above dew point")
 ```
 
 ### Calculating Gas Quality
@@ -209,8 +209,7 @@ print(f"Superheat: {fg_system.getSuperheatC():.1f} °C above dew point")
 fgSystem.run();
 
 // Lower Heating Value
-double LHV = fgSystem.getLHV();  // MJ/kg
-double LHV_vol = fgSystem.getLHV("MJ/Sm3");  // MJ/Sm³
+double LHV = fgSystem.getLowerHeatingValue();  // MJ/kg
 
 // Wobbe Index (combustion interchangeability)
 double WI = fgSystem.getWobbeIndex();  // MJ/Sm³
@@ -222,6 +221,28 @@ if (deviation > 5.0) {
     System.out.println("WARNING: Wobbe Index outside turbine limits!");
 }
 ```
+
+---
+
+## Gas Turbine Fuel Taken from the Process
+
+Connect the turbine as a consumer and add a `FuelGasBalance`. The turbine fuel then follows the compressor load, and the
+same amount is withdrawn from the process gas. The balance is repeated by `ProcessSystem` until it has converged.
+
+```java
+Splitter takeOff = new Splitter("fuel take-off", feed, 2);
+Compressor compressor = new Compressor("export", takeOff.getSplitStream(0));
+FuelGasSystem fuel = new FuelGasSystem("fuel gas", takeOff.getSplitStream(1));
+GasTurbineUnit turbine = new GasTurbineUnit("GT", fuel.getOutletStream(), GasTurbineCatalog.get("LM2500"));
+turbine.addPowerConsumer(compressor);
+fuel.addConsumer(turbine);
+FuelGasBalance balance = new FuelGasBalance("fuel balance", fuel, takeOff, 1);
+// add feed, takeOff, compressor, fuel, turbine and balance to the ProcessSystem, then run
+```
+
+In `runTransient` the withdrawal follows the demand from the previous time step. `getShortfall()` reports demand that the
+take-off stream cannot cover. A turbine that is overloaded burns fuel for the power it can deliver; check
+`turbine.isOverloaded()`.
 
 ---
 
@@ -240,16 +261,16 @@ Where:
 ### Dew Point and Superheat
 
 The system calculates:
-1. **Cricondentherm** - Maximum dew point temperature at any pressure
-2. **Dew point at delivery pressure** - Actual condensation temperature
+1. **Letdown temperature** - constant-enthalpy flash to delivery pressure
+2. **Dew point at delivery pressure** - flash calculation on the gas after the knockout drum
 3. **Superheat** - Temperature margin above dew point
 
 ```java
 // Get dew point at delivery pressure
-double dewPoint = fgSystem.getDewPointAtDeliveryPressure();  // °C
+double dewPoint = fgSystem.getDewPoint();  // °C
 
 // Get actual superheat
-double superheat = fgSystem.getSuperheatC();  // °C
+double superheat = fgSystem.getSuperheat();  // °C
 
 // Check gas turbine requirement (>25°C superheat)
 if (superheat < 25.0) {
@@ -263,10 +284,10 @@ Pressure letdown causes Joule-Thomson cooling:
 
 ```java
 // Get JT cooling across letdown valve
-double jtCooling = fgSystem.getJTCooling();  // °C (negative = cooling)
+double jtCooling = fgSystem.getJTCooling();  // °C (positive = cooling)
 
 System.out.println("JT cooling: " + jtCooling + " °C");
-// Typical: -5 to -15°C depending on composition and pressure drop
+// Typical: 5 to 20°C depending on composition and pressure drop
 ```
 
 ---
@@ -286,7 +307,7 @@ System.out.println("JT cooling: " + jtCooling + " °C");
 |--------|-------------|
 | `setInletStream(StreamInterface)` | Set fuel gas source |
 | `setOutletPressure(double)` | Set delivery pressure (barg) |
-| `setOutletTemperature(double)` | Set delivery temperature (°C) |
+| `setOutletTemperature(double)` | Set lowest delivery temperature (°C); superheat can require more |
 | `addConsumer(String, ConsumerType, double)` | Add consumer (name, type, flow kg/hr) |
 | `setTotalDemand(double)` | Set total fuel gas demand (kg/hr) |
 
@@ -296,11 +317,12 @@ System.out.println("JT cooling: " + jtCooling + " °C");
 |--------|-------------|
 | `getJTCooling()` | Get JT temperature drop (°C) |
 | `getHeaterDutyKW()` | Get required heater duty (kW) |
-| `getDewPointC()` | Get dew point at delivery (°C) |
-| `getSuperheatC()` | Get superheat above dew point (°C) |
+| `getDewPoint()` | Get dew point at delivery (°C) |
+| `getSuperheat()` | Get superheat above dew point (°C) |
 | `getWobbeIndex()` | Get Wobbe Index (MJ/Sm³) |
-| `getLHV()` | Get Lower Heating Value (MJ/kg) |
-| `getLHV(String unit)` | Get LHV in specified unit |
+| `getLowerHeatingValue()` | Get Lower Heating Value (MJ/kg) |
+| `getKnockoutLiquidStream()` | Get liquid removed after letdown, null when dry |
+| `getRequiredInletFlow()` | Get gas needed to cover demand and removed liquid (kg/hr) |
 | `getOutletStream()` | Get conditioned fuel gas stream |
 | `toJson()` | Get full results as JSON |
 
@@ -311,7 +333,7 @@ System.out.println("JT cooling: " + jtCooling + " °C");
 | `addConsumer(String, ConsumerType, double)` | Add fuel gas consumer |
 | `getConsumers()` | Get list of consumers |
 | `getTotalDemand()` | Get total demand (kg/hr) |
-| `getConsumerDemand(String)` | Get specific consumer demand |
+| `addConsumer(GasTurbineUnit)` | Add a turbine whose demand follows its load |
 
 ---
 
