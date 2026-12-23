@@ -7,6 +7,11 @@ import org.junit.jupiter.api.Test;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.processmodel.JsonProcessBuilder;
+import neqsim.process.processmodel.SimulationResult;
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * Tests for solving a well and flowline network from one JSON definition.
@@ -226,5 +231,95 @@ class WellNetworkJsonSolverTest {
     assertEquals(60, process.getAsJsonObject("fluid").get("pressure").getAsDouble(), 1e-6);
     assertEquals(line.get("flow_kg_s").getAsDouble() * 3600, process.getAsJsonArray("process").get(0).getAsJsonObject()
         .getAsJsonObject("properties").getAsJsonArray("flowRate").get(0).getAsDouble(), 1e-4);
+  }
+
+  /**
+   * Create one oil well on a thermal flowline, with petroleum cuts in the network fluid.
+   *
+   * @return definition as a JSON object
+   */
+  private static JsonObject oilWithCuts() {
+    return JsonParser.parseString("{'exportArrivals':true,'fluid':{'model':'SRK','temperature_C':80,"
+        + "'pressure_bara':150,'components':{'methane':0.45,'propane':0.10},'tbpFractions':["
+        + "{'name':'C7','moleFraction':0.20,'molarMass_kg_mol':0.100,'density_g_cm3':0.74},"
+        + "{'name':'C15+','moleFraction':0.25,'molarMass_kg_mol':0.210,'density_g_cm3':0.83}]},"
+        + "'settings':{'tolerance_Pa':50,'thermal':true},"
+        + "'nodes':[{'name':'well','type':'source','pressure_bara':65,'temperature_C':80},"
+        + "{'name':'T','type':'template'},{'name':'host','type':'sink','pressure_bara':50}],"
+        + "'elements':[{'name':'a','type':'pipe','from':'well','to':'T','length_m':2000,'diameter_m':0.15},"
+        + "{'name':'b','type':'pipe','from':'T','to':'host','length_m':2000,'diameter_m':0.15}]}").getAsJsonObject();
+  }
+
+  /** Cuts reach the solved fluid, and the arrival can be loaded again with the same density (NeqSim-Colab #624). */
+  @Test
+  void petroleumCutsAreUsedAndExported() {
+    JsonObject input = oilWithCuts();
+    LoopedPipeNetwork network = WellNetworkJsonSolver.build(input);
+    SystemInterface template = network.getFluidTemplate();
+    assertEquals(4, template.getNumberOfComponents());
+    assertEquals(0.210, template.getComponent("C15_PC").getMolarMass(), 1e-12);
+    assertEquals(0.25, template.getComponent("C15_PC").getz(), 1e-12);
+
+    JsonObject result = JsonParser.parseString(WellNetworkJsonSolver.solve(input.toString())).getAsJsonObject();
+    assertEquals("success", result.get("status").getAsString(), result::toString);
+    JsonObject arrival = named(result.getAsJsonArray("nodes"), "host").getAsJsonObject("arrivalProcess");
+    JsonObject fluid = arrival.getAsJsonObject("fluid");
+    assertEquals(2, fluid.getAsJsonObject("components").size());
+    JsonArray cuts = fluid.getAsJsonArray("tbpFractions");
+    assertEquals(2, cuts.size());
+    assertEquals("C15", cuts.get(1).getAsJsonObject().get("name").getAsString());
+
+    SimulationResult process = new JsonProcessBuilder().build(arrival.toString());
+    assertTrue(process.isSuccess(), process::toString);
+    StreamInterface feed = (StreamInterface) process.getProcessSystem().getUnit("Arrival");
+    feed.run();
+    SystemInterface expected = template.clone();
+    expected.setTemperature(feed.getTemperature("K"));
+    expected.setPressure(feed.getPressure("bara"));
+    new ThermodynamicOperations(expected).TPflash();
+    expected.initProperties();
+    assertTrue(expected.hasPhaseType("oil"));
+    assertEquals(expected.getPhase("oil").getDensity("kg/m3"), feed.getFluid().getPhase("oil").getDensity("kg/m3"),
+        1e-3);
+  }
+
+  /** Wells with different amounts of the same cuts mix on a component basis. */
+  @Test
+  void wellsWithDifferentCutAmountsMix() {
+    JsonObject input = oilWithCuts();
+    JsonObject lean = input.getAsJsonObject("fluid").deepCopy();
+    lean.getAsJsonObject("components").addProperty("methane", 0.80);
+    lean.getAsJsonArray("tbpFractions").get(0).getAsJsonObject().addProperty("moleFraction", 0.06);
+    lean.getAsJsonArray("tbpFractions").get(1).getAsJsonObject().addProperty("moleFraction", 0.04);
+    JsonObject fluids = new JsonObject();
+    fluids.add("lean", lean);
+    input.add("fluids", fluids);
+    input.getAsJsonArray("nodes").add(JsonParser.parseString(
+        "{'name':'well 2','type':'source','pressure_bara':65,'temperature_C':80,'fluid':'lean'}"));
+    input.getAsJsonArray("elements").add(JsonParser
+        .parseString("{'name':'c','type':'pipe','from':'well 2','to':'T','length_m':2000,'diameter_m':0.15}"));
+    LoopedPipeNetwork network = WellNetworkJsonSolver.build(input);
+    network.run();
+    double mixed = network.getNodeFluid("T").getComponent("C15_PC").getz();
+    assertTrue(mixed > 0.05 && mixed < 0.24, "C15 fraction after mixing " + mixed);
+  }
+
+  /** Incomplete cuts and petroleum formats that the network cannot read are refused instead of ignored. */
+  @Test
+  void invalidPetroleumInputIsRefused() {
+    JsonObject negative = oilWithCuts();
+    negative.getAsJsonObject("fluid").getAsJsonArray("tbpFractions").get(0).getAsJsonObject()
+        .addProperty("density_g_cm3", -1.0);
+    assertTrue(WellNetworkJsonSolver.solve(negative.toString()).contains("density_g_cm3 of cut"));
+    JsonObject duplicate = oilWithCuts();
+    duplicate.getAsJsonObject("fluid").getAsJsonArray("tbpFractions").get(0).getAsJsonObject().addProperty("name",
+        "C15");
+    assertTrue(WellNetworkJsonSolver.solve(duplicate.toString()).contains("Cut names must be unique"));
+    for (String key : new String[] {"plusFraction", "characterizedComponents", "e300", "e300FilePath"}) {
+      JsonObject other = oilWithCuts();
+      other.getAsJsonObject("fluid").add(key, new JsonObject());
+      String reply = WellNetworkJsonSolver.solve(other.toString());
+      assertTrue(reply.contains("INVALID_DEFINITION") && reply.contains("does not support " + key), reply);
+    }
   }
 }

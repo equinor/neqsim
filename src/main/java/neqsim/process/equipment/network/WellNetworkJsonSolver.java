@@ -17,6 +17,7 @@ import neqsim.process.equipment.network.LoopedPipeNetwork.NetworkPipe;
 import neqsim.process.equipment.network.LoopedPipeNetwork.PipeModelType;
 import neqsim.process.equipment.network.LoopedPipeNetwork.SolverType;
 import neqsim.process.equipment.network.LoopedPipeNetwork.TubingModel;
+import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
@@ -382,10 +383,10 @@ public final class WellNetworkJsonSolver {
   /**
    * Create a fluid from its JSON definition.
    *
-   * @param fluid definition with {@code components}; optional {@code model} (SRK, PR or CPA), {@code temperature_C},
-   * {@code pressure_bara} and {@code multiPhaseCheck}
+   * @param fluid definition with {@code components}; optional {@code tbpFractions}, {@code model} (SRK, PR or CPA),
+   * {@code temperature_C}, {@code pressure_bara} and {@code multiPhaseCheck}
    * @return initialized fluid with the classic mixing rule, or mixing rule 10 for CPA
-   * @throws IllegalArgumentException if the model is unsupported or no component is given
+   * @throws IllegalArgumentException if the model is unsupported, no component is given or a cut is invalid
    */
   private static SystemInterface createFluid(JsonObject fluid) {
     require(fluid, "components", "fluid");
@@ -409,6 +410,7 @@ public final class WellNetworkJsonSolver {
     for (Map.Entry<String, JsonElement> component : components.entrySet()) {
       system.addComponent(component.getKey(), finiteNumber(components, component.getKey()));
     }
+    addPetroleumCuts(system, fluid, model);
     if ("CPA".equals(model)) {
       system.setMixingRule(10);
     } else {
@@ -417,6 +419,41 @@ public final class WellNetworkJsonSolver {
     system.setMultiPhaseCheck(!fluid.has("multiPhaseCheck") || fluid.get("multiPhaseCheck").getAsBoolean());
     system.init(0);
     return system;
+  }
+
+  /**
+   * Add the TBP fractions of a fluid definition, in the format of the {@code runProcess} fluid block.
+   *
+   * @param system fluid with the light components
+   * @param fluid fluid definition; {@code moleFraction} of each cut is on the same basis as {@code components}
+   * @param model equation of state, SRK, PR or CPA
+   * @throws IllegalArgumentException if a cut is invalid or the definition uses another petroleum format
+   */
+  private static void addPetroleumCuts(SystemInterface system, JsonObject fluid, String model) {
+    for (String key : new String[] {"plusFraction", "characterizedComponents", "e300", "e300FilePath"}) {
+      if (fluid.has(key)) {
+        throw new IllegalArgumentException("A network fluid does not support " + key + "; use tbpFractions");
+      }
+    }
+    if (!fluid.has("tbpFractions")) {
+      return;
+    }
+    system.getCharacterization().setTBPModel("PR".equals(model) ? "PedersenPR" : "PedersenSRK");
+    for (JsonElement item : fluid.getAsJsonArray("tbpFractions")) {
+      JsonObject cut = item.getAsJsonObject();
+      String name = text(cut, "name", "tbpFractions entry").replaceFirst("[+]$", "");
+      for (String key : new String[] {"moleFraction", "molarMass_kg_mol", "density_g_cm3"}) {
+        require(cut, key, "cut '" + name + "'");
+        if (finiteNumber(cut, key) <= 0.0) {
+          throw new IllegalArgumentException(key + " of cut '" + name + "' must be positive");
+        }
+      }
+      if (name.isEmpty() || system.hasComponent(name + "_PC")) {
+        throw new IllegalArgumentException("Cut names must be unique and nonempty: '" + name + "'");
+      }
+      system.addTBPfraction(name, finiteNumber(cut, "moleFraction"), finiteNumber(cut, "molarMass_kg_mol"),
+          finiteNumber(cut, "density_g_cm3"));
+    }
   }
 
   /**
@@ -737,10 +774,24 @@ public final class WellNetworkJsonSolver {
     fluid.addProperty("pressure", stream.getPressure("bara"));
     JsonObject composition = new JsonObject();
     SystemInterface system = stream.getFluid();
+    JsonArray cuts = new JsonArray();
     for (int i = 0; i < system.getNumberOfComponents(); i++) {
-      composition.addProperty(system.getComponent(i).getComponentName(), system.getComponent(i).getz());
+      ComponentInterface component = system.getComponent(i);
+      if (component.isIsTBPfraction()) {
+        JsonObject cut = new JsonObject();
+        cut.addProperty("name", component.getComponentName().replaceFirst("_PC$", ""));
+        cut.addProperty("moleFraction", component.getz());
+        cut.addProperty("molarMass_kg_mol", component.getMolarMass());
+        cut.addProperty("density_g_cm3", component.getNormalLiquidDensity());
+        cuts.add(cut);
+      } else {
+        composition.addProperty(component.getComponentName(), component.getz());
+      }
     }
     fluid.add("components", composition);
+    if (cuts.size() > 0) {
+      fluid.add("tbpFractions", cuts);
+    }
     JsonObject process = new JsonObject();
     process.add("fluid", fluid);
     JsonArray rate = new JsonArray();
