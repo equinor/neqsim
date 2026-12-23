@@ -1441,6 +1441,9 @@ public class JsonProcessExporter {
       if (accelerationMethod != null) {
         props.addProperty("accelerationMethod", accelerationMethod.name());
       }
+      if (recycle.isFlowAcceleration()) {
+        props.addProperty("flowAcceleration", true);
+      }
       props.addProperty("wegsteinQMin", recycle.getWegsteinQMin());
       props.addProperty("wegsteinQMax", recycle.getWegsteinQMax());
       props.addProperty("wegsteinDelayIterations", recycle.getWegsteinDelayIterations());

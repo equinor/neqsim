@@ -856,6 +856,7 @@ class JsonProcessExporterTest {
     recycle.setPriority(12);
     recycle.setMaxIterations(24);
     recycle.setAccelerationMethod(AccelerationMethod.WEGSTEIN);
+    recycle.setFlowAcceleration(true);
     recycle.setWegsteinQMin(-3.0);
     recycle.setWegsteinQMax(0.25);
     recycle.setWegsteinDelayIterations(4);
@@ -882,6 +883,7 @@ class JsonProcessExporterTest {
     assertEquals(0.33, rebuilt.getTemperatureTolerance(), 1.0e-12);
     assertEquals(0.44, rebuilt.getPressureTolerance(), 1.0e-12);
     assertEquals(12, rebuilt.getPriority());
+    assertTrue(rebuilt.isFlowAcceleration());
     assertEquals(24, rebuilt.getMaxIterations());
     assertEquals(AccelerationMethod.WEGSTEIN, rebuilt.getAccelerationMethod());
     assertEquals(-3.0, rebuilt.getWegsteinQMin(), 1.0e-12);

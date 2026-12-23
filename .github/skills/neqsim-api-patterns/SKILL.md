@@ -982,7 +982,8 @@ recycle.setFlowTolerance(1e-3);          // flow convergence (default 1e-2)
 recycle.setTemperatureTolerance(1e-3);   // temperature convergence
 recycle.setCompositionTolerance(1e-3);   // composition convergence
 recycle.setPriority(50);                 // lower = solved first (default 100)
-recycle.setAccelerationMethod("Wegstein"); // or "Direct Substitution", "Broyden"
+recycle.setAccelerationMethod(AccelerationMethod.WEGSTEIN); // or DIRECT_SUBSTITUTION, BROYDEN
+recycle.setFlowAcceleration(true);       // also extrapolate the return flow, for loops that return most of their flow
 ```
 
 **Priority-based nesting:** Set lower priority numbers on inner recycle loops.
