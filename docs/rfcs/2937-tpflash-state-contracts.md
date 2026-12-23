@@ -236,8 +236,8 @@ provenance. Derivative and solver failures must not be concealed by discarding d
 - Proposal PR [#4331](https://github.com/equinor/neqsim/pull/4331) merged under
   the prior process without recording acceptance. Existing work includes
   #4306 and #4320; that does not establish completion of the full NRC scope.
-- ACCEPTED by the merge of the historical NRC reconciliation change; its PR
-  and merge timestamp are available in this file's Git history. Previously
+- ACCEPTED by the merge of [reconciliation PR #6288](https://github.com/equinor/neqsim/pull/6288);
+  its merge timestamp is the decision date. Previously
   unrecorded independent reviewers, final implementation tree and
   compatibility/release classification are not inferred by acceptance.
   Acceptance does not establish method or engineering qualification.

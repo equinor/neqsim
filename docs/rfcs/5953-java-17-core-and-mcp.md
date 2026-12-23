@@ -91,8 +91,8 @@ clients to pin the last compatible release until a corrective release is ready.
 
 The proposal was merged in [#6212](https://github.com/equinor/neqsim/pull/6212)
 under the prior process without recording acceptance. ACCEPTED by the merge of
-the historical NRC reconciliation change; its PR and merge timestamp are
-available in this file's Git history. Java 8 support was removed by
+[reconciliation PR #6288](https://github.com/equinor/neqsim/pull/6288); its
+merge timestamp is the decision date. Java 8 support was removed by
 [#6225](https://github.com/equinor/neqsim/pull/6225), before the proposal merged;
 that alone does not establish completion of every distribution and release gate.
 Independent compatibility review, release authorization and engineering

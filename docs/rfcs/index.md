@@ -7,7 +7,8 @@ Follow the [NRC process](../development/rfc-process.md) and
 [repository governance](../../GOVERNANCE.md). An accepting NRC pull request
 records acceptance when merged into the default branch. The eight historical
 proposals below were merged under the earlier process and are accepted by the
-merge of this reconciliation change, not retroactively by their proposal merges.
+merge of [reconciliation PR #6288](https://github.com/equinor/neqsim/pull/6288),
+not retroactively by their proposal merges.
 Their decision records retain the original proposal links and implementation
 limits. Acceptance is architectural agreement, not implementation completion
 or engineering-method qualification.

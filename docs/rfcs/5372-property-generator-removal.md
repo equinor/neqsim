@@ -118,7 +118,7 @@ do not replace immutable published artifacts.
 
 The proposal was merged in [#6284](https://github.com/equinor/neqsim/pull/6284)
 under the prior process without recording acceptance. ACCEPTED by the merge of
-the historical NRC reconciliation change; its PR and merge timestamp are
-available in this file's Git history. The removal is not implemented by this
+[reconciliation PR #6288](https://github.com/equinor/neqsim/pull/6288); its
+merge timestamp is the decision date. The removal is not implemented by this
 decision. Independent implementation review, migration evidence and release
 approval remain separate requirements.

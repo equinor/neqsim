@@ -149,7 +149,7 @@ historical failed test and study evidence; a code revert does not qualify a plan
 
 - 2026-11-07: PROPOSED; proposal PR [#4905](https://github.com/equinor/neqsim/pull/4905)
   merged under the prior process without recording acceptance.
-- ACCEPTED by the merge of the historical NRC reconciliation change; its PR
-  and merge timestamp are available in this file's Git history. This does not
+- ACCEPTED by the merge of [reconciliation PR #6288](https://github.com/equinor/neqsim/pull/6288);
+  its merge timestamp is the decision date. This does not
   establish completion of the full scope. Independent human approvals, release
   decision and industrial qualification were not recorded by the proposal.

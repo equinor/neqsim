@@ -183,7 +183,7 @@ a corrected source is published under a new dataset identity with migration note
   the prior process without recording acceptance. Implementation PR #3249
   merged before that proposal; its full contract conformance remains to be
   reconciled as noted above.
-- ACCEPTED by the merge of the historical NRC reconciliation change; its PR
-  and merge timestamp are available in this file's Git history. Independent
+- ACCEPTED by the merge of [reconciliation PR #6288](https://github.com/equinor/neqsim/pull/6288);
+  its merge timestamp is the decision date. Independent
   domain review, compatibility and release decisions, and implementation
   evidence are not inferred from that acceptance.

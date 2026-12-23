@@ -180,8 +180,8 @@ shared registry.
 - Proposal PR [#4046](https://github.com/equinor/neqsim/pull/4046) merged under
   the prior process without recording acceptance. #3801 is a prerequisite, not
   evidence that the full shared registry has been implemented.
-- ACCEPTED by the merge of the historical NRC reconciliation change; its PR
-  and merge timestamp are available in this file's Git history. Independent
+- ACCEPTED by the merge of [reconciliation PR #6288](https://github.com/equinor/neqsim/pull/6288);
+  its merge timestamp is the decision date. Independent
   thermodynamics review, two maintainer approvals for incompatible public
   behavior, release/versioning, and migration and test evidence remain
   implementation and release requirements; they are not inferred here.

@@ -511,8 +511,8 @@ and do not by themselves qualify an implementation.
 - 2026-09-20: PROPOSED in response to issue #3860.
 - Proposal PR [#3861](https://github.com/equinor/neqsim/pull/3861) merged under
   the prior process without recording acceptance.
-- ACCEPTED by the merge of the historical NRC reconciliation change; its PR
-  and merge timestamp are available in this file's Git history. This does not
+- ACCEPTED by the merge of [reconciliation PR #6288](https://github.com/equinor/neqsim/pull/6288);
+  its merge timestamp is the decision date. This does not
   establish implementation completion, independent domain review or
   qualification. Each implementation layer retains its own review and
   evidence gates.

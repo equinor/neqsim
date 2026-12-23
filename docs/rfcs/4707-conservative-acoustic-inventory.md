@@ -187,7 +187,7 @@ checkpoint provenance and do not claim interchangeability between methods.
   the prior process without recording acceptance. Implementation PR
   [#4724](https://github.com/equinor/neqsim/pull/4724) subsequently merged;
   its merge is not a plant qualification.
-- ACCEPTED by the merge of the historical NRC reconciliation change; its PR
-  and merge timestamp are available in this file's Git history. Earlier
+- ACCEPTED by the merge of [reconciliation PR #6288](https://github.com/equinor/neqsim/pull/6288);
+  its merge timestamp is the decision date. Earlier
   owner acknowledgment, independent domain/contract review and release/major
   version classification remain unrecorded.
