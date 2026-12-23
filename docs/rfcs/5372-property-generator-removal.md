@@ -5,7 +5,7 @@ description: "Proposed NeqSim 4.0 removal and migration path for the legacy PT p
 
 # NRC-5372: Retire the legacy PropertyGenerator API
 
-- Status: ACCEPTED
+- Status: PROPOSED
 - Owners: @EvenSol, @fannemel (shared Java utilities)
 - Created: 2026-12-23
 - Target release: 4.0
@@ -30,8 +30,8 @@ the current source tree has no production call sites.
 
 ## Decision
 
-Remove `PropertyGenerator` on the 4.0 major release line. Recommend
-`propertyFlash` for fixed-composition bulk PT sweeps,
+Subject to acceptance of this NRC, remove `PropertyGenerator` on the 4.0 major
+release line. Recommend `propertyFlash` for fixed-composition bulk PT sweeps,
 and a direct TP flash followed by `SystemProperties` for a single point.
 This proposal does not implement the removal. The separately reviewed
 implementation must link to the accepted NRC and provide migration and release
@@ -116,9 +116,6 @@ do not replace immutable published artifacts.
 
 ## Decision record
 
-The proposal was merged in [#6284](https://github.com/equinor/neqsim/pull/6284)
-under the prior process without recording acceptance. ACCEPTED by the merge of
-[reconciliation PR #6288](https://github.com/equinor/neqsim/pull/6288); its
-merge timestamp is the decision date. The removal is not implemented by this
-decision. Independent implementation review, migration evidence and release
-approval remain separate requirements.
+PROPOSED. No acceptance, independent review or release approval is recorded.
+Record the decision, date, responsible reviewers and outstanding conditions
+here before linking an implementation to an accepted NRC.

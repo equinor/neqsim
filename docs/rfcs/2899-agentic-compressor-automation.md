@@ -5,16 +5,17 @@ description: "Proposed native control, fixed-step compressor study, configuratio
 
 # NRC-2899: Agentic compressor automation and native P&ID feedback
 
-- Status: ACCEPTED
+- Status: PROPOSED
 - Owners: @EvenSol; independent process, controls, safety and exchange reviewers to be recorded
 - Created: 2026-11-07
 - Target release: UNPLANNED; compatibility classification pending owner review
 - Tracking: [#2899](https://github.com/equinor/neqsim/issues/2899), [#2911](https://github.com/equinor/neqsim/issues/2911)
 - Baseline: `d8c9354ab490564c3c2220b8f735c645cd575c79`
 
-Acceptance records the architecture, not implementation completion, release,
-engineering or construction approval. Changes to public contracts must still
-satisfy the [NRC process](../development/rfc-process.md) and their own review gates.
+This proposal is **not accepted**. Keep it in a proposal-only draft pull request,
+separate from the tested implementation candidate. Neither draft provides merge,
+release, engineering or construction approval. Follow the
+[NRC process](../development/rfc-process.md) before changing a public contract.
 
 ## Context and problem
 
@@ -33,7 +34,7 @@ paths bypassing the declared cracking threshold. These are tracked in
 
 ## Decision
 
-The decision is:
+The following decision is proposed:
 
 1. Add a reusable, explicitly scoped compressor study and public orchestration
    entrypoint. Use native finite suction/discharge vessels, map compressor,
@@ -147,9 +148,5 @@ historical failed test and study evidence; a code revert does not qualify a plan
 
 ## Decision record
 
-- 2026-11-07: PROPOSED; proposal PR [#4905](https://github.com/equinor/neqsim/pull/4905)
-  merged under the prior process without recording acceptance.
-- ACCEPTED by the merge of [reconciliation PR #6288](https://github.com/equinor/neqsim/pull/6288);
-  its merge timestamp is the decision date. This does not
-  establish completion of the full scope. Independent human approvals, release
-  decision and industrial qualification were not recorded by the proposal.
+- 2026-11-07: PROPOSED. No owner acceptance, independent human approval, release
+  decision or industrial qualification has been recorded.

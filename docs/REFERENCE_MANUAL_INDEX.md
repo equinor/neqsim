@@ -671,10 +671,10 @@ See the [property method alignment audit](physical_properties/method_alignment_a
 | Document | Path | Description |
 | --- | --- | --- |
 | NeqSim Requests for Comments | [docs/rfcs/index.md](rfcs/index.md) | Architecture proposals, recorded decisions and qualification boundaries |
-| NRC-2937: TP-flash state contracts | [docs/rfcs/2937-tpflash-state-contracts.md](rfcs/2937-tpflash-state-contracts.md) | Accepted shared fluid, hydrate and process-consumer contracts |
+| NRC-2937: TP-flash state contracts | [docs/rfcs/2937-tpflash-state-contracts.md](rfcs/2937-tpflash-state-contracts.md) | Proposed shared fluid, hydrate and process-consumer contracts; not accepted |
 | NRC-4707: Safety Shutdown acoustic inventory | [docs/rfcs/4707-conservative-acoustic-inventory.md](rfcs/4707-conservative-acoustic-inventory.md) | Accepted conservative characteristics and checkpoint migration |
-| NRC-5372: Retire the legacy PropertyGenerator API | [docs/rfcs/5372-property-generator-removal.md](rfcs/5372-property-generator-removal.md) | Accepted 4.0 API removal, property mapping and migration gates |
-| NRC-5953: NeqSim 4.0 Java 17 library and MCP distribution | [docs/rfcs/5953-java-17-core-and-mcp.md](rfcs/5953-java-17-core-and-mcp.md) | Accepted ownership, packaging and migration |
+| NRC-5372: Retire the legacy PropertyGenerator API | [docs/rfcs/5372-property-generator-removal.md](rfcs/5372-property-generator-removal.md) | Proposed 4.0 API removal, property mapping and migration gates; not accepted |
+| NRC-5953: NeqSim 4.0 Java 17 library and MCP distribution | [docs/rfcs/5953-java-17-core-and-mcp.md](rfcs/5953-java-17-core-and-mcp.md) | Proposed ownership, packaging and migration |
 | **Engineering Hub** | [docs/engineering/index.md](engineering/index.md) | **Dedicated entry point for design cases, closed-loop sizing, discipline verification, safety, handover, and lifecycle evidence** |
 | **Engineering Guide** | [docs/engineering/guide.md](engineering/guide.md) | **Practical, gated workflow from a validated process model to review-ready deliverables** |
 | **Current Engineering Capabilities** | [docs/engineering/current-capabilities.md](engineering/current-capabilities.md) | **Implemented entry points, discipline coverage, qualification layers, readiness levels, and accountable-review boundaries** |

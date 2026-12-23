@@ -5,7 +5,7 @@ description: "Proposed ownership of reusable Java APIs and MCP runners, release 
 
 # NRC-5953: NeqSim 4.0 Java 17 library and MCP distribution
 
-- Status: ACCEPTED
+- Status: PROPOSED
 - Owners: @EvenSol (NeqSim and MCP), @fannemel (shared Java build)
 - Created: 2026-12-21
 - Target release: 4.0
@@ -90,10 +90,10 @@ clients to pin the last compatible release until a corrective release is ready.
 ## Decision record
 
 The proposal was merged in [#6212](https://github.com/equinor/neqsim/pull/6212)
-under the prior process without recording acceptance. ACCEPTED by the merge of
-[reconciliation PR #6288](https://github.com/equinor/neqsim/pull/6288); its
-merge timestamp is the decision date. Java 8 support was removed by
-[#6225](https://github.com/equinor/neqsim/pull/6225), before the proposal merged;
-that alone does not establish completion of every distribution and release gate.
-Independent compatibility review, release authorization and engineering
-qualification are not inferred from acceptance.
+under the prior process without recording acceptance. Java 8 support was removed
+by [#6225](https://github.com/equinor/neqsim/pull/6225), and the agentic module
+was consolidated into the MCP server by [#6224](https://github.com/equinor/neqsim/pull/6224).
+Reusable validation and benchmark classes remain in the MCP server rather than
+the core library, so the complete proposed boundary is not yet implemented.
+Status remains PROPOSED; independent compatibility review and release
+authorization are not inferred from the merged work.

@@ -5,7 +5,7 @@ description: Proposal for consistent flow-rate conversions across NeqSim's unit,
 
 # NRC-2998: Shared flow-rate unit registry and explicit physical bases
 
-- Status: ACCEPTED
+- Status: PROPOSED
 - Owners: @EvenSol (thermodynamics, process, and repository fallback); independent maintainers and a thermodynamics domain reviewer required
 - Created: 2026-09-27
 - Target release: UNPLANNED; behavior changes require a major contract boundary
@@ -177,11 +177,6 @@ shared registry.
   `ac110f19e25cc66b8f6f5d3656a9f9bb7f3906db`. The reviewers must resolve
   gallon/barrel basis, component volume semantics, and multiphase actual
   volume before the implementation changes existing numerical results.
-- Proposal PR [#4046](https://github.com/equinor/neqsim/pull/4046) merged under
-  the prior process without recording acceptance. #3801 is a prerequisite, not
-  evidence that the full shared registry has been implemented.
-- ACCEPTED by the merge of [reconciliation PR #6288](https://github.com/equinor/neqsim/pull/6288);
-  its merge timestamp is the decision date. Independent
-  thermodynamics review, two maintainer approvals for incompatible public
-  behavior, release/versioning, and migration and test evidence remain
-  implementation and release requirements; they are not inferred here.
+- Acceptance requires the subsystem owner, independent thermodynamics
+  reviewer, two maintainer approvals for the incompatible public behavior,
+  release/versioning decision, and documented migration and test plan.
