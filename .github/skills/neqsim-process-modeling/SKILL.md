@@ -262,6 +262,9 @@ plant.setAutoRecycles(True)             # or let run()/runUntilConverged() do it
   (never pin `setAccelerationMethod(...)` — that sets `accelerationMethodExplicit` and
   disables the self-upgrade) plus an absolute flow tolerance at 1e-6 of the area's
   largest flow, so a near-zero leg converges on absolute change.
+- Condensate returns that flash off again in a hot separator converge slowly in the return
+  **flow**. Use `setAccelerationMethod(AccelerationMethod.WEGSTEIN)` with
+  `setFlowAcceleration(true)` there; Wegstein alone extrapolates only the composition.
 - Self-seeding (runs once when streams have no fluid) and idempotent — call order is
   not your problem, repeat calls insert nothing.
 - Only `Mixer` and `Manifold` inlets are tearable (`replaceStream(int, StreamInterface)`).
