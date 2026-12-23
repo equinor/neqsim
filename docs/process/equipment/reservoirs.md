@@ -239,8 +239,10 @@ double waterCut = reservoir.getOilProducer(0).getWaterCut();
 double gor = reservoir.getOilProducer(0).getGOR();
 ```
 
-The flowing volume fractions are `(kr/mu)` of each phase divided by the sum, with tank saturations and NeqSim phase
-viscosities. Gravity, capillary pressure and coning are not included. The residual oil saturation with three phases is the
+The Corey model uses the tank's volume basis for phase saturations. By default it uses untranslated EOS volumes.
+With `setUseCorrectedVolume(true)` before `setReservoirFluid`, 6 million m³ of oil and 4 million m³ of water
+give a water saturation of 0.40 on the corrected basis. The flowing volume fractions are each phase's
+`kr/mu` divided by the sum across mobile phases, using NeqSim phase viscosities. Gravity, capillary pressure and coning are not included. The residual oil saturation with three phases is the
 average of `Sorw` and `Sorg`, weighted by mobile water and gas. The stream keeps its molar rate between steps when the
 rate is not set again.
 
