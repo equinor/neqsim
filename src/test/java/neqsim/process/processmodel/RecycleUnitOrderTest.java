@@ -101,9 +101,9 @@ class RecycleUnitOrderTest extends NeqSimTest {
     exportHeater = new Heater("export heater", oilHeater.getOutletStream());
     exportHeater.setOutTemperature(360.15);
 
-    List<ProcessEquipmentInterface> units = new ArrayList<>(Arrays.asList(feed, tear, letdown, crudeHeater,
-        lpSeparator, lpCooler, lpScrubber, compressor, mpCooler, mpScrubber, lpValve, mpValve, mixer, recycle,
-        oilHeater, exportHeater));
+    List<ProcessEquipmentInterface> units = new ArrayList<>(
+        Arrays.asList(feed, tear, letdown, crudeHeater, lpSeparator, lpCooler, lpScrubber, compressor, mpCooler,
+            mpScrubber, lpValve, mpValve, mixer, recycle, oilHeater, exportHeater));
     if (!ordered) {
       units.remove(mixer);
       units.add(units.indexOf(lpValve), mixer);
