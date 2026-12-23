@@ -37,6 +37,17 @@ above available to it. `ProcessSystem.makeRecycles()` and `ProcessModel.makeRecy
 implicit loops and close them with tuned recycles - see
 [Automatic recycle insertion](../process/controllers.md#automatic-recycle-insertion).
 
+### Unit order and convergence
+
+Add units in calculation order: each unit after the units that feed it, and the `Recycle` last. Each pass then uses the
+current tear stream everywhere, and the loop converges in the fewest passes.
+
+`ProcessSystem` also handles units that were added too early, for example a `Mixer` added before the valves that feed
+it. Such a unit reads the previous pass, so the recycle can compare two old states and look converged while the mass
+balance is open. The solver counts the delayed connections on the worst path and requires that many extra converged
+passes before it accepts the solution. Units downstream of the loops are repeated in the same way. The result is the
+same as in calculation order, but a loop with one delayed connection can need about twice as many passes.
+
 ---
 
 ## Understanding Recycles
