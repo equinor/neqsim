@@ -75,12 +75,13 @@ stand-alone `PipeHagedornBrown` within 0.5 bar; linear VFP table reproduced to 0
   temperatures from `getNodeFluid(name)`. Expect the coupled solve to take minutes with correlation models.
 - Report the hydraulic model with every rate. On one 8 inch, 6 km wellstream line Beggs-Brill gave 46.5 bar and the
   two-fluid model 26.2 bar; Darcy-Weisbach with the template density gave a 19 % higher field rate than Beggs-Brill.
+- Petroleum cuts in a JSON network go in `fluid.tbpFractions`. Versions up to 3.32.0 ignored them without a message, so
+  check the composition in `arrivalProcess`.
 - `WellNetworkJsonSolver.solve(json)` builds and solves a network from one JSON definition (fluid, nodes,
   elements with `wellIPR`, `tubing`, `choke`, `pipe`) and returns status, node pressures and temperatures, element
   rates and well states (`FLOWING`, `NO_FLOW`, `CROSS_FLOW`). Through MCP call it with `runCapability`
   `action: "invoke"`; that route has a 5 s limit, so keep to `SIMPLIFIED` tubing and `DARCY_WEISBACH` pipes there.
-  The schema is in `docs/process/equipment/production_well_networks.md`. Petroleum cuts go in `fluid.tbpFractions`;
-  versions up to 3.32.0 ignored them without a message, so check the composition in `arrivalProcess`.
+  The schema is in `docs/process/equipment/production_well_networks.md`.
 - `toJson()`/`fromJson()` now keep inflow parameters and tubing inclination/model. A VFP table must be bound again.
 
 Evidence: `WellNetworkSolverRobustnessTest`, `WellNetworkJsonSolverTest` (synthetic two-well template, 2026-12-09).
