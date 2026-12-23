@@ -1,8 +1,8 @@
 package neqsim.physicalproperties.interfaceproperties.surfacetension;
 
-import neqsim.mathlib.linearalgebra.ApacheCommonsMathLinearAlgebra;
 import neqsim.mathlib.linearalgebra.EjmlLinearAlgebra;
 import neqsim.mathlib.linearalgebra.LinearAlgebraOperations;
+import neqsim.mathlib.linearalgebra.OjAlgoLinearAlgebra;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -15,7 +15,7 @@ public class GTSurfaceTensionSimple extends SurfaceTension {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
   private static final LinearAlgebraOperations ALGEBRA = new EjmlLinearAlgebra();
-  private static final LinearAlgebraOperations COMMONS_MATH = new ApacheCommonsMathLinearAlgebra();
+  private static final LinearAlgebraOperations OJALGO = new OjAlgoLinearAlgebra();
 
   /** True only after every integration step succeeds. */
   private boolean profileComplete;
@@ -265,7 +265,7 @@ public class GTSurfaceTensionSimple extends SurfaceTension {
         }
         double[] ans2 = null;
         if (localSystem.getPhase(0).getNumberOfComponents() > 1) {
-          ans2 = COMMONS_MATH.solve(fmatrix, bmatrix);
+          ans2 = OJALGO.solve(fmatrix, bmatrix);
           for (double update : ans2) {
             GTSurfaceTensionUtils.requireFinite(update, "Newton update");
           }

@@ -224,21 +224,38 @@ public final class OjAlgoLinearAlgebra implements LinearAlgebraOperations {
   /** {@inheritDoc} */
   @Override
   public RealEigenDecomposition eigenDecomposition(double[][] matrix) {
+    RealBlockEigenDecomposition decomposition = realBlockEigenDecomposition(matrix);
+    if (decomposition.hasComplexEigenvalues()) {
+      throw new LinearAlgebraException("Real eigendecomposition requires a real spectrum.");
+    }
+    return new RealEigenDecomposition(decomposition.getRealParts(), decomposition.getVectors());
+  }
+
+  /**
+   * Compute the real block representation of a real matrix with a real or complex spectrum.
+   *
+   * <p>
+   * Columns associated with a complex conjugate pair form a real block basis rather than individual real eigenvectors.
+   *
+   * @param matrix finite square matrix
+   * @return immutable eigenvalue parts and real block basis satisfying {@code A V = V D}
+   * @throws LinearAlgebraException if input is invalid or decomposition fails
+   */
+  public RealBlockEigenDecomposition realBlockEigenDecomposition(double[][] matrix) {
     LinearAlgebraValidation.requireSquareMatrix(matrix, "Matrix");
     R064Store input = toStore(matrix);
     Eigenvalue<Double> eigen = Eigenvalue.R064.make(input, isSymmetric(matrix));
     if (!eigen.decompose(input)) {
       throw new LinearAlgebraException("Eigenvalue decomposition did not converge.");
     }
-    double[] values = new double[matrix.length];
-    for (int index = 0; index < values.length; index++) {
+    double[] real = new double[matrix.length];
+    double[] imaginary = new double[matrix.length];
+    for (int index = 0; index < real.length; index++) {
       ComplexNumber value = eigen.getEigenvalues().get(index);
-      if (value.getImaginary() != 0.0) {
-        throw new LinearAlgebraException("Real eigendecomposition requires a real spectrum.");
-      }
-      values[index] = value.getReal();
+      real[index] = value.getReal();
+      imaginary[index] = value.getImaginary();
     }
-    return new RealEigenDecomposition(values, array(eigen.getV()));
+    return new RealBlockEigenDecomposition(real, imaginary, array(eigen.getV()));
   }
 
   /** {@inheritDoc} */
