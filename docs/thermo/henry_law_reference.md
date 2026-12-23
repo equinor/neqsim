@@ -222,7 +222,13 @@ $$\frac{\mathrm{d}\ln H}{\mathrm{d}T}=\frac{1}{H}\frac{\mathrm{d}H}{\mathrm{d}T}
 
 `PitzerCo2PureWaterPressureAssessmentTest` converts each measured Guo molality
 on its one-kilogram-water basis into a fixed dissolved inventory, then predicts
-the gas-appearance pressure with the current Pitzer/IAPWS reference. The
+the gas-appearance pressure with the current reactive-CO2 Pitzer compatibility
+path. That path selects the legacy database molality-scale Henry reference when
+no complete neutral-interaction family is active; it does not select IAPWS
+merely because the solvent is pure water. The test asserts the live
+`LEGACY_DATABASE` diagnostic and the identity
+$f_{CO_2}^{aq}=m_{CO_2}\gamma_{CO_2}H_m$. It records the independent IAPWS
+saturation reference only as an explicitly labelled counterfactual. The
 eight-point 313.15 K matrix spans 10–120 MPa and reports the pressure residual,
 logarithmic correction and phase-boundary closure diagnostics. It selects or
 fits no pressure term. The full 131-row source family remains frozen, and the

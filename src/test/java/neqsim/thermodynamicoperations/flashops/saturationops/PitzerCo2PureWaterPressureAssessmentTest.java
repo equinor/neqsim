@@ -1,6 +1,7 @@
 package neqsim.thermodynamicoperations.flashops.saturationops;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -8,9 +9,13 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.component.IapwsHenryLaw;
 import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhasePitzer;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.phase.PitzerGasSolubilityDiagnostic;
+import neqsim.thermo.phase.PitzerGasSolubilityDiagnostic.HenryReference;
 import neqsim.thermo.system.SystemPitzer;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -72,7 +77,7 @@ class PitzerCo2PureWaterPressureAssessmentTest {
 
       Map<String, Object> row = NeutralGasBrineQualificationAssessmentTest.record(reference.id(),
           "Guo-Chen-Hu-Lu-Ou-Geng-2014", "CO2", temperature);
-      row.put("model", "PITZER_IAPWS_NO_AQUEOUS_PRESSURE_TERM");
+      row.put("model", "PITZER_LEGACY_DATABASE_HENRY_NO_AQUEOUS_PRESSURE_TERM");
       row.put("observable", "bubble_pressure_bara_at_measured_aqueous_molality");
       row.put("source_role", reference.value("source_role"));
       row.put("selection_role", reference.value("selection_role"));
@@ -91,8 +96,22 @@ class PitzerCo2PureWaterPressureAssessmentTest {
       row.put("source_pressure_co2_gas_fugacity_coefficient", response.sourceGasFugacityCoefficient);
       row.put("source_pressure_co2_gas_fugacity_bara", response.sourceGasFugacity);
       row.put("gas_log_fugacity_pressure_response", response.gasLogFugacityChange);
+      row.put("aqueous_henry_reference", response.aqueousHenryReference.name());
+      row.put("aqueous_legacy_henry_coefficient_bar_kg_per_mol", response.legacyHenryCoefficient);
+      row.put("iapws_saturation_henry_counterfactual_bar_kg_per_mol", response.iapwsHenryCoefficient);
+      row.put("boundary_co2_aqueous_activity_coefficient", response.boundaryAqueousActivityCoefficient);
+      row.put("source_pressure_co2_aqueous_activity_coefficient", response.sourceAqueousActivityCoefficient);
+      row.put("boundary_co2_aqueous_activity_mol_per_kg_water", response.boundaryAqueousActivity);
+      row.put("source_pressure_co2_aqueous_activity_mol_per_kg_water", response.sourceAqueousActivity);
       row.put("boundary_co2_aqueous_fugacity_bara", response.boundaryAqueousFugacity);
       row.put("source_pressure_co2_aqueous_fugacity_bara", response.sourceAqueousFugacity);
+      row.put("boundary_co2_aqueous_fugacity_from_selected_reference_bara",
+          response.boundarySelectedReferenceFugacity);
+      row.put("source_pressure_co2_aqueous_fugacity_from_selected_reference_bara",
+          response.sourceSelectedReferenceFugacity);
+      row.put("boundary_co2_iapws_fugacity_counterfactual_bara", response.boundaryIapwsFugacityCounterfactual);
+      row.put("source_pressure_co2_iapws_fugacity_counterfactual_bara",
+          response.sourceIapwsFugacityCounterfactual);
       row.put("aqueous_log_fugacity_pressure_response", response.aqueousLogFugacityChange);
       row.put("boundary_water_activity", response.boundaryWaterActivity);
       row.put("source_pressure_water_activity", response.sourceWaterActivity);
@@ -133,13 +152,14 @@ class PitzerCo2PureWaterPressureAssessmentTest {
   private static PressureResponse calculateSameCompositionPressureResponse(SystemPitzer system,
       double sourcePressureBara, String pointId) {
     PhaseInterface boundaryGas = system.getPhase(PhaseType.GAS);
-    PhaseInterface boundaryAqueous = system.getPhase(PhaseType.AQUEOUS);
+    PhasePitzer boundaryAqueous = (PhasePitzer) system.getPhase(PhaseType.AQUEOUS);
     double[] gasComposition = moleFractions(boundaryGas);
     double[] aqueousComposition = moleFractions(boundaryAqueous);
     double boundaryGasMoleFraction = boundaryGas.getComponent("CO2").getx();
     double boundaryGasFugacityCoefficient = boundaryGas.getComponent("CO2").getFugacityCoefficient();
     double boundaryGasFugacity = boundaryGas.getFugacity("CO2");
     double boundaryAqueousFugacity = boundaryAqueous.getFugacity("CO2");
+    AqueousReferenceState boundaryReference = aqueousReferenceState(system, boundaryAqueous, pointId + " boundary");
     double boundaryWaterActivity = waterActivity(boundaryAqueous);
     assertEquals(0.0, Math.log(boundaryGasFugacity / boundaryAqueousFugacity), 1.0e-5, pointId);
 
@@ -147,12 +167,14 @@ class PitzerCo2PureWaterPressureAssessmentTest {
     system.init(1);
 
     PhaseInterface sourceGas = system.getPhase(PhaseType.GAS);
-    PhaseInterface sourceAqueous = system.getPhase(PhaseType.AQUEOUS);
+    PhasePitzer sourceAqueous = (PhasePitzer) system.getPhase(PhaseType.AQUEOUS);
     assertCompositionUnchanged(gasComposition, sourceGas, pointId + " gas");
     assertCompositionUnchanged(aqueousComposition, sourceAqueous, pointId + " aqueous");
     double sourceGasFugacityCoefficient = sourceGas.getComponent("CO2").getFugacityCoefficient();
     double sourceGasFugacity = sourceGas.getFugacity("CO2");
     double sourceAqueousFugacity = sourceAqueous.getFugacity("CO2");
+    AqueousReferenceState sourceReference = aqueousReferenceState(system, sourceAqueous,
+        pointId + " source pressure");
     double sourceWaterActivity = waterActivity(sourceAqueous);
     double gasLogFugacityChange = Math.log(sourceGasFugacity / boundaryGasFugacity);
     double aqueousLogFugacityChange = Math.log(sourceAqueousFugacity / boundaryAqueousFugacity);
@@ -163,10 +185,52 @@ class PitzerCo2PureWaterPressureAssessmentTest {
     assertTrue(gasLogFugacityChange > 0.0, pointId);
     assertEquals(0.0, aqueousLogFugacityChange, 1.0e-12, pointId);
     assertTrue(remainingLogFugacityMismatch > 0.0, pointId);
+    assertEquals(boundaryReference.henryReference, sourceReference.henryReference, pointId);
+    assertEquals(boundaryReference.legacyHenryCoefficient, sourceReference.legacyHenryCoefficient, 0.0, pointId);
+    assertEquals(boundaryReference.iapwsHenryCoefficient, sourceReference.iapwsHenryCoefficient, 0.0, pointId);
+    assertEquals(boundaryReference.aqueousActivity, sourceReference.aqueousActivity, 1.0e-12, pointId);
     return new PressureResponse(boundaryGasMoleFraction, boundaryGasFugacityCoefficient, boundaryGasFugacity,
         sourceGasFugacityCoefficient, sourceGasFugacity, gasLogFugacityChange, boundaryAqueousFugacity,
         sourceAqueousFugacity, aqueousLogFugacityChange, boundaryWaterActivity, sourceWaterActivity,
-        remainingLogFugacityMismatch);
+        remainingLogFugacityMismatch, boundaryReference, sourceReference);
+  }
+
+  /**
+   * Captures and verifies the actual aqueous CO2 reference selected by the Pitzer phase.
+   *
+   * <p>
+   * Reactive CO2 retains the legacy database Henry correlation until an explicit complete neutral-interaction family
+   * is active. The independently qualified IAPWS saturation reference is retained only as a counterfactual here; this
+   * diagnostic does not switch the model or treat that counterfactual as a fitted pressure term.
+   * </p>
+   *
+   * @param system system owning the aqueous phase
+   * @param aqueous initialized Pitzer aqueous phase
+   * @param context assertion context
+   * @return immutable selected-reference and counterfactual snapshot
+   */
+  private static AqueousReferenceState aqueousReferenceState(SystemPitzer system, PhasePitzer aqueous,
+      String context) {
+    PitzerGasSolubilityDiagnostic diagnostic = system.getGasSolubilityDiagnostic("CO2");
+    assertEquals(HenryReference.LEGACY_DATABASE, diagnostic.getHenryReference(), context);
+    assertFalse(diagnostic.hasAqueousPressureCorrection(), context);
+
+    ComponentInterface carbonDioxide = aqueous.getComponent("CO2");
+    double molality = carbonDioxide.getMolality(aqueous);
+    double activityCoefficient = aqueous.getActivityCoefficient(carbonDioxide.getComponentNumber());
+    assertEquals(1.0, activityCoefficient, 1.0e-12, context);
+    double aqueousActivity = molality * activityCoefficient;
+    double legacyHenryCoefficient = carbonDioxide.getHenryCoef(aqueous.getTemperature());
+    double selectedReferenceFugacity = aqueousActivity * legacyHenryCoefficient;
+    double aqueousFugacity = aqueous.getFugacity("CO2");
+    assertEquals(selectedReferenceFugacity, aqueousFugacity,
+        1.0e-12 * Math.max(1.0, Math.abs(aqueousFugacity)), context);
+
+    double iapwsHenryCoefficient = IapwsHenryLaw.getHenryCoefficientBar("CO2", aqueous.getTemperature())
+        * IapwsHenryLaw.WATER_MOLAR_MASS_KG_PER_MOL;
+    double iapwsFugacityCounterfactual = aqueousActivity * iapwsHenryCoefficient;
+    return new AqueousReferenceState(diagnostic.getHenryReference(), legacyHenryCoefficient, iapwsHenryCoefficient,
+        activityCoefficient, aqueousActivity, selectedReferenceFugacity, iapwsFugacityCounterfactual);
   }
 
   /**
@@ -235,8 +299,19 @@ class PitzerCo2PureWaterPressureAssessmentTest {
     private final double sourceGasFugacityCoefficient;
     private final double sourceGasFugacity;
     private final double gasLogFugacityChange;
+    private final HenryReference aqueousHenryReference;
+    private final double legacyHenryCoefficient;
+    private final double iapwsHenryCoefficient;
+    private final double boundaryAqueousActivityCoefficient;
+    private final double sourceAqueousActivityCoefficient;
+    private final double boundaryAqueousActivity;
+    private final double sourceAqueousActivity;
     private final double boundaryAqueousFugacity;
     private final double sourceAqueousFugacity;
+    private final double boundarySelectedReferenceFugacity;
+    private final double sourceSelectedReferenceFugacity;
+    private final double boundaryIapwsFugacityCounterfactual;
+    private final double sourceIapwsFugacityCounterfactual;
     private final double aqueousLogFugacityChange;
     private final double boundaryWaterActivity;
     private final double sourceWaterActivity;
@@ -257,24 +332,73 @@ class PitzerCo2PureWaterPressureAssessmentTest {
      * @param boundaryWaterActivity water activity at the model boundary
      * @param sourceWaterActivity water activity at the source pressure
      * @param remainingLogFugacityMismatch source-pressure gas-to-aqueous logarithmic mismatch
+     * @param boundaryReference aqueous reference snapshot at the model boundary
+     * @param sourceReference aqueous reference snapshot at the source pressure
      */
     private PressureResponse(double boundaryGasMoleFraction, double boundaryGasFugacityCoefficient,
         double boundaryGasFugacity, double sourceGasFugacityCoefficient, double sourceGasFugacity,
         double gasLogFugacityChange, double boundaryAqueousFugacity, double sourceAqueousFugacity,
         double aqueousLogFugacityChange, double boundaryWaterActivity, double sourceWaterActivity,
-        double remainingLogFugacityMismatch) {
+        double remainingLogFugacityMismatch, AqueousReferenceState boundaryReference,
+        AqueousReferenceState sourceReference) {
       this.boundaryGasMoleFraction = boundaryGasMoleFraction;
       this.boundaryGasFugacityCoefficient = boundaryGasFugacityCoefficient;
       this.boundaryGasFugacity = boundaryGasFugacity;
       this.sourceGasFugacityCoefficient = sourceGasFugacityCoefficient;
       this.sourceGasFugacity = sourceGasFugacity;
       this.gasLogFugacityChange = gasLogFugacityChange;
+      aqueousHenryReference = boundaryReference.henryReference;
+      legacyHenryCoefficient = boundaryReference.legacyHenryCoefficient;
+      iapwsHenryCoefficient = boundaryReference.iapwsHenryCoefficient;
+      boundaryAqueousActivityCoefficient = boundaryReference.activityCoefficient;
+      sourceAqueousActivityCoefficient = sourceReference.activityCoefficient;
+      boundaryAqueousActivity = boundaryReference.aqueousActivity;
+      sourceAqueousActivity = sourceReference.aqueousActivity;
       this.boundaryAqueousFugacity = boundaryAqueousFugacity;
       this.sourceAqueousFugacity = sourceAqueousFugacity;
+      boundarySelectedReferenceFugacity = boundaryReference.selectedReferenceFugacity;
+      sourceSelectedReferenceFugacity = sourceReference.selectedReferenceFugacity;
+      boundaryIapwsFugacityCounterfactual = boundaryReference.iapwsFugacityCounterfactual;
+      sourceIapwsFugacityCounterfactual = sourceReference.iapwsFugacityCounterfactual;
       this.aqueousLogFugacityChange = aqueousLogFugacityChange;
       this.boundaryWaterActivity = boundaryWaterActivity;
       this.sourceWaterActivity = sourceWaterActivity;
       this.remainingLogFugacityMismatch = remainingLogFugacityMismatch;
+    }
+  }
+
+  /** Immutable selected-reference and independent-counterfactual snapshot. */
+  private static final class AqueousReferenceState {
+    private final HenryReference henryReference;
+    private final double legacyHenryCoefficient;
+    private final double iapwsHenryCoefficient;
+    private final double activityCoefficient;
+    private final double aqueousActivity;
+    private final double selectedReferenceFugacity;
+    private final double iapwsFugacityCounterfactual;
+
+    /**
+     * Captures the aqueous activity and both Henry-reference interpretations.
+     *
+     * @param henryReference reference actually selected by the Pitzer component
+     * @param legacyHenryCoefficient selected legacy molality-scale coefficient in bar kg/mol
+     * @param iapwsHenryCoefficient independent IAPWS molality-scale counterfactual in bar kg/mol
+     * @param activityCoefficient CO2 Pitzer activity coefficient
+     * @param aqueousActivity CO2 molality activity in mol/kg water
+     * @param selectedReferenceFugacity activity times selected reference in bar
+     * @param iapwsFugacityCounterfactual activity times IAPWS counterfactual in bar
+     */
+    private AqueousReferenceState(HenryReference henryReference, double legacyHenryCoefficient,
+        double iapwsHenryCoefficient, double activityCoefficient, double aqueousActivity,
+        double selectedReferenceFugacity,
+        double iapwsFugacityCounterfactual) {
+      this.henryReference = henryReference;
+      this.legacyHenryCoefficient = legacyHenryCoefficient;
+      this.iapwsHenryCoefficient = iapwsHenryCoefficient;
+      this.activityCoefficient = activityCoefficient;
+      this.aqueousActivity = aqueousActivity;
+      this.selectedReferenceFugacity = selectedReferenceFugacity;
+      this.iapwsFugacityCounterfactual = iapwsFugacityCounterfactual;
     }
   }
 }
