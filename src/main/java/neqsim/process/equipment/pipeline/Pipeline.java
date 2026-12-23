@@ -1596,7 +1596,49 @@ public class Pipeline extends TwoPortEquipment
     addCapacityConstraint(new neqsim.process.equipment.capacity.CapacityConstraint("pressureDrop", "bara",
         neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.DESIGN)
         .setDesignValue(getMechanicalDesign().maxDesignPressureDrop).setWarningThreshold(0.9)
-        .setValueSupplier(() -> getPressureDrop()).setEnabled(false));
+        .setValueSupplier(() -> getPressureDrop()).setEnabled(pressureDropLimitSet));
+  }
+
+  /**
+   * Applies a changed design limit to a constraint that has already been built. Constraints that are not built yet pick
+   * up the new value when they are.
+   *
+   * @param name capacity constraint name
+   * @param designValue new design value
+   */
+  protected void updateDesignValue(String name, double designValue) {
+    neqsim.process.equipment.capacity.CapacityConstraint constraint = capacityConstraints.get(name);
+    if (constraint != null) {
+      constraint.setDesignValue(designValue);
+    }
+  }
+
+  /** Whether a design pressure drop has been set with {@link #setMaxDesignPressureDrop(double)}. */
+  private boolean pressureDropLimitSet = false;
+
+  /**
+   * Set the design pressure drop of the pipeline and use it as an active capacity constraint. A value of zero or less
+   * removes the limit. The value is stored as the mechanical design maximum pressure drop, so auto-sizing sees it too.
+   *
+   * @param pressureDrop design pressure drop in bar
+   */
+  public void setMaxDesignPressureDrop(double pressureDrop) {
+    if (getMechanicalDesign() == null) {
+      initMechanicalDesign();
+    }
+    getMechanicalDesign().setMaxDesignPressureDrop(Math.max(pressureDrop, 0.0));
+    pressureDropLimitSet = pressureDrop > 0;
+    // Constraints that are not built yet pick up the limit when they are.
+    if (capacityConstraints.isEmpty()) {
+      return;
+    }
+    capacityConstraints.remove("pressureDrop");
+    if (pressureDropLimitSet) {
+      addCapacityConstraint(new neqsim.process.equipment.capacity.CapacityConstraint("pressureDrop", "bar",
+          neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.DESIGN).setDesignValue(pressureDrop)
+          .setWarningThreshold(0.9).setDescription("Pressure drop vs design limit")
+          .setValueSupplier(() -> getPressureDrop()));
+    }
   }
 
   /** {@inheritDoc} */

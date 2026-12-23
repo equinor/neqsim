@@ -4135,13 +4135,9 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
       return Double.NaN;
     }
 
-    // Get mixture density in kg/m³
-    double densityKgM3;
-    if (mixtureDensity > 0) {
-      densityKgM3 = mixtureDensity * 16.0185; // lb/ft³ to kg/m³
-    } else if (getInletStream() != null && getInletStream().getFluid() != null) {
-      densityKgM3 = getInletStream().getFluid().getDensity("kg/m3");
-    } else {
+    // No-slip density, on the same basis as the mixture velocity
+    double densityKgM3 = getNoSlipMixtureDensity();
+    if (densityKgM3 <= 0) {
       return Double.NaN;
     }
 
@@ -4164,7 +4160,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
             // Use default
           }
         }
-        FVF = Math.sqrt(viscosity / Math.sqrt(0.001));
+        FVF = Math.sqrt(viscosity / 0.001);
       } else {
         FVF = -27.882 * GVF * GVF + 45.545 * GVF - 17.495;
       }
@@ -4172,19 +4168,13 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
       FVF = 0.2 + 4 * GVF;
     }
 
-    // External diameter in mm
+    // External diameter in mm. The inside diameter is in meters outside the hydraulic solver.
     double outerDiameter;
-    if (insideDiameter > 0 && pipeThickness > 0) {
-      outerDiameter = (insideDiameter + 2 * pipeThickness) * 1000.0; // m to mm
+    if (pipeThickness > 0) {
+      outerDiameter = (insideDiameter + 2 * pipeThickness) * 1000.0;
     } else {
       // Estimate OD from ID with typical 5% wall thickness
-      outerDiameter = insideDiameter * 1.1 * 1000.0; // m to mm
-    }
-    // Convert from internal ft units if needed
-    if (outerDiameter > 100) {
-      // Already in mm
-    } else {
-      outerDiameter = outerDiameter / 3.2808399 * 1000.0; // ft to mm
+      outerDiameter = insideDiameter * 1.1 * 1000.0;
     }
 
     // Wall thickness in mm
@@ -4254,23 +4244,18 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
       GVF = 0.9; // Assume mostly gas
     }
 
-    // Get liquid density (use mixture if no liquid)
-    double liquidDensity;
-    if (mixtureLiquidDensity > 0) {
-      liquidDensity = mixtureLiquidDensity * 16.0185; // lb/ft³ to kg/m³
-    } else if (mixtureDensity > 0) {
-      liquidDensity = mixtureDensity * 16.0185;
-    } else if (getInletStream() != null && getInletStream().getFluid() != null) {
-      liquidDensity = getInletStream().getFluid().getDensity("kg/m3");
-    } else {
+    // Liquid density of the last increment in kg/m3. Without one, use the no-slip mixture density.
+    double liquidDensity = getNoSlipMixtureDensity();
+    if (liquidDensityProfile != null && !liquidDensityProfile.isEmpty()
+        && liquidDensityProfile.get(liquidDensityProfile.size() - 1) > 0) {
+      liquidDensity = liquidDensityProfile.get(liquidDensityProfile.size() - 1);
+    }
+    if (liquidDensity <= 0) {
       return Double.NaN;
     }
 
-    // Get inside diameter in meters
-    double diameterM = insideDiameter / 3.2808399; // ft to m
-
     double C = Math.min(Math.min(1, 5 * (1 - GVF)), 5 * GVF) * frmsConstant;
-    return C * Math.pow(diameterM, 1.6) * Math.pow(liquidDensity, 0.6) * Math.pow(mixVelocity, 1.2);
+    return C * Math.pow(insideDiameter, 1.6) * Math.pow(liquidDensity, 0.6) * Math.pow(mixVelocity, 1.2);
   }
 
   /**
@@ -4345,8 +4330,8 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     double acousticPowerKW = calculateAIV();
 
     // Get pipe geometry
-    double thickness = pipeThickness > 0 ? pipeThickness : insideDiameter * 0.05 / 3.2808399;
-    double externalDiameter = insideDiameter / 3.2808399 + 2 * thickness;
+    double thickness = pipeThickness > 0 ? pipeThickness : insideDiameter * 0.05;
+    double externalDiameter = insideDiameter + 2 * thickness;
     double dtRatio = externalDiameter / thickness;
 
     // Screening parameter: acoustic power * (D/t)^2

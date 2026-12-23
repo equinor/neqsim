@@ -725,7 +725,7 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
           // Use default
         }
       }
-      FVF = Math.sqrt(viscosity / Math.sqrt(0.001));
+      FVF = Math.sqrt(viscosity / 0.001);
     }
 
     // External diameter in mm
@@ -857,6 +857,7 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
    */
   public void setMaxDesignVelocity(double maxVelocity) {
     this.maxDesignVelocity = maxVelocity;
+    updateDesignValue("velocity", maxVelocity);
   }
 
   /**
@@ -866,6 +867,7 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
    */
   public void setMaxDesignLOF(double maxLOF) {
     this.maxDesignLOF = maxLOF;
+    updateDesignValue("LOF", maxLOF);
   }
 
   /**
@@ -875,6 +877,7 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
    */
   public void setMaxDesignFRMS(double maxFRMS) {
     this.maxDesignFRMS = maxFRMS;
+    updateDesignValue("FRMS", maxFRMS);
   }
 
   /**
