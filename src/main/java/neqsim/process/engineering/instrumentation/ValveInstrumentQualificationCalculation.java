@@ -164,6 +164,16 @@ public final class ValveInstrumentQualificationCalculation implements
         return this;
       }
 
+      /**
+       * Sets the thermowell screening evidence. The frequency ratio here is a separation factor, natural frequency
+       * divided by vortex shedding frequency (higher is safer). This is the inverse of
+       * {@code ThermowellDesignCalculator.getFrequencyRatio()}.
+       *
+       * @param frequencyRatio natural frequency divided by shedding frequency
+       * @param minimumFrequencyRatio smallest acceptable separation factor
+       * @param stressUtilization thermowell stress divided by its allowable
+       * @return this builder
+       */
       public Builder thermowell(double frequencyRatio, double minimumFrequencyRatio, double stressUtilization) {
         thermowellFrequencyRatio = frequencyRatio;
         minimumThermowellFrequencyRatio = minimumFrequencyRatio;

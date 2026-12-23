@@ -1565,6 +1565,43 @@ public class Pipeline extends TwoPortEquipment
   /** Storage for capacity constraints. */
   private final java.util.Map<String, neqsim.process.equipment.capacity.CapacityConstraint> capacityConstraints = new java.util.LinkedHashMap<>();
 
+  /** Thermowells installed in this pipe, keyed by name; null until one is registered. */
+  private java.util.Map<String, neqsim.process.mechanicaldesign.thermowell.ThermowellDesignCalculator> thermowells;
+
+  /** Thermowell constraints; rebuilt after deserialization because value suppliers are not serialized. */
+  private transient java.util.Map<String, neqsim.process.equipment.capacity.CapacityConstraint> thermowellConstraints;
+
+  /**
+   * Registers a thermowell installed in this pipe, adding frequency and stress capacity constraints that follow the
+   * pipe outlet flow.
+   *
+   * @param thermowellName unique name of the thermowell, for example its tag number
+   * @param calculator thermowell geometry and material; its process conditions are overwritten from the pipe
+   * @throws IllegalArgumentException if the name or the calculator is missing
+   */
+  public void registerThermowell(String thermowellName,
+      neqsim.process.mechanicaldesign.thermowell.ThermowellDesignCalculator calculator) {
+    if (thermowellName == null || thermowellName.trim().isEmpty() || calculator == null) {
+      throw new IllegalArgumentException("thermowell name and calculator are required");
+    }
+    if (thermowells == null) {
+      thermowells = new java.util.LinkedHashMap<>();
+    }
+    thermowells.put(thermowellName, calculator);
+    thermowellConstraints = null;
+  }
+
+  /**
+   * Removes a registered thermowell and its capacity constraints.
+   *
+   * @param thermowellName name used at registration
+   * @return true if a thermowell was removed
+   */
+  public boolean removeThermowell(String thermowellName) {
+    thermowellConstraints = null;
+    return thermowells != null && thermowells.remove(thermowellName) != null;
+  }
+
   /**
    * Initializes default capacity constraints for the pipeline.
    *
@@ -1605,7 +1642,17 @@ public class Pipeline extends TwoPortEquipment
     if (capacityConstraints.isEmpty()) {
       initializeCapacityConstraints();
     }
-    return java.util.Collections.unmodifiableMap(capacityConstraints);
+    if (thermowells == null || thermowells.isEmpty()) {
+      return java.util.Collections.unmodifiableMap(capacityConstraints);
+    }
+    if (thermowellConstraints == null) {
+      thermowellConstraints = new java.util.LinkedHashMap<>();
+      thermowells.forEach((key, value) -> thermowellConstraints.putAll(value.createCapacityConstraints(key, this)));
+    }
+    java.util.Map<String, neqsim.process.equipment.capacity.CapacityConstraint> all = new java.util.LinkedHashMap<>(
+        capacityConstraints);
+    all.putAll(thermowellConstraints);
+    return java.util.Collections.unmodifiableMap(all);
   }
 
   /** {@inheritDoc} */
