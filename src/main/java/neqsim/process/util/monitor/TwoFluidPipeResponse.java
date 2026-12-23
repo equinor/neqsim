@@ -124,6 +124,8 @@ public class TwoFluidPipeResponse extends BaseResponse {
   /** Section-by-section multiphase-flow results. */
   public static class Profile {
     public double[] positionM;
+    /** Elevation of each section in metres; zero when no elevation is specified. */
+    public double[] elevationM;
     public double[] pressureBara;
     public double[] temperatureC;
     public double[] liquidHoldup;
@@ -156,6 +158,7 @@ public class TwoFluidPipeResponse extends BaseResponse {
      */
     public Profile(TwoFluidPipe pipe) {
       positionM = pipe.getPositionProfile();
+      elevationM = sectionElevations(pipe, positionM.length);
       pressureBara = convertPressureToBara(pipe.getPressureProfile());
       temperatureC = convertTemperatureToC(pipe.getTemperatureProfile());
       liquidHoldup = pipe.getLiquidHoldupProfile();
@@ -176,6 +179,27 @@ public class TwoFluidPipeResponse extends BaseResponse {
       inclinedSectionLiquidFallbackPotential = pipe.getInclinedSectionLiquidFallbackPotentialProfile();
       severeSluggingNumber = pipe.getSevereSluggingNumberProfile();
       severeSlugPotential = pipe.getSevereSlugPotentialProfile();
+    }
+
+    /**
+     * Get the elevation that the solver assigns to each section.
+     *
+     * @param pipe solved multiphase pipe
+     * @param numberOfSections number of sections in the profile
+     * @return mean of the two face elevations when these are specified, otherwise the section elevation, in metres
+     */
+    private static double[] sectionElevations(TwoFluidPipe pipe, int numberOfSections) {
+      double[] elevation = new double[numberOfSections];
+      double[] faces = pipe.getCellFaceElevationProfile();
+      double[] sections = pipe.getElevationProfile();
+      for (int i = 0; i < numberOfSections; i++) {
+        if (faces != null) {
+          elevation[i] = 0.5 * (faces[i] + faces[i + 1]);
+        } else if (sections != null && i < sections.length) {
+          elevation[i] = sections[i];
+        }
+      }
+      return elevation;
     }
 
     /**

@@ -1,7 +1,7 @@
 ---
 name: neqsim-flow-assurance
 description: "Flow assurance patterns for NeqSim. USE WHEN: predicting hydrate, wax, asphaltene, CO2/H2S corrosion (NORSOK M-506), mineral scale and brine mixing, valve scale drift and remediation, sulfur S8 deposition, metal-loss screening, pipeline hydraulics, DNV-RP-F109/F105/F104/F110/F114 screening, water hammer, slug flow, thermal analysis or inhibitor dosing. Code patterns plus the governing standards for every threat."
-last_verified: "2026-12-15"
+last_verified: "2026-12-23"
 ---
 
 # Flow Assurance Analysis with NeqSim
@@ -882,7 +882,13 @@ for (double qgMSm3d : gasRates) {
 > [TwoFluidPipe model, run time](../../../docs/process/TWOFLUIDPIPE_MODEL.md#run-time-and-where-it-goes).
 
 > **MCP `runPipeline` solver and response handoff.** Omit `solver` (or use
-> `beggsBrill`) for the established correlation path. Use `solver: "twoFluid"`
+> `beggsBrill`) for the established correlation path. **Give
+> `heatTransferCoefficient_W_m2K` and `surfaceTemperature_C` for every arrival
+> temperature, hydrate or wax question**: without a coefficient `beggsBrill` is
+> isothermal and `twoFluid` adiabatic. Check `data.thermal.model` and `warnings`
+> before quoting a temperature; `warnings` names each pipe setting that the solver
+> ignored. NeqSim 3.32.0 and older drop both keys in `beggsBrill` without a
+> warning; use `twoFluid` there. Both solvers return `data.profile`. Use `solver: "twoFluid"`
 > when the task needs finite-volume pressure, temperature, holdup, phase-velocity,
 > flow-regime, inventory, erosion-margin, hydrate/wax, or slug profiles. Pass
 > `sectionLengths_m`, `elevationProfile_m`, `heatTransferProfile_W_m2K`, and
