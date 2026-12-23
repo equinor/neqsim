@@ -45,6 +45,9 @@ import neqsim.process.equipment.pipeline.twophasepipe.numerics.TwoFluidUnsplitMo
 import neqsim.process.equipment.pipeline.twophasepipe.numerics.TwoFluidUnsplitModelAdapter.PreparedStep;
 import neqsim.process.equipment.pipeline.twophasepipe.numerics.TwoFluidUnsplitPublication;
 import neqsim.process.equipment.pipeline.twophasepipe.numerics.UnsplitTransientSolver;
+import neqsim.process.equipment.pipeline.twophasepipe.slugging.SluggingPipeGeometry;
+import neqsim.process.equipment.pipeline.twophasepipe.slugging.TabulatedSluggingFluid;
+import neqsim.process.equipment.pipeline.twophasepipe.slugging.TwoFluidSluggingSolver;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.util.monitor.TwoFluidPipeResponse;
 import neqsim.process.util.report.ReportConfig;
@@ -380,6 +383,51 @@ public class TwoFluidPipe extends Pipeline {
 
   /** Original pressure/temperature conditions defining the persistent frozen phase compositions. */
   private TwoFluidSection[] unsplitReferenceSections;
+
+  /** Opt-in semi-implicit two-fluid slugging kernel for the transient; default false keeps every existing route. */
+  private boolean sluggingSolverEnabled;
+
+  /** Gas volume upstream of the inlet seen by the slugging kernel (m3); zero for none. */
+  private double sluggingUpstreamGasVolume;
+
+  /** Loss coefficient of the outlet choke of the slugging kernel, based on the pipe area; zero for none. */
+  private double sluggingOutletChokeLossCoefficient;
+
+  /** Distance from the inlet of the gas-lift injection of the slugging kernel (m); NaN for none. */
+  private double sluggingGasLiftPosition = Double.NaN;
+
+  /** Lift-gas mass rate of the slugging kernel (kg/s). */
+  private double sluggingGasLiftRate;
+
+  /** Live slugging kernel, or null before the first slugging transient step after run(). */
+  private TwoFluidSluggingSolver sluggingSolver;
+
+  /**
+   * Component mass fractions of the feed's gas, oil and aqueous phase and of the whole feed, frozen when the slugging
+   * kernel was built; a row is null for a phase the feed did not have.
+   */
+  private double[][] sluggingPhaseComposition;
+
+  /** Lowest pressure of the slugging property table as a fraction of the lowest pressure in the pipe. */
+  private static final double SLUGGING_TABLE_LOW_PRESSURE_FACTOR = 0.5;
+
+  /** Highest pressure of the slugging property table as a multiple of the highest pressure the pipe can hold. */
+  private static final double SLUGGING_TABLE_HIGH_PRESSURE_FACTOR = 2.0;
+
+  /** Liquid density used to bound the hydrostatic head of a liquid-filled pipe for the slugging table (kg/m3). */
+  private static final double SLUGGING_TABLE_LIQUID_DENSITY = 1100.0;
+
+  /** Smallest number of pressures in the slugging property table. */
+  private static final int SLUGGING_TABLE_MINIMUM_POINTS = 40;
+
+  /** Number of pressures per decade of pressure in the slugging property table. */
+  private static final double SLUGGING_TABLE_POINTS_PER_DECADE = 40.0;
+
+  /** Largest cell-volume mismatch of the slugging kernel that can still be published. */
+  private static final double SLUGGING_PUBLICATION_VOLUME_TOLERANCE = 0.5;
+
+  /** Outlet mass rate below which the slugging route publishes an empty outlet stream (kg/s). */
+  private static final double SLUGGING_EMPTY_OUTFLOW_KG_PER_S = 1.0e-12;
 
   /** Opt-in reduced shared mechanical slug closure; legacy correlations remain the default. */
   private boolean sharedSlugForceBalanceEnabled;
@@ -5620,6 +5668,8 @@ public class TwoFluidPipe extends Pipeline {
     unsplitDensityModel = null;
     unsplitReferenceSections = null;
     lastConservativeEnergyReport = null;
+    sluggingSolver = null;
+    sluggingPhaseComposition = null;
     lastMassBalanceReport = null;
     lastThermalEnergyBalanceReport = null;
     lastComponentConservationReport = null;
@@ -5988,6 +6038,11 @@ public class TwoFluidPipe extends Pipeline {
    * recovery or an experimental unsplit solver instead leaves the entire accepted interval unchanged on failure.
    * </p>
    *
+   * <p>
+   * With {@link #setSluggingSolverEnabled(boolean)} the interval is advanced by the semi-implicit slugging solver
+   * instead; a failed call then leaves the pipe unchanged.
+   * </p>
+   *
    * @param dt Requested time step (s)
    * @param id Calculation identifier
    * @throws IllegalArgumentException if {@code dt} is not positive and finite
@@ -5998,6 +6053,10 @@ public class TwoFluidPipe extends Pipeline {
   @Override
   public synchronized void runTransient(double dt, UUID id) {
     validateOutletTakeoffCompatibility();
+    if (sluggingSolverEnabled) {
+      runSluggingTransient(dt, id);
+      return;
+    }
     warnIfClosedBoundaryWithoutCompressiblePressure();
     if (useConservativeEnergyRecovery) {
       validateConservativeEnergyConfiguration();
@@ -6416,6 +6475,173 @@ public class TwoFluidPipe extends Pipeline {
   }
 
   /**
+   * Select the semi-implicit two-fluid slugging solver for subsequent {@link #runTransient(double, UUID)} calls.
+   *
+   * <p>
+   * The solver is made for terrain slugging and severe slugging in flowline-riser systems. Pressure is implicit, so the
+   * time step follows the fluid velocity and not the speed of sound, and liquid-filled cells, gas-filled cells and flow
+   * reversal are handled without special cases. It is off by default; while it is off every existing transient route
+   * behaves as before.
+   * </p>
+   *
+   * <p>
+   * {@link #run(UUID)} is still required first. The first transient call after it builds the solver from the solved
+   * pipe: the cell lengths and elevations, the diameter and roughness, a pressure table of the phase properties of the
+   * inlet stream fluid at the mean pipe temperature, and the pressures and oil and water holdups of the steady state.
+   * Every call then takes the inlet rates from the pipe's own inlet handling, with the stream's own phase rates under
+   * {@link #setUseStreamPhaseSplit(boolean)}, and the outlet pressure from {@link #setOutletPressure(double)}, advances
+   * the solver, and publishes pressures, densities, holdups, velocities, flow regimes, the mass-balance report and the
+   * outlet stream.
+   * </p>
+   *
+   * <p>
+   * What the solver models and what it does not:
+   * </p>
+   * <ul>
+   * <li>It is isothermal: cell temperatures stay as the steady state left them, and the thermal, component and
+   * conservative-energy reports are null.</li>
+   * <li>There is no mass transfer between the phases. Phase compositions are frozen when the solver is built and the
+   * outlet stream is the mixture of the phases that left during the call, flashed at the outlet pressure.</li>
+   * <li>Oil and water move with one liquid velocity.</li>
+   * <li>The published holdups are the solver's volume fractions, which sum to one. The published phase masses and
+   * densities are the solver's own, so {@link #getMaximumRelativeCellVolumeResidual()} shows its volume error.</li>
+   * <li>The gas inventory of the mass-balance report covers the pipe only. With an upstream gas volume the reported gas
+   * inlet mass is the gas that passed from that volume into the pipe, which can be negative when gas returns to
+   * it.</li>
+   * <li>The settings of the legacy transient (time integrator, coupled pressure, interfacial pressure, adaptive time
+   * steps, slug tracking in any mode and its slug statistics) are ignored.</li>
+   * </ul>
+   *
+   * <p>
+   * A call fails with an {@link IllegalStateException} that names the option to switch off for mass transfer, an active
+   * energy equation or heat transfer, component transport, finite-rate transfer closures, an outlet that is not a
+   * constant pressure, a constant-pressure or characteristic inlet, an attached {@link UpstreamCompressibleVolume} (use
+   * {@link #setSluggingUpstreamGasVolume(double)}), a gas-only outlet takeoff, and the transactional,
+   * conservative-energy and unsplit routes. {@link #prepareTransientCandidate(double, UUID)} is not available.
+   * </p>
+   *
+   * @param enabled true to advance transients with the slugging solver; false restores the legacy routes and discards
+   * the solver state
+   */
+  public synchronized void setSluggingSolverEnabled(boolean enabled) {
+    sluggingSolverEnabled = enabled;
+    if (!enabled) {
+      sluggingSolver = null;
+      sluggingPhaseComposition = null;
+    }
+  }
+
+  /** @return whether the semi-implicit slugging solver advances the transient */
+  public synchronized boolean isSluggingSolverEnabled() {
+    return sluggingSolverEnabled;
+  }
+
+  /**
+   * Set the gas volume upstream of the pipe inlet for the slugging solver.
+   *
+   * <p>
+   * The volume holds gas only. The inlet gas rate is fed into it and it exchanges gas with the first cell. It stands
+   * for the compressible gas of an upstream flowline or well, or for the buffer tank of a laboratory rig, and it is
+   * what lets a riser base stay blocked long enough for severe slugging to develop.
+   * </p>
+   *
+   * @param volumeM3 gas volume in m3; zero for none
+   * @throws IllegalArgumentException if the volume is negative or not finite
+   * @throws IllegalStateException if the solver has already been built with another volume; call {@link #run(UUID)}
+   * first
+   */
+  public synchronized void setSluggingUpstreamGasVolume(double volumeM3) {
+    if (!(volumeM3 >= 0.0) || Double.isInfinite(volumeM3)) {
+      throw new IllegalArgumentException("Slugging upstream gas volume must be non-negative and finite");
+    }
+    if (sluggingSolver != null && volumeM3 != sluggingUpstreamGasVolume) {
+      throw new IllegalStateException("The slugging solver is already initialized with an upstream gas volume of "
+          + sluggingUpstreamGasVolume + " m3; call run() before changing it");
+    }
+    sluggingUpstreamGasVolume = volumeM3;
+  }
+
+  /** @return gas volume upstream of the inlet used by the slugging solver in m3 */
+  public synchronized double getSluggingUpstreamGasVolume() {
+    return sluggingUpstreamGasVolume;
+  }
+
+  /**
+   * Set the loss coefficient of a choke at the pipe outlet for the slugging solver.
+   *
+   * <p>
+   * The choke pressure drop is {@code zeta * rho_m * j * |j| / 2}, with the mixture density and the mixture velocity in
+   * the pipe upstream of the choke. The outlet pressure of the pipe is then the pressure downstream of the choke. The
+   * value can be changed between transient calls, for example by a controller.
+   * </p>
+   *
+   * @param zeta dimensionless loss coefficient based on the pipe area; zero for no choke
+   * @throws IllegalArgumentException if the coefficient is negative or not finite
+   */
+  public synchronized void setSluggingOutletChokeLossCoefficient(double zeta) {
+    if (!(zeta >= 0.0) || Double.isInfinite(zeta)) {
+      throw new IllegalArgumentException("Slugging outlet choke loss coefficient must be non-negative and finite");
+    }
+    sluggingOutletChokeLossCoefficient = zeta;
+  }
+
+  /** @return loss coefficient of the outlet choke used by the slugging solver */
+  public synchronized double getSluggingOutletChokeLossCoefficient() {
+    return sluggingOutletChokeLossCoefficient;
+  }
+
+  /**
+   * Inject lift gas into the pipe for the slugging solver.
+   *
+   * <p>
+   * The gas enters the cell that holds the given position and takes the properties of the pipe's gas phase. It is
+   * reported as the gas source of the mass-balance report. The rate can be changed between transient calls.
+   * </p>
+   *
+   * @param positionM distance from the inlet along the pipe in m; NaN for no gas lift
+   * @param gasKgPerS lift-gas mass rate in kg/s; a negative rate removes the gas lift
+   * @throws IllegalArgumentException if the rate or the position is infinite or the position is negative
+   */
+  public synchronized void setSluggingGasLift(double positionM, double gasKgPerS) {
+    if (Double.isNaN(positionM) || !(gasKgPerS >= 0.0)) {
+      sluggingGasLiftPosition = Double.NaN;
+      sluggingGasLiftRate = 0.0;
+      return;
+    }
+    if (Double.isInfinite(positionM) || positionM < 0.0 || Double.isInfinite(gasKgPerS)) {
+      throw new IllegalArgumentException("Slugging gas lift needs a finite position along the pipe and a finite rate");
+    }
+    sluggingGasLiftPosition = positionM;
+    sluggingGasLiftRate = gasKgPerS;
+  }
+
+  /** @return distance from the inlet of the slugging gas-lift injection in m, or NaN when there is none */
+  public synchronized double getSluggingGasLiftPosition() {
+    return sluggingGasLiftPosition;
+  }
+
+  /** @return lift-gas mass rate of the slugging solver in kg/s */
+  public synchronized double getSluggingGasLiftRate() {
+    return sluggingGasLiftRate;
+  }
+
+  /**
+   * Get the live slugging solver.
+   *
+   * <p>
+   * This is the object that advances the pipe, not a copy. Use it to set numerical options and to read diagnostics such
+   * as the number of steps, the volume error or the liquid penetration length. The inlet rates, the outlet pressure,
+   * the choke and the gas lift are overwritten from the pipe at every transient call. Get the solver again after a
+   * transient call that failed or after {@link #run(UUID)}, because both replace it.
+   * </p>
+   *
+   * @return the solver, or null before the first slugging transient call after {@link #run(UUID)}
+   */
+  public synchronized TwoFluidSluggingSolver getSluggingSolver() {
+    return sluggingSolver;
+  }
+
+  /**
    * Advance one complete transient interval on a detached graph without changing this pipe.
    *
    * <p>
@@ -6528,6 +6754,10 @@ public class TwoFluidPipe extends Pipeline {
       double outletPressurePa, SystemInterface inletBoundaryFluid, SystemInterface outletBoundaryFluid,
       boolean useDetachedBoundaries, int subcycles) {
     validateOutletTakeoffCompatibility();
+    if (sluggingSolverEnabled) {
+      throw new IllegalStateException("Detached transient candidates are not available with the slugging solver; "
+          + "call runTransient(dt, id), or switch the solver off with setSluggingSolverEnabled(false)");
+    }
     if (useConservativeEnergyRecovery) {
       validateConservativeEnergyConfiguration();
     }
@@ -7095,6 +7325,498 @@ public class TwoFluidPipe extends Pipeline {
     calcIdentifier = id;
   }
 
+  /**
+   * Advance one interval with the semi-implicit slugging solver and publish its state.
+   *
+   * <p>
+   * The solver, the published cells, the outlet fluid and the balance report are all prepared before any pipe field is
+   * changed. If the solver cannot complete the interval or the result cannot be published, the solver is restored from
+   * a copy taken before the interval and the pipe is left as it was.
+   * </p>
+   *
+   * @param dt requested interval in s
+   * @param id calculation identifier
+   * @throws IllegalArgumentException if the interval cannot advance the finite clocks
+   * @throws IllegalStateException if the pipe is not initialized, the configuration is not modelled by the solver, or
+   * the solver cannot complete the interval
+   */
+  private void runSluggingTransient(double dt, UUID id) {
+    validateSluggingConfiguration(dt);
+    double integratorEnd = timeIntegrator.getCurrentTime() + dt;
+    if (!Double.isFinite(time + dt) || !(time + dt > time) || !Double.isFinite(integratorEnd)
+        || !(integratorEnd > timeIntegrator.getCurrentTime())) {
+      throw new IllegalArgumentException("Transient time step cannot advance every finite clock");
+    }
+    boolean created = sluggingSolver == null;
+    TwoFluidSluggingSolver restore = created ? null : SerializationUtils.clone(sluggingSolver);
+    TwoFluidSluggingSolver kernel;
+    double[][] phaseComposition;
+    TwoFluidSection[] endpoint;
+    SystemInterface outletFluid;
+    TwoFluidMassBalanceReport report;
+    int acceptedSubsteps;
+    try {
+      double[] inletRates = sluggingInletPhaseRates();
+      kernel = created ? createSluggingSolver(inletRates) : sluggingSolver;
+      phaseComposition = created ? sluggingFeedPhaseComposition() : sluggingPhaseComposition;
+      kernel.setInletMassFlowRates(inletRates[0], inletRates[1], inletRates[2]);
+      kernel.setOutletPressure(outletPressure);
+      kernel.setOutletChokeLossCoefficient(sluggingOutletChokeLossCoefficient);
+      applySluggingGasLift(kernel);
+      double[] initialMassKg = sluggingPipeInventoriesKg(kernel);
+      double[] inletBefore = kernel.getCumulativeInletMassKg();
+      double[] outletBefore = kernel.getCumulativeOutletMassKg();
+      double gasLiftBefore = kernel.getCumulativeGasLiftMassKg();
+      double upstreamGasBefore = kernel.getUpstreamGasMassKg();
+      long acceptedBefore = kernel.getAcceptedSteps();
+      long rejectedBefore = kernel.getRejectedSteps();
+
+      kernel.advance(dt);
+
+      double[] inletMassKg = kernel.getCumulativeInletMassKg();
+      double[] outletMassKg = kernel.getCumulativeOutletMassKg();
+      for (int phase = 0; phase < 3; phase++) {
+        inletMassKg[phase] -= inletBefore[phase];
+        outletMassKg[phase] -= outletBefore[phase];
+      }
+      // The upstream gas volume is outside the pipe: only the gas that passed from it into the first cell is inlet.
+      inletMassKg[0] -= kernel.getUpstreamGasMassKg() - upstreamGasBefore;
+      double[] sourceMassKg = {kernel.getCumulativeGasLiftMassKg() - gasLiftBefore, 0.0, 0.0};
+      acceptedSubsteps = Math.toIntExact(kernel.getAcceptedSteps() - acceptedBefore);
+      int rejectedAttempts = Math.toIntExact(kernel.getRejectedSteps() - rejectedBefore);
+      endpoint = createSluggingEndpoint(kernel);
+      outletFluid = createSluggingOutletFluid(outletMassKg, dt, phaseComposition,
+          endpoint[endpoint.length - 1].getTemperature());
+      report = new TwoFluidMassBalanceReport(dt, acceptedSubsteps, initialMassKg, sluggingPipeInventoriesKg(kernel),
+          inletMassKg, outletMassKg, sourceMassKg, rejectedAttempts, -1);
+    } catch (RuntimeException failure) {
+      sluggingSolver = restore;
+      throw new IllegalStateException(getName() + ": the slugging solver could not advance " + dt + " s from t="
+          + simulationTime + " s, and the pipe is unchanged: " + failure.getMessage(), failure);
+    }
+    beginIntervalPressureEnvelope(false);
+    sluggingSolver = kernel;
+    sluggingPhaseComposition = phaseComposition;
+    sections = endpoint;
+    clearSevereSluggingSystemClassification();
+    lastMassBalanceReport = report;
+    lastThermalEnergyBalanceReport = null;
+    lastComponentConservationReport = null;
+    lastConservativeEnergyReport = null;
+    isTransientMode = true;
+    currentStep = Math.addExact(currentStep, acceptedSubsteps);
+    simulationTime += dt;
+    time += dt;
+    timeIntegrator.setCurrentTime(integratorEnd);
+    observeIntervalPressureEnvelope(simulationTime);
+    outStream.setFluid(outletFluid);
+    updateResultArrays();
+    calcIdentifier = id;
+  }
+
+  /**
+   * Reject a call or a pipe configuration that the slugging solver does not model.
+   *
+   * @param dt requested interval in s
+   * @throws IllegalArgumentException if the interval is not positive and finite or cannot advance the simulation clock
+   * @throws IllegalStateException if the pipe is not initialized or an option is selected that the solver does not
+   * model; the message names the option to switch off
+   */
+  private void validateSluggingConfiguration(double dt) {
+    if (!Double.isFinite(dt) || dt <= 0.0) {
+      throw new IllegalArgumentException("Transient time step must be positive and finite");
+    }
+    if (sections == null || sections.length == 0 || inStream == null || outStream == null) {
+      throw new IllegalStateException("Call run() to initialize the pipe before runTransient()");
+    }
+    if (!Double.isFinite(simulationTime + dt) || simulationTime + dt <= simulationTime) {
+      throw new IllegalArgumentException("Transient time step cannot advance the finite simulation clock");
+    }
+    String prefix = "The slugging solver ";
+    String suffix = ", or switch the solver off with setSluggingSolverEnabled(false)";
+    if (transactionalTransientEnabled || useConservativeEnergyRecovery || unsplitTransientSolver != null) {
+      throw new IllegalStateException(prefix + "cannot be combined with another transient route; switch off "
+          + "setTransactionalTransientEnabled(false), setUseConservativeEnergyRecovery(false) and "
+          + "setUnsplitTransientSolver(null, 0.0)" + suffix);
+    }
+    if (includeMassTransfer) {
+      throw new IllegalStateException(
+          prefix + "has no mass transfer between the phases; call setIncludeMassTransfer(false)" + suffix);
+    }
+    if (includeEnergyEquation || enableHeatTransfer && heatTransferCoefficient > 0.0
+        || directElectricalHeatingPowerPerMeter != 0.0) {
+      throw new IllegalStateException(prefix + "is isothermal; call setIncludeEnergyEquation(false), "
+          + "setHeatTransferCoefficient(0.0) and setDirectElectricalHeatingPowerPerMeter(0.0)" + suffix);
+    }
+    if (componentTransportEnabled || nonEquilibriumFilmTransfer != null || hydrocarbonPoolTransfer != null
+        || filmInterphaseTransfer != null) {
+      throw new IllegalStateException(prefix + "does not transport components; call "
+          + "setComponentTransportEnabled(false) and remove the film and pool transfer closures" + suffix);
+    }
+    if (upstreamCompressibleVolume != null) {
+      throw new IllegalStateException(prefix + "has its own upstream gas volume; call "
+          + "setUpstreamCompressibleVolume(null) and use setSluggingUpstreamGasVolume(volumeM3)" + suffix);
+    }
+    if (outletBCType != BoundaryCondition.CONSTANT_PRESSURE) {
+      throw new IllegalStateException(prefix + "needs a pressure at the outlet, not a " + outletBCType
+          + " outlet; call setOutletBoundaryCondition(BoundaryCondition.CONSTANT_PRESSURE)" + suffix);
+    }
+    if (equations.isGasOnlyOutletTakeoffEnabled()) {
+      throw new IllegalStateException(
+          prefix + "lets every phase leave at the outlet; call setGasOnlyOutletTakeoff(false)" + suffix);
+    }
+    if (inletBCType == BoundaryCondition.CONSTANT_PRESSURE || inletBCType == BoundaryCondition.CHARACTERISTIC) {
+      throw new IllegalStateException(prefix + "needs prescribed inlet rates, not a " + inletBCType
+          + " inlet; call setInletBoundaryCondition(BoundaryCondition.STREAM_CONNECTED)" + suffix);
+    }
+    if (inletBCType == BoundaryCondition.CONSTANT_FLOW && !inletMassFlowSet) {
+      throw new IllegalStateException(
+          prefix + "needs the rate of a CONSTANT_FLOW inlet; call setInletMassFlow(kgPerS)" + suffix);
+    }
+    if (!(outletPressure > 0.0) || Double.isInfinite(outletPressure)) {
+      throw new IllegalStateException(prefix + "needs a positive finite outlet pressure; call setOutletPressure");
+    }
+  }
+
+  /**
+   * Gas, oil and water mass rates that the pipe admits at its inlet.
+   *
+   * <p>
+   * The total rate and the phase split are those of the legacy transient: the rate of the connected stream, or the
+   * prescribed rate of a constant-flow inlet, divided between the phases as the stream holds them when
+   * {@link #setUseStreamPhaseSplit(boolean)} is on and otherwise by a flash of the feed at the inlet-cell pressure. A
+   * closed inlet admits nothing.
+   * </p>
+   *
+   * @return gas, oil and water mass rate in kg/s
+   * @throws IllegalStateException if the inlet rate is negative or not finite
+   */
+  private double[] sluggingInletPhaseRates() {
+    if (inletBCType == BoundaryCondition.CLOSED) {
+      return new double[3];
+    }
+    double feedMassFlow = inletBCType == BoundaryCondition.CONSTANT_FLOW ? inletMassFlow
+        : getInletStream().getFlowRate("kg/sec");
+    if (!(feedMassFlow >= 0.0) || Double.isInfinite(feedMassFlow)) {
+      throw new IllegalStateException(
+          "The slugging solver needs a non-negative finite inlet rate, not " + feedMassFlow + " kg/s");
+    }
+    if (feedMassFlow == 0.0) {
+      return new double[3];
+    }
+    double[] fractions = inletFeedPhaseMassFractions(getInletStream().getFluid());
+    return new double[] {feedMassFlow * fractions[0], feedMassFlow * fractions[1], feedMassFlow * fractions[2]};
+  }
+
+  /**
+   * Build the slugging solver from the solved pipe and start it from the pipe's pressures and holdups.
+   *
+   * <p>
+   * Face elevations are the cell-face elevation profile when one is set. Otherwise they are rebuilt by adding each
+   * cell's length times the sine of its inclination, starting half a cell below the first cell centre, so that
+   * neighbouring cells share a face. The property table is built from the inlet stream fluid at the mean cell
+   * temperature. It spans from half the lowest pressure in the pipe to twice the highest pressure plus the head of a
+   * liquid-filled pipe over its full rise; the solver extrapolates outside it.
+   * </p>
+   *
+   * @param inletRates gas, oil and water mass rate at the inlet in kg/s
+   * @return the initialized solver
+   * @throws IllegalArgumentException if the geometry, the fluid or the profiles are not accepted by the solver
+   * @throws IllegalStateException if the property table cannot be built
+   */
+  private TwoFluidSluggingSolver createSluggingSolver(double[] inletRates) {
+    int cells = sections.length;
+    double[] lengths = new double[cells];
+    double[] pressures = new double[cells];
+    double[] oilHoldups = new double[cells];
+    double[] waterHoldups = new double[cells];
+    double lowestPressure = outletPressure;
+    double highestPressure = outletPressure;
+    double temperatureSum = 0.0;
+    for (int i = 0; i < cells; i++) {
+      TwoFluidSection section = sections[i];
+      lengths[i] = section.getLength();
+      pressures[i] = section.getPressure();
+      lowestPressure = Math.min(lowestPressure, pressures[i]);
+      highestPressure = Math.max(highestPressure, pressures[i]);
+      temperatureSum += section.getTemperature();
+      double oil = Math.max(0.0, section.getOilHoldup());
+      double water = Math.max(0.0, section.getWaterHoldup());
+      if (oil + water == 0.0) {
+        oil = Math.max(0.0, section.getLiquidHoldup());
+      }
+      double liquid = oil + water;
+      if (liquid > 1.0) {
+        oil /= liquid;
+        water /= liquid;
+      }
+      oilHoldups[i] = oil;
+      waterHoldups[i] = water;
+    }
+    double[] faces = new double[cells + 1];
+    if (cellFaceElevationProfile != null && cellFaceElevationProfile.length == cells + 1) {
+      System.arraycopy(cellFaceElevationProfile, 0, faces, 0, cells + 1);
+    } else {
+      faces[0] = sections[0].getElevation() - 0.5 * lengths[0] * Math.sin(sections[0].getInclination());
+      for (int i = 0; i < cells; i++) {
+        faces[i + 1] = faces[i] + lengths[i] * Math.sin(sections[i].getInclination());
+      }
+    }
+    double lowestFace = faces[0];
+    double highestFace = faces[0];
+    for (double face : faces) {
+      lowestFace = Math.min(lowestFace, face);
+      highestFace = Math.max(highestFace, face);
+    }
+    SluggingPipeGeometry geometry = SluggingPipeGeometry.fromFaceElevations(lengths, faces, diameter)
+        .withRoughness(roughness);
+
+    SystemInterface feed = getInletStream().getFluid();
+    double feedPressure = feed.getPressure("Pa");
+    if (feedPressure > 0.0 && !Double.isInfinite(feedPressure)) {
+      highestPressure = Math.max(highestPressure, feedPressure);
+    }
+    double tableLow = SLUGGING_TABLE_LOW_PRESSURE_FACTOR * lowestPressure;
+    double tableHigh = SLUGGING_TABLE_HIGH_PRESSURE_FACTOR
+        * (highestPressure + SLUGGING_TABLE_LIQUID_DENSITY * 9.80665 * (highestFace - lowestFace));
+    int points = Math.max(SLUGGING_TABLE_MINIMUM_POINTS,
+        1 + (int) Math.ceil(SLUGGING_TABLE_POINTS_PER_DECADE * Math.log10(tableHigh / tableLow)));
+    TabulatedSluggingFluid table = TabulatedSluggingFluid.fromFluid(feed, temperatureSum / cells, tableLow, tableHigh,
+        points);
+
+    TwoFluidSluggingSolver kernel = new TwoFluidSluggingSolver(geometry, table);
+    kernel.setUpstreamGasVolume(sluggingUpstreamGasVolume);
+    kernel.setOutletPressure(outletPressure);
+    kernel.setOutletChokeLossCoefficient(sluggingOutletChokeLossCoefficient);
+    kernel.setInletMassFlowRates(inletRates[0], inletRates[1], inletRates[2]);
+    kernel.initializeFromProfiles(pressures, oilHoldups, waterHoldups);
+    return kernel;
+  }
+
+  /**
+   * Put the stored gas lift into the cell of the slugging solver that holds its position.
+   *
+   * @param kernel slugging solver
+   * @throws IllegalStateException if the position is beyond the pipe outlet
+   */
+  private void applySluggingGasLift(TwoFluidSluggingSolver kernel) {
+    if (Double.isNaN(sluggingGasLiftPosition) || !(sluggingGasLiftRate >= 0.0)) {
+      kernel.setGasLift(-1, 0.0);
+      return;
+    }
+    double[] lengths = kernel.getGeometry().getCellLengths();
+    double end = 0.0;
+    int cell = -1;
+    for (int i = 0; i < lengths.length && cell < 0; i++) {
+      end += lengths[i];
+      if (sluggingGasLiftPosition < end) {
+        cell = i;
+      }
+    }
+    if (cell < 0) {
+      if (sluggingGasLiftPosition > end * (1.0 + 1.0e-9)) {
+        throw new IllegalStateException("The slugging gas-lift position " + sluggingGasLiftPosition
+            + " m is beyond the pipe outlet at " + end + " m");
+      }
+      cell = lengths.length - 1;
+    }
+    kernel.setGasLift(cell, sluggingGasLiftRate);
+  }
+
+  /**
+   * Gas, oil and water mass held in the pipe cells of the slugging solver.
+   *
+   * <p>
+   * The gas of the upstream gas volume is not included. The sum uses the cell area and length of the pipe sections in
+   * the order of {@link #getPhaseMassInventoriesKg()}, so it equals the inventory of the published sections.
+   * </p>
+   *
+   * @param kernel slugging solver
+   * @return gas, oil and water mass in kg
+   */
+  private double[] sluggingPipeInventoriesKg(TwoFluidSluggingSolver kernel) {
+    double[][] concentrations = kernel.getPhaseMassConcentrations();
+    double[] phaseMasses = new double[3];
+    for (int i = 0; i < sections.length; i++) {
+      double area = sections[i].getArea();
+      double sectionLength = sections[i].getLength();
+      phaseMasses[0] += concentrations[0][i] * area * sectionLength;
+      phaseMasses[1] += concentrations[1][i] * area * sectionLength;
+      phaseMasses[2] += concentrations[2][i] * area * sectionLength;
+    }
+    return phaseMasses;
+  }
+
+  /**
+   * Copy the accepted sections and write the state of the slugging solver into the copies.
+   *
+   * <p>
+   * Every cell gets the solver's pressure, phase densities and phase masses, and momenta equal to mass times the
+   * cell-centre velocity, which is the mean of the two face velocities; oil and water share the liquid velocity. The
+   * holdups are then set to the solver's volume fractions, which sum to one. Temperature and energy are kept.
+   * </p>
+   *
+   * @param kernel slugging solver after an accepted interval
+   * @return new sections holding the solver state
+   * @throws IllegalArgumentException if a cell state is not finite or its phase volumes are far from the cell volume
+   */
+  private TwoFluidSection[] createSluggingEndpoint(TwoFluidSluggingSolver kernel) {
+    TwoFluidSection[] endpoint = getSectionSnapshots();
+    double[] pressures = kernel.getPressureProfile();
+    double[][] concentrations = kernel.getPhaseMassConcentrations();
+    double[] gasDensities = kernel.getGasDensityProfile();
+    double[] oilDensities = kernel.getOilDensityProfile();
+    double[] waterDensities = kernel.getWaterDensityProfile();
+    double[] liquidHoldups = kernel.getLiquidHoldupProfile();
+    double[] oilHoldups = kernel.getOilHoldupProfile();
+    double[] waterHoldups = kernel.getWaterHoldupProfile();
+    double[] gasFaceVelocities = kernel.getGasFaceVelocities();
+    double[] liquidFaceVelocities = kernel.getLiquidFaceVelocities();
+    FlowRegime[] regimes = kernel.getFlowRegimeProfile();
+    for (int i = 0; i < endpoint.length; i++) {
+      TwoFluidSection section = endpoint[i];
+      double area = section.getArea();
+      double gasVelocity = 0.5 * (gasFaceVelocities[i] + gasFaceVelocities[i + 1]);
+      double liquidVelocity = 0.5 * (liquidFaceVelocities[i] + liquidFaceVelocities[i + 1]);
+      double gasMass = concentrations[0][i] * area;
+      double oilMass = concentrations[1][i] * area;
+      double waterMass = concentrations[2][i] * area;
+      double[] state = {gasMass, oilMass, waterMass, gasMass * gasVelocity, oilMass * liquidVelocity,
+          waterMass * liquidVelocity, section.getStateVector()[6]};
+      section.setPressure(pressures[i]);
+      section.setGasDensity(gasDensities[i]);
+      section.setOilDensity(oilDensities[i]);
+      section.setWaterDensity(waterDensities[i]);
+      section.setFlowRegime(regimes[i]);
+      section.setConservativeEndpoint(state, SLUGGING_PUBLICATION_VOLUME_TOLERANCE);
+      section.setLiquidHoldup(liquidHoldups[i]);
+      section.setOilHoldup(oilHoldups[i]);
+      section.setWaterHoldup(waterHoldups[i]);
+      section.setGasHoldup(1.0 - liquidHoldups[i]);
+      section.setWaterCut(liquidHoldups[i] > 0.0 ? waterHoldups[i] / liquidHoldups[i] : 0.0);
+    }
+    return endpoint;
+  }
+
+  /**
+   * Component mass fractions of the phases of the feed, used to give the outlet stream its composition.
+   *
+   * <p>
+   * The phases are those of the inlet stream as it is when {@link #setUseStreamPhaseSplit(boolean)} is on, and
+   * otherwise those of a flash of the feed at the inlet-cell pressure and the feed temperature.
+   * </p>
+   *
+   * @return component mass fractions of the gas, the oil and the aqueous phase, and of the whole feed in the fourth
+   * row; a phase row is null when the feed does not have that phase
+   */
+  private double[][] sluggingFeedPhaseComposition() {
+    SystemInterface feed = getInletStream().getFluid();
+    SystemInterface local = feed;
+    if (!useStreamPhaseSplit && feed.getTotalNumberOfMoles() > 0.0) {
+      local = feed.clone();
+      local.setPressure(sections[0].getPressure(), "Pa");
+      new ThermodynamicOperations(local).TPflash();
+    }
+    int components = local.getNumberOfComponents();
+    String[] names = {"gas", "oil", "aqueous"};
+    double[][] composition = new double[4][];
+    for (int phase = 0; phase < 3; phase++) {
+      if (!local.hasPhaseType(names[phase]) || !hasPositivePhaseMass(local.getPhase(names[phase]))) {
+        continue;
+      }
+      double[] fractions = new double[components];
+      double total = 0.0;
+      for (int component = 0; component < components; component++) {
+        fractions[component] = local.getPhase(names[phase]).getComponent(component).getx()
+            * local.getComponent(component).getMolarMass();
+        total += fractions[component];
+      }
+      if (total > 0.0 && !Double.isInfinite(total)) {
+        for (int component = 0; component < components; component++) {
+          fractions[component] /= total;
+        }
+        composition[phase] = fractions;
+      }
+    }
+    double[] overall = new double[components];
+    double total = 0.0;
+    for (int component = 0; component < components; component++) {
+      overall[component] = Math.max(0.0, local.getComponent(component).getz())
+          * local.getComponent(component).getMolarMass();
+      total += overall[component];
+    }
+    for (int component = 0; component < components; component++) {
+      overall[component] = total > 0.0 ? overall[component] / total : 1.0 / components;
+    }
+    composition[3] = overall;
+    return composition;
+  }
+
+  /**
+   * Build the outlet fluid from the phase masses that left through the outlet during one interval.
+   *
+   * <p>
+   * The fluid is a copy of the inlet fluid whose composition is the mixture of the frozen gas, oil and water
+   * compositions weighted by the mass of each phase that left, with the total rate of those phases, flashed at the
+   * outlet pressure and temperature. A phase that returned into the pipe during the interval contributes nothing. When
+   * nothing left, the fluid is empty, as on the legacy route.
+   * </p>
+   *
+   * @param outletMassKg gas, oil and water mass that left during the interval in kg; negative for a returning phase
+   * @param elapsed interval in s
+   * @param phaseComposition component mass fractions of the gas, oil and aqueous phase and of the whole feed
+   * @param temperatureK outlet temperature in K
+   * @return independent outlet fluid
+   * @throws IllegalStateException if the outlet rate is not finite or the outlet fluid cannot be flashed
+   */
+  private SystemInterface createSluggingOutletFluid(double[] outletMassKg, double elapsed, double[][] phaseComposition,
+      double temperatureK) {
+    SystemInterface outFluid = getInletStream().getFluid().clone();
+    outFluid.setPressure(outletPressure / 1.0e5, "bara");
+    outFluid.setTemperature(temperatureK, "K");
+    int components = outFluid.getNumberOfComponents();
+    double exportedMassKg = 0.0;
+    double[] moles = new double[components];
+    double totalMoles = 0.0;
+    for (int phase = 0; phase < 3; phase++) {
+      double mass = Math.max(0.0, outletMassKg[phase]);
+      if (mass == 0.0) {
+        continue;
+      }
+      double[] fractions = phaseComposition[phase] != null && phaseComposition[phase].length == components
+          ? phaseComposition[phase]
+          : phaseComposition[3];
+      exportedMassKg += mass;
+      for (int component = 0; component < components; component++) {
+        double amount = mass * fractions[component] / outFluid.getComponent(component).getMolarMass();
+        moles[component] += amount;
+        totalMoles += amount;
+      }
+    }
+    double massRate = exportedMassKg / elapsed;
+    if (Double.isNaN(massRate) || Double.isInfinite(massRate)) {
+      throw new IllegalStateException(getName() + ": outlet mass flow must be finite, not " + massRate + " kg/s");
+    }
+    if (!(massRate > SLUGGING_EMPTY_OUTFLOW_KG_PER_S) || !(totalMoles > 0.0)) {
+      // Do not flash zero inventory: nothing left the pipe during this interval.
+      outFluid.setEmptyFluid();
+      return outFluid;
+    }
+    for (int component = 0; component < components; component++) {
+      moles[component] /= totalMoles;
+    }
+    outFluid.setMolarComposition(moles);
+    // setTotalFlowRate resets the phase split, so every rate change comes before the flash.
+    outFluid.setTotalFlowRate(massRate, "kg/sec");
+    try {
+      new ThermodynamicOperations(outFluid).TPflash();
+      outFluid.initProperties();
+    } catch (Exception e) {
+      throw new IllegalStateException(getName() + ": outlet thermodynamic initialization failed", e);
+    }
+    return outFluid;
+  }
+
   /** Install only pipe-owned fields; external equipment connections retain their identity. */
   private void installTransientCandidate(TwoFluidPipe candidate) {
     transientOutletBackflowClamped = candidate.transientOutletBackflowClamped;
@@ -7132,6 +7854,13 @@ public class TwoFluidPipe extends Pipeline {
     unsplitMaximumTimeStep = candidate.unsplitMaximumTimeStep;
     unsplitDensityModel = candidate.unsplitDensityModel;
     unsplitReferenceSections = candidate.unsplitReferenceSections;
+    sluggingSolverEnabled = candidate.sluggingSolverEnabled;
+    sluggingUpstreamGasVolume = candidate.sluggingUpstreamGasVolume;
+    sluggingOutletChokeLossCoefficient = candidate.sluggingOutletChokeLossCoefficient;
+    sluggingGasLiftPosition = candidate.sluggingGasLiftPosition;
+    sluggingGasLiftRate = candidate.sluggingGasLiftRate;
+    sluggingSolver = candidate.sluggingSolver;
+    sluggingPhaseComposition = candidate.sluggingPhaseComposition;
     sharedSlugForceBalanceEnabled = candidate.sharedSlugForceBalanceEnabled;
     sharedSlugForceBalance = candidate.sharedSlugForceBalance;
     slugUnitClosureEnabled = candidate.slugUnitClosureEnabled;

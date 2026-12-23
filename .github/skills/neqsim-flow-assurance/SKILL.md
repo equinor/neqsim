@@ -1035,13 +1035,29 @@ for (double qgMSm3d : gasRates) {
 > `−UπD(T−T_surf) + q ≡ −UπD(T − [T_surf + q/(UπD)])`, i.e. by raising the ambient
 > temperature by `q/(UπD)`.
 
-> **`TwoFluidPipe` liquid-rich and severe-slugging transients remain
-> unqualified.** The legacy route can still develop phase backflow and clamp the
-> outlet flux at zero while its finite-volume balance closes exactly. Gas-dominated
+> **Severe slugging: use the semi-implicit slugging solver.** For a flowline–riser or
+> terrain slugging transient use `SevereSluggingStudy`
+> (`neqsim.process.equipment.pipeline.twophasepipe.slugging`) or, inside a process model,
+> `pipe.setSluggingSolverEnabled(true)` after `pipe.run()`. It returns the flow type
+> (stable, oscillation, severe slugging 1/2/3), period, pressure swing, liquid surge
+> volume and peak rates, and has choke, gas-lift and upstream-volume sweeps. Measured
+> 2026-12-23 against published air–liquid experiments: Tengesdal 3 in. rig, twelve
+> cycles, period error 10.9 % mean absolute and cycle maximum/minimum pressure 1.9 %/6.6 %
+> with one fitted input (upstream gas volume); 111 of 124 severe and stable flow-map
+> points classified correctly (the Taitel criterion scores 70.7 % on the -3° map);
+> Malekzadeh 100 m loop, nothing fitted, period error 7/28/12 % for severe slugging
+> 1/2/3 against 9/32/5 % printed for OLGA 5.3. Always state the upstream compressible
+> gas volume: the period is roughly proportional to it. Limits: isothermal, no mass
+> transfer, one diameter, oil and water share one velocity (no three-phase
+> measurements), cycles are over-predicted in part of the measured-steady and
+> oscillating region, and cells must be shorter than the liquid pool tail
+> `D/tan|theta|`. See `docs/process/two-fluid-slugging-solver.md`.
+>
+> **The explicit and coupled `TwoFluidPipe` transient routes remain unqualified for
+> liquid-rich and severe-slugging transients.** They can still develop phase backflow and clamp the
+> outlet flux at zero while the finite-volume balance closes exactly. Gas-dominated
 > null cases remain usable, but do not promote a liquid-rich or severe-slugging
-> trajectory from either a small residual or a completed time loop alone. Use the
-> analytical `SevereSluggingBenchmarkHarnessTest` screen and the public Tengesdal
-> evidence until the dynamic qualification gates below pass.
+> trajectory on those routes from either a small residual or a completed time loop alone.
 >
 > **Screening a gas-oil-water riser.** `evaluateSevereSluggingSystem(riserBase)` returns
 > `NOT_VALIDATED_THREE_PHASE` when a section holds both oil and water. Call
@@ -1144,7 +1160,7 @@ for (double qgMSm3d : gasRates) {
 > `getLastBoundaryPhasePressureForces()`. Those arrays qualify the external
 > boundary contract only, not a complete momentum residual or physical restart.
 >
-> **Two severe-slugging screens exist; pick by question.**
+> **Two severe-slugging screens exist next to the dynamic solver above; pick by question.**
 > `pipe.evaluateSevereSluggingSystem(riserBaseSection)` is the quasi-steady Taitel
 > criterion on a solved `TwoFluidPipe` profile (stable/unstable, pressure margin in
 > Pa). `SevereSlugAnalyser` (`neqsim.process.measurementdevice.simpleflowregime`) is

@@ -1,0 +1,16 @@
+case_id,vsl_m_s,vsg_std_m_s,observed_type,observed_regime,slug_length_max_m,period_s,model_type,model_slug_length_max_m,model_period_s,notes
+jansen_choke_01,0.0959,0.0753,Cycl + fall back,CYCLIC,3.53,46.6,3,3.55,44.9,
+jansen_choke_02,0.0949,0.1147,Cycl + fall back,CYCLIC,,37.6,3,3.28,38.1,below 3.5 m and not measurable
+jansen_choke_03,0.0959,0.1739,Cycl + fall back,CYCLIC,,31.8,4,,,below 3.5 m and not measurable
+jansen_choke_04,0.0497,0.0781,Cycl + fall back,CYCLIC,,47.5,3,3.09,50.7,below 3.5 m and not measurable
+jansen_choke_05,0.0487,0.1181,Cycl + fall back,CYCLIC,,38.5,4,,,below 3.5 m and not measurable
+jansen_choke_06,0.1704,0.0809,Cycl no fall back,CYCLIC,3.97,45,2,3.41,35,
+jansen_choke_07,0.1693,0.1209,Cycl no fall back,CYCLIC,3.74,39.9,2,3.36,31,
+jansen_choke_08,0.0497,0.1713,Unst. oscill,UNSTABLE_OSCILLATION,,31.5,4,,,printed as below 3 m
+jansen_choke_09,0.2365,0.1209,Steady,STEADY,,,1,,,
+jansen_choke_10,0.2354,0.1734,Steady,STEADY,,,1,,,
+jansen_choke_11,0.2386,0.2493,Steady,STEADY,,,1,,,
+jansen_choke_12,0.1693,0.1698,Steady,STEADY,,,1,,,
+jansen_choke_13,0.1704,0.2474,Steady,STEADY,,,1,,,
+jansen_choke_14,0.0959,0.2502,Steady,STEADY,,,4,,,
+jansen_choke_15,0.0497,0.251,Steady,STEADY,,,4,,,

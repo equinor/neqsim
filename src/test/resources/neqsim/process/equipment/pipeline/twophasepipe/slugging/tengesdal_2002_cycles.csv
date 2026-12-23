@@ -1,0 +1,13 @@
+case_id,figure,inclination_deg,vsl_m_s,vsg_std_m_s,period_s,p_max_pa,p_min_pa,n_cycles,n_repeats,period_low_s,period_high_s,pressure_signal,digitization_notes
+tengesdal_test1,Fig5-4,-1,0.32,0.35,83.0,222117,121296,2,1,82.1,84.0,INLET,DIGITIZED vector trace of the experimental series; 792 points
+tengesdal_test2,Fig5-5,-1,0.20,0.68,63.9,210604,115541,3,1,61.4,66.0,INLET,DIGITIZED vector trace of the experimental series; 833 points
+tengesdal_test3,Fig5-6,-3,0.50,1.00,37.4,227414,132609,7,1,36.2,38.4,INLET,DIGITIZED vector trace of the experimental series; 765 points
+tengesdal_test4,Fig5-7,-5,0.51,1.01,38.4,217440,119574,6,1,38.0,39.5,INLET,DIGITIZED vector trace of the experimental series; 751 points
+tengesdal_fig4_42,Fig4-42,-5,0.71,0.39,68.5,225905,148087,7,2,68.4,68.6,INLET,DIGITIZED vector traces; mean of 2 repeat runs (68.6 s 147405-225579 Pa / 68.4 s 148769-226231 Pa)
+tengesdal_figb_1,FigB-1,-1,0.40,0.39,70.5,224323,131168,6,2,69.0,72.0,INLET,DIGITIZED vector traces; mean of 2 repeat runs (69.0 s 130099-223975 Pa / 72.0 s 132237-224671 Pa)
+tengesdal_figb_2,FigB-2,-1,0.60,0.24,65.6,225439,157714,6,2,65.0,66.2,INLET,DIGITIZED vector traces; mean of 2 repeat runs (65.0 s 158295-224580 Pa / 66.2 s 157134-226298 Pa)
+tengesdal_figb_3,FigB-3,-3,0.20,0.80,51.6,196246,122692,9,2,51.5,51.7,INLET,DIGITIZED vector traces; mean of 2 repeat runs (51.7 s 120300-195828 Pa / 51.5 s 125084-196663 Pa)
+tengesdal_figb_4,FigB-4,-3,0.50,0.60,53.8,225880,131887,8,2,53.2,54.3,INLET,DIGITIZED vector traces; mean of 2 repeat runs (54.3 s 131702-226670 Pa / 53.2 s 132073-225090 Pa)
+tengesdal_figb_5,FigB-5,-3,0.70,0.30,75.6,225961,151828,5,2,73.2,77.9,INLET,DIGITIZED vector traces; mean of 2 repeat runs (77.9 s 151653-226344 Pa / 73.2 s 152004-225578 Pa)
+tengesdal_figb_6,FigB-6,-5,0.30,1.01,41.8,209900,122901,11,2,41.1,42.5,INLET,DIGITIZED vector traces; mean of 2 repeat runs (41.1 s 122994-209110 Pa / 42.5 s 122808-210690 Pa)
+tengesdal_figb_7,FigB-7,-5,0.52,0.81,44.4,225556,128988,10,2,44.3,44.5,INLET,DIGITIZED vector traces; mean of 2 repeat runs (44.3 s 127177-223697 Pa / 44.5 s 130799-227414 Pa)

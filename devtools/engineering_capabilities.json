@@ -1745,6 +1745,33 @@
       "limitations": "Experimental Java/JPype mechanical submodel only. inspectApi discovers constructors and methods; no curated execution operation, TwoFluidPipe coupling, bypass, receiver, experimental pigging qualification or physical flowline-restart claim. See docs/process/pig-motion.md."
     },
     {
+      "id": "severe-slugging-transient-discovery",
+      "title": "Transient two-fluid slugging and severe-slugging study (API discovery only)",
+      "domain": "flow-assurance",
+      "tool": "inspectApi",
+      "apis": [
+        "neqsim.process.equipment.pipeline.twophasepipe.slugging.SevereSluggingStudy",
+        "neqsim.process.equipment.pipeline.twophasepipe.slugging.TwoFluidSluggingSolver",
+        "neqsim.process.equipment.pipeline.twophasepipe.slugging.SluggingCycleAnalysis",
+        "neqsim.process.equipment.pipeline.twophasepipe.slugging.TabulatedSluggingFluid",
+        "neqsim.process.equipment.pipeline.twophasepipe.slugging.SevereSluggingCriteria",
+        "neqsim.process.equipment.pipeline.twophasepipe.slugging.SlugFlowCharacteristics"
+      ],
+      "skills": [
+        "neqsim-flow-assurance"
+      ],
+      "agents": [
+        "flow-assurance"
+      ],
+      "testSources": [
+        "src/test/java/neqsim/process/equipment/pipeline/twophasepipe/slugging/TwoFluidSluggingSolverTest.java",
+        "src/test/java/neqsim/process/equipment/pipeline/twophasepipe/slugging/SevereSluggingStudyTest.java",
+        "src/test/java/neqsim/process/equipment/pipeline/twophasepipe/slugging/PublishedSevereSluggingValidationTest.java",
+        "src/test/java/neqsim/process/equipment/pipeline/TwoFluidPipeSluggingSolverTest.java"
+      ],
+      "limitations": "Java/JPype API; inspectApi discovers constructors and methods, with no curated execution operation. Isothermal, no mass transfer, one diameter, oil and water share one velocity. Compared with published air-liquid experiments only; no three-phase severe-slugging measurements. The upstream compressible gas volume is an input that sets the period. See docs/process/two-fluid-slugging-solver.md."
+    },
+    {
       "id": "pipeline-ideal-gas-pigging-discovery",
       "title": "Experimental coupled ideal-gas pig hydraulics (API discovery only)",
       "domain": "flow-assurance",
