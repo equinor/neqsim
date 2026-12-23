@@ -9,6 +9,8 @@ import org.apache.logging.log4j.Logger;
 import neqsim.process.automation.ProcessAutomation;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.compressor.Compressor;
+import neqsim.process.equipment.compressor.CompressorChart;
+import neqsim.process.equipment.compressor.CompressorChartInterface;
 import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.heatexchanger.Heater;
@@ -135,7 +137,7 @@ public class SimulationVerifier implements Serializable {
     Hypothesis.Category category = hypothesis.getCategory();
 
     if (equipment instanceof Compressor) {
-      return perturbCompressor((Compressor) equipment, failureMode, category);
+      return perturbCompressor((Compressor) equipment, failureMode);
     } else if (equipment instanceof Pump) {
       return perturbPump((Pump) equipment, failureMode, category);
     } else if (equipment instanceof Cooler) {
@@ -169,31 +171,46 @@ public class SimulationVerifier implements Serializable {
   }
 
   /**
-   * Applies a compressor perturbation with graduated severity based on failure mode.
+   * Applies a compressor perturbation for the faults an aerodynamic model can represent: flow-path degradation
+   * (fouling, deposits, erosion) and internal leakage. Other faults, such as bearing, control or dry gas seal faults,
+   * change no calculated process value and are reported as not applied.
+   *
+   * <p>
+   * With a performance chart the efficiency is read from the chart on every run, so the chart itself is degraded. Head
+   * and efficiency are scaled by the same factor, which keeps the work input and lowers the useful head.
+   * </p>
    *
    * @param compressor compressor to perturb
    * @param failureMode lower-case failure mode text
-   * @param category hypothesis category
    * @return perturbation result
    */
-  private PerturbationResult perturbCompressor(Compressor compressor, String failureMode,
-      Hypothesis.Category category) {
+  private PerturbationResult perturbCompressor(Compressor compressor, String failureMode) {
+    boolean shaftSeal = failureMode.contains("dry gas seal");
+    boolean internalLeakage = !shaftSeal && (failureMode.contains("seal") || failureMode.contains("leakage"));
+    boolean flowPathDegradation = failureMode.contains("foul") || failureMode.contains("deposit")
+        || failureMode.contains("erosion") || failureMode.contains("erode");
+    if (!internalLeakage && !flowPathDegradation) {
+      return PerturbationResult
+          .notApplied("no simulation signature is available for compressor failure mode '" + failureMode + "'");
+    }
+    // Illustrative severities, not calibrated degradation values.
+    double factor = internalLeakage ? 0.80 : 0.85;
+
+    CompressorChartInterface chart = compressor.getCompressorChart();
+    if (chart.isUseCompressorChart()) {
+      // Only the standard chart can be rebuilt without losing its type-specific behaviour.
+      if (chart.getClass() != CompressorChart.class) {
+        return PerturbationResult.notApplied(
+            "no simulation signature is available: cannot degrade a " + chart.getClass().getSimpleName() + " chart");
+      }
+      compressor.setCompressorChart(((CompressorChart) chart).getDegradedChart(factor, factor));
+      return PerturbationResult.applied("compressorChart",
+          String.format(Locale.US, "scaled chart head and efficiency by %.2f", factor));
+    }
+
     boolean usesPolytropicEfficiency = compressor.usePolytropicCalc();
     double oldEfficiency = usesPolytropicEfficiency ? compressor.getPolytropicEfficiency()
         : compressor.getIsentropicEfficiency();
-    double factor;
-    if (failureMode.contains("surge") || failureMode.contains("flow")) {
-      factor = 0.70;
-    } else if (failureMode.contains("seal") || failureMode.contains("leakage")) {
-      factor = 0.80;
-    } else if (failureMode.contains("foul") || failureMode.contains("deposit") || failureMode.contains("erosion")
-        || failureMode.contains("erode")) {
-      factor = 0.85;
-    } else if (category == Hypothesis.Category.MECHANICAL) {
-      factor = 0.85;
-    } else {
-      factor = 0.90;
-    }
     double newEfficiency = Math.max(0.05, Math.min(0.95, oldEfficiency * factor));
     if (Math.abs(newEfficiency - oldEfficiency) < 1e-9) {
       return PerturbationResult.notApplied("compressor efficiency perturbation produced no change");
@@ -221,6 +238,10 @@ public class SimulationVerifier implements Serializable {
   private PerturbationResult perturbPump(Pump pump, String failureMode, Hypothesis.Category category) {
     if (failureMode.contains("wear") || failureMode.contains("cavitation") || failureMode.contains("impeller")
         || failureMode.contains("recirculation") || category == Hypothesis.Category.MECHANICAL) {
+      if (pump.getPumpChart().isUsePumpChart()) {
+        return PerturbationResult
+            .notApplied("no simulation signature is available: the pump chart sets head and efficiency on every run");
+      }
       double oldEfficiency = pump.getIsentropicEfficiency();
       double newEfficiency = Math.max(0.05, Math.min(0.95, oldEfficiency * 0.75));
       pump.setIsentropicEfficiency(newEfficiency);
