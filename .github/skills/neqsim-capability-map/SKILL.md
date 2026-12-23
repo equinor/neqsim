@@ -1,7 +1,7 @@
 ---
 name: neqsim-capability-map
 description: "Structured inventory of NeqSim's capabilities by engineering discipline. USE WHEN: checking what NeqSim can do, planning implementations, assessing gaps for engineering tasks, or routing work to the right agent. Covers thermodynamics, process equipment, PVT, standards, mechanical design, flow assurance, safety, and economics."
-last_verified: "2026-12-19"
+last_verified: "2026-12-23"
 ---
 
 # NeqSim Capability Map
@@ -588,6 +588,7 @@ The tested guides in `docs/physical_properties/` cover more than the short table
 | Hydrotest section planning | `PipelineHydrotestPlan` | Both ends of every span, varying grades, grid-minimum partition, fill and small-change sealed-hold response; independent 17/7/5/3 regression |
 | Buried restraint | `BuriedPipeRestraintAnalysis` | Soil-friction bounds, signed force, finite/free-end response and separate load cases; no nonlinear soil-spring station model |
 | Decompression and fracture | `PipelineDecompressionCurve`, `DuctileFractureArrestScreening` | Equilibrium sound-speed derivative and bounded toughness comparison; CO2, hydrogen and high-strength applicability referrals |
+| Thermoplastic-lined pipe | `LinedPipeAnnulusModel` | Transient gas permeation into a sealed annulus, depressurisation rate limit and liner collapse screen; permeability and solubility are required inputs, no full-scale validation. Applies to subsea and onshore pipe |
 | Onshore crossings and stability | `OnshoreRouteScreeningCalculator` | Explicit API RP 1102 chart factors, buoyancy and half-sine overbend screen; no automatic table interpretation or geotechnical qualification |
 
 Use the scalar JSON-text facade methods exposed by `OnshorePipelineScreening`,

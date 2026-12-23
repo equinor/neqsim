@@ -68,7 +68,7 @@ public final class EjectorProcessExample {
     suction.setFlowRate(0.15, "kg/sec");
 
     Ejector ejector = new Ejector("gas booster", motive, suction);
-    ejector.setDischargePressure(3.0);
+    ejector.setDischargePressure(1.4);
     ejector.setEfficiencyIsentropic(0.75);
     ejector.setSuctionNozzleEfficiency(0.90);
     ejector.setMixingEfficiency(0.85);
@@ -86,11 +86,12 @@ public final class EjectorProcessExample {
     double compressionRatio = ejector.getCompressionRatio();
     double expansionRatio = ejector.getExpansionRatio();
 
-    assert Math.abs(discharge.getPressure("bara") - 3.0) < 1.0e-4;
+    assert Math.abs(discharge.getPressure("bara") - 1.4) < 1.0e-4;
     assert Math.abs(ejector.getMassBalance("kg/sec")) < 1.0e-6;
     assert Math.abs(entrainmentRatio - 0.30) < 1.0e-10;
-    assert Math.abs(compressionRatio - 3.0) < 1.0e-2;
-    assert Math.abs(expansionRatio - 10.0 / 3.0) < 1.0e-2;
+    assert Math.abs(compressionRatio - 1.4) < 1.0e-2;
+    assert Math.abs(expansionRatio - 10.0 / 1.4) < 1.0e-2;
+    assert !ejector.isInBreakdown();
     assert design.getMotiveNozzleThroatArea() > 0.0;
     assert design.getMixingChamberArea() > 0.0;
     assert design.getDiffuserOutletArea() > 0.0;
@@ -122,7 +123,7 @@ After `run()`, inspect:
 | Entrainment ratio | `getEntrainmentRatio()` | Prescribed suction mass flow divided by prescribed motive mass flow |
 | Compression ratio | `getCompressionRatio()` | Discharge absolute pressure divided by suction absolute pressure |
 | Expansion ratio | `getExpansionRatio()` | Motive absolute pressure divided by discharge absolute pressure |
-| Critical back pressure | `getCriticalBackPressure()` | Internal thermodynamic screening estimate in bara |
+| Critical back pressure | `getCriticalBackPressure()` | Highest discharge pressure the diffuser can recover, in bara (screening estimate) |
 | Area ratio | `getAreaRatio()` | Calculated mixing area divided by motive-nozzle throat area |
 | Mach diagnostics | `getMotiveNozzleMach()`, `getSuctionMach()`, `getMixingMach()` | Calculated local velocity divided by estimated speed of sound |
 | Breakdown flag | `isInBreakdown()` | True when the specified discharge exceeds the calculated critical back pressure |
@@ -131,6 +132,18 @@ After `run()`, inspect:
 and volumes. These values are preliminary process-model sizing outputs. They are not a
 fabrication drawing, materials assessment, code check, nozzle-stress analysis, or vendor
 guarantee.
+
+### Critical back pressure
+
+The mixed stream is compressed at constant entropy until its enthalpy rise equals the
+kinetic energy recovered by the diffuser. The default mode and the fixed-geometry mode use
+the same recovery model. The outlet stream is still flashed at the specified discharge
+pressure when `isInBreakdown()` is true, so check the flag before using the result.
+
+NeqSim versions before this correction could return a critical back pressure close to the
+motive pressure, because the search accepted states with lower entropy than the mixed
+stream. Recheck earlier results that relied on `getCriticalBackPressure()` or
+`isInBreakdown()` in the default mode. Outlet conditions and sizing are unchanged.
 
 ## Performance-curve semantics
 
@@ -244,8 +257,8 @@ public final class FixedGeometryEjectorExample {
 
 - Efficiency defaults and suggested ranges are modelling assumptions, not universal
   equipment constants.
-- The calculated critical back pressure is an internal screening estimate based on the
-  mixed-flow stagnation enthalpy and diffuser efficiency. Validate it against vendor or
+- The calculated critical back pressure is a screening estimate based on isentropic
+  recovery of the mixed-flow kinetic energy and the diffuser efficiency. Validate it against vendor or
   experimental curves.
 - Choking flags and Mach numbers are diagnostics from the quasi-one-dimensional model;
   they do not replace nozzle-profile, shock, condensation, or multiphase analysis.

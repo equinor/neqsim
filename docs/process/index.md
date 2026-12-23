@@ -16,6 +16,7 @@ description: "Documentation for NeqSim's process simulation capabilities includi
 - [Buried-pipe restraint](buried_pipe_restraint_analysis.md): signed anchor force, friction bounds, end movement and independent load cases.
 - [Native hydrotest planning](pipeline_hydrotest_planning.md): both-sided transition constraints, minimum section counts and sealed-hold pressure response.
 - [Decompression and fracture screening](pipeline_decompression_fracture_screening.md): equilibrium isentropes, sound/wave speeds and bounded arrest applicability.
+- [Gas permeation in lined pipe](lined_pipe_annulus_permeation.md): annulus pressure behind thermoplastic liners, depressurisation rate limits and liner collapse screening.
 - [Crossing, buoyancy and upheaval checks](mechanical_design/onshore_route_screening.md): sourced project factors and separate route checks.
 
 ## Flowline operation models
