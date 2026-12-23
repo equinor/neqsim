@@ -72,6 +72,27 @@ links each source, states its pressure and concentration convention, and
 identifies known calibration overlap. In particular, the H2 salt coefficient
 at 303.15 K is already a default-parameter calibration point.
 
+## Wolff 2026 independent hydrogen holdout
+
+The Wolff et al. 2026 Table 5 fixture adds 16 pure-water and 16 synthetic
+NaCl observations at 295.15--373.15 K and approximately 43--199 bar. It is
+independent of the earlier ELEGANCY brine and IAPWS reference-correlation
+evidence. All rows are retained before evaluating model accuracy.
+
+Only the pure-water rows are currently executed. The reports compare the
+unchanged Statoil e-CPA baseline, the pressure/salt diagnostic and the
+experimental SRK--Pitzer calculation. They retain the reported pressure and
+actual modeled hydrogen fugacity separately. The source labels pressure only
+as `P (bar)`, so this is a total-absolute-pressure scenario and not a claim
+that reported pressure equals hydrogen fugacity.
+
+The 3 mol/L NaCl rows are not converted to molality or used to form salt
+ratios. That requires the preparation density or a gravimetric recipe plus a
+resolved gas-pressure convention. The paper's NIST density reduction is also
+not treated as independent validation of the same hydrogen reference EOS.
+This increment is diagnostic only: it does not fit parameters, modify a
+production model or qualify hydrate behavior.
+
 ## Running the diagnostic
 
 Run the tagged assessment explicitly from a configured source checkout:
