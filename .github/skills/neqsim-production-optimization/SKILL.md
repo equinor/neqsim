@@ -482,6 +482,21 @@ StrupeOkeReport report = StrupeOkeReport.build(Arrays.asList(w /* ... */), r);
 System.out.println(report.toTable());    // per well: OPEN / CHOKE_BACK / SHUT / NO_CHANGE + uplift
 ```
 
+**Best oil and the value of capacity:** `LinearProductionAllocator` solves the same wells as one
+linear programme. Use it when lift gas and produced gas share a compressor, when there are limits
+other than gas, water and lift gas, or when the shadow price of a limit is needed:
+
+```java
+LinearProductionAllocator lp = new LinearProductionAllocator().addWell(w) /* ...all wells... */
+    // weights of oil, water, total gas (lift gas included) and lift gas, then the limit
+    .addLimit("gas", 0, 0, 1, 0, maxGasSm3d).addLimit("water", 0, 1, 0, 0, maxWaterSm3d)
+    .addLimit("lift gas", 0, 0, 0, 1, totalLiftGasSm3d);
+LinearProductionAllocator.Result best = lp.solve();
+double oilPerGas = best.getLimits().get("gas").getShadowPrice();
+```
+
+Check `isTimeShared()` on each well: such a rate is a time average, not a steady point.
+
 Screening-grade: choke is a linear deliverability scale, the facility relief is a greedy
 "choke back the least valuable barrels first" search. Use `LoopedPipeNetwork` for a
 rigorous coupled network solve. Distinct from `GasLiftOptimizer` (lift gas + compression
@@ -508,7 +523,7 @@ meter capacity (e.g. 2.75 MSm3/d) is not the PDM-allocated gas the wells report;
 ratio in the same operating regime first (Snorre A: PDM gas = 0.79 x WAG meter with the Vigdis
 train off) or the list is ~30 % too generous; (2) the class has only gas, water and lift-gas
 ceilings - a second stage limit such as a recompressor's 2nd-stage gas must be checked after
-the solve (or solved as a small LP with `scipy.optimize.linprog`); (3) the allocator is greedy
+the solve or set as a limit in `LinearProductionAllocator`; (3) the allocator is greedy
 by GOR, so a pre-decided low-GOR shut-in (swing wells) costs its full oil and is not re-ranked -
 report that cost explicitly.
 
@@ -629,6 +644,7 @@ Map<String, Double> consumers = efficiency.getPowerBreakdown();
 | Water shut-off | Adjust `WellSystem` water cut | Intervention cost vs benefit |
 | Gas lift optimization | `GasLiftOptimizer` | Declining reservoir pressure |
 | Choke + lift under gas/water/lift limits (strupe/øke list) | `ChokeAndGasLiftAllocationOptimizer` + `StrupeOkeReport` | Multi-constraint fleet, on/off locks |
+| Choke + lift with shadow prices for debottlenecking | `LinearProductionAllocator` | Any linear facility limit; wells independent |
 | Tie-back satellite | `TiebackAnalyzer` | Host capacity utilization |
 | EOR (CO2, polymer) | `InjectionStrategy` + EOS | Fluid compatibility |
 | Cessation of production | `DecommissioningEstimator` | Regulatory requirements |
