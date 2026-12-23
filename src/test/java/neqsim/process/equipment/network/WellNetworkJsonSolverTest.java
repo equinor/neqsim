@@ -264,9 +264,8 @@ class WellNetworkJsonSolverTest {
   /** Invalid coupling settings fail before the solve and name the field. */
   @Test
   void rejectsInvalidCouplingSettings() {
-    for (String settings : new String[] {"{\"couplingFlowTolerance_kg_s\":0}",
-        "{\"couplingPressureTolerance_Pa\":-1}", "{\"couplingPressureTolerance_Pa\":1e309}",
-        "{\"couplingMaxIterations\":0}"}) {
+    for (String settings : new String[] {"{\"couplingFlowTolerance_kg_s\":0}", "{\"couplingPressureTolerance_Pa\":-1}",
+        "{\"couplingPressureTolerance_Pa\":1e309}", "{\"couplingMaxIterations\":0}"}) {
       JsonObject input = definition(255.0, 100.0);
       JsonObject invalid = JsonParser.parseString(settings).getAsJsonObject();
       input.add("settings", invalid);
