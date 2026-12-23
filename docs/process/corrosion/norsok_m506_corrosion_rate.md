@@ -15,9 +15,13 @@ Choose the calculation that matches the basis of the study.
   FeCO3 saturation ratio from a brine. It finds the aqueous phase also when the flash labels a
   water-rich phase as oil. If the aqueous phase is suspect (water mole fraction below 0.7) or the
   electrolyte pH is outside 2.5-10, it falls back to the M-506 correlation pH and
-  `isElectrolytePhaseSuspect()` returns true (also in `toMap()`/`toJson()`). The electrolyte CPA pH of
-  CO2-saturated water is known to be high (about 4.8 at 25 C and 1 bar CO2, against about 3.9 from the
-  literature and the "acidgas" method), so compare with the correlation pH before relying on it.
+  `isElectrolytePhaseSuspect()` returns true (also in `toMap()`/`toJson()`). For a
+  `SystemElectrolyteCPAstatoil` fluid with only water and carbonate reactions, the bridge selects the
+  [molality-scale carbonate chemistry](../../thermo/ElectrolyteCPAModel#molality-carbonate-chemistry-and-calcite-screening)
+  on its internal copy. At 25 C and about 1 bar CO2 this gives a pH of about 3.96; the default reaction
+  data give about 4.84. Fluids with other reactions, such as H2S or amines, keep the default data.
+  Then `isMolalityBasis()` is false and `getWarnings()` says that the pH can be about 0.9 too high:
+  compare it with the correlation pH.
 
 The optional FeCO3 saturation calculation in `NorsokM506ElectrolyteBridge` uses
 the [Sun, Nesic and Woollam (2009) correlation](https://doi.org/10.1016/j.corsci.2009.03.009),

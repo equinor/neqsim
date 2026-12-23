@@ -14,10 +14,11 @@ procedure.
 | --- | --- | --- | --- |
 | How quickly can a stagnant line cool? | `PipelineCooldownCalculator` | Temperature profile, threshold time, and lumped time constant | A one-dimensional lumped screen; no axial gradients, multiphase redistribution, or restart hydraulics |
 | What is the simplified internal CO2-corrosion rate? | `DeWaardMilliamsCorrosion` | Baseline/corrected rate and screening diagnostics | Not a complete NORSOK M-506 calculation, material qualification, inhibitor-dose design, or remaining-life assessment |
+| What are the pH and the CO2-corrosion rate for a CO2, water and salt composition? | `CO2CorrosionAnalyzer` | Aqueous pH from electrolyte CPA and the `DeWaardMilliamsCorrosion` rate | Water, CO2 and NaCl chemistry only; H2S dissociation is not included in the pH; no mass-transfer limit |
 | Is a specified water analysis supersaturated? | `ScalePredictionCalculator` | Mineral saturation indices and positive-SI flags | Supersaturation is not precipitation rate, deposited mass, adhesion, or inhibitor dose |
 | What wax curve does a characterized fluid produce? | `WaxCurveCalculator` | WAT, raw/enforced wax fractions, and flash diagnostics | Requires a suitable wax-enabled fluid model and calibration; curve correction is not a deposition or restart model |
 
-All four classes are in `neqsim.pvtsimulation.flowassurance`.
+All five classes are in `neqsim.pvtsimulation.flowassurance`.
 
 ## Units and state contract
 
@@ -175,6 +176,19 @@ Use the fuller [NORSOK M-506 calculation guide](../../process/corrosion/norsok_m
 and [NORSOK M-001 material-selection guide](../../process/corrosion/norsok_m001_material_selection.md)
 when those workflows apply. Neither guide removes the need for accountable materials and
 integrity review.
+
+### Corrosion rate with a calculated pH
+
+`CO2CorrosionAnalyzer` calculates the phase split and the pH with electrolyte CPA and gives them to
+`DeWaardMilliamsCorrosion`. The pH is $-\log_{10}$ of the H3O+ activity on the molality scale.
+
+- At 25 C and 100 bara with 2 mol% CO2 and 20 mol% water in methane, the pH is 3.85 and the corrected
+  rate 2.96 mm/yr. Before the molality scale was used, the same case gave 4.73 and 1.55 mm/yr.
+- Each result is checked: the aqueous phase must be electrically neutral, and CO2 and water must have
+  the same fugacity in all phases. If no consistent state is found, `getAqueousPH()` is NaN and the rate
+  uses the CO2-water correlation pH = 3.71 + 0.00417 T - 0.5 log10(pCO2), with T in Celsius and pCO2 in bar.
+- Read `getWarnings()`. It reports the correlation fallback, H2S in the feed, and hot gas in which only a
+  concentrated brine could exist.
 
 ## Mineral-scale saturation screen
 
