@@ -14,6 +14,7 @@ import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.mechanicaldesign.designstandards.LetDownSoundPower;
 import neqsim.process.mechanicaldesign.valve.ControlValveSizing_IEC_60534;
 import neqsim.process.mechanicaldesign.valve.ValveMechanicalDesign;
 import neqsim.process.mechanicaldesign.valve.ValveTrimSizingResult;
@@ -21,6 +22,7 @@ import neqsim.process.util.monitor.ValveResponse;
 import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
@@ -1771,90 +1773,33 @@ public class ThrottlingValve extends TwoPortEquipment
   // ============================================================================
 
   /**
-   * Calculate Acoustic-Induced Vibration (AIV) power level.
+   * Calculate the sound power that the pressure drop of the gas generates, for acoustic-induced vibration (AIV) of the
+   * downstream piping. See {@link LetDownSoundPower#level}. Liquid does not contribute.
    *
-   * <p>
-   * AIV is most significant at control valves where high pressure drops occur. The acoustic power generated is a
-   * function of mass flow rate, pressure drop, and temperature. This method implements the Energy Institute Guidelines
-   * formula for AIV screening.
-   * </p>
-   *
-   * <p>
-   * AIV Power Level interpretation (per Energy Institute Guidelines):
-   * </p>
-   * <ul>
-   * <li>&lt; 1 kW: Low risk - no special measures required</li>
-   * <li>1 - 10 kW: Medium risk - screening required</li>
-   * <li>10 - 25 kW: High risk - detailed assessment required</li>
-   * <li>&gt; 25 kW: Very high risk - design modifications needed</li>
-   * </ul>
-   *
-   * @return AIV acoustic power level in kW
+   * @return sound power in kW
    */
   public double calculateAIV() {
-    if (inStream == null || outStream == null) {
+    if (inStream == null || outStream == null || inStream.getFluid() == null
+        || !inStream.getFluid().hasPhaseType("gas")) {
       return 0.0;
     }
-
-    double p1 = inStream.getPressure("Pa"); // Upstream pressure in Pa
-    double p2 = outStream.getPressure("Pa"); // Downstream pressure in Pa
-
-    if (p1 <= 0 || p2 <= 0 || p1 <= p2) {
-      return 0.0; // No pressure drop or invalid pressures
-    }
-
-    double tempK = inStream.getTemperature("K");
-    double mdot = inStream.getFlowRate("kg/sec"); // Mass flow rate in kg/s
-
-    // Pressure ratio for acoustic power calculation
-    double pressureRatio = (p1 - p2) / p1;
-    if (pressureRatio > 1.0) {
-      pressureRatio = 1.0;
-    }
-
-    // Energy Institute formula for acoustic power level
-    // W_acoustic = 3.2e-9 * mdot * P1 * (dP/P1)^3.6 * (T/273.15)^0.8
-    double acousticPowerWatts = 3.2e-9 * mdot * p1 * Math.pow(pressureRatio, 3.6) * Math.pow(tempK / 273.15, 0.8);
-
-    return acousticPowerWatts / 1000.0; // Return in kW
+    PhaseInterface gas = inStream.getFluid().getPhase("gas");
+    double gasFlow = gas.getNumberOfMolesInPhase() * gas.getMolarMass(); // kg/s
+    return LetDownSoundPower.power(gasFlow, inStream.getPressure("bara"), outStream.getPressure("bara"),
+        inStream.getTemperature("K"), gas.getMolarMass() * 1000.0) / 1000.0;
   }
 
   /**
-   * Calculate AIV Likelihood of Failure based on acoustic power and downstream pipe geometry.
+   * Calculate the AIV likelihood of failure score for the pipe immediately downstream of the valve. A thin wall
+   * relative to the diameter tolerates less sound power. A score of 0.6 or more means that the sound power is above the
+   * acceptance level.
    *
-   * <p>
-   * AIV LOF interpretation:
-   * </p>
-   * <ul>
-   * <li>&lt; 0.3: Low risk</li>
-   * <li>0.3 - 0.5: Medium risk - monitoring recommended</li>
-   * <li>0.5 - 0.7: High risk - detailed assessment required</li>
-   * <li>&gt; 0.7: Very high risk - design changes needed</li>
-   * </ul>
-   *
-   * @param downstreamDiameter downstream pipe diameter in meters
+   * @param downstreamDiameter downstream pipe inside diameter in meters
    * @param downstreamThickness downstream pipe wall thickness in meters
-   * @return AIV likelihood of failure (0.0-1.0)
+   * @return score between 0.1 and 0.9, see {@link LetDownSoundPower#likelihoodOfFailure}
    */
   public double calculateAIVLikelihoodOfFailure(double downstreamDiameter, double downstreamThickness) {
-    double acousticPowerKW = calculateAIV();
-
-    double externalDiameter = downstreamDiameter + 2 * downstreamThickness;
-    double dtRatio = externalDiameter / downstreamThickness;
-
-    // Screening parameter: acoustic power * (D/t)^2
-    double screeningParam = acousticPowerKW * 1000 * Math.pow(dtRatio, 2); // Convert to W
-
-    // LOF based on screening parameter thresholds
-    if (screeningParam < 1e4) {
-      return 0.1;
-    } else if (screeningParam < 1e5) {
-      return 0.3;
-    } else if (screeningParam < 1e6) {
-      return 0.6;
-    } else {
-      return 0.9;
-    }
+    return LetDownSoundPower.likelihoodOfFailure(calculateAIV() * 1000.0, downstreamDiameter, downstreamThickness);
   }
 
   /**
@@ -1915,7 +1860,7 @@ public class ThrottlingValve extends TwoPortEquipment
     addCapacityConstraint(new neqsim.process.equipment.capacity.CapacityConstraint("AIV", "kW",
         neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.SOFT).setDesignValue(maxDesignAIV)
         .setMaxValue(50.0).setWarningThreshold(0.4)
-        .setDescription("AIV acoustic power (<1kW=low, 1-10kW=medium, >25kW=very high risk)")
+        .setDescription("Sound power from valve pressure drop vs configured limit")
         .setValueSupplier(() -> calculateAIV()).setEnabled(false));
   }
 
