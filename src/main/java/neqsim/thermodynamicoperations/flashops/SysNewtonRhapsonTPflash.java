@@ -350,32 +350,34 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
   }
 
   /**
-   * Check whether a step leaves a component with a negative amount in one phase while both phases remain present.
+   * Check whether a step crosses a component amount bound while both phases remain present.
    *
    * <p>
    * The composition update clips such a mole fraction to a numerical floor. The split then violates the material
-   * balance, the next Newton step can be negligibly small, and the iteration stops as if it had converged. A step that
-   * takes the phase fraction itself out of its interval is left to the caller, which collapses the phase.
+   * balance, the next Newton step can be negligibly small, and the iteration stops as if it had converged. Reject a
+   * newly crossed bound, not an already infeasible iterate: restoring the latter cannot recover feasibility and can
+   * repeatedly restart the same substitution step (observed in electrolyte CPA). The existing recovery path still
+   * handles an already infeasible component or a phase fraction outside its interval.
    * </p>
    *
    * @param alpha step length applied to the Newton direction
-   * @return true if the phase fraction stays between zero and one and a component amount leaves its feed interval
+   * @return true if the phase fraction stays between zero and one and a component crosses either feed bound
    */
-  private boolean depletesComponentInsideSplit(double alpha) {
+  private boolean crossesComponentBoundInsideSplit(double alpha) {
     double betaTrial = 0.0;
-    boolean depleted = false;
+    boolean crossedBound = false;
     for (int i = 0; i < numberOfComponents; i++) {
       double amount = uVector[i] - alpha * dxVector.get(i, 0);
-      depleted |= z[i] > 0.0 && (amount < 0.0 || amount > z[i]);
+      crossedBound |= z[i] > 0.0 && ((amount < 0.0 && uVector[i] >= 0.0) || (amount > z[i] && uVector[i] <= z[i]));
       betaTrial += amount;
     }
-    return depleted && betaTrial > 0.0 && betaTrial < 1.0;
+    return crossedBound && betaTrial > 0.0 && betaTrial < 1.0;
   }
 
   /**
    * Reports whether the line search restored the previous iterate. Direct VLE seeds and constrained active sets require
    * an accepted trial. The ordinary path discards an unaccepted step if it is longer than the feasible composition
-   * interval, or if it leaves a component with a negative amount while both phases remain present. After a discard the
+   * interval, or if it newly crosses a component amount bound while both phases remain present. After a discard the
    * caller should take a successive substitution step.
    *
    * @return true if the last Newton step was discarded
@@ -559,8 +561,8 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
       init();
       return 0.0;
     }
-    if (!accepted && (requireDescent || exceedsFeasibleInterval(alpha) || depletesComponentInsideSplit(alpha))) {
-      // Preserve the feasible split instead of taking the untested next half-step.
+    if (!accepted && (requireDescent || exceedsFeasibleInterval(alpha) || crossesComponentBoundInsideSplit(alpha))) {
+      // Preserve the previous split instead of taking the untested next half-step.
       // Restore its K-values and fugacities before the caller continues by successive substitution.
       lastStepDiscarded = true;
       initWithLevel(1);

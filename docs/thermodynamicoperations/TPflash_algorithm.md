@@ -590,10 +590,14 @@ for the single-phase labelling convention.
 **Other Newton steps.** The ordinary iteration retains its fixed-weight trial
 comparison and endpoint recovery. When all eight trials fail, it can take
 a step of 1/256 unless that step exceeds the feasible interval of a component
-or of the phase fraction. The step is also discarded when it leaves a component
-with a negative amount in one phase while the phase fraction stays between zero
-and one. Clipping that mole fraction would break the material balance, and the
-next step could look converged. A discarded step triggers successive substitution.
+or of the phase fraction. The step is also discarded when it crosses a component's amount bound while
+the phase fraction stays between zero and one. Clipping that mole fraction
+would break the material balance, and the next step could look converged.
+This additional guard does not reject a step simply for retaining an existing
+bound violation: restoring an already infeasible iterate cannot repair it and
+can repeat the same substitution step, as observed in electrolyte CPA. Existing
+recovery remains responsible for these iterates. A discarded step triggers
+successive substitution.
 
 **Fresh-state stability recovery.** A fresh TP flash runs composition-perturbation
 tangent-plane trials when all of the following hold: pressure is below 50 bar; at least four active

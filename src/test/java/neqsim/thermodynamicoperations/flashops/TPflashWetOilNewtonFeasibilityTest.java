@@ -74,9 +74,9 @@ class TPflashWetOilNewtonFeasibilityTest {
         if (phase == 0) {
           reference = logFugacity;
         }
-        assertEquals(reference, logFugacity, 1.0e-6, label + " fugacity of " + NAMES[i]);
+        assertEquals(reference, logFugacity, 1.0e-8, label + " fugacity of " + NAMES[i]);
       }
-      assertEquals(fluid.getPhase(0).getComponent(i).getz(), recovered, 1.0e-8, label + " balance of " + NAMES[i]);
+      assertEquals(fluid.getPhase(0).getComponent(i).getz(), recovered, 1.0e-10, label + " balance of " + NAMES[i]);
     }
   }
 
