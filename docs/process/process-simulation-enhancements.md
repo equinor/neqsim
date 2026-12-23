@@ -512,19 +512,25 @@ fluid.setMixingRule("classic");
 
 ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
 
-// Flash at 50% vapor fraction
-ops.PVFflash(30.0, 0.5);
+// Flash at 50% vapor fraction and the pressure of the fluid. Another pressure:
+// ops.PVFflash(0.5, 20.0, "bara")
+ops.PVFflash(0.5);
 
 System.out.println("T at 50% vapor: " + (fluid.getTemperature() - 273.15) + " C");
 
 // Bubble point (vapor fraction = 0)
-ops.PVFflash(30.0, 0.0);
+ops.PVFflash(0.0);
 System.out.println("Bubble point:   " + (fluid.getTemperature() - 273.15) + " C");
 
 // Dew point (vapor fraction = 1)
-ops.PVFflash(30.0, 1.0);
+ops.PVFflash(1.0);
 System.out.println("Dew point:      " + (fluid.getTemperature() - 273.15) + " C");
 ```
+
+The search brackets the specification outwards from the current fluid temperature, so a
+start temperature near the answer saves TP flashes. A condenser with a reflux
+ratio runs one PVF flash per column iteration. A final vapor fraction more than
+1e-6 away from the specification is logged as a warning; check `fluid.getBeta()` after the call.
 
 ### Stream Summary Table
 
