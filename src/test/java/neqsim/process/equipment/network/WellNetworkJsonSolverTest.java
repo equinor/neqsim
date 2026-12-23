@@ -239,15 +239,17 @@ class WellNetworkJsonSolverTest {
    * @return definition as a JSON object
    */
   private static JsonObject oilWithCuts() {
-    return JsonParser.parseString("{'exportArrivals':true,'fluid':{'model':'SRK','temperature_C':80,"
-        + "'pressure_bara':150,'components':{'methane':0.45,'propane':0.10},'tbpFractions':["
-        + "{'name':'C7','moleFraction':0.20,'molarMass_kg_mol':0.100,'density_g_cm3':0.74},"
-        + "{'name':'C15+','moleFraction':0.25,'molarMass_kg_mol':0.210,'density_g_cm3':0.83}]},"
-        + "'settings':{'tolerance_Pa':50,'thermal':true},"
-        + "'nodes':[{'name':'well','type':'source','pressure_bara':65,'temperature_C':80},"
-        + "{'name':'T','type':'template'},{'name':'host','type':'sink','pressure_bara':50}],"
-        + "'elements':[{'name':'a','type':'pipe','from':'well','to':'T','length_m':2000,'diameter_m':0.15},"
-        + "{'name':'b','type':'pipe','from':'T','to':'host','length_m':2000,'diameter_m':0.15}]}").getAsJsonObject();
+    return JsonParser
+        .parseString("{'exportArrivals':true,'fluid':{'model':'SRK','temperature_C':80,"
+            + "'pressure_bara':150,'components':{'methane':0.45,'propane':0.10},'tbpFractions':["
+            + "{'name':'C7','moleFraction':0.20,'molarMass_kg_mol':0.100,'density_g_cm3':0.74},"
+            + "{'name':'C15+','moleFraction':0.25,'molarMass_kg_mol':0.210,'density_g_cm3':0.83}]},"
+            + "'settings':{'tolerance_Pa':50,'thermal':true},"
+            + "'nodes':[{'name':'well','type':'source','pressure_bara':65,'temperature_C':80},"
+            + "{'name':'T','type':'template'},{'name':'host','type':'sink','pressure_bara':50}],"
+            + "'elements':[{'name':'a','type':'pipe','from':'well','to':'T','length_m':2000,'diameter_m':0.15},"
+            + "{'name':'b','type':'pipe','from':'T','to':'host','length_m':2000,'diameter_m':0.15}]}")
+        .getAsJsonObject();
   }
 
   /** Cuts reach the solved fluid, and the arrival can be loaded again with the same density (NeqSim-Colab #624). */
@@ -294,8 +296,8 @@ class WellNetworkJsonSolverTest {
     JsonObject fluids = new JsonObject();
     fluids.add("lean", lean);
     input.add("fluids", fluids);
-    input.getAsJsonArray("nodes").add(JsonParser.parseString(
-        "{'name':'well 2','type':'source','pressure_bara':65,'temperature_C':80,'fluid':'lean'}"));
+    input.getAsJsonArray("nodes").add(JsonParser
+        .parseString("{'name':'well 2','type':'source','pressure_bara':65,'temperature_C':80,'fluid':'lean'}"));
     input.getAsJsonArray("elements").add(JsonParser
         .parseString("{'name':'c','type':'pipe','from':'well 2','to':'T','length_m':2000,'diameter_m':0.15}"));
     LoopedPipeNetwork network = WellNetworkJsonSolver.build(input);
