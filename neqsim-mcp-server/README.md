@@ -328,6 +328,29 @@ code-level `enforceAccess()` — returns structured error JSON, not a silent ski
 | `runBarrierRegister`          | Evidence-linked PSF/SCE barrier register handoffs                                                                                                    |
 | `runSafetySystemPerformance`  | Active/passive safety-system performance analysis with quantitative SIL/PFD bridge                                                                   |
 
+### Capacity study: how far can the rate go, and what stops it?
+
+`runParametricStudy` sizes the equipment at the base case when `baseProcess` holds
+`"autoSizing": {"enabled": true, "safetyFactor": 1.2}`, and holds those sizes while the
+inputs are swept. Supplied dimensions, compressor charts and valve Cv values are kept.
+
+```json
+{
+  "baseProcess": {"autoSizing": {"enabled": true}, "fluid": {}, "process": []},
+  "sweeps": [{"address": "feed.flowRate", "unit": "kg/hr", "from": 80000, "to": 140000, "steps": 7}]
+}
+```
+
+Each case has a `utilization` object with the percentage and limiting constraint per
+unit and the `bottleneck`. With one swept input, `capacityLimit` gives the highest
+sampled value with every unit at or below 100 % and what stops the next one. Values are
+not interpolated, so refine the sweep around the limit. Generated sizes and compressor
+maps are screening estimates. Repeated `runProcess` calls with `autoSizing` size the
+equipment again for each rate and cannot show a bottleneck.
+
+`runProcess` warns with `EQUIPMENT_NOT_SIZED` when a separator or compressor has no
+design basis, because its utilization is then not meaningful.
+
 ---
 
 ## Tier 3 — Experimental (18 tools)

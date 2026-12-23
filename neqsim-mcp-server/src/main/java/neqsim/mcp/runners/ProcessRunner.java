@@ -27,6 +27,7 @@ import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.util.Recycle;
+import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.processmodel.JsonProcessBuilder;
 import neqsim.process.processmodel.JsonProcessExporter;
@@ -380,7 +381,7 @@ public class ProcessRunner {
       if (request.has("reliefCases")) {
         simObj.add("reliefCases", processReliefCases(request, process, null));
       }
-      attachProcessDesignData(simObj, process);
+      attachProcessDesignData(simObj, process, request);
       if (request.has("includeDrawio") && request.get("includeDrawio").getAsBoolean()) {
         simObj.add("drawio",
             ProcessDrawing.export(new DrawioPfdExporter(process),
@@ -466,8 +467,9 @@ public class ProcessRunner {
    *
    * @param response process response object to mutate
    * @param process live process system after its final run
+   * @param request normalized process definition
    */
-  private static void attachProcessDesignData(JsonObject response, ProcessSystem process) {
+  private static void attachProcessDesignData(JsonObject response, ProcessSystem process, JsonObject request) {
     response.add("designReport", parseJsonOrString(process.getDesignReportJson()));
     process.applyMechanicalDesignCapacityConstraints();
     process.getAutomation().enableCapacityConstraints(true);
@@ -476,6 +478,7 @@ public class ProcessRunner {
     response.add("utilizationSnapshot", parseJsonOrString(process.getAutomation().getUtilizationSnapshot()));
     response.add("bottleneckRanking",
         parseJsonOrString(process.getAutomation().getBottleneckRankingJson(process.getUnitOperations().size())));
+    warnUnsizedEquipment(response, findUnsizedEquipment(process, request));
   }
 
   /**
@@ -968,15 +971,12 @@ public class ProcessRunner {
    * @param normalizedJson canonical request JSON containing the optional {@code autoSizing} object
    * @return sizing result JSON, or {@code null} when autosizing is not requested
    */
-  private static JsonObject applyAutoSizing(ProcessSystem process, String normalizedJson) {
+  static JsonObject applyAutoSizing(ProcessSystem process, String normalizedJson) {
     JsonObject root = JsonParser.parseString(normalizedJson).getAsJsonObject();
-    if (!root.has("autoSizing") || !root.get("autoSizing").isJsonObject()) {
+    if (!isAutoSizingEnabled(root)) {
       return null;
     }
     JsonObject options = root.getAsJsonObject("autoSizing");
-    if (!readBoolean(options, "enabled", false)) {
-      return null;
-    }
 
     double safetyFactor = options.has("safetyFactor") ? options.get("safetyFactor").getAsDouble() : 1.2;
     if (!Double.isFinite(safetyFactor) || safetyFactor <= 0.0) {
@@ -1029,6 +1029,65 @@ public class ProcessRunner {
     report.addProperty("failedCount", failedCount);
     report.add("equipment", equipment);
     return report;
+  }
+
+  /**
+   * Reports whether a process definition asks for equipment sizing.
+   *
+   * @param root process definition
+   * @return true when {@code autoSizing.enabled} is true
+   */
+  static boolean isAutoSizingEnabled(JsonObject root) {
+    return root.has("autoSizing") && root.get("autoSizing").isJsonObject()
+        && readBoolean(root.getAsJsonObject("autoSizing"), "enabled", false);
+  }
+
+  /**
+   * Lists separators and compressors whose utilization has no design basis.
+   *
+   * <p>
+   * A separator always has a diameter in NeqSim, so a default is recognized by the request not supplying a size.
+   * </p>
+   *
+   * @param process solved process
+   * @param request process or process-area definition
+   * @return names of units that are neither sized, supplied with dimensions nor limited by a design value
+   */
+  private static java.util.List<String> findUnsizedEquipment(ProcessSystem process, JsonObject request) {
+    java.util.List<String> unsized = new java.util.ArrayList<>();
+    String equipmentDesign = request.has("equipmentDesign") ? request.get("equipmentDesign").toString() : "";
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (!(unit instanceof Separator || unit instanceof Compressor) || ((AutoSizeable) unit).isAutoSized()
+          || getExplicitSizingEvidence(unit, request) != null
+          || equipmentDesign.contains(GSON.toJson(unit.getName()))) {
+        continue;
+      }
+      // A compressor without a chart still has a design basis when a driver or design power limits it.
+      if (unit instanceof Compressor && ((Compressor) unit).getBottleneckConstraint() != null) {
+        continue;
+      }
+      unsized.add(unit.getName());
+    }
+    return unsized;
+  }
+
+  /**
+   * Warns that the utilization of the listed units means nothing until they have a size.
+   *
+   * @param response response receiving the warning
+   * @param unsized names of units without a design basis
+   */
+  private static void warnUnsizedEquipment(JsonObject response, java.util.List<String> unsized) {
+    if (unsized.isEmpty()) {
+      return;
+    }
+    if (!response.has("warnings")) {
+      response.add("warnings", new JsonArray());
+    }
+    response.getAsJsonArray("warnings")
+        .add("EQUIPMENT_NOT_SIZED: utilization and bottleneck ranking are not meaningful for "
+            + String.join(", ", unsized) + ". Supply dimensions, a compressor chart or a design power, or set "
+            + "autoSizing.enabled to true to size the equipment at the submitted conditions.");
   }
 
   /**
@@ -1201,7 +1260,7 @@ public class ProcessRunner {
     if (request.has("reliefCases")) {
       result.add("reliefCases", processReliefCases(request, null, buildResult.model));
     }
-    attachProcessModelDesignData(result, buildResult.model);
+    attachProcessModelDesignData(result, buildResult.model, JsonParser.parseString(normalizedJson).getAsJsonObject());
     if (request.has("includeDrawio") && request.get("includeDrawio").getAsBoolean()) {
       result.add("drawio", ProcessDrawing.export(new DrawioPfdExporter(buildResult.model),
           buildResult.model.isModelConverged(), readBoolean(request, "allowDrawioWarnings", false)));
@@ -1372,8 +1431,9 @@ public class ProcessRunner {
    *
    * @param response process-model response object to mutate
    * @param model live process model after its final run
+   * @param request normalized process-model definition
    */
-  private static void attachProcessModelDesignData(JsonObject response, ProcessModel model) {
+  private static void attachProcessModelDesignData(JsonObject response, ProcessModel model, JsonObject request) {
     JsonObject designReport = new JsonObject();
     JsonObject areas = new JsonObject();
     int unitCount = 0;
@@ -1390,6 +1450,14 @@ public class ProcessRunner {
         "Enabled design gas volume flow where available, otherwise separator gas-load checks. Explicit checks remain active. Compressor power constraint is percent of available power.");
     response.add("utilizationSnapshot", parseJsonOrString(model.getAutomation().getUtilizationSnapshot()));
     response.add("bottleneckRanking", parseJsonOrString(model.getAutomation().getBottleneckRankingJson(unitCount)));
+    java.util.List<String> unsized = new java.util.ArrayList<>();
+    for (String areaName : model.getProcessSystemNames()) {
+      for (String name : findUnsizedEquipment(model.get(areaName),
+          request.getAsJsonObject("areas").getAsJsonObject(areaName))) {
+        unsized.add(areaName + "::" + name);
+      }
+    }
+    warnUnsizedEquipment(response, unsized);
   }
 
   /**
