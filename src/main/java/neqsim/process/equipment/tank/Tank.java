@@ -160,10 +160,10 @@ public class Tank extends ProcessEquipmentBaseClass implements AutoSizeable, Cap
    * <p>
    * This, together with {@link #getSeparatorLength()}, defines the fixed total volume (liquidVolume + gasVolume) used
    * by {@link #run(UUID)} and {@link #runTransient(double, UUID)} to solve the vessel pressure from a fixed-volume
-   * flash. A single phase occupies the entire configured cylinder. With gas and liquid present the initial
-   * liquid fraction is preserved. Without explicit geometry the initial gas and liquid capacities are 15 and
-   * 235 cubic metres, respectively. Configure the geometry before using a Tank as a dynamic vessel (e.g. a
-   * storage cavern), since the previously unused {@link #setVolume(double)} does not affect these calculations.
+   * flash. A single phase occupies the entire configured cylinder. With gas and liquid present the initial liquid
+   * fraction is preserved. Without explicit geometry the initial gas and liquid capacities are 15 and 235 cubic metres,
+   * respectively. Configure the geometry before using a Tank as a dynamic vessel (e.g. a storage cavern), since the
+   * previously unused {@link #setVolume(double)} does not affect these calculations.
    * </p>
    *
    * @return separator (vessel) diameter in meter
