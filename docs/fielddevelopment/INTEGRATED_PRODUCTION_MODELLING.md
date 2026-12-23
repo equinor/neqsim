@@ -74,6 +74,7 @@ inside the Jacobian loop**, so the field-wide solve is fast and numerically robu
 | `IntegratedProductionModel` | Orchestrator | Builds + solves the field; runs profiles |
 | `IntegratedSolveResult` / `ProductionProfile` | Results | Steady-state and time-marched results |
 | `GasLiftPerformanceCurve` / `GasLiftNetworkOptimizer` | Optimisation | Equal-slope lift-gas allocation |
+| `LinearProductionAllocator` | Optimisation | Lift gas and choke in one linear programme, with shadow prices |
 | `ReservoirToMarketOptimizer` | Optimisation | Choke optimisation vs. facility capacity |
 | `JetPump` / `SuckerRodPump` | Artificial lift | Hydraulic jet and beam-pump equipment |
 
@@ -364,6 +365,49 @@ standard gas volume of the whole stream and must not be used as an oil rate.
 
 The optimiser brackets $\lambda$ and finds it by bisection so the total allocated gas matches the
 budget; it never injects a well past its GLPC peak.
+
+---
+
+## Linear Allocation with Shadow Prices
+
+`LinearProductionAllocator` decides lift gas and choke together under any number of linear
+facility limits. It returns the **shadow price** of each limit: the extra objective per unit
+of capacity, which ranks debottlenecking options. `ChokeAndGasLiftAllocationOptimizer` allocates
+lift gas first and chokes afterwards, so it can fill the compressors with lift gas that would be
+worth more as produced gas from another well.
+
+```java
+import neqsim.process.fielddevelopment.integrated.LinearProductionAllocator;
+
+LinearProductionAllocator allocator = new LinearProductionAllocator();
+// Tabulated points: lift gas, oil, total gas (lift gas included) and water in Sm3/day
+allocator.addWell("A", new double[] {0.0, 5.0e4, 1.0e5}, new double[] {900.0, 1400.0, 1550.0},
+    new double[] {1.1e5, 2.2e5, 2.9e5}, new double[] {225.0, 350.0, 390.0});
+allocator.addWell("B", new double[] {0.0, 5.0e4}, new double[] {600.0, 900.0},
+    new double[] {1.8e5, 3.2e5}, new double[] {600.0, 900.0});
+
+// Weights of oil, water, total gas and lift gas, then the limit
+allocator.addLimit("gas compression", 0, 0, 1, 0, 3.5e5);
+allocator.addLimit("gas disposal", 0, 0, 1, -1, 3.0e5); // formation gas only
+allocator.addLimit("liquid handling", 1, 1, 0, 0, 3000.0);
+
+LinearProductionAllocator.Result result = allocator.solve();
+double oil = result.getTotalOil();
+double oilPerGas = result.getLimits().get("gas compression").getShadowPrice(); // Sm3 oil per Sm3 gas
+```
+
+A `ChokeableGasLiftWell` can be added directly. Its curve is tabulated, and its gas ceiling, choke
+bound and forced shut-in are kept. `setObjective(oil, water, gas, liftGas)` changes the objective
+from oil to a value per Sm3 of each rate.
+
+Limits of the method:
+
+- A shadow price holds until the set of binding limits changes. When more limits bind than
+  needed, it is one of several valid values.
+- `isTimeShared()` marks a well whose rate is an average of points that are not neighbours on its
+  curve, for example a dead well below its kick-off lift rate. It is not a steady operating point.
+- Wells do not affect each other. For wells that share a flowline, update the points at the new
+  back-pressure and solve again, or check the result with `LoopedPipeNetwork`.
 
 ---
 
