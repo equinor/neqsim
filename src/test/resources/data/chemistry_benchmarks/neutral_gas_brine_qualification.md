@@ -153,6 +153,43 @@ printed values and page references are pinned to
 `detail/printed_values.csv` blob `fffdbe18153ddece0985717cb15d47791461ffdf`.
 Both the original paper and the compilation must be cited.
 
+## Wolff et al. 2026 hydrogen water and NaCl observations
+
+File: `h2_water_nacl_wolff2026.csv`.
+
+Original measurements: Wolff, Singh, Giese, Spangenberg and
+Schmidt-Hattenberger (2026), *Experimental investigation of hydrogen
+solubility in water and synthetic brines at reservoir conditions*,
+Frontiers in Energy Research, DOI
+[10.3389/fenrg.2026.1919332](https://doi.org/10.3389/fenrg.2026.1919332),
+Table 5. The article and its numerical table are licensed
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). This fixture is a
+manual transcription of all 32 Table 5 values, with attribution and no
+numerical modification.
+
+The source reports 16 pure-water and 16 NaCl observations at 295.15, 323.15,
+348.15 and 373.15 K. Dissolved hydrogen is mol H2 per kg water. Table 5 labels
+the pressure column only as `P (bar)`; the methods discuss equilibrium partial
+pressure, while the apparatus measures reactor pressure. The table does not
+make the wet/partial, total/guest, or absolute/gauge convention explicit.
+The pure-water diagnostic therefore evaluates a total-absolute-pressure
+**scenario**, retains the actual modeled hydrogen fugacity, and does not
+relabel the reported pressure as fugacity.
+
+The brine is specified as 3 mol/L NaCl (175.3 g/L TDS), not 3 mol/kg water.
+A conversion to molality requires the preparation density and temperature or
+a gravimetric recipe. The Ketzin field-brine densities in the paper are not a
+valid substitute for this synthetic preparation. All 16 brine rows are frozen
+as an independent holdout but remain unevaluated; unmatched water and brine
+pressures also preclude raw paired salt-response ratios.
+
+The experimental reduction uses NIST hydrogen density. This makes the study
+independent of the ELEGANCY and IAPWS fitting sources, but not an independent
+gas-density validation of the Leachman reference EOS. Reference-EOS density,
+wet-flash fugacity and measured dissolved inventory remain distinct
+observables. No uncertainty is assigned from instrument precision alone, and
+no fit or qualification claim is made from this fixture.
+
 ## Reproducible computation and current limits
 
 Every two-phase calculation compensates water evaporation until the final
