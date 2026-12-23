@@ -128,6 +128,9 @@ public class CO2CorrosionAnalyzer implements Serializable {
   /** Whether the analysis has been run. */
   private boolean hasRun = false;
 
+  /** Standard state of the aqueous pH at the last flash. */
+  private String aqueousPHBasis;
+
   /** Aqueous phase pH from electrolyte CPA. */
   private double aqueousPH = Double.NaN;
 
@@ -330,7 +333,8 @@ public class CO2CorrosionAnalyzer implements Serializable {
   public void run() {
     // Build the electrolyte CPA system
     double TK = temperatureC + 273.15;
-    thermoSystem = new SystemElectrolyteCPAstatoil(TK, pressureBara);
+    SystemElectrolyteCPAstatoil fluid = new SystemElectrolyteCPAstatoil(TK, pressureBara);
+    thermoSystem = fluid;
 
     // Add components — order matters for proper initialization
     if (co2MoleFraction > 0) {
@@ -361,6 +365,10 @@ public class CO2CorrosionAnalyzer implements Serializable {
     // (H3O+, OH-, HCO3-, CO3--) from database reactions.
     // Only meaningful when both CO2 and water are present.
     if (waterMoleFraction > 0 && co2MoleFraction > 0) {
+      // The molal reaction set covers carbonate brines but excludes sulfide reactions.
+      if (h2sMoleFraction == 0.0) {
+        fluid.setUseMolalCarbonateChemistry(true);
+      }
       thermoSystem.chemicalReactionInit();
     }
     thermoSystem.createDatabase(true);
@@ -379,6 +387,7 @@ public class CO2CorrosionAnalyzer implements Serializable {
     freeWaterPresent = thermoSystem.hasPhaseType(PhaseType.AQUEOUS);
 
     if (freeWaterPresent) {
+      aqueousPHBasis = fluid.getChemicalReactionConcentrationBasis().name();
       aqueousPH = thermoSystem.getPhase(PhaseType.AQUEOUS).getpH();
 
       // CO2 dissolved in aqueous phase
@@ -388,6 +397,7 @@ public class CO2CorrosionAnalyzer implements Serializable {
         co2InAqueous = 0.0;
       }
     } else {
+      aqueousPHBasis = null;
       aqueousPH = Double.NaN;
       co2InAqueous = 0.0;
     }
@@ -714,6 +724,7 @@ public class CO2CorrosionAnalyzer implements Serializable {
     flash.put("numberOfPhases", numberOfPhases);
     flash.put("freeWaterPresent", freeWaterPresent);
     flash.put("aqueousPH", aqueousPH);
+    flash.put("aqueousPHBasis", aqueousPHBasis);
     flash.put("co2PartialPressure_bar", co2PartialPressure);
     flash.put("h2sPartialPressure_bar", h2sPartialPressure);
     flash.put("co2MoleFractionInAqueous", co2InAqueous);
