@@ -2097,17 +2097,14 @@ public class HeatExchanger extends Heater
       hxCapacityConstraints.put("uaUtilization", uaConstraint);
     }
 
-    // Approach temperature constraint (inverse - we want to be above minimum)
+    // Approach temperature is a minimum constraint: utilization = minimum approach / actual approach.
+    // A zero or negative approach (temperature cross) reads as the maximum utilization.
     if (minApproachTemperature > 0) {
       neqsim.process.equipment.capacity.CapacityConstraint approachConstraint = new neqsim.process.equipment.capacity.CapacityConstraint(
           "approachTemperature", "K", neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.SOFT);
-      approachConstraint.setDesignValue(minApproachTemperature);
+      approachConstraint.setMinValue(minApproachTemperature);
       approachConstraint.setDescription("Minimum temperature approach");
-      // Utilization is inverted: approaches 100% as we get close to minimum
-      approachConstraint.setValueSupplier(() -> {
-        double approach = getApproachTemperature();
-        return approach > 0 ? minApproachTemperature / approach : 1.0;
-      });
+      approachConstraint.setValueSupplier(this::getApproachTemperature);
       hxCapacityConstraints.put("approachTemperature", approachConstraint);
     }
   }

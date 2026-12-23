@@ -757,6 +757,8 @@ public class Tank extends ProcessEquipmentBaseClass implements AutoSizeable, Cap
       // Total volume considering design liquid level
       this.designVolume = requiredLiquidVolume / designLiquidLevel;
       this.volume = designVolume;
+      // Give the vessel the sized volume (length equal to diameter), since run() reads the holdup from the geometry.
+      setTotalVolume(designVolume, Math.cbrt(4.0 * designVolume / Math.PI));
       liquidLevel = designLiquidLevel;
       this.liquidVolume = requiredLiquidVolume;
       this.gasVolume = volume - liquidVolume;
@@ -875,10 +877,10 @@ public class Tank extends ProcessEquipmentBaseClass implements AutoSizeable, Cap
   private void initializeTankCapacityConstraints() {
     tankCapacityConstraints.clear();
 
-    // Liquid level constraint
+    // Liquid level: 100 % at the highest allowed level, so normal operation at the design level has a margin.
     neqsim.process.equipment.capacity.CapacityConstraint levelConstraint = new neqsim.process.equipment.capacity.CapacityConstraint(
         "liquidLevel", "-", neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.HARD);
-    levelConstraint.setDesignValue(designLiquidLevel);
+    levelConstraint.setDesignValue(maxLiquidLevel);
     levelConstraint.setMinValue(minLiquidLevel);
     levelConstraint.setMaxValue(maxLiquidLevel);
     levelConstraint.setUnit("-");
@@ -886,11 +888,10 @@ public class Tank extends ProcessEquipmentBaseClass implements AutoSizeable, Cap
     levelConstraint.setValueSupplier(this::getLiquidLevel);
     tankCapacityConstraints.put("liquidLevel", levelConstraint);
 
-    // Residence time constraint
+    // Residence time is a minimum constraint: utilization = required time / actual time.
     neqsim.process.equipment.capacity.CapacityConstraint residenceConstraint = new neqsim.process.equipment.capacity.CapacityConstraint(
         "residenceTime", "s", neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.SOFT);
-    residenceConstraint.setDesignValue(designResidenceTime);
-    residenceConstraint.setMinValue(minResidenceTime);
+    residenceConstraint.setMinValue(Math.max(designResidenceTime, minResidenceTime));
     residenceConstraint.setUnit("s");
     residenceConstraint.setDescription("Liquid residence time");
     residenceConstraint.setValueSupplier(() -> {
@@ -902,15 +903,15 @@ public class Tank extends ProcessEquipmentBaseClass implements AutoSizeable, Cap
     });
     tankCapacityConstraints.put("residenceTime", residenceConstraint);
 
-    // Volume utilization constraint
+    // Volume utilization: actual liquid holdup against the holdup at the highest allowed level.
     if (designVolume > 0) {
       neqsim.process.equipment.capacity.CapacityConstraint volumeConstraint = new neqsim.process.equipment.capacity.CapacityConstraint(
           "volumeUtilization", "m3", neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.SOFT);
-      volumeConstraint.setDesignValue(designVolume);
-      volumeConstraint.setMaxValue(designVolume);
+      volumeConstraint.setDesignValue(designVolume * maxLiquidLevel);
+      volumeConstraint.setMaxValue(designVolume * maxLiquidLevel);
       volumeConstraint.setUnit("m3");
-      volumeConstraint.setDescription("Volume utilization vs design");
-      volumeConstraint.setValueSupplier(() -> liquidVolume + gasVolume);
+      volumeConstraint.setDescription("Liquid holdup vs holdup at maximum level");
+      volumeConstraint.setValueSupplier(() -> liquidVolume);
       tankCapacityConstraints.put("volumeUtilization", volumeConstraint);
     }
   }
