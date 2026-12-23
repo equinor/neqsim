@@ -2742,7 +2742,7 @@ public final class SchemaCatalog {
     properties.put("secondOrderPressure", boolProp("Second-order pressure correction (multiMineralScale)"));
     properties.put("co2_mol", numberProp("CO2 mole fraction in gas (mechanisticCorrosion); default 0.05"));
     properties.put("h2s_mol", numberProp("H2S mole fraction in gas (mechanisticCorrosion); default 0"));
-    properties.put("bicarb_mgL", numberProp("Bicarbonate [mg/L] (mechanisticCorrosion); default 100"));
+    properties.put("bicarb_mgL", numberProp("Bicarbonate [mg/L] (mechanisticCorrosion, only when pH is unknown); default 100"));
     properties.put("ionicStrength_molL", numberProp("Ionic strength [mol/L] (mechanisticCorrosion); default 0.5"));
     properties.put("velocity_ms", numberProp("Flow velocity [m/s] (mechanisticCorrosion); default 2"));
     properties.put("diameter_m", numberProp("Pipe or bed diameter [m]"));
