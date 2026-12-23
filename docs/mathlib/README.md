@@ -13,7 +13,7 @@ Dense chemical-equilibrium, flash-stability, surface-tension and parameter-fitti
 operations, including phase-envelope continuation, use EJML directly or through
 `LinearAlgebraOperations`. That interface has EJML, Apache Commons Math and
 experimental ojAlgo implementations; existing EJML calculations remain on EJML,
-while the former direct Commons Math matrix operations use `ApacheCommonsMathLinearAlgebra`.
+while internal callers of the Commons Math adapter now use ojAlgo.
 The shared backend contract tests all three implementations. JAMA is absent from both
 production and test dependencies.
 The [migration and dependency retirement guide](../development/jama-ejml-migration)
@@ -207,8 +207,8 @@ a modeling error.
 
 Dense array-based operations are exposed through `LinearAlgebraOperations`, with
 EJML, Apache Commons Math and experimental ojAlgo (`OjAlgoLinearAlgebra`)
-backends. The ojAlgo implementation is opt-in and does not replace EJML or
-remove direct EJML usages. Existing code selects the backend it needs;
+backends. Selected internal callers use ojAlgo in place of the Commons Math
+adapter; EJML and direct EJML usages are unchanged. Existing code selects the backend it needs;
 backend substitution should be validated against the shared contract and
 representative numerical workloads, including performance and solver convergence.
 No replacement or performance advantage is implied by the shared contract.
@@ -248,7 +248,7 @@ All three backends implement the following array-based operations:
   No Commons Math, EJML or ojAlgo type crosses the interface boundary.
 
 The real eigen API rejects complex spectra with `LinearAlgebraException`.
-The Commons Math backend additionally exposes `realBlockEigenDecomposition`,
+The Commons Math and ojAlgo backends additionally expose `realBlockEigenDecomposition`,
 which retains real and imaginary parts and a real block basis satisfying
 $A V = V D$, including two-by-two blocks for conjugate eigenpairs.
 This backend-specific extension does not weaken the strict real-spectrum API.
