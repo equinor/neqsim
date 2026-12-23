@@ -648,6 +648,7 @@ the simplified tubing model and `DARCY_WEISBACH` pipes there and run correlation
 | Field | Meaning |
 |-------|---------|
 | node `type` | `source` (fixed pressure), `junction`, or `sink` with `pressure_bara` (fixed pressure) or `rate_kg_hr` |
+| fluid `tbpFractions` | petroleum cuts, see below |
 | node `fluid` | name of an entry under top-level `fluids`; turns on composition mixing |
 | `wellIPR` | `productivityIndex_kg_s_bar` for liquid inflow, `productivityIndex_kg_s_bar2` for gas |
 | `tubing` `model` | `SIMPLIFIED`, `BEGGS_BRILL`, `HAGEDORN_BROWN`, `GRAY`, `MUKHERJEE_BRILL`, `VFP_TABLE` |
@@ -694,6 +695,23 @@ identifies an exhausted solve budget, `NETWORK_FLASH_FAILED` reports the local
 element and node for hydraulic state failures, and `NETWORK_NOT_CONVERGED`
 identifies the largest head and mass residual locations when available.
 These locations describe the last iterate, not necessarily the root cause.
+
+#### Petroleum cuts in network fluids
+
+`fluid` and each entry under `fluids` accept `tbpFractions`, in the format of the `runProcess` fluid block:
+
+```json
+"fluid": {"model": "SRK", "temperature_C": 80.0, "pressure_bara": 150.0,
+          "components": {"methane": 0.45, "propane": 0.10},
+          "tbpFractions": [
+            {"name": "C7", "moleFraction": 0.20, "molarMass_kg_mol": 0.100, "density_g_cm3": 0.74},
+            {"name": "C15", "moleFraction": 0.25, "molarMass_kg_mol": 0.210, "density_g_cm3": 0.83}]}
+```
+
+The Pedersen correlations give the critical properties. Wells that mix need the same cuts, with the same molar mass and
+density, in each fluid; only the amounts may differ. `arrivalProcess` returns the cuts in the same format. Versions up to
+3.32.0 ignored `tbpFractions` without a message. `plusFraction`, `characterizedComponents` and E300 input are refused, so
+split a plus fraction first.
 
 The result has `status` (`success`, `not_converged` or `error`), `iterations`, `maxResidual_Pa`,
 `massBalanceError`, a pressure and temperature per node, and rate, pressure drop and model status per element. A
