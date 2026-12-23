@@ -135,7 +135,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         manifest, errors = self.collect(selected)
         self.assertEqual(errors, [])
         self.assertTrue(manifest["selected_evidence_complete"])
-        self.assertEqual(manifest["selected_assessment_count"], 66)
+        self.assertEqual(manifest["selected_assessment_count"], 70)
         self.assertEqual(
             [item["data_rows"] for item in manifest["assessments"]],
             [
@@ -183,6 +183,10 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 1,
                 9,
                 1,
+                28,
+                2,
+                12,
+                1,
                 7,
                 2,
                 7,
@@ -208,7 +212,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            sum(item["data_rows"] for item in manifest["assessments"]), 2493
+            sum(item["data_rows"] for item in manifest["assessments"]), 2536
         )
         assessments = {item["producer"]: item for item in manifest["assessments"]}
         archer = assessments[
@@ -223,6 +227,22 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
             "neutral-gas-h2-elegancy2019-summary.csv": (
                 1,
                 "h2_nacl_solubility_elegancy2019.csv",
+            ),
+            "h2-wolff2026-pure-water-pressure-scenario.csv": (
+                28,
+                "h2_water_nacl_wolff2026.csv",
+            ),
+            "h2-wolff2026-pure-water-pressure-scenario-summary.csv": (
+                2,
+                "h2_water_nacl_wolff2026.csv",
+            ),
+            "pitzer-h2-wolff2026-pure-water-pressure-scenario.csv": (
+                12,
+                "h2_water_nacl_wolff2026.csv",
+            ),
+            "pitzer-h2-wolff2026-pure-water-pressure-scenario-summary.csv": (
+                1,
+                "h2_water_nacl_wolff2026.csv",
             ),
             "neutral-gas-nacl-morrison-billett1952.csv": (
                 7,
@@ -279,7 +299,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 "ch4_nacl_solubility_mcgee1981.csv",
             ),
         }
-        self.report(producer=producer, tests=8)
+        self.report(producer=producer, tests=9)
         originals = {}
         for filename, (count, _) in expected.items():
             originals[filename] = self.csv(filename=filename, rows=count).read_bytes()
@@ -364,7 +384,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertFalse(manifest["selected_evidence_complete"])
         selected = [item for item in manifest["assessments"] if item["selected"]]
-        self.assertEqual(len(selected), 14)
+        self.assertEqual(len(selected), 18)
         self.assertEqual(sum(item["output_present"] for item in selected), 1)
         self.assertTrue(
             all(item["producer_result"]["status"] == "failed" for item in selected)
