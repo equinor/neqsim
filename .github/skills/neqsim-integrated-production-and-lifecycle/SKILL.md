@@ -141,7 +141,7 @@ For a gas field with a pressure history and a compression-limited host, use thes
 | Well law q = C (pr^2 - pwh^2)^n | `RawlinsSchellhardtFit`, `WellDeliverabilityCurve.fromRawlinsSchellhardt` | `fit`, `rate`, `wellheadPressureFor` |
 | Whether wells or facility limit the rate | `SupplyCapacityBalance`, `SupplyCapacityBalance.PressureCapacityCurve` | `maximiseRate` returns pressure, rate, `Binding.SUPPLY` or `FACILITY` |
 
-Build the capacity curve from repeated process-model throughput sweeps at several separator pressures (capacity = rate where first-constraint utilisation reaches 1.0). Workflow, hold-out testing and the traps (shut-in proxy, choke-open rows only, joint bootstrap of p/z_i and GIIP, bisection for rate-dependent flowline drop) are in the community skill `neqsim-reservoir-facility-value-chain`; `GasValueChainSurrogatesTest` has deterministic fixtures.
+Build the capacity curve with `PlantCapacityRating` (`process.util.optimizer`): `addFeed`, `addService(name, flow, equipment...)`, then `rate(setPressure, pressures)`. It returns the rate where the first constraint of each service reaches 100 %, with the limiting equipment; use only `LIMITED` results as capacities. Workflow, hold-out testing and the traps (shut-in proxy, choke-open rows only, joint bootstrap of p/z_i and GIIP, bisection for rate-dependent flowline drop) are in the community skill `neqsim-reservoir-facility-value-chain`; `GasValueChainSurrogatesTest` has deterministic fixtures.
 
 ## Gotchas
 
