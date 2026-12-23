@@ -1,7 +1,7 @@
 ---
 name: neqsim-flow-assurance
 description: "Flow assurance patterns for NeqSim. USE WHEN: predicting hydrate, wax, asphaltene, CO2/H2S corrosion (NORSOK M-506), mineral scale and brine mixing, valve scale drift and remediation, sulfur S8 deposition, metal-loss screening, pipeline hydraulics, DNV-RP-F109/F105/F104/F110/F114 screening, water hammer, slug flow, thermal analysis or inhibitor dosing. Code patterns plus the governing standards for every threat."
-last_verified: "2026-12-15"
+last_verified: "2026-12-23"
 ---
 
 # Flow Assurance Analysis with NeqSim
@@ -1439,9 +1439,13 @@ double sr   = bridge.getFeCO3SaturationRatio();  // IAP/Ksp, or -1 if no Fe++/CO
 boolean suspect = bridge.isElectrolytePhaseSuspect(); // true -> correlation pH was used
 ```
 
-Gotcha (2026-11-22): the electrolyte CPA pH of CO2-saturated water is about 0.9 units high
-(4.84 vs about 3.9 at 25 C, 1 bar CO2), which gives non-conservative rates. The bridge falls back to
-the correlation pH when the aqueous phase is suspect (water < 0.7 mol frac) or pH is outside 2.5-10;
+pH basis (measured 2026-12-23): with the default reaction data the electrolyte CPA pH of CO2-saturated
+water is about 0.9 units high (4.84 vs about 3.96 at 25 C, 1 bar CO2), which gives non-conservative rates.
+`CO2CorrosionAnalyzer` and the bridge therefore use the molality-scale carbonate chemistry. The bridge keeps
+the default data for fluids with H2S or amine reactions: check `isMolalityBasis()` and `getWarnings()`.
+`CO2CorrosionAnalyzer` ignores H2S dissociation in the pH and warns about it. When you read `getpH()` from your
+own `SystemElectrolyteCPAstatoil` carbonate fluid, call `setUseMolalCarbonateChemistry(true)` before
+`chemicalReactionInit()`. The bridge falls back to the correlation pH when the aqueous phase is suspect (water < 0.7 mol frac) or pH is outside 2.5-10;
 check `isElectrolytePhaseSuspect()` and compare with the correlation pH. `ChlorideSCCAssessment`
 reports carbon and low-alloy steels as "Not susceptible" (they used to fall through to 316L).
 
