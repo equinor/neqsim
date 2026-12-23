@@ -755,8 +755,8 @@ class NeutralGasBrineQualificationAssessmentTest {
         int coupledStart = coupled.size();
         if (reference.number("temperature_K") < 298.15) {
           State baseline = flash("hydrogen", reference.number("temperature_K"), pressure, false, 0.0, 10.0);
-          Map<String, Object> row =
-              record(reference.id(), reference.id().split("-")[0], "hydrogen", reference.number("temperature_K"));
+          Map<String, Object> row = record(reference.id(), reference.id().split("-")[0], "hydrogen",
+              reference.number("temperature_K"));
           row.put("observable", "water_molality");
           observation(row, reference.number("h2_molality_mol_per_kg_water"), baseline.molality("hydrogen"));
           diagnostics(row, baseline, "hydrogen");
