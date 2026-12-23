@@ -85,6 +85,16 @@ for phase fractions, label lookup and limitations.
 See the [cryogenic EOS regression cases](cryogenic_eos_validation.md) for the
 tested LNG composition, phase transition and measured density comparisons.
 
+### Viscosity and conductivity of liquid water
+
+GERG-2008 and EOS-CG give every liquid the phase type `LIQUID`, also liquid water.
+Cubic and CPA models use `OIL` or `AQUEOUS`. NeqSim therefore selects the transport
+property models of a GERG-2008 or EOS-CG liquid from its composition: more than
+50 mol% water gives the aqueous models, and any other liquid gives the oil models.
+For pure liquid water from 280 to 500 K the viscosity is within 1 % and the thermal
+conductivity within 3 % of the IAPWS values in CoolProp 8.1.0
+(`ReferenceEquationWaterPropertiesTest`). The phase name stays `liquid`.
+
 ### Liquid density and phase envelopes
 
 GERG-2008 liquid density calculations bracket the high-density root, then use
