@@ -59,6 +59,95 @@ $$
 
 where $g_i^0$ is the dimensionless standard Gibbs energy, $x_{ji}$ is the mole fraction, $\hat{\varphi}_{ji}$ is the fugacity coefficient, and $\lambda_k$ are the Lagrange multipliers for element balance constraints.
 
+## Reactive electrolyte state contract and qualification boundary
+
+The following distinguishes the mathematical target from the guarantees of the
+current implementation. A successful solver return is not a certificate of a
+global Gibbs minimum.
+
+### State and admissibility
+
+At fixed absolute temperature and pressure, the unknowns are nonnegative
+species amounts in each admissible phase. The feed defines the conserved
+element inventory, not the final species inventory. Phase fractions and mole
+fractions are derived from these amounts. Each phase must identify its model,
+root and reference convention. The target is minimization of the sum of phase
+Gibbs energies subject to element conservation and bulk electroneutrality.
+
+For positive admissible species, the chemical potential equals the elemental
+multiplier contribution plus the charge multiplier contribution where a
+phase-local charge constraint applies. The charge multiplier is algebraic;
+identifying it with a measurable electric potential requires an additional
+electrochemical reference convention. For zero admissible species the
+corresponding reduced chemical potential must be nonnegative when a finite
+one-sided derivative exists. Forbidden species are excluded from these
+stationarity conditions.
+
+Ions in a vapor phase are physically excluded in this target formulation.
+Numerical floors used by the current solver are not a physical vapor ion
+solubility. Invariance of neutral fugacities to floor size or removal must be
+tested before claiming equivalence of the two evaluations.
+
+### Reference and caloric conventions
+
+For a neutral species on an ideal-gas reference, the chemical potential is
+the standard chemical potential plus RT times the logarithm of fugacity
+divided by standard pressure. For ions, an aqueous infinite-dilution
+reference must instead specify solvent, concentration scale, temperature,
+pressure and the model-dependent conversion to the activity convention.
+A finite dilute binary evaluation is an approximation to that limit, not a
+universal standard state. Mixed-solvent and water-free extrapolations require
+separate qualification.
+
+For a single differentiable Gibbs potential, entropy is minus its temperature
+derivative at fixed pressure and amounts; enthalpy is Gibbs energy plus
+temperature times entropy; heat capacity is the fixed-pressure temperature
+derivative of enthalpy at fixed composition. Equilibrium heat capacity along
+a reacting path is distinct. Reference-state corrections must be included
+consistently in these derivatives. The existing PH wrapper uses a formation
+enthalpy inventory correction in legacy reference mode and avoids adding it
+again when the explicit formation reference is enabled. This does not by
+itself establish consistency with the ionic chemical potentials or PS entropy.
+
+### Stability and return semantics
+
+A reactive trial phase minimizes its molar Gibbs energy minus the elemental
+multiplier contribution over admissible normalized compositions, with
+electroneutrality for a bulk ionic trial. A negative minimum indicates an
+instability if the trial is feasible with the conserved inventory. A local
+trial search is not a proof that every possible phase is stable.
+
+The current TP implementation can skip stability analysis when initialized
+with multiple phases and can accept a converged RAND solution without a
+final stability search. Therefore convergence is path-specific numerical
+acceptance, not a global stability or uniqueness guarantee. At a degenerate
+split compare conserved inventories, Gibbs energy and equilibrium residuals
+rather than requiring identical phase fractions.
+
+### Qualification matrix
+
+Entry-point availability is not model qualification. The following is a
+conservative evidence boundary, not a declaration that unqualified calls
+are rejected by the current API.
+
+| Direction | Furst electrolyte EOS | Statoil electrolyte CPA | Pitzer |
+| --- | --- | --- | --- |
+| Reactive TP | Requires model-specific qualification | Existing bounded regression and mixed-solvent gate; broader qualification open | Requires model-specific qualification |
+| Reactive stability | Global certificate not established | Global certificate not established | Not established |
+| Reactive PH / PS | Common wrapper; caloric consistency open | Common wrapper; caloric consistency open | Model support and caloric consistency open |
+| Continuation / restart / fresh properties | Qualification open | Existing state consistency regression; broader qualification open | Qualification open |
+| Equilibrium derivatives / dynamic reuse | Qualification open | Qualification open | Qualification open |
+
+Before declaring a direction qualified, test element and phase charge closure,
+active-species reduced chemical potentials, feasible trial-phase stability,
+cold/warm/restart agreement for unique states, fresh property evaluation,
+PH/PS round trips on a common reference, vapor ion-floor sensitivity and
+phase-boundary behavior. Record model, reference convention, phase roots,
+tolerances and residuals. Unsupported directions should eventually fail
+explicitly rather than silently substitute a different model. Keep optional
+diagnostic and stability certification costs separate from the ordinary fast
+flash path.
+
 ## Mixed-solvent electrolyte-CPA acceptance boundary
 
 The ordinary reactive-flash workflow is not sufficient evidence for every mixed-solvent
