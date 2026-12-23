@@ -11,10 +11,10 @@ executed directly from this page by `MathAndExpanderDocumentationTest`.
 
 Dense chemical-equilibrium, flash-stability, surface-tension and parameter-fitting
 operations, including phase-envelope continuation, use EJML directly or through
-`LinearAlgebraOperations`. That interface has both EJML and Apache Commons Math
-implementations; existing EJML calculations remain on EJML, while the former direct
-Commons Math matrix operations use `ApacheCommonsMathLinearAlgebra`.
-The shared backend contract tests both implementations. JAMA is absent from both
+`LinearAlgebraOperations`. That interface has EJML, Apache Commons Math and
+experimental ojAlgo implementations; existing EJML calculations remain on EJML,
+while the former direct Commons Math matrix operations use `ApacheCommonsMathLinearAlgebra`.
+The shared backend contract tests all three implementations. JAMA is absent from both
 production and test dependencies.
 The [migration and dependency retirement guide](../development/jama-ejml-migration)
 records the remaining boundaries and release gates. Backend substitution alone
@@ -206,9 +206,13 @@ a modeling error.
 ## Matrix Operations
 
 Dense array-based operations are exposed through `LinearAlgebraOperations`, with
-EJML and Apache Commons Math backends. Existing code selects the backend it needs;
+EJML, Apache Commons Math and experimental ojAlgo (`OjAlgoLinearAlgebra`)
+backends. The ojAlgo implementation is opt-in and does not replace EJML or
+remove direct EJML usages. Existing code selects the backend it needs;
 backend substitution should be validated against the shared contract and
-representative numerical workloads. For example, solve `A x = b` with EJML:
+representative numerical workloads, including performance and solver convergence.
+No replacement or performance advantage is implied by the shared contract.
+For example, solve `A x = b` with EJML:
 
 <!-- doc-test: math-matrix -->
 ```java
@@ -230,7 +234,7 @@ double residual = matrix.mult(solution).minus(rhs).normF();
 
 ### Decomposition results
 
-Both backends implement the following array-based operations:
+All three backends implement the following array-based operations:
 
 - `eigenDecomposition` returns a `RealEigenDecomposition`. Eigenvalues remain
   paired with eigenvector columns in backend order; no cross-backend ordering,
@@ -241,7 +245,7 @@ Both backends implement the following array-based operations:
   input, both vector matrices have $k = \min(m,n)$ columns and
   $A = U \operatorname{diag}(s) V^T$.
 - Result constructors copy their inputs, and getters return independent copies.
-  No Commons Math or EJML type crosses the interface boundary.
+  No Commons Math, EJML or ojAlgo type crosses the interface boundary.
 
 The real eigen API rejects complex spectra with `LinearAlgebraException`.
 The Commons Math backend additionally exposes `realBlockEigenDecomposition`,
