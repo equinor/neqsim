@@ -199,6 +199,26 @@ covers composition and total flow. See the
 [acceleration guide](../../../simulation/recycle_acceleration_guide.md#flow-acceleration)
 for an example with pass counts.
 
+### Compressors inside a loop
+
+```java
+process.setDeferLoopCompressors(true);
+process.run();
+```
+
+A compressor with a specified outlet pressure, followed by a cooler with a specified outlet temperature, does not
+change the return streams. With this option NeqSim calculates such a compressor in the first pass and again when the
+loops have converged. In between, its outlet is estimated at the specified pressure and the first discharge
+temperature, which takes one TP flash. The gas may pass through mixers before the cooler.
+
+The last pass always runs every unit, so powers, duties and streams are converged to the same tolerances as without the
+option. It costs one extra pass and therefore pays off for loops with many passes. In a test flowsheet with two
+compressors and about 23 passes per solve, the solution time fell by 36 to 42 %.
+
+The option is off by default. It has no effect on compressors that calculate their outlet pressure from speed, power
+or compression ratio, or when the loops contain units such as adjusters and calculators, which can read a compressor
+outside the stream connections.
+
 ### Composition acceleration and diagnostics
 
 Per-recycle Wegstein and Broyden acceleration operates by default on overall component mole

@@ -5390,6 +5390,28 @@ public class Compressor extends TwoPortEquipment
   }
 
   /**
+   * Checks whether the outlet pressure is an input. It is a result when it follows from power, speed, head or
+   * compression ratio.
+   *
+   * @return true if the compressor calculates the work needed to reach a specified outlet pressure
+   */
+  public boolean isOutletPressureSpecified() {
+    boolean pressureFollowsFromChart = compressorChart != null && compressorChart.isUseCompressorChart() && !solveSpeed;
+    return !calcPressureOut && !powerSet && !useCompressionRatio && !isSetMaxOutletPressure && !useOutTemperature
+        && !pressureFollowsFromChart && !isSetEnergyStream();
+  }
+
+  /**
+   * Gets the specified outlet pressure, independent of the unit it was given in.
+   *
+   * @param unit pressure unit of the returned value
+   * @return the outlet pressure specification
+   */
+  public double getOutletPressureSpecification(String unit) {
+    return new neqsim.util.unit.PressureUnit(pressure, pressureUnit).getValue(unit);
+  }
+
+  /**
    * isSolveSpeed.
    *
    * @return a boolean
