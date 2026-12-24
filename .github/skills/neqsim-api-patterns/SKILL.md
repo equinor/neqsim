@@ -893,13 +893,14 @@ dry_gas = water_dehydration.getSplitStream(0)
 ```java
 Pump pump = new Pump("P-100", liquidStream);
 pump.setOutletPressure(20.0);           // bara
-pump.setIsentropicEfficiency(0.75);     // 0-1
+pump.setIsentropicEfficiency(0.75);     // fraction above 0 and at most 1; 75 stops the run
 Stream out = pump.getOutletStream();
 // After run: pump.getPower("kW")
 ```
 
 **Three operating modes:**
-1. **Isentropic (default):** PS flash → isentropic enthalpy → divide by efficiency → PH flash
+1. **Isentropic (default):** PS flash → isentropic work with the corrected volume → divide by efficiency → PH flash.
+   Power follows the reported density, so check `getDensity("kg/m3")` first (SRK methanol is 22 % too dense)
 2. **Fixed outlet temperature:** `pump.setOutletTemperature(40.0, "C")` → back-calculates power
 3. **Pump chart:** `pump.getPumpChart()` → head, efficiency, NPSH curves
 

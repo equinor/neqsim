@@ -230,6 +230,10 @@ Properties are applied via reflection using setter methods. Two formats are supp
 }
 ```
 
+**Efficiency** is a fraction above 0 and at most 1. A percentage such as `75` on a `Pump`, `Compressor` or
+`Expander` stops the build with the error `INVALID_EFFICIENCY`. A `Pump` with more than 1 vol% gas at the inlet runs,
+but gives a warning.
+
 ### Compressor Driver Limits
 
 Compressor `properties` may include a nested `driver` object. It is imported into

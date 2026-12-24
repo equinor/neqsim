@@ -29,6 +29,8 @@ import neqsim.process.util.monitor.PumpResponse;
 import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
 import neqsim.thermo.ThermodynamicConstantsInterface;
+import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
@@ -120,7 +122,7 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
   private double outTemperature = 298.15;
   /** Whether to use the specified outlet temperature. */
   private boolean useOutTemperature = false;
-  /** Whether the pump is calculated using the compressor-style approach. */
+  /** Whether ideal work comes from an isentropic flash (true) or from the inlet density alone (false). */
   private boolean calculateAsCompressor = true;
   /** Isentropic efficiency used in the pump calculation. */
   public double isentropicEfficiency = 1.0;
@@ -167,6 +169,12 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
   private volatile long lastCurveRevision;
   /** NPSH-check mode recorded after the previous run. */
   private boolean lastCheckNPSH = false;
+
+  /** Largest number of corrections when the outlet pressure is found from a given shaft power. */
+  private static final int MAX_PRESSURE_ITERATIONS = 20;
+
+  /** Relative tolerance on ideal work when the outlet pressure is found from a given shaft power. */
+  private static final double IDEAL_WORK_TOLERANCE = 1.0e-7;
 
   /** Dynamic shaft speed used by transient calculations, in rpm. */
   private double dynamicSpeed = Double.NaN;
@@ -351,12 +359,32 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
   }
 
   /**
-   * calculateAsCompressor.
+   * Select how the ideal work is calculated when an outlet pressure and an efficiency are given.
    *
-   * @param setPumpCalcType a boolean
+   * @param setPumpCalcType true for the isentropic calculation (default), false for pressure rise times inlet volume
    */
   public void calculateAsCompressor(boolean setPumpCalcType) {
     calculateAsCompressor = setPumpCalcType;
+  }
+
+  /**
+   * Select how the ideal work is calculated when an outlet pressure and an efficiency are given. Same as
+   * {@link #calculateAsCompressor(boolean)}, with a name that process JSON can reach.
+   *
+   * @param calculateAsCompressor true for the isentropic calculation (default), which includes the compressibility of
+   * the fluid; false for pressure rise times inlet volume
+   */
+  public void setCalculateAsCompressor(boolean calculateAsCompressor) {
+    calculateAsCompressor(calculateAsCompressor);
+  }
+
+  /**
+   * Report how the ideal work is calculated.
+   *
+   * @return true for the isentropic calculation, false for pressure rise times inlet volume
+   */
+  public boolean isCalculateAsCompressor() {
+    return calculateAsCompressor;
   }
 
   /** {@inheritDoc} */
@@ -599,22 +627,18 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
       thermoSystem.init(3);
     } else {
       if (!pumpChart.isUsePumpChart() && calculateAsCompressor) {
-        thermoSystem = inStream.getThermoSystem().clone();
+        SystemInterface inletSystem = inStream.getThermoSystem();
+        thermoSystem = inletSystem.clone();
         thermoSystem.setPressure(pressure, pressureUnit);
-        // System.out.println("entropy inn.." + entropy);
-        ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
-        thermoOps.PSflash(entropy);
-        // double densOutIdeal = getThermoSystem().getDensity();
+        double idealWork = calculateIsentropicWork(thermoSystem, hinn, entropy, calculateVolumeCorrection(inletSystem));
         if (!powerSet) {
           // Keep the specified efficiency: recomputing it from zero ideal and shaft work gives NaN.
-          dH = (getThermoSystem().getEnthalpy() - hinn) / isentropicEfficiency;
+          requireEfficiencyFraction();
+          dH = idealWork / isentropicEfficiency;
         } else {
-          isentropicEfficiency = (getThermoSystem().getEnthalpy() - hinn) / dH;
+          isentropicEfficiency = idealWork / dH;
         }
-        double hout = hinn + dH;
-        dH = hout - hinn;
-        thermoOps = new ThermodynamicOperations(getThermoSystem());
-        thermoOps.PHflash(hout, 0);
+        new ThermodynamicOperations(thermoSystem).PHflash(hinn + dH, 0);
       } else if (pumpChart.isUsePumpChart()) {
         thermoSystem = inStream.getThermoSystem().clone();
         inStream.getThermoSystem().initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
@@ -703,6 +727,7 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
         thermoSystem.init(3);
       } else {
         // Simple pressure rise calculation without pump curve
+        requireEfficiencyFraction();
         thermoSystem = inStream.getThermoSystem().clone();
         thermoSystem.setPressure(pressure, pressureUnit);
 
@@ -736,6 +761,144 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
   }
 
   /**
+   * Calculate the volume that the equation of state has in excess of the volume behind the reported density.
+   *
+   * <p>
+   * SRK and PR give a liquid volume that is too large: 32 % for water with SRK. NeqSim corrects this in the density
+   * (volume translation, or a water model) but not in the enthalpy. Because dh = v dP at constant entropy, the pump
+   * work from enthalpies contains the uncorrected volume. The difference returned here is used to remove it.
+   * </p>
+   *
+   * @param inletSystem inlet system, initialized at its pressure and temperature
+   * @return equation of state volume minus corrected volume for the total flow, in m3 (per second for a stream), or
+   * zero when no valid density is available
+   */
+  private double calculateVolumeCorrection(SystemInterface inletSystem) {
+    // A clone keeps the inlet free of physical property objects, which would slow down each copy in the flashes.
+    SystemInterface system = inletSystem.clone();
+    system.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
+    double massFlow = system.getFlowRate("kg/sec");
+    double correctedVolume = massFlow / system.getDensity("kg/m3");
+    double phaseVolume = 0.0;
+    double phaseMass = 0.0;
+    for (int i = 0; i < system.getNumberOfPhases(); i++) {
+      PhaseInterface phase = system.getPhase(i);
+      // Phase molar volume is in 1e-5 m3/mol
+      phaseVolume += phase.getNumberOfMolesInPhase() * phase.getMolarVolume() * 1.0e-5;
+      phaseMass += phase.getNumberOfMolesInPhase() * phase.getMolarMass();
+    }
+    // Volume per mass is used because the phase amounts of a feed that is not flashed yet do not add up to the total
+    double equationOfStateVolume = massFlow * phaseVolume / phaseMass;
+    double correction = equationOfStateVolume - correctedVolume;
+    if (!Double.isFinite(correction) || correctedVolume <= 0.0) {
+      logger.warn("Pump {}: no valid inlet density, so the power uses the uncorrected volume of the equation of state",
+          getName());
+      return 0.0;
+    }
+    return correction;
+  }
+
+  /**
+   * Calculate the ideal (isentropic) work from the inlet to the pressure of an outlet system.
+   *
+   * <p>
+   * The enthalpy rise at constant entropy is the integral of v dP with the volume of the equation of state. A volume
+   * translation moves v by a constant, so the work with the corrected volume is the enthalpy rise minus the volume
+   * difference times the pressure rise. The compressibility of the fluid is kept, which matters for light liquids such
+   * as ethane and CO2. The result is unchanged for models without a volume correction.
+   * </p>
+   *
+   * @param outletSystem clone of the inlet system with the outlet pressure set; holds the isentropic state on return
+   * @param inletEnthalpy total inlet enthalpy in J
+   * @param inletEntropy total inlet entropy in J/K
+   * @param volumeCorrection value from {@link #calculateVolumeCorrection(SystemInterface)} in m3
+   * @return ideal work for the total flow in W
+   */
+  private double calculateIsentropicWork(SystemInterface outletSystem, double inletEnthalpy, double inletEntropy,
+      double volumeCorrection) {
+    double pressureRise = outletSystem.getPressure("Pa") - inStream.getThermoSystem().getPressure("Pa");
+    new ThermodynamicOperations(outletSystem).PSflash(inletEntropy);
+    return outletSystem.getEnthalpy() - inletEnthalpy - volumeCorrection * pressureRise;
+  }
+
+  /**
+   * Find the pressure rise that uses a given ideal work, so that a pump with a given power and a pump with a given
+   * outlet pressure agree.
+   *
+   * <p>
+   * For a liquid the work is almost proportional to the pressure rise. Each step therefore scales the pressure rise
+   * with wanted work over calculated work, which converges in a few steps. With gas at the inlet, or when the density
+   * calculation is selected, the estimate from the inlet density is returned.
+   * </p>
+   *
+   * @param idealWork ideal work in W, positive
+   * @param estimate pressure rise from the inlet density in Pa
+   * @return pressure rise in Pa
+   */
+  private double calculatePressureRise(double idealWork, double estimate) {
+    SystemInterface inletSystem = inStream.getThermoSystem();
+    if (!calculateAsCompressor || getInletGasVolumeFraction() > 0.0) {
+      return estimate;
+    }
+    double inletPressure = inletSystem.getPressure("Pa");
+    double inletEnthalpy = inletSystem.getEnthalpy();
+    double inletEntropy = inletSystem.getEntropy();
+    double volumeCorrection = calculateVolumeCorrection(inletSystem);
+    double pressureRise = estimate;
+    for (int i = 0; i < MAX_PRESSURE_ITERATIONS; i++) {
+      SystemInterface outletSystem = inletSystem.clone();
+      outletSystem.setPressure(inletPressure + pressureRise, "Pa");
+      double ratio = idealWork / calculateIsentropicWork(outletSystem, inletEnthalpy, inletEntropy, volumeCorrection);
+      if (!Double.isFinite(ratio) || ratio <= 0.0) {
+        break;
+      }
+      pressureRise *= ratio;
+      if (Math.abs(ratio - 1.0) < IDEAL_WORK_TOLERANCE) {
+        return pressureRise;
+      }
+    }
+    logger.warn("Pump {}: outlet pressure from shaft power did not converge, inlet density is used", getName());
+    return estimate;
+  }
+
+  /**
+   * Check that the efficiency can be used as a divisor for shaft power. A percentage would give a power that is 100
+   * times too low.
+   *
+   * @throws IllegalArgumentException if the efficiency is not above 0 and at most 1
+   */
+  private void requireEfficiencyFraction() {
+    if (!(isentropicEfficiency > 0.0 && isentropicEfficiency <= 1.0)) {
+      throw new IllegalArgumentException("Pump " + getName() + ": isentropic efficiency " + isentropicEfficiency
+          + " must be above 0 and at most 1. Efficiency is a fraction, use 0.75 for 75 %.");
+    }
+  }
+
+  /**
+   * Calculate the volume fraction of gas at the pump inlet. A dense supercritical fluid can be labelled as gas although
+   * a pump can handle it, so only a phase lighter than 250 kg/m3 counts.
+   *
+   * @return gas volume divided by total volume at inlet conditions, from 0 to 1
+   */
+  public double getInletGasVolumeFraction() {
+    final double densePhaseLimit = 250.0;
+    SystemInterface system = inStream.getThermoSystem();
+    double gasVolume = 0.0;
+    double totalVolume = 0.0;
+    for (int i = 0; i < system.getNumberOfPhases(); i++) {
+      PhaseInterface phase = system.getPhase(i);
+      double volume = phase.getNumberOfMolesInPhase() * phase.getMolarVolume();
+      totalVolume += volume;
+      // kg/mol divided by 1e-5 m3/mol
+      double density = phase.getMolarMass() / phase.getMolarVolume() * 1.0e5;
+      if (phase.getType() == PhaseType.GAS && density < densePhaseLimit) {
+        gasVolume += volume;
+      }
+    }
+    return totalVolume > 0.0 ? gasVolume / totalVolume : 0.0;
+  }
+
+  /**
    * Calculates outlet pressure and state from a connected shaft-power specification.
    *
    * @param inletEnthalpy total inlet enthalpy in J
@@ -762,7 +925,7 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
     }
 
     double hydraulicPower = shaftPower * efficiency;
-    double deltaPressure = hydraulicPower / volumetricFlow;
+    double deltaPressure = calculatePressureRise(hydraulicPower, hydraulicPower / volumetricFlow);
     thermoSystem = inStream.getThermoSystem().clone();
     thermoSystem.setPressure(inStream.getThermoSystem().getPressure("Pa") + deltaPressure, "Pa");
     pressure = thermoSystem.getPressure(pressureUnit);
@@ -906,9 +1069,10 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
   }
 
   /**
-   * Setter for the field <code>isentropicEfficiency</code>.
+   * Set the isentropic efficiency used with a given outlet pressure or shaft power.
    *
-   * @param isentropicEfficiency the isentropicEfficiency to set
+   * @param isentropicEfficiency efficiency as a fraction above 0 and at most 1, for example 0.75. With a given outlet
+   * pressure the run stops with an error for any other value.
    */
   public void setIsentropicEfficiency(double isentropicEfficiency) {
     this.isentropicEfficiency = isentropicEfficiency;

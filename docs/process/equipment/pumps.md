@@ -29,15 +29,56 @@ pump.setIsentropicEfficiency(0.78);
 pump.run();
 ```
 
-The absorbed shaft power is based on the isentropic enthalpy rise divided by the specified
-efficiency:
+The absorbed shaft power is the isentropic work divided by the specified efficiency:
 
 $$
-P = \frac{\dot m\left(h_{2s}-h_1\right)}{\eta_s}
+P = \frac{\dot m\left[\left(h_{2s}-h_1\right)-\left(v_{EOS}-v\right)\left(P_2-P_1\right)\right]}{\eta_s}
 $$
 
 Here $P$ is shaft power, $\dot m$ is mass flow, $h_1$ is inlet specific enthalpy,
 $h_{2s}$ is the isentropic discharge enthalpy, and $\eta_s$ is isentropic efficiency.
+$P_1$ and $P_2$ are the inlet and outlet pressures. $v$ is the specific volume behind the
+reported inlet density, and $v_{EOS}$ is the volume of the equation of state before the
+volume correction.
+
+The last term is needed because the enthalpy contains the uncorrected volume. SRK gives water a
+volume that is 32 % too large, and without the term the power would be 32 % too high. The term is zero
+for models without a volume correction. The compressibility of the fluid is included, which
+matters for light liquids such as ethane and CO2.
+
+Power for 50 t/h with efficiency 0.75. The reference is CoolProp:
+
+| Liquid | Pressure (bara) | Inlet (°C) | Reference (kW) | SRK (kW) | PR (kW) | SRK-CPA (kW) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Water | 5 to 100 | 25 | 176.0 | 175.5 | 178.5 | 176.5 |
+| n-Decane | 5 to 100 | 25 | 241.0 | 233.6 | 241.3 | 246.8 |
+| n-Heptane | 5 to 100 | 25 | 257.4 | 251.6 | 260.1 | 257.6 |
+| Propane | 15 to 100 | 25 | 314.0 | 319.6 | 321.3 | 307.7 |
+| CO2 | 60 to 200 | 5 | 276.4 | 293.0 | 288.6 | 312.6 |
+| Ethane | 40 to 200 | 10 | 734.0 | 782.0 | 777.3 | 808.3 |
+
+The power can not be better than the reported density. Compare `getDensity("kg/m3")` with a
+known value first. For example, SRK gives methanol 961 kg/m³ and not 787 kg/m³, so its pump power is
+18 % too low. SRK-CPA is within 1 %.
+
+`pump.setCalculateAsCompressor(false)` selects the simpler
+$P = \dot m\,v\,(P_2-P_1)/\eta_s$ with the inlet volume. It gives almost the same power for water and
+oil, but is 9 % higher for ethane in the case above.
+
+The outlet enthalpy is the inlet enthalpy plus the shaft power, so the energy balance closes.
+Because the enthalpy contains the uncorrected volume, the calculated outlet temperature is too low
+when that volume is far from the reported one. For the cases above with SRK it is 0.4 °C too low for water,
+1.8 °C for n-decane and 2.5 °C for methanol. With an efficiency near 1 the outlet can become slightly colder than
+the inlet. Use SRK-CPA when the temperature rise matters.
+
+The efficiency is a fraction, above 0 and at most 1. Any other value stops the run with an error,
+so 75 % must be given as 0.75. `ESPPump` is an exception and takes percent.
+
+The model is for liquid. In process JSON, a pump with more than 1 vol% gas at the inlet gives a warning.
+`getInletGasVolumeFraction()` returns the value.
+
+When the shaft power is given instead of the outlet pressure, the same work equation is solved for the
+pressure. Two pumps with the same duty therefore agree, whichever of the two is specified.
 
 ### Vendor performance curves
 
