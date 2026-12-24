@@ -154,7 +154,7 @@ class HeatExchangerEquipmentDocumentationContractTest(unittest.TestCase):
 
     def test_display_math_is_compact_and_internal_targets_exist(self):
         blocks = re.findall(r"\$\$(.*?)\$\$", self.guide, flags=re.DOTALL)
-        self.assertEqual(2, len(blocks))
+        self.assertEqual(3, len(blocks))
         for block in blocks:
             with self.subTest(equation=block):
                 self.assertFalse(block[0].isspace())
