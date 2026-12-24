@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-12-23"
+last_verified: "2026-12-24"
 ---
 
 # NeqSim API Patterns
@@ -251,6 +251,10 @@ and rule/field combinations that would otherwise ignore or symmetrize a coeffici
 - `BICS` — surface-condition BICs (parsed, same lower-triangular format as `BIC`)
 - `SSHIFT` / `SSHIFTS` — optional reservoir and surface volume shifts. An explicit zero means zero translation. If both arrays are present, the surface shifts take precedence.
 - `PEDERSEN` — activates Pedersen viscosity model
+
+**Units**: `METRIC` and `FIELD` decks are both converted to K, bara and m3/kmol. A deck without a unit keyword is read as
+`METRIC`. `LAB` and `PVT-M` decks are refused, and so is a deck where the critical point of a known component does not fit
+the unit keyword. Correct the deck then; do not work around the error.
 
 **EOS keyword determines fluid class:**
 - `EOS\nSRK /` → `SystemSrkEos`

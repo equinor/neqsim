@@ -88,24 +88,42 @@ public class EclipseFluidReadWrite {
   private static final double MAX_VCRIT_M3_PER_KMOL = 20.0;
 
   /**
+   * Checks the critical point from a file against the database values that the component still holds.
+   *
+   * @param units unit system of the file
+   * @param component component before the file values are applied
+   * @param criticalTemperature critical temperature from the file [K]
+   * @param criticalPressure critical pressure from the file [bara]
+   * @throws IllegalArgumentException if the file values cannot be in the declared units
+   */
+  private static void checkAgainstDatabase(E300UnitSystem units, ComponentInterface component,
+      double criticalTemperature, double criticalPressure) {
+    units.checkCriticalProperties(component.getComponentName(), criticalTemperature, criticalPressure,
+        component.getTC(), component.getPC());
+  }
+
+  /**
    * Converts the VCRIT section read from an E300 file to NeqSim critical volume (cm3/mol).
    *
    * <p>
    * Standard E300 files (Eclipse, PVTsim) hold VCRIT in m3/kmol and are scaled by 1000. Files written by earlier NeqSim
-   * versions stored cm3/mol under the same keyword and are returned unchanged.
+   * versions stored cm3/mol under the same keyword and are returned unchanged. Those versions only wrote METRIC files,
+   * so the magnitude test is used for METRIC only: in ft3/lb-mole ordinary heavy pseudo-components exceed the limit.
    * </p>
    *
    * @param vcrit values read from the VCRIT section
+   * @param units unit system of the file
    * @return critical volumes in cm3/mol, same order as the input
    */
-  private static ArrayList<Double> vcritToCm3PerMol(List<Double> vcrit) {
+  private static ArrayList<Double> vcritToCm3PerMol(List<Double> vcrit, E300UnitSystem units) {
     double max = 0.0;
     for (Double v : vcrit) {
       max = Math.max(max, Math.abs(v));
     }
     ArrayList<Double> converted = new ArrayList<Double>(vcrit.size());
-    double factor = max < MAX_VCRIT_M3_PER_KMOL ? CM3_PER_MOL_PER_M3_PER_KMOL : 1.0;
-    for (Double v : vcrit) {
+    boolean legacyFile = units == E300UnitSystem.METRIC && max >= MAX_VCRIT_M3_PER_KMOL;
+    double factor = legacyFile ? 1.0 : CM3_PER_MOL_PER_M3_PER_KMOL;
+    for (Double v : units.toCubicMetrePerKmol(vcrit)) {
       converted.add(v * factor);
     }
     return converted;
@@ -745,14 +763,12 @@ public class EclipseFluidReadWrite {
       ArrayList<Double> OMEGAA_list = new ArrayList<Double>();
       ArrayList<Double> OMEGAB_list = new ArrayList<Double>();
       boolean usePedersen = false;
-      String unitSystem = "METRIC";
+      E300UnitSystem declaredUnits = null;
       String EOS;
       Integer declaredCount = null;
       while ((st = br.readLine()) != null) {
         st = st.trim();
-        if ("METRIC".equals(st) || "FIELD".equals(st) || "LAB".equals(st) || "PVT-M".equals(st)) {
-          unitSystem = st;
-        }
+        declaredUnits = E300UnitSystem.update(st, declaredUnits);
 
         // System.out.println("EOS " +EOS );
         if (st.trim().equals("EOS")) {
@@ -877,7 +893,13 @@ public class EclipseFluidReadWrite {
         throw new IllegalArgumentException("Invalid ZI sum " + total + (requireFractions ? ", expected 1" : ""));
       }
       List<Double> shifts = selectVolumeShifts(SSHIFT, SSHIFTS, n);
-      VCRIT = vcritToCm3PerMol(VCRIT);
+      // Everything below this point works in K, bara and m3/kmol (cm3/mol for VCRIT).
+      E300UnitSystem units = E300UnitSystem.orMetric(declaredUnits);
+      TC = units.toKelvin(TC);
+      PC = units.toBara(PC);
+      TBOIL = units.toKelvin(TBOIL);
+      VCRIT = vcritToCm3PerMol(VCRIT, units);
+      VCRITVIS = units.toCubicMetrePerKmol(VCRITVIS);
       for (int counter = 0; counter < names.size(); counter++) {
         String name = mapE300ComponentName(names.get(counter));
         if (name != null) {
@@ -893,6 +915,9 @@ public class EclipseFluidReadWrite {
           // Preserve database water parameters only when the file omits both shift keywords.
           if ("water".equals(name) && shifts == null) {
             continue;
+          }
+          if (i == 0 && !fluid.getPhase(i).getComponent(name).isIsTBPfraction()) {
+            checkAgainstDatabase(units, fluid.getPhase(i).getComponent(name), TC.get(counter), PC.get(counter));
           }
           fluid.getPhase(i).getComponent(name).setTC(TC.get(counter));
           fluid.getPhase(i).getComponent(name).setPC(PC.get(counter));
@@ -968,12 +993,9 @@ public class EclipseFluidReadWrite {
         applyPFCTViscosityModel(fluid);
       }
       if (!VCRITVIS.isEmpty() && (LBCCOEF.size() >= 5 || !usePedersen)) {
-        if (!"METRIC".equals(unitSystem)) {
-          throw new IllegalArgumentException("VCRITVIS currently requires METRIC input units");
-        }
         applyLbcCriticalVolumes(fluid, VCRITVIS, names.size());
       } else if (LBCCOEF.size() >= 5) {
-        applyVcritAsLbcCriticalVolumes(fluid, VCRIT, names.size(), unitSystem);
+        applyVcritAsLbcCriticalVolumes(fluid, VCRIT, names.size());
       }
 
       // Enable the multi-phase (VLLE) flash when the fluid contains water. A
@@ -1226,13 +1248,11 @@ public class EclipseFluidReadWrite {
       ArrayList<Double> OMEGAA_list = new ArrayList<Double>();
       ArrayList<Double> OMEGAB_list = new ArrayList<Double>();
       boolean usePedersen = false;
-      String unitSystem = "METRIC";
+      E300UnitSystem declaredUnits = null;
       String EOS;
       while ((st = br.readLine()) != null) {
         st = st.trim();
-        if ("METRIC".equals(st) || "FIELD".equals(st) || "LAB".equals(st) || "PVT-M".equals(st)) {
-          unitSystem = st;
-        }
+        declaredUnits = E300UnitSystem.update(st, declaredUnits);
         // System.out.println("EOS " +EOS );
         if (st.equals("EOS")) {
           st = st.trim();
@@ -1318,7 +1338,13 @@ public class EclipseFluidReadWrite {
       }
 
       List<Double> shifts = selectVolumeShifts(SSHIFT, SSHIFTS, names.size());
-      VCRIT = vcritToCm3PerMol(VCRIT);
+      // Everything below this point works in K, bara and m3/kmol (cm3/mol for VCRIT).
+      E300UnitSystem units = E300UnitSystem.orMetric(declaredUnits);
+      TC = units.toKelvin(TC);
+      PC = units.toBara(PC);
+      TBOIL = units.toKelvin(TBOIL);
+      VCRIT = vcritToCm3PerMol(VCRIT, units);
+      VCRITVIS = units.toCubicMetrePerKmol(VCRITVIS);
       for (String fluidName : fluidNames) {
         for (int counter = 0; counter < names.size(); counter++) {
           String name = mapE300ComponentName(names.get(counter));
@@ -1335,6 +1361,9 @@ public class EclipseFluidReadWrite {
             // Preserve database water parameters only when the file omits both shift keywords.
             if ("water".equals(name) && shifts == null) {
               continue;
+            }
+            if (i == 0 && !fluid.getPhase(i).getComponent(name).isIsTBPfraction()) {
+              checkAgainstDatabase(units, fluid.getPhase(i).getComponent(name), TC.get(counter), PC.get(counter));
             }
             fluid.getPhase(i).getComponent(name).setTC(TC.get(counter));
             fluid.getPhase(i).getComponent(name).setPC(PC.get(counter));
@@ -1423,12 +1452,9 @@ public class EclipseFluidReadWrite {
         applyPFCTViscosityModel(fluid);
       }
       if (!VCRITVIS.isEmpty() && (LBCCOEF.size() >= 5 || !usePedersen)) {
-        if (!"METRIC".equals(unitSystem)) {
-          throw new IllegalArgumentException("VCRITVIS currently requires METRIC input units");
-        }
         applyLbcCriticalVolumes(fluid, VCRITVIS, names.size());
       } else if (LBCCOEF.size() >= 5) {
-        applyVcritAsLbcCriticalVolumes(fluid, VCRIT, names.size(), unitSystem);
+        applyVcritAsLbcCriticalVolumes(fluid, VCRIT, names.size());
       }
       for (String componentName : names) {
         if ("water".equals(mapE300ComponentName(componentName))) {
@@ -1475,8 +1501,10 @@ public class EclipseFluidReadWrite {
       ArrayList<Double> ZI = new ArrayList<>();
       List<Double> reservoirShifts = null;
       List<Double> surfaceShifts = null;
+      E300UnitSystem declaredUnits = null;
       while ((line = br.readLine()) != null) {
         String keyword = line.trim();
+        declaredUnits = E300UnitSystem.update(keyword, declaredUnits);
         switch (keyword) {
         case "CNAMES":
           names.addAll(readNames(br));
@@ -1509,12 +1537,16 @@ public class EclipseFluidReadWrite {
         }
       }
       List<Double> shifts = selectVolumeShifts(reservoirShifts, surfaceShifts, names.size());
+      E300UnitSystem units = E300UnitSystem.orMetric(declaredUnits);
+      TC = units.toKelvin(TC);
+      PC = units.toBara(PC);
 
       // Add components to the fluid
       for (int i = 0; i < names.size(); i++) {
         String name = names.get(i);
         double zi = ZI.get(i);
         fluid.addComponent(name, zi);
+        checkAgainstDatabase(units, fluid.getPhase(0).getComponent(name), TC.get(i), PC.get(i));
 
         for (int phase = 0; phase < fluid.getMaxNumberOfPhases(); phase++) {
           fluid.getPhase(phase).getComponent(name).setTC(TC.get(i));
@@ -2069,7 +2101,7 @@ public class EclipseFluidReadWrite {
    * Read a slash-terminated VCRITVIS array, retaining component order and accepting inline comments.
    *
    * @param reader reader positioned immediately after the VCRITVIS keyword
-   * @return positive finite values in the source METRIC m3/kmol units
+   * @return positive finite values in the units of the source file
    * @throws IOException if the input cannot be read
    * @throws IllegalArgumentException if values are invalid or the block has no terminator
    */
@@ -2105,18 +2137,17 @@ public class EclipseFluidReadWrite {
    *
    * <p>
    * Eclipse E300 evaluates the LBC correlation with VCRIT unless VCRITVIS is given. Without this, NeqSim would estimate
-   * critical volumes of the (TBP) imported components from a correlation and ignore the file values. Only METRIC files
-   * with one positive finite value per source component are handled; other cases keep the default estimate.
+   * critical volumes of the (TBP) imported components from a correlation and ignore the file values. Only files with
+   * one positive finite value per source component are handled; other cases keep the default estimate.
    * </p>
    *
    * @param fluid model containing one or more replicated component blocks
    * @param vcritCm3PerMol VCRIT values already converted to cm3/mol, in source component order
    * @param blockSize number of source components before optional replication
-   * @param unitSystem unit system keyword of the source file
    */
-  private static void applyVcritAsLbcCriticalVolumes(SystemInterface fluid, List<Double> vcritCm3PerMol, int blockSize,
-      String unitSystem) {
-    if (!"METRIC".equals(unitSystem) || vcritCm3PerMol.size() != blockSize) {
+  private static void applyVcritAsLbcCriticalVolumes(SystemInterface fluid, List<Double> vcritCm3PerMol,
+      int blockSize) {
+    if (vcritCm3PerMol.size() != blockSize) {
       return;
     }
     ArrayList<Double> metricVolumes = new ArrayList<Double>(blockSize);
@@ -2130,7 +2161,7 @@ public class EclipseFluidReadWrite {
   }
 
   /**
-   * Apply METRIC viscosity-only volumes while preserving the separate thermodynamic VCRIT values.
+   * Apply viscosity-only volumes in m3/kmol while preserving the separate thermodynamic VCRIT values.
    *
    * @param fluid model containing one or more replicated component blocks
    * @param metricVolumes one positive finite m3/kmol value per source component
