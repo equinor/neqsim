@@ -223,8 +223,8 @@ public class MaterialsReviewEngine {
       if (service.has(key)) {
         double value = service.getDouble(key, Double.NaN);
         if (!(value >= minimum && value <= maximum)) {
-          problems.add((item.getTag().isEmpty() ? "item without tag" : item.getTag()) + ": " + key + " = "
-              + service.get(key));
+          problems.add(
+              (item.getTag().isEmpty() ? "item without tag" : item.getTag()) + ": " + key + " = " + service.get(key));
         }
       }
     }
@@ -847,8 +847,7 @@ public class MaterialsReviewEngine {
         "nominalWallThicknessMm");
     double current = value(service, Double.NaN, "current_wall_thickness_mm", "currentThicknessMm");
     double minimum = value(service, Double.NaN, "minimum_required_thickness_mm", "minimumRequiredThicknessMm");
-    double rate = value(service, predictedRate, "corrosion_rate_mm_per_year",
-        "measuredCorrosionRateMmYr");
+    double rate = value(service, predictedRate, "corrosion_rate_mm_per_year", "measuredCorrosionRateMmYr");
     if (!Double.isNaN(nominal) && !Double.isNaN(current) && !Double.isNaN(minimum)) {
       result.setIntegrityLifeAssessment(IntegrityLifeAssessment.fromWallThickness(nominal, current, minimum, rate));
     } else {

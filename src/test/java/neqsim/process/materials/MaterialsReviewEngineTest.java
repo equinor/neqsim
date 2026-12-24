@@ -179,9 +179,10 @@ class MaterialsReviewEngineTest {
   /** Wet carbon steel with an M-506 rate near 2 mm/year must not pass. */
   @Test
   void testWetCarbonSteelUsesNorsokRev2Rate() {
-    JsonObject report = review("Carbon Steel", "\"temperature_C\": 40, \"pressure_bara\": 30, "
-        + "\"co2_mole_fraction\": 0.02, \"pH\": 6.0, \"free_water\": true, \"flow_velocity_m_per_s\": 3.0, "
-        + "\"pipe_diameter_m\": 0.25");
+    JsonObject report = review("Carbon Steel",
+        "\"temperature_C\": 40, \"pressure_bara\": 30, "
+            + "\"co2_mole_fraction\": 0.02, \"pH\": 6.0, \"free_water\": true, \"flow_velocity_m_per_s\": 3.0, "
+            + "\"pipe_diameter_m\": 0.25");
     JsonObject finding = co2Finding(report);
     JsonObject details = finding.getAsJsonObject("details");
     assertEquals(1.91, details.get("corrosionRate_mm_per_year").getAsDouble(), 0.01);
@@ -279,8 +280,8 @@ class MaterialsReviewEngineTest {
   /** Alloys are told apart from low-alloy steels with chromium in the name. */
   @Test
   void testAlloyRecognition() {
-    for (String alloy : new String[] {"22Cr duplex", "25Cr", "Super 13Cr", "13 Cr", "SS316L", "AISI 304",
-        "UNS S31803", "Alloy 625", "6Mo", "SDSS", "Titanium Gr. 2", "Carbon steel clad with 316L", "CuNi 90/10"}) {
+    for (String alloy : new String[] {"22Cr duplex", "25Cr", "Super 13Cr", "13 Cr", "SS316L", "AISI 304", "UNS S31803",
+        "Alloy 625", "6Mo", "SDSS", "Titanium Gr. 2", "Carbon steel clad with 316L", "CuNi 90/10"}) {
       assertTrue(MaterialsReviewEngine.isCorrosionResistantAlloy(alloy), alloy);
     }
     for (String steel : new String[] {"Carbon Steel API 5L X65", "2.25Cr-1Mo", "13CrMo4-5", "25CrMo4", "9Cr-1Mo",
