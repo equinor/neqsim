@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import neqsim.process.fielddevelopment.concept.OilEquivalent;
 
 /**
  * Full-lifecycle cash flow engine for field development economics.
@@ -307,6 +308,11 @@ public class CashFlowEngine implements Serializable {
   /**
    * Sets variable OPEX per barrel of oil equivalent.
    *
+   * <p>
+   * Oil and NGL count barrel for barrel. Gas counts 6.29 boe per 1000 Sm3, see
+   * {@link OilEquivalent#gasSm3ToBoe(double)}.
+   * </p>
+   *
    * @param opexPerBoe variable OPEX in USD per BOE
    */
   public void setVariableOpexPerBoe(double opexPerBoe) {
@@ -469,7 +475,7 @@ public class CashFlowEngine implements Serializable {
       double capex = getOrDefault(capexByYear, year, 0.0);
 
       // Calculate OPEX
-      double boe = oilProd + nglProd + gasProd / 1000.0; // Simplified BOE conversion
+      double boe = oilProd + nglProd + OilEquivalent.gasSm3ToBoe(gasProd);
       double fixedOpex = fixedOpexStartYear == 0 || year >= fixedOpexStartYear ? fixedOpexPerYear : 0.0;
       double opex = fixedOpex + (totalCapex * opexPercentOfCapex) + (boe * variableOpexPerBoe / 1.0e6);
 

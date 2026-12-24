@@ -1,7 +1,7 @@
 ---
 name: neqsim-production-optimization
 description: "Production optimization, bottleneck analysis, decline curves and history matching (Arps, Duong), material-balance surveillance (OGIP/OOIP, drive indices, aquifer) and IOR/EOR screening with NeqSim. USE WHEN: optimizing rates, finding facility bottlenecks, forecasting profiles, fitting decline curves, estimating reserves, allocating gas lift, comparing production scenarios, or generating Eclipse/OPM VFPPROD lift-curve tables from a NeqSim pipe model."
-last_verified: "2026-09-21"
+last_verified: "2026-12-24"
 ---
 
 # NeqSim Production Optimization Skill
@@ -599,26 +599,30 @@ InjectionStrategy gasInj = InjectionStrategy.gasInjection(0.8);  // VRR = 0.8
 
 ## Emissions Tracking
 
-```java
-EmissionsTracker emissions = new EmissionsTracker();
-emissions.setProcessSystem(processSystem);
-emissions.setFuelType("natural_gas");
-emissions.setProductionRate(25000.0);  // boe/d
+Use `EmissionsTracker` (package `neqsim.process.fielddevelopment.screening`) to compare concepts:
 
-double co2Tonnes = emissions.calculateAnnualCO2();
-double intensity = emissions.getCO2Intensity();  // kgCO2/boe
+```java
+FieldConcept concept = FieldConcept.gasTieback("Gas tie-back", 25.0, 4, 1.0); // km, wells, MSm3/d per well
+FacilityConfig facility = FacilityBuilder.forConcept(concept).build();
+EmissionsTracker.EmissionsReport emissions = new EmissionsTracker().estimate(concept, facility);
+
+double co2Tonnes = emissions.getTotalEmissionsTonnesPerYear();
+double intensity = emissions.getIntensityKgCO2PerBoe(); // 1000 Sm3 gas = 1 Sm3 oil = 6.29 boe
 ```
 
 ### Detailed Emissions
 
 ```java
 DetailedEmissionsCalculator detailedCalc = new DetailedEmissionsCalculator();
-detailedCalc.setGasTurbinePower(25.0);    // MW
-detailedCalc.setFlareRate(5000.0);        // Sm3/d
-detailedCalc.setFugitiveRate(0.001);      // fraction of throughput
+detailedCalc.addGasTurbine("GT-1", 25.0, "MW");
+detailedCalc.setGasProduction(5.0, "MSm3/day");   // MSm3 and MMSm3 both mean million Sm3
+detailedCalc.setFlaringRate(5000.0, "Sm3/day");   // an unknown unit is an error
+detailedCalc.setFugitiveRate(0.01);               // percent of throughput
 
-Map<String, Double> breakdown = detailedCalc.calculate();
-// {"turbine_CO2": ..., "flare_CO2": ..., "fugitive_CH4": ..., "total_CO2e": ...}
+DetailedEmissionsCalculator.DetailedEmissionsReport report = detailedCalc.calculate();
+double scope1Tonnes = report.getScope1Emissions();
+double detailedIntensity = report.getIntensity(); // kg CO2e/boe
+Map<String, Double> breakdown = report.getEmissionsBySource();
 ```
 
 ---

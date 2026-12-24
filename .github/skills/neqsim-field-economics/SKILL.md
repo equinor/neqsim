@@ -1,7 +1,7 @@
 ---
 name: neqsim-field-economics
 description: "Oil & gas field economics, NPV, IRR, cash flow, and fiscal regime modeling with NeqSim. USE WHEN: calculating project economics (NPV, IRR, payback), evaluating tax regimes (Norwegian NCS, UK, generic), building cost estimates (CAPEX/OPEX), or running Monte Carlo sensitivity analysis on economic outcomes."
-last_verified: "2026-07-19"
+last_verified: "2026-12-24"
 ---
 
 # NeqSim Field Economics Skill
@@ -369,8 +369,8 @@ double decomCost = decom.estimate();  // MUSD
 
 | From | To | Factor |
 |------|-----|--------|
-| 1 Sm3 oil | boe | 1.0 (by definition) |
-| 1 Sm3 gas | boe | ~0.001 (varies, typically 1000 Sm3 gas = 1 boe) |
+| 1 Sm3 oil | boe | 6.29 (1 Sm3 oil = 1 Sm3 oil equivalent) |
+| 1000 Sm3 gas | boe | 6.29 (1000 Sm3 gas = 1 Sm3 oil equivalent; 159 Sm3 gas = 1 boe). In Java: `OilEquivalent.gasSm3ToBoe(sm3)` |
 | 1 bbl oil | Sm3 oil | 0.159 |
 | 1 Sm3 oil | bbl | 6.29 |
 | 1 tonne oil | bbl | ~7.33 (depends on API gravity) |
