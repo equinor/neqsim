@@ -167,22 +167,21 @@ double liquidFraction = 0.5; // 50% liquid level
 ### Key Blowdown Checks
 
 ```java
-// After transient simulation:
-// 1. Minimum temperature vs MDMT
-double minTemp_C = getMinimumTemperatureDuringBlowdown();
-double mdmt_C = getMDMT(); // ASME VIII UCS-66
-// PASS: minTemp > MDMT + margin (5°C typical)
+// result is the DepressurizationResult from DepressurizationSimulator.run()
+// 1. Coldest wall temperature vs MDMT (ASME VIII UCS-66). Curve D: normalized SA-516
+MDMTCalculator mdmt = new MDMTCalculator(MDMTCalculator.MaterialCurve.D, 50.0).setStressRatio(0.8);
+double coldestWallC = result.minWallTemperatureK - 273.15;
+boolean warmEnough = mdmt.isAcceptable(coldestWallC - 5.0); // 5 °C margin is typical
+// Report mdmt.getWarnings(). The result is screening, not material selection.
 
-// 2. Maximum valve flow rate
-double maxMassRate = getMaximumVentRate();
-// Compare with PSV rated capacity
+// 2. Maximum blowdown flow rate, kg/s
+double peakKgPerS = Collections.max(result.massFlowKgPerS);
 
-// 3. Blowdown time
-double timeToSafeP = getTimeToTargetPressure(7.0); // minutes to 7 barg
-// API 521: typically 15 minutes for fire case
+// 3. Blowdown time: 7 barg within 15 minutes for the fire case
+double timeTo7BargS = result.timeTo7BargS; // NaN when not reached
 
-// 4. Liquid carryover check
-double liquidFractionAtOrifice = getLiquidCarryover();
+// 4. Liquid in the vessel: true when the vapour above a liquid was discharged
+boolean twoPhase = result.vapourWithdrawalUsed;
 // Risk: liquid slugs can damage downstream piping/flare
 ```
 
