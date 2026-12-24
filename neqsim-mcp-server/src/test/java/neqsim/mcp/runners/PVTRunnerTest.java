@@ -192,4 +192,134 @@ class PVTRunnerTest {
           config);
     }
   }
+
+  private static final String OIL = "{nitrogen:0.002,CO2:0.008,methane:0.35,ethane:0.06,propane:0.05,'n-butane':0.04,"
+      + "'n-pentane':0.03,'n-hexane':0.04,'n-heptane':0.08,'n-octane':0.09,'n-nonane':0.10,nC10:0.15}";
+  private static final String LOW_GAS_OIL = "{methane:0.01,propane:0.04,'n-butane':0.05,'n-pentane':0.10,"
+      + "'n-heptane':0.30,nC10:0.50}";
+  private static final String DRY_GAS = "{methane:0.95,ethane:0.05}";
+  private static final String LEAN_GAS = "{methane:0.93,ethane:0.04,propane:0.02,'n-pentane':0.007,'n-heptane':0.003}";
+  private static final String CONDENSATE = "{nitrogen:0.004,CO2:0.02,methane:0.75,ethane:0.08,propane:0.045,"
+      + "'n-butane':0.025,'n-pentane':0.016,'n-heptane':0.03,nC10:0.03}";
+
+  /**
+   * Runs one experiment on an invented fluid with Peng-Robinson.
+   *
+   * @param experiment experiment name
+   * @param components composition as relaxed JSON
+   * @param temperatureC temperature in Celsius
+   * @param pressureBara pressure in bara
+   * @param config experiment settings as relaxed JSON
+   * @return complete response
+   */
+  private static JsonObject response(String experiment, String components, double temperatureC, double pressureBara,
+      String config) {
+    JsonObject request = new JsonObject();
+    request.addProperty("model", "PR");
+    request.addProperty("experiment", experiment);
+    request.addProperty("temperature_C", temperatureC);
+    request.addProperty("pressure_bara", pressureBara);
+    request.add("components", JsonParser.parseString(components));
+    request.add("experimentConfig", JsonParser.parseString(config));
+    String result = PVTRunner.run(request.toString());
+    assertFalse(result.contains("NaN"), result);
+    return JsonParser.parseString(result).getAsJsonObject();
+  }
+
+  /**
+   * Checks the status and the quality gate together.
+   *
+   * @param response complete response
+   * @param status expected status
+   * @param verdict expected quality gate
+   */
+  private static void assertOutcome(JsonObject response, String status, String verdict) {
+    assertEquals(status, response.get("status").getAsString(), response.toString());
+    assertEquals(verdict, response.getAsJsonObject("qualityGate").get("verdict").getAsString(), response.toString());
+  }
+
+  /** The saturation temperature was read from an input field and was always NaN. */
+  @Test
+  void saturationTemperature() {
+    JsonObject lean = response("saturationTemperature", LEAN_GAS, 50.0, 40.0, "{}");
+    assertOutcome(lean, "success", "passed");
+    assertEquals(23.3, lean.getAsJsonObject("data").get("saturationTemperature_C").getAsDouble(), 0.05);
+    assertEquals("DEW_POINT", lean.getAsJsonObject("data").get("saturationPointType").getAsString());
+    JsonObject oil = response("saturationTemperature", OIL, 50.0, 100.0, "{}");
+    assertEquals(248.1, oil.getAsJsonObject("data").get("saturationTemperature_C").getAsDouble(), 0.05);
+    assertOutcome(response("saturationTemperature", DRY_GAS, 50.0, 900.0, "{}"), "error", "failed");
+  }
+
+  /** The end of the search range is never an answer. */
+  @Test
+  void missingSaturationPointIsVisible() {
+    JsonObject none = response("saturationPressure", DRY_GAS, 90.0, 100.0, "{}");
+    assertOutcome(none, "error", "failed");
+    assertTrue(none.toString().contains("NO_SATURATION_POINT"));
+    for (String experiment : new String[] {"CME", "CVD"}) {
+      JsonObject expansion = response(experiment, DRY_GAS, 90.0, 100.0, "{pressures_bara:[300,100]}");
+      assertOutcome(expansion, "success", "warning");
+      assertEquals(1, expansion.getAsJsonArray("warnings").size());
+      JsonObject convergence = expansion.getAsJsonObject("provenance").getAsJsonObject("convergence");
+      assertFalse(convergence.get("converged").getAsBoolean());
+      JsonObject data = expansion.getAsJsonObject("data");
+      assertFalse(data.has("saturationPressure_bara"));
+      assertEquals("NOT_FOUND", data.get("saturationPointType").getAsString());
+      assertTrue(data.getAsJsonArray("relativeVolume").get(0).isJsonNull());
+      assertTrue(data.getAsJsonArray("CME".equals(experiment) ? "Zgas" : "Zmix").get(1).getAsDouble() > 0.8);
+    }
+  }
+
+  /** All experiments give the same low bubble point. */
+  @Test
+  void lowBubblePoint() {
+    String grid = "{pressures_bara:[50,20,3,1.01325]}";
+    double expected = response("saturationPressure", LOW_GAS_OIL, 60.0, 100.0, "{}").getAsJsonObject("data")
+        .get("saturationPressure_bara").getAsDouble();
+    assertEquals(3.54, expected, 0.01);
+    for (String experiment : new String[] {"CME", "CVD", "differentialLiberation"}) {
+      JsonObject response = response(experiment, LOW_GAS_OIL, 60.0, 100.0, grid);
+      assertOutcome(response, "success", "passed");
+      assertEquals(expected, response.getAsJsonObject("data").get("saturationPressure_bara").getAsDouble(), 1e-4);
+    }
+  }
+
+  /** Liberation is an oil experiment, and an unknown model must not become SRK. */
+  @Test
+  void unsuitableRequestsAreRefused() {
+    JsonObject gas = response("differentialLiberation", CONDENSATE, 110.0, 400.0, "{pressures_bara:[400,200,100]}");
+    assertOutcome(gas, "error", "failed");
+    assertTrue(gas.toString().contains("constant volume depletion"));
+    JsonObject request = JsonParser.parseString(ExampleCatalog.pvtCME()).getAsJsonObject();
+    request.addProperty("model", "PENGROB");
+    JsonObject unknown = JsonParser.parseString(PVTRunner.run(request.toString())).getAsJsonObject();
+    assertOutcome(unknown, "error", "failed");
+    assertTrue(unknown.toString().contains("UNKNOWN_MODEL") && unknown.toString().contains("GERG2008"));
+  }
+
+  /** The stages alone are not the total GOR. */
+  @Test
+  void separatorTestTotals() {
+    JsonObject data = response("separatorTest", OIL, 90.0, 300.0,
+        "{stages:[{pressure_bara:40,temperature_C:60},{pressure_bara:8,temperature_C:40}]}").getAsJsonObject("data");
+    assertEquals(11.8, data.get("stockTankGOR").getAsDouble(), 0.05);
+    assertEquals(126.1, data.get("totalGOR").getAsDouble(), 0.05);
+    assertEquals(695.6, data.get("stockTankOilDensity").getAsDouble(), 0.1);
+    assertEquals(119.05, data.get("saturationPressure_bara").getAsDouble(), 0.01);
+    assertTrue(data.get("BoAtBubblePoint").getAsDouble() > data.getAsJsonArray("Bo").get(0).getAsDouble());
+  }
+
+  /** Every numeric array in every experiment has a unit. */
+  @Test
+  void unitsAreStated() {
+    for (String name : ExampleCatalog.getExampleNames("pvt")) {
+      JsonObject result = data(JsonParser.parseString(ExampleCatalog.getExample("pvt", name)).getAsJsonObject());
+      JsonObject units = result.getAsJsonObject("units");
+      for (String key : result.keySet()) {
+        if (result.get(key).isJsonArray() && !"Yf actor".equals(key) && !"pressures_bara".equals(key)) {
+          assertTrue(units.has(key), name + ": " + key);
+        }
+      }
+    }
+  }
 }
