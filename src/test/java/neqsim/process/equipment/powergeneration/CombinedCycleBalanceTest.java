@@ -124,7 +124,9 @@ class CombinedCycleBalanceTest {
     hx.run();
     double entropy = hx.getOutStream(0).getFluid().getEntropy() - hot.getFluid().getEntropy()
         + hx.getOutStream(1).getFluid().getEntropy() - cold.getFluid().getEntropy();
-    assertEquals(18104.0, entropy, 20.0);
+    // The water evaporates in the exchanger, so the duty comes from the zone method.
+    assertTrue(hx.isZoneMethodUsed());
+    assertEquals(18225.0, entropy, 20.0);
     assertEquals(entropy, hx.getEntropyProduction("J/K"), 0.1);
     assertEquals(-288.15 * entropy, hx.getExergyChange("J", 288.15), 50.0);
   }
