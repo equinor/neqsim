@@ -115,6 +115,7 @@ public class MaterialsReviewReport implements Serializable {
     map.put("itemCount", results.size());
     int failed = 0;
     int warnings = 0;
+    List<String> warningMessages = new ArrayList<String>();
     List<Map<String, Object>> resultMaps = new ArrayList<Map<String, Object>>();
     Set<String> standards = new LinkedHashSet<String>();
     for (MaterialReviewResult result : results) {
@@ -124,11 +125,13 @@ public class MaterialsReviewReport implements Serializable {
         warnings++;
       }
       standards.addAll(result.getStandardsApplied());
+      warningMessages.addAll(result.getWarnings());
       resultMaps.add(result.toMap());
     }
     map.put("failedItems", failed);
     map.put("warningItems", warnings);
     map.put("items", resultMaps);
+    map.put("warnings", warningMessages);
     map.put("standardsApplied", new ArrayList<String>(standards));
     map.put("limitations", new ArrayList<String>(limitations));
     return map;

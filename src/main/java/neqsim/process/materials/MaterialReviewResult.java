@@ -126,6 +126,23 @@ public class MaterialReviewResult implements Serializable {
   }
 
   /**
+   * Gets the warnings behind findings that need attention. A finding that is only information does not count.
+   *
+   * @return warnings, each starting with the item tag
+   */
+  List<String> getWarnings() {
+    List<String> warnings = new ArrayList<String>();
+    for (DamageMechanismAssessment assessment : assessments) {
+      if (assessment.isFailing() || assessment.isWarning()) {
+        for (String warning : assessment.getWarnings()) {
+          warnings.add((item.getTag().isEmpty() ? "" : item.getTag() + ": ") + warning);
+        }
+      }
+    }
+    return warnings;
+  }
+
+  /**
    * Gets the verdict.
    *
    * @return item verdict

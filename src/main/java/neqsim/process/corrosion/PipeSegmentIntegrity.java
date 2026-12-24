@@ -22,7 +22,8 @@ import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
  * segments (each with its own temperature, pressure, velocity and diameter) and, for every segment, evaluates:
  * </p>
  * <ul>
- * <li>the {@link NorsokM506CorrosionRate} CO2 corrosion rate (mm/yr) at the local conditions, and</li>
+ * <li>the NORSOK M-506 Rev. 2 CO2 corrosion rate (mm/yr) from {@link NorsokM506CorrosionRate#assessRev2()} at the local
+ * conditions, and</li>
  * <li>the CaCO3 saturation index from an {@link ElectrolyteScaleCalculator} on the shared brine chemistry, optionally
  * converted to a scale growth rate with {@link ScaleKinetics}.</li>
  * </ul>
@@ -179,6 +180,7 @@ public class PipeSegmentIntegrity implements Serializable {
   // ─── Outputs ────────────────────────────────────────────
 
   private final List<SegmentResult> segments = new ArrayList<SegmentResult>();
+  private final List<String> warnings = new ArrayList<String>();
   private int worstCorrosionIndex = -1;
   private int worstScaleIndex = -1;
   private double maxCorrosionRateMmYr = 0.0;
@@ -313,11 +315,18 @@ public class PipeSegmentIntegrity implements Serializable {
    */
   public PipeSegmentIntegrity evaluate() {
     segments.clear();
+    warnings.clear();
+    if (temperatureC.length > 0 && brinePH <= 0) {
+      warnings.add("No brine pH was given. It was estimated from the CO2 partial pressure in each segment.");
+    }
     worstCorrosionIndex = -1;
     worstScaleIndex = -1;
     maxCorrosionRateMmYr = 0.0;
     maxScaleSI = Double.NEGATIVE_INFINITY;
 
+    // One summary for the line. A long line can have hundreds of segments with the same warning.
+    int segmentsOutsideRange = 0;
+    String firstRangeWarning = "";
     for (int i = 0; i < temperatureC.length; i++) {
       double tC = temperatureC[i];
       double pBara = pressureBara[i];
@@ -335,8 +344,14 @@ public class PipeSegmentIntegrity implements Serializable {
       corrosion.setInhibitorEfficiency(inhibitorEfficiency);
       corrosion.setActualPH(segmentPH);
       corrosion.setBicarbonateConcentrationMgL(bicarbonateMgL);
-      corrosion.calculate();
-      double corrosionRate = corrosion.getCorrectedCorrosionRate();
+      NorsokM506Rev2Assessment assessment = corrosion.assessRev2();
+      double corrosionRate = assessment.getRateMmPerYear();
+      if (!assessment.isInsideStandardRange()) {
+        segmentsOutsideRange++;
+        if (segmentsOutsideRange == 1) {
+          firstRangeWarning = "segment " + i + ": " + assessment.getWarnings().get(0);
+        }
+      }
 
       ElectrolyteScaleCalculator scale = new ElectrolyteScaleCalculator();
       scale.setTemperatureCelsius(tC).setPressureBara(pBara).setPH(segmentPH);
@@ -359,6 +374,10 @@ public class PipeSegmentIntegrity implements Serializable {
       }
     }
 
+    if (segmentsOutsideRange > 0) {
+      warnings.add(segmentsOutsideRange + " of " + temperatureC.length
+          + " segments are outside the range of NORSOK M-506 Rev. 2. First, " + firstRangeWarning);
+    }
     evaluated = true;
     return this;
   }
@@ -414,6 +433,16 @@ public class PipeSegmentIntegrity implements Serializable {
   }
 
   /**
+   * Gets the warnings about an estimated pH and segments outside the range of NORSOK M-506 Rev. 2.
+   *
+   * @return copy of the warnings, empty if there are none
+   */
+  public List<String> getWarnings() {
+    ensureEvaluated();
+    return new ArrayList<String>(warnings);
+  }
+
+  /**
    * Ensures {@link #evaluate()} has been called before returning a result.
    */
   private void ensureEvaluated() {
@@ -434,6 +463,8 @@ public class PipeSegmentIntegrity implements Serializable {
     map.put("maxCorrosionRateMmYr", maxCorrosionRateMmYr);
     map.put("worstScaleIndex", worstScaleIndex);
     map.put("maxScaleSI", maxScaleSI);
+    map.put("corrosionModel", "NORSOK M-506 Rev. 2 section 5.2; see warnings for segments outside its range");
+    map.put("warnings", warnings);
     map.put("segments", segments);
     Gson gson = new GsonBuilder().serializeSpecialFloatingPointValues().setPrettyPrinting().create();
     return gson.toJson(map);
