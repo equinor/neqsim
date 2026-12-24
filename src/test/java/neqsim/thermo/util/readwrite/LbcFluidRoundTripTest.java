@@ -242,6 +242,8 @@ class LbcFluidRoundTripTest extends neqsim.NeqSimTest {
     Path field = directory.resolve("field.e300");
     Files.write(field,
         EclipseFluidReadWrite.toE300String(original).replace("METRIC", "FIELD").getBytes(StandardCharsets.UTF_8));
-    assertThrows(IllegalArgumentException.class, () -> EclipseFluidReadWrite.read(field.toString()));
+    IllegalArgumentException wrongUnits = assertThrows(IllegalArgumentException.class,
+        () -> EclipseFluidReadWrite.read(field.toString()), "Metric numbers under the FIELD keyword must be rejected");
+    assertTrue(wrongUnits.getMessage().contains("unit keyword"), wrongUnits.getMessage());
   }
 }
