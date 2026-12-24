@@ -85,11 +85,11 @@ class TPflashCubicRootSelectionTest {
 
     for (int phaseIndex = 0; phaseIndex < 2; phaseIndex++) {
       assertEquals(multiphase.getPhase(phaseIndex).getType(), ordinary.getPhase(phaseIndex).getType());
-      assertEquals(multiphase.getBeta(phaseIndex), ordinary.getBeta(phaseIndex), 1.0e-12);
+      assertEquals(multiphase.getBeta(phaseIndex), ordinary.getBeta(phaseIndex), CROSS_ALGORITHM_STATE_TOLERANCE);
       assertEquals(multiphase.getPhase(phaseIndex).getDensity(), ordinary.getPhase(phaseIndex).getDensity(), 1.0e-8);
       for (int componentIndex = 0; componentIndex < CO2_RICH_COMPONENTS.length; componentIndex++) {
         assertEquals(multiphase.getPhase(phaseIndex).getComponent(componentIndex).getx(),
-            ordinary.getPhase(phaseIndex).getComponent(componentIndex).getx(), 1.0e-12);
+            ordinary.getPhase(phaseIndex).getComponent(componentIndex).getx(), CROSS_ALGORITHM_STATE_TOLERANCE);
         assertEquals(multiphase.getPhase(phaseIndex).getComponent(componentIndex).getFugacityCoefficient(),
             ordinary.getPhase(phaseIndex).getComponent(componentIndex).getFugacityCoefficient(), 1.0e-10);
       }

@@ -66,6 +66,8 @@ public class TPflash extends Flash {
   private static final double LIQUID_LIQUID_CRITICAL_TEMPERATURE_MARGIN = 115.0;
   /** Minimum critical-temperature margin above the flash temperature for a single-endpoint retry. */
   private static final double MULTIPHASE_ENDPOINT_CRITICAL_TEMPERATURE_MARGIN = 80.0;
+  /** Volume over covolume above which a liquid is near its critical point; same cutoff as the phase labels. */
+  private static final double EXPANDED_LIQUID_VOLUME_OVER_B = 1.75;
   /** Minimum gas-phase V/B ratio that justifies a second stability minimum search. */
   private static final double METASTABLE_GAS_VOLUME_OVER_B_LIMIT = 4.0;
   /** Maximum beta for replacing an invalid incipient sour-gas phase with a balanced endpoint. */
@@ -2132,7 +2134,8 @@ public class TPflash extends Flash {
     if (system.getNumberOfPhases() == 1) {
       if ((!isNearCriticalRichGasRefinementCase()
           && !hasPotentialAsymmetricNeutralInstability(MULTIPHASE_ENDPOINT_CRITICAL_TEMPERATURE_MARGIN))
-          || !hasPotentialMultiphaseEndpoint(system.getPhase(0).getType())) {
+          || !(hasPotentialMultiphaseEndpoint(system.getPhase(0).getType())
+              || isExpandedLiquid(system.getPhase(0)) && hasPotentialMultiphaseEndpoint(PhaseType.GAS))) {
         return;
       }
     } else {
@@ -3146,14 +3149,37 @@ public class TPflash extends Flash {
   /**
    * Checks that a bounded beta refinement has not changed either selected phase identity.
    *
+   * <p>
+   * Gas and oil count as one class. The label of a dense hydrocarbon or CO2 phase follows its volume and can change
+   * from gas to oil while the refinement converges on the same phase. Rejecting that would discard a valid split. The
+   * callers check material balance, equal fugacities and Gibbs energy.
+   * </p>
+   *
    * @param candidate refined thermodynamic system
    * @param referencePhaseTypes phase types captured before refinement
-   * @return true when the same two phase types remain at the same phase indices
+   * @return true when two phases of the same classes remain at the same phase indices
    */
   static boolean preservesTwoPhaseActiveSet(SystemInterface candidate, PhaseType[] referencePhaseTypes) {
     return candidate.getNumberOfPhases() == 2 && referencePhaseTypes != null && referencePhaseTypes.length == 2
-        && candidate.getPhase(0).getType() == referencePhaseTypes[0]
-        && candidate.getPhase(1).getType() == referencePhaseTypes[1];
+        && isSamePhaseClass(candidate.getPhase(0).getType(), referencePhaseTypes[0])
+        && isSamePhaseClass(candidate.getPhase(1).getType(), referencePhaseTypes[1]);
+  }
+
+  /**
+   * Compares two phase types, with gas and oil as one class.
+   *
+   * <p>
+   * The generic liquid type is not included. It is a request for the liquid root, so a change to it means that the root
+   * was switched.
+   * </p>
+   *
+   * @param first first phase type
+   * @param second second phase type
+   * @return true when both types are equal or one is gas and the other oil
+   */
+  private static boolean isSamePhaseClass(PhaseType first, PhaseType second) {
+    return first == second || first == PhaseType.GAS && second == PhaseType.OIL
+        || first == PhaseType.OIL && second == PhaseType.GAS;
   }
 
   /**
@@ -3828,7 +3854,8 @@ public class TPflash extends Flash {
         hasHydrocarbon = true;
       }
     }
-    return hasHydrocarbon && hasPotentialMultiphaseEndpointLegacy(phaseType);
+    return hasHydrocarbon && (hasPotentialMultiphaseEndpointLegacy(phaseType)
+        || isExpandedLiquid(phase) && hasPotentialMultiphaseEndpointLegacy(PhaseType.GAS));
   }
 
   /**
@@ -3866,7 +3893,24 @@ public class TPflash extends Flash {
         hasHydrocarbon = true;
       }
     }
-    return hasHydrocarbon && hasPotentialMultiphaseEndpoint(phaseType);
+    return hasHydrocarbon && (hasPotentialMultiphaseEndpoint(phaseType)
+        || isExpandedLiquid(phase) && hasPotentialMultiphaseEndpoint(PhaseType.GAS));
+  }
+
+  /**
+   * Checks whether a phase with a liquid label has the volume of a near-critical fluid.
+   *
+   * <p>
+   * Such a feed can split into a gas and a liquid just like a dense gas can, so it must also pass the gas screen before
+   * a single-phase result is trusted. Ordinary liquids stay below this volume and keep the cheaper liquid screen.
+   * </p>
+   *
+   * @param phase phase of the current single-phase endpoint
+   * @return true for a liquid that is expanded beyond the generic liquid cutoff
+   */
+  private static boolean isExpandedLiquid(PhaseInterface phase) {
+    return (phase.getType() == PhaseType.OIL || phase.getType() == PhaseType.LIQUID)
+        && phase.getVolume() / phase.getB() > EXPANDED_LIQUID_VOLUME_OVER_B;
   }
 
   /**
