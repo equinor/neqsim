@@ -84,8 +84,10 @@ class MDMTCalculatorTest {
     assertEquals(-48.0, exemption(MaterialCurve.D, 10.0), 1.0e-9);
   }
 
-  /** Thicker steel never gets a colder limit, there is no jump (the steepest part, curve C just
-   * above 10 mm, rises 1 °C per 0.1 mm), and the curves keep their order. */
+  /**
+   * Thicker steel never gets a colder limit, there is no jump (the steepest part, curve C just above 10 mm, rises 1 °C
+   * per 0.1 mm), and the curves keep their order.
+   */
   @Test
   void exemptionCurvesAreContinuousAndRising() {
     double stepMm = 0.1;

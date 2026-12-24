@@ -226,7 +226,7 @@ public class MDMTCalculator implements Serializable {
    *
    * @param minOperatingTempC minimum operating metal temperature seen in blowdown / cold service
    * @return {@code true} if the operating temperature is warmer than or equal to the MDMT, {@code false} otherwise and
-   *         when the temperature is not a number
+   * when the temperature is not a number
    */
   public boolean isAcceptable(double minOperatingTempC) {
     return minOperatingTempC >= getMDMT_C();
