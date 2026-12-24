@@ -71,6 +71,7 @@ public final class FlowsheetStudy {
       result.add("utilities", utilities);
     }
     double best = Double.POSITIVE_INFINITY;
+    int invalidTrials = 0;
     for (int i = 0; i < count; i++) {
       JsonObject trial = model.deepCopy();
       JsonObject row = new JsonObject();
@@ -102,9 +103,18 @@ public final class FlowsheetStudy {
           throw new IllegalArgumentException("Review simulation warnings: " + simulation.getWarnings().get(0));
         }
         if (!simulation.isSuccess() || !simulation.getErrors().isEmpty() || process == null || !process.solved()
-            || !process.getRunStatus().isSuccess() || !process.getRunStatus().isCompleted()
-            || SimulationResult.buildMassBalanceEvidence(process).get("failedUnitCount").getAsInt() > 0) {
-          throw new IllegalArgumentException("Incomplete simulation or failed balance");
+            || !process.getRunStatus().isSuccess() || !process.getRunStatus().isCompleted()) {
+          throw new IllegalArgumentException("Incomplete simulation");
+        }
+        // An impossible point, such as a valve that raises the pressure, often has the best objective. Reject it here,
+        // before the objective is read, so that it can not be chosen.
+        SolvedProcessChecks checks = SolvedProcessChecks.of(process);
+        if (!checks.isValid()) {
+          row.addProperty("feasible", false);
+          row.addProperty("error", checks.getSummary());
+          row.add("issues", checks.issuesToJson());
+          invalidTrials++;
+          continue;
         }
         JsonArray active = new JsonArray();
         row.add("activeConstraints", active);
@@ -145,11 +155,30 @@ public final class FlowsheetStudy {
       }
     }
     result.addProperty("status", result.has("best") ? "success" : "error");
-    if (!result.has("best"))
+    result.addProperty("invalidTrialCount", invalidTrials);
+    if (!result.has("best")) {
       result.addProperty("error", "No feasible evaluated point");
-    else if (result.getAsJsonObject("best").getAsJsonArray("atBounds").size() > 0)
+      result.addProperty("reason", firstRejectionReason(history));
+    } else if (result.getAsJsonObject("best").getAsJsonArray("atBounds").size() > 0)
       result.addProperty("warning", "Best sampled point lies on a variable bound. Review bounds before extrapolating.");
     return result.toString();
+  }
+
+  /**
+   * Explains why a study found no feasible point.
+   *
+   * @param history evaluated trials, none of them feasible
+   * @return message of the first trial that was rejected before its limits were compared, or a statement that the
+   * limits were not met
+   */
+  private static String firstRejectionReason(JsonArray history) {
+    for (JsonElement element : history) {
+      JsonObject row = element.getAsJsonObject();
+      if (row.has("error")) {
+        return row.get("error").getAsString();
+      }
+    }
+    return "No point met all constraints and utility approaches. See readings and contributions in history";
   }
 
   /**
