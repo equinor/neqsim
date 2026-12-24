@@ -245,6 +245,8 @@ When asked for the largest rate a PSV group may send to the flare, follow
    every pipe and the Mach number at the tip exit, finds the flow direction of the loop pipes,
    searches the maximum common PSV rate with `findMaximumSourceFlow`, and feeds
    `Tr1951AivNetwork.fromFlareNetwork` for AIV. Do not build an ad-hoc parametric hydraulic model.
+   Give the tip its vendor curve, or its exit diameter (`setExitDiameter`) without one: an exit
+   narrower than the stack raises the back pressure of every source.
    Give the pipes as drawn and let the network find the flow direction; do not copy directions
    from another solver. When both exist, use the NeqSim network as the independent check and
    report the differences (one study, 2026-12-01: maximum rate within 0.4 %, pipe pressures within
