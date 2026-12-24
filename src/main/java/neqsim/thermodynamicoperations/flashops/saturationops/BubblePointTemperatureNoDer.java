@@ -16,6 +16,8 @@ public class BubblePointTemperatureNoDer extends ConstantDutyTemperatureFlash {
   private static final long serialVersionUID = 1000;
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(BubblePointTemperatureNoDer.class);
+  /** Whether the answer for a mixture is checked with TP flashes. */
+  private final boolean checkPhases;
 
   /**
    * Constructor for bubblePointTemperatureNoDer.
@@ -23,7 +25,23 @@ public class BubblePointTemperatureNoDer extends ConstantDutyTemperatureFlash {
    * @param system a {@link neqsim.thermo.system.SystemInterface} object
    */
   public BubblePointTemperatureNoDer(SystemInterface system) {
+    this(system, true);
+  }
+
+  /**
+   * Constructor that can switch off the check of the answer with TP flashes.
+   *
+   * <p>
+   * Without the check the answer can be a point where the fluid is not stable, for example a bubble point of an oil
+   * that splits into two liquids. A phase envelope trace may start from such a point. Do not use it as a result.
+   * </p>
+   *
+   * @param system a {@link neqsim.thermo.system.SystemInterface} object
+   * @param checkPhases false to accept every solution with equal fugacities and two different phases
+   */
+  public BubblePointTemperatureNoDer(SystemInterface system, boolean checkPhases) {
     super(system);
+    this.checkPhases = checkPhases;
   }
 
   /**
@@ -33,7 +51,15 @@ public class BubblePointTemperatureNoDer extends ConstantDutyTemperatureFlash {
    */
   @Override
   public void run() {
-    run(true);
+    if (checkPhases && SaturationTemperatureVerifier.appliesTo(system)) {
+      SaturationTemperatureVerifier verifier = new SaturationTemperatureVerifier(system, true);
+      setSuperCritical(!verifier.solve(system, () -> {
+        run(false);
+        return !isSuperCritical();
+      }));
+    } else {
+      run(true);
+    }
   }
 
   /**
@@ -144,10 +170,11 @@ public class BubblePointTemperatureNoDer extends ConstantDutyTemperatureFlash {
       // * 1.0 / ytotal-system.getPhases()[0].getComponent(i).getx()));
       // }
       // logger.info("temperature " + system.getTemperature());
-    } while ((((Math.abs(ytotal) - 1.0) > 1e-9) || Math.abs(oldTemp - system.getTemperature()) / oldTemp > 1e-8)
+    } while (((Math.abs(ytotal - 1.0) > 1e-9) || Math.abs(oldTemp - system.getTemperature()) / oldTemp > 1e-8)
         && (iterations < maxNumberOfIterations));
     // logger.info("iter " + iterations + " ktot " + ktot);
-    if (Math.abs(ytotal - 1.0) >= 1e-5 || ktot < 1e-3 && system.getPhase(0).getNumberOfComponents() > 1) {
+    boolean trivial = system.getPhase(0).getNumberOfComponents() > 1 && isTrivialSolution(system, ktot);
+    if (Math.abs(ytotal - 1.0) >= 1e-5 || trivial) {
       setSuperCritical(true);
     }
     if (system.getPhase(0).getNumberOfComponents() == 1) {
@@ -174,7 +201,7 @@ public class BubblePointTemperatureNoDer extends ConstantDutyTemperatureFlash {
       }
     }
     if (isSuperCritical()) {
-      if (allowRestart && ktot < 1e-3 && system.getNumberOfComponents() > 1 && !system.isChemicalSystem()) {
+      if (allowRestart && trivial && !system.isChemicalSystem()) {
         double guess = WilsonSaturationEstimate.temperature(system, true);
         if (Double.isFinite(guess) && guess > 0.0) {
           system.setTemperature(guess);

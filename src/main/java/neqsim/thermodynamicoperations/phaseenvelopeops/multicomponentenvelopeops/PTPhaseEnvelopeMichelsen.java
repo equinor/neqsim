@@ -392,7 +392,6 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
       system.setPressure(lowPres);
 
       // Converge first point using saturation flash
-      ThermodynamicOperations testOps = new ThermodynamicOperations(system);
       boolean firstPointConverged = false;
       for (int attempt = 0; attempt < FIRST_POINT_ATTEMPTS; attempt++) {
         try {
@@ -401,11 +400,11 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
           if (beta < 0.5) {
             temp += attempt * FIRST_POINT_STEP;
             system.setTemperature(temp);
-            testOps.bubblePointTemperatureFlash();
+            EnvelopeStartPoint.solve(system, true);
           } else {
             temp += attempt * FIRST_POINT_STEP;
             system.setTemperature(temp);
-            testOps.dewPointTemperatureFlash();
+            EnvelopeStartPoint.solve(system, false);
           }
         } catch (Exception ex) {
           continue;
@@ -655,7 +654,6 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
       clonedSystem.setPressure(lowPres);
 
       // Converge first point using saturation flash
-      ThermodynamicOperations flashOps = new ThermodynamicOperations(clonedSystem);
       boolean converged = false;
       for (int attempt = 0; attempt < FIRST_POINT_ATTEMPTS; attempt++) {
         try {
@@ -664,9 +662,9 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
           double tempAttempt = temp + attempt * FIRST_POINT_STEP;
           clonedSystem.setTemperature(tempAttempt);
           if (beta < 0.5) {
-            flashOps.bubblePointTemperatureFlash();
+            EnvelopeStartPoint.solve(clonedSystem, true);
           } else {
-            flashOps.dewPointTemperatureFlash();
+            EnvelopeStartPoint.solve(clonedSystem, false);
           }
         } catch (Exception ex) {
           continue;

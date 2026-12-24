@@ -47,9 +47,9 @@ and compositions.
 | `PH` | Pressure-Enthalpy flash (requires `enthalpy` in input) |
 | `PS` | Pressure-Entropy flash (requires `entropy` in input) |
 | `TV` | Temperature-Volume flash (requires `volume` in input) |
-| `dewPointT` | Dew point temperature at given pressure |
+| `dewPointT` | Dew point temperature at given pressure. The warmer one when there are two; an error when there is none. With water in the fluid: the water dew point |
 | `dewPointP` | Dew point pressure at given temperature |
-| `bubblePointT` | Bubble point temperature at given pressure |
+| `bubblePointT` | Bubble point temperature at given pressure; an error when there is none |
 | `bubblePointP` | Bubble point pressure at given temperature |
 | `hydrateTP` | Hydrate equilibrium temperature at given pressure |
 
