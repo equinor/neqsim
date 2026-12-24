@@ -1,7 +1,7 @@
 ---
 name: neqsim-process-extraction
 description: "Extracts process simulation data from unstructured sources (text, tables, PFDs, data sheets, STID/E3D line lists) and converts it to NeqSim JSON builder format or PipingRouteBuilder route models. USE WHEN: a user provides a process description, PFD, operating data, line-list table, or design document and wants a running NeqSim simulation. Covers equipment mapping, stream wiring, route hydraulics, unit conversion, composition normalization, and confidence scoring."
-last_verified: "2026-12-22"
+last_verified: "2026-12-24"
 ---
 
 # NeqSim Process Extraction Skill
@@ -47,7 +47,6 @@ Every extraction must produce JSON matching this format:
     "temperature": 323.15,
     "pressure": 65.0,
     "mixingRule": "classic",
-    "multiPhaseCheck": false,
     "components": {
       "methane": 0.80,
       "ethane": 0.08,
@@ -79,7 +78,7 @@ Every extraction must produce JSON matching this format:
 | `fluid.temperature` | number | Yes | Temperature in **Kelvin** |
 | `fluid.pressure` | number | Yes | Pressure in **bara** |
 | `fluid.mixingRule` | string | Yes | Usually `"classic"` for SRK/PR, `"CLASSIC_TX_CPA"` for CPA |
-| `fluid.multiPhaseCheck` | boolean | No | Set `true` for water+HC or 3-phase systems. If left out, it is turned on for a fluid with water when the flowsheet has a three-phase separator. An explicit `false` there gives a warning, since enthalpy may not close |
+| `fluid.multiPhaseCheck` | boolean | No | Set `true` for water+HC or 3-phase systems. If left out, it is turned on for a fluid with water and ethane, a heavier hydrocarbon, CO2 or H2S, and for any fluid with water when the flowsheet has a three-phase separator. An explicit `false` there gives a warning: the aqueous phase can be missed, the gas then holds several times too much water, and enthalpy may not close over a three-phase separator |
 | `fluid.components` | object | Yes | Component name → mole fraction (must sum to ~1.0) |
 | `process[].type` | string | Yes | Equipment type from the Equipment Type Table below |
 | `process[].name` | string | Yes | Unique equipment tag / display name |

@@ -1409,7 +1409,7 @@ class JsonProcessBuilderTest {
   }
 
   /**
-   * Verifies that an explicit false is kept and reported, and that other flowsheets are left unchanged.
+   * Verifies that an explicit false is kept and reported, also without a three-phase separator.
    */
   @Test
   void testExplicitMultiPhaseCheckIsKeptAndReported() {
@@ -1419,9 +1419,65 @@ class JsonProcessBuilderTest {
     assertTrue(Math.abs(enthalpyGap(off.getProcessSystem())) > 1.0e5);
     assertEquals(1, off.getWarnings().stream().filter(w -> w.contains("multiPhaseCheck off")).count());
 
-    SimulationResult twoPhase = runWetThreePhaseCase("", "Separator");
+    SimulationResult twoPhase = runWetThreePhaseCase("\"multiPhaseCheck\":false,", "Separator");
     assertFalse(((Stream) twoPhase.getProcessSystem().getUnit("feed")).getFluid().doMultiPhaseCheck());
-    assertTrue(twoPhase.getWarnings().stream().noneMatch(w -> w.contains("multiPhaseCheck")));
+    assertEquals(1, twoPhase.getWarnings().stream().filter(w -> w.contains("multiPhaseCheck off")).count());
+    assertTrue(twoPhase.getWarnings().stream().noneMatch(w -> w.contains("three-phase separator")));
+  }
+
+  /**
+   * Builds a feed and a two-phase separator, without a multiPhaseCheck field.
+   *
+   * @param components component block of the fluid
+   * @return the simulation result
+   */
+  private static SimulationResult runTwoPhaseSeparator(String components) {
+    return ProcessSystem.fromJsonAndRun("{\"fluid\":{\"model\":\"CPA\",\"temperature\":293.15,\"pressure\":50,"
+        + "\"mixingRule\":10,\"components\":{" + components + "}},"
+        + "\"process\":[{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[100000,\"kg/hr\"]}},"
+        + "{\"type\":\"Separator\",\"name\":\"sep\",\"inlet\":\"feed\"}]}");
+  }
+
+  /**
+   * Verifies that the gas from a two-phase separator holds the stable amount of water (EvenSol/NeqSim-Colab#720).
+   */
+  @Test
+  void testWetFeedToTwoPhaseSeparatorGivesStableWaterContent() {
+    SimulationResult result = runTwoPhaseSeparator(
+        "\"methane\":0.70,\"ethane\":0.10,\"propane\":0.08,\"n-heptane\":0.07,\"water\":0.05");
+    ProcessSystem process = result.getProcessSystem();
+
+    assertEquals(3, ((Stream) process.getUnit("feed")).getFluid().getNumberOfPhases());
+    StreamInterface gas = ((neqsim.process.equipment.separator.Separator) process.getUnit("sep")).getGasOutStream();
+    // 4,240 ppm without the check
+    assertEquals(570.0e-6, gas.getFluid().getComponent("water").getz(), 10.0e-6);
+    assertEquals(0.0, enthalpyGap(process), 100.0);
+    assertTrue(result.getWarnings().stream().noneMatch(w -> w.contains("multiPhaseCheck")));
+  }
+
+  /**
+   * Verifies that the check stays off where a second liquid cannot form, so these flowsheets keep the faster flash.
+   */
+  @Test
+  void testCheckStaysOffWithoutWaterAndCondensable() {
+    for (String components : new String[] {"\"methane\":0.80,\"propane\":0.10,\"n-heptane\":0.10",
+        "\"methane\":0.95,\"water\":0.05", "\"methane\":0.90,\"n-heptane\":0.10,\"water\":0.0"}) {
+      SimulationResult result = runTwoPhaseSeparator(components);
+      Stream feed = (Stream) result.getProcessSystem().getUnit("feed");
+      assertFalse(feed.getFluid().doMultiPhaseCheck(), components);
+      assertTrue(result.getWarnings().stream().noneMatch(w -> w.contains("multiPhaseCheck")), components);
+    }
+  }
+
+  /**
+   * Verifies that an exported flowsheet keeps the check off when the user switched it off.
+   */
+  @Test
+  void testExportKeepsExplicitCheckOff() {
+    SimulationResult off = runWetThreePhaseCase("\"multiPhaseCheck\":false,", "Separator");
+    String exported = off.getProcessSystem().toJson();
+    SimulationResult replay = ProcessSystem.fromJsonAndRun(exported);
+    assertFalse(((Stream) replay.getProcessSystem().getUnit("feed")).getFluid().doMultiPhaseCheck());
   }
 
   /**

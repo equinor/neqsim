@@ -678,6 +678,9 @@ public class JsonProcessExporter {
 
     if (fluid.doMultiPhaseCheck()) {
       fluidJson.addProperty("multiPhaseCheck", true);
+    } else if (fluid.hasComponent("water")) {
+      // The builder switches the check on for wet fluids when the field is missing, so keep an explicit off.
+      fluidJson.addProperty("multiPhaseCheck", false);
     }
 
     if (fluid.getPhase(0) != null) {

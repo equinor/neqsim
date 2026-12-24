@@ -87,8 +87,10 @@ A JSON process definition has three top-level sections:
 | `temperature` | number | `288.15` | Temperature in Kelvin |
 | `pressure` | number | `1.01325` | Pressure in bara |
 | `mixingRule` | string | `"classic"` | Mixing rule name |
-| `multiPhaseCheck` | boolean | `false`; `true` for a fluid with water when the flowsheet has a three-phase separator | Enable multi-phase detection |
+| `multiPhaseCheck` | boolean | `true` for a fluid with water and ethane, a heavier hydrocarbon, CO2 or H2S, and for any fluid with water when the flowsheet has a three-phase separator; else `false` | Look for a third phase, such as water next to gas and oil |
 | `components` | object | — | Map of component name to mole fraction |
+
+Without the check a flash stops at two phases. A fluid with gas, oil and water then gets one liquid with the water dissolved in the oil, and the gas from a separator holds several times too much water. The builder therefore switches the check on for such fluids.
 
 A three-phase separator always looks for an aqueous phase. With `multiPhaseCheck` off, the streams that feed it can report the same fluid as two phases, and enthalpy does not close over the separator. An explicit `false` is kept, and the result then carries a warning. A fluid passed in from Java or an API is never changed, so call `setMultiPhaseCheck(true)` on it first.
 

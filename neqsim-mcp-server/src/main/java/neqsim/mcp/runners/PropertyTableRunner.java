@@ -161,6 +161,8 @@ public class PropertyTableRunner {
     try {
       JsonArray tableRows = new JsonArray();
       int convergedCount = 0;
+      int unsplitCount = 0;
+      String unsplitExample = null;
 
       for (int i = 0; i < points; i++) {
         double fraction = (double) i / (double) (points - 1);
@@ -177,17 +179,18 @@ public class PropertyTableRunner {
         }
 
         // Create fresh fluid for each point
-        SystemInterface fluid = FlashRunner.createFluid(model, tK, pBara);
-        for (Map.Entry<String, Double> comp : components.entrySet()) {
-          fluid.addComponent(comp.getKey(), comp.getValue());
-        }
-        fluid.setMixingRule(mixingRule);
+        SystemInterface fluid = FlashRunner.createMixture(model, tK, pBara, mixingRule, components);
 
         ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
         try {
           ops.TPflash();
           fluid.initProperties();
           convergedCount++;
+          String unsplit = FlashRunner.unsplitWaterWarning(fluid);
+          if (unsplit != null) {
+            unsplitCount++;
+            unsplitExample = unsplitExample == null ? unsplit : unsplitExample;
+          }
         } catch (Exception e) {
           // Skip non-converged points
           continue;
@@ -204,6 +207,7 @@ public class PropertyTableRunner {
         }
 
         row.addProperty("numberOfPhases", fluid.getNumberOfPhases());
+        row.add("phases", phaseNames(fluid));
 
         for (String prop : requestedProps) {
           addProperty(row, fluid, prop);
@@ -228,6 +232,13 @@ public class PropertyTableRunner {
       if (convergedCount < points) {
         warnings.add((points - convergedCount) + " of " + points + " property-table points failed to converge");
       }
+      String missingAssociation = FlashRunner.missingAssociationWarning(model, components);
+      if (missingAssociation != null) {
+        warnings.add(missingAssociation);
+      }
+      if (unsplitCount > 0) {
+        warnings.add(unsplitCount + " of " + points + " points: " + unsplitExample);
+      }
 
       JsonObject result = new JsonObject();
       result.addProperty("status", "success");
@@ -245,9 +256,13 @@ public class PropertyTableRunner {
       result.add("data", data);
       result.add("warnings", warnings);
 
-      String gateVerdict = convergedCount == points ? "passed" : "warning";
-      String gateSummary = convergedCount == points ? "All property-table points converged"
-          : "Property table completed with non-converged points";
+      String gateVerdict = warnings.isEmpty() ? "passed" : "warning";
+      String gateSummary = "All property-table points converged";
+      if (convergedCount < points) {
+        gateSummary = "Property table completed with non-converged points";
+      } else if (!warnings.isEmpty()) {
+        gateSummary = "Property table completed, but the model does not fit this fluid";
+      }
       ApiEnvelope.applyStandardFields(result, "getPropertyTable", provenance,
           ApiEnvelope.validationStatus(convergedCount > 0, "calculation", gateSummary),
           ApiEnvelope.qualityGate(gateVerdict, gateSummary, true));
@@ -266,6 +281,20 @@ public class PropertyTableRunner {
    */
   public static List<String> getAvailableProperties() {
     return AVAILABLE_PROPERTIES;
+  }
+
+  /**
+   * Lists the phases of a flashed fluid, so that a missing or extra phase is visible in each row.
+   *
+   * @param fluid fluid after the flash
+   * @return phase type names in phase order
+   */
+  private static JsonArray phaseNames(SystemInterface fluid) {
+    JsonArray names = new JsonArray();
+    for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+      names.add(fluid.getPhase(i).getPhaseTypeName());
+    }
+    return names;
   }
 
   /**

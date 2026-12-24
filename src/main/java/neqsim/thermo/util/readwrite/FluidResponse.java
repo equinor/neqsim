@@ -1,6 +1,8 @@
 package neqsim.thermo.util.readwrite;
 
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.system.SystemInterface;
@@ -69,32 +71,32 @@ public class FluidResponse {
             neqsim.util.unit.Units.getSymbol("enthalpy")));
     conditions.put("overall", newdata);
 
+    String[] phaseKeys = phaseKeys(inputFluid);
     for (int i = 0; i < inputFluid.getNumberOfPhases(); i++) {
-      String name = inputFluid.getPhase(i).getPhaseTypeName();
       newdata = new HashMap<String, Value>();
       newdata.put("temperature",
           new Value(
               Double
-                  .toString(inputFluid.getPhase(name).getTemperature(neqsim.util.unit.Units.getSymbol("temperature"))),
+                  .toString(inputFluid.getPhase(i).getTemperature(neqsim.util.unit.Units.getSymbol("temperature"))),
               neqsim.util.unit.Units.getSymbol("temperature")));
       newdata.put("pressure",
           new Value(
-              Double.toString(inputFluid.getPhase(name).getPressure(neqsim.util.unit.Units.getSymbol("pressure"))),
+              Double.toString(inputFluid.getPhase(i).getPressure(neqsim.util.unit.Units.getSymbol("pressure"))),
               neqsim.util.unit.Units.getSymbol("pressure")));
       newdata.put("molar flow",
           new Value(
-              Double.toString(inputFluid.getPhase(name).getFlowRate(neqsim.util.unit.Units.getSymbol("molar flow"))),
+              Double.toString(inputFluid.getPhase(i).getFlowRate(neqsim.util.unit.Units.getSymbol("molar flow"))),
               neqsim.util.unit.Units.getSymbol("molar flow")));
       newdata.put("mass flow",
           new Value(
-              Double.toString(inputFluid.getPhase(name).getFlowRate(neqsim.util.unit.Units.getSymbol("mass flow"))),
+              Double.toString(inputFluid.getPhase(i).getFlowRate(neqsim.util.unit.Units.getSymbol("mass flow"))),
               neqsim.util.unit.Units.getSymbol("mass flow")));
       newdata.put("fluid model", new Value(inputFluid.getModelName(), ""));
       newdata.put("enthalpy",
           new Value(
-              Double.toString(inputFluid.getPhase(name).getEnthalpy(neqsim.util.unit.Units.getSymbol("enthalpy"))),
+              Double.toString(inputFluid.getPhase(i).getEnthalpy(neqsim.util.unit.Units.getSymbol("enthalpy"))),
               neqsim.util.unit.Units.getSymbol("enthalpy")));
-      conditions.put(name, newdata);
+      conditions.put(phaseKeys[i], newdata);
     }
 
     name = inputFluid.getFluidName();
@@ -113,8 +115,8 @@ public class FluidResponse {
         newdata.put(inputFluid.getPhase(j).getComponent(i).getComponentName(),
             new Value(Double.toString(inputFluid.getPhase(j).getWtFrac(i)), "weight fraction"));
       }
-      composition.put(inputFluid.getPhase(j).getPhaseTypeName(), newdata2);
-      composition.put(inputFluid.getPhase(j).getPhaseTypeName() + "_wt", newdata);
+      composition.put(phaseKeys[j], newdata2);
+      composition.put(phaseKeys[j] + "_wt", newdata);
     }
 
     newdata = new HashMap<String, Value>();
@@ -133,30 +135,51 @@ public class FluidResponse {
     properties.put("overall", newdata);
     for (int i = 0; i < inputFluid.getNumberOfPhases(); i++) {
       newdata = new HashMap<String, Value>();
-      String name = inputFluid.getPhase(i).getPhaseTypeName();
       newdata.put("density",
-          new Value(Double.toString(inputFluid.getPhase(name).getDensity(neqsim.util.unit.Units.getSymbol("density"))),
+          new Value(Double.toString(inputFluid.getPhase(i).getDensity(neqsim.util.unit.Units.getSymbol("density"))),
               neqsim.util.unit.Units.getSymbol("density")));
       newdata.put("molar mass",
           new Value(
-              Double.toString(inputFluid.getPhase(name).getMolarMass(neqsim.util.unit.Units.getSymbol("Molar Mass"))),
+              Double.toString(inputFluid.getPhase(i).getMolarMass(neqsim.util.unit.Units.getSymbol("Molar Mass"))),
               neqsim.util.unit.Units.getSymbol("Molar Mass")));
 
       newdata.put("flow rate",
           new Value(
-              Double.toString(inputFluid.getPhase(name).getFlowRate(neqsim.util.unit.Units.getSymbol("volume flow"))),
+              Double.toString(inputFluid.getPhase(i).getFlowRate(neqsim.util.unit.Units.getSymbol("volume flow"))),
               neqsim.util.unit.Units.getSymbol("volume flow")));
       newdata.put("viscosity",
-          new Value(Double.toString(inputFluid.getPhase(name).getViscosity("kg/msec")), "kg/msec"));
+          new Value(Double.toString(inputFluid.getPhase(i).getViscosity("kg/msec")), "kg/msec"));
       newdata.put("thermalConductivity",
-          new Value(Double.toString(inputFluid.getPhase(name).getThermalConductivity("W/mK")), "W/mK"));
-      newdata.put("Cp", new Value(Double.toString(inputFluid.getPhase(name).getCp("J/kgK")), "J/kgK"));
-      newdata.put("Cv", new Value(Double.toString(inputFluid.getPhase(name).getCv("J/kgK")), "J/kgK"));
-      newdata.put("compressibilityFactor", new Value(Double.toString(inputFluid.getPhase(name).getZ()), "-"));
-      newdata.put("speedOfSound", new Value(Double.toString(inputFluid.getPhase(name).getSoundSpeed("m/s")), "m/s"));
-      newdata.put("entropy", new Value(Double.toString(inputFluid.getPhase(name).getEntropy("J/molK")), "J/molK"));
-      properties.put(name, newdata);
+          new Value(Double.toString(inputFluid.getPhase(i).getThermalConductivity("W/mK")), "W/mK"));
+      newdata.put("Cp", new Value(Double.toString(inputFluid.getPhase(i).getCp("J/kgK")), "J/kgK"));
+      newdata.put("Cv", new Value(Double.toString(inputFluid.getPhase(i).getCv("J/kgK")), "J/kgK"));
+      newdata.put("compressibilityFactor", new Value(Double.toString(inputFluid.getPhase(i).getZ()), "-"));
+      newdata.put("speedOfSound", new Value(Double.toString(inputFluid.getPhase(i).getSoundSpeed("m/s")), "m/s"));
+      newdata.put("entropy", new Value(Double.toString(inputFluid.getPhase(i).getEntropy("J/molK")), "J/molK"));
+      properties.put(phaseKeys[i], newdata);
     }
+  }
+
+  /**
+   * Gives each phase its own key in the tables of this response.
+   *
+   * <p>
+   * The key is the phase type name, for example {@code gas}. Two liquids can have the same type, for example the
+   * CO2-rich and the oil-rich liquid of a cold CO2 mixture. The second one then gets its phase index as well, as in
+   * {@code oil[2]}, so that it does not overwrite the first one.
+   * </p>
+   *
+   * @param fluid fluid after a flash
+   * @return one unique key per phase, in phase order
+   */
+  private static String[] phaseKeys(SystemInterface fluid) {
+    String[] keys = new String[fluid.getNumberOfPhases()];
+    Set<String> used = new HashSet<String>();
+    for (int i = 0; i < keys.length; i++) {
+      String typeName = fluid.getPhase(i).getPhaseTypeName();
+      keys[i] = used.add(typeName) ? typeName : typeName + "[" + i + "]";
+    }
+    return keys;
   }
 
   /**
