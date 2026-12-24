@@ -41,6 +41,8 @@ import neqsim.process.equipment.subsea.SubseaManifold;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.powergeneration.gasturbine.GasTurbineCatalog;
 import neqsim.process.equipment.powergeneration.gasturbine.GasTurbineUnit;
+import neqsim.process.equipment.pump.ESPPump;
+import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.separator.ThreePhaseSeparator;
 import neqsim.process.equipment.splitter.ComponentSplitter;
@@ -459,6 +461,7 @@ public class JsonProcessBuilder {
       }
       if (ran) {
         warnAboutDrainedRecycles(returnFlows);
+        warnAboutGasInPumps(process);
       }
       for (StreamTransition transition : transitions) {
         String problem = transition.getMappingError();
@@ -519,6 +522,53 @@ public class JsonProcessBuilder {
             + "Add a makeup stream, or ignore this warning if the return is expected to be dry.");
       }
     }
+  }
+
+  /**
+   * Warn when a pump has gas at the inlet. The pump still gives a power, but a real pump loses head or fails. An
+   * {@link ESPPump} has its own model for gas and is left out.
+   *
+   * @param process process after a run
+   */
+  private void warnAboutGasInPumps(ProcessSystem process) {
+    // Traces of gas are normal for a liquid at its bubble point.
+    final double toleratedGasFraction = 0.01;
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (!(unit instanceof Pump) || unit instanceof ESPPump || ((Pump) unit).getInletStream() == null
+          || !((Pump) unit).isActive()) {
+        continue;
+      }
+      double gasFraction = ((Pump) unit).getInletGasVolumeFraction();
+      if (gasFraction > toleratedGasFraction) {
+        warnings.add("Pump '" + unit.getName() + "' has " + String.format(Locale.ROOT, "%.0f", 100.0 * gasFraction)
+            + " vol% gas at the inlet. The pump model is for liquid. Separate the gas first, or use a Compressor.");
+      }
+    }
+  }
+
+  /**
+   * Check that an efficiency is a fraction. A percentage makes a pump use almost no power, and a compressor or expander
+   * silently runs as an ideal machine. An {@link ESPPump} takes percent and is not checked.
+   *
+   * @param equipment equipment receiving the property
+   * @param propName property name
+   * @param value property value
+   * @return true if the value can be applied, false if an error was recorded
+   */
+  private boolean isValidEfficiency(ProcessEquipmentInterface equipment, String propName, JsonElement value) {
+    boolean efficiency = "isentropicEfficiency".equals(propName) || "polytropicEfficiency".equals(propName);
+    boolean machine = equipment instanceof Compressor || equipment instanceof Pump && !(equipment instanceof ESPPump);
+    if (!efficiency || !machine || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
+      return true;
+    }
+    double fraction = value.getAsDouble();
+    if (fraction > 0.0 && fraction <= 1.0) {
+      return true;
+    }
+    errors.add(new SimulationResult.ErrorDetail("INVALID_EFFICIENCY",
+        propName + " " + fraction + " on " + equipment.getName() + " must be above 0 and at most 1.",
+        equipment.getName(), "Efficiency is a fraction, use 0.75 for 75 %."));
+    return false;
   }
 
   /**
@@ -2819,7 +2869,9 @@ public class JsonProcessBuilder {
         continue;
       }
       JsonElement value = entry.getValue();
-      applyProperty(equipment, propName, value);
+      if (isValidEfficiency(equipment, propName, value)) {
+        applyProperty(equipment, propName, value);
+      }
     }
     if (equipment instanceof neqsim.process.equipment.pipeline.PipeBeggsAndBrills) {
       applyBeggsAndBrillsHeatTransfer((neqsim.process.equipment.pipeline.PipeBeggsAndBrills) equipment, properties);

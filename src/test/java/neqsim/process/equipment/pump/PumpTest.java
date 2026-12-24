@@ -436,6 +436,8 @@ public class PumpTest extends neqsim.NeqSimTest {
     shaft.setPower(shaftPower);
     Pump pump = new Pump("energy-driven pump", feed);
     pump.setIsentropicEfficiency(efficiency);
+    // The expected pressure uses the inlet density. PumpLiquidPowerTest covers the default calculation.
+    pump.calculateAsCompressor(false);
     pump.setEnergyStream(shaft);
 
     pump.run();

@@ -303,7 +303,8 @@ print(f"Cavitation risk: {'YES - INCREASE SUCTION PRESSURE' if pump1.isCavitatin
 | Method | Description |
 |--------|-------------|
 | `setOutletPressure(double, String)` | Set target outlet pressure |
-| `setIsentropicEfficiency(double)` | Set pump efficiency (0-1) |
+| `setIsentropicEfficiency(double)` | Set pump efficiency as a fraction, 0.75 for 75 %. Other values stop the run |
+| `setCalculateAsCompressor(boolean)` | `false` uses inlet volume times pressure rise and ignores compressibility |
 | `setSpeed(double)` | Set pump speed in rpm |
 | `getPower()` | Get shaft power in watts |
 | `getPower(String)` | Get power in specified unit |
