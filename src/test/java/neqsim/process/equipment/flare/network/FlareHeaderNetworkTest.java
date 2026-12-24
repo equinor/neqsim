@@ -690,7 +690,12 @@ class FlareHeaderNetworkTest {
     double tipExitMach = network.getTipExitMach();
     java.util.List<String> reversed = network.getReversedPipes();
     assertTrue(totalBackPressure > backPressure && totalBackPressure < backPressure + 0.5);
-    assertEquals(mach * 0.09 / 0.0625, tipExitMach, 1.0e-9);
+    double tipExitPressure = network.getTipExitPressure();
+    double stackPressure = network.getPipe("stack").getOutletPressure();
+    assertEquals(ATMOSPHERE, tipExitPressure, 1.0e-9, "the exit is not sonic");
+    assertTrue(stackPressure > tipExitPressure, "the narrower exit needs a pressure drop");
+    assertEquals(mach * 0.09 / 0.0625 * stackPressure / tipExitPressure, tipExitMach, 2.0e-3,
+        "Mach number follows area and pressure of the same gas");
     assertTrue(reversed.isEmpty(), reversed.toString());
     double rhoV2 = network.getPipe("header").getMaxRhoV2();
     java.util.List<String> violations = network.getLimitViolations();

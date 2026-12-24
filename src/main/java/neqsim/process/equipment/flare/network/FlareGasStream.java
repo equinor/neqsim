@@ -323,7 +323,10 @@ public final class FlareGasStream implements Serializable {
   }
 
   /**
-   * Linear interpolation of a tabulated property in pressure, with linear extrapolation outside the table.
+   * Linear interpolation of a tabulated property in pressure, with linear extrapolation below the table. Above the
+   * table, which ends at the highest source pressure, the last value is held. A calculated pressure can only end up
+   * there when the network cannot pass the flow; the held values keep it finite and rising with the flow, where an
+   * extrapolated temperature or compressibility factor would pass through zero.
    *
    * @param values property at the table pressures
    * @param pPa pressure, Pa
@@ -334,6 +337,9 @@ public final class FlareGasStream implements Serializable {
     int n = pressurePa.length;
     if (n == 0) {
       throw new IllegalStateException("call tabulate before reading properties");
+    }
+    if (pPa >= pressurePa[n - 1]) {
+      return values[n - 1];
     }
     int lo = 0;
     int hi = n - 1;

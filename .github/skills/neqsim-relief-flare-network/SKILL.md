@@ -2,7 +2,7 @@
 name: neqsim-relief-flare-network
 version: "1.3.0"
 description: "Relief and flare design - PSV sizing per API 520 (gas/liquid/two-phase, fire), API 521 fire heat input, flare load summation, tip sizing, radiation contours, flare header network hydraulics (back pressure, Mach, rho v2), and the TR3001 overpressure-study engine. USE WHEN: PSV sizing, relief contingencies, thermal relief of trapped liquid, flare hydraulics or radiation, or a TR3001/API 521 study. Anchors on ReliefValveSizing, safety.overpressure, FlareHeaderNetwork, Flare, SafetyValve."
-last_verified: "2026-12-03"
+last_verified: "2026-12-24"
 requires:
   java_packages: [neqsim.process.util.fire, neqsim.process.safety.overpressure, neqsim.process.equipment.flare, neqsim.process.equipment.flare.network, neqsim.process.equipment.valve]
 ---
@@ -343,7 +343,8 @@ header.addNode(FlareNetworkNode.tip("tip") // or a vendor curve / loss coefficie
 header.run(); // or process.add(header) after the valves; header.getOutletStream() feeds a Flare
 double back = header.getSource("PSV-A").getBackPressure(); // static, bara
 double total = header.getSource("PSV-A").getTotalBackPressure(); // static + rho v2 / 2, bara
-double tipMach = header.getTipExitMach(); // gas leaving the tip at atmospheric pressure
+double tipMach = header.getTipExitMach(); // 1 with a warning if the exit is sonic
+double tipPressure = header.getTipExitPressure(); // bara, above atmospheric if the exit is sonic
 List<String> reversed = header.getReversedPipes(); // pipes that flow against the direction given
 List<String> violations = header.getLimitViolations(); // Mach, rho v2, allowable back pressure
 double perValve = header.findMaximumSourceFlow(Arrays.asList("PSV-A"), 1.0, 12.0, 0.01); // kg/s
@@ -548,6 +549,7 @@ pressures and openings at the common sampled peak and call `ratePeakGasCapacity`
 | Treating an API 526 letter as certified relief adequacy    | Check selected area, service, certified coefficients and vendor capacity; apply project margin explicitly |
 | Comparing `getCg()` with a vendor Cg                       | `getCg()` is Cv x 1360; use `getCg(c1)` with the vendor C1 (or `ControlValveSizing.c1FromXt`) |
 | Checking AIV only in the PSV tail pipe                     | Evaluate every pipe to the flare tip and add the sources that share it (`PsvFlareRateLimit`, `Tr1951AivNetwork.fromFlareNetwork`); a shared sub-header governed in one study |
+| Leaving out a tip exit narrower than the stack             | Give the vendor curve, or `setExitDiameter` without one: a sonic exit raises the back pressure of every source (2.2 to 3.5 bara in an invented case with a 0.35 m exit on a 0.59 m stack, 2026-12-24) |
 | Setting Mach limits only on the PSV route                  | Set limits on every pipe of `FlareHeaderNetwork`; control-valve tail pipes speed up when the header pressure falls |
 
 ## Validation Checklist
