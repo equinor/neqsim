@@ -47,6 +47,15 @@ NODE_KINDS = (
     "riser_base",
     "tie_in",
 )
+# Required inflow coefficient and common case pressure of each kind of well.
+WELL_COEFFICIENT = {
+    "production_well": "productivity_index_msm3d_per_bar2",
+    "injection_well": "injectivity_kg_s_per_bar",
+}
+CASE_PRESSURE = {
+    "production_well": "production_reservoir_pressure_bara",
+    "injection_well": "injection_reservoir_pressure_bara",
+}
 EDGE_KINDS = (
     "jumper",
     "flowline",
@@ -370,6 +379,161 @@ def _check_well_tubing(nid, n):
     return f
 
 
+def _positive(value):
+    """True for a finite number above zero."""
+    return _num(value) and value > 0
+
+
+def _check_well_inputs(nid, n):
+    """Findings for the inflow data of a well node.
+
+    The inflow coefficient is required and must be positive, because a zero or negative value gives a well without
+    physical inflow. ``reservoir_pressure_bara`` is optional: without it, the well uses the pressure of each case.
+    """
+    coefficient = WELL_COEFFICIENT.get(n.get("kind"))
+    if coefficient is None:
+        return []
+    where = "%s.well" % nid
+    well = n.get("well")
+    if not isinstance(well, dict):
+        return [
+            finding("error", "WELL-INPUT", "well %s needs a well block" % nid, where)
+        ]
+    checked = [coefficient]
+    if "reservoir_pressure_bara" in well:
+        checked.append("reservoir_pressure_bara")
+    return [
+        finding(
+            "error",
+            "WELL-INPUT",
+            "well %s needs positive %s, got %r" % (nid, key, well.get(key)),
+            "%s.%s" % (where, key),
+        )
+        for key in checked
+        if not _positive(well.get(key))
+    ]
+
+
+def reservoir_pressure_bara(case, node):
+    """Reservoir pressure (bara) that ``node`` uses in ``case``.
+
+    A value for the well in ``case.well_reservoir_pressure_bara`` comes first, then the common pressure of the case for
+    producers or injectors. Model generation, input checks and the report all call this function, so the pressure that
+    is printed is the pressure that is solved.
+    """
+    override = (case.get("well_reservoir_pressure_bara") or {}).get(node["id"])
+    return override if override is not None else case[CASE_PRESSURE[node["kind"]]]
+
+
+def _check_case_wells(nodes, cases):
+    """Findings for well pressures that a case would otherwise replace without notice.
+
+    The ``well`` block holds the pressure of the design basis, while each case has one common pressure per service.
+    They may differ in one situation only: the blocks of a service all state the common pressure of a design case, and
+    a scenario case moves the wells together, as in late-life depletion. Any other difference is ambiguous and needs a
+    value for that well in the case.
+    """
+    f = []
+    for cid, case in cases.items():
+        overrides = case.get("well_reservoir_pressure_bara")
+        if overrides is None:
+            overrides = {}
+        path = "%s.well_reservoir_pressure_bara" % cid
+        if not isinstance(overrides, dict):
+            f.append(
+                finding("error", "CASE-WELL", path + " must map well ids to bara", path)
+            )
+            continue
+        for nid, value in overrides.items():
+            if (nodes.get(nid) or {}).get("kind") not in CASE_PRESSURE:
+                f.append(
+                    finding(
+                        "error", "CASE-WELL", "%s: %r is not a well" % (path, nid), path
+                    )
+                )
+            elif not _positive(value):
+                f.append(
+                    finding(
+                        "error",
+                        "CASE-WELL",
+                        "%s.%s must be positive, got %r" % (path, nid, value),
+                        path,
+                    )
+                )
+        for kind, case_key in CASE_PRESSURE.items():
+            stated = {
+                nid: n["well"]["reservoir_pressure_bara"]
+                for nid, n in nodes.items()
+                if n["kind"] == kind and "reservoir_pressure_bara" in n["well"]
+            }
+            common = case.get(case_key)
+            design_pressures = [
+                c.get(case_key) for c in cases.values() if c.get("role") == "design"
+            ]
+            moves_together = (
+                case.get("role") != "design"
+                and len(set(stated.values())) == 1
+                and next(iter(stated.values())) in design_pressures
+            )
+            if moves_together or not _positive(common):
+                continue
+            for nid, pressure in stated.items():
+                if pressure != common and nid not in overrides:
+                    f.append(
+                        finding(
+                            "error",
+                            "WELL-PRESSURE-CONFLICT",
+                            "well %s states reservoir pressure %g bara but case %s gives %g bara (%s). "
+                            "State which one applies: %s: {%s: <bara>}"
+                            % (nid, pressure, cid, common, case_key, path, nid),
+                            path,
+                        )
+                    )
+    return f
+
+
+def closed_in_exceedance(nodes, lines, cases):
+    """Production lines with a design pressure below the closed-in pressure, or None when there are none.
+
+    When the outlet closes, flow and friction stop and every line that is open to the wells rises towards the pressure
+    of the strongest well. The highest reservoir pressure of any producer in any case is used as the closed-in
+    pressure. The weight of the fluid column in the well is not subtracted, which makes this a safe first estimate.
+    ``nodes`` and ``cases`` are iterables of records. ``lines`` holds ``(id, service, design pressure or None)`` of one
+    concept, with its overrides applied.
+    """
+    candidates = [
+        (reservoir_pressure_bara(case, node), node["id"], case["id"])
+        for case in cases
+        for node in nodes
+        if node["kind"] == "production_well"
+    ]
+    if not candidates:
+        return None
+    pressure, well, case_id = max(candidates, key=lambda row: row[0])
+    too_low = {
+        line_id: design
+        for line_id, service, design in lines
+        if service == "production" and _num(design) and design < pressure
+    }
+    if not too_low:
+        return None
+    return {
+        "pressure_bara": pressure,
+        "well": well,
+        "case": case_id,
+        "lines": too_low,
+        "text": "closed-in pressure up to %g bara (reservoir pressure of %s in case %s) is above the design pressure "
+        "of %s. Use a higher design pressure or a pressure protection system, or document a lower closed-in "
+        "wellhead pressure."
+        % (
+            pressure,
+            well,
+            case_id,
+            ", ".join("%s (%g bara)" % item for item in too_low.items()),
+        ),
+    }
+
+
 def check_spec(spec):
     """Validate ``spec`` and return ``(findings, model)``; ``model`` is None when a structural error prevents normalisation."""
     f = []
@@ -498,6 +662,7 @@ def check_spec(spec):
             )
         nodes[nid] = n
         f.extend(_check_well_tubing(nid, n))
+        f.extend(_check_well_inputs(nid, n))
     for e in spec["edges"]:
         eid = str(e.get("id"))
         if not ID_RE.match(eid):
@@ -564,9 +729,28 @@ def check_spec(spec):
     concepts = _resolve_concepts(spec, edges, nodes, f)
     model["concepts"] = concepts
     model["cases"] = _resolve_cases(spec, f)
+    f.extend(_check_case_wells(nodes, model["cases"]))
     f.extend(_check_umbilical(spec, nodes))
     f.extend(_check_criteria(spec))
     if not any(item["level"] == "error" for item in f):
+        for cid, concept in concepts.items():
+            exceedance = closed_in_exceedance(
+                [nodes[nid] for nid in concept["nodes"]],
+                [
+                    (eid, e["service"], (e.get("design") or {}).get("pressure_bara"))
+                    for eid, e in case_for_concept(model, spec, cid).items()
+                ],
+                model["cases"].values(),
+            )
+            if exceedance:
+                f.append(
+                    finding(
+                        "warning",
+                        "CLOSED-IN-PRESSURE",
+                        "concept %s: %s" % (cid, exceedance["text"]),
+                        cid,
+                    )
+                )
         for criterion in spec["acceptance_criteria"]:
             if criterion["quantity"] != "cooldown_time_h":
                 continue

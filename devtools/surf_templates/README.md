@@ -8,6 +8,8 @@
 - A rigid line is defined by `od_mm` and `wall_mm`; its hydraulic inside diameter is OD - 2 x wall. A flexible line needs `id_mm` and a supplier U-value.
 - `standards_register.yaml` lists public publisher metadata only. Replace it with the project's controlled editions in the task or
   enterprise layer; never copy licensed text or company data into a public repository.
+- `reservoir_pressure_bara` in a `well` block must agree with the case pressure. Give wells with another pressure a value in the
+  case: `well_reservoir_pressure_bara: {P1: 150.0}`.
 - For production only, omit injection equipment, fluid, case pressures and fracture criteria. Satellite wells can omit
   `structure`. Set `structures: []` when there are no templates.
 - Water injection uses `fluids.injection_water`. Supply a positive water fraction and verify liquid conditions separately.

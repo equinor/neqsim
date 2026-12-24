@@ -51,6 +51,7 @@ concepts:
   - {id: B, label: "unavailable - TO BE CONFIRMED"}
 
 cases:
+  # optional: well_reservoir_pressure_bara: {WELL-ID: bara} gives single wells another reservoir pressure than the common value of the case
   - {id: BASE, role: design, production_fluid: prod_fluid, host_pressure_bara: 0, production_reservoir_pressure_bara: 0, injection_pump_discharge_bara: 0, injection_reservoir_pressure_bara: 0}
 
 acceptance_criteria:
