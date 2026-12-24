@@ -32,6 +32,8 @@ public class TPflash extends Flash {
   private static final long serialVersionUID = 1000;
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(TPflash.class);
+  /** Reason why the last reactive electrolyte result is unverified, or an empty text. */
+  private String reactiveEndpointWarning = "";
   /** Local lower-temperature seed step for the rare hydrocarbon endpoint continuation rescue. */
   private static final double MULTIPHASE_RESCUE_TEMPERATURE_STEP = 2.0;
   /** Lower sum(zK) bound for a general gas endpoint rescue. */
@@ -701,6 +703,7 @@ public class TPflash extends Flash {
    */
   @Override
   public void run() {
+    reactiveEndpointWarning = "";
     if (ReactiveElectrolyteCPAMMFlash.appliesTo(system)) {
       ReactiveElectrolyteCPAMMFlash.solve(system, candidate -> new TPflash(candidate, solidCheck).run());
       return;
@@ -752,12 +755,13 @@ public class TPflash extends Flash {
           runInternal();
         } catch (IllegalStateException failure) {
           if (reactiveFeed == null
-              || !ReactiveIonicFlashRecovery.recover(system, reactiveFeed, TPflash::solveCoupledReactions)) {
+              || !ReactiveIonicFlashRecovery.recover(system, reactiveFeed, TPflash::solveCoupledReactions).isEmpty()) {
             throw failure;
           }
         }
         if (reactiveFeed != null && !ReactiveIonicFlashRecovery.isConsistent(system, reactiveFeed)) {
-          ReactiveIonicFlashRecovery.recover(system, reactiveFeed, TPflash::solveCoupledReactions);
+          reactiveEndpointWarning = ReactiveIonicFlashRecovery.recover(system, reactiveFeed,
+              TPflash::solveCoupledReactions);
         }
         if (phaseRemovedDuringFlash) {
           recoverNonconservativeHydrocarbonCollapse();
@@ -777,6 +781,22 @@ public class TPflash extends Flash {
         neqsim.thermo.ThermodynamicModelSettings.setUseWarmStartKValues(prevWarmStart);
       }
     }
+  }
+
+  /**
+   * Get the reason why the result of a reactive electrolyte flash is not a verified equilibrium.
+   *
+   * <p>
+   * The text is not empty when the neutral fugacities or the material balance of the result failed the check and the
+   * coupled solver could not replace it. The fluid then holds the unverified result. An empty text means that no check
+   * failed. Fluids outside {@link ReactiveIonicFlashRecovery#appliesTo(SystemInterface)} and results without an aqueous
+   * phase are not checked.
+   * </p>
+   *
+   * @return reason, or an empty text
+   */
+  public String getReactiveEndpointWarning() {
+    return reactiveEndpointWarning;
   }
 
   /**

@@ -375,7 +375,13 @@ Which data define equilibrium depends on the fluid:
   react; dissolved hydrocarbons and salt are conserved individually. Constants that contradict each other are refused.
 - **Without declared reactions**, the formation data above define equilibrium, and every reaction that conserves elements
   and charge is allowed. This includes reforming of hydrocarbons by water, so declare the reactions of a fluid that
-  contains hydrocarbons. Ions with missing or inconsistent formation data are refused.
+  contains hydrocarbons. Species that can react and have missing or inconsistent formation data are refused.
+
+The formation-data check needs the standard entropies of the elements, which are included for H, C, O, N, S, Cl and F.
+It accepts H3O+, OH-, HCO3-, CO3--, HS-, S--, HSO4-, SO4--, NO3-, Cl- and F-. A reactive ion with another element, for
+example Na+ or Ca++, is refused; as a spectator, which is the normal case, it needs no data. Neutral species need an
+entropy. Ethylene, propene, the butenes and NH2OH have an enthalpy but no entropy in the component database, and are
+refused when they can react.
 
 | Model | Declared reactions, TP | Formation data, TP | PH and PS |
 |-------|------------------------|--------------------|-----------|
@@ -387,6 +393,20 @@ Which data define equilibrium depends on the fluid:
 
 Amine, piperazine and acetate ions have only placeholder formation data and need declared reactions. "Refused" means that
 `isConverged()` is false and the reason is logged.
+
+The ions are placed in the phase, other than a gas, with the highest water fraction. All other phases hold them at a
+numerical floor near $10^{-30}$. The floor is not a solubility. Neutral fugacities in the gas do not change for floors
+from $10^{-40}$ to $10^{-16}$.
+
+For PH and PS flashes the enthalpy and entropy follow from the same $g^0_i(T,P)$ as the equilibrium, by
+$H = -RT^2\,\partial(g^0)/\partial T$ and the corresponding relation for the entropy. They include the temperature
+derivative of the shift from declared constants, so the heat of reaction agrees with $d\ln K/dT$.
+
+### Which reference was used
+
+`getStandardState().getDescription()` lists what is needed to reproduce a result: the source of the constants, the
+concentration basis, the reference solvent, the ionic phase, $\ln K$ of each declared reaction with its literature
+source, and the standard potential of each reacting species.
 
 ### Where the model-specific parts are
 
@@ -429,7 +449,16 @@ tolerance of the solver, and every declared reaction has $|\ln(Q/K)| \le 10^{-6}
 dissolved hydrocarbons. Below the phase limit, a tangent-plane test from a set of trial phases must also find no
 further phase. This is not a proof of the global Gibbs energy minimum, and it does not validate the model parameters.
 A gas with traces of ions and only ionic reactions is accepted as it is, since no reaction can take place. Two
-identical phases are merged. `reactiveTPflash()` does not throw when the solver fails, so read the flag:
+identical phases are merged. `getStabilityStatus()` tells how far the stability test went:
+
+| Status | Meaning |
+|---|---|
+| `NO_INSTABILITY_FOUND` | None of the tested trial compositions gave a further phase |
+| `UNSTABLE_AT_PHASE_LIMIT` | A further phase would lower the Gibbs energy, but the phase limit prevented it |
+| `NOT_TESTED` | No test was made, for example at the phase limit |
+
+`reactiveTPflash()` does not throw when the solver fails, so read the flag. A failed flash gives a reason in
+`getFailureReason()`, and a fluid with ions then holds its feed again, without a phase split:
 
 ```java
 SystemInterface brine = new SystemElectrolyteCPAstatoil(298.15, 1.0);
@@ -445,7 +474,7 @@ ThermodynamicOperations operations = new ThermodynamicOperations(brine);
 operations.reactiveTPflash();
 ReactiveMultiphaseTPflash flash = (ReactiveMultiphaseTPflash) operations.getOperation();
 if (!flash.isConverged()) {
-  throw new IllegalStateException("Reactive flash failed, residual " + flash.getFinalResidual());
+  throw new IllegalStateException("Reactive flash failed: " + flash.getFailureReason());
 }
 ```
 
@@ -460,6 +489,9 @@ Main entry point for the reactive flash.
 | `ReactiveMultiphaseTPflash(system)` | Constructor |
 | `run()` | Execute the reactive flash |
 | `isConverged()` | Local convergence of the returned phases, see [What convergence means](#what-convergence-means) |
+| `getFailureReason()` | Reason for a failed flash, otherwise an empty text |
+| `getStabilityStatus()` | Extent of the stability test |
+| `getStandardState()` | Standard state of the last flash, with `getDescription()` for its provenance |
 | `getTotalIterations()` | Total RAND iterations used |
 | `getNumberOfReactions()` | Number of independent reactions ($N_R = N_C - \text{rank}(A)$) |
 | `getEquilibriumTotalMoles()` | Extensive total moles at equilibrium (may differ from the feed when reactions change total moles) |
@@ -568,8 +600,9 @@ Pitzer fluids with declared reactions, `TPflash` now checks a split with an aque
 
 A split that passes is returned unchanged. Otherwise the original feed is solved with the modified RAND method on a copy.
 The copy replaces the split only when elements, charge, reactions and fugacities all close. The same applies when the
-ordinary solver throws an `IllegalStateException`. The material balance is also checked for a single aqueous phase. If the coupled solution is rejected too, the ordinary result is kept
-and a warning is logged. This also applies to feeds with a net charge above 5 % of their ionic charge, for example after
+ordinary solver throws an `IllegalStateException`. The material balance is also checked for a single aqueous phase. If the coupled solution
+is rejected too, the ordinary result is kept, a warning is logged, and `getReactiveEndpointWarning()` of the `TPflash`
+operation gives the reason. This also applies to feeds with a net charge above 5 % of their ionic charge, for example after
 dosing one ion without its counter-ion. In the timed cases a corrected flash took up to four times as long as before.
 
 The check does not apply to CPA-MM and MEG feeds, which have their own acceptance rules, or to hydrate, solid and wax
@@ -590,25 +623,26 @@ ideal mixture this is a Newton method. Fluids with ions also use these steps:
 2. **Starting splits in order of cost.** The present split, an estimated aqueous phase with a second phase, one gas, one
    liquid, and last the split of an ordinary flash. The ordinary flash can be a thousand times slower.
 3. **Changes of the phase set.** Vanishing phases are removed, identical phases are merged, and the stability test starts
-   a missing phase from its converged trial composition.
+   a missing phase from its converged trial composition. When no gas is present, one trial always starts on the gas root,
+   since carbon dioxide just below its critical temperature otherwise starts as a liquid.
 4. **No hidden acceptance.** A non-finite fugacity coefficient or an unconverged state gives `isConverged() == false`.
 
-In December 2026, 300 random feeds were solved for each of five model and data combinations (water, CO2, methane,
-n-heptane, NaCl and NaOH at 278-393 K and 1-200 bara). Elements, neutral fugacities and declared constants were checked
-outside the solver.
+In December 2026, 1000 random feeds were solved for each of five model and data combinations (water, CO2, methane,
+n-heptane, NaCl and NaOH at 278-393 K and 1-200 bara). Elements, neutral fugacities, declared constants and the volume
+root of each equation-of-state phase were checked outside the solver.
 
-| Model and data | Converged | Verified of converged | Median time | 95 % of cases |
+| Model and data | Converged of 1000 | Verified of converged | Median time | 95 % of cases |
 |---|---|---|---|---|
-| Fürst, declared | 296 of 300 | 296 | 8 ms | 34 ms |
-| Fürst, formation data | 291 of 300 | 291 | 6 ms | 13 ms |
-| CPA-Statoil, declared | 300 of 300 | 300 | 22 ms | 71 ms |
-| CPA-Statoil, formation data | 293 of 300 | 293 | 18 ms | 92 ms |
-| Pitzer, declared | 298 of 300 | 298 | 8 ms | 18 ms |
+| Fürst, declared | 998 | 998 | 5 ms | 15 ms |
+| Fürst, formation data | 975 | 975 | 4 ms | 11 ms |
+| CPA-Statoil, declared | 1000 | 1000 | 17 ms | 49 ms |
+| CPA-Statoil, formation data | 969 | 969 | 14 ms | 80 ms |
+| Pitzer, declared | 994 | 994 | 5 ms | 13 ms |
 
-The unconverged cases are mostly n-heptane near a second liquid phase and feeds where almost all water evaporates. A
-restart from a state 15 K away gave the same result in 99 % of the converged cases. In a few n-heptane cases it found a
-third phase that the cold start had missed, so treat phase counts near a phase boundary with care. `ReactiveFlashSweepTest`
-repeats a smaller set.
+Of the 64 unconverged feeds, 57 contain n-heptane. An unconverged feed can take up to half a minute, because the
+ordinary flash is tried last. Each feed was also solved 15 K warmer and then at the original temperature. The 4931
+restarts that converged gave the same phases and Gibbs energy as the cold start. This does not prove that no phase was
+missed. `ReactiveFlashSweepTest` repeats a smaller set.
 
 ## Supported Systems
 

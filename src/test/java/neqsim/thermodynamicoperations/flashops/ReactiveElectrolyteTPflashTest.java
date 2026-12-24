@@ -235,7 +235,7 @@ class ReactiveElectrolyteTPflashTest {
     double[] feed = ReactiveIonicFlashRecovery.readInventory(fluid);
     assertFalse(ReactiveIonicFlashRecovery.recover(fluid, feed, candidate -> {
       throw new AssertionError("The solver was started for a charged feed");
-    }));
+    }).isEmpty());
     assertEquals(0.1, fluid.getComponent("Na+").getNumberOfmoles(), 1.0e-12);
   }
 
@@ -254,9 +254,9 @@ class ReactiveElectrolyteTPflashTest {
 
     PhaseInterface aqueous = fluid.getPhase("aqueous");
     double sodium = aqueous.getComponent("Na+").getNumberOfMolesInPhase();
-    assertFalse(ReactiveIonicFlashRecovery.recover(fluid, saltier, candidate -> false));
+    assertFalse(ReactiveIonicFlashRecovery.recover(fluid, saltier, candidate -> false).isEmpty());
     // A solver that claims success without solving anything must be rejected by the acceptance checks.
-    assertFalse(ReactiveIonicFlashRecovery.recover(fluid, saltier, candidate -> true));
+    assertFalse(ReactiveIonicFlashRecovery.recover(fluid, saltier, candidate -> true).isEmpty());
     assertEquals(aqueous, fluid.getPhase("aqueous"));
     assertEquals(sodium, fluid.getPhase("aqueous").getComponent("Na+").getNumberOfMolesInPhase(), 0.0);
 

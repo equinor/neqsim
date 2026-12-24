@@ -149,17 +149,24 @@ public class ReactionStandardState {
   }
 
   /**
-   * Check that the ions taking part in reactions have a defined standard state. Declared reactions supply their own
-   * constants and need no formation data for the ions.
+   * Check that the species taking part in reactions have a defined standard state. Declared reactions of a fluid with
+   * ions supply their own constants and need no formation data. Species that cannot react need no data either.
    *
-   * @throws IllegalStateException if the model, the solvent or the tabulated ion data cannot define the state
+   * @throws IllegalStateException if the model, the solvent or the tabulated data cannot define the state
    */
   public void validate() {
-    if (!ionic || hasDeclaredReactions()) {
+    if (ionic && hasDeclaredReactions()) {
       return;
     }
     for (int i = 0; i < ion.length; i++) {
-      if (!ion[i] || !reactive[i]) {
+      if (!reactive[i]) {
+        continue;
+      }
+      if (!ion[i]) {
+        if (!hasNeutralFormationData(system.getPhase(0).getComponent(i))) {
+          throw new IllegalStateException("The formation data of the reactive species "
+              + system.getPhase(0).getComponent(i).getComponentName() + " have no entropy or Gibbs energy");
+        }
         continue;
       }
       String name = system.getPhase(0).getComponent(i).getComponentName();
@@ -179,12 +186,33 @@ public class ReactionStandardState {
   }
 
   /**
-   * Check that enthalpy and entropy of reacting ions belong to the model that supplies their fugacities.
+   * Check that a neutral species has a potential. No substance has zero absolute entropy, so a zero is a missing value,
+   * and an enthalpy alone gives a potential that is wrong by the temperature times the entropy. A Gibbs energy alone is
+   * accepted; it has no temperature dependence. Elements have zero enthalpy and Gibbs energy but a tabulated entropy.
    *
-   * @throws IllegalStateException for a model whose ion reference has no matching enthalpy and entropy
+   * @param component neutral species
+   * @return true if the tabulated values define the potential
+   */
+  private static boolean hasNeutralFormationData(ComponentInterface component) {
+    return Math.abs(component.getIdealGasAbsoluteEntropy()) > NO_DATA
+        || Math.abs(component.getIdealGasEnthalpyOfFormation()) <= NO_DATA
+            && Math.abs(component.getGibbsEnergyOfFormation()) > NO_DATA;
+  }
+
+  /**
+   * Check that enthalpy and entropy of the reacting species belong to the data that supply their potentials.
+   *
+   * @throws IllegalStateException for a model whose ion reference has no matching enthalpy and entropy, or for a
+   * neutral species without tabulated enthalpy and entropy
    */
   public void validateCaloric() {
     for (int i = 0; i < ion.length; i++) {
+      ComponentInterface component = system.getPhase(0).getComponent(i);
+      if (!ion[i] && reactive[i] && Math.abs(component.getIdealGasEnthalpyOfFormation()) <= NO_DATA
+          && Math.abs(component.getIdealGasAbsoluteEntropy()) <= NO_DATA) {
+        throw new IllegalStateException(
+            "The reactive species " + component.getComponentName() + " has no tabulated enthalpy and entropy");
+      }
       if (ion[i] && reactive[i] && (!system.hasAqueousIonReference() || waterIndex < 0)) {
         throw new IllegalStateException(system.getClass().getSimpleName()
             + " has no enthalpy and entropy consistent with its ion activities, or the fluid has no water");
@@ -453,6 +481,55 @@ public class ReactionStandardState {
   }
 
   /**
+   * Describe the reference used at the present temperature, pressure and composition, so that a result can be
+   * reproduced and compared. The text gives the source of the equilibrium constants, the ionic phase, ln(K) of each
+   * declared reaction, and for each reacting species the standard potential and the reference fugacity.
+   *
+   * @return description with one item on each line
+   * @throws IllegalStateException if the standard potentials cannot be evaluated
+   */
+  public String getDescription() {
+    StringBuilder text = new StringBuilder();
+    int ionicPhase = ionic ? findIonicPhase() : -1;
+    boolean declared = ionic && hasDeclaredReactions();
+    text.append("Model: ").append(system.getClass().getSimpleName()).append('\n');
+    text.append("Temperature: ").append(system.getTemperature()).append(" K, pressure: ").append(system.getPressure())
+        .append(" bara\n");
+    text.append("Equilibrium defined by: ")
+        .append(declared
+            ? "declared reactions, data source " + system.getChemicalReactionOperations().getReactionDataSource()
+                + ", concentration basis " + system.getChemicalReactionConcentrationBasis()
+            : "formation enthalpy and entropy at 298.15 K and 1 bar")
+        .append('\n');
+    text.append("Neutral reference: ideal gas at 1 bar\n");
+    if (ionic) {
+      text.append("Ion reference: ")
+          .append(waterIndex >= 0 && system.hasAqueousIonReference() ? "infinite dilution in water, 1 mol/kg"
+              : "supplied by the declared reactions only")
+          .append('\n');
+      text.append("Ionic phase: ")
+          .append(ionicPhase < 0 ? "none" : ionicPhase + " " + system.getPhase(ionicPhase).getType()).append('\n');
+    }
+    if (declared && ionicPhase >= 0) {
+      for (ChemicalReaction reaction : system.getChemicalReactionOperations().getReactionList()
+          .getChemicalReactionList()) {
+        text.append("Reaction ").append(reaction.getName()).append(": ").append(Arrays.toString(reaction.getNames()))
+            .append(' ').append(Arrays.toString(reaction.getStocCoefs())).append(", ln(K) = ")
+            .append(Math.log(reaction.getK(system.getPhase(ionicPhase)))).append(", source: ")
+            .append(reaction.getReference()).append('\n');
+      }
+    }
+    double[] potentials = getStandardPotentials();
+    for (int i = 0; i < ion.length; i++) {
+      if (reactive[i]) {
+        text.append("Species ").append(system.getPhase(0).getComponent(i).getComponentName()).append(": g0/RT = ")
+            .append(potentials[i]).append(", ln(phi) reference = ").append(logReferenceFugacities[i]).append('\n');
+      }
+    }
+    return text.toString();
+  }
+
+  /**
    * Check the declared reactions against their own equilibrium constants. They take place in a liquid, so they do not
    * apply to a gas without liquid.
    *
@@ -527,6 +604,8 @@ public class ReactionStandardState {
       warmShift = calculateShiftAt(state, temperature + TEMPERATURE_STEP, warmFugacities);
       coldShift = calculateShiftAt(state, temperature - TEMPERATURE_STEP, coldFugacities);
     }
+    // The reference phases are shared with the fluid, so return them to its temperature.
+    calculateReferenceFugacities(temperature, pressure);
     // The ion potential has no ln(P) term, whereas the system entropy contains -R ln(P).
     double constant = Math.log(pressure / P0) - getLogMolalityConversion();
     for (int i = 0; i < ion.length; i++) {

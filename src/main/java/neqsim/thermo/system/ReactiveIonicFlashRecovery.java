@@ -133,12 +133,12 @@ public final class ReactiveIonicFlashRecovery {
    * @param system endpoint of the ordinary flash
    * @param feed component amounts before the flash in mol
    * @param solver coupled solver returning true when it converged
-   * @return true when the endpoint was replaced
+   * @return empty text when the endpoint was replaced, otherwise the reason for keeping it
    */
-  public static boolean recover(SystemInterface system, double[] feed, Predicate<SystemInterface> solver) {
+  public static String recover(SystemInterface system, double[] feed, Predicate<SystemInterface> solver) {
     SystemInterface reference = system.clone();
     if (reference.getPhase(0).getNumberOfComponents() != feed.length) {
-      return false;
+      return "the number of components changed during the flash";
     }
     double[] amounts = neutralizeSeedCharge(reference.getPhase(0), feed);
     double total = 0.0;
@@ -151,13 +151,13 @@ public final class ReactiveIonicFlashRecovery {
       total += amounts[i];
     }
     if (!(total > 0.0)) {
-      return false;
+      return "the feed is empty";
     }
     if (Math.abs(netCharge) > MAX_CHARGE_IMBALANCE * ionicCharge) {
       // Dosing one ion without its counter-ion gives such feeds. No electroneutral aqueous phase can hold them.
-      logger.warn("Reactive electrolyte TP flash kept an unverified endpoint: the feed has a net charge of {} mol",
-          netCharge);
-      return false;
+      String reason = "the feed has a net charge of " + netCharge + " mol";
+      logger.warn("Reactive electrolyte TP flash kept an unverified endpoint: {}", reason);
+      return reason;
     }
     reference.setTotalNumberOfMolesRaw(total);
     for (int j = 0; j < reference.getMaxNumberOfPhases(); j++) {
@@ -180,14 +180,14 @@ public final class ReactiveIonicFlashRecovery {
         }
         ReactiveFlashAcceptance.validateElements(reference, candidate, "Coupled reactive electrolyte flash");
         ReactiveFlashAcceptance.commit((SystemThermo) system, (SystemThermo) candidate);
-        return true;
+        return "";
       } catch (RuntimeException failure) {
         reason = failure.getMessage();
       }
     }
     logger.warn("Reactive electrolyte TP flash kept an endpoint without full phase equilibrium or material balance: {}",
         reason);
-    return false;
+    return reason;
   }
 
   /**

@@ -118,6 +118,12 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
   /** Whether the flash converged. */
   private boolean converged;
 
+  /** Extent of the stability check of the last solution. */
+  private ReactiveStabilityStatus stabilityStatus = ReactiveStabilityStatus.NOT_TESTED;
+
+  /** Reason why the last flash failed, or an empty text. */
+  private String failureReason = "";
+
   /** Total iterations used. */
   private int totalIterations;
 
@@ -199,6 +205,9 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       }
       return;
     }
+    stabilityStatus = ReactiveStabilityStatus.NOT_TESTED;
+    failureReason = "";
+    double[] ionicFeed = null;
     try {
       // Resolve effective maxPhases: prefer user-set value, fall back to system
       int effectiveMaxPhases = userMaxPhases > 0 ? userMaxPhases : system.getMaxNumberOfPhases();
@@ -280,10 +289,12 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       standardState.validate();
 
       if (formulaMatrix.hasIonicSpecies()) {
+        ionicFeed = feedMoles;
         solveIonicFluid(effectiveMaxPhases, feedMoles);
         placeGasFirst();
         finalGibbsEnergy = computeGibbsEnergy();
         if (!converged) {
+          failureReason = "No starting point gave a verified equilibrium";
           logger.warn("ReactiveMultiphaseTPflash did not converge after {} total iterations", totalIterations);
         }
         return;
@@ -342,6 +353,10 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
           logger.debug("Phase-stable, solving single-phase CE");
           solveSinglePhaseChemicalEquilibrium();
           logger.debug("Single-phase CE done, converged=" + converged + " iters=" + totalIterations);
+          stabilityStatus = ReactiveStabilityStatus.NO_INSTABILITY_FOUND;
+          if (!converged) {
+            failureReason = "The single-phase chemical equilibrium did not converge";
+          }
           return;
         }
         unstableTrials = stability.getUnstableTrialCompositions();
@@ -419,6 +434,7 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
 
           if (!stillUnstable) {
             converged = true;
+            stabilityStatus = ReactiveStabilityStatus.NO_INSTABILITY_FOUND;
             logger.debug("CONVERGED (stable after RAND)");
             break;
           }
@@ -432,6 +448,7 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
               // Could not add phase (maxPhases reached) — accept current CE
               // as converged
               converged = true;
+              stabilityStatus = ReactiveStabilityStatus.UNSTABLE_AT_PHASE_LIMIT;
               logger.debug("CONVERGED (maxPhases reached)");
               break;
             }
@@ -458,6 +475,7 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       finalGibbsEnergy = computeGibbsEnergy();
 
       if (!converged) {
+        failureReason = "The modified RAND iteration did not converge";
         logger.warn("ReactiveMultiphaseTPflash did not converge after " + totalIterations + " total iterations");
       } else {
         logger.debug("ReactiveMultiphaseTPflash converged: " + system.getNumberOfPhases() + " phases, "
@@ -466,7 +484,15 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
 
     } catch (Exception ex) {
       converged = false;
+      failureReason = String.valueOf(ex.getMessage());
       logger.error("ReactiveMultiphaseTPflash failed: " + ex.getMessage(), ex);
+    } finally {
+      if (!converged) {
+        stabilityStatus = ReactiveStabilityStatus.NOT_TESTED;
+        if (ionicFeed != null) {
+          returnFeed(ionicFeed);
+        }
+      }
     }
   }
 
@@ -842,6 +868,7 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       ReactiveStabilityAnalysis stability = new ReactiveStabilityAnalysis(system, formulaMatrix);
       stability.setEquilibrated(true);
       converged = !stability.run();
+      stabilityStatus = ReactiveStabilityStatus.NO_INSTABILITY_FOUND;
       if (!converged) {
         logger.warn("The homogeneous electrolyte solution is unstable and no phase split converged");
       }
@@ -914,6 +941,7 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
     ReactiveStabilityAnalysis stability = new ReactiveStabilityAnalysis(system, formulaMatrix);
     stability.setEquilibrated(true);
     converged = !stability.run();
+    stabilityStatus = ReactiveStabilityStatus.NO_INSTABILITY_FOUND;
     equilibriumTotalMoles = system.getNumberOfMoles();
     return converged;
   }
@@ -959,6 +987,7 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       }
       if (system.getNumberOfPhases() >= maxPhases) {
         converged = true;
+        stabilityStatus = ReactiveStabilityStatus.NOT_TESTED;
         break;
       }
       ReactiveStabilityAnalysis stability = new ReactiveStabilityAnalysis(system, formulaMatrix);
@@ -972,8 +1001,10 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
         }
         // The phase limit of the system can be lower than that of the flash.
         converged = system.getNumberOfPhases() == phasesBefore;
+        stabilityStatus = ReactiveStabilityStatus.UNSTABLE_AT_PHASE_LIMIT;
       } else {
         converged = true;
+        stabilityStatus = ReactiveStabilityStatus.NO_INSTABILITY_FOUND;
       }
     }
     return converged;
@@ -1065,15 +1096,40 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       total += moles;
     }
     system.setTotalNumberOfMoles(total);
+    // An inactive phase slot also holds overall amounts, which are used when the phase returns.
+    for (PhaseInterface phase : system.getPhases()) {
+      if (phase != null && phase.getNumberOfComponents() == feedMoles.length) {
+        for (int i = 0; i < feedMoles.length; i++) {
+          phase.getComponent(i).setNumberOfmoles(feedMoles[i]);
+          phase.getComponent(i).setz(feedMoles[i] / total);
+        }
+      }
+    }
     system.setNumberOfPhases(Math.min(2, system.getMaxNumberOfPhases()));
     for (int j = 0; j < system.getNumberOfPhases(); j++) {
       system.setPhaseIndex(j, j);
       for (int i = 0; i < feedMoles.length; i++) {
-        system.getPhase(j).getComponent(i).setNumberOfmoles(feedMoles[i]);
-        system.getPhase(j).getComponent(i).setz(feedMoles[i] / total);
         system.getPhase(j).getComponent(i).setx(feedMoles[i] / total);
       }
     }
+  }
+
+  /**
+   * Leave the fluid with its feed after a failed flash. The solver changes the species amounts while it iterates, and a
+   * later flash would otherwise converge for another feed.
+   *
+   * @param feedMoles overall feed amounts in mol
+   */
+  private void returnFeed(double[] feedMoles) {
+    int phaseLimit = system.getMaxNumberOfPhases();
+    restoreFeed(feedMoles);
+    system.init(0);
+    // init(0) can restore the default limit and reactivate the second phase slot.
+    system.setMaxNumberOfPhases(phaseLimit);
+    if (phaseLimit == 1) {
+      system.setNumberOfPhases(1);
+    }
+    system.init(1);
   }
 
   /**
@@ -1435,13 +1491,42 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
    * <p>
    * True means that the solver met its residual tolerances for the returned phases. It is a local statement: the state
    * satisfies the element, charge and equal chemical-potential conditions, but it is not proven to be the global Gibbs
-   * minimum. The returned state must not be used when this method gives false.
+   * minimum. The returned state must not be used when this method gives false. A fluid with ions then holds its feed
+   * again, without a phase split.
    * </p>
    *
    * @return true if converged
    */
   public boolean isConverged() {
     return converged;
+  }
+
+  /**
+   * Get the extent of the stability check. It does not certify the global Gibbs energy minimum.
+   *
+   * @return status of the last flash
+   */
+  public ReactiveStabilityStatus getStabilityStatus() {
+    return stabilityStatus;
+  }
+
+  /**
+   * Get the reason why the flash failed, for example an undefined reference state.
+   *
+   * @return reason, or an empty text for a converged flash
+   */
+  public String getFailureReason() {
+    return failureReason;
+  }
+
+  /**
+   * Get the standard state used by the last flash. {@link ReactionStandardState#getDescription()} lists the declared
+   * reactions, the reference solvent and the standard potentials needed to reproduce the result.
+   *
+   * @return standard state, or null when no reaction was solved
+   */
+  public ReactionStandardState getStandardState() {
+    return standardState;
   }
 
   /**
@@ -1555,6 +1640,10 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
     StringBuilder sb = new StringBuilder();
     sb.append("ReactiveMultiphaseTPflash Summary\n");
     sb.append("  Converged:    ").append(converged).append("\n");
+    if (!failureReason.isEmpty()) {
+      sb.append("  Failure:      ").append(failureReason).append("\n");
+    }
+    sb.append("  Stability:    ").append(stabilityStatus).append("\n");
     sb.append("  Iterations:   ").append(totalIterations).append("\n");
     sb.append("  NR (reactions): ").append(numberOfReactions).append("\n");
     sb.append("  Total moles:  ").append(equilibriumTotalMoles).append("\n");

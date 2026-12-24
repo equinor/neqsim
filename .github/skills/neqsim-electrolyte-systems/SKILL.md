@@ -79,11 +79,11 @@ For e-CPA (Statoil), Furst and Pitzer, call `chemicalReactionInit()` before `rea
 then define equilibrium and undeclared species are conserved. Without it, formation data apply (Furst and e-CPA only) and
 every element-balanced reaction is allowed, including hydrocarbon reforming. Amine ions need declared reactions.
 `reactivePHflash()` and `reactivePSflash()` support reacting ions with Furst and e-CPA, not Pitzer. These flashes do not
-throw: read `isConverged()` from `ThermodynamicOperations.getOperation()`. For CPA feeds `reactiveTPflash()` is also much
+throw: read `isConverged()` and `getFailureReason()` from `ThermodynamicOperations.getOperation()`. For CPA feeds `reactiveTPflash()` is also much
 faster than `TPflash()` (CO2 brine 37 ms against 161 ms, Dec 2026). Limits: "Ion reference states and supported
 electrolyte models" in `docs/thermo/reactive_flash.md`.
 Ordinary `TPflash()` on these fluids now checks fugacities and element balance, and falls back to the same coupled solver.
-Treat its warning "kept an endpoint without full phase equilibrium" as a failed flash.
+Treat a non-empty `getReactiveEndpointWarning()` of the `TPflash` operation as a failed flash.
 For the pH of a reactive carbonate brine with e-CPA, select `setUseMolalCarbonateChemistry(true)`. Default data give
 `getpH()` 4.84 instead of about 3.9 for CO2-saturated water at 25 C and 1 bara (measured 2026-12-24, see "Known
 standard-state offsets" in `docs/thermo/reaction_model_audit.md`). Do not use the default data for MDEA loading.

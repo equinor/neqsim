@@ -5,6 +5,7 @@ import java.util.List;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseEosInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 
@@ -57,6 +58,9 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
 
   /** Compressibility below which a water-rich trial is a liquid. The phase label is not reliable for hybrid models. */
   private static final double LIQUID_COMPRESSIBILITY = 0.3;
+
+  /** Water fraction above which a trial liquid is a water phase, whatever the composition of the brine. */
+  private static final double WATER_PHASE_FRACTION = 0.9;
 
   /** Number of iterations between comparisons of a trial with the present phases. */
   private static final int TRIVIAL_CHECK_INTERVAL = 5;
@@ -137,8 +141,16 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
     List<double[]> trialPhases = generateTrialPhases();
 
     // Step 4: Run stability test for each trial
+    boolean gasMissing = equilibrated && !hasGasPhase();
     for (double[] trial : trialPhases) {
-      double tpd = runStabilityTrial(trial, estimateRoot(trial));
+      PhaseType root = estimateRoot(trial);
+      double tpd = runStabilityTrial(trial, root);
+      if (gasMissing && root == PhaseType.LIQUID && tpd >= TPD_THRESHOLD) {
+        // Below its critical temperature a light species can still form a gas, for example carbon dioxide at 298 K.
+        gasMissing = false;
+        root = PhaseType.GAS;
+        tpd = runStabilityTrial(generateLightTrial(), root);
+      }
       if (tpd < TPD_THRESHOLD) {
         // Unstable - this trial composition represents a new phase
         // A stationary trial of an equilibrated state is itself at reaction equilibrium with the present phases.
@@ -146,7 +158,7 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
         int position = equilibrated && !tpdValues.isEmpty() && tpd < tpdValues.get(0) ? 0 : tpdValues.size();
         unstableTrialCompositions.add(position, start);
         if (position == 0) {
-          mostUnstableRoot = estimateRoot(trial);
+          mostUnstableRoot = root;
         }
         tpdValues.add(position, tpd);
         logger.debug("ReactiveStabilityAnalysis: found unstable trial, TPD = " + tpd);
@@ -216,6 +228,34 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
         }
       }
     }
+  }
+
+  /**
+   * Check whether one of the present phases has a gas-like volume. Activity-coefficient models describe liquids only.
+   *
+   * @return true if a phase has a volume above 1.75 times its co-volume, the limit used by the equations of state
+   */
+  private boolean hasGasPhase() {
+    for (int j = 0; j < system.getNumberOfPhases(); j++) {
+      if (system.getPhase(j) instanceof PhaseEosInterface
+          && system.getPhase(j).getVolume() > 1.75 * system.getPhase(j).getB()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Get the ideal gas in equilibrium with the present phases.
+   *
+   * @return unnormalized trial composition
+   */
+  private double[] generateLightTrial() {
+    double[] trial = new double[nc];
+    for (int i = 0; i < nc; i++) {
+      trial[i] = Math.max(Math.exp(d[i]), MIN_MOLES);
+    }
+    return trial;
   }
 
   /**
@@ -304,6 +344,11 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
       while (trialSystem.getNumberOfPhases() > 1) {
         trialSystem.removePhaseKeepTotalComposition(trialSystem.getNumberOfPhases() - 1);
       }
+      if (system.getAqueousPhaseSlot() != 0) {
+        // The trial phases have no ions, so they use the equation of the first slot and not that of the aqueous phase.
+        trialSystem.setPhaseIndex(0, 0);
+        trialSystem.setBeta(0, 1.0);
+      }
     }
     if (equilibrated) {
       trialSystem.setPhaseType(0, trialType);
@@ -385,32 +430,36 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
   }
 
   /**
-   * Check whether one of the present phases holds ions.
+   * Get the water content of the phase that holds the ions.
    *
-   * @return true if a phase has an ion above the numerical floor
+   * @return mole fraction of water, or NaN when no phase has an ion above the numerical floor
    */
-  private boolean hasIonicPhase() {
+  private double getBrineWaterFraction() {
     for (int j = 0; j < system.getNumberOfPhases(); j++) {
       for (int i = 0; i < nc; i++) {
         if (formulaMatrix.isIon(i) && system.getPhase(j).getComponent(i).getx() > 1.0e-20) {
-          return true;
+          return system.getPhase(j).getComponent("water").getx();
         }
       }
     }
-    return false;
+    return Double.NaN;
   }
 
   /**
    * Check for a salt-free water phase next to an ionic phase. Water has a lower potential in the brine than as a pure
-   * liquid, so this phase cannot be stable. Models that use another equation for the ionic phase than for the trial
-   * phase can still give it a lower energy.
+   * liquid, so this phase cannot be stable. A model that uses another equation for the ionic phase than for the trial
+   * phase can still give it a lower energy. With one equation for both, the tangent-plane distance has the right sign.
    *
-   * @return true if the trial phase is mainly water in a fluid that already has an ionic phase
+   * @return true if the trial phase is a liquid that is nearly pure water, or holds more water than the ionic phase
    */
   private boolean isWaterBesideBrine() {
-    return equilibrated && hasIonicPhase() && trialSystem.getPhase(0).hasComponent("water")
-        && trialSystem.getPhase(0).getComponent("water").getx() > 0.5
-        && trialSystem.getPhase(0).getZ() < LIQUID_COMPRESSIBILITY;
+    if (!equilibrated || system.getAqueousPhaseSlot() == 0 || !trialSystem.getPhase(0).hasComponent("water")
+        || !(trialSystem.getPhase(0).getZ() < LIQUID_COMPRESSIBILITY)) {
+      return false;
+    }
+    double brine = getBrineWaterFraction();
+    double water = trialSystem.getPhase(0).getComponent("water").getx();
+    return !Double.isNaN(brine) && water > Math.min(brine, WATER_PHASE_FRACTION);
   }
 
   /**

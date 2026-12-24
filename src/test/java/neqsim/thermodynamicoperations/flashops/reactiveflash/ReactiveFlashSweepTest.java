@@ -9,6 +9,9 @@ import java.util.Random;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import neqsim.thermodynamicoperations.flashops.TPflash;
+import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.phase.PhaseEos;
 import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.thermo.system.SystemFurstElectrolyteEos;
 import neqsim.thermo.system.SystemInterface;
@@ -104,6 +107,12 @@ class ReactiveFlashSweepTest extends neqsim.NeqSimTest {
       }
     }
     assertEquals(1.0, fractions, 1.0e-8, label);
+    for (int j = 0; j < fluid.getNumberOfPhases(); j++) {
+      if (fluid.getPhase(j) instanceof PhaseEos) {
+        double pressure = ((PhaseEos) fluid.getPhase(j)).calcPressure();
+        assertEquals(1.0, pressure / fluid.getPressure(), 1.0e-5, label + " volume root of phase " + j);
+      }
+    }
     double[] held = formula.computeElementVector(moles);
     for (int k = 0; k < balance.length; k++) {
       assertEquals(balance[k], held[k], 1.0e-6 * total, label + " " + formula.getElementNames()[k]);
@@ -215,5 +224,112 @@ class ReactiveFlashSweepTest extends neqsim.NeqSimTest {
     double warmer = create("Furst", false, 280.0, 61.46, "CO2", 0.001, "water", 5.0)
         .createReactionStandardState(new FormulaMatrix(fluid).getReactiveSpecies()).getLogReferenceFugacities()[5];
     assertEquals(warmer, reference[5], 6.0);
+  }
+
+  /**
+   * Solve a fluid and return the overall amounts it should still hold.
+   *
+   * @param fluid fluid with its feed
+   * @return overall amounts in mol before the flash
+   */
+  private static double[] readFeed(SystemInterface fluid) {
+    double[] moles = new double[fluid.getNumberOfComponents()];
+    for (int i = 0; i < moles.length; i++) {
+      moles[i] = fluid.getComponent(i).getNumberOfmoles();
+    }
+    return moles;
+  }
+
+  /**
+   * All water of this brine evaporates, so no phase can hold the salt. The failed flash must leave the feed, because
+   * the next flash would otherwise converge for another feed.
+   */
+  @Test
+  void failedFlashKeepsTheFeed() {
+    SystemInterface fluid = create("Furst", true, 387.507, 1.0295, "water", 6.341, "CO2", 0.235, "methane", 0.0447,
+        "Na+", 0.0073, "Cl-", 0.0073);
+    double[] feed = readFeed(fluid);
+    ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(fluid);
+    flash.run();
+    assertFalse(flash.isConverged());
+    assertFalse(flash.getFailureReason().isEmpty());
+    assertEquals(ReactiveStabilityStatus.NOT_TESTED, flash.getStabilityStatus());
+    for (int i = 0; i < feed.length; i++) {
+      assertEquals(feed[i], fluid.getComponent(i).getNumberOfmoles(), 1.0e-12 * (1.0 + feed[i]));
+    }
+
+    fluid.setTemperature(310.0);
+    FormulaMatrix formula = new FormulaMatrix(fluid);
+    flash = new ReactiveMultiphaseTPflash(fluid);
+    flash.run();
+    assertTrue(flash.isConverged());
+    assertTrue(flash.getFailureReason().isEmpty());
+    verify(fluid, formula, formula.computeElementVector(feed), "after a failed flash");
+  }
+
+  /** Just below the critical temperature of CO2 every trial starts as a liquid, but the third phase is a gas. */
+  @Test
+  void carbonDioxideGasIsFoundBelowItsCriticalTemperature() {
+    SystemInterface fluid = create("Furst", true, 298.745, 7.788, "water", 1.0955, "CO2", 0.31734, "n-heptane", 0.4998);
+    ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(fluid);
+    flash.run();
+    assertTrue(flash.isConverged());
+    assertEquals(3, fluid.getNumberOfPhases());
+    assertEquals(PhaseType.GAS, fluid.getPhase(0).getType());
+    assertTrue(fluid.getPhase(0).getComponent("CO2").getx() > 0.9);
+  }
+
+  /** A nearly salt-free mixture of water and heptane must not be accepted as one liquid. */
+  @Test
+  void waterAndHeptaneSeparate() {
+    SystemInterface fluid = create("Furst", true, 380.469, 8.3836, "water", 1.5361, "CO2", 4.65e-4, "n-heptane",
+        0.93676, "Na+", 9.94e-4, "Cl-", 9.94e-4);
+    ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(fluid);
+    flash.run();
+    assertTrue(flash.isConverged());
+    assertEquals(ReactiveStabilityStatus.NO_INSTABILITY_FOUND, flash.getStabilityStatus());
+    assertEquals(2, fluid.getNumberOfPhases());
+    assertTrue(fluid.getPhase("aqueous").getComponent("water").getx() > 0.99);
+  }
+
+  /**
+   * A restart from a warmer state used to keep a gas whose volume did not satisfy the pressure equation, with a lower
+   * Gibbs energy than the true state. Cold start and restart must agree.
+   */
+  @Test
+  void restartKeepsNoFalseVolumeRoot() {
+    Object[] feed = {"water", 4.94465, "CO2", 0.124403, "methane", 0.508219, "n-heptane", 0.796758, "Na+", 0.142912,
+        "Cl-", 0.0595112, "OH-", 0.0834008};
+    SystemInterface cold = create("Furst", true, 387.767, 168.8915, feed);
+    ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(cold);
+    flash.run();
+    assertTrue(flash.isConverged());
+
+    SystemInterface restarted = create("Furst", true, 402.767, 168.8915, feed);
+    FormulaMatrix formula = new FormulaMatrix(restarted);
+    double[] balance = formula.computeElementVector(readFeed(restarted));
+    new ReactiveMultiphaseTPflash(restarted).run();
+    restarted.setTemperature(387.767);
+    ReactiveMultiphaseTPflash second = new ReactiveMultiphaseTPflash(restarted);
+    second.run();
+    assertTrue(second.isConverged());
+    verify(restarted, formula, balance, "restart");
+    assertEquals(cold.getNumberOfPhases(), restarted.getNumberOfPhases());
+    assertEquals(flash.getFinalGibbsEnergy(), second.getFinalGibbsEnergy(), 1.0e-6);
+  }
+
+  /** The ordinary flash must tell the caller when it returns a state that failed the equilibrium check. */
+  @Test
+  void ordinaryFlashReportsAnUnverifiedResult() {
+    SystemInterface charged = create("Furst", true, 303.15, 14.0, "methane", 7.0, "CO2", 0.5, "water", 2.3, "Na+", 0.1);
+    ThermodynamicOperations operations = new ThermodynamicOperations(charged);
+    operations.TPflash();
+    assertTrue(((TPflash) operations.getOperation()).getReactiveEndpointWarning().contains("net charge"));
+
+    SystemInterface neutral = create("Furst", true, 303.15, 14.0, "methane", 7.0, "CO2", 0.5, "water", 2.3, "Na+", 0.1,
+        "Cl-", 0.1);
+    operations = new ThermodynamicOperations(neutral);
+    operations.TPflash();
+    assertTrue(((TPflash) operations.getOperation()).getReactiveEndpointWarning().isEmpty());
   }
 }

@@ -1,5 +1,6 @@
 package neqsim.thermodynamicoperations.flashops.reactiveflash;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -7,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import neqsim.thermo.system.ReactionStandardState;
 import neqsim.chemicalreactions.chemicalreaction.ChemicalReaction;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.PhaseInterface;
@@ -331,6 +333,127 @@ class ReactiveStandardStateTest extends neqsim.NeqSimTest {
     ReactiveMultiphasePHflash energyFlash = new ReactiveMultiphasePHflash(fluid, 0.0);
     energyFlash.run();
     assertFalse(energyFlash.isConverged(), "An energy balance cannot close on a failed equilibrium");
+  }
+
+  /**
+   * Ethylene has a tabulated enthalpy but no entropy, which would give a potential that is wrong by about 65 kJ/mol. It
+   * is refused when it can react, and accepted when no reaction involves it.
+   */
+  @Test
+  void neutralSpeciesWithoutEntropyIsRefused() {
+    SystemInterface reacting = gas(false, 900.0, 5.0, "ethylene", 1.0, "hydrogen", 1.0, "ethane", 0.1);
+    ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(reacting);
+    flash.run();
+    assertFalse(flash.isConverged());
+    assertTrue(flash.getFailureReason().contains("ethylene"));
+    assertEquals(1.0, reacting.getComponent("ethylene").getNumberOfmoles(), 0.0);
+
+    SystemInterface inert = gas(false, 900.0, 5.0, "ethylene", 1.0, "CO", 1.0, "water", 1.0, "CO2", 0.1, "hydrogen",
+        0.1);
+    boolean[] reactive = new FormulaMatrix(inert).getReactiveSpecies();
+    reactive[inert.getComponent("ethylene").getComponentNumber()] = false;
+    inert.createReactionStandardState(reactive).validate();
+  }
+
+  /**
+   * The caloric reference is a derivative in temperature. Its evaluation must not change the reference phases that the
+   * standard state shares with the fluid.
+   *
+   * @param model fluid model
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"Furst", "FurstDeclared", "StatoilDeclared"})
+  void caloricReferenceLeavesTheStateUnchanged(String model) {
+    SystemInterface fluid = fill(createModel(model, 303.15, 5.0), "CO2", 0.1, "water", 10.0, "Na+", 0.2, "OH-", 0.2);
+    solve(fluid, 1);
+    ReactionStandardState state = fluid.createReactionStandardState(new FormulaMatrix(fluid).getReactiveSpecies());
+    double[] before = state.getStandardPotentials();
+    state.getCaloricReference();
+    assertArrayEquals(before, state.getStandardPotentials(), 0.0);
+    int ion = fluid.getComponent("HCO3-").getComponentNumber();
+    assertEquals(303.15, fluid.getPhase(0).getRefPhase()[ion].getTemperature(), 0.0);
+  }
+
+  /** The description must give the constants with which a reader can reproduce the declared equilibrium. */
+  @Test
+  void descriptionIdentifiesTheReference() {
+    SystemInterface fluid = fill(createModel("StatoilDeclared", 298.15, 1.0), "CO2", 0.005, "water", 10.0);
+    ReactiveMultiphaseTPflash flash = solve(fluid, 1);
+    String text = flash.getStandardState().getDescription();
+    for (ChemicalReaction reaction : fluid.getChemicalReactionOperations().getReactionList()
+        .getChemicalReactionList()) {
+      assertTrue(text.contains("Reaction " + reaction.getName()), text);
+      assertTrue(text.contains("ln(K) = " + Math.log(reaction.getK(fluid.getPhase(0)))), text);
+    }
+    assertTrue(text.contains("infinite dilution in water"), text);
+    assertTrue(text.contains("Species HCO3-: g0/RT = "), text);
+  }
+
+  /**
+   * Ions in a gas are a numerical floor and not a solubility. The fugacities of the neutral species must not depend on
+   * its value.
+   *
+   * @param floor mole fraction of each ion in the gas
+   */
+  @ParameterizedTest
+  @ValueSource(doubles = {1.0e-40, 1.0e-30, 1.0e-20, 1.0e-16})
+  void gasFugacityIsTheSameForAnyIonFloor(double floor) {
+    SystemInterface fluid = fill(createModel("Statoil", 303.15, 14.0), "methane", 7.0, "CO2", 0.5, "water", 2.3, "Na+",
+        0.1, "Cl-", 0.1);
+    solve(fluid, 2);
+    PhaseInterface gas = fluid.getPhase("gas");
+    double[] reference = new double[gas.getNumberOfComponents()];
+    for (int i = 0; i < reference.length; i++) {
+      reference[i] = gas.getComponent(i).getLogFugacityCoefficient();
+      if (gas.getComponent(i).getIonicCharge() != 0) {
+        gas.getComponent(i).setx(floor);
+      }
+    }
+    fluid.init(1);
+    for (int i = 0; i < reference.length; i++) {
+      if (gas.getComponent(i).getIonicCharge() == 0) {
+        assertEquals(reference[i], gas.getComponent(i).getLogFugacityCoefficient(), 1.0e-9);
+      }
+    }
+  }
+
+  /**
+   * The seeds of the stability test are not at reaction equilibrium. The converged trial must be, which shows that the
+   * tangent-plane iteration also moves along the reaction N2 + 3 H2 = 2 NH3.
+   */
+  @Test
+  void stabilityTrialMovesAlongTheReaction() {
+    SystemInterface fluid = gas(false, 300.0, 150.0, "nitrogen", 3.0, "hydrogen", 3.0, "ammonia", 0.0);
+    solve(fluid, 1);
+    FormulaMatrix formula = new FormulaMatrix(fluid);
+    ReactiveStabilityAnalysis stability = new ReactiveStabilityAnalysis(fluid, formula);
+    stability.setEquilibrated(true);
+    assertTrue(stability.run());
+    double[] trial = stability.getUnstableTrialCompositions().get(0);
+    double[] standard = fluid.createReactionStandardState(formula.getReactiveSpecies()).getStandardPotentials();
+    SystemInterface liquid = fluid.clone();
+    for (int i = 0; i < trial.length; i++) {
+      liquid.getPhase(0).getComponent(i).setx(trial[i]);
+    }
+    liquid.setPhaseType(0, stability.getMostUnstableRoot());
+    liquid.init(1);
+    int nitrogen = fluid.getComponent("nitrogen").getComponentNumber();
+    int hydrogen = fluid.getComponent("hydrogen").getComponentNumber();
+    int ammonia = fluid.getComponent("ammonia").getComponentNumber();
+    double[] difference = new double[trial.length];
+    double[] potential = new double[trial.length];
+    for (int i = 0; i < trial.length; i++) {
+      double own = Math.log(trial[i]) + liquid.getPhase(0).getComponent(i).getLogFugacityCoefficient();
+      potential[i] = standard[i] + own;
+      difference[i] = own - Math.log(fluid.getPhase(0).getComponent(i).getx())
+          - fluid.getPhase(0).getComponent(i).getLogFugacityCoefficient();
+    }
+    // The normalized trial lies below the tangent plane by the same amount for every species.
+    assertTrue(difference[nitrogen] < 0.0);
+    assertEquals(difference[nitrogen], difference[ammonia], 1.0e-5);
+    double affinity = 2.0 * potential[ammonia] - potential[nitrogen] - 3.0 * potential[hydrogen];
+    assertEquals(-2.0 * difference[nitrogen], affinity, 1.0e-4);
+    assertTrue(trial[ammonia] > 0.9);
   }
 
   /** A repeated declared reaction changes nothing. A repeated reaction with another constant has no equilibrium. */
