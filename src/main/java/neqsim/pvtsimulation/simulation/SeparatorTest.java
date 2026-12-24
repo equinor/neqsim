@@ -159,8 +159,8 @@ public class SeparatorTest extends BasePVTsimulation {
   }
 
   /**
-   * Gas released when the liquid from the last stage is brought to the stock tank at 288.15 K and 1.01325 bara, per unit
-   * volume of stock-tank oil. {@link #getGOR()} does not include this gas.
+   * Gas released when the liquid from the last stage is brought to the stock tank at 288.15 K and 1.01325 bara, per
+   * unit volume of stock-tank oil. {@link #getGOR()} does not include this gas.
    *
    * @return stock-tank GOR in Sm3/m3, zero when the tank releases no gas; NaN before {@link #runCalc()}
    */

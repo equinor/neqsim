@@ -569,7 +569,8 @@ public class PVTRunner {
     data.add("oilDensity", toJsonArray(dl.getOilDensity()));
     data.add("shrinkage", toJsonArray(dl.getShrinkage()));
     addUnits(data, "saturationPressure_bara", "bara", "Bo", "m3/m3 stock-tank oil", "Bg", "m3/Sm3", "Rs",
-        "Sm3/m3 stock-tank oil", "Zgas", "-", "relGasGravity", "- (air = 1)", "oilDensity", "kg/m3", "shrinkage", "Bo/Bo at the first pressure");
+        "Sm3/m3 stock-tank oil", "Zgas", "-", "relGasGravity", "- (air = 1)", "oilDensity", "kg/m3", "shrinkage",
+        "Bo/Bo at the first pressure");
     return data;
   }
 

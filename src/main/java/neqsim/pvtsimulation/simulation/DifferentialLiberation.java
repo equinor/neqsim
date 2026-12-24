@@ -160,10 +160,10 @@ public class DifferentialLiberation extends BasePVTsimulation {
    * Runs the liberation at the configured pressures.
    *
    * <p>
-   * Differential liberation is an oil experiment: at each pressure the gas is removed and the oil stays. A fluid that is
-   * a gas at its saturation pressure, or that stays a gas down to 1 bara, is refused, because Bo and Rs relative to the
-   * few drops of condensate have no meaning. Without a saturation pressure between 1 and 1000 bara the relative volume
-   * is NaN.
+   * Differential liberation is an oil experiment: at each pressure the gas is removed and the oil stays. A fluid that
+   * is a gas at its saturation pressure, or that stays a gas down to 1 bara, is refused, because Bo and Rs relative to
+   * the few drops of condensate have no meaning. Without a saturation pressure between 1 and 1000 bara the relative
+   * volume is NaN.
    * </p>
    *
    * @throws IllegalStateException if the fluid is a gas or gas condensate, or if a flash fails
@@ -310,7 +310,7 @@ public class DifferentialLiberation extends BasePVTsimulation {
    * Refuses fluids that are a gas at the experiment temperature.
    *
    * @throws IllegalStateException if the saturation point is a dew point, or the fluid is a gas at 1 bara without any
-   *         saturation point
+   * saturation point
    */
   private void requireOil() {
     boolean isGas = saturationPointType == SaturationPointType.DEW_POINT;

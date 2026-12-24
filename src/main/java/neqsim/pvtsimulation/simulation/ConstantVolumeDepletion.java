@@ -95,9 +95,8 @@ public class ConstantVolumeDepletion extends BasePVTsimulation {
     SaturationPressureSearch search = new SaturationPressureSearch(getThermoSystem(), this::runSaturationTPflash);
     saturationConditionFound = search.findFromBelow();
     saturationPointType = search.getType();
-    if (refineSaturationConditions
-        && (!saturationConditionFound || getThermoSystem().getNumberOfPhases() != 1
-            || !getThermoSystem().hasPhaseType("gas"))) {
+    if (refineSaturationConditions && (!saturationConditionFound || getThermoSystem().getNumberOfPhases() != 1
+        || !getThermoSystem().hasPhaseType("gas"))) {
       throw new IllegalStateException("CVD upper dew refinement requires gas above the upper scan bracket");
     }
     if (!saturationConditionFound) {

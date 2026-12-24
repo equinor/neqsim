@@ -266,8 +266,7 @@ class SaturationPointSearchTest {
       if (cell.getNumberOfPhases() > 1) {
         PhaseInterface gas = cell.getPhase("gas");
         liquid -= gas.getCorrectedVolume();
-        double removedShare = removeAllGas ? 1.0
-            : (cell.getCorrectedVolume() - cellVolume) / gas.getCorrectedVolume();
+        double removedShare = removeAllGas ? 1.0 : (cell.getCorrectedVolume() - cellVolume) / gas.getCorrectedVolume();
         for (int c = 0; c < components; c++) {
           moles[c] -= removedShare * gas.getNumberOfMolesInPhase() * gas.getComponent(c).getx();
         }

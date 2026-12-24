@@ -60,7 +60,7 @@ public class BasePVTsimulation implements SimulationInterface {
    * Returns what the latest saturation-point search found.
    *
    * @return bubble point, dew point, another phase boundary, or {@link SaturationPointType#NOT_FOUND} when there is no
-   *         boundary in the searched range or no search has run
+   * boundary in the searched range or no search has run
    */
   public SaturationPointType getSaturationPointType() {
     return saturationPointType;
