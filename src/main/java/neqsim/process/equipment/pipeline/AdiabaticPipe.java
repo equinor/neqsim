@@ -2,7 +2,10 @@ package neqsim.process.equipment.pipeline;
 
 import neqsim.fluidmechanics.util.FrictionFactorCalculator;
 
+import java.util.Locale;
 import java.util.UUID;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import com.google.gson.GsonBuilder;
 import neqsim.fluidmechanics.flowsystem.FlowSystemInterface;
 import neqsim.process.electricaldesign.pipeline.PipelineElectricalDesign;
@@ -10,8 +13,10 @@ import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.instrumentdesign.pipeline.PipelineInstrumentDesign;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
+import neqsim.util.exception.InvalidOutputException;
 
 /**
  * Single-phase hydraulic pipe model.
@@ -22,6 +27,13 @@ import neqsim.util.ExcludeFromJacocoGeneratedReport;
  * friction and elevation changes and is phase-aware: a gas phase uses the compressible general flow equation (P₁² − P₂²
  * form) while an incompressible liquid phase uses the Darcy-Weisbach equation. Both share the same Haaland friction
  * factor, giving results consistent with the Beggs and Brills single-phase limit.
+ * </p>
+ *
+ * <p>
+ * <b>Gas and liquid together:</b> use {@link PipeBeggsAndBrills}. When this model meets more than one phase it treats
+ * them as one mixed fluid at equal velocity, so that all mass counts, but slip and flow regime are left out. It then
+ * logs a warning, {@link #getSinglePhaseModelWarning()} gives the reason, and the quality gate of {@code runProcess} is
+ * not passed.
  * </p>
  *
  * <h2>Calculation Modes</h2>
@@ -68,6 +80,18 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Logger object for class. */
+  private static final Logger logger = LogManager.getLogger(AdiabaticPipe.class);
+
+  /** Volume fraction of the second phase below which it is only a trace. */
+  public static final double TRACE_PHASE_VOLUME_FRACTION = 1.0e-3;
+
+  /**
+   * Density ratio that separates a real change between liquid and gas from a new label. A dense fluid above its
+   * critical point can change label along the pipe while its density changes little.
+   */
+  private static final double PHASE_CHANGE_DENSITY_RATIO = 2.0;
+
   double inletPressure = 0;
   boolean setTemperature = false;
   boolean setPressureOut = false;
@@ -82,6 +106,9 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
   double pipeWallRoughnessLocal = 1e-5;
   PipelineElectricalDesign electricalDesign;
   PipelineInstrumentDesign instrumentDesign;
+
+  /** True after the warning for gas and liquid was logged for the present state. */
+  private transient boolean singlePhaseModelWarningLogged = false;
 
   /**
    * Constructor for AdiabaticPipe.
@@ -231,6 +258,11 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
    * </pre>
    *
    * <p>
+   * With <b>more than one phase</b> the total mass flow, the mixture density and the mixture viscosity are used, see
+   * {@link HomogeneousPipeFlow}.
+   * </p>
+   *
+   * <p>
    * Both models share the same Haaland friction factor and velocity/Reynolds evaluation, so results are consistent with
    * the Beggs and Brills single-phase limit. The effective length includes both physical pipe length and equivalent
    * length from fittings:
@@ -240,9 +272,14 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
    * L_eff = L_physical + Σ(L/D)_i × D
    * </pre>
    *
-   * @return the outlet pressure in bara
+   * @return the outlet pressure in bara, NaN when a gas or a mixture has no pressure left before the outlet, or zero or
+   * negative when a liquid has none
    */
   public double calcPressureOut() {
+    // Without flow there is no mixture to average, and the equations below give zero friction
+    if (system.getNumberOfPhases() > 1 && system.getFlowRate("kg/sec") > 0.0) {
+      return calcMixturePressureOut();
+    }
     // Use effective length (physical + fittings equivalent length)
     double effectiveLength = getEffectiveLength();
 
@@ -279,6 +316,40 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
   }
 
   /**
+   * Calculates the outlet pressure when more than one phase flows. Reading only the first phase would leave the other
+   * phases out of the friction.
+   *
+   * @return the outlet pressure in bara, or NaN when the pipe has no pressure left before the outlet
+   */
+  private double calcMixturePressureOut() {
+    double area = Math.PI / 4.0 * Math.pow(insideDiameter, 2.0);
+    HomogeneousPipeFlow mixture = new HomogeneousPipeFlow(system);
+    velocity = mixture.getVelocity(system.getPressure() * 1.0e5, area);
+    reynoldsNumber = mixture.getReynoldsNumber(insideDiameter, area);
+    frictionFactor = calcWallFrictionFactor(reynoldsNumber);
+    return mixture.getOutletPressure(inletPressure * 1.0e5, frictionFactor, getEffectiveLength(), insideDiameter, area,
+        outletElevation - inletElevation) / 1.0e5;
+  }
+
+  /**
+   * Sets the calculated outlet pressure on the fluid, and stops when the pipe can not carry the flow.
+   *
+   * @param outletPressure calculated outlet pressure in bara
+   * @throws IllegalStateException if no pressure is left before the outlet
+   */
+  private void acceptOutletPressure(double outletPressure) {
+    if (!(outletPressure > 0.0)) {
+      String reason = String.format(Locale.ROOT,
+          "Pipe '%s' has no pressure left before the outlet. It can not carry %.4g kg/hr from %.4g bara. "
+              + "Reduce the flow, raise the inlet pressure or use a larger diameter",
+          getName(), system.getFlowRate("kg/hr"), inletPressure);
+      throw new IllegalStateException(reason,
+          new InvalidOutputException("AdiabaticPipe", "run", "outlet pressure", "is not positive: " + outletPressure));
+    }
+    system.setPressure(outletPressure);
+  }
+
+  /**
    * Calculate the flow rate required to achieve the specified outlet pressure.
    *
    * <p>
@@ -296,33 +367,21 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
     double flowLow = originalFlowRate * 0.001;
     double flowHigh = originalFlowRate * 100.0;
 
-    system.setTotalFlowRate(flowLow, "kg/sec");
-    system.init(3);
-    system.initPhysicalProperties();
-    double pOutLow = calcPressureOut();
+    double pOutLow = calcPressureOutAtFlow(flowLow);
 
-    system.setTotalFlowRate(flowHigh, "kg/sec");
-    system.init(3);
-    system.initPhysicalProperties();
-    double pOutHigh = calcPressureOut();
+    double pOutHigh = calcPressureOutAtFlow(flowHigh);
 
     int boundIter = 0;
     while (pOutLow < pressureOut && boundIter < 20) {
       flowLow /= 10.0;
-      system.setTotalFlowRate(flowLow, "kg/sec");
-      system.init(3);
-      system.initPhysicalProperties();
-      pOutLow = calcPressureOut();
+      pOutLow = calcPressureOutAtFlow(flowLow);
       boundIter++;
     }
 
     boundIter = 0;
     while (pOutHigh > pressureOut && boundIter < 20) {
       flowHigh *= 10.0;
-      system.setTotalFlowRate(flowHigh, "kg/sec");
-      system.init(3);
-      system.initPhysicalProperties();
-      pOutHigh = calcPressureOut();
+      pOutHigh = calcPressureOutAtFlow(flowHigh);
       boundIter++;
     }
 
@@ -333,10 +392,7 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
 
     for (int i = 0; i < maxIter; i++) {
       flowMid = (flowLow + flowHigh) / 2.0;
-      system.setTotalFlowRate(flowMid, "kg/sec");
-      system.init(3);
-      system.initPhysicalProperties();
-      pOutMid = calcPressureOut();
+      pOutMid = calcPressureOutAtFlow(flowMid);
 
       double relError = Math.abs(pOutMid - pressureOut) / pressureOut;
       if (relError < tolerance) {
@@ -357,6 +413,21 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
     return system.getFlowRate("kg/sec");
   }
 
+  /**
+   * Calculates the outlet pressure for a trial flow. Setting a new flow resets the phase amounts of the fluid, so it is
+   * flashed again. Without the flash each phase would hold the whole flow.
+   *
+   * @param flowRate trial flow in kg/s
+   * @return the outlet pressure in bara as {@link #calcPressureOut()} gives it
+   */
+  private double calcPressureOutAtFlow(double flowRate) {
+    system.setTotalFlowRate(flowRate, "kg/sec");
+    new ThermodynamicOperations(system).TPflash();
+    system.init(3);
+    system.initPhysicalProperties();
+    return calcPressureOut();
+  }
+
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
@@ -374,7 +445,7 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
         oldPressure = system.getPressure();
         system.init(3);
         system.initPhysicalProperties();
-        system.setPressure(calcPressureOut());
+        acceptOutletPressure(calcPressureOut());
       } while (Math.abs(system.getPressure() - oldPressure) > 1e-2 && iter < 25);
     } else {
       calcFlow();
@@ -384,7 +455,11 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
     ThermodynamicOperations testOps = new ThermodynamicOperations(system);
     testOps.TPflash();
     if (setPressureOut) {
-      inStream.getThermoSystem().setTotalFlowRate(system.getFlowRate("kg/sec"), "kg/sec");
+      SystemInterface inletFluid = inStream.getThermoSystem();
+      inletFluid.setTotalFlowRate(system.getFlowRate("kg/sec"), "kg/sec");
+      // The new flow resets the phase amounts of the inlet fluid, so restore them.
+      new ThermodynamicOperations(inletFluid).TPflash();
+      inletFluid.initProperties();
     }
 
     // Calculate pressure drop
@@ -393,6 +468,81 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
     outStream.setThermoSystem(system);
     outStream.setCalculationIdentifier(id);
     setCalculationIdentifier(id);
+    logSinglePhaseModelWarning();
+  }
+
+  /**
+   * Logs once when the pipe starts to hold gas and liquid. A pipe in a loop or a dynamic run is calculated many times,
+   * so the message is not repeated before the pipe has been back to one phase.
+   */
+  private void logSinglePhaseModelWarning() {
+    String warning = getSinglePhaseModelWarning();
+    if (!warning.isEmpty() && !singlePhaseModelWarningLogged) {
+      logger.warn(warning);
+    }
+    singlePhaseModelWarningLogged = !warning.isEmpty();
+  }
+
+  /**
+   * Gets how much of a second phase the solved pipe holds. Gas and liquid are the two phases here: oil and water
+   * without gas count as liquid.
+   *
+   * @return volume fraction of the smaller of gas and liquid, at the end of the pipe where it is largest. 0 when the
+   * pipe has gas only or liquid only all the way, and 1 when all the fluid changes between liquid and gas
+   */
+  public double getSecondPhaseVolumeFraction() {
+    if (inStream == null || outStream == null || inStream.getThermoSystem() == null
+        || outStream.getThermoSystem() == null) {
+      return 0.0;
+    }
+    SystemInterface inletFluid = inStream.getThermoSystem();
+    SystemInterface outletFluid = outStream.getThermoSystem();
+    double inletLiquid = liquidVolumeFraction(inletFluid);
+    double outletLiquid = liquidVolumeFraction(outletFluid);
+    double secondPhase = Math.max(Math.min(inletLiquid, 1.0 - inletLiquid), Math.min(outletLiquid, 1.0 - outletLiquid));
+    if (secondPhase == 0.0 && inletLiquid != outletLiquid) {
+      double densityRatio = inletFluid.getDensity() / outletFluid.getDensity();
+      return Math.max(densityRatio, 1.0 / densityRatio) > PHASE_CHANGE_DENSITY_RATIO ? 1.0 : 0.0;
+    }
+    return secondPhase;
+  }
+
+  /**
+   * Explains why the result is not reliable when the solved pipe holds both gas and liquid.
+   *
+   * @return one sentence with the reason and one with the advice, or an empty text when the pipe has one phase
+   */
+  public String getSinglePhaseModelWarning() {
+    if (getSecondPhaseVolumeFraction() == 0.0) {
+      return "";
+    }
+    return String.format(Locale.ROOT,
+        "Pipe '%s' has gas and liquid: %.3g vol%% liquid at the inlet and %.3g vol%% at the outlet. "
+            + "%s is a model for one phase and leaves out slip and flow regime, so its pressure drop is not reliable. "
+            + "Use PipeBeggsAndBrills",
+        getName(), 100.0 * liquidVolumeFraction(inStream.getThermoSystem()),
+        100.0 * liquidVolumeFraction(outStream.getThermoSystem()), getClass().getSimpleName());
+  }
+
+  /**
+   * Gets the volume fraction of everything that is not gas.
+   *
+   * @param fluid flashed fluid
+   * @return liquid volume fraction between 0 and 1
+   */
+  private static double liquidVolumeFraction(SystemInterface fluid) {
+    double gas = 0.0;
+    double liquid = 0.0;
+    for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+      double volume = fluid.getPhase(i).getTotalVolume();
+      if (fluid.getPhase(i).getType() == PhaseType.GAS) {
+        gas += volume;
+      } else {
+        liquid += volume;
+      }
+    }
+    // Adding a zero volume keeps exactly 0 or 1 for a fluid with one phase
+    return gas == 0.0 ? 1.0 : liquid / (gas + liquid);
   }
 
   /**

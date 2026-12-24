@@ -20,7 +20,7 @@ import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.util.readwrite.EclipseFluidReadWrite;
 
 /**
- * Regression cases from NeqSim-Colab issues 231, 234 through 236, 271, 306 and 669.
+ * Regression cases from NeqSim-Colab issues 231, 234 through 236, 271, 306, 669 and 713.
  *
  * @author Even Solbraa
  * @version 1.0
@@ -116,6 +116,69 @@ class ColabProcessRegressionTest {
     assertEquals("failed", failed.getAsJsonObject("qualityGate").get("verdict").getAsString());
     JsonObject ok = JsonParser.parseString(ProcessRunner.run(PROCESS.replace('\'', '"'))).getAsJsonObject();
     assertEquals("passed", ok.getAsJsonObject("qualityGate").get("verdict").getAsString());
+  }
+
+  /**
+   * Builds a flowline case for one pipe type.
+   *
+   * @param type equipment type in the process JSON
+   * @param components component object with single quotes
+   * @return process JSON
+   */
+  private static String flowline(String type, String components) {
+    return ("{'fluid':{'model':'SRK','temperature':323.15,'pressure':60,'components':" + components
+        + ",'mixingRule':'classic'},'process':["
+        + "{'type':'Stream','name':'feed','properties':{'flowRate':[200000,'kg/hr']}},{'type':'" + type
+        + "','name':'line','inlet':'feed','properties':{'length':5000,'diameter':0.3,'pipeWallRoughness':5e-5}}]}")
+        .replace('\'', '"');
+  }
+
+  /** The short pipe names give a one-phase model, so gas and oil must fail the gate and name the right model. */
+  @Test
+  void onePhasePipeWithGasAndOilFailsTheGate() {
+    String gasAndOil = "{'methane':0.70,'ethane':0.08,'propane':0.05,'n-heptane':0.17}";
+    for (String type : new String[] {"pipe", "pipeline", "AdiabaticPipe"}) {
+      JsonObject result = JsonParser.parseString(ProcessRunner.run(flowline(type, gasAndOil))).getAsJsonObject();
+      assertEquals("success", result.get("status").getAsString(), result::toString);
+      assertEquals("failed", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+      assertEquals("pipePhases", result.getAsJsonObject("validation").get("phase").getAsString());
+      JsonObject issue = result.getAsJsonArray("validationIssues").get(0).getAsJsonObject();
+      assertEquals("SINGLE_PHASE_PIPE_MODEL", issue.get("code").getAsString());
+      assertTrue(issue.get("remediation").getAsString().contains("PipeBeggsAndBrills"));
+    }
+    assertEquals("SINGLE_PHASE_PIPE_MODEL",
+        ProcessRunner.runTyped(flowline("pipeline", gasAndOil)).getErrors().get(0).getCode());
+
+    JsonObject right = JsonParser.parseString(ProcessRunner.run(flowline("PipeBeggsAndBrills", gasAndOil)))
+        .getAsJsonObject();
+    assertEquals("passed", right.getAsJsonObject("qualityGate").get("verdict").getAsString());
+  }
+
+  /** One phase passes without a message, and a trace of liquid gives a warning on both API routes. */
+  @Test
+  void onePhasePipeGateFollowsTheLiquidAmount() {
+    JsonObject gas = JsonParser.parseString(ProcessRunner.run(flowline("pipeline", "{'methane':0.9,'ethane':0.1}")))
+        .getAsJsonObject();
+    assertEquals("passed", gas.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertFalse(gas.toString().contains("SINGLE_PHASE_PIPE_MODEL"));
+
+    String trace = flowline("pipeline", "{'methane':0.9985,'nC10':0.0015}").replace("200000", "50000");
+    JsonObject wet = JsonParser.parseString(ProcessRunner.run(trace)).getAsJsonObject();
+    assertEquals("warning", wet.getAsJsonObject("qualityGate").get("verdict").getAsString(), wet::toString);
+    assertTrue(wet.getAsJsonObject("qualityGate").get("summary").getAsString().contains("line"));
+    ApiEnvelope<ProcessResult> typed = ProcessRunner.runTyped(trace);
+    assertEquals("warning", typed.getQualityGate().get("verdict").getAsString());
+    assertTrue(typed.getWarnings().get(0).startsWith("SINGLE_PHASE_PIPE_MODEL"));
+  }
+
+  /** Every area of a plant model is checked, and the message names the area. */
+  @Test
+  void onePhasePipeIsCheckedInEachArea() {
+    String input = "{\"areas\":{\"subsea\":" + flowline("pipe", "{'methane':0.7,'n-heptane':0.3}") + "}}";
+    JsonObject result = JsonParser.parseString(ProcessRunner.run(input)).getAsJsonObject();
+    assertEquals("failed", result.getAsJsonObject("qualityGate").get("verdict").getAsString(), result::toString);
+    assertTrue(result.getAsJsonObject("qualityGate").get("summary").getAsString().startsWith("subsea: Pipe 'line'"));
+    assertEquals("SINGLE_PHASE_PIPE_MODEL", ProcessRunner.runTyped(input).getErrors().get(0).getCode());
   }
 
   /**

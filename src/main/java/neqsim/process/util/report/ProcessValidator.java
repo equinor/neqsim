@@ -12,6 +12,7 @@ import com.google.gson.GsonBuilder;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.mixer.Mixer;
+import neqsim.process.equipment.pipeline.AdiabaticPipe;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -28,6 +29,7 @@ import neqsim.process.processmodel.ProcessSystem;
  * <li>Mass balance closure around each equipment (inlet vs outlet mass flow)</li>
  * <li>Extreme temperatures or pressures that may indicate errors</li>
  * <li>Negative flow rates</li>
+ * <li>One-phase pipe models that hold both gas and liquid</li>
  * <li>Streams with zero flow</li>
  * <li>Overall process mass balance</li>
  * </ul>
@@ -159,6 +161,7 @@ public class ProcessValidator implements Serializable {
     issues.clear();
     checkStreamConditions();
     issues.addAll(valvePressureIssues(processSystem));
+    issues.addAll(singlePhasePipeIssues(processSystem));
     checkMassBalance();
     validated = true;
   }
@@ -189,6 +192,35 @@ public class ProcessValidator implements Serializable {
       }
     }
     return failures;
+  }
+
+  /**
+   * Finds pipes that use a one-phase model although the solved pipe holds both gas and liquid. The check reads the
+   * solved inlet and outlet streams and needs no extra calculation.
+   *
+   * <p>
+   * The value of each issue is the volume fraction of the smaller phase. A trace, below
+   * {@link AdiabaticPipe#TRACE_PHASE_VOLUME_FRACTION}, is a warning. More is an error, because the pressure drop can
+   * then be far too small.
+   * </p>
+   *
+   * @param process solved process
+   * @return one issue for each pipe that needs a two-phase model
+   */
+  public static List<ValidationIssue> singlePhasePipeIssues(ProcessSystem process) {
+    List<ValidationIssue> found = new ArrayList<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (unit instanceof AdiabaticPipe && unit.isActive()) {
+        AdiabaticPipe pipe = (AdiabaticPipe) unit;
+        double secondPhase = pipe.getSecondPhaseVolumeFraction();
+        if (secondPhase > 0.0) {
+          Severity severity = secondPhase < AdiabaticPipe.TRACE_PHASE_VOLUME_FRACTION ? Severity.WARNING
+              : Severity.ERROR;
+          found.add(new ValidationIssue(severity, pipe.getName(), pipe.getSinglePhaseModelWarning(), secondPhase));
+        }
+      }
+    }
+    return found;
   }
 
   /**

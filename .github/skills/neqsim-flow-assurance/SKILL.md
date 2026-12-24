@@ -1,7 +1,7 @@
 ---
 name: neqsim-flow-assurance
 description: "Flow assurance patterns for NeqSim. USE WHEN: predicting hydrate, wax, asphaltene, CO2/H2S corrosion (NORSOK M-506), mineral scale and brine mixing, valve scale drift and remediation, sulfur S8 deposition, metal-loss screening, pipeline hydraulics, DNV-RP-F109/F105/F104/F110/F114 screening, water hammer, slug flow, thermal analysis or inhibitor dosing. Code patterns plus the governing standards for every threat."
-last_verified: "2026-12-23"
+last_verified: "2026-12-24"
 ---
 
 # Flow Assurance Analysis with NeqSim
@@ -629,6 +629,9 @@ double liquidKg = pipe.getLiquidInventory("kg");            // "kg", "tonnes", "
 
 
 ### Simple Adiabatic Pipe
+
+For one phase only. With gas and liquid it leaves out slip and flow regime, so the pressure drop is too small.
+Use `PipeBeggsAndBrills` for flowlines, risers and wells.
 
 ```java
 AdiabaticPipe pipe = new AdiabaticPipe("Export Pipeline", feedStream);

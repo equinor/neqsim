@@ -1,7 +1,7 @@
 ---
 name: neqsim-capability-map
 description: "Structured inventory of NeqSim's capabilities by engineering discipline. USE WHEN: checking what NeqSim can do, planning implementations, assessing gaps for engineering tasks, or routing work to the right agent. Covers thermodynamics, process equipment, PVT, standards, mechanical design, flow assurance, safety, and economics."
-last_verified: "2026-12-23"
+last_verified: "2026-12-24"
 ---
 
 # NeqSim Capability Map
@@ -197,7 +197,7 @@ transport properties (viscosity, thermal conductivity, density).
 
 | Class | Type | Package |
 |-------|------|---------|
-| `AdiabaticPipe` | Adiabatic pipe flow | `process.equipment.pipeline` |
+| `AdiabaticPipe` | Pipe flow with one phase only; use `PipeBeggsAndBrills` for gas and liquid | `process.equipment.pipeline` |
 | `PipeBeggsAndBrills` | Beggs & Brill correlation (+ formation temperature gradient) | `process.equipment.pipeline` |
 | `PipeGray` | Gray (1974) multiphase vertical flow for gas / gas-condensate wells (Woldesemayat-Ghajar holdup option) | `process.equipment.pipeline` |
 | `VoidFractionCorrelations` | Two-phase void-fraction / gas-holdup correlations (Woldesemayat-Ghajar 2007) | `process.equipment.pipeline` |
