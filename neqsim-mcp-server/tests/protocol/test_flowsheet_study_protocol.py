@@ -214,9 +214,16 @@ def test_fail_closed_inputs(client):
     no_checks = {"model": model()}
     oversized = optimization_request()
     oversized["variables"][0]["points"] = 257
+    misspelled = product_request()
+    misspelled["constraints"][0]["maximum"] = misspelled["constraints"][0].pop("max")
+    wrong_unit = optimization_request()
+    wrong_unit["constraints"][0]["unit"] = "ppm"
     for tool, request in (
         ("checkProductSpecs", no_checks),
         ("runOptimization", oversized),
+        ("checkProductSpecs", misspelled),
+        ("runOptimization", misspelled),
+        ("runOptimization", wrong_unit),
     ):
         response = invoke(client, tool, request)
         require(

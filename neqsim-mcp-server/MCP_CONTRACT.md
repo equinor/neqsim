@@ -861,7 +861,9 @@ the same canonical `ProcessSystem` basis as the grid search. Product screening
 performs one evaluation; optimization accepts only a deterministic grid and at
 most 256 independent trials. Each accepted trial must complete without process
 warnings or errors and pass the canonical solved, completion, and unit
-mass-balance gates.
+mass-balance gates. Unknown fields, constraints without a numeric `min` or `max`
+and units that do not fit the method are refused before the first trial. Use
+`"readOnly": true` to read a value without a limit.
 
 Inventory 1.52 classifies the two process tools as `CONTRACT_TESTED` software
 contracts; neither has a qualified engineering-accuracy benchmark. Inventory

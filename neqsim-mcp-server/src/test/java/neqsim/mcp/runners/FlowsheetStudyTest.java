@@ -5,11 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.catalog.SchemaCatalog;
 
 /**
- * Screening tests on a gas compressor.
+ * Screening tests on a gas compressor, and checks that a limit in a study is used as written or refused.
  *
  * @author NeqSim Development Team
  * @version 1.0
@@ -231,5 +235,216 @@ class FlowsheetStudyTest {
     invalid.getAsJsonObject("plus").addProperty("molPct", 20.0);
     assertTrue(assertThrows(IllegalArgumentException.class, () -> FluidCharacterizationRunner.run(invalid.toString()))
         .getMessage().contains("100 mol%"));
+  }
+
+  /** Oil with a true vapour pressure of 1.09 bara at 37.8 degrees Celsius. */
+  private static final String OIL_MODEL = "{fluid:{model:'SRK',temperature:313.15,pressure:10,mixingRule:'classic',"
+      + "components:{propane:0.05,'n-butane':0.10,'n-pentane':0.15,'n-heptane':0.30,nC10:0.40}},process:["
+      + "{type:'Stream',name:'feed',properties:{flowRate:[100000,'kg/hr']}},"
+      + "{type:'Heater',name:'H',inlet:'feed',properties:{outletTemperature:[40,'C']}},"
+      + "{type:'ThrottlingValve',name:'valve',inlet:'H.outlet',properties:{outletPressure:[1.8,'bara']}},"
+      + "{type:'Separator',name:'LP',inlet:'valve.outlet'}]}";
+  private static final String TVP = "path:'LP',method:'TVP37_8Bara',outletIndex:1,";
+  private static final String GRID = "variables:[{path:'H.outletTemperature',min:40,max:80,points:3}],"
+      + "objective:[{path:'LP',method:'flowKgHr',outletIndex:1,weight:-1}]";
+
+  /**
+   * Runs a study on the common model.
+   *
+   * @param fields study fields after the model
+   * @return study result
+   */
+  private static JsonObject run(String fields) {
+    return JsonParser.parseString(FlowsheetStudy.run("{model:" + OIL_MODEL + "," + fields + "}")).getAsJsonObject();
+  }
+
+  /**
+   * Runs a product check with one constraint on the oil.
+   *
+   * @param limit limit fields of the constraint
+   * @return study result
+   */
+  private static JsonObject check(String limit) {
+    return run("constraints:[{" + TVP + limit + "}]");
+  }
+
+  /**
+   * Runs a study that must be refused.
+   *
+   * @param fields study fields after the model
+   * @return message of the refusal
+   */
+  private static String refusal(String fields) {
+    return assertThrows(IllegalArgumentException.class, () -> run(fields)).getMessage();
+  }
+
+  /**
+   * Reads the only reading of a product check.
+   *
+   * @param result study result
+   * @return reading
+   */
+  private static JsonObject reading(JsonObject result) {
+    return result.getAsJsonArray("history").get(0).getAsJsonObject().getAsJsonArray("readings").get(0)
+        .getAsJsonObject();
+  }
+
+  /**
+   * The same limit gives the same answer in every pressure unit, with value and slack in that unit.
+   *
+   * @param limit limit that the oil breaks
+   * @param unit unit of the limit
+   * @param unitsPerBar size of one bar in the unit
+   */
+  @ParameterizedTest
+  @CsvSource({"1.0, bara, 1.0", "100, kPa, 100", "14.5038, psia, 14.5038", "0.1, MPa, 0.1"})
+  void convertsPressureLimits(double limit, String unit, double unitsPerBar) {
+    JsonObject result = check("max:" + limit + ",unit:'" + unit + "'");
+    assertEquals("error", result.get("status").getAsString());
+    JsonObject reading = reading(result);
+    assertEquals(unit, reading.get("unit").getAsString());
+    assertEquals(1.09 * unitsPerBar, reading.get("value").getAsDouble(), 0.001 * unitsPerBar);
+    assertEquals(limit - reading.get("value").getAsDouble(), reading.get("maxSlack").getAsDouble(), 1e-9);
+    assertEquals("success", check("max:" + 1.2 * limit + ",unit:'" + unit + "'").get("status").getAsString());
+  }
+
+  /** Gauge pressure and Fahrenheit have an offset, which a plain factor would miss. */
+  @Test
+  void convertsUnitsWithOffset() {
+    assertEquals(1.09 - 1.01325, reading(check("max:0.1,unit:'barg'")).get("value").getAsDouble(), 0.001);
+    JsonObject spec = JsonParser.parseString("{method:'dischargeC',unit:'F'}").getAsJsonObject();
+    assertEquals(212.0, FlowsheetStudyRequest.toReportedUnit(spec, 100.0), 1e-9);
+    spec = JsonParser.parseString("{method:'shaftKW',unit:'MW'}").getAsJsonObject();
+    assertEquals(1.5, FlowsheetStudyRequest.toReportedUnit(spec, 1500.0), 1e-12);
+  }
+
+  /** Without a unit the limit is in the unit of the method, which the reading shows. */
+  @Test
+  void showsUnitOfMethod() {
+    JsonObject reading = reading(check("max:1.0"));
+    assertEquals("bara", reading.get("unit").getAsString());
+    assertEquals(-0.09, reading.get("maxSlack").getAsDouble(), 0.001);
+  }
+
+  /**
+   * A misspelled limit stops both the product check and the optimization.
+   *
+   * @param limit limit that is not understood
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"maximum:1.0", "Max:1.0", "mxx:1.0", "max:1.2,maxValue:1.0"})
+  void refusesMisspelledLimit(String limit) {
+    String constraint = "constraints:[{" + TVP + limit + "}]";
+    for (String fields : new String[] {constraint, constraint + "," + GRID}) {
+      String message = refusal(fields);
+      assertTrue(message.contains("constraints[0] (LP)"), message);
+      assertTrue(message.contains("Did you mean 'max'?"), message);
+    }
+  }
+
+  /**
+   * A constraint must have a limit that can be used.
+   *
+   * @param limit limit fields
+   * @param expected part of the message
+   */
+  @ParameterizedTest
+  @CsvSource(delimiter = '|', value = {"limit:1.0|Unknown field 'limit'", "unit:'bara'|Give min or max",
+      "readOnly:false|Give min or max", "readOnly:'yes'|must be true or false", "readOnly:true,max:1|Use either",
+      "max:'1.0'|must be a finite number", "max:null|must be a finite number", "min:2,max:1|min 2 is above max 1",
+      "max:1,unit:'C'|can not be used with method TVP37_8Bara", "max:1,unit:'mbar'|which gives bara",
+      "max:1,unit:5|unit must be a text", "max:1,pressureBara:50|no effect"})
+  void refusesUnusableLimit(String limit, String expected) {
+    String message = refusal("constraints:[{" + TVP + limit + "}]");
+    assertTrue(message.contains(expected), message);
+  }
+
+  /**
+   * Other parts of the request are checked in the same way.
+   *
+   * @param fields study fields
+   * @param expected part of the message
+   */
+  @ParameterizedTest
+  @CsvSource(delimiter = '|', value = {
+      "constraint:[{path:'LP',method:'TVP37_8Bara',max:1}]|Did you mean 'constraints'?",
+      "constraints:{path:'LP',method:'TVP37_8Bara',max:1}|must be a list", "constraints:[1]|must be an object",
+      "constraints:[{method:'TVP37_8Bara',max:1}]|path must be a text",
+      "constraints:[{path:'LP',method:'TVP',max:1}]|Unknown method 'TVP'",
+      "constraints:[{path:'LP.gasOutStream.pressure',max:1}]|variable path with a unit",
+      "constraints:[{path:'LP',method:'HCdew_C',max:1}]|pressureBara must be a finite number",
+      "constraints:[{path:'LP',method:'flowKgHr',max:1,unit:'t/hr'}]|which gives kg/hr",
+      "constraints:[{path:'H',method:'pressureRatio',max:4,unit:'bar'}]|a ratio without unit",
+      "constraints:[{path:'LP',method:'flowKgHr',max:1,outletIndex:-1}]|outletIndex must be"})
+  void refusesOtherMistakes(String fields, String expected) {
+    String message = refusal(fields);
+    assertTrue(message.contains(expected), message);
+  }
+
+  /** Objective terms and variables must not have a scale that would be ignored. */
+  @Test
+  void refusesUnclearObjectiveAndBounds() {
+    String term = "weight:-1";
+    assertTrue(refusal(GRID.replace(term, "wieght:-1")).contains("Did you mean 'weight'?"));
+    assertTrue(refusal(GRID.replace(term, "weight:-1,priceKey:'oil'")).contains("either weight or priceKey"));
+    assertTrue(refusal("objective:[{path:'H',method:'dutyKW',unit:'MW',weight:1}]").contains("Use kW"));
+    assertTrue(refusal(GRID.replace("points:3", "points:3,unit:'K'")).contains("not \"K\""));
+    assertTrue(refusal(GRID.replace("points:3", "point:3")).contains("Did you mean 'points'?"));
+    assertEquals("success", run(GRID.replace("points:3", "points:3,unit:'C'")).get("status").getAsString());
+  }
+
+  /** The optimization follows a limit in kPa, and picks the coolest allowed heater setting. */
+  @Test
+  void optimizesWithConvertedLimit() {
+    for (String limit : new String[] {"max:1.07", "max:107,unit:'kPa'"}) {
+      JsonObject result = run(GRID + ",constraints:[{" + TVP + limit + "}]");
+      assertEquals("success", result.get("status").getAsString(), result.toString());
+      assertEquals(60.0, result.getAsJsonObject("best").getAsJsonObject("settings")
+          .getAsJsonArray("H.outletTemperature").get(0).getAsDouble(), result.toString());
+    }
+  }
+
+  /** A study without a feasible point tells which limit failed and how close it came. */
+  @Test
+  void summarizesFailedLimits() {
+    JsonObject result = run(
+        GRID + ",constraints:[{" + TVP + "max:0.01},{path:'LP',method:'flowKgHr',outletIndex:1,min:1}]");
+    assertEquals("No feasible evaluated point", result.get("error").getAsString());
+    JsonObject vapourPressure = result.getAsJsonArray("constraintSummary").get(0).getAsJsonObject();
+    assertEquals(3, vapourPressure.get("evaluatedTrials").getAsInt());
+    assertEquals(3, vapourPressure.get("failedTrials").getAsInt());
+    double lowest = Double.POSITIVE_INFINITY;
+    for (int i = 0; i < 3; i++) {
+      lowest = Math.min(lowest, result.getAsJsonArray("history").get(i).getAsJsonObject().getAsJsonArray("readings")
+          .get(0).getAsJsonObject().get("value").getAsDouble());
+    }
+    assertEquals(lowest, vapourPressure.get("closestValue").getAsDouble());
+    assertEquals(0, result.getAsJsonArray("constraintSummary").get(1).getAsJsonObject().get("failedTrials").getAsInt());
+  }
+
+  /** Reading a value without a limit is possible, but only when asked for, and it is not presented as a check. */
+  @Test
+  void readsWithoutLimit() {
+    JsonObject result = check("readOnly:true,name:'Oil TVP'");
+    assertEquals("success", result.get("status").getAsString());
+    assertEquals(1.09, reading(result).get("value").getAsDouble(), 0.001);
+    assertTrue(result.get("warning").getAsString().contains("No limit was given"));
+    assertFalse(check("max:2").has("warning"));
+  }
+
+  /** The published schema names the same fields as the check. */
+  @Test
+  void schemaListsAllowedFields() {
+    JsonObject schema = JsonParser.parseString(SchemaCatalog.getSchema("run_optimization", "input")).getAsJsonObject();
+    JsonObject study = schema.getAsJsonObject("properties").getAsJsonObject("studyJson");
+    assertFalse(study.get("additionalProperties").getAsBoolean());
+    for (String collection : new String[] {"variables", "constraints", "objective"}) {
+      JsonObject item = study.getAsJsonObject("properties").getAsJsonObject(collection).getAsJsonObject("items");
+      assertFalse(item.get("additionalProperties").getAsBoolean());
+      String message = refusal(collection + ":[{zzzzzzzz:1}]");
+      String[] allowed = message.substring(message.indexOf("Allowed fields: ") + 16).split(", ");
+      assertEquals(new java.util.TreeSet<String>(java.util.Arrays.asList(allowed)),
+          new java.util.TreeSet<String>(item.getAsJsonObject("properties").keySet()));
+    }
   }
 }

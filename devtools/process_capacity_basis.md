@@ -87,12 +87,25 @@ Keep numeric prices for column reboilers, shaft work and other equipment.
 
 For checkProductSpecs omit variables and objective. Each constraints entry
 selects a unit by path and optionally a zero-based outletIndex (default 0).
-Omit min/max for readback. TVP37_8Bara is bubble pressure at 37.8 °C.
+Give min, max or both as numbers. Use "readOnly": true instead to read a value
+without a limit. A constraint with neither is refused. TVP37_8Bara is bubble pressure at 37.8 °C.
 VPCR4_37_8Bara uses ASTM D6377 VPCR4, distinct from ASTM D323.
 CCT_C and CCB_bara use the PT envelope. HCdew_C and waterDew_C require
 pressureBara. ISO6976_WI_MJ_m3_0_15 is superior real-gas Wobbe at 0 °C
 volume and 15 °C combustion. CO2_molPct uses the overall wet composition.
 For automation readbacks use a variable path and unit instead of method.
+
+Limits are in the unit of the method (bara, C, kW, kg/hr, mol%, MJ/m3) unless
+the constraint has its own unit. {"method":"TVP37_8Bara","max":100,"unit":"kPa"}
+is the same limit as max 1.0 bara. Pressure, temperature and power are converted,
+and value, slack and unit in the reading then use the given unit. Any other unit
+is refused. Weights and prices always apply to the unit of the method.
+
+Unknown field names are refused before the first trial, in the study and in each
+variable, constraint and objective term. For example, "maximum" gives an error
+that suggests "max". Use name or description for notes. When no point is
+feasible, constraintSummary shows for each constraint how many trials were
+evaluated and failed, and the value closest to the limit.
 
 ## Equipment and cost
 
