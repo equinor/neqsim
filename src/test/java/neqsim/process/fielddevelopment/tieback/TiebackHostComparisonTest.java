@@ -61,8 +61,7 @@ class TiebackHostComparisonTest {
    * @return field concept
    */
   private static FieldConcept concept(ReservoirInput.Builder reservoir, double rate, String unit, double tiebackKm) {
-    return FieldConcept.builder("Find")
-        .reservoir(reservoir.reservoirPressure(350.0).reservoirTemperature(90.0).build())
+    return FieldConcept.builder("Find").reservoir(reservoir.reservoirPressure(350.0).reservoirTemperature(90.0).build())
         .wells(WellsInput.builder().producerCount(4).ratePerWell(rate, unit).tubeheadPressure(180.0).build())
         .infrastructure(InfrastructureInput.subseaTieback().tiebackLength(tiebackKm).waterDepth(350.0).build()).build();
   }
@@ -120,8 +119,7 @@ class TiebackHostComparisonTest {
         () -> evaluateNear(concept(gas(30.0, "GSm3"), 50.0, "MMscf/d", 0.0)));
     assertTrue(error.getMessage().contains("MMscf/d"));
     // An oil rate says nothing about how much gas a gas field delivers.
-    assertThrows(IllegalArgumentException.class,
-        () -> evaluateNear(concept(gas(30.0, "GSm3"), 5000.0, "bbl/d", 0.0)));
+    assertThrows(IllegalArgumentException.class, () -> evaluateNear(concept(gas(30.0, "GSm3"), 5000.0, "bbl/d", 0.0)));
     assertThrows(IllegalArgumentException.class,
         () -> evaluateNear(concept(ReservoirInput.blackOil(), 5.0, "kbbl/d", 0.0)));
     assertThrows(IllegalArgumentException.class,
@@ -185,8 +183,7 @@ class TiebackHostComparisonTest {
 
   @Test
   void assumedDiscoveryLocationIsReported() {
-    TiebackReport report = new TiebackAnalyzer().analyze(concept(gas(30.0, "GSm3"), 1.5, "MSm3/d", 30.0),
-        nearAndFar());
+    TiebackReport report = new TiebackAnalyzer().analyze(concept(gas(30.0, "GSm3"), 1.5, "MSm3/d", 30.0), nearAndFar());
 
     // The discovery is assumed 30 km north of the first host, which is 40 km south of the second.
     assertEquals(30.0, report.getOptionByHost("Near").getDistanceKm(), 1.0e-6);
