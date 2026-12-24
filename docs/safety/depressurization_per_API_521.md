@@ -51,6 +51,26 @@ double peakKgPerS = Collections.max(result.massFlowKgPerS);    // for flare netw
 The back pressure is in Pa and the result pressures are in bara. The simulator scales the fluid
 to the vessel volume. `run()` changes the fluid, so clone it first if you need the start state.
 
+### Check that the simulation was completed
+
+Every reported state has the vessel volume and the energy from the balance above. If a flash fails, the
+simulator halves the time step, up to six times. If it still fails, the simulation stops:
+
+```java
+if (!result.isCompleted()) {
+  System.out.println(result.failureReason); // when it stopped, and the last pressure and temperature
+}
+```
+
+`halfPressureCriterionMet` and `sevenBargCriterionMet` are then `false` and mean "not evaluated", and
+`summary()` says so. The points before the stop are solved states and can be used, also
+`timeToHalfPressure`. A common reason is CO₂ that reaches its triple point (5.2 bara, -56.6 °C), where dry
+ice forms. The model has no solid phase. `vuFlashFallbackCount` is the number of repeated steps.
+
+A vessel can hold a pure liquid, such as CO₂, propane, ammonia or LNG. The pressure first falls quickly to
+the boiling point and then slowly while the liquid boils. The time step is divided automatically while the
+vapour space is very small.
+
 For a fire case, set the heat input before `run()`:
 
 ```java
