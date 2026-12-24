@@ -74,6 +74,9 @@ examples illustrate why:
 - `GasTurbineUnit` is inactive in steady mode. In dynamic mode, `isShaftConfigured()` checks for a configured
   governor and shaft, specification, fuel connection and synchronized compressor loads with positive finite
   rotor inertias and no conflicting steady overrides. Activation does not validate the running map or fuel quality.
+- `ElectricMotor` with connected compressors is inactive in steady mode. In dynamic mode, `isShaftConfigured()` checks for
+  a performance model, a configured shaft and compressors with inertia and speeds that match the gear ratios. A motor
+  that is used only through energy ports remains `UNVERIFIED`.
 - `HeatExchanger` enters its wall-energy transient path only when `dynamicModelEnabled` is true and both wall mass and
   heat-transfer area are positive. Requesting dynamic mode while those prerequisites are missing is reported as
   `INCOMPLETE_CONFIGURATION` and blocks strict preflight.

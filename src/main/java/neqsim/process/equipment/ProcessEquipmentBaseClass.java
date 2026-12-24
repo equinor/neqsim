@@ -434,6 +434,17 @@ public abstract class ProcessEquipmentBaseClass extends SimulationBaseClass
   }
 
   /**
+   * Checks whether a caller has connected a stream to a named port. The first port of an equipment is also connected to
+   * an internal default stream, which this method does not count.
+   *
+   * @param portName port name
+   * @return {@code true} when a caller has connected a stream
+   */
+  protected final boolean isEnergyPortExternallyConnected(String portName) {
+    return externallyConnectedEnergyPorts.contains(portName);
+  }
+
+  /**
    * Connects an energy stream to a named port and marks it as externally connected.
    *
    * @param portName port name
