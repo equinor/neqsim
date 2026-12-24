@@ -364,6 +364,9 @@ Heater, Cooler, HeatExchanger, Mixer, Splitter, Valve, Pump, DistillationColumn,
 AdiabaticPipe, PipeBeggsAndBrills, Recycle, Adjuster, and more.
 
 **Outlet port selectors:** `<name>.gasOut`, `<name>.liquidOut`, `<name>.oilOut`, `<name>.waterOut`
+(the last two on three-phase separators only). `validateInput` and `runProcess` refuse a port that
+the unit does not have (`UNKNOWN_OUTLET_PORT`) and two feeds to a unit with one inlet
+(`TOO_MANY_INLETS`). A feed that nothing uses gives the warning `UNUSED_FEED`.
 
 **Multiple fluids:** Use `"fluids"` (plural) with `"fluidRef"` on each stream.
 

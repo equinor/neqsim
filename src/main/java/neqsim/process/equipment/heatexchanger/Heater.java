@@ -1181,7 +1181,7 @@ public class Heater extends TwoPortEquipment
     double maxUtil = 0.0;
     for (neqsim.process.equipment.capacity.CapacityConstraint c : getCapacityConstraints().values()) {
       double util = c.getUtilization();
-      if (!Double.isNaN(util) && util > maxUtil) {
+      if (c.isEnabled() && !Double.isNaN(util) && util > maxUtil) {
         maxUtil = util;
         bottleneck = c;
       }
@@ -1193,7 +1193,7 @@ public class Heater extends TwoPortEquipment
   @Override
   public boolean isCapacityExceeded() {
     for (neqsim.process.equipment.capacity.CapacityConstraint c : getCapacityConstraints().values()) {
-      if (c.isViolated()) {
+      if (c.isEnabled() && c.isViolated()) {
         return true;
       }
     }
@@ -1204,7 +1204,7 @@ public class Heater extends TwoPortEquipment
   @Override
   public boolean isHardLimitExceeded() {
     for (neqsim.process.equipment.capacity.CapacityConstraint c : getCapacityConstraints().values()) {
-      if (c.isHardLimitExceeded()) {
+      if (c.isEnabled() && c.isHardLimitExceeded()) {
         return true;
       }
     }
@@ -1217,7 +1217,7 @@ public class Heater extends TwoPortEquipment
     double maxUtil = 0.0;
     for (neqsim.process.equipment.capacity.CapacityConstraint c : getCapacityConstraints().values()) {
       double util = c.getUtilization();
-      if (!Double.isNaN(util)) {
+      if (c.isEnabled() && !Double.isNaN(util)) {
         maxUtil = Math.max(maxUtil, util);
       }
     }

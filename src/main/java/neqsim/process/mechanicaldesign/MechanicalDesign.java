@@ -38,6 +38,8 @@ import neqsim.process.mechanicaldesign.designstandards.SeparatorDesignStandard;
 import neqsim.process.mechanicaldesign.designstandards.StandardRegistry;
 import neqsim.process.mechanicaldesign.designstandards.StandardSelection;
 import neqsim.process.mechanicaldesign.designstandards.StandardType;
+import neqsim.process.sandmanagement.DnvO501ErosionModel;
+import neqsim.process.sandmanagement.ErosionMaterial;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 import neqsim.util.unit.PressureUnit;
 import neqsim.util.unit.TemperatureUnit;
@@ -115,6 +117,26 @@ public class MechanicalDesign implements java.io.Serializable {
   public double maxDesignVelocity = 0.0;
   /** Maximum design pressure drop in bara. */
   public double maxDesignPressureDrop = 0.0;
+  /** Allowable sand erosion rate in mm/year, zero when not given. */
+  private double maxDesignErosionRate = 0.0;
+  /** API RP 14E C-factor on the US customary basis, zero when not given. */
+  private double maxDesignErosionalCFactor = 0.0;
+  /** Minimum mixture velocity for sand transport in m/s, zero when not given. */
+  private double minDesignSandTransportVelocity = 0.0;
+  /** Sand mass rate in kg/s, null when not given. */
+  private Double sandRateKgPerS;
+  /** Sand content in ppm by weight, null when not given. */
+  private Double sandContentPpmW;
+  /** Sand particle diameter in m, null to use the erosion model default. */
+  private Double sandParticleDiameter;
+  /** Radius of the tightest bend in inner diameters, null when not given. */
+  private Double erosionBendRadiusRatio;
+  /** Angle choke gallery radius, gap and effective height in m, null when not given. */
+  private double[] erosionChokeGallery;
+  /** Flow diameter in m for units without a diameter of their own, null when not given. */
+  private Double erosionFlowDiameter;
+  /** Material exposed to erosion. */
+  private ErosionMaterial erosionMaterial = ErosionMaterial.CARBON_STEEL;
 
   public void setMaxDesignPower(double maxDesignPower) {
     this.maxDesignPower = maxDesignPower;
@@ -308,7 +330,372 @@ public class MechanicalDesign implements java.io.Serializable {
             return getOperatingPressureDrop();
           }
         });
+    addSurfaceIntegrityConstraints(constraints);
     return constraints;
+  }
+
+  /**
+   * Adds the constraints for declared design pressure and temperature, erosional velocity, sand transport velocity and
+   * sand erosion rate. Each one is added only when its input has been given. Velocity and erosion are evaluated at the
+   * inlet and outlet streams of the equipment.
+   *
+   * @param constraints the list to add to
+   */
+  private void addSurfaceIntegrityConstraints(List<CapacityConstraint> constraints) {
+    if (processEquipment == null) {
+      return;
+    }
+    // getDesignConditions() creates an empty holder, which blocks transient snapshots, so check before reading.
+    DesignConditions conditions = processEquipment.hasDesignConditions() ? processEquipment.getDesignConditions()
+        : null;
+    if (conditions != null && conditions.isDesignPressureSet()) {
+      addHardRating(constraints, "design pressure", "bara", conditions.getDesignPressure(),
+          () -> getHighestStreamPressure());
+    }
+    if (conditions != null && conditions.isMaxDesignTemperatureSet()) {
+      addHardRating(constraints, "design temperature", "C", conditions.getMaxDesignTemperature(),
+          () -> getHighestStreamTemperature());
+    }
+    if (maxDesignErosionalCFactor > 0.0) {
+      // Same US customary to SI conversion as PipeBeggsAndBrills.setApiRp14eCFactor.
+      final double cSi = maxDesignErosionalCFactor * Math.sqrt(0.45359237 / 0.3048);
+      addDesignConstraint(constraints, "design erosional velocity", "-", 1.0, getErosionalVelocityRatio(cSi),
+          () -> getErosionalVelocityRatio(cSi));
+    }
+    if (minDesignSandTransportVelocity > 0.0 && Double.isFinite(getLowestMixtureVelocity())) {
+      constraints
+          .add(new CapacityConstraint("design sand transport velocity", "m/s", CapacityConstraint.ConstraintType.SOFT)
+              .setMinValue(minDesignSandTransportVelocity).setSeverity(CapacityConstraint.ConstraintSeverity.SOFT)
+              .setDataSource("mechanicalDesign")
+              .setDescription("Lowest mixture velocity vs minimum velocity for sand transport")
+              .setValueSupplier(() -> getLowestMixtureVelocity()));
+    }
+    if (maxDesignErosionRate > 0.0 && (sandRateKgPerS != null || sandContentPpmW != null)) {
+      addDesignConstraint(constraints, "design erosion rate", "mm/year", maxDesignErosionRate, getSandErosionRate(),
+          () -> getSandErosionRate());
+    }
+  }
+
+  /**
+   * Adds a hard rating constraint.
+   *
+   * @param constraints the list to add to
+   * @param name constraint name
+   * @param unit unit of the rating
+   * @param rating rated value; only used when greater than zero
+   * @param supplier live operating value
+   */
+  private void addHardRating(List<CapacityConstraint> constraints, String name, String unit, double rating,
+      DoubleSupplier supplier) {
+    if (rating > 0.0 && Double.isFinite(supplier.getAsDouble())) {
+      constraints.add(new CapacityConstraint(name, unit, CapacityConstraint.ConstraintType.HARD).setDesignValue(rating)
+          .setMaxValue(rating).setDataSource("designConditions").setDescription("Operating value vs " + name)
+          .setValueSupplier(supplier));
+    }
+  }
+
+  /**
+   * Gets the inlet and outlet streams of the equipment that carry a fluid.
+   *
+   * @return streams with a fluid
+   */
+  private List<StreamInterface> getConnectedStreams() {
+    List<StreamInterface> streams = new ArrayList<StreamInterface>();
+    if (processEquipment != null) {
+      streams.addAll(processEquipment.getInletStreams());
+      streams.addAll(processEquipment.getOutletStreams());
+    }
+    for (int i = streams.size() - 1; i >= 0; i--) {
+      if (streams.get(i) == null || streams.get(i).getFluid() == null) {
+        streams.remove(i);
+      }
+    }
+    return streams;
+  }
+
+  /**
+   * Gets the highest inlet or outlet pressure.
+   *
+   * @return pressure in bara, or NaN without streams
+   */
+  private double getHighestStreamPressure() {
+    double max = Double.NaN;
+    for (StreamInterface stream : getConnectedStreams()) {
+      double value = stream.getPressure("bara");
+      max = Double.isNaN(max) || value > max ? value : max;
+    }
+    return max;
+  }
+
+  /**
+   * Gets the highest inlet or outlet temperature.
+   *
+   * @return temperature in Celsius, or NaN without streams
+   */
+  private double getHighestStreamTemperature() {
+    double max = Double.NaN;
+    for (StreamInterface stream : getConnectedStreams()) {
+      double value = stream.getTemperature("C");
+      max = Double.isNaN(max) || value > max ? value : max;
+    }
+    return max;
+  }
+
+  /**
+   * Gets the flow diameter used for velocity and erosion. Designs of equipment with a diameter of their own override
+   * this.
+   *
+   * @return inner diameter in m, or NaN when unknown
+   */
+  protected double getFlowDiameter() {
+    return erosionFlowDiameter == null ? Double.NaN : erosionFlowDiameter;
+  }
+
+  /**
+   * Builds the DNV-RP-O501 model for the state of one stream.
+   *
+   * @param stream stream giving the fluid state
+   * @return model, or null without a diameter, without flow or with an unsupported phase
+   */
+  private DnvO501ErosionModel createFlowModel(StreamInterface stream) {
+    double diameter = getFlowDiameter();
+    if (!(diameter > 0.0)) {
+      return null;
+    }
+    DnvO501ErosionModel model = new DnvO501ErosionModel();
+    try {
+      model.setFromFluid(stream.getFluid(), diameter);
+    } catch (IllegalArgumentException | IllegalStateException ex) {
+      logger.debug("No velocity or erosion evaluation for stream {}: {}", stream.getName(), ex.getMessage());
+      return null;
+    }
+    return model;
+  }
+
+  /**
+   * Gets the worst ratio of mixture velocity to API RP 14E erosional velocity.
+   *
+   * @param cFactorSi C-factor on the SI basis
+   * @return velocity ratio, or NaN when it cannot be evaluated
+   */
+  protected double getErosionalVelocityRatio(double cFactorSi) {
+    double max = Double.NaN;
+    for (StreamInterface stream : getConnectedStreams()) {
+      DnvO501ErosionModel model = createFlowModel(stream);
+      if (model != null) {
+        double ratio = model.getMixtureVelocity() * Math.sqrt(model.getMixtureDensity()) / cFactorSi;
+        max = Double.isNaN(max) || ratio > max ? ratio : max;
+      }
+    }
+    return max;
+  }
+
+  /**
+   * Gets the lowest mixture velocity.
+   *
+   * @return velocity in m/s, or NaN when there is no flow to evaluate
+   */
+  protected double getLowestMixtureVelocity() {
+    double min = Double.NaN;
+    for (StreamInterface stream : getConnectedStreams()) {
+      DnvO501ErosionModel model = createFlowModel(stream);
+      if (model != null) {
+        double velocity = model.getMixtureVelocity();
+        min = Double.isNaN(min) || velocity < min ? velocity : min;
+      }
+    }
+    return min;
+  }
+
+  /**
+   * Gets the highest sand erosion rate at the inlet and outlet states.
+   *
+   * @return erosion rate in mm/year, or NaN when it cannot be evaluated
+   */
+  private double getSandErosionRate() {
+    double max = Double.NaN;
+    for (StreamInterface stream : getConnectedStreams()) {
+      DnvO501ErosionModel model = createFlowModel(stream);
+      if (model == null) {
+        continue;
+      }
+      model.setMaterial(erosionMaterial);
+      if (sandParticleDiameter != null) {
+        model.setParticleDiameter(sandParticleDiameter);
+      }
+      if (sandContentPpmW != null) {
+        model.setSandConcentrationPpmW(sandContentPpmW);
+      } else {
+        model.setSandRateKgPerS(sandRateKgPerS);
+      }
+      try {
+        double rate = calcErosionRate(model);
+        max = Double.isNaN(max) || rate > max ? rate : max;
+      } catch (IllegalArgumentException | IllegalStateException ex) {
+        logger.warn("Sand erosion could not be evaluated for {}: {}", processEquipment.getName(), ex.getMessage());
+      }
+    }
+    return max;
+  }
+
+  /**
+   * Evaluates the governing erosion component. The default is a choke gallery when its geometry is given, otherwise a
+   * straight pipe and, when a bend radius is given, a bend.
+   *
+   * @param model erosion model with flow and sand set
+   * @return erosion rate in mm/year, or NaN when no component applies
+   */
+  protected double calcErosionRate(DnvO501ErosionModel model) {
+    if (erosionChokeGallery != null) {
+      double diameter = getFlowDiameter();
+      double flow = model.getMixtureVelocity() * Math.PI / 4.0 * diameter * diameter;
+      return model.chokeGallery(erosionChokeGallery[0], erosionChokeGallery[1], erosionChokeGallery[2], flow)
+          .getAnnualLossMmPerYear();
+    }
+    double rate = model.straightPipe().getAnnualLossMmPerYear();
+    if (erosionBendRadiusRatio != null) {
+      rate = Math.max(rate, model.bend(erosionBendRadiusRatio).getAnnualLossMmPerYear());
+    }
+    return rate;
+  }
+
+  /**
+   * Checks that a sand handling input is a finite number that is not negative.
+   *
+   * @param value input value
+   * @param name input name
+   * @return the value
+   * @throws IllegalArgumentException when the value is negative, infinite or not a number
+   */
+  private static double requireNonNegative(double value, String name) {
+    if (!(value >= 0.0) || Double.isInfinite(value)) {
+      throw new IllegalArgumentException(name + " must be finite and nonnegative");
+    }
+    return value;
+  }
+
+  /**
+   * Sets the allowable sand erosion rate.
+   *
+   * @param mmPerYear allowable wall loss in mm/year, zero to disable
+   */
+  public void setMaxDesignErosionRate(double mmPerYear) {
+    this.maxDesignErosionRate = requireNonNegative(mmPerYear, "allowable erosion rate");
+  }
+
+  /**
+   * Gets the allowable sand erosion rate.
+   *
+   * @return allowable wall loss in mm/year, zero when not given
+   */
+  public double getMaxDesignErosionRate() {
+    return maxDesignErosionRate;
+  }
+
+  /**
+   * Sets the API RP 14E C-factor for the erosional velocity constraint.
+   *
+   * @param cFactor C-factor on the ft/s and lb/ft3 basis, typically 100, zero to disable
+   */
+  public void setMaxDesignErosionalCFactor(double cFactor) {
+    this.maxDesignErosionalCFactor = requireNonNegative(cFactor, "C-factor");
+  }
+
+  /**
+   * Sets the minimum mixture velocity that keeps sand moving.
+   *
+   * @param velocity minimum velocity in m/s, zero to disable
+   */
+  public void setMinDesignSandTransportVelocity(double velocity) {
+    this.minDesignSandTransportVelocity = requireNonNegative(velocity, "transport velocity");
+  }
+
+  /**
+   * Sets a constant sand mass rate.
+   *
+   * @param kgPerS sand rate in kg/s
+   */
+  public void setSandRateKgPerS(double kgPerS) {
+    this.sandRateKgPerS = requireNonNegative(kgPerS, "sand rate");
+    this.sandContentPpmW = null;
+  }
+
+  /**
+   * Sets the sand content, so that the sand rate follows the production rate.
+   *
+   * @param ppmW sand content in parts per million by weight of the mixture
+   */
+  public void setSandContentPpmW(double ppmW) {
+    this.sandContentPpmW = requireNonNegative(ppmW, "sand content");
+    this.sandRateKgPerS = null;
+  }
+
+  /**
+   * Sets the average sand particle diameter. The erosion model default is 250 micrometre.
+   *
+   * @param diameterM particle diameter in m
+   */
+  public void setSandParticleDiameter(double diameterM) {
+    this.sandParticleDiameter = requireNonNegative(diameterM, "particle diameter");
+  }
+
+  /**
+   * Sets the radius of the tightest bend.
+   *
+   * @param radiusOverDiameter bend radius in number of inner diameters
+   */
+  public void setErosionBendRadiusRatio(double radiusOverDiameter) {
+    this.erosionBendRadiusRatio = requireNonNegative(radiusOverDiameter, "bend radius ratio");
+  }
+
+  /**
+   * Gets the radius of the tightest bend.
+   *
+   * @return bend radius in number of inner diameters, NaN when not given
+   */
+  public double getErosionBendRadiusRatio() {
+    return erosionBendRadiusRatio == null ? Double.NaN : erosionBendRadiusRatio;
+  }
+
+  /**
+   * Sets the gallery geometry of an angle choke, which then governs the erosion rate.
+   *
+   * @param galleryRadiusM radius of curvature of the gallery in m
+   * @param gapM gap between cage and choke body in m
+   * @param effectiveHeightM effective gallery height in m
+   */
+  public void setErosionChokeGallery(double galleryRadiusM, double gapM, double effectiveHeightM) {
+    this.erosionChokeGallery = new double[] {galleryRadiusM, gapM, effectiveHeightM};
+  }
+
+  /**
+   * Tells whether choke gallery geometry has been given.
+   *
+   * @return true when the gallery geometry is set
+   */
+  protected boolean hasErosionChokeGallery() {
+    return erosionChokeGallery != null;
+  }
+
+  /**
+   * Sets the flow diameter for units without a diameter of their own, such as chokes and jumpers.
+   *
+   * @param diameterM inner diameter in m
+   */
+  public void setErosionFlowDiameter(double diameterM) {
+    this.erosionFlowDiameter = requireNonNegative(diameterM, "flow diameter");
+  }
+
+  /**
+   * Sets the material exposed to erosion.
+   *
+   * @param material target material, carbon steel by default
+   */
+  public void setErosionMaterial(ErosionMaterial material) {
+    if (material == null) {
+      throw new IllegalArgumentException("Missing material");
+    }
+    this.erosionMaterial = material;
   }
 
   /**

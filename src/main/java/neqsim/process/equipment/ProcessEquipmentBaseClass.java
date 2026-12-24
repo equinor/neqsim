@@ -312,6 +312,12 @@ public abstract class ProcessEquipmentBaseClass extends SimulationBaseClass
 
   /** {@inheritDoc} */
   @Override
+  public boolean hasDesignConditions() {
+    return designConditions != null && !designConditions.isEmpty();
+  }
+
+  /** {@inheritDoc} */
+  @Override
   public void setDesignConditions(neqsim.process.mechanicaldesign.DesignConditions designConditions) {
     this.designConditions = designConditions;
   }
@@ -1220,7 +1226,9 @@ public abstract class ProcessEquipmentBaseClass extends SimulationBaseClass
       MechanicalDesign design = getMechanicalDesign();
       if (design != null) {
         List<CapacityConstraint> derived = design.getDesignCapacityConstraints();
-        if (derived != null) {
+        if (derived != null && !derived.isEmpty()) {
+          // Pipes create their built-in constraints only while their map is empty, so create them before adding.
+          getCapacityConstraints();
           for (CapacityConstraint constraint : derived) {
             if (constraint != null) {
               addCapacityConstraint(constraint);

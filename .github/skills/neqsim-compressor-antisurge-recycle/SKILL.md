@@ -830,6 +830,8 @@ report = shaft.getOperatingReport()     # per member: speed, power, surge/stonew
 - `neqsim.process.equipment.compressor.CompressorChartGenerator` —
   `setChartType(...)`, `enableAdvancedCorrections(...)`,
   `generateCompressorChart(...)`.
+- `neqsim.process.equipment.compressor.AntiSurgeValveSizing` — sizes the recycle valve
+  from the surge points of all speed lines (IEC 60534-2-1), and checks an installed valve.
 - `neqsim.process.equipment.compressor.AntiSurgeRecycleCalculator` — preferred
   steady-state recycle helper for charted compressors
   (`setSurgeControlMargin`, `setRecycleCoolerTemperature`, `solve`).

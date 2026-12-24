@@ -9,8 +9,8 @@ records acceptance when merged into the default branch. Historical proposals
 merged under the earlier process require an explicit reconciliation; their
 original merges did not establish acceptance. NRC-4707 is accepted by the merge
 of [reconciliation PR #6288](https://github.com/equinor/neqsim/pull/6288).
-Other proposals remain proposed. Acceptance is architectural agreement, not
-engineering-method qualification.
+NRC-5372 is accepted on merge of its implementing pull request. Acceptance is
+architectural agreement, not engineering-method qualification.
 
 | Proposal | Recorded status | Scope |
 | --- | --- | --- |
@@ -20,5 +20,5 @@ engineering-method qualification.
 | [NRC-3144: Default Pitzer parameter catalog](3144-default-pitzer-parameter-catalog.md) | PROPOSED | Qualified catalog selection and migration boundary |
 | [NRC-3860: Source-term platform](3860-source-term-platform.md) | PROPOSED | Model-explicit release physics and safety-simulator exchange |
 | [NRC-4707: Safety Shutdown conservative acoustic inventory](4707-conservative-acoustic-inventory.md) | ACCEPTED | Cell characteristics, physical balance diagnostics and checkpoint migration |
-| [NRC-5372: Retire the legacy PropertyGenerator API](5372-property-generator-removal.md) | PROPOSED | Major-version API removal, property mapping and migration gates |
+| [NRC-5372: Retire the legacy PropertyGenerator API](5372-property-generator-removal.md) | ACCEPTED | Major-version API removal, property mapping and migration gates |
 | [NRC-5953: NeqSim 4.0 Java 17 library and MCP distribution](5953-java-17-core-and-mcp.md) | PROPOSED | Runtime boundaries, published artifacts and migration from Java 8 |

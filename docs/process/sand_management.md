@@ -111,6 +111,30 @@ multiphase lines, accumulation over time, restart and pigging, use the
 [two-fluid sand transport study](pipeline-sand-transport.md) with independently supported
 deposition and pickup thresholds and exchange time for each grain class.
 
+## Utilization of risers, flowlines and chokes
+
+The inputs live on the equipment's `MechanicalDesign`, and
+`applyMechanicalDesignCapacityConstraints()` (on the equipment or the `ProcessSystem`) turns them
+into capacity constraints that follow the rate. Only checks with inputs are added. Run the process
+first, and apply after other pipe design limits have been set.
+
+```java
+riser.setDesignPressure(100.0); // FlexiblePipe; other units use getDesignConditions()
+MechanicalDesign design = riser.getMechanicalDesign();
+design.setSandContentPpmW(20.0); // or setSandRateKgPerS
+design.setMaxDesignErosionRate(0.1); // mm/year
+design.setMaxDesignErosionalCFactor(100.0); // API RP 14E, ft/s and lb/ft3 basis
+design.setMinDesignSandTransportVelocity(1.0); // m/s, user basis
+riser.applyMechanicalDesignCapacityConstraints();
+double utilization = riser.getMaxUtilization();
+```
+
+Pipes need `initMechanicalDesign()` before the design is configured. Set `setErosionFlowDiameter`
+for units without a diameter (jumpers, chokes, manifolds). A choke gets an erosion constraint only
+with `setErosionChokeGallery` or `setErosionBendRadiusRatio`. For `SimpleFlowLine`, declare design
+conditions on `getPipeline()`. External pressure, minimum design temperature and multiphase
+sand-transport velocity are not calculated.
+
 ## Limits
 
 Plain quartz-sand erosion only; mixture properties; at least 10 pipe diameters of straight upstream

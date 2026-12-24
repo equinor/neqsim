@@ -410,7 +410,7 @@ of percent.
 - `neqsim-input-validation` — pre-simulation physical bounds and component checks.
 - `neqsim-troubleshooting` — flash and process convergence recovery.
 - `neqsim-process-extraction` — JSON builder and route extraction from documents.
-  For `SimpleTEGAbsorber`, list wet gas then lean solvent in `inlets`; use
+  For `SimpleTEGAbsorber` and `SimpleAmineAbsorber`, list gas then lean solvent in `inlets`; use
   `gasOut` and `liquidOut`. Column `condenserTemperature` and `reboilerTemperature`
   accept kelvin or a value/unit pair such as `[200, "C"]`.
 - `neqsim-notebook-patterns` — executable notebook structure and devtools setup.

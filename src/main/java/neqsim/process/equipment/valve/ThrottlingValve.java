@@ -1828,6 +1828,62 @@ public class ThrottlingValve extends TwoPortEquipment
   private final java.util.Map<String, neqsim.process.equipment.capacity.CapacityConstraint> capacityConstraints = new java.util.LinkedHashMap<>();
 
   /**
+   * Calculates the flow coefficient that the current flow, pressures and fluid require, using the sizing method of the
+   * mechanical design. The result is the effective Cv, so it is compared directly with the installed full-open Cv from
+   * {@link #getCv()}. It changes with the operating point, unlike the installed Cv.
+   *
+   * @return required Cv in US units, 0 with no flow, or NaN if it cannot be calculated, for example with flow and no
+   * pressure drop
+   */
+  public double getRequiredCv() {
+    if (getInletStream() == null || getOutletStream() == null) {
+      return Double.NaN;
+    }
+    if (!(getInletStream().getFlowRate("kg/hr") > 1e-6)) {
+      return 0.0;
+    }
+    if (!(getInletStream().getPressure("bara") > getOutletStream().getPressure("bara"))) {
+      return Double.NaN;
+    }
+    try {
+      // At 100 % travel the rated coefficient of the sizing method equals the effective one.
+      Object cv = getMechanicalDesign().getValveSizingMethod().calcValveSize(100.0).get("Cv");
+      double requiredCv = ((Number) cv).doubleValue();
+      return requiredCv >= 0.0 && !Double.isInfinite(requiredCv) ? requiredCv : Double.NaN;
+    } catch (RuntimeException ex) {
+      logger.debug("Valve {}: required Cv could not be calculated: {}", getName(), ex.getMessage());
+      return Double.NaN;
+    }
+  }
+
+  /**
+   * Finds the opening at which the installed valve, with its characteristic, passes the current flow.
+   *
+   * @return opening in percent, 100 if the installed Cv is too small, or NaN if the required or installed Cv is not
+   * available
+   */
+  public double getRequiredOpening() {
+    double requiredCv = getRequiredCv();
+    double installedCv = getCv();
+    if (Double.isNaN(requiredCv) || !(installedCv > 0.0)) {
+      return Double.NaN;
+    }
+    double target = requiredCv / installedCv;
+    // Bisection: opening factors increase monotonically with travel for all characteristics.
+    double low = 0.0;
+    double high = 100.0;
+    for (int i = 0; i < 40 && target > 0.0; i++) {
+      double mid = 0.5 * (low + high);
+      if (getMechanicalDesign().getValveCharacterizationMethod().getOpeningFactor(mid) < target) {
+        low = mid;
+      } else {
+        high = mid;
+      }
+    }
+    return target > 0.0 ? high : 0.0;
+  }
+
+  /**
    * Initializes default capacity constraints for the valve.
    *
    * <p>
@@ -1836,11 +1892,12 @@ public class ThrottlingValve extends TwoPortEquipment
    * </p>
    */
   protected void initializeCapacityConstraints() {
-    // Cv utilization constraint (HARD limit) - disabled by default
+    // Cv utilization constraint (HARD limit) - enabled by autoSize
     addCapacityConstraint(new neqsim.process.equipment.capacity.CapacityConstraint("cvUtilization", "",
         neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.HARD)
         .setDesignValue(getMechanicalDesign().maxDesignCv).setWarningThreshold(0.9)
-        .setDescription("Cv utilization vs design maximum").setValueSupplier(() -> getCv()).setEnabled(false));
+        .setDescription("Cv required by the current flow and pressures vs installed Cv")
+        .setValueSupplier(this::getRequiredCv).setEnabled(false));
 
     // Volume flow constraint (DESIGN limit) - disabled by default
     addCapacityConstraint(new neqsim.process.equipment.capacity.CapacityConstraint("volumeFlow", "m3/hr",
@@ -1849,11 +1906,11 @@ public class ThrottlingValve extends TwoPortEquipment
         .setDescription("Volume flow vs design maximum")
         .setValueSupplier(() -> getOutStream() != null ? getOutStream().getFlowRate("m3/hr") : 0.0).setEnabled(false));
 
-    // Valve opening constraint (SOFT limit) - disabled by default
+    // Valve opening constraint (SOFT limit) - enabled by autoSize
     addCapacityConstraint(new neqsim.process.equipment.capacity.CapacityConstraint("valveOpening", "%",
         neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.SOFT).setDesignValue(maxValveOpening)
-        .setWarningThreshold(0.9).setDescription("Valve opening percentage").setValueSupplier(() -> percentValveOpening)
-        .setEnabled(false));
+        .setWarningThreshold(0.9).setDescription("Opening needed to pass the current flow")
+        .setValueSupplier(this::getRequiredOpening).setEnabled(false));
 
     // AIV (Acoustic-Induced Vibration) constraint - critical for control valves -
     // disabled by default
@@ -2092,6 +2149,10 @@ public class ThrottlingValve extends TwoPortEquipment
     // Clear and reinitialize capacity constraints with new design values
     capacityConstraints.clear();
     initializeCapacityConstraints();
+    // A sized valve has a known installed Cv, so these two limits are meaningful. Volume flow and AIV are screening
+    // values and stay opt-in.
+    capacityConstraints.get("cvUtilization").setEnabled(getMechanicalDesign().maxDesignCv > 0.0);
+    capacityConstraints.get("valveOpening").setEnabled(getMechanicalDesign().maxDesignCv > 0.0);
 
     autoSized = true;
   }

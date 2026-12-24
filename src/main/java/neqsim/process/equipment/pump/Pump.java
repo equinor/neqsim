@@ -1533,6 +1533,10 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
 
     // Update capacity constraints with new design values
     initializeCapacityConstraints();
+    // Enable the limits that sizing gave a design value. NPSH margin stays opt-in.
+    getCapacityConstraints().get("power").setEnabled(mechanicalDesign != null && mechanicalDesign.maxDesignPower > 0.0);
+    getCapacityConstraints().get("flowRate")
+        .setEnabled(mechanicalDesign != null && mechanicalDesign.maxDesignVolumeFlow > 0.0);
 
     autoSized = true;
     logger.info("Pump '{}' auto-sized: Design flow = {} m3/hr, Safety factor = {}", getName(), designVolumeFlow,

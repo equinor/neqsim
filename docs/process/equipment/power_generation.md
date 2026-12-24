@@ -913,6 +913,11 @@ All four core power generation equipment types (`GasTurbine`, `SteamTurbine`, `H
 | `CapacityConstrainedEquipment` | Tracks operating point vs rated capacity, detects violations |
 | `AutoSizeable` | Sets rated capacity from current operating point with a safety factor |
 
+`GasTurbineUnit` also implements `CapacityConstrainedEquipment`. It needs no rated capacity from the user: utilization is
+demanded shaft power divided by the power available at site ambient conditions, with degradation, installation losses
+and exhaust temperature limit included. The same machine therefore has higher utilization on a warm day. Operation below
+minimum stable load does not raise utilization. Check it with `isBelowMinLoad()`.
+
 ### Setting Rated Capacity
 
 Each equipment type has a rated capacity field that defines its design limit:

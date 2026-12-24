@@ -1,8 +1,8 @@
 package neqsim.thermo.phase;
 
 import java.io.Serializable;
-import neqsim.mathlib.linearalgebra.ApacheCommonsMathLinearAlgebra;
 import neqsim.mathlib.linearalgebra.LinearAlgebraOperations;
+import neqsim.mathlib.linearalgebra.OjAlgoLinearAlgebra;
 
 /**
  * Parameter-neutral conversion of acoustic measurements to volumetric compressibility.
@@ -29,7 +29,7 @@ public final class PitzerBinaryVolumetricAcousticConversion {
 
   private static final double COVARIANCE_SYMMETRY_TOLERANCE = 1.0e-12;
   private static final double CORRELATION_EIGENVALUE_TOLERANCE = 1.0e-10;
-  private static final LinearAlgebraOperations ALGEBRA = new ApacheCommonsMathLinearAlgebra();
+  private static final LinearAlgebraOperations ALGEBRA = new OjAlgoLinearAlgebra();
 
   private PitzerBinaryVolumetricAcousticConversion() {
   }
@@ -207,6 +207,15 @@ public final class PitzerBinaryVolumetricAcousticConversion {
         correlationColumn++;
       }
       correlationRow++;
+    }
+
+    // The covariance validation accepts round-off asymmetry; use its symmetric part for the PSD check.
+    for (int row = 0; row < activeCount; row++) {
+      for (int column = row + 1; column < activeCount; column++) {
+        double symmetricValue = 0.5 * correlation[row][column] + 0.5 * correlation[column][row];
+        correlation[row][column] = symmetricValue;
+        correlation[column][row] = symmetricValue;
+      }
     }
 
     double[] eigenvalues = ALGEBRA.eigenDecomposition(correlation).getEigenvalues();

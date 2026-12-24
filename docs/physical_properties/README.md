@@ -244,6 +244,8 @@ silently corrupting transport or equipment calculations.
 The package separates these responsibilities:
 
 1. `PhysicalPropertyHandler` maps phase types and model sets to property containers.
+   A GERG-2008 or EOS-CG phase has the general type `LIQUID`. It gets the aqueous container when it
+   holds more than 50 mol% water, and otherwise the oil container.
 2. `PhysicalProperties` stores the selected density, viscosity, conductivity, and diffusivity
    methods for one phase.
 3. Method packages implement individual correlations and corresponding-states models.

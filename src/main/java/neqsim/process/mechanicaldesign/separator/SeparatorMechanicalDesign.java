@@ -1260,6 +1260,28 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
   }
 
   /**
+   * Sets the tan-tan length and moves the effective lengths with it, so that retention times and other length-based
+   * results follow a changed vessel length. The liquid section keeps its unused end length (inlet device and weir), and
+   * the gas section keeps its fraction of the vessel length. Effective lengths set after this call are used as given.
+   *
+   * @param length tan-tan length in m
+   */
+  @Override
+  public void setTantanLength(double length) {
+    double oldLength = getTantanLength();
+    super.setTantanLength(length);
+    if (oldLength > 0.0 && length > 0.0 && length != oldLength) {
+      // Zero means "not set": the getters then derive the value from the tan-tan length.
+      if (effectiveLengthLiquid > 0.0) {
+        effectiveLengthLiquid = Math.max(0.0, effectiveLengthLiquid + length - oldLength);
+      }
+      if (effectiveLengthGas > 0.0) {
+        effectiveLengthGas *= length / oldLength;
+      }
+    }
+  }
+
+  /**
    * Set effective length for liquid separation.
    *
    * @param length effective length in meters

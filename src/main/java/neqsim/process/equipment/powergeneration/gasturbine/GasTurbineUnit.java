@@ -1,11 +1,16 @@
 package neqsim.process.equipment.powergeneration.gasturbine;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.TwoPortEquipment;
+import neqsim.process.equipment.capacity.CapacityConstrainedEquipment;
+import neqsim.process.equipment.capacity.CapacityConstraint;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.compressor.driver.GasTurbineDriver;
 import neqsim.process.equipment.stream.EnergyPortDirection;
@@ -44,10 +49,15 @@ import neqsim.thermo.system.SystemSrkEos;
  * double co2KgPerHr = gt.getCO2EmissionKgPerHr();
  * }</pre>
  *
+ * <p>
+ * The turbine takes part in bottleneck detection. Its utilization is demanded power divided by the power available at
+ * site ambient conditions, with degradation, installation losses and exhaust temperature limit included.
+ * </p>
+ *
  * @author neqsim
  * @version $Id: $Id
  */
-public class GasTurbineUnit extends TwoPortEquipment {
+public class GasTurbineUnit extends TwoPortEquipment implements CapacityConstrainedEquipment {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
   /** Logger object for class. */
@@ -113,6 +123,10 @@ public class GasTurbineUnit extends TwoPortEquipment {
   private boolean initialized;
   private boolean tripped;
   private double netTorque;
+
+  /** Capacity limits. The power limit is kept up to date until the user replaces or removes it. */
+  private final Map<String, CapacityConstraint> capacityConstraints = new LinkedHashMap<String, CapacityConstraint>();
+  private boolean automaticPowerLimit = true;
 
   /**
    * Configure a direct, ungeared train. Run the consumers before this unit, without independent speed control.
@@ -1327,5 +1341,92 @@ public class GasTurbineUnit extends TwoPortEquipment {
    */
   public List<PowerDemandConsumer> getPowerConsumers() {
     return new ArrayList<PowerDemandConsumer>(consumers);
+  }
+
+  // Capacity
+
+  /** {@inheritDoc} */
+  @Override
+  public Map<String, CapacityConstraint> getCapacityConstraints() {
+    if (automaticPowerLimit) {
+      double limit = spec == null ? 0.0 : availablePowerW / 1000.0;
+      CapacityConstraint power = capacityConstraints.get("power");
+      if (limit > 0.0) {
+        if (power == null) {
+          power = new CapacityConstraint("power", "kW", CapacityConstraint.ConstraintType.HARD).setWarningThreshold(0.9)
+              .setDescription("Shaft power demand vs available power at site conditions");
+          capacityConstraints.put("power", power);
+        }
+        // Renewed on each call: the limit follows the operating conditions, and suppliers are lost in process copies.
+        power.setDesignValue(limit).setMaxValue(limit).setValueSupplier(() -> demandedPowerW / 1000.0);
+      } else {
+        capacityConstraints.remove("power");
+      }
+    }
+    return Collections.unmodifiableMap(capacityConstraints);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public CapacityConstraint getBottleneckConstraint() {
+    CapacityConstraint bottleneck = null;
+    double highest = 0.0;
+    for (CapacityConstraint constraint : getCapacityConstraints().values()) {
+      double utilization = constraint.getUtilization();
+      if (constraint.isEnabled() && utilization > highest) {
+        highest = utilization;
+        bottleneck = constraint;
+      }
+    }
+    return bottleneck;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getMaxUtilization() {
+    CapacityConstraint bottleneck = getBottleneckConstraint();
+    return bottleneck == null ? 0.0 : bottleneck.getUtilization();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean isCapacityExceeded() {
+    return getCapacityConstraints().values().stream().anyMatch(c -> c.isEnabled() && c.isViolated());
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean isHardLimitExceeded() {
+    return getCapacityConstraints().values().stream().anyMatch(c -> c.isEnabled() && c.isHardLimitExceeded());
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * A constraint named "power" replaces the automatic power limit.
+   * </p>
+   */
+  @Override
+  public void addCapacityConstraint(CapacityConstraint constraint) {
+    if (constraint != null) {
+      automaticPowerLimit &= !"power".equals(constraint.getName());
+      capacityConstraints.put(constraint.getName(), constraint);
+    }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean removeCapacityConstraint(String constraintName) {
+    getCapacityConstraints();
+    automaticPowerLimit &= !"power".equals(constraintName);
+    return capacityConstraints.remove(constraintName) != null;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void clearCapacityConstraints() {
+    automaticPowerLimit = false;
+    capacityConstraints.clear();
   }
 }

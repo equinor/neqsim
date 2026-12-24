@@ -87,6 +87,19 @@ class PitzerBinaryVolumetricAcousticConversionTest extends neqsim.NeqSimTest {
     assertEquals(Math.sqrt(expectedVariance), result.getStandardUncertaintyPaInverse(), 1.0e-24);
   }
 
+  /**
+   * Covariance differences within the existing symmetry tolerance must not produce a spurious complex spectrum.
+   */
+  @Test
+  void acceptsRoundoffAsymmetryInCovariance() {
+    double[][] symmetric = diagonalCovariance(new double[] {1.0, 1.0, 1.0, 1.0, 1.0});
+    double[][] asymmetric = diagonalCovariance(new double[] {1.0, 1.0, 1.0, 1.0, 1.0});
+    asymmetric[0][1] = 1.0e-13;
+    asymmetric[1][0] = -1.0e-13;
+    assertEquals(convert(symmetric).getStandardUncertaintyPaInverse(),
+        convert(asymmetric).getStandardUncertaintyPaInverse(), 1.0e-24);
+  }
+
   @Test
   void rejectsNonPhysicalInputsAndMalformedCovariance() {
     assertThrows(IllegalArgumentException.class,

@@ -42,6 +42,11 @@ public class BubblePointPressureFlashDer extends ConstantDutyPressureFlash {
       throw new IllegalStateException(
           "No pure-component saturation pressure exists at or above the critical temperature");
     }
+    if (system.getNumberOfComponents() == 1) {
+      // Newton steps from the caller's pressure can end where the model has a single root and K is one.
+      runBaseFlash(initialPressure);
+      return;
+    }
     int iterations = 0;
     int maxNumberOfIterations = 500;
     double ytotal = 1;
