@@ -4,6 +4,7 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.fielddevelopment.concept.FieldConcept;
@@ -80,6 +81,22 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  */
 public class TiebackAnalyzer implements Serializable {
   private static final long serialVersionUID = 1000L;
+
+  /** Volume of one barrel in Sm3. */
+  private static final double SM3_PER_BARREL = 0.158987;
+
+  /** Length of one degree of latitude in km, for the earth radius used by {@link HostFacility#distanceToKm}. */
+  private static final double KM_PER_DEGREE_LATITUDE = Math.toRadians(1.0) * 6371.0;
+
+  /** Where the discovery location comes from, which decides how the route length to each host is found. */
+  private enum LocationBasis {
+    /** One host, where the tie-back length in the concept belongs to that host. */
+    SINGLE_HOST,
+    /** Several hosts and a discovery location given by the user. */
+    GIVEN,
+    /** Several hosts and a discovery location assumed from the first host. */
+    ASSUMED
+  }
 
   // ============================================================================
   // COST PARAMETERS (MUSD)
@@ -160,6 +177,13 @@ public class TiebackAnalyzer implements Serializable {
    * Options are ranked by NPV, with infeasible options marked accordingly.
    * </p>
    *
+   * <p>
+   * With more than one host, the route length is the distance between the coordinates of the discovery and of each
+   * host. The tie-back length in the concept is used for a single host, or when a location is missing.
+   * {@link TiebackOption#getDistanceBasis()} tells which one was used. Production stops at the recoverable volume of
+   * the reservoir input, and {@link TiebackOption#getProductionBasis()} tells what limits it.
+   * </p>
+   *
    * @param discovery the satellite field concept
    * @param hosts list of potential host facilities
    * @param discoveryLatitude discovery latitude in degrees
@@ -183,12 +207,31 @@ public class TiebackAnalyzer implements Serializable {
    */
   public TiebackReport analyze(FieldConcept discovery, List<HostFacility> hosts,
       Map<String, TiebackRouteNetwork> routeNetworksByHost, double discoveryLatitude, double discoveryLongitude) {
+    return analyzeHosts(discovery, hosts, routeNetworksByHost, discoveryLatitude, discoveryLongitude,
+        LocationBasis.GIVEN);
+  }
+
+  /**
+   * Evaluates every host and ranks the options.
+   *
+   * @param discovery the satellite field concept
+   * @param hosts list of potential host facilities
+   * @param routeNetworksByHost optional map from host name to route network
+   * @param discoveryLatitude discovery latitude in degrees
+   * @param discoveryLongitude discovery longitude in degrees
+   * @param severalHostsBasis where the discovery location comes from, used when there is more than one host
+   * @return comprehensive tieback report with ranked options
+   */
+  private TiebackReport analyzeHosts(FieldConcept discovery, List<HostFacility> hosts,
+      Map<String, TiebackRouteNetwork> routeNetworksByHost, double discoveryLatitude, double discoveryLongitude,
+      LocationBasis severalHostsBasis) {
+    LocationBasis locationBasis = hosts.size() > 1 ? severalHostsBasis : LocationBasis.SINGLE_HOST;
     List<TiebackOption> options = new ArrayList<TiebackOption>();
 
     for (HostFacility host : hosts) {
       TiebackRouteNetwork routeNetwork = routeNetworksByHost == null ? null : routeNetworksByHost.get(host.getName());
-      TiebackOption option = evaluateSingleTieback(discovery, host, routeNetwork, discoveryLatitude,
-          discoveryLongitude);
+      TiebackOption option = evaluateTieback(discovery, host, routeNetwork, discoveryLatitude, discoveryLongitude,
+          locationBasis);
       options.add(option);
     }
 
@@ -200,6 +243,12 @@ public class TiebackAnalyzer implements Serializable {
 
   /**
    * Analyzes tieback options using concept infrastructure input for location.
+   *
+   * <p>
+   * The discovery is placed straight north of the first host, at the tie-back length in the concept. The first host
+   * then gets that length, and the other hosts get a distance that depends on the assumed direction. Give the discovery
+   * location to rank several hosts.
+   * </p>
    *
    * @param discovery the satellite field concept
    * @param hosts list of potential host facilities
@@ -217,10 +266,14 @@ public class TiebackAnalyzer implements Serializable {
 
     HostFacility firstHost = hosts.get(0);
     // Estimate discovery location based on tieback distance (simplified)
-    double discoveryLat = firstHost.getLatitude() + (estimatedDistance / 111.0); // ~111 km/degree
+    double discoveryLat = firstHost.getLatitude() + (estimatedDistance / KM_PER_DEGREE_LATITUDE);
     double discoveryLon = firstHost.getLongitude();
 
-    return analyze(discovery, hosts, discoveryLat, discoveryLon);
+    // Without a host location there is nothing to place the discovery from.
+    if (!isLocationGiven(firstHost.getLatitude(), firstHost.getLongitude())) {
+      discoveryLat = 0.0;
+    }
+    return analyzeHosts(discovery, hosts, null, discoveryLat, discoveryLon, LocationBasis.ASSUMED);
   }
 
   /**
@@ -246,14 +299,31 @@ public class TiebackAnalyzer implements Serializable {
    * @param discoveryLatitude discovery latitude
    * @param discoveryLongitude discovery longitude
    * @return evaluated tieback option
+   * @throws IllegalArgumentException if the rate unit of the wells is not known for the fluid type
    */
   public TiebackOption evaluateSingleTieback(FieldConcept discovery, HostFacility host,
       TiebackRouteNetwork routeNetwork, double discoveryLatitude, double discoveryLongitude) {
+    return evaluateTieback(discovery, host, routeNetwork, discoveryLatitude, discoveryLongitude,
+        LocationBasis.SINGLE_HOST);
+  }
+
+  /**
+   * Evaluates the tieback to one host.
+   *
+   * @param discovery the satellite field concept
+   * @param host the host facility
+   * @param routeNetwork route network to use, or null for scalar route-length screening
+   * @param discoveryLatitude discovery latitude
+   * @param discoveryLongitude discovery longitude
+   * @param locationBasis where the discovery location comes from
+   * @return evaluated tieback option
+   */
+  private TiebackOption evaluateTieback(FieldConcept discovery, HostFacility host, TiebackRouteNetwork routeNetwork,
+      double discoveryLatitude, double discoveryLongitude, LocationBasis locationBasis) {
     TiebackOption option = new TiebackOption(discovery.getName(), host.getName());
 
-    // Calculate routed distance, preferring explicit concept route length when available.
-    double distance = resolveRouteLengthKm(discovery, host, discoveryLatitude, discoveryLongitude, routeNetwork);
-    option.setDistanceKm(distance);
+    applyRouteLength(option, discovery, host, discoveryLatitude, discoveryLongitude, routeNetwork, locationBasis);
+    double distance = option.getDistanceKm();
     applyRouteNetworkSummary(option, routeNetwork);
 
     // Get discovery parameters
@@ -261,11 +331,18 @@ public class TiebackAnalyzer implements Serializable {
     WellsInput wells = discovery.getWells();
 
     int wellCount = wells != null ? wells.getProducerCount() : 2;
-    double ratePerWell = wells != null ? wells.getRatePerWell() : 1.0e6; // Sm3/d
-    String rateUnit = wells != null ? wells.getRateUnit() : "Sm3/d";
-    double totalRate = wellCount * ratePerWell;
-
     option.setWellCount(wellCount);
+
+    boolean isGasField = reservoir != null && (reservoir.getFluidType() == ReservoirInput.FluidType.LEAN_GAS
+        || reservoir.getFluidType() == ReservoirInput.FluidType.RICH_GAS
+        || reservoir.getFluidType() == ReservoirInput.FluidType.GAS_CONDENSATE);
+
+    // Convert the well rate once. Everything below uses MSm3/d for gas and bbl/d for oil.
+    double requiredRateMSm3d = isGasField ? wellCount * gasRatePerWellMSm3d(wells) : 0.0;
+    double requiredRateBopd = isGasField ? 0.0 : wellCount * oilRatePerWellBopd(wells);
+    double requiredRate = isGasField ? requiredRateMSm3d : requiredRateBopd;
+    option.setMaxProductionRate(requiredRate);
+    option.setRateUnit(isGasField ? "MSm3/d" : "bbl/d");
 
     // Check distance feasibility
     if (distance > maxTiebackDistanceKm) {
@@ -274,56 +351,28 @@ public class TiebackAnalyzer implements Serializable {
       return option;
     }
 
+    // Without a rate or a volume there is nothing to produce, so there is no value to calculate.
+    double recoverableVolume = recoverableVolume(reservoir, isGasField);
+    if (!(requiredRate > 0.0) || Double.isInfinite(requiredRate)) {
+      option.setFeasible(false);
+      option.setInfeasibilityReason("No production: total well rate is " + requiredRate + " " + option.getRateUnit());
+      return option;
+    }
+    if (recoverableVolume <= 0.0) {
+      option.setFeasible(false);
+      option.setInfeasibilityReason("No production: the recoverable volume in the reservoir input is zero");
+      return option;
+    }
+
     // Check host capacity
-    boolean isGasField = reservoir != null && (reservoir.getFluidType() == ReservoirInput.FluidType.LEAN_GAS
-        || reservoir.getFluidType() == ReservoirInput.FluidType.RICH_GAS
-        || reservoir.getFluidType() == ReservoirInput.FluidType.GAS_CONDENSATE);
-
-    double requiredRateMSm3d = 0;
-    double requiredRateBopd = 0;
-
-    if (isGasField) {
-      // Convert to MSm3/d
-      if (rateUnit.toLowerCase().contains("sm3")) {
-        requiredRateMSm3d = totalRate / 1.0e6;
-      } else {
-        requiredRateMSm3d = totalRate / 1.0e6; // Assume Sm3/d
-      }
-
-      double producedWaterRateM3d = estimateProducedWaterRate(reservoir, requiredRateBopd);
-      HostFacility.HostCapacityReport capacityReport = host.assessCapacity(requiredRateMSm3d, requiredRateBopd,
-          producedWaterRateM3d, estimateTotalLiquidRateM3d(requiredRateBopd, producedWaterRateM3d));
-      option.setHostCapacitySummary(capacityReport.getSummary());
-
-      if (!capacityReport.isCapacityAvailable()) {
-        option.setFeasible(false);
-        option.setInfeasibilityReason("Insufficient host capacity: " + capacityReport.getSummary());
-        return option;
-      }
-
-      option.setMaxProductionRate(requiredRateMSm3d);
-      option.setRateUnit("MSm3/d");
-    } else {
-      // Oil field
-      if (rateUnit.toLowerCase().contains("bbl") || rateUnit.toLowerCase().contains("bopd")) {
-        requiredRateBopd = totalRate;
-      } else {
-        requiredRateBopd = totalRate / 0.159; // Convert m3 to bbl
-      }
-
-      double producedWaterRateM3d = estimateProducedWaterRate(reservoir, requiredRateBopd);
-      HostFacility.HostCapacityReport capacityReport = host.assessCapacity(requiredRateMSm3d, requiredRateBopd,
-          producedWaterRateM3d, estimateTotalLiquidRateM3d(requiredRateBopd, producedWaterRateM3d));
-      option.setHostCapacitySummary(capacityReport.getSummary());
-
-      if (!capacityReport.isCapacityAvailable()) {
-        option.setFeasible(false);
-        option.setInfeasibilityReason("Insufficient host capacity: " + capacityReport.getSummary());
-        return option;
-      }
-
-      option.setMaxProductionRate(requiredRateBopd);
-      option.setRateUnit("bbl/d");
+    double producedWaterRateM3d = estimateProducedWaterRate(reservoir, requiredRateBopd);
+    HostFacility.HostCapacityReport capacityReport = host.assessCapacity(requiredRateMSm3d, requiredRateBopd,
+        producedWaterRateM3d, estimateTotalLiquidRateM3d(requiredRateBopd, producedWaterRateM3d));
+    option.setHostCapacitySummary(capacityReport.getSummary());
+    if (!capacityReport.isCapacityAvailable()) {
+      option.setFeasible(false);
+      option.setInfeasibilityReason("Insufficient host capacity: " + capacityReport.getSummary());
+      return option;
     }
 
     // Set water depth
@@ -332,16 +381,16 @@ public class TiebackAnalyzer implements Serializable {
     // Pipeline diameter for both hydraulic screening and cost estimate.
     double routeDiameterInches = routeNetwork == null ? 0.0 : routeNetwork.getEquivalentDiameterInches();
     option.setPipelineDiameterInches(routeDiameterInches > 0.0 ? routeDiameterInches
-        : estimatePipelineDiameterInches(wellCount, totalRate, rateUnit, isGasField));
+        : estimatePipelineDiameterInches(wellCount, requiredRate, isGasField));
 
     // Flow assurance screening with NeqSim hydraulics and thermodynamics.
-    screenFlowAssurance(option, discovery, host, reservoir, wells, isGasField, totalRate, rateUnit, routeNetwork);
+    screenFlowAssurance(option, discovery, host, reservoir, wells, isGasField, requiredRate, routeNetwork);
 
     // Estimate CAPEX
     estimateCapex(option, wellCount, distance, host);
 
     // Calculate economics
-    calculateEconomics(option, isGasField, wellCount, requiredRateMSm3d, requiredRateBopd);
+    calculateEconomics(option, reservoir, isGasField, requiredRate, recoverableVolume);
 
     return option;
   }
@@ -359,12 +408,11 @@ public class TiebackAnalyzer implements Serializable {
    * @param reservoir reservoir input, or null for defaults
    * @param wells well input, or null for defaults
    * @param isGasField true when gas-rate economics and capacity should be used
-   * @param totalRate total wellhead rate in the supplied rate unit
-   * @param rateUnit total rate unit
+   * @param totalRate total wellhead rate in MSm3/d for gas or bbl/d for oil
    * @param routeNetwork route network model, or null to use tieback-level route defaults
    */
   private void screenFlowAssurance(TiebackOption option, FieldConcept discovery, HostFacility host,
-      ReservoirInput reservoir, WellsInput wells, boolean isGasField, double totalRate, String rateUnit,
+      ReservoirInput reservoir, WellsInput wells, boolean isGasField, double totalRate,
       TiebackRouteNetwork routeNetwork) {
     InfrastructureInput infrastructure = discovery.getInfrastructure();
     double routeSeabedTemperatureC = infrastructure != null ? infrastructure.getEstimatedSeabedTemperature()
@@ -381,7 +429,7 @@ public class TiebackAnalyzer implements Serializable {
     double inletPressureBara = wells != null ? wells.getTubeheadPressure() : 100.0;
     double inletTemperatureC = reservoir != null ? reservoir.getReservoirTemperature() : 70.0;
     Stream stream = createRepresentativeWellheadStream(reservoir, inletPressureBara, inletTemperatureC, isGasField,
-        totalRate, rateUnit);
+        totalRate);
 
     PipelineResult hydraulicResult = null;
     try {
@@ -485,8 +533,22 @@ public class TiebackAnalyzer implements Serializable {
     }
   }
 
-  private void calculateEconomics(TiebackOption option, boolean isGasField, int wellCount, double gasRateMSm3d,
-      double oilRateBopd) {
+  /**
+   * Calculates the economics from a production profile that stops at the recoverable volume.
+   *
+   * <p>
+   * The wells give the shape of the profile: two years of ramp-up, five years of plateau and then decline. The
+   * reservoir gives the end of it: production stops in the year when the sum reaches the recoverable volume.
+   * </p>
+   *
+   * @param option tieback option to update, with CAPEX already set
+   * @param reservoir reservoir input, or null
+   * @param isGasField true for gas field concepts
+   * @param totalRate plateau rate in MSm3/d for gas or bbl/d for oil
+   * @param recoverableVolume recoverable volume in Sm3 for gas or bbl for oil, NaN when it is not known
+   */
+  private void calculateEconomics(TiebackOption option, ReservoirInput reservoir, boolean isGasField, double totalRate,
+      double recoverableVolume) {
     CashFlowEngine engine = new CashFlowEngine(taxModel);
 
     // Set prices
@@ -498,9 +560,20 @@ public class TiebackAnalyzer implements Serializable {
     engine.setCapex(option.getTotalCapexMusd(), 2025);
 
     ProductionProfileGenerator profileGenerator = new ProductionProfileGenerator();
-    double peakRatePerDay = isGasField ? gasRateMSm3d * 1.0e6 : oilRateBopd;
+    double peakRatePerDay = isGasField ? totalRate * 1.0e6 : totalRate;
     Map<Integer, Double> profile = profileGenerator.generateFullProfile(peakRatePerDay, 2, 5, isGasField ? 0.12 : 0.15,
         0.5, isGasField ? DeclineType.EXPONENTIAL : DeclineType.HYPERBOLIC, 2026, 25, peakRatePerDay * 0.05);
+    double volumeFromWells = ProductionProfileGenerator.calculateCumulativeProduction(profile);
+    if (Double.isNaN(recoverableVolume)) {
+      String reason = reservoir == null ? "no reservoir is given"
+          : "the unit " + reservoir.getResourceUnit() + " is not " + (isGasField ? "a gas volume" : "an oil volume");
+      option.setProductionBasis("limited by the well rate; reservoir volume not checked because " + reason);
+    } else if (volumeFromWells > recoverableVolume) {
+      profile = ProductionProfileGenerator.capProfileToCumulativeLimit(profile, recoverableVolume);
+      option.setProductionBasis("limited by the recoverable volume");
+    } else {
+      option.setProductionBasis("limited by the well rate; the wells do not produce all of the recoverable volume");
+    }
     option.setFieldLifeYears(profile.size());
 
     for (Map.Entry<Integer, Double> entry : profile.entrySet()) {
@@ -537,25 +610,129 @@ public class TiebackAnalyzer implements Serializable {
   }
 
   /**
-   * Resolves the route length used for screening.
+   * Sets the route length used for screening, and how it was found.
    *
+   * <p>
+   * A route network comes first. After that, the tie-back length in the concept is used only when there is one host. It
+   * is one number, so it cannot be right for several hosts at different places. With several hosts the length is the
+   * distance from the discovery to each host. The concept length is still used when a location is missing, and the
+   * option then says so.
+   * </p>
+   *
+   * @param option tieback option to update
    * @param discovery discovery concept
    * @param host host facility
    * @param discoveryLatitude discovery latitude in degrees
    * @param discoveryLongitude discovery longitude in degrees
    * @param routeNetwork optional route network
-   * @return route length in km
+   * @param locationBasis where the discovery location comes from
    */
-  private double resolveRouteLengthKm(FieldConcept discovery, HostFacility host, double discoveryLatitude,
-      double discoveryLongitude, TiebackRouteNetwork routeNetwork) {
+  private void applyRouteLength(TiebackOption option, FieldConcept discovery, HostFacility host,
+      double discoveryLatitude, double discoveryLongitude, TiebackRouteNetwork routeNetwork,
+      LocationBasis locationBasis) {
     if (routeNetwork != null && routeNetwork.getScreeningLengthKm() > 0.0) {
-      return routeNetwork.getScreeningLengthKm();
+      option.setDistanceKm(routeNetwork.getScreeningLengthKm());
+      option.setDistanceBasis("route network");
+      return;
     }
     InfrastructureInput infrastructure = discovery.getInfrastructure();
-    if (infrastructure != null && infrastructure.getTiebackLength() > 0.0) {
-      return infrastructure.getTiebackLength();
+    double conceptLengthKm = infrastructure != null ? infrastructure.getTiebackLength() : 0.0;
+    boolean locationsKnown = isLocationGiven(discoveryLatitude, discoveryLongitude)
+        && isLocationGiven(host.getLatitude(), host.getLongitude());
+    if (conceptLengthKm > 0.0 && (locationBasis == LocationBasis.SINGLE_HOST || !locationsKnown)) {
+      option.setDistanceKm(conceptLengthKm);
+      option.setDistanceBasis(locationBasis == LocationBasis.SINGLE_HOST ? "tie-back length in the concept"
+          : "tie-back length in the concept because a location is missing");
+      return;
     }
-    return host.distanceToKm(discoveryLatitude, discoveryLongitude);
+    option.setDistanceKm(host.distanceToKm(discoveryLatitude, discoveryLongitude));
+    option.setDistanceBasis(locationBasis == LocationBasis.ASSUMED
+        ? "coordinates with an assumed discovery location straight north of the first host"
+        : "coordinates");
+  }
+
+  /**
+   * Checks if a location is given. Hosts without a location have latitude and longitude zero.
+   *
+   * @param latitude latitude in degrees
+   * @param longitude longitude in degrees
+   * @return true if both numbers are finite and not both zero
+   */
+  private static boolean isLocationGiven(double latitude, double longitude) {
+    return Double.isFinite(latitude) && Double.isFinite(longitude) && (latitude != 0.0 || longitude != 0.0);
+  }
+
+  /**
+   * Gets the gas rate per well in MSm3/d.
+   *
+   * @param wells well input, or null for a default of 1 MSm3/d
+   * @return gas rate per well in MSm3/d
+   * @throws IllegalArgumentException if the rate unit is not a gas rate in Sm3/d or MSm3/d
+   */
+  private static double gasRatePerWellMSm3d(WellsInput wells) {
+    if (wells == null) {
+      return 1.0;
+    }
+    switch (normalizedRateUnit(wells)) {
+    case "sm3/d":
+      return wells.getRatePerWell() / 1.0e6;
+    case "msm3/d":
+      return wells.getRatePerWell();
+    default:
+      throw new IllegalArgumentException("Unknown rate unit '" + wells.getRateUnit()
+          + "' for a gas field. Give the rate per well in Sm3/d or MSm3/d.");
+    }
+  }
+
+  /**
+   * Gets the oil rate per well in bbl/d.
+   *
+   * @param wells well input, or null for a default of 1.0e6 Sm3/d
+   * @return oil rate per well in bbl/d
+   * @throws IllegalArgumentException if the rate unit is not bbl/d, bopd, Sm3/d, m3/d or MSm3/d
+   */
+  private static double oilRatePerWellBopd(WellsInput wells) {
+    if (wells == null) {
+      return 1.0e6 / SM3_PER_BARREL;
+    }
+    switch (normalizedRateUnit(wells)) {
+    case "bbl/d":
+    case "bopd":
+      return wells.getRatePerWell();
+    case "sm3/d":
+    case "m3/d":
+      return wells.getRatePerWell() / SM3_PER_BARREL;
+    case "msm3/d":
+      return wells.getRatePerWell() * 1.0e6 / SM3_PER_BARREL;
+    default:
+      throw new IllegalArgumentException("Unknown rate unit '" + wells.getRateUnit()
+          + "' for an oil field. Give the rate per well in bbl/d or Sm3/d.");
+    }
+  }
+
+  /**
+   * Gets the rate unit in lower case, with {@code /day} written as {@code /d}.
+   *
+   * @param wells well input
+   * @return normalized rate unit, empty when no unit is given
+   */
+  private static String normalizedRateUnit(WellsInput wells) {
+    String unit = wells.getRateUnit() == null ? "" : wells.getRateUnit().trim().toLowerCase(Locale.ROOT);
+    return unit.endsWith("/day") ? unit.substring(0, unit.length() - 2) : unit;
+  }
+
+  /**
+   * Gets the recoverable volume in the unit of the production profile.
+   *
+   * @param reservoir reservoir input, or null
+   * @param isGasField true for gas field concepts
+   * @return recoverable volume in Sm3 for gas or bbl for oil, NaN when it is not known
+   */
+  private static double recoverableVolume(ReservoirInput reservoir, boolean isGasField) {
+    if (reservoir == null) {
+      return Double.NaN;
+    }
+    return isGasField ? reservoir.getRecoverableGasSm3() : reservoir.getRecoverableOilBarrels();
   }
 
   /**
@@ -606,7 +783,7 @@ public class TiebackAnalyzer implements Serializable {
     if (waterCut <= 0.0 || waterCut >= 0.99) {
       return 0.0;
     }
-    double oilRateM3d = oilRateBopd * 0.158987;
+    double oilRateM3d = oilRateBopd * SM3_PER_BARREL;
     return oilRateM3d * waterCut / (1.0 - waterCut);
   }
 
@@ -618,40 +795,31 @@ public class TiebackAnalyzer implements Serializable {
    * @return total liquid rate in m3/d
    */
   private double estimateTotalLiquidRateM3d(double oilRateBopd, double waterRateM3d) {
-    return oilRateBopd * 0.158987 + waterRateM3d;
+    return oilRateBopd * SM3_PER_BARREL + waterRateM3d;
   }
 
   /**
    * Estimates a screening pipeline diameter.
    *
    * @param wellCount number of producing wells
-   * @param totalRate total production rate
-   * @param rateUnit total production rate unit
+   * @param totalRate total production rate in MSm3/d for gas or bbl/d for oil
    * @param isGasField true for gas field concepts
    * @return pipeline diameter in inches
    */
-  private double estimatePipelineDiameterInches(int wellCount, double totalRate, String rateUnit, boolean isGasField) {
+  private double estimatePipelineDiameterInches(int wellCount, double totalRate, boolean isGasField) {
     if (isGasField) {
-      double rateMSm3d = totalRate / 1.0e6;
-      if (rateUnit != null && rateUnit.toLowerCase().contains("msm3")) {
-        rateMSm3d = totalRate;
-      }
-      if (rateMSm3d <= 1.0) {
+      if (totalRate <= 1.0) {
         return 8.0;
-      } else if (rateMSm3d <= 3.0) {
+      } else if (totalRate <= 3.0) {
         return 10.0;
-      } else if (rateMSm3d <= 6.0) {
+      } else if (totalRate <= 6.0) {
         return 12.0;
       }
       return 16.0;
     }
-    double oilRateBopd = totalRate;
-    if (rateUnit != null && !(rateUnit.toLowerCase().contains("bbl") || rateUnit.toLowerCase().contains("bopd"))) {
-      oilRateBopd = totalRate / 0.158987;
-    }
-    if (oilRateBopd <= 10000.0) {
+    if (totalRate <= 10000.0) {
       return Math.max(8.0, 6.0 + wellCount);
-    } else if (oilRateBopd <= 30000.0) {
+    } else if (totalRate <= 30000.0) {
       return 12.0;
     }
     return 16.0;
@@ -680,15 +848,14 @@ public class TiebackAnalyzer implements Serializable {
    * @param pressureBara wellhead pressure in bara
    * @param temperatureC wellhead temperature in Celsius
    * @param isGasField true for gas field concepts
-   * @param totalRate total production rate
-   * @param rateUnit total production rate unit
+   * @param totalRate total production rate in MSm3/d for gas or bbl/d for oil
    * @return representative stream with total mass flow set
    */
   private Stream createRepresentativeWellheadStream(ReservoirInput reservoir, double pressureBara, double temperatureC,
-      boolean isGasField, double totalRate, String rateUnit) {
+      boolean isGasField, double totalRate) {
     SystemInterface fluid = createRepresentativeFluid(reservoir, temperatureC, pressureBara);
     Stream stream = new Stream("Tieback wellhead", fluid);
-    stream.setFlowRate(estimateMassFlowKgHr(isGasField, totalRate, rateUnit), "kg/hr");
+    stream.setFlowRate(estimateMassFlowKgHr(isGasField, totalRate), "kg/hr");
     stream.run();
     return stream;
   }
@@ -760,22 +927,14 @@ public class TiebackAnalyzer implements Serializable {
    * Estimates total mass flow for hydraulic screening.
    *
    * @param isGasField true for gas field concepts
-   * @param totalRate total rate
-   * @param rateUnit rate unit
+   * @param totalRate total rate in MSm3/d for gas or bbl/d for oil
    * @return mass flow in kg/hr
    */
-  private double estimateMassFlowKgHr(boolean isGasField, double totalRate, String rateUnit) {
+  private double estimateMassFlowKgHr(boolean isGasField, double totalRate) {
     if (isGasField) {
-      double gasRateSm3d = totalRate;
-      if (rateUnit != null && rateUnit.toLowerCase().contains("msm3")) {
-        gasRateSm3d = totalRate * 1.0e6;
-      }
-      return gasRateSm3d * 0.85 / 24.0;
+      return totalRate * 1.0e6 * 0.85 / 24.0;
     }
-    if (rateUnit != null && (rateUnit.toLowerCase().contains("bbl") || rateUnit.toLowerCase().contains("bopd"))) {
-      return totalRate * 0.158987 * 850.0 / 24.0;
-    }
-    return totalRate * 850.0 / 24.0;
+    return totalRate * SM3_PER_BARREL * 850.0 / 24.0;
   }
 
   /**

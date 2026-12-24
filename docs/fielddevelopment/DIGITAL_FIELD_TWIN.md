@@ -303,35 +303,7 @@ $$\frac{1}{\sqrt{f}} = -2 \log_{10}\left(\frac{\epsilon/D}{3.7} + \frac{2.51}{Re
 | Flow Assurance | Hydrate, wax, scale | Temperature-dependent |
 | Capacity Availability | Host spare capacity | Processing constraints |
 
-```java
-TiebackAnalyzer analyzer = new TiebackAnalyzer();
-
-// Define satellite field
-analyzer.setSatelliteLocation(61.2, 2.1);  // lat/lon
-analyzer.setWaterDepth(320.0);
-analyzer.setProductionRateSm3d(8000.0);
-analyzer.setFluidType(FluidType.LIGHT_OIL);
-analyzer.setGOR(200.0);
-
-// Add potential hosts
-HostFacility host1 = HostFacility.builder("Troll C")
-    .location(60.8, 3.5)
-    .facilityType(FacilityType.PLATFORM)
-    .waterDepth(340.0)
-    .processingCapacity(150000.0)
-    .currentThroughput(120000.0)
-    .maxWaterCut(0.90)
-    .build();
-
-analyzer.addHost(host1);
-
-// Quick screening
-TiebackScreeningResult screening = analyzer.quickScreen(
-    host1, 25000.0, 320.0, 8000.0, FluidType.LIGHT_OIL, 200.0);
-
-// Full analysis
-TiebackReport report = analyzer.analyze(host1);
-```
+See [Compare several hosts](DECISION_ENGINE_WORKFLOWS.md#compare-several-hosts) for a tested example with two hosts.
 
 ---
 
