@@ -247,7 +247,12 @@ public class ParametricStudyRunner {
       // Re-run the process
       process.run();
 
-      caseResult.addProperty("converged", true);
+      // Completing without an exception does not mean solved: a column can return estimated products.
+      UnsolvedUnits unsolved = UnsolvedUnits.of(process);
+      caseResult.addProperty("converged", unsolved.isEmpty());
+      if (!unsolved.isEmpty()) {
+        caseResult.add("unsolvedUnits", unsolved.toJson());
+      }
 
       // Extract outputs
       if (!outputs.isEmpty()) {
