@@ -1,5 +1,7 @@
 package neqsim.pvtsimulation.simulation;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
@@ -11,16 +13,8 @@ import neqsim.util.ExcludeFromJacocoGeneratedReport;
  * @version $Id: $Id
  */
 public class SaturationPressure extends BasePVTsimulation {
-  /** Minimum pressure searched for saturation boundaries, in bara. */
-  private static final double MINIMUM_SEARCH_PRESSURE_BARA = 1.0;
-  /** Maximum pressure searched for saturation boundaries, in bara. */
-  private static final double MAXIMUM_SEARCH_PRESSURE_BARA = 1000.0;
-  /** Coarse pressure step used to bracket saturation boundaries, in bara. */
-  private static final double SEARCH_PRESSURE_STEP_BARA = 10.0;
-  /** Pressure tolerance used when refining the saturation boundary, in bara. */
-  private static final double PRESSURE_TOLERANCE_BARA = 1.0e-5;
-  /** Maximum bisection iterations used when refining the saturation boundary. */
-  private static final int MAXIMUM_BISECTION_ITERATIONS = 500;
+  /** Logger object for class. */
+  private static final Logger logger = LogManager.getLogger(SaturationPressure.class);
 
   /**
    * Constructor for SaturationPressure.
@@ -32,9 +26,14 @@ public class SaturationPressure extends BasePVTsimulation {
   }
 
   /**
-   * calcSaturationPressure.
+   * Finds the uppermost saturation pressure at the configured temperature.
    *
-   * @return a double
+   * <p>
+   * The returned value alone does not show a failed search: without a phase boundary it is the search limit, 1000 bara,
+   * which keeps parameter fitting numerically defined. Check {@link #isSaturationPointFound()} before using it.
+   * </p>
+   *
+   * @return saturation pressure in bara, or 1000 bara when no boundary exists between 1 and 1000 bara
    */
   public double calcSaturationPressure() {
     if (!Double.isNaN(temperature)) {
@@ -48,78 +47,21 @@ public class SaturationPressure extends BasePVTsimulation {
     }
 
     try {
-      double twoPhasePressure = Double.NaN;
-      double singlePhasePressure = Double.NaN;
-      double higherPressure = MAXIMUM_SEARCH_PRESSURE_BARA;
-      boolean higherIsTwoPhase = isTwoPhaseAtPressure(higherPressure);
-      int numberOfSearchSteps = (int) Math
-          .floor((MAXIMUM_SEARCH_PRESSURE_BARA - MINIMUM_SEARCH_PRESSURE_BARA) / SEARCH_PRESSURE_STEP_BARA);
-
-      // Descending makes the first bracket the uppermost crossing, including for retrograde fluids.
-      for (int stepIndex = numberOfSearchSteps; stepIndex >= 0; stepIndex--) {
-        double trialPressure = MINIMUM_SEARCH_PRESSURE_BARA + stepIndex * SEARCH_PRESSURE_STEP_BARA;
-        if (trialPressure >= higherPressure) {
-          continue;
-        }
-        boolean trialIsTwoPhase = isTwoPhaseAtPressure(trialPressure);
-        if (trialIsTwoPhase && !higherIsTwoPhase) {
-          twoPhasePressure = trialPressure;
-          singlePhasePressure = higherPressure;
-          break;
-        }
-        higherPressure = trialPressure;
-        higherIsTwoPhase = trialIsTwoPhase;
-      }
-
-      if (Double.isNaN(twoPhasePressure) || Double.isNaN(singlePhasePressure)) {
-        getThermoSystem().setPressure(MAXIMUM_SEARCH_PRESSURE_BARA);
+      SaturationPressureSearch search = new SaturationPressureSearch(getThermoSystem(), thermoOps::TPflashForModel);
+      boolean found = search.findUppermost();
+      saturationPointType = search.getType();
+      if (!found) {
+        logger.warn("No saturation pressure between 1 and 1000 bara at {} K; 1000 bara is only the search limit",
+            getThermoSystem().getTemperature());
+        getThermoSystem().setPressure(SaturationPressureSearch.MAXIMUM_PRESSURE_BARA);
         thermoOps.TPflashForModel();
-        return getThermoSystem().getPressure();
       }
-
-      return refineUpperSaturationPressure(twoPhasePressure, singlePhasePressure);
+      return getThermoSystem().getPressure();
     } finally {
       if (isMultiPhaseCheckChanged) {
         getThermoSystem().setMultiPhaseCheck(false);
       }
     }
-  }
-
-  /**
-   * Checks whether the system is multiphase at a trial pressure.
-   *
-   * @param trialPressure pressure to test in bara
-   * @return true when the TP flash gives more than one phase
-   */
-  private boolean isTwoPhaseAtPressure(double trialPressure) {
-    getThermoSystem().setPressure(trialPressure);
-    thermoOps.TPflashForModel();
-    return getThermoSystem().getNumberOfPhases() > 1;
-  }
-
-  /**
-   * Refines the upper saturation pressure between a two-phase and a single-phase point.
-   *
-   * @param twoPhasePressure lower pressure known to be inside a two-phase region, in bara
-   * @param singlePhasePressure higher pressure known to be outside the two-phase region, in bara
-   * @return refined upper saturation pressure in bara
-   */
-  private double refineUpperSaturationPressure(double twoPhasePressure, double singlePhasePressure) {
-    double minPres = twoPhasePressure;
-    double maxPres = singlePhasePressure;
-    int iteration = 0;
-    do {
-      iteration++;
-      double trialPressure = (minPres + maxPres) / 2.0;
-      if (isTwoPhaseAtPressure(trialPressure)) {
-        minPres = trialPressure;
-      } else {
-        maxPres = trialPressure;
-      }
-    } while (Math.abs(maxPres - minPres) > PRESSURE_TOLERANCE_BARA && iteration < MAXIMUM_BISECTION_ITERATIONS);
-    getThermoSystem().setPressure(maxPres);
-    thermoOps.TPflashForModel();
-    return getThermoSystem().getPressure();
   }
 
   /** {@inheritDoc} */

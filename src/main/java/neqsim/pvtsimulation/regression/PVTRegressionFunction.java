@@ -220,6 +220,11 @@ public class PVTRegressionFunction extends LevenbergMarquardtFunction {
     cme.setPressures(new double[] {pressure});
     cme.setTemperature(temperature, "K");
     cme.runCalc();
+    if (!cme.isSaturationPointFound()) {
+      throw new IllegalStateException(
+          "PVT regression needs a CCE saturation pressure, but the trial fluid has none between 1 and 1000 bara at "
+              + temperature + " K");
+    }
 
     switch (propertyIndex) {
     case 0: // Relative volume

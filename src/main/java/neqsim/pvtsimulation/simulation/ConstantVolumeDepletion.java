@@ -78,7 +78,12 @@ public class ConstantVolumeDepletion extends BasePVTsimulation {
   }
 
   /**
-   * Computes the cell reference with the legacy scan or opt-in checked upper-dew refinement.
+   * Computes the cell reference with the shared saturation search or opt-in checked upper-dew refinement.
+   *
+   * <p>
+   * When the fluid has no saturation pressure between 1 and 1000 bara, the saturation pressure, volume and
+   * compressibility factor are NaN and {@link #isSaturationPointFound()} is false.
+   * </p>
    *
    * @throws IllegalArgumentException if refinement is requested for a wet sample
    * @throws IllegalStateException if a scan flash fails or refinement cannot establish an accepted boundary
@@ -87,40 +92,28 @@ public class ConstantVolumeDepletion extends BasePVTsimulation {
     if (refineSaturationConditions && Arrays.asList(getThermoSystem().getComponentNames()).contains("water")) {
       throw new IllegalArgumentException("CVD upper dew refinement is not qualified for wet samples");
     }
-    getThermoSystem().setPressure(1.0);
-    do {
-      getThermoSystem().setPressure(getThermoSystem().getPressure() + 10.0);
-      runSaturationTPflash();
-    } while (getThermoSystem().getNumberOfPhases() == 1 && getThermoSystem().getPressure() < 1000.0);
-    SystemInterface twoPhase = refineSaturationConditions && getThermoSystem().getNumberOfPhases() == 2
-        ? getThermoSystem().clone()
-        : null;
-    do {
-      if (refineSaturationConditions && getThermoSystem().getNumberOfPhases() == 2) {
-        twoPhase = getThermoSystem().clone();
-      }
-      getThermoSystem().setPressure(getThermoSystem().getPressure() + 10.0);
-      runSaturationTPflash();
-    } while (getThermoSystem().getNumberOfPhases() > 1 && getThermoSystem().getPressure() < 1000.0);
-    double minPres = getThermoSystem().getPressure() - 10.0;
-    double maxPres = getThermoSystem().getPressure();
-    double branchMinimum = minPres;
-    double branchMaximum = maxPres;
-    if (refineSaturationConditions
-        && (getThermoSystem().getNumberOfPhases() != 1 || !getThermoSystem().hasPhaseType("gas"))) {
+    SaturationPressureSearch search = new SaturationPressureSearch(getThermoSystem(), this::runSaturationTPflash);
+    saturationConditionFound = search.findFromBelow();
+    saturationPointType = search.getType();
+    if (refineSaturationConditions && (!saturationConditionFound || getThermoSystem().getNumberOfPhases() != 1
+        || !getThermoSystem().hasPhaseType("gas"))) {
       throw new IllegalStateException("CVD upper dew refinement requires gas above the upper scan bracket");
     }
-    do {
-      getThermoSystem().setPressure((minPres + maxPres) / 2.0);
-      runSaturationTPflash();
-      if (getThermoSystem().getNumberOfPhases() > 1) {
-        minPres = getThermoSystem().getPressure();
-      } else {
-        maxPres = getThermoSystem().getPressure();
-      }
-    } while (Math.abs(maxPres - minPres) > 1e-5);
+    if (!saturationConditionFound) {
+      saturationPressure = Double.NaN;
+      saturationVolume = Double.NaN;
+      Zsaturation = Double.NaN;
+      logger.warn("No saturation pressure between 1 and 1000 bara at {} K; relative volumes are undefined",
+          getThermoSystem().getTemperature());
+      return;
+    }
     if (refineSaturationConditions) {
-      refineUpperDew(twoPhase, branchMinimum, branchMaximum);
+      double boundary = getThermoSystem().getPressure();
+      getThermoSystem().setPressure(search.getTwoPhaseGridPressure());
+      runSaturationTPflash();
+      SystemInterface twoPhase = getThermoSystem().getNumberOfPhases() == 2 ? getThermoSystem().clone() : null;
+      getThermoSystem().setPressure(boundary);
+      refineUpperDew(twoPhase, search.getTwoPhaseGridPressure(), search.getSinglePhaseGridPressure());
       runSaturationTPflash();
     }
     /*
@@ -130,7 +123,6 @@ public class ConstantVolumeDepletion extends BasePVTsimulation {
     saturationVolume = getThermoSystem().getCorrectedVolume();
     saturationPressure = getThermoSystem().getPressure();
     Zsaturation = getThermoSystem().getZvolcorr();
-    saturationConditionFound = true;
   }
 
   /**
@@ -808,7 +800,6 @@ public class ConstantVolumeDepletion extends BasePVTsimulation {
    * @throws IllegalStateException if a flash, boundary refinement or volume restoration fails
    */
   public void runCalc() {
-    saturationConditionFound = false;
     depletionSnapshots = recordDepletionSnapshots ? new DepletionSnapshot[pressures.length] : new DepletionSnapshot[0];
     double[] previousInventory = recordDepletionSnapshots ? DepletionSnapshot.inventory(getThermoSystem()) : null;
     relativeVolume = new double[pressures.length];
@@ -842,6 +833,12 @@ public class ConstantVolumeDepletion extends BasePVTsimulation {
         throw new IllegalStateException(message, ex);
       }
       getThermoSystem().initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
+
+      if (!saturationConditionFound && getThermoSystem().getNumberOfPhases() > 1) {
+        throw new IllegalStateException(String.format(Locale.ROOT,
+            "CVD needs a saturation pressure; the fluid has none between 1 and 1000 bara, but %d phases at %.6f bara",
+            getThermoSystem().getNumberOfPhases(), pressures[i]));
+      }
 
       sampledHydrocarbonSplit |= getThermoSystem().hasPhaseType("gas") && getThermoSystem().hasPhaseType("oil");
       // Continue gas withdrawal after a sampled gas/oil stage, even when the last liquid evaporates.

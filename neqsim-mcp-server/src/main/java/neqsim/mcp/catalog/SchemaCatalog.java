@@ -1043,7 +1043,8 @@ public final class SchemaCatalog {
     schema.put("type", "object");
 
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
-    properties.put("model", enumProp("Thermodynamic model", Arrays.asList("SRK", "PR", "CPA", "PCSAFT")));
+    properties.put("model", enumProp("Thermodynamic model, default SRK. Other names are refused",
+        Arrays.asList("SRK", "PR", "CPA", "GERG2008", "PCSAFT", "UMRPRU")));
     properties.put("experiment", enumProp("PVT experiment", Arrays.asList("CME", "CVD", "differentialLiberation",
         "saturationPressure", "saturationTemperature", "separatorTest", "swellingTest", "GOR", "viscosity")));
 
@@ -1097,7 +1098,9 @@ public final class SchemaCatalog {
 
     Map<String, Object> data = new LinkedHashMap<String, Object>();
     data.put("type", "object");
-    data.put("description", "Experiment results (saturation pressure, relative volume, etc.)");
+    data.put("description", "Experiment results, with their units in data.units. saturationPointType is"
+        + " BUBBLE_POINT, DEW_POINT, OTHER or NOT_FOUND; with NOT_FOUND the saturation pressure is left out, volumes"
+        + " relative to it are null, and the quality gate is a warning");
     properties.put("data", data);
 
     schema.put("properties", properties);
