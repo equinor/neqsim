@@ -953,32 +953,22 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
   }
 
   /**
-   * Get density-corrected head for a given flow, speed, and actual fluid density.
+   * Get the head for a given flow and speed when pumping a fluid of another density than the chart was made with.
    *
    * <p>
-   * Applies the correction: H_actual = H_chart × (ρ_chart / ρ_actual)
-   * </p>
-   * <p>
-   * If no reference density is set, returns the uncorrected head.
+   * The head of a rotodynamic pump, in metres or kJ/kg, does not depend on the fluid density: the pressure rise
+   * {@code rho * g * H} and the power do. The chart head is therefore returned unchanged. Viscosity does change the
+   * head, see {@link #getFullyCorrectedHead(double, double, double, double)}.
    * </p>
    *
    * @param flow flow rate in m³/hr
    * @param speed pump speed in rpm
-   * @param actualDensity actual fluid density in kg/m³
-   * @return corrected head in the unit specified by getHeadUnit()
+   * @param actualDensity actual fluid density in kg/m³, not used for head
+   * @return head in the unit specified by getHeadUnit()
    */
   @Override
   public double getCorrectedHead(double flow, double speed, double actualDensity) {
-    double chartHead = getHead(flow, speed);
-    if (referenceDensity > 0 && actualDensity > 0) {
-      double correctionFactor = referenceDensity / actualDensity;
-      if (Math.abs(correctionFactor - 1.0) > 0.01) {
-        logger.debug("Applying density correction factor {} (ref={} kg/m³, actual={} kg/m³)",
-            String.format("%.4f", correctionFactor), referenceDensity, actualDensity);
-      }
-      return chartHead * correctionFactor;
-    }
-    return chartHead;
+    return getHead(flow, speed);
   }
 
   // ============= VISCOSITY CORRECTION (Hydraulic Institute Method) =============
@@ -1036,31 +1026,18 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
         / (Math.pow(Q_gpm, 0.375) * Math.pow(speed, 0.25));
 
     // Calculate correction factors based on B parameter
-    // These are empirical correlations from the HI standard
+    // ANSI/HI 9.6.7 correction factors. At best efficiency the head factor equals the flow factor.
     if (B <= 1.0) {
-      // Low B: minimal correction
       cQ = 1.0;
-      cH = 1.0;
       cEta = 1.0;
-    } else if (B <= 40.0) {
-      // Moderate B: use HI correlation curves
-      // Cq = 1 - 0.01 × B^0.9 (approximation)
-      cQ = Math.max(0.6, 1.0 - 0.01 * Math.pow(B, 0.9));
-
-      // Ch = 1 - 0.008 × B (at BEP, slightly less at other points)
-      cH = Math.max(0.7, 1.0 - 0.008 * B);
-
-      // C_eta follows a similar but steeper reduction
-      cEta = Math.max(0.4, 1.0 - 0.015 * Math.pow(B, 0.85));
     } else {
-      // High B (> 40): significant degradation
-      cQ = 0.6;
-      cH = 0.7;
-      cEta = 0.4;
-      logger.warn("Viscosity parameter B={} is very high. Pump may not be suitable for this fluid.",
-          String.format("%.1f", B));
+      cQ = Math.pow(2.71, -0.165 * Math.pow(Math.log10(B), 3.15));
+      cEta = Math.pow(B, -0.0547 * Math.pow(B, 0.69));
+      if (B >= 40.0) {
+        logger.warn("Viscosity parameter B={} is outside the range of the correlation (B below 40)", B);
+      }
     }
-
+    cH = cQ;
     lastViscosity = viscosity;
     useViscosityCorrection = true;
 
@@ -1141,13 +1118,11 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
       // Adjust flow to equivalent water flow
       double waterEquivalentFlow = flow / cQ;
       double waterHead = getHead(waterEquivalentFlow, speed);
-      double viscosityCorrectedHead = waterHead * cH;
-
-      // Then apply density correction
-      if (referenceDensity > 0 && actualDensity > 0) {
-        return viscosityCorrectedHead * (referenceDensity / actualDensity);
-      }
-      return viscosityCorrectedHead;
+      // Away from best efficiency the head factor approaches 1 as the flow approaches zero.
+      double speedRatio = referenceSpeed > 0.0 && speed > 0.0 ? speed / referenceSpeed : 1.0;
+      double flowRatio = waterEquivalentFlow / (getBestEfficiencyFlowRate() * speedRatio);
+      return waterHead
+          * (flowRatio >= 0.0 && Double.isFinite(flowRatio) ? 1.0 - (1.0 - cQ) * Math.pow(flowRatio, 0.75) : cH);
     }
 
     // No viscosity correction, just density

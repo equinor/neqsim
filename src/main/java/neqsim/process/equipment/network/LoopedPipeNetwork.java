@@ -10649,13 +10649,12 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       this.density = density;
       headToPa = density * ("meter".equals(chart.getHeadUnit()) ? ThermodynamicConstantsInterface.gravity : 1000.0)
           * edge.getAvailability();
-      double densityFactor = chart.hasDensityCorrection() ? chart.getReferenceDensity() / density : 1.0;
       if (speed == 0.0) {
         shutoffPa = 0.0;
         flatCurveSlope = 1.0;
         return;
       }
-      shutoffPa = chart.getShutoffHead(speed) * densityFactor * headToPa;
+      shutoffPa = chart.getShutoffHead(speed) * headToPa;
       double referenceFlow = chart.getRepresentativeFlowRate(speed) * density / 3600.0;
       double secant = referenceFlow > 0.0 ? (shutoffPa - rise(referenceFlow)) / referenceFlow : 0.0;
       flatCurveSlope = Double.isFinite(secant) ? Math.max(1.0, secant) : 1.0;

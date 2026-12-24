@@ -1689,12 +1689,16 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
 
     // NPSH margin constraint (SOFT limit) - disabled by default
     if (checkNPSH) {
-      addCapacityConstraint(new neqsim.process.equipment.capacity.CapacityConstraint("npshMargin", "m",
-          neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.SOFT).setDesignValue(npshMargin)
+      // Required (NPSHr with margin) over available NPSH: above 100 % means cavitation risk.
+      addCapacityConstraint(new neqsim.process.equipment.capacity.CapacityConstraint("npshMargin", "-",
+          neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.SOFT).setDesignValue(1.0)
           .setWarningThreshold(0.9).setValueSupplier(() -> {
             double npsha = getNPSHAvailable();
             double npshr = getNPSHRequired();
-            return npsha > 0 && npshr > 0 ? npsha / (npshMargin * npshr) : 1.0;
+            if (npshr <= 0) {
+              return 0.0;
+            }
+            return npsha > 0 ? npshMargin * npshr / npsha : Double.MAX_VALUE;
           }).setEnabled(false));
     }
   }
