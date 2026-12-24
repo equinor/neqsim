@@ -1,7 +1,7 @@
 ---
 name: neqsim-electrolyte-systems
 description: "Electrolyte and brine chemistry guidance for NeqSim. USE WHEN: modeling produced water, scale prediction, CO2/H2S in aqueous systems, MEG/DEG injection, hydrate inhibitor dosing, or any system with ions, salts, or electrolytes. Covers SystemElectrolyteCPAstatoil setup, ion components, scale risk assessment, and brine handling patterns."
-last_verified: "2026-12-15"
+last_verified: "2026-12-24"
 ---
 
 # Electrolyte Systems Guide
@@ -75,6 +75,10 @@ concentration convention in the report. Reactive CPA-MM TP flashes now validate 
 the caller unchanged when material, charge, reaction or molecular-fugacity checks fail. Do not catch this rejection
 and report the original feed as an equilibrium result. Explicit `reactiveTPflash()` also requires reaction
 initialization before execution; it rejects automatic discovery on an uninitialized CPA-MM fluid.
+For e-CPA (Statoil), Furst and Pitzer, call `chemicalReactionInit()` before `reactiveTPflash()`: the declared constants
+then define equilibrium and undeclared species are conserved. Without it, formation data apply and every
+element-balanced reaction is allowed, including hydrocarbon reforming. Protonated amines have only placeholder formation
+data. Limits: "What Defines Equilibrium for Ionic Fluids" in `docs/thermo/reactive_flash.md`.
 Choose e-CPA or Pitzer only with their own applicable observable-specific
 validation; do not transfer interaction parameters or reaction constants between these formalisms.
 MEG has no fitted interaction with the ions: MEG + NaCl hydrate temperatures agree with Pitzer within 0.4 K at

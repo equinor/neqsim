@@ -1,6 +1,9 @@
 package neqsim.thermodynamicoperations.flashops.reactiveflash;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -68,6 +71,12 @@ public class FormulaMatrix implements java.io.Serializable {
    * still enforced.
    * </p>
    *
+   * <p>
+   * Element conservation alone admits every balanced reaction, for example reforming of dissolved hydrocarbons by
+   * water. When an ionic fluid has initialized chemical reactions, only species in those reactions may react. All other
+   * species are conserved individually by the same pseudo-element, as in the ordinary TP flash.
+   * </p>
+   *
    * @param system the thermodynamic system
    */
   public FormulaMatrix(SystemInterface system) {
@@ -82,19 +91,21 @@ public class FormulaMatrix implements java.io.Serializable {
     // Detect ionic species and collect charges
     ionicCharges = new double[numComponents];
     hasIonicSpecies = false;
+    for (int i = 0; i < numComponents; i++) {
+      ionicCharges[i] = phase.getComponent(i).getIonicCharge();
+      hasIonicSpecies |= ionicCharges[i] != 0.0;
+    }
+    Set<String> declaredSpecies = hasIonicSpecies ? getDeclaredReactionSpecies(system) : Collections.emptySet();
 
     for (int i = 0; i < numComponents; i++) {
       ComponentInterface comp = phase.getComponent(i);
       componentNames[i] = comp.getComponentName();
-      ionicCharges[i] = comp.getIonicCharge();
-      if (ionicCharges[i] != 0.0) {
-        hasIonicSpecies = true;
-      }
 
       Map<String, Double> elemMap = new LinkedHashMap<String, Double>();
       neqsim.thermo.atomelement.Element elems = comp.getElements();
 
-      if (elems != null && elems.getElementNames() != null && elems.getElementNames().length > 0) {
+      boolean spectator = !declaredSpecies.isEmpty() && !declaredSpecies.contains(componentNames[i]);
+      if (!spectator && elems != null && elems.getElementNames() != null && elems.getElementNames().length > 0) {
         String[] names = elems.getElementNames();
         double[] coefs = elems.getElementCoefs();
         for (int k = 0; k < names.length; k++) {
@@ -102,7 +113,7 @@ public class FormulaMatrix implements java.io.Serializable {
           elemMap.put(names[k], coefs[k]);
         }
       } else {
-        // No element data: assign a unique pseudo-element for mass conservation
+        // No element data, or outside the declared reactions: conserve the species itself
         String pseudoElem = "Pseudo_" + componentNames[i];
         elementSet.add(pseudoElem);
         elemMap.put(pseudoElem, 1.0);
@@ -139,6 +150,20 @@ public class FormulaMatrix implements java.io.Serializable {
         A[chargeRow][i] = ionicCharges[i];
       }
     }
+  }
+
+  /**
+   * Get the species that take part in the reactions initialized on the fluid.
+   *
+   * @param system the thermodynamic system
+   * @return names of the reacting species, or an empty set when the fluid declares no reactions
+   */
+  private static Set<String> getDeclaredReactionSpecies(SystemInterface system) {
+    if (!system.isChemicalSystem() || !system.getChemicalReactionOperations().hasReactions()) {
+      return Collections.emptySet();
+    }
+    return new HashSet<String>(
+        Arrays.asList(system.getChemicalReactionOperations().getReactionList().getAllComponents()));
   }
 
   /**

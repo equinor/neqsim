@@ -460,6 +460,67 @@ CO3-- (z=-2):  1e-10
 
 The formula matrix automatically adds a charge balance row for systems with ionic species.
 
+### What Defines Equilibrium for Ionic Fluids
+
+**With initialized reactions** (`chemicalReactionInit()`), the equilibrium constants on the fluid define equilibrium.
+The flash shifts the ionic standard potentials so that $\ln(Q_r/K_r) = 0$ for every declared reaction, on the selected
+data and concentration basis. `reactiveTPflash()` and `TPflash()` therefore use the same chemistry. Only species in the
+declared reactions can react. Other species, such as dissolved hydrocarbons and salt, are conserved individually.
+
+**Without initialized reactions**, the database formation properties define equilibrium, and every reaction that
+conserves elements and charge is allowed. The potential of ion $i$ is
+
+$$
+g_i^0 = \frac{H_{f,i} - T S_i - RT \ln M_w}{RT} - \ln \varphi_i^{\infty}
+$$
+
+where $M_w$ is the molar mass of water in kg/mol, which converts the 1 mol/kg standard state to mole fractions. The
+infinite-dilution coefficient $\varphi_i^{\infty}$ is evaluated in liquid water at system temperature and pressure,
+whatever the phase order. If the fluid has no water, its first solvent is used, and the result is unqualified.
+
+For CO2 in water with `SystemElectrolyteCPAstatoil` at 10 bara, the formation data give these mole-fraction constants.
+The published values are from Edwards et al. (1978), *AIChE J.* 24, 966-976.
+
+| Temperature (K) | $\ln K_w$ (published) | $\ln K_1$ (published) | $\ln K_2$ (published) |
+|---|---|---|---|
+| 278.15 | -41.86 (-41.95) | -18.62 (-19.02) | -28.24 (-28.34) |
+| 298.15 | -40.24 (-40.27) | -18.45 (-18.66) | -27.81 (-27.81) |
+| 323.15 | -38.58 (-38.59) | -18.44 (-18.48) | -27.39 (-27.44) |
+| 348.15 | -37.26 (-37.27) | -18.62 (-18.54) | -27.07 (-27.32) |
+| 373.15 | -36.19 (-36.25) | -18.93 (-18.76) | -26.84 (-27.39) |
+
+The deviation grows away from 298.15 K because the ionic heat capacity is neglected. Protonated amines have only
+placeholder formation data. Initialize their reactions before the flash.
+
+### What `isConverged()` Means for Ionic Fluids
+
+`isConverged()` is true in these cases:
+
+- The solver converged and every declared reaction has $|\ln(Q/K)| \le 10^{-5}$. A multiphase result is also accepted
+  with a solver residual below $5 \cdot 10^{-3}$ and an element residual below $10^{-8}$, under the same reaction limit.
+- The fluid already holds a split with only trace ions (total mole fraction below $10^{-8}$), equal neutral fugacities
+  and declared reactions at equilibrium. It is returned unchanged with zero iterations.
+- The fluid is a gas without liquid, has only trace ions, and all its declared reactions involve ions. No reaction takes
+  place.
+- The elements and charge leave no independent reaction.
+
+It does not certify the global Gibbs energy minimum or the phase count. Ions in a gas are a numerical floor. They do not
+change the fugacities of the neutral species and are not a vapor solubility.
+
+`ReactiveElectrolyteContractTest` checks these directions on the returned fluid. "Open" means not tested there.
+
+| Direction | Electrolyte CPA (Statoil) | Furst | Pitzer |
+|---|---|---|---|
+| TP, CO2 brine, declared reactions | Tested | Tested | Tested |
+| TP, MDEA with CO2, declared reactions | Tested | Tested | Open |
+| TP, formation data only | 278-348 K | Open | Open |
+| Cold start, warm start and restart agree | Tested | Open | Open |
+| PH and PS recover the temperature | Tested at 303 K | Open | Open |
+| Global stability, equilibrium derivatives | Open | Open | Open |
+
+The PS specification uses the entropy of the fluid model, without entropies of formation. Treat it as unqualified when
+the extent of reaction changes with temperature.
+
 ### Convergence for Multiphase Reactive Systems
 
 Multiphase reactive flash is significantly harder than single-phase CE. The solver uses:

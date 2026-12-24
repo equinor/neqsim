@@ -1,8 +1,12 @@
 package neqsim.thermodynamicoperations.flashops.reactiveflash;
 
+import java.util.List;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.ejml.simple.SimpleMatrix;
+import neqsim.chemicalreactions.chemicalreaction.ChemicalReaction;
 import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemFurstElectrolyteEos;
 import neqsim.thermo.system.SystemInterface;
 
@@ -231,6 +235,7 @@ public class ModifiedRANDSolver implements java.io.Serializable {
     }
 
     updateLnPhi();
+    alignIonPotentialsWithReactionData();
     initializeLambda();
     ensureIterationWorkArrays();
 
@@ -853,11 +858,11 @@ public class ModifiedRANDSolver implements java.io.Serializable {
    * </p>
    *
    * <p>
-   * For ionic species, the standard chemical potential is the Gibbs energy of formation in aqueous solution (from the
-   * component database). When using an electrolyte EOS (Born/MSA/SR2/CPA), the fugacity coefficient already captures
-   * the solvation departure from the aqueous standard state. To avoid double-counting, an infinite-dilution reference
-   * correction is applied: g0[i] = dGfAq/(RT) - ln(phi_inf[i]). For non-electrolyte EOS (e.g., plain SRK), ln(phi_inf)
-   * is not meaningful for ions, so g0[i] = dGfAq/(RT) is used directly.
+   * For ionic species, g0[i] = mu_aq[i]/(RT) - ln(phi_inf[i]). The aqueous potential mu_aq is on the same scale as the
+   * neutral species, see {@link #computeIonStandardPotential(PhaseInterface, int, int)}. The infinite-dilution fugacity
+   * coefficient converts it to the reference of the equation of state. It is zero for a non-electrolyte EOS, which
+   * gives no meaningful value for ions. Declared reactions then adjust these values, see
+   * {@link #alignIonPotentialsWithReactionData()}.
    * </p>
    */
   private void computeG0() {
@@ -870,23 +875,19 @@ public class ModifiedRANDSolver implements java.io.Serializable {
     double T0 = 298.15;
 
     PhaseInterface ph = system.getPhase(0);
+    int solventIdx = findReferenceSolvent(ph);
 
     // For electrolyte EOS with ions, compute reference-state fugacity corrections
     // This is done once before the iteration loop begins
     if (hasIonicSpecies && isElectrolyteEOS) {
-      computeLnPhiRef(ph);
+      computeLnPhiRef(ph, solventIdx);
     }
 
     for (int i = 0; i < nc; i++) {
       // For ionic species, use aqueous-state Gibbs energy
       if (hasIonicSpecies && isIon[i]) {
-        double dGfAq = ph.getComponent(i).getGibbsEnergyOfFormation();
-        // With electrolyte EOS: subtract the infinite-dilution log fugacity coefficient
-        // so that g0 + ln(x) + ln(phi) gives the correct total chemical potential
-        // relative to the aqueous standard state:
-        // mu/RT = dGfAq/RT + ln(x * gamma*) = dGfAq/RT + ln(x) + ln(phi) - ln(phi_inf)
-        // => g0 = dGfAq/RT - ln(phi_inf)
-        g0[i] = dGfAq / RT - lnPhiRef[i];
+        // mu/RT = g0 + ln(x) + ln(phi), with g0 = mu_aq/RT - ln(phi_inf) for an electrolyte EOS
+        g0[i] = computeIonStandardPotential(ph, i, solventIdx) / RT - lnPhiRef[i];
         continue;
       }
 
@@ -933,53 +934,181 @@ public class ModifiedRANDSolver implements java.io.Serializable {
   }
 
   /**
+   * Find the solvent that defines infinite dilution for the ions.
+   *
+   * <p>
+   * The tabulated ionic formation data refer to water. Other species with a solvent reference are used only when the
+   * fluid contains no water.
+   * </p>
+   *
+   * @param ph phase holding the component basis
+   * @return component index of the reference solvent, or -1 if every component is an ion
+   */
+  private int findReferenceSolvent(PhaseInterface ph) {
+    int solvent = -1;
+    int neutral = -1;
+    for (int i = nc - 1; i >= 0; i--) {
+      if (isIon[i]) {
+        continue;
+      }
+      if ("water".equals(ph.getComponent(i).getComponentName())) {
+        return i;
+      }
+      neutral = i;
+      if ("solvent".equals(ph.getComponent(i).getReferenceStateType())) {
+        solvent = i;
+      }
+    }
+    return solvent >= 0 ? solvent : neutral;
+  }
+
+  /**
+   * Compute the aqueous standard potential of an ion on the scale used for the neutral species.
+   *
+   * <p>
+   * Neutral species use {@code Hf - T*S}, with absolute entropies. The tabulated Gibbs energy of formation also
+   * subtracts the entropies of the elements, so the two scales differ by {@code T*sum(A_ki*S_k)} for each species. Such
+   * an offset cancels only when every species of a reaction carries it. Ions therefore use {@code Hf - T*S} too. The
+   * conventional ionic entropies, S(H+) = 0, add an offset proportional to the charge, which cancels because reactions
+   * conserve charge.
+   * </p>
+   *
+   * <p>
+   * The data refer to a 1 mol/kg ideal solution. Since x = m*M at infinite dilution, the mole-fraction potential is
+   * higher by {@code -R*T*ln(M)}, with the solvent molar mass M in kg/mol. Enthalpy and entropy are taken as constant.
+   * </p>
+   *
+   * @param ph phase holding the component data
+   * @param ion component index of the ion
+   * @param solventIdx component index of the reference solvent, or -1 if there is none
+   * @return standard potential on the mole-fraction scale in J/mol
+   */
+  private double computeIonStandardPotential(PhaseInterface ph, int ion, int solventIdx) {
+    double enthalpy = ph.getComponent(ion).getIdealGasEnthalpyOfFormation();
+    double entropy = ph.getComponent(ion).getIdealGasAbsoluteEntropy();
+    double potential = ph.getComponent(ion).getGibbsEnergyOfFormation();
+    if (Math.abs(enthalpy) > 1.0e-10 || Math.abs(entropy) > 1.0e-10) {
+      potential = enthalpy - system.getTemperature() * entropy;
+    }
+    if (solventIdx >= 0) {
+      potential -= R_GAS * system.getTemperature() * Math.log(ph.getComponent(solventIdx).getMolarMass());
+    }
+    return potential;
+  }
+
+  /**
    * Compute reference-state log fugacity coefficients for ionic species.
    *
    * <p>
-   * For ions (solutes), the reference state is infinite dilution in the solvent (typically water). For solvents, the
-   * reference state is the pure component. This correction ensures that the RAND decomposition g0 + ln(x) + ln(phi) is
-   * thermodynamically consistent with the activity coefficient convention used by the electrolyte EOS.
-   * </p>
-   *
-   * <p>
-   * The correction is: g0_ion = dGf_aq/RT - ln(phi_inf). With this, the total chemical potential becomes h = dGf_aq/RT
-   * + ln(x * gamma*), where gamma* is the activity coefficient in the unsymmetric (Henry's law) convention.
+   * The reference is infinite dilution in the liquid solvent at system temperature and pressure. With g0_ion = mu_aq/RT
+   * - ln(phi_inf), the total potential becomes mu_aq/RT + ln(x * gamma*), where gamma* is the activity coefficient in
+   * the unsymmetric convention. The binary reference is evaluated on the liquid root also when the supplied phase is a
+   * gas, so the reference does not depend on phase order.
    * </p>
    *
    * @param ph the phase to compute reference fugacities from
+   * @param solventIdx component index of the reference solvent, or -1 if there is none
    */
-  private void computeLnPhiRef(PhaseInterface ph) {
-    // Find water (or first solvent) index for binary reference phase
-    int solventIdx = -1;
-    for (int i = 0; i < nc; i++) {
-      if (!isIon[i] && "solvent".equals(ph.getComponent(i).getReferenceStateType())) {
-        solventIdx = i;
-        break;
-      }
-    }
-    // Fallback: use first non-ionic component as solvent
+  private void computeLnPhiRef(PhaseInterface ph, int solventIdx) {
     if (solventIdx < 0) {
+      return;
+    }
+    evaluateOnLiquidReference(ph, () -> {
       for (int i = 0; i < nc; i++) {
-        if (!isIon[i]) {
-          solventIdx = i;
-          break;
+        if (isIon[i]) {
+          try {
+            lnPhiRef[i] = ph.getLogInfiniteDiluteFugacity(i, solventIdx);
+          } catch (Exception ex) {
+            logger.debug("Could not compute infinite-dilution fugacity for component {}, using 0: {}", i,
+                ex.getMessage());
+            lnPhiRef[i] = 0.0;
+          }
         }
       }
-    }
+    });
+  }
 
-    for (int i = 0; i < nc; i++) {
-      if (isIon[i] && solventIdx >= 0) {
-        try {
-          lnPhiRef[i] = ph.getLogInfiniteDiluteFugacity(i, solventIdx);
-        } catch (Exception ex) {
-          logger.debug(
-              "Could not compute infinite-dilution fugacity for component " + i + ", using 0: " + ex.getMessage());
-          lnPhiRef[i] = 0.0;
+  /**
+   * Evaluate reference-state fugacities with the liquid root selected, then restore the phase type.
+   *
+   * @param ph phase whose binary or pure reference phases are evaluated
+   * @param evaluation reference-state evaluation to run
+   */
+  private void evaluateOnLiquidReference(PhaseInterface ph, Runnable evaluation) {
+    PhaseType phaseType = ph.getType();
+    try {
+      if (phaseType == PhaseType.GAS) {
+        ph.setType(PhaseType.LIQUID);
+      }
+      evaluation.run();
+    } finally {
+      ph.setType(phaseType);
+    }
+  }
+
+  /**
+   * Shift the ionic standard potentials so that the declared reactions reach equilibrium at their own constants.
+   *
+   * <p>
+   * A fluid with initialized reactions already defines equilibrium by {@code ln(Q/K) = 0} on its selected reaction
+   * data. For reaction r, the RAND affinity {@code sum(nu_ri*(g0_i + ln x_i + ln phi_i))} and {@code ln(Q/K)} contain
+   * the same activities, so their difference is a constant at fixed temperature and pressure. On the molality basis it
+   * also contains the water fraction, and the caller repeats the solution from the new state. The smallest set of ionic
+   * shifts that removes this difference for all reactions is added to g0. Fluids without initialized reactions keep the
+   * formation data.
+   * </p>
+   *
+   * @throws IllegalStateException if a reaction residual cannot be evaluated at the starting state
+   */
+  private void alignIonPotentialsWithReactionData() {
+    if (!hasIonicSpecies || !system.isChemicalSystem() || !system.getChemicalReactionOperations().hasReactions()) {
+      return;
+    }
+    int phaseIndex = findCondensedPhase();
+    if (isGasPhase[phaseIndex]) {
+      return;
+    }
+    List<ChemicalReaction> reactions = system.getChemicalReactionOperations().getReactionList()
+        .getChemicalReactionList();
+    SimpleMatrix ionStoichiometry = new SimpleMatrix(reactions.size(), nc);
+    SimpleMatrix offset = new SimpleMatrix(reactions.size(), 1);
+    evaluateOnLiquidReference(system.getPhase(phaseIndex), () -> {
+      for (int r = 0; r < reactions.size(); r++) {
+        ChemicalReaction reaction = reactions.get(r);
+        double affinity = 0.0;
+        for (int s = 0; s < reaction.getNames().length; s++) {
+          int i = system.getPhase(phaseIndex).getComponent(reaction.getNames()[s]).getComponentNumber();
+          double nu = reaction.getStocCoefs()[s];
+          affinity += nu * (g0[i] + Math.log(x[phaseIndex][i]) + lnPhi[phaseIndex][i]);
+          if (isIon[i]) {
+            ionStoichiometry.set(r, i, ionStoichiometry.get(r, i) + nu);
+          }
         }
-      } else {
-        lnPhiRef[i] = 0.0;
+        double difference = reaction.calcLogReactionResidual(system, phaseIndex) - affinity;
+        if (!Double.isFinite(difference)) {
+          throw new IllegalStateException("Cannot evaluate reaction " + reaction.getName() + " at the starting state");
+        }
+        offset.set(r, 0, difference);
+      }
+    });
+    SimpleMatrix shift = ionStoichiometry.pseudoInverse().mult(offset);
+    for (int i = 0; i < nc; i++) {
+      g0[i] += shift.get(i, 0);
+    }
+  }
+
+  /**
+   * Find the first phase that can hold ions.
+   *
+   * @return index of the first non-gas phase, or 0 when every phase is a gas
+   */
+  private int findCondensedPhase() {
+    for (int j = 0; j < np; j++) {
+      if (!isGasPhase[j]) {
+        return j;
       }
     }
+    return 0;
   }
 
   /**
@@ -992,15 +1121,7 @@ public class ModifiedRANDSolver implements java.io.Serializable {
    */
   private void initializeLambda() {
     // Choose the reference phase: prefer a non-gas phase when ions are present
-    int refPhase = 0;
-    if (hasIonicSpecies && isGasPhase != null) {
-      for (int j = 0; j < np; j++) {
-        if (!isGasPhase[j]) {
-          refPhase = j;
-          break;
-        }
-      }
-    }
+    int refPhase = hasIonicSpecies ? findCondensedPhase() : 0;
 
     double[] h = new double[nc];
     for (int i = 0; i < nc; i++) {
@@ -1270,8 +1391,8 @@ public class ModifiedRANDSolver implements java.io.Serializable {
    * Get the standard chemical potentials (g0 array).
    *
    * <p>
-   * For non-ionic species: g0 = (Hf + dH_Cp - T*(S0 + dS_Cp))/(RT) + ln(P/Pref). For ionic species with electrolyte
-   * EOS: g0 = dGfAq/(RT) - ln(phi_inf). For ionic species with non-electrolyte EOS: g0 = dGfAq/(RT).
+   * For non-ionic species: g0 = (Hf + dH_Cp - T*(S0 + dS_Cp))/(RT) + ln(P/Pref). For ionic species: g0 = mu_aq/(RT) -
+   * ln(phi_inf), adjusted to the reactions declared on the fluid. For a non-electrolyte EOS, ln(phi_inf) is zero.
    * </p>
    *
    * @return g0 array (dimensionless, divided by RT)
