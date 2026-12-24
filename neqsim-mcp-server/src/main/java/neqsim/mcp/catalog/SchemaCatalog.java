@@ -2927,6 +2927,12 @@ public final class SchemaCatalog {
     properties.put("mode",
         enumProp("Sweep combination mode; default one_at_a_time", Arrays.asList("one_at_a_time", "full_factorial")));
     properties.put("outputs", outputs);
+    Map<String, Object> includeUtilization = new LinkedHashMap<String, Object>();
+    includeUtilization.put("type", "boolean");
+    includeUtilization.put("description",
+        "Report utilization per unit and the bottleneck in every case. Default is the "
+            + "value of baseProcess.autoSizing.enabled, which sizes equipment at the base case and holds it in the sweep");
+    properties.put("includeUtilization", includeUtilization);
     schema.put("properties", properties);
     schema.put("required", Arrays.asList("baseProcess", "sweeps"));
     return GSON.toJson(schema);
