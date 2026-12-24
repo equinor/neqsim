@@ -76,9 +76,12 @@ the caller unchanged when material, charge, reaction or molecular-fugacity check
 and report the original feed as an equilibrium result. Explicit `reactiveTPflash()` also requires reaction
 initialization before execution; it rejects automatic discovery on an uninitialized CPA-MM fluid.
 For e-CPA (Statoil), Furst and Pitzer, call `chemicalReactionInit()` before `reactiveTPflash()`: the declared constants
-then define equilibrium and undeclared species are conserved. Without it, formation data apply and every
-element-balanced reaction is allowed, including hydrocarbon reforming. Protonated amines have only placeholder formation
-data. Limits: "What Defines Equilibrium for Ionic Fluids" in `docs/thermo/reactive_flash.md`.
+then define equilibrium and undeclared species are conserved. Without it, formation data apply (Furst and e-CPA only) and
+every element-balanced reaction is allowed, including hydrocarbon reforming. Amine ions need declared reactions.
+`reactivePHflash()` and `reactivePSflash()` support reacting ions with Furst and e-CPA, not Pitzer. These flashes do not
+throw: read `isConverged()` from `ThermodynamicOperations.getOperation()`. For CPA feeds `reactiveTPflash()` is also much
+faster than `TPflash()` (CO2 brine 37 ms against 161 ms, Dec 2026). Limits: "Ion reference states and supported
+electrolyte models" in `docs/thermo/reactive_flash.md`.
 Ordinary `TPflash()` on these fluids now checks fugacities and element balance, and falls back to the same coupled solver.
 Treat its warning "kept an endpoint without full phase equilibrium" as a failed flash.
 For the pH of a reactive carbonate brine with e-CPA, select `setUseMolalCarbonateChemistry(true)`. Default data give

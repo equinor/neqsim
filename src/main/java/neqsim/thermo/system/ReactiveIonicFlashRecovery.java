@@ -55,8 +55,7 @@ public final class ReactiveIonicFlashRecovery {
    * @return true when the endpoint of the ordinary flash must be checked
    */
   public static boolean appliesTo(SystemInterface system) {
-    if (!(system instanceof SystemFurstElectrolyteEos || system instanceof SystemPitzer)
-        || system instanceof SystemElectrolyteCPAMM || !system.isChemicalSystem() || !system.hasIons()
+    if (!system.needsCoupledReactionCheck() || !system.isChemicalSystem() || !system.hasIons()
         || system.getHydrateCheck() || system.doSolidPhaseCheck() || system.isMultiphaseWaxCheck()
         || system.isForcePhaseTypes()) {
       return false;
@@ -80,8 +79,8 @@ public final class ReactiveIonicFlashRecovery {
   }
 
   /**
-   * Checks a split against its feed. Endpoints without both an aqueous phase and a second phase are accepted, since
-   * they have no phase equilibrium to test.
+   * Checks a flashed state against its feed. The material balance applies to every state. The fugacities are compared
+   * only when the state has more than one phase.
    *
    * @param system flashed state
    * @param feed component amounts before the flash in mol
@@ -89,7 +88,7 @@ public final class ReactiveIonicFlashRecovery {
    */
   public static boolean isConsistent(SystemInterface system, double[] feed) {
     int phases = system.getNumberOfPhases();
-    if (phases < 2 || !system.hasPhaseType(PhaseType.AQUEOUS)) {
+    if (!system.hasPhaseType(PhaseType.AQUEOUS)) {
       return true;
     }
     int count = system.getPhase(0).getNumberOfComponents();

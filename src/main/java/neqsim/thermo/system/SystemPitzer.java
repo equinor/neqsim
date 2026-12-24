@@ -2,6 +2,7 @@ package neqsim.thermo.system;
 
 import neqsim.chemicalreactions.chemicalreaction.ChemicalReactionConcentrationBasis;
 import neqsim.chemicalreactions.chemicalreaction.ChemicalReactionDataSource;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhasePitzer;
 import neqsim.thermo.phase.PitzerGasSolubilityDiagnostic;
 import neqsim.thermo.phase.PitzerParameterDatasets;
@@ -79,7 +80,12 @@ public class SystemPitzer extends SystemEosGE {
   public void chemicalReactionInit() {
     super.chemicalReactionInit();
     if (isChemicalSystem()) {
-      ((PhasePitzer) phaseArray[1]).prepareAutomaticReactiveCarbonateSelection();
+      // The aqueous phase takes the first slot after a gas phase has disappeared.
+      for (PhaseInterface phase : phaseArray) {
+        if (phase instanceof PhasePitzer) {
+          ((PhasePitzer) phase).prepareAutomaticReactiveCarbonateSelection();
+        }
+      }
     }
   }
 
@@ -336,6 +342,18 @@ public class SystemPitzer extends SystemEosGE {
    */
   public void applyPhreeqcCalciumMagnesiumChlorideSulfateParameters() {
     PitzerParameterDatasets.applyPhreeqcCalciumMagnesiumChlorideSulfate((PhasePitzer) phaseArray[1]);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public int getAqueousPhaseSlot() {
+    return 1;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean needsCoupledReactionCheck() {
+    return true;
   }
 
   /** {@inheritDoc} */
