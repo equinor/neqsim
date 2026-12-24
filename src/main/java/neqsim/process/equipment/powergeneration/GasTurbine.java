@@ -28,6 +28,7 @@ import neqsim.process.mechanicaldesign.compressor.CompressorMechanicalDesignResp
 import neqsim.process.mechanicaldesign.powergeneration.PowerGenerationMechanicalDesign;
 import neqsim.standards.gasquality.Standard_ISO6976;
 import neqsim.thermo.ThermodynamicConstantsInterface;
+import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -45,6 +46,8 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedEquipment, AutoSizeable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+  /** Molar mass of CO2 in kg/mol. */
+  private static final double CO2_MOLAR_MASS = 0.0440095;
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(Compressor.class);
 
@@ -607,6 +610,44 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
    */
   public double getFuelFlowRate(String unit) {
     return inStream.getFlowRate(unit);
+  }
+
+  /**
+   * Get the CO2 in the exhaust from the fuel, for complete combustion.
+   *
+   * <p>
+   * Each mole of carbon in the fuel leaves as one mole of CO2, also the CO2 that enters with the fuel. Heavy fractions
+   * without a known formula get the same estimated carbon number as in the combustion calculation.
+   * </p>
+   *
+   * @param unit "kg/sec" or "kg/hr"
+   * @return CO2 mass flow, or zero when no fuel stream is connected
+   * @throws IllegalArgumentException if the unit is unknown
+   */
+  public double getCO2Emission(String unit) {
+    double secondsPerUnit;
+    if ("kg/sec".equals(unit)) {
+      secondsPerUnit = 1.0;
+    } else if ("kg/hr".equals(unit)) {
+      secondsPerUnit = 3600.0;
+    } else {
+      throw new IllegalArgumentException(
+          "GasTurbine " + getName() + ": unsupported CO2 unit '" + unit + "' (use kg/sec or kg/hr).");
+    }
+    if (inStream == null) {
+      return 0.0;
+    }
+    SystemInterface fuel = inStream.getThermoSystem();
+    double carbonPerMolFuel = 0.0;
+    for (int i = 0; i < fuel.getNumberOfComponents(); i++) {
+      ComponentInterface component = fuel.getComponent(i);
+      boolean knownFormula = component.getElements() != null && component.getElements().getElementNames() != null;
+      // A gas without a formula in the database, that is not a hydrocarbon (such as a noble gas), has no carbon
+      if (knownFormula || component.isHydrocarbon()) {
+        carbonPerMolFuel += component.getz() * carbonAndHydrogen(component)[0];
+      }
+    }
+    return inStream.getFlowRate("mole/sec") * carbonPerMolFuel * CO2_MOLAR_MASS * secondsPerUnit;
   }
 
   /**
