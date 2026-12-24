@@ -1775,12 +1775,17 @@ $D_i/t$ = 100 accepts about 13 kW, and one with $D_i/t$ = 40 about 72 kW.
 ### Using AIV Analysis in Pipes
 
 ```java
+// Let-down valve upstream of the pipe
+ThrottlingValve valve = new ThrottlingValve("PCV-100", feed);
+valve.setOutletPressure(30.0, "bara");
+valve.run();
+
 // Pipeline with AIV constraint
-PipeBeggsAndBrills pipe = new PipeBeggsAndBrills("HP Gas Line", feed);
+PipeBeggsAndBrills pipe = new PipeBeggsAndBrills("HP Gas Line", valve.getOutletStream());
 pipe.setLength(100.0);
 pipe.setDiameter(0.2032);  // 8 inch
 pipe.setThickness(0.008);   // 8mm wall
-pipe.setAcousticSource(valve);  // upstream valve; pipe friction is not a source
+pipe.setAcousticSource(valve);  // pipe friction is not a source
 pipe.run();
 
 // Get AIV metrics
