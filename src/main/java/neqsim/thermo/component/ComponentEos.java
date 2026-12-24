@@ -442,13 +442,14 @@ public abstract class ComponentEos extends Component implements ComponentEosInte
    * {@inheritDoc}
    *
    * <p>
-   * Divalent ions can have a logarithm below -745, where the coefficient itself is zero in double precision.
+   * Divalent ions can have a logarithm below -745, where the coefficient itself is zero in double precision. Neutral
+   * species keep negative infinity in that case, since the stability tests use it to skip a species in a trial phase.
    * </p>
    */
   @Override
   public double getLogFugacityCoefficient() {
-    return fugacityCoefficient < Double.MIN_NORMAL && underflowLogFugacity < MIN_NORMAL_LOG ? underflowLogFugacity
-        : Math.log(fugacityCoefficient);
+    boolean underflow = fugacityCoefficient < Double.MIN_NORMAL && underflowLogFugacity < MIN_NORMAL_LOG;
+    return underflow && getIonicCharge() != 0 ? underflowLogFugacity : Math.log(fugacityCoefficient);
   }
 
   /**
