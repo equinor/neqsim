@@ -2267,7 +2267,8 @@ public class NeqSimTools {
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run bounded pressure-relief sizing screening (maximum 16384 UTF-8 bytes) "
       + "using NeqSim's canonical API 520/API 521-oriented equations. Supports gas, liquid, "
-      + "twoPhase, and fireHeatInput cases. Returns sizing evidence and explicit advisory "
+      + "twoPhase, and fireHeatInput cases. When one standard orifice is not enough, numberOfValves gives the "
+      + "number of valves, and the reply has a warning. Returns sizing evidence and explicit advisory "
       + "boundaries; it does not establish scenario completeness, certify standard-edition "
       + "conformance or installation acceptability, authorize plant action, or replace "
       + "qualified pressure-relief/process-safety review.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run relief", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))

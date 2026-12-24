@@ -41,6 +41,8 @@ The public methods do not accept unit strings. Convert all inputs before calling
 | Gas or vapour capacity | `calculateMassFlowCapacity(...)` | Capacity in kg/s |
 | Liquid required area | `calculateLiquidReliefArea(...)` | `LiquidPSVSizingResult` |
 | Two-phase required area | `calculateTwoPhaseReliefArea(...)` | Area in m² |
+| Standard orifice and number of valves | `selectOrifices(requiredAreaIn2)` | `OrificeSelection` |
+| Check of a sizing result | `validateSizing(...)` | Text with findings, empty when there are none |
 | Wetted-surface fire heat input | `calculateAPI521FireHeatInput(...)` | Heat input in W |
 | Reseat pressure screening | `calculateBlowdownPressure(...)` | Pressure in Pa |
 | Approximate valve coefficient | `calculateCv(...)` | Approximate $C_v$ |
@@ -148,9 +150,34 @@ Use these explicit result getters:
 
 - `getRequiredArea()` and `getRequiredAreaIn2()`;
 - `getRecommendedOrifice()`, `getSelectedArea()`, and `getSelectedAreaIn2()`;
-- `getMassFlowCapacity()` in kg/s; and
+- `getMassFlowCapacity()` for one valve and `getTotalMassFlowCapacity()` for all valves, in kg/s;
+- `getNumberOfValves()`, `isSingleOrificeAdequate()`, and `getOrificeSelection()`; and
 - `getDischargeCoefficient()`, `getBackPressureCorrectionFactor()`, and
   `getCombinationCorrectionFactor()`.
+
+### Demands above the largest orifice
+
+The largest standard orifice is T with 26 in². When the required area is larger, the demand is divided over the
+smallest number of equal valves, and the orifice is selected for the share of each valve. The recommended orifice,
+the selected area and `getMassFlowCapacity()` describe one valve. Always read `getNumberOfValves()` together with the
+orifice letter, or use `getOrificeSelection().getArrangement()`, which gives a text such as `3 x T`.
+
+| Case | Required area | Arrangement | Capacity of one valve | Total capacity |
+| --- | ---: | --- | ---: | ---: |
+| Gas, 200 kg/s at 20 bara set pressure | 73.8 in² | 3 x T | 70.5 kg/s | 211 kg/s |
+| Gas, 13.9 kg/s at 50 bara set pressure | 2.04 in² | L | 19.4 kg/s | 19.4 kg/s |
+| Liquid, 2 m³/s of 800 kg/m³ at 10 bara set pressure | 95.9 in² | 4 x T | 434 kg/s | 1736 kg/s |
+
+The gas cases use 21% overpressure, 1 bara back pressure, 350 K, 0.020 kg/mol, $Z=0.95$ and $k=1.3$. The liquid case
+uses 10% overpressure, 1 bara back pressure and 0.001 Pa·s.
+
+The capacity is the flow the valve was sized for times the selected area divided by the required area, so it includes
+the same correction factors as the area. In NeqSim 3.32.0 and earlier, `getMassFlowCapacity()` returned the flow from
+the input, and one T orifice was recommended for every demand above 26 in². An area that is not finite and positive,
+or that needs more than 1000 valves, gives an `IllegalArgumentException`.
+
+The valve count assumes that all valves open at the same relieving pressure. Staggered set pressures, the
+accumulation allowed for several devices, and losses in shared piping need their own check.
 
 ### Forward gas capacity
 
@@ -174,6 +201,9 @@ $K_v$, and overpressure correction before selecting a standard orifice.
 `LiquidPSVSizingResult` exposes `getRequiredAreaM2()`, `getRequiredAreaIn2()`, `getMassFlowRate()`,
 `getVolumeFlowRate()`, `getRecommendedOrifice()`, `getSelectedAreaIn2()`, `getDischargeCoefficient()`,
 `getBackPressureCorrectionFactor()`, and `getViscosityCorrectionFactor()`. It does not contain a $K_c$ field.
+`getMassFlowRate()` is the required flow. The number of valves and the capacity getters are the same as for gas.
+For several valves the viscosity correction is calculated again for the flow through one valve, because a smaller
+orifice has a lower Reynolds number.
 
 ## Two-phase omega-method screening
 
@@ -189,8 +219,9 @@ where $x$ is inlet gas mass fraction, $v_g$ and $v_l$ are gas and liquid specifi
 capacity, $T$ is inlet temperature, $P_0$ is relieving pressure, and $h_{fg}$ is latent heat. The method then applies
 the implemented critical-ratio expression, back-pressure floor, mass-flux expression, and $K_d=0.85$.
 
-The method returns only required area. It does not select an orifice, calculate fluid properties, establish the
-applicable two-phase scenario, or qualify homogeneous-equilibrium assumptions.
+The method returns only required area. Pass that area in in² to `selectOrifices(...)` to get the orifice and the
+number of valves. The method does not calculate fluid properties, establish the applicable two-phase scenario, or
+qualify homogeneous-equilibrium assumptions.
 
 ## Wetted-surface fire heat input
 

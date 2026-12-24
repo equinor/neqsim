@@ -112,8 +112,12 @@ PSVSizingResult psv = ReliefValveSizing.calculateRequiredArea(
 );
 
 double area_m2 = psv.getRequiredArea();
-String orifice = psv.getRecommendedOrifice();
+String orifice = psv.getRecommendedOrifice(); // orifice of ONE valve
+int valves = psv.getNumberOfValves();         // above 1 when the area is larger than T, 26 in2
+double capacity_kg_s = psv.getTotalMassFlowCapacity(); // real capacity of all valves, not the input flow
 ```
+
+Never report the orifice letter without `getNumberOfValves()`: a demand of 74 in² needs `3 x T`, not one T.
 
 This exact gas call and the following liquid, two-phase and fire calls are exercised
 by `ReliefValveSizingDocumentationTest`. See the complete tested unit contract in
@@ -198,7 +202,7 @@ OverpressureStudyResult result = new OverpressureProtectionStudy(item)
 result.getGoverningScenario().getName();   // worst credible case
 result.getRequiredAreaIn2();               // API 526 required orifice area
 result.getRecommendedOrifice();            // orifice letter
-result.isCapacityAdequate();               // area-based adequacy
+result.isCapacityAdequate();               // false when one orifice is not enough; see getWarnings()
 result.getAcceptance().getAccumulationFraction();  // vs 1.10 / 1.16 / 1.21
 
 // 3. TR3001 compliance findings (PASS/FAIL/NEEDS_REVIEW)
@@ -290,14 +294,15 @@ finite fraction in [0, 1]. Invalid values throw `IllegalArgumentException`.
 
 For each contingency (general power failure, total reflux failure, fire zone):
 1. List PSVs that lift simultaneously
-2. Sum mass flows at each PSV at its **relieving** conditions
+2. Sum mass flows at each PSV at its **relieving** conditions. Use the total capacity of the selected
+   orifices, which is larger than the required relief rate
 3. Pick the **governing** contingency (highest header load)
 4. Size the flare for that load
 
 ```java
 double totalReliefLoad = psvs.stream()
     .filter(p -> isActiveDuring(p, contingency))
-    .mapToDouble(p -> p.getMassFlowCapacity())
+    .mapToDouble(p -> p.getTotalMassFlowCapacity())
     .sum();
 ```
 

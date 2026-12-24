@@ -584,15 +584,10 @@ public final class PidSafetyStudies {
           setBara * 1.0e5, governingOverpressure, backBara * 1.0e5, gas.getTemperature(), gas.getMolarMass(),
           gas.getZ(), Math.max(1.01, gas.getGamma2()), false, false);
       requiredMm2 = sizing.getRequiredArea() * 1.0e6;
-      double largest = ReliefValveSizing.STANDARD_ORIFICE_AREAS_IN2[ReliefValveSizing.STANDARD_ORIFICE_AREAS_IN2.length
-          - 1];
-      if (sizing.getRequiredAreaIn2() > largest) {
-        int count = (int) Math.ceil(sizing.getRequiredAreaIn2() / largest);
-        orifice = count + " x T";
+      orifice = sizing.getOrificeSelection().getArrangement();
+      if (!sizing.isSingleOrificeAdequate()) {
         result.finding("RELIEF_MULTIPLE_VALVES", psv.getTag(),
-            "Required area exceeds a T orifice; " + count + " valves in parallel are needed");
-      } else {
-        orifice = sizing.getRecommendedOrifice();
+            "Required area exceeds a T orifice; " + sizing.getNumberOfValves() + " valves in parallel are needed");
       }
     } catch (RuntimeException ex) {
       result.finding("RELIEF_SIZING_FAILED", psv.getTag(), ex.getMessage());

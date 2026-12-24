@@ -2,15 +2,18 @@ package neqsim.mcp.runners;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.nio.charset.StandardCharsets;
+import neqsim.mcp.model.ApiEnvelope;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.processmodel.JsonProcessExporter;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.util.fire.ReliefValveSizing;
 import neqsim.process.util.fire.ReliefValveSizing.LiquidPSVSizingResult;
+import neqsim.process.util.fire.ReliefValveSizing.OrificeSelection;
 import neqsim.process.util.fire.ReliefValveSizing.PSVSizingResult;
 
 /**
@@ -168,10 +171,7 @@ public final class ReliefRunner {
     JsonObject sizing = new JsonObject();
     sizing.addProperty("requiredArea_mm2", round(res.getRequiredArea() * 1.0e6, 2));
     sizing.addProperty("requiredArea_in2", round(res.getRequiredAreaIn2(), 4));
-    sizing.addProperty("recommendedOrifice", res.getRecommendedOrifice());
-    sizing.addProperty("selectedArea_mm2", round(res.getSelectedArea() * 1.0e6, 2));
-    sizing.addProperty("selectedArea_in2", round(res.getSelectedAreaIn2(), 4));
-    sizing.addProperty("massFlowCapacity_kg_s", round(res.getMassFlowCapacity(), 4));
+    addOrificeSelection(sizing, res.getOrificeSelection(), massFlow);
     out.add("sizing", sizing);
 
     JsonObject factors = new JsonObject();
@@ -182,7 +182,9 @@ public final class ReliefRunner {
     factors.addProperty("backPressureFraction", round(res.getBackPressureFraction(), 3));
     out.add("correctionFactors", factors);
 
-    out.addProperty("validation", ReliefValveSizing.validateSizing(res, false));
+    String validation = ReliefValveSizing.validateSizing(res, false);
+    out.addProperty("validation", validation);
+    publishWarning(out, validation);
     applyBoundary(out);
     return GSON.toJson(out);
   }
@@ -218,8 +220,7 @@ public final class ReliefRunner {
     JsonObject sizing = new JsonObject();
     sizing.addProperty("requiredArea_mm2", round(res.getRequiredAreaM2() * 1.0e6, 2));
     sizing.addProperty("requiredArea_in2", round(res.getRequiredAreaIn2(), 4));
-    sizing.addProperty("recommendedOrifice", res.getRecommendedOrifice());
-    sizing.addProperty("selectedArea_in2", round(res.getSelectedAreaIn2(), 4));
+    addOrificeSelection(sizing, res.getOrificeSelection(), res.getMassFlowRate());
     sizing.addProperty("massFlowRate_kg_s", round(res.getMassFlowRate(), 4));
     sizing.addProperty("volumeFlowRate_m3_s", round(res.getVolumeFlowRate(), 6));
     out.add("sizing", sizing);
@@ -229,6 +230,7 @@ public final class ReliefRunner {
     factors.addProperty("Kw_backPressureCorrection", round(res.getBackPressureCorrectionFactor(), 3));
     factors.addProperty("Kv_viscosityCorrection", round(res.getViscosityCorrectionFactor(), 3));
     out.add("correctionFactors", factors);
+    publishWarning(out, ReliefValveSizing.validateSizing(res));
 
     applyBoundary(out);
     return GSON.toJson(out);
@@ -267,10 +269,55 @@ public final class ReliefRunner {
     JsonObject sizing = new JsonObject();
     sizing.addProperty("requiredArea_m2", round(area, 8));
     sizing.addProperty("requiredArea_mm2", round(area * 1.0e6, 2));
-    sizing.addProperty("requiredArea_in2", round(area / 6.4516e-4, 4));
+    double areaIn2 = area / 6.4516e-4;
+    sizing.addProperty("requiredArea_in2", round(areaIn2, 4));
+    OrificeSelection selection = ReliefValveSizing.selectOrifices(areaIn2);
+    addOrificeSelection(sizing, selection, massFlow);
     out.add("sizing", sizing);
+    publishWarning(out, ReliefValveSizing.undersizedMessage(areaIn2, selection));
     applyBoundary(out);
     return GSON.toJson(out);
+  }
+
+  /**
+   * Adds the orifice, the number of valves and their capacity to the sizing block. The fields
+   * {@code recommendedOrifice}, {@code selectedArea} and {@code massFlowCapacity} describe one valve, and the fields
+   * that start with {@code total} describe all valves together.
+   *
+   * @param sizing sizing block to extend
+   * @param selection orifice and number of valves
+   * @param requiredMassFlow mass flow that all valves together have to relieve [kg/s]
+   */
+  private static void addOrificeSelection(JsonObject sizing, OrificeSelection selection, double requiredMassFlow) {
+    double capacityPerValve = selection.massFlowCapacityPerValve(requiredMassFlow);
+    sizing.addProperty("recommendedOrifice", selection.getOrifice());
+    sizing.addProperty("selectedArea_mm2", round(selection.getAreaIn2() * 645.16, 2));
+    sizing.addProperty("selectedArea_in2", round(selection.getAreaIn2(), 4));
+    sizing.addProperty("singleOrificeAdequate", selection.isSingleOrificeAdequate());
+    sizing.addProperty("numberOfValves", selection.getNumberOfValves());
+    sizing.addProperty("valveArrangement", selection.getArrangement());
+    sizing.addProperty("totalSelectedArea_in2", round(selection.getTotalAreaIn2(), 4));
+    sizing.addProperty("requiredMassFlow_kg_s", round(requiredMassFlow, 4));
+    sizing.addProperty("massFlowCapacity_kg_s", round(capacityPerValve, 4));
+    sizing.addProperty("totalMassFlowCapacity_kg_s", round(selection.getNumberOfValves() * capacityPerValve, 4));
+  }
+
+  /**
+   * Copies a sizing finding to the reply level and lowers the quality gate, so that a client that reads only the
+   * envelope sees it. A reply without a finding is left unchanged.
+   *
+   * @param out reply to extend
+   * @param finding validation text, empty when there is nothing to report
+   */
+  private static void publishWarning(JsonObject out, String finding) {
+    if (finding.isEmpty()) {
+      return;
+    }
+    JsonArray warnings = new JsonArray();
+    warnings.add(finding.trim());
+    out.add("warnings", warnings);
+    out.add("qualityGate",
+        ApiEnvelope.qualityGate("warning", "Relief sizing completed with findings; see warnings", true));
   }
 
   /**

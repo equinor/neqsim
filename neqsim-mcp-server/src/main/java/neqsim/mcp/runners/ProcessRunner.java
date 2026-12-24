@@ -379,6 +379,7 @@ public class ProcessRunner {
       }
       if (request.has("reliefCases")) {
         simObj.add("reliefCases", processReliefCases(request, process, null));
+        copyReliefWarnings(simObj);
       }
       attachProcessDesignData(simObj, process);
       if (request.has("includeDrawio") && request.get("includeDrawio").getAsBoolean()) {
@@ -525,6 +526,27 @@ public class ProcessRunner {
       results.add(ReliefRunner.fromProcess(area, definition));
     }
     return results;
+  }
+
+  /**
+   * Copies the warnings of the relief cases to the reply level, with the load stream or vessel in front.
+   *
+   * @param response process response that contains the relief cases
+   */
+  private static void copyReliefWarnings(JsonObject response) {
+    for (JsonElement element : response.getAsJsonArray("reliefCases")) {
+      JsonObject reliefCase = element.getAsJsonObject();
+      if (!reliefCase.has("warnings")) {
+        continue;
+      }
+      if (!response.has("warnings")) {
+        response.add("warnings", new JsonArray());
+      }
+      for (JsonElement warning : reliefCase.getAsJsonArray("warnings")) {
+        response.getAsJsonArray("warnings")
+            .add("Relief case " + reliefCase.get("source").getAsString() + ": " + warning.getAsString());
+      }
+    }
   }
 
   /**
@@ -1200,6 +1222,7 @@ public class ProcessRunner {
     }
     if (request.has("reliefCases")) {
       result.add("reliefCases", processReliefCases(request, null, buildResult.model));
+      copyReliefWarnings(result);
     }
     attachProcessModelDesignData(result, buildResult.model);
     if (request.has("includeDrawio") && request.get("includeDrawio").getAsBoolean()) {

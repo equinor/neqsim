@@ -76,6 +76,9 @@ class DynamicBlowdownFlareStudyTest {
       Map<String, Object> sizing = mapValue(mapValue(result.get("psvSizing")).get("V-1"));
       assertEquals("sized", sizing.get("status"));
       assertEquals("", sizing.get("validationMessage"));
+      assertEquals(1, sizing.get("numberOfValves"));
+      assertEquals(sizing.get("recommendedOrifice"), sizing.get("valveArrangement"));
+      assertTrue(((Number) sizing.get("massFlowCapacityPerValveKgPerS")).doubleValue() >= 1.75);
       assertEquals(expected, ((Number) sizing.get("requiredAreaM2")).doubleValue(), 1.0e-15);
       assertEquals(1.75, sizing.get("basisMassFlowKgPerS"));
       assertEquals("case R-1", mapValue(sizing.get("contingency")).get("reference"));
