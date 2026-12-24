@@ -277,8 +277,7 @@ public class ProcessRunner {
       provenance.setConverged(unsolved.isEmpty());
 
       ApiEnvelope<ProcessResult> envelope = ApiEnvelope.success(result).withProvenance(provenance)
-          .withTool("runProcess")
-          .withValidation(typedValidation(unsolved, "Typed process execution completed"))
+          .withTool("runProcess").withValidation(typedValidation(unsolved, "Typed process execution completed"))
           .withQualityGate(typedQualityGate(unsolved, "Process simulation completed"));
 
       for (String warning : simResult.getWarnings()) {
