@@ -534,30 +534,34 @@ public class SolidFlash1 extends TPflash {
    *
    * <p>
    * Two components can hold a solid and two fluid phases only on a line in temperature and pressure. At other
-   * conditions the beta solve has no such solution. It then stops at its iteration limit with a trace fluid phase and
-   * phase fractions that do not add up to one. The caller replaces that state with the one-fluid solution.
+   * conditions the beta solve has no such solution. It then stops at its iteration limit, either with a trace fluid
+   * phase and phase fractions that do not add up to one, or with one fluid phase whose mole fractions do not. The
+   * caller replaces that state with the one-fluid solution.
    * </p>
    *
-   * @return true when one carrier phase was retained and the other fluid phases were deactivated
+   * @return true when one carrier phase was retained and any other fluid phase was deactivated
    */
   private boolean retainCarrierPhaseIfBinaryIsOpen() {
     int fluidPhases = system.getNumberOfPhases() - solidsNumber;
     if (system.getNumberOfComponents() != 2 || fluidPhases < 2) {
       return false;
     }
-    int activePhases = 0;
     int retainedPhase = 0;
     double totalBeta = system.getBeta(system.getNumberOfPhases() - 1);
+    double largestError = 0.0;
     for (int phase = 0; phase < fluidPhases; phase++) {
       if (FluidPhaseActiveDescriptors[phase] == 1) {
-        activePhases++;
         totalBeta += system.getBeta(phase);
+        double totalMoleFraction = system.getPhase(phase).getComponent(0).getx()
+            + system.getPhase(phase).getComponent(1).getx();
+        largestError = Math.max(largestError, Math.abs(totalMoleFraction - 1.0));
       }
       if (system.getBeta(phase) > system.getBeta(retainedPhase)) {
         retainedPhase = phase;
       }
     }
-    if (activePhases < 2 || Math.abs(totalBeta - 1.0) <= MATERIAL_BALANCE_TOLERANCE) {
+    largestError = Math.max(largestError, Math.abs(totalBeta - 1.0));
+    if (largestError <= MATERIAL_BALANCE_TOLERANCE) {
       return false;
     }
     for (int phase = 0; phase < fluidPhases; phase++) {
