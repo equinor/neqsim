@@ -21,6 +21,7 @@ import neqsim.process.equipment.diffpressure.Orifice;
 import neqsim.process.equipment.distillation.DistillationColumn;
 import neqsim.process.equipment.electrolyzer.Electrolyzer;
 import neqsim.process.equipment.energy.CommittedEnergyGenerator;
+import neqsim.process.equipment.energy.ElectricMotor;
 import neqsim.process.equipment.energy.EnergyConverter;
 import neqsim.process.equipment.energy.EnergyNetworkSolver;
 import neqsim.process.equipment.energy.Inverter;
@@ -175,8 +176,8 @@ public final class DynamicCapabilityResolver {
         VesselDepressurization.class, HeatExchanger.class, Cooler.class, Compressor.class, Expander.class, Pump.class,
         ThrottlingValve.class, CheckValve.class, LevelControlValve.class, PressureControlValve.class,
         BlowdownValve.class, ESDValve.class, HIPPSValve.class, PSDValve.class, RuptureDisk.class, SafetyValve.class,
-        SafetyReliefValve.class, EnergyConverter.class, Inverter.class, BatteryStorage.class, Filter.class,
-        CommittedEnergyGenerator.class, GasTurbineUnit.class, Electrolyzer.class, ReleaseInventory.class,
+        SafetyReliefValve.class, EnergyConverter.class, ElectricMotor.class, Inverter.class, BatteryStorage.class,
+        Filter.class, CommittedEnergyGenerator.class, GasTurbineUnit.class, Electrolyzer.class, ReleaseInventory.class,
         NonEquilibriumReleaseInventory.class)) {
       return DynamicCapability.DYNAMIC_LUMPED;
     }
