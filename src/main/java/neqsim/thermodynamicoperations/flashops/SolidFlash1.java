@@ -29,6 +29,7 @@ public class SolidFlash1 extends TPflash {
   private static final LinearAlgebraOperations ALGEBRA = new EjmlLinearAlgebra();
   private static final double SINGLE_FLUID_FUGACITY_TOLERANCE = 1.0e-10;
   private static final int SINGLE_FLUID_BRACKET_SAMPLES = 128;
+  private static final double MATERIAL_BALANCE_TOLERANCE = 1.0e-8;
 
   // SystemInterface clonedSystem;
   boolean multiPhaseTest = false;
@@ -450,7 +451,7 @@ public class SolidFlash1 extends TPflash {
        */
     } while (Math.abs((beta - oldBeta) / beta) > 1e-6 && iter < 20);
 
-    boolean retainedCarrierPhase = retainCarrierPhaseIfAllDeactivated();
+    boolean retainedCarrierPhase = retainCarrierPhaseIfAllDeactivated() || retainCarrierPhaseIfBinaryIsOpen();
     for (int i = system.getNumberOfPhases() - solidsNumber - 1; i >= 0; i--) {
       if (FluidPhaseActiveDescriptors[i] == 0) {
         int removedPhaseIndex = system.getPhaseIndex(i);
@@ -525,6 +526,43 @@ public class SolidFlash1 extends TPflash {
       throw new IllegalStateException("Solid equilibrium has no fluid carrier phase");
     }
     FluidPhaseActiveDescriptors[retainedPhase] = 1;
+    return true;
+  }
+
+  /**
+   * Retains the largest fluid phase when the beta solve of a two-component feed ends without material balance.
+   *
+   * <p>
+   * Two components can hold a solid and two fluid phases only on a line in temperature and pressure. At other
+   * conditions the beta solve has no such solution. It then stops at its iteration limit with a trace fluid phase and
+   * phase fractions that do not add up to one. The caller replaces that state with the one-fluid solution.
+   * </p>
+   *
+   * @return true when one carrier phase was retained and the other fluid phases were deactivated
+   */
+  private boolean retainCarrierPhaseIfBinaryIsOpen() {
+    int fluidPhases = system.getNumberOfPhases() - solidsNumber;
+    if (system.getNumberOfComponents() != 2 || fluidPhases < 2) {
+      return false;
+    }
+    int activePhases = 0;
+    int retainedPhase = 0;
+    double totalBeta = system.getBeta(system.getNumberOfPhases() - 1);
+    for (int phase = 0; phase < fluidPhases; phase++) {
+      if (FluidPhaseActiveDescriptors[phase] == 1) {
+        activePhases++;
+        totalBeta += system.getBeta(phase);
+      }
+      if (system.getBeta(phase) > system.getBeta(retainedPhase)) {
+        retainedPhase = phase;
+      }
+    }
+    if (activePhases < 2 || Math.abs(totalBeta - 1.0) <= MATERIAL_BALANCE_TOLERANCE) {
+      return false;
+    }
+    for (int phase = 0; phase < fluidPhases; phase++) {
+      FluidPhaseActiveDescriptors[phase] = phase == retainedPhase ? 1 : 0;
+    }
     return true;
   }
 

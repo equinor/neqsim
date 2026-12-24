@@ -55,6 +55,34 @@ public class SolidFlash1Test extends neqsim.NeqSimTest {
     }
   }
 
+  /**
+   * Two components cannot hold a solid and two fluid phases at a freely chosen temperature and pressure. The flash must
+   * return one fluid and the solid with a closed balance, and entropy must follow temperature smoothly.
+   */
+  @Test
+  void binaryFeedKeepsOneFluidPhaseBesideTheSolid() {
+    double previousEntropy = Double.NaN;
+    for (double temperature : new double[] {142.4400, 142.4425, 142.4450, 142.4475, 142.4500}) {
+      SystemInterface fluid = new SystemSrkEos(temperature, 2.5);
+      fluid.addComponent("methane", 0.5);
+      fluid.addComponent("CO2", 0.5);
+      fluid.setMixingRule("classic");
+      fluid.setSolidPhaseCheck("CO2");
+      fluid.setMultiPhaseCheck(true);
+      new ThermodynamicOperations(fluid).TPSolidflash();
+      fluid.init(3);
+
+      assertConserved(fluid);
+      assertEquals(2, fluid.getNumberOfPhases());
+      assertTrue(fluid.hasPhaseType(PhaseType.SOLID));
+      double entropy = fluid.getEntropy("J/kgK");
+      if (Double.isFinite(previousEntropy)) {
+        assertEquals(0.0187, entropy - previousEntropy, 0.002);
+      }
+      previousEntropy = entropy;
+    }
+  }
+
   @ParameterizedTest
   @ValueSource(doubles = {308.15, 318.15})
   void selectedSulfurConservesTraceTbpInventories(double temperature) {
