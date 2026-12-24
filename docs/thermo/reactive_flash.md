@@ -496,7 +496,7 @@ placeholder formation data. Initialize their reactions before the flash.
 
 `isConverged()` is true in these cases:
 
-- The solver converged and every declared reaction has $|\ln(Q/K)| \le 10^{-5}$. A multiphase result is also accepted
+- The solver converged and every declared reaction has $|\ln(Q/K)| \le 10^{-6}$. A multiphase result is also accepted
   with a solver residual below $5 \cdot 10^{-3}$ and an element residual below $10^{-8}$, under the same reaction limit.
 - The fluid already holds a split with only trace ions (total mole fraction below $10^{-8}$), equal neutral fugacities
   and declared reactions at equilibrium. It is returned unchanged with zero iterations.
@@ -520,6 +520,28 @@ change the fugacities of the neutral species and are not a vapor solubility.
 
 The PS specification uses the entropy of the fluid model, without entropies of formation. Treat it as unqualified when
 the extent of reaction changes with temperature.
+
+### Ordinary `TPflash` for Reactive Electrolyte Fluids
+
+`TPflash` solves the phase split and the aqueous reactions in turn. For some feeds that sequence satisfied the reactions
+but left CO2 out of gas and liquid equilibrium, or lost part of the salt from the phases. For electrolyte CPA, Furst and
+Pitzer fluids with declared reactions, `TPflash` now checks a split with an aqueous phase before returning it:
+
+- the fugacity of every neutral species present must agree between the phases within $10^{-4}$ in $\ln f$;
+- the phases must hold the elements, undeclared species and charge of the feed within $10^{-6}$ of the total amount.
+
+A split that passes is returned unchanged. Otherwise the original feed is solved with the modified RAND method on a copy.
+The copy replaces the split only when elements, charge, reactions and fugacities all close. The same applies when the
+ordinary solver throws an `IllegalStateException`. If the coupled solution is rejected too, the ordinary result is kept
+and a warning is logged. This also applies to feeds with a net charge above 5 % of their ionic charge, for example after
+dosing one ion without its counter-ion. In the timed cases a corrected flash took up to four times as long as before.
+
+The check does not apply to CPA-MM and MEG feeds, which have their own acceptance rules, or to hydrate, solid and wax
+requests, fixed phase types and single-phase results. `ReactiveElectrolyteTPflashTest` covers CO2 brines, MDEA, H2S and
+an oil phase, and compares the result with `reactiveTPflash`.
+
+`TPflash` still throws for a MEG feed whose ordinary split fails its acceptance rules. `reactiveTPflash` can solve such a
+feed; `ReactiveMegFlashTest` checks one.
 
 ### Convergence for Multiphase Reactive Systems
 

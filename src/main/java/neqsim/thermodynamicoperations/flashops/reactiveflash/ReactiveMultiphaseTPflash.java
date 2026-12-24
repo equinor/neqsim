@@ -83,7 +83,7 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
   private static final double MIN_MOLES = 1.0e-30;
 
   /** Largest accepted declared reaction residual, and neutral log-fugacity difference for keeping an existing split. */
-  private static final double SPLIT_TOLERANCE = 1.0e-5;
+  private static final double SPLIT_TOLERANCE = 1.0e-6;
 
   /** The thermodynamic system. */
   private SystemInterface system;
@@ -1050,7 +1050,7 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
 
   /**
    * Check if the flash converged. For an ionic fluid with initialized reactions and a liquid phase, this includes
-   * {@code |ln(Q/K)| <= 1e-5} for every reaction. It does not certify global phase stability.
+   * {@code |ln(Q/K)| <= 1e-6} for every reaction. It does not certify global phase stability.
    *
    * @return true if converged
    */

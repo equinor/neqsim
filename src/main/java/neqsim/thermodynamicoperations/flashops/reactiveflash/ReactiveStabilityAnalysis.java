@@ -108,8 +108,11 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
     unstableTrialCompositions.clear();
     tpdValues.clear();
 
-    // Step 1: Solve homogeneous chemical equilibrium on the feed
-    solveHomogeneousChemicalEquilibrium();
+    // Step 1: Solve homogeneous chemical equilibrium on the feed. The phases of a converged ionic split are already at
+    // equilibrium. They define the tangent plane, and must not be overwritten by the homogeneous feed.
+    if (!formulaMatrix.hasIonicSpecies() || system.getNumberOfPhases() == 1) {
+      solveHomogeneousChemicalEquilibrium();
+    }
 
     // Step 2: Compute reference chemical potentials from equilibrated feed
     computeReferencePotentials();
@@ -375,8 +378,9 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
       xTrial[i] = Math.max(trialW[i], MIN_MOLES) / sumW;
     }
 
-    if (formulaMatrix.getNumberOfIndependentReactions() == 0) {
-      return xTrial; // No reactions - no CE needed
+    // No reactions, or ionic reactions that need an aqueous phase and are solved together with the new phase
+    if (formulaMatrix.getNumberOfIndependentReactions() == 0 || formulaMatrix.hasIonicSpecies()) {
+      return xTrial;
     }
 
     // Create a single-phase clone with trial composition

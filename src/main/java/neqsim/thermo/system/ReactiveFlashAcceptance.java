@@ -53,7 +53,24 @@ final class ReactiveFlashAcceptance {
    * @param label model-specific diagnostic prefix
    */
   static void validate(SystemInterface feed, SystemInterface candidate, String label) {
-    validate(feed, candidate, label, 0.0, false);
+    validate(feed, candidate, label, 0.0, false, true);
+  }
+
+  /**
+   * Checks an endpoint on element, spectator and charge inventories without comparing the total mass.
+   *
+   * <p>
+   * The component database rounds molar masses. Forming HCO3- and H3O+ from CO2 and water changes the calculated mass
+   * by 0.02 g/mol although all atoms are conserved, so a converted feed cannot meet the mass tolerance. A rounded water
+   * analysis is not exactly neutral either. Its net charge must be conserved, and all ions must be aqueous.
+   * </p>
+   *
+   * @param feed original component inventories
+   * @param candidate flashed state
+   * @param label model-specific diagnostic prefix
+   */
+  static void validateElements(SystemInterface feed, SystemInterface candidate, String label) {
+    validate(feed, candidate, label, 0.0, true, false);
   }
 
   /**
@@ -66,7 +83,7 @@ final class ReactiveFlashAcceptance {
    */
   static void validate(SystemInterface feed, SystemInterface candidate, String label,
       double initializationChargeAllowance) {
-    validate(feed, candidate, label, initializationChargeAllowance, true);
+    validate(feed, candidate, label, initializationChargeAllowance, true, true);
   }
 
   /**
@@ -77,9 +94,11 @@ final class ReactiveFlashAcceptance {
    * @param label model-specific diagnostic prefix
    * @param initializationChargeAllowance absolute net charge introduced by reaction-species seeds, in moles
    * @param scaleByGeneratedIons whether newly formed reactive ions contribute to the charge cancellation scale
+   * @param requireStrictBalance whether to require equal total mass from database molar masses and a neutral aqueous
+   * phase
    */
   private static void validate(SystemInterface feed, SystemInterface candidate, String label,
-      double initializationChargeAllowance, boolean scaleByGeneratedIons) {
+      double initializationChargeAllowance, boolean scaleByGeneratedIons, boolean requireStrictBalance) {
     if (!candidate.hasPhaseType(PhaseType.AQUEOUS)
         || !Arrays.equals(feed.getComponentNames(), candidate.getComponentNames())) {
       throw new IllegalStateException(label + " lost its aqueous phase or changed its species basis");
@@ -92,6 +111,8 @@ final class ReactiveFlashAcceptance {
     double[] output = new double[count];
     double chargeEquivalents = 0.0;
     double outputChargeEquivalents = 0.0;
+    // Solvers keep a tiny positive amount of absent species, which can exceed a fraction of a trace ion's inventory.
+    double absentAmount = 1.0e-20 * feed.getTotalNumberOfMoles();
     double inputMass = 0.0;
     double outputMass = 0.0;
     for (int index = 0; index < count; index++) {
@@ -99,8 +120,9 @@ final class ReactiveFlashAcceptance {
       input[index] = component.getNumberOfmoles();
       for (int phase = 0; phase < candidate.getNumberOfPhases(); phase++) {
         double amount = candidate.getPhase(phase).getComponent(index).getNumberOfMolesInPhase();
-        if (!(amount >= 0.0 && Double.isFinite(amount)) || (component.getIonicCharge() != 0.0
-            && candidate.getPhase(phase).getType() != PhaseType.AQUEOUS && amount > 1.0e-12 * input[index])) {
+        if (!(amount >= 0.0 && Double.isFinite(amount))
+            || (component.getIonicCharge() != 0.0 && candidate.getPhase(phase).getType() != PhaseType.AQUEOUS
+                && amount > 1.0e-12 * input[index] + absentAmount)) {
           throw new IllegalStateException(label + " has an invalid phase amount for " + component.getComponentName());
         }
         output[index] += amount;
@@ -115,7 +137,9 @@ final class ReactiveFlashAcceptance {
         requireBalance(label, component.getComponentName(), input[index], output[index], feed.getTotalNumberOfMoles());
       }
     }
-    requireBalance(label, "mass (kg)", inputMass, outputMass, inputMass);
+    if (requireStrictBalance) {
+      requireBalance(label, "mass (kg)", inputMass, outputMass, inputMass);
+    }
     FormulaMatrix formula = new FormulaMatrix(feed);
     double[] before = formula.computeElementVector(input);
     double[] after = formula.computeElementVector(output);
@@ -136,7 +160,7 @@ final class ReactiveFlashAcceptance {
         requireBalance(label, element, before[k], after[k], feed.getTotalNumberOfMoles());
       }
     }
-    if (!(chemistry.getNormalizedReactivePhaseChargeResidual() <= 1.0e-8
+    if (!((!requireStrictBalance || chemistry.getNormalizedReactivePhaseChargeResidual() <= 1.0e-8)
         && chemistry.getMaximumAbsoluteReactionLogResidual() <= 2.0e-6)) {
       throw new IllegalStateException(label + " failed aqueous charge or reaction equilibrium");
     }

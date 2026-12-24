@@ -79,6 +79,11 @@ For e-CPA (Statoil), Furst and Pitzer, call `chemicalReactionInit()` before `rea
 then define equilibrium and undeclared species are conserved. Without it, formation data apply and every
 element-balanced reaction is allowed, including hydrocarbon reforming. Protonated amines have only placeholder formation
 data. Limits: "What Defines Equilibrium for Ionic Fluids" in `docs/thermo/reactive_flash.md`.
+Ordinary `TPflash()` on these fluids now checks fugacities and element balance, and falls back to the same coupled solver.
+Treat its warning "kept an endpoint without full phase equilibrium" as a failed flash.
+For the pH of a reactive carbonate brine with e-CPA, select `setUseMolalCarbonateChemistry(true)`. Default data give
+`getpH()` 4.84 instead of about 3.9 for CO2-saturated water at 25 C and 1 bara (measured 2026-12-24, see "Known
+standard-state offsets" in `docs/thermo/reaction_model_audit.md`). Do not use the default data for MDEA loading.
 Choose e-CPA or Pitzer only with their own applicable observable-specific
 validation; do not transfer interaction parameters or reaction constants between these formalisms.
 MEG has no fitted interaction with the ions: MEG + NaCl hydrate temperatures agree with Pitzer within 0.4 K at

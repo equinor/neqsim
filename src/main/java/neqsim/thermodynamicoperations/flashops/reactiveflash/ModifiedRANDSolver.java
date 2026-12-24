@@ -142,8 +142,8 @@ public class ModifiedRANDSolver implements java.io.Serializable {
   /** Flags: true if component i is ionic (charge != 0). */
   private boolean[] isIon;
 
-  /** Flags: true if phase j is a gas phase (ions cannot exist in gas). */
-  private boolean[] isGasPhase;
+  /** Flags: true if phase j cannot hold ions, as for a gas or an oil next to an aqueous phase. */
+  private boolean[] excludesIons;
 
   /** Whether the system uses an electrolyte EOS (Born/MSA/CPA contributions). */
   private boolean isElectrolyteEOS;
@@ -215,7 +215,7 @@ public class ModifiedRANDSolver implements java.io.Serializable {
     b = specifiedElementBalance == null ? formulaMatrix.computeElementVector(feedMoles)
         : specifiedElementBalance.clone();
     // Keep the ionic chemical-potential error within the CO2/brine state-consistency contract.
-    double chemicalTolerance = hasIonicSpecies ? 1.0e-5 : 1.0e-4;
+    double chemicalTolerance = hasIonicSpecies ? 1.0e-6 : 1.0e-4;
     double elementTolerance = hasIonicSpecies ? 1.0e-8 : 1.0e-4;
 
     // When NR=0 (no independent reactions), the element balance constraints fully
@@ -767,19 +767,19 @@ public class ModifiedRANDSolver implements java.io.Serializable {
   }
 
   /**
-   * Enforce ionic phase constraints: ions can only exist in liquid/aqueous phases.
+   * Enforce ionic phase constraints: ions belong to the aqueous phase, or to the liquid when none is aqueous.
    *
    * <p>
-   * In gas phases, ionic moles are pinned to the minimum floor value (EPS). This prevents the solver from placing ions
-   * in the vapor phase, which is physically unrealistic for strong electrolytes in the condensed phase.
+   * In all other phases, ionic moles are pinned to the minimum floor value (EPS). This prevents the solver from placing
+   * ions in the vapor or in an oil next to brine, which is physically unrealistic for strong electrolytes.
    * </p>
    */
   private void enforceIonPhaseConstraints() {
-    if (!hasIonicSpecies || isGasPhase == null) {
+    if (!hasIonicSpecies || excludesIons == null) {
       return;
     }
     for (int j = 0; j < np; j++) {
-      if (isGasPhase[j]) {
+      if (excludesIons[j]) {
         for (int i = 0; i < nc; i++) {
           if (isIon[i]) {
             n[j][i] = EPS;
@@ -805,12 +805,13 @@ public class ModifiedRANDSolver implements java.io.Serializable {
     lnPhi = new double[np][nc];
     lambda = new double[ne];
 
-    // Detect gas phases for ion constraint enforcement
-    isGasPhase = new boolean[np];
+    // Detect the phases without ions for constraint enforcement
+    excludesIons = new boolean[np];
     if (hasIonicSpecies) {
+      boolean aqueous = system.hasPhaseType(PhaseType.AQUEOUS);
       for (int j = 0; j < np; j++) {
-        String phaseType = system.getPhase(j).getPhaseTypeName();
-        isGasPhase[j] = "gas".equalsIgnoreCase(phaseType);
+        PhaseType type = system.getPhase(j).getType();
+        excludesIons[j] = type == PhaseType.GAS || aqueous && type != PhaseType.AQUEOUS;
       }
     }
 
@@ -827,8 +828,8 @@ public class ModifiedRANDSolver implements java.io.Serializable {
         if (n[j][i] < EPS) {
           n[j][i] = EPS;
         }
-        // Pin ions to EPS in gas phases
-        if (hasIonicSpecies && isIon[i] && isGasPhase[j]) {
+        // Pin ions to EPS in the phases without ions
+        if (hasIonicSpecies && isIon[i] && excludesIons[j]) {
           n[j][i] = EPS;
         }
       }
@@ -1064,8 +1065,8 @@ public class ModifiedRANDSolver implements java.io.Serializable {
     if (!hasIonicSpecies || !system.isChemicalSystem() || !system.getChemicalReactionOperations().hasReactions()) {
       return;
     }
-    int phaseIndex = findCondensedPhase();
-    if (isGasPhase[phaseIndex]) {
+    int phaseIndex = findReactivePhase();
+    if (excludesIons[phaseIndex]) {
       return;
     }
     List<ChemicalReaction> reactions = system.getChemicalReactionOperations().getReactionList()
@@ -1098,13 +1099,13 @@ public class ModifiedRANDSolver implements java.io.Serializable {
   }
 
   /**
-   * Find the first phase that can hold ions.
+   * Find the phase that holds the ions and their reactions.
    *
-   * @return index of the first non-gas phase, or 0 when every phase is a gas
+   * @return index of the first phase that can hold ions, or 0 when every phase is a gas
    */
-  private int findCondensedPhase() {
+  private int findReactivePhase() {
     for (int j = 0; j < np; j++) {
-      if (!isGasPhase[j]) {
+      if (!excludesIons[j]) {
         return j;
       }
     }
@@ -1116,17 +1117,37 @@ public class ModifiedRANDSolver implements java.io.Serializable {
    *
    * <p>
    * For systems with ions, uses a liquid/aqueous phase (not gas) for the initial h[i] values, since ions exist only in
-   * solution.
+   * solution. The charge row can depend on the element rows, as for carbonate species, so the pseudo-inverse replaces
+   * the singular normal equations. An equilibrated state then starts with a zero chemical-potential error.
    * </p>
    */
   private void initializeLambda() {
     // Choose the reference phase: prefer a non-gas phase when ions are present
-    int refPhase = hasIonicSpecies ? findCondensedPhase() : 0;
+    int refPhase = hasIonicSpecies ? findReactivePhase() : 0;
 
     double[] h = new double[nc];
     for (int i = 0; i < nc; i++) {
       double xi = x[refPhase][i] > EPS ? x[refPhase][i] : EPS;
       h[i] = g0[i] + Math.log(xi) + lnPhi[refPhase][i];
+    }
+
+    if (hasIonicSpecies) {
+      SimpleMatrix transposed = new SimpleMatrix(nc, ne);
+      SimpleMatrix potentials = new SimpleMatrix(nc, 1);
+      for (int i = 0; i < nc; i++) {
+        // Absent species have no defined potential and would distort the fit.
+        if (x[refPhase][i] > EPS) {
+          potentials.set(i, 0, h[i]);
+          for (int k = 0; k < ne; k++) {
+            transposed.set(i, k, A[k][i]);
+          }
+        }
+      }
+      SimpleMatrix fitted = transposed.pseudoInverse().mult(potentials);
+      for (int k = 0; k < ne; k++) {
+        lambda[k] = fitted.get(k, 0);
+      }
+      return;
     }
 
     double[][] AtA = new double[ne][ne];

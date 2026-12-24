@@ -10,12 +10,14 @@ import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.EosGeFlashModel;
 import neqsim.thermo.system.HybridEosGeFlashModel;
 import neqsim.thermo.system.ReactiveAmineFlash;
+import neqsim.thermo.system.ReactiveIonicFlashRecovery;
 import neqsim.thermo.system.ReactiveMegFlash;
 import neqsim.thermo.system.ReactiveElectrolyteCPAMMFlash;
 import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemThermo;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.thermodynamicoperations.flashops.reactiveflash.ReactiveMultiphaseTPflash;
 import neqsim.util.exception.IsNaNException;
 import neqsim.util.exception.TooManyIterationsException;
 
@@ -741,9 +743,22 @@ public class TPflash extends Flash {
     if (disableWarmStart) {
       neqsim.thermo.ThermodynamicModelSettings.setUseWarmStartKValues(false);
     }
+    final double[] reactiveFeed = !solidCheck && ReactiveIonicFlashRecovery.appliesTo(system)
+        ? ReactiveIonicFlashRecovery.readInventory(system)
+        : null;
     try {
       if (!flashStableWaterIonBrine()) {
-        runInternal();
+        try {
+          runInternal();
+        } catch (IllegalStateException failure) {
+          if (reactiveFeed == null
+              || !ReactiveIonicFlashRecovery.recover(system, reactiveFeed, TPflash::solveCoupledReactions)) {
+            throw failure;
+          }
+        }
+        if (reactiveFeed != null && !ReactiveIonicFlashRecovery.isConsistent(system, reactiveFeed)) {
+          ReactiveIonicFlashRecovery.recover(system, reactiveFeed, TPflash::solveCoupledReactions);
+        }
         if (phaseRemovedDuringFlash) {
           recoverNonconservativeHydrocarbonCollapse();
         }
@@ -762,6 +777,22 @@ public class TPflash extends Flash {
         neqsim.thermo.ThermodynamicModelSettings.setUseWarmStartKValues(prevWarmStart);
       }
     }
+  }
+
+  /**
+   * Solve the phase split and the aqueous reactions together with the modified RAND method.
+   *
+   * @param fluid isolated reactive electrolyte fluid
+   * @return true when the coupled solver converged
+   */
+  private static boolean solveCoupledReactions(SystemInterface fluid) {
+    ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(fluid);
+    if (!fluid.doMultiPhaseCheck()) {
+      // Without the multiphase check the ordinary flash returns at most two phases.
+      flash.setMaxNumberOfPhases(2);
+    }
+    flash.run();
+    return flash.isConverged();
   }
 
   /**
