@@ -72,7 +72,7 @@ class DetailedEmissionsCalculatorTest {
   @DisplayName("Test cold venting emissions")
   void testColdVentingEmissions() {
     calculator.setOilProduction(10000.0, "bbl/d");
-    calculator.setColdVentingRate(1000.0); // Sm3/day
+    calculator.setColdVentingRate(0.001); // MSm3/day, which is 1000 Sm3/day
 
     DetailedEmissionsReport report = calculator.calculate();
 

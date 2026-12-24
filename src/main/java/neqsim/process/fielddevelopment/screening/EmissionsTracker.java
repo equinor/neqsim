@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import neqsim.process.fielddevelopment.concept.FieldConcept;
 import neqsim.process.fielddevelopment.concept.InfrastructureInput;
+import neqsim.process.fielddevelopment.concept.OilEquivalent;
 import neqsim.process.fielddevelopment.concept.ReservoirInput;
 import neqsim.process.fielddevelopment.facility.BlockConfig;
 import neqsim.process.fielddevelopment.facility.BlockType;
@@ -26,7 +27,10 @@ import neqsim.process.fielddevelopment.facility.FacilityConfig;
  * </ul>
  *
  * <p>
- * Provides CO2 intensity metrics (kg CO2e per boe) for concept comparison.
+ * Provides CO2 intensity metrics (kg CO2e per boe) for concept comparison. Production is counted with
+ * {@link OilEquivalent}: 1000 Sm3 gas is 6.29 boe, the same as 1 Sm3 oil. For an oil concept the well rate is oil, and
+ * the associated gas from the gas-oil ratio is added to the production and is the basis for flaring, fugitive emissions
+ * and vented CO2.
  *
  * @author ESOL
  * @version 1.0
@@ -83,18 +87,18 @@ public class EmissionsTracker {
     builder.addEmissionSource("power_generation", annualPowerEmissionsTonnes);
 
     // Estimate flaring emissions
-    double flaringEmissions = estimateFlaringEmissions(concept, facilityConfig);
+    double flaringEmissions = estimateFlaringEmissions(concept);
     builder.flaringEmissionsTonnesPerYear(flaringEmissions);
     builder.addEmissionSource("flaring", flaringEmissions);
 
     // Estimate fugitive emissions
-    double productionSm3d = getProductionRate(concept);
-    double fugitiveEmissions = estimateFugitiveEmissions(productionSm3d);
+    ConceptProduction production = ConceptProduction.of(concept);
+    double fugitiveEmissions = estimateFugitiveEmissions(production.getGasSm3PerDay());
     builder.fugitiveEmissionsTonnesPerYear(fugitiveEmissions);
     builder.addEmissionSource("fugitive", fugitiveEmissions);
 
     // Vented CO2 (if CO2 removal without injection)
-    double ventedCO2 = estimateVentedCO2(concept, facilityConfig);
+    double ventedCO2 = estimateVentedCO2(concept);
     builder.ventedCO2TonnesPerYear(ventedCO2);
     if (ventedCO2 > 0) {
       builder.addEmissionSource("vented_co2", ventedCO2);
@@ -105,7 +109,7 @@ public class EmissionsTracker {
     builder.totalEmissionsTonnesPerYear(totalEmissions);
 
     // Calculate intensity
-    double annualProductionBoe = getAnnualProductionBoe(concept);
+    double annualProductionBoe = production.getBoePerYear();
     if (annualProductionBoe > 0) {
       double intensity = totalEmissions * 1000.0 / annualProductionBoe; // kg CO2e per boe
       builder.intensityKgCO2PerBoe(intensity);
@@ -209,9 +213,8 @@ public class EmissionsTracker {
         power += 2.0;
       }
       if (concept.getWells() != null) {
-        double rate = concept.getWells().getRatePerWellSm3d() * concept.getWells().getProducerCount();
-        // Assume ~2 stages compression for most cases
-        power += (rate / 1e6) * 3.0;
+        // Assume ~2 stages compression of the produced gas for most cases
+        power += (ConceptProduction.of(concept).getGasSm3PerDay() / 1e6) * 3.0;
       }
     }
 
@@ -233,12 +236,15 @@ public class EmissionsTracker {
     }
   }
 
-  private double estimateFlaringEmissions(FieldConcept concept, FacilityConfig facilityConfig) {
-    // Estimate routine flaring + pilot
-    double productionSm3d = getProductionRate(concept);
-
-    // Assume 0.1% routine flaring + pilot
-    double flaredSm3d = productionSm3d * 0.001;
+  /**
+   * Estimates emissions from routine flaring and pilot flames.
+   *
+   * @param concept field concept
+   * @return flaring emissions in tonnes CO2 per year
+   */
+  private double estimateFlaringEmissions(FieldConcept concept) {
+    // Assume that 0.1% of the produced gas is flared
+    double flaredSm3d = ConceptProduction.of(concept).getGasSm3PerDay() * 0.001;
     double annualFlaredSm3 = flaredSm3d * 365.0;
 
     return annualFlaredSm3 * FLARE_KG_CO2_PER_SM3 / 1000.0; // tonnes
@@ -254,38 +260,22 @@ public class EmissionsTracker {
     return methaneKg * METHANE_GWP / 1000.0; // tonnes CO2e
   }
 
-  private double estimateVentedCO2(FieldConcept concept, FacilityConfig facilityConfig) {
-    // If CO2 removal without CCS, the CO2 is vented
-    if (concept.getReservoir() == null || !concept.needsCO2Removal()) {
-      return 0.0;
-    }
-
-    double co2Percent = concept.getReservoir().getCo2Percent();
-    double productionSm3d = getProductionRate(concept);
-
-    // CO2 removed and vented
-    double co2Sm3d = productionSm3d * co2Percent / 100.0;
-    double annualCO2Sm3 = co2Sm3d * 365.0;
-
-    // CO2 density ~1.98 kg/m3 at standard conditions
-    return annualCO2Sm3 * 1.98 / 1000.0; // tonnes
+  /**
+   * Estimates the CO2 that is removed from the produced gas and vented at the plateau rate.
+   *
+   * @param concept field concept
+   * @return vented CO2 in tonnes per year
+   */
+  private double estimateVentedCO2(FieldConcept concept) {
+    return estimateAnnualVentedCO2(concept, ConceptProduction.of(concept).getGasSm3PerDay());
   }
 
-  private double getProductionRate(FieldConcept concept) {
-    if (concept.getWells() != null) {
-      return concept.getWells().getRatePerWellSm3d() * concept.getWells().getProducerCount();
-    }
-    return 1e6; // Default 1 MSm3/d
-  }
-
-  private double getAnnualProductionBoe(FieldConcept concept) {
-    double sm3d = getProductionRate(concept);
-    // Gas: ~6000 Sm3 per boe
-    // Assume mostly gas for this estimate
-    double boepd = sm3d / 6000.0;
-    return boepd * 365.0;
-  }
-
+  /**
+   * Checks if a production profile for the concept is given as gas.
+   *
+   * @param concept field concept
+   * @return true for a gas profile in Sm3/year, false for an oil profile in bbl/year
+   */
   private boolean isGasConcept(FieldConcept concept) {
     if (concept.getReservoir() == null) {
       return true;
@@ -295,30 +285,53 @@ public class EmissionsTracker {
         || fluidType == ReservoirInput.FluidType.GAS_CONDENSATE;
   }
 
+  /**
+   * Gets the average gas rate for one year of a production profile.
+   *
+   * @param concept field concept
+   * @param annualProduction production in Sm3/year for a gas concept or bbl/year for an oil concept
+   * @param gasConcept true for a gas concept
+   * @return gas rate in Sm3/d, for an oil concept the associated gas
+   */
   private double getAnnualGasProductionSm3d(FieldConcept concept, double annualProduction, boolean gasConcept) {
     if (gasConcept) {
       return annualProduction / 365.0;
     }
-    double oilSm3PerYear = annualProduction * 0.158987;
-    double gor = concept.getReservoir() != null ? concept.getReservoir().getGor() : 100.0;
-    return oilSm3PerYear * gor / 365.0;
+    double oilSm3PerYear = OilEquivalent.barrelsToOilSm3(annualProduction);
+    return oilSm3PerYear * ConceptProduction.getGasOilRatio(concept.getReservoir()) / 365.0;
   }
 
+  /**
+   * Estimates the CO2 that is removed from the produced gas and vented. Without storage, all removed CO2 is vented.
+   *
+   * @param concept field concept
+   * @param gasProductionSm3d gas rate in Sm3/d
+   * @return vented CO2 in tonnes per year
+   */
   private double estimateAnnualVentedCO2(FieldConcept concept, double gasProductionSm3d) {
     if (concept.getReservoir() == null || !concept.needsCO2Removal()) {
       return 0.0;
     }
     double co2Percent = concept.getReservoir().getCo2Percent();
     double annualCO2Sm3 = gasProductionSm3d * co2Percent / 100.0 * 365.0;
+    // CO2 density ~1.98 kg/m3 at standard conditions
     return annualCO2Sm3 * 1.98 / 1000.0;
   }
 
+  /**
+   * Converts one year of a production profile to barrels of oil equivalent.
+   *
+   * @param concept field concept
+   * @param annualProduction production in Sm3/year for a gas concept or bbl/year for an oil concept
+   * @param gasConcept true for a gas concept
+   * @return production in boe/year, for an oil concept with the associated gas
+   */
   private double getAnnualProductionBoe(FieldConcept concept, double annualProduction, boolean gasConcept) {
     if (gasConcept) {
-      return annualProduction / 6000.0;
+      return OilEquivalent.gasSm3ToBoe(annualProduction);
     }
-    double gasBoe = getAnnualGasProductionSm3d(concept, annualProduction, false) * 365.0 / 6000.0;
-    return annualProduction + gasBoe;
+    double gasSm3PerYear = getAnnualGasProductionSm3d(concept, annualProduction, false) * 365.0;
+    return annualProduction + OilEquivalent.gasSm3ToBoe(gasSm3PerYear);
   }
 
   /**
