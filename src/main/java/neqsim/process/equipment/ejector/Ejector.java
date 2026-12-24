@@ -787,6 +787,9 @@ public class Ejector extends ProcessEquipmentBaseClass
     // Area ratio (key Transvac sizing parameter)
     areaRatio = motiveNozzleArea > 0 ? mixingArea / motiveNozzleArea : 0.0;
 
+    // The diffuser calculation below overwrites mixedFluid, so the critical back pressure needs its own copy.
+    SystemInterface mixedStaticState = mixedFluid.clone();
+
     // Diffuser recovery
     double recoveredSpecificEnergy = diffuserEfficiency * 0.5 * mixingVelocity * mixingVelocity;
     double staticEnthalpyBeforeDiffuser = mixedStaticEnthalpy + recoveredSpecificEnergy;
@@ -816,12 +819,8 @@ public class Ejector extends ProcessEquipmentBaseClass
     compressionRatio = suctionPressure > 0 ? dischargePressure / suctionPressure : 0.0;
     expansionRatio = dischargePressure > 0 ? motivePressure / dischargePressure : 0.0;
 
-    // Estimate critical back pressure: the maximum discharge pressure at which the ejector
-    // can still operate. Above this, the suction flow unchokes and entrainment ratio drops
-    // sharply. Uses the total enthalpy (stagnation enthalpy) and a thermodynamic flash to find
-    // the maximum achievable pressure through the diffuser.
-    criticalBackPressure = estimateCriticalBackPressure(mixedFluid.clone(), mixedTotalEnthalpy, localMixingPressure,
-        dischargePressure);
+    criticalBackPressure = estimateCriticalBackPressure(mixedStaticState, staticEnthalpyBeforeDiffuser,
+        localMixingPressure, Math.max(motivePressure, suctionPressure));
 
     double motiveNozzleDiameter = diameterFromArea(motiveNozzleArea);
     double suctionDiameter = diameterFromArea(suctionArea);
@@ -1141,85 +1140,60 @@ public class Ejector extends ProcessEquipmentBaseClass
   }
 
   /**
-   * Estimates the critical back pressure for the ejector. This is the maximum discharge pressure at which stable
-   * ejector operation can be maintained. Above this pressure, the normal shock in the mixing section becomes too strong
-   * and the suction flow unchokes.
+   * Estimates the highest discharge pressure the diffuser can recover from the mixed stream.
    *
    * <p>
-   * The estimation uses a bisection search to find the maximum pressure at which the mixed fluid's static enthalpy
-   * (from a PH flash at total/stagnation enthalpy) is consistent with the diffuser efficiency. This is more accurate
-   * than analytic formulas, especially for compressible gas ejectors where density varies significantly with pressure.
+   * The mixed stream is compressed at constant entropy from its static state until the enthalpy rise equals the kinetic
+   * energy recovered by the diffuser. This is the same recovery model as the fixed-geometry mode. A flash at the total
+   * enthalpy alone is not sufficient, because it also has solutions at pressures that would require the entropy to
+   * decrease.
    * </p>
    *
-   * @param mixedFluidClone a clone of the mixed fluid for trial flashes
-   * @param totalEnthalpy total (stagnation) enthalpy of mixed stream in J/kg
+   * @param mixedStaticState mixed fluid at the static state in the mixing section; it is not changed
+   * @param recoverableEnthalpy static enthalpy plus the kinetic energy recovered by the diffuser in J/kg
    * @param mixingPressureLocal mixing pressure in bara
-   * @param currentDischargePressure current discharge pressure in bara (starting point)
-   * @return estimated critical back pressure in bara
+   * @param maximumPressure highest inlet pressure in bara, which bounds the search
+   * @return estimated critical back pressure in bara, or the mixing pressure if the calculation fails
    */
-  private double estimateCriticalBackPressure(SystemInterface mixedFluidClone, double totalEnthalpy,
-      double mixingPressureLocal, double currentDischargePressure) {
+  private double estimateCriticalBackPressure(SystemInterface mixedStaticState, double recoverableEnthalpy,
+      double mixingPressureLocal, double maximumPressure) {
     if (mixingPressureLocal <= 0) {
       return 0.0;
     }
-
-    // The stagnation enthalpy includes kinetic energy. The maximum achievable pressure is found
-    // where the entire enthalpy is converted to pressure (zero velocity). We search for the
-    // highest pressure at which a PH-flash at the total enthalpy with diffuser losses is valid.
-
-    // Effective total enthalpy available through diffuser (accounts for diffuser losses):
-    // h_recoverable = h_static + eta_diff * (h_total - h_static) = h_static + eta_diff * KE
-    // Since we already have h_total and the kinetic energy is embedded in it,
-    // the diffuser-limited enthalpy is approximately the discharge enthalpy from run().
-    // For CBP estimation, use the total enthalpy (ideal diffuser) as the upper limit
-    // and apply diffuser efficiency as a pressure reduction.
-
     try {
-      // Upper bound: pressure at stagnation enthalpy (perfect diffuser, all KE -> pressure)
-      // Try increasing pressure from mixing pressure until flash fails or entropy reverses
-      double pLow = mixingPressureLocal;
-      double pHigh = Math.max(currentDischargePressure * 3.0, mixingPressureLocal * 10.0);
-      double cbp = mixingPressureLocal;
-
-      // Binary search for the highest pressure at which a PH-flash at the recoverable
-      // enthalpy produces a well-defined thermodynamic state
-      int maxIterations = 20;
-      for (int i = 0; i < maxIterations; i++) {
-        double pTrial = 0.5 * (pLow + pHigh);
-        try {
-          SystemInterface trial = mixedFluidClone.clone();
-          trial.setPressure(pTrial, "bara");
-          ThermodynamicOperations trialOps = new ThermodynamicOperations(trial);
-          trialOps.PHflash(totalEnthalpy, "J/kg");
-          trial.init(3);
-
-          // Check if the flash produced a valid state (temperature reasonable)
-          double trialTemp = trial.getTemperature();
-          if (trialTemp > 0 && trialTemp < 2000.0) {
-            // Valid state - this pressure is achievable, try higher
-            cbp = pTrial;
-            pLow = pTrial;
-          } else {
-            pHigh = pTrial;
-          }
-        } catch (Exception e) {
-          // Flash failed - pressure too high
-          pHigh = pTrial;
-        }
-
-        if (pHigh - pLow < 0.01) {
-          break;
+      double entropy = mixedStaticState.getEntropy();
+      double low = mixingPressureLocal;
+      double high = Math.max(maximumPressure, mixingPressureLocal);
+      while (high - low > 1.0e-4 * high) {
+        double trial = Math.sqrt(low * high);
+        if (isentropicEnthalpy(mixedStaticState, entropy, trial) < recoverableEnthalpy) {
+          low = trial;
+        } else {
+          high = trial;
         }
       }
-
-      // Apply diffuser efficiency: the practical CBP is between mixing pressure and ideal CBP
-      // CBP_practical = P_mixing + eta_diff * (CBP_ideal - P_mixing)
-      double idealCBP = cbp;
-      return mixingPressureLocal + diffuserEfficiency * (idealCBP - mixingPressureLocal);
-    } catch (Exception e) {
-      logger.debug("CBP estimation failed, using default: {}", e.getMessage());
+      return 0.5 * (low + high);
+    } catch (RuntimeException e) {
+      logger.warn("Critical back pressure calculation failed for ejector '{}', using the mixing pressure: {}",
+          getName(), e.getMessage());
       return mixingPressureLocal;
     }
+  }
+
+  /**
+   * Specific enthalpy after a change of pressure at constant entropy.
+   *
+   * @param fluid fluid at the initial state; it is not changed
+   * @param entropy total entropy of the fluid in J/K
+   * @param pressure pressure in bara
+   * @return specific enthalpy in J/kg
+   */
+  private static double isentropicEnthalpy(SystemInterface fluid, double entropy, double pressure) {
+    SystemInterface trial = fluid.clone();
+    trial.setPressure(pressure, "bara");
+    new ThermodynamicOperations(trial).PSflash(entropy);
+    trial.init(2);
+    return trial.getEnthalpy("J/kg");
   }
 
   /** {@inheritDoc} */
