@@ -11,6 +11,8 @@ import neqsim.process.electricaldesign.pipeline.PipelineElectricalDesign;
 import neqsim.process.equipment.capacity.CapacityConstraint;
 import neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.equipment.valve.ThrottlingValve;
+import neqsim.process.mechanicaldesign.designstandards.LetDownSoundPower;
 import neqsim.process.util.heattransfer.BarePipeSurfaceTemperature;
 import neqsim.process.util.monitor.PipeBeggsBrillsResponse;
 import neqsim.process.util.report.ReportConfig;
@@ -3944,6 +3946,9 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   /** Maximum design AIV (Acoustic-Induced Vibration) power level in kW. */
   private double maxDesignAIV = 25.0;
 
+  /** Upstream valve that generates sound power, or null. */
+  private ThrottlingValve acousticSource;
+
   /**
    * Rhone-Poulenc velocity calculator. When non-null, maximum velocity is determined from the Rhone-Poulenc curves
    * instead of API RP 14E.
@@ -4259,94 +4264,33 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   }
 
   /**
-   * Calculate Acoustic-Induced Vibration (AIV) power level.
+   * Set the valve that feeds this pipe. Its pressure drop is the source of acoustic-induced vibration (AIV).
    *
-   * <p>
-   * AIV occurs at pressure-reducing elements (valves, orifices, restrictions) where high-velocity gas flow creates
-   * acoustic energy. This is most relevant for:
-   * </p>
-   * <ul>
-   * <li>High pressure drop across the pipe segment</li>
-   * <li>Gas-dominated flows (GVF &gt; 0.8)</li>
-   * <li>Downstream of control valves, chokes, or restrictions</li>
-   * </ul>
-   *
-   * <p>
-   * AIV Power Level interpretation (per Energy Institute Guidelines):
-   * </p>
-   * <ul>
-   * <li>&lt; 1 kW: Low risk - no special measures required</li>
-   * <li>1 - 10 kW: Medium risk - screening required</li>
-   * <li>10 - 25 kW: High risk - detailed assessment required</li>
-   * <li>&gt; 25 kW: Very high risk - design modifications needed</li>
-   * </ul>
-   *
-   * @return AIV acoustic power level in kW
+   * @param valve upstream valve or choke, or null when there is no source
    */
-  public double calculateAIV() {
-    if (getInletStream() == null || getOutletStream() == null) {
-      return 0.0;
-    }
-
-    double p1 = getInletStream().getPressure("Pa"); // Upstream pressure in Pa
-    double p2 = getOutletStream().getPressure("Pa"); // Downstream pressure in Pa
-
-    if (p1 <= 0 || p2 <= 0 || p1 <= p2) {
-      return 0.0; // No pressure drop or invalid pressures
-    }
-
-    double tempK = getInletStream().getTemperature("K");
-    double mdot = getInletStream().getFlowRate("kg/sec"); // Mass flow rate in kg/s
-
-    // Pressure ratio for acoustic power calculation
-    double pressureRatio = (p1 - p2) / p1;
-    if (pressureRatio > 1.0) {
-      pressureRatio = 1.0;
-    }
-
-    // Energy Institute formula for acoustic power level
-    // W_acoustic = 3.2e-9 * mdot * P1 * (dP/P1)^3.6 * (T/273.15)^0.8
-    double acousticPowerWatts = 3.2e-9 * mdot * p1 * Math.pow(pressureRatio, 3.6) * Math.pow(tempK / 273.15, 0.8);
-
-    return acousticPowerWatts / 1000.0; // Return in kW
+  public void setAcousticSource(ThrottlingValve valve) {
+    this.acousticSource = valve;
   }
 
   /**
-   * Calculate AIV Likelihood of Failure based on acoustic power and pipe geometry.
+   * Get the sound power that enters the pipe from the valve set with {@link #setAcousticSource}. Pipe friction is
+   * spread over the length and is not a source, so the result is zero without a valve.
    *
-   * <p>
-   * AIV LOF interpretation:
-   * </p>
-   * <ul>
-   * <li>&lt; 0.3: Low risk</li>
-   * <li>0.3 - 0.5: Medium risk - monitoring recommended</li>
-   * <li>0.5 - 0.7: High risk - detailed assessment required</li>
-   * <li>&gt; 0.7: Very high risk - design changes needed</li>
-   * </ul>
+   * @return sound power in kW
+   */
+  public double calculateAIV() {
+    return acousticSource == null ? 0.0 : acousticSource.calculateAIV();
+  }
+
+  /**
+   * Calculate the AIV likelihood of failure score at the pipe inlet from sound power and the ratio of diameter to wall
+   * thickness. A score of 0.6 or more means that the sound power is above the acceptance level.
    *
-   * @return AIV likelihood of failure (0.0-1.0)
+   * @return score between 0.1 and 0.9, see {@link LetDownSoundPower#likelihoodOfFailure}
    */
   public double calculateAIVLikelihoodOfFailure() {
-    double acousticPowerKW = calculateAIV();
-
-    // Get pipe geometry
     double thickness = pipeThickness > 0 ? pipeThickness : insideDiameter * 0.05;
-    double externalDiameter = insideDiameter + 2 * thickness;
-    double dtRatio = externalDiameter / thickness;
-
-    // Screening parameter: acoustic power * (D/t)^2
-    double screeningParam = acousticPowerKW * 1000 * Math.pow(dtRatio, 2); // Convert to W
-
-    // LOF based on screening parameter thresholds
-    if (screeningParam < 1e4) {
-      return 0.1;
-    } else if (screeningParam < 1e5) {
-      return 0.3;
-    } else if (screeningParam < 1e6) {
-      return 0.6;
-    } else {
-      return 0.9;
-    }
+    return LetDownSoundPower.likelihoodOfFailure(calculateAIV() * 1000.0, insideDiameter, thickness);
   }
 
   /**
@@ -4413,16 +4357,10 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     // AIV (Acoustic-Induced Vibration) analysis
     double aivPower = calculateAIV();
     result.put("AIV_power_kW", aivPower);
-    if (aivPower < 1.0) {
-      result.put("AIV_risk", "LOW");
-    } else if (aivPower < 10.0) {
-      result.put("AIV_risk", "MEDIUM");
-    } else if (aivPower < 25.0) {
-      result.put("AIV_risk", "HIGH");
-    } else {
-      result.put("AIV_risk", "VERY_HIGH");
-    }
-    result.put("AIV_LOF", calculateAIVLikelihoodOfFailure());
+    double aivLikelihood = calculateAIVLikelihoodOfFailure();
+    result.put("AIV_risk",
+        aivLikelihood < 0.2 ? "LOW" : aivLikelihood < 0.5 ? "MEDIUM" : aivLikelihood < 0.8 ? "HIGH" : "VERY_HIGH");
+    result.put("AIV_LOF", aivLikelihood);
 
     return result;
   }
@@ -4643,8 +4581,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     addCapacityConstraint(new neqsim.process.equipment.capacity.CapacityConstraint("AIV", "kW",
         neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.SOFT).setDesignValue(maxDesignAIV)
         .setMaxValue(50.0).setWarningThreshold(0.4)
-        .setDescription("AIV acoustic power (<1kW=low, 1-10kW=medium, >25kW=very high risk)")
-        .setValueSupplier(() -> calculateAIV()));
+        .setDescription("Sound power from upstream valve vs configured limit").setValueSupplier(() -> calculateAIV()));
 
     // Volume flow constraint from mechanical design
     if (getMechanicalDesign() != null && getMechanicalDesign().maxDesignVolumeFlow > 0) {

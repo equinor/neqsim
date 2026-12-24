@@ -273,35 +273,28 @@ System.out.println("Number of supports: " + numSupports);
 
 ### Acoustic Induced Vibration (AIV)
 
-AIV screening per Energy Institute Guidelines uses acoustic power level:
+The sound power level of a let-down source is calculated from gas flow and pressure ratio (Carucci and Mueller):
 
-$$P_{acoustic} = 3.2 \times 10^{-9} \cdot \dot{m} \cdot P_1 \cdot \left(\frac{\Delta P}{P_1}\right)^{3.6} \cdot \left(\frac{T}{273}\right)^{0.8}$$
+$$L_W = 10 \log_{10}\left[\left(\frac{\Delta P}{P_1}\right)^{3.6} \dot{m}^2 \left(\frac{T_1}{M}\right)^{1.2}\right] + 126.1$$
 
-Where:
-- $\dot{m}$ = Mass flow rate (kg/s)
-- $P_1$ = Upstream pressure (Pa)
-- $\Delta P$ = Pressure drop (Pa)
-- $T$ = Temperature (K)
+with $L_W$ in dB (reference $10^{-12}$ W), $\dot{m}$ gas flow in kg/s, $T_1$ in K and $M$ in g/mol. The sound power in W is
+$10^{-12} \cdot 10^{L_W/10}$. For example, 14 kg/s of natural gas let down from 100 to 50 bara gives about 1.8 kW (152 dB).
 
 > **Note:** AIV is also available as a capacity constraint on `PipeBeggsAndBrills` and `ThrottlingValve` classes via `calculateAIV()` and `setMaxDesignAIV()` methods. See [Capacity Constraint Framework](CAPACITY_CONSTRAINT_FRAMEWORK#acoustic-induced-vibration-aiv-analysis) for details.
 
-### AIV Risk Levels (Acoustic Power Based)
-
-| Acoustic Power (kW) | Risk Level | Action Required |
-|---------------------|------------|-----------------|
-| < 1 | LOW | No action required |
-| 1 - 10 | MEDIUM | Review piping layout |
-| 10 - 25 | HIGH | Detailed analysis required |
-| > 25 | VERY HIGH | Mitigation required |
-
 ### Likelihood of Failure Assessment
 
-| Screening Parameter | LOF Category | Action Required |
-|---------------------|--------------|-----------------|
-| < 10⁴ | Low (0.1) | No action |
-| 10⁴ - 10⁵ | Medium-Low (0.3) | Monitor |
-| 10⁵ - 10⁶ | Medium-High (0.6) | Detailed analysis |
-| > 10⁶ | High (0.9) | Mitigation required |
+The likelihood of failure score compares $L_W$ with the acceptance level $173.6 - 0.125\,D_i/t$ dB of the downstream pipe:
+
+| Margin to acceptance level | Score | Risk |
+|---|---|---|
+| More than 10 dB below | 0.1 | LOW |
+| 0 to 10 dB below | 0.3 | MEDIUM |
+| 0 to 10 dB above | 0.6 | HIGH |
+| 10 dB or more above | 0.9 | VERY HIGH |
+
+The limit set with `setMaxDesignAIV` is a sound power in kW and does not depend on the wall thickness. A pipe with
+$D_i/t$ = 100 accepts about 13 kW, and one with $D_i/t$ = 40 about 72 kW.
 
 ### Flow Induced Vibration (FIV)
 
@@ -547,7 +540,7 @@ System.out.println(json);
     "API-RP-14E - Erosional Velocity",
     "ASME B31.3 Table A-1 - Allowable Stress",
     "NORSOK L-002 - Pipe Support Spacing",
-    "Energy Institute Guidelines - AIV Assessment"
+    "Carucci-Mueller sound power, TR1951 acceptance level - AIV Assessment"
   ]
 }
 ```
