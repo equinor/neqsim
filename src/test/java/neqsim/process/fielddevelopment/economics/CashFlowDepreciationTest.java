@@ -124,7 +124,7 @@ class CashFlowDepreciationTest {
 
   @Test
   void decliningBalanceRefusesARateThatGivesNoDepreciation() {
-    for (double rate : new double[]{0.0, -0.1, 1.5, Double.NaN}) {
+    for (double rate : new double[] {0.0, -0.1, 1.5, Double.NaN}) {
       TaxModel model = modelWith(DepreciationMethod.DECLINING_BALANCE, 5, rate);
       assertThrows(IllegalStateException.class, () -> runProject(model), "Rate " + rate);
     }
