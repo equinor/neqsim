@@ -53,6 +53,8 @@ import neqsim.process.util.report.ProcessValidator;
 public class Validator {
   /** Issue code for a one-phase pipe model that holds both gas and liquid. */
   static final String SINGLE_PHASE_PIPE_MODEL = "SINGLE_PHASE_PIPE_MODEL";
+  /** Issue code for a heat exchanger where the cold stream gets warmer than the hot stream. */
+  static final String HX_TEMPERATURE_CROSS = "HX_TEMPERATURE_CROSS";
 
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
@@ -1099,7 +1101,23 @@ public class Validator {
   static List<Issue> solvedProcessIssues(ProcessSystem process) {
     List<Issue> issues = valvePressureIssues(process);
     issues.addAll(singlePhasePipeIssues(process));
+    issues.addAll(temperatureCrossIssues(process));
     issues.sort(Comparator.comparing(issue -> !"error".equals(issue.severity)));
+    return issues;
+  }
+
+  /**
+   * Checks the solved process for heat exchangers with impossible temperatures.
+   *
+   * @param process solved process
+   * @return an error for each such exchanger
+   */
+  static List<Issue> temperatureCrossIssues(ProcessSystem process) {
+    List<Issue> issues = new ArrayList<>();
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.temperatureCrossIssues(process)) {
+      issues.add(Issue.error(HX_TEMPERATURE_CROSS, issue.message,
+          "Change the specified outlet or approach temperature (deltaT), or give UAvalue instead"));
+    }
     return issues;
   }
 

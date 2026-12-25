@@ -199,7 +199,9 @@ even if all mass balances close. The process study report flags the same
 pressure rise under `EQ-VALVE-DP`. A pipe of type `pipe`, `pipeline` or
 `AdiabaticPipe` that holds gas and liquid fails the gate with
 `SINGLE_PHASE_PIPE_MODEL`, because these types are for one phase. Change the
-type to `PipeBeggsAndBrills`.
+type to `PipeBeggsAndBrills`. A `HeatExchanger` where a specified `outTemperature`
+or `deltaT` makes the cold stream warmer than the hot stream fails the gate with
+`HX_TEMPERATURE_CROSS`.
 
 The tools that change a model and run it again use the same check, together with the
 mass balances and estimated column products:

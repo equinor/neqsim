@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-12-24"
+last_verified: "2026-12-25"
 ---
 
 # NeqSim API Patterns
@@ -797,8 +797,10 @@ Stream out = cooler.getOutletStream();
 side — it only returns side 0. Always use `getOutStream(int)`.
 
 With `setUAvalue`, a condensing or evaporating stream is calculated in zones, so the streams cannot
-cross inside. With a specified outlet temperature or effectiveness they can: check that
-`getMinimumInternalTemperatureDifference()` is positive. `getTemperatureProfile()` gives the heat curve.
+cross inside. `setDeltaT(kelvin)` keeps the smallest temperature difference at the given approach, also inside.
+With a specified outlet temperature or effectiveness the streams can cross: check that `getInfeasibilityReason()` is
+empty and that `getMinimumInternalTemperatureDifference()` is positive. `getUAvalue()` gives the UA of a specified
+approach or outlet, or NaN when the streams cross. `getTemperatureProfile()` gives the heat curve.
 
 ```java
 HeatExchanger hx = new HeatExchanger("E-100");

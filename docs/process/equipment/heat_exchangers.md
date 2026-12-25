@@ -203,8 +203,10 @@ streams cannot cross inside the exchanger, however large UA is.
 `isZoneMethodUsed()` tells which method gave the last duty. `getTemperatureProfile()` returns the heat and both
 temperatures along the exchanger, for example for a heat-curve figure, together with the smallest temperature
 difference and its position. `getMinimumInternalTemperatureDifference()` gives only the smallest difference in K. Both
-also work for a specified outlet temperature or effectiveness. Those specifications can make the streams cross, and a
-negative difference then shows it. `toJson()` contains `minimumInternalTemperatureDifference` when zones were used.
+also work for a specified approach, outlet temperature or effectiveness. A specified outlet or effectiveness can make
+the streams cross, and a negative difference then shows it. `toJson()` contains
+`minimumInternalTemperatureDifference` when `isTemperatureProfileStored()` is true. That is so for zones and for a
+specified approach or outlet.
 
 If a heat curve cannot be calculated, the exchanger keeps the effectiveness-NTU duty, logs a warning and returns false
 from `solved()`. MCP `runProcess` then lists it under `unsolvedUnits`.
@@ -228,6 +230,21 @@ and check the internal temperature profile for a pinch. This terminal-temperatur
 effective UA; it does not separately determine U and area. In UA mode, `getUAvalue()` returns the
 specified UA rather than a fit to independently measured temperatures.
 
+### Approach temperature
+
+`setDeltaT(value)` (`deltaT` in process JSON) specifies the smallest temperature difference between the streams, in K.
+The exchanger calculates the duty, both outlets and UA:
+
+1. Each outlet can at best come within the approach of the other inlet. The heat to this limit is calculated for both
+   streams, and the smaller heat is the largest possible duty.
+2. With condensation, evaporation or parallel flow the streams can be closest somewhere else. The duty is then reduced
+   until the smallest difference anywhere is the approach.
+
+For example, 40 t/h n-decane at 140 °C against 50 t/h n-heptane at 30 °C with an approach of 10 K gives outlets of 40
+and 110 °C. A negative approach throws an `IllegalArgumentException`. If the inlets are closer to each other than the
+approach, no heat is transferred and `solved()` is false. This is not an exception, because a recycle loop can start
+with equal temperatures.
+
 ### Fixed outlet temperature
 
 To pin one exchanger side, first call `setOutStreamSpecificationNumber(0)` or
@@ -243,7 +260,18 @@ This unit-bearing overload exists on `HeatExchanger`; do not confuse it with the
 solve. Its sign therefore depends on constructor ordering: positive when stream 1 gains enthalpy
 and negative when stream 1 loses enthalpy. Use `Math.abs(getDuty())` only when the magnitude is
 intended, and retain independent hot- and cold-side balance checks.
-`HeatExchangerSpecifiedOutletDutyTest` pins both stream orderings.
+`HeatExchangerSpecifiedOutletDutyTest` pins both stream orderings. The approach specification uses the same sign.
+
+### UA and impossible temperatures for a specified outlet or approach
+
+After a run with a specified outlet or approach, `getUAvalue()` returns the UA that belongs to the result, as the sum
+over zones described above. The mechanical design uses it for the area. A UA set by the caller is replaced.
+
+A specified outlet can be impossible: colder than the cold inlet, hotter than the hot inlet, or with a cross inside.
+No UA can give such a result, so `getUAvalue()` is then NaN, and `toJson()` leaves `UAvalue` out.
+`getInfeasibilityReason()` explains the problem in one sentence and is empty when none is found.
+`ProcessValidator` reports it as an error, and MCP `runProcess` fails the quality gate with `HX_TEMPERATURE_CROSS`.
+With a specified effectiveness only the outlets are checked. Use `getMinimumInternalTemperatureDifference()` there.
 
 ### Results and checks
 
@@ -252,6 +280,7 @@ After a successful run, inspect:
 - `getOutStream(0)` and `getOutStream(1)` for outlet states;
 - `getDuty()` for transferred duty in W;
 - `getThermalEffectiveness()` for the dimensionless solved effectiveness;
+- `getInfeasibilityReason()` for streams that cross; it must be empty;
 - `getApproachTemperature()` for the current minimum approach at the ends in K;
 - `getMinimumInternalTemperatureDifference()` for the smallest difference anywhere in the exchanger in K;
 - `getHotColdDutyBalance()` as the exchanger's internal balance diagnostic; and

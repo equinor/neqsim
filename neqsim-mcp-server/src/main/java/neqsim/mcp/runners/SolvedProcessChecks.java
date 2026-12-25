@@ -21,6 +21,7 @@ import neqsim.process.processmodel.ProcessSystem;
  * </p>
  * <ol>
  * <li>no throttling valve raises the pressure,</li>
+ * <li>no heat exchanger has a cold stream that is warmer than the hot stream,</li>
  * <li>every unit closes its mass balance within the configured threshold,</li>
  * <li>no column publishes estimated products.</li>
  * </ol>
@@ -59,6 +60,7 @@ final class SolvedProcessChecks {
   static SolvedProcessChecks of(ProcessSystem process) {
     SolvedProcessChecks checks = new SolvedProcessChecks(UnsolvedUnits.of(process));
     checks.issues.addAll(Validator.valvePressureIssues(process));
+    checks.issues.addAll(Validator.temperatureCrossIssues(process));
     checks.addMassBalanceIssue(process);
     if (checks.unsolved.hasEstimatedProducts()) {
       checks.issues.add(Validator.Issue.error(UnsolvedUnits.PRODUCTS_ESTIMATED, checks.unsolved.getSummary(),

@@ -18,10 +18,11 @@ public class HXResponse extends BaseResponse {
 
   public Double dutyBalance;
   public Double duty;
+  /** UA in W/K; null when no finite UA can give the specified outlets, because the streams touch or cross. */
   public Double UAvalue;
   /**
-   * Smallest temperature difference between the streams in K, inside the exchanger or at an end; null when neither
-   * stream changes phase or heat capacity.
+   * Smallest temperature difference between the streams in K, inside the exchanger or at an end; null when the run did
+   * not calculate the inside, as with a given UA and constant heat capacities.
    */
   public Double minimumInternalTemperatureDifference;
   private String thermalModel;
@@ -53,8 +54,8 @@ public class HXResponse extends BaseResponse {
         : null;
     dutyBalance = thermal ? null : inputHeatExchanger.getHotColdDutyBalance();
     duty = inputHeatExchanger.getDuty();
-    UAvalue = thermal ? null : inputHeatExchanger.getUAvalue();
-    minimumInternalTemperatureDifference = inputHeatExchanger.isZoneMethodUsed()
+    UAvalue = !thermal && Double.isFinite(inputHeatExchanger.getUAvalue()) ? inputHeatExchanger.getUAvalue() : null;
+    minimumInternalTemperatureDifference = inputHeatExchanger.isTemperatureProfileStored()
         ? inputHeatExchanger.getMinimumInternalTemperatureDifference()
         : null;
     configuredSteadyUAvalue = thermal && Double.isFinite(inputHeatExchanger.getUAvalue())

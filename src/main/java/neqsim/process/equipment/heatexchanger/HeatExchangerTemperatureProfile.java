@@ -1,6 +1,7 @@
 package neqsim.process.equipment.heatexchanger;
 
 import java.io.Serializable;
+import java.util.function.Predicate;
 
 /**
  * Temperatures of the hot and the cold stream along a two-stream heat exchanger, as a function of transferred heat.
@@ -110,11 +111,48 @@ public final class HeatExchangerTemperatureProfile implements Serializable {
    */
   static HeatExchangerTemperatureProfile solve(StreamHeatCurve hot, StreamHeatCurve cold, double conductance,
       boolean counterCurrent) {
+    return largestDuty(hot, cold, Math.min(hot.heatSpan(), cold.heatSpan()), counterCurrent,
+        profile -> profile.getUA() < conductance);
+  }
+
+  /**
+   * Finds the duty where the smallest temperature difference in the exchanger has a given value.
+   *
+   * <p>
+   * More heat brings the two temperature curves closer to each other at every place, so the smallest difference falls
+   * steadily with the duty and the same bracketing as for UA works.
+   * </p>
+   *
+   * @param hot curve of the stream that gives off heat
+   * @param cold curve of the stream that takes up heat
+   * @param maximumDuty upper limit of the duty [W], within both curves
+   * @param approach smallest temperature difference [K], not above the difference between the inlets
+   * @param counterCurrent true for counter-current flow, false for co-current flow
+   * @return profile at the calculated duty
+   */
+  static HeatExchangerTemperatureProfile solveApproach(StreamHeatCurve hot, StreamHeatCurve cold, double maximumDuty,
+      double approach, boolean counterCurrent) {
+    return largestDuty(hot, cold, maximumDuty, counterCurrent,
+        profile -> profile.getMinimumTemperatureDifference() > approach);
+  }
+
+  /**
+   * Finds the largest duty that an exchanger can reach, by halving the interval between zero and the maximum.
+   *
+   * @param hot curve of the stream that gives off heat
+   * @param cold curve of the stream that takes up heat
+   * @param maximumDuty upper limit of the duty [W]
+   * @param counterCurrent true for counter-current flow, false for co-current flow
+   * @param isReachable tells whether the exchanger can reach the duty of a profile; true below one duty, false above it
+   * @return profile at the largest duty
+   */
+  private static HeatExchangerTemperatureProfile largestDuty(StreamHeatCurve hot, StreamHeatCurve cold,
+      double maximumDuty, boolean counterCurrent, Predicate<HeatExchangerTemperatureProfile> isReachable) {
     double low = 0.0;
-    double high = Math.min(hot.heatSpan(), cold.heatSpan());
+    double high = maximumDuty;
     for (int i = 0; i < MAX_BISECTIONS; i++) {
       double middle = 0.5 * (low + high);
-      if (of(hot, cold, middle, counterCurrent).getUA() < conductance) {
+      if (isReachable.test(of(hot, cold, middle, counterCurrent))) {
         low = middle;
       } else {
         high = middle;

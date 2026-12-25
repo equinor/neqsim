@@ -428,3 +428,43 @@ def test_valve_pressure_rise_fails_report(demo_data, inputs):
     check = next(c for c in report["checks"] if c["id"] == "EQ-VALVE-DP")
     assert check["status"] == "FAIL"
     assert valve["tag"] in check["detail"]
+
+
+@pytest.mark.parametrize(
+    "reason, status, detail",
+    [
+        ("E-1 cools the hot stream to 20.0 C", "FAIL", "E-1 cools"),
+        ("", "PASS", ""),
+        (None, "PASS", "not checked"),
+    ],
+)
+def test_exchanger_temperature_cross_fails_report(
+    demo_data, inputs, reason, status, detail
+):
+    basis, standards = inputs
+    data = copy.deepcopy(demo_data)
+    unit = next(u for u in data["equipment"] if u["category"] == "cooler")
+    unit["category"] = "exchanger"
+    for result in unit["results"].values():
+        result["infeasibility"] = reason
+    balances = psr_balances.compute_balances(data)
+    report = psr_validate.validate_all(data, basis, standards, balances, None)
+    check = next(c for c in report["checks"] if c["id"] == "EQ-HX-CROSS")
+    assert check["status"] == status
+    assert detail in check["detail"]
+
+
+def test_extraction_reads_the_exchanger_check():
+    class Exchanger:
+        def getInfeasibilityReason(self):
+            return "E-1 cools the hot stream to 20.0 C"
+
+    unit = {
+        "_obj": Exchanger(),
+        "category": "exchanger",
+        "inlet_streams": [],
+        "outlet_streams": [],
+    }
+    assert "20.0 C" in psr_extract.unit_results(unit, {})["infeasibility"]
+    unit["_obj"] = object()
+    assert psr_extract.unit_results(unit, {})["infeasibility"] is None
