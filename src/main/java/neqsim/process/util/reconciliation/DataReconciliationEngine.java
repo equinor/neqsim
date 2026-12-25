@@ -216,6 +216,16 @@ public class DataReconciliationEngine implements java.io.Serializable {
    * @return reconciliation result with adjusted values and statistical tests
    */
   public ReconciliationResult reconcile() {
+    return reconcile(Collections.<Integer>emptyList());
+  }
+
+  /**
+   * Performs the reconciliation without some of the measurements.
+   *
+   * @param eliminated indices of variables whose measured value is not used
+   * @return the reconciliation result
+   */
+  private ReconciliationResult reconcile(List<Integer> eliminated) {
     long startTime = System.currentTimeMillis();
     int n = variables.size();
     int m = constraintRows.size();
@@ -241,7 +251,7 @@ public class DataReconciliationEngine implements java.io.Serializable {
     }
 
     try {
-      return solveWLS(n, m, startTime);
+      return solveWLS(n, m, eliminated, startTime);
     } catch (Exception ex) {
       logger.error("Data reconciliation failed", ex);
       ReconciliationResult result = new ReconciliationResult(variables);
@@ -261,12 +271,18 @@ public class DataReconciliationEngine implements java.io.Serializable {
    * and per-variable gross error detection.
    * </p>
    *
+   * <p>
+   * An eliminated variable is unknown. It is removed from the constraints by Gaussian elimination, which uses up one
+   * constraint, and its value follows from that constraint afterwards.
+   * </p>
+   *
    * @param n number of variables
    * @param m number of constraints
+   * @param eliminated indices of variables whose measured value is not used
    * @param startTime system time when reconciliation started, for timing measurement
    * @return the reconciliation result
    */
-  private ReconciliationResult solveWLS(int n, int m, long startTime) {
+  private ReconciliationResult solveWLS(int n, int m, List<Integer> eliminated, long startTime) {
     // Build measurement vector y (n x 1)
     SimpleMatrix y = new SimpleMatrix(n, 1);
     for (int i = 0; i < n; i++) {
@@ -279,22 +295,44 @@ public class DataReconciliationEngine implements java.io.Serializable {
       double sigma = variables.get(j).getUncertainty();
       variances[j] = sigma * sigma;
     }
-    SimpleMatrix bigA = new SimpleMatrix(m, n);
-    SimpleMatrix aTimesV = new SimpleMatrix(m, n);
+    SimpleMatrix fullA = new SimpleMatrix(m, n);
     for (int i = 0; i < m; i++) {
       double[] row = constraintRows.get(i);
       for (int j = 0; j < n; j++) {
-        bigA.set(i, j, row[j]);
-        aTimesV.set(i, j, row[j] * variances[j]);
+        fullA.set(i, j, row[j]);
+      }
+    }
+
+    int rank = fullA.svd().rank();
+    if (rank < m) {
+      ReconciliationResult result = new ReconciliationResult(variables);
+      result.setConverged(false);
+      result.setErrorMessage("The " + m + " constraints are not independent (rank " + rank
+          + "). Remove balances that follow from the others");
+      return result;
+    }
+
+    List<double[]> rows = new ArrayList<double[]>();
+    for (double[] row : constraintRows) {
+      rows.add(row.clone());
+    }
+    List<double[]> pivotRows = new ArrayList<double[]>();
+    for (int index : eliminated) {
+      pivotRows.add(eliminateVariable(rows, index));
+    }
+    int reduced = rows.size();
+    SimpleMatrix bigA = new SimpleMatrix(reduced, n);
+    SimpleMatrix aTimesV = new SimpleMatrix(reduced, n);
+    for (int i = 0; i < reduced; i++) {
+      for (int j = 0; j < n; j++) {
+        bigA.set(i, j, rows.get(i)[j]);
+        aTimesV.set(i, j, rows.get(i)[j] * variances[j]);
       }
     }
 
     // Constraint residuals before: r_before = A * y
+    double[] residualsBefore = fullA.mult(y).getDDRM().getData().clone();
     SimpleMatrix rBefore = bigA.mult(y);
-    double[] residualsBefore = new double[m];
-    for (int i = 0; i < m; i++) {
-      residualsBefore[i] = rBefore.get(i, 0);
-    }
 
     // Solve: x_adj = y - V * A^T * solve(A * V * A^T, A * y)
     // Step 1: A * V * A^T (m x m)
@@ -310,16 +348,28 @@ public class DataReconciliationEngine implements java.io.Serializable {
     // Step 4: reconciled = y - correction
     SimpleMatrix xAdj = y.minus(correction);
 
-    // Constraint residuals after: r_after = A * x_adj (should be ~0)
-    SimpleMatrix rAfter = bigA.mult(xAdj);
-    double[] residualsAfter = new double[m];
-    for (int i = 0; i < m; i++) {
-      residualsAfter[i] = rAfter.get(i, 0);
+    // Values of the eliminated variables, last one first because an earlier pivot row can hold a later variable
+    for (int k = eliminated.size() - 1; k >= 0; k--) {
+      int index = eliminated.get(k);
+      double[] row = pivotRows.get(k);
+      double sum = 0.0;
+      for (int j = 0; j < n; j++) {
+        if (j != index) {
+          sum += row[j] * xAdj.get(j, 0);
+        }
+      }
+      xAdj.set(index, 0, -sum / row[index]);
     }
+
+    // Constraint residuals after: r_after = A * x_adj (should be ~0)
+    double[] residualsAfter = fullA.mult(xAdj).getDDRM().getData().clone();
 
     // Compute objective value: sum((x_adj - y)^2 / sigma^2)
     double objectiveValue = 0.0;
     for (int i = 0; i < n; i++) {
+      if (eliminated.contains(i)) {
+        continue;
+      }
       double adj = xAdj.get(i, 0) - y.get(i, 0);
       double sigma = variables.get(i).getUncertainty();
       objectiveValue += (adj * adj) / (sigma * sigma);
@@ -333,19 +383,19 @@ public class DataReconciliationEngine implements java.io.Serializable {
     // Gross error detection via normalized residuals
     // Covariance of adjustments: V_adj = V - V * A^T * solve(AVAT, A * V)
     SimpleMatrix solvedAv = avat.solve(aTimesV);
-    detectGrossErrors(n, m, aTimesV, solvedAv);
+    detectGrossErrors(n, reduced, aTimesV, solvedAv);
 
     // Build result
     ReconciliationResult result = new ReconciliationResult(variables);
     result.setObjectiveValue(objectiveValue);
     result.setChiSquareStatistic(objectiveValue);
-    result.setDegreesOfFreedom(m);
+    result.setDegreesOfFreedom(reduced);
     result.setConstraintResidualsBefore(residualsBefore);
     result.setConstraintResidualsAfter(residualsAfter);
 
     // Global test: chi-square at given confidence level
     // Use approximate critical values (chi-square table)
-    double chiCritical = getChiSquareCritical(m);
+    double chiCritical = getChiSquareCritical(reduced);
     result.setGlobalTestPassed(objectiveValue <= chiCritical);
 
     // Collect gross errors
@@ -360,6 +410,35 @@ public class DataReconciliationEngine implements java.io.Serializable {
         objectiveValue, result.getGrossErrors().size());
 
     return result;
+  }
+
+  /**
+   * Removes one variable from a set of constraints.
+   *
+   * @param rows constraint rows, changed in place: one row fewer, and zero coefficients for the variable
+   * @param index index of the variable
+   * @return the removed row, with the largest coefficient for the variable
+   * @throws IllegalStateException if no constraint holds the variable
+   */
+  private static double[] eliminateVariable(List<double[]> rows, int index) {
+    int pivotIndex = 0;
+    for (int i = 1; i < rows.size(); i++) {
+      if (Math.abs(rows.get(i)[index]) > Math.abs(rows.get(pivotIndex)[index])) {
+        pivotIndex = i;
+      }
+    }
+    double[] pivot = rows.remove(pivotIndex);
+    if (pivot[index] == 0.0) {
+      throw new IllegalStateException("No constraint is left for variable number " + (index + 1));
+    }
+    for (double[] row : rows) {
+      double factor = row[index] / pivot[index];
+      for (int j = 0; j < row.length; j++) {
+        row[j] -= factor * pivot[j];
+      }
+      row[index] = 0.0;
+    }
+    return pivot;
   }
 
   /**
@@ -396,7 +475,8 @@ public class DataReconciliationEngine implements java.io.Serializable {
       double denominator = vii - vadjii;
 
       double normalizedResidual = 0.0;
-      if (denominator > 1e-20) {
+      // The relative limit removes round-off for a variable that has no redundancy left.
+      if (denominator > 1e-20 && denominator > 1e-10 * vii) {
         normalizedResidual = (v.getReconciledValue() - v.getMeasuredValue()) / Math.sqrt(denominator);
       }
       v.setNormalizedResidual(normalizedResidual);
@@ -433,70 +513,116 @@ public class DataReconciliationEngine implements java.io.Serializable {
    * Performs reconciliation with iterative gross error elimination.
    *
    * <p>
-   * After each reconciliation, the variable with the largest normalized residual exceeding the threshold is removed
-   * (its uncertainty is set to a very large value, effectively ignoring it). The reconciliation is repeated until no
-   * gross errors remain or the maximum elimination count is reached.
+   * After each reconciliation, the variable with the largest normalized residual exceeding the threshold is left out:
+   * its measured value is not used, and its reconciled value follows from the balances. The reconciliation is repeated
+   * until no gross errors remain or the maximum elimination count is reached. The returned result is the last of these
+   * calculations, so the eliminated measurements do not affect the reconciled values. An eliminated variable keeps the
+   * normalized residual that it was eliminated for.
+   * </p>
+   *
+   * <p>
+   * {@link ReconciliationResult#getGrossErrors()} holds the eliminated variables in the order they were found, followed
+   * by any variable that still fails the test. Each elimination removes one degree of freedom from the global test, so
+   * at most one less than the number of constraints can be eliminated. When several variables have the same largest
+   * residual, as with a single balance, the balances cannot tell which one is wrong. No variable is then eliminated,
+   * and the reason is in {@link ReconciliationResult#getErrorMessage()} although the result has converged.
    * </p>
    *
    * @param maxEliminations maximum number of variables to eliminate
    * @return reconciliation result with the final set of gross errors identified
    */
   public ReconciliationResult reconcileWithGrossErrorElimination(int maxEliminations) {
-    // Save original uncertainties
-    double[] originalUncertainties = new double[variables.size()];
-    for (int i = 0; i < variables.size(); i++) {
-      originalUncertainties[i] = variables.get(i).getUncertainty();
-    }
-
-    List<ReconciliationVariable> allGrossErrors = new ArrayList<ReconciliationVariable>();
-    ReconciliationResult result = null;
-
-    for (int iter = 0; iter < maxEliminations; iter++) {
-      result = reconcile();
-      if (!result.isConverged() || !result.hasGrossErrors()) {
+    List<Integer> eliminated = new ArrayList<Integer>();
+    List<Double> residuals = new ArrayList<Double>();
+    ReconciliationResult result = reconcile();
+    String message = "";
+    while (result.isConverged() && result.hasGrossErrors() && eliminated.size() < maxEliminations) {
+      int worst = findLargestResidual();
+      ReconciliationVariable variable = variables.get(worst);
+      message = findEliminationObstacle(variable, eliminated.size());
+      if (!message.isEmpty()) {
         break;
       }
-
-      // Find worst gross error
-      ReconciliationVariable worst = null;
-      double worstResidual = 0.0;
-      for (ReconciliationVariable v : variables) {
-        if (v.isGrossError() && Math.abs(v.getNormalizedResidual()) > worstResidual) {
-          worst = v;
-          worstResidual = Math.abs(v.getNormalizedResidual());
-        }
-      }
-
-      if (worst == null) {
-        break;
-      }
-
-      // Effectively remove this variable: set uncertainty very high
-      logger.info("Eliminating gross error: {} (|r|={})", worst.getName(), worstResidual);
-      worst.setUncertainty(1e12);
-      allGrossErrors.add(worst);
+      logger.info("Eliminating gross error: {} (|r|={})", variable.getName(),
+          Math.abs(variable.getNormalizedResidual()));
+      eliminated.add(worst);
+      residuals.add(variable.getNormalizedResidual());
+      result = reconcile(eliminated);
     }
-
-    // Restore original uncertainties and flag all identified gross errors
-    for (int i = 0; i < variables.size(); i++) {
-      variables.get(i).setUncertainty(originalUncertainties[i]);
+    if (!result.isConverged() || (eliminated.isEmpty() && message.isEmpty())) {
+      return result;
     }
-    for (ReconciliationVariable ge : allGrossErrors) {
-      ge.setGrossError(true);
+    for (int i = 0; i < eliminated.size(); i++) {
+      variables.get(eliminated.get(i)).setNormalizedResidual(residuals.get(i));
+      variables.get(eliminated.get(i)).setGrossError(true);
     }
+    return withEliminations(result, eliminated, message);
+  }
 
-    // Re-run final reconciliation with original uncertainties for reporting
-    if (result != null && result.isConverged()) {
-      result = reconcile();
-      // Re-flag the eliminated variables
-      for (ReconciliationVariable ge : allGrossErrors) {
-        ge.setGrossError(true);
-        if (!result.getGrossErrors().contains(ge)) {
-          result.addGrossError(ge);
-        }
+  /**
+   * Finds the variable with the largest normalized residual.
+   *
+   * @return index of the variable with the largest absolute normalized residual
+   */
+  private int findLargestResidual() {
+    int worst = 0;
+    for (int i = 1; i < variables.size(); i++) {
+      if (Math.abs(variables.get(i).getNormalizedResidual()) > Math.abs(variables.get(worst).getNormalizedResidual())) {
+        worst = i;
       }
     }
+    return worst;
+  }
 
+  /**
+   * Checks whether the balances can identify the variable to eliminate.
+   *
+   * @param worst variable with the largest normalized residual
+   * @param eliminatedCount number of variables already eliminated
+   * @return the reason why no variable can be eliminated, or an empty string
+   */
+  private String findEliminationObstacle(ReconciliationVariable worst, int eliminatedCount) {
+    List<String> tied = new ArrayList<String>();
+    double largest = Math.abs(worst.getNormalizedResidual());
+    for (ReconciliationVariable v : variables) {
+      if (Math.abs(v.getNormalizedResidual()) > largest * (1.0 - 1e-6)) {
+        tied.add(v.getName());
+      }
+    }
+    if (tied.size() > 1) {
+      return "The faulty measurement cannot be identified: " + String.join(", ", tied)
+          + " have the same normalized residual";
+    }
+    if (eliminatedCount >= constraintRows.size() - 1) {
+      return "No more measurements can be eliminated: only one degree of freedom is left";
+    }
+    return "";
+  }
+
+  /**
+   * Lists the eliminated variables first among the gross errors of a result.
+   *
+   * @param last last reconciliation, calculated without the eliminated variables
+   * @param eliminated indices of the eliminated variables in the order they were found
+   * @param message reason why the elimination stopped early, or an empty string
+   * @return copy of the result with the eliminated variables added
+   */
+  private ReconciliationResult withEliminations(ReconciliationResult last, List<Integer> eliminated, String message) {
+    ReconciliationResult result = new ReconciliationResult(variables);
+    result.setObjectiveValue(last.getObjectiveValue());
+    result.setChiSquareStatistic(last.getChiSquareStatistic());
+    result.setDegreesOfFreedom(last.getDegreesOfFreedom());
+    result.setGlobalTestPassed(last.isGlobalTestPassed());
+    result.setConstraintResidualsBefore(last.getConstraintResidualsBefore());
+    result.setConstraintResidualsAfter(last.getConstraintResidualsAfter());
+    result.setComputeTimeMs(last.getComputeTimeMs());
+    result.setErrorMessage(message);
+    for (int index : eliminated) {
+      result.addGrossError(variables.get(index));
+    }
+    for (ReconciliationVariable v : last.getGrossErrors()) {
+      result.addGrossError(v);
+    }
     return result;
   }
 
