@@ -1,0 +1,144 @@
+package neqsim.process.operations;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/**
+ * Tests how the water hammer study handles the valve schedule and boiling.
+ *
+ * @author ESOL
+ */
+class WaterHammerStudyTest {
+  /**
+   * Runs the oil line case: 600 t/h, 6 km, 0.3 m, wave speed 1050 m/s, design pressure 50 bara.
+   *
+   * @param extra JSON members that are added to the input
+   * @return study result
+   */
+  private static JsonObject oilLine(String extra) {
+    return run("{\"components\": {\"n-hexane\": 0.15, \"n-heptane\": 0.25, \"nC10\": 0.60}, \"model\": \"SRK\","
+        + "\"temperature_C\": 30, \"pressure_bara\": 30, \"flowRate\": {\"value\": 600000, \"unit\": \"kg/hr\"},"
+        + "\"designPressure_bara\": 50, \"pipe\": {\"length_m\": 6000, \"diameter_m\": 0.3,"
+        + "\"wallThickness_m\": 0.0127, \"roughness_m\": 4.5e-5, \"numberOfNodes\": 121, \"waveSpeed_m_s\": 1050},"
+        + extra + "}");
+  }
+
+  /**
+   * Runs a study.
+   *
+   * @param json study input
+   * @return study result
+   */
+  private static JsonObject run(String json) {
+    return JsonParser.parseString(WaterHammerStudy.run(json)).getAsJsonObject();
+  }
+
+  /**
+   * Writes a schedule with one valve closure.
+   *
+   * @param start start time in seconds
+   * @param duration duration in seconds
+   * @return JSON member
+   */
+  private static String closure(double start, double duration) {
+    return "\"eventSchedule\": [{\"type\": \"VALVE_CLOSURE\", \"startTime_s\": " + start + ", \"duration_s\": "
+        + duration + ", \"startOpening\": 1, \"endOpening\": 0}]";
+  }
+
+  /**
+   * Reads the valve opening at the end of the study.
+   *
+   * @param result study result
+   * @return opening fraction
+   */
+  private static double finalOpening(JsonObject result) {
+    JsonArray opening = result.getAsJsonObject("timeSeries").getAsJsonArray("valveOpening");
+    return opening.get(opening.size() - 1).getAsDouble();
+  }
+
+  @Test
+  void defaultSimulationTimeCoversALateClosure() {
+    JsonObject result = oilLine(closure(50, 1));
+
+    assertEquals(0.0, finalOpening(result));
+    assertEquals(53.3, result.getAsJsonObject("keyResults").get("maxPressure_bara").getAsDouble(), 1.0);
+    assertEquals("fast_closure", result.getAsJsonObject("keyResults").get("closureRegime").getAsString());
+    assertTrue(result.getAsJsonObject("validation").get("designPressureExceeded").getAsBoolean());
+    assertTrue(result.getAsJsonObject("validation").get("valveEventsCovered").getAsBoolean());
+    assertFalse(result.has("qualityGate"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(doubles = {40.0, 55.0})
+  void tooShortSimulationDoesNotPass(double simulationTime) {
+    JsonObject result = oilLine(closure(50, 1) + ", \"simulationTime_s\": " + simulationTime);
+
+    assertFalse(result.getAsJsonObject("validation").get("valveEventsCovered").getAsBoolean());
+    assertEquals("warning", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertTrue(result.get("warnings").toString().contains("The highest pressure can be higher"));
+  }
+
+  @Test
+  void slowClosureIsTheSameForBothInputs() {
+    JsonObject event = oilLine(closure(0, 60));
+    JsonObject shortcut = oilLine("\"closureTime_s\": 60");
+
+    for (JsonObject result : new JsonObject[] {event, shortcut}) {
+      assertEquals("slow_closure", result.getAsJsonObject("keyResults").get("closureRegime").getAsString());
+      assertEquals(33.3, result.getAsJsonObject("keyResults").get("maxPressure_bara").getAsDouble(), 0.5);
+      assertEquals(0.0, finalOpening(result));
+    }
+  }
+
+  @Test
+  void startOpeningDefaultsToTheOpeningBeforeTheEvent() {
+    JsonObject explicit = oilLine(closure(0, 30));
+    JsonObject implicit = oilLine("\"eventSchedule\": [{\"duration_s\": 30}]");
+
+    assertEquals(explicit.getAsJsonObject("timeSeries").get("valveOpening"),
+        implicit.getAsJsonObject("timeSeries").get("valveOpening"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"\"closureTime_s\": 30", "\"duration_s\": -5"})
+  void missingOrNegativeDurationIsRefused(String duration) {
+    JsonObject result = oilLine("\"eventSchedule\": [{" + duration + "}]");
+
+    assertEquals("error", result.get("status").getAsString());
+    assertTrue(result.get("message").getAsString().contains("duration_s"));
+  }
+
+  @Test
+  void unknownEventFieldGivesAWarning() {
+    JsonObject result = oilLine("\"eventSchedule\": [{\"duration_s\": 5, \"delay_s\": 3}]");
+
+    assertTrue(result.get("warnings").toString().contains("Unknown field 'delay_s'"));
+  }
+
+  @Test
+  void boilingPropaneIsReported() {
+    String line = "{\"components\": {\"propane\": 1.0}, \"temperature_C\": 20, \"pressure_bara\": %s,"
+        + "\"flowRate\": {\"value\": 200000, \"unit\": \"kg/hr\"}, \"pipe\": {\"length_m\": 2000, "
+        + "\"diameter_m\": 0.25, \"wallThickness_m\": 0.0127, \"numberOfNodes\": 81, \"waveSpeed_m_s\": 800},"
+        + "\"valveBackPressure_bara\": 9.0, " + closure(1, 1) + "}";
+    JsonObject low = run(String.format(line, "12.5"));
+    JsonObject high = run(String.format(line, "20"));
+
+    JsonObject check = low.getAsJsonObject("validation").getAsJsonObject("vaporPressureCheck");
+    assertEquals("FAIL", check.get("status").getAsString());
+    // Propane at 20 C: 8.36 bara (CoolProp).
+    assertEquals(8.36, check.get("bubblePointPressure_bara").getAsDouble(), 0.2);
+    assertTrue(check.get("firstTimeBelow_s").getAsDouble() > 1.0);
+    assertTrue(low.get("warnings").toString().contains("The liquid would boil"));
+    assertEquals("warning", low.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertEquals("PASS",
+        high.getAsJsonObject("validation").getAsJsonObject("vaporPressureCheck").get("status").getAsString());
+  }
+}

@@ -1,7 +1,7 @@
 ---
 name: neqsim-water-hammer
 description: "Water hammer and liquid hammer screening workflow for NeqSim. USE WHEN: evaluating fast valve closures, pump trips, check-valve slam, hydraulic surge, STID/P&ID route extraction, tagreader event windows, or MCP runWaterHammer studies. Covers WaterHammerPipe, WaterHammerStudy, STID route geometry, tagreader field-data overrides, pressure envelopes, Joukowsky checks, and screening limitations."
-last_verified: "2026-12-14"
+last_verified: "2026-12-25"
 ---
 
 # Water Hammer and Liquid Hammer Screening
@@ -117,6 +117,11 @@ and ESD handoff; this boundary adds no independent scheduler or solver.
   ]
 }
 ```
+
+Leave out `simulationTime_s` unless a longer study is wanted: the default covers the last
+event plus three wave round trips. Every event needs `duration_s`. Before reading the peak,
+check `validation.valveEventsCovered` and `validation.vaporPressureCheck.status`; both also
+set the quality gate to `warning`.
 
 For route extraction, use `stidRoute.segments` with segment lengths, diameters,
 wall thickness, roughness, elevation change, and `minorLosses` K values. The
