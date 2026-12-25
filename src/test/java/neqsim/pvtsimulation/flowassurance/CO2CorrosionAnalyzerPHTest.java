@@ -167,10 +167,24 @@ class CO2CorrosionAnalyzerPHTest {
     assertTrue(analyzer.getWarnings().isEmpty(), "a new run must clear old warnings");
   }
 
+  /**
+   * The pH of dilute CO2 in pure water rises by 0.5 when the CO2 pressure falls ten times. The ionization of water
+   * itself makes the rise slightly smaller at the lowest CO2 content.
+   */
+  @Test
+  void pHOfDiluteCO2FollowsTheSquareRootOfPressure() {
+    double reference = analyze(25.0, 100.0, 1.0e-4, 0.2).getAqueousPH();
+    for (int decade = 1; decade <= 2; decade++) {
+      CO2CorrosionAnalyzer analyzer = analyze(25.0, 100.0, 1.0e-4 * Math.pow(10.0, -decade), 0.2);
+      assertEquals(reference + 0.5 * decade, analyzer.getAqueousPH(), 0.03);
+      assertTrue(analyzer.getWarnings().isEmpty());
+    }
+  }
+
   /** With almost no CO2 no route gives a consistent state; the analyzer must report that and give no model pH. */
   @Test
   void unsolvedChemistryIsReported() {
-    CO2CorrosionAnalyzer analyzer = analyze(25.0, 100.0, 1.0e-6, 0.2);
+    CO2CorrosionAnalyzer analyzer = analyze(25.0, 100.0, 1.0e-10, 0.2);
     assertTrue(analyzer.isFreeWaterPresent());
     assertTrue(Double.isNaN(analyzer.getAqueousPH()));
     assertNull(analyzer.getAqueousPhase());

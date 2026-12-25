@@ -352,6 +352,133 @@ flash.run();
 // and solves the aqueous-phase chemical equilibrium
 ```
 
+## Ion reference states and supported electrolyte models
+
+The modified-RAND solver uses one datum for all species, $H - TS$ with formation enthalpies and absolute entropies at
+298.15 K and 1 bar. For a neutral species the reference is the ideal gas. For an ion it is infinite dilution in water
+at 1 mol/kg, converted to the mole-fraction scale of the equation of state:
+
+$$
+g^0_i = \frac{H_{f,i} - T S_i}{RT} - \ln \varphi_i^{\infty}(T, P) + \ln \frac{1}{M_w}
+$$
+
+$M_w$ is the molar mass of water in kg/mol. $\varphi_i^{\infty}$ comes from the liquid root of the aqueous phase, never
+from a gas root. The standard heat capacity and volume of ions are taken as zero, so the temperature dependence is a
+van 't Hoff extrapolation. Ions stay at the numerical floor in every phase except the aqueous one, which makes that
+phase electrically neutral by itself.
+
+Which data define equilibrium depends on the fluid:
+
+- **With declared reactions** (`chemicalReactionInit()`), the equilibrium constants on the fluid define equilibrium. The
+  ion potentials are shifted so that $\ln(Q_r/K_r) = 0$ for every reaction, on the selected data and concentration
+  basis. `reactiveTPflash()` and `TPflash()` then use the same chemistry. Only species in the declared reactions can
+  react; dissolved hydrocarbons and salt are conserved individually. Constants that contradict each other are refused.
+- **Without declared reactions**, the formation data above define equilibrium, and every reaction that conserves elements
+  and charge is allowed. This includes reforming of hydrocarbons by water, so declare the reactions of a fluid that
+  contains hydrocarbons. Species that can react and have missing or inconsistent formation data are refused.
+
+The formation-data check needs the standard entropies of the elements, which are included for H, C, O, N, S, Cl and F.
+It accepts H3O+, OH-, HCO3-, CO3--, HS-, S--, HSO4-, SO4--, NO3-, Cl- and F-. A reactive ion with another element, for
+example Na+ or Ca++, is refused; as a spectator, which is the normal case, it needs no data. Neutral species need an
+entropy. Ethylene, propene, the butenes and NH2OH have an enthalpy but no entropy in the component database, and are
+refused when they can react.
+
+| Model | Declared reactions, TP | Formation data, TP | PH and PS |
+|-------|------------------------|--------------------|-----------|
+| `SystemFurstElectrolyteEos`, `SystemElectrolyteCPAstatoil` | Supported | Supported for water, CO2 and H2S ions | Supported |
+| `SystemElectrolyteCPA`, `SystemElectrolyteCPAAdvanced` | Supported, less tested | Supported for water, CO2 and H2S ions | Supported, less tested |
+| `SystemPitzer` | Supported | Refused | Refused with reacting ions |
+| `SystemFurstElectrolyteEosMod2004` and equations of state without an ion model | Not tested | Refused | Refused with reacting ions |
+| `SystemElectrolyteCPAMM` | Own acceptance rules, see [e-CPA-MM](electrolyte_cpa_mm.md) | - | - |
+
+Amine, piperazine and acetate ions have only placeholder formation data and need declared reactions. "Refused" means that
+`isConverged()` is false and the reason is logged.
+
+The ions are placed in the phase, other than a gas, with the highest water fraction. All other phases hold them at a
+numerical floor near $10^{-30}$. The floor is not a solubility. Neutral fugacities in the gas do not change for floors
+from $10^{-40}$ to $10^{-16}$.
+
+For PH and PS flashes the enthalpy and entropy follow from the same $g^0_i(T,P)$ as the equilibrium, by
+$H = -RT^2\,\partial(g^0)/\partial T$ and the corresponding relation for the entropy. They include the temperature
+derivative of the shift from declared constants, so the heat of reaction agrees with $d\ln K/dT$.
+
+### Which reference was used
+
+`getStandardState().getDescription()` lists what is needed to reproduce a result: the source of the constants, the
+concentration basis, the reference solvent, the ionic phase, $\ln K$ of each declared reaction with its literature
+source, and the standard potential of each reacting species.
+
+### Where the model-specific parts are
+
+The flash algorithm uses only fugacity coefficients and one object from the thermodynamic system,
+`SystemInterface.createReactionStandardState(boolean[])`. `ReactionStandardState` supplies the standard potentials, the
+phase that holds the ions, the declared constants and the caloric reference. A new model overrides
+`hasAqueousIonReference()`, `getAqueousPhaseSlot()`, `needsCoupledReactionCheck()` or the standard state itself. The
+flash classes need no change.
+
+### Comparison with literature
+
+The table below compares calculated equilibrium constants with literature values that the solver does not use
+(December 2026).
+
+| Quantity | Conditions | Fürst | CPA-Statoil | Literature |
+|----------|------------|-------|-------------|------------|
+| $\mathrm{p}K_w$, molality scale | 25 °C, 1 bara | 13.99 | 13.99 | 14.00 |
+| $\mathrm{p}K_w$, molality scale | 80 °C, 50 bara | 12.54 | 12.57 | 12.60 |
+| Heat of neutralization, kJ/mol | 25 °C | 58.5 | 55.3 | 55.8 |
+
+`SystemElectrolyteCPA` gives $\mathrm{p}K_w = 14.13$ at 25 °C.
+
+For CO2 in water with `SystemElectrolyteCPAstatoil` at 10 bara, the formation data give these mole-fraction constants.
+The published values are from Edwards et al. (1978), *AIChE J.* 24, 966-976.
+
+| Temperature (K) | $\ln K_w$ (published) | $\ln K_1$ (published) | $\ln K_2$ (published) |
+|---|---|---|---|
+| 278.15 | -41.86 (-41.95) | -18.62 (-19.02) | -28.24 (-28.34) |
+| 298.15 | -40.24 (-40.27) | -18.45 (-18.66) | -27.81 (-27.81) |
+| 323.15 | -38.58 (-38.59) | -18.44 (-18.48) | -27.39 (-27.44) |
+| 348.15 | -37.26 (-37.27) | -18.62 (-18.54) | -27.07 (-27.32) |
+| 373.15 | -36.19 (-36.25) | -18.93 (-18.76) | -26.84 (-27.39) |
+
+The deviation grows away from 298.15 K because the ionic heat capacity is neglected.
+
+### What convergence means
+
+`isConverged()` is true when the returned phases satisfy the element, charge and chemical-potential equations to the
+tolerance of the solver, and every declared reaction has $|\ln(Q/K)| \le 10^{-6}$. All species count, also trace ions and
+dissolved hydrocarbons. Below the phase limit, a tangent-plane test from a set of trial phases must also find no
+further phase. This is not a proof of the global Gibbs energy minimum, and it does not validate the model parameters.
+A gas with traces of ions and only ionic reactions is accepted as it is, since no reaction can take place. Two
+identical phases are merged. `getStabilityStatus()` tells how far the stability test went:
+
+| Status | Meaning |
+|---|---|
+| `NO_INSTABILITY_FOUND` | None of the tested trial compositions gave a further phase |
+| `UNSTABLE_AT_PHASE_LIMIT` | A further phase would lower the Gibbs energy, but the phase limit prevented it |
+| `NOT_TESTED` | No test was made, for example at the phase limit |
+
+`reactiveTPflash()` does not throw when the solver fails, so read the flag. A failed flash gives a reason in
+`getFailureReason()`, and a fluid with ions then holds its feed again, without a phase split. A failed PH or PS flash also
+returns the start temperature of such a fluid. Feeds with a net charge above 5 % of their ionic charge are refused:
+
+```java
+SystemInterface brine = new SystemElectrolyteCPAstatoil(298.15, 1.0);
+brine.addComponent("CO2", 0.028);
+brine.addComponent("water", 55.5);
+brine.addComponent("H3O+", 1.0e-7);
+brine.addComponent("OH-", 1.0e-7);
+brine.addComponent("HCO3-", 0.0);
+brine.addComponent("CO3--", 0.0);
+brine.setMixingRule(10);
+
+ThermodynamicOperations operations = new ThermodynamicOperations(brine);
+operations.reactiveTPflash();
+ReactiveMultiphaseTPflash flash = (ReactiveMultiphaseTPflash) operations.getOperation();
+if (!flash.isConverged()) {
+  throw new IllegalStateException("Reactive flash failed: " + flash.getFailureReason());
+}
+```
+
 ## API Reference
 
 ### ReactiveMultiphaseTPflash
@@ -362,7 +489,10 @@ Main entry point for the reactive flash.
 |--------|-------------|
 | `ReactiveMultiphaseTPflash(system)` | Constructor |
 | `run()` | Execute the reactive flash |
-| `isConverged()` | Check if the flash converged |
+| `isConverged()` | Local convergence of the returned phases, see [What convergence means](#what-convergence-means) |
+| `getFailureReason()` | Reason for a failed flash, otherwise an empty text |
+| `getStabilityStatus()` | Extent of the stability test |
+| `getStandardState()` | Standard state of the last flash, with `getDescription()` for its provenance |
 | `getTotalIterations()` | Total RAND iterations used |
 | `getNumberOfReactions()` | Number of independent reactions ($N_R = N_C - \text{rank}(A)$) |
 | `getEquilibriumTotalMoles()` | Extensive total moles at equilibrium (may differ from the feed when reactions change total moles) |
@@ -460,16 +590,64 @@ CO3-- (z=-2):  1e-10
 
 The formula matrix automatically adds a charge balance row for systems with ionic species.
 
-### Convergence for Multiphase Reactive Systems
+### Ordinary `TPflash` for Reactive Electrolyte Fluids
 
-Multiphase reactive flash is significantly harder than single-phase CE. The solver uses:
+`TPflash` solves the phase split and the aqueous reactions in turn. For some feeds that sequence satisfied the reactions
+but left CO2 out of gas and liquid equilibrium, or lost part of the salt from the phases. For electrolyte CPA, Furst and
+Pitzer fluids with declared reactions, `TPflash` now checks a split with an aqueous phase before returning it:
 
-- **Adaptive damping** with a sliding window to balance stability and speed
-- **Relaxed convergence** (tolerance 1e-4) for multiphase systems — engineering-accurate
-- **Outer loop restart** to escape local minima
-- **Near-convergence acceptance** for systems that asymptotically approach the solution
+- the fugacity of every neutral species present must agree between the phases within $10^{-4}$ in $\ln f$;
+- the phases must hold the elements, undeclared species and charge of the feed within $10^{-6}$ of the total amount.
 
-For complex systems (8+ components, 2+ phases, ionic reactions), convergence may take 30-60 seconds.
+A split that passes is returned unchanged. Otherwise the original feed is solved with the modified RAND method on a copy.
+The copy replaces the split only when elements, charge, reactions and fugacities all close. The same applies when the
+ordinary solver throws an `IllegalStateException`. The material balance is also checked for a single aqueous phase. If the coupled solution
+is rejected too, the ordinary result is kept, a warning is logged, and `getReactiveEndpointWarning()` of the `TPflash`
+operation gives the reason. This also applies to feeds with a net charge above 5 % of their ionic charge, for example after
+dosing one ion without its counter-ion. In the timed cases a corrected flash took up to four times as long as before.
+
+The check does not apply to CPA-MM and MEG feeds, which have their own acceptance rules, or to hydrate, solid and wax
+requests, fixed phase types and single-phase results. `ReactiveElectrolyteTPflashTest` covers CO2 brines, MDEA, H2S and
+an oil phase, and compares the result with `reactiveTPflash`.
+
+`TPflash` still throws for a MEG feed whose ordinary split fails its acceptance rules. `reactiveTPflash` can solve such a
+feed; `ReactiveMegFlashTest` checks one.
+
+### Solution Method and Robustness
+
+Each iteration solves the full modified-RAND equations for the element potentials and the phase amounts together. For an
+ideal mixture this is a Newton method. Fluids with ions also use these steps:
+
+1. **Convex starting point.** At fixed fugacity coefficients the element potentials minimize a convex function. A Newton
+   method with line search therefore always converges, without evaluating the equation of state. This handles
+   neutralization, where trace amounts change by many orders of magnitude.
+2. **Starting splits in order of cost.** The present split, an estimated aqueous phase with a second phase, one gas, one
+   liquid, and last the split of an ordinary flash. The ordinary flash can be a thousand times slower.
+3. **Changes of the phase set.** Vanishing phases are removed, identical phases are merged, and the stability test starts
+   a missing phase from its converged trial composition. When no gas is present, one trial always starts on the gas root,
+   since carbon dioxide just below its critical temperature otherwise starts as a liquid.
+4. **No hidden acceptance.** A non-finite fugacity coefficient or an unconverged state gives `isConverged() == false`.
+
+In December 2026, 1000 random feeds were solved for each of five model and data combinations (water, CO2, methane,
+n-heptane, NaCl and NaOH at 278-393 K and 1-200 bara). Elements, neutral fugacities, declared constants and the volume
+root of each equation-of-state phase were checked outside the solver.
+
+| Model and data | Converged of 1000 | Verified of converged | Median time | 95 % of cases |
+|---|---|---|---|---|
+| Fürst, declared | 998 | 998 | 5 ms | 15 ms |
+| Fürst, formation data | 975 | 975 | 4 ms | 11 ms |
+| CPA-Statoil, declared | 1000 | 1000 | 17 ms | 49 ms |
+| CPA-Statoil, formation data | 969 | 969 | 14 ms | 80 ms |
+| Pitzer, declared | 994 | 994 | 5 ms | 13 ms |
+
+Of the 64 unconverged feeds, 57 contain n-heptane. An unconverged feed can take up to half a minute, because the
+ordinary flash is tried last. Each feed was also solved 15 K warmer and then at the original temperature. The 4931
+restarts that converged gave the same phases and Gibbs energy as the cold start. This does not prove that no phase was
+missed. `ReactiveFlashSweepTest` repeats a smaller set.
+
+Smaller sweeps cover other feeds. For 1200 feeds of nearly pure water, 1195 converged and passed the same checks. For
+1178 PH and PS flashes started 10-15 K away from a known state, 1174 converged, all at the right temperature. A feed
+without ions and without reactions uses an older route, which can leave an empty second phase; use `TPflash` for it.
 
 ## Supported Systems
 
@@ -496,14 +674,22 @@ The solver uses a **secant + bisection hybrid** on temperature, wrapping an inne
 
 The **secant method** is essential for reactive systems because it naturally captures the effective $dH/dT$ including reaction enthalpy contributions (Le Chatelier shift), unlike a Cp-only derivative that misses the enthalpy change from equilibrium composition shifts. For strongly endothermic reactions like steam methane reforming ($\Delta H \approx +206$ kJ/mol), the effective $dH/dT$ can be 3-5× larger than the sensible $C_p$ alone.
 
-When `SystemInterface.setUseIdealGasEnthalpyOfFormation(true)` is enabled before
-calculating the feed enthalpy, the PH solver uses that formation-referenced stream
-enthalpy directly. It does not add the formation inventory a second time. With the
-default legacy reference, the existing sensible-plus-formation correction remains
-in place. The initial correction uses the overall component amounts once. Trial
-phases can each contain the entire feed before the first reactive TP solve.
-Subsequent residuals use the resolved phase amounts. See [formation enthalpy references](reading_fluid_properties.md#formation-enthalpy-reference)
-for the 298.15 K convention, supported data and migration of numerical PH targets.
+Specify the enthalpy or entropy that the system itself reports, `getEnthalpy()` or `getEntropy()`. These values omit
+the reaction reference by default, so the solver compares the specification with
+
+$$
+H(T) = H_{\text{system}} + \sum_i (n_i - n_i^{\text{feed}}) \, \Delta h_i, \qquad
+S(T) = S_{\text{system}} + \sum_i (n_i - n_i^{\text{feed}}) \, \Delta s_i
+$$
+
+where $\Delta h_i$ and $\Delta s_i$ follow from the same standard states as the chemical potentials. This gives
+$dH = T\,dS$ along the equilibrium path at constant pressure. The feed amounts are those in the system when the flash
+object is created, so read the specification from the same composition.
+
+With `SystemInterface.setUseIdealGasEnthalpyOfFormation(true)` the system enthalpy already contains the formation heat
+of neutral species, and the solver does not add it a second time. Both settings give the same outlet temperature. See
+[formation enthalpy references](reading_fluid_properties.md#formation-enthalpy-reference) for the 298.15 K convention,
+supported data and migration of numerical PH targets.
 
 **Convergence**: Typically 5-10 outer iterations for perturbations up to ±400 K, with sub-millikelvin temperature accuracy.
 
