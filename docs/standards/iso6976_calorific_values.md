@@ -387,7 +387,8 @@ Standard_ISO6976_2016 standard2016 = new Standard_ISO6976_2016(
 | `getVolRefT()` | Get volume reference temperature [deg C] |
 | `getEnergyRefT()` | Get combustion reference temperature [deg C] |
 | `getAverageCarbonNumber()` | Average carbon number of the mixture |
-| `getComponentsNotDefinedByStandard()` | List of components approximated |
+| `getComponentsNotDefinedByStandard()` | Components outside the standard, estimated or inert |
+| `getComponentsWithoutHeatingValue()` | Components that may burn but count with zero heating value |
 | `createTable(String name)` | Create a formatted results table |
 
 ### Return Parameters
@@ -737,10 +738,10 @@ The standard provides thermochemical data for the following components:
 neopentane (2,2-dimethylpropane), n-hexane, 2-methylpentane, 3-methylpentane,
 2,2-dimethylbutane, 2,3-dimethylbutane, n-heptane, n-octane, n-nonane, n-decane
 
-**Alkenes:** ethylene, propylene, 1-butene, cis-2-butene, trans-2-butene,
-2-methylpropene, 1-pentene
+**Alkenes:** ethylene, propylene (`propene`), 1-butene, cis-2-butene (`cis-butene`),
+trans-2-butene (`trans-butene`), 2-methylpropene (`iso-butene`), 1-pentene
 
-**Dienes:** propadiene, 1,2-butadiene, 1,3-butadiene
+**Dienes:** propadiene (`allene`), 1,2-butadiene, 1,3-butadiene
 
 **Alkynes:** acetylene
 
@@ -752,7 +753,12 @@ cyclohexane, methylcyclohexane, ethylcyclohexane
 **Inerts:** nitrogen, oxygen, CO$_2$, argon, helium, neon, sulfur dioxide
 
 **Others:** hydrogen, carbon monoxide, water, hydrogen sulfide, ammonia,
-methanol, methanethiol, hydrogen cyanide, carbonyl sulfide, carbon disulfide
+methanol, methanethiol, hydrogen cyanide (`HCN`), carbonyl sulfide (`COS`),
+carbon disulfide (`CS2`)
+
+The names in the two tables are the NeqSim component names, so `CO`, `COS`, `SO2`,
+`ethylene` and `ammonia` use the values of the standard. In NeqSim 3.32.0 and older
+they were not found.
 
 ### Data Stored Per Component
 
@@ -769,24 +775,36 @@ For each component the database stores:
 
 ## Handling Unknown Components
 
-When a component in the fluid is not found in the ISO 6976 database table,
-NeqSim applies the following fallback mapping:
+A component that is not in the ISO 6976 table is handled on its own. It never changes
+the values of the other components, and its place in the component list has no effect.
+It always counts with its own molar mass.
 
-| Component Type | Approximated As | Rationale |
-|----------------|----------------|-----------|
-| HC, TBP, plus | n-heptane | Representative heavy hydrocarbon |
-| alcohol, glycol | methanol | Representative oxygenate |
-| All other | inert (zero heating value) | Conservative assumption |
+| Component | Heating value | Typical error |
+|-----------|---------------|---------------|
+| Fuel with a known formula, such as nC11, MEG or TEG | Estimated from the oxygen its atoms need | Below 1 % for saturated hydrocarbons, up to 3 % for aromatics, alcohols and glycols |
+| Fuel with a sourced formation enthalpy, such as acetic acid | Calculated from the formation enthalpy | As good as the enthalpy |
+| TBP or plus fraction | As an alkane with the molar mass of the fraction | Too high for aromatic fractions |
+| Component that can not burn, such as mercury or N2O | Zero | None |
+| Component that may burn, but has no usable formula or contains other elements, such as R134a | Zero, with a warning | Result is too low |
 
-**Note:** The molar mass for TBP/plus fractions is taken from the fluid component
-definition (not from n-heptane), but thermochemical properties use n-heptane values.
+The estimate uses that fuels made of carbon, hydrogen and oxygen release almost the
+same heat per mole of O2. With $n_C$, $n_H$, $n_O$ and $n_S$ atoms in the molecule:
 
-Check for approximated components:
+$$H_i = h_{O_2} \left(n_C + \frac{n_H}{4} - \frac{n_O}{2}\right) + 62\,n_O + 296.8\,n_S \quad \text{[kJ/mol]}$$
+
+$h_{O_2}$ is the inferior heating value per mole of O2 for the listed n-alkane with the
+closest molar mass, about 409 kJ/mol. The term with 62 kJ/mol comes from methanol in the
+table. The superior value adds the condensation heat of $n_H/2$ moles of water. The
+summation factor is that of the same n-alkane. The estimate is less good for small
+unsaturated molecules (19 % too low for acetylene), but the common ones are in the table.
+
+Check for components outside the standard:
 
 ```java
-ArrayList<String> unknowns = standard.getComponentsNotDefinedByStandard();
-if (!unknowns.isEmpty()) {
-    System.out.println("Warning: these components were approximated: " + unknowns);
+ArrayList<String> estimated = standard.getComponentsNotDefinedByStandard();
+List<String> missing = standard.getComponentsWithoutHeatingValue();
+if (!missing.isEmpty()) {
+    System.out.println("No heating value, counted as zero: " + missing);
 }
 ```
 
