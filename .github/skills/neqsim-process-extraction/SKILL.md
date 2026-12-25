@@ -1,7 +1,7 @@
 ---
 name: neqsim-process-extraction
 description: "Extracts process simulation data from unstructured sources (text, tables, PFDs, data sheets, STID/E3D line lists) and converts it to NeqSim JSON builder format or PipingRouteBuilder route models. USE WHEN: a user provides a process description, PFD, operating data, line-list table, or design document and wants a running NeqSim simulation. Covers equipment mapping, stream wiring, route hydraulics, unit conversion, composition normalization, and confidence scoring."
-last_verified: "2026-12-22"
+last_verified: "2026-12-24"
 ---
 
 # NeqSim Process Extraction Skill
@@ -203,7 +203,8 @@ header / branch diameters for hydraulics and mechanical design.
 | battery storage, battery, BESS | `BatteryStorage` |
 | ammonia reactor, Haber-Bosch reactor, ammonia synthesis | `AmmoniaSynthesisReactor` |
 | distillation column, fractionation column, distillation tower, deethanizer, demethanizer, depropanizer, debutanizer, stripper column, stabilizer column | `DistillationColumn` |
-| pipe, pipe segment, pipeline, flowline, adiabatic pipe | `AdiabaticPipe` |
+| flowline, riser, wellbore, or any pipe or pipeline with gas and liquid | `PipeBeggsAndBrills` |
+| pipe, pipe segment, pipeline, adiabatic pipe, with one phase all the way | `AdiabaticPipe` |
 | stream saturator, saturator, water saturator | `StreamSaturatorUtil` |
 
 ---
@@ -350,6 +351,9 @@ No required properties. Operates at inlet conditions.
 The first inlet becomes the feed stream; the second is set via `setFeedStream(1, stream)`.
 
 ### AdiabaticPipe
+
+For one phase only. With gas and liquid the pressure drop is too small and the `runProcess` gate gives
+`SINGLE_PHASE_PIPE_MODEL`. Use `PipeBeggsAndBrills`, which takes the same `length` and `diameter`.
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|

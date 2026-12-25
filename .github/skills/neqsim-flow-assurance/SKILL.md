@@ -630,6 +630,9 @@ double liquidKg = pipe.getLiquidInventory("kg");            // "kg", "tonnes", "
 
 ### Simple Adiabatic Pipe
 
+For one phase only. With gas and liquid it leaves out slip and flow regime, so the pressure drop is too small.
+Use `PipeBeggsAndBrills` for flowlines, risers and wells.
+
 ```java
 AdiabaticPipe pipe = new AdiabaticPipe("Export Pipeline", feedStream);
 pipe.setLength(50000.0);       // 50 km in meters

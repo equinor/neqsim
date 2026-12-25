@@ -196,7 +196,10 @@ JSON imports require nonnegative ZI fractions summing to one within 0.00001.
 Check `qualityGate.verdict` after `runProcess`. A solved throttling valve
 raising pressure from 60 to 80 bara fails the gate with `VALVE_PRESSURE_RISE`
 even if all mass balances close. The process study report flags the same
-pressure rise under `EQ-VALVE-DP`.
+pressure rise under `EQ-VALVE-DP`. A pipe of type `pipe`, `pipeline` or
+`AdiabaticPipe` that holds gas and liquid fails the gate with
+`SINGLE_PHASE_PIPE_MODEL`, because these types are for one phase. Change the
+type to `PipeBeggsAndBrills`.
 
 The tools that change a model and run it again use the same check, together with the
 mass balances and estimated column products:
