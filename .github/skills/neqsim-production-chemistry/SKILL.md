@@ -431,7 +431,9 @@ running average rather than the instantaneous reading. Overdosing is modelled (t
 curve turns over past the optimum): more demulsifier is not monotonically better.
 
 Emulsion viscosity for the hydraulics side: `EmulsionViscosityCalculator`
-(`neqsim.pvtsimulation.flowassurance`) has a `demulsifierPresent` / efficiency correction.
+(`neqsim.pvtsimulation.flowassurance`) has a `demulsifierPresent` / efficiency correction. Its viscosity peaks just
+below the phase inversion point: use `setMeasuredInversionWaterCut` when the oil has been tested, and check
+`getInvalidReason()` when the viscosity is NaN.
 
 ## 5b. Produced Water — Flocculant Dose Response from Bottle Tests
 

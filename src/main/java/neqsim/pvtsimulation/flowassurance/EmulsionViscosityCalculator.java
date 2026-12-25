@@ -1,7 +1,11 @@
 package neqsim.pvtsimulation.flowassurance;
 
 import java.io.Serializable;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -33,8 +37,9 @@ import com.google.gson.GsonBuilder;
  * </p>
  * <ul>
  * <li>Predicts the critical water cut at which the emulsion inverts from W/O to O/W</li>
- * <li>At inversion, viscosity undergoes a dramatic change</li>
- * <li>Inversion point depends on oil/water viscosity ratio, mixing intensity, and surfactants</li>
+ * <li>At inversion, viscosity undergoes a dramatic change, and it is highest just below the inversion point</li>
+ * <li>The inversion point is taken from a correlation with the oil viscosity, or from a measurement. Crude oils with
+ * natural emulsifiers often invert at a higher water cut than the correlation gives, so a measured value is better</li>
  * </ul>
  *
  * <p>
@@ -62,6 +67,16 @@ public class EmulsionViscosityCalculator implements Serializable {
 
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /** Names of the viscosity models. */
+  private static final List<String> MODELS = Collections
+      .unmodifiableList(Arrays.asList("einstein", "taylor", "brinkman", "pal_rhodes", "woelflin", "richardson"));
+
+  /**
+   * Largest part of the packing limit that the oil drops can fill at a calculated inversion point. Closer to the limit
+   * the viscosity goes towards infinity.
+   */
+  private static final double PACKING_MARGIN = 0.98;
 
   // ========== Input Parameters ==========
 
@@ -124,6 +139,15 @@ public class EmulsionViscosityCalculator implements Serializable {
   /** Phase inversion water cut (volume fraction). */
   private double inversionWaterCut = Double.NaN;
 
+  /** Phase inversion water cut from a measurement, or NaN when it shall be calculated. */
+  private double measuredInversionWaterCut = Double.NaN;
+
+  /** Where the inversion water cut comes from. */
+  private String inversionSource = "";
+
+  /** Reason why there is no viscosity, or an empty text. */
+  private String invalidReason = "";
+
   /** Current emulsion type: "W/O" (water-in-oil) or "O/W" (oil-in-water). */
   private String emulsionType = "W/O";
 
@@ -145,8 +169,17 @@ public class EmulsionViscosityCalculator implements Serializable {
    * <li>Calculate emulsion viscosity using selected model</li>
    * <li>Apply corrections for demulsifier if present</li>
    * </ul>
+   *
+   * <p>
+   * The viscosity is NaN when the drops fill more than the maximum packing fraction. {@link #getInvalidReason()} then
+   * tells why.
+   * </p>
+   *
+   * @throws IllegalArgumentException if the water cut is outside 0 to 1, a viscosity is not positive, the packing
+   * fraction is outside 0 to 1, or a measured inversion water cut is outside 0 to 1
    */
   public void calculate() {
+    checkInput();
     // 1. Calculate phase inversion point
     inversionWaterCut = calculateInversionPoint();
 
@@ -177,6 +210,10 @@ public class EmulsionViscosityCalculator implements Serializable {
     }
 
     relativeViscosity = calculateRelativeViscosity(phi, muContinuous, muDispersed);
+    invalidReason = Double.isNaN(relativeViscosity)
+        ? String.format(Locale.ROOT, "The drops fill %.2f of the volume, and the limit for drops that can move is %.2f",
+            phi, maxPackingFraction)
+        : "";
     effectiveViscosity = muContinuous * relativeViscosity;
 
     // 4. Apply tightness correction
@@ -195,6 +232,38 @@ public class EmulsionViscosityCalculator implements Serializable {
   }
 
   /**
+   * Checks the input values.
+   *
+   * @throws IllegalArgumentException if a value is not possible
+   */
+  private void checkInput() {
+    checkRange("waterCut", waterCut, waterCut >= 0.0 && waterCut <= 1.0, "a volume fraction from 0 to 1");
+    checkRange("oilViscosity", oilViscosity, oilViscosity > 0.0, "above zero");
+    checkRange("waterViscosity", waterViscosity, waterViscosity > 0.0, "above zero");
+    checkRange("maxPackingFraction", maxPackingFraction, maxPackingFraction > 0.0 && maxPackingFraction <= 1.0,
+        "above 0 and at most 1");
+    if (!Double.isNaN(measuredInversionWaterCut)) {
+      checkRange("measuredInversionWaterCut", measuredInversionWaterCut,
+          measuredInversionWaterCut > 0.0 && measuredInversionWaterCut < 1.0, "a volume fraction between 0 and 1");
+    }
+  }
+
+  /**
+   * Refuses a value that is not possible.
+   *
+   * @param name name of the input
+   * @param value value of the input
+   * @param valid true when the value is possible
+   * @param requirement description of the possible values
+   * @throws IllegalArgumentException if the value is not possible
+   */
+  private static void checkRange(String name, double value, boolean valid, String requirement) {
+    if (!valid || !Double.isFinite(value)) {
+      throw new IllegalArgumentException(name + " must be " + requirement + ", was " + value);
+    }
+  }
+
+  /**
    * Calculates the relative viscosity using the selected model.
    *
    * @param phi dispersed phase volume fraction
@@ -210,7 +279,7 @@ public class EmulsionViscosityCalculator implements Serializable {
       return muD / muC;
     }
 
-    switch (model.toLowerCase()) {
+    switch (model.toLowerCase(Locale.ROOT)) {
     case "einstein":
       return calculateEinstein(phi);
     case "taylor":
@@ -300,11 +369,11 @@ public class EmulsionViscosityCalculator implements Serializable {
    * </p>
    *
    * @param phi dispersed phase volume fraction
-   * @return relative viscosity
+   * @return relative viscosity, or NaN when the drops are packed so close that the model has no answer
    */
   private double calculatePalRhodes(double phi) {
     if (phi >= maxPackingFraction) {
-      return 1e6; // Effectively solid (jammed)
+      return Double.NaN;
     }
     double ratio = phi / maxPackingFraction;
     return Math.pow(1.0 - ratio, -2.5 * maxPackingFraction);
@@ -357,37 +426,39 @@ public class EmulsionViscosityCalculator implements Serializable {
   }
 
   /**
-   * Calculates the phase inversion point (critical water cut).
+   * Finds the phase inversion point (critical water cut).
    *
    * <p>
-   * Uses the Arirachakaran et al. (1989) correlation:
+   * A measured value is used as it is. Otherwise the correlation of Arirachakaran et al. (1989) is used, with the oil
+   * viscosity in mPa.s:
    * </p>
    *
    * <pre>
-   * WC_inv = 1 / (1 + (mu_o / mu_w) ^ 0.25 * (rho_w / rho_o) ^ 0.5)
+   * WC_inv = 0.5 - 0.1108 * log10(mu_o)
    * </pre>
    *
    * <p>
-   * Modified by tightness factor and chemical effects.
+   * The tightness factor moves the result by up to 0.05, as a rule of thumb. The result is never so low that the oil
+   * drops above it are packed close to the maximum packing fraction.
    * </p>
    *
    * @return inversion water cut as volume fraction
    */
   private double calculateInversionPoint() {
-    double viscRatio = oilViscosity / waterViscosity;
-    double densRatio = waterDensity / oilDensity;
-
-    // Arirachakaran correlation
-    double invWC = 1.0 / (1.0 + Math.pow(viscRatio, 0.25) * Math.pow(densRatio, 0.5));
-
-    // Clamp to reasonable range
-    invWC = Math.max(0.20, Math.min(0.90, invWC));
-
+    if (!Double.isNaN(measuredInversionWaterCut)) {
+      inversionSource = "measured";
+      return measuredInversionWaterCut;
+    }
+    double correlation = 0.5 - 0.1108 * Math.log10(oilViscosity);
     // Tight emulsions shift inversion to higher water cuts (emulsifier stabilises W/O)
-    invWC += (tightnessFactor - 0.5) * 0.10;
-    invWC = Math.max(0.15, Math.min(0.95, invWC));
-
-    return invWC;
+    correlation += (tightnessFactor - 0.5) * 0.10;
+    double lowest = 1.0 - PACKING_MARGIN * maxPackingFraction;
+    if (correlation < lowest) {
+      inversionSource = "packing limit";
+      return lowest;
+    }
+    inversionSource = "Arirachakaran et al. (1989)";
+    return Math.min(0.95, correlation);
   }
 
   /**
@@ -400,14 +471,15 @@ public class EmulsionViscosityCalculator implements Serializable {
    * @param waterCutMin minimum water cut (volume fraction)
    * @param waterCutMax maximum water cut (volume fraction)
    * @param steps number of data points
-   * @return a two-dimensional array where [i][0] is water cut and [i][1] is effective viscosity in mPa.s
+   * @return a two-dimensional array where [i][0] is water cut and [i][1] is effective viscosity in mPa.s, or NaN where
+   * the model has no answer
    */
   public double[][] calculateViscosityCurve(double waterCutMin, double waterCutMax, int steps) {
     double[][] curve = new double[steps][2];
     double originalWaterCut = this.waterCut;
 
     for (int i = 0; i < steps; i++) {
-      double wc = waterCutMin + (waterCutMax - waterCutMin) * i / (steps - 1);
+      double wc = waterCutMin + (waterCutMax - waterCutMin) * i / Math.max(1, steps - 1);
       this.waterCut = wc;
       calculate();
       curve[i][0] = wc;
@@ -457,6 +529,24 @@ public class EmulsionViscosityCalculator implements Serializable {
    */
   public double getInversionWaterCut() {
     return inversionWaterCut;
+  }
+
+  /**
+   * Gets the source of the inversion water cut.
+   *
+   * @return "measured", "Arirachakaran et al. (1989)", or "packing limit" when the correlation gives a too low value
+   */
+  public String getInversionSource() {
+    return inversionSource;
+  }
+
+  /**
+   * Gets the reason why the viscosity is NaN.
+   *
+   * @return the reason, or an empty text when there is a viscosity
+   */
+  public String getInvalidReason() {
+    return invalidReason;
   }
 
   /**
@@ -525,7 +615,7 @@ public class EmulsionViscosityCalculator implements Serializable {
   }
 
   /**
-   * Sets the temperature.
+   * Sets the temperature. It is only repeated in the result. Give the viscosities at this temperature.
    *
    * @param temperatureC temperature in degrees Celsius
    */
@@ -555,9 +645,31 @@ public class EmulsionViscosityCalculator implements Serializable {
    * Sets the viscosity model.
    *
    * @param model model name: "einstein", "taylor", "brinkman", "pal_rhodes", "woelflin", "richardson"
+   * @throws IllegalArgumentException if there is no model with this name
    */
   public void setModel(String model) {
+    if (model == null || !MODELS.contains(model.toLowerCase(Locale.ROOT))) {
+      throw new IllegalArgumentException("Unknown emulsion viscosity model '" + model + "'. Use one of " + MODELS);
+    }
     this.model = model;
+  }
+
+  /**
+   * Gets the names of the viscosity models.
+   *
+   * @return unmodifiable list of model names
+   */
+  public static List<String> getModels() {
+    return MODELS;
+  }
+
+  /**
+   * Sets the phase inversion point from a measurement on the actual oil and water.
+   *
+   * @param waterCut water cut where the emulsion inverts, as volume fraction, or NaN to calculate it
+   */
+  public void setMeasuredInversionWaterCut(double waterCut) {
+    this.measuredInversionWaterCut = waterCut;
   }
 
   /**
@@ -671,6 +783,11 @@ public class EmulsionViscosityCalculator implements Serializable {
     results.put("emulsionType", emulsionType);
     results.put("isInverted", isInverted);
     results.put("inversionWaterCut", inversionWaterCut);
+    results.put("inversionSource", inversionSource);
+    results.put("valid", invalidReason.isEmpty());
+    if (!invalidReason.isEmpty()) {
+      results.put("invalidReason", invalidReason);
+    }
     result.put("results", results);
 
     return result;

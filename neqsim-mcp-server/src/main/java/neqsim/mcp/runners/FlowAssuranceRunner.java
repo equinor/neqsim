@@ -3,6 +3,7 @@ package neqsim.mcp.runners;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -17,6 +18,7 @@ import neqsim.process.equipment.watertreatment.DemulsifierDoseResponseModel;
 import neqsim.process.equipment.watertreatment.OilInWaterAnalyzerDriftModel;
 import neqsim.process.equipment.watertreatment.OilInWaterDoseOptimizer;
 import neqsim.process.equipment.watertreatment.OilInWaterMonthlyComplianceMonitor;
+import neqsim.pvtsimulation.flowassurance.EmulsionViscosityCalculator;
 import neqsim.pvtsimulation.flowassurance.HydrateRiskMapper;
 import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
@@ -157,9 +159,11 @@ public class FlowAssuranceRunner {
       if (!unresolved.isEmpty()) {
         return errorJson("RESULT_NOT_AVAILABLE",
             analysis + " produced no usable result: " + String.join("; ", unresolved),
-            "For hydrateRiskMap the fluid must contain 'water' (use model 'CPA' for polar systems); check that "
-                + "pressure_bara/temperature_C or profilePoints are inside the hydrate-forming range. "
-                + "An unavailable value is reported as an error rather than as LOW risk.",
+            "emulsionViscosity".equals(analysis)
+                ? "Check inversionWaterCut and waterCut, or use an emulsionModel without a packing limit, such as woelflin."
+                : "For hydrateRiskMap the fluid must contain 'water' (use model 'CPA' for polar systems); check that "
+                    + "pressure_bara/temperature_C or profilePoints are inside the hydrate-forming range. "
+                    + "An unavailable value is reported as an error rather than as LOW risk.",
             data);
       }
 
@@ -742,11 +746,16 @@ public class FlowAssuranceRunner {
   /**
    * Runs emulsion viscosity calculation.
    *
+   * <p>
+   * {@code emulsionModel} selects the viscosity equation. {@code model} is the thermodynamic model in this tool. It is
+   * read as the viscosity equation only when it has the name of one, as in earlier versions.
+   * </p>
+   *
    * @param input the JSON input with emulsion parameters
    * @return JSON object with emulsion viscosity results
    */
   private static JsonObject runEmulsionViscosity(JsonObject input) {
-    neqsim.pvtsimulation.flowassurance.EmulsionViscosityCalculator calc = new neqsim.pvtsimulation.flowassurance.EmulsionViscosityCalculator();
+    EmulsionViscosityCalculator calc = new EmulsionViscosityCalculator();
     if (input.has("oilViscosity_cP")) {
       calc.setOilViscosity(input.get("oilViscosity_cP").getAsDouble());
     }
@@ -756,14 +765,35 @@ public class FlowAssuranceRunner {
     if (input.has("waterCut")) {
       calc.setWaterCut(input.get("waterCut").getAsDouble());
     }
-    if (input.has("model")) {
+    if (input.has("inversionWaterCut")) {
+      calc.setMeasuredInversionWaterCut(input.get("inversionWaterCut").getAsDouble());
+    }
+    if (input.has("emulsionModel")) {
+      calc.setModel(input.get("emulsionModel").getAsString());
+    } else if (input.has("model") && EmulsionViscosityCalculator.getModels()
+        .contains(input.get("model").getAsString().toLowerCase(Locale.ROOT))) {
       calc.setModel(input.get("model").getAsString());
     }
     if (input.has("temperature_C")) {
       calc.setTemperatureC(input.get("temperature_C").getAsDouble());
     }
     calc.calculate();
-    return JsonParser.parseString(calc.toJson()).getAsJsonObject();
+    JsonObject data = JsonParser.parseString(calc.toJson()).getAsJsonObject();
+    JsonArray curve = new JsonArray();
+    for (double[] point : calc.calculateViscosityCurve(0.0, 1.0, 21)) {
+      JsonObject row = new JsonObject();
+      row.addProperty("waterCut", point[0]);
+      row.addProperty("viscosity_cP", Double.isNaN(point[1]) ? null : point[1]);
+      curve.add(row);
+    }
+    data.add("viscosityCurve", curve);
+    JsonArray notes = new JsonArray();
+    notes.add("The temperature is not used. Give the oil and water viscosity at the operating temperature.");
+    notes.add(
+        "The viscosity is highest just below the inversion water cut. A measured value (inversionWaterCut) is better "
+            + "than the correlation, because crude oils often invert at a higher water cut.");
+    data.add("notes", notes);
+    return data;
   }
 
   /**
@@ -1072,6 +1102,11 @@ public class FlowAssuranceRunner {
     } else if ("waxAppearance".equals(analysis)) {
       if (isNaN(data, "waxAppearanceTemperature_C")) {
         reasons.add("wax appearance temperature is NaN (no wax-forming components or non-converged wax flash)");
+      }
+    } else if ("emulsionViscosity".equals(analysis)) {
+      JsonObject results = data.getAsJsonObject("results");
+      if (!results.get("valid").getAsBoolean()) {
+        reasons.add(results.get("invalidReason").getAsString());
       }
     }
     return reasons;

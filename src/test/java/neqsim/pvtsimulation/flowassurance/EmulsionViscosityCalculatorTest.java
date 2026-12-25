@@ -2,8 +2,12 @@ package neqsim.pvtsimulation.flowassurance;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests for EmulsionViscosityCalculator.
@@ -249,5 +253,73 @@ public class EmulsionViscosityCalculatorTest {
 
     double relVisc = calc.getRelativeViscosity();
     assertTrue(relVisc > 1.0, "Relative viscosity should be > 1");
+  }
+
+  /**
+   * Creates a calculator for water of 0.5 cP.
+   *
+   * @param oilViscosity oil viscosity in cP
+   * @return calculator with default settings
+   */
+  private static EmulsionViscosityCalculator calculator(double oilViscosity) {
+    EmulsionViscosityCalculator calc = new EmulsionViscosityCalculator();
+    calc.setOilViscosity(oilViscosity);
+    calc.setWaterViscosity(0.5);
+    return calc;
+  }
+
+  @ParameterizedTest
+  @CsvSource({"3, 0.4471", "10, 0.3892", "30, 0.3363", "100, 0.2784", "500, 0.2748", "3000, 0.2748"})
+  void inversionPointFollowsThePublishedCorrelation(double oilViscosity, double expected) {
+    EmulsionViscosityCalculator calc = calculator(oilViscosity);
+    calc.calculate();
+    assertEquals(expected, calc.getInversionWaterCut(), 1e-4);
+    // Above 100 cP the correlation gives oil drops that are packed too close to move.
+    assertEquals(oilViscosity > 100.0 ? "packing limit" : "Arirachakaran et al. (1989)", calc.getInversionSource());
+  }
+
+  @ParameterizedTest
+  @ValueSource(doubles = {3.0, 10.0, 30.0, 100.0, 500.0})
+  void viscosityHasNoJumpAtAnyWaterCut(double oilViscosity) {
+    for (double[] point : calculator(oilViscosity).calculateViscosityCurve(0.0, 1.0, 101)) {
+      assertTrue(point[1] > 0.0 && point[1] < 100.0 * oilViscosity, point[1] + " cP at water cut " + point[0]);
+    }
+  }
+
+  @Test
+  void measuredInversionPointIsUsed() {
+    EmulsionViscosityCalculator calc = calculator(30.0);
+    calc.setMeasuredInversionWaterCut(0.60);
+    double[] highest = {0.0, 0.0};
+    for (double[] point : calc.calculateViscosityCurve(0.0, 1.0, 101)) {
+      highest = point[1] > highest[1] ? point : highest;
+    }
+    assertEquals(0.59, highest[0], 1e-9);
+    assertEquals(0.60, calc.getInversionWaterCut(), 0.0);
+    assertEquals("measured", calc.getInversionSource());
+  }
+
+  @Test
+  void packedDropsGiveAReasonAndNoNumber() {
+    EmulsionViscosityCalculator calc = calculator(30.0);
+    calc.setMeasuredInversionWaterCut(0.85);
+    calc.setWaterCut(0.80);
+    calc.calculate();
+    assertTrue(Double.isNaN(calc.getEffectiveViscosity()));
+    assertTrue(calc.getInvalidReason().contains("0.80 of the volume"), calc.getInvalidReason());
+    calc.setModel("woelflin");
+    calc.calculate();
+    assertTrue(calc.getEffectiveViscosity() > 30.0);
+    assertEquals("", calc.getInvalidReason());
+  }
+
+  @Test
+  void impossibleInputIsRefused() {
+    EmulsionViscosityCalculator percent = calculator(30.0);
+    percent.setWaterCut(30.0);
+    assertTrue(assertThrows(IllegalArgumentException.class, percent::calculate).getMessage().contains("waterCut"));
+    assertTrue(assertThrows(IllegalArgumentException.class, calculator(-5.0)::calculate).getMessage()
+        .contains("oilViscosity"));
+    assertThrows(IllegalArgumentException.class, () -> calculator(5.0).setModel("SRK"));
   }
 }
