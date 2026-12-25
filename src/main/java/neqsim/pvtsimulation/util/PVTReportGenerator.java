@@ -14,6 +14,7 @@ import neqsim.pvtsimulation.simulation.DifferentialLiberation;
 import neqsim.pvtsimulation.simulation.GOR;
 import neqsim.pvtsimulation.simulation.MMPCalculator;
 import neqsim.pvtsimulation.simulation.MultiStageSeparatorTest;
+import neqsim.pvtsimulation.simulation.SaturationPointType;
 import neqsim.pvtsimulation.simulation.SaturationPressure;
 import neqsim.pvtsimulation.simulation.SaturationTemperature;
 import neqsim.pvtsimulation.simulation.SlimTubeSim;
@@ -182,7 +183,16 @@ public class PVTReportGenerator {
    * @return this for chaining
    */
   public PVTReportGenerator addSaturationPressure(SaturationPressure satPress) {
+    if (!satPress.isSaturationPointFound()) {
+      this.saturationPressure = Double.NaN;
+      this.saturationPressureType = "Saturation";
+      return this;
+    }
     this.saturationPressure = satPress.getSaturationPressure();
+    if (satPress.getSaturationPointType() != SaturationPointType.OTHER) {
+      boolean isDewPoint = satPress.getSaturationPointType() == SaturationPointType.DEW_POINT;
+      this.saturationPressureType = isDewPoint ? "Dew Point" : "Bubble Point";
+    }
     return this;
   }
 
@@ -389,7 +399,11 @@ public class PVTReportGenerator {
     sb.append(String.format("|----------|-------|------|\n"));
     sb.append(String.format("| Reservoir Pressure | %.1f | bara |\n", reservoirPressure));
     sb.append(String.format("| Reservoir Temperature | %.1f | °C |\n", reservoirTemperature - 273.15));
-    sb.append(String.format("| %s Pressure | %.2f | bara |\n", saturationPressureType, saturationPressure));
+    if (Double.isNaN(saturationPressure)) {
+      sb.append("| Saturation Pressure | none between 1 and 1000 | bara |\n");
+    } else {
+      sb.append(String.format("| %s Pressure | %.2f | bara |\n", saturationPressureType, saturationPressure));
+    }
     sb.append("\n");
 
     // Fluid Composition

@@ -164,8 +164,9 @@ and `@code-review` for independent code review. Commands and blocking rules live
   introduce a separate `Dynamic*` unit operation. Preserve stream/tag/DEXPI identity and steady defaults.
   See `.github/skills/neqsim-dynamic-simulation/SKILL.md` for mode-transition and rollback checks.
 
-- **EJML-only numerical code:** Use primitive arrays at public numerical boundaries and EJML or
-  `LinearAlgebraOperations` for calculations. Do not restore a JAMA dependency or reference backend.
+- **Numerical linear algebra:** Use primitive arrays at public numerical boundaries and EJML, ojAlgo, or
+  `LinearAlgebraOperations` for calculations. Do not restore a JAMA dependency or reference backend. Do not
+  increase usage of Apache Commons Math or MTJ unless strictly required.
   Former matrix-specific hooks and accessors now use EJML `SimpleMatrix`; downstream callers must migrate.
   Preserve dimensions, orientation, ownership and subclass-hook dispatch. EJML LU `setA` can accept a singular
   matrix: reject non-finite results. Pure-component phase-envelope points must satisfy the EOS pressure equation

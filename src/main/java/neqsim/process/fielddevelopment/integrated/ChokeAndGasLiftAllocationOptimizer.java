@@ -40,6 +40,7 @@ import java.util.Map;
  * @version 1.0
  * @see ChokeableGasLiftWell
  * @see GasLiftNetworkOptimizer
+ * @see LinearProductionAllocator
  * @see StrupeOkeReport
  */
 public class ChokeAndGasLiftAllocationOptimizer implements Serializable {

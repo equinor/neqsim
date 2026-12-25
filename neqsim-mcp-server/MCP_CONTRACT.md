@@ -307,6 +307,8 @@ codes where a machine-readable code is available:
 | `MISSING_REFERENCE_DATA` | WARNING | No experimental data available for this binary pair |
 | `TWO_PHASE_UNCERTAINTY` | CAUTION | Near phase boundary; small input changes may shift phase count |
 | `NEAR_CRITICAL` | CAUTION | Operating within 10% of critical point |
+| `COLUMN_PRODUCTS_ESTIMATED` | ERROR | A distillation column did not converge and its products are an estimate. The quality gate is `failed` |
+| `UNIT_NOT_SOLVED` | WARNING | Another unit in the process did not converge. The quality gate is `warning` |
 | `CONVERGENCE_WARNING` | WARNING | Converged but residual above typical threshold |
 | `COMPOSITION_NORMALIZED` | INFO | Input composition did not sum to 1.0; was normalized |
 | `HYDRATE_APPROXIMATE` | INFO | Hydrate model is correlative, not rigorous |
@@ -908,6 +910,25 @@ schedule and `saturationPressures_bara`. The viscosity experiment reports cP
 (1 Pa s = 1000 cP), with nulls for absent phases. Earlier runner builds put
 unconverted Pa s values in the cP fields. Check the runner revision before
 comparing archived data.
+
+`data.saturationPointType` is `BUBBLE_POINT`, `DEW_POINT`, `OTHER` (for example a boundary with a
+water phase) or `NOT_FOUND`. All experiments search between 1 and 1000 bara:
+
+- `saturationPressure` and `saturationTemperature` return the error `NO_SATURATION_POINT` when the
+  fluid has no phase boundary in the searched range. They never return the end of the range.
+- `CME` and `CVD` then leave out `saturationPressure_bara` and give null for `relativeVolume`. Density,
+  Z and other absolute results are still valid. The quality gate is `warning`, with the reason in
+  `warnings`. `CVD` returns an error when the fluid also splits into phases at a requested pressure.
+- `differentialLiberation` refuses a gas or a gas condensate. Use `CVD` for these.
+
+An unknown `model` returns the error `UNKNOWN_MODEL` instead of an SRK result. A missing or nonfinite
+main result, such as Bo in a differential liberation, also returns an error.
+
+For `separatorTest`, `GOR` holds the gas from each stage only. `stockTankGOR` is the gas released in
+the stock tank at 15 °C and 1.01325 bara, and `totalGOR` is the sum of all stages and the tank.
+`stockTankOilDensity` is in kg/m3. When the request has a reservoir temperature and the fluid has a
+bubble point there, `BoAtBubblePoint` is the oil volume at the bubble point per volume of stock-tank oil.
+`data.units` states the unit of each result.
 
 For CME, `viscosity` in Pa s and `isoThermalCompressibility` in 1/bar are
 single-phase columns. Multiphase rows contain JSON null. Use

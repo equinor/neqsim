@@ -31,16 +31,17 @@ public class FieldDevelopmentReportExporter {
    */
   public String exportTiebackOptionsMarkdown(TiebackReport report) {
     StringBuilder table = new StringBuilder();
-    table.append("| Host | Route | Distance km | Installed km | CAPEX MUSD | NPV MUSD | Feasible |\n");
-    table.append("|------|-------|-------------|--------------|------------|----------|----------|\n");
+    table.append("| Host | Route | Distance km | Installed km | CAPEX MUSD | NPV MUSD | Feasible | Hydraulics |\n");
+    table.append("|------|-------|-------------|--------------|------------|----------|----------|------------|\n");
     if (report == null) {
       return table.toString();
     }
     for (TiebackOption option : report.getOptions()) {
-      table.append(String.format("| %s | %s | %.1f | %.1f | %.0f | %.0f | %s |%n", option.getHostName(),
+      table.append(String.format("| %s | %s | %.1f | %.1f | %.0f | %.0f | %s | %s |%n", option.getHostName(),
           emptyAsDash(option.getRouteNetworkName()), option.getDistanceKm(),
           option.getRouteInstalledLengthKm() > 0.0 ? option.getRouteInstalledLengthKm() : option.getDistanceKm(),
-          option.getTotalCapexMusd(), option.getNpvMusd(), option.isFeasible() ? "Yes" : "No"));
+          option.getTotalCapexMusd(), option.getNpvMusd(), option.isFeasible() ? "Yes" : "No",
+          option.getHydraulicStatus()));
     }
     return table.toString();
   }

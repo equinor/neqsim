@@ -1043,7 +1043,8 @@ public final class SchemaCatalog {
     schema.put("type", "object");
 
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
-    properties.put("model", enumProp("Thermodynamic model", Arrays.asList("SRK", "PR", "CPA", "PCSAFT")));
+    properties.put("model", enumProp("Thermodynamic model, default SRK. Other names are refused",
+        Arrays.asList("SRK", "PR", "CPA", "GERG2008", "PCSAFT", "UMRPRU")));
     properties.put("experiment", enumProp("PVT experiment", Arrays.asList("CME", "CVD", "differentialLiberation",
         "saturationPressure", "saturationTemperature", "separatorTest", "swellingTest", "GOR", "viscosity")));
 
@@ -1097,7 +1098,9 @@ public final class SchemaCatalog {
 
     Map<String, Object> data = new LinkedHashMap<String, Object>();
     data.put("type", "object");
-    data.put("description", "Experiment results (saturation pressure, relative volume, etc.)");
+    data.put("description", "Experiment results, with their units in data.units. saturationPointType is"
+        + " BUBBLE_POINT, DEW_POINT, OTHER or NOT_FOUND; with NOT_FOUND the saturation pressure is left out, volumes"
+        + " relative to it are null, and the quality gate is a warning");
     properties.put("data", data);
 
     schema.put("properties", properties);
@@ -1280,7 +1283,8 @@ public final class SchemaCatalog {
         numberProp("Well-to-topside time-series sampling interval in seconds (default: 1)"));
     properties.put("meshRefinement", intProp("Well-to-topside mesh refinement: 1 for 60 cells or 2 for 120 cells"));
     properties.put("detailLevel",
-        enumProp("Two-fluid response detail (default: FULL)", Arrays.asList("FULL", "SUMMARY", "MINIMUM", "HIDE")));
+        enumProp("Response detail (default: FULL). beggsBrill returns the profile only with FULL",
+            Arrays.asList("FULL", "SUMMARY", "MINIMUM", "HIDE")));
     properties.put("model", enumProp("Thermodynamic model", Arrays.asList("SRK", "PR", "CPA")));
 
     Map<String, Object> components = new LinkedHashMap<String, Object>();
@@ -1318,15 +1322,18 @@ public final class SchemaCatalog {
     pipeProps.put("elevationProfile_m",
         numberArraySchema("Per-section elevations in metres for twoFluid; length must match the mesh"));
     pipeProps.put("heatTransferCoefficient_W_m2K",
-        numberProp("Uniform twoFluid overall heat-transfer coefficient in W/(m2 K)"));
+        numberProp("Uniform overall heat-transfer coefficient in W/(m2 K), both solvers. Without it beggsBrill is "
+            + "isothermal and twoFluid adiabatic; 0 gives an adiabatic pipe"));
     pipeProps.put("heatTransferProfile_W_m2K",
-        numberArraySchema("Per-section twoFluid overall heat-transfer coefficients in W/(m2 K)"));
-    pipeProps.put("surfaceTemperature_C", numberProp("Uniform twoFluid ambient/surface temperature in Celsius"));
-    pipeProps.put("surfaceTemperature_K", numberProp("Uniform twoFluid ambient/surface temperature in kelvin"));
+        numberArraySchema("Per-section overall heat-transfer coefficients in W/(m2 K), twoFluid only"));
+    pipeProps.put("surfaceTemperature_C",
+        numberProp("Uniform ambient/surface temperature in Celsius, both solvers. Used only with a heat-transfer "
+            + "coefficient; 15 C is assumed with a warning when it is missing"));
+    pipeProps.put("surfaceTemperature_K", numberProp("Uniform ambient/surface temperature in kelvin, both solvers"));
     pipeProps.put("surfaceTemperatureProfile_C",
-        numberArraySchema("Per-section twoFluid ambient/surface temperatures in Celsius"));
+        numberArraySchema("Per-section ambient/surface temperatures in Celsius, twoFluid only"));
     pipeProps.put("surfaceTemperatureProfile_K",
-        numberArraySchema("Per-section twoFluid ambient/surface temperatures in kelvin"));
+        numberArraySchema("Per-section ambient/surface temperatures in kelvin, twoFluid only"));
     pipeProps.put("steadyStateMaxWallClockTime_s",
         numberProp("Optional twoFluid steady-state wall-clock limit in seconds"));
     pipe.put("properties", pipeProps);
@@ -1669,6 +1676,8 @@ public final class SchemaCatalog {
     Map<String, Object> prodProps = new LinkedHashMap<String, Object>();
     prodProps.put("name", stringProp("Well name"));
     prodProps.put("type", stringProp("gas (default), oil, water, gasInjector or waterInjector"));
+    prodProps.put("composition", objectProp(
+        "gasInjector only: injection gas mole amounts by component. Required without a reservoir gas phase"));
     Map<String, Object> fr = new LinkedHashMap<String, Object>();
     fr.put("type", "object");
     fr.put("description", "value and unit. For liquids use kg/hr or stock-tank Sm3/day. Fixed initial mass basis.");
@@ -1884,6 +1893,12 @@ public final class SchemaCatalog {
     properties.put("feedRate_kgPerHr", numberProp("Feed rate in kg/hr"));
     properties.put("temperature_C", numberProp("Operating temperature (C)"));
     properties.put("volume_m3", numberProp("Reactor volume (m3)"));
+    properties.put("agentType",
+        enumProp("Gasification agent (gasifier); default AIR", Arrays.asList("AIR", "OXYGEN", "STEAM", "AIR_STEAM")));
+    properties.put("equivalenceRatio",
+        numberProp("Oxygen supplied divided by oxygen for complete combustion, 0 to 1 (gasifier); default 0.25"));
+    properties.put("steamToBiomassRatio",
+        numberProp("kg steam per kg dry biomass (gasifier with STEAM or AIR_STEAM); default 0"));
 
     schema.put("properties", properties);
     schema.put("required", Collections.singletonList("reactorType"));
@@ -2316,7 +2331,9 @@ public final class SchemaCatalog {
     properties.put("designLifeYears", numberProp("Default design life in years"));
     properties.put("processJson", objectProp("Optional runProcess-style process definition"));
     properties.put("materialsRegister", typedArraySchema(
-        "Review items with tag, equipmentType, existingMaterial, sourceReferences, and service envelope"));
+        "Review items with tag, equipmentType, existingMaterial, sourceReferences, and service envelope. "
+            + "Service values: temperature_C, pressure_bara or pressure_barg, co2_mole_fraction, h2s_mole_fraction, "
+            + "free_water, pH (estimated from CO2 with a warning when left out), inhibitor_efficiency (0 to 1)"));
     properties.put("items", typedArraySchema("Alias for materialsRegister"));
     properties.put("stidData", objectProp(
         "Normalized STID/technical database extract with lineList, equipment, materialsRegister, inspectionData, or materialCertificates arrays"));
@@ -2344,6 +2361,7 @@ public final class SchemaCatalog {
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
     properties.put("status", enumProp("Result status", Arrays.asList("success", "error")));
     properties.put("reviewType", stringProp("materials_integrity_review"));
+    properties.put("warnings", typedArraySchema("Assumed input and rates outside the range of the model, by item tag"));
     properties.put("overallVerdict", enumProp("Overall verdict", Arrays.asList("PASS", "PASS_WITH_WARNINGS", "FAIL")));
     properties.put("itemCount", intProp("Number of reviewed items"));
     properties.put("failedItems", intProp("Number of failed items"));
@@ -2740,7 +2758,8 @@ public final class SchemaCatalog {
     properties.put("secondOrderPressure", boolProp("Second-order pressure correction (multiMineralScale)"));
     properties.put("co2_mol", numberProp("CO2 mole fraction in gas (mechanisticCorrosion); default 0.05"));
     properties.put("h2s_mol", numberProp("H2S mole fraction in gas (mechanisticCorrosion); default 0"));
-    properties.put("bicarb_mgL", numberProp("Bicarbonate [mg/L] (mechanisticCorrosion); default 100"));
+    properties.put("bicarb_mgL",
+        numberProp("Bicarbonate [mg/L] (mechanisticCorrosion, only when pH is unknown); default 100"));
     properties.put("ionicStrength_molL", numberProp("Ionic strength [mol/L] (mechanisticCorrosion); default 0.5"));
     properties.put("velocity_ms", numberProp("Flow velocity [m/s] (mechanisticCorrosion); default 2"));
     properties.put("diameter_m", numberProp("Pipe or bed diameter [m]"));
@@ -2914,6 +2933,12 @@ public final class SchemaCatalog {
     properties.put("mode",
         enumProp("Sweep combination mode; default one_at_a_time", Arrays.asList("one_at_a_time", "full_factorial")));
     properties.put("outputs", outputs);
+    Map<String, Object> includeUtilization = new LinkedHashMap<String, Object>();
+    includeUtilization.put("type", "boolean");
+    includeUtilization.put("description",
+        "Report utilization per unit and the bottleneck in every case. Default is the "
+            + "value of baseProcess.autoSizing.enabled, which sizes equipment at the base case and holds it in the sweep");
+    properties.put("includeUtilization", includeUtilization);
     schema.put("properties", properties);
     schema.put("required", Arrays.asList("baseProcess", "sweeps"));
     return GSON.toJson(schema);
@@ -3006,7 +3031,9 @@ public final class SchemaCatalog {
           ? "{\"type\":\"object\",\"required\":[\"fluid\",\"nodes\",\"elements\"],\"properties\":{\"fluid\":{\"type\":\"obje"
               + "ct\",\"required\":[\"components\"],\"properties\":{\"model\":{\"type\":\"string\"},\"components\":{\"type\":\""
               + "object\",\"additionalProperties\":{\"type\":\"number\"}},\"temperature_C\":{\"type\":\"number\"},\"pressur"
-              + "e_bara\":{\"type\":\"number\"}}},\"nodes\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":[\"na"
+              + "e_bara\":{\"type\":\"number\"},\"tbpFractions\":{\"type\":\"array\",\"items\":{\"type\":\"object\","
+              + "\"required\":[\"name\",\"moleFraction\",\"molarMass_kg_mol\",\"density_g_cm3\"]}}}},"
+              + "\"nodes\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":[\"na"
               + "me\",\"type\"],\"properties\":{\"name\":{\"type\":\"string\"},\"type\":{\"enum\":[\"source\",\"junction\",\"template\",\"manifold\",\"plem\",\"sink"
               + "\"]},\"pressure_bara\":{\"type\":\"number\"},\"rate_kg_hr\":{\"type\":\"number\"},\"elevation_m\":{\"type\":\""
               + "number\"},\"temperature_C\":{\"type\":\"number\"}}},\"minItems\":1},\"elements\":{\"type\":\"array\",\"items"
@@ -3016,7 +3043,10 @@ public final class SchemaCatalog {
               + "\"},\"productivityIndex_kg_s_bar\":{\"type\":\"number\"},\"from\":{\"type\":\"string\"},\"to\":{\"type\":\"str"
               + "ing\"}}},\"minItems\":1},\"exportArrivals\":{\"type\":\"boolean\"},\"settings\":{\"type\":\"object\",\"required\":[],\"properties\":{\"thermal\":{\"ty"
               + "pe\":\"boolean\"},\"compositional\":{\"type\":\"boolean\"},\"maxIterations\":{\"type\":\"integer\",\"minimum"
-              + "\":1},\"timeout_ms\":{\"type\":\"integer\",\"minimum\":1},\"tolerance_Pa\":{\"type\":\"number\"}}}}}"
+              + "\":1},\"timeout_ms\":{\"type\":\"integer\",\"minimum\":1},\"tolerance_Pa\":{\"type\":\"number\"},"
+              + "\"couplingFlowTolerance_kg_s\":{\"type\":\"number\",\"exclusiveMinimum\":0},"
+              + "\"couplingPressureTolerance_Pa\":{\"type\":\"number\",\"exclusiveMinimum\":0},"
+              + "\"couplingMaxIterations\":{\"type\":\"integer\",\"minimum\":1}}}}}"
           : "{\"type\":\"object\",\"required\":[\"status\"],\"properties\":{\"status\":{\"type\":\"string\"},\"converged\":"
               + "{\"type\":\"boolean\"},\"iterations\":{\"type\":\"number\"},\"maxResidual_Pa\":{\"type\":\"number\"},\"totalW"
               + "ellRate_kg_s\":{\"type\":\"number\"},\"nodes\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":"

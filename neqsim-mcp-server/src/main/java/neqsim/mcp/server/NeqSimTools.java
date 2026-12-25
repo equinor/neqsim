@@ -996,7 +996,9 @@ public class NeqSimTools {
           + "'sweeps' (array of sweep definitions with 'address', 'unit', and either "
           + "'values' array or 'from'/'to'/'steps' range), 'outputs' (array of {address, unit} "
           + "to extract from each case), and optional 'mode' ('one_at_a_time' or "
-          + "'full_factorial', default one_at_a_time).") String studyJson) {
+          + "'full_factorial', default one_at_a_time). For capacity studies set baseProcess.autoSizing.enabled=true: "
+          + "equipment is sized at the base case, held through the sweep, and each case reports utilization and the "
+          + "bottleneck. Optional 'includeUtilization' reports the same for supplied dimensions.") String studyJson) {
     String policyBlocked = enforceToolAccess("runParametricStudy");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -1261,16 +1263,18 @@ public class NeqSimTools {
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Simulate multiphase pipeline flow using Beggs & Brill (default) or the "
       + "finite-volume two-fluid solver. Calculates pressure, temperature, liquid holdup, flow regime, "
-      + "phase velocities, inventory, erosion margin, and flow-assurance/slug indicators. The two-fluid "
-      + "solver accepts nonuniform length, elevation, heat-transfer, and ambient-temperature profiles and "
-      + "can return full section profiles or summary/minimum responses.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run pipeline", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
+      + "phase velocities, inventory, erosion margin, and flow-assurance/slug indicators. Both solvers accept "
+      + "a uniform heat-transfer coefficient and surface temperature and return a profile along the pipe. "
+      + "Without a coefficient Beggs & Brill is isothermal and two-fluid is adiabatic; data.thermal states the "
+      + "model used. Only the two-fluid solver accepts nonuniform length, elevation, heat-transfer, and "
+      + "ambient-temperature profiles. Settings that the solver ignores are named in 'warnings'.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run pipeline", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runPipeline(@ToolArg(description = "JSON specification with: 'components' (composition map), "
       + "'model' (SRK/PR), 'temperature_C', 'pressure_bara', "
       + "'flowRate' ({value, unit}), optional 'solver' (beggsBrill/twoFluid), "
       + "optional 'detailLevel' (FULL/SUMMARY/MINIMUM/HIDE), and 'pipe' ({diameter_m, length_m, "
       + "elevation_m or elevationProfile_m, roughness_m, numberOfIncrements or sectionLengths_m, "
-      + "heatTransferCoefficient_W_m2K or heatTransferProfile_W_m2K, and "
-      + "surfaceTemperature_C/K or surfaceTemperatureProfile_C/K}).") String pipelineJson) {
+      + "heatTransferCoefficient_W_m2K and surfaceTemperature_C/K (both solvers), or "
+      + "heatTransferProfile_W_m2K and surfaceTemperatureProfile_C/K (twoFluid only)}).") String pipelineJson) {
     String policyBlocked = enforceToolAccess("runPipeline");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -1341,7 +1345,7 @@ public class NeqSimTools {
           + "'model' (SRK/PR), 'reservoirTemperature_C', 'reservoirPressure_bara', "
           + "'gasVolume_Sm3', 'oilVolume_Sm3', 'waterVolume_Sm3', "
           + "volumes in reservoir m3, types gas (default), oil, water, waterInjector or gasInjector, "
-          + "'producers' (array of {name, type, flowRate: {value, unit}}), "
+          + "'producers' (array of {name, type, flowRate: {value, unit}}, with composition for a gasInjector), "
           + "'simulationYears' (optional), 'timeStepDays' (optional).") String reservoirJson) {
     String policyBlocked = enforceToolAccess("runReservoir");
     if (policyBlocked != null) {
@@ -1453,8 +1457,9 @@ public class NeqSimTools {
       + "(FOOD_WASTE, MANURE, SEWAGE_SLUDGE, etc.), 'feedRate_kgPerHr', "
       + "'totalSolidsFraction', 'temperature_C'. For fermentation: 'kineticModel' "
       + "(MONOD, CONTOIS), 'maxSpecificGrowthRate', 'yieldBiomass', 'yieldProduct'. "
-      + "For gasifier: 'biomass' ({carbon, hydrogen, oxygen, nitrogen, sulfur, ash}), "
-      + "'gasifierType' (DOWNDRAFT, UPDRAFT, FLUIDIZED_BED), 'agentType' (AIR, OXYGEN, STEAM). "
+      + "For gasifier: 'biomass' ({carbon, hydrogen, oxygen, nitrogen, sulfur, ash} in wt%, moisture as fraction), "
+      + "'agentType' (AIR, OXYGEN, STEAM, AIR_STEAM), 'equivalenceRatio', 'steamToBiomassRatio', "
+      + "'temperature_C' (omit for a balance without heat loss). "
       + "For pyrolysis: 'biomass' (same), 'mode' (SLOW, FAST, FLASH), " + "'temperature_C'.") String bioprocessJson) {
     String policyBlocked = enforceToolAccess("runBioprocess");
     if (policyBlocked != null) {

@@ -4,7 +4,9 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import neqsim.process.fielddevelopment.concept.OilEquivalent;
 
 /**
  * Detailed emissions calculator for oil and gas facilities.
@@ -56,6 +58,13 @@ import java.util.Map;
  * <li>CH4: 28 (AR5) / 25 (AR4)</li>
  * <li>N2O: 265 (AR5) / 298 (AR4)</li>
  * </ul>
+ *
+ * <h2>Units</h2>
+ * <p>
+ * Gas rates are given in Sm3/day, MSm3/day or MMSm3/day, with /d as a short form of /day. M is the metric prefix mega,
+ * so MSm3 is one <b>million</b> Sm3. MMSm3 is the oil field notation for the same million. Emission intensity uses
+ * {@link OilEquivalent}: 1000 Sm3 gas is 6.29 boe, the same as 1 Sm3 oil.
+ * </p>
  *
  * <h2>Usage Example</h2>
  *
@@ -387,8 +396,8 @@ public class DetailedEmissionsCalculator implements Serializable {
     // Oil: 1 bbl = 1 boe
     double oilBoe = oilProductionBblPerDay * 365.0;
 
-    // Gas: ~6000 Sm³ per boe (varies with composition)
-    double gasBoe = gasProductionMSm3PerDay * 1e6 / 6000.0 * 365.0;
+    // Gas: 1000 Sm3 counts as 1 Sm3 oil, which is 6.29 boe
+    double gasBoe = OilEquivalent.gasSm3ToBoe(gasProductionMSm3PerDay * 1e6) * 365.0;
 
     // Condensate: 1 bbl = 1 boe
     double condensateBoe = condensateProductionBblPerDay * 365.0;
@@ -424,31 +433,87 @@ public class DetailedEmissionsCalculator implements Serializable {
    * Sets oil production rate.
    *
    * @param rate rate value
-   * @param unit unit ("bbl/day", "Sm3/day")
+   * @param unit unit ("bbl/day", "bbl/d", "bopd", "Sm3/day" or "Sm3/d")
    * @return this for chaining
+   * @throws IllegalArgumentException if the unit is not known, or the rate is negative or not a finite number
    */
   public DetailedEmissionsCalculator setOilProduction(double rate, String unit) {
-    if ("Sm3/day".equalsIgnoreCase(unit)) {
-      this.oilProductionBblPerDay = rate * 6.29;
-    } else {
+    requireValidRate(rate, "Oil production");
+    switch (normalizeRateUnit(unit)) {
+    case "bbl/day":
+    case "bopd":
       this.oilProductionBblPerDay = rate;
+      break;
+    case "sm3/day":
+      this.oilProductionBblPerDay = OilEquivalent.oilSm3ToBarrels(rate);
+      break;
+    default:
+      throw new IllegalArgumentException("Unknown oil rate unit '" + unit + "'. Use bbl/day, bopd or Sm3/day.");
     }
     return this;
+  }
+
+  /**
+   * Converts a gas rate to million Sm3 per day.
+   *
+   * @param rate rate value
+   * @param unit unit ("Sm3/day", "MSm3/day" or "MMSm3/day", or the same with "/d")
+   * @param rateName name of the rate for error messages
+   * @return rate in million Sm3 per day
+   * @throws IllegalArgumentException if the unit is not known, or the rate is negative or not a finite number
+   */
+  private static double gasRateToMillionSm3PerDay(double rate, String unit, String rateName) {
+    requireValidRate(rate, rateName);
+    switch (normalizeRateUnit(unit)) {
+    case "sm3/day":
+      return rate / 1.0e6;
+    case "msm3/day":
+    case "mmsm3/day":
+      return rate;
+    default:
+      throw new IllegalArgumentException("Unknown gas rate unit '" + unit
+          + "'. Use Sm3/day, MSm3/day or MMSm3/day. Both MSm3 and MMSm3 mean one million Sm3.");
+    }
+  }
+
+  /**
+   * Writes a rate unit in lower case and with "/day", so that "Sm3/d" and "sm3/day" are the same.
+   *
+   * @param unit unit text, or null
+   * @return normalized unit, empty for null
+   */
+  private static String normalizeRateUnit(String unit) {
+    if (unit == null) {
+      return "";
+    }
+    String normalized = unit.trim().toLowerCase(Locale.ROOT);
+    return normalized.endsWith("/d") ? normalized + "ay" : normalized;
+  }
+
+  /**
+   * Checks that a rate can be used in the calculation.
+   *
+   * @param rate rate value
+   * @param rateName name of the rate for the error message
+   * @throws IllegalArgumentException if the rate is negative or not a finite number
+   */
+  private static void requireValidRate(double rate, String rateName) {
+    if (!(rate >= 0.0) || Double.isInfinite(rate)) {
+      throw new IllegalArgumentException(rateName + " must be a finite number of zero or more, but was " + rate);
+    }
   }
 
   /**
    * Sets gas production rate.
    *
    * @param rate rate value
-   * @param unit unit ("MMSm3/day", "MSm3/day")
+   * @param unit unit ("Sm3/day", "MSm3/day" or "MMSm3/day", or the same with "/d"). MSm3 and MMSm3 both mean one
+   * million Sm3
    * @return this for chaining
+   * @throws IllegalArgumentException if the unit is not known, or the rate is negative or not a finite number
    */
   public DetailedEmissionsCalculator setGasProduction(double rate, String unit) {
-    if ("MMSm3/day".equalsIgnoreCase(unit)) {
-      this.gasProductionMSm3PerDay = rate * 1000.0;
-    } else {
-      this.gasProductionMSm3PerDay = rate;
-    }
+    this.gasProductionMSm3PerDay = gasRateToMillionSm3PerDay(rate, unit, "Gas production");
     return this;
   }
 
@@ -522,15 +587,13 @@ public class DetailedEmissionsCalculator implements Serializable {
    * Sets flaring rate.
    *
    * @param rate rate value
-   * @param unit unit ("MMSm3/day", "MSm3/day")
+   * @param unit unit ("Sm3/day", "MSm3/day" or "MMSm3/day", or the same with "/d"). MSm3 and MMSm3 both mean one
+   * million Sm3
    * @return this for chaining
+   * @throws IllegalArgumentException if the unit is not known, or the rate is negative or not a finite number
    */
   public DetailedEmissionsCalculator setFlaringRate(double rate, String unit) {
-    if ("MMSm3/day".equalsIgnoreCase(unit)) {
-      this.flaringRateMSm3PerDay = rate * 1000.0;
-    } else {
-      this.flaringRateMSm3PerDay = rate;
-    }
+    this.flaringRateMSm3PerDay = gasRateToMillionSm3PerDay(rate, unit, "Flaring rate");
     return this;
   }
 
@@ -602,7 +665,7 @@ public class DetailedEmissionsCalculator implements Serializable {
   /**
    * Sets cold venting rate.
    *
-   * @param rate rate (MSm3/day)
+   * @param rate rate in MSm3/day, which is million Sm3 per day
    * @return this for chaining
    */
   public DetailedEmissionsCalculator setColdVentingRate(double rate) {

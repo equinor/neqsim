@@ -140,7 +140,7 @@ compressor.autoSize(1.2);
 // Override power limits
 compressor.initMechanicalDesign();
 compressor.getMechanicalDesign().setMaxDesignPower(5000.0);  // kW - overrides driver power
-compressor.setMaximumSpeed(12000.0); // RPM - sets speed limit
+compressor.setMaximumSpeed(12000.0); // RPM - replaces the auto-sized limit (sizing speed x safety factor)
 // Or disable auto-generated curves and use manual efficiency
 compressor.setUsePolytropicCalc(true);
 compressor.setPolytropicEfficiency(0.78);

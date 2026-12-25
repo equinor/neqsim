@@ -22,6 +22,8 @@ public class BasePVTsimulation implements SimulationInterface {
   double saturationPressure = 0;
   double saturationTemperature;
   double Zsaturation = 0;
+  /** Outcome of the latest saturation-point search. */
+  SaturationPointType saturationPointType = SaturationPointType.NOT_FOUND;
   String temperatureUnit = "K";
   public LevenbergMarquardt optimizer = new LevenbergMarquardt();
 
@@ -52,6 +54,26 @@ public class BasePVTsimulation implements SimulationInterface {
    */
   public double getSaturationPressure() {
     return saturationPressure;
+  }
+
+  /**
+   * Returns what the latest saturation-point search found.
+   *
+   * @return bubble point, dew point, another phase boundary, or {@link SaturationPointType#NOT_FOUND} when there is no
+   * boundary in the searched range or no search has run
+   */
+  public SaturationPointType getSaturationPointType() {
+    return saturationPointType;
+  }
+
+  /**
+   * Tells whether the latest saturation-point search found a phase boundary. Check this before the saturation point or
+   * any result relative to it is used.
+   *
+   * @return true when the saturation point is a real phase boundary
+   */
+  public boolean isSaturationPointFound() {
+    return saturationPointType != SaturationPointType.NOT_FOUND;
   }
 
   /** {@inheritDoc} */

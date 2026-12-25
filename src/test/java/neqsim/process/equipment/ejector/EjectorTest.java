@@ -219,37 +219,69 @@ class EjectorTest {
     assertTrue(areaRatio > 1.0, "area ratio (mixing/nozzle throat) should exceed 1");
   }
 
+  /**
+   * Creates an initialised methane stream at 20 C.
+   *
+   * @param name stream name
+   * @param pressure pressure in bara
+   * @param flow mass flow in kg/s
+   * @return the stream after run
+   */
+  private static Stream methaneStream(String name, double pressure, double flow) {
+    SystemInterface fluid = new SystemSrkEos(273.15 + 20.0, pressure);
+    fluid.addComponent("methane", 1.0);
+    fluid.setMixingRule(2);
+    Stream stream = new Stream(name, fluid);
+    stream.setFlowRate(flow, "kg/sec");
+    stream.run();
+    return stream;
+  }
+
   @Test
-  void criticalBackPressureExceedsDischargePressure() {
-    SystemInterface motiveFluid = new SystemSrkEos(273.15 + 20.0, 10.0);
-    motiveFluid.addComponent("methane", 1.0);
-    motiveFluid.createDatabase(true);
-    motiveFluid.setMixingRule(2);
+  void breakdownFlagFollowsCriticalBackPressure() {
+    Ejector ejector = new Ejector("CBP test", methaneStream("motive", 10.0, 0.5), methaneStream("suction", 1.0, 0.15));
+    ejector.setDischargePressure(1.4);
+    ejector.run();
+    assertTrue(ejector.getCriticalBackPressure() > 1.4);
+    assertFalse(ejector.isInBreakdown());
 
-    Stream motiveStream = new Stream("motive", motiveFluid);
-    motiveStream.setPressure(10.0, "bara");
-    motiveStream.setTemperature(20.0, "C");
-    motiveStream.setFlowRate(0.5, "kg/sec");
-    motiveStream.run();
-
-    SystemInterface suctionFluid = new SystemSrkEos(273.15 + 20.0, 1.0);
-    suctionFluid.addComponent("methane", 1.0);
-    suctionFluid.createDatabase(true);
-    suctionFluid.setMixingRule(2);
-
-    Stream suctionStream = new Stream("suction", suctionFluid);
-    suctionStream.setPressure(1.0, "bara");
-    suctionStream.setTemperature(20.0, "C");
-    suctionStream.setFlowRate(0.15, "kg/sec");
-    suctionStream.run();
-
-    Ejector ejector = new Ejector("CBP test", motiveStream, suctionStream);
     ejector.setDischargePressure(3.0);
     ejector.run();
+    assertTrue(ejector.getCriticalBackPressure() < 3.0);
+    assertTrue(ejector.isInBreakdown(), "3 bara needs more kinetic energy than the mixed stream has");
+  }
 
-    double cbp = ejector.getCriticalBackPressure();
-    assertTrue(cbp > 3.0, "critical back pressure should exceed operating discharge pressure for stable operation");
-    assertFalse(ejector.isInBreakdown(), "ejector should not be in breakdown at normal operating conditions");
+  @Test
+  void criticalBackPressureFallsWithEntrainmentAndStaysFarBelowMotivePressure() {
+    double previous = 200.0;
+    for (double entrainment : new double[] {0.1, 0.3, 1.0, 2.0}) {
+      Ejector ejector = new Ejector("high pressure", methaneStream("motive", 200.0, 1.0),
+          methaneStream("suction", 30.0, entrainment));
+      ejector.setMixingPressure(28.0);
+      ejector.setDischargePressure(31.0);
+      ejector.run();
+      double critical = ejector.getCriticalBackPressure();
+      assertTrue(critical < previous, "more suction gas must lower the recoverable pressure");
+      assertTrue(critical > 28.0 && critical < 60.0, "critical back pressure was " + critical);
+      previous = critical;
+    }
+  }
+
+  @Test
+  void criticalBackPressureAgreesWithFixedGeometrySolver() {
+    Ejector fixed = new Ejector("fixed", methaneStream("motive", 60.0, 1.0), methaneStream("suction", 2.0, 1.0));
+    fixed.setDischargePressure(3.0);
+    fixed.setFixedGeometryAreaRatio(1.0e-4, 15.0);
+    fixed.run();
+    assertEquals(EjectorOperatingPoint.Regime.CRITICAL, fixed.getOperatingPoint().getRegime());
+
+    Ejector flowInput = new Ejector("flow input", methaneStream("motive", 60.0, 1.0),
+        methaneStream("suction", 2.0, fixed.getEntrainmentRatio()));
+    flowInput.setMixingPressure(fixed.getOperatingPoint().getMixingPressure());
+    flowInput.setDischargePressure(3.0);
+    flowInput.run();
+    assertEquals(fixed.getCriticalBackPressure(), flowInput.getCriticalBackPressure(),
+        0.03 * fixed.getCriticalBackPressure());
   }
 
   @Test

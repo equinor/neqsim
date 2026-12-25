@@ -5,7 +5,7 @@ description: "Complete guide to the NeqSim MCP Server — a Quarkus-based Model 
 
 The NeqSim MCP Server is a [Model Context Protocol](https://modelcontextprotocol.io/) server
 that gives any LLM the ability to run rigorous thermodynamic calculations and process
-simulations through NeqSim. It ships as a single uber-jar (~55 MB) and communicates
+simulations through NeqSim. It ships as a single uber-jar and communicates
 via STDIO transport for local clients or Streamable HTTP for web-based clients.
 
 ## What Can an LLM Do With This?
@@ -104,7 +104,7 @@ cd neqsim-mcp-server
 ..\mvnw.cmd package -DskipTests "-Dmaven.javadoc.skip=true"
 ```
 
-Output: `target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar` (~55 MB uber-jar)
+Output: `target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar` (uber-jar)
 
 ### Step 3: Verify
 
@@ -112,7 +112,7 @@ Output: `target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar` (~55 MB uber-jar)
 
 ```bash
 echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1.0.0"}}}' \
-  | java -jar target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar 2>/dev/null
+  | java -jar target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar 2>/dev/null
 ```
 
 Expected: a JSON-RPC response with `serverInfo.name: "neqsim"` and tool capabilities.
@@ -133,7 +133,7 @@ Add to `.vscode/mcp.json` in your workspace:
       "command": "java",
       "args": [
         "-jar",
-        "${workspaceFolder}/neqsim-mcp-server/target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
+        "${workspaceFolder}/neqsim-mcp-server/target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar"
       ]
     }
   }
@@ -161,7 +161,7 @@ Edit the config file:
       "command": "java",
       "args": [
         "-jar",
-        "/absolute/path/to/neqsim-mcp-server/target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
+        "/absolute/path/to/neqsim-mcp-server/target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar"
       ]
     }
   }
@@ -175,7 +175,7 @@ Restart Claude Desktop to activate.
 Any client supporting MCP STDIO transport can connect:
 
 ```bash
-java -jar /path/to/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar
+java -jar /path/to/neqsim-mcp-server-4.0.0-alpha.1-runner.jar
 ```
 
 ### MCP Inspector (Development)
@@ -183,7 +183,7 @@ java -jar /path/to/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar
 For interactive testing with Node.js:
 
 ```bash
-npx @modelcontextprotocol/inspector java -jar target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar
+npx @modelcontextprotocol/inspector java -jar target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar
 ```
 
 ---
@@ -364,6 +364,9 @@ Heater, Cooler, HeatExchanger, Mixer, Splitter, Valve, Pump, DistillationColumn,
 AdiabaticPipe, PipeBeggsAndBrills, Recycle, Adjuster, and more.
 
 **Outlet port selectors:** `<name>.gasOut`, `<name>.liquidOut`, `<name>.oilOut`, `<name>.waterOut`
+(the last two on three-phase separators only). `validateInput` and `runProcess` refuse a port that
+the unit does not have (`UNKNOWN_OUTLET_PORT`) and two feeds to a unit with one inlet
+(`TOO_MANY_INLETS`). A feed that nothing uses gives the warning `UNUSED_FEED`.
 
 **Multiple fluids:** Use `"fluids"` (plural) with `"fluidRef"` on each stream.
 
@@ -986,6 +989,23 @@ outlet pressure or downstream conditions. Check the inlet state, rate, diameter 
 then rerun and check the effect of step size. The typed Java error carries the step and pressure
 in its message. Inverse boundary searches do not expose trial profiles as partial results.
 
+### `runProcess` warns `COLUMN_PRODUCTS_ESTIMATED` or `UNIT_NOT_SOLVED`
+
+A run can finish without an error and still not be solved. `status` is then `success`, `provenance.converged` is
+`false`, and `unsolvedUnits` lists each unit with its name, type and reason (and its area in a multi-area model).
+The field is left out when every active unit converged. Bypassed and locked units are not checked.
+
+| Warning | `qualityGate.verdict` | Meaning | What to do |
+|---------|-----------------------|---------|------------|
+| `COLUMN_PRODUCTS_ESTIMATED` | `failed` | The column rejected its tray solution. Its products are a flash of the mixed feed, not a separation result | Do not use the products or duties. Check that the feed can boil at the reboiler temperature and column pressure, or try `"solverType": "AUTO"` in the column's `properties` |
+| `UNIT_NOT_SOLVED` | `warning` | A column, recycle loop, adjuster or other unit stopped before its tolerance was met | Read the reason, adjust the specification or solver, and rerun before using the numbers |
+
+With `includeStreamSummary` or `includeOperatingReport`, the entry for a column in `operatingReport.equipment` gives
+`solved`, `solveStatus`, `solveStatusReason`, `reboilerDuty_kW` and `condenserDuty_kW`. `runParametricStudy` and
+`compareProcesses` use the same check for `converged`. `setSimulationVariable` gives the same verdict as `runProcess`,
+and `runOptimization`, `runProcessLoop` and `runParametricStudy` do not accept a point with estimated products. `runDynamic` does not
+start from estimated column products.
+
 ### `runProcess` returns `UNIT_NOT_CREATED`, `INLET_NOT_WIRED` or `PROPERTY_NOT_APPLIED`
 
 A process whose units could not all be created, wired and configured is reported as an error, with
@@ -1030,7 +1050,7 @@ with DNV line design and SURF cost is not part of the server yet.
 
 ### LLM Doesn't See the Tools
 
-1. Ensure the JAR is built: check `target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar` exists
+1. Ensure the JAR is built: check `target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar` exists
 2. Verify `.vscode/mcp.json` (or equivalent config) points to the correct jar path
 3. Restart VS Code / Claude Desktop after configuration changes
 4. Open a **new** chat session — existing sessions don't see newly added MCP servers

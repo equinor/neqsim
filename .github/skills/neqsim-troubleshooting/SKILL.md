@@ -1,7 +1,7 @@
 ---
 name: neqsim-troubleshooting
 description: "Troubleshoot oil and gas process operating problems and NeqSim simulation failures. Route measured plant disturbances to the root-cause agent. USE WHEN: a simulation fails to converge, produces unexpected results, throws exceptions, or gives zero/NaN values. Covers flash non-convergence, recycle divergence, equipment errors, phase identification issues, and numerical problems."
-last_verified: "2026-12-12"
+last_verified: "2026-12-23"
 ---
 
 # NeqSim Troubleshooting Playbook
@@ -82,6 +82,23 @@ steps that cross the phase-fraction limit are still taken, because the endpoint 
 For a new case, log the phase fraction, the phase types and the deviation per iteration of the two-phase loop in
 `TPflash.run()` and look for a deviation that jumps to about 1 and then to below 1e-10 with the phase fraction at
 its limit.
+
+### Live oil with water gives a wrong split, a lift-curve spike or a PH flash that does not converge
+
+**Symptom:** one pressure of a scan gives a phase with almost no water and an "aqueous" phase with 10 to 20 mol%
+methane, or the gas phase is missing over a temperature range. A `PipeBeggsAndBrills` outlet pressure jumps by 10 to
+25 bar, or a `LoopedPipeNetwork` node stops with `PHflash did not converge`.
+
+**Check:** sum beta times x over the phases for each component and compare it with z. A real split closes to 1e-8. The
+Gibbs energy must be smooth in temperature and pressure. A step up means a metastable state. `PHflash` reports the
+last temperature and phase split in its message. If the residual stays constant while the temperature does not move,
+the enthalpy curve has a jump there, so flash that temperature and 0.01 K on each side.
+
+**Status:** both causes were fixed on 2026-12-23. An untested Newton half-step could deplete a component
+in one phase, and the restart for a missing vapour rejected the right split because of its phase label. In a
+scan of 15,600 SRK wet-oil flashes unbalanced splits went from 5 to 0, and in 3,000 PH flashes failures went from 2 to
+0. Releases up to 3.32.0 have the problem. There, move the pressure by 0.1 bar. `TPflashWetOilNewtonFeasibilityTest`
+holds the cases.
 
 ## NaN / Zero Enthalpy After Clone + Re-Flash
 
@@ -469,6 +486,7 @@ power, speed and the outlet flash. Guard with `Double.isNaN(...)` explicitly —
 | 3 | Use `SystemSrkEos` instead of `SystemSrkCPAstatoil` if water interaction isn't critical |
 | 4 | Reduce iteration limits for screening-level work |
 | 5 | Profile with `System.currentTimeMillis()` around expensive operations |
+| 6 | `multiPhaseCheck` makes a wet CPA flowsheet several times slower. Keep it on where water can form a phase of its own, and pass the MCP client a longer time limit or run the case in Java or Python directly |
 
 ## Common Exception Messages
 

@@ -310,10 +310,11 @@ public class EconomicsEstimator {
     builder.addOpexItem("power", powerOPEX);
 
     // Calculate metrics
-    double annualProductionMboe = getAnnualProductionMboe(concept);
-    if (annualProductionMboe > 0) {
-      double capexPerBoe = totalCAPEX * 1000.0 / (annualProductionMboe * 1000.0);
-      double opexPerBoe = totalOPEX * 1000.0 / (annualProductionMboe * 1000.0);
+    double annualProductionMillionBoe = getAnnualProductionMillionBoe(concept);
+    if (annualProductionMillionBoe > 0) {
+      // Million USD divided by million barrels gives USD per barrel
+      double capexPerBoe = totalCAPEX / annualProductionMillionBoe;
+      double opexPerBoe = totalOPEX / annualProductionMillionBoe;
       builder.capexPerBoeUSD(capexPerBoe);
       builder.opexPerBoeUSD(opexPerBoe);
     }
@@ -638,23 +639,18 @@ public class EconomicsEstimator {
   }
 
   /**
-   * Calculates annual production in million barrels of oil equivalent (Mboe).
+   * Calculates annual production in million barrels of oil equivalent.
    *
    * <p>
-   * Conversion assumes 6000 Sm3 of gas per barrel of oil equivalent, which is a standard industry conversion factor.
+   * Gas and oil are converted with {@link neqsim.process.fielddevelopment.concept.OilEquivalent}: 1000 Sm3 gas is 6.29
+   * boe, the same as 1 Sm3 oil. An oil concept also gets its associated gas.
    * </p>
    *
    * @param concept the field concept with production rates
-   * @return annual production in Mboe
+   * @return annual production in million boe
    */
-  private double getAnnualProductionMboe(FieldConcept concept) {
-    if (concept.getWells() == null) {
-      return 10.0; // Default 10 Mboe/year
-    }
-
-    double sm3d = concept.getWells().getRatePerWellSm3d() * concept.getWells().getProducerCount();
-    double boepd = sm3d / 6000.0;
-    return boepd * 365.0 / 1000.0; // Mboe
+  private double getAnnualProductionMillionBoe(FieldConcept concept) {
+    return ConceptProduction.of(concept).getBoePerYear() / 1.0e6;
   }
 
   // ============================================================================

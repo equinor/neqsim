@@ -170,10 +170,9 @@ recycle.setAccelerationMethod(AccelerationMethod.WEGSTEIN);
 ### Broyden Acceleration
 
 ```java
-import neqsim.process.equipment.util.BroydenAccelerator;
+import neqsim.process.equipment.util.AccelerationMethod;
 
-BroydenAccelerator accelerator = new BroydenAccelerator();
-recycle.setAccelerationMethod(accelerator);
+recycle.setAccelerationMethod(AccelerationMethod.BROYDEN);
 ```
 
 The accelerator solves the fixed-point residual `g(x) - x` with a damped
@@ -186,9 +185,43 @@ stream using `setOutletStream(stream)`. If missing, `run()` reports the recycle
 name and the required configuration. Before wiring, `getOutletStream()` returns
 `null` so process modules can inspect the connection without running the recycle.
 
+### Flow acceleration
+
+```java
+recycle.setAccelerationMethod(AccelerationMethod.WEGSTEIN);
+recycle.setFlowAcceleration(true);
+```
+
+By default only the composition is accelerated. A loop that returns most of its own
+flow, such as scrubber condensate that flashes off again in a hot separator, is slow in
+the flow itself. `setFlowAcceleration(true)` accelerates component molar flows, which
+covers composition and total flow. See the
+[acceleration guide](../../../simulation/recycle_acceleration_guide.md#flow-acceleration)
+for an example with pass counts.
+
+### Compressors inside a loop
+
+```java
+process.setDeferLoopCompressors(true);
+process.run();
+```
+
+A compressor with a specified outlet pressure, followed by a cooler with a specified outlet temperature, does not
+change the return streams. With this option NeqSim calculates such a compressor in the first pass and again when the
+loops have converged. In between, its outlet is estimated at the specified pressure and the first discharge
+temperature, which takes one TP flash. The gas may pass through mixers before the cooler.
+
+The last pass always runs every unit, so powers, duties and streams are converged to the same tolerances as without the
+option. It costs one extra pass and therefore pays off for loops with many passes. In a test flowsheet with two
+compressors and about 23 passes per solve, the solution time fell by 36 to 42 %.
+
+The option is off by default. It has no effect on compressors that calculate their outlet pressure from speed, power
+or compression ratio, or when the loops contain units such as adjusters and calculators, which can read a compressor
+outside the stream connections.
+
 ### Composition acceleration and diagnostics
 
-Per-recycle Wegstein and Broyden acceleration operates on overall component mole
+Per-recycle Wegstein and Broyden acceleration operates by default on overall component mole
 fractions. Temperature, pressure and total molar flow use the current return
 stream values. The accelerated composition updates component inventories and
 is TP-flashed before publication; the gas and liquid phases retain distinct

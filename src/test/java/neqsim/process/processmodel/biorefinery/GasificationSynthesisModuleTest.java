@@ -1,5 +1,6 @@
 package neqsim.process.processmodel.biorefinery;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Map;
@@ -74,5 +75,35 @@ class GasificationSynthesisModuleTest {
     assertTrue(results.containsKey("ftConversion"));
     assertTrue(results.containsKey("ftAlpha"));
     assertTrue(results.containsKey("syngasFlow_kg_per_hr"));
+  }
+
+  /** The liquid flow is in kg/hr and agrees with the converted carbon monoxide of a 2000 kg/hr feed. */
+  @Test
+  void liquidFlowAgreesWithConvertedCarbonMonoxide() {
+    GasificationSynthesisModule module = new GasificationSynthesisModule("GS-5");
+    module.setBiomass(BiomassCharacterization.library("wood_chips"), 2000.0);
+    module.setFtConversion(0.40);
+    module.run();
+
+    double unconvertedCO = module.getTailGasStream().getThermoSystem().getComponent("CO").getNumberOfmoles();
+    double decane = module.getFtLiquidStream().getThermoSystem().getComponent("nC10").getNumberOfmoles();
+    // 40 % of the CO, or the part that the hydrogen allows, becomes n-decane with ten carbon atoms.
+    double convertedCO = decane * 10.0;
+    assertTrue(convertedCO > 0.0 && convertedCO <= 0.4001 * (convertedCO + unconvertedCO));
+    assertEquals(decane * 3600.0 * 0.14228, module.getFtLiquidFlowKgPerHr(), 0.1);
+    // Dry wood holds about 50 % carbon, so the liquid must be a minor but visible part of the feed.
+    assertTrue(module.getFtLiquidFlowKgPerHr() > 50.0 && module.getFtLiquidFlowKgPerHr() < 500.0,
+        "FT liquid " + module.getFtLiquidFlowKgPerHr() + " kg/hr");
+  }
+
+  /** Steam reaches the gasifier and raises the hydrogen content. */
+  @Test
+  void steamRaisesHydrogenToCarbonMonoxideRatio() {
+    GasificationSynthesisModule dry = new GasificationSynthesisModule("GS-6");
+    dry.run();
+    GasificationSynthesisModule steam = new GasificationSynthesisModule("GS-7");
+    steam.setSteamToBiomassRatio(0.5);
+    steam.run();
+    assertTrue(steam.getSyngasH2COmolRatio() > 1.2 * dry.getSyngasH2COmolRatio());
   }
 }

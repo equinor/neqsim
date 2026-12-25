@@ -11,7 +11,7 @@ The main use case is to support and challenge projects or producing assets using
 
 | Capability | Implementation |
 |------------|----------------|
-| CO2 corrosion rate | `NorsokM506CorrosionRate` |
+| CO2 corrosion rate | NORSOK M-506 Rev. 2 through `NorsokM506CorrosionRate.assessRev2()` |
 | Material selection and corrosion allowance | `NorsokM001MaterialSelection` |
 | Sour service | `SourServiceAssessment` |
 | Chloride SCC | `ChlorideSCCAssessment` |
@@ -22,6 +22,24 @@ The main use case is to support and challenge projects or producing assets using
 | Corrosion under insulation | `CUIRiskAssessment` |
 | Erosion-corrosion, MIC, galvanic corrosion, fatigue/FIV | Screening rules in `MaterialsReviewEngine` |
 | Remaining life | Wall-thickness and corrosion-rate screening in `IntegrityLifeAssessment` |
+
+### CO2 corrosion rate
+
+The review uses the unmitigated rate of water-wet carbon steel from NORSOK M-506 Rev. 2 (`NorsokM506Rev2`). The factors for `inhibitor_efficiency` and `glycol_weight_fraction` are applied afterwards and are listed in the finding, together with the pH, its origin and the model name (`rateModel`). The two factors are NeqSim screening factors and not part of the correlation.
+
+| Input | What happens |
+|-------|--------------|
+| pH not given, CO2 present | The pH is estimated from the CO2, the bicarbonate and the ionic strength, and a warning gives the value. H2S and organic acids are not included |
+| pH not given, no CO2 | pH 6.5 is assumed. A warning is given when the service has H2S |
+| Outside 5 to 150 °C, pH 3.5 to 6.5, 1 to 1000 bara or 1 to 150 Pa wall shear | The rate is evaluated at the nearest limit, with a warning |
+| Outside 0.1 to 10 bar CO2 fugacity | The rate at the limit is scaled with the fugacity exponent of the correlation, with a warning |
+| Temperature or pressure not given, wet CO2 service | 25 °C and atmospheric pressure are used, with a warning |
+| `pressure_barg` | Converted to bara by adding 1.01325 |
+| Stainless steel, nickel alloy, titanium or copper-nickel, also as cladding or lining | The carbon steel rate is given as information. It does not decide the verdict or the remaining life |
+| `free_water` is false | The wet rate is not used for the corrosion allowance or the remaining life |
+| Value that is not a number or not possible, for example -300 °C, -5 bara, pH 20 or an inhibitor efficiency of 95 | The review is refused. The message names the item and each value |
+
+When an input is outside the range, the finding is not labelled NORSOK M-506, and a low rate gives `WARNING` instead of `PASS`. All warnings are repeated in the `warnings` list of the report. The MCP tool then sets the quality gate to `warning`.
 
 ### Reusing a hydrogen material assessment
 
@@ -146,6 +164,7 @@ The MCP output includes:
 
 - `overallVerdict`: `PASS`, `PASS_WITH_WARNINGS`, or `FAIL`
 - `items`: item-level verdicts, mechanisms, details, recommendation, and remaining-life screening
+- `warnings`: assumed input and rates outside the range of the model, with the item tag
 - `standardsApplied`: standards and recommended practices referenced by the mechanisms
 - `limitations`: screening assumptions and review boundaries
 - `provenance`: MCP calculation provenance

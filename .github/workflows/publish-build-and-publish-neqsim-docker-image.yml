@@ -1,0 +1,115 @@
+name: "[Publish] Build and Publish NeqSim Docker Image"
+
+# Builds the self-contained NeqSim image (root Dockerfile) — Java 21 + Maven +
+# Python with the NeqSim source already compiled and usable from both Java and
+# Python (jpype) — and pushes it to the GitHub Container Registry.
+#
+# Consume it (no local build, no Java install needed):
+#   docker pull ghcr.io/equinor/neqsim:latest
+#   docker run -it ghcr.io/equinor/neqsim:latest bash
+#   # Java:   ./mvnw -o test -Dtest=SystemSrkEosTest
+#   # Python: python3  (then: from neqsim_dev_setup import neqsim_init, ...)
+#
+# This is distinct from publish-prebuild-dev-container.yml, which publishes the
+# *toolchain-only* dev container (ghcr.io/equinor/neqsim-devcontainer) used as
+# the base image here.
+
+permissions:
+  contents: read
+  packages: write
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Core release tag to publish (must match the POM version)"
+        required: true
+        type: string
+
+env:
+  IMAGE: ghcr.io/equinor/neqsim
+
+jobs:
+  check_core_release:
+    name: Check core release tag
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Compare release tag with core version
+        id: version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$GITHUB_REF_NAME" != "$DEFAULT_BRANCH" ]]; then
+            echo "::error::Manual image publication must run from the default branch ($DEFAULT_BRANCH)."
+            exit 1
+          fi
+          core=$(python3 -c 'import sys, xml.etree.ElementTree as ET; v = ET.parse("pom.xml").getroot().findtext("{http://maven.apache.org/POM/4.0.0}properties/{http://maven.apache.org/POM/4.0.0}revision"); sys.exit("Missing core revision") if not v or not v.strip() else print(v.strip())')
+          if [[ -z "$RELEASE_TAG" ]]; then
+            echo "::error::Release tag is missing."
+            exit 1
+          fi
+          if [[ "${RELEASE_TAG#v}" == "$core" ]]; then
+            echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "::error::Release tag $RELEASE_TAG does not match core $core."
+            exit 1
+          else
+            echo "Skipping core image: release tag $RELEASE_TAG does not match core $core."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build_and_push:
+    name: Build & push self-contained NeqSim image
+    needs: check_core_release
+    if: needs.check_core_release.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Regenerate engineering capability inventory for this release
+        run: python3 devtools/build_engineering_coverage.py
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Derive image tags
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: latest=false
+          tags: |
+            type=raw,value=latest,enable=${{ github.event_name == 'release' && !github.event.release.prerelease && !contains(github.event.release.tag_name, '-') }}
+            type=raw,value=${{ needs.check_core_release.outputs.release_tag }}
+            type=sha,format=short
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile
+          build-args: |
+            NEQSIM_SKIP_TESTS=false
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache
+          cache-to: type=registry,ref=${{ env.IMAGE }}:buildcache,mode=max

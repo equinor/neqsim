@@ -29,7 +29,7 @@ cd neqsim-mcp-server
 ```
 
 This produces a single jar:
-`neqsim-mcp-server/target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar` (~55 MB).
+`neqsim-mcp-server/target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar`.
 
 ## 2. Connect to Your LLM Client (1 minute)
 
@@ -43,7 +43,7 @@ Add to `.vscode/mcp.json`:
     "neqsim": {
       "type": "stdio",
       "command": "java",
-      "args": ["-jar", "/path/to/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"]
+      "args": ["-jar", "/path/to/neqsim-mcp-server-4.0.0-alpha.1-runner.jar"]
     }
   }
 }
@@ -58,7 +58,7 @@ Add to `claude_desktop_config.json`:
   "mcpServers": {
     "neqsim": {
       "command": "java",
-      "args": ["-jar", "/path/to/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"]
+      "args": ["-jar", "/path/to/neqsim-mcp-server-4.0.0-alpha.1-runner.jar"]
     }
   }
 }
@@ -196,7 +196,20 @@ JSON imports require nonnegative ZI fractions summing to one within 0.00001.
 Check `qualityGate.verdict` after `runProcess`. A solved throttling valve
 raising pressure from 60 to 80 bara fails the gate with `VALVE_PRESSURE_RISE`
 even if all mass balances close. The process study report flags the same
-pressure rise under `EQ-VALVE-DP`.
+pressure rise under `EQ-VALVE-DP`. A pipe of type `pipe`, `pipeline` or
+`AdiabaticPipe` that holds gas and liquid fails the gate with
+`SINGLE_PHASE_PIPE_MODEL`, because these types are for one phase. Change the
+type to `PipeBeggsAndBrills`.
+
+The tools that change a model and run it again use the same check, together with the
+mass balances and estimated column products:
+
+| Tool | A point that fails the check |
+|------|------------------------------|
+| `runOptimization` | `feasible: false` with the reason in `error`, never chosen as `best`, counted in `invalidTrialCount` |
+| `runProcessLoop`, and `manageSession` with `evaluate` | `feasible: false` with `infeasibleReason`. The loop counts it in `invalidCount` and gives the gate `warning` |
+| `runParametricStudy` | `valid: false` with `invalidReason`, left out of `outputSummary` and `capacityLimit`, counted in `invalidCases`. The gate is `warning`, or `failed` when no case can be used |
+| `setSimulationVariable` | Same quality gate as `runProcess`. `status` is `success`, because the variable was written |
 
 ### Pattern 6: Reuse One Model Across a Conversation
 

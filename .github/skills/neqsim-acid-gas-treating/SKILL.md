@@ -1,7 +1,7 @@
 ---
 name: neqsim-acid-gas-treating
 description: "Guides NeqSim agents through acid-gas and contaminant removal with SimpleAmineAbsorber, SimpleAmineRegenerator, SystemKentEisenberg, SystemDesmukhMather, RateBasedAbsorber, MembraneSeparator, and PressureSwingAdsorptionBed. USE WHEN: screening CO2/H2S sweetening, setting up amine absorption and regeneration, comparing reactive amine thermodynamics, estimating H2S scavenger demand, or comparing membrane, adsorption, and staged-column alternatives."
-last_verified: "2026-12-16"
+last_verified: "2026-12-23"
 ---
 
 # Acid-Gas Treating with NeqSim
@@ -27,8 +27,8 @@ when their different physical basis fits the question, and state remaining valid
 
 | Class | Package | What it does | Verified key setters/getters |
 |---|---|---|---|
-| `SimpleAmineAbsorber` | `neqsim.process.equipment.absorber` | Efficiency-based CO2/H2S removal and solvent loading estimate | `setLeanAmineInStream(StreamInterface)`, `setCO2RemovalEfficiency(double)`, `getSweetGasOutStream()`, `getRichAmineLoading()` |
-| `SimpleAmineRegenerator` | same | Simplified rich-solvent stripping and duty estimate | `setRichAmineInStream(StreamInterface)`, `setLeanLoadingTarget(double)`, `getLeanLoading()`, `getReboilerDutyKW()` |
+| `SimpleAmineAbsorber` | `neqsim.process.equipment.absorber` | Efficiency-based CO2/H2S removal and solvent loading estimate | `setLeanAmineInStream(StreamInterface)`, `setCO2RemovalEfficiency(double)`, `getSweetGasOutStream()`, `getRichAmineLoading()`, `getHeatOfAbsorptionKW()`, `getLoadingWarnings()` |
+| `SimpleAmineRegenerator` | same | Simplified rich-solvent stripping and duty estimate | `setRichAmineInStream(StreamInterface)`, `setLeanLoadingTarget(double)`, `setOverheadWaterMolRatio(double)`, `getLeanLoading()`, `getReboilerDutyKW()`, `getSpecificReboilerDutyMJperKgAcidGas()` |
 | `AbsorptionColumn` | same | Tray/stage absorber based on `DistillationColumn` | `AbsorptionColumn(String,int)`, `addGasInStream(StreamInterface)`, `addSolventInStream(StreamInterface)`, `getGasLoadFactor()` |
 | `StrippingColumn` | same | Staged stripping column | `StrippingColumn(String,int)`, `addStrippingGasStream(StreamInterface)`, `addRichLiquidStream(StreamInterface)`, `getOverheadGasStream()` |
 | `RateBasedAbsorber` | same | Packed-column rate-transfer model | `setColumnDiameter(double)`, `setPackedHeight(double)`, `setMassTransferModel(MassTransferModel)`, `getHeightOfTransferUnit()` |
@@ -183,9 +183,21 @@ psa.run();
   exists in the solvent system. Include the acid-gas components (trace if needed) in the lean solvent
   or the absorber-side material balance will not include those captured moles. The absorber now logs
   a warning when removed CO2/H2S has no matching component in the lean solvent.
-- `SimpleAmineRegenerator` reports CO2 loading and duty; it removes H2S separately. Do not read its
-  CO2 loading as total acid-gas loading. Duty getters remain zero when no CO2 is stripped or no
-  positive molar flow is present.
+- Read `SimpleAmineAbsorber.getLoadingWarnings()` after each run. The removal is an input, so a solvent
+  rate that is far too low still gives the requested sweet gas. The warnings compare the CO2 pressure
+  over the rich and lean amine (Kent-Eisenberg, within about a factor of two) with the gas. H2S is
+  only checked against 1 mol acid gas per mol amine.
+- Both units accept `MEA`, `DEA`, `MDEA` and `AMDEA`. Other names throw `IllegalArgumentException`.
+- `SimpleAmineRegenerator` counts CO2 and H2S together in loadings and duty. `setLeanLoadingTarget`
+  limits CO2 stripping only; H2S is stripped with the regeneration efficiency. The heating term is
+  present whenever solvent flows. `getSpecificReboilerDutyMJperKgCO2()` is NaN when no CO2 is stripped;
+  use the value per kg acid gas for H2S service.
+- The absorber puts all heat of absorption in the rich amine, so the rich amine is warmer than the
+  lean amine. Put a lean/rich exchanger before the regenerator, otherwise the heating term is much
+  higher than in a real plant.
+- Water that leaves with the acid gas (0.10 mol per mol acid gas by default) comes from the lean
+  amine. A closed loop therefore needs make-up water. Without it the loop slowly loses water and the
+  recycle does not converge. Use `setOverheadWaterMolRatio(0.0)` when the condenser returns all water.
 - For a real lean/rich recycle, use a pressure let-down, cooler, pump, and `Recycle`/converged
   flowsheet. Check recycle convergence and make a component-wise balance; a sequential example is
   not a closed-loop process model.

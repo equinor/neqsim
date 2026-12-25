@@ -27,6 +27,9 @@ Deck formatting and unit conversion are delegated to `EclipseVFPExporter`
 | `VfpDeckReader` (`neqsim.process.equipment.pipeline`) | Parses a `VFPPROD`/`VFPINJ` keyword back to numbers, for round-trip checks; returned header definitions, axes and pressure arrays are independent snapshots |
 | `VfpDeckReader` (`neqsim.process.fielddevelopment.reservoir`) | Legacy API delegating to the pipeline reader; its returned definitions and arrays remain mutable for compatibility |
 
+On oil-well tables `GOR` is gas per stock-tank oil volume and `GLR` is gas per liquid volume, for both the `OIL` and the
+`LIQ` rate basis. The same stream therefore gives the same fluid in all four notations.
+
 When a low-inlet-pressure profile fails with `NaN`, `setCollapsedProfileDrop` lets the search move
 to a higher inlet pressure. The synthetic outlet can guide the search only. For example, if the
 first feasible inlet is 16.5 bara and the valid pressure drop is 12 bar, a 5 bara outlet target
@@ -71,11 +74,25 @@ rate cap, failure policy and monotonicity behaviour are covered by the other tes
 
 The builder applies these rules in order and reports every repair in `Result.getWarnings()`:
 
-1. For production tables, the flowing pressure is not below the outlet pressure: $p_{wf} \ge p_{thp}$.
-2. The flowing pressure increases with the outlet pressure with slope at least $m_{min}$ (default 0.5 bar/bar).
+1. For production tables, the flowing pressure is not below the outlet pressure: $p_{wf} \ge p_{thp}$. This rule is
+   skipped after `setBoostedBranch(true)`.
+2. The flowing pressure increases with the outlet pressure with slope at least $m_{min}$ (default 0.5 bar/bar, or
+   0.01 bar/bar for a boosted branch).
 3. Production rate dependence: `ABOVE_MINIMUM` (default) keeps the liquid-loading side of a J-shaped gas curve and makes the rest
-   non-decreasing; `FULL` makes the whole curve non-decreasing, which OPM Flow needs to avoid flipping between rate
-   and THP control.
+   non-decreasing. OPM Flow needs a curve that is non-decreasing over the whole rate axis to avoid flipping between
+   rate and THP control. `HOLD_MINIMUM` does this by lowering the unstable low-rate branch to the curve minimum and
+   leaves the stable branch as computed. `FULL` does it by raising every later point to the highest pressure at a lower
+   rate, which moves the stable branch of a U-shaped oil-well curve.
+
+`HOLD_MINIMUM` understates the pressure needed at low rates. Report the minimum stable rate from the unconditioned
+curve (`OFF`).
+
+### Branches with compression or pumping
+
+A topside, booster or subsea compressor can have an inlet pressure below its outlet pressure. Call
+`setBoostedBranch(true)` on a production builder for such a table. The tabulated pressure is then the branch inlet
+pressure, must be positive, and is described that way in the deck comment. When you use `EclipseVFPExporter` directly,
+set the comment with `setPressureDescription(...)`.
 
 Injection tables preserve the provider's rate dependence and sub-wellhead pressures; the
 production pressure floor and rate conditioning do not apply, including when `FULL` is selected.
@@ -88,6 +105,14 @@ A production rate cap $Q_c$ replaces the pressure above the cap by a penalty slo
 $$p_{wf}(Q) = p_{wf}(Q_c) + \lambda \left(\frac{Q}{Q_c} - 1\right), \quad Q > Q_c$$
 
 where $\lambda$ is the penalty in bar per 100 percent above the cap.
+
+## Correlation for oil wells
+
+`TubingPerformance.CorrelationType.BEGGS_BRILL` is a simplified form: it uses the segregated-flow holdup constants in
+every flow regime, a fixed liquid velocity number and no two-phase friction multiplier. `BEGGS_BRILL_FLOW_MAP` has the
+published flow-regime map (Beggs and Brill, 1973) and gives the same pressure drop as `PipeBeggsAndBrills`. In a
+synthetic 2000 m vertical live-oil well at 6 kg/s, `PipeBeggsAndBrills` and `BEGGS_BRILL_FLOW_MAP` both give 80.0 bar and
+`BEGGS_BRILL` gives 100.4 bar. Validate any choice against well tests.
 
 ## Interpolation check
 

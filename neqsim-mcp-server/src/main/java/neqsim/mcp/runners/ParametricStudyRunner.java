@@ -10,6 +10,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
 import neqsim.process.automation.ProcessAutomation;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.processmodel.SimulationResult;
@@ -35,6 +36,12 @@ import neqsim.process.processmodel.SimulationResult;
  * "Feed.pressure", "unit": "bara", "from": 30.0, "to": 80.0, "steps": 6 } ], "outputs": [
  * {"address": "HP Sep.gasOutStream.flowRate", "unit": "MSm3/day"}, {"address": "Compressor.power",
  * "unit": "kW"} ], "mode": "full_factorial" } }</pre>
+ *
+ * <p>
+ * With {@code "autoSizing": {"enabled": true}} in {@code baseProcess}, equipment is sized at the base case and the
+ * sizes are held while the inputs are swept. Each case then reports the utilization of every unit and its bottleneck.
+ * Set {@code "includeUtilization": true} to get the same report for equipment with supplied dimensions only.
+ * </p>
  *
  * @author Even Solbraa @version 1.0
  */
@@ -123,6 +130,9 @@ public class ParametricStudyRunner {
       }
     }
 
+    boolean includeUtilization = input.has("includeUtilization") ? input.get("includeUtilization").getAsBoolean()
+        : ProcessRunner.isAutoSizingEnabled(baseProcess);
+
     // Generate case list
     List<Map<String, Double>> cases;
     if ("full_factorial".equalsIgnoreCase(mode)) {
@@ -141,13 +151,21 @@ public class ParametricStudyRunner {
     long totalStart = System.currentTimeMillis();
     JsonArray caseResults = new JsonArray();
     int convergedCount = 0;
+    int invalidCount = 0;
+    int usableCount = 0;
 
     for (int i = 0; i < cases.size(); i++) {
       Map<String, Double> inputValues = cases.get(i);
-      JsonObject caseResult = runCase(baseProcess, sweeps, inputValues, outputs, i);
+      JsonObject caseResult = runCase(baseProcess, sweeps, inputValues, outputs, includeUtilization, i);
       caseResults.add(caseResult);
       if (caseResult.has("converged") && caseResult.get("converged").getAsBoolean()) {
         convergedCount++;
+      }
+      if (isInvalid(caseResult)) {
+        invalidCount++;
+      }
+      if (isUsable(caseResult)) {
+        usableCount++;
       }
     }
 
@@ -158,6 +176,7 @@ public class ParametricStudyRunner {
     result.addProperty("totalCases", cases.size());
     result.addProperty("convergedCases", convergedCount);
     result.addProperty("failedCases", cases.size() - convergedCount);
+    result.addProperty("invalidCases", invalidCount);
     result.addProperty("computationTimeMs", System.currentTimeMillis() - totalStart);
     result.add("cases", caseResults);
 
@@ -166,7 +185,63 @@ public class ParametricStudyRunner {
       result.add("outputSummary", buildOutputSummary(outputs, caseResults));
     }
 
+    if (includeUtilization) {
+      result.addProperty("capacityBasis",
+          "Equipment sizes are fixed at the base case and held in every case. Utilization above 100 % exceeds a limit.");
+      if (sweeps.size() == 1) {
+        result.add("capacityLimit", buildCapacityLimit(sweeps.get(0), caseResults));
+      }
+    }
+
+    if (invalidCount > 0) {
+      addInvalidCaseGate(result, caseResults, invalidCount, usableCount);
+    }
+
     return GSON.toJson(result);
+  }
+
+  /**
+   * Tells whether a case ran to the end but failed a check, for example a valve that raises the pressure.
+   *
+   * @param caseResult result of one case
+   * @return true when a check of the solved process failed
+   */
+  private static boolean isInvalid(JsonObject caseResult) {
+    return caseResult.has("valid") && !caseResult.get("valid").getAsBoolean();
+  }
+
+  /**
+   * Tells whether the outputs of a case can be used in statistics and limits.
+   *
+   * @param caseResult result of one case
+   * @return true for a converged and physically possible case
+   */
+  private static boolean isUsable(JsonObject caseResult) {
+    return caseResult.has("converged") && caseResult.get("converged").getAsBoolean() && !isInvalid(caseResult);
+  }
+
+  /**
+   * Reports cases that failed a check in the quality gate. The study fails only when no case can be used.
+   *
+   * @param result study response
+   * @param caseResults results of all cases
+   * @param invalidCount number of cases that failed a check, above zero
+   * @param usableCount number of converged and possible cases
+   */
+  private static void addInvalidCaseGate(JsonObject result, JsonArray caseResults, int invalidCount, int usableCount) {
+    String reason = "";
+    for (JsonElement element : caseResults) {
+      if (isInvalid(element.getAsJsonObject())) {
+        reason = element.getAsJsonObject().get("invalidReason").getAsString();
+        break;
+      }
+    }
+    String summary = invalidCount + " of " + caseResults.size()
+        + " cases failed the result checks of runProcess and are left out of outputSummary. First: " + reason;
+    result.add("qualityGate", ApiEnvelope.qualityGate(usableCount > 0 ? "warning" : "failed", summary, true));
+    JsonArray warnings = new JsonArray();
+    warnings.add(summary);
+    result.add("warnings", warnings);
   }
 
   /**
@@ -176,11 +251,12 @@ public class ParametricStudyRunner {
    * @param sweeps the sweep parameter definitions
    * @param inputValues the input values for this case
    * @param outputs the output definitions to collect
+   * @param includeUtilization true to report the utilization of each unit
    * @param caseIndex the index of this case
    * @return a JsonObject containing the case results
    */
   private static JsonObject runCase(JsonObject baseProcess, List<SweepDef> sweeps, Map<String, Double> inputValues,
-      List<OutputDef> outputs, int caseIndex) {
+      List<OutputDef> outputs, boolean includeUtilization, int caseIndex) {
     JsonObject caseResult = new JsonObject();
     caseResult.addProperty("caseIndex", caseIndex);
 
@@ -205,6 +281,21 @@ public class ParametricStudyRunner {
       ProcessSystem process = simResult.getProcessSystem();
       ProcessAutomation auto = process.getAutomation();
 
+      // Size at the base case, before the swept values are applied, so that every case has the same equipment.
+      JsonObject autoSizing = ProcessRunner.applyAutoSizing(process, jsonStr);
+      if (autoSizing != null && autoSizing.get("failedCount").getAsInt() > 0) {
+        caseResult.addProperty("converged", false);
+        caseResult.addProperty("error", "Equipment sizing failed: " + autoSizing.get("equipment"));
+        return caseResult;
+      }
+      if (autoSizing != null && autoSizing.get("sizedCount").getAsInt() > 0) {
+        process.run();
+      }
+      if (includeUtilization) {
+        process.applyMechanicalDesignCapacityConstraints();
+        auto.enableCapacityConstraints(true);
+      }
+
       // Set sweep variables
       for (SweepDef sweep : sweeps) {
         double value = inputValues.get(sweep.address);
@@ -214,7 +305,16 @@ public class ParametricStudyRunner {
       // Re-run the process
       process.run();
 
-      caseResult.addProperty("converged", true);
+      // Completing without an exception does not mean solved: a column can return estimated products.
+      SolvedProcessChecks checks = SolvedProcessChecks.of(process);
+      caseResult.addProperty("converged", checks.getUnsolvedUnits().isEmpty());
+      checks.addUnsolvedUnits(caseResult);
+      // A converged case can still be impossible, such as a valve that raises the pressure. Keep its values, marked.
+      caseResult.addProperty("valid", checks.isValid());
+      if (!checks.isValid()) {
+        caseResult.addProperty("invalidReason", checks.getSummary());
+        caseResult.add("issues", checks.issuesToJson());
+      }
 
       // Extract outputs
       if (!outputs.isEmpty()) {
@@ -229,12 +329,92 @@ public class ParametricStudyRunner {
         }
         caseResult.add("outputs", outputVals);
       }
+      if (includeUtilization) {
+        caseResult.add("utilization", summarizeUtilization(auto.getUtilizationSnapshot()));
+      }
     } catch (Exception e) {
       caseResult.addProperty("converged", false);
       caseResult.addProperty("error", e.getMessage());
     }
 
     return caseResult;
+  }
+
+  /**
+   * Reduces a utilization snapshot to one line per unit and the unit closest to, or furthest above, its limit.
+   *
+   * @param snapshotJson snapshot from {@link ProcessAutomation#getUtilizationSnapshot()}
+   * @return bottleneck, limiting constraint and utilization in percent per unit
+   */
+  private static JsonObject summarizeUtilization(String snapshotJson) {
+    JsonObject snapshot = JsonParser.parseString(snapshotJson).getAsJsonObject();
+    JsonObject summary = new JsonObject();
+    JsonObject units = new JsonObject();
+    double highest = 0.0;
+    for (JsonElement element : snapshot.getAsJsonArray("units")) {
+      JsonObject unit = element.getAsJsonObject();
+      // Units without a limiting constraint have nothing to be measured against, so 0 % would be misleading.
+      if (!unit.has("limitingConstraint") || unit.get("limitingConstraint").isJsonNull()) {
+        continue;
+      }
+      double percent = unit.get("maxUtilizationPercent").getAsDouble();
+      JsonObject row = new JsonObject();
+      row.addProperty("utilizationPercent", percent);
+      row.add("limitingConstraint", unit.get("limitingConstraint"));
+      units.add(unit.get("name").getAsString(), row);
+      if (percent > highest) {
+        highest = percent;
+        summary.add("bottleneck", unit.get("name"));
+        summary.add("limitingConstraint", unit.get("limitingConstraint"));
+      }
+    }
+    summary.addProperty("bottleneckUtilizationPercent", highest);
+    summary.addProperty("withinLimits", highest <= 100.0 && units.size() > 0);
+    summary.addProperty("anyHardLimitExceeded", snapshot.get("anyHardLimitExceeded").getAsBoolean());
+    summary.add("units", units);
+    return summary;
+  }
+
+  /**
+   * Finds the highest swept value with all units within their limits, and what stops the next sampled value.
+   *
+   * @param sweep the only swept input
+   * @param caseResults results of all cases
+   * @return capacity limit at the resolution of the sweep; values are not interpolated
+   */
+  private static JsonObject buildCapacityLimit(SweepDef sweep, JsonArray caseResults) {
+    java.util.TreeMap<Double, JsonObject> casesByValue = new java.util.TreeMap<>();
+    for (JsonElement element : caseResults) {
+      JsonObject caseResult = element.getAsJsonObject();
+      casesByValue.put(caseResult.getAsJsonObject("inputs").get(sweep.address).getAsDouble(), caseResult);
+    }
+    Double highestWithin = null;
+    for (Map.Entry<Double, JsonObject> entry : casesByValue.entrySet()) {
+      JsonObject utilization = entry.getValue().getAsJsonObject("utilization");
+      if (utilization != null && !isInvalid(entry.getValue()) && utilization.get("withinLimits").getAsBoolean()) {
+        highestWithin = entry.getKey();
+      }
+    }
+    JsonObject limit = new JsonObject();
+    limit.addProperty("address", sweep.address);
+    limit.addProperty("unit", sweep.unit);
+    limit.addProperty("highestValueWithinLimits", highestWithin);
+    Map.Entry<Double, JsonObject> next = highestWithin == null ? casesByValue.firstEntry()
+        : casesByValue.higherEntry(highestWithin);
+    if (next != null) {
+      limit.addProperty("nextSampledValue", next.getKey());
+      JsonObject utilization = next.getValue().getAsJsonObject("utilization");
+      if (utilization == null) {
+        limit.addProperty("nextValueStoppedBy", "case did not converge");
+      } else if (isInvalid(next.getValue())) {
+        limit.add("nextValueStoppedBy", next.getValue().get("invalidReason"));
+      } else {
+        limit.add("nextValueStoppedBy", utilization.get("bottleneck"));
+        limit.add("limitingConstraint", utilization.get("limitingConstraint"));
+        limit.add("utilizationPercent", utilization.get("bottleneckUtilizationPercent"));
+      }
+    }
+    return limit;
   }
 
   /**
@@ -291,7 +471,7 @@ public class ParametricStudyRunner {
   }
 
   /**
-   * Builds summary statistics for each output variable across all converged cases.
+   * Builds summary statistics for each output variable across all converged and physically possible cases.
    *
    * @param outputs the output variable definitions
    * @param caseResults the JSON array of individual case results
@@ -304,8 +484,7 @@ public class ParametricStudyRunner {
       List<Double> values = new ArrayList<>();
       for (JsonElement elem : caseResults) {
         JsonObject c = elem.getAsJsonObject();
-        if (c.has("converged") && c.get("converged").getAsBoolean() && c.has("outputs")
-            && c.getAsJsonObject("outputs").has(out.address)) {
+        if (isUsable(c) && c.has("outputs") && c.getAsJsonObject("outputs").has(out.address)) {
           values.add(c.getAsJsonObject("outputs").get(out.address).getAsDouble());
         }
       }

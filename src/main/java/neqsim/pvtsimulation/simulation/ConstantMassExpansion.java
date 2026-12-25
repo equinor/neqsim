@@ -58,43 +58,34 @@ public class ConstantMassExpansion extends BasePVTsimulation {
   }
 
   /**
-   * calcSaturationConditions.
+   * Finds the upper saturation pressure and the cell volume there.
+   *
+   * <p>
+   * When the fluid has no saturation pressure between 1 and 1000 bara, for example a dry gas, the saturation pressure,
+   * volume and compressibility factor are NaN and {@link #isSaturationPointFound()} is false.
+   * </p>
    */
   public void calcSaturationConditions() {
     if (!Double.isNaN(temperature)) {
       getThermoSystem().setTemperature(temperature, temperatureUnit);
     }
-    getThermoSystem().setPressure(1.0);
-    do {
-      getThermoSystem().setPressure(getThermoSystem().getPressure() + 10.0);
-      thermoOps.TPflash();
-      // System.out.println("pressure "+ getThermoSystem().getPressure() );
-    } while (getThermoSystem().getNumberOfPhases() == 1 && getThermoSystem().getPressure() < 1000.0);
-    do {
-      getThermoSystem().setPressure(getThermoSystem().getPressure() + 10.0);
-      thermoOps.TPflash();
-    } while (getThermoSystem().getNumberOfPhases() > 1 && getThermoSystem().getPressure() < 1000.0);
-    double minPres = getThermoSystem().getPressure() - 10.0;
-    double maxPres = getThermoSystem().getPressure();
-    do {
-      getThermoSystem().setPressure((minPres + maxPres) / 2.0);
-      thermoOps.TPflash();
-      if (getThermoSystem().getNumberOfPhases() > 1) {
-        minPres = getThermoSystem().getPressure();
-      } else {
-        maxPres = getThermoSystem().getPressure();
-      }
-    } while (Math.abs(maxPres - minPres) > 1e-5);
-    // Finish on the single-phase side of the bracket: the last midpoint can lie just below the
-    // saturation pressure and hold a trace incipient phase as phase 0 (#5209).
-    getThermoSystem().setPressure(maxPres);
-    thermoOps.TPflash();
+    SaturationPressureSearch search = new SaturationPressureSearch(getThermoSystem(), thermoOps::TPflash);
+    saturationConditionFound = search.findFromBelow();
+    saturationPointType = search.getType();
+    saturationPressure = search.getSaturationPressure();
+    if (!saturationConditionFound) {
+      saturationVolume = Double.NaN;
+      Zsaturation = Double.NaN;
+      saturationIsoThermalCompressibility = Double.NaN;
+      logger.warn("No saturation pressure between 1 and 1000 bara at {} K; relative volumes are undefined",
+          getThermoSystem().getTemperature());
+      return;
+    }
     getThermoSystem().initPhysicalProperties();
     // Whole-cell volume over every phase present, in the same unit runCalc() uses (m3 * 1e5).
     saturationVolume = correctedVolume(getThermoSystem());
-    saturationPressure = getThermoSystem().getPressure();
     Zsaturation = getThermoSystem().getZvolcorr();
-    saturationConditionFound = true;
+    saturationIsoThermalCompressibility = getThermoSystem().getPhase(0).getCorrectedIsothermalCompressibility();
   }
 
   /** {@inheritDoc} */
@@ -155,7 +146,13 @@ public class ConstantMassExpansion extends BasePVTsimulation {
   }
 
   /**
-   * runCalc.
+   * Runs the expansion at the configured pressures.
+   *
+   * <p>
+   * Without a saturation pressure, results relative to the saturation volume (relative volume, liquid relative volume
+   * and Y-factor) are NaN. Density, viscosity, compressibility, gas Z and Bg do not depend on it and are still
+   * calculated.
+   * </p>
    */
   public void runCalc() {
     saturationConditionFound = false;
@@ -174,27 +171,7 @@ public class ConstantMassExpansion extends BasePVTsimulation {
     viscosityOil = new double[pressures.length];
     oilDensity = new double[pressures.length];
     gasExpensionFactor = new double[pressures.length];
-    if (!saturationConditionFound) {
-      calcSaturationConditions();
-      try {
-        thermoOps.TPflash();
-      } catch (Exception ex) {
-        logger.error(ex.getMessage(), ex);
-      }
-    }
-    try {
-      // getThermoSystem().setPressure(400);
-      // thermoOps.bubblePointPressureFlash(false);
-    } catch (Exception ex) {
-      logger.error(ex.getMessage(), ex);
-    }
-    getThermoSystem().initPhysicalProperties();
-    // Volumes are Peneloux-corrected when the fluid uses volume correction; kept in the legacy
-    // getVolume() unit (m3 * 1e5) so that existing consumers of saturationVolume are unchanged.
-    saturationVolume = correctedVolume(getThermoSystem());
-    saturationPressure = getThermoSystem().getPressure();
-    Zsaturation = getThermoSystem().getZvolcorr();
-    saturationIsoThermalCompressibility = getThermoSystem().getPhase(0).getCorrectedIsothermalCompressibility();
+    calcSaturationConditions();
 
     for (int i = 0; i < pressures.length; i++) {
       // getThermoSystem().init(0);

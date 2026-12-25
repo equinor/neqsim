@@ -1,7 +1,9 @@
 package neqsim.process.materials;
 
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -18,6 +20,9 @@ import java.util.Map;
 public class DamageMechanismAssessment implements Serializable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /** Detail key for a list of warnings about the input or the range of the model. */
+  static final String WARNINGS_DETAIL = "warnings";
 
   /** Mechanism name. */
   private final String mechanism;
@@ -148,6 +153,22 @@ public class DamageMechanismAssessment implements Serializable {
    */
   public String getStandard() {
     return standard;
+  }
+
+  /**
+   * Gets the warnings about the input or the range of the model.
+   *
+   * @return copy of the warnings, empty if there are none
+   */
+  List<String> getWarnings() {
+    List<String> warnings = new ArrayList<String>();
+    Object value = details.get(WARNINGS_DETAIL);
+    if (value instanceof List<?>) {
+      for (Object warning : (List<?>) value) {
+        warnings.add(String.valueOf(warning));
+      }
+    }
+    return warnings;
   }
 
   /**

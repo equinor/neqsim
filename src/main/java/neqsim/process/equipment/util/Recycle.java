@@ -65,6 +65,10 @@ public class Recycle extends ProcessEquipmentBaseClass
   boolean firstTime = true;
   int iterations = 0;
   int maxIterations = 10;
+  /** Largest number of iterations kept for {@link #getTearStreamDiagnostics()}. */
+  public static final int MAX_RECORDED_ITERATIONS = 200;
+  /** Residuals of the current solve, oldest first. */
+  private transient List<TearStreamDiagnostics.Iteration> recordedIterations;
   private double errorComposition = 1e10;
   private double errorFlow = 1e10;
   private double errorTemperature = 1e10;
@@ -138,6 +142,10 @@ public class Recycle extends ProcessEquipmentBaseClass
   private double wegsteinQMax = 0.0;
   /** Delay iterations before applying Wegstein (allows system to stabilize). */
   private int wegsteinDelayIterations = 2;
+  /** Whether the accelerator works on component flows instead of overall mole fractions. */
+  private boolean flowAcceleration = false;
+  /** Largest change of the total return flow in one accelerated step, as a factor of the calculated return. */
+  private static final double MAX_FLOW_EXTRAPOLATION = 3.0;
   /** Previous iteration input values for Wegstein slope calculation. */
   private double[] previousInputValues = null;
   /** Previous iteration output values for Wegstein slope calculation. */
@@ -262,6 +270,7 @@ public class Recycle extends ProcessEquipmentBaseClass
    */
   public void resetIterations() {
     iterations = 0;
+    recordedIterations = null;
     phaseStructureChanged = false;
     resetAccelerationState();
   }
@@ -275,6 +284,29 @@ public class Recycle extends ProcessEquipmentBaseClass
       accelerationAutoUpgraded = false;
     }
     resetAccelerationState();
+  }
+
+  /**
+   * Gets the convergence record of the last solve: iterations, residual of each variable and limiting variable.
+   *
+   * @return the convergence record
+   */
+  public TearStreamDiagnostics getTearStreamDiagnostics() {
+    List<TearStreamDiagnostics.Iteration> recorded = recordedIterations == null
+        ? Collections.<TearStreamDiagnostics.Iteration>emptyList()
+        : recordedIterations;
+    return new TearStreamDiagnostics(this, recorded);
+  }
+
+  /** Records the residuals of the current iteration, keeping the latest {@link #MAX_RECORDED_ITERATIONS}. */
+  private void recordIteration() {
+    if (recordedIterations == null) {
+      recordedIterations = new ArrayList<TearStreamDiagnostics.Iteration>();
+    } else if (recordedIterations.size() >= MAX_RECORDED_ITERATIONS) {
+      recordedIterations.remove(0);
+    }
+    recordedIterations.add(new TearStreamDiagnostics.Iteration(iterations, mixedStream.getFlowRate("kg/hr"), errorFlow,
+        errorComposition, errorTemperature, errorPressure));
   }
 
   /**
@@ -472,15 +504,19 @@ public class Recycle extends ProcessEquipmentBaseClass
    * @param id current calculation identifier; {@code null} leaves existing recycle and outlet identifiers unchanged
    */
   private void deactivateOnLowFlow(SystemInterface inletSystem, UUID id) {
+    // Units upstream of the tear still carry the previous return flow in the pass where the loop collapses.
+    double previousFlow = lastIterationStream.getFlowRate("kg/hr");
+    boolean collapsed = iterations > 0 && previousFlow >= minimumFlow && previousFlow > absoluteFlowTolerance;
     measureAqueousTracerFlows(lastIterationStream.getFluid(), inletSystem);
-    isActive(!aqueousTracersConverged());
+    isActive(collapsed || !aqueousTracersConverged());
     mixedStream.setThermoSystem(inletSystem);
     setErrorCompositon(0.0);
-    setErrorFlow(0.0);
+    setErrorFlow(collapsed ? flowBalanceCheck() : 0.0);
     setErrorTemperature(0.0);
     setErrorPressure(0.0);
-    phaseStructureChanged = false;
-    absoluteFlowChange = 0.0;
+    phaseStructureChanged = collapsed;
+    absoluteFlowChange = collapsed ? previousFlow : 0.0;
+    recordIteration();
     lastIterationStream = mixedStream.clone();
     outletStream.setThermoSystem(mixedStream.getThermoSystem());
     if (id != null) {
@@ -545,6 +581,7 @@ public class Recycle extends ProcessEquipmentBaseClass
     phaseStructureChanged = !sameActivePhases(mixedStream.getThermoSystem(), lastIterationStream.getThermoSystem());
     setErrorTemperature(temperatureBalanceCheck());
     setErrorPressure(pressureBalanceCheck());
+    recordIteration();
     if (componentTolerances != null) {
       measureComponentFlows(lastIterationStream.getFluid(), mixedStream.getFluid());
     }
@@ -1181,6 +1218,36 @@ public class Recycle extends ProcessEquipmentBaseClass
   }
 
   /**
+   * Returns whether the total return flow is accelerated together with its composition.
+   *
+   * @return true when the accelerator works on component flows
+   */
+  public boolean isFlowAcceleration() {
+    return flowAcceleration;
+  }
+
+  /**
+   * Selects the variables of the {@link AccelerationMethod#WEGSTEIN} and {@link AccelerationMethod#BROYDEN} methods.
+   *
+   * <p>
+   * The default accelerates overall mole fractions only, and the total flow follows the calculated return. A loop that
+   * returns most of its own flow, such as scrubber condensate that flashes off again in a hot separator, is slow in the
+   * flow itself and gains little from that. With flow acceleration the variables are the component molar flows, so
+   * composition and total flow are extrapolated together. One step changes the total flow by at most a factor of three
+   * from the calculated return, and a component is never extrapolated to zero. Convergence is still tested on the
+   * unaccelerated return. The setting has no effect with {@link AccelerationMethod#DIRECT_SUBSTITUTION}.
+   * </p>
+   *
+   * @param flowAcceleration true to accelerate component molar flows, false for overall mole fractions only
+   */
+  public void setFlowAcceleration(boolean flowAcceleration) {
+    if (this.flowAcceleration != flowAcceleration) {
+      resetAccelerationState();
+    }
+    this.flowAcceleration = flowAcceleration;
+  }
+
+  /**
    * Gets the number of delay iterations before Wegstein acceleration is applied.
    *
    * @return the delay iterations
@@ -1217,7 +1284,8 @@ public class Recycle extends ProcessEquipmentBaseClass
   }
 
   /**
-   * Gets the Wegstein factors for the accelerated overall mole fractions in component order.
+   * Gets the Wegstein factors in component order. They refer to the accelerated overall mole fractions, or to the
+   * component molar flows with {@link #setFlowAcceleration(boolean) flow acceleration}.
    *
    * @return defensive copy of composition factors before clipping and normalization, or null before calculation
    */
@@ -1271,17 +1339,18 @@ public class Recycle extends ProcessEquipmentBaseClass
   }
 
   /**
-   * Extracts only the overall mole fractions that are actually accelerated. Neither phase compositions nor the
-   * independently flashed temperature, pressure and total molar flow enter the secant system.
+   * Extracts only the variables that are actually accelerated: overall mole fractions, or component molar flows with
+   * {@link #setFlowAcceleration(boolean) flow acceleration}. Neither phase compositions nor the independently flashed
+   * temperature and pressure enter the secant system.
    *
    * @param stream the stream to extract values from
-   * @return overall mole fractions in component order
+   * @return accelerated variables in component order
    */
   private double[] extractStreamValues(StreamInterface stream) {
     SystemInterface fluid = stream.getThermoSystem();
     double[] values = new double[fluid.getNumberOfComponents()];
     for (int i = 0; i < values.length; i++) {
-      values[i] = fluid.getComponent(i).getz();
+      values[i] = flowAcceleration ? fluid.getComponent(i).getNumberOfmoles() : fluid.getComponent(i).getz();
     }
     return values;
   }
@@ -1399,6 +1468,62 @@ public class Recycle extends ProcessEquipmentBaseClass
   }
 
   /**
+   * Applies proposed component molar flows as a new, flashed tear estimate at the temperature and pressure of the
+   * calculated return. A component proposed at zero or below keeps its calculated flow, and the change of the total
+   * flow is limited. Invalid proposals or a failed flash retain the unaccelerated return and reset the accelerator.
+   *
+   * @param values component molar flows in component order
+   */
+  private void applyComponentFlows(double[] values) {
+    SystemInterface fluid = mixedStream.getThermoSystem();
+    double[] flows = new double[fluid.getNumberOfComponents()];
+    double total = 0.0;
+    double calculatedTotal = 0.0;
+    for (int i = 0; i < flows.length; i++) {
+      double calculated = fluid.getComponent(i).getNumberOfmoles();
+      if (!Double.isFinite(values[i])) {
+        resetAccelerationState();
+        return;
+      }
+      flows[i] = values[i] > 0.0 ? values[i] : calculated;
+      total += flows[i];
+      calculatedTotal += calculated;
+    }
+    if (!(total > 0.0) || !(calculatedTotal > 0.0)) {
+      resetAccelerationState();
+      return;
+    }
+    double limited = Math.max(calculatedTotal / MAX_FLOW_EXTRAPOLATION,
+        Math.min(calculatedTotal * MAX_FLOW_EXTRAPOLATION, total));
+    for (int i = 0; i < flows.length; i++) {
+      flows[i] *= limited / total;
+    }
+    // Work on a clone so a rejected flash cannot corrupt the valid return stream.
+    SystemInterface candidate = fluid.clone();
+    try {
+      candidate.setMolarFlowRates(flows);
+      new ThermodynamicOperations(candidate).TPflashForModel();
+      mixedStream.setThermoSystem(candidate);
+    } catch (RuntimeException ex) {
+      resetAccelerationState();
+      logger.debug("Recycle {} rejected accelerated component flows: {}", getName(), ex.getMessage());
+    }
+  }
+
+  /**
+   * Applies an accelerated proposal in the variables selected by {@link #setFlowAcceleration(boolean)}.
+   *
+   * @param values proposed variables in component order
+   */
+  private void applyAcceleratedValues(double[] values) {
+    if (flowAcceleration) {
+      applyComponentFlows(values);
+    } else {
+      applyStreamValues(values);
+    }
+  }
+
+  /**
    * Applies Wegstein acceleration to the mixed stream using previous iteration data. This method is called during run()
    * when Wegstein acceleration is enabled.
    */
@@ -1411,7 +1536,7 @@ public class Recycle extends ProcessEquipmentBaseClass
     double[] accelerated = applyWegsteinAcceleration(currentInput, currentOutput);
 
     // Apply accelerated values to stream
-    applyStreamValues(accelerated);
+    applyAcceleratedValues(accelerated);
 
     // Store current values for next iteration
     previousInputValues = currentInput;
@@ -1434,7 +1559,7 @@ public class Recycle extends ProcessEquipmentBaseClass
     double[] accelerated = accelerator.accelerate(currentInput, currentOutput);
 
     // Apply accelerated values to stream
-    applyStreamValues(accelerated);
+    applyAcceleratedValues(accelerated);
   }
 
   /**
@@ -1870,6 +1995,7 @@ public class Recycle extends ProcessEquipmentBaseClass
     previousErrorFlow = snapshot.previousErrorFlow;
     stallingPasses = snapshot.stallingPasses;
     wegsteinQMaxExplicit = snapshot.wegsteinQMaxExplicit;
+    flowAcceleration = snapshot.flowAcceleration;
     wegsteinQMin = snapshot.wegsteinQMin;
     wegsteinQMax = snapshot.wegsteinQMax;
     wegsteinDelayIterations = snapshot.wegsteinDelayIterations;
@@ -1950,6 +2076,7 @@ public class Recycle extends ProcessEquipmentBaseClass
     private final double previousErrorFlow;
     private final int stallingPasses;
     private final boolean wegsteinQMaxExplicit;
+    private final boolean flowAcceleration;
     private final double wegsteinQMin;
     private final double wegsteinQMax;
     private final int wegsteinDelayIterations;
@@ -2001,6 +2128,7 @@ public class Recycle extends ProcessEquipmentBaseClass
       previousErrorFlow = source.previousErrorFlow;
       stallingPasses = source.stallingPasses;
       wegsteinQMaxExplicit = source.wegsteinQMaxExplicit;
+      flowAcceleration = source.flowAcceleration;
       wegsteinQMin = source.wegsteinQMin;
       wegsteinQMax = source.wegsteinQMax;
       wegsteinDelayIterations = source.wegsteinDelayIterations;

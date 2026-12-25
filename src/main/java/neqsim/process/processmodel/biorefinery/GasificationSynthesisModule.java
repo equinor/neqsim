@@ -236,6 +236,7 @@ public class GasificationSynthesisModule extends ProcessModule {
     gasifier.setGasificationTemperature(gasifierTemperatureC + 273.15);
     gasifier.setEquivalenceRatio(equivalenceRatio);
     if (steamToBiomassRatio > 0) {
+      gasifier.setAgentType(BiomassGasifier.AgentType.AIR_STEAM);
       gasifier.setSteamToBiomassRatio(steamToBiomassRatio);
     }
 
@@ -298,8 +299,8 @@ public class GasificationSynthesisModule extends ProcessModule {
     // Product: n-decane (C10H22) as representative FT wax/liquid
     double molesC10 = coConverted / 10.0; // 10C per decane molecule
     double waterMoles = coConverted; // 1 H2O per CO reacted
-    double ftLiquidKg = molesC10 * 142.28 / 1000.0; // MW n-C10 = 142.28 g/mol
-    ftLiquidFlowKgPerHr = ftLiquidKg;
+    // Component amounts in a stream are in mol/s and the molar mass of n-C10 is 142.28 g/mol.
+    ftLiquidFlowKgPerHr = molesC10 * 142.28 / 1000.0 * 3600.0;
 
     // Build FT liquid output stream
     SystemSrkEos ftLiquidFluid = new SystemSrkEos(273.15 + ftReactorTemperatureC, ftReactorPressureBara);

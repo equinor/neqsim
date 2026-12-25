@@ -3,6 +3,7 @@ package neqsim.process.safety.vibration;
 import java.io.Serializable;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import neqsim.process.mechanicaldesign.designstandards.LetDownSoundPower;
 
 /**
  * Acoustic-induced vibration (AIV) screening calculator for piping downstream of pressure-reducing devices (relief
@@ -147,16 +148,8 @@ public class AcousticInducedVibrationScreening implements Serializable {
    */
   public static double pwlTr1951(double massFlowKgPerS, double upstreamPressure, double downstreamPressure,
       double upstreamTemperatureK, double molecularWeight) {
-    if (massFlowKgPerS <= 0.0 || upstreamPressure <= 0.0 || upstreamTemperatureK <= 0.0 || molecularWeight <= 0.0) {
-      throw new IllegalArgumentException("flow, pressure, temperature and molecular weight must be positive");
-    }
-    if (downstreamPressure < 0.0 || downstreamPressure >= upstreamPressure) {
-      throw new IllegalArgumentException("downstreamPressure must be in [0, upstreamPressure)");
-    }
-    double x = (upstreamPressure - downstreamPressure) / upstreamPressure;
-    double arg = Math.pow(x, 3.6) * massFlowKgPerS * massFlowKgPerS
-        * Math.pow(upstreamTemperatureK / molecularWeight, 1.2);
-    return 10.0 * Math.log10(arg) + PWL_CONSTANT;
+    return LetDownSoundPower.level(massFlowKgPerS, upstreamPressure, downstreamPressure, upstreamTemperatureK,
+        molecularWeight);
   }
 
   /**
@@ -175,11 +168,7 @@ public class AcousticInducedVibrationScreening implements Serializable {
    */
   public static double acceptanceLevelTr1951(double insideDiameter, double wallThickness,
       boolean pressureReliefCredit) {
-    if (insideDiameter <= 0.0 || wallThickness <= 0.0) {
-      throw new IllegalArgumentException("insideDiameter and wallThickness must be positive");
-    }
-    return DESIGN_LINE_INTERCEPT - DESIGN_LINE_SLOPE * (insideDiameter / wallThickness)
-        + (pressureReliefCredit ? 5.0 : 0.0);
+    return LetDownSoundPower.acceptanceLevel(insideDiameter, wallThickness) + (pressureReliefCredit ? 5.0 : 0.0);
   }
 
   /**

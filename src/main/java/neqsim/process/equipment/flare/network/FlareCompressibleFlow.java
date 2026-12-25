@@ -1,7 +1,8 @@
 package neqsim.process.equipment.flare.network;
 
 /**
- * Pressure change of compressible gas flow through the elements of a flare network: a pipe and a sudden size change.
+ * Pressure change of compressible gas flow through the elements of a flare network: a pipe, a sudden size change and
+ * the nozzle of a flare tip.
  *
  * <p>
  * All methods work from the known state downstream to the pressure upstream, which is the direction a flare network is
@@ -129,6 +130,79 @@ public final class FlareCompressibleFlow {
       p = next;
     }
     return p;
+  }
+
+  /**
+   * Static pressure upstream of a loss-free nozzle, such as a flare tip that is narrower than its stack.
+   *
+   * <p>
+   * The gas accelerates at constant entropy from the pipe to the nozzle exit, so the pressure ratio follows from the
+   * kinetic energy it gains: p / p<sub>e</sub> = [1 + (k - 1) / 2 (M<sub>e</sub><sup>2</sup> - v<sup>2</sup> /
+   * c<sub>e</sub><sup>2</sup>)]<sup>k / (k - 1)</sup>, where e is the exit, v the velocity in the pipe and k =
+   * &rho;c<sup>2</sup> / p the isentropic exponent of the real gas at the exit. The velocity v depends on p, so the
+   * equation is solved for the highest (subsonic) root. The search starts at the pressure of gas at rest, which is
+   * above that root, and takes Newton steps that are replaced by a bisection whenever they leave the bracket; this
+   * makes it safe also when the pipe is nearly as narrow as a sonic exit, where the two roots almost meet.
+   * </p>
+   *
+   * <p>
+   * A nozzle that does not narrow the flow gives the exit pressure: no pressure recovery is credited.
+   * </p>
+   *
+   * @param stream gas stream
+   * @param pipeFlux mass flux in the pipe upstream, kg/(m2 s)
+   * @param exitFlux mass flux in the nozzle exit, kg/(m2 s)
+   * @param exitPa static pressure in the nozzle exit, not below the sonic pressure at the exit flux, Pa
+   * @return static pressure in the pipe upstream of the nozzle, Pa
+   */
+  public static double nozzleInletPressure(FlareGasStream stream, double pipeFlux, double exitFlux, double exitPa) {
+    if (pipeFlux >= exitFlux * (1.0 - 1.0e-9)) {
+      return exitPa;
+    }
+    double exitDensity = stream.density(exitPa);
+    double soundSpeedSquared = stream.soundSpeed(exitPa) * stream.soundSpeed(exitPa);
+    double exponent = exitDensity * soundSpeedSquared / exitPa;
+    double exitMachSquared = exitFlux * exitFlux / (exitDensity * exitDensity * soundSpeedSquared);
+    double low = exitPa;
+    double high = isentropicPressure(exitPa, exponent, exitMachSquared);
+    double p = high;
+    for (int i = 0; i < 100; i++) {
+      double rho = stream.density(p);
+      double pipeTerm = pipeFlux * pipeFlux / (rho * rho * soundSpeedSquared);
+      double balance = isentropicPressure(exitPa, exponent, exitMachSquared - pipeTerm);
+      if (balance > p) {
+        low = p;
+      } else {
+        high = p;
+      }
+      double base = 1.0 + 0.5 * (exponent - 1.0) * (exitMachSquared - pipeTerm);
+      double slope = 1.0 - balance * exponent * pipeTerm * stream.densityPressureDerivative(p) / (rho * base);
+      double next = p - (p - balance) / slope;
+      if (!(next >= low && next <= high)) {
+        next = 0.5 * (low + high);
+      }
+      if (Math.abs(next - p) < 1.0e-11 * p) {
+        return next;
+      }
+      p = next;
+    }
+    return p;
+  }
+
+  /**
+   * Pressure of a gas that is slowed down at constant entropy.
+   *
+   * @param startPa pressure before the change, Pa
+   * @param exponent isentropic exponent k
+   * @param machSquaredDrop decrease of the squared velocity, divided by the squared speed of sound at the start
+   * @return pressure after the change, Pa
+   */
+  private static double isentropicPressure(double startPa, double exponent, double machSquaredDrop) {
+    double excess = exponent - 1.0;
+    if (Math.abs(excess) < 1.0e-6) {
+      return startPa * Math.exp(0.5 * exponent * machSquaredDrop);
+    }
+    return startPa * Math.exp(exponent / excess * Math.log1p(0.5 * excess * machSquaredDrop));
   }
 
   /**

@@ -909,8 +909,17 @@ The six-argument overload is an opt-in multicomponent contract. Its finite posit
 internal-energy tolerance decides whether the ordinary optimized VU iterate is accepted or the
 detached recovery and constant-volume polish continue. It uses the same phase-summed
 `SystemInterface.getInternalEnergy()` value that equipment validates and never changes the
-specified volume or energy. Specialized pure-component VU paths reject a non-default explicit
-tolerance with an unsupported-operation diagnostic rather than silently ignoring it.
+specified volume or energy. The pure EOS-CG solver rejects a non-default explicit tolerance with
+an unsupported-operation diagnostic. The solver for other pure components always closes both
+specifications to 1e-7 and rejects only a tighter tolerance.
+
+**Pure components.** A pure fluid is either in one phase, with independent pressure and
+temperature, or boiling, where the pressure follows from the temperature. `VUflashSingleComp`
+solves the first case with a Newton iteration on pressure and temperature, and the second along
+the saturation line. There the energy gives the vapour fraction at each pressure, and the volume
+decides the pressure. A state is returned only when it is stable and has the specified volume and
+energy. Otherwise the flash throws an `IllegalStateException` and resets pressure and temperature.
+There is no solid phase in this flash: an energy that needs dry ice or ice gives the exception.
 
 **Example - Dynamic depressurization:**
 ```java
@@ -1195,6 +1204,24 @@ derivative above. It requires distinct, mechanically stable vapor and liquid roo
 For example, at 28 °C the result is about 68.908 bara. A single liquid root returned
 for both phase requests cannot establish coexistence. Other EOS-CG components and
 mixtures use the general pressure solver.
+
+For a pure component in SRK and PR, `CubicPureSaturation` solves the two roots exactly.
+Every other model (CPA, electrolyte CPA, PC-SAFT, SAFT-VR Mie, volume-corrected cubics,
+EOS-CG and so on) uses a bracketed search on $\ln P$ that starts from the Wilson estimate.
+A trial pressure with two density roots gives a Newton step from the fugacity difference.
+A trial with one root only moves the bracket: a dilute root means that the pressure is too
+low, a dense root that it is too high. The pressure is returned only when the two roots are
+separate, mechanically stable, satisfy the pressure equation and have equal fugacity. If the
+model has no such pressure, the call throws `IsNaNException` and restores the pressure the
+fluid had before the call. This happens for example when a model has no parameters for the
+component, or close to the critical point when the critical temperature of the model is
+below the database value. The dew-pressure call uses the same search for a pure component.
+
+The result is the vapor pressure of the selected model. For propane at 340 K, where the
+reference value is 24.31 bara, CPA gives 23.95 bara, PC-SAFT 24.32 bara and
+`SystemRKEos` 26.04 bara. `SystemSrkPenelouxEos` gives 19.86 bara, because its correction
+changes the covolume and therefore also the vapor pressure. Do not use that class for
+vapor pressures of pure components.
 
 **Example:**
 ```java

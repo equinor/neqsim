@@ -87,8 +87,10 @@ A JSON process definition has three top-level sections:
 | `temperature` | number | `288.15` | Temperature in Kelvin |
 | `pressure` | number | `1.01325` | Pressure in bara |
 | `mixingRule` | string | `"classic"` | Mixing rule name |
-| `multiPhaseCheck` | boolean | `false` | Enable multi-phase detection |
+| `multiPhaseCheck` | boolean | `false`; `true` for a fluid with water when the flowsheet has a three-phase separator | Enable multi-phase detection |
 | `components` | object | — | Map of component name to mole fraction |
+
+A three-phase separator always looks for an aqueous phase. With `multiPhaseCheck` off, the streams that feed it can report the same fluid as two phases, and enthalpy does not close over the separator. An explicit `false` is kept, and the result then carries a warning. A fluid passed in from Java or an API is never changed, so call `setMultiPhaseCheck(true)` on it first.
 
 ### Multiple Named Fluids
 
@@ -169,6 +171,15 @@ Any type registered in `EquipmentFactory` is supported, including:
 
 `Stream`, `Separator`, `ThreePhaseSeparator`, `Compressor`, `Expander`, `Pump`, `Heater`, `Cooler`, `HeatExchanger`, `Mixer`, `Splitter`, `ThrottlingValve` (`Valve`), `Recycle`, `Adjuster`, `Tank`, `Flare`, `Ejector`, and more.
 
+### Recycle loops
+
+Give the return stream a start value as a `Stream`, and close the loop with a `Recycle` whose `outlet` is that stream.
+
+A closed loop that loses material in every pass, such as glycol that leaves with the dry gas, needs a makeup stream.
+Without one, the only steady state is an empty loop. The solver then converges and `isSuccess()` is true. The result
+holds a warning that names the recycle and the flow its return stream started with. The same warning appears for a
+return that is dry by design, for example a scrubber without liquid.
+
 ### Multistream exchangers
 
 Order the exchanger feeds in an `inlets` array. `E.hx0`, `E.hx1`, and
@@ -218,6 +229,10 @@ Properties are applied via reflection using setter methods. Two formats are supp
   "outletPressure": [80.0, "bara"]
 }
 ```
+
+**Efficiency** is a fraction above 0 and at most 1. A percentage such as `75` on a `Pump`, `Compressor` or
+`Expander` stops the build with the error `INVALID_EFFICIENCY`. A `Pump` with more than 1 vol% gas at the inlet runs,
+but gives a warning.
 
 ### Compressor Driver Limits
 
@@ -337,7 +352,28 @@ After a JSON round trip, consumers of that port share one stream. Connecting
 multiple consumers does not divide the flow; use a splitter for physical branches.
 Additional aliases accepted by the builder include `out`, `outStream`, `gasOutStream`,
 `liquidOutStream`, `split0`, `split1`, `splitStream_0`, `splitStream_1`, `outlet0`, `outlet1`,
-`hx0`, and `hx1`.
+`hx0`, and `hx1`. `outletN` selects an outlet by its zero-based number.
+
+Other outlets are named after their getter: `getPermeateStream` gives `mem.permeate`,
+`getRetentateStream` gives `mem.retentate` and `getAcidGasOutStream` gives `reg.acidGasOut`.
+
+A port that the unit does not have stops the build with `UNKNOWN_OUTLET_PORT`, and the message
+lists the ports of that unit. A two-phase `Separator` has no `oilOut` or `waterOut`; use
+`liquidOut`. Only a reference without a port, or with `outlet`, `out` or `outStream`, gives the
+first outlet of a unit that has several. NeqSim 3.32.0 and older return the first outlet for an
+unknown port, so `sep.oilOut` on a two-phase separator is the gas there.
+
+### Number of feeds
+
+`Mixer`, `Manifold`, separators, tanks, columns and exchangers accept several feeds in `inlets`.
+Units with one inlet, such as `Cooler`, `Compressor`, `ThrottlingValve`, `Pump` and the pipes,
+stop the build with `TOO_MANY_INLETS`. Add a `Mixer` in front of them, so that the pressure and
+temperature of the mixing point are visible. NeqSim 3.32.0 and older keep only the last feed.
+
+`SimpleTEGAbsorber` and `SimpleAmineAbsorber` need exactly two `inlets`: gas first, lean solvent
+second. Use `gasOut` for the treated gas and `liquidOut` for the rich solvent.
+`SimpleAmineRegenerator` takes the rich amine as `inlet` and has the ports `leanAmineOut` and
+`acidGasOut`.
 
 ### Programmatic Wiring on ProcessSystem
 

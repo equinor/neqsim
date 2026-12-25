@@ -1353,6 +1353,11 @@ public class ProcessModel implements Runnable, Serializable {
           anyFailure = true;
         }
       }
+      List<UnitMassImbalance> imbalances = new ArrayList<UnitMassImbalance>();
+      for (UnitMassImbalance imbalance : areaStatus.getMassImbalances()) {
+        imbalances.add(imbalance.withArea(areaName));
+      }
+      aggregate.recordMassImbalances(imbalances);
     }
     aggregate.markComplete(!anyFailure);
     RunDiagnostics diag = lastRunDiagnostics;

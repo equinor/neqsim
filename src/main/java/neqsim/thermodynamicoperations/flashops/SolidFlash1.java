@@ -29,6 +29,7 @@ public class SolidFlash1 extends TPflash {
   private static final LinearAlgebraOperations ALGEBRA = new EjmlLinearAlgebra();
   private static final double SINGLE_FLUID_FUGACITY_TOLERANCE = 1.0e-10;
   private static final int SINGLE_FLUID_BRACKET_SAMPLES = 128;
+  private static final double MATERIAL_BALANCE_TOLERANCE = 1.0e-8;
 
   // SystemInterface clonedSystem;
   boolean multiPhaseTest = false;
@@ -450,7 +451,7 @@ public class SolidFlash1 extends TPflash {
        */
     } while (Math.abs((beta - oldBeta) / beta) > 1e-6 && iter < 20);
 
-    boolean retainedCarrierPhase = retainCarrierPhaseIfAllDeactivated();
+    boolean retainedCarrierPhase = retainCarrierPhaseIfAllDeactivated() || retainCarrierPhaseIfBinaryIsOpen();
     for (int i = system.getNumberOfPhases() - solidsNumber - 1; i >= 0; i--) {
       if (FluidPhaseActiveDescriptors[i] == 0) {
         int removedPhaseIndex = system.getPhaseIndex(i);
@@ -525,6 +526,47 @@ public class SolidFlash1 extends TPflash {
       throw new IllegalStateException("Solid equilibrium has no fluid carrier phase");
     }
     FluidPhaseActiveDescriptors[retainedPhase] = 1;
+    return true;
+  }
+
+  /**
+   * Retains the largest fluid phase when the beta solve of a two-component feed ends without material balance.
+   *
+   * <p>
+   * Two components can hold a solid and two fluid phases only on a line in temperature and pressure. At other
+   * conditions the beta solve has no such solution. It then stops at its iteration limit, either with a trace fluid
+   * phase and phase fractions that do not add up to one, or with one fluid phase whose mole fractions do not. The
+   * caller replaces that state with the one-fluid solution.
+   * </p>
+   *
+   * @return true when one carrier phase was retained and any other fluid phase was deactivated
+   */
+  private boolean retainCarrierPhaseIfBinaryIsOpen() {
+    int fluidPhases = system.getNumberOfPhases() - solidsNumber;
+    if (system.getNumberOfComponents() != 2 || fluidPhases < 2) {
+      return false;
+    }
+    int retainedPhase = 0;
+    double totalBeta = system.getBeta(system.getNumberOfPhases() - 1);
+    double largestError = 0.0;
+    for (int phase = 0; phase < fluidPhases; phase++) {
+      if (FluidPhaseActiveDescriptors[phase] == 1) {
+        totalBeta += system.getBeta(phase);
+        double totalMoleFraction = system.getPhase(phase).getComponent(0).getx()
+            + system.getPhase(phase).getComponent(1).getx();
+        largestError = Math.max(largestError, Math.abs(totalMoleFraction - 1.0));
+      }
+      if (system.getBeta(phase) > system.getBeta(retainedPhase)) {
+        retainedPhase = phase;
+      }
+    }
+    largestError = Math.max(largestError, Math.abs(totalBeta - 1.0));
+    if (largestError <= MATERIAL_BALANCE_TOLERANCE) {
+      return false;
+    }
+    for (int phase = 0; phase < fluidPhases; phase++) {
+      FluidPhaseActiveDescriptors[phase] = phase == retainedPhase ? 1 : 0;
+    }
     return true;
   }
 

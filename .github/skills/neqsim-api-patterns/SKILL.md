@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-12-21"
+last_verified: "2026-12-24"
 ---
 
 # NeqSim API Patterns
@@ -252,6 +252,10 @@ and rule/field combinations that would otherwise ignore or symmetrize a coeffici
 - `SSHIFT` / `SSHIFTS` — optional reservoir and surface volume shifts. An explicit zero means zero translation. If both arrays are present, the surface shifts take precedence.
 - `PEDERSEN` — activates Pedersen viscosity model
 
+**Units**: `METRIC` and `FIELD` decks are both converted to K, bara and m3/kmol. A deck without a unit keyword is read as
+`METRIC`. `LAB` and `PVT-M` decks are refused, and so is a deck where the critical point of a known component does not fit
+the unit keyword. Correct the deck then; do not work around the error.
+
 **EOS keyword determines fluid class:**
 - `EOS\nSRK /` → `SystemSrkEos`
 - `EOS\nPR /\nPRCORR` → `SystemPrEos1978`
@@ -361,6 +365,13 @@ ops.calcPTphaseEnvelope();              // Phase envelope
 >     ThermodynamicOperations(c).TPflash(); phases.append(c.getNumberOfPhases())
 > assert phases == [2, 1], "bubble point not bracketed by a phase change"
 > ```
+>
+> **Pure components are different.** `bubblePointPressureFlash()` and
+> `dewPointPressureFlash()` return a vapor pressure only for two separate density roots
+> with equal fugacity, whatever the start pressure, and throw otherwise. NeqSim 3.32.0 and
+> older could return the starting guess for CPA, PC-SAFT and other models that are not plain
+> SRK or PR (CPA propane at 340 K: 38.0 bara instead of 23.9). With those releases, use SRK
+> or PR for the vapor pressure of a pure hydrocarbon.
 
 ### Re-flashing a characterised fluid many times (CRITICAL for loops)
 
@@ -785,6 +796,10 @@ Stream out = cooler.getOutletStream();
 **IMPORTANT:** Do NOT use `getOutletStream()` when you need a specific
 side — it only returns side 0. Always use `getOutStream(int)`.
 
+With `setUAvalue`, a condensing or evaporating stream is calculated in zones, so the streams cannot
+cross inside. With a specified outlet temperature or effectiveness they can: check that
+`getMinimumInternalTemperatureDifference()` is positive. `getTemperatureProfile()` gives the heat curve.
+
 ```java
 HeatExchanger hx = new HeatExchanger("E-100");
 hx.setFeedStream(0, shellSideFeed);   // side 0 = shell
@@ -886,13 +901,14 @@ dry_gas = water_dehydration.getSplitStream(0)
 ```java
 Pump pump = new Pump("P-100", liquidStream);
 pump.setOutletPressure(20.0);           // bara
-pump.setIsentropicEfficiency(0.75);     // 0-1
+pump.setIsentropicEfficiency(0.75);     // fraction above 0 and at most 1; 75 stops the run
 Stream out = pump.getOutletStream();
 // After run: pump.getPower("kW")
 ```
 
 **Three operating modes:**
-1. **Isentropic (default):** PS flash → isentropic enthalpy → divide by efficiency → PH flash
+1. **Isentropic (default):** PS flash → isentropic work with the corrected volume → divide by efficiency → PH flash.
+   Power follows the reported density, so check `getDensity("kg/m3")` first (SRK methanol is 22 % too dense)
 2. **Fixed outlet temperature:** `pump.setOutletTemperature(40.0, "C")` → back-calculates power
 3. **Pump chart:** `pump.getPumpChart()` → head, efficiency, NPSH curves
 
@@ -982,7 +998,8 @@ recycle.setFlowTolerance(1e-3);          // flow convergence (default 1e-2)
 recycle.setTemperatureTolerance(1e-3);   // temperature convergence
 recycle.setCompositionTolerance(1e-3);   // composition convergence
 recycle.setPriority(50);                 // lower = solved first (default 100)
-recycle.setAccelerationMethod("Wegstein"); // or "Direct Substitution", "Broyden"
+recycle.setAccelerationMethod(AccelerationMethod.WEGSTEIN); // or DIRECT_SUBSTITUTION, BROYDEN
+recycle.setFlowAcceleration(true);       // also extrapolate the return flow, for loops that return most of their flow
 ```
 
 **Priority-based nesting:** Set lower priority numbers on inner recycle loops.

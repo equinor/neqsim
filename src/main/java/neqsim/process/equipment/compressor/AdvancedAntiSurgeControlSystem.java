@@ -30,6 +30,12 @@ public class AdvancedAntiSurgeControlSystem implements Serializable {
   private static final long serialVersionUID = 1000L;
 
   /** Small number used to avoid division by zero. */
+  /** IEC 60534-2-1 constant for mass flow in kg/hr, pressure in bar and density in kg/m3. */
+  private static final double N6 = 27.3;
+  /** Expansion factor at choked flow, the smallest value in IEC 60534-2-1. */
+  private static final double MIN_EXPANSION_FACTOR = 2.0 / 3.0;
+  /** Metric Kv per US Cv. */
+  private static final double KV_PER_CV = 0.865;
   private static final double EPS = 1.0e-12;
 
   /** Normal gravity used for head conversion. */
@@ -326,6 +332,11 @@ public class AdvancedAntiSurgeControlSystem implements Serializable {
   /**
    * Size recycle flow and screen valve/piping volume response.
    *
+   * <p>
+   * The valve coefficient is a conservative estimate for one operating point. Use {@link AntiSurgeValveSizing} to size
+   * the valve from the compressor chart.
+   * </p>
+   *
    * @param inletFlow current compressor inlet volumetric flow in m3/hr
    * @param surgeFlow compressor surge volumetric flow in m3/hr
    * @param controlMargin fractional control margin above surge flow
@@ -346,7 +357,12 @@ public class AdvancedAntiSurgeControlSystem implements Serializable {
     double controlFlow = surgeFlow * (1.0 + Math.max(controlMargin, 0.0));
     double requiredRecycleFlow = Math.max(controlFlow - inletFlow, 0.0);
     double requiredRecycleMassFlow = requiredRecycleFlow * suctionDensity;
-    double valveCvScreening = requiredRecycleFlow / Math.sqrt(Math.max(valvePressureDrop / suctionDensity, EPS));
+    // IEC 60534-2-1 gas equation W = N6 * Y * Kv * sqrt(dp * rho). The inlet pressure is not known here, so the
+    // smallest
+    // expansion factor (2/3) and the suction density are used. Both give a conservative, larger valve.
+    double valveKv = requiredRecycleMassFlow
+        / (N6 * MIN_EXPANSION_FACTOR * Math.sqrt(valvePressureDrop * suctionDensity));
+    double valveCvScreening = valveKv / KV_PER_CV;
     double volumeResponseTime = pipingVolume <= 0.0 || requiredRecycleFlow <= 0.0 ? 0.0
         : 3600.0 * pipingVolume / requiredRecycleFlow;
     boolean volumeOk = volumeResponseTime <= requiredResponseTime;

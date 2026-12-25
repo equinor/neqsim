@@ -2753,6 +2753,25 @@
       ]
     },
     {
+      "id": "lined-pipe-gas-permeation",
+      "title": "Gas permeation and liner overpressure in thermoplastic-lined pipe",
+      "domain": "mechanical-design",
+      "tool": "inspectApi",
+      "apis": [
+        "neqsim.process.mechanicaldesign.pipeline.LinedPipeAnnulusModel"
+      ],
+      "skills": [
+        "neqsim-capability-map"
+      ],
+      "agents": [
+        "mechanical-design"
+      ],
+      "testSources": [
+        "src/test/java/neqsim/process/mechanicaldesign/pipeline/LinedPipeAnnulusModelTest.java"
+      ],
+      "limitations": "Java/JPype object API through inspectApi; no curated JSON execution tool. Isothermal, one gas species, linear solubility, sealed annulus of constant volume. Permeability and solubility are required inputs. Compared with analytical limits only, not with a full-scale test; screening of the start of liner buckling, not a qualification for gas service."
+    },
+    {
       "id": "onshore-route-screening",
       "title": "Road/rail crossing, buoyancy restraint and upheaval screening",
       "domain": "mechanical-design",

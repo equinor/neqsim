@@ -1,7 +1,7 @@
 ---
 name: neqsim-production-chemistry
 description: "NeqSim workflows for selecting and dosing scale, corrosion, hydrate, wax and asphaltene inhibitors, scavengers, biocides, demulsifiers, antifoam and pH adjusters. Use for chemical cocktail compatibility, dose and performance, produced-water and formation-water blending, silica and silicate scaling, or chemical root-cause analysis."
-last_verified: "2026-12-05"
+last_verified: "2026-12-23"
 ---
 
 # Production Chemistry with NeqSim
@@ -639,9 +639,13 @@ Feed `p10/p50/p90` and `tornado` straight into the `uncertainty` block of `resul
 {
   "analysis": "mechanisticCorrosion",
   "temperature_C": 60, "pressure_bara": 80, "co2_mol": 0.05,
-  "velocity_ms": 2.0, "diameter_m": 0.15, "dose_mgL": 50
+  "pH": 5.5, "velocity_ms": 2.0, "diameter_m": 0.15, "dose_mgL": 50
 }
 ```
+
+`mechanisticCorrosion` uses NORSOK M-506 Rev. 2 at the supplied `pH` (default 5.5, so give the real
+in-situ value). Read `data.rateModel` and `warnings`: outside the correlation range (5-150 °C, 0.1-10 bar
+CO2 fugacity, pH 3.5-6.5, 1-150 Pa wall shear) the rate is evaluated at the range limit.
 
 ## Python Pattern (task notebooks)
 

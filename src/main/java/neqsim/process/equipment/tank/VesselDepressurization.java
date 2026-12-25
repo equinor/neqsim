@@ -371,6 +371,10 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
   // Target pressure for filling stop condition
   private double targetPressure = Double.NaN; // Pa, simulation stops when reached
   private boolean targetPressureReached = false;
+  /** Largest relative error in vessel volume and internal energy of an accepted time step. */
+  private static final double STATE_TOLERANCE = 2.0e-3;
+  /** Number of time steps since {@link #run(UUID)} where the new state could not be solved. */
+  private int failedFlashSteps = 0;
 
   // External HTC calculation
   private boolean calculateExternalHTC = false;
@@ -826,8 +830,10 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
    * Sets the orifice diameter for flow calculations.
    *
    * @param diameter Orifice diameter [m]
+   * @throws IllegalArgumentException if the diameter is negative or not finite
    */
   public void setOrificeDiameter(double diameter) {
+    requireNotNegative(diameter, "Orifice diameter");
     this.orificeDiameter = diameter;
   }
 
@@ -835,9 +841,17 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
    * Sets the discharge coefficient.
    *
    * @param cd Discharge coefficient (typically 0.6-0.65 for sharp-edge orifice)
+   * @throws IllegalArgumentException if the coefficient is negative or not finite
    */
   public void setDischargeCoefficient(double cd) {
+    requireNotNegative(cd, "Discharge coefficient");
     this.dischargeCoefficient = cd;
+  }
+
+  private static void requireNotNegative(double value, String name) {
+    if (!Double.isFinite(value) || value < 0.0) {
+      throw new IllegalArgumentException(name + " must be finite and not negative, got " + value);
+    }
   }
 
   /**
@@ -2176,6 +2190,37 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
   }
 
   /**
+   * Checks that a flash gave the vessel volume and the wanted energy.
+   *
+   * @param internalEnergy wanted internal energy in J
+   * @throws IllegalStateException if the volume or the energy is wrong
+   */
+  private void checkVolumeAndEnergy(double internalEnergy) {
+    double energyScale = Math.max(Math.abs(internalEnergy), thermoSystem.getTotalNumberOfMoles()
+        * neqsim.thermo.ThermodynamicConstantsInterface.R * thermoSystem.getTemperature());
+    double volumeError = Math.abs(thermoSystem.getVolume("m3") - volume) / volume;
+    double energyError = Math.abs(thermoSystem.getInternalEnergy() - internalEnergy) / energyScale;
+    if (!(volumeError <= STATE_TOLERANCE) || !(energyError <= STATE_TOLERANCE)) {
+      throw new IllegalStateException(
+          "relative error " + volumeError + " in vessel volume and " + energyError + " in internal energy");
+    }
+  }
+
+  /**
+   * Returns the number of time steps where the new vessel state could not be solved.
+   *
+   * <p>
+   * The simulation continues from an approximate state after such a step. The pressures after it, and any
+   * depressurization time read from them, should not be used. The count starts at zero in {@link #run(UUID)}.
+   * </p>
+   *
+   * @return number of failed steps, 0 for a reliable simulation
+   */
+  public int getFailedFlashSteps() {
+    return failedFlashSteps;
+  }
+
+  /**
    * Calculates the heat transfer rate to the fluid.
    *
    * @return Heat rate [W] (positive = heat into fluid)
@@ -2268,6 +2313,7 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    failedFlashSteps = 0;
     // Initialize vessel at current state - use init(1) to preserve phase structure
     thermoSystem.init(1);
     thermoSystem.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
@@ -2441,23 +2487,9 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
         thermoSystem.addComponent(i, -fraction * gasMoles, ventPhase);
       }
     } else {
-      // Bulk discharge: adjust moles proportionally for all components in all phases
-      double moleFactor = newMass / initialMass;
-
-      // Scale moles for each component consistently across all phases.
-      // Use overall component moles (not phase-specific) to set total moles correctly,
-      // then scale phase-specific moles proportionally.
-      for (int i = 0; i < thermoSystem.getNumberOfComponents(); i++) {
-        // Get total moles for this component (independent of phase distribution)
-        double totalCompMoles = thermoSystem.getPhase(0).getComponent(i).getNumberOfmoles();
-        double scaledTotal = totalCompMoles * moleFactor;
-        for (int j = 0; j < thermoSystem.getMaxNumberOfPhases(); j++) {
-          thermoSystem.getPhase(j).getComponent(i).setNumberOfmoles(scaledTotal);
-          double phaseMoles = thermoSystem.getPhase(j).getComponent(i).getNumberOfMolesInPhase();
-          thermoSystem.getPhase(j).getComponent(i).setNumberOfMolesInPhase(phaseMoles * moleFactor);
-        }
-      }
-      thermoSystem.setTotalNumberOfMoles(thermoSystem.getTotalNumberOfMoles() * moleFactor);
+      // Bulk discharge: the composition is unchanged. This call scales the component amounts of every phase slot,
+      // also a slot that is not in use now. A slot left with old amounts gives wrong mole fractions in the next flash.
+      thermoSystem.setTotalNumberOfMoles(thermoSystem.getTotalNumberOfMoles() * newMass / initialMass);
     }
 
     // Reinitialize with new moles before flash
@@ -2496,6 +2528,7 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
       case ISENERGETIC:
         // Constant internal energy
         ops.VUflash(volume, initialU, "m3", "J");
+        checkVolumeAndEnergy(initialU);
         break;
 
       case ENERGY_BALANCE:
@@ -2513,10 +2546,12 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
         }
         double newU = initialU - massFlowRate * hOut * dt + heatInput;
         ops.VUflash(volume, newU, "m3", "J");
+        checkVolumeAndEnergy(newU);
         break;
       }
     } catch (Exception e) {
-      logger.warn("Flash calculation failed: " + e.getMessage());
+      failedFlashSteps++;
+      logger.warn("Flash calculation failed, the vessel state is not reliable: " + e.getMessage());
       // Fallback to TPflash at current conditions
       try {
         ops.TPflash();
@@ -2805,10 +2840,12 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
     private final List<Double> liquidLevel;
     private final double endTime;
     private final double timeStep;
+    private final int failedFlashSteps;
 
     SimulationResult(List<Double> time, List<Double> pressure, List<Double> temperature, List<Double> mass,
         List<Double> wallTemperature, List<Double> massFlowRate, List<Double> gasWallTemperature,
-        List<Double> liquidWallTemperature, List<Double> liquidLevel, double endTime, double timeStep) {
+        List<Double> liquidWallTemperature, List<Double> liquidLevel, double endTime, double timeStep,
+        int failedFlashSteps) {
       this.time = time;
       this.pressure = pressure;
       this.temperature = temperature;
@@ -2820,6 +2857,17 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
       this.liquidLevel = liquidLevel;
       this.endTime = endTime;
       this.timeStep = timeStep;
+      this.failedFlashSteps = failedFlashSteps;
+    }
+
+    /**
+     * Returns the number of time steps where the vessel state could not be solved. The results after such a step should
+     * not be used.
+     *
+     * @return number of failed steps, 0 for a reliable simulation
+     */
+    public int getFailedFlashSteps() {
+      return failedFlashSteps;
     }
 
     /** @return Time history [s] */
@@ -2985,6 +3033,7 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
 
     UUID uuid = UUID.randomUUID();
     int step = 0;
+    int earlierFailedSteps = failedFlashSteps;
 
     // Record initial state
     timeData.add(0.0);
@@ -3031,7 +3080,7 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
     }
 
     return new SimulationResult(timeData, pressureData, temperatureData, massData, wallTempData, massFlowData,
-        gasWallData, liqWallData, liquidLevelData, endTime, dt);
+        gasWallData, liqWallData, liquidLevelData, endTime, dt, failedFlashSteps - earlierFailedSteps);
   }
 
   /**
@@ -3317,6 +3366,7 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
     json.append("  \"vessel\": \"").append(getName()).append("\",\n");
     json.append("  \"volume_m3\": ").append(String.format(Locale.ROOT, "%.4f", volume)).append(",\n");
     json.append("  \"orifice_mm\": ").append(String.format(Locale.ROOT, "%.2f", orificeDiameter * 1000)).append(",\n");
+    json.append("  \"failed_flash_steps\": ").append(failedFlashSteps).append(",\n");
     json.append("  \"data\": [\n");
 
     int n = timeHistory.size();

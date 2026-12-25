@@ -494,7 +494,7 @@ public class Manifold extends ProcessEquipmentBaseClass
     if (GVF > 0.88) {
       if (GVF > 0.99) {
         double viscosity = mixedStream.getThermoSystem().getViscosity("kg/msec");
-        FVF = Math.sqrt(viscosity / Math.sqrt(0.001));
+        FVF = Math.sqrt(viscosity / 0.001);
       } else {
         FVF = -27.882 * GVF * GVF + 45.545 * GVF - 17.495;
       }
@@ -602,7 +602,7 @@ public class Manifold extends ProcessEquipmentBaseClass
     if (GVF > 0.88) {
       if (GVF > 0.99) {
         double viscosity = mixedStream.getThermoSystem().getViscosity("kg/msec");
-        FVF = Math.sqrt(viscosity / Math.sqrt(0.001));
+        FVF = Math.sqrt(viscosity / 0.001);
       } else {
         FVF = -27.882 * GVF * GVF + 45.545 * GVF - 17.495;
       }
@@ -862,6 +862,22 @@ public class Manifold extends ProcessEquipmentBaseClass
       0.02223 // 36"
   };
 
+  /**
+   * Velocity to size a pipe bore for. Auto-sizing never sets a velocity design limit above the erosional velocity, so
+   * the bore must not be sized for a higher velocity than that. Otherwise a dense gas or liquid manifold exceeds its
+   * own limit at the sizing flow.
+   *
+   * @param targetVelocity typical design velocity for the pipe in m/s
+   * @return sizing velocity in m/s
+   */
+  private double sizingVelocity(double targetVelocity) {
+    double erosionalVelocity = getErosionalVelocity();
+    if (erosionalVelocity > 0) {
+      return Math.min(targetVelocity, erosionalVelocity);
+    }
+    return targetVelocity;
+  }
+
   /** {@inheritDoc} */
   @Override
   public void autoSize(double safetyFactor) {
@@ -884,7 +900,7 @@ public class Manifold extends ProcessEquipmentBaseClass
     if (hasFlow) {
       // Calculate required header diameter for target velocity
       // Area = Q / v, Diameter = sqrt(4 * Area / pi)
-      double requiredHeaderArea = volumeFlowM3sec / TARGET_HEADER_VELOCITY;
+      double requiredHeaderArea = volumeFlowM3sec / sizingVelocity(TARGET_HEADER_VELOCITY);
       double requiredHeaderID = Math.sqrt(4.0 * requiredHeaderArea / Math.PI);
 
       // Select next larger standard pipe size
@@ -898,7 +914,7 @@ public class Manifold extends ProcessEquipmentBaseClass
       // Calculate required branch diameter
       int numBranches = Math.max(1, getNumberOfOutputStreams());
       double flowPerBranch = volumeFlowM3sec / numBranches;
-      double requiredBranchArea = flowPerBranch / TARGET_BRANCH_VELOCITY;
+      double requiredBranchArea = flowPerBranch / sizingVelocity(TARGET_BRANCH_VELOCITY);
       double requiredBranchID = Math.sqrt(4.0 * requiredBranchArea / Math.PI);
 
       // Select next larger standard pipe size for branches
@@ -934,11 +950,11 @@ public class Manifold extends ProcessEquipmentBaseClass
     double erosionalVelocity = getErosionalVelocity();
 
     // For header velocity design: use current velocity * safety factor, but cap at
-    // erosional limit
+    // erosional velocity
     if (hasFlow && currentHeaderVelocity > 0 && !Double.isNaN(currentHeaderVelocity)) {
       double proposedHeaderDesign = currentHeaderVelocity * safetyFactor;
       if (erosionalVelocity > 0 && !Double.isNaN(erosionalVelocity)) {
-        maxHeaderVelocityDesign = Math.min(proposedHeaderDesign, erosionalVelocity * 0.9);
+        maxHeaderVelocityDesign = Math.min(proposedHeaderDesign, erosionalVelocity);
       } else {
         maxHeaderVelocityDesign = proposedHeaderDesign;
       }
@@ -949,7 +965,7 @@ public class Manifold extends ProcessEquipmentBaseClass
     if (hasFlow && currentBranchVelocity > 0 && !Double.isNaN(currentBranchVelocity)) {
       double proposedBranchDesign = currentBranchVelocity * safetyFactor;
       if (erosionalVelocity > 0 && !Double.isNaN(erosionalVelocity)) {
-        maxBranchVelocityDesign = Math.min(proposedBranchDesign, erosionalVelocity * 0.9);
+        maxBranchVelocityDesign = Math.min(proposedBranchDesign, erosionalVelocity);
       } else {
         maxBranchVelocityDesign = proposedBranchDesign;
       }

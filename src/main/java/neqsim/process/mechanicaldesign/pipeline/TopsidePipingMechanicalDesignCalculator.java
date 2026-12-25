@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import com.google.gson.GsonBuilder;
+import neqsim.process.mechanicaldesign.designstandards.LetDownSoundPower;
 
 /**
  * Calculator for topside piping mechanical design based on industry standards.
@@ -17,7 +18,7 @@ import com.google.gson.GsonBuilder;
  * <ul>
  * <li>ASME B31.3 - Process Piping</li>
  * <li>API RP 14E - Erosional Velocity</li>
- * <li>Energy Institute Guidelines - Acoustic Induced Vibration (AIV)</li>
+ * <li>Carucci-Mueller and TR1951 - Acoustic Induced Vibration (AIV)</li>
  * <li>NORSOK L-002 - Piping System Layout, Design and Structural Analysis</li>
  * </ul>
  *
@@ -369,30 +370,18 @@ public class TopsidePipingMechanicalDesignCalculator extends PipeMechanicalDesig
    */
   public double calculateAcousticPowerLevel(double upstreamPressure, double downstreamPressure, double temperature,
       double molecularWeight) {
-    double p1 = upstreamPressure * 1e5;
-    double p2 = downstreamPressure * 1e5;
-    double tempK = temperature + 273.15;
-    double mdot = massFlowRate;
+    acousticPowerLevel = LetDownSoundPower.power(massFlowRate, upstreamPressure, downstreamPressure,
+        temperature + 273.15, molecularWeight);
 
-    double pressureRatio = (p1 - p2) / p1;
-    if (pressureRatio > 1.0) {
-      pressureRatio = 1.0;
-    }
-    if (pressureRatio < 0) {
-      pressureRatio = 0;
-    }
-
-    acousticPowerLevel = 3.2e-9 * mdot * p1 * Math.pow(pressureRatio, 3.6) * Math.pow(tempK / 273.15, 0.8);
-
-    appliedStandards.add("Energy Institute Guidelines - AIV Assessment");
+    appliedStandards.add("Carucci-Mueller sound power, TR1951 acceptance level - AIV Assessment");
     return acousticPowerLevel;
   }
 
   /**
    * Calculate likelihood of failure from AIV.
    *
-   * @param branchDiameter branch diameter in meters
-   * @param mainPipeDiameter main pipe diameter in meters
+   * @param branchDiameter branch diameter in meters (not used by the acceptance level)
+   * @param mainPipeDiameter inside diameter of the main pipe in meters
    * @return likelihood of failure (0.0-1.0)
    */
   public double calculateAIVLikelihoodOfFailure(double branchDiameter, double mainPipeDiameter) {
@@ -401,19 +390,7 @@ public class TopsidePipingMechanicalDesignCalculator extends PipeMechanicalDesig
       thickness = mainPipeDiameter * 0.05;
     }
 
-    double externalDiameter = mainPipeDiameter + 2 * thickness;
-    double dt_ratio = externalDiameter / thickness;
-    double screeningParam = acousticPowerLevel * Math.pow(dt_ratio, 2);
-
-    if (screeningParam < 1e4) {
-      aivLikelihoodOfFailure = 0.1;
-    } else if (screeningParam < 1e5) {
-      aivLikelihoodOfFailure = 0.3;
-    } else if (screeningParam < 1e6) {
-      aivLikelihoodOfFailure = 0.6;
-    } else {
-      aivLikelihoodOfFailure = 0.9;
-    }
+    aivLikelihoodOfFailure = LetDownSoundPower.likelihoodOfFailure(acousticPowerLevel, mainPipeDiameter, thickness);
 
     vibrationCheckPassed = aivLikelihoodOfFailure < 0.5;
     return aivLikelihoodOfFailure;

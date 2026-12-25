@@ -13,7 +13,7 @@ The corresponding skills are `neqsim-code-health`, `neqsim-safe-refactoring` and
 
 ## Run the checks
 
-The [Code Health workflow](../../.github/workflows/ai-code-health.yml) runs the
+The [Code Health workflow](../../.github/workflows/core-static-analysis-and-code-health.yml) runs the
 native Maven check goals on the candidate checkout. A violation of any blocking
 rule fails the job, regardless of when it was introduced. The workflow uploads
 broader findings for review. Select local checks appropriate to the change and

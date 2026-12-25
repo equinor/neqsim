@@ -235,6 +235,29 @@ on the EOS basis for thermodynamic derivatives. The two agree with volume transl
 The conversion assumes a pressure-independent shift and does not differentiate arbitrary
 density correlations.
 
+### When there is no saturation point
+
+`SaturationPressure`, `ConstantMassExpansion`, `ConstantVolumeDepletion` and
+`DifferentialLiberation` use the same search between 1 and 1000 bara: TP flashes on a 10 bar
+grid, extra points between 1 and 11 bara, and bisection to 1e-5 bar. Call
+`isSaturationPointFound()` before you use the result. `getSaturationPointType()` returns
+`BUBBLE_POINT`, `DEW_POINT`, `OTHER` (for example a boundary with a water phase) or `NOT_FOUND`.
+
+| Class | Result without a saturation point |
+| --- | --- |
+| `SaturationPressure`, `SaturationTemperature` | The upper search limit, 1000 bara or 1200 K. It keeps parameter fitting defined and is not a saturation point |
+| `ConstantMassExpansion` | Saturation pressure, relative volumes and Y-factor are NaN. Density, Z, Bg, viscosity and compressibility are valid |
+| `ConstantVolumeDepletion` | Saturation pressure and relative volume are NaN. `runCalc` throws when the fluid splits into phases at a requested pressure |
+| `DifferentialLiberation` | Saturation pressure and relative volume are NaN for an oil with a bubble point below 1 bara. A gas is refused |
+
+`DifferentialLiberation.runCalc` also refuses a fluid with a dew point, because Bo and Rs
+relative to the condensate have no meaning. Use `ConstantVolumeDepletion` for a gas condensate.
+
+A two-phase region narrower than 10 bar can be missed above 11 bara, mainly close to the
+cricondentherm. `SaturationPressure` returns the uppermost boundary. The experiments return the
+upper end of the first two-phase region above 1 bara, which needs fewer flashes. The two differ only
+for fluids with separate two-phase regions. Regression evidence: `SaturationPointSearchTest`.
+
 ### Saturation state in CCE and DL
 
 `ConstantMassExpansion` and `DifferentialLiberation` locate the saturation pressure by
@@ -299,8 +322,8 @@ separator stage at 288.15 K and 1.01325 bara.
 
 For gas–oil separations, each stage GOR divides that stage's gas volume at 288.15 K,
 1.01325 bara and Z = 1 by the final stock-tank oil volume. This matches the stream
-`Sm3/sec` convention. Include the stock tank explicitly in the stage list to count its
-gas in the sum. Bo divides the stage oil volume by that same stock-tank oil volume.
+`Sm3/sec` convention. `getGOR()` does not include the gas released in the stock tank:
+`getStockTankGOR()` returns that gas and `getTotalGOR()` the sum of all stages and the tank. Bo divides the stage oil volume by that same stock-tank oil volume.
 A liquid-only stage has zero GOR and still has a Bo. Both oil volumes use mass divided
 by density at their own conditions, including the configured volume translation.
 

@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
@@ -27,6 +28,12 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * <li>Number of theoretical stages</li>
  * </ul>
  *
+ * <p>
+ * The removal is an input, so the unit itself cannot tell if the solvent is able to do it. After each run the CO2
+ * pressure over the rich and the lean amine is therefore compared with the CO2 pressure in the gas. See
+ * {@link #getLoadingWarnings()}. The heat of absorption warms the rich amine.
+ * </p>
+ *
  * <h2>Design Parameters</h2>
  * <ul>
  * <li><b>Foaming margin:</b> Applied as capacity derating on gas flow (default 20%)</li>
@@ -42,6 +49,12 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 public class SimpleAmineAbsorber extends SimpleAbsorber {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /** Representative specific heat capacity of aqueous amine solution in kJ/(kg K), as in the regenerator. */
+  private static final double AMINE_CP_KJ_PER_KG_K = 3.8;
+
+  /** Loading in mol/mol where all amine has reacted. Above it, acid gas is only held by physical solubility. */
+  private static final double STOICHIOMETRIC_LOADING = 1.0;
 
   /** Logger object for class. */
   private static final Logger logger = LogManager.getLogger(SimpleAmineAbsorber.class);
@@ -128,7 +141,10 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
   private int numberOfPackingSections = 1;
 
   /** Heat of absorption (kW). */
-  private double heatOfAbsorption = 0.0;
+  private volatile double heatOfAbsorption = 0.0;
+
+  /** Reasons why the solvent cannot hold or remove the specified acid gas, from the last run. */
+  private List<String> loadingWarnings = new ArrayList<>();
 
   /** Amine loss rate (kg/MSm3 gas treated). */
   private double amineLossRate = 0.0;
@@ -244,10 +260,11 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
   /**
    * Sets the amine type.
    *
-   * @param type amine type identifier ("MDEA", "DEA", "MEA")
+   * @param type amine type identifier ("MDEA", "DEA", "MEA", "AMDEA"), upper or lower case
+   * @throws IllegalArgumentException if there is no data for the amine
    */
   public void setAmineType(String type) {
-    this.amineType = type;
+    this.amineType = AmineSolvent.fromName(type).name();
   }
 
   /**
@@ -443,6 +460,27 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
   }
 
   /**
+   * Gets the heat released by the acid gas that was absorbed in the last run. All of it goes to the rich amine.
+   *
+   * @return heat of absorption in kW, zero when no lean amine is connected or nothing is absorbed
+   */
+  public double getHeatOfAbsorptionKW() {
+    return heatOfAbsorption;
+  }
+
+  /**
+   * Gets the reasons why the solvent cannot hold the absorbed gas, or cannot reach the specified CO2 removal. This is a
+   * screening check based on the Kent-Eisenberg model, which is typically within a factor of two of measured CO2
+   * pressures.
+   *
+   * @return one text per problem found in the last run, empty when none was found
+   */
+  public List<String> getLoadingWarnings() {
+    // The list is null in a unit that was saved by an earlier NeqSim version and not run since.
+    return loadingWarnings == null ? Collections.emptyList() : Collections.unmodifiableList(loadingWarnings);
+  }
+
+  /**
    * Calculates the minimum required amine circulation rate.
    *
    * <p>
@@ -623,6 +661,36 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
   // STREAM INTROSPECTION
   // ============================================================================
 
+  /**
+   * Gets the sweet gas. The gas outlet inherited from the separator is not calculated by this absorber.
+   *
+   * @return sweet gas outlet stream, or null before the sour gas is connected
+   */
+  @Override
+  public StreamInterface getGasOutStream() {
+    return sweetGasOutStream;
+  }
+
+  /**
+   * Gets the rich amine. The liquid outlet inherited from the separator is not calculated by this absorber.
+   *
+   * @return rich amine outlet stream, or null before the lean amine is connected
+   */
+  @Override
+  public StreamInterface getLiquidOutStream() {
+    return richAmineOutStream;
+  }
+
+  /**
+   * Gets the sweet gas as the main outlet.
+   *
+   * @return sweet gas outlet stream, or null before the sour gas is connected
+   */
+  @Override
+  public StreamInterface getOutletStream() {
+    return sweetGasOutStream;
+  }
+
   /** {@inheritDoc} */
   @Override
   public List<StreamInterface> getInletStreams() {
@@ -675,10 +743,11 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
    * @param rich flashed outlet including the transferred gas
    */
   private void updateSolventDesign(SystemInterface lean, SystemInterface rich) {
-    if (rich.isChemicalSystem() || amineType == null || !rich.hasComponent(amineType)) {
+    if (rich.isChemicalSystem()) {
       return;
     }
-    double amine = rich.getComponent(amineType).getNumberOfmoles();
+    AmineSolvent solvent = AmineSolvent.fromName(amineType);
+    double amine = solvent.amineMoles(rich);
     if (amine <= 0.0 || !Double.isFinite(amine)) {
       return;
     }
@@ -688,9 +757,124 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
     if (pickup > 0.0 && !lean.hasPhaseType("gas")) {
       double density = lean.getDensity("kg/m3");
       if (Double.isFinite(density)) {
-        calcRequiredCirculationRate(pickup, density, rich.getComponent(amineType).getMolarMass());
+        calcRequiredCirculationRate(pickup, density, solvent.amineMass(rich) / amine);
       }
     }
+  }
+
+  /**
+   * Warms the rich amine with the heat of absorption: temperature rise = heat / (mass flow x heat capacity). The heat
+   * of absorption of CO2 falls in a straight line with loading, so its value at the mean of the lean and rich loading
+   * is the average over the column. The gas keeps its temperature; in a real column it takes a small part of the heat.
+   *
+   * @param lean inlet amine solution
+   * @param rich unflashed outlet with the absorbed gas, which gets the new temperature
+   * @param co2Absorbed absorbed CO2 in mol/s
+   * @param h2sAbsorbed absorbed H2S in mol/s
+   */
+  private void heatRichAmine(SystemInterface lean, SystemInterface rich, double co2Absorbed, double h2sAbsorbed) {
+    AmineSolvent solvent = AmineSolvent.fromName(amineType);
+    double amine = solvent.amineMoles(lean);
+    double massFlowKgPerSec = rich.getFlowRate("kg/sec");
+    if (!(amine > 0.0) || !(massFlowKgPerSec > 0.0)) {
+      return;
+    }
+    double meanCO2Loading = (AmineSolvent.componentMoles(lean, "CO2") + 0.5 * co2Absorbed) / amine;
+    heatOfAbsorption = solvent.heatOfAbsorption(co2Absorbed, h2sAbsorbed, amineConcentrationWtPct / 100.0,
+        meanCO2Loading, lean.getTemperature());
+    rich.setTemperature(lean.getTemperature() + heatOfAbsorption / (massFlowKgPerSec * AMINE_CP_KJ_PER_KG_K));
+  }
+
+  /**
+   * Checks if the solvent can hold the absorbed gas and reach the specified CO2 removal.
+   *
+   * <p>
+   * Gas can only move into the amine while its pressure in the gas is above its equilibrium pressure over the liquid.
+   * The rich amine meets the sour gas at the bottom, and the lean amine meets the sweet gas at the top, so both ends
+   * are checked. The model covers CO2 only. H2S uses the same amine, so leaving it out gives a pressure that is too
+   * low, and a warning is then still valid. When H2S is present, or there is no model for the solvent, the total
+   * loading is also compared with one mole acid gas per mole amine.
+   * </p>
+   *
+   * @param lean inlet amine solution
+   * @param rich outlet amine solution at its final temperature
+   * @param sweetGas gas after removal
+   */
+  private void checkLoading(SystemInterface lean, SystemInterface rich, SystemInterface sweetGas) {
+    if (rich.isChemicalSystem()) {
+      return;
+    }
+    AmineSolvent solvent = AmineSolvent.fromName(amineType);
+    double amine = solvent.amineMoles(rich);
+    double absorbed = acidGasFlow(rich) - acidGasFlow(lean);
+    if (!(absorbed > 0.0)) {
+      return;
+    }
+    if (!(amine > 0.0)) {
+      addLoadingWarning(String.format(Locale.ROOT,
+          "The lean amine stream contains no %s, so loading and heat of absorption are not calculated", amineType));
+      return;
+    }
+    boolean absorbsCO2 = AmineSolvent.componentMoles(rich, "CO2") > AmineSolvent.componentMoles(lean, "CO2");
+    if (solvent.hasEquilibriumModel() && absorbsCO2) {
+      checkCO2Pressure("rich", solvent, rich, "sour", sourGasInStream.getThermoSystem());
+      checkCO2Pressure("lean", solvent, lean, "sweet", sweetGas);
+    }
+    double totalLoading = acidGasFlow(rich) / amine;
+    boolean co2ModelIsEnough = solvent.hasEquilibriumModel() && !(AmineSolvent.componentMoles(rich, "H2S") > 0.0);
+    if (!co2ModelIsEnough && totalLoading > STOICHIOMETRIC_LOADING) {
+      addLoadingWarning(String.format(Locale.ROOT,
+          "The rich amine holds %.2f mol acid gas per mol amine, more than the amine can react with. "
+              + "Increase the amine flow or reduce the removal",
+          totalLoading));
+    }
+  }
+
+  /**
+   * Compares the CO2 pressure at one end of the column with the equilibrium pressure over the amine there.
+   *
+   * @param amineEnd name of the amine at this end, for the message
+   * @param solvent amine solvent
+   * @param amineFluid amine solution at this end
+   * @param gasEnd name of the gas at this end, for the message
+   * @param gas gas at this end
+   */
+  private void checkCO2Pressure(String amineEnd, AmineSolvent solvent, SystemInterface amineFluid, String gasEnd,
+      SystemInterface gas) {
+    double loading = AmineSolvent.componentMoles(amineFluid, "CO2") / solvent.amineMoles(amineFluid);
+    double equilibriumBara = solvent.equilibriumCO2Pressure(amineFluid, loading, amineFluid.getTemperature());
+    double gasBara = co2PartialPressure(gas);
+    if (equilibriumBara > gasBara) {
+      addLoadingWarning(String.format(Locale.ROOT,
+          "The CO2 removal is not possible at the %s amine end: the amine (%.2f mol CO2 per mol amine, %.0f C) has a "
+              + "CO2 pressure of %.3g bara, above the %.3g bara in the %s gas",
+          amineEnd, loading, amineFluid.getTemperature() - 273.15, equilibriumBara, gasBara, gasEnd));
+    }
+  }
+
+  /**
+   * Calculates the CO2 partial pressure in a gas stream. Liquid in the stream is left out.
+   *
+   * @param gas flashed gas stream
+   * @return partial pressure in bara, zero when there is no CO2
+   */
+  private static double co2PartialPressure(SystemInterface gas) {
+    if (!gas.hasComponent("CO2")) {
+      return 0.0;
+    }
+    double moleFraction = gas.hasPhaseType("gas") ? gas.getPhase("gas").getComponent("CO2").getx()
+        : gas.getComponent("CO2").getNumberOfmoles() / gas.getTotalNumberOfMoles();
+    return moleFraction * gas.getPressure();
+  }
+
+  /**
+   * Stores and logs a loading warning.
+   *
+   * @param warning text for the user
+   */
+  private void addLoadingWarning(String warning) {
+    loadingWarnings.add(warning);
+    logger.warn("{}: {}", getName(), warning);
   }
 
   /** {@inheritDoc} */
@@ -732,6 +916,10 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
     if (leanAmineInStream != null && richAmineOutStream != null) {
       richAmineLoading = 0.0;
       requiredCirculationRate = 0.0;
+      heatOfAbsorption = 0.0;
+      loadingWarnings = new ArrayList<>();
+      double co2Absorbed = 0.0;
+      double h2sAbsorbed = 0.0;
       SystemInterface leanAmineSystem = leanAmineInStream.getThermoSystem();
       SystemInterface richAmineSystem = leanAmineSystem.clone();
       // Acid gas picked up by amine appears in the rich amine
@@ -740,6 +928,7 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
         double co2Removed = co2Moles * co2RemovalEfficiency;
         if (richAmineSystem.hasComponent("CO2")) {
           richAmineSystem.addComponent("CO2", co2Removed);
+          co2Absorbed = co2Removed;
         } else if (co2Removed > 0.0) {
           logger.warn("Lean amine stream has no CO2 component; removed CO2 ({} mol/s) is not"
               + " carried into the rich amine stream", co2Removed);
@@ -750,12 +939,14 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
         double h2sRemoved = h2sMoles * h2sRemovalEfficiency;
         if (richAmineSystem.hasComponent("H2S")) {
           richAmineSystem.addComponent("H2S", h2sRemoved);
+          h2sAbsorbed = h2sRemoved;
         } else if (h2sRemoved > 0.0) {
           logger.warn("Lean amine stream has no H2S component; removed H2S ({} mol/s) is not"
               + " carried into the rich amine stream", h2sRemoved);
         }
       }
       richAmineSystem.init(0);
+      heatRichAmine(leanAmineSystem, richAmineSystem, co2Absorbed, h2sAbsorbed);
       ThermodynamicOperations richOps = new ThermodynamicOperations(richAmineSystem);
       boolean richFlashSucceeded = false;
       try {
@@ -767,6 +958,7 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
       }
       if (richFlashSucceeded) {
         updateSolventDesign(leanAmineSystem, richAmineSystem);
+        checkLoading(leanAmineSystem, richAmineSystem, sweetGasSystem);
       }
       richAmineOutStream.setThermoSystem(richAmineSystem);
       richAmineOutStream.setCalculationIdentifier(id);
@@ -815,6 +1007,15 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
     checks.put("amine_temperature", new DesignCheck("Amine temperature margin", amineTemperatureAdequate,
         String.format("Required margin: %.1f degC above gas feed", amineTemperatureMarginC)));
 
+    // Check 6: The solvent can hold the absorbed gas
+    List<String> warnings = getLoadingWarnings();
+    if (richAmineLoading > 0.0 || !warnings.isEmpty()) {
+      checks.put("solvent_loading",
+          new DesignCheck("Solvent loading", warnings.isEmpty(),
+              warnings.isEmpty() ? String.format("No limit found at rich loading %.2f mol/mol", richAmineLoading)
+                  : String.join("; ", warnings)));
+    }
+
     return checks;
   }
 
@@ -833,6 +1034,10 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
     sb.append(String.format("Foaming margin: %.0f%%\n", foamingDesignMargin * 100.0));
     sb.append(String.format("Rich amine loading: %.3f mol/mol\n", richAmineLoading));
     sb.append(String.format("Lean amine loading: %.3f mol/mol\n", leanAmineLoading));
+    sb.append(String.format("Heat of absorption: %.1f kW\n", heatOfAbsorption));
+    for (String warning : getLoadingWarnings()) {
+      sb.append("WARNING: ").append(warning).append('\n');
+    }
     sb.append(String.format("Approach to equilibrium: %.0f%%\n", approachToEquilibrium * 100.0));
     sb.append(String.format("Required circulation rate: %.1f m3/h\n", requiredCirculationRate));
     sb.append(String.format("Required packing height: %.1f m in %d sections\n", requiredPackingHeight,

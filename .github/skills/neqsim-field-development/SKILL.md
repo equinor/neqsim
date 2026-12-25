@@ -1,7 +1,7 @@
 ---
 name: neqsim-field-development
 description: "Field development workflows, concept selection, and integrated project evaluation using NeqSim. USE WHEN: performing field development studies, concept screening, tieback analysis, production forecasting, or integrated field planning. Covers the full lifecycle from discovery through operations with NeqSim's field development classes."
-last_verified: "2026-12-05"
+last_verified: "2026-12-22"
 ---
 
 # NeqSim Field Development Skill
@@ -196,15 +196,18 @@ See `docs/fielddevelopment/FIELD_LIFECYCLE_SIMULATION.md` for the connection poi
 
 ```java
 SimpleReservoir reservoir = new SimpleReservoir("Main Reservoir");
-reservoir.setReservoirFluid(fluid.clone(), giipSm3, reservoirThickness, reservoirArea);
-reservoir.addOilProducer("P1");
-reservoir.addWaterInjector("I1");
+reservoir.setUseCorrectedVolume(true);  // before setReservoirFluid; same basis as stream volume rates
+// Gas, oil and water volumes in m3 at reservoir conditions
+reservoir.setReservoirFluid(fluid.clone(), gasVolume, oilVolume, waterVolume);
+reservoir.setRockCompressibility(5.0e-5);     // 1/bar, optional
+reservoir.setPotAquifer(5.0e6, 1.0e-4);       // m3 and 1/bar, optional
+StreamInterface producer = reservoir.addOilProducer("P1");
+producer.setFlowRate(oilRateKgPerDay, "kg/day");
+reservoir.run(UUID.randomUUID());
 
-// Depletion with time steps
-for (int year = 0; year < 20; year++) {
-    reservoir.setProductionRate(annualRate[year]);
-    reservoir.run();
-    pressureProfile[year] = reservoir.getReservoirPressure();
+for (int month = 0; month < 240; month++) {
+    reservoir.runTransient(30.0 * 24.0 * 3600.0, UUID.randomUUID());
+    pressureProfile[month] = reservoir.getReservoirFluid().getPressure("bara");
 }
 ```
 
@@ -416,33 +419,29 @@ Map<String, Double> bottlenecks = analyzer.findBottlenecks();
 ### Tieback Analysis
 
 ```java
-TiebackAnalyzer analyzer = new TiebackAnalyzer();
+FieldConcept discovery = FieldConcept.builder("Satellite")
+    .reservoir(ReservoirInput.richGas().resourceEstimate(30.0, "GSm3").recoveryFactor(0.70).build())
+    .wells(WellsInput.builder().producerCount(4).ratePerWell(1.5, "MSm3/d").tubeheadPressure(180.0).build())
+    .infrastructure(InfrastructureInput.subseaTieback().waterDepth(350.0).build()).build();
 
-// Define host
-HostFacility host = new HostFacility("Platform A");
-host.setAvailableCapacity(30000.0);  // boe/d
-host.setProcessingPressure(70.0);    // bara
+List<HostFacility> hosts = Arrays.asList(
+    HostFacility.builder("Platform A").location(61.18, 3.0).waterDepth(300.0).spareGasCapacity(10.0)
+        .minTieInPressure(60.0).build(),
+    HostFacility.builder("Platform B").location(61.81, 3.0).waterDepth(300.0).spareGasCapacity(10.0)
+        .minTieInPressure(60.0).build());
 
-// Define tieback options
-TiebackOption opt1 = new TiebackOption("Direct Tieback");
-opt1.setFlowlineLength(15.0);       // km
-opt1.setFlowlineDiameter(10.0);     // inches
-opt1.setWaterDepth(350.0);          // m
-
-TiebackOption opt2 = new TiebackOption("Via Manifold");
-opt2.setFlowlineLength(25.0);
-opt2.setFlowlineDiameter(12.0);
-opt2.setWaterDepth(450.0);
-opt2.setHasManifold(true);
-opt2.setHasBooster(true);
-
-analyzer.setHost(host);
-analyzer.addOption(opt1);
-analyzer.addOption(opt2);
-analyzer.setFluid(reservoirFluid);
-
-TiebackReport report = analyzer.analyze();
+TiebackReport report = new TiebackAnalyzer().analyze(discovery, hosts, 61.0, 3.0);
+TiebackOption best = report.getBestFeasibleOption();
+String table = report.getSummary();
 ```
+
+- Give the rate per well in `Sm3/d` or `MSm3/d` for gas, and in `bbl/d` or `Sm3/d` for oil. Other units give an error.
+- With more than one host, each host gets the distance from its own coordinates. The tie-back length in the concept is
+  used for a single host, or when a location is missing. `getDistanceBasis()` tells which one was used.
+- Production stops at the resource estimate times the recovery factor. `getProductionBasis()` tells whether the wells or
+  the volume limit it.
+- `Hydraulics` is `CHECK` when the arrival conditions did not pass. Such a host is still ranked by value, so read the
+  reason in the summary before you recommend it.
 
 ### Host impact of a tie-in on a benchmarked host model
 

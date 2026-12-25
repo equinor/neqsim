@@ -44,7 +44,8 @@ import neqsim.util.validation.ValidationResult;
  * <li>connectors: sudden enlargement or contraction of compressible flow;</li>
  * <li>tees: Gardel loss coefficients, or one of the simpler methods of {@link FlareNetworkNode.TeeMethod};</li>
  * <li>knock-out drum: expansion of each inlet into the vapour space and contraction into the outlet pipe;</li>
- * <li>tip: vendor pressure-drop curve, a loss coefficient or an open pipe end;</li>
+ * <li>tip: vendor pressure-drop curve, or an open pipe end with an optional loss coefficient and an optional exit
+ * diameter; an exit narrower than the stack acts as a loss-free nozzle that can be sonic;</li>
  * <li>choked flow: the pressure at a pipe outlet is never below the pressure at which the gas reaches the speed of
  * sound.</li>
  * </ul>
@@ -167,6 +168,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     private double tableMaxBara;
     private boolean automaticFlowDirection = true;
     private double tipExitMach = Double.NaN;
+    private double tipExitPressurePa = Double.NaN;
 
     /**
      * Restores legacy serialized networks with the one-pass coupling policy.
@@ -184,6 +186,9 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
         valveCouplingRelativeTolerance = 1.0e-6;
         valveCouplingConverged = true;
         valveCouplingIterations = 1;
+      }
+      if (!(tipExitPressurePa > 0.0)) {
+        tipExitPressurePa = Double.NaN;
       }
     }
   }
@@ -1437,7 +1442,8 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
   }
 
   /**
-   * Sets the outlet pressure of a pipe, raised to the sonic pressure if needed, and integrates to its inlet.
+   * Sets the outlet pressure of a pipe, raised to the sonic pressure if needed, and integrates to its inlet. A pipe
+   * that ends exactly at the sonic pressure, as below a sonic tip exit of the same diameter, is choked as well.
    *
    * @param state pipe state
    * @param outletPa static pressure imposed by the downstream node, Pa
@@ -1452,7 +1458,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     }
     double flux = state.flow / state.area;
     double sonic = state.stream.chokePressure(flux);
-    if (outletPa < sonic) {
+    if (outletPa <= sonic * (1.0 + 1.0e-9)) {
       state.choked = true;
       outletPa = sonic;
     }
@@ -1465,6 +1471,13 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
 
   /**
    * Pressure at the end of the pipes entering the tip.
+   *
+   * <p>
+   * With a vendor curve it is the atmospheric pressure plus the pressure drop of the curve. Otherwise the calculation
+   * starts in the tip exit: atmospheric pressure, or sonic pressure if the exit is choked. The acceleration from the
+   * pipe to a narrower exit and the loss coefficient of the tip are added to that. Without an exit diameter the tip is
+   * as wide as the pipe.
+   * </p>
    *
    * @param tip tip node
    * @param in pipes entering the tip
@@ -1484,6 +1497,9 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
       return;
     }
     double curve = tip.tipCurvePressureDrop(total, heat / total);
+    FlareGasStream exitStream = nodeStreams.get(tip.getName());
+    double exitFlux = total / tip.getExitArea();
+    double exitPa = Double.isNaN(exitFlux) ? solver.atmosphericPressurePa : tipExitPressurePa(exitStream, exitFlux);
     for (int i = 0; i < in.size(); i++) {
       PipeState state = in.get(i);
       if (state.flow <= MIN_FLOW) {
@@ -1493,9 +1509,11 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
         upstream[i] = solver.atmosphericPressurePa + curve;
         continue;
       }
-      double p = solver.atmosphericPressurePa;
+      double lossFree = Double.isNaN(exitFlux) ? exitPa
+          : FlareCompressibleFlow.nozzleInletPressure(exitStream, state.flow / state.area, exitFlux, exitPa);
+      double p = lossFree;
       for (int it = 0; it < 50 && tip.getTipLossCoefficient() > 0.0; it++) {
-        double next = solver.atmosphericPressurePa + tip.getTipLossCoefficient()
+        double next = lossFree + tip.getTipLossCoefficient()
             * FlareCompressibleFlow.dynamicPressure(state.flow, state.area, state.stream.density(p));
         if (Math.abs(next - p) < 1.0e-10 * p) {
           p = next;
@@ -1505,6 +1523,18 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
       }
       upstream[i] = p;
     }
+  }
+
+  /**
+   * Static pressure of the gas in the tip exit. It is the atmospheric pressure, unless the exit is so narrow that the
+   * gas reaches the speed of sound at a higher pressure.
+   *
+   * @param stream gas leaving the tip
+   * @param exitFlux mass flux in the tip exit, kg/(m2 s)
+   * @return static pressure, Pa
+   */
+  private double tipExitPressurePa(FlareGasStream stream, double exitFlux) {
+    return Math.max(solver.atmosphericPressurePa, stream.chokePressure(exitFlux));
   }
 
   /**
@@ -1845,11 +1875,12 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
   }
 
   /**
-   * Calculates the Mach number of the gas leaving the tip, where the tip has an exit diameter. The gas leaves at the
-   * atmospheric pressure, or at the sonic pressure if the exit is choked.
+   * Calculates the pressure and the Mach number of the gas leaving the tip, where the tip has an exit diameter. The gas
+   * leaves at the atmospheric pressure, or at the sonic pressure if the exit is choked.
    */
   private void storeTipExit() {
     solver.tipExitMach = Double.NaN;
+    solver.tipExitPressurePa = Double.NaN;
     for (FlareNetworkNode node : nodes.values()) {
       if (node.getType() != NodeType.TIP || Double.isNaN(node.getExitDiameter())
           || !incoming.containsKey(node.getName())) {
@@ -1861,15 +1892,40 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
       }
       FlareGasStream stream = nodeStreams.get(node.getName());
       solver.tipExitMach = 0.0;
+      solver.tipExitPressurePa = solver.atmosphericPressurePa;
       if (total > MIN_FLOW && stream != null) {
-        double flux = total / (0.25 * Math.PI * node.getExitDiameter() * node.getExitDiameter());
-        double sonic = stream.chokePressure(flux);
-        double exit = Math.max(solver.atmosphericPressurePa, sonic);
+        double flux = total / node.getExitArea();
+        double exit = tipExitPressurePa(stream, flux);
+        solver.tipExitPressurePa = exit;
         solver.tipExitMach = flux / (stream.density(exit) * stream.soundSpeed(exit));
-        if (sonic > solver.atmosphericPressurePa) {
+        if (exit > solver.atmosphericPressurePa) {
           warnings.add(
-              "Tip " + node.getName() + ": the flow is sonic at the tip exit, at " + round(sonic / 1.0e5) + " bara.");
+              "Tip " + node.getName() + ": the flow is sonic at the tip exit, at " + round(exit / 1.0e5) + " bara.");
+          if (node.hasPressureDropCurve()) {
+            checkTipCurve(node, stream, flux, exit);
+          }
         }
+      }
+    }
+  }
+
+  /**
+   * Warns if the vendor curve of a tip gives a lower pressure than a sonic exit needs. The pressure needed is that of a
+   * loss-free nozzle; a real tip has more loss.
+   *
+   * @param tip tip with a vendor curve and an exit diameter
+   * @param stream gas leaving the tip
+   * @param exitFlux mass flux in the tip exit, kg/(m2 s)
+   * @param exitPa sonic pressure in the tip exit, Pa
+   */
+  private void checkTipCurve(FlareNetworkNode tip, FlareGasStream stream, double exitFlux, double exitPa) {
+    for (PipeState state : incoming.get(tip.getName())) {
+      double needed = FlareCompressibleFlow.nozzleInletPressure(stream, state.flow / state.area, exitFlux, exitPa);
+      if (state.flow > MIN_FLOW && state.outletPa < needed) {
+        warnings.add("Tip " + tip.getName() + ": the vendor curve gives " + round(state.outletPa / 1.0e5)
+            + " bara at the end of pipe " + state.pipe.getName() + ", but a sonic exit of " + tip.getExitDiameter()
+            + " m needs about " + round(needed / 1.0e5)
+            + " bara without any loss; the back pressures may be too low. Check the curve and the exit diameter.");
       }
     }
   }
@@ -2535,6 +2591,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     solver.valveCouplingRelativeTolerance = snapshot.numbers[6];
     solver.valveCouplingPressureResidualBara = snapshot.numbers[7];
     solver.valveCouplingFlowResidualKgPerS = snapshot.numbers[8];
+    solver.tipExitPressurePa = snapshot.numbers[9];
     solver.elementsPerPipe = snapshot.counts[0];
     solver.propertyTablePoints = snapshot.counts[1];
     solver.iterations = snapshot.counts[2];
@@ -2622,7 +2679,8 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
           source.solver.timeOfPeakTotalFlow, source.solver.tipExitMach,
           source.solver.valveCouplingAbsolutePressureToleranceBara,
           source.solver.valveCouplingAbsoluteFlowToleranceKgPerS, source.solver.valveCouplingRelativeTolerance,
-          source.solver.valveCouplingPressureResidualBara, source.solver.valveCouplingFlowResidualKgPerS};
+          source.solver.valveCouplingPressureResidualBara, source.solver.valveCouplingFlowResidualKgPerS,
+          source.solver.tipExitPressurePa};
       counts = new int[] {source.solver.elementsPerPipe, source.solver.propertyTablePoints, source.solver.iterations,
           source.solver.valveCouplingMaxIterations, source.solver.valveCouplingIterations};
       flags = new boolean[] {source.solver.liquidCheck, source.solver.updateValveOutletPressure, source.solver.solved,
@@ -2843,6 +2901,19 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
   }
 
   /**
+   * Returns the static pressure of the gas in the tip exit, based on the exit diameter given with
+   * {@link FlareNetworkNode#setExitDiameter(double)}: the atmospheric pressure, or the sonic pressure if the exit is
+   * choked.
+   *
+   * @return static pressure, bara, or NaN if the tip has no exit diameter
+   * @throws IllegalStateException if the network has not been solved
+   */
+  public double getTipExitPressure() {
+    requireSolved();
+    return solver.tipExitPressurePa / 1.0e5;
+  }
+
+  /**
    * Ratio of the Mach number at the tip exit to its limit.
    *
    * @return utilisation, 0 if the tip has no exit diameter or no limit
@@ -2995,6 +3066,7 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     root.put("reversedPipes", getReversedPipes());
     if (!Double.isNaN(solver.tipExitMach)) {
       root.put("tipExitMach", solver.tipExitMach);
+      root.put("tipExitPressure_bara", solver.tipExitPressurePa / 1.0e5);
     }
     root.put("warnings", warnings);
     root.put("limitViolations", getLimitViolations());

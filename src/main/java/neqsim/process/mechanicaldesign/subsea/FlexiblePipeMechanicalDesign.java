@@ -1,5 +1,6 @@
 package neqsim.process.mechanicaldesign.subsea;
 
+import neqsim.process.sandmanagement.DnvO501ErosionModel;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -545,5 +546,27 @@ public class FlexiblePipeMechanicalDesign extends MechanicalDesign {
    */
   public double getCalculatedMBR() {
     return calculatedMBR;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  protected double getFlowDiameter() {
+    if (super.getFlowDiameter() > 0.0 || !(getProcessEquipment() instanceof FlexiblePipe)) {
+      return super.getFlowDiameter();
+    }
+    return ((FlexiblePipe) getProcessEquipment()).getInnerDiameterInches() * 0.0254;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  protected double calcErosionRate(DnvO501ErosionModel model) {
+    FlexiblePipe pipe = (FlexiblePipe) getProcessEquipment();
+    if (!pipe.hasCarcass()) {
+      return super.calcErosionRate(model);
+    }
+    // DNV-RP-O501 Sec. 4.11, at the minimum bend radius of the pipe unless an operating radius is given.
+    double ratio = Double.isFinite(getErosionBendRadiusRatio()) ? getErosionBendRadiusRatio()
+        : pipe.getMinimumBendRadius() / getFlowDiameter();
+    return model.flexiblePipeBend(ratio).getAnnualLossMmPerYear();
   }
 }

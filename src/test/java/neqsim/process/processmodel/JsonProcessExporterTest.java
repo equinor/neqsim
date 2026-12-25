@@ -856,6 +856,7 @@ class JsonProcessExporterTest {
     recycle.setPriority(12);
     recycle.setMaxIterations(24);
     recycle.setAccelerationMethod(AccelerationMethod.WEGSTEIN);
+    recycle.setFlowAcceleration(true);
     recycle.setWegsteinQMin(-3.0);
     recycle.setWegsteinQMax(0.25);
     recycle.setWegsteinDelayIterations(4);
@@ -882,6 +883,7 @@ class JsonProcessExporterTest {
     assertEquals(0.33, rebuilt.getTemperatureTolerance(), 1.0e-12);
     assertEquals(0.44, rebuilt.getPressureTolerance(), 1.0e-12);
     assertEquals(12, rebuilt.getPriority());
+    assertTrue(rebuilt.isFlowAcceleration());
     assertEquals(24, rebuilt.getMaxIterations());
     assertEquals(AccelerationMethod.WEGSTEIN, rebuilt.getAccelerationMethod());
     assertEquals(-3.0, rebuilt.getWegsteinQMin(), 1.0e-12);
@@ -1704,5 +1706,41 @@ class JsonProcessExporterTest {
             rebuiltCase.getPhase(phaseIndex).getComponent(componentIndex).getx(), 1.0e-12);
       }
     }
+  }
+
+  /**
+   * A chosen column solver must survive the export, or a replay runs with another algorithm. The default is left out.
+   */
+  @Test
+  void testColumnSolverTypeSurvivesRoundTrip() {
+    DistillationColumn column = new DistillationColumn("col", 4, true, true);
+    ProcessSystem process = new ProcessSystem();
+    process.add(column);
+    assertFalse(exportedColumnProperties(process).has("solverType"));
+
+    column.setSolverType(DistillationColumn.SolverType.AUTO);
+    JsonObject properties = exportedColumnProperties(process);
+    assertEquals("AUTO", properties.get("solverType").getAsString());
+
+    JsonObject definition = JsonParser.parseString("{'fluid':{'model':'SRK','temperature':300.0,'pressure':10.0,"
+        + "'components':{'propane':0.5,'n-butane':0.5},'mixingRule':'classic'},'process':["
+        + "{'type':'Stream','name':'feed','properties':{'flowRate':[100.0,'kg/hr']}},"
+        + "{'type':'DistillationColumn','name':'col','inlet':'feed'}]}").getAsJsonObject();
+    definition.getAsJsonArray("process").get(1).getAsJsonObject().add("properties", properties);
+    SimulationResult rebuilt = new JsonProcessBuilder().build(definition.toString());
+    assertTrue(rebuilt.isSuccess(), rebuilt.toJson());
+    assertEquals(DistillationColumn.SolverType.AUTO,
+        ((DistillationColumn) rebuilt.getProcessSystem().getUnit("col")).getSolverType());
+  }
+
+  /**
+   * Exports a flowsheet that holds one column.
+   *
+   * @param process flowsheet with the column as its only unit
+   * @return exported column properties
+   */
+  private static JsonObject exportedColumnProperties(ProcessSystem process) {
+    return new JsonProcessExporter().toJsonObject(process).getAsJsonArray("process").get(0).getAsJsonObject()
+        .getAsJsonObject("properties");
   }
 }

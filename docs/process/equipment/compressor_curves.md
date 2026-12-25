@@ -927,6 +927,8 @@ compressor.getCompressorChart().generateStoneWallCurve();
 ```
 
 The surge curve is created by connecting the **minimum flow points** from each speed curve.
+Maps from `CompressorChartGenerator` already carry a surge curve made this way, so it passes through the surge point of
+every generated speed line.
 The stone wall curve is created by connecting the **maximum flow points** from each speed curve.
 
 ---
@@ -1121,7 +1123,9 @@ operating point across its limit.
 
 The outlet stream is always calculated from the returned speed using the same
 chart-forward calculation as fixed-speed operation, including guide-vane and
-anti-surge effects. An unreachable pressure target must not be interpreted as a
+anti-surge effects. With `getAntiSurge().setActive(true)` each trial speed uses the
+gross map flow, that is the net suction flow or the protected flow when the net flow
+is inside surge, so the target can also be met while gas is recycled. An unreachable pressure target must not be interpreted as a
 successful operating point just because `run()` returns:
 
 - `isSpeedSolveConverged()` reports whether the final outlet pressure is within
@@ -1284,7 +1288,7 @@ and the [dynamic compressor good maps notebook](https://github.com/equinor/neqsi
 
 ### Surge Control Factor
 
-For a fixed-speed chart, the built-in steady-state recycle assumes the returned
+For a fixed or solved speed, the built-in steady-state recycle assumes the returned
 gas has the suction composition, pressure and temperature. When the point crosses
 the surge line, the compressor looks up head and efficiency again at the
 protected flow. Supply the surge curve in the same head units as the map.

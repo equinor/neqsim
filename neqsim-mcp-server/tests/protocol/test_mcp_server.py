@@ -57,9 +57,10 @@ from pathlib import Path
 from test_artifact_version_contract import (
     assert_default_mcp_revision_matches_core,
     assert_packaged_modules_match,
+    mcp_runner_jar,
 )
 
-JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
+JAR = str(mcp_runner_jar())
 
 # ---------------------------------------------------------------------------
 # MCP client helpers
@@ -129,9 +130,10 @@ def start_server():
             },
         }
     )
-    recv()
+    initialization = recv()
     send({"jsonrpc": "2.0", "method": "notifications/initialized"})
     time.sleep(0.3)
+    return initialization
 
 
 def stop_server():
@@ -1980,8 +1982,8 @@ def test_capabilities():
     guides = evidence.get("guides", {})
     limitations = evidence.get("knownLimitations", {})
     check(
-        "evidence inventory freezes 97 Java test classes",
-        tests.get("javaTestClassCount") == 97,
+        "evidence inventory freezes 100 Java test classes",
+        tests.get("javaTestClassCount") == 100,
         str(tests),
     )
     check(
@@ -4077,9 +4079,17 @@ if __name__ == "__main__":
 
     assert_default_mcp_revision_matches_core()
     assert_packaged_modules_match()
-    start_server()
+    initialization = start_server()
 
     try:
+        expected_version = Path(JAR).name.removeprefix(
+            "neqsim-mcp-server-"
+        ).removesuffix("-runner.jar")
+        actual_version = initialization["result"]["serverInfo"]["version"]
+        if actual_version != expected_version:
+            raise AssertionError(
+                f"Server version {actual_version!r} does not match {expected_version!r}"
+            )
         # Protocol
         test_protocol()
 

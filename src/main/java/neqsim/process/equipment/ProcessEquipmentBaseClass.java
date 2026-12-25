@@ -312,6 +312,12 @@ public abstract class ProcessEquipmentBaseClass extends SimulationBaseClass
 
   /** {@inheritDoc} */
   @Override
+  public boolean hasDesignConditions() {
+    return designConditions != null && !designConditions.isEmpty();
+  }
+
+  /** {@inheritDoc} */
+  @Override
   public void setDesignConditions(neqsim.process.mechanicaldesign.DesignConditions designConditions) {
     this.designConditions = designConditions;
   }
@@ -425,6 +431,17 @@ public abstract class ProcessEquipmentBaseClass extends SimulationBaseClass
    */
   public EnergyPort getEnergyPort(String portName) {
     return energyPorts.get(portName);
+  }
+
+  /**
+   * Checks whether a caller has connected a stream to a named port. The first port of an equipment is also connected to
+   * an internal default stream, which this method does not count.
+   *
+   * @param portName port name
+   * @return {@code true} when a caller has connected a stream
+   */
+  protected final boolean isEnergyPortExternallyConnected(String portName) {
+    return externallyConnectedEnergyPorts.contains(portName);
   }
 
   /**
@@ -1220,7 +1237,9 @@ public abstract class ProcessEquipmentBaseClass extends SimulationBaseClass
       MechanicalDesign design = getMechanicalDesign();
       if (design != null) {
         List<CapacityConstraint> derived = design.getDesignCapacityConstraints();
-        if (derived != null) {
+        if (derived != null && !derived.isEmpty()) {
+          // Pipes create their built-in constraints only while their map is empty, so create them before adding.
+          getCapacityConstraints();
           for (CapacityConstraint constraint : derived) {
             if (constraint != null) {
               addCapacityConstraint(constraint);

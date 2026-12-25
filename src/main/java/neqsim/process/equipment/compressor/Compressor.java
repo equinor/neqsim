@@ -186,6 +186,8 @@ public class Compressor extends TwoPortEquipment
   private boolean solveSpeed = false;
   /** Whether the latest speed solve delivered its requested pressure. */
   private boolean speedSolveConverged = false;
+  /** Whether the last run was already reported as outside the chart, so the warning is not repeated. */
+  private transient boolean outsideChartWarned = false;
   /** Achieved minus requested pressure in bar for the latest speed solve. */
   private double speedSolvePressureResidual = Double.NaN;
 
@@ -193,6 +195,8 @@ public class Compressor extends TwoPortEquipment
   private transient DoubleUnaryOperator speedReplayHead;
   /** Absolute pressure tolerance for the speed solver, in bar. */
   private static final double SPEED_SOLVE_PRESSURE_TOLERANCE = 1.0e-3;
+  /** Maximum number of map evaluations used to bring a compressor out of surge. */
+  private static final int MAX_ANTI_SURGE_FLOW_ATTEMPTS = 32;
   /** Pressure target or result in the configured pressure unit. */
   public double pressure = 0.0;
   /** Current compressor speed in rpm. */
@@ -1294,6 +1298,7 @@ public class Compressor extends TwoPortEquipment
       outStream.setCalculationIdentifier(id);
     }
     setCalculationIdentifier(id);
+    warnIfOutsideChart();
   }
 
   /**
@@ -1886,6 +1891,12 @@ public class Compressor extends TwoPortEquipment
               z_inlet = VegaProps[1];
             }
 
+            // The map sees the gross flow once the embedded anti-surge control recycles gas.
+            double netFlow = actualFlowRate;
+            actualFlowRate = antiSurgeProtectedFlow(netFlow, currentSpeed);
+            if (!Double.isFinite(actualFlowRate)) {
+              break;
+            }
             double polytropEff = applyInletGuideVaneEfficiency(
                 getCompressorChart().getPolytropicEfficiency(actualFlowRate, currentSpeed));
             if (!Double.isFinite(polytropEff) || polytropEff <= 0.0 || polytropEff > 100.0) {
@@ -1938,11 +1949,14 @@ public class Compressor extends TwoPortEquipment
             boolean useSecant = ptcSpeedSolve && !limitSpeed && Double.isFinite(dResidual_dSpeed)
                 && dResidual_dSpeed > 1e-6 && residualMagnitude < Math.abs(previousResidual);
             if (!useSecant) {
-              // Differentiate the pressure or selected-method head residual with respect to speed
+              // Differentiate the pressure or selected-method head residual with respect to speed.
+              // Recycle steps from zero to a finite rate at the surge line, so stay on the current branch.
+              double flowDelta = actualFlowRate > netFlow ? antiSurgeProtectedFlow(netFlow, currentSpeed + deltaSpeed)
+                  : actualFlowRate;
               double polytropEffDelta = applyInletGuideVaneEfficiency(
-                  getCompressorChart().getPolytropicEfficiency(actualFlowRate, currentSpeed + deltaSpeed));
+                  getCompressorChart().getPolytropicEfficiency(flowDelta, currentSpeed + deltaSpeed));
               double polytropicHeadDelta = applyInletGuideVaneHead(
-                  getCompressorChart().getPolytropicHead(actualFlowRate, currentSpeed + deltaSpeed));
+                  getCompressorChart().getPolytropicHead(flowDelta, currentSpeed + deltaSpeed));
               double nDelta = 1.0 / (1.0 - (kappa - 1.0) / kappa * 1.0 / (polytropEffDelta / 100.0));
               double polytropicFluidHeadDelta = (getCompressorChart().getHeadUnit().equals("meter"))
                   ? polytropicHeadDelta / 1000.0 * 9.81
@@ -2095,7 +2109,7 @@ public class Compressor extends TwoPortEquipment
               recycleAttempts++;
               chartFlowRatio = controlledFlow / netFlow;
               if (!Double.isFinite(chartFlowRatio) || controlledFlow <= actualFlowRate || !(netFlow > 0.0)
-                  || recycleAttempts > 32) {
+                  || recycleAttempts > MAX_ANTI_SURGE_FLOW_ATTEMPTS) {
                 getThermoSystem().setMultiPhaseCheck(originalMultiPhaseCheck);
                 throw new ChartOperatingPointException("Cannot establish anti-surge flow for " + getName() + " at "
                     + actualFlowRate + " m3/hr. Check the surge curve and control factor.");
@@ -3336,12 +3350,58 @@ public class Compressor extends TwoPortEquipment
   }
 
   /**
+   * Check whether the current speed is outside the measured speed lines of the performance chart. Head and efficiency
+   * are then fan-law extrapolations. This happens when a speed is set outside the chart, and when
+   * {@link #setSolveSpeed(boolean)} needs another speed to reach the outlet pressure, which is always the case for a
+   * single-speed chart unless the target lies on that speed line. A relative tolerance of 0.1 percent is allowed.
+   *
+   * @return {@code true} if a chart is in use and the speed is outside its speed range
+   */
+  public boolean isSpeedExtrapolated() {
+    if (compressorChart == null || !compressorChart.isUseCompressorChart()) {
+      return false;
+    }
+    double minimum = compressorChart.getMinSpeedCurve();
+    double maximum = compressorChart.getMaxSpeedCurve();
+    return (minimum > 0.0 && speed < minimum * 0.999) || (maximum > 0.0 && speed > maximum * 1.001);
+  }
+
+  /**
+   * Log a warning the first time a result uses the chart beyond its speed range or past its last flow point.
+   */
+  private void warnIfOutsideChart() {
+    if (compressorChart == null || !compressorChart.isUseCompressorChart()) {
+      outsideChartWarned = false;
+      return;
+    }
+    boolean speedOutside = isSpeedExtrapolated();
+    String flowStatus = "NO_CHART";
+    try {
+      flowStatus = getChartFlowStatus();
+    } catch (RuntimeException ex) {
+      // A diagnostic must never fail a run that produced a result.
+      logger.debug("Could not classify chart flow range for {}: {}", getName(), ex.getMessage());
+    }
+    // Low flow is not reported here; surge protection covers it.
+    boolean outside = speedOutside || "EXTRAPOLATED_HIGH_FLOW".equals(flowStatus);
+    if (outside && !outsideChartWarned) {
+      logger.warn(
+          "Compressor {} operates outside its chart: speed {} rpm (chart {} to {} rpm), flow status {}. "
+              + "Head and efficiency are extrapolated.",
+          getName(), speed, compressorChart.getMinSpeedCurve(), compressorChart.getMaxSpeedCurve(), flowStatus);
+    }
+    outsideChartWarned = outside;
+  }
+
+  /**
    * Setter for the field <code>compressorChart</code>.
    *
    * @param compressorChart a {@link neqsim.process.equipment.compressor.CompressorChartInterface} object
    */
   public void setCompressorChart(CompressorChartInterface compressorChart) {
     this.compressorChart = compressorChart;
+    // Another map gives another result, so the next run must recalculate.
+    lastInletComposition = null;
   }
 
   /**
@@ -3739,6 +3799,40 @@ public class Compressor extends TwoPortEquipment
   @Override
   public AntiSurge getAntiSurge() {
     return antiSurge;
+  }
+
+  /**
+   * Calculates the inlet flow that the compressor map sees with the embedded anti-surge control.
+   *
+   * <p>
+   * The rule equals the fixed-speed calculation: when the net flow is inside surge at the given speed, the map flow is
+   * raised to the surge flow times the surge control factor. The anti-surge state is not changed, so the method can be
+   * used for trial speeds.
+   * </p>
+   *
+   * @param netFlow net suction flow in m3/hr
+   * @param trialSpeed compressor speed in rpm
+   * @return the net flow when no recycle is needed, the controlled gross flow in m3/hr when it is, or NaN when no
+   * protected flow exists at this speed
+   */
+  private double antiSurgeProtectedFlow(double netFlow, double trialSpeed) {
+    if (!getAntiSurge().isActive()) {
+      return netFlow;
+    }
+    double mapFlow = netFlow;
+    for (int attempt = 0; attempt <= MAX_ANTI_SURGE_FLOW_ATTEMPTS; attempt++) {
+      double chartHead = applyInletGuideVaneHead(getCompressorChart().getPolytropicHead(mapFlow, trialSpeed));
+      if (!getCompressorChart().getSurgeCurve().isSurge(chartHead, mapFlow)) {
+        return mapFlow;
+      }
+      double controlledFlow = getAntiSurge().getSurgeControlFactor()
+          * getCompressorChart().getSurgeCurve().getSurgeFlow(chartHead);
+      if (!Double.isFinite(controlledFlow) || controlledFlow <= mapFlow) {
+        return Double.NaN;
+      }
+      mapFlow = controlledFlow;
+    }
+    return Double.NaN;
   }
 
   /**
@@ -4252,6 +4346,14 @@ public class Compressor extends TwoPortEquipment
    * <td>limitingConstraint</td>
    * <td>"surge", "stonewall", "none" or "no_chart"</td>
    * </tr>
+   * <tr>
+   * <td>chartFlowStatus</td>
+   * <td>{@link #getChartFlowStatus()}; reports flow past the chart also without a stone wall curve</td>
+   * </tr>
+   * <tr>
+   * <td>speedExtrapolated</td>
+   * <td>{@link #isSpeedExtrapolated()}</td>
+   * </tr>
    * </table>
    *
    * @return an ordered map describing the operating point (never {@code null})
@@ -4274,6 +4376,14 @@ public class Compressor extends TwoPortEquipment
     boolean chartActive = safeBoolean(
         () -> getCompressorChart() != null && getCompressorChart().isUseCompressorChart());
     point.put("chartActive", chartActive);
+    String chartFlowStatus = "NO_CHART";
+    try {
+      chartFlowStatus = getChartFlowStatus();
+    } catch (RuntimeException ex) {
+      logger.debug("Could not classify chart flow range for {}: {}", getName(), ex.getMessage());
+    }
+    point.put("chartFlowStatus", chartFlowStatus);
+    point.put("speedExtrapolated", safeBoolean(this::isSpeedExtrapolated));
 
     double distanceToSurge = safeDouble(this::getDistanceToSurge);
     double distanceToStoneWall = safeDouble(this::getDistanceToStoneWall);
@@ -5342,6 +5452,28 @@ public class Compressor extends TwoPortEquipment
     } else {
       return "simple";
     }
+  }
+
+  /**
+   * Checks whether the outlet pressure is an input. It is a result when it follows from power, speed, head or
+   * compression ratio.
+   *
+   * @return true if the compressor calculates the work needed to reach a specified outlet pressure
+   */
+  public boolean isOutletPressureSpecified() {
+    boolean pressureFollowsFromChart = compressorChart != null && compressorChart.isUseCompressorChart() && !solveSpeed;
+    return !calcPressureOut && !powerSet && !useCompressionRatio && !isSetMaxOutletPressure && !useOutTemperature
+        && !pressureFollowsFromChart && !isSetEnergyStream();
+  }
+
+  /**
+   * Gets the specified outlet pressure, independent of the unit it was given in.
+   *
+   * @param unit pressure unit of the returned value
+   * @return the outlet pressure specification
+   */
+  public double getOutletPressureSpecification(String unit) {
+    return new neqsim.util.unit.PressureUnit(pressure, pressureUnit).getValue(unit);
   }
 
   /**
@@ -7308,6 +7440,15 @@ public class Compressor extends TwoPortEquipment
 
     // Select template based on application (can be overridden via setCurveTemplate)
     CompressorChartInterface generatedChart = chartGenerator.generateFromTemplate(curveTemplate, numberOfSpeedCurves);
+
+    // The top template curve is the current speed. Flow follows speed, so the flow margin needs the same speed margin.
+    double marginSpeed = getSpeed() * safetyFactor;
+    if (marginSpeed > generatedChart.getMaxSpeedCurve()) {
+      double[] templateSpeeds = generatedChart.getSpeeds();
+      double[] speedsWithMargin = java.util.Arrays.copyOf(templateSpeeds, templateSpeeds.length + 1);
+      speedsWithMargin[templateSpeeds.length] = marginSpeed;
+      generatedChart = chartGenerator.generateFromTemplate(curveTemplate, speedsWithMargin);
+    }
 
     // Set the chart on the compressor
     setCompressorChart(generatedChart);

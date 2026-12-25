@@ -223,7 +223,7 @@ public class TiebackReport implements Serializable {
    */
   public double[] getNpvRange() {
     double min = Double.MAX_VALUE;
-    double max = Double.MIN_VALUE;
+    double max = -Double.MAX_VALUE;
 
     for (TiebackOption opt : options) {
       if (opt.isFeasible()) {
@@ -250,7 +250,7 @@ public class TiebackReport implements Serializable {
    */
   public double[] getCapexRange() {
     double min = Double.MAX_VALUE;
-    double max = Double.MIN_VALUE;
+    double max = -Double.MAX_VALUE;
 
     for (TiebackOption opt : options) {
       if (opt.isFeasible()) {
@@ -321,17 +321,20 @@ public class TiebackReport implements Serializable {
 
     if (!options.isEmpty()) {
       sb.append(repeatChar('-', 70)).append("\n");
-      sb.append(String.format("%-20s %8s %10s %10s %8s %10s%n", "Host", "Distance", "CAPEX", "NPV", "IRR", "Status"));
-      sb.append(String.format("%-20s %8s %10s %10s %8s %10s%n", "", "(km)", "(MUSD)", "(MUSD)", "(%)", ""));
+      sb.append(String.format("%-20s %8s %10s %10s %8s %10s %10s%n", "Host", "Distance", "CAPEX", "NPV", "IRR",
+          "Status", "Hydraulics"));
+      sb.append(String.format("%-20s %8s %10s %10s %8s %10s %10s%n", "", "(km)", "(MUSD)", "(MUSD)", "(%)", "", ""));
       sb.append(repeatChar('-', 70)).append("\n");
 
       for (TiebackOption opt : options) {
         String status = opt.isFeasible() ? (opt.getNpvMusd() > 0 ? "VIABLE" : "NEGATIVE") : "FAIL";
-        sb.append(String.format("%-20s %8.1f %10.1f %10.1f %8.1f %10s%n", truncate(opt.getHostName(), 20),
-            opt.getDistanceKm(), opt.getTotalCapexMusd(), opt.getNpvMusd(), opt.getIrr() * 100, status));
+        sb.append(String.format("%-20s %8.1f %10.1f %10.1f %8.1f %10s %10s%n", truncate(opt.getHostName(), 20),
+            opt.getDistanceKm(), opt.getTotalCapexMusd(), opt.getNpvMusd(), opt.getIrr() * 100, status,
+            opt.getHydraulicStatus()));
       }
 
       sb.append(repeatChar('-', 70)).append("\n");
+      appendOptionBasis(sb);
     }
 
     // Best option summary
@@ -349,6 +352,27 @@ public class TiebackReport implements Serializable {
     }
 
     return sb.toString();
+  }
+
+  /**
+   * Appends where the numbers of each option come from, and why an option fails or needs a check.
+   *
+   * @param sb text to append to
+   */
+  private void appendOptionBasis(StringBuilder sb) {
+    sb.append("\nBASIS\n");
+    for (TiebackOption opt : options) {
+      sb.append("  ").append(opt.getHostName()).append(": distance from ").append(opt.getDistanceBasis());
+      if (!opt.getProductionBasis().isEmpty()) {
+        sb.append("; production ").append(opt.getProductionBasis());
+      }
+      if (!opt.isFeasible()) {
+        sb.append("; not feasible: ").append(opt.getInfeasibilityReason());
+      } else if (!opt.isHydraulicFeasible()) {
+        sb.append("; hydraulic check: ").append(opt.getHydraulicInfeasibilityReason());
+      }
+      sb.append("\n");
+    }
   }
 
   /**
@@ -386,6 +410,11 @@ public class TiebackReport implements Serializable {
           best.getHostName(), best.getIrr() * 100);
     }
 
+    if (!best.isHydraulicFeasible()) {
+      return String.format("Best option (%s) has good economics but did not pass the hydraulic check: %s",
+          best.getHostName(), best.getHydraulicInfeasibilityReason());
+    }
+
     if (best.hasFlowAssuranceIssues()) {
       return String.format("Best option (%s) has good economics but flow assurance issues. Detailed FA study "
           + "required before sanction.", best.getHostName());
@@ -407,14 +436,15 @@ public class TiebackReport implements Serializable {
    */
   public String toCsv() {
     StringBuilder sb = new StringBuilder();
-    sb.append(
-        "Host,Distance_km,WaterDepth_m,Wells,CAPEX_MUSD,NPV_MUSD,IRR_pct,Payback_yr," + "Feasible,FlowAssurance\n");
+    sb.append("Host,Distance_km,WaterDepth_m,Wells,CAPEX_MUSD,NPV_MUSD,IRR_pct,Payback_yr,"
+        + "Feasible,FlowAssurance,Hydraulics,DistanceBasis,ProductionBasis\n");
 
     for (TiebackOption opt : options) {
-      sb.append(String.format(Locale.ROOT, "%s,%.1f,%.0f,%d,%.1f,%.1f,%.1f,%.1f,%s,%s%n", opt.getHostName(),
+      sb.append(String.format(Locale.ROOT, "%s,%.1f,%.0f,%d,%.1f,%.1f,%.1f,%.1f,%s,%s,%s,%s,%s%n", opt.getHostName(),
           opt.getDistanceKm(), opt.getMaxWaterDepthM(), opt.getWellCount(), opt.getTotalCapexMusd(), opt.getNpvMusd(),
           opt.getIrr() * 100, opt.getPaybackYears(), opt.isFeasible() ? "Yes" : "No",
-          opt.getOverallFlowAssuranceResult()));
+          opt.getOverallFlowAssuranceResult(), opt.getHydraulicStatus(), opt.getDistanceBasis(),
+          opt.getProductionBasis()));
     }
 
     return sb.toString();
@@ -427,13 +457,13 @@ public class TiebackReport implements Serializable {
    */
   public String toMarkdownTable() {
     StringBuilder sb = new StringBuilder();
-    sb.append("| Host | Distance (km) | CAPEX (MUSD) | NPV (MUSD) | IRR (%) | Status |\n");
-    sb.append("|------|--------------|--------------|------------|---------|--------|\n");
+    sb.append("| Host | Distance (km) | CAPEX (MUSD) | NPV (MUSD) | IRR (%) | Status | Hydraulics |\n");
+    sb.append("|------|--------------|--------------|------------|---------|--------|------------|\n");
 
     for (TiebackOption opt : options) {
       String status = opt.isFeasible() ? (opt.getNpvMusd() > 0 ? "✓ Viable" : "⚠ Negative") : "✗ Fail";
-      sb.append(String.format("| %s | %.1f | %.1f | %.1f | %.1f | %s |%n", opt.getHostName(), opt.getDistanceKm(),
-          opt.getTotalCapexMusd(), opt.getNpvMusd(), opt.getIrr() * 100, status));
+      sb.append(String.format("| %s | %.1f | %.1f | %.1f | %.1f | %s | %s |%n", opt.getHostName(), opt.getDistanceKm(),
+          opt.getTotalCapexMusd(), opt.getNpvMusd(), opt.getIrr() * 100, status, opt.getHydraulicStatus()));
     }
 
     return sb.toString();

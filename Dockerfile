@@ -37,10 +37,14 @@ RUN sed -i 's/\r$//' mvnw \
 # --- Build NeqSim as the vscode user (warms ~/.m2, produces the shaded jar) ----
 USER vscode
 ARG NEQSIM_SKIP_TESTS=true
-RUN ./mvnw -B -q "-DskipTests=${NEQSIM_SKIP_TESTS}" \
-        -Dtest=GeneralCapabilityRunnerTest \
+RUN ./mvnw -B -q -DskipTests=true \
         -Dcheckstyle.skip -Dspotbugs.skip -Dpmd.skip -Dmaven.javadoc.skip=true \
-        clean package
+        clean install
+
+RUN if [ "${NEQSIM_SKIP_TESTS}" = "false" ]; then \
+        ./mvnw -B -q -f neqsim-mcp-server/pom.xml \
+            -Dtest=GeneralCapabilityRunnerTest test; \
+    fi
 
 # --- Python tooling so the built Java is usable from Python via jpype ----------
 ENV PATH="/home/vscode/.local/bin:${PATH}"

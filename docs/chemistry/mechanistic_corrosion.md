@@ -1,25 +1,24 @@
 ---
 title: "Mechanistic CO2 Corrosion (NORSOK + Nesic + Langmuir)"
-description: "Reference guide to MechanisticCorrosionModel and LangmuirInhibitorIsotherm — mass-transfer-limited CO2 corrosion of carbon steel using NORSOK M-506 base kinetics, Nesic Sherwood mass-transfer, and a temperature-dependent Langmuir inhibitor isotherm. Mixed control combines kinetic and transport limits per NACE SP0775."
+description: "Reference guide to MechanisticCorrosionModel and LangmuirInhibitorIsotherm — CO2 corrosion screening of carbon steel with the NORSOK M-506 Rev. 2 rate, a CO2 diffusion limit from a Sherwood correlation, and a temperature-dependent Langmuir inhibitor isotherm."
 ---
 
 # Mechanistic CO2 Corrosion
 
-`neqsim.process.chemistry.corrosion.MechanisticCorrosionModel` predicts the
-in-situ corrosion rate of carbon steel exposed to a wet CO2 stream. It
-combines:
+`neqsim.process.chemistry.corrosion.MechanisticCorrosionModel` screens the
+in-situ corrosion rate of carbon steel in water with dissolved CO2. It combines:
 
-1. **Kinetic rate** — NORSOK M-506 functional form (Nyborg 2010).
-2. **Mass-transfer limit** — Nesic Sherwood correlation
-   $\mathrm{Sh} = 0.0165\,\mathrm{Re}^{0.86}\mathrm{Sc}^{0.33}$ (Nesic 2007).
+1. **Baseline rate** — the bare-steel correlation of NORSOK M-506 Rev. 2 (2005),
+   section 5.2, when the pH is supplied.
+2. **Mass-transfer limit** — CO2 diffusion to the wall with
+   $\mathrm{Sh} = 0.0165\,\mathrm{Re}^{0.86}\mathrm{Sc}^{0.33}$.
 3. **Mixed control** — harmonic combination
    $1/r = 1/r_{kin} + 1/r_{mt}$.
 4. **Inhibitor effect** — Langmuir surface coverage from
    `LangmuirInhibitorIsotherm`.
 
-The result is a single net rate in mm/yr that captures both reaction kinetics
-(low velocity, low T) and transport limits (high velocity, scale-forming
-conditions) without empirical "flow factor" tables.
+Read `getRateModel()` and `getWarnings()` with every result. They tell which
+correlation gave the baseline and whether an input was outside its range.
 
 ## API
 
@@ -30,8 +29,8 @@ LangmuirInhibitorIsotherm inhibitor =
 MechanisticCorrosionModel model = new MechanisticCorrosionModel()
     .setTemperatureCelsius(60.0)
     .setTotalPressureBara(80.0)
-    .setGasComposition(0.05, 0.0)             // mol% CO2, H2S
-    .setWaterChemistry(5.5, 250.0, 50000.0)   // pH, HCO3 mg/L, Cl mg/L
+    .setGasComposition(0.05, 0.0)             // mole fraction CO2, H2S
+    .setWaterChemistry(5.5, 250.0, 1.4)       // pH, HCO3 mg/L, ionic strength mol/L
     .setFlow(2.0, 0.15, 1000.0, 1.0e-3)       // v m/s, d m, rho kg/m3, mu Pa.s
     .setInhibitor(inhibitor, 50.0)            // dose mg/L
     .evaluate();
@@ -43,40 +42,59 @@ double rInhib = model.getInhibitedRateMmYr();
 double sh     = model.getSherwoodNumber();
 double re     = model.getReynoldsNumber();
 double theta  = model.getInhibitorCoverage();
+String source = model.getRateModel();          // correlation behind rKin
+List<String> warnings = model.getWarnings();   // empty when all inputs are in range
 ```
 
 ## Theory
 
-### Kinetic NORSOK base rate
+### Baseline rate
 
-For CO2 partial pressure $P_{CO_2}$ and temperature $T$ (°C),
+With a supplied pH, the baseline is NORSOK M-506 Rev. 2, section 5.2, at 20 °C
+and above:
 
 $$
-r_{kin} = K_t \cdot f(P_{CO_2}) \cdot pH\text{ correction}
+r_{kin} = K_t\, f_{CO_2}^{0.62} \left(\frac{S}{19}\right)^{0.146 + 0.0324 \log_{10} f_{CO_2}} f(pH)_t
 $$
 
-where $K_t$ is the NORSOK temperature constant table (M-506 Table 3) and the
-pH correction is $10^{0.62(pH_{sat}-pH)}$ for $pH < pH_{sat}$. The class
-recovers the NORSOK 2005 reference values within ±10% over 5–150 °C.
+where $K_t$ is the tabulated temperature constant, $f_{CO_2}$ the CO2 fugacity in
+bar, $S$ the wall shear stress in Pa and $f(pH)_t$ the tabulated pH factor.
+Bicarbonate acts only through the pH, so it does not change the rate when the pH
+is supplied.
 
-### Mass-transfer limit (Nesic)
+The correlation is valid for 5–150 °C, 0.1–10 bar CO2 fugacity, pH 3.5–6.5 and
+1–150 Pa wall shear stress. An input outside this range is set to the nearest
+limit and a warning is added. Above 10 bar CO2 fugacity the actual rate can be
+higher than the reported one.
 
-The mass-transfer coefficient $k_m = \mathrm{Sh}\,D/d_h$, with
+Without a pH (`pH = -1`), the baseline is the legacy NeqSim de Waard-Milliams
+screening rate, with a warning. It is not the NORSOK M-506 correlation and can
+differ from it by an order of magnitude.
+
+### Mass-transfer limit
+
+The mass-transfer coefficient is $k_m = \mathrm{Sh}\,D/d$, with
 
 $$
 \mathrm{Sh} = 0.0165\,\mathrm{Re}^{0.86}\mathrm{Sc}^{0.33}
 $$
 
-translates into an upper-bound corrosion rate via
+for $\mathrm{Re} > 4000$ and $\mathrm{Sh} = 3.66$ below. The CO2 flux
+$k_m c_{CO_2}$ in mol/(m² s) becomes wall loss with one mole of iron per mole of
+CO2 (Fe + CO2 + H2O → FeCO3 + H2):
 
 $$
-r_{mt} = \frac{k_m \cdot c_{H^+}^{wall} \cdot M_{Fe}}{\rho_{Fe}}
+r_{mt} = k_m\, c_{CO_2}\, \frac{M_{Fe}}{\rho_{Fe}}
 $$
 
-This is the rate at which $H^+$ (or carbonic acid) can be delivered to the
-steel surface. At high velocity, $r_{mt}$ becomes large and $r_{kin}$ is the
-limiting step (kinetic regime). At low velocity, $r_{mt}$ is small and the
-overall rate is transport-limited.
+One mol/(m² s) corresponds to about 223 800 mm/yr. In turbulent flow this limit is
+normally hundreds of mm/yr or more, so it changes the result by about 1 % or
+less. It governs in stagnant or very slow water. The dissolved CO2 concentration
+uses a constant Henry coefficient of 29.4 bar L/mol (25 °C).
+
+NORSOK M-506 is fitted to flow-loop data, so it already contains the normal effect
+of flow and of slow CO2 hydration. A separate hydration limit is not added,
+because it would count the same resistance twice.
 
 ### Mixed control
 
@@ -86,8 +104,7 @@ $$
 \frac{1}{r_{mix}} = \frac{1}{r_{kin}} + \frac{1}{r_{mt}}
 $$
 
-This avoids the discontinuity that "min(r_kin, r_mt)" produces and matches
-loop-test data (Nesic, Postlethwaite & Olsen 1996; Nesic 2007).
+This avoids the discontinuity that "min(r_kin, r_mt)" produces.
 
 ### Langmuir inhibitor
 
@@ -117,7 +134,7 @@ increasing temperature — captured automatically.
 
 | Aspect | Standard |
 |--------|----------|
-| Base CO2 corrosion rate | NORSOK M-506 (2005) |
+| Base CO2 corrosion rate | NORSOK M-506 Rev. 2 (2005), when the pH is supplied and all inputs are in range |
 | Mass-transfer correlation | Nesic 2007, Corrosion Science 49(9–10), 4308–4338 |
 | Inhibitor selection criteria | NACE SP0775 |
 | Sour service (H2S) screening | NACE MR0175 / ISO 15156 |
@@ -134,7 +151,7 @@ MechanisticCorrosionModel m = new MechanisticCorrosionModel()
     .setTemperatureCelsius(60.0)
     .setTotalPressureBara(80.0)
     .setGasComposition(0.05, 0.0)
-    .setWaterChemistry(5.5, 250.0, 50000.0)
+    .setWaterChemistry(5.5, 250.0, 1.4)
     .setFlow(2.0, 0.15, 1000.0, 1.0e-3)
     .setInhibitor(new LangmuirInhibitorIsotherm(), 50.0)
     .evaluate();
@@ -148,20 +165,19 @@ System.out.printf("theta = %.2f  r_inh = %.3f mm/yr%n",
     m.getInhibitorCoverage(), m.getInhibitedRateMmYr());
 ```
 
-Typical output:
+Output:
 
 ```
-Re = 3.0e+05  Sh = 1.4e+04
-r_kin = 4.85 mm/yr
-r_mt  = 8.21 mm/yr
-r_mix = 3.05 mm/yr
-theta = 0.83  r_inh = 0.65 mm/yr
+Re = 3.00e+05  Sh = 6273
+r_kin = 7.23 mm/yr
+r_mt  = 2948.36 mm/yr
+r_mix = 7.21 mm/yr
+theta = 0.14  r_inh = 6.257 mm/yr
 ```
 
-Conclusion: bare steel at 3 mm/yr is unacceptable (NORSOK M-506 limit
-typically 0.1 mm/yr for design life ≥ 25 yr). 50 mg/L of an imidazoline
-inhibitor reduces the rate by 79 %; either bump the dose or revisit material
-selection (13Cr).
+Conclusion: bare steel at 7 mm/yr is unacceptable. With the default isotherm,
+50 mg/L of inhibitor gives an efficiency of only 13 %. Use an isotherm fitted to
+tests of the actual product, or revisit the material selection (13Cr).
 
 ## Inhibitor dose optimization
 
@@ -180,12 +196,13 @@ double doseFor90 = inhibitor.getDoseForEfficiency(0.90, 80.0);
 
 ## Validation
 
-Regression-tested in
-[`ChemistryAdvancedModelsTest`](../../src/test/java/neqsim/process/chemistry/ChemistryAdvancedModelsTest.java).
-Five reference cases cover low/high pH, low/high velocity, and low/high
-temperature with dose sweeps from 0–100 mg/L. Inhibitor parameters default
-to a generic imidazoline (K_ads_ref = 5000 L/mol, ΔH_ads = -35 kJ/mol,
-θ_max = 0.95).
+[`MechanisticCorrosionModelTest`](../../src/test/java/neqsim/process/chemistry/corrosion/MechanisticCorrosionModelTest.java)
+checks the baseline against a hand calculation of NORSOK M-506 Rev. 2 (60 °C,
+80 bara, 2 mol% CO2, pH 5.0, 3 m/s, 0.25 m pipe: 8.08 mm/yr), the unit conversion
+of the diffusion limit, the behaviour outside the correlation range, invalid
+inputs, and the worked example above. Inhibitor parameters default to a generic
+imidazoline (K_ads_ref = 5000 L/mol, ΔH_ads = -35 kJ/mol, θ_max = 0.95) and are
+not validated against a commercial product.
 
 ## Related
 

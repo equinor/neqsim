@@ -411,6 +411,40 @@ public class CompressorCurveTemplate implements Serializable {
    */
   public CompressorChartInterface scaleToDesignPoint(double designSpeed, double designFlow, double designHead,
       int numberOfSpeeds, String chartType) {
+    double[] speedRatios = getSpeedRatios();
+    double minRatio = speedRatios[0];
+    double maxRatio = speedRatios[speedRatios.length - 1];
+
+    double[] targetSpeeds = new double[numberOfSpeeds];
+    if (numberOfSpeeds == 1) {
+      targetSpeeds[0] = designSpeed;
+    } else {
+      for (int i = 0; i < numberOfSpeeds; i++) {
+        double ratio = minRatio + (maxRatio - minRatio) * i / (numberOfSpeeds - 1);
+        targetSpeeds[i] = designSpeed * ratio;
+      }
+    }
+    return scaleToDesignPoint(designSpeed, designFlow, designHead, targetSpeeds, chartType);
+  }
+
+  /**
+   * Scale this template to match a specific compressor operating point and generate curves at the given speeds.
+   *
+   * <p>
+   * The curves pass through the design point (designFlow, designHead) at the design speed. Each speed uses the shape of
+   * the template curve with the closest speed ratio and the fan laws. A speed outside the template range is therefore a
+   * fan-law extrapolation of the nearest template curve.
+   * </p>
+   *
+   * @param designSpeed Design speed in RPM
+   * @param designFlow Design flow rate in m³/hr
+   * @param designHead Design polytropic head in kJ/kg
+   * @param targetSpeeds Speeds in RPM to generate curves for, in increasing order
+   * @param chartType Chart type: "simple", "interpolate", or "interpolate and extrapolate"
+   * @return A new CompressorChartInterface with scaled curves
+   */
+  CompressorChartInterface scaleToDesignPoint(double designSpeed, double designFlow, double designHead,
+      double[] targetSpeeds, String chartType) {
     // Find template curve closest to 100% speed to get reference reduced values
     int refIndex = 0;
     double minDiff = Double.MAX_VALUE;
@@ -431,22 +465,8 @@ public class CompressorCurveTemplate implements Serializable {
     double flowScaleFactor = (designFlow / designSpeed) / templateReducedFlow;
     double headScaleFactor = designHead / templateReducedHead;
 
-    // Determine which template speeds to use
-    double[] speedRatios = getSpeedRatios();
-    double minRatio = speedRatios[0];
-    double maxRatio = speedRatios[speedRatios.length - 1];
-
-    double[] targetSpeeds = new double[numberOfSpeeds];
-    if (numberOfSpeeds == 1) {
-      targetSpeeds[0] = designSpeed;
-    } else {
-      for (int i = 0; i < numberOfSpeeds; i++) {
-        double ratio = minRatio + (maxRatio - minRatio) * i / (numberOfSpeeds - 1);
-        targetSpeeds[i] = designSpeed * ratio;
-      }
-    }
-
     // Generate scaled curves
+    int numberOfSpeeds = targetSpeeds.length;
     double[][] scaledFlows = new double[numberOfSpeeds][];
     double[][] scaledHeads = new double[numberOfSpeeds][];
     double[][] scaledEfficiencies = new double[numberOfSpeeds][];

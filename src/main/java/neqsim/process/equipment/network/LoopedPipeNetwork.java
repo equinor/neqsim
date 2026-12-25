@@ -4547,6 +4547,33 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
   }
 
   /**
+   * Get the maximum number of hydraulic-property outer iterations.
+   *
+   * @return maximum iteration count
+   */
+  public int getCouplingMaxIterations() {
+    return couplingMaxIterations;
+  }
+
+  /**
+   * Get the outer coupling flow tolerance.
+   *
+   * @return maximum accepted edge flow change between outer iterations in kg/s
+   */
+  public double getCouplingFlowTolerance() {
+    return couplingFlowToleranceKgS;
+  }
+
+  /**
+   * Get the outer coupling pressure tolerance.
+   *
+   * @return maximum accepted node pressure change between outer iterations in Pa
+   */
+  public double getCouplingPressureTolerance() {
+    return couplingPressureTolerancePa;
+  }
+
+  /**
    * Get the most recent hydraulic-property coupling report.
    *
    * @return coupling report, or null before a coupled run
@@ -6307,7 +6334,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
    * @param fluid lift-gas or produced fluid
    * @return Sm3 gas per kg gas at 15 &deg;C and 1.01325 bara, or zero when there is no gas phase
    */
-  private static double standardGasSm3PerKgOfGas(SystemInterface fluid) {
+  static double standardGasSm3PerKgOfGas(SystemInterface fluid) {
     SystemInterface standard = fluid.clone();
     standard.setTemperature(288.15, "K");
     standard.setPressure(1.01325, "bara");
@@ -10622,13 +10649,12 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       this.density = density;
       headToPa = density * ("meter".equals(chart.getHeadUnit()) ? ThermodynamicConstantsInterface.gravity : 1000.0)
           * edge.getAvailability();
-      double densityFactor = chart.hasDensityCorrection() ? chart.getReferenceDensity() / density : 1.0;
       if (speed == 0.0) {
         shutoffPa = 0.0;
         flatCurveSlope = 1.0;
         return;
       }
-      shutoffPa = chart.getShutoffHead(speed) * densityFactor * headToPa;
+      shutoffPa = chart.getShutoffHead(speed) * headToPa;
       double referenceFlow = chart.getRepresentativeFlowRate(speed) * density / 3600.0;
       double secant = referenceFlow > 0.0 ? (shutoffPa - rise(referenceFlow)) / referenceFlow : 0.0;
       flatCurveSlope = Double.isFinite(secant) ? Math.max(1.0, secant) : 1.0;

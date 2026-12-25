@@ -313,6 +313,7 @@ public class HypothesisGenerator implements Serializable {
    */
   private void registerBuiltInHypotheses() {
     registerCompressorHypotheses();
+    registerDryGasSealHypotheses();
     registerPumpHypotheses();
     registerSeparatorHypotheses();
     registerHeatExchangerHypotheses();
@@ -485,6 +486,51 @@ public class HypothesisGenerator implements Serializable {
                 .addExpectedSignal("bearingtemperature|bearingtemp", ExpectedBehavior.INCREASE, 1.5,
                     "poor lubrication increases bearing temperature")
                 .addAction("Check lube oil pump and filters")));
+  }
+
+  /**
+   * Registers hypotheses for a compressor dry gas seal. The failure modes start with "Dry gas seal" because these
+   * faults concern the shaft seal support system and have no signature in the compressor performance calculation.
+   */
+  private void registerDryGasSealHypotheses() {
+    putBuilders("Compressor", Symptom.SEAL_FAILURE,
+        Arrays.asList(
+            Hypothesis.builder().name("Seal gas contaminated by liquid or solids")
+                .description("Condensation, hydrate or particles in the seal gas damage the primary seal faces")
+                .category(Hypothesis.Category.PROCESS).failureMode("Dry gas seal contamination").priorProbability(0.35)
+                .addExpectedSignal("primaryvent|sealleakage", ExpectedBehavior.INCREASE, 3.0,
+                    "damaged faces leak more to the primary vent")
+                .addExpectedSignal("sealgastemperature|sealgassupplytemperature", ExpectedBehavior.DECREASE, 2.0,
+                    "low seal gas temperature removes the margin to condensation")
+                .addExpectedSignal("filterdp|sealgasfilter", ExpectedBehavior.INCREASE, 2.0,
+                    "liquid or solids load the seal gas filter")
+                .addAction("Check seal gas dew point margin through the pressure drop to the seal cavity")
+                .addAction("Inspect seal gas filters and conditioning skid"),
+            Hypothesis.builder().name("Loss of seal gas supply pressure")
+                .description("Process gas migrates into the seal when the seal gas does not hold its pressure margin")
+                .category(Hypothesis.Category.PROCESS).failureMode("Dry gas seal supply").priorProbability(0.25)
+                .addExpectedSignal("sealgasdifferentialpressure|sealgasdp", ExpectedBehavior.LOW_LIMIT, 3.0,
+                    "supply to process differential pressure falls below its limit")
+                .addExpectedSignal("sealgasflow", ExpectedBehavior.DECREASE, 2.0, "less seal gas reaches the seal")
+                .addAction("Check seal gas supply source, booster and control valve"),
+            Hypothesis.builder().name("Primary seal face damage")
+                .description("Worn or damaged seal faces, for example after reverse rotation or slow roll")
+                .category(Hypothesis.Category.MECHANICAL).failureMode("Dry gas seal face damage").priorProbability(0.20)
+                .addExpectedSignal("primaryvent|sealleakage", ExpectedBehavior.HIGH_LIMIT, 3.0,
+                    "primary vent flow or pressure exceeds its alarm limit")
+                .addExpectedSignal("secondaryvent", ExpectedBehavior.INCREASE, 1.5,
+                    "the secondary seal takes a higher load")
+                .addAction("Trend primary vent flow against suction pressure and speed")
+                .addAction("Review start-up, shutdown and reverse rotation history"),
+            Hypothesis.builder().name("Separation seal or barrier gas failure")
+                .description("Lube oil migrates into the dry gas seal when the separation gas barrier is lost")
+                .category(Hypothesis.Category.MECHANICAL).failureMode("Dry gas seal separation barrier")
+                .priorProbability(0.15)
+                .addExpectedSignal("separationgas|barriergas|nitrogen", ExpectedBehavior.LOW_LIMIT, 3.0,
+                    "separation gas pressure or flow falls below its limit")
+                .addExpectedSignal("primaryvent|sealleakage", ExpectedBehavior.ANY_CHANGE, 1.0,
+                    "oil on the faces disturbs the leakage")
+                .addAction("Check separation gas supply and look for oil in the seal drains")));
   }
 
   /**

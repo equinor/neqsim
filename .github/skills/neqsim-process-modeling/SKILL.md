@@ -1,7 +1,7 @@
 ---
 name: neqsim-process-modeling
 description: "Process modeling and flowsheet construction patterns for NeqSim. USE WHEN: building executable NeqSim process simulations, ProcessSystem flowsheets, or runnable process models with streams, separators, compressors, heat exchangers, valves, pumps, distillation columns, recycles, adjusters, topology checks, result extraction, and engineering validation - for example a multi-stage gas compression train with intercooling, an HP/LP separation train, or a gas treatment unit."
-last_verified: "2026-12-20"
+last_verified: "2026-12-22"
 ---
 
 # NeqSim Process Modeling Skill
@@ -238,6 +238,13 @@ Both switches are re-applied by `run(UUID)`, `run_step(UUID)`,
 > fluid — `clone()` it; never share one fluid, phase or wrapper across threads.
 > Details: `docs/thermo/gerg2008_eoscg.md` ("Thread safety").
 
+## Unit Order Around a Recycle
+
+Add each unit after the units that feed it, and the `Recycle` last. In releases up to 3.32.0 a mixer added before its
+feed valves could give `solved() == true` with an open mass balance after a feed change (12.8 % in a small test case).
+Later versions confirm such loops with extra passes, at about twice the cost. For any version, check
+`products - feeds` before you use a recycle solution.
+
 ## Closing Feedback Loops Automatically (`makeRecycles`)
 
 Do **not** hand-write a tear stream (`Stream` clone + `Recycle`) per feedback
@@ -262,6 +269,9 @@ plant.setAutoRecycles(True)             # or let run()/runUntilConverged() do it
   (never pin `setAccelerationMethod(...)` — that sets `accelerationMethodExplicit` and
   disables the self-upgrade) plus an absolute flow tolerance at 1e-6 of the area's
   largest flow, so a near-zero leg converges on absolute change.
+- Condensate returns that flash off again in a hot separator converge slowly in the return
+  **flow**. Use `setAccelerationMethod(AccelerationMethod.WEGSTEIN)` with
+  `setFlowAcceleration(true)` there; Wegstein alone extrapolates only the composition.
 - Self-seeding (runs once when streams have no fluid) and idempotent — call order is
   not your problem, repeat calls insert nothing.
 - Only `Mixer` and `Manifold` inlets are tearable (`replaceStream(int, StreamInterface)`).
@@ -400,7 +410,7 @@ of percent.
 - `neqsim-input-validation` — pre-simulation physical bounds and component checks.
 - `neqsim-troubleshooting` — flash and process convergence recovery.
 - `neqsim-process-extraction` — JSON builder and route extraction from documents.
-  For `SimpleTEGAbsorber`, list wet gas then lean solvent in `inlets`; use
+  For `SimpleTEGAbsorber` and `SimpleAmineAbsorber`, list gas then lean solvent in `inlets`; use
   `gasOut` and `liquidOut`. Column `condenserTemperature` and `reboilerTemperature`
   accept kelvin or a value/unit pair such as `[200, "C"]`.
 - `neqsim-notebook-patterns` — executable notebook structure and devtools setup.
@@ -415,7 +425,10 @@ of percent.
 
 After `ProcessSystem.runUntilConverged(n)`, inspect `getRunStatus().isConverged()`
 and `getOpenRecycles()`. `RunStatus.isSuccess()` means execution did not fail;
-it does not prove numerical convergence. The status also names open loops,
+it does not prove numerical convergence. Check `isMassBalanceClosed()` too:
+`getMassImbalances()` names units that lose or create mass although the run
+succeeded. `getLastRunDiagnostics().getTearStreams()` gives the residual history
+and the limiting variable of each recycle. The status also names open loops,
 reports their count, the full-process pass count and a termination reason.
 Never accept repeated mass-balance values as a convergence criterion while loops
 remain open. Separator constraints expose `getRawValue()`, `getDesignLimit()`,

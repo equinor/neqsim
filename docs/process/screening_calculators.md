@@ -177,11 +177,18 @@ loss.
 
 ## Thermowell strength
 
-`ThermowellDesignCalculator` screens an intrusive thermowell against the four
-ASME PTC 19.3 TW-2016 acceptance checks (frequency limit, dynamic stress,
-static stress, hydrostatic limit), with process density, velocity, viscosity,
-and pressure taken directly from a NeqSim fluid. `calcAll()` runs all four
-checks; the older TW-1974 frequency-limit basis is available as a fallback.
+`ThermowellDesignCalculator` screens a straight or tapered thermowell against the
+four ASME PTC 19.3 TW acceptance checks (frequency limit, dynamic stress, static
+stress, external pressure). The permitted frequency ratio is 0.8 when in-line
+resonance is suppressed or its cyclic stress is tolerable, otherwise 0.4.
+`calcAll()` runs all four checks. Stepped shanks, flange rating, material
+de-rating and slug loads are not covered.
+
+To let a thermowell limit production, register it on a pipe with
+`pipe.registerThermowell("TW-101", calculator)`. The pipe then has the hard
+constraints `thermowellFrequency:TW-101` and `thermowellStress:TW-101`, evaluated
+at the pipe outlet conditions. Pipes without a registered thermowell are
+unaffected.
 
 ---
 

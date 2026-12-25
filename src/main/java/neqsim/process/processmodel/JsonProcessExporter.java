@@ -11,6 +11,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.absorber.SimpleAbsorber;
+import neqsim.process.equipment.absorber.SimpleAmineAbsorber;
+import neqsim.process.equipment.absorber.SimpleAmineRegenerator;
 import neqsim.process.equipment.absorber.SimpleTEGAbsorber;
 import neqsim.process.equipment.absorber.WaterStripperColumn;
 import neqsim.process.equipment.compressor.AntiSurge;
@@ -615,6 +617,12 @@ public class JsonProcessExporter {
       List<StreamInterface> outlets = unit.getOutletStreams();
       if (outlets != null && !outlets.isEmpty() && outlets.get(0) != null) {
         streamRefMap.put(outlets.get(0), name + ".outlet");
+        for (StreamInterface outlet : outlets.subList(1, outlets.size())) {
+          String port = outlet == null ? null : JsonStreamConnections.portOf(unit, outlet);
+          if (port != null) {
+            streamRefMap.putIfAbsent(outlet, name + "." + port);
+          }
+        }
       }
     }
   }
@@ -1001,10 +1009,10 @@ public class JsonProcessExporter {
     } else if (unit instanceof HeatExchanger || unit instanceof MultiStreamHeatExchangerInterface) {
       exportHeatExchangerInlets(json, unit);
     } else {
-      // Single-inlet equipment — resolve inlet stream reference. Columns and recycles accept several inlets
-      // (feeds, tear streams) that the builder attaches one by one, so all of them are exported.
+      // Resolve the inlet references. Units that accept several inlets, such as columns, separators, absorbers and
+      // recycles, are exported with all of them.
       List<StreamInterface> inlets = getInletStreams(unit);
-      boolean multiInlet = unit instanceof DistillationColumn || unit instanceof Recycle;
+      boolean multiInlet = JsonStreamConnections.takesSeveralFeeds(unit);
       JsonArray inletRefs = new JsonArray();
       for (StreamInterface inlet : inlets) {
         String ref = streamRefMap.get(inlet);
@@ -1060,6 +1068,9 @@ public class JsonProcessExporter {
     // as their concrete type instead of being collapsed to a plain Separator.
     if (unit instanceof SimpleTEGAbsorber) {
       return "SimpleTEGAbsorber";
+    }
+    if (unit instanceof SimpleAmineAbsorber) {
+      return "SimpleAmineAbsorber";
     }
     if (unit instanceof WaterStripperColumn) {
       return "WaterStripperColumn";
@@ -1310,6 +1321,8 @@ public class JsonProcessExporter {
       props.addProperty("percentValveOpening", valve.getPercentValveOpening());
     } else if (unit instanceof DistillationColumn) {
       exportDistillationColumnProperties((DistillationColumn) unit, props);
+    } else if (unit instanceof SimpleAmineAbsorber || unit instanceof SimpleAmineRegenerator) {
+      exportAmineProperties(unit, props);
     } else if (unit instanceof Separator) {
       Separator separator = (Separator) unit;
       if (separator.getInternalDiameter() > 0.0) {
@@ -1441,6 +1454,9 @@ public class JsonProcessExporter {
       if (accelerationMethod != null) {
         props.addProperty("accelerationMethod", accelerationMethod.name());
       }
+      if (recycle.isFlowAcceleration()) {
+        props.addProperty("flowAcceleration", true);
+      }
       props.addProperty("wegsteinQMin", recycle.getWegsteinQMin());
       props.addProperty("wegsteinQMax", recycle.getWegsteinQMax());
       props.addProperty("wegsteinDelayIterations", recycle.getWegsteinDelayIterations());
@@ -1514,6 +1530,31 @@ public class JsonProcessExporter {
     }
 
     return props.size() > 0 ? props : null;
+  }
+
+  /**
+   * Exports the settings that decide the result of the amine units. A rebuilt unit would otherwise use the defaults.
+   *
+   * @param unit amine absorber or regenerator
+   * @param props exported properties
+   */
+  private void exportAmineProperties(ProcessEquipmentInterface unit, JsonObject props) {
+    if (unit instanceof SimpleAmineAbsorber) {
+      SimpleAmineAbsorber absorber = (SimpleAmineAbsorber) unit;
+      props.addProperty("amineType", absorber.getAmineType());
+      props.addProperty("amineConcentrationWtPct", absorber.getAmineConcentrationWtPct());
+      props.addProperty("CO2RemovalEfficiency", absorber.getCO2RemovalEfficiency());
+      props.addProperty("H2SRemovalEfficiency", absorber.getH2SRemovalEfficiency());
+      return;
+    }
+    SimpleAmineRegenerator regenerator = (SimpleAmineRegenerator) unit;
+    props.addProperty("amineType", regenerator.getAmineType());
+    props.addProperty("amineConcentrationWtPct", regenerator.getAmineConcentrationWtPct());
+    props.addProperty("leanLoadingTarget", regenerator.getLeanLoadingTarget());
+    props.addProperty("regenerationEfficiency", regenerator.getRegenerationEfficiency());
+    props.addProperty("reboilerTemperatureC", regenerator.getReboilerTemperatureC());
+    props.addProperty("condenserTemperatureC", regenerator.getCondenserTemperatureC());
+    props.addProperty("strippingSteamMolRatio", regenerator.getStrippingSteamMolRatio());
   }
 
   /**
@@ -1716,7 +1757,8 @@ public class JsonProcessExporter {
   }
 
   /**
-   * Exports the tray layout, feed trays, pressures and condenser/reboiler specifications of a distillation column.
+   * Exports the tray layout, solver, feed trays, pressures and condenser/reboiler specifications of a distillation
+   * column.
    *
    * @param column the column to export
    * @param props the property object to add to
@@ -1726,6 +1768,10 @@ public class JsonProcessExporter {
     props.addProperty("numberOfTrays", localTrays);
     props.addProperty("hasReboiler", column.hasReboiler());
     props.addProperty("hasCondenser", column.hasCondenser());
+    // The default solver is left out, so definitions that never named a solver stay unchanged.
+    if (column.getSolverType() != DistillationColumn.SolverType.DIRECT_SUBSTITUTION) {
+      props.addProperty("solverType", column.getSolverType().name());
+    }
     if (column.getTopPressure() > 0.0) {
       props.addProperty("topPressure", column.getTopPressure());
     }

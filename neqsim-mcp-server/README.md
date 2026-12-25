@@ -297,7 +297,7 @@ code-level `enforceAccess()` — returns structured error JSON, not a silent ski
 | Tool                            | Description                                                                                                                                          |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `runPVT`                      | PVT lab experiments (CME, CVD, DL, separator, swelling, GOR)                                                                                         |
-| `runPipeline`                 | Multiphase pipeline flow (Beggs & Brill)                                                                                                             |
+| `runPipeline`                 | Multiphase pipeline flow (Beggs & Brill or two-fluid) with heat transfer to the surroundings and profiles                                            |
 | `runFlowAssurance`            | Hydrate, wax, asphaltene, corrosion, erosion, cooldown, emulsion                                                                                     |
 | `runChemistry`                | Pitzer qualification, activity-consistent single/competing scale equilibrium, screening scale, corrosion, inhibitors, and scavengers        |
 | `runWaterHammer`              | Water/liquid-hammer screening for valve closure, pump trip, and check-valve scenarios                                                                |
@@ -327,6 +327,29 @@ code-level `enforceAccess()` — returns structured error JSON, not a silent ski
 | `runHazopScenario`            | Quantify a single HAZOP deviation (node + guide-word/parameter) against a process simulation                                                         |
 | `runBarrierRegister`          | Evidence-linked PSF/SCE barrier register handoffs                                                                                                    |
 | `runSafetySystemPerformance`  | Active/passive safety-system performance analysis with quantitative SIL/PFD bridge                                                                   |
+
+### Capacity study: how far can the rate go, and what stops it?
+
+`runParametricStudy` sizes the equipment at the base case when `baseProcess` holds
+`"autoSizing": {"enabled": true, "safetyFactor": 1.2}`, and holds those sizes while the
+inputs are swept. Supplied dimensions, compressor charts and valve Cv values are kept.
+
+```json
+{
+  "baseProcess": {"autoSizing": {"enabled": true}, "fluid": {}, "process": []},
+  "sweeps": [{"address": "feed.flowRate", "unit": "kg/hr", "from": 80000, "to": 140000, "steps": 7}]
+}
+```
+
+Each case has a `utilization` object with the percentage and limiting constraint per
+unit and the `bottleneck`. With one swept input, `capacityLimit` gives the highest
+sampled value with every unit at or below 100 % and what stops the next one. Values are
+not interpolated, so refine the sweep around the limit. Generated sizes and compressor
+maps are screening estimates. Repeated `runProcess` calls with `autoSizing` size the
+equipment again for each rate and cannot show a bottleneck.
+
+`runProcess` warns with `EQUIPMENT_NOT_SIZED` when a separator or compressor has no
+design basis, because its utilization is then not meaningful.
 
 ---
 
@@ -851,7 +874,7 @@ NEQSIM_MCP_ADMIN_TOKEN=<secret> \
 NEQSIM_MCP_ALLOWED_ORIGINS=https://copilotstudio.microsoft.com \
 QUARKUS_OIDC_AUTH_SERVER_URL=https://login.microsoftonline.com/<tenant-id>/v2.0 \
 QUARKUS_OIDC_CLIENT_ID=<client-id> \
-java -jar target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar
+java -jar target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar
 ```
 
 Never widen the CORS allowlist to `*` — it is the Origin gate that prevents
@@ -890,30 +913,34 @@ If you want to build from source (for development or to use the latest unrelease
 ```bash
 cd neqsim-mcp-server
 
-# Linux / macOS (use public release version)
+# Linux / macOS (use the revision from the server POM)
 ../mvnw package -DskipTests -Dmaven.javadoc.skip=true
 
-# Linux / macOS (use local SNAPSHOT — matches parent pom revision)
+# Linux / macOS (use the local reactor revision)
 ../mvnw package -DskipTests -Dmaven.javadoc.skip=true -Plocal-dev
 
 # Windows
 ..\mvnw.cmd package -DskipTests "-Dmaven.javadoc.skip=true"
 
-# Windows (local SNAPSHOT)
+# Windows (local reactor revision)
 ..\mvnw.cmd package -DskipTests "-Dmaven.javadoc.skip=true" -Plocal-dev
 ```
 
 > **Tip:** The `-Plocal-dev` profile resolves NeqSim from Maven's configured local
-> repository using the SNAPSHOT version, so you can test MCP server changes
+> repository using the configured revision, so you can test MCP server changes
 > against unreleased NeqSim core changes without publishing a release.
 
-This produces: `target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar` (~55 MB).
+This produces: `target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar`.
+The runner filename uses the MCP POM's version. Combined core and MCP releases
+use exactly the same version; a separately dispatched MCP release may use a
+higher patch version on the same core major/minor line. Prerelease images do not
+replace the stable `latest` tag.
 
 **3. Verify the server works:**
 
 ```bash
 echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1.0.0"}}}' \
-  | java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dquarkus.profile=stdio -jar target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar 2>/dev/null
+  | java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dquarkus.profile=stdio -jar target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar 2>/dev/null
 ```
 
 **4. Run the comprehensive test suite:**
@@ -925,7 +952,7 @@ python tests/protocol/test_mcp_server.py
 **5. (Optional) Test with MCP Inspector:**
 
 ```bash
-npx @modelcontextprotocol/inspector java -jar target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar
+npx @modelcontextprotocol/inspector java -jar target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar
 ```
 
 ---
@@ -942,7 +969,7 @@ For other clients, use the same config snippets from [Connect to Your LLM](#conn
 replacing the jar path with your local build output:
 
 ```
-target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar
+target/neqsim-mcp-server-4.0.0-alpha.1-runner.jar
 ```
 
 ---

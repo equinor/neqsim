@@ -17,6 +17,7 @@ import neqsim.process.equipment.network.LoopedPipeNetwork.NetworkPipe;
 import neqsim.process.equipment.network.LoopedPipeNetwork.PipeModelType;
 import neqsim.process.equipment.network.LoopedPipeNetwork.SolverType;
 import neqsim.process.equipment.network.LoopedPipeNetwork.TubingModel;
+import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
@@ -43,7 +44,8 @@ import neqsim.thermo.system.SystemSrkEos;
  * {
  *   "fluid": {"model": "SRK", "temperature_C": 80.0, "pressure_bara": 250.0,
  *             "components": {"methane": 0.45, "n-heptane": 0.30, "nC10": 0.25}},
- *   "settings": {"tolerance_Pa": 100.0, "maxIterations": 100},
+ *   "settings": {"tolerance_Pa": 100.0, "maxIterations": 100, "couplingFlowTolerance_kg_s": 0.02,
+ *     "couplingPressureTolerance_Pa": 2000.0, "couplingMaxIterations": 20},
  *   "nodes": [
  *     {"name": "W1 reservoir", "type": "source", "pressure_bara": 260.0, "elevation_m": -2850.0},
  *     {"name": "W1 bottomhole", "type": "junction", "elevation_m": -2850.0},
@@ -187,6 +189,9 @@ public final class WellNetworkJsonSolver {
     LoopedPipeNetwork network = new LoopedPipeNetwork(name);
     network.setFluidTemplate(createFluid(definition.getAsJsonObject("fluid")));
     network.setSolverType(SolverType.NEWTON_RAPHSON);
+    if (definition.has("liftGas")) {
+      network.setLiftGasFluid(createFluid(definition.getAsJsonObject("liftGas")));
+    }
 
     JsonObject settings = definition.has("settings") ? definition.getAsJsonObject("settings") : new JsonObject();
     if (settings.has("timeout_ms")) {
@@ -200,6 +205,7 @@ public final class WellNetworkJsonSolver {
     network.setMaxIterations(settings.has("maxIterations") && !settings.get("maxIterations").isJsonNull()
         ? positiveInteger(settings, "maxIterations")
         : DEFAULT_MAX_ITERATIONS);
+    configureCoupling(network, settings);
     boolean thermal = settings.has("thermal") && settings.get("thermal").getAsBoolean();
     boolean compositional = settings.has("compositional") && settings.get("compositional").getAsBoolean();
 
@@ -314,6 +320,88 @@ public final class WellNetworkJsonSolver {
   }
 
   /**
+   * Add one tubing element with a correlation or a VFPPROD table, and optional gas lift.
+   *
+   * @param network network under construction, with the lift gas already set
+   * @param element tubing definition
+   * @param from bottomhole node name
+   * @param to wellhead node name
+   * @param name element name
+   * @return the created element
+   * @throws IllegalArgumentException if fields are missing, invalid or do not work together
+   */
+  private static NetworkPipe addTubing(LoopedPipeNetwork network, JsonObject element, String from, String to,
+      String name) {
+    String where = "tubing '" + name + "'";
+    TubingModel model = element.has("model")
+        ? TubingModel.valueOf(element.get("model").getAsString().toUpperCase(Locale.ROOT))
+        : TubingModel.SIMPLIFIED;
+    boolean lifted = element.has("gasLiftRate_kg_hr") || element.has("gasLiftRate_Sm3_day");
+    if (element.has("gasLiftDepth_m") && !lifted) {
+      throw new IllegalArgumentException(where + " has gasLiftDepth_m but no gas-lift rate");
+    }
+    if (element.has("vfpTable") != (model == TubingModel.VFP_TABLE)) {
+      throw new IllegalArgumentException(where + " needs both model VFP_TABLE and vfpTable, or none of them");
+    }
+    if (model == TubingModel.VFP_TABLE) {
+      if (lifted) {
+        throw new IllegalArgumentException(
+            where + ": a VFP table has one fixed lift quantity. Use a table made for the gas-lift rate");
+      }
+      return network.addTubingVfp(from, to, name,
+          neqsim.process.equipment.pipeline.VfpTable.fromString(text(element, "vfpTable", where)));
+    }
+    require(element, "length_m", where);
+    require(element, "diameter_m", where);
+    double length = finiteNumber(element, "length_m");
+    NetworkPipe tubing = network.addTubing(from, to, name, length, finiteNumber(element, "diameter_m"),
+        number(element, "inclination_deg", 90.0), model);
+    if (lifted) {
+      if (model == TubingModel.SIMPLIFIED) {
+        throw new IllegalArgumentException(where + ": gas lift needs a correlation model, for example HAGEDORN_BROWN");
+      }
+      network.setGasLift(name, gasLiftRate(network, element, where));
+      if (element.has("gasLiftDepth_m")) {
+        double depth = finiteNumber(element, "gasLiftDepth_m");
+        if (!(depth > 0.0 && depth <= length)) {
+          throw new IllegalArgumentException(where + ": gasLiftDepth_m must be above 0 and not above length_m");
+        }
+        tubing.setGasLiftInjectionDepth(depth);
+      }
+    }
+    return tubing;
+  }
+
+  /**
+   * Read the gas-lift rate of a tubing element.
+   *
+   * @param network network with the lift gas already set
+   * @param element tubing definition
+   * @param where description used in error texts
+   * @return lift-gas rate in kg/hr
+   * @throws IllegalArgumentException if the rate is negative, given twice or cannot be converted to mass
+   */
+  private static double gasLiftRate(LoopedPipeNetwork network, JsonObject element, String where) {
+    boolean standard = element.has("gasLiftRate_Sm3_day");
+    if (standard && element.has("gasLiftRate_kg_hr")) {
+      throw new IllegalArgumentException(where + ": give gasLiftRate_kg_hr or gasLiftRate_Sm3_day, not both");
+    }
+    double rate = finiteNumber(element, standard ? "gasLiftRate_Sm3_day" : "gasLiftRate_kg_hr");
+    if (rate < 0.0) {
+      throw new IllegalArgumentException(where + ": the gas-lift rate must not be negative");
+    }
+    if (!standard) {
+      return rate;
+    }
+    SystemInterface liftGas = network.getLiftGasFluid();
+    double volumePerKg = liftGas == null ? 0.0 : LoopedPipeNetwork.standardGasSm3PerKgOfGas(liftGas);
+    if (!(volumePerKg > 0.0)) {
+      throw new IllegalArgumentException(where + ": gasLiftRate_Sm3_day needs a top-level liftGas that is gas at 15 C");
+    }
+    return rate / volumePerKg / 24.0;
+  }
+
+  /**
    * Add one element to the network.
    *
    * @param network network being built
@@ -337,13 +425,7 @@ public final class WellNetworkJsonSolver {
             false);
       }
     } else if ("tubing".equals(type)) {
-      require(element, "length_m", where);
-      require(element, "diameter_m", where);
-      TubingModel model = element.has("model")
-          ? TubingModel.valueOf(element.get("model").getAsString().toUpperCase(Locale.ROOT))
-          : TubingModel.SIMPLIFIED;
-      created = network.addTubing(from, to, name, finiteNumber(element, "length_m"),
-          finiteNumber(element, "diameter_m"), number(element, "inclination_deg", 90.0), model);
+      created = addTubing(network, element, from, to, name);
     } else if ("choke".equals(type)) {
       require(element, "kv", where);
       created = network.addChoke(from, to, name, finiteNumber(element, "kv"),
@@ -380,12 +462,82 @@ public final class WellNetworkJsonSolver {
   }
 
   /**
+   * Apply the optional settings of the outer loop that couples hydraulics with fluid properties.
+   *
+   * @param network network to configure
+   * @param settings settings object of the definition
+   * @throws IllegalArgumentException if a tolerance is not positive and finite or the iteration limit is not a positive
+   * integer
+   */
+  private static void configureCoupling(LoopedPipeNetwork network, JsonObject settings) {
+    double flowTolerance = number(settings, "couplingFlowTolerance_kg_s", network.getCouplingFlowTolerance());
+    double pressureTolerance = number(settings, "couplingPressureTolerance_Pa", network.getCouplingPressureTolerance());
+    if (flowTolerance <= 0.0) {
+      throw new IllegalArgumentException("couplingFlowTolerance_kg_s must be positive");
+    }
+    if (pressureTolerance <= 0.0) {
+      throw new IllegalArgumentException("couplingPressureTolerance_Pa must be positive");
+    }
+    network.setCouplingTolerances(flowTolerance, pressureTolerance);
+    if (settings.has("couplingMaxIterations") && !settings.get("couplingMaxIterations").isJsonNull()) {
+      network.setCouplingMaxIterations(positiveInteger(settings, "couplingMaxIterations"));
+    }
+  }
+
+  /**
+   * Report the outer coupling loop with its residuals, tolerances and the criteria that were not met.
+   *
+   * @param network solved network
+   * @param coupled coupling report of the latest run
+   * @return coupling evidence for the result
+   */
+  private static JsonObject coupling(LoopedPipeNetwork network, NetworkCouplingReport coupled) {
+    JsonObject evidence = new JsonObject();
+    evidence.addProperty("converged", coupled.isConverged());
+    evidence.addProperty("outerIterations", coupled.getOuterIterations());
+    evidence.addProperty("couplingMaxIterations", network.getCouplingMaxIterations());
+    addFinite(evidence, "flowResidual_kg_s", coupled.getMaxFlowResidualKgS());
+    evidence.addProperty("couplingFlowTolerance_kg_s", network.getCouplingFlowTolerance());
+    addFinite(evidence, "pressureResidual_Pa", coupled.getMaxPressureResidualPa());
+    evidence.addProperty("couplingPressureTolerance_Pa", network.getCouplingPressureTolerance());
+    addFinite(evidence, "temperatureResidual_K", coupled.getMaxTemperatureResidualK());
+    JsonArray unmet = new JsonArray();
+    if (!coupled.isHydraulicConverged()) {
+      unmet.add("hydraulic");
+    }
+    if (coupled.getCompositionReport() != null && !coupled.getCompositionReport().isConverged()) {
+      unmet.add("compositionAndTemperature");
+    }
+    if (!(coupled.getMaxFlowResidualKgS() <= network.getCouplingFlowTolerance())) {
+      unmet.add("couplingFlow");
+    }
+    if (!(coupled.getMaxPressureResidualPa() <= network.getCouplingPressureTolerance())) {
+      unmet.add("couplingPressure");
+    }
+    evidence.add("unmetCriteria", unmet);
+    return evidence;
+  }
+
+  /**
+   * Add a number to a result when it is finite. Strict JSON has no representation of NaN and infinity.
+   *
+   * @param target result object
+   * @param key property name
+   * @param value value to add
+   */
+  private static void addFinite(JsonObject target, String key, double value) {
+    if (Double.isFinite(value)) {
+      target.addProperty(key, value);
+    }
+  }
+
+  /**
    * Create a fluid from its JSON definition.
    *
-   * @param fluid definition with {@code components}; optional {@code model} (SRK, PR or CPA), {@code temperature_C},
-   * {@code pressure_bara} and {@code multiPhaseCheck}
+   * @param fluid definition with {@code components}; optional {@code tbpFractions}, {@code model} (SRK, PR or CPA),
+   * {@code temperature_C}, {@code pressure_bara} and {@code multiPhaseCheck}
    * @return initialized fluid with the classic mixing rule, or mixing rule 10 for CPA
-   * @throws IllegalArgumentException if the model is unsupported or no component is given
+   * @throws IllegalArgumentException if the model is unsupported, no component is given or a cut is invalid
    */
   private static SystemInterface createFluid(JsonObject fluid) {
     require(fluid, "components", "fluid");
@@ -409,6 +561,7 @@ public final class WellNetworkJsonSolver {
     for (Map.Entry<String, JsonElement> component : components.entrySet()) {
       system.addComponent(component.getKey(), finiteNumber(components, component.getKey()));
     }
+    addPetroleumCuts(system, fluid, model);
     if ("CPA".equals(model)) {
       system.setMixingRule(10);
     } else {
@@ -417,6 +570,41 @@ public final class WellNetworkJsonSolver {
     system.setMultiPhaseCheck(!fluid.has("multiPhaseCheck") || fluid.get("multiPhaseCheck").getAsBoolean());
     system.init(0);
     return system;
+  }
+
+  /**
+   * Add the TBP fractions of a fluid definition, in the format of the {@code runProcess} fluid block.
+   *
+   * @param system fluid with the light components
+   * @param fluid fluid definition; {@code moleFraction} of each cut is on the same basis as {@code components}
+   * @param model equation of state, SRK, PR or CPA
+   * @throws IllegalArgumentException if a cut is invalid or the definition uses another petroleum format
+   */
+  private static void addPetroleumCuts(SystemInterface system, JsonObject fluid, String model) {
+    for (String key : new String[] {"plusFraction", "characterizedComponents", "e300", "e300FilePath"}) {
+      if (fluid.has(key)) {
+        throw new IllegalArgumentException("A network fluid does not support " + key + "; use tbpFractions");
+      }
+    }
+    if (!fluid.has("tbpFractions")) {
+      return;
+    }
+    system.getCharacterization().setTBPModel("PR".equals(model) ? "PedersenPR" : "PedersenSRK");
+    for (JsonElement item : fluid.getAsJsonArray("tbpFractions")) {
+      JsonObject cut = item.getAsJsonObject();
+      String name = text(cut, "name", "tbpFractions entry").replaceFirst("[+]$", "");
+      for (String key : new String[] {"moleFraction", "molarMass_kg_mol", "density_g_cm3"}) {
+        require(cut, key, "cut '" + name + "'");
+        if (finiteNumber(cut, key) <= 0.0) {
+          throw new IllegalArgumentException(key + " of cut '" + name + "' must be positive");
+        }
+      }
+      if (name.isEmpty() || system.hasComponent(name + "_PC")) {
+        throw new IllegalArgumentException("Cut names must be unique and nonempty: '" + name + "'");
+      }
+      system.addTBPfraction(name, finiteNumber(cut, "moleFraction"), finiteNumber(cut, "molarMass_kg_mol"),
+          finiteNumber(cut, "density_g_cm3"));
+    }
   }
 
   /**
@@ -447,6 +635,10 @@ public final class WellNetworkJsonSolver {
       result.addProperty("msPerIteration", (double) elapsedMs / iterations);
     }
     Map<String, Double> densityByNode = new LinkedHashMap<>();
+    NetworkCouplingReport couplingReport = network.getNetworkCouplingReport();
+    if (couplingReport != null) {
+      result.add("coupling", coupling(network, couplingReport));
+    }
     if (!converged) {
       result.addProperty("code", "NETWORK_NOT_CONVERGED");
       result.addProperty("largestHeadResidualElement", network.residualElement());
@@ -542,6 +734,13 @@ public final class WellNetworkJsonSolver {
           warnings
               .add("Tubing '" + name + "' did not use its selected lift correlation: " + pipe.getTubingModelStatus());
         }
+        if (String.valueOf(pipe.getTubingModelStatus()).endsWith("_EXTRAPOLATED")) {
+          warnings.add("Tubing '" + name + "' is outside the axes of its VFP table");
+        }
+        if (pipe.getGasLiftRate() > 0.0) {
+          element.addProperty("gasLiftRate_kg_hr", pipe.getGasLiftRate() * 3600.0);
+          warnings.add("Lift gas of '" + name + "' acts in the tubing only. Rates and downstream pipes exclude it");
+        }
       } else if (type == NetworkElementType.CHOKE) {
         element.addProperty("status", pipe.getChokeModelStatus());
       } else {
@@ -559,7 +758,9 @@ public final class WellNetworkJsonSolver {
       if (sources.contains(pipe.getToNode())) {
         inflow -= pipe.getFlowRate();
       }
-      if (type == NetworkElementType.TUBING || type == NetworkElementType.PIPE) {
+      // A VFP element has no real diameter, so it gets no velocity.
+      boolean table = type == NetworkElementType.TUBING && pipe.getTubingModel() == TubingModel.VFP_TABLE;
+      if ((type == NetworkElementType.TUBING || type == NetworkElementType.PIPE) && !table) {
         addVelocity(network, pipe, element, warnings, densityByNode);
         if (Double.isFinite(pipe.getLiquidHoldup()) && pipe.getLiquidHoldup() > 0.0 && pipe.getLiquidHoldup() <= 1.0) {
           element.addProperty("liquidHoldup", pipe.getLiquidHoldup());
@@ -737,10 +938,24 @@ public final class WellNetworkJsonSolver {
     fluid.addProperty("pressure", stream.getPressure("bara"));
     JsonObject composition = new JsonObject();
     SystemInterface system = stream.getFluid();
+    JsonArray cuts = new JsonArray();
     for (int i = 0; i < system.getNumberOfComponents(); i++) {
-      composition.addProperty(system.getComponent(i).getComponentName(), system.getComponent(i).getz());
+      ComponentInterface component = system.getComponent(i);
+      if (component.isIsTBPfraction()) {
+        JsonObject cut = new JsonObject();
+        cut.addProperty("name", component.getComponentName().replaceFirst("_PC$", ""));
+        cut.addProperty("moleFraction", component.getz());
+        cut.addProperty("molarMass_kg_mol", component.getMolarMass());
+        cut.addProperty("density_g_cm3", component.getNormalLiquidDensity());
+        cuts.add(cut);
+      } else {
+        composition.addProperty(component.getComponentName(), component.getz());
+      }
     }
     fluid.add("components", composition);
+    if (cuts.size() > 0) {
+      fluid.add("tbpFractions", cuts);
+    }
     JsonObject process = new JsonObject();
     process.add("fluid", fluid);
     JsonArray rate = new JsonArray();

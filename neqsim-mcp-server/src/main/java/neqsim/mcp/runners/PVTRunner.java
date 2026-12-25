@@ -1,9 +1,11 @@
 package neqsim.mcp.runners;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -13,10 +15,13 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
+import neqsim.physicalproperties.PhysicalPropertyType;
+import neqsim.pvtsimulation.simulation.BasePVTsimulation;
 import neqsim.pvtsimulation.simulation.ConstantMassExpansion;
 import neqsim.pvtsimulation.simulation.ConstantVolumeDepletion;
 import neqsim.pvtsimulation.simulation.DifferentialLiberation;
 import neqsim.pvtsimulation.simulation.GOR;
+import neqsim.pvtsimulation.simulation.SaturationPointType;
 import neqsim.pvtsimulation.simulation.SaturationPressure;
 import neqsim.pvtsimulation.simulation.SaturationTemperature;
 import neqsim.pvtsimulation.simulation.SeparatorTest;
@@ -50,10 +55,36 @@ public class PVTRunner {
       .unmodifiableList(Arrays.asList("CME", "CVD", "differentialLiberation", "saturationPressure",
           "saturationTemperature", "separatorTest", "swellingTest", "GOR", "viscosity"));
 
+  /** Accepted values of the 'model' field. */
+  private static final List<String> SUPPORTED_MODELS = Collections
+      .unmodifiableList(Arrays.asList("SRK", "PR", "CPA", "GERG2008", "PCSAFT", "UMRPRU"));
+
+  /** Results that must be present and finite in every row before an experiment may be reported as completed. */
+  private static final Map<String, List<String>> REQUIRED_RESULTS = requiredResults();
+
   /**
    * Private constructor — all methods are static.
    */
   private PVTRunner() {
+  }
+
+  /**
+   * Lists the results without which an experiment has no answer. Results that may be missing for a physical reason,
+   * such as oil properties where there is no oil, are not listed.
+   *
+   * @return result names for each experiment
+   */
+  private static Map<String, List<String>> requiredResults() {
+    Map<String, List<String>> required = new HashMap<>();
+    required.put("CME", Arrays.asList("density", "Zgas"));
+    required.put("CVD", Arrays.asList("Zmix", "cummulativeMolePercDepleted"));
+    required.put("differentialLiberation", Arrays.asList("Bo", "Rs", "oilDensity"));
+    required.put("saturationPressure", Arrays.asList("saturationPressure_bara"));
+    required.put("saturationTemperature", Arrays.asList("saturationTemperature_K"));
+    required.put("separatorTest", Arrays.asList("GOR", "Bo", "totalGOR", "stockTankOilDensity"));
+    required.put("swellingTest", Arrays.asList("saturationPressures_bara", "relativeOilVolume"));
+    required.put("GOR", Arrays.asList("GOR", "Bo"));
+    return Collections.unmodifiableMap(required);
   }
 
   /**
@@ -113,7 +144,10 @@ public class PVTRunner {
     }
 
     // --- Parse model ---
-    String model = input.has("model") ? input.get("model").getAsString().toUpperCase() : "SRK";
+    String model = input.has("model") ? input.get("model").getAsString().trim().toUpperCase(Locale.ROOT) : "SRK";
+    if (!SUPPORTED_MODELS.contains(model)) {
+      return errorJson("UNKNOWN_MODEL", "Unknown thermodynamic model: " + model, "Use one of: " + SUPPORTED_MODELS);
+    }
 
     // --- Parse mixing rule ---
     String mixingRule = FluidDefaults.resolveMixingRule(input, model);
@@ -157,20 +191,23 @@ public class PVTRunner {
     }
 
     try {
+      // The experiments change the fluid they receive.
+      SystemInterface reservoirFluid = fluid.clone();
       JsonObject result = new JsonObject();
       result.addProperty("status", "success");
       result.addProperty("experiment", experiment);
 
       JsonObject data;
+      List<String> warnings = new ArrayList<>();
       switch (experiment) {
       case "CME":
-        data = runCME(fluid, temperatureK, pressures);
+        data = runCME(fluid, temperatureK, pressures, warnings);
         break;
       case "CVD":
-        data = runCVD(fluid, temperatureK, pressures);
+        data = runCVD(fluid, temperatureK, pressures, warnings);
         break;
       case "differentialLiberation":
-        data = runDL(fluid, temperatureK, pressures);
+        data = runDL(fluid, temperatureK, pressures, warnings);
         break;
       case "saturationPressure":
         data = runSaturationPressure(fluid);
@@ -180,6 +217,9 @@ public class PVTRunner {
         break;
       case "separatorTest":
         data = runStages(fluid, config, true);
+        if (input.has("temperature") || input.has("temperature_C")) {
+          addSaturationOil(data, reservoirFluid, warnings);
+        }
         break;
       case "swellingTest":
         data = runSwellingTest(fluid, config);
@@ -199,14 +239,16 @@ public class PVTRunner {
       if (pressures != null) {
         data.add("pressures_bara", toJsonArray(pressures));
       }
+      requireResults(data, experiment);
       result.add("data", data);
+      result.add("warnings", GSON.toJsonTree(warnings));
 
       // Provenance
       ResultProvenance provenance = new ResultProvenance();
       provenance.setThermodynamicModel(model);
       provenance.setMixingRule(mixingRule);
       provenance.setCalculationType("PVT " + experiment);
-      provenance.setConverged(true);
+      provenance.setConverged(warnings.isEmpty());
       provenance.setComputationTimeMs(System.currentTimeMillis() - startTime);
       provenance.setBenchmarkTrustLevel(BenchmarkTrust.getMaturityLevel("runPVT"));
       provenance.addValidationPassed("pvt_experiment_completed");
@@ -214,13 +256,96 @@ public class PVTRunner {
 
       ApiEnvelope.applyStandardFields(result, "runPVT", provenance,
           ApiEnvelope.validationStatus(true, "calculation", "PVT experiment completed"),
-          ApiEnvelope.qualityGate("passed", "PVT experiment completed", true));
+          warnings.isEmpty() ? ApiEnvelope.qualityGate("passed", "PVT experiment completed", true)
+              : ApiEnvelope.qualityGate("warning", String.join(" ", warnings), true));
 
       return GSON.toJson(result);
+    } catch (NoSaturationPointException e) {
+      return errorJson("NO_SATURATION_POINT", e.getMessage(),
+          "Check the composition, the fixed temperature or pressure, and the phase envelope (getPhaseEnvelope)");
     } catch (Exception e) {
       return errorJson("PVT_ERROR", "PVT calculation failed: " + e.getMessage(),
           "Check fluid definition and experiment parameters");
     }
+  }
+
+  /** Signals that a saturation point was the requested answer and does not exist in the searched range. */
+  private static final class NoSaturationPointException extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+
+    /**
+     * Creates the exception.
+     *
+     * @param message what was searched
+     */
+    private NoSaturationPointException(String message) {
+      super(message);
+    }
+  }
+
+  /**
+   * Stops an experiment whose main results are missing or not finite, so that it can not pass the quality gate.
+   *
+   * @param data experiment results
+   * @param experiment experiment name
+   * @throws IllegalStateException if a required result is missing
+   */
+  private static void requireResults(JsonObject data, String experiment) {
+    for (String name : REQUIRED_RESULTS.getOrDefault(experiment, Collections.emptyList())) {
+      JsonElement value = data.get(name);
+      boolean complete = value != null && !value.isJsonNull();
+      if (complete && value.isJsonArray()) {
+        complete = value.getAsJsonArray().size() > 0;
+        for (JsonElement row : value.getAsJsonArray()) {
+          complete &= !row.isJsonNull();
+        }
+      }
+      if (!complete) {
+        throw new IllegalStateException(experiment + " gave no finite value for " + name);
+      }
+    }
+  }
+
+  /**
+   * Adds a number, or null when it is not finite. JSON has no NaN.
+   *
+   * @param data target object
+   * @param name result name
+   * @param value result value
+   */
+  private static void addNumber(JsonObject data, String name, double value) {
+    data.addProperty(name, Double.isFinite(value) ? Double.valueOf(value) : null);
+  }
+
+  /**
+   * Adds the saturation pressure and its type, with a warning when the fluid has none.
+   *
+   * @param data experiment results
+   * @param simulation completed experiment
+   * @param warnings collected warnings
+   */
+  private static void addSaturation(JsonObject data, BasePVTsimulation simulation, List<String> warnings) {
+    data.addProperty("saturationPointType", simulation.getSaturationPointType().name());
+    if (simulation.isSaturationPointFound()) {
+      addNumber(data, "saturationPressure_bara", simulation.getSaturationPressure());
+    } else {
+      warnings.add("No saturation pressure was found between 1 and 1000 bara at the experiment temperature. "
+          + "Volumes relative to the saturation volume are null.");
+    }
+  }
+
+  /**
+   * States the units of the results.
+   *
+   * @param data experiment results
+   * @param namesAndUnits result names, each followed by its unit
+   */
+  private static void addUnits(JsonObject data, String... namesAndUnits) {
+    JsonObject units = new JsonObject();
+    for (int i = 0; i < namesAndUnits.length; i += 2) {
+      units.addProperty(namesAndUnits[i], namesAndUnits[i + 1]);
+    }
+    data.add("units", units);
   }
 
   /**
@@ -357,9 +482,11 @@ public class PVTRunner {
    * @param fluid the thermodynamic system
    * @param temperatureK temperature in Kelvin
    * @param pressures pressure points in bara
+   * @param warnings collected warnings
    * @return JSON object with CME results
    */
-  private static JsonObject runCME(SystemInterface fluid, double temperatureK, double[] pressures) {
+  private static JsonObject runCME(SystemInterface fluid, double temperatureK, double[] pressures,
+      List<String> warnings) {
     ConstantMassExpansion cme = new ConstantMassExpansion(fluid);
     double[] temps = new double[pressures.length];
     Arrays.fill(temps, temperatureK);
@@ -367,19 +494,16 @@ public class PVTRunner {
     cme.runCalc();
 
     JsonObject data = new JsonObject();
-    data.addProperty("saturationPressure_bara", cme.getSaturationPressure());
+    addSaturation(data, cme, warnings);
     data.add("relativeVolume", toJsonArray(cme.getRelativeVolume()));
     data.add("liquidRelativeVolume", toJsonArray(cme.getLiquidRelativeVolume()));
     data.add("Yf actor", toJsonArray(cme.getYfactor()));
     data.add("Yfactor", data.get("Yf actor"));
     data.add("oilDensity_kg_m3", toJsonArray(cme.getOilDensity()));
     data.add("oilViscosity_Pa_s", toJsonArray(cme.getOilViscosity()));
-    JsonObject units = new JsonObject();
-    units.addProperty("density", "kg/m3");
-    units.addProperty("viscosity", "Pa s");
-    units.addProperty("isoThermalCompressibility", "1/bar");
-    units.addProperty("liquidRelativeVolume", "%");
-    data.add("units", units);
+    addUnits(data, "saturationPressure_bara", "bara", "relativeVolume", "m3/m3 at saturation", "liquidRelativeVolume",
+        "%", "Yfactor", "-", "oilDensity_kg_m3", "kg/m3", "oilViscosity_Pa_s", "Pa s", "Zgas", "-", "density", "kg/m3",
+        "viscosity", "Pa s", "isoThermalCompressibility", "1/bar", "Bg", "m3/Sm3");
     data.add("Zgas", toJsonArray(cme.getZgas()));
     data.add("density", toJsonArray(cme.getDensity()));
     data.add("viscosity", toJsonArray(cme.getViscosity()));
@@ -394,9 +518,11 @@ public class PVTRunner {
    * @param fluid the thermodynamic system
    * @param temperatureK temperature in Kelvin
    * @param pressures pressure points in bara
+   * @param warnings collected warnings
    * @return JSON object with CVD results
    */
-  private static JsonObject runCVD(SystemInterface fluid, double temperatureK, double[] pressures) {
+  private static JsonObject runCVD(SystemInterface fluid, double temperatureK, double[] pressures,
+      List<String> warnings) {
     ConstantVolumeDepletion cvd = new ConstantVolumeDepletion(fluid);
     double[] temps = new double[pressures.length];
     Arrays.fill(temps, temperatureK);
@@ -404,13 +530,16 @@ public class PVTRunner {
     cvd.runCalc();
 
     JsonObject data = new JsonObject();
-    data.addProperty("saturationPressure_bara", cvd.getSaturationPressure());
+    addSaturation(data, cvd, warnings);
     data.add("relativeVolume", toJsonArray(cvd.getRelativeVolume()));
     data.add("liquidRelativeVolume", toJsonArray(cvd.getLiquidRelativeVolume()));
     data.add("Zmix", toJsonArray(cvd.getZmix()));
     data.add("Zgas", toJsonArray(cvd.getZgas()));
     data.add("cummulativeMolePercDepleted", toJsonArray(cvd.getCummulativeMolePercDepleted()));
     data.add("liquidDropoutCurve", toJsonArray(cvd.getLiquidDropoutCurve()));
+    addUnits(data, "saturationPressure_bara", "bara", "relativeVolume", "m3/m3 at saturation", "liquidRelativeVolume",
+        "% of saturation volume", "Zmix", "-", "Zgas", "-", "cummulativeMolePercDepleted", "mol% of initial fluid",
+        "liquidDropoutCurve", "% of saturation volume");
     return data;
   }
 
@@ -420,16 +549,18 @@ public class PVTRunner {
    * @param fluid the thermodynamic system
    * @param temperatureK temperature in Kelvin
    * @param pressures pressure points in bara
+   * @param warnings collected warnings
    * @return JSON object with DL results
    */
-  private static JsonObject runDL(SystemInterface fluid, double temperatureK, double[] pressures) {
+  private static JsonObject runDL(SystemInterface fluid, double temperatureK, double[] pressures,
+      List<String> warnings) {
     DifferentialLiberation dl = new DifferentialLiberation(fluid);
     dl.setPressures(pressures);
     dl.setTemperature(temperatureK);
     dl.runCalc();
 
     JsonObject data = new JsonObject();
-    data.addProperty("saturationPressure_bara", dl.getSaturationPressure());
+    addSaturation(data, dl, warnings);
     data.add("Bo", toJsonArray(dl.getBo()));
     data.add("Bg", toJsonArray(dl.getBg()));
     data.add("Rs", toJsonArray(dl.getRs()));
@@ -437,6 +568,9 @@ public class PVTRunner {
     data.add("relGasGravity", toJsonArray(dl.getRelGasGravity()));
     data.add("oilDensity", toJsonArray(dl.getOilDensity()));
     data.add("shrinkage", toJsonArray(dl.getShrinkage()));
+    addUnits(data, "saturationPressure_bara", "bara", "Bo", "m3/m3 stock-tank oil", "Bg", "m3/Sm3", "Rs",
+        "Sm3/m3 stock-tank oil", "Zgas", "-", "relGasGravity", "- (air = 1)", "oilDensity", "kg/m3", "shrinkage",
+        "Bo/Bo at the first pressure");
     return data;
   }
 
@@ -449,8 +583,14 @@ public class PVTRunner {
   private static JsonObject runSaturationPressure(SystemInterface fluid) {
     SaturationPressure satP = new SaturationPressure(fluid);
     satP.run();
+    if (!satP.isSaturationPointFound()) {
+      throw new NoSaturationPointException(String.format(Locale.ROOT,
+          "No saturation pressure between 1 and 1000 bara at %.2f K", fluid.getTemperature()));
+    }
     JsonObject data = new JsonObject();
-    data.addProperty("saturationPressure_bara", satP.getSaturationPressure());
+    addNumber(data, "saturationPressure_bara", satP.getSaturationPressure());
+    data.addProperty("saturationPointType", satP.getSaturationPointType().name());
+    addUnits(data, "saturationPressure_bara", "bara");
     return data;
   }
 
@@ -463,9 +603,15 @@ public class PVTRunner {
   private static JsonObject runSaturationTemperature(SystemInterface fluid) {
     SaturationTemperature satT = new SaturationTemperature(fluid);
     satT.run();
+    if (!satT.isSaturationPointFound()) {
+      throw new NoSaturationPointException(String.format(Locale.ROOT,
+          "No saturation temperature between 30 and 1200 K at %.4f bara", fluid.getPressure()));
+    }
     JsonObject data = new JsonObject();
-    data.addProperty("saturationTemperature_K", satT.getTemperature());
-    data.addProperty("saturationTemperature_C", satT.getTemperature() - 273.15);
+    addNumber(data, "saturationTemperature_K", satT.getSaturationTemperature());
+    addNumber(data, "saturationTemperature_C", satT.getSaturationTemperature() - 273.15);
+    data.addProperty("saturationPointType", satT.getSaturationPointType().name());
+    addUnits(data, "saturationTemperature_K", "K", "saturationTemperature_C", "C");
     return data;
   }
 
@@ -511,14 +657,51 @@ public class PVTRunner {
       test.runCalc();
       data.add("GOR", toJsonArray(test.getGOR()));
       data.add("Bo", toJsonArray(test.getBofactor()));
+      addNumber(data, "stockTankGOR", test.getStockTankGOR());
+      addNumber(data, "totalGOR", test.getTotalGOR());
+      addNumber(data, "stockTankOilDensity", test.getStockTankOilDensity());
+      addNumber(data, "stockTankGasGravity", test.getStockTankGasGravity());
+      addNumber(data, "stockTankOilVolume_m3", test.getStockTankOilVolume());
+      addUnits(data, "pressures_bara", "bara", "temperatures_K", "K", "GOR",
+          "Sm3 gas from the stage/m3 stock-tank oil, without stock-tank gas", "Bo", "m3 stage oil/m3 stock-tank oil",
+          "stockTankGOR", "Sm3/m3 stock-tank oil", "totalGOR", "Sm3/m3 stock-tank oil, all stages and stock tank",
+          "stockTankOilDensity", "kg/m3", "stockTankGasGravity", "- (air = 1)", "stockTankOilVolume_m3",
+          "m3 for the given moles", "BoAtBubblePoint", "m3 reservoir oil at the bubble point/m3 stock-tank oil",
+          "saturationPressure_bara", "bara");
     } else {
       GOR gor = new GOR(fluid);
       gor.setTemperaturesAndPressures(temps, presses);
       gor.runCalc();
       data.add("GOR", toJsonArray(gor.getGOR()));
       data.add("Bo", toJsonArray(gor.getBofactor()));
+      addUnits(data, "pressures_bara", "bara", "temperatures_K", "K", "GOR", "Sm3/m3 stock-tank oil", "Bo",
+          "m3/m3 stock-tank oil");
     }
     return data;
+  }
+
+  /**
+   * Adds the oil formation volume factor from the bubble point at reservoir temperature to the stock tank.
+   *
+   * @param data separator test results, with the stock-tank oil volume
+   * @param reservoirFluid the same amount of fluid at reservoir temperature
+   * @param warnings collected warnings
+   */
+  private static void addSaturationOil(JsonObject data, SystemInterface reservoirFluid, List<String> warnings) {
+    SaturationPressure saturation = new SaturationPressure(reservoirFluid);
+    saturation.run();
+    data.addProperty("saturationPointType", saturation.getSaturationPointType().name());
+    if (!saturation.isSaturationPointFound()) {
+      warnings.add("No saturation pressure was found between 1 and 1000 bara at reservoir temperature, so "
+          + "BoAtBubblePoint is missing. The separator stages are not affected.");
+      return;
+    }
+    addNumber(data, "saturationPressure_bara", saturation.getSaturationPressure());
+    if (saturation.getSaturationPointType() == SaturationPointType.BUBBLE_POINT) {
+      reservoirFluid.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
+      addNumber(data, "BoAtBubblePoint",
+          reservoirFluid.getCorrectedVolume() / data.get("stockTankOilVolume_m3").getAsDouble());
+    }
   }
 
   /**
@@ -558,6 +741,8 @@ public class PVTRunner {
     data.addProperty("multiPhaseCheck", false);
     data.add("saturationPressures_bara", toJsonArray(swelling.getPressures()));
     data.add("relativeOilVolume", toJsonArray(swelling.getRelativeOilVolume()));
+    addUnits(data, "cumulativeMolePercInjected", "mol% of initial oil", "saturationPressures_bara", "bara",
+        "relativeOilVolume", "m3/m3 initial oil at its saturation pressure");
     return data;
   }
 
@@ -579,6 +764,7 @@ public class PVTRunner {
     data.add("gasViscosity_cP", viscosityCp(visc.getGasViscosity(), visc.getGasPhaseAvailable()));
     data.add("oilViscosity_cP", viscosityCp(visc.getOilViscosity(), visc.getOilPhaseAvailable()));
     data.add("aqueousViscosity_cP", viscosityCp(visc.getAqueousViscosity(), visc.getAqueousPhaseAvailable()));
+    addUnits(data, "gasViscosity_cP", "cP", "oilViscosity_cP", "cP", "aqueousViscosity_cP", "cP");
     return data;
   }
 
@@ -589,13 +775,15 @@ public class PVTRunner {
   /**
    * Creates a fluid system for the given EOS model.
    *
-   * @param model EOS model name
+   * @param model one of the supported model names, in upper case
    * @param tempK temperature in Kelvin
    * @param pBara pressure in bara
    * @return the fluid system
    */
   private static SystemInterface createFluid(String model, double tempK, double pBara) {
-    switch (model.toUpperCase()) {
+    switch (model) {
+    case "SRK":
+      return new SystemSrkEos(tempK, pBara);
     case "PR":
       return new SystemPrEos(tempK, pBara);
     case "CPA":
@@ -607,7 +795,7 @@ public class PVTRunner {
     case "UMRPRU":
       return new SystemUMRPRUMCEos(tempK, pBara);
     default:
-      return new SystemSrkEos(tempK, pBara);
+      throw new IllegalArgumentException("Unknown thermodynamic model: " + model);
     }
   }
 

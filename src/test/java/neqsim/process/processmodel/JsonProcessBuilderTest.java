@@ -44,6 +44,37 @@ import neqsim.thermo.system.SystemSrkEos;
  * @author Even Solbraa
  */
 class JsonProcessBuilderTest {
+  /**
+   * A closed liquid loop without makeup evaporates into the gas and converges empty. The result must say so, and must
+   * stay silent when the return keeps its flow.
+   */
+  @Test
+  void warnsWhenAClosedLoopDrains() {
+    for (double returnFlow : new double[] {500.0, 0.0}) {
+      String feedHeptane = returnFlow > 0.0 ? "0.0" : "0.05";
+      SimulationResult result = ProcessSystem.fromJsonAndRun(
+          "{\"fluid\":{\"model\":\"SRK\",\"temperature\":303.15,\"pressure\":50,\"mixingRule\":\"classic\",\"components\":{"
+              + "\"methane\":0.95,\"n-heptane\":0.05}},\"process\":["
+              + "{\"type\":\"Stream\",\"name\":\"gas\",\"composition\":{\"methane\":0.95,\"n-heptane\":" + feedHeptane
+              + "},\"properties\":{\"flowRate\":[100000,\"kg/hr\"]}},"
+              + "{\"type\":\"Stream\",\"name\":\"solvent\",\"composition\":{\"methane\":0.0,\"n-heptane\":1.0},"
+              + "\"properties\":{\"flowRate\":[500,\"kg/hr\"]}},"
+              + "{\"type\":\"Separator\",\"name\":\"contactor\",\"inlets\":[\"gas\",\"solvent\"]},"
+              + "{\"type\":\"Splitter\",\"name\":\"purge\",\"inlet\":\"contactor.liquidOut\",\"properties\":{"
+              + "\"splitFactors\":[0.5,0.5]}},"
+              + "{\"type\":\"Recycle\",\"name\":\"solvent recycle\",\"inlet\":\"purge.split0\",\"outlet\":\"solvent\"}]}");
+      String warnings = String.valueOf(result.getWarnings());
+      double left = ((StreamInterface) result.getProcessSystem().getUnit("solvent")).getFlowRate("kg/hr");
+      if (returnFlow > 0.0) {
+        assertEquals(0.0, left, 1.0e-6);
+        assertTrue(warnings.contains("'solvent recycle' converged without flow"), warnings);
+        assertTrue(warnings.contains("500.0 kg/hr") && warnings.contains("makeup"), warnings);
+      } else {
+        assertTrue(left > 1000.0, "return flow " + left);
+        assertFalse(warnings.contains("converged without flow"), warnings);
+      }
+    }
+  }
 
   private static String embeddedE300Deck() {
     return "METRIC\n\nNCOMPS\n3 /\n\nEOS\nPR /\nPRLKCORR\n\n" + "CNAMES\nC1\nOilPseudo*\nC7plus /\n\n"
@@ -1335,4 +1366,80 @@ class JsonProcessBuilderTest {
         "Completion pass must re-attach the dropped forward inlet (no stream lost)");
   }
 
+  /**
+   * Builds a CPA flowsheet with water and a three-phase separator.
+   *
+   * @param multiPhaseCheck the fluid field to add, or an empty string to leave it out
+   * @param separatorType the separator type
+   * @return the simulation result
+   */
+  private static SimulationResult runWetThreePhaseCase(String multiPhaseCheck, String separatorType) {
+    return ProcessSystem
+        .fromJsonAndRun("{\"fluid\":{\"model\":\"CPA\",\"temperature\":333.15,\"pressure\":70," + "\"mixingRule\":10,"
+            + multiPhaseCheck + "\"components\":{\"methane\":0.70,\"propane\":0.10,\"nC10\":0.17,\"water\":0.03}},"
+            + "\"process\":[{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[100000,\"kg/hr\"]}},"
+            + "{\"type\":\"" + separatorType + "\",\"name\":\"sep\",\"inlet\":\"feed\"}]}");
+  }
+
+  /**
+   * Calculates the enthalpy leaving a separator minus the enthalpy entering it.
+   *
+   * @param process the solved process with units feed and sep
+   * @return the enthalpy gap in W
+   */
+  private static double enthalpyGap(ProcessSystem process) {
+    double gap = -((Stream) process.getUnit("feed")).getFluid().getEnthalpy();
+    for (StreamInterface outlet : process.getUnit("sep").getOutletStreams()) {
+      gap += outlet.getFluid().getEnthalpy();
+    }
+    return gap;
+  }
+
+  /**
+   * Verifies that a wet feed keeps its aqueous phase when multiPhaseCheck is left out (EvenSol/NeqSim-Colab#617).
+   */
+  @Test
+  void testWetFeedToThreePhaseSeparatorClosesEnthalpy() {
+    SimulationResult result = runWetThreePhaseCase("", "ThreePhaseSeparator");
+    ProcessSystem process = result.getProcessSystem();
+
+    assertEquals(3, ((Stream) process.getUnit("feed")).getFluid().getNumberOfPhases());
+    assertEquals(0.0, enthalpyGap(process), 100.0);
+    assertTrue(result.getWarnings().stream().noneMatch(w -> w.contains("multiPhaseCheck")));
+  }
+
+  /**
+   * Verifies that an explicit false is kept and reported, and that other flowsheets are left unchanged.
+   */
+  @Test
+  void testExplicitMultiPhaseCheckIsKeptAndReported() {
+    SimulationResult off = runWetThreePhaseCase("\"multiPhaseCheck\":false,", "ThreePhaseSeparator");
+    Stream feed = (Stream) off.getProcessSystem().getUnit("feed");
+    assertFalse(feed.getFluid().doMultiPhaseCheck());
+    assertTrue(Math.abs(enthalpyGap(off.getProcessSystem())) > 1.0e5);
+    assertEquals(1, off.getWarnings().stream().filter(w -> w.contains("multiPhaseCheck off")).count());
+
+    SimulationResult twoPhase = runWetThreePhaseCase("", "Separator");
+    assertFalse(((Stream) twoPhase.getProcessSystem().getUnit("feed")).getFluid().doMultiPhaseCheck());
+    assertTrue(twoPhase.getWarnings().stream().noneMatch(w -> w.contains("multiPhaseCheck")));
+  }
+
+  /**
+   * Verifies that a supplied fluid is reported but not changed.
+   */
+  @Test
+  void testSuppliedWetFluidIsReportedButNotChanged() {
+    neqsim.thermo.system.SystemInterface fluid = new neqsim.thermo.system.SystemSrkCPAstatoil(333.15, 70.0);
+    fluid.addComponent("methane", 0.8);
+    fluid.addComponent("nC10", 0.17);
+    fluid.addComponent("water", 0.03);
+    fluid.setMixingRule(10);
+    String json = "{\"process\":[{\"type\":\"Stream\",\"name\":\"feed\","
+        + "\"properties\":{\"flowRate\":[1000,\"kg/hr\"]}},"
+        + "{\"type\":\"ThreePhaseSeparator\",\"name\":\"sep\",\"inlet\":\"feed\"}]}";
+    SimulationResult result = JsonProcessBuilder.buildAndRun(json, fluid);
+
+    assertFalse(fluid.doMultiPhaseCheck());
+    assertEquals(1, result.getWarnings().stream().filter(w -> w.contains("multiPhaseCheck off")).count());
+  }
 }

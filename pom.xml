@@ -31,7 +31,7 @@
 		<url>https://github.com/equinor/neqsim</url>
 	</scm>
 	<properties>
-		<revision>3.32.0</revision>
+		<revision>4.0.0-alpha.1</revision>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 	</properties>
 	<modules>

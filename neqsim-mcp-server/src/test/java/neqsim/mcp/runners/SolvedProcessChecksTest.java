@@ -1,0 +1,296 @@
+package neqsim.mcp.runners;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import neqsim.process.processmodel.ProcessSystem;
+
+/**
+ * Checks that the study tools reject the same impossible solutions as runProcess (NeqSim-Colab issue 707).
+ *
+ * @author Even Solbraa
+ * @version 1.0
+ */
+class SolvedProcessChecksTest {
+  private static final String VALVE = "Suction valve.outletPressure";
+  private static final String PRESSURE_RISE_50 = "Suction valve outlet pressure 50.0 bara exceeds inlet pressure 20.0 bara";
+  private static final double POWER_AT_20_BARA_KW = 8388.64;
+
+  /**
+   * Builds 100 t/h gas at 20 bara, a suction valve and a compressor to 80 bara.
+   *
+   * @param valvePressure valve outlet pressure in bara
+   * @return process definition
+   */
+  private static String model(double valvePressure) {
+    return ("{'fluid':{'model':'SRK','temperature':303.15,'pressure':20.0,'mixingRule':'classic',"
+        + "'components':{'methane':0.9,'ethane':0.1}},'process':["
+        + "{'type':'Stream','name':'feed','properties':{'flowRate':[100000.0,'kg/hr']}},"
+        + "{'type':'ThrottlingValve','name':'Suction valve','inlet':'feed','properties':{'outletPressure':["
+        + valvePressure + ",'bara']}},{'type':'Compressor','name':'K','inlet':'Suction valve.outlet',"
+        + "'properties':{'outletPressure':[80.0,'bara'],'isentropicEfficiency':0.75}}]}").replace('\'', '"');
+  }
+
+  /**
+   * Minimizes the compressor power over a grid of valve pressures.
+   *
+   * @param min lowest valve pressure in bara
+   * @param max highest valve pressure in bara
+   * @param points number of grid points
+   * @return study response
+   */
+  private static JsonObject optimize(double min, double max, int points) {
+    return parse(FlowsheetStudy.run(
+        "{\"model\":" + model(20) + ",\"variables\":[{\"path\":\"" + VALVE + "\",\"min\":" + min + ",\"max\":" + max
+            + ",\"points\":" + points + "}],\"objective\":[{\"path\":\"K\",\"method\":\"shaftKW\",\"weight\":1}]}"));
+  }
+
+  /**
+   * Sweeps the valve pressure and reads the compressor power.
+   *
+   * @param values swept pressures in bara, separated by commas
+   * @param options extra study fields that start with a comma, or an empty text
+   * @return study response
+   */
+  private static JsonObject sweep(String values, String options) {
+    return parse(ParametricStudyRunner.run(
+        "{\"baseProcess\":" + model(20) + ",\"sweeps\":[{\"address\":\"" + VALVE + "\",\"unit\":\"bara\",\"values\":["
+            + values + "]}],\"outputs\":[{\"address\":\"K.power\",\"unit\":\"kW\"}]" + options + "}"));
+  }
+
+  /**
+   * Parses a response.
+   *
+   * @param json response text
+   * @return response object
+   */
+  private static JsonObject parse(String json) {
+    return JsonParser.parseString(json).getAsJsonObject();
+  }
+
+  /**
+   * Reads the quality-gate verdict.
+   *
+   * @param response tool response
+   * @return verdict
+   */
+  private static String verdict(JsonObject response) {
+    return response.getAsJsonObject("qualityGate").get("verdict").getAsString();
+  }
+
+  /** The fully open valve is the best possible point. A higher pressure would be free compression. */
+  @Test
+  void optimizationDoesNotChooseAPressureRise() {
+    JsonObject result = optimize(10, 50, 5);
+    JsonObject best = result.getAsJsonObject("best");
+    assertEquals("success", result.get("status").getAsString(), result::toString);
+    assertEquals(20.0, best.getAsJsonObject("settings").getAsJsonArray(VALVE).get(0).getAsDouble(), 1e-9);
+    assertEquals(POWER_AT_20_BARA_KW, best.get("objective").getAsDouble(), 0.01 * POWER_AT_20_BARA_KW);
+    assertEquals(3, result.get("invalidTrialCount").getAsInt());
+    JsonObject last = result.getAsJsonArray("history").get(4).getAsJsonObject();
+    assertFalse(last.get("feasible").getAsBoolean());
+    assertEquals(PRESSURE_RISE_50, last.get("error").getAsString());
+    assertEquals("VALVE_PRESSURE_RISE",
+        last.getAsJsonArray("issues").get(0).getAsJsonObject().get("code").getAsString());
+  }
+
+  /** A grid with only impossible points gives an error with the reason, and no best point. */
+  @Test
+  void optimizationExplainsWhyNoPointIsFeasible() {
+    JsonObject result = optimize(50, 60, 2);
+    assertEquals("error", result.get("status").getAsString());
+    assertFalse(result.has("best"));
+    assertEquals("No feasible evaluated point", result.get("error").getAsString());
+    assertEquals(PRESSURE_RISE_50, result.get("reason").getAsString());
+  }
+
+  /** Points that are possible but miss a limit are explained as such, not as invalid. */
+  @Test
+  void missedConstraintIsNotAnInvalidTrial() {
+    JsonObject result = parse(FlowsheetStudy
+        .run("{\"model\":" + model(20) + ",\"constraints\":[{\"path\":\"K\",\"method\":\"shaftKW\",\"max\":1000}]}"));
+    assertEquals("error", result.get("status").getAsString());
+    assertEquals(0, result.get("invalidTrialCount").getAsInt());
+    assertTrue(result.get("reason").getAsString().contains("constraints"), result::toString);
+  }
+
+  /** The impossible case keeps its values, but does not change the statistics. */
+  @Test
+  void parametricStudyLeavesInvalidCasesOutOfTheSummary() {
+    JsonObject result = sweep("10,20,50", "");
+    assertEquals(3, result.get("convergedCases").getAsInt());
+    assertEquals(1, result.get("invalidCases").getAsInt());
+    JsonArray cases = result.getAsJsonArray("cases");
+    assertTrue(cases.get(1).getAsJsonObject().get("valid").getAsBoolean());
+    JsonObject invalid = cases.get(2).getAsJsonObject();
+    assertFalse(invalid.get("valid").getAsBoolean());
+    assertEquals(PRESSURE_RISE_50, invalid.get("invalidReason").getAsString());
+    assertTrue(invalid.getAsJsonObject("outputs").has("K.power"));
+    JsonObject power = result.getAsJsonObject("outputSummary").getAsJsonObject("K.power");
+    assertEquals(2, power.get("sampleCount").getAsInt());
+    assertEquals(POWER_AT_20_BARA_KW, power.get("min").getAsDouble(), 0.01 * POWER_AT_20_BARA_KW);
+    assertEquals("warning", verdict(result));
+    assertTrue(result.getAsJsonArray("warnings").get(0).getAsString().contains(PRESSURE_RISE_50));
+  }
+
+  /** A study fails when no case can be used, and is not changed when all can. */
+  @Test
+  void parametricStudyGateFollowsTheUsableCases() {
+    JsonObject none = sweep("40,50", "");
+    assertEquals("failed", verdict(none));
+    assertFalse(none.getAsJsonObject("outputSummary").has("K.power"));
+    JsonObject all = sweep("10,20", "");
+    assertEquals(0, all.get("invalidCases").getAsInt());
+    assertFalse(all.has("qualityGate"));
+  }
+
+  /** An impossible case can not be the highest value within the equipment limits. */
+  @Test
+  void capacityLimitSkipsInvalidCases() {
+    JsonObject limit = parse(ParametricStudyRunner
+        .run("{\"baseProcess\":" + model(20).replaceFirst("\\{", "{\"autoSizing\":{\"enabled\":true},")
+            + ",\"sweeps\":[{\"address\":\"" + VALVE + "\",\"unit\":\"bara\",\"values\":[19,20,50]}]}"))
+        .getAsJsonObject("capacityLimit");
+    if (!limit.get("highestValueWithinLimits").isJsonNull()) {
+      assertTrue(limit.get("highestValueWithinLimits").getAsDouble() <= 20.0, limit::toString);
+    }
+    assertEquals(50.0, limit.get("nextSampledValue").getAsDouble(), 1e-9, limit.toString());
+    assertEquals(PRESSURE_RISE_50, limit.get("nextValueStoppedBy").getAsString());
+  }
+
+  /** The loop marks the impossible trial and goes on from it to a correct one. */
+  @Test
+  void processLoopMarksTheInvalidTrial() {
+    JsonObject result = parse(AutomationRunner.runLoop(model(20),
+        "[{\"" + VALVE + "\":50.0},{\"" + VALVE + "\":20.0},{\"feed.noSuchProperty\":10.0}]", "[\"K.power\"]", "bara",
+        "kW"));
+    assertEquals(1, result.get("feasibleCount").getAsInt(), result::toString);
+    assertEquals(1, result.get("invalidCount").getAsInt());
+    JsonArray trials = result.getAsJsonArray("trials");
+    assertFalse(trials.get(0).getAsJsonObject().get("feasible").getAsBoolean());
+    assertEquals(PRESSURE_RISE_50, trials.get(0).getAsJsonObject().get("infeasibleReason").getAsString());
+    assertTrue(trials.get(1).getAsJsonObject().get("feasible").getAsBoolean());
+    assertEquals(POWER_AT_20_BARA_KW,
+        trials.get(1).getAsJsonObject().getAsJsonObject("readbacks").get("K.power").getAsDouble(),
+        0.01 * POWER_AT_20_BARA_KW);
+    JsonObject rejected = trials.get(2).getAsJsonObject();
+    assertFalse(rejected.get("feasible").getAsBoolean());
+    assertFalse(rejected.has("infeasibleReason"));
+    assertEquals("warning", verdict(result));
+    assertTrue(result.getAsJsonObject("data").has("invalidCount"));
+  }
+
+  /** Writing a variable gives the same quality gate as running the changed model. */
+  @Test
+  void variableWriteHasTheGateOfRunProcess() {
+    for (double pressure : new double[] {10.0, 20.0, 50.0}) {
+      JsonObject write = parse(AutomationRunner.setVariableAndRun(model(20), VALVE, pressure, "bara"));
+      JsonObject run = parse(ProcessRunner.run(model(pressure)));
+      assertEquals("success", write.get("status").getAsString());
+      assertEquals(verdict(run), verdict(write), "at " + pressure + " bara");
+      assertEquals(run.getAsJsonObject("validation").get("valid"), write.getAsJsonObject("validation").get("valid"));
+      if (pressure > 20.0) {
+        assertEquals(run.getAsJsonObject("qualityGate"), write.getAsJsonObject("qualityGate"));
+      }
+    }
+  }
+
+  /**
+   * Builds an invented depropanizer. At 30 bara it falls back to estimated products.
+   *
+   * @param topPressure column top pressure in bara
+   * @param refluxRatio condenser reflux ratio
+   * @return process definition
+   */
+  private static String depropanizer(double topPressure, double refluxRatio) {
+    return ("{'fluid':{'model':'PR','temperature':323.15,'pressure':17.0,'mixingRule':'classic',"
+        + "'components':{'ethane':0.03,'propane':0.42,'i-butane':0.12,'n-butane':0.25,'n-pentane':0.18}},'process':["
+        + "{'type':'Stream','name':'ngl','properties':{'flowRate':[50000,'kg/hr'],'temperature':[60,'C'],'pressure':["
+        + (topPressure + 1.0) + ",'bara']}},"
+        + "{'type':'DistillationColumn','name':'col','inlet':'ngl','properties':{'numberOfTrays':18,"
+        + "'hasReboiler':true,'hasCondenser':true,'feedTray':9,'topPressure':" + topPressure + ",'bottomPressure':"
+        + (topPressure + 0.5) + ",'refluxRatio':" + refluxRatio + ",'reboilerTemperature':[383.15,'K']}}]}")
+        .replace('\'', '"');
+  }
+
+  /**
+   * A column that stopped early gives a warning, as in runProcess, because its products can be close to the solution.
+   */
+  @Test
+  void columnThatStoppedEarlyOnlyWarns() {
+    ProcessSystem process = ProcessSystem.fromJsonAndRun(depropanizer(16.5, 5.0)).getProcessSystem();
+    SolvedProcessChecks checks = SolvedProcessChecks.of(process);
+    JsonObject trial = new JsonObject();
+    trial.addProperty("feasible", true);
+    checks.applyToTrial(trial);
+    assertTrue(checks.isValid());
+    assertEquals("warning", checks.getVerdict());
+    assertTrue(checks.getSummary().contains("col"), checks.getSummary());
+    assertTrue(trial.get("feasible").getAsBoolean());
+    assertTrue(trial.has("unsolvedUnits"));
+  }
+
+  /** A write that leaves a column with estimated products says so in the gate, the warnings and the provenance. */
+  @Test
+  void variableWriteReportsEstimatedColumnProducts() {
+    JsonObject write = parse(AutomationRunner.setVariableAndRun(depropanizer(30.0, 2.5), "ngl.temperature", 60.0, "C"));
+    assertEquals("failed", verdict(write));
+    assertFalse(write.getAsJsonObject("provenance").get("converged").getAsBoolean());
+    assertEquals(1, write.getAsJsonArray("unsolvedUnits").size());
+    assertTrue(write.getAsJsonArray("warnings").get(0).getAsString().startsWith("COLUMN_PRODUCTS_ESTIMATED: col"));
+  }
+
+  /** The evaluate action of a live session uses the same checks. */
+  @Test
+  void sessionEvaluationMarksTheInvalidPoint() {
+    JsonObject created = parse(SessionRunner.run("{\"action\":\"create\",\"processJson\":" + model(20) + "}"));
+    String session = created.get("sessionId").getAsString();
+    for (double pressure : new double[] {50.0, 10.0}) {
+      JsonObject evaluation = parse(SessionRunner.run("{\"action\":\"evaluate\",\"sessionId\":\"" + session
+          + "\",\"setpointUnit\":\"bara\",\"setpoints\":{\"" + VALVE + "\":" + pressure + "}}"))
+          .getAsJsonObject("evaluation");
+      assertEquals(pressure <= 20.0, evaluation.get("feasible").getAsBoolean(), evaluation.toString());
+      assertEquals(pressure > 20.0, evaluation.has("infeasibleReason"));
+    }
+  }
+
+  /** An open mass balance makes a point invalid, and all units are named in a fixed order. */
+  @Test
+  void openMassBalanceIsInvalid() {
+    ProcessSystem process = new ProcessSystem() {
+      private static final long serialVersionUID = 1L;
+
+      @Override
+      public Map<String, MassBalanceResult> getFailedMassBalance() {
+        Map<String, MassBalanceResult> failed = new LinkedHashMap<String, MassBalanceResult>();
+        failed.put("tank", new MassBalanceResult(2.0, 5.0, "kg/sec"));
+        failed.put("mixer", new MassBalanceResult(1.0, 1.25, "kg/sec"));
+        return failed;
+      }
+    };
+    SolvedProcessChecks checks = SolvedProcessChecks.of(process);
+    assertFalse(checks.isValid());
+    assertEquals("failed", checks.getVerdict());
+    assertTrue(checks.getSummary().endsWith("mixer (1.25 %), tank (5.00 %)"), checks.getSummary());
+    JsonElement code = checks.issuesToJson().get(0).getAsJsonObject().get("code");
+    assertEquals(SolvedProcessChecks.MASS_BALANCE_FAILED, code.getAsString());
+  }
+
+  /** A process without findings passes and adds nothing to a trial. */
+  @Test
+  void cleanProcessPasses() {
+    SolvedProcessChecks checks = SolvedProcessChecks.of(new ProcessSystem());
+    JsonObject trial = new JsonObject();
+    trial.addProperty("feasible", true);
+    checks.applyToTrial(trial);
+    assertEquals("passed", checks.getVerdict());
+    assertEquals(1, trial.size());
+  }
+}

@@ -619,7 +619,7 @@ System.out.println(absorber.getDesignSummary());
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| Amine type | MDEA | Amine solvent (MDEA, DEA, MEA) |
+| Amine type | MDEA | Amine solvent (MDEA, DEA, MEA, AMDEA). Other names are refused |
 | Concentration | 50 wt% | Amine weight percent in lean solvent |
 | CO2 removal | 90% | Overall CO2 removal efficiency |
 | H2S removal | 99% | Overall H2S removal efficiency |
@@ -629,6 +629,48 @@ System.out.println(absorber.getDesignSummary());
 | Gas carry-under | 0.03 | Am3 gas per Am3 amine |
 | Demister K-factor limit | 0.08 m/s | Wire mesh at gas outlet |
 | Approach to equilibrium | 70% | Fraction of thermodynamic equilibrium loading |
+
+### Heat of Absorption and Loading Check
+
+The heat of absorption of CO2 and H2S warms the rich amine: temperature rise = heat / (mass flow x 3.8 kJ/kg K). The
+gas keeps its temperature. Read the heat with `getHeatOfAbsorptionKW()`.
+
+The removal efficiency is an input, so the unit gives the requested sweet gas also when the amine flow is too low.
+After each run, read `getLoadingWarnings()`:
+
+- The CO2 pressure over the rich amine is compared with the CO2 pressure in the sour gas, and the CO2 pressure over the
+  lean amine with the sweet gas. If the amine has the higher pressure, that removal is not possible. The pressures come
+  from the Kent-Eisenberg model for MEA, DEA and MDEA, typically within a factor of two of measured values.
+- With H2S, or with AMDEA, the total loading is also compared with 1 mol acid gas per mol amine.
+
+An empty list means that this screening found no problem. It does not prove that the column reaches the removal.
+
+### Regeneration
+
+`SimpleAmineRegenerator` strips the rich amine and estimates the reboiler duty:
+
+```java
+SimpleAmineRegenerator regenerator = new SimpleAmineRegenerator("Regenerator", absorber.getRichAmineOutStream());
+regenerator.setReboilerTemperatureC(120.0);
+regenerator.setLeanLoadingTarget(0.01);
+regenerator.run();
+
+double dutyKW = regenerator.getReboilerDutyKW();
+double specificDuty = regenerator.getSpecificReboilerDutyMJperKgAcidGas();
+```
+
+| Duty term | Calculation | Getter |
+|-----------|-------------|--------|
+| Desorption | Heat of absorption x stripped flow, for CO2 and H2S | `getDesorptionDutyKW()` |
+| Heating | Rich amine flow x 3.8 kJ/kg K x (reboiler - inlet temperature) | `getSensibleDutyKW()` |
+| Steam | 1.5 mol steam per mol CO2 and H2S stripped x 40.7 kJ/mol | `getStrippingDutyKW()` |
+
+The heating term is there whenever amine flows, also when nothing is stripped. Without a heat exchanger between lean and
+rich amine it is much larger than in a real plant. `getSpecificReboilerDutyMJperKgCO2()` is NaN when no CO2 is stripped.
+
+Water that leaves with the acid gas is taken from the lean amine, 0.10 mol per mol acid gas by default. A closed solvent
+loop therefore needs make-up water. Without make-up, call `setOverheadWaterMolRatio(0.0)`, which means that the overhead
+condenser returns all water. Otherwise the loop loses water in each pass and the recycle does not converge.
 
 ---
 

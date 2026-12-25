@@ -79,6 +79,10 @@ DistillationColumn.SolveStatus status = column.getLastSolveStatus(); // report i
 DistillationColumn.SolverType used = column.getLastSolverTypeUsed(); // may differ after a fallback
 ```
 
+Through MCP `runProcess`, read `provenance.converged` and `unsolvedUnits` instead. The warning
+`COLUMN_PRODUCTS_ESTIMATED` means `FALLBACK_PRODUCTS`: the quality gate is `failed` and the products must not be
+used. `"solverType": "AUTO"` in the column's `properties` selects the solver.
+
 Evidence (2026-11, seven SRK light-hydrocarbon columns of 5-20 trays, each solver on the nominal
 case plus 21 perturbed feeds/pressures/duties; see `docs/process/equipment/distillation.md`,
 "Choosing a solver"):

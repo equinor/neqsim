@@ -123,6 +123,8 @@ waterVolume_Sm3 keys denote **reservoir phase volumes in m³**. Set
 gasVolume_Sm3 to zero when there is no gas cap. Positive water volume
 requires water in components. Each entry in producers has a unique name
 and a type of gas (default), oil, water, gasInjector or waterInjector.
+A gasInjector uses the reservoir gas, or its own composition map. The map is
+required when the reservoir has no gas phase.
 Specify an explicit flowRate value and unit. For liquid wells, Sm3/day
 uses the flashed stock-tank phase at 15 °C and 1.01325 bara to set the
 initial mass rate. In Java use `Well.setStandardPhaseRate("oil", rate)`.

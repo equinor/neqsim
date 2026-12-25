@@ -6,6 +6,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.compressor.Compressor;
+import neqsim.process.equipment.distillation.DistillationColumn;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.separator.Separator;
@@ -272,6 +273,8 @@ final class OperatingReport {
       Heater heater = (Heater) unit;
       row.addProperty("duty_kW", heater.getDuty("kW"));
       row.addProperty("outletTemperature_K", heater.getOutletStream().getTemperature("K"));
+    } else if (unit instanceof DistillationColumn) {
+      columnState(row, (DistillationColumn) unit);
     } else if (unit instanceof Separator) {
       Separator separator = (Separator) unit;
       row.addProperty("diameter_m", separator.getInternalDiameter());
@@ -281,6 +284,38 @@ final class OperatingReport {
       row.addProperty("wettedArea_m2", separator.getWettedArea());
     }
     return row;
+  }
+
+  /**
+   * Adds the solve status and end duties of a column. The status comes first, because the duties and products are only
+   * an estimate when the column fell back to a flash of the mixed feed.
+   *
+   * @param row equipment result to extend
+   * @param column column after the final run
+   */
+  private static void columnState(JsonObject row, DistillationColumn column) {
+    row.addProperty("solved", column.solved());
+    row.addProperty("solveStatus", column.getLastSolveStatus().name());
+    row.addProperty("solveStatusReason", column.getLastSolveStatusReason());
+    if (column.hasReboiler()) {
+      addFinite(row, "reboilerDuty_kW", column.getReboiler().getDuty() / 1000.0);
+    }
+    if (column.hasCondenser()) {
+      addFinite(row, "condenserDuty_kW", column.getCondenser().getDuty() / 1000.0);
+    }
+  }
+
+  /**
+   * Adds a number that JSON can hold. NaN and infinity are left out.
+   *
+   * @param row result to extend
+   * @param key field name
+   * @param value number to add
+   */
+  private static void addFinite(JsonObject row, String key, double value) {
+    if (Double.isFinite(value)) {
+      row.addProperty(key, value);
+    }
   }
 
   /**

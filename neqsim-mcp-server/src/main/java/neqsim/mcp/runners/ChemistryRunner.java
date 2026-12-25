@@ -9,8 +9,10 @@ import java.util.TreeMap;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.process.chemistry.corrosion.LangmuirInhibitorIsotherm;
 import neqsim.process.chemistry.corrosion.MechanisticCorrosionModel;
@@ -138,6 +140,9 @@ public class ChemistryRunner {
       provenance.setCalculationType("chemistry: " + analysis);
       provenance.setConverged(true);
       provenance.setComputationTimeMs(System.currentTimeMillis() - start);
+      if ("mechanisticCorrosion".equals(analysis)) {
+        publishModelWarnings(result, data.getAsJsonArray("warnings"), provenance);
+      }
       result.add("provenance", GSON.toJsonTree(provenance));
       return GSON.toJson(result);
     } catch (Exception e) {
@@ -253,6 +258,32 @@ public class ChemistryRunner {
     return data;
   }
 
+  /**
+   * Copies the warnings of a model to the reply level and lowers the quality gate, so that a client that reads only the
+   * envelope sees them. A reply without warnings is left unchanged.
+   *
+   * @param result reply to extend
+   * @param modelWarnings warnings reported by the model
+   * @param provenance provenance block of the reply
+   */
+  private static void publishModelWarnings(JsonObject result, JsonArray modelWarnings, ResultProvenance provenance) {
+    if (modelWarnings.isEmpty()) {
+      return;
+    }
+    for (JsonElement warning : modelWarnings) {
+      provenance.addApplicabilityWarning(warning.getAsString());
+    }
+    result.add("warnings", modelWarnings.deepCopy());
+    result.add("qualityGate",
+        ApiEnvelope.qualityGate("warning", "Calculation completed with model applicability warnings", true));
+  }
+
+  /**
+   * Runs the corrosion screening model with an optional Langmuir inhibitor.
+   *
+   * @param input analysis input
+   * @return model result, including the rate model used and its warnings
+   */
   private static JsonObject runMechanisticCorrosion(JsonObject input) {
     LangmuirInhibitorIsotherm iso = new LangmuirInhibitorIsotherm();
     if (input.has("kAdsRef")) {

@@ -2,11 +2,17 @@ package neqsim.pvtsimulation.flowassurance;
 
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import neqsim.chemicalreactions.chemicalreaction.ChemicalReactionConcentrationBasis;
+import neqsim.thermo.component.ComponentInterface;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.thermo.system.SystemInterface;
@@ -21,7 +27,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * </p>
  * <ol>
  * <li>Running an electrolyte CPA flash to determine CO2 dissolution in the aqueous phase and the resulting pH from
- * carbonic acid speciation (H2CO3, HCO3-, CO3-2, H3O+).</li>
+ * carbonic acid speciation (CO2, HCO3-, CO3-2, H3O+) with molality-scale equilibrium constants.</li>
  * <li>Extracting the CO2 partial pressure from the gas/dense phase.</li>
  * <li>Feeding the rigorous pH and pCO2 into the de Waard-Milliams (1991) corrosion model.</li>
  * <li>Computing scale prediction (FeCO3, CaCO3) via the ScalePredictionCalculator.</li>
@@ -31,6 +37,12 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * The electrolyte CPA EOS accounts for ion-specific interactions (Na+, Cl-, HCO3-, etc.) and yields thermodynamically
  * consistent pH values, which are more accurate than empirical pH correlations — particularly for CO2-rich CCS streams
  * where pH can be as low as 3.0.
+ * </p>
+ *
+ * <p>
+ * The pH is -log10 of the H3O+ activity on the molality standard state (see
+ * {@link SystemElectrolyteCPAstatoil#setUseMolalCarbonateChemistry(boolean)}). The chemistry covers water, CO2 and
+ * salt. Dissociation of H2S is not included; {@link #getWarnings()} says so when H2S is present.
  * </p>
  *
  * <p>
@@ -75,6 +87,33 @@ public class CO2CorrosionAnalyzer implements Serializable {
 
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /** Logger object for class. */
+  private static final Logger logger = LogManager.getLogger(CO2CorrosionAnalyzer.class);
+
+  /**
+   * Largest accepted charge error in the aqueous phase, relative to the H3O+ and HCO3- content. An error of 5 % moves
+   * the pH by about 0.02.
+   */
+  private static final double MAX_RELATIVE_CHARGE_ERROR = 0.05;
+
+  /** Largest accepted relative difference in CO2 or water fugacity between the aqueous phase and another phase. */
+  private static final double MAX_RELATIVE_FUGACITY_ERROR = 0.05;
+
+  /**
+   * Largest share of the dissolved CO2 that may turn into HCO3- before the phase split has to be solved together with
+   * the reactions.
+   */
+  private static final double MAX_CO2_CONVERSION = 0.1;
+
+  /** Moles of water in 1 kg, the size of the sample used to solve the aqueous reactions. */
+  private static final double MOLES_PER_KG_WATER = 55.508;
+
+  /** Water activity of a saturated NaCl brine, the driest brine that can exist. */
+  private static final double SATURATED_BRINE_WATER_ACTIVITY = 0.75;
+
+  /** Bounded number of repeated solves used to close the aqueous reactions. */
+  private static final int MAX_REACTION_REFINEMENTS = 8;
 
   // --- Input: conditions ---
 
@@ -163,6 +202,15 @@ public class CO2CorrosionAnalyzer implements Serializable {
 
   /** The thermodynamic system created for the flash. */
   private transient SystemInterface thermoSystem;
+
+  /** The aqueous phase with the ionic species that gave the pH. */
+  private transient PhaseInterface aqueousPhase;
+
+  /** How the pH that was given to the corrosion model was calculated. */
+  private String pHMethod = "";
+
+  /** Limitations that apply to the last run. */
+  private List<String> warnings = new ArrayList<String>();
 
   /**
    * Creates a new CO2CorrosionAnalyzer with default parameters.
@@ -313,84 +361,28 @@ public class CO2CorrosionAnalyzer implements Serializable {
   }
 
   /**
-   * Runs the coupled analysis: electrolyte CPA flash followed by corrosion rate calculation.
+   * Runs the coupled analysis: electrolyte CPA phase equilibrium and speciation followed by corrosion rate calculation.
    *
    * <p>
    * This method:
    * </p>
    * <ol>
-   * <li>Creates a {@link SystemElectrolyteCPAstatoil} with the specified composition.</li>
-   * <li>Runs a TP flash with chemical reaction equilibrium to get aqueous speciation.</li>
-   * <li>Extracts pH from the aqueous phase using {@code getpH()}.</li>
+   * <li>Solves the phase split and the aqueous carbonate chemistry with {@link SystemElectrolyteCPAstatoil}.</li>
+   * <li>Reads the pH from the H3O+ activity on the molality scale. A state that is not electrically neutral, or whose
+   * phases are not in equilibrium, is rejected and solved by a second route.</li>
    * <li>Extracts CO2 and H2S partial pressures from the gas/dense phase.</li>
-   * <li>Configures the {@link DeWaardMilliamsCorrosion} model with rigorous pH and pCO2.</li>
+   * <li>Configures the {@link DeWaardMilliamsCorrosion} model with this pH and pCO2.</li>
    * <li>Calculates the corrected corrosion rate.</li>
    * </ol>
+   *
+   * <p>
+   * If neither route gives a consistent aqueous phase, {@link #getAqueousPH()} is NaN, the corrosion model uses a
+   * CO2-water pH correlation, and {@link #getWarnings()} reports it.
+   * </p>
    */
   public void run() {
-    // Build the electrolyte CPA system
-    double TK = temperatureC + 273.15;
-    thermoSystem = new SystemElectrolyteCPAstatoil(TK, pressureBara);
-
-    // Add components — order matters for proper initialization
-    if (co2MoleFraction > 0) {
-      thermoSystem.addComponent("CO2", co2MoleFraction);
-    }
-    if (waterMoleFraction > 0) {
-      thermoSystem.addComponent("water", waterMoleFraction);
-    }
-    if (methaneMoleFraction > 0) {
-      thermoSystem.addComponent("methane", methaneMoleFraction);
-    }
-    if (h2sMoleFraction > 0) {
-      thermoSystem.addComponent("H2S", h2sMoleFraction);
-    }
-    if (n2MoleFraction > 0) {
-      thermoSystem.addComponent("nitrogen", n2MoleFraction);
-    }
-
-    // Add ions for brine
-    if (naPlusMoleFraction > 0) {
-      thermoSystem.addComponent("Na+", naPlusMoleFraction);
-    }
-    if (clMinusMoleFraction > 0) {
-      thermoSystem.addComponent("Cl-", clMinusMoleFraction);
-    }
-
-    // Initialize chemical reaction equilibrium — auto-adds ionic species
-    // (H3O+, OH-, HCO3-, CO3--) from database reactions.
-    // Only meaningful when both CO2 and water are present.
-    if (waterMoleFraction > 0 && co2MoleFraction > 0) {
-      thermoSystem.chemicalReactionInit();
-    }
-    thermoSystem.createDatabase(true);
-    thermoSystem.setMixingRule(10);
-    thermoSystem.setMultiPhaseCheck(true);
-
-    // Run TP flash with chemical reaction equilibrium
-    thermoSystem.init(0);
-    ThermodynamicOperations ops = new ThermodynamicOperations(thermoSystem);
-    ops.TPflash();
-    thermoSystem.initProperties();
-
-    numberOfPhases = thermoSystem.getNumberOfPhases();
-
-    // Check for aqueous phase and extract pH
-    freeWaterPresent = thermoSystem.hasPhaseType(PhaseType.AQUEOUS);
-
-    if (freeWaterPresent) {
-      aqueousPH = thermoSystem.getPhase(PhaseType.AQUEOUS).getpH();
-
-      // CO2 dissolved in aqueous phase
-      if (thermoSystem.getPhase(PhaseType.AQUEOUS).hasComponent("CO2")) {
-        co2InAqueous = thermoSystem.getPhase(PhaseType.AQUEOUS).getComponent("CO2").getx();
-      } else {
-        co2InAqueous = 0.0;
-      }
-    } else {
-      aqueousPH = Double.NaN;
-      co2InAqueous = 0.0;
-    }
+    warnings = new ArrayList<String>();
+    solveAqueousEquilibrium();
 
     // Extract CO2 partial pressure from non-aqueous phase
     co2PartialPressure = extractCO2PartialPressure();
@@ -409,13 +401,8 @@ public class CO2CorrosionAnalyzer implements Serializable {
       corrosionModel.setH2SPartialPressure(h2sPartialPressure);
     }
 
-    // Use rigorous pH from electrolyte CPA (key coupling point)
-    if (freeWaterPresent && !Double.isNaN(aqueousPH)) {
-      corrosionModel.setPH(aqueousPH);
-    } else {
-      // No free water — estimate pH from empirical correlation
-      corrosionModel.setPH(estimateEmpricalPH());
-    }
+    // Use the electrolyte CPA pH when there is one (key coupling point), otherwise the CO2-water correlation
+    corrosionModel.setPH(Double.isNaN(aqueousPH) ? estimateEmpricalPH() : aqueousPH);
 
     baselineCorrosionRate = corrosionModel.calculateBaselineRate();
     corrosionRate = corrosionModel.calculateCorrosionRate();
@@ -433,11 +420,271 @@ public class CO2CorrosionAnalyzer implements Serializable {
   }
 
   /**
+   * Solves the phase split and the aqueous speciation, and stores the pH and the dissolved CO2.
+   *
+   * <p>
+   * There are two routes. The two-step route flashes the molecular fluid and then solves the reactions in the aqueous
+   * phase alone. Only about 1 % or less of the dissolved CO2 ionizes in salt-free water, so the reactions do not move
+   * the phase split. The coupled route solves reactions and phase split together, and is made for brines with a
+   * dissolved salt. Each feed starts with the route that suits it. The other one is used when the first result fails
+   * {@link #isConsistent}; the coupled flash can for example stop at a charged liquid in dense CO2 with little water.
+   * </p>
+   */
+  private void solveAqueousEquilibrium() {
+    aqueousPhase = null;
+    aqueousPH = Double.NaN;
+    co2InAqueous = 0.0;
+    boolean saltPresent = naPlusMoleFraction > 0 || clMinusMoleFraction > 0;
+
+    // A salt-free flash is fast and reliable, and shows first whether there is liquid water at all. The coupled flash
+    // can
+    // need minutes to find that there is none.
+    SystemInterface molecularFluid = flashFeed(false, false, pressureBara);
+    useFluid(molecularFluid);
+    if (!freeWaterPresent) {
+      pHMethod = "Empirical (no water)";
+      if (saltPresent && isBrinePossible()) {
+        warnings
+            .add("The feed is dry without its salt, but so close to the water dew point that some concentrated brine"
+                + " can exist. The corrosion rate uses a CO2-water pH correlation.");
+      }
+      return;
+    }
+    if (co2MoleFraction <= 0) {
+      aqueousPhase = molecularFluid.getPhase(PhaseType.AQUEOUS);
+      pHMethod = "Electrolyte CPA (no CO2 chemistry)";
+      aqueousPH = aqueousPhase.getpH();
+      return;
+    }
+
+    if (saltPresent) {
+      solveCoupled();
+      if (aqueousPhase == null) {
+        solveInTwoSteps(flashFeed(false, true, pressureBara));
+      }
+    } else {
+      solveInTwoSteps(molecularFluid);
+      if (aqueousPhase == null) {
+        solveCoupled();
+      }
+    }
+    if (aqueousPhase == null) {
+      pHMethod = "Empirical (electrolyte CPA not converged)";
+      warnings.add("The electrolyte CPA calculation did not give a neutral aqueous phase in equilibrium with the other"
+          + " phases. The corrosion rate uses a CO2-water pH correlation without salt effects.");
+      return;
+    }
+
+    aqueousPH = aqueousPhase.getpH();
+    co2InAqueous = aqueousPhase.getComponent("CO2").getx();
+    pHMethod = "Electrolyte CPA (molality-scale carbonate chemistry)";
+    if (h2sMoleFraction > 0) {
+      warnings.add("The pH does not include the acidity of dissolved H2S. The real pH is lower, most of all when the"
+          + " H2S content is high compared with CO2.");
+    }
+  }
+
+  /**
+   * Uses a flashed fluid for the phase results.
+   *
+   * @param fluid the flashed fluid
+   */
+  private void useFluid(SystemInterface fluid) {
+    thermoSystem = fluid;
+    numberOfPhases = fluid.getNumberOfPhases();
+    freeWaterPresent = fluid.hasPhaseType(PhaseType.AQUEOUS);
+  }
+
+  /**
+   * Checks whether a feed that is dry without its salt can hold a brine.
+   *
+   * <p>
+   * Salt lowers the water activity to 0.75 at most, the value for saturated NaCl brine. No brine can exist if the
+   * salt-free feed is dry also at P / 0.75, where the partial pressure of water is higher by the same factor.
+   * </p>
+   *
+   * @return true if a concentrated brine can exist
+   */
+  private boolean isBrinePossible() {
+    return flashFeed(false, false, pressureBara / SATURATED_BRINE_WATER_ACTIVITY).hasPhaseType(PhaseType.AQUEOUS);
+  }
+
+  /** Solves the reactions together with the phase split, and stores the aqueous phase if the state is consistent. */
+  private void solveCoupled() {
+    SystemInterface fluid;
+    try {
+      fluid = flashFeed(true, true, pressureBara);
+    } catch (IllegalStateException ex) {
+      // The reactive flash reports a lost aqueous phase or an unbalanced inventory this way
+      logger.warn("Coupled reactive flash failed at {} C and {} bara", temperatureC, pressureBara, ex);
+      return;
+    }
+    if (fluid.hasPhaseType(PhaseType.AQUEOUS)) {
+      acceptIfConsistent(fluid, fluid.getPhase(PhaseType.AQUEOUS), 1.0);
+    }
+  }
+
+  /**
+   * Stores a solved state if it is consistent.
+   *
+   * @param fluid the flashed fluid
+   * @param speciated the aqueous phase with ionic species
+   * @param scale amount of the speciated phase relative to the aqueous phase of the feed
+   */
+  private void acceptIfConsistent(SystemInterface fluid, PhaseInterface speciated, double scale) {
+    if (isConsistent(fluid, speciated, scale)) {
+      useFluid(fluid);
+      aqueousPhase = speciated;
+    }
+  }
+
+  /**
+   * Flashes the feed at the specified temperature.
+   *
+   * @param withReactions true to solve the carbonate reactions together with the phase split
+   * @param withSalt true to include the Na+ and Cl- of the feed
+   * @param flashPressure pressure in bara
+   * @return the flashed fluid with initialized properties
+   */
+  private SystemInterface flashFeed(boolean withReactions, boolean withSalt, double flashPressure) {
+    SystemElectrolyteCPAstatoil fluid = new SystemElectrolyteCPAstatoil(temperatureC + 273.15, flashPressure);
+    // The default reaction data use molality-scale constants with mole fractions, which gives a pH about 0.9 too high.
+    fluid.setUseMolalCarbonateChemistry(true);
+    // Component order matters for proper initialization
+    addIfPresent(fluid, "CO2", co2MoleFraction);
+    addIfPresent(fluid, "water", waterMoleFraction);
+    addIfPresent(fluid, "methane", methaneMoleFraction);
+    addIfPresent(fluid, "H2S", h2sMoleFraction);
+    addIfPresent(fluid, "nitrogen", n2MoleFraction);
+    if (withSalt) {
+      addIfPresent(fluid, "Na+", naPlusMoleFraction);
+      addIfPresent(fluid, "Cl-", clMinusMoleFraction);
+    }
+    if (withReactions) {
+      // Adds the ionic species (H3O+, OH-, HCO3-, CO3--) from the database reactions
+      fluid.chemicalReactionInit();
+    }
+    fluid.createDatabase(true);
+    fluid.setMixingRule(10);
+    fluid.setMultiPhaseCheck(true);
+    fluid.init(0);
+    new ThermodynamicOperations(fluid).TPflash();
+    fluid.initProperties();
+    return fluid;
+  }
+
+  /**
+   * Adds a component when its amount is positive.
+   *
+   * @param fluid the fluid to add to
+   * @param name component name
+   * @param moles amount in moles
+   */
+  private static void addIfPresent(SystemInterface fluid, String name, double moles) {
+    if (moles > 0) {
+      fluid.addComponent(name, moles);
+    }
+  }
+
+  /**
+   * Solves the carbonate reactions in the aqueous phase of a fluid that was flashed without reactions, and stores the
+   * result if it is consistent. Nothing is stored if so much CO2 ionizes that the phase split has to be solved together
+   * with the reactions.
+   *
+   * @param fluid fluid flashed without reactions
+   */
+  private void solveInTwoSteps(SystemInterface fluid) {
+    if (!fluid.hasPhaseType(PhaseType.AQUEOUS)) {
+      return;
+    }
+    PhaseInterface molecular = fluid.getPhase(PhaseType.AQUEOUS);
+    SystemElectrolyteCPAstatoil water = new SystemElectrolyteCPAstatoil(fluid.getTemperature(), fluid.getPressure());
+    water.setUseMolalCarbonateChemistry(true);
+    // The reaction solver has absolute tolerances in moles, so a sample of fixed size gives the same accuracy for
+    // traces of water as for a large aqueous phase.
+    double scale = MOLES_PER_KG_WATER / molecular.getComponent("water").getNumberOfMolesInPhase();
+    for (int i = 0; i < molecular.getNumberOfComponents(); i++) {
+      ComponentInterface component = molecular.getComponent(i);
+      water.addComponent(component.getComponentName(), component.getNumberOfMolesInPhase() * scale);
+    }
+    water.chemicalReactionInit();
+    water.createDatabase(true);
+    water.setMixingRule(10);
+    // The sample is already the aqueous phase: keep it as one liquid while the reactions are solved.
+    water.setMultiPhaseCheck(false);
+    water.setNumberOfPhases(1);
+    water.setForceSinglePhase(PhaseType.AQUEOUS);
+    water.init(1);
+    new ThermodynamicOperations(water).TPflash();
+    boolean converged = false;
+    for (int i = 0; i < MAX_REACTION_REFINEMENTS && !converged; i++) {
+      converged = water.getChemicalReactionOperations().solveChemEq(1);
+    }
+    water.init(1);
+
+    PhaseInterface speciated = water.getPhase(0);
+    double bicarbonate = speciated.getComponent("HCO3-").getNumberOfMolesInPhase();
+    double dissolvedCO2 = speciated.getComponent("CO2").getNumberOfMolesInPhase();
+    boolean splitUnaffected = bicarbonate <= MAX_CO2_CONVERSION * (bicarbonate + dissolvedCO2);
+    if (converged && splitUnaffected) {
+      acceptIfConsistent(fluid, speciated, scale);
+    }
+  }
+
+  /**
+   * Checks a solved state against two conditions that every true equilibrium meets: the aqueous phase carries the same
+   * net charge as the feed, and CO2 and water have the same fugacity in all phases. A finite pH alone proves neither.
+   *
+   * @param fluid the flashed fluid
+   * @param speciated the aqueous phase with ionic species
+   * @param scale amount of the speciated phase relative to the aqueous phase of the feed
+   * @return true if the pH is finite and both conditions are met
+   */
+  private boolean isConsistent(SystemInterface fluid, PhaseInterface speciated, double scale) {
+    if (!Double.isFinite(speciated.getpH())) {
+      return false;
+    }
+    double charge = (clMinusMoleFraction - naPlusMoleFraction) * scale;
+    for (int i = 0; i < speciated.getNumberOfComponents(); i++) {
+      ComponentInterface component = speciated.getComponent(i);
+      charge += component.getNumberOfMolesInPhase() * component.getIonicCharge();
+    }
+    double reactiveIons = speciated.getComponent("H3O+").getNumberOfMolesInPhase()
+        + speciated.getComponent("HCO3-").getNumberOfMolesInPhase();
+    return Math.abs(charge) <= MAX_RELATIVE_CHARGE_ERROR * reactiveIons && hasEqualFugacities(fluid, "CO2")
+        && hasEqualFugacities(fluid, "water");
+  }
+
+  /**
+   * Checks that a component has the same fugacity in the aqueous phase and in all other phases.
+   *
+   * @param fluid the flashed fluid, with an aqueous phase
+   * @param name component name
+   * @return true if the fugacities agree within the tolerance
+   */
+  private static boolean hasEqualFugacities(SystemInterface fluid, String name) {
+    ComponentInterface aqueous = fluid.getPhase(PhaseType.AQUEOUS).getComponent(name);
+    double reference = aqueous.getx() * aqueous.getFugacityCoefficient();
+    for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+      // All phases have the same pressure, so x * phi can be compared directly.
+      ComponentInterface component = fluid.getPhase(i).getComponent(name);
+      double fugacity = component.getx() * component.getFugacityCoefficient();
+      if (!(Math.abs(fugacity - reference) <= MAX_RELATIVE_FUGACITY_ERROR * reference)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
    * Extracts the CO2 partial pressure from the gas or dense CO2 phase.
    *
    * @return CO2 partial pressure in bar
    */
   private double extractCO2PartialPressure() {
+    if (co2MoleFraction <= 0) {
+      return 0.0;
+    }
     // Try gas phase first
     if (thermoSystem.hasPhaseType(PhaseType.GAS)) {
       double co2InGas = thermoSystem.getPhase(PhaseType.GAS).getComponent("CO2").getx();
@@ -475,10 +722,11 @@ public class CO2CorrosionAnalyzer implements Serializable {
   }
 
   /**
-   * Estimates pH empirically when no rigorous electrolyte flash is possible.
+   * Estimates the pH of CO2-saturated water when there is no electrolyte result.
    *
    * <p>
-   * Uses the simplified NORSOK M-506 approach based on CO2 partial pressure and temperature.
+   * Uses the correlation of de Waard, Lotz and Milliams (1991): pH = 3.71 + 0.00417 T - 0.5 log10(pCO2), with T in
+   * Celsius and pCO2 in bar.
    * </p>
    *
    * @return estimated pH
@@ -488,10 +736,7 @@ public class CO2CorrosionAnalyzer implements Serializable {
     if (pCO2 <= 0) {
       return 7.0;
     }
-    // Simplified Oddo-Tomson (referenced in NORSOK M-506)
-    // pH ~ 3.71 + 0.5 * log10(T_K) - 0.5 * log10(pCO2)
-    double TK = temperatureC + 273.15;
-    return 3.71 + 0.5 * Math.log10(TK) - 0.5 * Math.log10(pCO2);
+    return 3.71 + 0.00417 * temperatureC - 0.5 * Math.log10(pCO2);
   }
 
   /**
@@ -567,12 +812,30 @@ public class CO2CorrosionAnalyzer implements Serializable {
   // --- Getters ---
 
   /**
-   * Returns the aqueous phase pH from the electrolyte CPA flash.
+   * Returns the aqueous phase pH from the electrolyte CPA model: -log10 of the H3O+ activity on the molality scale.
    *
-   * @return pH value, or NaN if no free water is present or analysis not run
+   * @return pH value, or NaN if no free water is present, the model did not converge or the analysis is not run
    */
   public double getAqueousPH() {
     return aqueousPH;
+  }
+
+  /**
+   * Returns the limitations that apply to the last run.
+   *
+   * @return unmodifiable list of messages, empty if there are none
+   */
+  public List<String> getWarnings() {
+    return Collections.unmodifiableList(warnings);
+  }
+
+  /**
+   * Returns the aqueous phase with the ionic species behind {@link #getAqueousPH()}.
+   *
+   * @return the aqueous phase, or null if there is no accepted aqueous phase or the analysis is not run
+   */
+  public PhaseInterface getAqueousPhase() {
+    return aqueousPhase;
   }
 
   /**
@@ -666,7 +929,11 @@ public class CO2CorrosionAnalyzer implements Serializable {
   }
 
   /**
-   * Returns the thermodynamic system used for the flash. May be null if not run yet.
+   * Returns the thermodynamic system used for the phase split. May be null if not run yet.
+   *
+   * <p>
+   * For feeds without salt it holds the molecular components only. Use {@link #getAqueousPhase()} for the ions.
+   * </p>
    *
    * @return the thermodynamic system, or null
    */
@@ -717,8 +984,12 @@ public class CO2CorrosionAnalyzer implements Serializable {
     flash.put("co2PartialPressure_bar", co2PartialPressure);
     flash.put("h2sPartialPressure_bar", h2sPartialPressure);
     flash.put("co2MoleFractionInAqueous", co2InAqueous);
-    flash.put("pHMethod", freeWaterPresent ? "Electrolyte CPA (rigorous)" : "Empirical (no water)");
+    flash.put("pHMethod", pHMethod);
+    if (aqueousPhase != null && aqueousPhase.hasComponent("H3O+")) {
+      flash.put("aqueousPHBasis", ChemicalReactionConcentrationBasis.SOLUTE_MOLALITY.name());
+    }
     result.put("flashResults", flash);
+    result.put("warnings", warnings);
 
     // Corrosion results
     Map<String, Object> corrosion = new LinkedHashMap<String, Object>();
@@ -740,7 +1011,8 @@ public class CO2CorrosionAnalyzer implements Serializable {
     model.put("thermodynamicModel", "Electrolyte CPA (SystemElectrolyteCPAstatoil)");
     model.put("corrosionModel", "de Waard-Milliams (1991)");
     model.put("applicableStandards", "NORSOK M-506, NACE SP0775");
-    model.put("pHCalculation", "Rigorous from H3O+ activity in aqueous phase (electrolyte CPA EOS)");
+    model.put("pHCalculation",
+        "From H3O+ activity in aqueous phase (electrolyte CPA EOS, molality-scale carbonate chemistry)");
     result.put("modelInfo", model);
 
     Gson gson = new GsonBuilder().serializeSpecialFloatingPointValues().setPrettyPrinting().create();

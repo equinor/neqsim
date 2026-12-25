@@ -178,8 +178,11 @@ double pressureDrop = tubing.getPressureDrop();
 ### Setting VLP Correlation
 
 ```java
-// Beggs-Brill (default, all inclinations)
+// Simplified Beggs-Brill (default; segregated-flow holdup in every regime)
 tubing.setCorrelationType(TubingPerformance.CorrelationType.BEGGS_BRILL);
+
+// Beggs-Brill with the published flow-regime map, as in PipeBeggsAndBrills
+tubing.setCorrelationType(TubingPerformance.CorrelationType.BEGGS_BRILL_FLOW_MAP);
 
 // Hagedorn-Brown (vertical oil wells)
 tubing.setCorrelationType(TubingPerformance.CorrelationType.HAGEDORN_BROWN);

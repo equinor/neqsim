@@ -144,6 +144,12 @@ Common aliases accepted by the builder and validator:
 | Three-phase liquid outlets | `Separator.oilOut`, `Separator.oil`, `Separator.waterOut`, `Separator.water` |
 | Splitter/manifold | `Splitter.split0`, `Splitter.split1`, `Splitter.splitStream_0`, `Splitter.splitStream_1` |
 | Heat exchanger | `HX.outlet`, `HX.outlet0`, `HX.outlet1`, `HX.hx0`, `HX.hx1` |
+| Membrane | `Membrane.permeate`, `Membrane.retentate` |
+| Amine regenerator | `Regenerator.leanAmineOut`, `Regenerator.acidGasOut` |
+
+A port that the unit does not have fails the build with `UNKNOWN_OUTLET_PORT`, and two feeds to a
+unit with one inlet fail with `TOO_MANY_INLETS`. See the
+[builder guide](../integration/web_api_json_process_builder.md#2-stream-wiring-api) for the rules.
 
 For a `Splitter` or `ComponentSplitter`, use zero-based `.splitN` or `.splitStream_N`.
 An explicit unknown or out-of-range port such as `Feed Splitter.1` fails the build
@@ -269,7 +275,11 @@ with that factory. The current core JSON path covers these commonly used process
 - Heat transfer: `Heater`, `Cooler`, `HeatExchanger`
 - Flow control and splitting: `ThrottlingValve`, `Splitter`, `ComponentSplitter`, `Mixer`, `Manifold`
 - Iteration and logic helpers: `Recycle`, `Adjuster`, `Calculator`, `SpreadsheetBlock`, `UnisimCalculator`
-- Pipe and route equipment: `AdiabaticPipe`, `PipeBeggsAndBrills`, `WaterHammerPipe`
+- Pipe and route equipment: `AdiabaticPipe`, `PipeBeggsAndBrills`, `WaterHammerPipe`. The short names
+  `pipe` and `pipeline` create `AdiabaticPipe`, which is for one phase only. Write `PipeBeggsAndBrills` for
+  flowlines, risers and wells with gas and liquid. In `runProcess` a one-phase pipe with gas and liquid gives
+  the issue `SINGLE_PHASE_PIPE_MODEL`: the quality gate is `failed`, or `warning` when the smaller phase is
+  below 0.1 vol%
 - Process modules/equipment with factory support such as TEG absorbers, reactors, flare equipment,
   power-generation units, electrolyzers, and subsea/electrical equipment
 

@@ -1,7 +1,7 @@
 ---
 name: neqsim-production-optimization
 description: "Production optimization, bottleneck analysis, decline curves and history matching (Arps, Duong), material-balance surveillance (OGIP/OOIP, drive indices, aquifer) and IOR/EOR screening with NeqSim. USE WHEN: optimizing rates, finding facility bottlenecks, forecasting profiles, fitting decline curves, estimating reserves, allocating gas lift, comparing production scenarios, or generating Eclipse/OPM VFPPROD lift-curve tables from a NeqSim pipe model."
-last_verified: "2026-09-21"
+last_verified: "2026-12-24"
 ---
 
 # NeqSim Production Optimization Skill
@@ -453,11 +453,15 @@ per-well gas ceilings, and emits an operator-ranked action list.
 
 ```java
 // NIP-1: build a per-well GLPC anchored on a rigorous WellSystem nodal solve.
-//        base oil rate comes from NeqSim IPR-VLP; the lift response is fitted to a
-//        well-test peak (optimumLift, peakOil) or a fractional uplift.
+//        base oil rate (stock-tank oil, not the Sm3/day gas volume of WellSystem) comes from
+//        NeqSim IPR-VLP; the lift response is fitted to a well-test peak (optimumLift, peakOil)
+//        or a fractional uplift.
 GasLiftPerformanceCurve curve =
     GasLiftPerformanceCurve.fromWellSystem(wellSystem, 60000.0, peakOil, 150000.0);
 // or: GasLiftPerformanceCurve.fromWellSystemUplift(wellSystem, 0.25, 50000.0, 150000.0);
+// No well test, or a well that is dead without lift: solve every lift rate from inflow and tubing.
+// GasLiftResponse r = new GasLiftResponse(inflow, vlpProvider, whpBara, waterCut, gor, liftRates);
+// curve = r.getCurve();   r.getKickOffLiftRate() is the lift rate where the well starts to flow
 
 // NIP-2: a chokeable, gas-lifted well with bounds and operational locks.
 ChokeableGasLiftWell w = new ChokeableGasLiftWell("S-24", curve)
@@ -481,6 +485,21 @@ String json = r.toJson();                // schema-versioned
 StrupeOkeReport report = StrupeOkeReport.build(Arrays.asList(w /* ... */), r);
 System.out.println(report.toTable());    // per well: OPEN / CHOKE_BACK / SHUT / NO_CHANGE + uplift
 ```
+
+**Best oil and the value of capacity:** `LinearProductionAllocator` solves the same wells as one
+linear programme. Use it when lift gas and produced gas share a compressor, when there are limits
+other than gas, water and lift gas, or when the shadow price of a limit is needed:
+
+```java
+LinearProductionAllocator lp = new LinearProductionAllocator().addWell(w) /* ...all wells... */
+    // weights of oil, water, total gas (lift gas included) and lift gas, then the limit
+    .addLimit("gas", 0, 0, 1, 0, maxGasSm3d).addLimit("water", 0, 1, 0, 0, maxWaterSm3d)
+    .addLimit("lift gas", 0, 0, 0, 1, totalLiftGasSm3d);
+LinearProductionAllocator.Result best = lp.solve();
+double oilPerGas = best.getLimits().get("gas").getShadowPrice();
+```
+
+Check `isTimeShared()` on each well: such a rate is a time average, not a steady point.
 
 Screening-grade: choke is a linear deliverability scale, the facility relief is a greedy
 "choke back the least valuable barrels first" search. Use `LoopedPipeNetwork` for a
@@ -508,7 +527,7 @@ meter capacity (e.g. 2.75 MSm3/d) is not the PDM-allocated gas the wells report;
 ratio in the same operating regime first (Snorre A: PDM gas = 0.79 x WAG meter with the Vigdis
 train off) or the list is ~30 % too generous; (2) the class has only gas, water and lift-gas
 ceilings - a second stage limit such as a recompressor's 2nd-stage gas must be checked after
-the solve (or solved as a small LP with `scipy.optimize.linprog`); (3) the allocator is greedy
+the solve or set as a limit in `LinearProductionAllocator`; (3) the allocator is greedy
 by GOR, so a pre-decided low-GOR shut-in (swing wells) costs its full oil and is not re-ranked -
 report that cost explicitly.
 
@@ -580,26 +599,30 @@ InjectionStrategy gasInj = InjectionStrategy.gasInjection(0.8);  // VRR = 0.8
 
 ## Emissions Tracking
 
-```java
-EmissionsTracker emissions = new EmissionsTracker();
-emissions.setProcessSystem(processSystem);
-emissions.setFuelType("natural_gas");
-emissions.setProductionRate(25000.0);  // boe/d
+Use `EmissionsTracker` (package `neqsim.process.fielddevelopment.screening`) to compare concepts:
 
-double co2Tonnes = emissions.calculateAnnualCO2();
-double intensity = emissions.getCO2Intensity();  // kgCO2/boe
+```java
+FieldConcept concept = FieldConcept.gasTieback("Gas tie-back", 25.0, 4, 1.0); // km, wells, MSm3/d per well
+FacilityConfig facility = FacilityBuilder.forConcept(concept).build();
+EmissionsTracker.EmissionsReport emissions = new EmissionsTracker().estimate(concept, facility);
+
+double co2Tonnes = emissions.getTotalEmissionsTonnesPerYear();
+double intensity = emissions.getIntensityKgCO2PerBoe(); // 1000 Sm3 gas = 1 Sm3 oil = 6.29 boe
 ```
 
 ### Detailed Emissions
 
 ```java
 DetailedEmissionsCalculator detailedCalc = new DetailedEmissionsCalculator();
-detailedCalc.setGasTurbinePower(25.0);    // MW
-detailedCalc.setFlareRate(5000.0);        // Sm3/d
-detailedCalc.setFugitiveRate(0.001);      // fraction of throughput
+detailedCalc.addGasTurbine("GT-1", 25.0, "MW");
+detailedCalc.setGasProduction(5.0, "MSm3/day");   // MSm3 and MMSm3 both mean million Sm3
+detailedCalc.setFlaringRate(5000.0, "Sm3/day");   // an unknown unit is an error
+detailedCalc.setFugitiveRate(0.01);               // percent of throughput
 
-Map<String, Double> breakdown = detailedCalc.calculate();
-// {"turbine_CO2": ..., "flare_CO2": ..., "fugitive_CH4": ..., "total_CO2e": ...}
+DetailedEmissionsCalculator.DetailedEmissionsReport report = detailedCalc.calculate();
+double scope1Tonnes = report.getScope1Emissions();
+double detailedIntensity = report.getIntensity(); // kg CO2e/boe
+Map<String, Double> breakdown = report.getEmissionsBySource();
 ```
 
 ---
@@ -627,8 +650,10 @@ Map<String, Double> consumers = efficiency.getPowerBreakdown();
 |----------|---------------|-------------------|
 | Infill drilling | New `WellSystem` + network rebalance | Marginal well economics |
 | Water shut-off | Adjust `WellSystem` water cut | Intervention cost vs benefit |
+| Gas, oil and water capacity of a sized plant | `PlantCapacityRating` | Enabled constraints per service; status `LIMITED` |
 | Gas lift optimization | `GasLiftOptimizer` | Declining reservoir pressure |
 | Choke + lift under gas/water/lift limits (strupe/øke list) | `ChokeAndGasLiftAllocationOptimizer` + `StrupeOkeReport` | Multi-constraint fleet, on/off locks |
+| Choke + lift with shadow prices for debottlenecking | `LinearProductionAllocator` | Any linear facility limit; wells independent |
 | Tie-back satellite | `TiebackAnalyzer` | Host capacity utilization |
 | EOR (CO2, polymer) | `InjectionStrategy` + EOS | Fluid compatibility |
 | Cessation of production | `DecommissioningEstimator` | Regulatory requirements |

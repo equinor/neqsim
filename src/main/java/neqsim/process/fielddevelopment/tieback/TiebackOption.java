@@ -40,6 +40,9 @@ public class TiebackOption implements Serializable, Comparable<TiebackOption> {
   /** Tieback distance in kilometers. */
   private double distanceKm;
 
+  /** How the distance was found, for example from coordinates or from the concept. */
+  private String distanceBasis = "";
+
   /** Pipeline diameter in inches. */
   private double pipelineDiameterInches;
 
@@ -115,6 +118,9 @@ public class TiebackOption implements Serializable, Comparable<TiebackOption> {
 
   /** Reserves unit. */
   private String reservesUnit;
+
+  /** What limits the produced volume, the well rate or the recoverable volume. */
+  private String productionBasis = "";
 
   /** Expected field life in years. */
   private double fieldLifeYears;
@@ -315,15 +321,21 @@ public class TiebackOption implements Serializable, Comparable<TiebackOption> {
     StringBuilder sb = new StringBuilder();
     sb.append("=== Tieback Option: ").append(optionId).append(" ===\n");
     sb.append(String.format("Distance: %.1f km, Depth: %.0f m\n", distanceKm, maxWaterDepthM));
+    if (!distanceBasis.isEmpty()) {
+      sb.append("Distance from: ").append(distanceBasis).append("\n");
+    }
     if (routeSummary != null && !routeSummary.isEmpty()) {
       sb.append("Route: ").append(routeSummary).append("\n");
     }
     sb.append(
         String.format("Production: %.2f %s, Field life: %.1f years\n", maxProductionRate, rateUnit, fieldLifeYears));
+    if (!productionBasis.isEmpty()) {
+      sb.append(String.format("Produced volume: %.4g %s, %s\n", recoverableReserves, reservesUnit, productionBasis));
+    }
     sb.append(String.format("CAPEX: %.0f MUSD (%.1f MUSD/km)\n", totalCapexMusd, getCapexPerKm()));
     sb.append(String.format("NPV: %.0f MUSD, IRR: %.1f%%, Payback: %.1f years\n", npvMusd, irr * 100, paybackYears));
     sb.append(String.format("Arrival: %.1f bara, %.1f C, hydraulic=%s\n", arrivalPressureBara, arrivalTemperatureC,
-        hydraulicFeasible ? "PASS" : "CHECK"));
+        getHydraulicStatus()));
     sb.append(
         String.format("Flow Assurance: Hydrate=%s, Wax=%s, Corrosion=%s\n", hydrateResult, waxResult, corrosionResult));
     sb.append(String.format("Feasible: %s", feasible ? "YES" : "NO - " + infeasibilityReason));
@@ -383,6 +395,54 @@ public class TiebackOption implements Serializable, Comparable<TiebackOption> {
    */
   public void setDistanceKm(double distanceKm) {
     this.distanceKm = distanceKm;
+  }
+
+  /**
+   * Gets how the distance was found.
+   *
+   * @return short text such as "coordinates" or "tie-back length in the concept", empty when not evaluated
+   */
+  public String getDistanceBasis() {
+    return distanceBasis;
+  }
+
+  /**
+   * Sets how the distance was found.
+   *
+   * @param distanceBasis short text for reports
+   */
+  public void setDistanceBasis(String distanceBasis) {
+    this.distanceBasis = distanceBasis == null ? "" : distanceBasis;
+  }
+
+  /**
+   * Gets what limits the produced volume.
+   *
+   * @return short text such as "limited by the recoverable volume", empty when economics were not calculated
+   */
+  public String getProductionBasis() {
+    return productionBasis;
+  }
+
+  /**
+   * Sets what limits the produced volume.
+   *
+   * @param productionBasis short text for reports
+   */
+  public void setProductionBasis(String productionBasis) {
+    this.productionBasis = productionBasis == null ? "" : productionBasis;
+  }
+
+  /**
+   * Gets the result of the hydraulic check for tables.
+   *
+   * @return "PASS", "CHECK" when the hydraulic check did not pass, or "-" when hydraulics were not calculated
+   */
+  public String getHydraulicStatus() {
+    if (!hydraulicFeasible) {
+      return "CHECK";
+    }
+    return arrivalPressureBara > 0.0 ? "PASS" : "-";
   }
 
   /**

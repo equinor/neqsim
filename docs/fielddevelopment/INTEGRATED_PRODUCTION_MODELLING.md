@@ -66,6 +66,7 @@ inside the Jacobian loop**, so the field-wide solve is fast and numerically robu
 | `OilTankDrive` | Reservoir | Undersaturated oil compressibility tank |
 | `WellDeliverabilityCurve` | Wells | Monotone IPR+VLP surrogate (back pressure vs. rate) |
 | `WellTestMatcher` | Wells | Fits an IPR (PI or Vogel) to well-test points |
+| `GasLiftResponse` | Wells | Gas-lift curve calculated from inflow and tubing models |
 | `NetworkNode` / `NetworkBranch` | Network | Nodes and branch interface |
 | `WellBranch` | Network | Reservoir-to-wellhead branch (curve + choke + lift) |
 | `FlowlineBranch` | Network | Quadratic pressure-drop tie-in |
@@ -73,6 +74,7 @@ inside the Jacobian loop**, so the field-wide solve is fast and numerically robu
 | `IntegratedProductionModel` | Orchestrator | Builds + solves the field; runs profiles |
 | `IntegratedSolveResult` / `ProductionProfile` | Results | Steady-state and time-marched results |
 | `GasLiftPerformanceCurve` / `GasLiftNetworkOptimizer` | Optimisation | Equal-slope lift-gas allocation |
+| `LinearProductionAllocator` | Optimisation | Lift gas and choke in one linear programme, with shadow prices |
 | `ReservoirToMarketOptimizer` | Optimisation | Choke optimisation vs. facility capacity |
 | `JetPump` / `SuckerRodPump` | Artificial lift | Hydraulic jet and beam-pump equipment |
 
@@ -130,6 +132,34 @@ non-decreasing with pressure. `PressureCapacityCurve` interpolates a capacity sw
 extrapolates its end segments, so keep optimisation within the assessed pressure range.
 At an interior crossing the result labels the binding side `FACILITY` even though both curves
 meet. A surrogate result requires replay against the detailed process and its constraints.
+
+`PlantCapacityRating` makes the capacity sweep from a sized `ProcessSystem`. It scales the feeds until
+the first capacity constraint of each service reaches 100 %, and names that constraint:
+
+```java
+import neqsim.process.util.optimizer.PlantCapacityRating;
+
+double[] pressures = {20.0, 30.0, 40.0};   // separator pressure in bara
+List<Map<String, PlantCapacityRating.Capacity>> ratings = new PlantCapacityRating(plant).addFeed(feed)
+    .addService("gas", () -> compressor.getOutletStream().getFlowRate("Sm3/day"), "gas compressor")
+    .addService("oil", () -> pump.getOutletStream().getFlowRate("kg/hr"), "oil pump")
+    .rate(inletValve::setOutletPressure, pressures);
+double[] gasCapacity = new double[pressures.length];
+for (int i = 0; i < pressures.length; i++) {
+  gasCapacity[i] = ratings.get(i).get("gas").getFlow();
+}
+SupplyCapacityBalance.PressureCapacityCurve curve =
+    new SupplyCapacityBalance.PressureCapacityCurve(pressures, gasCapacity);
+```
+
+- Size the equipment and check its enabled constraints first. List the equipment that carries each
+  service; without a list, every unit in the plant can limit it.
+- Check `getStatus()`. Only `LIMITED` is a capacity at 100 %. `ABOVE_RANGE` and `NOT_RESOLVED` are lower
+  bounds, and `NO_CAPACITY` means that a constraint is above 100 % at every feed scale tried.
+- The whole plant must solve, also the units outside the service.
+- The feed composition is constant. Set new feeds and rate the plant again when the gas-oil ratio or
+  water cut changes.
+- Water or gas injection with its own feed is a separate service in a separate rating.
 
 `GasValueChainSurrogatesTest` verifies synthetic history matching, pressure decline, pressure-unit
 conversion, deliverability and the supply/capacity crossing. These are regression fixtures,
@@ -299,8 +329,85 @@ double totalLift = alloc.getTotalLift();             // <= budget
 Map<String, Double> split = alloc.getLiftRates();    // Sm3/day per well
 ```
 
+### Curve from the inflow and tubing models
+
+`GasLiftResponse` solves the operating point at each lift-gas rate, so no measured peak is needed. It
+also finds the lift rate where a dead well starts to flow and adds it to the curve. An allocator then
+does not credit oil to a lift rate that is too low.
+
+```java
+RecombinationFluidFactory wellStream = new RecombinationFluidFactory(template, gas, oil)
+    .setRateBasis("OIL").setWaterRatioType("WCT").setGasRatioType("GOR");
+TubingVlpProvider tubing = new TubingVlpProvider(wellStream, 2500.0, 0.1)   // depth and diameter in m
+    .setCorrelation(TubingPerformance.CorrelationType.HASAN_KABIR).setTemperatures(80.0, 40.0)
+    .setNumberOfSegments(5);
+
+// Wellhead pressure 20 bara, water cut 0, GOR 30 Sm3/Sm3; productivity index on liquid rate
+GasLiftResponse response = new GasLiftResponse(InflowPerformance.linear(10.0, 160.0), tubing, 20.0, 0.0,
+    30.0, new double[] {0.0, 5.0e4, 1.0e5, 2.0e5, 4.0e5, 8.0e5});
+double startOfFlow = response.getKickOffLiftRate();   // Sm3/day, NaN if the well never flows
+lift.addWell("D", response.getCurve());
+```
+
+- The wellhead pressure is fixed. For wells that share a flowline, use
+  `LoopedPipeNetwork.calculateGasLiftResponse`.
+- `getKickOffLiftRate()` is the lowest calculated lift rate with a stable operating point. Starting a
+  dead well can need more gas.
+- The lift gas enters at the bottom of a `TubingVlpProvider`.
+- Correlations differ at low rates, so compare two of them for a well close to its start of flow.
+- Check `getFailedEvaluations()`. Rates where the tubing model has no solution count as not flowing.
+
+`GasLiftPerformanceCurve.fromWellSystem` fits the square-root shape to a measured peak instead. Its base
+rate is the stock-tank oil of the well stream. `WellSystem.getOperatingFlowRate("Sm3/day")` is the
+standard gas volume of the whole stream and must not be used as an oil rate.
+
+### Search for the marginal response
+
 The optimiser brackets $\lambda$ and finds it by bisection so the total allocated gas matches the
 budget; it never injects a well past its GLPC peak.
+
+---
+
+## Linear Allocation with Shadow Prices
+
+`LinearProductionAllocator` decides lift gas and choke together under any number of linear
+facility limits. It returns the **shadow price** of each limit: the extra objective per unit
+of capacity, which ranks debottlenecking options. `ChokeAndGasLiftAllocationOptimizer` allocates
+lift gas first and chokes afterwards, so it can fill the compressors with lift gas that would be
+worth more as produced gas from another well.
+
+```java
+import neqsim.process.fielddevelopment.integrated.LinearProductionAllocator;
+
+LinearProductionAllocator allocator = new LinearProductionAllocator();
+// Tabulated points: lift gas, oil, total gas (lift gas included) and water in Sm3/day
+allocator.addWell("A", new double[] {0.0, 5.0e4, 1.0e5}, new double[] {900.0, 1400.0, 1550.0},
+    new double[] {1.1e5, 2.2e5, 2.9e5}, new double[] {225.0, 350.0, 390.0});
+allocator.addWell("B", new double[] {0.0, 5.0e4}, new double[] {600.0, 900.0},
+    new double[] {1.8e5, 3.2e5}, new double[] {600.0, 900.0});
+
+// Weights of oil, water, total gas and lift gas, then the limit
+allocator.addLimit("gas compression", 0, 0, 1, 0, 3.5e5);
+allocator.addLimit("gas disposal", 0, 0, 1, -1, 3.0e5); // formation gas only
+allocator.addLimit("liquid handling", 1, 1, 0, 0, 3000.0);
+
+LinearProductionAllocator.Result result = allocator.solve();
+double oil = result.getTotalOil();
+double oilPerGas = result.getLimits().get("gas compression").getShadowPrice(); // Sm3 oil per Sm3 gas
+```
+
+A `ChokeableGasLiftWell` can be added directly. Its curve is tabulated, and its gas ceiling, choke
+bound and forced shut-in are kept. `setObjective(oil, water, gas, liftGas)` changes the objective
+from oil to a value per Sm3 of each rate.
+
+Limits of the method:
+
+- A shadow price holds until the set of binding limits changes. When more limits bind than
+  needed, it is one of several valid values.
+- `isTimeShared()` marks a well whose rate is an average of points that are not neighbours on its
+  curve, for example a dead well below its kick-off lift rate. It is not a steady operating point.
+- Wells do not affect each other. For wells that share a flowline, update the points at the new
+  back-pressure and solve again, or check the result with `LoopedPipeNetwork`.
 
 ---
 

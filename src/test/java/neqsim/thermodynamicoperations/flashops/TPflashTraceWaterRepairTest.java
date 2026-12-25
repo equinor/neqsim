@@ -125,7 +125,15 @@ class TPflashTraceWaterRepairTest {
       SystemInterface outlet = pump.getOutletStream().getFluid();
       outlet.init(3);
       assertQualified(outlet);
-      assertEquals(entropy, outlet.getEntropy(), PSFlash.entropyTolerance(outlet, entropy));
+      // An ideal pump is isentropic for the corrected volume. The EOS entropy drops by the volume difference times
+      // dP/T.
+      SystemInterface inlet = feed.getFluid().clone();
+      inlet.initPhysicalProperties();
+      double correctedVolume = feed.getFlowRate("kg/sec") / inlet.getDensity("kg/m3");
+      double pressureRise = outlet.getPressure("Pa") - inlet.getPressure("Pa");
+      double entropyDrop = (inlet.getVolume("m3") - correctedVolume) * pressureRise / feed.getTemperature();
+      assertEquals(entropy - entropyDrop, outlet.getEntropy(),
+          0.02 * Math.abs(entropyDrop) + PSFlash.entropyTolerance(outlet, entropy));
       assertEquals(feed.getFlowRate("kg/hr"), outlet.getFlowRate("kg/hr"), 1.0e-8);
       assertEquals(outlet.getEnthalpy() - enthalpy, pump.getPower(), 1.0e-6);
       assertTrue(pump.getPower() > 0.0);

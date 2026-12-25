@@ -91,6 +91,22 @@ specified, then performs a TP flash at the calculated outlet pressure. It does
 assumption; adiabatic flow can change temperature. Example 1 demonstrates this
 class's actual behavior.
 
+**Do not use it for gas and liquid together.** It then treats all phases as one
+mixed fluid at equal velocity, without slip or flow regime. For a gas and oil
+flowline (70 % methane, 8 % ethane, 5 % propane, 17 % n-heptane, 5 km, 0.3 m,
+60 bara, 50 °C, SRK) this gives a too small pressure drop:
+
+| Flow | `AdiabaticPipe` | `PipeBeggsAndBrills` (50 increments) |
+|---|---|---|
+| 100 t/h | 1.8 bar | 2.6 bar |
+| 200 t/h | 7.3 bar | 11.3 bar |
+| 300 t/h | 18.5 bar | 31.9 bar |
+
+The class logs a warning and `getSinglePhaseModelWarning()` returns the reason.
+`ProcessValidator` and the MCP tool `runProcess` report it, see
+[JSON process models](../json_process_models_and_systems). A pipe that has no
+pressure left before the outlet stops with an `IllegalStateException`.
+
 For a model with an explicit thermal mode, use `PipeBeggsAndBrills` and
 `PipeBeggsAndBrills.HeatTransferMode.ADIABATIC` or `.ISOTHERMAL` as appropriate.
 

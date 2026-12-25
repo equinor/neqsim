@@ -72,7 +72,8 @@ import neqsim.thermo.system.SystemInterface;
  * @see FlexiblePipeMechanicalDesign
  * @see SubseaJumper
  */
-public class FlexiblePipe extends TwoPortEquipment {
+public class FlexiblePipe extends TwoPortEquipment
+    implements neqsim.process.equipment.capacity.CapacityConstrainedEquipment {
 
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
@@ -658,6 +659,8 @@ public class FlexiblePipe extends TwoPortEquipment {
    */
   public void setDesignPressure(double designPressure) {
     this.designPressure = designPressure;
+    // An explicitly set rating is a declared design condition and takes part in capacity utilization.
+    getDesignConditions().setDesignPressure(designPressure);
   }
 
   /**
@@ -676,6 +679,7 @@ public class FlexiblePipe extends TwoPortEquipment {
    */
   public void setDesignTemperature(double designTemperature) {
     this.designTemperature = designTemperature;
+    getDesignConditions().setMaxDesignTemperature(designTemperature);
   }
 
   /**

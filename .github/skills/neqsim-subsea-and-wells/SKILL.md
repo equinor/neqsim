@@ -242,37 +242,29 @@ rates are Java screening assumptions; `SubseaLaborRates.csv` and
 ### Usage
 
 ```java
-TiebackAnalyzer analyzer = new TiebackAnalyzer();
+FieldConcept discovery = FieldConcept.builder("Satellite")
+    .reservoir(ReservoirInput.richGas().resourceEstimate(30.0, "GSm3").recoveryFactor(0.70).build())
+    .wells(WellsInput.builder().producerCount(4).ratePerWell(1.5, "MSm3/d").tubeheadPressure(180.0).build())
+    .infrastructure(InfrastructureInput.subseaTieback().waterDepth(350.0).build()).build();
 
-// Define host
-HostFacility host = new HostFacility("Platform Alpha");
-host.setAvailableCapacity(30000.0);   // boe/d spare capacity
-host.setProcessingPressure(70.0);     // bara
-host.setLocation(61.5, 2.5);         // lat, lon
+List<HostFacility> hosts = Arrays.asList(
+    HostFacility.builder("Platform A").location(61.18, 3.0).waterDepth(300.0).spareGasCapacity(10.0)
+        .minTieInPressure(60.0).build(),
+    HostFacility.builder("Platform B").location(61.81, 3.0).waterDepth(300.0).spareGasCapacity(10.0)
+        .minTieInPressure(60.0).build());
 
-// Define options
-TiebackOption opt1 = new TiebackOption("Direct Tieback");
-opt1.setFlowlineLength(15.0);
-opt1.setFlowlineDiameter(10.0);
-opt1.setWaterDepth(350.0);
-opt1.setInsulationType("wet_insulation");
-
-TiebackOption opt2 = new TiebackOption("Boosted Tieback");
-opt2.setFlowlineLength(30.0);
-opt2.setFlowlineDiameter(12.0);
-opt2.setWaterDepth(450.0);
-opt2.setHasBooster(true);
-opt2.setBoosterType("multiphase_pump");
-
-analyzer.setHost(host);
-analyzer.addOption(opt1);
-analyzer.addOption(opt2);
-analyzer.setFluid(reservoirFluid);
-
-TiebackReport report = analyzer.analyze();
-// report contains: pressure drop, arrival temperature, hydrate margin,
-// SURF cost, NPV ranking, flow assurance verdict per option
+TiebackReport report = new TiebackAnalyzer().analyze(discovery, hosts, 61.0, 3.0);
+TiebackOption best = report.getBestFeasibleOption();
+String table = report.getSummary();
 ```
+
+- Give the rate per well in `Sm3/d` or `MSm3/d` for gas, and in `bbl/d` or `Sm3/d` for oil. Other units give an error.
+- With more than one host, each host gets the distance from its own coordinates. The tie-back length in the concept is
+  used for a single host, or when a location is missing. `getDistanceBasis()` tells which one was used.
+- Production stops at the resource estimate times the recovery factor. `getProductionBasis()` tells whether the wells or
+  the volume limit it.
+- `Hydraulics` is `CHECK` when the arrival conditions did not pass. Such a host is still ranked by value, so read the
+  reason in the summary before you recommend it.
 
 ---
 

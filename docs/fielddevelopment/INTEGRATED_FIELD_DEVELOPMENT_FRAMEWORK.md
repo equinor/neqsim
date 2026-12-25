@@ -699,8 +699,8 @@ EmissionsReport report = tracker.calculateEmissions();
 
 // Results by category
 System.out.println("Total CO2e: " + report.getTotalCO2e("ton/yr") + " ton/yr");
-System.out.println("Compression: " + report.getEmissionsByCategory().get("COMPRESSION"));
-System.out.println("Pumping: " + report.getEmissionsByCategory().get("PUMPING"));
+System.out.println("Compression: " + report.getEmissionsByCategory().get(EmissionsTracker.EmissionCategory.COMPRESSION));
+System.out.println("Pumping: " + report.getEmissionsByCategory().get(EmissionsTracker.EmissionCategory.PUMPING));
 
 // Export for regulatory reporting
 report.exportToCSV("emissions_report.csv");
