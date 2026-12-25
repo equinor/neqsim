@@ -14,34 +14,46 @@ contract. The classification changes no production validator behavior or schema.
 `NeqSimTools.validateResults` delegates to `EngineeringValidator.validate(resultsJson, context)` and then applies the
 standard MCP response envelope and response-size guard. No MCP-only calculation or validation model is introduced.
 
-The input is a JSON object containing a result package plus a context string. The validator recursively selects the
-first numeric value for each implemented field name and applies deterministic rules for:
+The input is a JSON object containing a result package plus a context string. The reply of a NeqSim tool can be sent
+unchanged. The validator applies deterministic rules for:
 
 - temperature and pressure bounds;
-- compressor efficiency, ratio, discharge temperature and power (see below);
+- compressor pressures, efficiency, ratio, discharge temperature and power (see below);
+- valve pressures;
 - separator residence time and gas velocity;
-- heat-exchanger approach and duty;
+- heat-exchanger approach, and the sign of the duty of heaters and coolers;
 - pipeline velocity and pressure-drop ratio;
 - water-dew-point indication;
 - supplied mass- and energy-balance error fields; and
-- supplied convergence status.
+- the state that the result itself reports: `status`, `qualityGate` and any `converged: false`.
 
-The compressor efficiency, ratio and power rules run once per unit whose declared `type` is a compressor, and each
-finding names the unit. A plain `power` field is read as compressor power only for such a unit, or, in JSON without
+The rules for compressors, valves, heat exchangers, heaters, coolers and pipes run once per unit of that declared
+`type`, and each finding names the unit. Results without equipment types are read as one unit, of the type that the
+context names. A plain `power` field is read as compressor power only for such a unit, or, in JSON without
 equipment types, when the context or an enclosing section name says compressor. Pumps report a plain `power` in W and are
 never checked by these rules.
 
 The output reports `validationContext`, finding counts, `passed`, `verdict`, and findings with stable code, severity,
-message and remediation fields. Parse failure is blocking. Warnings and information remain non-blocking.
+message and remediation fields. `checks` lists the rules that found a value to check, and `checksRun` is their number.
+Parse failure, a failed calculation, a failed quality gate and a part that did not converge are blocking. Warnings and
+information remain non-blocking.
+
+When no rule found a value, the verdict starts with `NOT_CHECKED` and `passed` is false. The same report is added to
+calculation replies as `autoValidation`, so a result that no rule covers is not presented as approved. `warningCount`
+holds the number of warnings, because the response envelope replaces `warnings` with its own list.
 
 ## Units, assumptions and validity range
 
-Compressor power is the exception to the rule below: `power_kW` and `power` objects with a unit of W, kW or MW are
-converted to kW. Otherwise the validator does not infer or convert unit metadata. Implemented bare numeric fields use
-the rule's documented basis:
+Temperatures and pressures are read with the names that the tools write (`outletTemperature`, `dischargeTemperature`,
+`outlet temperature`), with a unit in the field name (`pressureDrop_bara`) or as `{value, unit}`, and converted to
+degrees Celsius and bara. `power_kW` and `power` objects with a unit of W, kW or MW are converted to kW. Bare numeric
+fields use the rule's documented basis:
 temperature in degrees Celsius, pressure in bara, velocity in m/s, power in kW, residence time in seconds, and mass- or
-energy-balance errors as fractions. Callers must normalize producer output to those field names and bases before relying
-on a rule. Missing fields are skipped; validation is therefore not proof that a result package is complete.
+energy-balance errors as fractions. Missing
+fields are skipped; validation is therefore not proof that a result package is complete. Compare `checks` with what the
+decision needs.
+
+A mass-balance error above 0.1 % is blocking, the same limit as in the process mass-balance check.
 
 The mass- and energy-balance checks assess only supplied aggregate error values. They do not independently recompute
 component, total-mass, enthalpy or facility-wide closure from a canonical `ProcessSystem`.
@@ -50,6 +62,8 @@ component, total-mass, enthalpy or facility-wide closure from a canonical `Proce
 
 - `EngineeringValidatorTest` covers clean, warning-only, blocking, nested and malformed inputs, and per-unit compressor
   checks on a solved flowsheet with a pump.
+- `ResultValidationTest` sends the replies of `runProcess`, `runFlash` and `runPipeline` unchanged to the validator, one
+  case for each rule, and covers input that must not be approved.
 - `tests/protocol/test_validate_results_protocol.py` repeats those boundaries through the real packaged STDIO server and proves that
   inventory 1.42 records 20 explicit + 42 contract-tested + 9 confirmed gaps.
 - `tests/protocol/test_mcp_server.py` retains the broad real-protocol `validateResults` call.

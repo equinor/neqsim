@@ -1702,8 +1702,9 @@ public class NeqSimTools {
       + "compression ratio (<4.5 per stage per API 617), separator residence time "
       + "(>60s per NORSOK P-001), heat exchanger approach temperature (>3C per TEMA), "
       + "pipeline erosional velocity (<25 m/s per API RP 14E), mass/energy balance closure, "
-      + "convergence status, hydrate risk, and material selection limits. "
-      + "Returns PASS / PASS_WITH_WARNINGS / FAIL verdict with remediation hints.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Validate results", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
+      + "convergence status, and temperatures below -40 C. "
+      + "Returns PASS / PASS_WITH_WARNINGS / FAIL verdict with remediation hints and the list of checks that ran, "
+      + "or NOT_CHECKED when no rule covers the result.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Validate results", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String validateResults(
       @ToolArg(description = "JSON with simulation results to validate. Can be output "
           + "from any runner (flash, process, pipeline, etc.).") String resultsJson,
