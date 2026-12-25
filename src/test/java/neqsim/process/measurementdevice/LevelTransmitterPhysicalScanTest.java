@@ -88,7 +88,8 @@ class LevelTransmitterPhysicalScanTest extends neqsim.NeqSimTest {
     ControllerDeviceBaseClass controller = new ControllerDeviceBaseClass("LC-101");
     controller.setTransmitter(transmitter);
     controller.setControllerSetPoint(0.5);
-    controller.setControllerParameters(1.0, 0.0, 0.0);
+    // The first step only has the integral part: 1.0 / 0.25 s * 2.5 % * 0.25 s = 2.5 % on top of 30 %.
+    controller.setControllerParameters(1.0, 0.25, 0.0);
 
     ProcessSystem process = new ProcessSystem("sampled level control");
     process.add(transmitter);
