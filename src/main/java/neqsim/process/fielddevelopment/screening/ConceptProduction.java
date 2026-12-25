@@ -64,8 +64,7 @@ public final class ConceptProduction {
     }
     double totalSm3PerDay = wells.getRatePerWellSm3d() * wells.getProducerCount();
     if (hasOilRate(concept.getReservoir(), wells.getRateUnit())) {
-      return new ConceptProduction(totalSm3PerDay * getGasOilRatio(concept.getReservoir()), totalSm3PerDay,
-          true);
+      return new ConceptProduction(totalSm3PerDay * getGasOilRatio(concept.getReservoir()), totalSm3PerDay, true);
     }
     return new ConceptProduction(totalSm3PerDay, 0.0, false);
   }

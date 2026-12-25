@@ -84,7 +84,7 @@ final class ReservoirDepletionForecast {
       }
     }
     // Copied together, so that a well fed by a producer of the reservoir is still connected to it in the copy
-    Object[] copies = (Object[]) copy(new Object[]{reservoir, wells.toArray(new WellSystem[0])});
+    Object[] copies = (Object[]) copy(new Object[] {reservoir, wells.toArray(new WellSystem[0])});
     this.tank = (SimpleReservoir) copies[0];
     this.wells.addAll(Arrays.asList((WellSystem[]) copies[1]));
     connectWells(oilField);
@@ -138,8 +138,8 @@ final class ReservoirDepletionForecast {
       double oil = tank.getOilProductionTotal("Sm3") - oilBefore;
       double boe = OilEquivalent.oilSm3ToBarrels(oil) + OilEquivalent.gasSm3ToBoe(gas);
       if (boe < SMALLEST_YEAR * bestYear) {
-        notes.add("Production stops at the end of " + (year - 1)
-            + ": the next year gives less than 1 % of the best year.");
+        notes.add(
+            "Production stops at the end of " + (year - 1) + ": the next year gives less than 1 % of the best year.");
         return;
       }
       bestYear = Math.max(bestYear, boe);

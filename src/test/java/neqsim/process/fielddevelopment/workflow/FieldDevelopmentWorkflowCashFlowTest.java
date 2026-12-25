@@ -108,7 +108,7 @@ class FieldDevelopmentWorkflowCashFlowTest {
 
   @Test
   void investmentInTheCashFlowEqualsTheEstimate() {
-    for (FidelityLevel level : new FidelityLevel[]{FidelityLevel.SCREENING, FidelityLevel.CONCEPTUAL,
+    for (FidelityLevel level : new FidelityLevel[] {FidelityLevel.SCREENING, FidelityLevel.CONCEPTUAL,
         FidelityLevel.DETAILED}) {
       WorkflowResult result = gasField(50.0).setFidelityLevel(level).setMonteCarloIterations(20).run();
       assertEquals(result.economicsReport.getTotalCapexMUSD(), result.cashFlowResult.getTotalCapex(), 1.0e-6);
