@@ -1002,7 +1002,9 @@ The field is left out when every active unit converged. Bypassed and locked unit
 
 With `includeStreamSummary` or `includeOperatingReport`, the entry for a column in `operatingReport.equipment` gives
 `solved`, `solveStatus`, `solveStatusReason`, `reboilerDuty_kW` and `condenserDuty_kW`. `runParametricStudy` and
-`compareProcesses` use the same check for `converged`. `runDynamic` does not start from estimated column products.
+`compareProcesses` use the same check for `converged`. `setSimulationVariable` gives the same verdict as `runProcess`,
+and `runOptimization`, `runProcessLoop` and `runParametricStudy` do not accept a point with estimated products. `runDynamic` does not
+start from estimated column products.
 
 ### `runProcess` returns `UNIT_NOT_CREATED`, `INLET_NOT_WIRED` or `PROPERTY_NOT_APPLIED`
 
