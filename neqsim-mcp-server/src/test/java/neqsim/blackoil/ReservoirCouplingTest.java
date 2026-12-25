@@ -50,7 +50,8 @@ class ReservoirCouplingTest {
     JsonObject production = data.getAsJsonObject("producer");
     assertTrue(production.get("control").getAsString().contains("WCONPROD"));
     assertTrue(data.getAsJsonObject("injector").get("deck").getAsString().contains("VFPINJ"));
-    assertEquals(202.74, neqsim.process.fielddevelopment.reservoir.VfpDeckReader
+    // Gray lift curve with the tubing cooling linearly from 106 to 70 C
+    assertEquals(210.04, neqsim.process.fielddevelopment.reservoir.VfpDeckReader
         .parse(production.get("deck").getAsString()).getBhp()[1][1][0][0][0], 0.1);
     assertEquals(0, production.get("failedFlowlineTrials").getAsInt());
   }
