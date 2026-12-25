@@ -197,6 +197,11 @@ tubing.setCorrelationType(TubingPerformance.CorrelationType.HASAN_KABIR);
 tubing.setCorrelationType(TubingPerformance.CorrelationType.DUNS_ROS);
 ```
 
+Oil and water are combined to one liquid by volume, and the liquid fraction in the pipe is never below that of a
+column without slip. When only gas or only liquid flows, all correlations give the same pressure. `HAGEDORN_BROWN` is
+the modified method with the published chart fits and Griffith's holdup in bubble flow. The holdups of `GRAY` and
+`DUNS_ROS` are simplified forms. Compare at least two correlations, and calibrate against a well test.
+
 ### Table-Based VLP
 
 Use pre-calculated or measured VLP curves instead of correlations:

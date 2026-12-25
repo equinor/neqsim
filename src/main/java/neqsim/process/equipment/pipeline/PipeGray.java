@@ -234,26 +234,15 @@ public class PipeGray extends Pipeline {
     double volFlowL;
     double volFlowG;
 
-    if (sys.hasPhaseType("gas") && sys.hasPhaseType("oil")) {
-      rhoL = sys.getPhase("oil").getDensity("kg/m3");
-      rhoG = sys.getPhase("gas").getDensity("kg/m3");
-      muL = sys.getPhase("oil").getViscosity("kg/msec");
-      muG = sys.getPhase("gas").getViscosity("kg/msec");
-      sigmaL = sys.getInterphaseProperties().getSurfaceTension(sys.getPhaseNumberOfPhase("oil"),
-          sys.getPhaseNumberOfPhase("gas"));
-      if (sigmaL < 1e-6) {
-        sigmaL = 0.02;
-      }
-      volFlowL = sys.getPhase("oil").getFlowRate("m3/sec");
-      volFlowG = sys.getPhase("gas").getFlowRate("m3/sec");
-    } else if (sys.hasPhaseType("gas") && sys.hasPhaseType("aqueous")) {
-      rhoL = sys.getPhase("aqueous").getDensity("kg/m3");
-      rhoG = sys.getPhase("gas").getDensity("kg/m3");
-      muL = sys.getPhase("aqueous").getViscosity("kg/msec");
-      muG = sys.getPhase("gas").getViscosity("kg/msec");
-      sigmaL = 0.072;
-      volFlowL = sys.getPhase("aqueous").getFlowRate("m3/sec");
-      volFlowG = sys.getPhase("gas").getFlowRate("m3/sec");
+    if (sys.hasPhaseType("gas") && sys.getNumberOfPhases() > 1) {
+      GasLiquidState state = new GasLiquidState(sys);
+      rhoL = state.getLiquidDensity();
+      rhoG = state.getGasDensity();
+      muL = state.getLiquidViscosity();
+      muG = state.getGasViscosity();
+      sigmaL = GasLiquidState.surfaceTension(sys);
+      volFlowL = state.getLiquidFlow();
+      volFlowG = state.getGasFlow();
     } else if (sys.hasPhaseType("gas")) {
       // Single-phase gas
       rhoG = sys.getPhase("gas").getDensity("kg/m3");
