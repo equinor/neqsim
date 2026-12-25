@@ -1042,6 +1042,19 @@ void VSflash(double Vspec, double Sspec)
 void VSflash(double V, double S, String unitV, String unitS)
 ```
 
+Without units, the volume is in NeqSim internal units (1e-5 m3, as `getVolume()` returns it) and the entropy in J/K,
+both for the whole system.
+
+The returned state always has the volume and entropy that you asked for, within a relative error of $10^{-6}$. If no such
+state is found, the flash throws `IllegalStateException` and the fluid keeps its temperature and pressure. A volume that is
+not positive, or a value that is not finite, gives `IllegalArgumentException`.
+
+A mixture is first solved with Newton steps in temperature and pressure. If they stop, for example where the first gas
+bubble appears, the internal energy is searched instead: at constant volume $(\partial S/\partial U)_V = 1/T$, so the
+entropy always rises with the energy and the answer can be bracketed. A pure component always uses this search, because
+its pressure follows from the temperature while it boils. There is no solid phase, so pure CO2 that expands
+to below its triple point (5.2 bara) gives an error.
+
 ---
 
 ## Q-Function Flash Methodology
@@ -1069,7 +1082,7 @@ The Q-function flashes use analytical thermodynamic derivatives computed via `in
 | PVflash | P, V | T | $\left(\frac{\partial V}{\partial T}\right)_P$ |
 | VUflash | V, U | T, P | Damped T/P updates using a diagonal approximation; coupled-step and phase-transition qualification is tracked in [#4579](https://github.com/equinor/neqsim/issues/4579) and [#4583](https://github.com/equinor/neqsim/issues/4583) |
 | VHflash | V, H | T, P | 2D Newton with $\frac{\partial H}{\partial T}$, $\frac{\partial H}{\partial P}$, $\frac{\partial V}{\partial T}$, $\frac{\partial V}{\partial P}$ |
-| VSflash | V, S | T, P | 2D Newton with $\frac{\partial S}{\partial T}$, $\frac{\partial S}{\partial P}$, $\frac{\partial V}{\partial T}$, $\frac{\partial V}{\partial P}$ |
+| VSflash | V, S | T, P | 2D Newton with equilibrium slopes of $V$ and $S$; falls back to $\left(\frac{\partial S}{\partial U}\right)_V = \frac{1}{T}$ |
 
 ### Implementation Pattern
 
