@@ -10,6 +10,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
 import neqsim.process.automation.ProcessAutomation;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.processmodel.SimulationResult;
@@ -150,6 +151,8 @@ public class ParametricStudyRunner {
     long totalStart = System.currentTimeMillis();
     JsonArray caseResults = new JsonArray();
     int convergedCount = 0;
+    int invalidCount = 0;
+    int usableCount = 0;
 
     for (int i = 0; i < cases.size(); i++) {
       Map<String, Double> inputValues = cases.get(i);
@@ -157,6 +160,12 @@ public class ParametricStudyRunner {
       caseResults.add(caseResult);
       if (caseResult.has("converged") && caseResult.get("converged").getAsBoolean()) {
         convergedCount++;
+      }
+      if (isInvalid(caseResult)) {
+        invalidCount++;
+      }
+      if (isUsable(caseResult)) {
+        usableCount++;
       }
     }
 
@@ -167,6 +176,7 @@ public class ParametricStudyRunner {
     result.addProperty("totalCases", cases.size());
     result.addProperty("convergedCases", convergedCount);
     result.addProperty("failedCases", cases.size() - convergedCount);
+    result.addProperty("invalidCases", invalidCount);
     result.addProperty("computationTimeMs", System.currentTimeMillis() - totalStart);
     result.add("cases", caseResults);
 
@@ -183,7 +193,55 @@ public class ParametricStudyRunner {
       }
     }
 
+    if (invalidCount > 0) {
+      addInvalidCaseGate(result, caseResults, invalidCount, usableCount);
+    }
+
     return GSON.toJson(result);
+  }
+
+  /**
+   * Tells whether a case ran to the end but failed a check, for example a valve that raises the pressure.
+   *
+   * @param caseResult result of one case
+   * @return true when a check of the solved process failed
+   */
+  private static boolean isInvalid(JsonObject caseResult) {
+    return caseResult.has("valid") && !caseResult.get("valid").getAsBoolean();
+  }
+
+  /**
+   * Tells whether the outputs of a case can be used in statistics and limits.
+   *
+   * @param caseResult result of one case
+   * @return true for a converged and physically possible case
+   */
+  private static boolean isUsable(JsonObject caseResult) {
+    return caseResult.has("converged") && caseResult.get("converged").getAsBoolean() && !isInvalid(caseResult);
+  }
+
+  /**
+   * Reports cases that failed a check in the quality gate. The study fails only when no case can be used.
+   *
+   * @param result study response
+   * @param caseResults results of all cases
+   * @param invalidCount number of cases that failed a check, above zero
+   * @param usableCount number of converged and possible cases
+   */
+  private static void addInvalidCaseGate(JsonObject result, JsonArray caseResults, int invalidCount, int usableCount) {
+    String reason = "";
+    for (JsonElement element : caseResults) {
+      if (isInvalid(element.getAsJsonObject())) {
+        reason = element.getAsJsonObject().get("invalidReason").getAsString();
+        break;
+      }
+    }
+    String summary = invalidCount + " of " + caseResults.size()
+        + " cases failed the result checks of runProcess and are left out of outputSummary. First: " + reason;
+    result.add("qualityGate", ApiEnvelope.qualityGate(usableCount > 0 ? "warning" : "failed", summary, true));
+    JsonArray warnings = new JsonArray();
+    warnings.add(summary);
+    result.add("warnings", warnings);
   }
 
   /**
@@ -248,10 +306,14 @@ public class ParametricStudyRunner {
       process.run();
 
       // Completing without an exception does not mean solved: a column can return estimated products.
-      UnsolvedUnits unsolved = UnsolvedUnits.of(process);
-      caseResult.addProperty("converged", unsolved.isEmpty());
-      if (!unsolved.isEmpty()) {
-        caseResult.add("unsolvedUnits", unsolved.toJson());
+      SolvedProcessChecks checks = SolvedProcessChecks.of(process);
+      caseResult.addProperty("converged", checks.getUnsolvedUnits().isEmpty());
+      checks.addUnsolvedUnits(caseResult);
+      // A converged case can still be impossible, such as a valve that raises the pressure. Keep its values, marked.
+      caseResult.addProperty("valid", checks.isValid());
+      if (!checks.isValid()) {
+        caseResult.addProperty("invalidReason", checks.getSummary());
+        caseResult.add("issues", checks.issuesToJson());
       }
 
       // Extract outputs
@@ -329,7 +391,7 @@ public class ParametricStudyRunner {
     Double highestWithin = null;
     for (Map.Entry<Double, JsonObject> entry : casesByValue.entrySet()) {
       JsonObject utilization = entry.getValue().getAsJsonObject("utilization");
-      if (utilization != null && utilization.get("withinLimits").getAsBoolean()) {
+      if (utilization != null && !isInvalid(entry.getValue()) && utilization.get("withinLimits").getAsBoolean()) {
         highestWithin = entry.getKey();
       }
     }
@@ -344,6 +406,8 @@ public class ParametricStudyRunner {
       JsonObject utilization = next.getValue().getAsJsonObject("utilization");
       if (utilization == null) {
         limit.addProperty("nextValueStoppedBy", "case did not converge");
+      } else if (isInvalid(next.getValue())) {
+        limit.add("nextValueStoppedBy", next.getValue().get("invalidReason"));
       } else {
         limit.add("nextValueStoppedBy", utilization.get("bottleneck"));
         limit.add("limitingConstraint", utilization.get("limitingConstraint"));
@@ -407,7 +471,7 @@ public class ParametricStudyRunner {
   }
 
   /**
-   * Builds summary statistics for each output variable across all converged cases.
+   * Builds summary statistics for each output variable across all converged and physically possible cases.
    *
    * @param outputs the output variable definitions
    * @param caseResults the JSON array of individual case results
@@ -420,8 +484,7 @@ public class ParametricStudyRunner {
       List<Double> values = new ArrayList<>();
       for (JsonElement elem : caseResults) {
         JsonObject c = elem.getAsJsonObject();
-        if (c.has("converged") && c.get("converged").getAsBoolean() && c.has("outputs")
-            && c.getAsJsonObject("outputs").has(out.address)) {
+        if (isUsable(c) && c.has("outputs") && c.getAsJsonObject("outputs").has(out.address)) {
           values.add(c.getAsJsonObject("outputs").get(out.address).getAsDouble());
         }
       }

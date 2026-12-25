@@ -181,6 +181,38 @@ API does not expose `getLMTD()` or `getNTU()`. `getSizingReport()` includes the 
 `getThermalEffectiveness()` returns the solved effectiveness. The array-valued `getEffectiveness()`
 and `getNtu()` methods belong to `FoulingScreeningResult`, not to `HeatExchanger` itself.
 
+### Condensation, evaporation and varying heat capacity
+
+UA mode uses two methods and selects one in every steady run:
+
+- **Effectiveness-NTU**, when both streams have a nearly constant heat capacity. Each stream then has one mean
+  heat-capacity rate between its inlet temperature and the inlet temperature of the other stream.
+- **Zones**, when a stream changes its amount of gas, or when its heat capacity at one of these two temperatures
+  differs by more than 5 % from the mean.
+
+The zone method first calculates the temperature of each stream as a function of transferred heat, with TP flashes at
+the inlet pressure. It adds points where the curve bends, such as at a dew point. It then finds the duty where
+
+$$UA=\sum_i \frac{\Delta Q_i}{\Delta T_{\mathrm{lm},i}}$$
+
+over all zones $i$. UA is therefore the total over the whole exchanger, with the same overall coefficient U in the
+desuperheating, condensing and subcooling parts. UA from the four terminal temperatures alone
+(`getEndPointUA()`) is a different number for a condenser. The sum becomes infinite when the two curves touch, so the
+streams cannot cross inside the exchanger, however large UA is.
+
+`isZoneMethodUsed()` tells which method gave the last duty. `getTemperatureProfile()` returns the heat and both
+temperatures along the exchanger, for example for a heat-curve figure, together with the smallest temperature
+difference and its position. `getMinimumInternalTemperatureDifference()` gives only the smallest difference in K. Both
+also work for a specified outlet temperature or effectiveness. Those specifications can make the streams cross, and a
+negative difference then shows it. `toJson()` contains `minimumInternalTemperatureDifference` when zones were used.
+
+If a heat curve cannot be calculated, the exchanger keeps the effectiveness-NTU duty, logs a warning and returns false
+from `solved()`. MCP `runProcess` then lists it under `unsolvedUnits`.
+
+Limits: pressure is constant at the inlet value along each stream. Every flow arrangement except
+`"concentric tube paralellflow"` is treated as counter-current, as in the effectiveness-NTU method. `foulingScreening`
+always assumes constant heat capacities.
+
 ### Estimating UA from measured temperatures
 
 Four terminal temperatures determine the LMTD, but do not determine UA without the transferred
@@ -220,7 +252,8 @@ After a successful run, inspect:
 - `getOutStream(0)` and `getOutStream(1)` for outlet states;
 - `getDuty()` for transferred duty in W;
 - `getThermalEffectiveness()` for the dimensionless solved effectiveness;
-- `getApproachTemperature()` for the current minimum approach in K;
+- `getApproachTemperature()` for the current minimum approach at the ends in K;
+- `getMinimumInternalTemperatureDifference()` for the smallest difference anywhere in the exchanger in K;
 - `getHotColdDutyBalance()` as the exchanger's internal balance diagnostic; and
 - `getSizingReport()` or `toJson()` for reporting.
 

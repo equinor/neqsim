@@ -126,7 +126,8 @@ public class CapabilitiesRunner {
         "DistillationColumn — Multi-stage distillation (standard, damped, inside-out solvers)",
         "Pump, Expander, Tank, Manifold, Flare, FlareStack, and SimpleReservoir",
         "FuelCell, Electrolyzer, CO2Electrolyzer, wind/solar/battery power equipment",
-        "AdiabaticPipe — Adiabatic pipeline flow", "PipeBeggsAndBrills — Beggs & Brill multiphase flow correlation",
+        "AdiabaticPipe (also types pipe and pipeline) — Pipe model for one phase only",
+        "PipeBeggsAndBrills — Flowlines, risers and wells with gas and liquid, or one phase (Beggs & Brill)",
         "Recycle — Convergence of recycle loops", "Adjuster — Set-point adjustment (design spec)",
         "GasTurbine — Gas turbine with fuel consumption", "SteamTurbine — Steam power generation",
         "HRSG — Heat recovery steam generator", "SubseaWell — Subsea well with casing design")));

@@ -32,7 +32,10 @@ In the experimental desktop profile pass this object as studyJson to
 runOptimization. Each point rebuilds a single-area flowsheet. Up to 256
 Cartesian points are evaluated. The grid is deterministic and only ranks
 sampled points. A failed flash, warning, failed balance or missing value
-rejects the point. Inspect history, atBounds, contributions and slack.
+rejects the point. So does a valve that raises the pressure, or a column
+with estimated products: the point gets `feasible: false`, the message from
+runProcess in `error`, and counts in `invalidTrialCount`. When no point is
+feasible, `reason` tells why. Inspect history, atBounds, contributions and slack.
 Rerun the chosen settings with runProcess before sizing.
 
 ```json

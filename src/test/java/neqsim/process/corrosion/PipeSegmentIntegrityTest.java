@@ -63,6 +63,25 @@ public class PipeSegmentIntegrityTest {
   }
 
   /**
+   * Verifies that the segment rate is the NORSOK M-506 Rev. 2 rate and that range and pH warnings are summarized.
+   */
+  @Test
+  void usesNorsokRev2RateAndSummarizesWarnings() {
+    double[] tC = {40.0, 3.0, 2.0};
+    double[] pBara = {30.0, 30.0, 30.0};
+    double[] vMs = {3.0, 3.0, 3.0};
+    PipeSegmentIntegrity integrity = new PipeSegmentIntegrity();
+    integrity.setProfile(tC, pBara, vMs).setPipeAndGas(0.25, 0.02).setBrinePH(6.0).evaluate();
+    assertEquals(1.91, integrity.getSegments().get(0).getCorrosionRateMmYr(), 0.01);
+    assertEquals(0, integrity.getWorstCorrosionIndex());
+    assertEquals(1, integrity.getWarnings().size());
+    assertTrue(integrity.getWarnings().get(0).startsWith("2 of 3 segments"), integrity.getWarnings().get(0));
+
+    integrity.setBrinePH(-1.0).evaluate();
+    assertEquals(2, integrity.getWarnings().size());
+  }
+
+  /**
    * Verifies that an empty profile is handled gracefully (no worst segment identified).
    */
   @Test
@@ -72,6 +91,7 @@ public class PipeSegmentIntegrityTest {
     assertEquals(0, integrity.getSegments().size());
     assertEquals(-1, integrity.getWorstCorrosionIndex());
     assertEquals(-1, integrity.getWorstScaleIndex());
+    assertTrue(integrity.getWarnings().isEmpty());
   }
 
   /**

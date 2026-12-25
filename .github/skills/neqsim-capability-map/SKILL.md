@@ -1,7 +1,7 @@
 ---
 name: neqsim-capability-map
 description: "Structured inventory of NeqSim's capabilities by engineering discipline. USE WHEN: checking what NeqSim can do, planning implementations, assessing gaps for engineering tasks, or routing work to the right agent. Covers thermodynamics, process equipment, PVT, standards, mechanical design, flow assurance, safety, and economics."
-last_verified: "2026-12-23"
+last_verified: "2026-12-24"
 ---
 
 # NeqSim Capability Map
@@ -197,7 +197,7 @@ transport properties (viscosity, thermal conductivity, density).
 
 | Class | Type | Package |
 |-------|------|---------|
-| `AdiabaticPipe` | Adiabatic pipe flow | `process.equipment.pipeline` |
+| `AdiabaticPipe` | Pipe flow with one phase only; use `PipeBeggsAndBrills` for gas and liquid | `process.equipment.pipeline` |
 | `PipeBeggsAndBrills` | Beggs & Brill correlation (+ formation temperature gradient) | `process.equipment.pipeline` |
 | `PipeGray` | Gray (1974) multiphase vertical flow for gas / gas-condensate wells (Woldesemayat-Ghajar holdup option) | `process.equipment.pipeline` |
 | `VoidFractionCorrelations` | Two-phase void-fraction / gas-holdup correlations (Woldesemayat-Ghajar 2007) | `process.equipment.pipeline` |
@@ -340,7 +340,7 @@ transport properties (viscosity, thermal conductivity, density).
 | Class | Assessment | Package |
 |-------|-----------|---------|
 | `NorsokM506Rev2` | NORSOK M-506 Rev. 2 unmitigated corrosion rate for water-wet carbon steel | `process.corrosion` |
-| `NorsokM506CorrosionRate` | Legacy de Waard-Milliams CO2 corrosion screening (fugacity, in-situ pH, FeCO3 film, shear, glycol/inhibitor) | `process.corrosion` |
+| `NorsokM506CorrosionRate` | `assessRev2()`: M-506 Rev. 2 rate with pH estimate, glycol/inhibitor factors and range warnings. `calculate()`: legacy de Waard-Milliams screening (FeCO3 film) | `process.corrosion` |
 | `NorsokM506ElectrolyteBridge` | Drives legacy corrosion screening from a `SystemElectrolyteCPAstatoil` brine (rigorous pH + FeCO3 supersaturation) | `process.corrosion` |
 | `CO2CorrosionAnalyzer` | de Waard-Milliams from an electrolyte fluid (molality-scale pH; H2S acidity not included) | `pvtsimulation.flowassurance` |
 | `PipeSegmentIntegrity` | Per-segment CO2 corrosion + CaCO3 scale profile along a line (`fromPipe`) | `process.corrosion` |

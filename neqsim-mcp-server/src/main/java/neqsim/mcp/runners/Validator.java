@@ -3,6 +3,7 @@ package neqsim.mcp.runners;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +51,8 @@ import neqsim.process.util.report.ProcessValidator;
  * @version 1.0
  */
 public class Validator {
+  /** Issue code for a one-phase pipe model that holds both gas and liquid. */
+  static final String SINGLE_PHASE_PIPE_MODEL = "SINGLE_PHASE_PIPE_MODEL";
 
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
@@ -1083,6 +1086,36 @@ public class Validator {
     for (ProcessValidator.ValidationIssue issue : ProcessValidator.valvePressureIssues(process)) {
       issues.add(Issue.error("VALVE_PRESSURE_RISE", issue.message,
           "Lower the outlet pressure or use a pump or compressor for pressure gain"));
+    }
+    return issues;
+  }
+
+  /**
+   * Runs every check of a solved flowsheet that decides the quality gate. Errors come before warnings.
+   *
+   * @param process solved process
+   * @return issues for the public validation envelope
+   */
+  static List<Issue> solvedProcessIssues(ProcessSystem process) {
+    List<Issue> issues = valvePressureIssues(process);
+    issues.addAll(singlePhasePipeIssues(process));
+    issues.sort(Comparator.comparing(issue -> !"error".equals(issue.severity)));
+    return issues;
+  }
+
+  /**
+   * Checks the solved process for one-phase pipe models that hold both gas and liquid.
+   *
+   * @param process solved process
+   * @return an error for each such pipe, or a warning when the second phase is only a trace
+   */
+  static List<Issue> singlePhasePipeIssues(ProcessSystem process) {
+    String remediation = "Set the equipment type to PipeBeggsAndBrills. It calculates both one and two phases";
+    List<Issue> issues = new ArrayList<>();
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.singlePhasePipeIssues(process)) {
+      issues.add(issue.severity == ProcessValidator.Severity.ERROR
+          ? Issue.error(SINGLE_PHASE_PIPE_MODEL, issue.message, remediation)
+          : Issue.warning(SINGLE_PHASE_PIPE_MODEL, issue.message, remediation));
     }
     return issues;
   }

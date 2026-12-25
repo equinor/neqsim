@@ -385,6 +385,9 @@ public final class SessionRunner {
     response.addProperty("ownerId", state.ownerId);
     response.addProperty("runCount", state.runCount);
     JsonObject evaluation = JsonParser.parseString(evalJson).getAsJsonObject();
+    if (evaluation.get("feasible").getAsBoolean()) {
+      SolvedProcessChecks.of(state.process).applyToTrial(evaluation);
+    }
     parseDoubleMap(evaluation, "setpointsApplied").forEach((key, value) -> state.remember(key, value, spUnit));
     response.add("evaluation", evaluation);
     return GSON.toJson(response);

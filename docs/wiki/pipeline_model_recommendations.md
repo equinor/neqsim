@@ -184,7 +184,11 @@ subsea.run();
 AdiabaticPipe pipe = new AdiabaticPipe("oil", liquidFeed);
 ```
 
-### ✅ Correct: Use PipeBeggsAndBrills for liquid
+### ❌ Wrong: Using AdiabaticPipe for gas and liquid
+
+It leaves out slip and flow regime, so the pressure drop is too small. The class logs a warning.
+
+### ✅ Correct: Use PipeBeggsAndBrills for liquid, and for gas with liquid
 ```java
 PipeBeggsAndBrills pipe = new PipeBeggsAndBrills("oil", liquidFeed);
 ```

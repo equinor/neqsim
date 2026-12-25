@@ -78,6 +78,16 @@ The simulator uses the U–V flash at every step: internal energy decreases by `
 volume is held constant, so each step is a consistent thermodynamic state. Without `setWall` the wall
 temperature is the fluid temperature, which is much colder than a thick steel wall gets.
 
+**Always check `result.isCompleted()` before you report a criterion.** When a state can not be solved, even
+with shorter time steps, the simulation stops, both criteria are `false` ("not evaluated") and
+`result.failureReason` says when and where. Do not report that as a failed criterion. Report the points before
+the stop and the reason. For CO₂ the usual reason is the triple point (5.2 bara), where dry ice forms and the
+fluid model ends. For `VesselDepressurization`, check that `getFailedFlashSteps()` is 0.
+
+Vessels with a pure liquid (CO₂, propane, ammonia, LNG) are supported. NeqSim 3.32.0 and earlier gave pressure
+jumps of several hundred bar for them and still reported the criteria as met. With those versions, add 0.5 to
+1 % of a similar component and check that `vuFlashFallbackCount` is near 0.
+
 ### Fire case
 
 API 521 fire heat input for a wetted area A in m² (adequate drainage and prompt firefighting):

@@ -153,9 +153,12 @@ public class STS0131AcceptanceCriteria implements Serializable {
     boolean massConfigured = Double.isFinite(maximumRemainingMassKg);
     boolean fireRateConfigured = Double.isFinite(maximumEscalatedFireRateKgPerS);
 
-    boolean pressureCriterionMet = !pressureConfigured || pressureBara <= maximumPressureAtRuptureBara;
-    boolean massCriterionMet = !massConfigured || remainingMassKg <= maximumRemainingMassKg;
-    boolean fireRateCriterionMet = !fireRateConfigured || peakDischargeRateKgPerS <= maximumEscalatedFireRateKgPerS;
+    // A simulation that stopped on a failed flash says nothing about the time after the stop.
+    boolean resolved = result.isCompleted() || limitingTime < result.time.get(result.time.size() - 1);
+    boolean pressureCriterionMet = !pressureConfigured || resolved && pressureBara <= maximumPressureAtRuptureBara;
+    boolean massCriterionMet = !massConfigured || resolved && remainingMassKg <= maximumRemainingMassKg;
+    boolean fireRateCriterionMet = !fireRateConfigured
+        || resolved && peakDischargeRateKgPerS <= maximumEscalatedFireRateKgPerS;
     boolean acceptable = pressureCriterionMet && massCriterionMet && fireRateCriterionMet;
 
     return new STS0131AcceptanceResult(limitingTime, pressureBara, remainingMassKg, peakDischargeRateKgPerS,

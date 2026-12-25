@@ -368,6 +368,9 @@ public class AutomationRunner {
       // Re-run the process after modification
       process.run();
 
+      SolvedProcessChecks checks = SolvedProcessChecks.of(process);
+      applyChecksToWrite(safeObj, checks);
+
       // Augment result with simulation report
       String report = process.getReport_json();
       if (report != null && !report.isEmpty()) {
@@ -608,6 +611,8 @@ public class AutomationRunner {
 
       JsonArray trialResults = new JsonArray();
       int feasibleCount = 0;
+      int invalidCount = 0;
+      String firstInvalidReason = null;
       for (int i = 0; i < trials.size(); i++) {
         JsonObject batch = trials.get(i).getAsJsonObject();
         Map<String, Double> setpoints = new LinkedHashMap<String, Double>();
@@ -618,6 +623,17 @@ public class AutomationRunner {
         String evalJson = auto.evaluate(setpoints, spUnit, readbacks, rbUnit, 30, 5.0e-3);
         JsonObject trialResult = JsonParser.parseString(evalJson).getAsJsonObject();
         trialResult.addProperty("trialIndex", i);
+        // A trial that failed or was rejected is already infeasible, and can lack the streams the checks read.
+        if (trialResult.get("feasible").getAsBoolean()) {
+          SolvedProcessChecks checks = SolvedProcessChecks.of(process);
+          checks.applyToTrial(trialResult);
+          if (!checks.isValid()) {
+            invalidCount++;
+            if (firstInvalidReason == null) {
+              firstInvalidReason = checks.getSummary();
+            }
+          }
+        }
         if (trialResult.has("feasible") && trialResult.get("feasible").getAsBoolean()) {
           feasibleCount++;
         }
@@ -629,7 +645,14 @@ public class AutomationRunner {
       result.addProperty("schemaVersion", ProcessAutomation.SCHEMA_VERSION);
       result.addProperty("trialCount", trials.size());
       result.addProperty("feasibleCount", feasibleCount);
+      result.addProperty("invalidCount", invalidCount);
       result.add("trials", trialResults);
+      if (invalidCount > 0) {
+        String summary = invalidCount + " of " + trials.size()
+            + " trials failed the result checks of runProcess and are not feasible. First: " + firstInvalidReason;
+        result.add("qualityGate", ApiEnvelope.qualityGate("warning", summary, true));
+        addWarning(result, summary);
+      }
       return standardResponse(result, "runProcessLoop", "automation optimization loop",
           "Process loop completed with " + feasibleCount + "/" + trials.size() + " feasible trials");
     } catch (Exception e) {
@@ -712,6 +735,37 @@ public class AutomationRunner {
     varObj.addProperty("writable", variable.isWritable());
     varObj.addProperty("invalidatesProcess", variable.isInvalidatesProcess());
     varObj.addProperty("applicability", variable.getApplicability());
+  }
+
+  /**
+   * Gives a variable write the same quality gate as {@code runProcess} gives the changed process. The {@code status} is
+   * kept, because the write itself was carried out. A corrected address still gives at least a warning.
+   *
+   * @param result response of the variable write
+   * @param checks checks of the process after the rerun
+   */
+  private static void applyChecksToWrite(JsonObject result, SolvedProcessChecks checks) {
+    checks.getUnsolvedUnits().getWarnings().forEach(warning -> addWarning(result, warning));
+    checks.addUnsolvedUnits(result);
+    if (!"passed".equals(checks.getVerdict())) {
+      result.add("qualityGate", ApiEnvelope.qualityGate(checks.getVerdict(), checks.getSummary(), true));
+      result.add("validation", checks.toValidation("Variable write completed and process reran"));
+      result.add("provenance", GSON.toJsonTree(automationProvenance("setSimulationVariable",
+          "automation variable write", checks.getUnsolvedUnits().isEmpty())));
+    }
+  }
+
+  /**
+   * Adds a warning to a response and creates the list when it is missing.
+   *
+   * @param result response to extend
+   * @param warning warning text
+   */
+  private static void addWarning(JsonObject result, String warning) {
+    if (!result.has("warnings")) {
+      result.add("warnings", new JsonArray());
+    }
+    result.getAsJsonArray("warnings").add(warning);
   }
 
   /**

@@ -1012,6 +1012,47 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   public neqsim.thermo.characterization.Characterise getCharacterization();
 
   /**
+   * Check whether the model gives fugacity coefficients of ions that can be tied to infinite dilution in water, with
+   * matching enthalpy and entropy. Reactions between ions can then use formation data.
+   *
+   * @return true if the model has an aqueous reference state for ions
+   */
+  public default boolean hasAqueousIonReference() {
+    return false;
+  }
+
+  /**
+   * Check whether an ordinary TP flash of this model solves aqueous reactions and phase equilibrium in turn, so that
+   * the endpoint must be verified and may be replaced by the coupled reactive flash.
+   *
+   * @return true if the endpoint of a reactive electrolyte flash must be verified
+   */
+  public default boolean needsCoupledReactionCheck() {
+    return false;
+  }
+
+  /**
+   * Get the storage slot of the phase equation that can hold ions. Models with one equation for all phases use the
+   * first slot. Models that combine an equation of state with an activity model override this method.
+   *
+   * @return index in the phase array for a single aqueous phase
+   */
+  public default int getAqueousPhaseSlot() {
+    return 0;
+  }
+
+  /**
+   * Create the standard state used by Gibbs-energy flashes of this model. Models with their own reference state for
+   * reacting species override this method. The flash algorithms use nothing else from the model but its fugacities.
+   *
+   * @param reactive for each component, whether its amount can change by reaction
+   * @return standard potentials and caloric reference of the species
+   */
+  public default ReactionStandardState createReactionStandardState(boolean[] reactive) {
+    return new ReactionStandardState(this, reactive);
+  }
+
+  /**
    * getChemicalReactionOperations.
    *
    * @return a {@link neqsim.chemicalreactions.ChemicalReactionOperations} object

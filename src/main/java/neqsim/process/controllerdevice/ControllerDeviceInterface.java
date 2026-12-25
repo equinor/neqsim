@@ -288,7 +288,7 @@ public interface ControllerDeviceInterface extends ProcessElementInterface {
 
   /** Available tuning rules for step-response based auto-tuning. */
   public static enum StepResponseTuningMethod {
-    /** Original Ziegler-Nichols-inspired correlations used historically in NeqSim. */
+    /** Ziegler-Nichols correlations. They act fast and give a large overshoot after a setpoint step. */
     CLASSIC,
     /** Skogestad Internal Model Control (SIMC) correlations. */
     SIMC
@@ -314,7 +314,8 @@ public interface ControllerDeviceInterface extends ProcessElementInterface {
   /**
    * Auto tune controller from an open-loop step response using process gain, time constant and dead time.
    *
-   * @param processGain Process gain from step response
+   * @param processGain Process gain from step response, negative when the measured value falls as the output rises. The
+   * sign sets the direction of the controller
    * @param timeConstant Process time constant [s]
    * @param deadTime Process dead time [s]
    */
@@ -325,7 +326,8 @@ public interface ControllerDeviceInterface extends ProcessElementInterface {
    * Auto tune controller from an open-loop step response using process gain, time constant and dead time with optional
    * derivative tuning.
    *
-   * @param processGain Process gain from step response
+   * @param processGain Process gain from step response, negative when the measured value falls as the output rises. The
+   * sign sets the direction of the controller
    * @param timeConstant Process time constant [s]
    * @param deadTime Process dead time [s]
    * @param tuneDerivative true to tune derivative action, false to tune PI only

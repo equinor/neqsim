@@ -30,7 +30,9 @@ public class ReactiveDistillationTest {
     copy.init(2);
     double rate = copy.getEnthalpy();
     for (int i = 0; i < copy.getNumberOfComponents(); i++) {
-      rate += copy.getComponent(i).getNumberOfmoles() * copy.getComponent(i).getIdealGasEnthalpyOfFormation();
+      // Formation enthalpies hold at 298.15 K, the system enthalpy starts at 273.15 K.
+      rate += copy.getComponent(i).getNumberOfmoles()
+          * (copy.getComponent(i).getIdealGasEnthalpyOfFormation() - copy.getComponent(i).getHID(298.15, false));
     }
     return rate;
   }

@@ -2331,7 +2331,9 @@ public final class SchemaCatalog {
     properties.put("designLifeYears", numberProp("Default design life in years"));
     properties.put("processJson", objectProp("Optional runProcess-style process definition"));
     properties.put("materialsRegister", typedArraySchema(
-        "Review items with tag, equipmentType, existingMaterial, sourceReferences, and service envelope"));
+        "Review items with tag, equipmentType, existingMaterial, sourceReferences, and service envelope. "
+            + "Service values: temperature_C, pressure_bara or pressure_barg, co2_mole_fraction, h2s_mole_fraction, "
+            + "free_water, pH (estimated from CO2 with a warning when left out), inhibitor_efficiency (0 to 1)"));
     properties.put("items", typedArraySchema("Alias for materialsRegister"));
     properties.put("stidData", objectProp(
         "Normalized STID/technical database extract with lineList, equipment, materialsRegister, inspectionData, or materialCertificates arrays"));
@@ -2359,6 +2361,7 @@ public final class SchemaCatalog {
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
     properties.put("status", enumProp("Result status", Arrays.asList("success", "error")));
     properties.put("reviewType", stringProp("materials_integrity_review"));
+    properties.put("warnings", typedArraySchema("Assumed input and rates outside the range of the model, by item tag"));
     properties.put("overallVerdict", enumProp("Overall verdict", Arrays.asList("PASS", "PASS_WITH_WARNINGS", "FAIL")));
     properties.put("itemCount", intProp("Number of reviewed items"));
     properties.put("failedItems", intProp("Number of failed items"));

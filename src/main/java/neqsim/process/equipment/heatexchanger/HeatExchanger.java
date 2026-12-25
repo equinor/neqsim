@@ -214,6 +214,15 @@ public class HeatExchanger extends Heater
   /** Atomic identity repair for fields absent from legacy serialized exchangers. */
   private static final AtomicReferenceFieldUpdater<HeatExchanger, String> TRANSIENT_IDENTITY_UPDATER = AtomicReferenceFieldUpdater
       .newUpdater(HeatExchanger.class, String.class, "transientIdentity");
+  /**
+   * Largest relative deviation from a constant heat capacity that the effectiveness-NTU method accepts. The duty then
+   * differs by less than about 1.2 % from the zone method, in most cases by less than 0.1 %.
+   */
+  private static final double CONSTANT_CAPACITY_TOLERANCE = 0.05;
+  /** Largest change of the gas mole fraction that counts as no phase change. */
+  private static final double GAS_FRACTION_TOLERANCE = 1.0e-6;
+  /** Internal temperatures of the last zone calculation, or null when the effectiveness-NTU method was used. */
+  private volatile HeatExchangerTemperatureProfile zoneProfile;
   /** Last committed inventory, independent of connected inlet flow magnitudes. */
   private ThermalState thermalState;
   /** Start state retained for repeated evaluations of one physical interval. */
@@ -682,6 +691,8 @@ public class HeatExchanger extends Heater
       runThermalSteadyState(id);
       return;
     }
+    zoneProfile = null;
+    isSolved = true;
     if (useRatingPressureDrop) {
       runThermalHydraulicRating(id);
       return;
@@ -796,10 +807,14 @@ public class HeatExchanger extends Heater
 
       Double fraction = specifiedEffectiveness;
       thermalEffectiveness = fraction == null ? calcThermalEffectivenes(NTU, Cr) : fraction;
+      if (fraction == null && (!hasConstantHeatCapacity(0, C2) || !hasConstantHeatCapacity(1, C1))) {
+        thermalEffectiveness = zoneEffectiveness(Math.abs(dEntalphy), C2, C1);
+      }
       // double corrected_Entalphy = dEntalphy; // *
       // inStream[1].getThermoSystem().getNumberOfMoles() /
       // inStream[0].getThermoSystem().getNumberOfMoles();
       dEntalphy = thermalEffectiveness * dEntalphy;
+      startOutletsFromZoneProfile();
       // System.out.println("dent " + dEntalphy);
       ThermodynamicOperations testOps = new ThermodynamicOperations(outStream[streamToCalculate].getThermoSystem());
       testOps.PHflash(inStream[streamToCalculate].getThermoSystem().getEnthalpy() - dEntalphy, 0);
@@ -837,6 +852,183 @@ public class HeatExchanger extends Heater
     publishHeatDuty();
     updateLastState();
     setCalculationIdentifier(id);
+  }
+
+  /**
+   * Tells whether one heat capacity can represent a side between its inlet temperature and the inlet temperature of the
+   * other side. The outlet stream must hold the state at the other inlet temperature.
+   *
+   * <p>
+   * The method compares both end states with the mean heat capacity between them. Condensation and evaporation make the
+   * mean much larger than the heat capacity of the phases, also when both ends have the same phase.
+   * </p>
+   *
+   * @param side stream index
+   * @param meanCapacityRate mean heat capacity rate between the two states [W/K]
+   * @return true when the amount of gas is equal and the heat capacity varies by at most 5 %
+   */
+  private boolean hasConstantHeatCapacity(int side, double meanCapacityRate) {
+    SystemInterface inlet = inStream[side].getThermoSystem();
+    if (inlet instanceof SystemSeawater) {
+      return true;
+    }
+    SystemInterface end = outStream[side].getThermoSystem();
+    if (Math.abs(gasMoleFraction(inlet) - gasMoleFraction(end)) > GAS_FRACTION_TOLERANCE) {
+      return false;
+    }
+    inlet.init(2);
+    end.init(2);
+    double allowed = CONSTANT_CAPACITY_TOLERANCE * meanCapacityRate;
+    return Math.abs(inlet.getCp() - meanCapacityRate) <= allowed && Math.abs(end.getCp() - meanCapacityRate) <= allowed;
+  }
+
+  /**
+   * Gets the gas mole fraction of a flashed fluid.
+   *
+   * @param fluid flashed fluid
+   * @return gas mole fraction, zero without gas
+   */
+  private static double gasMoleFraction(SystemInterface fluid) {
+    return fluid.hasPhaseType("gas") ? fluid.getBeta(fluid.getPhaseNumberOfPhase("gas")) : 0.0;
+  }
+
+  /**
+   * Calculates the effectiveness of an exchanger where a stream condenses, evaporates or changes heat capacity.
+   *
+   * <p>
+   * The heat curve of each stream is calculated with TP flashes at its inlet pressure. The duty is the heat where the
+   * sum of heat over log-mean temperature difference, taken over all zones, is equal to UA. The streams can then not
+   * cross inside the exchanger. If a heat curve cannot be calculated, the effectiveness-NTU result is kept, a warning
+   * is logged and {@link #solved()} returns false.
+   * </p>
+   *
+   * @param maximumHeat heat that takes the limiting stream to the inlet temperature of the other stream [W]
+   * @param capacityRate0 mean heat capacity rate of stream 0 [W/K]
+   * @param capacityRate1 mean heat capacity rate of stream 1 [W/K]
+   * @return duty divided by the maximum heat, from 0 to 1
+   */
+  private double zoneEffectiveness(double maximumHeat, double capacityRate0, double capacityRate1) {
+    boolean firstIsHot = inStream[0].getTemperature() > inStream[1].getTemperature();
+    if (!(UAvalue > 0.0) || !(maximumHeat > 0.0)
+        || Math.abs(inStream[0].getTemperature() - inStream[1].getTemperature()) < 1.0e-6) {
+      return thermalEffectiveness;
+    }
+    try {
+      StreamHeatCurve first = heatCurve(0, maximumHeat, capacityRate0);
+      StreamHeatCurve second = heatCurve(1, maximumHeat, capacityRate1);
+      zoneProfile = HeatExchangerTemperatureProfile.solve(firstIsHot ? first : second, firstIsHot ? second : first,
+          UAvalue, isCounterCurrent());
+      return Math.min(1.0, zoneProfile.getDuty() / maximumHeat);
+    } catch (IllegalStateException ex) {
+      isSolved = false;
+      logger.warn("Heat exchanger {}: the heat curve could not be calculated, so the duty assumes constant heat "
+          + "capacities and can be too high: {}", getName(), ex.getMessage());
+      return thermalEffectiveness;
+    }
+  }
+
+  /**
+   * Gives the outlet flashes the end temperatures of the zone profile as first estimate. The enthalpy of each outlet is
+   * still solved by its own flash. Does nothing when the zone method was not used.
+   */
+  private void startOutletsFromZoneProfile() {
+    if (zoneProfile == null) {
+      return;
+    }
+    int hot = inStream[0].getTemperature() > inStream[1].getTemperature() ? 0 : 1;
+    outStream[hot].getThermoSystem().setTemperature(zoneProfile.getHotOutletTemperature());
+    outStream[1 - hot].getThermoSystem().setTemperature(zoneProfile.getColdOutletTemperature(isCounterCurrent()));
+  }
+
+  /**
+   * Calculates the heat curve of one side from its inlet state.
+   *
+   * @param side stream index
+   * @param heatSpan largest transferred heat [W]
+   * @param meanCapacityRate mean heat capacity rate, used for seawater because its model has a limited range [W/K]
+   * @return temperature as a function of transferred heat
+   * @throws IllegalStateException if a flash on the curve fails
+   */
+  private StreamHeatCurve heatCurve(int side, double heatSpan, double meanCapacityRate) {
+    SystemInterface inlet = inStream[side].getThermoSystem();
+    double otherTemperature = inStream[1 - side].getTemperature();
+    if (inlet instanceof SystemSeawater) {
+      double direction = Math.signum(otherTemperature - inlet.getTemperature());
+      return StreamHeatCurve.linear(inlet.getTemperature(), direction * meanCapacityRate, heatSpan);
+    }
+    return StreamHeatCurve.fromFlashes(inlet, otherTemperature, heatSpan);
+  }
+
+  /**
+   * Tells whether the streams flow in opposite directions. As in {@link #calcThermalEffectivenes(double, double)},
+   * every arrangement except parallel flow is treated as counter-current.
+   *
+   * @return true for counter-current flow
+   */
+  private boolean isCounterCurrent() {
+    return !flowArrangement.equals("concentric tube paralellflow");
+  }
+
+  /**
+   * Tells whether the last steady run divided the exchanger into zones because a stream changed phase or heat capacity.
+   *
+   * @return true when the duty comes from the zone method, false for the effectiveness-NTU method and specified outlets
+   */
+  public boolean isZoneMethodUsed() {
+    return !dynamicModelEnabled && zoneProfile != null;
+  }
+
+  /**
+   * Gets the temperatures of both streams along the exchanger for the last steady result.
+   *
+   * <p>
+   * This works for every steady specification, and shows whether a specified outlet temperature or effectiveness makes
+   * the streams cross. The profile of the zone method is stored. Otherwise it is calculated here with TP flashes at the
+   * inlet pressure of each stream, so keep the result instead of calling this method repeatedly.
+   * </p>
+   *
+   * @return temperature profile, or null before a steady run, for the dynamic model, or when no heat is transferred
+   * @throws IllegalStateException if a flash on a heat curve fails
+   */
+  public HeatExchangerTemperatureProfile getTemperatureProfile() {
+    if (dynamicModelEnabled || firstTime && getCalculationIdentifier() == null) {
+      return null;
+    }
+    HeatExchangerTemperatureProfile stored = zoneProfile;
+    if (stored != null) {
+      return stored;
+    }
+    double heat = Math.abs(duty);
+    if (!(heat > 0.0)) {
+      return null;
+    }
+    boolean firstIsHot = inStream[0].getTemperature() > inStream[1].getTemperature();
+    StreamHeatCurve first = heatCurve(0, heat, outletCapacityRate(0));
+    StreamHeatCurve second = heatCurve(1, heat, outletCapacityRate(1));
+    return HeatExchangerTemperatureProfile.of(firstIsHot ? first : second, firstIsHot ? second : first, heat,
+        isCounterCurrent());
+  }
+
+  /**
+   * Calculates the mean heat capacity rate between the inlet and the calculated outlet of one side.
+   *
+   * @param side stream index
+   * @return heat capacity rate [W/K]
+   */
+  private double outletCapacityRate(int side) {
+    return Math.abs(duty) / Math.abs(outStream[side].getTemperature() - inStream[side].getTemperature());
+  }
+
+  /**
+   * Gets the smallest temperature difference between the streams for the last steady result, inside the exchanger or at
+   * an end. See {@link #getTemperatureProfile()} for the cost of this call.
+   *
+   * @return hot minus cold temperature [K], negative when the streams cross, or NaN without a profile
+   * @throws IllegalStateException if a flash on a heat curve fails
+   */
+  public double getMinimumInternalTemperatureDifference() {
+    HeatExchangerTemperatureProfile profile = getTemperatureProfile();
+    return profile == null ? Double.NaN : profile.getMinimumTemperatureDifference();
   }
 
   /**
@@ -3747,6 +3939,7 @@ public class HeatExchanger extends Heater
     private final DesignMode designMode;
     private final double[] lastInStream2Composition;
     private final double[] lastComposition;
+    private final HeatExchangerTemperatureProfile zoneProfile;
 
     /**
      * Captures the current specification without replacing referenced data.
@@ -3800,6 +3993,7 @@ public class HeatExchanger extends Heater
       lastInStream2Composition = source.lastInStream2Composition == null ? null
           : source.lastInStream2Composition.clone();
       lastComposition = source.lastComposition == null ? null : source.lastComposition.clone();
+      zoneProfile = source.zoneProfile;
     }
 
     /**
@@ -3853,6 +4047,7 @@ public class HeatExchanger extends Heater
       target.designMode = designMode;
       target.lastInStream2Composition = lastInStream2Composition == null ? null : lastInStream2Composition.clone();
       target.lastComposition = lastComposition == null ? null : lastComposition.clone();
+      target.zoneProfile = zoneProfile;
       target.ratingCalculator = null;
       target.hxCapacityConstraints.clear();
     }

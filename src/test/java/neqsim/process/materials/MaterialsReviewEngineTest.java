@@ -1,9 +1,12 @@
 package neqsim.process.materials;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.process.equipment.separator.Separator;
@@ -130,5 +133,160 @@ class MaterialsReviewEngineTest {
     assertEquals("success", JsonParser.parseString(report.toJson()).getAsJsonObject().get("status").getAsString());
     assertTrue(report.toJson().contains("HP separator"));
     assertTrue(report.toJson().contains("Carbon Steel"));
+  }
+
+  /**
+   * Reviews one item and returns the report.
+   *
+   * @param material existing material
+   * @param serviceJson service values as JSON members
+   * @return report as JSON
+   */
+  private static JsonObject review(String material, String serviceJson) {
+    String json = "{\"materialsRegister\": [{\"tag\": \"DEMO-1\", \"existingMaterial\": \"" + material
+        + "\", \"service\": {" + serviceJson + "}}]}";
+    MaterialsReviewReport report = new MaterialsReviewEngine().evaluate(MaterialsReviewInput.fromJson(json));
+    return JsonParser.parseString(report.toJson()).getAsJsonObject();
+  }
+
+  /**
+   * Finds the CO2 corrosion finding of the first item.
+   *
+   * @param report report as JSON
+   * @return CO2 corrosion finding
+   */
+  private static JsonObject co2Finding(JsonObject report) {
+    JsonObject item = report.getAsJsonArray("items").get(0).getAsJsonObject();
+    for (JsonElement finding : item.getAsJsonArray("damageMechanisms")) {
+      if ("CO2 corrosion".equals(finding.getAsJsonObject().get("mechanism").getAsString())) {
+        return finding.getAsJsonObject();
+      }
+    }
+    throw new AssertionError("no CO2 corrosion finding");
+  }
+
+  /**
+   * Reads the recommended corrosion allowance of the first item.
+   *
+   * @param report report as JSON
+   * @return corrosion allowance in mm
+   */
+  private static double corrosionAllowance(JsonObject report) {
+    return report.getAsJsonArray("items").get(0).getAsJsonObject().getAsJsonObject("recommendation")
+        .get("recommendedCorrosionAllowance_mm").getAsDouble();
+  }
+
+  /** Wet carbon steel with an M-506 rate near 2 mm/year must not pass. */
+  @Test
+  void testWetCarbonSteelUsesNorsokRev2Rate() {
+    JsonObject report = review("Carbon Steel",
+        "\"temperature_C\": 40, \"pressure_bara\": 30, "
+            + "\"co2_mole_fraction\": 0.02, \"pH\": 6.0, \"free_water\": true, \"flow_velocity_m_per_s\": 3.0, "
+            + "\"pipe_diameter_m\": 0.25");
+    JsonObject finding = co2Finding(report);
+    JsonObject details = finding.getAsJsonObject("details");
+    assertEquals(1.91, details.get("corrosionRate_mm_per_year").getAsDouble(), 0.01);
+    assertEquals("NORSOK M-506 Rev. 2 section 5.2", details.get("rateModel").getAsString());
+    assertEquals("NORSOK M-506", finding.get("standard").getAsString());
+    assertEquals("FAIL", finding.get("status").getAsString());
+    assertEquals("FAIL", report.get("overallVerdict").getAsString());
+    assertEquals(0, report.getAsJsonArray("warnings").size());
+  }
+
+  /** A missing pH is estimated from the CO2 and reported. */
+  @Test
+  void testMissingPHIsEstimatedWithWarning() {
+    JsonObject report = review("Carbon Steel",
+        "\"temperature_C\": 60, \"pressure_bara\": 100, \"co2_mole_fraction\": 0.02, \"free_water\": true, "
+            + "\"flow_velocity_m_per_s\": 3.0, \"pipe_diameter_m\": 0.25");
+    JsonObject details = co2Finding(report).getAsJsonObject("details");
+    assertEquals(3.99, details.get("effectivePH").getAsDouble(), 0.01);
+    assertEquals(14.9, details.get("corrosionRate_mm_per_year").getAsDouble(), 0.1);
+    assertEquals(1, report.getAsJsonArray("warnings").size());
+    assertTrue(report.getAsJsonArray("warnings").get(0).getAsString().startsWith("DEMO-1: No water pH was given."));
+  }
+
+  /** A small rate with an input outside the range of the standard is a warning under another model name. */
+  @Test
+  void testRateOutsideStandardRangeIsNotCalledNorsok() {
+    JsonObject finding = co2Finding(review("Carbon Steel", "\"temperature_C\": 60, \"pressure_bara\": 10, "
+        + "\"co2_mole_fraction\": 0.00001, \"pH\": 6.0, \"free_water\": true"));
+    assertEquals("WARNING", finding.get("status").getAsString());
+    assertFalse(finding.get("standard").getAsString().contains("NORSOK"));
+    assertTrue(finding.getAsJsonObject("details").get("rateModel").getAsString().contains("outside the range"));
+  }
+
+  /** The carbon steel rate is only information for an alloy, and does not consume its wall. */
+  @Test
+  void testAlloyDoesNotFailOnCarbonSteelRate() {
+    JsonObject report = review("22Cr duplex",
+        "\"temperature_C\": 60, \"pressure_bara\": 100, \"co2_mole_fraction\": 0.02, \"pH\": 4.5, "
+            + "\"free_water\": true, \"nominal_wall_thickness_mm\": 10, \"current_wall_thickness_mm\": 10, "
+            + "\"minimum_required_thickness_mm\": 8");
+    JsonObject finding = co2Finding(report);
+    assertEquals("INFO", finding.get("status").getAsString());
+    assertTrue(finding.getAsJsonObject("details").get("carbonSteelRate_mm_per_year").getAsDouble() > 5.0);
+    assertFalse(finding.getAsJsonObject("details").has("corrosionRate_mm_per_year"));
+    assertEquals("PASS", report.getAsJsonArray("items").get(0).getAsJsonObject().getAsJsonObject("integrityLife")
+        .get("verdict").getAsString());
+  }
+
+  /** The wet rate must not give a dry line a larger corrosion allowance or a shorter life. */
+  @Test
+  void testDryLineDoesNotGetTheWetRate() {
+    JsonObject report = review("Carbon Steel",
+        "\"temperature_C\": 45, \"pressure_bara\": 70, \"co2_mole_fraction\": 0.03, \"free_water\": false, "
+            + "\"nominal_wall_thickness_mm\": 10, \"current_wall_thickness_mm\": 10, "
+            + "\"minimum_required_thickness_mm\": 8");
+    assertEquals("PASS", report.get("overallVerdict").getAsString());
+    assertEquals(1.0, corrosionAllowance(report), 1.0e-12);
+  }
+
+  /** Gauge pressure is converted to absolute pressure. */
+  @Test
+  void testGaugePressureIsConverted() {
+    String service = ", \"temperature_C\": 40, \"co2_mole_fraction\": 0.9, \"pH\": 5.0, \"free_water\": true";
+    JsonObject gauge = co2Finding(review("Carbon Steel", "\"pressure_barg\": 0" + service)).getAsJsonObject("details");
+    JsonObject absolute = co2Finding(review("Carbon Steel", "\"pressure_bara\": 1.01325" + service))
+        .getAsJsonObject("details");
+    assertEquals(absolute, gauge);
+    assertTrue(gauge.get("corrosionRate_mm_per_year").getAsDouble() > 1.0);
+  }
+
+  /** Missing pressure and temperature are named when the service has CO2 and free water. */
+  @Test
+  void testMissingTemperatureAndPressureGiveWarnings() {
+    JsonObject report = review("Carbon Steel", "\"co2_mole_fraction\": 0.02, \"pH\": 6.0, \"free_water\": true");
+    String warnings = report.getAsJsonArray("warnings").toString();
+    assertTrue(warnings.contains("No temperature was given"));
+    assertTrue(warnings.contains("No pressure was given"));
+  }
+
+  /** Values that are not possible are refused in one message that names the item and the value. */
+  @Test
+  void testImpossibleValuesAreRefused() {
+    for (String value : new String[] {"\"temperature_C\": -300", "\"pressure_bara\": -5", "\"pressure_barg\": -2",
+        "\"pH\": 20", "\"pH\": \"unknown\"", "\"co2_mole_fraction\": -0.1", "\"inhibitor_efficiency\": 95"}) {
+      IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+          () -> review("Carbon Steel", value));
+      assertTrue(refused.getMessage().contains("DEMO-1: " + value.substring(1, value.indexOf('"', 1))),
+          refused.getMessage());
+    }
+    IllegalArgumentException both = assertThrows(IllegalArgumentException.class,
+        () -> review("Carbon Steel", "\"temperature_C\": -300, \"pH\": 20"));
+    assertTrue(both.getMessage().contains("temperature_C = -300.0; DEMO-1: pH = 20.0"), both.getMessage());
+  }
+
+  /** Alloys are told apart from low-alloy steels with chromium in the name. */
+  @Test
+  void testAlloyRecognition() {
+    for (String alloy : new String[] {"22Cr duplex", "25Cr", "Super 13Cr", "13 Cr", "SS316L", "AISI 304", "UNS S31803",
+        "Alloy 625", "6Mo", "SDSS", "Titanium Gr. 2", "Carbon steel clad with 316L", "CuNi 90/10"}) {
+      assertTrue(MaterialsReviewEngine.isCorrosionResistantAlloy(alloy), alloy);
+    }
+    for (String steel : new String[] {"Carbon Steel API 5L X65", "2.25Cr-1Mo", "13CrMo4-5", "25CrMo4", "9Cr-1Mo",
+        "A106", "X65 with 316L valve trim", "unknown", "", null}) {
+      assertFalse(MaterialsReviewEngine.isCorrosionResistantAlloy(steel), steel);
+    }
   }
 }
