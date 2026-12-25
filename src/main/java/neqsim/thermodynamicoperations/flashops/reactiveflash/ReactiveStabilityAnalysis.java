@@ -168,7 +168,54 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
       }
     }
 
+    testAqueousPhase();
     return !unstableTrialCompositions.isEmpty();
+  }
+
+  /**
+   * Test for a missing aqueous phase of a hybrid model. The equation of the other phases need not have a liquid root
+   * for water, so this trial uses the equation of the aqueous phase.
+   */
+  private void testAqueousPhase() {
+    int slot = system.getAqueousPhaseSlot();
+    if (!equilibrated || slot == 0 || !system.getPhase(0).hasComponent("water")) {
+      return;
+    }
+    for (int j = 0; j < system.getNumberOfPhases(); j++) {
+      if (system.getPhaseIndex(j) == slot) {
+        return;
+      }
+    }
+    SystemInterface otherTrials = trialSystem;
+    trialSystem = createTrialSystem(slot);
+    double[] water = new double[nc];
+    java.util.Arrays.fill(water, 1.0e-12);
+    water[system.getPhase(0).getComponent("water").getComponentNumber()] = 1.0;
+    double tpd = runStabilityTrial(water, PhaseType.LIQUID);
+    if (tpd < TPD_THRESHOLD) {
+      unstableTrialCompositions.add(0, getTrialComposition());
+      tpdValues.add(0, tpd);
+      mostUnstableRoot = PhaseType.LIQUID;
+    }
+    trialSystem = otherTrials;
+  }
+
+  /**
+   * Create the single-phase copy used for trial phases.
+   *
+   * @param slot storage slot whose equation describes the trial phases of a hybrid model
+   * @return copy of the fluid with one phase
+   */
+  private SystemInterface createTrialSystem(int slot) {
+    SystemInterface copy = system.clone();
+    while (copy.getNumberOfPhases() > 1) {
+      copy.removePhaseKeepTotalComposition(copy.getNumberOfPhases() - 1);
+    }
+    if (system.getAqueousPhaseSlot() != 0) {
+      copy.setPhaseIndex(0, slot);
+      copy.setBeta(0, 1.0);
+    }
+    return copy;
   }
 
   /**
@@ -343,15 +390,8 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
    */
   private double runStabilityTrial(double[] initialW, PhaseType trialType) {
     if (trialSystem == null) {
-      trialSystem = system.clone();
-      while (trialSystem.getNumberOfPhases() > 1) {
-        trialSystem.removePhaseKeepTotalComposition(trialSystem.getNumberOfPhases() - 1);
-      }
-      if (system.getAqueousPhaseSlot() != 0) {
-        // The trial phases have no ions, so they use the equation of the first slot and not that of the aqueous phase.
-        trialSystem.setPhaseIndex(0, 0);
-        trialSystem.setBeta(0, 1.0);
-      }
+      // The trial phases have no ions, so they use the equation of the first slot and not that of the aqueous phase.
+      trialSystem = createTrialSystem(0);
     }
     if (equilibrated) {
       trialSystem.setPhaseType(0, trialType);
@@ -439,6 +479,9 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
    */
   private double getBrineWaterFraction() {
     for (int j = 0; j < system.getNumberOfPhases(); j++) {
+      if (system.getPhaseIndex(j) != system.getAqueousPhaseSlot()) {
+        continue; // Traces of ions in a gas do not make it a brine.
+      }
       for (int i = 0; i < nc; i++) {
         if (formulaMatrix.isIon(i) && system.getPhase(j).getComponent(i).getx() > 1.0e-20) {
           return system.getPhase(j).getComponent("water").getx();
@@ -507,8 +550,7 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
 
   /**
    * Compare the trial phase with the present phases. A vapor and a liquid can have the same composition, for example in
-   * nearly pure water, so the volume root must agree too. A phase of an activity-coefficient model has no
-   * compressibility.
+   * nearly pure water, so the volume root must agree too. A phase of an activity-coefficient model is always a liquid.
    *
    * @return true if composition and volume root equal those of a present phase
    */
@@ -516,8 +558,15 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
     double trialZ = trialSystem.getPhase(0).getZ();
     for (int j = 0; j < system.getNumberOfPhases(); j++) {
       double presentZ = system.getPhase(j).getZ();
-      if (system.getPhase(j) instanceof PhaseEosInterface
-          && Math.abs(trialZ - presentZ) > ROOT_DIFFERENCE * Math.max(trialZ, presentZ)) {
+      boolean otherRoot;
+      if (!(trialSystem.getPhase(0) instanceof PhaseEosInterface)) {
+        otherRoot = system.getPhase(j) instanceof PhaseEosInterface;
+      } else if (system.getPhase(j) instanceof PhaseEosInterface) {
+        otherRoot = Math.abs(trialZ - presentZ) > ROOT_DIFFERENCE * Math.max(trialZ, presentZ);
+      } else {
+        otherRoot = trialZ > LIQUID_COMPRESSIBILITY;
+      }
+      if (otherRoot) {
         continue;
       }
       double difference = 0.0;

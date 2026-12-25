@@ -341,7 +341,8 @@ class ReactiveFlashSweepTest extends neqsim.NeqSimTest {
    * @param type expected phase
    */
   @ParameterizedTest
-  @CsvSource({"Furst,298.15,AQUEOUS", "Furst,400.0,GAS", "CPA,298.15,AQUEOUS", "CPA,372.0,AQUEOUS", "CPA,400.0,GAS"})
+  @CsvSource({"Furst,298.15,AQUEOUS", "Furst,400.0,GAS", "CPA,298.15,AQUEOUS", "CPA,372.0,AQUEOUS", "CPA,400.0,GAS",
+      "Pitzer,298.15,AQUEOUS", "Pitzer,372.0,AQUEOUS", "Pitzer,400.0,GAS"})
   void pureWaterTakesTheStableVolumeRoot(String model, double temperature, PhaseType type) {
     SystemInterface fluid = create(model, true, temperature, 1.013, "water", 10.0);
     ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(fluid);
@@ -409,5 +410,73 @@ class ReactiveFlashSweepTest extends neqsim.NeqSimTest {
     for (int i = 0; i < feed.length; i++) {
       assertEquals(feed[i], fluid.getComponent(i).getNumberOfmoles(), 1.0e-12 * (1.0 + feed[i]));
     }
+  }
+
+  /**
+   * With a limit of one phase and no reactions the fluid must hold its feed once, on the stable root.
+   *
+   * @param model fluid model
+   */
+  @ParameterizedTest
+  @CsvSource({"Furst", "CPA", "Pitzer"})
+  void onePhaseLimitHoldsTheFeedOnce(String model) {
+    SystemInterface fluid = "Furst".equals(model) ? new SystemFurstElectrolyteEos(298.15, 1.013)
+        : "Pitzer".equals(model) ? new SystemPitzer(298.15, 1.013) : new SystemElectrolyteCPAstatoil(298.15, 1.013);
+    fluid.addComponent("water", 10.0);
+    fluid.addComponent("Na+", 0.1);
+    fluid.addComponent("Cl-", 0.1);
+    fluid.createDatabase(true);
+    fluid.setMixingRule("Furst".equals(model) ? 4 : 10);
+    ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(fluid);
+    flash.setMaxNumberOfPhases(1);
+    flash.run();
+    assertTrue(flash.isConverged());
+    assertEquals(1, fluid.getNumberOfPhases());
+    assertEquals(PhaseType.AQUEOUS, fluid.getPhase(0).getType());
+    assertEquals(10.0, fluid.getPhase(0).getComponent("water").getNumberOfMolesInPhase(), 1.0e-6);
+  }
+
+  /** At 400 K all water of this brine evaporates, so the start has no solution. The search must still find 340 K. */
+  @Test
+  void energyFlashStartsWhereNoEquilibriumExists() {
+    SystemInterface fluid = create("Furst", true, 340.0, 1.013, "water", 10.0, "Na+", 0.1, "Cl-", 0.1);
+    ReactiveMultiphaseTPflash equilibrium = new ReactiveMultiphaseTPflash(fluid);
+    equilibrium.run();
+    assertTrue(equilibrium.isConverged());
+    fluid.init(2);
+    double enthalpy = fluid.getEnthalpy();
+    double entropy = fluid.getEntropy();
+    for (boolean useEntropy : new boolean[] {false, true}) {
+      SystemInterface hot = fluid.clone();
+      hot.setTemperature(400.0);
+      ReactiveMultiphasePHflash flash = new ReactiveMultiphasePHflash(hot, enthalpy);
+      if (useEntropy) {
+        flash.setEntropySpec(entropy);
+      }
+      flash.run();
+      assertTrue(flash.isConverged());
+      assertEquals(340.0, hot.getTemperature(), 1.0e-3);
+    }
+  }
+
+  /** Species added by the reaction discovery must keep their trace amount after a failure, or a retry cannot start. */
+  @Test
+  void failedEnergyFlashWithDiscoveryCanBeRetried() {
+    SystemInterface fluid = new SystemFurstElectrolyteEos(303.15, 5.0);
+    fluid.addComponent("CO2", 0.05);
+    fluid.addComponent("water", 10.0);
+    fluid.addComponent("Na+", 0.1);
+    fluid.addComponent("Cl-", 0.1);
+    fluid.createDatabase(true);
+    fluid.setMixingRule(4);
+    ReactiveMultiphasePHflash failed = new ReactiveMultiphasePHflash(fluid, 1.0e9);
+    failed.setUseChemicalReactionInit(true);
+    failed.setMaxNumberOfPhases(1);
+    failed.run();
+    assertFalse(failed.isConverged());
+    ReactiveMultiphaseTPflash retry = new ReactiveMultiphaseTPflash(fluid);
+    retry.setMaxNumberOfPhases(1);
+    retry.run();
+    assertTrue(retry.isConverged());
   }
 }

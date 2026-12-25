@@ -645,7 +645,7 @@ ordinary flash is tried last. Each feed was also solved 15 K warmer and then at 
 restarts that converged gave the same phases and Gibbs energy as the cold start. This does not prove that no phase was
 missed. `ReactiveFlashSweepTest` repeats a smaller set.
 
-Smaller sweeps cover other feeds. For 1200 feeds of nearly pure water, 1198 converged and passed the same checks. For
+Smaller sweeps cover other feeds. For 1200 feeds of nearly pure water, 1195 converged and passed the same checks. For
 1178 PH and PS flashes started 10-15 K away from a known state, 1174 converged, all at the right temperature. A feed
 without ions and without reactions uses an older route, which can leave an empty second phase; use `TPflash` for it.
 

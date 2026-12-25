@@ -271,10 +271,11 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       logger.debug("ReactiveMultiphaseTPflash: " + formulaMatrix.getNumberOfComponents() + " components, "
           + formulaMatrix.getNumberOfElements() + " elements, " + numberOfReactions + " independent reactions");
 
-      // Without reactions the balances fix the species amounts, but the split of an ionic fluid is still solved below.
-      if (numberOfReactions == 0 && (!formulaMatrix.hasIonicSpecies() || effectiveMaxPhases == 1)) {
+      // Without reactions the balances fix the species amounts, but the phases of an ionic fluid are still solved
+      // below.
+      if (numberOfReactions == 0 && !formulaMatrix.hasIonicSpecies()) {
         // No chemical reactions - composition is fully determined by element balance.
-        if (system.getNumberOfPhases() <= 1 || formulaMatrix.hasIonicSpecies()) {
+        if (system.getNumberOfPhases() <= 1) {
           logger.debug("No reactions: composition is at equilibrium (NR=0)");
           converged = true;
           return;
@@ -940,7 +941,7 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
     if (hasWaterOutsideAqueousPhase()) {
       return false;
     }
-    if (standardState.hasDeclaredReactions()) {
+    if (standardState.hasDeclaredReactions() || numberOfReactions == 0) {
       if (!isGasWithoutIonicChemistry()) {
         return false;
       }
@@ -1258,7 +1259,8 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
    * @return true when the single phase is a gas and all declared reactions are ionic
    */
   private boolean isGasWithoutIonicChemistry() {
-    return system.getPhase(0).getType() == PhaseType.GAS && hasOnlyTraceIons() && standardState.hasOnlyIonicReactions();
+    return system.getPhase(0).getType() == PhaseType.GAS && hasOnlyTraceIons()
+        && (numberOfReactions == 0 || standardState.hasOnlyIonicReactions());
   }
 
   /**

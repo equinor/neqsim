@@ -85,6 +85,15 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
   /** Maximum temperature step per iteration (K). */
   private static final double MAX_T_STEP = 50.0;
 
+  /** Largest distance in K from a requested temperature at which a failed inner flash is tried again. */
+  private static final double MAX_START_DISTANCE = 100.0;
+
+  /** Number of failed inner flashes after which the search stops. A failed flash can be slow. */
+  private static final int MAX_FAILED_FLASHES = 30;
+
+  /** Amount in mol of a species that the reaction discovery added to the feed. */
+  private static final double ADDED_SPECIES_MOLES = 1.0e-10;
+
   /** Largest number of times a temperature step is halved after a failed inner flash. */
   private static final int MAX_STEP_REDUCTIONS = 5;
 
@@ -126,6 +135,9 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
 
   /** Total inner (RAND solver) iterations across all outer steps. */
   private int totalInnerIterations;
+
+  /** Number of inner flashes of the present search that gave no usable state. */
+  private int failedInnerFlashes;
 
   /** The equilibrium temperature found. */
   private double equilibriumTemperature;
@@ -198,6 +210,7 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
     converged = false;
     outerIterations = 0;
     totalInnerIterations = 0;
+    failedInnerFlashes = 0;
     double startTemperature = system.getTemperature();
     int phaseLimit = system.getMaxNumberOfPhases();
     try {
@@ -262,7 +275,7 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
   private void returnFeed(double temperature, int phaseLimit) {
     double[] amounts = new double[system.getPhase(0).getNumberOfComponents()];
     for (int i = 0; i < amounts.length; i++) {
-      amounts[i] = feedMoles.getOrDefault(system.getPhase(0).getComponent(i).getComponentName(), 0.0);
+      amounts[i] = feedMoles.getOrDefault(system.getPhase(0).getComponent(i).getComponentName(), ADDED_SPECIES_MOLES);
     }
     system.setTemperature(temperature);
     ReactiveMultiphaseTPflash.returnFeed(system, amounts, phaseLimit);
@@ -308,7 +321,7 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
     }
 
     // Step 1: Initial reactive TP flash at current temperature
-    runInnerTPflash();
+    runFirstInnerTPflash();
 
     double T = system.getTemperature();
     double error = computeEnthalpyResidual(absHspec);
@@ -392,7 +405,7 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
       errPrev = error;
 
       // Update temperature and run inner flash
-      runInnerTPflashNear(Tnew, T);
+      runInnerTPflashNear(Tnew, T, tLow, tHigh);
 
       T = system.getTemperature();
       error = computeEnthalpyResidual(absHspec);
@@ -450,7 +463,7 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
     }
 
     // Initial reactive TP flash
-    runInnerTPflash();
+    runFirstInnerTPflash();
 
     double T = system.getTemperature();
     double error = (getThermochemicalEntropy() - entropySpec) / absSspec;
@@ -524,7 +537,7 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
       Tprev = T;
       errPrev = error;
 
-      runInnerTPflashNear(Tnew, T);
+      runInnerTPflashNear(Tnew, T, tLow, tHigh);
 
       T = system.getTemperature();
       error = (getThermochemicalEntropy() - entropySpec) / absSspec;
@@ -556,21 +569,71 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
   }
 
   /**
-   * Run the inner flash at a new temperature. When it fails, the state gives no enthalpy or entropy that can guide the
-   * search, so the step is halved towards the last temperature with a solution.
+   * Run the inner flash at the start temperature. A fluid with ions can have no solution there, for example when all
+   * water evaporates from a salt, so other temperatures are tried at increasing distance.
+   */
+  private void runFirstInnerTPflash() {
+    double start = system.getTemperature();
+    runInnerTPflash();
+    for (double distance = 5.0; distance <= MAX_START_DISTANCE && isUnusable(); distance *= 2.0) {
+      system.setTemperature(Math.max(T_MIN, start - distance));
+      runInnerTPflash();
+      if (isUnusable()) {
+        system.setTemperature(Math.min(T_MAX, start + distance));
+        runInnerTPflash();
+      }
+    }
+    requireInnerSolution(start);
+  }
+
+  /**
+   * Run the inner flash at a new temperature. A failed flash of a fluid with ions gives no enthalpy or entropy that can
+   * guide the search. The step is then halved towards the last solution, and after that extended past the target.
    *
    * @param target new temperature in K
-   * @param last temperature of the previous inner flash in K
+   * @param last temperature of the last solution in K
+   * @param low lower limit of the solution in K
+   * @param high upper limit of the solution in K
    */
-  private void runInnerTPflashNear(double target, double last) {
-    boolean retreat = lastTPflash.isConverged();
-    double temperature = target;
-    system.setTemperature(temperature);
+  private void runInnerTPflashNear(double target, double last, double low, double high) {
+    system.setTemperature(target);
     runInnerTPflash();
-    for (int attempt = 0; attempt < MAX_STEP_REDUCTIONS && retreat && !lastTPflash.isConverged(); attempt++) {
-      temperature = 0.5 * (temperature + last);
-      system.setTemperature(temperature);
+    double step = target - last;
+    for (int attempt = 1; attempt <= MAX_STEP_REDUCTIONS && isUnusable(); attempt++) {
+      system.setTemperature(last + step / Math.pow(2.0, attempt));
       runInnerTPflash();
+    }
+    // The step can be small, so the extension grows from 1 K.
+    double extension = Math.signum(step) * Math.max(1.0, 0.5 * Math.abs(step));
+    for (double beyond = target + extension; beyond > low && beyond < high
+        && Math.abs(beyond - target) < MAX_START_DISTANCE && isUnusable(); beyond += extension) {
+      system.setTemperature(beyond);
+      runInnerTPflash();
+      extension *= 2.0;
+    }
+    requireInnerSolution(target);
+  }
+
+  /**
+   * Check whether the last inner flash gave a state that cannot be used. An unconverged gas without ions keeps an
+   * approximate state, which has always been used to continue the search.
+   *
+   * @return true for an unconverged fluid with ions
+   */
+  private boolean isUnusable() {
+    return !lastTPflash.isConverged() && system.hasIons();
+  }
+
+  /**
+   * Stop the search when no temperature near the requested one has a solution.
+   *
+   * @param temperature requested temperature in K
+   * @throws IllegalStateException if the last inner flash gave no usable state
+   */
+  private void requireInnerSolution(double temperature) {
+    if (isUnusable()) {
+      throw new IllegalStateException(
+          "No equilibrium was found near " + temperature + " K: " + lastTPflash.getFailureReason());
     }
   }
 
@@ -593,7 +656,12 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
     if (useChemicalReactionInit) {
       tpFlash.setUseChemicalReactionInit(true);
     }
-    tpFlash.run();
+    try {
+      tpFlash.run();
+    } catch (IllegalStateException failure) {
+      // Fluids with their own acceptance rules throw. The flash then reports no convergence, as for other fluids.
+      logger.debug("Inner flash failed at {} K: {}", system.getTemperature(), failure.getMessage());
+    }
     totalInnerIterations += tpFlash.getTotalIterations();
     lastTPflash = tpFlash;
     if (standardState == null) {
@@ -604,6 +672,13 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
       useChemicalReactionInit = false;
     }
 
+    if (isUnusable()) {
+      failedInnerFlashes++;
+      if (failedInnerFlashes >= MAX_FAILED_FLASHES) {
+        requireInnerSolution(system.getTemperature());
+      }
+      return;
+    }
     // init(2) computes enthalpy, Cp, entropy, etc.
     system.init(2);
     updateReactionChange();
