@@ -1,12 +1,21 @@
 package neqsim.process.hydrogen;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.reactor.AutothermalReformer;
 import neqsim.process.equipment.reactor.PartialOxidationReactor;
 import neqsim.process.equipment.reactor.ReformerFurnace;
+import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.thermo.system.SystemInterface;
 
 /**
  * Benchmark-style regression tests for hydrogen-production route templates.
@@ -74,9 +83,90 @@ public class HydrogenProductionBenchmarkTest extends neqsim.NeqSimTest {
     assertTrue(builder.getLowTemperatureShiftReactor().getCarbonMonoxideConversion() >= 0.0);
     assertTrue(builder.getCo2CaptureUnit().getActualCaptureFraction() > 0.85);
     assertTrue(builder.getCapturedCo2MassFlowKgPerHour() > 0.0);
-    assertTrue(builder.getHydrogenProductMassFlowKgPerHour() > 0.0);
-    assertTrue(Double.isFinite(builder.getCarbonIntensityKgCO2PerKgH2()));
+    // 5 mol/s methane gives at most 4 mol hydrogen each, 145 kg/h. The product is nearly pure hydrogen.
+    assertTrue(builder.getHydrogenProductMassFlowKgPerHour() > 80.0);
+    assertTrue(builder.getHydrogenProductMassFlowKgPerHour() < 145.0);
+    SystemInterface product = builder.getH2ProductStream().getThermoSystem();
+    assertTrue(product.getComponent("hydrogen").getz() > 0.99);
+    assertTrue(builder.getCarbonIntensityKgCO2PerKgH2() > 1.0);
+    assertTrue(builder.getCarbonIntensityKgCO2PerKgH2() < 20.0);
     assertTrue(builder.getCarbonIntensityKgCO2PerKgH2() <= builder.getGrossCarbonIntensityKgCO2PerKgH2());
     assertTrue(builder.toJson().contains("carbonIntensity_kgCO2_per_kgH2"));
+  }
+
+  /**
+   * All atoms that enter the plant must leave it. The feeds and products are found from the connections: a feed is an
+   * inlet that no unit makes, a product is an outlet that no unit uses.
+   *
+   * @param includePsa true to include the PSA
+   */
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  public void testBlueHydrogenChainConservesAtoms(boolean includePsa) {
+    ProcessSystem process = new BlueHydrogenPlantBuilder().setMethaneFeedMolePerSec(5.0).setIncludePsa(includePsa)
+        .build();
+    process.run();
+    assertAtomsBalance(process);
+  }
+
+  /**
+   * The fired reformer route conserves atoms as well, with the tail gas of the PSA as an outlet.
+   */
+  @Test
+  public void testSmrChainConservesAtoms() {
+    ProcessSystem process = new SMRHydrogenPlantBuilder().setMethaneFeedMolePerSec(5.0).setIncludePsa(true).build();
+    process.run();
+    assertAtomsBalance(process);
+  }
+
+  /**
+   * Checks the carbon, hydrogen and oxygen atoms in the feeds against the products.
+   *
+   * @param process process after a run
+   */
+  private static void assertAtomsBalance(ProcessSystem process) {
+    Set<StreamInterface> inlets = Collections.newSetFromMap(new IdentityHashMap<StreamInterface, Boolean>());
+    Set<StreamInterface> outlets = Collections.newSetFromMap(new IdentityHashMap<StreamInterface, Boolean>());
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (!(unit instanceof StreamInterface)) {
+        inlets.addAll(unit.getInletStreams());
+        outlets.addAll(unit.getOutletStreams());
+      }
+    }
+    double[] in = new double[3];
+    double[] out = new double[3];
+    for (StreamInterface stream : inlets) {
+      if (!outlets.contains(stream)) {
+        addAtoms(stream, in);
+      }
+    }
+    for (StreamInterface stream : outlets) {
+      if (!inlets.contains(stream)) {
+        addAtoms(stream, out);
+      }
+    }
+    String[] atoms = {"carbon", "hydrogen", "oxygen"};
+    for (int i = 0; i < atoms.length; i++) {
+      assertEquals(in[i], out[i], 1e-4 * in[i], atoms[i]);
+    }
+  }
+
+  /**
+   * Adds the atoms of one stream.
+   *
+   * @param stream stream to count
+   * @param atoms carbon, hydrogen and oxygen atoms in mole/sec
+   */
+  private static void addAtoms(StreamInterface stream, double[] atoms) {
+    String[] names = {"methane", "CO", "CO2", "water", "hydrogen", "oxygen", "NO", "NO2"};
+    int[][] formula = {{1, 4, 0}, {1, 0, 1}, {1, 0, 2}, {0, 2, 1}, {0, 2, 0}, {0, 0, 2}, {0, 0, 1}, {0, 0, 2}};
+    SystemInterface fluid = stream.getThermoSystem();
+    for (int i = 0; i < names.length; i++) {
+      if (fluid.hasComponent(names[i])) {
+        for (int atom = 0; atom < 3; atom++) {
+          atoms[atom] += formula[i][atom] * fluid.getComponent(names[i]).getNumberOfmoles();
+        }
+      }
+    }
   }
 }

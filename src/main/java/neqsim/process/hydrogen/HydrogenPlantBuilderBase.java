@@ -1,5 +1,6 @@
 package neqsim.process.hydrogen;
 
+import neqsim.process.equipment.reactor.ReformerFurnace;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
@@ -19,6 +20,9 @@ import neqsim.thermo.system.SystemSrkEos;
 abstract class HydrogenPlantBuilderBase {
   /** Trace mole amount used for product seeding. */
   private static final double TRACE = 1.0e-20;
+
+  /** Combustion air above the amount for complete combustion, the same as the default of {@link ReformerFurnace}. */
+  private static final double FURNACE_EXCESS_AIR_FRACTION = 0.15;
 
   /**
    * Creates a methane and steam feed stream.
@@ -106,6 +110,31 @@ abstract class HydrogenPlantBuilderBase {
     Stream stream = new Stream(name, system);
     stream.setFlowRate(system.getFlowRate("mole/sec"), "mole/sec");
     return stream;
+  }
+
+  /**
+   * Creates the combustion air for a methane-fired reformer furnace, including the excess air, and connects it.
+   *
+   * <p>
+   * Complete combustion needs 2 mol oxygen for each mol methane. By default the burner adds the excess air itself, by
+   * scaling the flow of the air stream. That air would be missing in the feeds of the plant, and the material balance
+   * would not close. Here the air stream carries all the air, and the scaling in the furnace is switched off.
+   * </p>
+   *
+   * @param furnace reformer furnace that burns the fuel
+   * @param name stream name
+   * @param fuelMethaneMolesPerSec methane fuel flow in mole/sec
+   * @param temperatureK air temperature in Kelvin
+   * @param pressureBara air pressure in bara
+   * @return air stream connected to the furnace
+   */
+  protected Stream connectCombustionAir(ReformerFurnace furnace, String name, double fuelMethaneMolesPerSec,
+      double temperatureK, double pressureBara) {
+    double oxygenMolesPerSec = 2.0 * fuelMethaneMolesPerSec * (1.0 + FURNACE_EXCESS_AIR_FRACTION);
+    Stream air = createAir(name, oxygenMolesPerSec, temperatureK, pressureBara);
+    furnace.setAirInletStream(air);
+    furnace.setExcessAirFraction(0.0);
+    return air;
   }
 
   /**

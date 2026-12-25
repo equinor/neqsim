@@ -136,6 +136,11 @@ double methaneConversion = furnace.getTubeReformer().getMethaneConversion();
 equipment such as WGS reactors, heat exchangers, PSA, or CO₂-capture units can be
 wired from `getSyngasOutStream()` and `getFlueGasOutStream()`.
 
+In the plant builders the combustion air stream holds all the air, including 15 % excess, and the excess air
+fraction of the furnace is 0. All feeds are then visible and the material balance closes. In a flowsheet of
+your own, `setExcessAirFraction` (default 0.15) makes the burner scale the connected air stream. That extra air
+is not in any feed stream.
+
 ### ATR and POX builders
 
 ```java
@@ -197,6 +202,9 @@ double grossIntensity = builder.getGrossCarbonIntensityKgCO2PerKgH2();
 String resultsJson = builder.toJson();
 ```
 
+This case gives 2,134 kg/h hydrogen and 3.99 kg CO2/kg H2 left after capture. The tail gas of the PSA is an
+outlet of the plant. It is not returned to the furnace, but its carbon is counted in the carbon intensity.
+
 The CO2 capture and H2 dryer blocks use `ComponentCaptureUnit`: a deterministic
 component-removal placeholder that routes a selected component fraction to a
 captured stream and the remainder to a treated stream. Replace these with amine,
@@ -254,6 +262,10 @@ double purityH2 = psa.getH2Purity();
 double recovery = psa.getH2Recovery();
 Stream tailGas = psa.getTailGasStream();
 ```
+
+The product and tail gas streams exist as soon as the feed is connected, and are the same objects after every
+run. Connect other units to `getOutletStream()` and `getTailGasStream()` before the process runs. The tail gas
+is at 1.2 bara.
 
 | Configuration | Beds | Pressure equalisation steps | Recovery uplift |
 |---|---:|---:|---:|
@@ -485,14 +497,14 @@ the result for guaranteed catalyst run length.
 | `ElectrolyzerIVCharacteristicTest` | $E_{rev}$ vs $T$, Tafel monotonicity, technology ordering |
 | `ElectrolyzerTest` | Backward compat + $\eta_F$ + I-V + specific-energy band |
 | `ElectrolyzerCostEstimateTest` | Per-tech ordering, BoP toggle, scale economy |
-| `PSACascadeTest` | Bed-count uplift, 0.93 recovery cap, tail-gas balance, invalid inputs |
+| `PSACascadeTest` | Bed-count uplift, 0.93 recovery cap, tail-gas balance, connected units, invalid inputs |
 | `PSACostEstimateTest` | Bed-count cost scaling, sorbent cost ordering, BoP toggle, cascade constructor |
 | `ParaOrthoH2CorrectionTest` | Equilibrium para fraction, conversion heat, Cp correction, conductivity factor, catalyst time ranking |
 | `CatalystDeactivationKineticsTest` | Catalyst-family sensitivity, coking, sintering, dominant mechanism, CatalystBed activity update |
 | `HydrogenProductionReactorTest` | SMR tube/furnace metrics, WGS metrics, ATR ratio controls, POX quench/refractory metrics, equipment factory aliases |
 | `ComponentCaptureUnitTest` | Selective component capture, actual removal fraction, and mass balance |
 | `HydrogenPlantBuilderTest` | Runnable SMR, ATR, POX, and full blue-H₂ plant builder templates |
-| `HydrogenProductionBenchmarkTest` | Benchmark envelopes for SMR, ATR, POX, PSA/capture, full blue-H2 chain, and carbon-intensity metrics |
+| `HydrogenProductionBenchmarkTest` | Benchmark envelopes for SMR, ATR, POX, PSA/capture, full blue-H2 chain, atom balances, and carbon-intensity metrics |
 
 ## Deferred to Horizon 2 / 3
 
