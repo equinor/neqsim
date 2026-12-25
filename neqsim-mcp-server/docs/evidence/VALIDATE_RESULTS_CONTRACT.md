@@ -62,7 +62,7 @@ component, total-mass, enthalpy or facility-wide closure from a canonical `Proce
 
 - `EngineeringValidatorTest` covers clean, warning-only, blocking, nested and malformed inputs, and per-unit compressor
   checks on a solved flowsheet with a pump.
-- `ResultValidationTest` sends the replies of `runProcess`, `runFlash` and `runPipeline` unchanged to the validator, one
+- Its nested class `ResultValidation` sends the replies of `runProcess`, `runFlash` and `runPipeline` unchanged to the validator, one
   case for each rule, and covers input that must not be approved.
 - `tests/protocol/test_validate_results_protocol.py` repeats those boundaries through the real packaged STDIO server and proves that
   inventory 1.42 records 20 explicit + 42 contract-tested + 9 confirmed gaps.
