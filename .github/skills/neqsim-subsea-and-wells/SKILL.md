@@ -1,7 +1,7 @@
 ---
 name: neqsim-subsea-and-wells
 description: "Subsea systems, DNV-RP-F109 on-bottom stability, DNV-RP-F105 free span, DNV-RP-F101 corroded pipe, well design, SURF cost and tieback analysis with NeqSim. USE WHEN: designing subsea fields, screening pipeline/cable/umbilical stability or metal loss, sizing flowlines and umbilicals, estimating well cost, casing design, comparing tiebacks, or configuring trees, manifolds, boosters and risers."
-last_verified: "2026-12-09"
+last_verified: "2026-12-25"
 ---
 
 # NeqSim Subsea & Wells Skill
@@ -504,10 +504,10 @@ supported edition, environmental transformations, generalized tables, soils, or 
 
 ### CRITICAL: the fluid must carry water
 
-A fluid with no water cannot form hydrates, so `SurfCooldownAnalyzer` reports
-`NO_HYDRATE_RISK` with an **unbounded** no-touch time. Correct for a deliberately
-dry gas — and identical to what a **wet** line gives when its fluid file has no
-water component. The verdict cannot separate the two, so check explicitly:
+Without water no hydrate temperature can be calculated, so `SurfCooldownAnalyzer`
+reports `NOT_EVALUATED`, a no-touch time of NaN, and the reason in
+`getVerdictReason()`. It cannot tell a deliberately dry gas from a **wet** line whose
+fluid file has no water component. A design workflow should stop on it:
 
 ```java
 analyzer.isWaterPresent();        // false for a dry gas AND for the wrong file
@@ -571,7 +571,7 @@ analyzer.setOverallUValue(2.5);             // W/m²·K  (skip for layer calc)
 
 analyzer.calculate();
 double noTouch = analyzer.getNoTouchTimeHours();
-String verdict = analyzer.getVerdict();     // OK / MARGINAL / CRITICAL / NO_HYDRATE_RISK
+String verdict = analyzer.getVerdict();     // OK / MARGINAL / CRITICAL / NO_HYDRATE_RISK / NOT_EVALUATED
 double hydrateTeqC = analyzer.getHydrateEquilibriumTemperatureK() - 273.15;
 double tau = analyzer.getTimeConstantHours();
 String json = analyzer.toJson();
@@ -581,7 +581,9 @@ String json = analyzer.toJson();
 - Clones the fluid, runs `TPflash` + `initProperties`, and reads `getDensity("kg/m3")`
   and `getCp("J/kgK")` for the lumped thermal mass.
 - Computes the hydrate equilibrium temperature via `hydrateFormationTemperature()`.
-  If the fluid has no free water (no hydrate risk), the verdict is `NO_HYDRATE_RISK`.
+  Without water, or when this calculation fails, the verdict is `NOT_EVALUATED`.
+- `NO_HYDRATE_RISK` needs the full hydrate margin at the seabed temperature. When the line
+  cools into the margin but not to the hydrate temperature, the verdict is `MARGINAL`.
 - Delegates the transient to `PipelineCooldownCalculator` (exponential lumped
   cooldown, layer or direct U-value). No-touch time is the time to reach
   `hydrateTeq + margin`.
@@ -738,7 +740,7 @@ Use this when a gas/condensate well + flowline + compressor model must give a pr
 | Wrong water depth for cost curve | Non-physical costs | Verify depth matches field data |
 | Ignoring slugging in riser | Separator flooding, trips | Include slug catcher sizing, check riser stability |
 | No pipeline end expansion | Structural failure | Account for thermal expansion, expansion loops |
-| Cooldown run on a dry E300 fluid | `NO_HYDRATE_RISK` and unbounded no-touch time — indistinguishable from a genuinely dry gas | `EclipseFluidReadWrite.read(file, true)`; check `isWaterPresent()`; `setRequireWater(true)` in design |
+| Cooldown run on a dry E300 fluid | `NOT_EVALUATED` and a no-touch time of NaN | `EclipseFluidReadWrite.read(file, true)`; check `isWaterPresent()`; `setRequireWater(true)` in design |
 | `setMixingRule` after `EclipseFluidReadWrite.read` | Silently wipes the file BIC block and the regressed kij | Never call it after `read`; `read` installs the mixing rule already |
 | Beggs & Brill on a wet-gas tie-back | Pressure drop over-predicted; concept looks infeasible | Use `TwoFluidPipe`; assert `getSteadyStateIterationsUsed() > 1` |
 | Sizing the flowline on inlet density | Under-sized line — velocity peaks where the mixture is least dense | Evaluate API RP 14E at the arrival condition |

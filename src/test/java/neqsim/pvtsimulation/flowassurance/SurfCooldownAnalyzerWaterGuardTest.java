@@ -9,10 +9,10 @@ import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
 /**
- * Tests that a dry fluid is reported as an input defect rather than as "no hydrate risk".
+ * Tests that a dry fluid, or a margin that is not kept, is never reported as "no hydrate risk".
  *
  * <p>
- * Before this guard existed, a cooldown study run on a dry reservoir fluid returned {@code NO_HYDRATE_RISK} and an
+ * Before this check existed, a cooldown study run on a dry reservoir fluid returned {@code NO_HYDRATE_RISK} and an
  * infinite no-touch time for a line that was in fact wet - the same answer a genuinely non-hydrate-forming fluid gives.
  * That is a silently wrong answer on a safety-relevant number.
  * </p>
@@ -53,23 +53,37 @@ public class SurfCooldownAnalyzerWaterGuardTest {
   }
 
   @Test
-  void aDryFluidIsQueryableAsCarryingNoWater() {
+  void aDryFluidIsNotEvaluated() {
     SurfCooldownAnalyzer analyzer = configure(dryGas());
     analyzer.calculate();
-    // The historical contract is preserved: a dry gas genuinely cannot form hydrates.
-    assertEquals(SurfCooldownAnalyzer.VERDICT_NO_HYDRATE_RISK, analyzer.getVerdict());
-    // ...but the caller can now tell a dry gas from a wet line with the wrong fluid file.
+    assertEquals(SurfCooldownAnalyzer.VERDICT_NOT_EVALUATED, analyzer.getVerdict());
+    assertTrue(Double.isNaN(analyzer.getNoTouchTimeHours()));
+    assertTrue(analyzer.getVerdictReason().contains("no water"));
     assertFalse(analyzer.isWaterPresent());
     assertEquals(0.0, analyzer.getWaterMoleFraction(), 1.0e-12);
+    assertTrue(analyzer.toJson().contains("\"verdict\": \"NOT_EVALUATED\""));
   }
 
   @Test
-  void theVerdictAloneCannotSeparateADryGasFromAMissingWaterComponent() {
-    SurfCooldownAnalyzer dry = configure(dryGas());
-    dry.calculate();
-    assertTrue(Double.isInfinite(dry.getNoTouchTimeHours()),
-        "a dry fluid reports an unbounded no-touch time, which is why isWaterPresent matters");
-    assertFalse(dry.isWaterPresent());
+  void noHydrateRiskNeedsTheFullMargin() {
+    SurfCooldownAnalyzer reference = configure(wetGas());
+    double hydrateC = reference.getHydrateEquilibriumTemperatureK() - 273.15;
+    double[] seabedAboveHydrate = {-0.1, 0.1, 2.9, 3.1};
+    double[] hours = new double[4];
+    String[] verdicts = new String[4];
+    for (int i = 0; i < 4; i++) {
+      SurfCooldownAnalyzer analyzer = configure(wetGas());
+      analyzer.setHydrateMargin(3.0);
+      analyzer.setSeabedTemperature(hydrateC + seabedAboveHydrate[i]);
+      hours[i] = analyzer.getNoTouchTimeHours();
+      verdicts[i] = analyzer.getVerdict();
+    }
+    assertTrue(Double.isFinite(hours[0]));
+    assertEquals(hours[0], hours[1], 0.1 * hours[0], "0.2 C must not change hours into no risk");
+    assertEquals(SurfCooldownAnalyzer.VERDICT_MARGINAL, verdicts[1]);
+    assertEquals(SurfCooldownAnalyzer.VERDICT_MARGINAL, verdicts[2]);
+    assertEquals(SurfCooldownAnalyzer.VERDICT_NO_HYDRATE_RISK, verdicts[3]);
+    assertTrue(Double.isInfinite(hours[3]));
   }
 
   @Test

@@ -143,7 +143,7 @@ public class TiebackThermalDesign implements Serializable {
 
         Map<String, Object> point = new LinkedHashMap<String, Object>();
         point.put("insulationThickness_mm", Double.valueOf(insulation * 1000.0));
-        point.put("noTouchTime_hours", Double.valueOf(noTouch));
+        point.put("noTouchTime_hours", Double.isNaN(noTouch) ? null : Double.valueOf(noTouch));
         point.put("timeConstant_hours", Double.valueOf(analyzer.getTimeConstantHours()));
         point.put("verdict", analyzer.getVerdict());
         sweep.add(point);
