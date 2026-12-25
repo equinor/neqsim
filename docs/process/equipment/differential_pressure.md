@@ -37,6 +37,32 @@ For `flowType = "Orifice"`, `flowData[0]` is the pipe diameter in mm and
 evaluates density, viscosity, and isentropic exponent, and returns defensive result arrays for mass
 flow, actual volume, standard volume, and molecular weight.
 
+### Device types in the batch calculator
+
+`flowData` has a different meaning for each `flowType`:
+
+| `flowType` | Basis | `flowData` | Limits of use checked |
+| --- | --- | --- | --- |
+| `Orifice` | ISO 5167-2, D and D/2 tappings | pipe and bore diameter in mm | D 50 to 1000 mm, d from 12.5 mm, d/D 0.1 to 0.75, Reynolds number from 5000 (from 16000 (d/D)² when d/D is above 0.56), p2/p1 from 0.75 |
+| `Nozzle` | ISO 5167-3, ISA 1932 nozzle | pipe and throat diameter in mm | D 50 to 500 mm, d/D 0.3 to 0.8, Reynolds number from 70000 (from 20000 when d/D is 0.44 or more) to 10 million, p2/p1 from 0.75 |
+| `Annubar` | Rosemount 485 Annubar Flow Handbook (00809-0100-1191, 2006), gas | pipe diameter in mm and **sensor size 1, 2 or 3**, not a diameter | Rod Reynolds number from 6000, 12500 or 25000 for sensor size 1, 2 or 3 |
+| `Venturi` | Isentropic expansion, fixed coefficient | pipe and throat diameter in mm, coefficient (0.985) | none |
+| `V-Cone` | Cone meter equation, fixed coefficient | pipe and cone diameter in mm, coefficient (0.82) | none |
+| `DallTube`, `Perrys-Orifice` | Empirical coefficients | pipe and bore diameter in mm | none |
+| `Simplified` | $\dot m = C_v\sqrt{\Delta P\,\rho}$ with $\Delta P$ in Pa | flow factor $C_v$ | none |
+
+`FlowCalculationResult.getValidityViolations()` gives a list of messages for each point, for example a
+Reynolds number below the range of the standard. `isValidityChecked()` tells whether the type has such
+a check. An orifice or nozzle point without a solution is NaN and has a message. Diameters that are
+impossible, or an unknown sensor size, stop with an error.
+
+For a meter in a flowsheet, or for other tappings, nozzle types and wet gas, use `OrificeFlowMeter`,
+`NozzleFlowMeter`, `VenturiFlowMeter`, `ConeFlowMeter` and `WedgeFlowMeter` in
+[measurement devices](measurement_devices). The batch calculator uses the same orifice and nozzle
+formulas as these classes.
+
+### Equation
+
 The pressure-driven relation used by the transient equipment is
 
 $$\dot m=A_o C\epsilon\sqrt{\frac{2\rho\Delta P}{1-\beta^4}},\qquad\beta=\frac{d}{D}.$$
