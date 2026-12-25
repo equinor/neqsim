@@ -315,10 +315,7 @@ public class RiskFrameworkQuickStart {
     System.out.println("  Hazard: " + bowtie.getHazardDescription());
     System.out.println("  Unmitigated Frequency: " + String.format("%.4f /yr", bowtie.getUnmitigatedFrequency()));
     System.out.println("  Mitigated Frequency: " + String.format("%.6f /yr", bowtie.getMitigatedFrequency()));
-    double riskReduction = bowtie.getUnmitigatedFrequency() > 0
-        ? bowtie.getUnmitigatedFrequency() / Math.max(bowtie.getMitigatedFrequency(), 1e-10)
-        : 1.0;
-    System.out.println("  Risk Reduction: " + String.format("%.0fx", riskReduction));
+    System.out.println("  Risk Reduction: " + String.format("%.1fx", bowtie.getTotalRRF()));
     System.out.println("  Number of Threats: " + bowtie.getThreats().size());
     System.out.println();
   }

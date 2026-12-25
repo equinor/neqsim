@@ -14,6 +14,12 @@ import neqsim.process.safety.risk.bowtie.BowTieModel;
  * HAZID screening.
  * </p>
  *
+ * <p>
+ * The values are marked as placeholders, so {@link BowTieModel#calculateRisk()} gives NaN until the user has set own
+ * values with {@code setFrequency} and {@code setPfd}. The barriers have no links. Link each one to the threats or
+ * consequences it acts on, or it is counted on every path of its side.
+ * </p>
+ *
  * @author ESOL
  * @version 1.0
  */
@@ -46,17 +52,27 @@ public class MahBowTieBuilder implements Serializable {
 
     List<String> threats = MahCatalogue.threatsFor(mah);
     for (int i = 0; i < threats.size(); i++) {
-      model.addThreat(new BowTieModel.Threat("T" + (i + 1), threats.get(i), DEFAULT_THREAT_FREQUENCY));
+      BowTieModel.Threat threat = new BowTieModel.Threat("T" + (i + 1), threats.get(i), DEFAULT_THREAT_FREQUENCY);
+      threat.setPlaceholder(true);
+      model.addThreat(threat);
     }
 
     List<String> cons = MahCatalogue.consequencesFor(mah);
     for (int i = 0; i < cons.size(); i++) {
-      model.addConsequence(new BowTieModel.Consequence("C" + (i + 1), cons.get(i), DEFAULT_CONSEQUENCE_SEVERITY));
+      BowTieModel.Consequence consequence = new BowTieModel.Consequence("C" + (i + 1), cons.get(i),
+          DEFAULT_CONSEQUENCE_SEVERITY);
+      consequence.setPlaceholder(true);
+      model.addConsequence(consequence);
     }
 
     List<String> barriers = MahCatalogue.barriersFor(mah);
+    List<String> mitigationBarriers = MahCatalogue.mitigationBarriersFor(mah);
     for (int i = 0; i < barriers.size(); i++) {
       BowTieModel.Barrier b = new BowTieModel.Barrier("B" + (i + 1), barriers.get(i), DEFAULT_BARRIER_PFD);
+      b.setPlaceholder(true);
+      if (mitigationBarriers.contains(b.getDescription())) {
+        b.setBarrierType(BowTieModel.BarrierType.MITIGATION);
+      }
       model.addBarrier(b);
     }
 
