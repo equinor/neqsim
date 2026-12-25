@@ -143,12 +143,19 @@ public class AntiSurgeValveSizing implements Serializable {
   }
 
   /**
-   * Set the design coefficient on a valve. The valve keeps its opening and travel time.
+   * Set the design coefficient and its xT on a valve. The valve keeps its opening and travel time.
+   *
+   * <p>
+   * The coefficient is only valid together with the xT it was calculated with. The default xT of a
+   * {@link ThrottlingValve} is that of a low-recovery choke, and choked flow through the valve would then be lower than
+   * the flow it was sized for.
+   * </p>
    *
    * @param valve anti-surge valve
    */
   public void applyTo(ThrottlingValve valve) {
     valve.setKv(getOrCalculateResult().getDesignKv());
+    valve.getMechanicalDesign().setxT(pressureDropRatioFactor);
   }
 
   /**

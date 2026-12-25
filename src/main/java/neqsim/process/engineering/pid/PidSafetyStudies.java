@@ -21,6 +21,7 @@ import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.valve.ThrottlingValve;
+import neqsim.process.mechanicaldesign.valve.ControlValveGasSizing_IEC_60534_2_1;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.safety.depressurization.DepressurizationSimulator;
 import neqsim.process.safety.risk.sis.nog070.Nog070SifType;
@@ -1161,9 +1162,9 @@ public final class PidSafetyStudies {
       Map<StreamInterface, ProcessEquipmentInterface> producers, double downstreamBara, Policy policy) {
     try {
       Separator source = (Separator) producers.get(valve.getInletStreams().get(0));
-      double opening = Math.max(1.0, valve.getPercentValveOpening()) / 100.0;
-      double ratedCv = valve.getCv() / opening;
-      if (!(ratedCv > 0.0)) {
+      // The Kv of a ThrottlingValve is the value at 100 % opening, also when the model runs the valve partly open.
+      double ratedKv = valve.getKv();
+      if (!(ratedKv > 0.0)) {
         return 0.0;
       }
       SystemInterface gas = source.getGasOutStream().getThermoSystem().clone();
@@ -1172,11 +1173,8 @@ public final class PidSafetyStudies {
       if (p1 <= downstreamBara) {
         return 0.0;
       }
-      double rho = gas.getDensity("kg/m3");
-      double fGamma = Math.max(1.01, gas.getGamma2()) / 1.40;
-      double x = Math.min((p1 - downstreamBara) / p1, fGamma * policy.valvePressureRecoveryFactorXt);
-      double y = Math.max(2.0 / 3.0, 1.0 - x / (3.0 * fGamma * policy.valvePressureRecoveryFactorXt));
-      return 31.6 * ratedCv * y * Math.sqrt(x * p1 * rho);
+      return ControlValveGasSizing_IEC_60534_2_1.massFlowForKv(ratedKv, p1, downstreamBara, gas.getDensity("kg/m3"),
+          Math.max(1.01, gas.getGamma2()), policy.valvePressureRecoveryFactorXt, 1.0);
     } catch (RuntimeException ex) {
       logger.debug("Gas blow-by calculation failed for {}: {}", valve.getName(), ex.getMessage());
       return 0.0;

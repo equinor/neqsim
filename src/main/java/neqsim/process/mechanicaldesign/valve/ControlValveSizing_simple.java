@@ -92,7 +92,7 @@ public class ControlValveSizing_simple extends ControlValveSizing {
       // Gas: Production choke sizing using IEC 60534-like formula
       // This is a simplified version suitable for production chokes
       // Kv = Q_std / (N9 * P1 * Y) * sqrt(MW * T * Z / x)
-      double N9 = 24.6; // IEC 60534 constant
+      double N9 = IecControlValveConstants.N9;
       double flowM3hr = fluid.getFlowRate("m3/sec") * 3600.0;
       double T = fluid.getTemperature();
       double MW = fluid.getMolarMass("gr/mol");
@@ -157,7 +157,7 @@ public class ControlValveSizing_simple extends ControlValveSizing {
       flow_m3_s = flow_m3_hr / 3600.0;
     } else {
       // Gas: Inverse of calcKv formula
-      double N9 = 24.6;
+      double N9 = IecControlValveConstants.N9;
       double T = fluid.getTemperature();
       double MW = fluid.getMolarMass("gr/mol");
       double Z = fluid.getZ();
@@ -229,7 +229,7 @@ public class ControlValveSizing_simple extends ControlValveSizing {
       requiredKvAdjusted = Q_m3h / Math.sqrt(deltaP / density);
     } else {
       // Gas: invert the IEC 60534 formula
-      double N9 = 24.6;
+      double N9 = IecControlValveConstants.N9;
       double T = fluid.getTemperature();
       double MW = fluid.getMolarMass("gr/mol");
       double Z = fluid.getZ();
@@ -290,7 +290,7 @@ public class ControlValveSizing_simple extends ControlValveSizing {
       return (P1 - dP_bar) * 1e5;
     } else {
       // Gas: use bisection to find P2
-      double N9 = 24.6;
+      double N9 = IecControlValveConstants.N9;
       double T = fluid.getTemperature();
       double MW = fluid.getMolarMass("gr/mol");
       double Z = fluid.getZ();

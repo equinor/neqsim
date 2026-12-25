@@ -3,13 +3,129 @@ package neqsim.process.mechanicaldesign.valve;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import neqsim.process.equipment.stream.Stream;
+import neqsim.process.equipment.valve.ThrottlingValve;
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSrkEos;
 
 /**
  * Unit tests for {@link ControlValveGasSizing_IEC_60534_2_1}.
  */
 public class ControlValveGasSizing_IEC_60534_2_1Test {
+  /**
+   * Hand calculations with the constants of IEC 60534-2-1: 31.6 for Kv and 27.3 for Cv. First row: x = 0.2, Y = 0.8974,
+   * Kv = 10000 / (31.6 * 0.8974 * sqrt(0.2 * 50 * 40)) = 17.63.
+   *
+   * @param flow mass flow in kg/h
+   * @param p1 inlet pressure in bara
+   * @param p2 outlet pressure in bara
+   * @param density inlet density in kg/m3
+   * @param gamma ratio of specific heats
+   * @param kv expected Kv
+   * @param cv expected Cv
+   */
+  @ParameterizedTest
+  @CsvSource({"10000, 50, 40, 40, 1.30, 17.63, 20.41", "54063, 61.35, 30, 32.47, 1.31, 72.47, 83.88",
+      "5000, 10, 2, 7, 1.40, 33.91, 39.25"})
+  void matchesHandCalculation(double flow, double p1, double p2, double density, double gamma, double kv, double cv) {
+    ControlValveGasSizing_IEC_60534_2_1 calc = new ControlValveGasSizing_IEC_60534_2_1();
+    calc.setFlowConditions(flow, p1, p2, density);
+    calc.setValveCoefficients(gamma, 0.70, 1.0);
+    calc.calcSizing();
+    assertEquals(kv, calc.getRequiredKv(), 0.001 * kv);
+    assertEquals(cv, calc.getRequiredCv(), 0.002 * cv);
+    assertEquals(flow,
+        ControlValveGasSizing_IEC_60534_2_1.massFlowForKv(calc.getRequiredKv(), p1, p2, density, gamma, 0.70, 1.0),
+        1e-9 * flow);
+  }
+
+  /**
+   * The mass flow and volume flow constants describe the same equation: N6 = N9 * 10 * sqrt(R / 1000 * 100) / 22.414
+   * with the units in {@link IecControlValveConstants}.
+   */
+  @Test
+  void massAndVolumeFlowConstantsAgree() {
+    double n6FromN9 = IecControlValveConstants.N9 / 22.414 * Math.sqrt(100.0 * 8.314462);
+    assertEquals(n6FromN9, IecControlValveConstants.N6, 0.002 * n6FromN9);
+  }
+
+  /**
+   * The calculator and the valve in the flowsheet must give the same Kv for the same gas, pressures and xT, also for a
+   * dense gas, where the real gas Cp/Cv (1.97 at 150 bara) is far from the ideal gas ratio.
+   *
+   * @param flow mass flow in kg/h
+   * @param p1 inlet pressure in bara
+   * @param p2 outlet pressure in bara
+   * @param temperature inlet temperature in C
+   */
+  @ParameterizedTest
+  @CsvSource({"54063, 61.35, 30, 103.8", "54063, 61.35, 55, 103.8", "20000, 150, 100, 20", "20000, 150, 20, 20",
+      "1000, 10, 5, 25"})
+  void agreesWithTheFlowsheetValve(double flow, double p1, double p2, double temperature) {
+    SystemInterface gas = new SystemSrkEos(273.15 + temperature, p1);
+    gas.addComponent("methane", 0.9);
+    gas.addComponent("ethane", 0.1);
+    gas.setMixingRule("classic");
+    Stream feed = new Stream("feed", gas);
+    feed.setFlowRate(flow, "kg/hr");
+    feed.run();
+    ThrottlingValve valve = new ThrottlingValve("valve", feed);
+    valve.setOutletPressure(p2, "bara");
+    valve.getMechanicalDesign().setValveSizingStandard("IEC 60534"); // the default method does not limit choked flow
+    valve.getMechanicalDesign().setxT(0.70);
+    valve.run();
+
+    ControlValveGasSizing_IEC_60534_2_1 calc = new ControlValveGasSizing_IEC_60534_2_1();
+    calc.fromValve(valve);
+    calc.calcSizing();
+    assertEquals(valve.getKv(), calc.getRequiredKv(), 0.01 * valve.getKv());
+  }
+
+  /**
+   * An impossible input stops with a message that names it, and does not give a coefficient of zero or NaN.
+   *
+   * @param flow mass flow in kg/h
+   * @param p1 inlet pressure in bara
+   * @param p2 outlet pressure in bara
+   * @param density inlet density in kg/m3
+   * @param gamma ratio of specific heats
+   * @param xt terminal pressure-drop ratio factor
+   * @param fp piping geometry factor
+   * @param message expected part of the message
+   */
+  @ParameterizedTest
+  @CsvSource({"-1, 10, 5, 8, 1.3, 0.7, 1, mass flow", "NaN, 10, 5, 8, 1.3, 0.7, 1, mass flow",
+      "1000, 0, 5, 8, 1.3, 0.7, 1, inlet pressure", "1000, 10, -1, 8, 1.3, 0.7, 1, outlet pressure",
+      "1000, 10, 10, 8, 1.3, 0.7, 1, below the inlet", "1000, 10, 12, 8, 1.3, 0.7, 1, below the inlet",
+      "1000, 10, 5, 0, 1.3, 0.7, 1, density", "1000, 10, 5, 8, NaN, 0.7, 1, specific heats",
+      "1000, 10, 5, 8, 1.3, 0, 1, xT", "1000, 10, 5, 8, 1.3, 0.7, 0, Fp"})
+  void refusesImpossibleInput(double flow, double p1, double p2, double density, double gamma, double xt, double fp,
+      String message) {
+    ControlValveGasSizing_IEC_60534_2_1 calc = new ControlValveGasSizing_IEC_60534_2_1();
+    calc.setFlowConditions(flow, p1, p2, density);
+    calc.setValveCoefficients(gamma, xt, fp);
+    String actual = assertThrows(IllegalArgumentException.class, calc::calcSizing).getMessage();
+    assertTrue(actual.contains(message), actual);
+  }
+
+  /**
+   * No flow needs no capacity, and a negative Kv has no meaning.
+   */
+  @Test
+  void zeroFlowGivesZeroKv() {
+    ControlValveGasSizing_IEC_60534_2_1 calc = new ControlValveGasSizing_IEC_60534_2_1();
+    calc.setFlowConditions(0.0, 10.0, 5.0, 8.0);
+    calc.calcSizing();
+    assertEquals(0.0, calc.getRequiredKv(), 0.0);
+    assertThrows(IllegalArgumentException.class,
+        () -> ControlValveGasSizing_IEC_60534_2_1.massFlowForKv(-1.0, 10.0, 5.0, 8.0, 1.3, 0.7, 1.0));
+  }
+
   /**
    * A moderate pressure drop should give non-choked subcritical flow with Y near unity.
    */

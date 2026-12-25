@@ -7,9 +7,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import neqsim.process.engineering.EngineeringProject;
 import neqsim.process.engineering.NorsokOffshoreEngineeringBuilder;
+import neqsim.process.equipment.separator.Separator;
+import neqsim.process.equipment.stream.Stream;
+import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.processmodel.ProcessSystem;
 
 /**
@@ -111,6 +118,42 @@ public class PidSafetyStudiesTest {
     String hazop = PidHazopStudyRunner.run(project, model).toJson();
     assertTrue(hazop.contains("quantifiedSafeguardEvidence"));
     assertTrue(hazop.contains("gas blow-by"));
+  }
+
+  /**
+   * Gas blow-by is the flow that the fully open letdown valve passes with gas at its inlet. A valve model in the
+   * flowsheet with the same Kv and xT gives the reference. The opening in normal operation must not change it, because
+   * the Kv of the valve already is the value at 100 % opening.
+   *
+   * @param opening opening of the letdown valve in normal operation in percent
+   */
+  @ParameterizedTest
+  @ValueSource(doubles = {100.0, 50.0, 20.0})
+  void gasBlowbyIsTheFlowThroughTheFullyOpenValve(double opening) {
+    ProcessSystem process = ProfessionalPidDrawingStandardsTest.process();
+    ThrottlingValve letdown = (ThrottlingValve) process.getUnit("20-LV-001");
+    letdown.setPercentValveOpening(opening);
+    process.run();
+    EngineeringProject project = NorsokOffshoreEngineeringBuilder.from("Safety train", process, "2.0.1")
+        .projectId("SAFE-PID").build();
+    PidDesignModel model = proposal(project);
+    PidSafetyStudies.run(model, project.getEngineeringProcessSystem(), PidSafetyStudies.Policy.screening());
+    Map<String, Object> lpPsv = find(model, "20-VA-002", PidElementType.SAFETY_RELIEF_VALVE, null).getAttributes();
+    Matcher blowby = Pattern.compile("GAS_BLOWBY via 20-LV-001 (\\d+) kg/h")
+        .matcher(String.valueOf(lpPsv.get("studyReliefCases")));
+    assertTrue(blowby.find(), String.valueOf(lpPsv.get("studyReliefCases")));
+
+    Stream gas = new Stream("gas", ((Separator) process.getUnit("20-VA-001")).getGasOutStream().getFluid().clone());
+    gas.run();
+    ThrottlingValve open = new ThrottlingValve("fully open", gas);
+    open.setOutletPressure(1.1 * (((Number) lpPsv.get("studySetPressureBarg")).doubleValue() + 1.01325));
+    open.setKv(letdown.getKv());
+    open.getMechanicalDesign().setValveSizingStandard("IEC 60534"); // the default method does not limit choked flow
+    open.getMechanicalDesign().setxT(0.72);
+    open.setIsCalcOutPressure(false);
+    open.run();
+    double reference = open.calculateMolarFlow() * gas.getFluid().getMolarMass("kg/mol") * 3600.0;
+    assertEquals(reference, Double.parseDouble(blowby.group(1)), 0.01 * reference);
   }
 
   /**
