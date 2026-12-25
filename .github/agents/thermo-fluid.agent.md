@@ -1,6 +1,6 @@
 ---
 name: thermo-fluid
-last_verified: "2026-12-21"
+last_verified: "2026-12-25"
 description: Creates NeqSim thermodynamic fluids, selects EOS and mixing rules (SRK, PR, CPA, Huron Vidal, NRTL), and runs flashes and PT phase envelopes. Handles oil characterization, polar systems, water-glycol freezing diagrams, multiphase checks, phase stability, dew/bubble curves and critical points. Selects physical-property models for density, viscosity, thermal conductivity, binary/effective diffusion and gas-oil-water interfacial tension, with phase guards and validation.
 context_skills:
 - neqsim-physics-explanations
@@ -55,7 +55,7 @@ aqueous activity keys and the water-mass basis. Keep reactive chemistry separate
 | Electrolyte systems | `SystemElectrolyteCPAstatoil` | `10` |
 | Chloride brine (Na+, K+, Ca++, Mg++) with gas, oil, MEG or hydrate, 3–12× faster | `SystemElectrolyteCPAMM` | `10` |
 | Pitzer aqueous activities / brine hydrate onset | `SystemPitzer` | `"classic"` |
-| PC-SAFT applications | `SystemPCSAFT` | `"classic"` |
+| PC-SAFT for hydrocarbons, CO2 and polymers (no water, alcohols, glycols; needs database parameters) | `SystemPCSAFT` | `"classic"` |
 | Volume-corrected SRK | `SystemSrkEosvolcor` | `"classic"` |
 
 ## Required Fluid Setup Sequence

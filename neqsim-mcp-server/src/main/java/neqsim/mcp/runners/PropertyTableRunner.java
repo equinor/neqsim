@@ -161,6 +161,8 @@ public class PropertyTableRunner {
     try {
       JsonArray tableRows = new JsonArray();
       int convergedCount = 0;
+      String firstFailure = null;
+      List<String> modelWarnings = new ArrayList<String>();
 
       for (int i = 0; i < points; i++) {
         double fraction = (double) i / (double) (points - 1);
@@ -182,6 +184,9 @@ public class PropertyTableRunner {
           fluid.addComponent(comp.getKey(), comp.getValue());
         }
         fluid.setMixingRule(mixingRule);
+        if (i == 0) {
+          modelWarnings.addAll(FlashRunner.associationWarnings(fluid));
+        }
 
         ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
         try {
@@ -189,7 +194,10 @@ public class PropertyTableRunner {
           fluid.initProperties();
           convergedCount++;
         } catch (Exception e) {
-          // Skip non-converged points
+          // Leave the point out of the table, and tell why in the reply
+          if (firstFailure == null) {
+            firstFailure = e.getMessage();
+          }
           continue;
         }
 
@@ -226,7 +234,12 @@ public class PropertyTableRunner {
 
       JsonArray warnings = new JsonArray();
       if (convergedCount < points) {
-        warnings.add((points - convergedCount) + " of " + points + " property-table points failed to converge");
+        warnings.add((points - convergedCount) + " of " + points + " property-table points failed to converge"
+            + (firstFailure == null ? "" : ". First error: " + firstFailure));
+      }
+      for (String modelWarning : modelWarnings) {
+        warnings.add(modelWarning);
+        provenance.addApplicabilityWarning(modelWarning);
       }
 
       JsonObject result = new JsonObject();
@@ -245,9 +258,14 @@ public class PropertyTableRunner {
       result.add("data", data);
       result.add("warnings", warnings);
 
-      String gateVerdict = convergedCount == points ? "passed" : "warning";
-      String gateSummary = convergedCount == points ? "All property-table points converged"
-          : "Property table completed with non-converged points";
+      String gateVerdict = warnings.isEmpty() ? "passed" : "warning";
+      String gateSummary;
+      if (convergedCount < points) {
+        gateSummary = "Property table completed with non-converged points";
+      } else {
+        gateSummary = warnings.isEmpty() ? "All property-table points converged"
+            : "Property table completed with applicability warnings";
+      }
       ApiEnvelope.applyStandardFields(result, "getPropertyTable", provenance,
           ApiEnvelope.validationStatus(convergedCount > 0, "calculation", gateSummary),
           ApiEnvelope.qualityGate(gateVerdict, gateSummary, true));

@@ -437,7 +437,32 @@ Parameters for Cubic-Plus-Association (CPA) and PC-SAFT models.
 | `sigmaSAFT` | Segment diameter | Å | Hard-sphere term |
 | `epsikSAFT` | Segment energy | K | ε/k_B |
 | `associationboundingvolume_PCSAFT` | Association volume | - | PC-SAFT association |
-| `associationenergy_PCSAFT` | Association energy | K | PC-SAFT association |
+| `associationenergy_PCSAFT` | Association energy | J/mol | PC-SAFT association (`SystemPCSAFTa`) |
+
+Zero in `mSAFT`, `sigmaSAFT` and `epsikSAFT` means that the database has no PC-SAFT
+parameters for the component. `SystemPCSAFT`, `SystemPCSAFTa` and `SystemSAFTVRMie`
+(which uses these columns when it has no values of its own) then stop with an
+`IllegalStateException` that names the component, also when it is only a small part of
+a mixture. A component with zero moles is allowed. About 85 components have
+parameters: n-alkanes to nC24 except nC21, common branched alkanes, naphthenes,
+olefins and aromatics, light gases, CO2, water, alcohols, glycols and amines. Most
+hydrocarbon and gas values are from Gross and Sadowski (2001). Components that exist
+only in the extended database have none.
+
+To use another component, set published values in every phase before the first
+calculation. Give the diameter in metres:
+
+```java
+for (int i = 0; i < fluid.getMaxNumberOfPhases(); i++) {
+  fluid.getPhase(i).getComponent("cumene").setmSAFTi(3.25816);
+  fluid.getPhase(i).getComponent("cumene").setSigmaSAFTi(3.88643e-10);
+  fluid.getPhase(i).getComponent("cumene").setEpsikSAFT(287.706);
+}
+```
+
+These values for cumene are from Esper et al. (2023), *Ind. Eng. Chem. Res.* 62,
+15300. `PcSaftParameterDatabaseTest` runs this case and gets a liquid density within
+3 % of 858 kg/m³ at 25 °C.
 
 **Association schemes:**
 | Scheme | Sites | Example Molecules |
@@ -752,7 +777,8 @@ Complete parameter list with units and typical values:
 | `SystemPrEos` | TC, PC, ACSFACT, MCPR1-3 |
 | `SystemSrkCPA` | aCPA_SRK, bCPA_SRK, mCPA_SRK, associationsites, associationenergy, associationboundingvolume_SRK |
 | `SystemPrCPA` | aCPA_PR, bCPA_PR, mCPA_PR, associationboundingvolume_PR |
-| `SystemPCSAFT` | mSAFT, sigmaSAFT, epsikSAFT, associationboundingvolume_PCSAFT |
+| `SystemPCSAFT` | mSAFT, sigmaSAFT, epsikSAFT |
+| `SystemPCSAFTa` | mSAFT, sigmaSAFT, epsikSAFT, associationsites, associationboundingvolume_PCSAFT, associationenergy_PCSAFT |
 | `SystemGERG2008Eos` | Uses internal GERG parameters, but TC/PC for initialization |
 | `SystemUNIFAC` | TC, PC (for vapor), UNIFAC groups from UNIFACcomp table |
 

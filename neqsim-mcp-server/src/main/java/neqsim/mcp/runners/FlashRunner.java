@@ -213,6 +213,7 @@ public class FlashRunner {
     SystemInterface fluid;
     try {
       fluid = prepareFlash(model, temperatureK, pressureBara, flashType, mixingRule, components);
+      warnings.addAll(associationWarnings(fluid));
     } catch (Exception e) {
       return errorJson("FLUID_ERROR", "Failed to create fluid: " + e.getMessage(),
           "Check component names and fluid parameters");
@@ -521,6 +522,34 @@ public class FlashRunner {
   }
 
   /**
+   * Warns when PC-SAFT without association is used for components that need the association term.
+   *
+   * <p>
+   * The parameters of water, alcohols, glycols, amines and acids were fitted together with an association energy and
+   * volume. {@link SystemPCSAFT} leaves that term out, so these molecules attract each other too weakly.
+   * </p>
+   *
+   * @param fluid fluid with all components added
+   * @return one warning that names the components, or an empty list
+   */
+  static List<String> associationWarnings(SystemInterface fluid) {
+    List<String> associating = new ArrayList<>();
+    if (fluid instanceof SystemPCSAFT) {
+      for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
+        if (fluid.getComponent(i).getAssociationEnergySAFT() > 0.0) {
+          associating.add(fluid.getComponent(i).getComponentName());
+        }
+      }
+    }
+    if (associating.isEmpty()) {
+      return new ArrayList<>();
+    }
+    return new ArrayList<>(Arrays.asList("PCSAFT leaves out the association (hydrogen bonding) that the parameters of "
+        + String.join(", ", associating) + " were made for. Phase, density and phase split can be wrong: water at "
+        + "20 °C and 1 bara becomes a gas. Use CPA for these components."));
+  }
+
+  /**
    * Checks if a model is a cubic EOS with common association limitations.
    *
    * @param model thermodynamic model name
@@ -676,6 +705,7 @@ public class FlashRunner {
     SystemInterface fluid;
     try {
       fluid = prepareFlash(model, temperatureK, pressureBara, flashType, mixingRule, components);
+      warnings.addAll(associationWarnings(fluid));
     } catch (Exception e) {
       return typedError("FLUID_ERROR", "Failed to create fluid: " + e.getMessage(),
           "Check component names and fluid parameters");

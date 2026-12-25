@@ -345,8 +345,10 @@ public final class DataCatalogRunner {
         "Water+hydrocarbon, MEG/DEG/TEG, methanol injection, CO2+water", "2006");
     addEOS(models, "GERG2008", "GERG-2008", "High-accuracy multi-parameter EOS for natural gas custody transfer.",
         "Sales gas, pipeline gas, custody metering (ISO 20765)", "2008");
-    addEOS(models, "PCSAFT", "PC-SAFT", "Statistical mechanics-based EOS for complex fluids.",
-        "Polymers, deep eutectic solvents, complex mixtures", "2001");
+    addEOS(models, "PCSAFT", "PC-SAFT",
+        "Statistical mechanics-based EOS for non-associating fluids. Runs without the association term, and "
+            + "refuses components without PC-SAFT parameters.",
+        "Hydrocarbons, CO2, polymers and asphaltenes; not water, alcohols or glycols", "2001");
     addEOS(models, "UMRPRU", "UMR-PRU", "PR with UNIFAC mixing rules and Mathias-Copeman alpha function.",
         "Polar mixtures, asymmetric systems", "2004");
     addEOS(models, "Electrolyte-CPA", "Electrolyte CPA", "CPA with electrolyte term for salt-containing systems.",

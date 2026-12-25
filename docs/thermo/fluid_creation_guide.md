@@ -205,6 +205,11 @@ fluid.addComponent("methane", 0.5);
 fluid.addComponent("ethane", 0.5);
 ```
 
+`SystemPCSAFT` has no association term. Do not use it for water, alcohols, glycols or
+amines: water at 20 °C and 1 bara becomes a gas. Use CPA. A component without PC-SAFT
+parameters stops the calculation, see
+[PC-SAFT parameters](component_database_guide.md#pc-saft-parameters).
+
 ### 4.3 UMR-PRU (Universal Mixing Rule)
 
 Peng-Robinson with UNIFAC-based mixing rules for improved predictions.
