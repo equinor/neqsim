@@ -61,6 +61,9 @@ VfpTableBuilder.Result result = VfpTableBuilder.gasWell(1).setDatumDepth(2500.0)
 result.writeDeck(java.nio.file.Paths.get("vfp1.inc"));
 ```
 
+The fluid temperature falls linearly with true vertical depth from the bottomhole to the wellhead temperature and is
+updated in every segment for all tubing correlations.
+
 This example is exercised by `VfpTableBuilderTest.documentedGasWellExampleRuns`; the round trip, off-grid accuracy,
 rate cap, failure policy and monotonicity behaviour are covered by the other tests in the same class.
 

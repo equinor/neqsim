@@ -30,9 +30,19 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * <ul>
  * <li><b>ISOTHERMAL</b> - Constant temperature throughout</li>
  * <li><b>LINEAR_GRADIENT</b> - Linear from BH to surface</li>
- * <li><b>RAMEY</b> - Ramey (1962) steady-state geothermal</li>
- * <li><b>HASAN_KABIR</b> - Full energy balance</li>
+ * <li><b>RAMEY</b> - Ramey (1962) relaxation towards the local formation temperature</li>
+ * <li><b>HASAN_KABIR</b> - Ramey heat exchange plus Joule-Thomson and elevation terms</li>
  * </ul>
+ *
+ * <p>
+ * All correlations update the fluid temperature segment by segment with the selected model. For upward flow, the RAMEY
+ * profile with z the true vertical depth is T(z) = Tf(z) + g A + (Tbh - Tf(L) - g A) exp(-(L - z) / A) in a vertical
+ * well, where Tf is the formation temperature, g the geothermal gradient, Tbh the inlet stream temperature and A = w cp
+ * [1 / (r U) + f(t) / k] / (2 pi) the relaxation distance. Here w is the mass rate, cp the inlet heat capacity, r the
+ * tubing inner radius, U the overall heat transfer coefficient, k the formation conductivity and f(t) the Hasan and
+ * Kabir time function for a 0.15 m wellbore radius and a formation diffusivity of 1e-6 m2/s. The outlet approaches the
+ * surface formation temperature at low rate and the bottomhole temperature at high rate.
+ * </p>
  *
  * <h2>Deviated wells and VFP tables</h2>
  *
@@ -64,6 +74,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * }</pre>
  *
  * @author NeqSim development team
+ * @version 1.0
  * @see neqsim.process.equipment.pipeline.PipeBeggsAndBrills
  */
 public class TubingPerformance extends Pipeline {
@@ -90,14 +101,20 @@ public class TubingPerformance extends Pipeline {
     ISOTHERMAL,
     /** Linear gradient from BH to surface. */
     LINEAR_GRADIENT,
-    /** Ramey (1962) steady-state geothermal model. */
+    /** Ramey (1962) relaxation towards the local formation temperature. */
     RAMEY,
-    /** Hasan-Kabir energy balance model. */
+    /** Ramey heat exchange with Joule-Thomson and elevation terms; kinetic energy is neglected. */
     HASAN_KABIR
   }
 
   /** Upper limit of the inlet pressure search in {@link #calculateInletPressureForOutlet}. */
   private static final double MAX_INLET_PRESSURE_BARA = 1500.0;
+
+  /** Wellbore radius in m at the cement/formation interface, used in the formation time function. */
+  private static final double WELLBORE_RADIUS = 0.15;
+
+  /** Formation thermal diffusivity in m2/s, used in the formation time function. */
+  private static final double FORMATION_DIFFUSIVITY = 1.0e-6;
 
   // Tubing geometry
   private double diameter = 0.1; // m
@@ -128,6 +145,15 @@ public class TubingPerformance extends Pipeline {
   private double[] surveyMd;
   private double[] surveyTvd;
   private double[] surveyId;
+
+  /** Fluid temperature in °C at the current position of the pressure integration. */
+  private transient double fluidTemperature;
+
+  /** Inlet mass flow times specific heat in W/K of the fluid being integrated (RAMEY model). */
+  private transient double inletHeatCapacityRate;
+
+  /** Vertical depth in m below the wellhead of the top of the section being integrated. */
+  private transient double sectionTopDepth;
 
   /** Ensures the lean-gas Beggs-Brill warning is logged once per instance. */
   private transient boolean leanGasWarningLogged = false;
@@ -178,6 +204,14 @@ public class TubingPerformance extends Pipeline {
   private double[] evaluateOutlet(SystemInterface system, ThermodynamicOperations ops) {
     double inletPressure = system.getPressure("bara");
     double inletTemp = system.getTemperature("C");
+    fluidTemperature = inletTemp;
+    sectionTopDepth = 0.0;
+    if (temperatureModel == TemperatureModel.RAMEY) {
+      // The relaxation distance belongs to the rate and state of this fluid, not to the inlet stream.
+      ops.TPflash();
+      system.initThermoProperties();
+      inletHeatCapacityRate = system.getFlowRate("kg/sec") * system.getCp("J/kgK");
+    }
 
     double dP = hasSurvey() ? calculateSurveyPressureDrop(system) : calculatePressureDrop(system, ops);
     pressureDrop = dP;
@@ -277,8 +311,10 @@ public class TubingPerformance extends Pipeline {
    * follows from its true vertical depth change over its measured length. Pressure is integrated from the inlet stream
    * (bottomhole) up to the wellhead. In survey mode the {@code LINEAR_GRADIENT} temperature model interpolates linearly
    * over true vertical depth between {@link #setBottomholeTemperature(double)} and
-   * {@link #setSurfaceTemperature(double)}; {@code ISOTHERMAL} is also supported. {@link #setLength(double)},
-   * {@link #setDiameter(double)} and {@link #setInclination(double)} are ignored while a survey is set.
+   * {@link #setSurfaceTemperature(double)}; {@code RAMEY} and {@code HASAN_KABIR} use the formation temperature at the
+   * true vertical depth below the first station and carry the fluid temperature from section to section.
+   * {@link #setLength(double)}, {@link #setDiameter(double)} and {@link #setInclination(double)} are ignored while a
+   * survey is set.
    * </p>
    *
    * @param md measured depths of the stations in m, strictly increasing from the wellhead
@@ -367,18 +403,17 @@ public class TubingPerformance extends Pipeline {
         double fracTop = totalTvd == 0.0 ? 0.0 : (surveyTvd[i] - surveyTvd[0]) / totalTvd;
         double tBottom = savedSurface + (savedBottomhole - savedSurface) * fracBottom;
         double tTop = savedSurface + (savedBottomhole - savedSurface) * fracTop;
-        bottomholeTemperature = tBottom;
-        surfaceTemperature = tTop;
+        sectionTopDepth = surveyTvd[i] - surveyTvd[0];
         system.setPressure(pressure, "bara");
         if (temperatureModel == TemperatureModel.LINEAR_GRADIENT) {
-          system.setTemperature(tBottom, "C");
+          bottomholeTemperature = tBottom;
+          surfaceTemperature = tTop;
+          fluidTemperature = tBottom;
         }
+        system.setTemperature(fluidTemperature, "C");
         ThermodynamicOperations ops = new ThermodynamicOperations(system);
         double dP = calculatePressureDrop(system, ops);
         pressure = Math.max(1.0, pressure - dP);
-        if (temperatureModel == TemperatureModel.LINEAR_GRADIENT) {
-          system.setTemperature(tTop, "C");
-        }
       }
     } finally {
       diameter = savedDiameter;
@@ -490,14 +525,7 @@ public class TubingPerformance extends Pipeline {
       if (currentPressure < 1.0) {
         currentPressure = 1.0;
       }
-      workingSystem.setPressure(currentPressure, "bara");
-
-      // Update temperature if using gradient
-      if (temperatureModel != TemperatureModel.ISOTHERMAL) {
-        double depth = length - (i + 1) * segmentLength;
-        double temp = calculateTemperatureAtDepth(depth);
-        workingSystem.setTemperature(temp, "C");
-      }
+      moveToSegmentOutlet(workingSystem, currentPressure, segmentLength, i);
     }
 
     return totalDp;
@@ -632,7 +660,7 @@ public class TubingPerformance extends Pipeline {
       if (currentPressure < 1.0) {
         currentPressure = 1.0;
       }
-      workingSystem.setPressure(currentPressure, "bara");
+      moveToSegmentOutlet(workingSystem, currentPressure, segmentLength, i);
     }
 
     return totalDp;
@@ -729,7 +757,7 @@ public class TubingPerformance extends Pipeline {
       if (currentPressure < 1.0) {
         currentPressure = 1.0;
       }
-      workingSystem.setPressure(currentPressure, "bara");
+      moveToSegmentOutlet(workingSystem, currentPressure, segmentLength, i);
     }
 
     return totalDp;
@@ -852,7 +880,7 @@ public class TubingPerformance extends Pipeline {
       if (currentPressure < 1.0) {
         currentPressure = 1.0;
       }
-      workingSystem.setPressure(currentPressure, "bara");
+      moveToSegmentOutlet(workingSystem, currentPressure, segmentLength, i);
     }
 
     return totalDp;
@@ -921,7 +949,7 @@ public class TubingPerformance extends Pipeline {
       if (currentPressure < 1.0) {
         currentPressure = 1.0;
       }
-      workingSystem.setPressure(currentPressure, "bara");
+      moveToSegmentOutlet(workingSystem, currentPressure, segmentLength, i);
     }
 
     return totalDp;
@@ -949,7 +977,7 @@ public class TubingPerformance extends Pipeline {
   }
 
   /**
-   * Calculate outlet temperature based on selected model.
+   * Calculate outlet temperature based on selected model after the pressure integration.
    *
    * @param inletTemp inlet temperature (°C)
    * @return outlet temperature (°C)
@@ -959,9 +987,8 @@ public class TubingPerformance extends Pipeline {
     case LINEAR_GRADIENT:
       return surfaceTemperature;
     case RAMEY:
-      return calculateRameyTemperature(inletTemp);
     case HASAN_KABIR:
-      return calculateHKTemperature(inletTemp);
+      return fluidTemperature;
     case ISOTHERMAL:
     default:
       return inletTemp;
@@ -969,76 +996,92 @@ public class TubingPerformance extends Pipeline {
   }
 
   /**
-   * Calculate temperature at a given depth using selected model.
+   * Sets the working fluid to the pressure and temperature at the outlet (top) of a segment.
    *
-   * @param depth depth from surface (m)
-   * @return temperature at depth (°C)
+   * @param fluid working fluid, flashed and with properties initialised at the segment inlet
+   * @param outletPressure segment outlet pressure (bara)
+   * @param segmentLength measured length of the segment (m)
+   * @param segment zero-based segment number counted from the bottom of the section
    */
-  private double calculateTemperatureAtDepth(double depth) {
-    switch (temperatureModel) {
-    case LINEAR_GRADIENT:
-      return surfaceTemperature + (bottomholeTemperature - surfaceTemperature) * depth / length;
-    case RAMEY:
-      return surfaceTemperature + geothermalGradient * depth;
-    case ISOTHERMAL:
-    default:
-      return bottomholeTemperature;
+  private void moveToSegmentOutlet(SystemInterface fluid, double outletPressure, double segmentLength, int segment) {
+    double distanceToTop = length - (segment + 1) * segmentLength;
+    if (temperatureModel == TemperatureModel.LINEAR_GRADIENT) {
+      fluidTemperature = surfaceTemperature + (bottomholeTemperature - surfaceTemperature) * distanceToTop / length;
+    } else if (temperatureModel != TemperatureModel.ISOTHERMAL) {
+      double pressureChange = outletPressure - fluid.getPressure("bara");
+      fluidTemperature = calculateHeatExchangeTemperature(fluid, pressureChange, segmentLength, distanceToTop);
+    }
+    fluid.setPressure(outletPressure, "bara");
+    if (temperatureModel != TemperatureModel.ISOTHERMAL) {
+      fluid.setTemperature(fluidTemperature, "C");
     }
   }
 
   /**
-   * Calculate Ramey (1962) steady-state temperature.
+   * Calculate the segment outlet temperature for the RAMEY and HASAN_KABIR models.
    *
-   * @param inletTemp inlet temperature (°C)
-   * @return outlet temperature (°C)
+   * <p>
+   * The energy balance is integrated analytically over the segment for the difference between fluid and formation
+   * temperature. With constant properties, the RAMEY result therefore equals the closed-form profile for any number of
+   * segments. HASAN_KABIR uses the local heat capacity and adds the Joule-Thomson and elevation terms.
+   * </p>
+   *
+   * @param fluid working fluid with properties initialised at the segment inlet
+   * @param pressureChange outlet minus inlet pressure of the segment (bar)
+   * @param segmentLength measured length of the segment (m)
+   * @param distanceToTop measured distance from the segment outlet to the top of the section (m)
+   * @return fluid temperature at the segment outlet (°C)
    */
-  private double calculateRameyTemperature(double inletTemp) {
-    // Ramey's relaxation distance
-    double massFlowRate = getInletStream().getFlowRate("kg/sec");
-    double cp = 2000.0; // Approximate specific heat J/kg·K
+  private double calculateHeatExchangeTemperature(SystemInterface fluid, double pressureChange, double segmentLength,
+      double distanceToTop) {
+    double sinTheta = Math.sin(Math.toRadians(inclination));
+    double formationOutlet = surfaceTemperature + geothermalGradient * (sectionTopDepth + distanceToTop * sinTheta);
+    double formationDrop = geothermalGradient * segmentLength * sinTheta;
 
-    double A = massFlowRate * cp / (2 * Math.PI * formationThermalConductivity);
-
-    // Geothermal temperature at bottom
-    double Tgeo = surfaceTemperature + geothermalGradient * length;
-
-    // Time function f(t)
-
-    // Outlet temperature
-    double Tout = Tgeo - (Tgeo - inletTemp) * Math.exp(-length / A);
-
-    if (Tout < surfaceTemperature) {
-      Tout = surfaceTemperature;
+    double heatCapacityRate = inletHeatCapacityRate;
+    double adiabaticChange = 0.0;
+    if (temperatureModel == TemperatureModel.HASAN_KABIR) {
+      double cp = fluid.getCp("J/kgK");
+      heatCapacityRate = fluid.getFlowRate("kg/sec") * cp;
+      adiabaticChange = fluid.getJouleThomsonCoefficient("K/bar") * pressureChange
+          - ThermodynamicConstantsInterface.gravity * segmentLength * sinTheta / cp;
+    }
+    if (heatCapacityRate <= 0.0) {
+      return formationOutlet;
     }
 
-    return Tout;
+    double transferUnits = calculateHeatTransferPerLength() * segmentLength / heatCapacityRate;
+    double relaxation = transferUnits > 1.0e-12 ? -Math.expm1(-transferUnits) / transferUnits : 1.0;
+    double inletExcess = fluidTemperature - (formationOutlet + formationDrop);
+    return formationOutlet + inletExcess * Math.exp(-transferUnits) + (formationDrop + adiabaticChange) * relaxation;
   }
 
   /**
-   * Calculate Hasan-Kabir energy balance temperature.
+   * Calculate the heat transfer per length and temperature difference between fluid and undisturbed formation from the
+   * wellbore resistance (overall coefficient at the tubing inner radius) in series with the transient formation
+   * resistance.
    *
-   * @param inletTemp inlet temperature (°C)
-   * @return outlet temperature (°C)
+   * @return heat transfer coefficient per length in W/(m·K); zero for a perfectly insulated tubing
    */
-  private double calculateHKTemperature(double inletTemp) {
-    // Simplified H-K: accounts for Joule-Thomson
-    getInletStream().getFlowRate("kg/sec");
-    double muJT = 0.5; // °C/bar (typical gas)
+  private double calculateHeatTransferPerLength() {
+    double wellboreResistance = 1.0 / (diameter / 2.0 * overallHeatTransferCoefficient);
+    double formationResistance = calculateFormationTimeFunction() / formationThermalConductivity;
+    return 2.0 * Math.PI / (wellboreResistance + formationResistance);
+  }
 
-    double dP = pressureDrop;
-    double Tgeo = surfaceTemperature + geothermalGradient * length;
-
-    // Temperature change from JT effect
-    double dTjt = muJT * dP;
-
-    // Combined heat loss and JT
-    double Tout = inletTemp - dTjt * 0.5 - (inletTemp - Tgeo) * 0.3;
-
-    if (Tout < surfaceTemperature) {
-      Tout = surfaceTemperature;
+  /**
+   * Calculate the dimensionless time function of Hasan and Kabir for transient radial heat conduction in the formation
+   * at the production time.
+   *
+   * @return time function (dimensionless)
+   */
+  private double calculateFormationTimeFunction() {
+    double time = FORMATION_DIFFUSIVITY * productionTime * 86400.0 / (WELLBORE_RADIUS * WELLBORE_RADIUS);
+    if (time <= 1.5) {
+      double root = Math.sqrt(Math.max(0.0, time));
+      return 1.1281 * root * (1.0 - 0.3 * root);
     }
-
-    return Tout;
+    return (0.4063 + 0.5 * Math.log(time)) * (1.0 + 0.6 / time);
   }
 
   /**
@@ -1211,7 +1254,8 @@ public class TubingPerformance extends Pipeline {
   }
 
   /**
-   * Set surface temperature.
+   * Set surface temperature: the wellhead fluid temperature for LINEAR_GRADIENT, and the formation temperature at the
+   * wellhead for RAMEY and HASAN_KABIR.
    *
    * @param temp temperature in °C
    */
@@ -1220,7 +1264,7 @@ public class TubingPerformance extends Pipeline {
   }
 
   /**
-   * Set bottomhole temperature.
+   * Set bottomhole temperature for LINEAR_GRADIENT. RAMEY and HASAN_KABIR start from the inlet fluid temperature.
    *
    * @param temp temperature in °C
    */
@@ -1229,16 +1273,16 @@ public class TubingPerformance extends Pipeline {
   }
 
   /**
-   * Set geothermal gradient.
+   * Set geothermal gradient for RAMEY and HASAN_KABIR.
    *
-   * @param gradient gradient in °C/m
+   * @param gradient gradient in °C per m true vertical depth
    */
   public void setGeothermalGradient(double gradient) {
     this.geothermalGradient = gradient;
   }
 
   /**
-   * Set formation thermal conductivity.
+   * Set formation thermal conductivity for RAMEY and HASAN_KABIR.
    *
    * @param k conductivity in W/m·K
    */
@@ -1247,7 +1291,8 @@ public class TubingPerformance extends Pipeline {
   }
 
   /**
-   * Set overall heat transfer coefficient.
+   * Set overall heat transfer coefficient between fluid and formation interface for RAMEY and HASAN_KABIR, referenced
+   * to the tubing inner radius. Zero gives a perfectly insulated tubing.
    *
    * @param u coefficient in W/m²·K
    */
@@ -1256,7 +1301,7 @@ public class TubingPerformance extends Pipeline {
   }
 
   /**
-   * Set production time for Ramey model.
+   * Set production time of the formation time function for RAMEY and HASAN_KABIR.
    *
    * @param days production time in days
    */

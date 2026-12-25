@@ -1,7 +1,7 @@
 ---
 name: neqsim-vfp-lift-curves
 description: "Generate deliverable VFPPROD and VFPINJ lift curve tables (vertical lift performance, tubing performance, THP and BHP tables) for Eclipse and OPM Flow from calibrated well, flowline and topside models with NeqSim VfpTableBuilder, TubingVlpProvider, ForwardVlpProvider and EclipseVFPExporter. USE WHEN: a simulator needs lift curves, a VFP table is built from tubing, flowline or full-system models and validated by IPR x VFP, or an existing deck shows U-shaped BHP, extrapolation or a dry-gas jump."
-last_verified: "2026-12-07"
+last_verified: "2026-12-25"
 ---
 
 # VFP lift curves (VFPPROD / VFPINJ) for Eclipse and OPM Flow
@@ -92,13 +92,16 @@ exporter uses a placeholder correlation and logs a warning. The JSON face is `ne
 - **Oil wells**: `HASAN_KABIR` or `BEGGS_BRILL`, validated against test points; calibrate roughness and a liquid
   holdup/friction multiplier on well tests, not on the VFP.
 - **Deviated wells**: give a survey (`md`, `tvd`, interval ID) instead of chained instances. Inclination follows from
-  dTVD/dMD per interval; temperature is linear in TVD between bottomhole and wellhead temperature.
+  dTVD/dMD per interval; `TubingVlpProvider` temperature is linear in TVD between bottomhole and wellhead
+  temperature and is updated in every segment for all correlations.
 - **Calibrate on gauges**: downhole gauge BHP plus wellhead pressure and rate (PDM well tests, historian). Fit one
   parameter per well, typically roughness or a friction multiplier, until BHP at the test rates matches within the
   gauge uncertainty. IPR parameters are not identifiable without BHP gauges; do not tune VLP and IPR on the same
   rate-pressure pair.
 - **Temperature**: use measured wellhead flowing temperature; the VLP is weakly sensitive, but gas density and
-  condensate dropout follow it.
+  condensate dropout follow it. Without a measurement, `TubingPerformance` with `TemperatureModel.RAMEY` gives a
+  rate-dependent wellhead temperature from the geothermal gradient, overall heat transfer coefficient and production
+  time; `HASAN_KABIR` adds Joule-Thomson and elevation cooling.
 - Fluids: use the same EOS and mixing rule as the process model. Trace-water TPflash can throw (aqueous repair does
   not converge at 1e-20 mol fraction); `RecombinationFluidFactory` keeps a 1e-12 floor and the providers return NaN
   for a failed point, which the builder reports or extrapolates (`FailurePolicy.EXTRAPOLATE_RATE`).

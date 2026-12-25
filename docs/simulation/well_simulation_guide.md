@@ -471,8 +471,11 @@ Configure wellbore temperature profile for accurate property calculations.
 | --------------- | ------------------------- | ---------------------- |
 | ISOTHERMAL      | Constant temperature      | Quick estimates        |
 | LINEAR_GRADIENT | Linear geothermal         | Simple wells           |
-| RAMEY           | Ramey (1962) steady-state | Established production |
-| HASAN_KABIR     | Energy balance            | Transient, accurate    |
+| RAMEY           | Heat exchange with the local formation temperature | Rate-dependent wellhead temperature |
+| HASAN_KABIR     | RAMEY heat exchange plus Joule-Thomson and elevation terms | Gas wells with large pressure drop |
+
+All pressure-drop correlations of `neqsim.process.equipment.pipeline.TubingPerformance` update the
+fluid temperature segment by segment with the selected model, in single-section and survey mode.
 
 ### Setting Temperature Model
 
@@ -496,12 +499,24 @@ tubing.setTemperatureModel(TubingPerformance.TemperatureModel.HASAN_KABIR);
 
 ### Ramey Temperature Model
 
-The Ramey (1962) model accounts for:
+For upward flow in a vertical well, with $z$ the depth from the surface, the fluid temperature is
 
-- Geothermal gradient
-- Heat transfer to formation
-- Joule-Thomson effects
-- Production time dependency
+$$T(z) = T_f(z) + g A + \left(T_{bh} - T_f(L) - g A\right) e^{-(L - z)/A}$$
+
+$$A = \frac{w c_p}{2 \pi} \left(\frac{1}{r U} + \frac{f(t)}{k}\right)$$
+
+where $T_f(z) = T_s + g z$ is the formation temperature, $T_s$ the surface temperature, $g$ the
+geothermal gradient, $T_{bh}$ the inlet stream temperature, $w$ the mass rate, $c_p$ the inlet heat
+capacity of the fluid, $r$ the tubing inner radius, $U$ the overall heat transfer coefficient, $k$ the
+formation conductivity and $f(t)$ the Hasan-Kabir time function at the production time (0.15 m
+wellbore radius and $10^{-6}$ m²/s formation diffusivity). The outlet approaches the surface formation
+temperature at low rate and the bottomhole temperature at high rate. In deviated wells the formation
+temperature follows true vertical depth.
+
+`RAMEY` does not include Joule-Thomson cooling. `HASAN_KABIR` uses the same heat exchange with the
+local heat capacity and adds the Joule-Thomson and elevation terms; kinetic energy is neglected.
+Both models start from the inlet stream temperature and ignore `setBottomholeTemperature`, which
+belongs to `LINEAR_GRADIENT`.
 
 ```java
 tubing.setTemperatureModel(TubingPerformance.TemperatureModel.RAMEY);
