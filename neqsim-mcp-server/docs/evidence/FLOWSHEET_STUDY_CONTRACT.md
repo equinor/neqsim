@@ -13,6 +13,7 @@ engineering-handover model.
 | --- | --- |
 | `checkProductSpecs` | Executes one canonical single-area model, evaluates caller-supplied constraints, and returns readings, limits, slacks, active constraints, feasibility, and the standard response evidence. |
 | `runOptimization` | Executes a deterministic Cartesian grid of no more than 256 independent model copies and returns every sampled setting, objective contribution, feasibility decision, active constraint, selected point, and bound warning. |
+| Request check | Refuses, before the first trial, unknown fields in the study, variables, constraints and objective terms, constraints without a numeric `min` or `max` (unless `readOnly` is true), `min` above `max`, unknown methods, and units that can not be converted to the unit of the method. Limits in another pressure, temperature or power unit are compared in that unit. Each reading shows its unit. `constraintSummary` explains a study without a feasible point. |
 | Shared execution | Rejects non-grid algorithms, missing models, duplicate or invalid variable paths, missing objectives or product checks, invalid utilities, and grids above 256 trials. Each accepted trial must build and complete through the canonical process builder, report no simulation errors or warnings, be solved and complete, and pass the result checks of `runProcess`: no throttling valve that raises the pressure, no failed unit mass balance and no estimated column products. A rejected trial has `feasible: false` with the message in `error`, and is counted in `invalidTrialCount`. |
 | MCP boundary | Uses normal tool-access enforcement, JSON argument guardrails, standard response envelopes, validation evidence, and packaged STDIO transport. |
 
@@ -24,10 +25,12 @@ sampled duty. Repeating the same request must return the same response.
 ## Evidence
 
 - `neqsim-mcp-server/src/main/java/neqsim/mcp/runners/FlowsheetStudy.java`
-  contains the shared bounded evaluator.
+  contains the shared bounded evaluator, and `FlowsheetStudyRequest.java` in the
+  same package checks the request.
 - `neqsim-mcp-server/src/test/java/neqsim/mcp/runners/FlowsheetStudyTest.java`
   covers grid selection, infeasible points, the 256-trial ceiling, utility
-  terminals, objective routing, and canonical process execution.
+  terminals, objective routing, field names, limits and units of a request, and
+  canonical process execution.
 - `neqsim-mcp-server/tests/protocol/test_flowsheet_study_protocol.py` covers
   discovery boundaries, deterministic product screening, bounded grid
   optimization, fail-closed inputs, and atomic inventory promotion through the

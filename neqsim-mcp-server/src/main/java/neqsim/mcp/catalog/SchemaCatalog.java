@@ -3241,29 +3241,43 @@ public final class SchemaCatalog {
     }
     if ("run_optimization".equals(toolName) || "check_product_specs".equals(toolName)) {
       schema.put("description", "Single-area product checks or bounded Cartesian optimization, at most 256 trials");
-      Map<String, Object> study = objectProp("Supply constraints for readback or objective terms for a grid");
+      Map<String, Object> study = objectProp("Supply constraints for product checks or objective terms for a grid");
       Map<String, Object> fields = new LinkedHashMap<>();
       fields.put("model", objectProp("Single-area fluid and process definition"));
       fields.put("utilities", objectProp("Prices keyed by objective priceKey, currency and cost basis"));
       fields.put("algorithm", stringProp("grid"));
+      fields.put("name", stringProp("Optional label"));
+      fields.put("description", stringProp("Optional note"));
       for (String key : Arrays.asList("variables", "constraints", "objective")) {
         Map<String, Object> collection = new LinkedHashMap<>();
         collection.put("type", "array");
         Map<String, Object> item = objectProp("Study " + key);
+        item.put("additionalProperties", false);
         Map<String, Object> spec = new LinkedHashMap<>();
         spec.put("path", stringProp("Equipment or automation property path"));
+        spec.put("name", stringProp("Optional label"));
+        spec.put("description", stringProp("Optional note"));
         if (!"objective".equals(key)) {
-          spec.put("min", numberProp("Lower bound"));
-          spec.put("max", numberProp("Upper bound"));
+          spec.put("min", numberProp("Lower limit, in unit if given"));
+          spec.put("max", numberProp("Upper limit, in unit if given"));
         }
         if ("variables".equals(key)) {
           spec.put("points", intProp("Grid points from 2 to 256"));
+          spec.put("unit", stringProp("Optional check, must be the unit of the model setting"));
           item.put("required", Arrays.asList("path", "min", "max", "points"));
         } else {
           spec.put("method", stringProp("Measurement such as shaftKW or dischargeC"));
-          spec.put("unit", stringProp("Automation readback unit"));
+          spec.put("unit", stringProp("Unit of limits and value. Required without method, default is the method unit"));
           spec.put("outletIndex", intProp("Zero-based outlet index"));
+          spec.put("pressureBara", numberProp("Pressure for HCdew_C and waterDew_C"));
           item.put("required", Arrays.asList("path"));
+        }
+        if ("constraints".equals(key)) {
+          Map<String, Object> readOnly = new LinkedHashMap<>();
+          readOnly.put("type", "boolean");
+          readOnly.put("description", "Set true to read a value without a limit. Otherwise min or max is required");
+          spec.put("readOnly", readOnly);
+          item.put("anyOf", Arrays.asList(requiredSchema("min"), requiredSchema("max"), requiredSchema("readOnly")));
         }
         if ("objective".equals(key)) {
           spec.put("weight", numberProp("Multiplier for minimization"));
@@ -3274,6 +3288,7 @@ public final class SchemaCatalog {
         fields.put(key, collection);
       }
       study.put("properties", fields);
+      study.put("additionalProperties", false);
       study.put("required", Arrays.asList("model"));
       properties.put("studyJson", study);
       schema.put("required", Arrays.asList("studyJson"));

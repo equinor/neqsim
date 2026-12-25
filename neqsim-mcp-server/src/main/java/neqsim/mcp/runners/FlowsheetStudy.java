@@ -35,6 +35,7 @@ public final class FlowsheetStudy {
    */
   public static String run(String json) {
     JsonObject input = JsonParser.parseString(json).getAsJsonObject();
+    FlowsheetStudyRequest.validate(input);
     JsonObject model = input.getAsJsonObject("model");
     JsonArray vars = input.has("variables") ? input.getAsJsonArray("variables") : new JsonArray();
     if (model == null || !model.has("process")
@@ -56,7 +57,12 @@ public final class FlowsheetStudy {
         throw new IllegalArgumentException(
             "Use unique paths, finite increasing bounds and 2–256 grid points (256 trials maximum)");
       }
-      property(model, path);
+      JsonArray setting = property(model, path);
+      // Bounds are written into the existing [value, unit] setting. Bounds in another unit would be misread.
+      if (spec.has("unit") && !spec.get("unit").equals(setting.get(1))) {
+        throw new IllegalArgumentException("Bounds of " + path + " use the unit of the model setting, " + setting.get(1)
+            + ", not " + spec.get("unit"));
+      }
       count *= n;
     }
     JsonObject result = new JsonObject();
@@ -127,6 +133,7 @@ public final class FlowsheetStudy {
             double actual = measure(process, spec);
             JsonObject reading = spec.deepCopy();
             reading.addProperty("value", actual);
+            reading.addProperty("unit", FlowsheetStudyRequest.reportedUnit(spec));
             readings.add(reading);
             for (String side : new String[] {"min", "max"}) {
               if (spec.has(side)) {
@@ -159,9 +166,65 @@ public final class FlowsheetStudy {
     if (!result.has("best")) {
       result.addProperty("error", "No feasible evaluated point");
       result.addProperty("reason", firstRejectionReason(history));
-    } else if (result.getAsJsonObject("best").getAsJsonArray("atBounds").size() > 0)
+      if (FlowsheetStudyRequest.hasLimit(input))
+        result.add("constraintSummary", summarizeConstraints(history));
+    } else if (vars.size() == 0 && !FlowsheetStudyRequest.hasLimit(input))
+      result.addProperty("warning", "Values were only read. No limit was given, so no product limit was checked.");
+    else if (result.getAsJsonObject("best").getAsJsonArray("atBounds").size() > 0)
       result.addProperty("warning", "Best sampled point lies on a variable bound. Review bounds before extrapolating.");
     return result.toString();
+  }
+
+  /**
+   * Shows which limits stopped a study without a feasible point, and how close the trials came.
+   *
+   * @param history evaluated trials. Trials that failed before all limits were read are left out
+   * @return for each constraint the evaluated and failed trials, and the reading nearest to the allowed range
+   */
+  private static JsonArray summarizeConstraints(JsonArray history) {
+    JsonArray summary = new JsonArray();
+    for (JsonElement element : history) {
+      JsonObject row = element.getAsJsonObject();
+      if (row.has("error") || !row.has("readings"))
+        continue;
+      JsonArray readings = row.getAsJsonArray("readings");
+      for (int i = 0; i < readings.size(); i++) {
+        JsonObject reading = readings.get(i).getAsJsonObject();
+        if (summary.size() <= i) {
+          JsonObject entry = reading.deepCopy();
+          for (String field : new String[] {"value", "minSlack", "maxSlack"})
+            entry.remove(field);
+          entry.addProperty("evaluatedTrials", 0);
+          entry.addProperty("failedTrials", 0);
+          summary.add(entry);
+        }
+        JsonObject entry = summary.get(i).getAsJsonObject();
+        double slack = smallestSlack(reading);
+        entry.addProperty("evaluatedTrials", entry.get("evaluatedTrials").getAsInt() + 1);
+        if (slack < 0)
+          entry.addProperty("failedTrials", entry.get("failedTrials").getAsInt() + 1);
+        if (Double.isFinite(slack) && (!entry.has("closestSlack") || slack > entry.get("closestSlack").getAsDouble())) {
+          entry.add("closestValue", reading.get("value"));
+          entry.addProperty("closestSlack", slack);
+        }
+      }
+    }
+    return summary;
+  }
+
+  /**
+   * Gives the distance from a reading to its nearest limit.
+   *
+   * @param reading measured value with slack for each limit
+   * @return smallest slack, negative outside the limits and infinite without a limit
+   */
+  private static double smallestSlack(JsonObject reading) {
+    double slack = Double.POSITIVE_INFINITY;
+    for (String side : new String[] {"minSlack", "maxSlack"}) {
+      if (reading.has(side))
+        slack = Math.min(slack, reading.get(side).getAsDouble());
+    }
+    return slack;
   }
 
   /**
@@ -407,6 +470,6 @@ public final class FlowsheetStudy {
     }
     if (!Double.isFinite(value))
       throw new IllegalArgumentException("Unresolved " + path);
-    return value;
+    return spec.has("method") ? FlowsheetStudyRequest.toReportedUnit(spec, value) : value;
   }
 }
