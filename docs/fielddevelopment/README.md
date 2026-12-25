@@ -122,6 +122,11 @@ well-test data conditioning, diagnostic-plot selection, boundary-model
 selection, pressure-gauge quality control, uncertainty analysis, or independent
 reservoir-engineering interpretation.
 
+The example has the default boundary type `INFINITE`. With `setBoundaryType`,
+`NO_FLOW` gives a closed reservoir that loses pressure as it is emptied, and
+`CONSTANT_PRESSURE` gives steady flow from the drainage radius. The equations
+and limits are in [Mathematical reference, section 2.4](MATHEMATICAL_REFERENCE.md#24-transientwellmodel-equations).
+
 ## Package Structure
 
 ```

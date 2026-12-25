@@ -3,6 +3,9 @@ package neqsim.process.fielddevelopment.reservoir;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 /**
  * Transient well model with time-dependent IPR.
@@ -43,6 +46,12 @@ import java.util.List;
  * This allows modeling complex production histories including shut-ins and rate changes.
  * </p>
  *
+ * <h2>Outer boundary</h2>
+ * <p>
+ * The well is in the centre of a circle with the drainage radius. {@link BoundaryType} selects what happens there. All
+ * three types give the same pressure until the disturbance has reached the boundary and come back (η·t / r_e² = 0.05).
+ * </p>
+ *
  * <h2>Usage Example - Drawdown Analysis</h2>
  *
  * <pre>{@code
@@ -81,9 +90,13 @@ import java.util.List;
 public class TransientWellModel implements Serializable {
   private static final long serialVersionUID = 1000L;
 
-  // Physical constants
-  private static final double EULER_GAMMA = 0.5772156649;
+  /** Logger. */
+  private static final Logger logger = LogManager.getLogger(TransientWellModel.class);
+
   private static final double PI = Math.PI;
+
+  /** Below this ratio of drainage radius to wellbore radius the well can not be treated as a line. */
+  private static final double MINIMUM_RADIUS_RATIO = 10.0;
 
   /** Natural logarithm of 10, converting ln-based slopes to per-log-cycle slopes. */
   private static final double LN10 = Math.log(10.0);
@@ -106,11 +119,11 @@ public class TransientWellModel implements Serializable {
    * Boundary type for late-time effects.
    */
   public enum BoundaryType {
-    /** Infinite-acting reservoir. */
+    /** Infinite-acting reservoir. The drainage radius does not change the pressure. */
     INFINITE,
-    /** No-flow outer boundary (sealed). */
+    /** Closed reservoir. No fluid flows in at the drainage radius, so the average pressure falls with production. */
     NO_FLOW,
-    /** Constant pressure outer boundary (aquifer). */
+    /** The drainage radius stays at the initial pressure (strong aquifer), so the flow becomes steady. */
     CONSTANT_PRESSURE
   }
 
@@ -131,7 +144,6 @@ public class TransientWellModel implements Serializable {
   // Well parameters
   private double wellboreRadius = 0.1; // m
   private double skinFactor = 0.0;
-  private double wellboreStorage = 0.0; // m³/bar (wellbore storage coefficient)
 
   // Fluid properties
   private double fluidViscosity = 0.5; // cP
@@ -193,11 +205,22 @@ public class TransientWellModel implements Serializable {
     /** Radius of investigation (m). */
     public double radiusOfInvestigation;
 
-    /** Whether in infinite-acting period. */
+    /**
+     * Whether the radius of investigation is less than half the drainage radius, so the boundary is not felt yet.
+     */
     public boolean infiniteActing;
 
-    /** Productivity index (Sm³/day/bar). */
+    /** Rate divided by the drawdown from the initial pressure (Sm³/day/bar). */
     public double productivityIndex;
+
+    /**
+     * Average reservoir pressure from the volume balance of a closed reservoir (bara). NaN for the other boundary
+     * types, where the model has no closed volume.
+     */
+    public double averagePressure = Double.NaN;
+
+    /** Messages about results that are not physically possible. Empty when there is nothing to report. */
+    public List<String> warnings = new ArrayList<>();
 
     @Override
     public String toString() {
@@ -212,6 +235,7 @@ public class TransientWellModel implements Serializable {
       sb.append(String.format("Rinv: %.0f m%n", radiusOfInvestigation));
       sb.append(String.format("Infinite-acting: %s%n", infiniteActing));
       sb.append(String.format("PI: %.2f Sm³/day/bar%n", productivityIndex));
+      appendAveragePressureAndWarnings(sb, averagePressure, warnings);
       return sb.toString();
     }
   }
@@ -246,8 +270,20 @@ public class TransientWellModel implements Serializable {
     /** Skin factor from intercept. */
     public double skinFromIntercept;
 
-    /** Extrapolated pressure P* (bara). */
+    /**
+     * Extrapolated pressure P* (bara). It is the initial pressure of an infinite reservoir, but not the average
+     * pressure of a bounded one.
+     */
     public double extrapolatedPressure;
+
+    /**
+     * Average reservoir pressure from the volume balance of a closed reservoir (bara). NaN for the other boundary
+     * types, where the model has no closed volume.
+     */
+    public double averagePressure = Double.NaN;
+
+    /** Messages about limits of the analysis and results that are not physically possible. */
+    public List<String> warnings = new ArrayList<>();
 
     /** Horner slope (bar/log cycle). */
     public double hornerSlope;
@@ -265,7 +301,25 @@ public class TransientWellModel implements Serializable {
       sb.append(String.format("Horner slope: %.2f bar/log cycle%n", hornerSlope));
       sb.append(String.format("k (from slope): %.1f mD%n", permeabilityFromSlope));
       sb.append(String.format("S (from intercept): %.1f%n", skinFromIntercept));
+      appendAveragePressureAndWarnings(sb, averagePressure, warnings);
       return sb.toString();
+    }
+  }
+
+  /**
+   * Adds the average pressure, when there is one, and the warnings to the text of a result.
+   *
+   * @param text text to add to
+   * @param averagePressure average reservoir pressure in bara, or NaN
+   * @param warnings warnings of the result
+   */
+  private static void appendAveragePressureAndWarnings(StringBuilder text, double averagePressure,
+      List<String> warnings) {
+    if (!Double.isNaN(averagePressure)) {
+      text.append(String.format("Average pressure: %.1f bara%n", averagePressure));
+    }
+    for (String warning : warnings) {
+      text.append(String.format("Warning: %s%n", warning));
     }
   }
 
@@ -334,10 +388,16 @@ public class TransientWellModel implements Serializable {
    *
    * @param rate production rate (Sm³/day)
    * @param timeHours time since start of production (hours)
-   * @return drawdown result
+   * @return drawdown result, with warnings when the well can not deliver the rate for this time
+   * @throws IllegalArgumentException if the time is negative or not a number
+   * @throws IllegalStateException if the reservoir or well data can not be used
    */
   public DrawdownResult calculateDrawdown(double rate, double timeHours) {
+    if (!(timeHours >= 0.0)) {
+      throw new IllegalArgumentException("Time must be zero or larger, but is " + timeHours + " hours");
+    }
     updateDerivedProperties();
+    validateReservoirData();
 
     DrawdownResult result = new DrawdownResult();
     result.time = timeHours;
@@ -353,64 +413,48 @@ public class TransientWellModel implements Serializable {
     // Check if infinite-acting
     result.infiniteActing = result.radiusOfInvestigation < drainageRadius * 0.5;
 
-    // Calculate pressure drop using line-source solution
+    // Calculate pressure drop for the selected boundary type
     double deltaP = calculatePressureDrop(rate, timeSec);
 
     result.flowingPressure = initialPressure - deltaP;
     result.drawdown = deltaP;
     result.productivityIndex = rate / deltaP;
+    result.averagePressure = averagePressureAfter(rate * timeHours / 24.0);
+    result.warnings = findImpossiblePressures(result.flowingPressure, result.averagePressure);
 
     return result;
   }
 
   /**
-   * Calculates buildup pressure after shut-in.
+   * Calculates buildup pressure after shut-in, or fall-off pressure for an injection well.
    *
-   * @param shutInTimeHours time since shut-in (hours)
+   * <p>
+   * The rate history must end with a shut-in (rate 0) after a period with flow. The Horner analysis assumes an infinite
+   * reservoir. For the other boundary types the result has a warning, and for a closed reservoir also the average
+   * pressure from the volume balance.
+   * </p>
+   *
+   * @param shutInTimeHours time since shut-in (hours), larger than zero
    * @return buildup result
+   * @throws IllegalArgumentException if the shut-in time is not larger than zero
+   * @throws IllegalStateException if the rate history is empty or does not end with a shut-in after flow, or if the
+   *         reservoir or well data can not be used
    */
   public BuildupResult calculateBuildup(double shutInTimeHours) {
-    if (rateHistory.isEmpty()) {
-      throw new IllegalStateException("No rate history for buildup analysis");
+    if (!(shutInTimeHours > 0.0)) {
+      throw new IllegalArgumentException("Shut-in time must be larger than zero, but is " + shutInTimeHours + " hours");
     }
-
+    int shutInIndex = findFinalShutIn();
     updateDerivedProperties();
+    validateReservoirData();
+
+    double shutInStartTime = rateHistory.get(shutInIndex).time;
+    RateChange lastFlow = rateHistory.get(shutInIndex - 1);
 
     BuildupResult result = new BuildupResult();
     result.shutInTime = shutInTimeHours;
-
-    // Find last production rate and producing time
-    double producingTime = 0;
-    double lastRate = 0;
-    double shutInStartTime = 0;
-
-    for (int i = 0; i < rateHistory.size(); i++) {
-      RateChange rc = rateHistory.get(i);
-      if (rc.rate == 0 && lastRate > 0) {
-        // This is the shut-in
-        shutInStartTime = rc.time;
-        break;
-      }
-      if (rc.rate > 0 && lastRate == 0) {
-        // Start of production
-        producingTime = 0;
-      }
-      lastRate = rc.rate;
-    }
-
-    // Find last non-zero rate
-    for (int i = rateHistory.size() - 1; i >= 0; i--) {
-      RateChange rc = rateHistory.get(i);
-      if (rc.rate > 0) {
-        result.rateBeforeShutIn = rc.rate;
-        if (shutInStartTime > rc.time) {
-          producingTime = shutInStartTime - rc.time;
-        }
-        break;
-      }
-    }
-
-    result.producingTime = producingTime > 0 ? producingTime : 100; // Default 100 hrs
+    result.rateBeforeShutIn = lastFlow.rate;
+    result.producingTime = shutInStartTime - lastFlow.time;
 
     // Calculate shut-in pressure using superposition
     double pws = calculatePressureWithSuperposition(shutInStartTime + shutInTimeHours);
@@ -439,25 +483,61 @@ public class TransientWellModel implements Serializable {
     // S = 1.1513·[(P1hr - Pwf)/m - log10(k·3600/(φ·μ·ct·rw²)) - 0.3513 + log10((tp + 1)/tp)]
     double p1hr = calculatePressureWithSuperposition(shutInStartTime + 1.0);
     double pwfAtShutIn = calculatePressureWithSuperposition(shutInStartTime);
-    if (m > 0) {
-      double tD1hr = kCalc * 3600.0 / (porosity * muSI * totalCompressibility / 1e5 * wellboreRadius * wellboreRadius);
-      result.skinFromIntercept = 1.1513
-          * ((p1hr - pwfAtShutIn) / m - Math.log10(tD1hr) - 0.3513 + Math.log10((tp + 1.0) / tp));
-    } else {
-      result.skinFromIntercept = skinFactor;
-    }
+    double tD1hr = kCalc * 3600.0 / (porosity * muSI * totalCompressibility / 1e5 * wellboreRadius * wellboreRadius);
+    result.skinFromIntercept = 1.1513
+        * ((p1hr - pwfAtShutIn) / m - Math.log10(tD1hr) - 0.3513 + Math.log10((tp + 1.0) / tp));
 
+    result.averagePressure = averagePressureAfter(volumeFromRateHistory(shutInStartTime));
+    result.warnings = findImpossiblePressures(Math.min(pwfAtShutIn, pws), result.averagePressure);
+    if (boundaryType == BoundaryType.NO_FLOW) {
+      result.warnings.add("The Horner analysis assumes an infinite reservoir. The extrapolated pressure is not the "
+          + "average pressure of this closed reservoir, see averagePressure.");
+    } else if (boundaryType == BoundaryType.CONSTANT_PRESSURE) {
+      result.warnings.add("The Horner analysis assumes an infinite reservoir. The extrapolated pressure is not the "
+          + "pressure at the constant pressure boundary, which is the initial pressure.");
+    }
     return result;
+  }
+
+  /**
+   * Finds the shut-in that ends the rate history.
+   *
+   * @return index of the first rate change to zero after the last period with flow, always 1 or larger
+   * @throws IllegalStateException if the rate history is empty or does not end with a shut-in after flow
+   */
+  private int findFinalShutIn() {
+    if (rateHistory.isEmpty()) {
+      throw new IllegalStateException("No rate history for buildup analysis");
+    }
+    int index = rateHistory.size();
+    while (index > 0 && rateHistory.get(index - 1).rate == 0) {
+      index--;
+    }
+    // index is now the number of entries up to and including the last one with flow
+    boolean hasFlow = index > 0;
+    boolean hasShutIn = index < rateHistory.size();
+    if (!hasFlow || !hasShutIn || rateHistory.get(index).time <= rateHistory.get(index - 1).time) {
+      throw new IllegalStateException("The rate history must end with a shut-in after a period with flow. "
+          + "Add it with addRateChange(shutInTime, 0.0).");
+    }
+    return index;
   }
 
   /**
    * Calculates pressure at a given time using superposition of all rate changes.
    *
+   * <p>
+   * A pressure below zero means that the well can not deliver the rates. It is returned as calculated, and a warning is
+   * written to the log.
+   * </p>
+   *
    * @param timeHours time (hours)
    * @return pressure (bara)
+   * @throws IllegalStateException if the reservoir or well data can not be used
    */
   public double calculatePressureWithSuperposition(double timeHours) {
     updateDerivedProperties();
+    validateReservoirData();
 
     if (rateHistory.isEmpty()) {
       return initialPressure;
@@ -481,6 +561,10 @@ public class TransientWellModel implements Serializable {
       previousRate = rc.rate;
     }
 
+    if (pressure < 0.0) {
+      logger.warn("Calculated well pressure is {} bara after {} hours. The well can not deliver the rate history.",
+          pressure, timeHours);
+    }
     return pressure;
   }
 
@@ -527,28 +611,80 @@ public class TransientWellModel implements Serializable {
   // ============================================================================
 
   /**
-   * Calculates pressure drop using line-source solution.
+   * Stops the calculation when the input can not give a meaningful pressure.
+   *
+   * @throws IllegalStateException if a property is not larger than zero, or if a bounded reservoir has a drainage
+   *         radius that is too small for the line-source solution
+   */
+  private void validateReservoirData() {
+    boolean usable = hydraulicDiffusivity > 0.0 && transmissibility > 0.0 && wellboreRadius > 0.0
+        && formationVolumeFactor > 0.0 && !Double.isInfinite(hydraulicDiffusivity)
+        && !Double.isInfinite(transmissibility);
+    if (!usable) {
+      throw new IllegalStateException("Permeability, thickness, porosity, compressibility, viscosity, wellbore radius "
+          + "and formation volume factor must be larger than zero");
+    }
+    if (boundaryType != BoundaryType.INFINITE && !(drainageRadius >= MINIMUM_RADIUS_RATIO * wellboreRadius)) {
+      throw new IllegalStateException("The drainage radius (" + drainageRadius + " m) must be at least "
+          + MINIMUM_RADIUS_RATIO + " times the wellbore radius (" + wellboreRadius + " m) for boundary type "
+          + boundaryType);
+    }
+  }
+
+  /**
+   * Calculates the average pressure that is left in a closed reservoir from the volume balance.
+   *
+   * @param producedVolume net produced volume (Sm³), negative for injection
+   * @return average pressure (bara), or NaN when the reservoir is not closed
+   */
+  private double averagePressureAfter(double producedVolume) {
+    if (boundaryType != BoundaryType.NO_FLOW) {
+      return Double.NaN;
+    }
+    double poreVolume = PI * drainageRadius * drainageRadius * formationThickness * porosity; // m³
+    return initialPressure - producedVolume * formationVolumeFactor / (poreVolume * totalCompressibility);
+  }
+
+  /**
+   * Adds up the volume of the rate history.
+   *
+   * @param endTimeHours time to stop at (hours)
+   * @return net produced volume (Sm³)
+   */
+  private double volumeFromRateHistory(double endTimeHours) {
+    double volume = 0.0;
+    for (int i = 0; i < rateHistory.size() && rateHistory.get(i).time < endTimeHours; i++) {
+      double nextTime = i + 1 < rateHistory.size() ? rateHistory.get(i + 1).time : endTimeHours;
+      volume += rateHistory.get(i).rate * (Math.min(nextTime, endTimeHours) - rateHistory.get(i).time) / 24.0;
+    }
+    return volume;
+  }
+
+  /**
+   * Describes calculated pressures that are not physically possible.
+   *
+   * @param wellPressure lowest calculated well pressure (bara)
+   * @param averagePressure average reservoir pressure (bara), or NaN when there is none
+   * @return warnings, empty when the pressures are possible
+   */
+  private static List<String> findImpossiblePressures(double wellPressure, double averagePressure) {
+    List<String> warnings = new ArrayList<>();
+    if (averagePressure < 0.0) {
+      warnings.add("More is produced than the closed reservoir can give: the average pressure would be below zero.");
+    }
+    if (wellPressure < 0.0) {
+      warnings.add("The well can not deliver this rate: the flowing pressure would be below zero.");
+    }
+    return warnings;
+  }
+
+  /**
+   * Calculates the pressure drop at the well for a constant rate.
    *
    * <p>
-   * Uses the dimensionless pressure function with logarithmic approximation for late time:
-   * </p>
-   * <p>
-   * {@code p_D = 0.5 × [ln(t_D) + 0.80907 + 2S]} for t_D greater than 25
-   * </p>
-   * <p>
-   * Or the exponential integral for early time:
-   * </p>
-   * <p>
-   * <code>p_D = -0.5 × Ei(-1/(4t_D)) + S</code> for t_D ≤ 25
-   * </p>
-   * <p>
-   * The dimensional pressure drop is then:
-   * </p>
-   * <p>
-   * <code>ΔP = q_res / (2πT) × p_D</code>
-   * </p>
-   * <p>
-   * where T = kh/μ is the transmissibility.
+   * The dimensionless pressure p_D depends on the boundary type and is found in {@link RadialFlowPressure}. The skin is
+   * added, and the pressure drop is <code>ΔP = q_res / (2πT) × (p_D + S)</code>, where T = kh/μ is the
+   * transmissibility.
    * </p>
    *
    * @param rate rate (Sm³/day)
@@ -556,27 +692,27 @@ public class TransientWellModel implements Serializable {
    * @return pressure drop (bar)
    */
   private double calculatePressureDrop(double rate, double timeSec) {
-    // Convert rate to reservoir conditions (m³/s)
     double qReservoir = rate * formationVolumeFactor / 86400.0; // m³/s
+    double pD = dimensionlessPressure(dimensionlessTime(timeSec)) + skinFactor;
+    return qReservoir / (2 * PI * transmissibility) * pD;
+  }
 
-    // Dimensionless time tD = k·t / (φ·μ·ct·rw²)
-    double tD = dimensionlessTime(timeSec);
-
-    // Dimensionless pressure pD using logarithmic approximation (valid for tD > 25)
-    double pD;
-    if (tD > 25) {
-      pD = 0.5 * (Math.log(tD) + 0.80907 + 2 * skinFactor);
-    } else {
-      // Use Ei function for early time
-      double x = 1.0 / (4.0 * tD);
-      pD = -0.5 * exponentialIntegral(-x) + skinFactor;
+  /**
+   * Selects the pressure solution that fits the boundary type.
+   *
+   * @param timeD dimensionless time based on the wellbore radius
+   * @return dimensionless pressure drop without skin
+   */
+  private double dimensionlessPressure(double timeD) {
+    double radiusRatio = drainageRadius / wellboreRadius;
+    switch (boundaryType) {
+      case NO_FLOW:
+        return RadialFlowPressure.closedCircle(timeD, radiusRatio);
+      case CONSTANT_PRESSURE:
+        return RadialFlowPressure.constantPressureCircle(timeD, radiusRatio);
+      default:
+        return RadialFlowPressure.infinite(timeD);
     }
-
-    // Convert to dimensional pressure drop
-    // ΔP = qμ/(2πkh) × pD
-    double deltaP = qReservoir / (2 * PI * transmissibility) * pD;
-
-    return deltaP;
   }
 
   /**
@@ -621,64 +757,6 @@ public class TransientWellModel implements Serializable {
   private double calculateRadiusOfInvestigation(double timeSec) {
     // rinv = √(4·η·t)
     return Math.sqrt(4.0 * hydraulicDiffusivity * timeSec);
-  }
-
-  /**
-   * Exponential integral function Ei(-x).
-   *
-   * <p>
-   * The exponential integral is defined as:
-   * </p>
-   * <p>
-   * <code>Ei(x) = ∫_{-∞}^{x} (e^t / t) dt</code>
-   * </p>
-   * <p>
-   * For negative arguments (transient flow), this is computed using:
-   * </p>
-   * <ul>
-   * <li><b>Small |x| (less than 1):</b> Series expansion: {@code Ei(-x) = -γ - ln(x) + x - x²/(2·2!) + x³/(3·3!) -
-   * ...}</li>
-   * <li><b>Large |x| (≥ 1):</b> Asymptotic expansion: Ei(-x) ≈ -(e^(-x)/x) × [1 - 1/x + 2!/x² - ...]</li>
-   * </ul>
-   * <p>
-   * where γ = 0.5772... is the Euler-Mascheroni constant.
-   * </p>
-   *
-   * @param x argument (should be negative for transient flow)
-   * @return Ei(x) value
-   */
-  private double exponentialIntegral(double x) {
-    if (x >= 0) {
-      return Double.POSITIVE_INFINITY;
-    }
-
-    double absX = -x;
-    if (absX < 1) {
-      // Series expansion for small x
-      double sum = -EULER_GAMMA - Math.log(absX);
-      double term = absX;
-      for (int n = 1; n <= 50; n++) {
-        sum += term / n;
-        term *= -absX / (n + 1);
-        if (Math.abs(term / n) < 1e-15) {
-          break;
-        }
-      }
-      return sum;
-    } else {
-      // Asymptotic expansion for large x
-      double sum = 0;
-      double term = 1;
-      for (int n = 1; n <= 50; n++) {
-        double newTerm = term * n / absX;
-        if (newTerm > term) {
-          break;
-        }
-        sum += term;
-        term = newTerm;
-      }
-      return -Math.exp(-absX) / absX * sum;
-    }
   }
 
   /**
@@ -862,7 +940,7 @@ public class TransientWellModel implements Serializable {
   }
 
   /**
-   * Sets drainage radius.
+   * Sets drainage radius, which is the distance to the outer boundary for the bounded types.
    *
    * @param radius radius
    * @param unit unit (m, ft)
@@ -889,13 +967,26 @@ public class TransientWellModel implements Serializable {
   }
 
   /**
-   * Sets boundary type.
+   * Sets what happens at the drainage radius.
    *
-   * @param type boundary type
+   * <ul>
+   * <li>{@code INFINITE} (default): no boundary, the drainage radius does not change the pressure.</li>
+   * <li>{@code NO_FLOW}: closed reservoir. The pressure falls steadily after the boundary is felt, as the reservoir is
+   * emptied.</li>
+   * <li>{@code CONSTANT_PRESSURE}: the initial pressure is kept at the drainage radius, so the well pressure becomes
+   * constant.</li>
+   * </ul>
+   *
+   * <p>
+   * The two bounded types assume a well in the centre of a circle, and need a drainage radius of at least 10 wellbore
+   * radii.
+   * </p>
+   *
+   * @param type boundary type, not null
    * @return this for chaining
    */
   public TransientWellModel setBoundaryType(BoundaryType type) {
-    this.boundaryType = type;
+    this.boundaryType = Objects.requireNonNull(type, "Boundary type can not be null");
     return this;
   }
 

@@ -116,6 +116,33 @@ $$P_D = \frac{2\pi kh(P_i - P_{wf})}{q \mu B}$$
 **Dimensionless Time**:
 $$t_D = \frac{kt}{\phi \mu c_t r_w^2}$$
 
+**Outer boundary**. `setBoundaryType` selects what happens at the drainage radius $r_e$. The well is in the centre of a
+circle. With $r_{eD} = r_e / r_w$ and $t_{De} = t_D / r_{eD}^2$:
+
+| Boundary type | $P_D$ without skin | Late time |
+|---|---|---|
+| `INFINITE` (default) | $\frac{1}{2} E_1\left(\frac{1}{4 t_D}\right)$ | $\frac{1}{2}\left[\ln t_D + 0.80907\right]$ |
+| `NO_FLOW`, $t_{De} \ge 0.05$ | $2 t_{De} + \ln r_{eD} - \frac{3}{4} - 2\sum_n \frac{e^{-\alpha_n^2 t_{De}}}{\alpha_n^2 J_0^2(\alpha_n)}$, $J_1(\alpha_n) = 0$ | $2 t_{De} + \ln r_{eD} - \frac{3}{4}$ |
+| `CONSTANT_PRESSURE`, $t_{De} \ge 0.05$ | $\ln r_{eD} - 2\sum_n \frac{e^{-\beta_n^2 t_{De}}}{\beta_n^2 J_1^2(\beta_n)}$, $J_0(\beta_n) = 0$ | $\ln r_{eD}$ |
+
+Before $t_{De} = 0.05$ the well can not see the boundary, and all three types use the infinite solution.
+
+For `NO_FLOW` the results also have `averagePressure` from the volume balance, where $N_p$ is the net produced volume:
+$$\bar{P} = P_i - \frac{N_p B}{\pi r_e^2 h \phi c_t}$$
+
+**Limits**:
+
+- The well is a line source, so the pressure very early ($t_D$ below about 25) is approximate.
+- The bounded types need $r_e \ge 10 r_w$. Other shapes and wells outside the centre are not covered.
+- Properties are constant. Use a material balance or a simulator when compressibility or viscosity changes much, as for
+  gas at large depletion.
+- Wellbore storage is not modelled.
+- `warnings` in the result tells when the flowing or average pressure would be below zero.
+- The Horner analysis assumes an infinite reservoir. For the bounded types the extrapolated pressure $P^*$ is not the
+  average or boundary pressure, and the result has a warning.
+- `calculateBuildup` needs a rate history that ends with a shut-in (rate 0) after flow. Negative rates give an injection
+  fall-off.
+
 ---
 
 ## 3. Flow Assurance & Hydraulics
