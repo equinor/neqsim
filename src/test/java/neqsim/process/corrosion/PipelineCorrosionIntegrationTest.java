@@ -1,9 +1,12 @@
 package neqsim.process.corrosion;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import neqsim.process.equipment.pipeline.AdiabaticPipe;
 import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
 import neqsim.process.equipment.stream.Stream;
@@ -67,6 +70,10 @@ class PipelineCorrosionIntegrationTest {
     double corrosionRate = pipe.getCorrosionRate();
     assertTrue(corrosionRate > 0.0, "Corrosion rate should be positive for CO2-containing gas");
     assertTrue(corrosionRate < 50.0, "Corrosion rate should be reasonable (< 50 mm/yr)");
+
+    NorsokM506CorrosionRate model = pipe.getMechanicalDesign().getCorrosionModel();
+    assertEquals(model.calculateRev2UnmitigatedRate(model.calculateEquilibriumPH(), model.calculateWallShearStress()),
+        corrosionRate, 1.0e-9);
 
     // Verify material recommendation exists
     String material = pipe.getRecommendedMaterial();
@@ -191,6 +198,13 @@ class PipelineCorrosionIntegrationTest {
     assertNotNull(json, "JSON should not be null");
     assertTrue(json.contains("corrosionAnalysis_NORSOK_M506"), "JSON should contain corrosion analysis section");
     assertTrue(json.contains("materialSelection_NORSOK_M001"), "JSON should contain material selection section");
+    JsonObject report = JsonParser.parseString(json).getAsJsonObject();
+    JsonObject corrosion = report.getAsJsonObject("corrosionAnalysis_NORSOK_M506");
+    assertEquals(mechDesign.getCorrosionRate(), corrosion.get("corrosionRate_mm_per_year").getAsDouble(), 1.0e-9);
+    assertEquals(NorsokM506Rev2Assessment.RATE_MODEL, corrosion.get("rateModel").getAsString());
+    assertEquals(1, corrosion.getAsJsonArray("warnings").size(), "the estimated pH should be reported");
+    assertEquals(NorsokM506CorrosionRate.LEGACY_RATE_MODEL, report.getAsJsonObject("corrosionScreening_deWaardMilliams")
+        .getAsJsonObject("modelInfo").get("rateModel").getAsString());
   }
 
   /**

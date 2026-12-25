@@ -1,7 +1,7 @@
 ---
 name: neqsim-flow-assurance
 description: "Flow assurance patterns for NeqSim. USE WHEN: predicting hydrate, wax, asphaltene, CO2/H2S corrosion (NORSOK M-506), mineral scale and brine mixing, valve scale drift and remediation, sulfur S8 deposition, metal-loss screening, pipeline hydraulics, DNV-RP-F109/F105/F104/F110/F114 screening, water hammer, slug flow, thermal analysis or inhibitor dosing. Code patterns plus the governing standards for every threat."
-last_verified: "2026-12-23"
+last_verified: "2026-12-24"
 ---
 
 # Flow Assurance Analysis with NeqSim
@@ -1429,7 +1429,10 @@ and NORSOK M-506 (Vcorr = Kt * fCO2^0.62 * (S/19)^0.146).
 ### Legacy CO2 corrosion screening from a brine (electrolyte pH + FeCO3 film)
 
 `NorsokM506CorrosionRate` (`neqsim.process.corrosion`) uses de Waard-Milliams screening equations (fugacity, in-situ pH, FeCO3 scaling temperature, wall shear, glycol,
-inhibitor). By default it estimates pH from a CO2-water correlation. To drive it
+inhibitor) in `calculate()`. For a carbon steel rate that is reported as NORSOK M-506, call `assessRev2()` instead: it uses
+the Rev. 2 correlation and lists the pH basis, the inhibitor and glycol factors and range warnings. In eight cases at
+20-120 °C and pH 4.5-6, `calculate()` gave 0.02-1.1 times the Rev. 2 rate (2026-12-24).
+By default the model estimates pH from a CO2-water correlation. To drive it
 from **rigorous electrolyte thermodynamics** instead, use `NorsokM506ElectrolyteBridge`
 — the M-506 analogue of `CO2CorrosionAnalyzer`:
 
@@ -1505,7 +1508,7 @@ Regression test for the fallback: `neqsim.chemicalreactions.AcidGasPHTest`
 ### Per-segment corrosion + scale along a line (PipeSegmentIntegrity)
 
 `PipeSegmentIntegrity` (`neqsim.process.corrosion`) walks a temperature/pressure/
-velocity profile and reports, per segment, the legacy screening corrosion rate AND the
+velocity profile and reports, per segment, the NORSOK M-506 Rev. 2 corrosion rate AND the
 CaCO3 scale saturation, then ranks the worst corrosion and worst scale segments —
 so mitigation can be located along the line. Feed it a run `PipeBeggsAndBrills`:
 
