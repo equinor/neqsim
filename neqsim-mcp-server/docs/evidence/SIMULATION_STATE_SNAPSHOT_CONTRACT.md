@@ -12,7 +12,7 @@ The focused Java regression and packaged STDIO harness exercise:
 - equivalent bounded structure when the same canonical definition is supplied inline or through a registered model handle;
 - deterministic no-change comparison for an identical emitted snapshot;
 - explicit `version: 1.0 -> 1.1` reporting when only snapshot metadata changes;
-- changed pressure, temperature, flow, composition, efficiency and outlet temperature, and renamed or added units, reported with unit, property, old and new value (`StateComparisonTest`);
+- changed pressure, temperature, flow, composition, efficiency and outlet temperature, and renamed or added units, reported with unit, property, old and new value (`McpRunnerContractTest`);
 - fail-closed blank process input, blank first or second comparison input, JSON without a saved state, and states of different kinds;
 - current inventory `1.42 / 20 explicit + 42 contract-tested + 9 confirmed gaps`, with both records retaining applicability, evidence sources and limitations.
 
