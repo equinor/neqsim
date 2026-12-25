@@ -53,42 +53,43 @@ economics, and risk assessment.
 ### Workflow Orchestration
 
 ```java
-FieldDevelopmentWorkflow workflow = new FieldDevelopmentWorkflow("Field Name");
-workflow.setStudyPhase(StudyPhase.FEASIBILITY);
-workflow.setFidelityLevel(FidelityLevel.SCREENING);
+FieldConcept tieback = FieldConcept.builder("Subsea tie-back")
+    .reservoir(ReservoirInput.gasCondensate()
+        .resourceEstimate(30.0, "GSm3")          // in place
+        .recoveryFactor(0.65)
+        .reservoirPressure(350.0)                // bara
+        .reservoirTemperature(95.0).build())     // °C
+    .wells(WellsInput.builder().producerCount(4).ratePerWell(1.5, "MSm3/d").build())
+    .infrastructure(InfrastructureInput.builder()
+        .processingLocation(InfrastructureInput.ProcessingLocation.HOST_PLATFORM)
+        .tiebackLength(25.0).waterDepth(350.0).build())  // km, m
+    .build();
 
-// Set reservoir
-ReservoirInput reservoir = new ReservoirInput();
-reservoir.setFluidType("gas_condensate");
-reservoir.setGIIP(1.5e9);  // Sm3
-reservoir.setReservoirPressure(350.0);  // bara
-reservoir.setReservoirTemperature(95.0);  // °C
-reservoir.setRecoveryFactor(0.65);
-workflow.setReservoirInput(reservoir);
+FieldDevelopmentWorkflow workflow = new FieldDevelopmentWorkflow("Field Name", tieback)
+    .setFidelityLevel(FidelityLevel.SCREENING)
+    .setCountryCode("NO")
+    .setPrices(75.0, 0.30, 0.02)                 // oil USD/bbl, gas USD/Sm3, gas tariff USD/Sm3
+    .setProductionTiming(2030, 20, 5.0, 0.12);   // first year, years, plateau years, decline per year
 
-// Set wells
-WellsInput wells = new WellsInput();
-wells.setNumberOfProducers(4);
-wells.setWaterDepth(350.0);
-wells.setTotalDepth(3800.0);
-workflow.setWellsInput(wells);
-
-// Set infrastructure
-InfrastructureInput infra = new InfrastructureInput();
-infra.setDevelopmentType("subsea_tieback");
-infra.setTiebackDistance(25.0);  // km
-workflow.setInfrastructureInput(infra);
-
-// Run
 WorkflowResult result = workflow.run();
+System.out.println(result.getSummary());         // read the notes: what limits production, what is not sold
 ```
+
+- `result.gasProfile` (Sm3) and `result.oilProfile` (bbl) are volumes **per year**. Never multiply them with 365.
+- Production stops at the recoverable volume: `resourceEstimate` x `recoveryFactor`. Give the volume that belongs to
+  the field. The builder has a default of 25 GSm3.
+- The well rate of an oil concept is oil, and the gas follows from the gas-oil ratio. That gas is sold unless the export
+  type is `STABILIZED_OIL`. Condensate from a gas concept is not included.
+- The investment is 77 % two years before start and 23 % the year before. Change it with `setInvestmentShares`.
+- `DETAILED` with `setReservoir` and `addWell` depletes the `SimpleReservoir`, so the rates follow its pressure. The
+  plateau, the decline rate and the recovery factor are then not used.
 
 ### Key Result Classes
 
 | Class | Key Fields |
 |-------|-----------|
-| `WorkflowResult` | npvMUSD, irrPercent, paybackYears, totalCapexMUSD, totalOpexMUSD, totalPowerMW, co2IntensityKgPerBoe |
-| `ConceptKPIs` | Same as WorkflowResult + concept-level metrics |
+| `WorkflowResult` | npv (MUSD), irr (0-1), paybackYears, breakevenGasPrice, breakevenOilPrice, gasProfile, oilProfile, notes, economicsReport, cashFlowResult, totalPowerMW, co2IntensityKgPerBoe |
+| `ConceptKPIs` | Scores and key figures from `ConceptEvaluator` |
 | `CashFlowResult` | Year-by-year revenue, opex, capex, tax, net_cash_flow, cumulative_dcf |
 
 ---
@@ -98,50 +99,28 @@ WorkflowResult result = workflow.run();
 ### Define Concepts
 
 ```java
-// Concept 1: Subsea tieback to existing platform
-FieldConcept tieback = new FieldConcept("Subsea Tieback");
-tieback.setReservoirInput(reservoir);
-tieback.setWellsInput(wells);
-InfrastructureInput tiebackInfra = new InfrastructureInput();
-tiebackInfra.setDevelopmentType("subsea_tieback");
-tiebackInfra.setTiebackDistance(25.0);
-tiebackInfra.setHostCapacity(50000.0);  // boe/d
-tieback.setInfrastructureInput(tiebackInfra);
-
-// Concept 2: Standalone FPSO
-FieldConcept fpso = new FieldConcept("Standalone FPSO");
-fpso.setReservoirInput(reservoir);
-fpso.setWellsInput(wells);
-InfrastructureInput fpsoInfra = new InfrastructureInput();
-fpsoInfra.setDevelopmentType("fpso");
-fpso.setInfrastructureInput(fpsoInfra);
-
-// Concept 3: Fixed platform
-FieldConcept platform = new FieldConcept("Fixed Platform");
-// ... configure ...
+// Concept 1: the tie-back above. Concept 2: a new platform with the same reservoir and more wells
+FieldConcept platform = FieldConcept.builder("New platform")
+    .reservoir(tieback.getReservoir())
+    .wells(WellsInput.builder().producerCount(6).ratePerWell(1.5, "MSm3/d").build())
+    .infrastructure(InfrastructureInput.builder()
+        .processingLocation(InfrastructureInput.ProcessingLocation.PLATFORM).waterDepth(350.0).build())
+    .build();
 ```
 
-### Batch Evaluation
+### Compare Concepts by Value
 
 ```java
-BatchConceptRunner runner = new BatchConceptRunner();
-runner.addConcept(tieback);
-runner.addConcept(fpso);
-runner.addConcept(platform);
-runner.setFluid(tunedEosFluid);
-runner.setOilPrice(70.0);    // USD/bbl
-runner.setGasPrice(0.30);    // USD/Sm3
-runner.setDiscountRate(0.08);
-
-List<ConceptKPIs> results = runner.runAll();
-
-// Rank by NPV
-DevelopmentOptionRanker ranker = new DevelopmentOptionRanker();
-for (ConceptKPIs kpi : results) {
-    ranker.addOption(kpi);
+List<FieldDevelopmentWorkflow> cases = new ArrayList<>();
+for (FieldConcept concept : Arrays.asList(tieback, platform)) {
+  cases.add(new FieldDevelopmentWorkflow(concept.getName(), concept)
+      .setPrices(75.0, 0.30, 0.02).setProductionTiming(2030, 20, 5.0, 0.12));
 }
-List<ConceptKPIs> ranked = ranker.rankByNPV();
+System.out.println(FieldDevelopmentWorkflow.generateComparisonReport(cases));
 ```
+
+`BatchConceptRunner` gives scores for cost, technology and emissions. Its score does not use production or value, so do
+not use it alone to recommend a concept.
 
 ### Physically Coupled Lifetime Comparison
 
