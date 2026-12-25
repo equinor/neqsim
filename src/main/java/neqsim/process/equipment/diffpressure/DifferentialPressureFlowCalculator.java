@@ -1,5 +1,6 @@
 package neqsim.process.equipment.diffpressure;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -7,14 +8,31 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.DoubleUnaryOperator;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import neqsim.process.measurementdevice.ExpansibilityModel;
+import neqsim.process.measurementdevice.NozzleFlowMeter;
+import neqsim.process.measurementdevice.OrificeFlowMeter;
+import neqsim.process.measurementdevice.OrificeFlowMeter.TappingArrangement;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
 /**
  * Utility for calculating mass flow rates from differential pressure devices using NeqSim thermodynamic properties. The
  * implementation mirrors the calculation logic used in the tilstandomatic flow calculation tool.
+ *
+ * <p>
+ * The orifice (D and D/2 tappings) and nozzle (ISA 1932) options use the ISO 5167 formulas of {@link OrificeFlowMeter}
+ * and {@link NozzleFlowMeter}. The Annubar option uses the equations and sensor constants of the Rosemount 485 Annubar
+ * Flow Handbook (00809-0100-1191, May 2006), Equations 2-3 and 2-6 to 2-8 and Tables 2-6 and 2-7.
+ * </p>
+ *
+ * @author NeqSim Development Team
+ * @version 1.1
  */
 public final class DifferentialPressureFlowCalculator {
+  private static final Logger logger = LogManager.getLogger(DifferentialPressureFlowCalculator.class);
 
   private static final double DEFAULT_STANDARD_PRESSURE_BARA = 1.0125;
   private static final double DEFAULT_STANDARD_TEMPERATURE_K = 273.15 + 15.0;
@@ -22,6 +40,19 @@ public final class DifferentialPressureFlowCalculator {
   private static final double BAR_TO_PA = 1.0e5;
   private static final double CELSIUS_TO_KELVIN = 273.15;
   private static final int CONVERGING_MASS_COUNT_MAX = 100;
+  /** Relative change of the mass flow at which the Reynolds-number iteration stops. */
+  private static final double MASS_FLOW_TOLERANCE = 1.0e-10;
+  /** Largest dp / p1 for which the ISO 5167 expansibility factors are valid. */
+  private static final double MAX_PRESSURE_DROP_RATIO = 0.25;
+
+  /** Annubar 485 constant C1 for sensor sizes 1, 2 and 3. */
+  private static final double[] ANNUBAR_C1 = {-1.515, -1.492, -1.5856};
+  /** Annubar 485 constant C2 for sensor sizes 1, 2 and 3. */
+  private static final double[] ANNUBAR_C2 = {1.4229, 1.4179, 1.3318};
+  /** Annubar 485 probe width in mm for sensor sizes 1, 2 and 3. */
+  private static final double[] ANNUBAR_PROBE_WIDTH_MM = {14.986, 26.924, 49.15};
+  /** Lowest rod Reynolds number for Annubar 485 sensor sizes 1, 2 and 3. */
+  private static final double[] ANNUBAR_MIN_ROD_REYNOLDS = {6000.0, 12500.0, 25000.0};
 
   private static final Map<String, Double> DEFAULT_DISCHARGE_COEFFICIENTS;
 
@@ -49,13 +80,47 @@ public final class DifferentialPressureFlowCalculator {
     private final double[] volumetricFlowM3PerHour;
     private final double[] standardFlowMSm3PerDay;
     private final double[] molecularWeightGPerMol;
+    private final boolean validityChecked;
+    private final List<List<String>> validityViolations;
 
+    /**
+     * Creates a result.
+     *
+     * @param massFlowKgPerHour mass flow in kg/h
+     * @param volumetricFlowM3PerHour actual volumetric flow in m3/h
+     * @param standardFlowMSm3PerDay standard volumetric flow in MSm3/day
+     * @param molecularWeightGPerMol molecular weight in g/mol
+     * @param validityChecked true when the limits of use were checked for this device type
+     * @param validityViolations one list of messages for each point
+     */
     FlowCalculationResult(double[] massFlowKgPerHour, double[] volumetricFlowM3PerHour, double[] standardFlowMSm3PerDay,
-        double[] molecularWeightGPerMol) {
+        double[] molecularWeightGPerMol, boolean validityChecked, List<List<String>> validityViolations) {
       this.massFlowKgPerHour = massFlowKgPerHour;
       this.volumetricFlowM3PerHour = volumetricFlowM3PerHour;
       this.standardFlowMSm3PerDay = standardFlowMSm3PerDay;
       this.molecularWeightGPerMol = molecularWeightGPerMol;
+      this.validityChecked = validityChecked;
+      this.validityViolations = Collections.unmodifiableList(validityViolations);
+    }
+
+    /**
+     * Tells whether the limits of use were checked. They are checked for the types Orifice, Nozzle and Annubar.
+     *
+     * @return true when {@link #getValidityViolations()} covers the limits of use of the device type
+     */
+    public boolean isValidityChecked() {
+      return validityChecked;
+    }
+
+    /**
+     * Gets the limits of use that each point violates, such as Reynolds number, diameter and bore ratio. A point
+     * without a result (NaN) also has a message. An empty list means that nothing was found, which only says something
+     * when {@link #isValidityChecked()} is true.
+     *
+     * @return one unmodifiable list of messages for each point, in the order of the input
+     */
+    public List<List<String>> getValidityViolations() {
+      return validityViolations;
     }
 
     /**
@@ -103,7 +168,9 @@ public final class DifferentialPressureFlowCalculator {
    * @param differentialPressureMbar differential pressure across restriction in mbar
    * @param flowType device type (Venturi, Orifice, ISA1932, V-Cone, DallTube, Annubar, Nozzle, Simplified,
    * Perrys-Orifice)
-   * @param flowData geometry parameters (see individual calculation methods)
+   * @param flowData geometry parameters: pipe diameter and bore, throat or cone diameter in mm, and optionally a
+   * discharge coefficient (Venturi, V-Cone); for the Annubar pipe diameter in mm and sensor size 1, 2 or 3; for
+   * Simplified the flow factor
    * @param components gas component names
    * @param fractions component fractions (mole basis)
    * @param normalizeFractions whether to normalise the composition fractions
@@ -170,8 +237,13 @@ public final class DifferentialPressureFlowCalculator {
       molecularWeightGPerMol[i] = molecularWeight;
     }
 
+    List<List<String>> violations = new ArrayList<>(pressureBarg.length);
+    for (int i = 0; i < pressureBarg.length; i++) {
+      violations.add(new ArrayList<>());
+    }
     double[] calculatedMassFlow = calculateMassFlow(flowType, validatedFlowData, pressurePa, density, viscosity, kappa,
-        dpPa);
+        dpPa, violations);
+    logViolations(flowType, violations);
 
     for (int i = 0; i < pressureBarg.length; i++) {
       massFlowKgPerHour[i] = calculatedMassFlow[i];
@@ -181,7 +253,55 @@ public final class DifferentialPressureFlowCalculator {
     }
 
     return new FlowCalculationResult(massFlowKgPerHour, volumetricFlowM3PerHour, standardFlowMSm3PerDay,
-        molecularWeightGPerMol);
+        molecularWeightGPerMol, isValidityChecked(normaliseFlowType(flowType)), freeze(violations));
+  }
+
+  /**
+   * Tells whether the limits of use are checked for a device type.
+   *
+   * @param flowType normalised device type
+   * @return true for the types with a check
+   */
+  private static boolean isValidityChecked(String flowType) {
+    return "Orifice".equals(flowType) || "Nozzle".equals(flowType) || "Annubar".equals(flowType);
+  }
+
+  /**
+   * Makes the message list of each point unmodifiable.
+   *
+   * @param violations messages for each point
+   * @return new list with unmodifiable lists
+   */
+  private static List<List<String>> freeze(List<List<String>> violations) {
+    List<List<String>> frozen = new ArrayList<>(violations.size());
+    for (List<String> pointViolations : violations) {
+      frozen.add(Collections.unmodifiableList(pointViolations));
+    }
+    return frozen;
+  }
+
+  /**
+   * Writes one warning for a calculation with points outside the limits of use. One line is enough, because a time
+   * series can have many thousand points.
+   *
+   * @param flowType device type as given by the user
+   * @param violations messages for each point
+   */
+  private static void logViolations(String flowType, List<List<String>> violations) {
+    int affectedPoints = 0;
+    String firstMessage = "";
+    for (List<String> pointViolations : violations) {
+      if (!pointViolations.isEmpty()) {
+        if (affectedPoints == 0) {
+          firstMessage = String.join("; ", pointViolations);
+        }
+        affectedPoints++;
+      }
+    }
+    if (affectedPoints > 0) {
+      logger.warn("{}: {} of {} points are outside the limits of use. First: {}", flowType, affectedPoints,
+          violations.size(), firstMessage);
+    }
   }
 
   /**
@@ -192,7 +312,9 @@ public final class DifferentialPressureFlowCalculator {
    * @param differentialPressureMbar differential pressure across restriction in mbar
    * @param flowType device type (Venturi, Orifice, ISA1932, V-Cone, DallTube, Annubar, Nozzle, Simplified,
    * Perrys-Orifice)
-   * @param flowData geometry parameters (see individual calculation methods)
+   * @param flowData geometry parameters: pipe diameter and bore, throat or cone diameter in mm, and optionally a
+   * discharge coefficient (Venturi, V-Cone); for the Annubar pipe diameter in mm and sensor size 1, 2 or 3; for
+   * Simplified the flow factor
    * @return flow calculation result
    */
   public static FlowCalculationResult calculate(double[] pressureBarg, double[] temperatureC,
@@ -257,9 +379,23 @@ public final class DifferentialPressureFlowCalculator {
     system.initPhysicalProperties();
   }
 
+  /**
+   * Selects the equation for the device type and calculates the mass flow for all points.
+   *
+   * @param flowTypeRaw device type as given by the user
+   * @param flowData geometry parameters
+   * @param p upstream pressure in Pa
+   * @param rho density in kg/m3
+   * @param mu viscosity in kg/(m s)
+   * @param kappa isentropic exponent
+   * @param dp differential pressure in Pa
+   * @param violations receives the messages for each point
+   * @return mass flow in kg/h
+   */
   private static double[] calculateMassFlow(String flowTypeRaw, double[] flowData, double[] p, double[] rho,
-      double[] mu, double[] kappa, double[] dp) {
+      double[] mu, double[] kappa, double[] dp, List<List<String>> violations) {
     String flowType = normaliseFlowType(flowTypeRaw);
+    checkGeometry(flowType, flowData);
     double dischargeCoefficient = resolveDischargeCoefficient(flowType, flowData);
 
     double[] result;
@@ -268,7 +404,7 @@ public final class DifferentialPressureFlowCalculator {
       result = calcVenturi(dp, p, rho, kappa, flowData[0] / 1000.0, flowData[1] / 1000.0, dischargeCoefficient);
       break;
     case "Orifice":
-      result = calcOrifice(dp, p, rho, kappa, mu, flowData[0] / 1000.0, flowData[1] / 1000.0);
+      result = calcOrifice(dp, p, rho, kappa, mu, flowData[0], flowData[1], violations);
       break;
     case "V-Cone":
       result = calcVCone(dp, p, rho, kappa, flowData[0] / 1000.0, flowData[1] / 1000.0, dischargeCoefficient);
@@ -277,10 +413,10 @@ public final class DifferentialPressureFlowCalculator {
       result = calcDallTube(dp, p, rho, kappa, flowData[0] / 1000.0, flowData[1] / 1000.0);
       break;
     case "Annubar":
-      result = calcAnnubar(dp, p, rho, kappa, flowData[0], flowData[1]);
+      result = calcAnnubar(dp, p, rho, kappa, mu, flowData[0], flowData[1], violations);
       break;
     case "Nozzle":
-      result = calcNozzle(dp, p, rho, kappa, mu, flowData[0] / 1000.0, flowData[1] / 1000.0);
+      result = calcNozzle(dp, p, rho, kappa, mu, flowData[0], flowData[1], violations);
       break;
     case "Simplified":
       result = calcSimplified(dp, rho, flowData);
@@ -295,6 +431,29 @@ public final class DifferentialPressureFlowCalculator {
     }
 
     return result;
+  }
+
+  /**
+   * Stops when the diameters in flowData can not belong to a real meter.
+   *
+   * @param flowType normalised device type
+   * @param flowData geometry parameters; pipe diameter and bore, throat or cone diameter in mm, or pipe diameter in mm
+   * and sensor size for the Annubar
+   */
+  private static void checkGeometry(String flowType, double[] flowData) {
+    if ("Simplified".equals(flowType)) {
+      return;
+    }
+    if (flowData.length < 2) {
+      throw new IllegalArgumentException("FlowData must have at least two values when FlowType=" + flowType);
+    }
+    if (!(flowData[0] > 0.0) || Double.isInfinite(flowData[0])) {
+      throw new IllegalArgumentException("FlowData[0], the pipe diameter in mm, must be positive: " + flowData[0]);
+    }
+    if (!"Annubar".equals(flowType) && !(flowData[1] > 0.0 && flowData[1] < flowData[0])) {
+      throw new IllegalArgumentException("FlowData[1], the smaller diameter in mm, must be between 0 and the pipe "
+          + "diameter " + flowData[0] + ": " + flowData[1]);
+    }
   }
 
   private static String normaliseFlowType(String flowTypeRaw) {
@@ -350,55 +509,91 @@ public final class DifferentialPressureFlowCalculator {
     return massFlow;
   }
 
-  private static double[] calcOrifice(double[] dp, double[] p, double[] rho, double[] kappa, double[] mu, double D,
-      double d) {
-    double beta = d / D;
-    double beta2 = beta * beta;
-    double beta4 = beta2 * beta2;
-    double beta8 = beta4 * beta4;
-    double L1 = 1.0;
-    double L2 = 0.47;
-    double M2 = 2.0 * L2 / (1.0 - beta);
-    double[] eps = new double[dp.length];
+  /**
+   * Calculates the flow through an orifice plate with D and D/2 tappings, ISO 5167-2.
+   *
+   * @param dp differential pressure in Pa
+   * @param p upstream pressure in Pa
+   * @param rho density in kg/m3
+   * @param kappa isentropic exponent
+   * @param mu viscosity in kg/(m s)
+   * @param pipeDiameterMm pipe diameter in mm
+   * @param boreDiameterMm bore diameter in mm
+   * @param violations receives the messages for each point
+   * @return mass flow in kg/h
+   */
+  private static double[] calcOrifice(double[] dp, double[] p, double[] rho, double[] kappa, double[] mu,
+      double pipeDiameterMm, double boreDiameterMm, List<List<String>> violations) {
+    TappingArrangement taps = TappingArrangement.D_AND_D_HALF;
+    double beta = boreDiameterMm / pipeDiameterMm;
+    DoubleUnaryOperator dischargeCoefficient = reynoldsD -> OrificeFlowMeter.calculateDischargeCoefficient(taps,
+        pipeDiameterMm, beta, reynoldsD);
+    double[] massFlow = new double[dp.length];
     for (int i = 0; i < dp.length; i++) {
-      double pressureRatio = (p[i] - dp[i]) / p[i];
-      eps[i] = 1.0 - (0.351 + 0.256 * beta4 + 0.93 * beta8) * (1.0 - Math.pow(pressureRatio, 1.0 / kappa[i]));
+      double epsilon = ExpansibilityModel.ORIFICE.calculate(dp[i], p[i], beta, kappa[i]);
+      double kgPerSecond = solveMassFlow(dp[i], rho[i], mu[i], epsilon, pipeDiameterMm / 1000.0, beta,
+          dischargeCoefficient, violations.get(i));
+      double reynoldsD = pipeReynoldsNumber(kgPerSecond, mu[i], pipeDiameterMm / 1000.0);
+      violations.get(i).addAll(OrificeFlowMeter.findLimitViolations(taps, pipeDiameterMm, boreDiameterMm, reynoldsD,
+          dp[i] <= MAX_PRESSURE_DROP_RATIO * p[i]));
+      massFlow[i] = kgPerSecond * 3600.0;
     }
+    return massFlow;
+  }
 
-    double[] m = new double[dp.length];
-    for (int i = 0; i < dp.length; i++) {
-      m[i] = 10000.0 / 4.0 * Math.PI * mu[i] * D;
-    }
-
-    int count = 0;
-    while (count < 100) {
-      double maxDiff = 0.0;
-      for (int i = 0; i < dp.length; i++) {
-        double prev = m[i];
-        double ReD = Math.max(4.0 * m[i] / (Math.PI * mu[i] * D), 500.0);
-        double A = Math.pow(19000.0 * beta / ReD, 0.8);
-        double C = 0.5961 + 0.0261 * beta2 - 0.216 * beta8 + 0.000521 * Math.pow(1.0e7 * beta / ReD, 0.7)
-            + (0.0188 + 0.0063 * A) * Math.pow(beta, 3.5) * Math.pow(1.0e7 / ReD, 0.3)
-            + (0.043 + 0.080 * Math.exp(-10.0 * L1) - 0.123 * Math.exp(-7.0 * L1)) * (1.0 - 0.22 * A) * beta4
-                / (1.0 - beta4)
-            - 0.031 * (M2 - 0.8 * Math.pow(M2, 1.1)) * Math.pow(beta, 1.3);
-        if (D < 71.12 / 1000.0) {
-          C += 0.011 * (0.75 - beta) * (2.8 - d / 0.0254);
-        }
-        double rootTerm = Math.sqrt(Math.max(dp[i] * rho[i] * 2.0, 0.0));
-        m[i] = C / Math.sqrt(1.0 - beta4) * eps[i] * Math.PI / 4.0 * d * d * rootTerm;
-        maxDiff = Math.max(maxDiff, Math.abs(m[i] - prev));
+  /**
+   * Solves the ISO 5167-1 flow equation for one point. The discharge coefficient depends on the Reynolds number, which
+   * depends on the flow. The coefficient changes little with the flow, so putting the last flow back into the equation
+   * converges in a few rounds. The stop criterion is relative, because a small meter can have a flow of a few grams per
+   * second.
+   *
+   * @param dp differential pressure in Pa
+   * @param rho density in kg/m3
+   * @param mu viscosity in kg/(m s)
+   * @param epsilon expansibility factor
+   * @param pipeDiameter pipe diameter in m
+   * @param beta diameter ratio
+   * @param dischargeCoefficient discharge coefficient as a function of the pipe Reynolds number
+   * @param violations receives a message when the point has no result or a negative differential pressure
+   * @return mass flow in kg/s, 0.0 when the differential pressure is not positive, NaN when there is no solution
+   */
+  private static double solveMassFlow(double dp, double rho, double mu, double epsilon, double pipeDiameter,
+      double beta, DoubleUnaryOperator dischargeCoefficient, List<String> violations) {
+    if (dp <= 0.0) {
+      if (dp < 0.0) {
+        violations.add("dp = " + dp + " Pa is negative, flow set to zero");
       }
-      if (maxDiff <= 0.01) {
+      return 0.0;
+    }
+    double boreDiameter = beta * pipeDiameter;
+    double flowForUnitCoefficient = epsilon * Math.PI / 4.0 * boreDiameter * boreDiameter
+        * Math.sqrt(2.0 * dp * rho / (1.0 - Math.pow(beta, 4.0)));
+    double massFlow = flowForUnitCoefficient * dischargeCoefficient.applyAsDouble(1.0e6);
+    for (int iteration = 0; iteration < CONVERGING_MASS_COUNT_MAX; iteration++) {
+      double coefficient = dischargeCoefficient.applyAsDouble(pipeReynoldsNumber(massFlow, mu, pipeDiameter));
+      double updatedMassFlow = flowForUnitCoefficient * coefficient;
+      if (!(updatedMassFlow > 0.0) || Double.isInfinite(updatedMassFlow)) {
         break;
       }
-      count++;
+      if (Math.abs(updatedMassFlow - massFlow) <= MASS_FLOW_TOLERANCE * updatedMassFlow) {
+        return updatedMassFlow;
+      }
+      massFlow = updatedMassFlow;
     }
+    violations.add("no flow found that satisfies the flow equation");
+    return Double.NaN;
+  }
 
-    for (int i = 0; i < m.length; i++) {
-      m[i] *= 3600.0;
-    }
-    return m;
+  /**
+   * Calculates the pipe Reynolds number.
+   *
+   * @param massFlow mass flow in kg/s
+   * @param mu viscosity in kg/(m s)
+   * @param pipeDiameter pipe diameter in m
+   * @return Reynolds number, or NaN when there is no flow and hence nothing to check
+   */
+  private static double pipeReynoldsNumber(double massFlow, double mu, double pipeDiameter) {
+    return massFlow > 0.0 ? 4.0 * massFlow / (Math.PI * mu * pipeDiameter) : Double.NaN;
   }
 
   private static double[] calcVCone(double[] dp, double[] p, double[] rho, double[] kappa, double D, double d,
@@ -435,94 +630,88 @@ public final class DifferentialPressureFlowCalculator {
     return massFlow;
   }
 
-  private static double[] calcAnnubar(double[] dp, double[] p, double[] rho, double[] kappa, double D,
-      double elementSize) {
-    double[] massFlow = new double[dp.length];
-    double Y1 = 0.31424;
-    double Y2 = 0.09484;
-    double C1;
-    double C2;
-    double d;
-    if (elementSize == 1) {
-      C1 = -1.515;
-      C2 = 1.0 - 4229.0;
-      d = 1.4986;
-    } else if (elementSize == 2) {
-      C1 = -1.492;
-      C2 = 1.4179;
-      d = 2.6924;
-    } else if (elementSize == 3) {
-      C1 = -1.5856;
-      C2 = 1.3318;
-      d = 4.915;
-    } else {
-      C1 = 1.0;
-      C2 = 1.0;
-      d = 1.0;
+  /**
+   * Calculates the gas flow for an Annubar 485 averaging pitot tube.
+   *
+   * <p>
+   * The probe blocks a part of the pipe area, B = 4 d / (pi D). The flow coefficient K follows from B and two constants
+   * for each sensor size, and does not depend on the Reynolds number. The numerical constant 0.12645 converts to kg/h
+   * from mm and kPa. The thermal expansion factor of the pipe is taken as one.
+   * </p>
+   *
+   * @param dp differential pressure in Pa
+   * @param p upstream pressure in Pa
+   * @param rho density in kg/m3
+   * @param kappa isentropic exponent
+   * @param mu viscosity in kg/(m s)
+   * @param pipeDiameterMm pipe diameter in mm
+   * @param sensorSize sensor size 1, 2 or 3
+   * @param violations receives the messages for each point
+   * @return mass flow in kg/h
+   */
+  private static double[] calcAnnubar(double[] dp, double[] p, double[] rho, double[] kappa, double[] mu,
+      double pipeDiameterMm, double sensorSize, List<List<String>> violations) {
+    if (sensorSize != 1.0 && sensorSize != 2.0 && sensorSize != 3.0) {
+      throw new IllegalArgumentException("FlowData[1] is the Annubar sensor size and must be 1, 2 or 3: " + sensorSize);
     }
-
-    double B = (4.0 * d) / (Math.PI * D);
-    double Fna = 0.12645;
-    double Faa = 1.0;
-    double K = (1.0 - C2 * B) / Math.sqrt(1.0 - C1 * Math.pow(1.0 - C2 * B, 2.0));
-
+    int size = (int) sensorSize - 1;
+    double probeWidthMm = ANNUBAR_PROBE_WIDTH_MM[size];
+    double blockage = 4.0 * probeWidthMm / (Math.PI * pipeDiameterMm);
+    double openFraction = 1.0 - ANNUBAR_C2[size] * blockage;
+    if (!(openFraction > 0.0)) {
+      throw new IllegalArgumentException(
+          "A pipe of " + pipeDiameterMm + " mm is too small for Annubar sensor size " + (size + 1));
+    }
+    double flowCoefficient = openFraction / Math.sqrt(1.0 - ANNUBAR_C1[size] * openFraction * openFraction);
+    double expansionTerm = 0.31424 * (1.0 - blockage) * (1.0 - blockage) - 0.09484;
+    double[] massFlow = new double[dp.length];
     for (int i = 0; i < dp.length; i++) {
-      double hw = dp[i] * 0.0010;
-      double Pf = p[i] / 1000.0;
-      double Y = 1.0 - (Y1 * Math.pow(1.0 - B, 2.0) - Y2) * hw / (Pf * kappa[i]);
-      double C = Fna * K * D * D * Y * Faa * Math.sqrt(rho[i]);
-      massFlow[i] = C * Math.pow(hw, 0.5);
+      if (dp[i] < 0.0) {
+        violations.get(i).add("dp = " + dp[i] + " Pa is negative, flow set to zero");
+      }
+      if (dp[i] <= 0.0) {
+        continue;
+      }
+      double expansion = 1.0 - expansionTerm * dp[i] / (p[i] * kappa[i]);
+      massFlow[i] = 0.12645 * flowCoefficient * pipeDiameterMm * pipeDiameterMm * expansion
+          * Math.sqrt(rho[i] * dp[i] / 1000.0);
+      // Reynolds number with the probe width as length and the mean velocity in the pipe.
+      double rodReynolds = pipeReynoldsNumber(massFlow[i] / 3600.0, mu[i], pipeDiameterMm / 1000.0) * probeWidthMm
+          / pipeDiameterMm;
+      if (!(rodReynolds >= ANNUBAR_MIN_ROD_REYNOLDS[size])) {
+        violations.get(i).add("rod Reynolds number = " + rodReynolds + " below " + ANNUBAR_MIN_ROD_REYNOLDS[size]);
+      }
     }
     return massFlow;
   }
 
-  private static double[] calcNozzle(double[] dp, double[] p, double[] rho, double[] kappa, double[] mu, double D,
-      double d) {
-    double beta = d / D;
-    double beta4 = Math.pow(beta, 4.0);
+  /**
+   * Calculates the flow through an ISA 1932 nozzle, ISO 5167-3.
+   *
+   * @param dp differential pressure in Pa
+   * @param p upstream pressure in Pa
+   * @param rho density in kg/m3
+   * @param kappa isentropic exponent
+   * @param mu viscosity in kg/(m s)
+   * @param pipeDiameterMm pipe diameter in mm
+   * @param throatDiameterMm throat diameter in mm
+   * @param violations receives the messages for each point
+   * @return mass flow in kg/h
+   */
+  private static double[] calcNozzle(double[] dp, double[] p, double[] rho, double[] kappa, double[] mu,
+      double pipeDiameterMm, double throatDiameterMm, List<List<String>> violations) {
+    double beta = throatDiameterMm / pipeDiameterMm;
+    DoubleUnaryOperator dischargeCoefficient = reynoldsD -> NozzleFlowMeter.calculateIsa1932DischargeCoefficient(beta,
+        reynoldsD);
     double[] massFlow = new double[dp.length];
-    double[] m = new double[dp.length];
     for (int i = 0; i < dp.length; i++) {
-      m[i] = 10000.0 / 4.0 * Math.PI * mu[i] * D;
-    }
-
-    int count = 0;
-    while (count < CONVERGING_MASS_COUNT_MAX) {
-      double maxDiff = 0.0;
-      for (int i = 0; i < dp.length; i++) {
-        double tau = p[i] / (p[i] + dp[i]);
-        double k = kappa[i];
-        double tau2k = Math.pow(tau, 2.0 / k);
-        double numerator = k * tau2k / (k - 1.0) * (1.0 - beta4) / (1.0 - beta4 * tau2k)
-            * (1.0 - Math.pow(tau, (k - 1.0) / k)) / (1.0 - tau);
-        double eps = Math.sqrt(Math.max(numerator, 0.0));
-        double ReD = Math.max(4.0 * m[i] / (Math.PI * mu[i] * D), 500.0);
-        double C = 0.99 - 0.2262 * Math.pow(beta, 4.1)
-            - (0.00175 * beta * beta - 0.0033 * Math.pow(beta, 4.15)) * Math.pow(1.0e7 / ReD, 1.15);
-        double rootTerm = Math.sqrt(Math.max(dp[i] * rho[i] * 2.0, 0.0));
-        double newM = C / Math.sqrt(1.0 - beta4) * eps * Math.PI / 4.0 * d * d * rootTerm;
-        if (tau == 1.0) {
-          newM = 0.0;
-        }
-        maxDiff = Math.max(maxDiff, Math.abs(newM - m[i]));
-        m[i] = newM;
-      }
-      if (maxDiff <= 0.01) {
-        break;
-      }
-      count++;
-    }
-
-    if (count == CONVERGING_MASS_COUNT_MAX) {
-      Arrays.fill(m, Double.NaN);
-    }
-
-    for (int i = 0; i < m.length; i++) {
-      if (!Double.isNaN(m[i])) {
-        massFlow[i] = m[i] * 3600.0;
-      } else {
-        massFlow[i] = Double.NaN;
-      }
+      double epsilon = ExpansibilityModel.ISENTROPIC.calculate(dp[i], p[i], beta, kappa[i]);
+      double kgPerSecond = solveMassFlow(dp[i], rho[i], mu[i], epsilon, pipeDiameterMm / 1000.0, beta,
+          dischargeCoefficient, violations.get(i));
+      double reynoldsD = pipeReynoldsNumber(kgPerSecond, mu[i], pipeDiameterMm / 1000.0);
+      violations.get(i).addAll(NozzleFlowMeter.findIsa1932LimitViolations(pipeDiameterMm, throatDiameterMm, reynoldsD,
+          dp[i] <= MAX_PRESSURE_DROP_RATIO * p[i]));
+      massFlow[i] = kgPerSecond * 3600.0;
     }
     return massFlow;
   }
