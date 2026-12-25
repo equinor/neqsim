@@ -446,7 +446,12 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
       }
       // Project missing columns during import. H2 otherwise copies the entire extended table for each ALTER.
       database.execute("DROP TABLE IF EXISTS COMP");
-      database.execute("CREATE TABLE COMP AS SELECT *" + extraColumns + " FROM " + extendedSource);
+      // The PC-SAFT columns of the extended resource are copies of water and methane, not values for the component.
+      // Load zero, which the SAFT models refuse. The update from the standard table below restores the real values.
+      String saftColumns = "mSAFT,sigmaSAFT,epsikSAFT,associationboundingvolume_PCSAFT,associationenergy_PCSAFT";
+      String emptySaftColumns = ", CAST('0' AS VARCHAR) AS " + saftColumns.replace(",", ", CAST('0' AS VARCHAR) AS ");
+      database.execute("CREATE TABLE COMP AS SELECT * EXCEPT (" + saftColumns + ")" + emptySaftColumns + extraColumns
+          + " FROM " + extendedSource);
       // The merge and property updates probe NAME for every standard component. Names need not be unique.
       database.execute("CREATE INDEX COMP_NAME_IDX ON COMP(NAME)");
       database.execute("INSERT INTO COMP (" + names + ") SELECT " + values + " FROM " + source

@@ -228,6 +228,11 @@ thermal conductivities, heat capacities, compressibility factors, and compositio
 
 **Supported EOS models:** `SRK`, `PR`, `CPA`, `GERG2008`, `PCSAFT`, `UMRPRU`, `ECPA`
 
+`PCSAFT` has no association term, so `runFlash` and `getPropertyTable` give a warning
+for water, alcohols, glycols and amines. A component without PC-SAFT parameters gives
+an error in `runFlash`. In `getPropertyTable` its points are left out, and the warning
+names the component.
+
 Use `eos: "ECPA"` (`model: "ECPA"` in the runner JSON) for nonreactive `TP` and
 `hydrateTP` flashes with water. This selects `SystemElectrolyteCPAstatoil`, rule 10
 and multiphase checking. Supply explicit, charge-balanced ions on the same molar

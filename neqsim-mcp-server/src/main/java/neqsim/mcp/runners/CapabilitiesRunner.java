@@ -97,7 +97,7 @@ public class CapabilitiesRunner {
             "PR — Peng-Robinson (general purpose, slightly better liquid density)",
             "CPA — CPA-SRK for associating fluids (water, methanol, glycols, MEG)",
             "GERG2008 — High-accuracy reference EOS for natural gas (ISO 20765)",
-            "PCSAFT — PC-SAFT for polymers and complex molecules",
+            "PCSAFT — PC-SAFT for hydrocarbons, CO2 and polymers (no association: not for water, alcohols, glycols)",
             "UMRPRU — UMR-PRU with Mathias-Copeman alpha function")));
     thermo.add("flashTypes",
         toJsonArray(Arrays.asList("TP — Temperature-Pressure (most common)", "PH — Pressure-Enthalpy",

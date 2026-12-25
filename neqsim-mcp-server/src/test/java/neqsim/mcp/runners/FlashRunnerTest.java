@@ -383,4 +383,31 @@ class FlashRunnerTest {
     assertEquals("error", root.get("status").getAsString());
     assertEquals("MISSING_SPEC", root.getAsJsonArray("errors").get(0).getAsJsonObject().get("code").getAsString());
   }
+
+  /**
+   * PC-SAFT without association warns for water, but not for hydrocarbons and CO2.
+   */
+  @Test
+  void pcSaftWarnsForAssociatingComponents() {
+    String request = "{\"model\":\"PCSAFT\",\"temperature\":{\"value\":20,\"unit\":\"C\"},"
+        + "\"pressure\":{\"value\":10,\"unit\":\"bara\"},\"components\":";
+    JsonObject wet = JsonParser.parseString(FlashRunner.run(request + "{\"methane\":0.9,\"water\":0.1}}"))
+        .getAsJsonObject();
+    assertEquals("warning", wet.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertTrue(wet.getAsJsonArray("warnings").toString().contains("water"));
+    JsonObject dry = JsonParser.parseString(FlashRunner.run(request + "{\"methane\":0.9,\"CO2\":0.1}}"))
+        .getAsJsonObject();
+    assertEquals("passed", dry.getAsJsonObject("qualityGate").get("verdict").getAsString());
+  }
+
+  /**
+   * A component without PC-SAFT parameters gives an error that names it.
+   */
+  @Test
+  void pcSaftRefusesComponentWithoutParameters() {
+    JsonObject root = JsonParser.parseString(FlashRunner.run("{\"model\":\"PCSAFT\",\"temperature\":298.15,"
+        + "\"pressure\":10,\"components\":{\"n-hexane\":0.9,\"cumene\":0.1}}")).getAsJsonObject();
+    assertEquals("error", root.get("status").getAsString());
+    assertTrue(root.toString().contains("cumene"));
+  }
 }

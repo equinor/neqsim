@@ -320,6 +320,8 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
   public void init(double totalNumberOfMoles, int numberOfComponents, int initType, PhaseType pt, double beta) {
     if (initType == 0) {
       initAssociationSchemes(numberOfComponents);
+    } else {
+      SaftSegmentParameterCheck.requireParameters(this, numberOfComponents, "SAFT-VR Mie");
     }
 
     // Note: PhaseEos.init() (via super) calls molarVolume() then Finit() for each component.
