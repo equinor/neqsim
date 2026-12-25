@@ -244,7 +244,7 @@ The bottleneck analysis feature is a powerful tool for optimizing production. By
     *   `GOLDEN_SECTION_SCORE` samples non-monotonic responses using weighted objectives and constraint penalties to guide the search.
     *   `NELDER_MEAD_SCORE` applies a simplex-based heuristic to handle noisy or coupled objectives without assuming monotonicity.
     *   `PARTICLE_SWARM_SCORE` explores the design space with a configurable swarm size/inertia/weights, useful when the objective landscape has multiple peaks.
-    *   `GRADIENT_DESCENT_SCORE` **(New Jan 2026)** uses finite-difference gradients with Armijo line search for smooth multi-variable problems (5-20+ variables).
+    *   `GRADIENT_DESCENT_SCORE` uses finite-difference gradients with a line search for smooth problems with an optimum inside the bounds. With several variables it stops where it meets a hard limit; `getSearchTermination()` is then `HARD_LIMIT`.
 4.  **Diagnostics & reporting**:
     *   Each run keeps an `iterationHistory` with per-iteration utilization snapshots so you can plot trajectories of bottleneck movement and score versus candidate rate to understand convergence.
     *   Use `ProductionOptimizer.buildUtilizationSeries(result.getIterationHistory())` to feed plotting libraries or CSV exports and `formatUtilizationTimeline(...)` to highlight bottlenecks per iteration in Markdown.

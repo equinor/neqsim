@@ -1,6 +1,7 @@
 package neqsim.process.util.optimizer;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -47,6 +48,8 @@ import neqsim.process.processmodel.ProcessSystem;
  * gradients; works well for 2-10 decision variables.</li>
  * <li><b>PARTICLE_SWARM_SCORE</b> - Particle swarm optimization for global search. Good for non-convex problems with
  * multiple local optima.</li>
+ * <li><b>GRADIENT_DESCENT_SCORE</b> - Steepest ascent with finite differences. For smooth problems with an optimum
+ * inside the bounds, or one variable against a hard limit.</li>
  * </ul>
  *
  * <p>
@@ -161,14 +164,15 @@ public class ProductionOptimizer {
      * Steepest ascent with finite-difference gradients and Armijo backtracking line search.
      *
      * <p>
-     * Suitable for multi-variable smooth optimization problems (5-20+ variables). Uses central differences for gradient
-     * estimation and adaptive step-size reduction via Armijo sufficient decrease condition. This is a first-order
-     * method; for faster convergence near the optimum consider using a quasi-Newton method externally.
+     * Suitable for smooth problems with an optimum inside the bounds. The slope comes from central differences, and the
+     * step is a fraction of the range of each variable. With one variable the search also goes up to a hard limit. With
+     * more variables it stops where it meets a hard limit, and {@link OptimizationResult#getSearchTermination()} is
+     * then {@link SearchTermination#HARD_LIMIT}. Use {@link #NELDER_MEAD_SCORE} for such problems.
      * </p>
      *
      * <p>
-     * <strong>Note:</strong> Despite the name, this does NOT use L-BFGS or any Hessian approximation. It is plain
-     * steepest ascent with line search.
+     * <strong>Note:</strong> This is plain steepest ascent with line search. It does not use L-BFGS or any other
+     * approximation of the second derivatives.
      * </p>
      */
     GRADIENT_DESCENT_SCORE
@@ -475,6 +479,8 @@ public class ProductionOptimizer {
     private final double score;
     private final int iterations;
     private final List<IterationRecord> iterationHistory;
+    private SearchTermination searchTermination = SearchTermination.NOT_REPORTED;
+    private boolean startValueReturned = false;
 
     public OptimizationResult(double optimalRate, String rateUnit, Map<String, Double> decisionVariables,
         ProcessEquipmentInterface bottleneck, double bottleneckUtilization, List<UtilizationRecord> utilizationRecords,
@@ -540,6 +546,38 @@ public class ProductionOptimizer {
 
     public List<IterationRecord> getIterationHistory() {
       return iterationHistory;
+    }
+
+    /**
+     * Stores why the search stopped.
+     *
+     * @param termination reason why the search stopped
+     * @param startReturned true when the best point is the start value
+     * @return this result
+     */
+    private OptimizationResult withSearchTermination(SearchTermination termination, boolean startReturned) {
+      this.searchTermination = termination;
+      this.startValueReturned = startReturned;
+      return this;
+    }
+
+    /**
+     * Gets the reason why the search stopped. Only {@link SearchMode#GRADIENT_DESCENT_SCORE} reports it.
+     *
+     * @return termination reason, {@link SearchTermination#NOT_REPORTED} for the other search modes
+     */
+    public SearchTermination getSearchTermination() {
+      return searchTermination;
+    }
+
+    /**
+     * Tells whether the search found nothing better than its start value. That is right when the start value is the
+     * optimum, but it is also what a search without progress gives, so the answer should be checked.
+     *
+     * @return true when the best point is the start value, false also for search modes that do not report it
+     */
+    public boolean isStartValueReturned() {
+      return startValueReturned;
     }
 
     /**
@@ -631,6 +669,7 @@ public class ProductionOptimizer {
       sb.append("    \"feasible\": ").append(feasible).append(",\n");
       sb.append("    \"score\": ").append(score).append(",\n");
       sb.append("    \"iterations\": ").append(iterations).append(",\n");
+      sb.append("    \"searchTermination\": \"").append(searchTermination).append("\",\n");
       sb.append("    \"bottleneckUtilization\": ").append(bottleneckUtilization).append("\n");
       sb.append("  },\n");
       sb.append("  \"iterationHistory\": [\n");
@@ -2434,7 +2473,9 @@ public class ProductionOptimizer {
             selected.getRateUnit(), iterationHistory);
       }
     }
-    return toResult(verifiedPoint[0], selected.getRateUnit(), selected.getIterations(), verified, iterationHistory);
+    return toResult(verifiedPoint[0], selected.getRateUnit(), selected.getIterations(), verified, iterationHistory)
+        .withSearchTermination(selected.getSearchTermination(),
+            selected.isStartValueReturned() && verifiedPoint == selectedPoint);
   }
 
   /**
@@ -3840,17 +3881,16 @@ public class ProductionOptimizer {
   }
 
   /**
-   * Gradient descent search for multi-variable optimization using finite-difference gradients.
+   * Steepest ascent on the composite score, see {@link SteepestAscentSearch}.
    *
    * <p>
-   * Uses Armijo backtracking line search to find a suitable step size. Gradients are approximated via central
-   * differences for better accuracy. The search direction is the negative gradient (steepest ascent since we maximize
-   * feasibility score).
+   * The search works with fractions of the range of each variable. This method translates them to engineering units,
+   * runs the process for each point and reports the best point together with the reason why the search stopped.
    * </p>
    *
    * @param process the process system to optimize
    * @param variables the manipulated variables with bounds
-   * @param config the optimization configuration
+   * @param config the optimization configuration; the tolerance is in the unit of the first variable that can move
    * @param objectives the optimization objectives
    * @param constraints the optimization constraints
    * @param iterationHistory list to record iteration progress
@@ -3859,163 +3899,96 @@ public class ProductionOptimizer {
   private OptimizationResult gradientDescentSearch(ProcessSystem process, List<ManipulatedVariable> variables,
       OptimizationConfig config, List<OptimizationObjective> objectives, List<OptimizationConstraint> constraints,
       List<IterationRecord> iterationHistory) {
-    final int maxCacheSize = config.getMaxCacheSize();
-    Map<String, Evaluation> cache = createLruCacheString(maxCacheSize);
-    int dim = variables.size();
+    Map<String, Evaluation> cache = createLruCacheString(config.getMaxCacheSize());
     String unit = variables.get(0).getUnit() != null ? variables.get(0).getUnit() : config.rateUnit;
 
-    // Initialize at center of bounds (or from warm start if provided)
-    double[] position = new double[dim];
-    double[] scales = new double[dim]; // Scaling for each dimension
-    double[] initialGuess = config.getInitialGuess();
-    for (int j = 0; j < dim; j++) {
-      ManipulatedVariable var = variables.get(j);
+    SteepestAscentSearch.PointEvaluator evaluator = (fractions, candidate) -> {
+      double[] position = positionInRange(fractions, variables);
+      Evaluation evaluation = evaluateCandidate(process, variables, config, objectives, constraints, position, cache);
+      if (candidate) {
+        recordIteration(iterationHistory, position[0], unit, evaluation, isFeasible(evaluation));
+      }
+      return new SteepestAscentSearch.ScoredPoint(fractions, feasibilityScore(evaluation), isFeasible(evaluation));
+    };
+
+    double[] start = startFractions(variables, config.getInitialGuess());
+    double tolerance = config.getTolerance() / firstMovableRange(variables);
+    SteepestAscentSearch.Result found = new SteepestAscentSearch(evaluator, tolerance, config.getMaxIterations(),
+        config.getStagnationIterations()).search(start);
+
+    double[] best = found.getBest().getFractions();
+    boolean startIsBest = Arrays.equals(best, start);
+    if (startIsBest || found.getTermination() != SearchTermination.CONVERGED) {
+      logger.warn("GRADIENT_DESCENT_SCORE: {}{}", found.getTermination().getDescription(),
+          startIsBest ? " The best point is the start value." : "");
+    }
+    double[] position = positionInRange(best, variables);
+    Evaluation evaluation = evaluateCandidate(process, variables, config, objectives, constraints, position, cache);
+    return toResult(position[0], unit, found.getIterations(), evaluation, iterationHistory)
+        .withSearchTermination(found.getTermination(), startIsBest);
+  }
+
+  /**
+   * Translates fractions of the range to engineering units.
+   *
+   * @param fractions position in the range of each variable, from 0 to 1
+   * @param variables variables with bounds
+   * @return position in the unit of each variable
+   */
+  private static double[] positionInRange(double[] fractions, List<ManipulatedVariable> variables) {
+    double[] position = new double[fractions.length];
+    for (int j = 0; j < position.length; j++) {
+      double lower = variables.get(j).getLowerBound();
+      double upper = variables.get(j).getUpperBound();
+      // The upper bound is set directly, because rounding could otherwise leave the point just below it.
+      position[j] = fractions[j] >= 1.0 ? upper : lower + fractions[j] * (upper - lower);
+    }
+    return position;
+  }
+
+  /**
+   * Finds the start point of a gradient search: the initial guess, or the middle of the range without one.
+   *
+   * @param variables variables with bounds
+   * @param initialGuess start values in the unit of each variable, may be null or shorter than the list of variables
+   * @return position in the range of each variable, from 0 to 1
+   * @throws IllegalArgumentException if a bound or a start value is not a finite number, or if the bounds are reversed
+   */
+  private static double[] startFractions(List<ManipulatedVariable> variables, double[] initialGuess) {
+    double[] fractions = new double[variables.size()];
+    for (int j = 0; j < fractions.length; j++) {
+      ManipulatedVariable variable = variables.get(j);
+      double range = variable.getUpperBound() - variable.getLowerBound();
+      if (Double.isNaN(range) || Double.isInfinite(range) || range < 0.0) {
+        throw new IllegalArgumentException("Variable '" + variable.getName() + "' needs finite bounds in rising order");
+      }
+      fractions[j] = 0.5;
       if (initialGuess != null && j < initialGuess.length) {
-        position[j] = Math.max(var.getLowerBound(), Math.min(var.getUpperBound(), initialGuess[j]));
-      } else {
-        position[j] = 0.5 * (var.getLowerBound() + var.getUpperBound());
+        if (Double.isNaN(initialGuess[j]) || Double.isInfinite(initialGuess[j])) {
+          throw new IllegalArgumentException("Initial guess for '" + variable.getName() + "' must be a finite number");
+        }
+        fractions[j] = (initialGuess[j] - variable.getLowerBound()) / range;
       }
-      scales[j] = var.getUpperBound() - var.getLowerBound();
+      // Equal bounds fix the variable. At fraction 0 the search sees no slope for it and leaves it alone.
+      fractions[j] = range == 0.0 ? 0.0 : Math.max(0.0, Math.min(1.0, fractions[j]));
     }
+    return fractions;
+  }
 
-    Evaluation currentEval = evaluateCandidate(process, variables, config, objectives, constraints, position, cache);
-    recordIteration(iterationHistory, position[0], unit, currentEval,
-        currentEval.utilizationWithinLimits() && currentEval.hardOk());
-
-    double bestScore = feasibilityScore(currentEval);
-    double[] bestPosition = position.clone();
-    Evaluation bestEval = currentEval;
-
-    // Gradient descent parameters
-    double epsilon = Math.max(config.getTolerance() * 0.001, 1e-8); // Finite difference step
-    double armijoC = 1e-4; // Armijo condition parameter
-    double initialStepSize = 0.1; // Initial step size (fraction of scale)
-    double minStepSize = 1e-10; // Minimum step size before termination
-    double gradientTolerance = 1e-10; // Minimum gradient norm to continue
-
-    // Stagnation detection
-    int stagnationCount = 0;
-    int stagnationLimit = config.getStagnationIterations();
-    double previousBestScore = bestScore;
-
-    int iteration = 0;
-    while (iteration < config.getMaxIterations()) {
-      // Compute gradient via central differences
-      double[] gradient = new double[dim];
-      for (int j = 0; j < dim; j++) {
-        ManipulatedVariable var = variables.get(j);
-        double h = epsilon * scales[j];
-
-        double[] posPlus = position.clone();
-        double[] posMinus = position.clone();
-        posPlus[j] = Math.min(var.getUpperBound(), position[j] + h);
-        posMinus[j] = Math.max(var.getLowerBound(), position[j] - h);
-
-        Evaluation evalPlus = evaluateCandidate(process, variables, config, objectives, constraints, posPlus, cache);
-        Evaluation evalMinus = evaluateCandidate(process, variables, config, objectives, constraints, posMinus, cache);
-
-        double actualH = posPlus[j] - posMinus[j];
-        if (actualH > 1e-12) {
-          gradient[j] = (feasibilityScore(evalPlus) - feasibilityScore(evalMinus)) / actualH;
-        } else {
-          gradient[j] = 0.0;
-        }
-      }
-
-      // Normalize gradient and compute search direction (steepest ascent)
-      double gradNorm = 0.0;
-      for (int j = 0; j < dim; j++) {
-        gradNorm += gradient[j] * gradient[j] * scales[j] * scales[j];
-      }
-      gradNorm = Math.sqrt(gradNorm);
-
-      if (gradNorm < gradientTolerance) {
-        // Gradient is too small, we're at a stationary point
-        iteration++; // Count the gradient computation as an iteration
-        break;
-      }
-
-      // Armijo backtracking line search
-      double stepSize = initialStepSize;
-      double currentScore = feasibilityScore(currentEval);
-      double[] newPosition = new double[dim];
-      Evaluation newEval = null;
-      boolean stepAccepted = false;
-
-      while (stepSize > minStepSize) {
-        // Compute new position
-        for (int j = 0; j < dim; j++) {
-          ManipulatedVariable var = variables.get(j);
-          double step = stepSize * scales[j] * gradient[j] / gradNorm;
-          newPosition[j] = Math.max(var.getLowerBound(), Math.min(var.getUpperBound(), position[j] + step));
-        }
-
-        newEval = evaluateCandidate(process, variables, config, objectives, constraints, newPosition, cache);
-        recordIteration(iterationHistory, newPosition[0], unit, newEval,
-            newEval.utilizationWithinLimits() && newEval.hardOk());
-
-        double newScore = feasibilityScore(newEval);
-
-        // Armijo condition: sufficient increase
-        double expectedIncrease = armijoC * stepSize * gradNorm;
-        if (newScore >= currentScore + expectedIncrease) {
-          stepAccepted = true;
-          break;
-        }
-
-        // Reduce step size
-        stepSize *= 0.5;
-      }
-
-      if (!stepAccepted) {
-        // Line search failed, try smaller initial step next iteration
-        initialStepSize *= 0.5;
-        if (initialStepSize < minStepSize) {
-          iteration++; // Count this as an iteration
-          break; // Can't make progress
-        }
-        iteration++;
-        continue;
-      }
-
-      // Track change before updating position
-      double maxChange = 0.0;
-      for (int j = 0; j < dim; j++) {
-        maxChange = Math.max(maxChange, Math.abs(newPosition[j] - position[j]) / scales[j]);
-      }
-
-      // Update position
-      position = newPosition.clone();
-      currentEval = newEval;
-
-      // Track best solution
-      double score = feasibilityScore(currentEval);
-      if (score > bestScore) {
-        bestScore = score;
-        bestPosition = position.clone();
-        bestEval = currentEval;
-      }
-
-      iteration++;
-
-      // Check for stagnation
-      if (bestScore > previousBestScore + config.getTolerance()) {
-        stagnationCount = 0;
-        previousBestScore = bestScore;
-      } else {
-        stagnationCount++;
-        if (stagnationCount >= stagnationLimit) {
-          break; // Early termination due to stagnation
-        }
-      }
-
-      // Check convergence
-      if (maxChange < config.getTolerance() / scales[0]) {
-        break;
+  /**
+   * Finds the range that belongs to the tolerance of the configuration.
+   *
+   * @param variables variables with bounds
+   * @return range of the first variable whose bounds differ, or 1 when all variables are fixed
+   */
+  private static double firstMovableRange(List<ManipulatedVariable> variables) {
+    for (ManipulatedVariable variable : variables) {
+      double range = variable.getUpperBound() - variable.getLowerBound();
+      if (range > 0.0) {
+        return range;
       }
     }
-
-    return toResult(bestPosition[0], unit, iteration, bestEval, iterationHistory);
+    return 1.0;
   }
 
   private void sortSimplexByScore(double[][] simplex, Evaluation[] evaluations) {
