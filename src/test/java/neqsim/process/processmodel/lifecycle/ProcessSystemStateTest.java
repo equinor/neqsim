@@ -6,11 +6,15 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.File;
+import java.util.Arrays;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import neqsim.process.equipment.compressor.Compressor;
+import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.Stream;
+import neqsim.process.processmodel.ProcessModel;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
@@ -401,5 +405,33 @@ public class ProcessSystemStateTest {
 
     assertEquals(50.0, fresh.getUnit("separator").getMinimumFlow(), 1e-12);
     assertTrue(fresh.getUnit("separator").isLockedInactive());
+  }
+
+  @Test
+  void compareNamesTheChangedArea() {
+    ProcessModel plant = new ProcessModel();
+    plant.add("inlet", process);
+    ProcessSystem export = new ProcessSystem();
+    Stream gas = new Stream("gas", ((Stream) process.getUnit("feed")).getFluid().clone());
+    Compressor compressor = new Compressor("K1", gas);
+    compressor.setOutletPressure(40.0);
+    export.add(gas);
+    export.add(compressor);
+    plant.add("export", export);
+    plant.run();
+    ProcessModelState before = ProcessModelState.fromProcessModel(plant);
+    plant.run();
+    assertFalse(ProcessModelState.compare(before, ProcessModelState.fromProcessModel(plant)).hasChanges());
+
+    compressor.setOutletPressure(50.0);
+    export.add(new Cooler("E1", compressor.getOutletStream()));
+    plant.run();
+    ProcessModelState.ModelDiff diff = ProcessModelState.compare(before,
+        ProcessModelState.fromJson(ProcessModelState.fromProcessModel(plant).toJson()));
+
+    assertEquals(Arrays.asList("export::E1"), diff.getAddedEquipment());
+    assertTrue(diff.getRemovedEquipment().isEmpty());
+    assertEquals("40.0 -> 50.0", diff.getModifiedParameters().get("export::K1.outletPressure"));
+    assertTrue(diff.getChanges().stream().allMatch(change -> "export::K1".equals(change.getEquipment())));
   }
 }

@@ -1244,7 +1244,7 @@ ms.saveToFile("plant_v1.json");
 
 // Version diff
 ProcessModelState.ModelDiff diff = ProcessModelState.compare(v1, v2);
-// diff.getModifiedParameters(), diff.getAddedEquipment(), diff.getRemovedEquipment()
+// diff.getChanges() (unit, property, old and new value), diff.getAddedEquipment(), diff.getRemovedEquipment()
 
 // Compressed bytes for API transfer
 byte[] bytes = ms.toCompressedBytes();

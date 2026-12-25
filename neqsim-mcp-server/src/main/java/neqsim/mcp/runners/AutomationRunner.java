@@ -434,9 +434,16 @@ public class AutomationRunner {
       return errorJson("compareSimulationStates", "INPUT_ERROR", "Second state JSON is null or empty");
     }
     try {
-      ProcessModelState state1 = ProcessModelState.fromJson(stateJson1);
-      ProcessModelState state2 = ProcessModelState.fromJson(stateJson2);
-      ProcessModelState.ModelDiff diff = ProcessModelState.compare(state1, state2);
+      String kind = stateKind(stateJson1);
+      if (kind == null || !kind.equals(stateKind(stateJson2))) {
+        return errorJson("compareSimulationStates", "INPUT_ERROR",
+            "Supply two states of the same kind, both with 'equipmentStates' or both with 'processStates'. "
+                + "Use the 'state' field from saveSimulationState");
+      }
+      ProcessModelState.ModelDiff diff = "processStates".equals(kind)
+          ? ProcessModelState.compare(ProcessModelState.fromJson(stateJson1), ProcessModelState.fromJson(stateJson2))
+          : ProcessSystemState.compare(ProcessSystemState.fromJson(stateJson1),
+              ProcessSystemState.fromJson(stateJson2));
 
       JsonObject result = new JsonObject();
       result.addProperty("status", "success");
@@ -457,12 +464,31 @@ public class AutomationRunner {
         modified.addProperty(entry.getKey(), entry.getValue());
       }
       diffObj.add("modifiedParameters", modified);
+      diffObj.add("changes", GSON.toJsonTree(diff.getChanges()));
       result.add("diff", diffObj);
       return standardResponse(result, "compareSimulationStates", "simulation state comparison",
           "Simulation states compared");
     } catch (Exception e) {
       return errorJson("compareSimulationStates", "ERROR", "Failed to compare states: " + e.getMessage());
     }
+  }
+
+  /**
+   * Finds out what a saved state describes.
+   *
+   * @param stateJson state as JSON
+   * @return {@code equipmentStates} for one process, {@code processStates} for a plant model, or null for other JSON
+   */
+  private static String stateKind(String stateJson) {
+    JsonElement state = JsonParser.parseString(stateJson);
+    if (state.isJsonObject()) {
+      for (String kind : new String[] {"equipmentStates", "processStates"}) {
+        if (state.getAsJsonObject().has(kind) && !state.getAsJsonObject().get(kind).isJsonNull()) {
+          return kind;
+        }
+      }
+    }
+    return null;
   }
 
   /**
