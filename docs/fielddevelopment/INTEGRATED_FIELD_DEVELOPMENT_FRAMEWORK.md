@@ -58,6 +58,17 @@ workflow.setProcessSystem(fullProcessModel);
 workflow.setMonteCarloIterations(1000);
 ```
 
+Production and cash flow in the workflow:
+
+- `WorkflowResult.gasProfile` (Sm3) and `oilProfile` (barrels) are volumes per calendar year.
+- The rate per well and the number of wells give the shape of the profile. Production stops when the recoverable volume
+  of the concept (resource estimate times recovery factor) is produced.
+- For an oil field the gas follows from the gas-oil ratio. It is not sold when the export type is `STABILIZED_OIL`.
+- With `setReservoir` and `addWell` at `DETAILED` level, the `SimpleReservoir` is depleted step by step, and each well is
+  solved at the falling reservoir pressure. The reservoir and wells that you give are not changed.
+- The investment is spread over the years before first production with `setInvestmentShares`. The default is 77 % and 23 %.
+- `WorkflowResult.notes` tells what limits the production and what is left out of the cash flow.
+
 | Study Phase | Typical Fidelity | NeqSim Features Used |
 |-------------|------------------|---------------------|
 | Discovery | SCREENING | PVT lab simulation, volumetrics, analogs |

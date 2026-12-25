@@ -3,19 +3,25 @@ package neqsim.process.fielddevelopment.workflow;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.reservoir.SimpleReservoir;
+import neqsim.process.equipment.reservoir.Well;
 import neqsim.process.equipment.reservoir.WellSystem;
 import neqsim.process.fielddevelopment.concept.FieldConcept;
+import neqsim.process.fielddevelopment.concept.InfrastructureInput;
+import neqsim.process.fielddevelopment.concept.OilEquivalent;
+import neqsim.process.fielddevelopment.concept.ReservoirInput;
 import neqsim.process.fielddevelopment.economics.CashFlowEngine;
 import neqsim.process.fielddevelopment.economics.ProductionProfileGenerator;
 import neqsim.process.fielddevelopment.economics.SensitivityAnalyzer;
 import neqsim.process.fielddevelopment.evaluation.ConceptEvaluator;
 import neqsim.process.fielddevelopment.facility.FacilityConfig;
+import neqsim.process.fielddevelopment.screening.ConceptProduction;
 import neqsim.process.fielddevelopment.screening.EconomicsEstimator;
 import neqsim.process.fielddevelopment.screening.EmissionsTracker;
 import neqsim.process.fielddevelopment.screening.FlowAssuranceScreener;
@@ -89,7 +95,7 @@ import neqsim.thermo.system.SystemInterface;
  * workflow.setFidelityLevel(FidelityLevel.DETAILED);
  * workflow.setMonteCarloIterations(1000);
  * result = workflow.run();
- * System.out.println("NPV P50: " + result.getNpvP50() + " MUSD");
+ * System.out.println("NPV P50: " + result.npvP50 + " MUSD");
  * }</pre>
  *
  * @author ESOL
@@ -102,6 +108,7 @@ import neqsim.thermo.system.SystemInterface;
  */
 public class FieldDevelopmentWorkflow implements Serializable {
   private static final long serialVersionUID = 1000L;
+  private static final double SECONDS_PER_DAY = 24.0 * 3600.0;
 
   /**
    * Fidelity level for the workflow.
@@ -161,10 +168,14 @@ public class FieldDevelopmentWorkflow implements Serializable {
   private double plateauYears = 5;
   private double declineRate = 0.12;
 
+  /** Share of the investment in each year before first production. The last value is for the year just before. */
+  private double[] investmentShares = {1.0 / 1.3, 0.3 / 1.3};
+
   // Prices
   private double oilPrice = 75.0; // USD/bbl
   private double gasPrice = 0.30; // USD/Sm3
   private double gasTariff = 0.02; // USD/Sm3
+  private double oilTariff = 2.0; // USD/bbl, the default of CashFlowEngine
 
   // Mechanical design and emissions
   private boolean runMechanicalDesign = true;
@@ -542,6 +553,44 @@ public class FieldDevelopmentWorkflow implements Serializable {
     return this;
   }
 
+  /**
+   * Sets the transport tariff for oil.
+   *
+   * @param tariff oil transport tariff in USD/bbl
+   * @return this for chaining
+   */
+  public FieldDevelopmentWorkflow setOilTariff(double tariff) {
+    this.oilTariff = tariff;
+    return this;
+  }
+
+  /**
+   * Sets how the investment is spread over the years before first production.
+   *
+   * <p>
+   * The default is 77 % two years before first production and 23 % the year before.
+   * </p>
+   *
+   * @param shares share of the investment in each year, in time order. The last value is for the year just before first
+   * production. The sum must be 1
+   * @return this for chaining
+   * @throws IllegalArgumentException if a share is negative or the sum is not 1
+   */
+  public FieldDevelopmentWorkflow setInvestmentShares(double... shares) {
+    double sum = 0.0;
+    for (double share : shares) {
+      if (!(share >= 0.0)) {
+        throw new IllegalArgumentException("A share of the investment can not be negative: " + share);
+      }
+      sum += share;
+    }
+    if (Math.abs(sum - 1.0) > 1.0e-6) {
+      throw new IllegalArgumentException("The shares of the investment must add up to 1, but the sum is " + sum);
+    }
+    this.investmentShares = shares.clone();
+    return this;
+  }
+
   // ============================================================================
   // EXECUTION METHODS
   // ============================================================================
@@ -596,38 +645,205 @@ public class FieldDevelopmentWorkflow implements Serializable {
     EconomicsEstimator estimator = new EconomicsEstimator(countryCode);
     result.economicsReport = estimator.quickEstimate(concept);
 
-    // 3. Generate production profile (Arps decline)
-    ProductionProfileGenerator gen = new ProductionProfileGenerator();
-    double peakRate = concept.getWells().getRatePerWellSm3d();
-    int wellCount = concept.getWells().getProducerCount();
-    double totalPeakRate = peakRate * wellCount;
+    // 3. Production profile from the well rates of the concept
+    ConceptProduction plateau = ConceptProduction.of(concept);
+    forecastFromWellRates(result, plateau.getGasSm3PerDay(), plateau.getOilSm3PerDay());
 
-    result.gasProfile = gen.generateFullProfile(totalPeakRate, 1, (int) plateauYears, declineRate,
-        ProductionProfileGenerator.DeclineType.EXPONENTIAL, firstProductionYear, fieldLifeYears);
+    // 4. Cash flow and key figures
+    calculateCashFlow(result);
 
-    // 4. Cash flow analysis
+    return result;
+  }
+
+  /**
+   * Makes the production profile from the plateau rates of all wells.
+   *
+   * <p>
+   * The wells give the shape: one year of ramp-up, the plateau and then an exponential decline. The recoverable volume
+   * gives the end: production stops in the year when the sum reaches it. For an oil field the calculation is done for
+   * the oil, and the associated gas follows in a fixed ratio. For a gas field it is the other way round.
+   * </p>
+   *
+   * @param result workflow result that gets the profiles and the notes
+   * @param gasSm3PerDay plateau rate of gas in Sm3/d
+   * @param oilSm3PerDay plateau rate of oil in Sm3/d
+   */
+  private void forecastFromWellRates(WorkflowResult result, double gasSm3PerDay, double oilSm3PerDay) {
+    boolean oilField = ConceptProduction.of(concept).isOilConcept();
+    double oilBarrelsPerDay = OilEquivalent.oilSm3ToBarrels(oilSm3PerDay);
+    double mainRate = oilField ? oilBarrelsPerDay : gasSm3PerDay;
+    double otherRate = oilField ? gasSm3PerDay : oilBarrelsPerDay;
+    result.notes.clear();
+
+    Map<Integer, Double> mainProfile = new LinkedHashMap<Integer, Double>();
+    if (mainRate > 0.0) {
+      mainProfile = new ProductionProfileGenerator().generateFullProfile(mainRate, 1, (int) plateauYears, declineRate,
+          ProductionProfileGenerator.DeclineType.EXPONENTIAL, firstProductionYear, fieldLifeYears);
+      mainProfile = limitToRecoverableVolume(result, mainProfile, oilField);
+    }
+    Map<Integer, Double> otherProfile = mainRate > 0.0 && otherRate > 0.0
+        ? ProductionProfileGenerator.scaleProfile(mainProfile, otherRate / mainRate)
+        : new LinkedHashMap<Integer, Double>();
+
+    result.oilProfile = oilField ? mainProfile : otherProfile;
+    result.gasProfile = oilField ? otherProfile : mainProfile;
+  }
+
+  /**
+   * Stops a production profile when the recoverable volume is produced.
+   *
+   * <p>
+   * The volume comes from the {@link SimpleReservoir} when there is one, and otherwise from the concept. The recovery
+   * factor always comes from the concept.
+   * </p>
+   *
+   * @param result workflow result that gets a note on what limits the production
+   * @param profile yearly production in barrels for an oil field and Sm3 for a gas field
+   * @param oilField true for an oil field
+   * @return profile that is not above the recoverable volume
+   */
+  private Map<Integer, Double> limitToRecoverableVolume(WorkflowResult result, Map<Integer, Double> profile,
+      boolean oilField) {
+    ReservoirInput input = concept.getReservoir();
+    double recoverable = Double.NaN;
+    if (reservoir != null && input != null) {
+      double inPlace = oilField ? OilEquivalent.oilSm3ToBarrels(reservoir.getOilInPlace("Sm3"))
+          : reservoir.getGasInPlace("Sm3");
+      recoverable = inPlace * input.getRecoveryFactor();
+    } else if (input != null) {
+      recoverable = oilField ? input.getRecoverableOilBarrels() : input.getRecoverableGasSm3();
+    }
+
+    String mainProduct = oilField ? "oil" : "gas";
+    if (Double.isNaN(recoverable)) {
+      result.notes.add("The production is not checked against the reservoir, because the recoverable " + mainProduct
+          + " volume is not known.");
+      return profile;
+    }
+    String volume = oilField ? String.format("%.1f MMbbl", recoverable / 1.0e6)
+        : String.format("%.2f GSm3", recoverable / 1.0e9);
+    if (ProductionProfileGenerator.calculateCumulativeProduction(profile) > recoverable) {
+      result.notes
+          .add("Production stops when the recoverable " + mainProduct + " volume of " + volume + " is produced.");
+      return ProductionProfileGenerator.capProfileToCumulativeLimit(profile, recoverable);
+    }
+    result.notes.add("The wells do not produce all of the recoverable " + mainProduct + " volume of " + volume
+        + " in the field life.");
+    return profile;
+  }
+
+  /**
+   * Calculates the cash flow from the yearly production, and the key figures that follow from it.
+   *
+   * @param result workflow result with investment and production profiles
+   * @return the cash flow engine, for sensitivity analysis
+   */
+  private CashFlowEngine calculateCashFlow(WorkflowResult result) {
     CashFlowEngine engine = new CashFlowEngine(countryCode);
-    engine.setCapex(result.economicsReport.getTotalCapexMUSD(), firstProductionYear - 2);
-    engine.addCapex(result.economicsReport.getTotalCapexMUSD() * 0.3, firstProductionYear - 1);
+    double investment = result.economicsReport.getTotalCapexMUSD();
+    for (int i = 0; i < investmentShares.length; i++) {
+      engine.addCapex(investment * investmentShares[i], firstProductionYear - investmentShares.length + i);
+    }
     engine.setOpexPercentOfCapex(0.04);
     engine.setOilPrice(oilPrice);
     engine.setGasPrice(gasPrice);
     engine.setGasTariff(gasTariff);
+    engine.setOilTariff(oilTariff);
 
-    // Set production profile
-    for (Map.Entry<Integer, Double> entry : result.gasProfile.entrySet()) {
-      engine.addAnnualProduction(entry.getKey(), 0, entry.getValue() * 365, 0);
-    }
+    boolean oilField = ConceptProduction.of(concept).isOilConcept();
+    result.gasSold = !oilField || exportsGas();
+    engine.setProductionProfile(result.oilProfile, result.gasSold ? result.gasProfile : null, null);
 
     result.cashFlowResult = engine.calculate(discountRate);
-
-    // 5. Calculate KPIs
     result.npv = result.cashFlowResult.getNpv();
     result.irr = result.cashFlowResult.getIrr();
     result.paybackYears = result.cashFlowResult.getPaybackYears();
-    result.breakevenGasPrice = engine.calculateBreakevenGasPrice(discountRate);
 
-    return result;
+    boolean produces = !result.gasProfile.isEmpty() || !result.oilProfile.isEmpty();
+    calculateBreakevenPrice(result, engine, oilField, produces);
+    addCashFlowNotes(result, oilField, produces);
+    return engine;
+  }
+
+  /**
+   * Finds the price of the main product that gives zero net present value.
+   *
+   * <p>
+   * The engine searches up to a highest price and returns that price when it is still too low. The value is therefore
+   * checked with a new calculation, and is NaN when no price in the range is high enough.
+   * </p>
+   *
+   * @param result workflow result that gets the price
+   * @param engine cash flow engine with all inputs
+   * @param oilField true for an oil field
+   * @param produces true if there is production
+   */
+  private void calculateBreakevenPrice(WorkflowResult result, CashFlowEngine engine, boolean oilField,
+      boolean produces) {
+    result.breakevenGasPrice = 0.0;
+    result.breakevenOilPrice = 0.0;
+    double price = Double.NaN;
+    if (produces) {
+      price = oilField ? engine.calculateBreakevenOilPrice(discountRate)
+          : engine.calculateBreakevenGasPrice(discountRate);
+      // Slightly above the found price, because the search stops within a tolerance on either side
+      double upperPrice = oilField ? price + 0.1 : price + 0.001;
+      CashFlowEngine check = engine.copy();
+      check.setOilPrice(oilField ? upperPrice : oilPrice);
+      check.setGasPrice(oilField ? gasPrice : upperPrice);
+      if (check.calculateNPV(discountRate) < 0.0) {
+        result.notes.add(String.format(oilField ? "The breakeven oil price is above %.0f USD/bbl."
+            : "The breakeven gas price is above %.2f USD/Sm3.", price));
+        price = Double.NaN;
+      }
+    }
+    if (oilField) {
+      result.breakevenOilPrice = price;
+    } else {
+      result.breakevenGasPrice = price;
+    }
+  }
+
+  /**
+   * Checks if the concept exports gas.
+   *
+   * @return false when the only product is stabilized oil
+   */
+  private boolean exportsGas() {
+    return concept.getInfrastructure() == null
+        || concept.getInfrastructure().getExportType() != InfrastructureInput.ExportType.STABILIZED_OIL;
+  }
+
+  /**
+   * Tells the user which products are left out of the cash flow, and which tariff is used.
+   *
+   * @param result workflow result that gets the notes
+   * @param oilField true for an oil field
+   * @param produces true if there is production
+   */
+  private void addCashFlowNotes(WorkflowResult result, boolean oilField, boolean produces) {
+    addNote(result, !produces, "There is no production, so the cash flow has only costs.");
+    addNote(result, oilField && !result.gasSold && !result.gasProfile.isEmpty(),
+        "The associated gas is not sold, because the export type of the concept is STABILIZED_OIL.");
+    addNote(result, !result.oilProfile.isEmpty(),
+        "The oil transport tariff is " + oilTariff + " USD/bbl. Change it with setOilTariff.");
+    addNote(result,
+        concept.getReservoir() != null
+            && concept.getReservoir().getFluidType() == ReservoirInput.FluidType.GAS_CONDENSATE && wells.isEmpty(),
+        "Condensate is not included, because the concept gives only the gas rate of the wells.");
+  }
+
+  /**
+   * Adds a note that is not there already.
+   *
+   * @param result workflow result
+   * @param applies true to add the note
+   * @param note text of the note
+   */
+  private static void addNote(WorkflowResult result, boolean applies, String note) {
+    if (applies && !result.notes.contains(note)) {
+      result.notes.add(note);
+    }
   }
 
   /**
@@ -651,15 +867,23 @@ public class FieldDevelopmentWorkflow implements Serializable {
 
     // 3. If wells provided, use actual well performance
     if (!wells.isEmpty()) {
-      double totalRate = 0;
+      double gasSm3PerDay = 0.0;
+      double oilSm3PerDay = 0.0;
+      List<String> unsolvedWells = new ArrayList<String>();
       for (WellSystem well : wells) {
         well.run();
-        totalRate += well.getOperatingFlowRate("Sm3/day");
+        if (!well.isOperatingPointConverged()) {
+          unsolvedWells.add(well.getName());
+        }
+        // The rate of a well is for the whole stream. The well stream at standard conditions gives gas and oil.
+        Well surfaceVolumes = new Well(well.getName() + " at standard conditions");
+        surfaceVolumes.setStream(well.getOutletStream());
+        gasSm3PerDay += surfaceVolumes.getStdGasProduction() * SECONDS_PER_DAY;
+        oilSm3PerDay += surfaceVolumes.getStdOilProduction() * SECONDS_PER_DAY;
       }
-      // Recalculate production profile with actual well rates
-      ProductionProfileGenerator gen = new ProductionProfileGenerator();
-      result.gasProfile = gen.generateFullProfile(totalRate, 1, (int) plateauYears, declineRate,
-          ProductionProfileGenerator.DeclineType.EXPONENTIAL, firstProductionYear, fieldLifeYears);
+      forecastFromWellRates(result, gasSm3PerDay, oilSm3PerDay);
+      addNote(result, !unsolvedWells.isEmpty(),
+          "These wells have no exact solution for the flow rate, so the production is uncertain: " + unsolvedWells);
     }
 
     // 4. If facility config provided, use detailed costs
@@ -677,22 +901,7 @@ public class FieldDevelopmentWorkflow implements Serializable {
     }
 
     // 6. Recalculate economics with updated data
-    CashFlowEngine engine = new CashFlowEngine(countryCode);
-    engine.setCapex(result.economicsReport.getTotalCapexMUSD(), firstProductionYear - 2);
-    engine.addCapex(result.economicsReport.getTotalCapexMUSD() * 0.3, firstProductionYear - 1);
-    engine.setOpexPercentOfCapex(0.04);
-    engine.setOilPrice(oilPrice);
-    engine.setGasPrice(gasPrice);
-    engine.setGasTariff(gasTariff);
-
-    for (Map.Entry<Integer, Double> entry : result.gasProfile.entrySet()) {
-      engine.addAnnualProduction(entry.getKey(), 0, entry.getValue() * 365, 0);
-    }
-
-    result.cashFlowResult = engine.calculate(discountRate);
-    result.npv = result.cashFlowResult.getNpv();
-    result.irr = result.cashFlowResult.getIrr();
-    result.paybackYears = result.cashFlowResult.getPaybackYears();
+    calculateCashFlow(result);
 
     // 7. Subsea analysis if applicable
     if (runSubseaAnalysis && concept.isSubseaTieback()) {
@@ -711,6 +920,11 @@ public class FieldDevelopmentWorkflow implements Serializable {
     // Start with conceptual
     WorkflowResult result = runConceptual();
     result.fidelityLevel = FidelityLevel.DETAILED;
+
+    // The reservoir comes first, because the emissions per barrel depend on the production
+    if (reservoir != null && (!wells.isEmpty() || !reservoir.getOutletStreams().isEmpty())) {
+      runReservoirDepletion(result);
+    }
 
     // 1. If subsea system provided, run detailed subsea simulation
     if (subseaSystem != null && runSubseaAnalysis) {
@@ -762,29 +976,12 @@ public class FieldDevelopmentWorkflow implements Serializable {
       calculateConceptEmissions(result);
     }
 
-    // 2. If reservoir provided, run depletion
-    if (reservoir != null) {
-      // Generate time-varying production profile from reservoir model
-      result.gasProfile = runReservoirDepletion(reservoir, wells);
-    }
-
     // 3. Monte Carlo analysis
-    CashFlowEngine engine = new CashFlowEngine(countryCode);
-    engine.setCapex(result.economicsReport.getTotalCapexMUSD(), firstProductionYear - 2);
-    engine.addCapex(result.economicsReport.getTotalCapexMUSD() * 0.3, firstProductionYear - 1);
-    engine.setOpexPercentOfCapex(0.04);
-    engine.setOilPrice(oilPrice);
-    engine.setGasPrice(gasPrice);
-    engine.setGasTariff(gasTariff);
-
-    for (Map.Entry<Integer, Double> entry : result.gasProfile.entrySet()) {
-      engine.addAnnualProduction(entry.getKey(), 0, entry.getValue() * 365, 0);
-    }
-
-    result.cashFlowResult = engine.calculate(discountRate);
+    CashFlowEngine engine = calculateCashFlow(result);
 
     SensitivityAnalyzer analyzer = new SensitivityAnalyzer(engine, discountRate);
     analyzer.setGasPriceDistribution(gasPrice * 0.7, gasPrice * 1.3);
+    analyzer.setOilPriceDistribution(oilPrice * 0.7, oilPrice * 1.3);
     analyzer.setCapexDistribution(result.economicsReport.getTotalCapexMUSD() * 0.8,
         result.economicsReport.getTotalCapexMUSD() * 1.2);
     analyzer.setProductionFactorDistribution(0.8, 1.2);
@@ -792,12 +989,9 @@ public class FieldDevelopmentWorkflow implements Serializable {
     result.monteCarloResult = analyzer.monteCarloAnalysis(monteCarloIterations);
     result.tornadoResult = analyzer.tornadoAnalysis(0.20);
 
-    result.npv = result.cashFlowResult.getNpv();
     result.npvP10 = result.monteCarloResult.getNpvP10();
     result.npvP50 = result.monteCarloResult.getNpvP50();
     result.npvP90 = result.monteCarloResult.getNpvP90();
-    result.irr = result.cashFlowResult.getIrr();
-    result.paybackYears = result.cashFlowResult.getPaybackYears();
 
     return result;
   }
@@ -906,32 +1100,20 @@ public class FieldDevelopmentWorkflow implements Serializable {
   }
 
   /**
-   * Runs reservoir depletion with wells to generate production profile.
+   * Replaces the production profiles with a depletion of the reservoir model.
    *
-   * @param res the reservoir to deplete
-   * @param wellList the list of wells producing from the reservoir
-   * @return map of year to annual production rate in Sm3/day
+   * @param result workflow result that gets the profiles and the notes
    */
-  private Map<Integer, Double> runReservoirDepletion(SimpleReservoir res, List<WellSystem> wellList) {
-    Map<Integer, Double> profile = new HashMap<>();
-
-    // Simple implementation - can be enhanced
-    for (int year = firstProductionYear; year < firstProductionYear + fieldLifeYears; year++) {
-      double totalRate = 0;
-
-      // Run each well at current reservoir pressure
-      for (WellSystem well : wellList) {
-        well.run();
-        totalRate += well.getOperatingFlowRate("Sm3/day");
-      }
-
-      profile.put(year, totalRate);
-
-      // Deplete reservoir for one year
-      // res.runDepletion(365.0);
-    }
-
-    return profile;
+  private void runReservoirDepletion(WorkflowResult result) {
+    ReservoirDepletionForecast forecast = new ReservoirDepletionForecast(reservoir, wells,
+        ConceptProduction.of(concept).isOilConcept());
+    forecast.run(firstProductionYear, fieldLifeYears);
+    result.gasProfile = forecast.getGasProfile();
+    result.oilProfile = forecast.getOilProfile();
+    result.notes.clear();
+    result.notes.add("The production is from the reservoir model. The plateau, the decline rate and the recovery factor"
+        + " of the concept are not used.");
+    result.notes.addAll(forecast.getNotes());
   }
 
   // ============================================================================
@@ -942,7 +1124,7 @@ public class FieldDevelopmentWorkflow implements Serializable {
    * Creates a quick screening workflow for a gas tieback.
    *
    * @param name project name
-   * @param giipGSm3 gas initially in place (GSm3)
+   * @param giipGSm3 gas initially in place (GSm3). 70 % of it can be produced
    * @param tiebackKm tieback distance (km)
    * @param wellCount number of wells
    * @param ratePerWellMSm3d rate per well (MSm3/d)
@@ -951,7 +1133,10 @@ public class FieldDevelopmentWorkflow implements Serializable {
    */
   public static FieldDevelopmentWorkflow quickGasTieback(String name, double giipGSm3, double tiebackKm, int wellCount,
       double ratePerWellMSm3d, String countryCode) {
-    FieldConcept concept = FieldConcept.gasTieback(name, tiebackKm, wellCount, ratePerWellMSm3d);
+    FieldConcept standard = FieldConcept.gasTieback(name, tiebackKm, wellCount, ratePerWellMSm3d);
+    FieldConcept concept = FieldConcept.builder(name)
+        .reservoir(ReservoirInput.richGas().resourceEstimate(giipGSm3, "GSm3").build()).wells(standard.getWells())
+        .infrastructure(standard.getInfrastructure()).build();
     return new FieldDevelopmentWorkflow(name, concept).setCountryCode(countryCode)
         .setFidelityLevel(FidelityLevel.SCREENING);
   }
@@ -960,7 +1145,7 @@ public class FieldDevelopmentWorkflow implements Serializable {
    * Creates a quick screening workflow for oil development.
    *
    * @param name project name
-   * @param stoiipMMbbl stock tank oil initially in place (MMbbl)
+   * @param stoiipMMbbl stock tank oil initially in place (MMbbl). 45 % of it can be produced
    * @param wellCount number of wells
    * @param ratePerWellBopd rate per well (bopd)
    * @param countryCode tax jurisdiction
@@ -968,7 +1153,11 @@ public class FieldDevelopmentWorkflow implements Serializable {
    */
   public static FieldDevelopmentWorkflow quickOilDevelopment(String name, double stoiipMMbbl, int wellCount,
       double ratePerWellBopd, String countryCode) {
-    FieldConcept concept = FieldConcept.oilDevelopment(name, wellCount, ratePerWellBopd, 0.1);
+    double waterCut = 0.1;
+    FieldConcept standard = FieldConcept.oilDevelopment(name, wellCount, ratePerWellBopd, waterCut);
+    FieldConcept concept = FieldConcept.builder(name)
+        .reservoir(ReservoirInput.blackOil().waterCut(waterCut).resourceEstimate(stoiipMMbbl, "MMbbl").build())
+        .wells(standard.getWells()).infrastructure(standard.getInfrastructure()).build();
     return new FieldDevelopmentWorkflow(name, concept).setCountryCode(countryCode)
         .setFidelityLevel(FidelityLevel.SCREENING);
   }
@@ -1102,15 +1291,14 @@ public class FieldDevelopmentWorkflow implements Serializable {
 
     result.annualCO2eKtonnes = annualCO2eKg / 1e6; // Convert kg to ktonnes
 
-    // Calculate CO2 intensity (kg/boe)
-    // Use gas production from profile if available
-    if (result.gasProfile != null && !result.gasProfile.isEmpty()) {
-      double peakRateSm3d = result.gasProfile.values().stream().mapToDouble(Double::doubleValue).max().orElse(0);
-      double annualGasSm3 = peakRateSm3d * 365;
-      double annualBoe = annualGasSm3 / 163.0; // 163 Sm3 gas = 1 boe
-      if (annualBoe > 0) {
-        result.co2IntensityKgPerBoe = annualCO2eKg / annualBoe;
-      }
+    // CO2 per barrel of oil equivalent in the year with the highest production
+    double highestBoePerYear = 0.0;
+    for (Map.Entry<Integer, Double> gas : result.gasProfile.entrySet()) {
+      double oilBarrels = result.oilProfile.getOrDefault(gas.getKey(), 0.0);
+      highestBoePerYear = Math.max(highestBoePerYear, oilBarrels + OilEquivalent.gasSm3ToBoe(gas.getValue()));
+    }
+    if (highestBoePerYear > 0.0) {
+      result.co2IntensityKgPerBoe = annualCO2eKg / highestBoePerYear;
     }
 
     // Build emission breakdown
