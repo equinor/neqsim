@@ -909,8 +909,17 @@ The six-argument overload is an opt-in multicomponent contract. Its finite posit
 internal-energy tolerance decides whether the ordinary optimized VU iterate is accepted or the
 detached recovery and constant-volume polish continue. It uses the same phase-summed
 `SystemInterface.getInternalEnergy()` value that equipment validates and never changes the
-specified volume or energy. Specialized pure-component VU paths reject a non-default explicit
-tolerance with an unsupported-operation diagnostic rather than silently ignoring it.
+specified volume or energy. The pure EOS-CG solver rejects a non-default explicit tolerance with
+an unsupported-operation diagnostic. The solver for other pure components always closes both
+specifications to 1e-7 and rejects only a tighter tolerance.
+
+**Pure components.** A pure fluid is either in one phase, with independent pressure and
+temperature, or boiling, where the pressure follows from the temperature. `VUflashSingleComp`
+solves the first case with a Newton iteration on pressure and temperature, and the second along
+the saturation line. There the energy gives the vapour fraction at each pressure, and the volume
+decides the pressure. A state is returned only when it is stable and has the specified volume and
+energy. Otherwise the flash throws an `IllegalStateException` and resets pressure and temperature.
+There is no solid phase in this flash: an energy that needs dry ice or ice gives the exception.
 
 **Example - Dynamic depressurization:**
 ```java

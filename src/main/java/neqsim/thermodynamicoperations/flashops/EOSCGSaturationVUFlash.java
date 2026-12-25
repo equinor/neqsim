@@ -2,17 +2,29 @@ package neqsim.thermodynamicoperations.flashops;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
-/** Solves a pure two-phase VU state along the supplied model's saturation line. */
+/**
+ * Solves a pure two-phase VU state along the saturation line of the supplied model. Used for EOS-CG and for all other
+ * equations of state.
+ */
 final class EOSCGSaturationVUFlash {
   private static final Logger logger = LogManager.getLogger(EOSCGSaturationVUFlash.class);
   private static final int SATURATION_SCAN_INTERVALS = 32;
   private static final int LOCAL_SCAN_INTERVALS = 24;
+  private static final int SECOND_SCAN_INTERVALS = 64;
   private static final int MAXIMUM_ROOT_ITERATIONS = 80;
+  private static final int MAXIMUM_SECANT_ITERATIONS = 12;
+  /** Largest relative change of the pressure in one secant step. */
+  private static final double MAXIMUM_SECANT_PRESSURE_CHANGE = 0.3;
+  private static final int MAXIMUM_POLISH_STEPS = 3;
+  /** Difference between the logarithms of the two fugacity coefficients that counts as equilibrium. */
+  private static final double POLISHED_FUGACITY_GAP = 1.0e-12;
+  private static final double MAXIMUM_POLISH_TEMPERATURE_CHANGE = 1.0e-4;
 
   private final SystemInterface system;
   private final double targetVolume;
@@ -56,56 +68,131 @@ final class EOSCGSaturationVUFlash {
     }
 
     Candidate[] bracket = findBracket(lowerPressureBar, upperPressureBar, targetMolarVolume, targetMolarEnergy);
-    if (bracket == null) {
-      return false;
-    }
-    Candidate solution = refineBracket(bracket[0], bracket[1], targetMolarVolume, targetMolarEnergy);
+    Candidate solution = bracket == null ? null
+        : refineBracket(bracket[0], bracket[1], targetMolarVolume, targetMolarEnergy);
     if (solution == null || !solution.physical) {
+      solution = searchAllSignChanges(lowerPressureBar, upperPressureBar, targetMolarVolume, targetMolarEnergy);
+    }
+    if (solution == null) {
       return false;
     }
+    return accept(solution);
+  }
 
+  /**
+   * Tell whether the wanted state lies between saturated liquid and saturated gas at the pressure of the system.
+   *
+   * <p>
+   * At one pressure the wanted energy gives a vapour fraction. A fraction from 0 to 1 is inside the envelope. So is a
+   * wanted volume between the saturated volumes, because a homogeneous fluid can not have it.
+   * </p>
+   *
+   * @return {@code true} inside the envelope, {@code false} outside it or when no saturated state exists at the
+   * pressure
+   */
+  boolean isInsideEnvelopeAtCurrentPressure() {
+    double pressure = system.getPressure();
+    if (!isBelowCriticalPressure(pressure)) {
+      return false;
+    }
+    double moles = system.getTotalNumberOfMoles();
+    double molarVolume = targetVolume / moles;
+    Candidate candidate = evaluate(pressure, molarVolume, targetInternalEnergy / moles);
+    if (candidate == null) {
+      return false;
+    }
+    double tolerance = PureComponentVUSpecification.ACCEPTED_RESIDUAL * molarVolume;
+    return candidate.physical
+        || molarVolume > candidate.liquidVolume + tolerance && molarVolume < candidate.gasVolume - tolerance;
+  }
+
+  /**
+   * Find the boiling state with a secant iteration that starts at the pressure of the system.
+   *
+   * <p>
+   * At every trial pressure the energy gives the vapour fraction, and that fraction gives a volume. The volume varies
+   * smoothly with pressure also where the fraction is a little below 0 or above 1. Such trials are used as steps on the
+   * way, which is needed when a liquid has just started to boil, but never as an answer.
+   * </p>
+   *
+   * @return {@code true} only for a two-phase solution meeting both specifications
+   */
+  boolean solveNearCurrentPressure() {
+    double moles = system.getTotalNumberOfMoles();
+    double volume = targetVolume / moles;
+    double energy = targetInternalEnergy / moles;
+    Candidate previous = evaluate(system.getPressure(), volume, energy);
+    if (previous == null) {
+      return false;
+    }
+    if (withinVolumeTolerance(previous, volume)) {
+      return accept(previous);
+    }
+    // A small change of the pressure gives the first slope of the volume along the saturation line.
+    double pressure = previous.pressureBar * (1.0 + Math.copySign(1.0e-5, previous.volumeResidual));
+    for (int iteration = 0; iteration < MAXIMUM_SECANT_ITERATIONS && isBelowCriticalPressure(pressure); iteration++) {
+      Candidate trial = evaluate(pressure, volume, energy);
+      if (trial == null) {
+        return false;
+      }
+      if (withinVolumeTolerance(trial, volume)) {
+        return accept(trial);
+      }
+      double residualChange = trial.volumeResidual - previous.volumeResidual;
+      if (residualChange == 0.0) {
+        return false;
+      }
+      double step = -trial.volumeResidual * (trial.pressureBar - previous.pressureBar) / residualChange;
+      double largestStep = MAXIMUM_SECANT_PRESSURE_CHANGE * trial.pressureBar;
+      pressure = trial.pressureBar + Math.max(-largestStep, Math.min(largestStep, step));
+      previous = trial;
+    }
+    return false;
+  }
+
+  private boolean isBelowCriticalPressure(double pressureBar) {
+    double triplePressureBar = Math.max(0.0, system.getPhase(0).getComponent(0).getTriplePointPressure());
+    return pressureBar > triplePressureBar && pressureBar < system.getPhase(0).getComponent(0).getPC();
+  }
+
+  private boolean accept(Candidate solution) {
     apply(solution);
     validateSpecifications();
     return true;
   }
 
   /**
-   * Refine a pure-fluid energy split near the previous transient pressure. The saturation calculation uses the supplied
-   * system's EOS. Secant trials use clones and the existing bracket search handles ill-conditioned steps.
+   * Slower second search along the whole saturation line.
    *
-   * @return true only for a two-phase solution meeting both specifications
+   * <p>
+   * The first search takes equal steps in pressure and only trusts trials with a vapour fraction from 0 to 1. That
+   * misses solutions close to the triple point, and wet gas or boiling liquid where such a fraction exists only in a
+   * narrow pressure range. This search takes equal pressure ratios and follows every change of sign. A solution counts
+   * only when its own vapour fraction is from 0 to 1.
+   * </p>
+   *
+   * @param lowerPressureBar lowest pressure in bara
+   * @param upperPressureBar highest pressure in bara
+   * @param targetMolarVolume wanted molar volume
+   * @param targetMolarEnergy wanted molar internal energy
+   * @return the solution, or {@code null} when there is none
    */
-  boolean solveFromCurrentPressure() {
-    double moles = system.getTotalNumberOfMoles();
-    double volume = targetVolume / moles;
-    double energy = targetInternalEnergy / moles;
-    double previousPressure = system.getPressure();
-    double previousResidual = system.getVolume() / moles - volume;
-    // A small relative perturbation estimates dV/dP along the saturation
-    // curve at fixed U. Limit local iterations before the bracketed solve.
-    double pressure = previousPressure * (1.0 + Math.copySign(1.0e-5, previousResidual));
-    double criticalPressure = system.getPhase(0).getComponent(0).getPC();
-    double triplePressure = Math.max(0.0, system.getPhase(0).getComponent(0).getTriplePointPressure());
-    for (int iteration = 0; iteration < 5 && pressure > triplePressure && pressure < criticalPressure; iteration++) {
-      Candidate trial = evaluate(pressure, volume, energy);
-      if (trial == null || !trial.physical) {
-        break;
+  private Candidate searchAllSignChanges(double lowerPressureBar, double upperPressureBar, double targetMolarVolume,
+      double targetMolarEnergy) {
+    double pressureRatio = Math.pow(upperPressureBar / lowerPressureBar, 1.0 / SECOND_SCAN_INTERVALS);
+    Candidate previous = null;
+    for (int interval = 0; interval <= SECOND_SCAN_INTERVALS; interval++) {
+      double pressureBar = Math.min(upperPressureBar, lowerPressureBar * Math.pow(pressureRatio, interval));
+      Candidate candidate = evaluate(pressureBar, targetMolarVolume, targetMolarEnergy);
+      if (previous != null && candidate != null && residualSignChanged(previous, candidate)) {
+        Candidate solution = refineBracket(previous, candidate, targetMolarVolume, targetMolarEnergy);
+        if (solution != null && solution.physical) {
+          return solution;
+        }
       }
-      if (withinVolumeTolerance(trial, volume)) {
-        apply(trial);
-        validateSpecifications();
-        return true;
-      }
-      double difference = trial.volumeResidual - previousResidual;
-      if (difference == 0.0) {
-        break;
-      }
-      double nextPressure = pressure - trial.volumeResidual * (pressure - previousPressure) / difference;
-      previousPressure = pressure;
-      previousResidual = trial.volumeResidual;
-      pressure = nextPressure;
+      previous = candidate;
     }
-    return solve();
+    return null;
   }
 
   private Candidate[] findBracket(double lowerPressureBar, double upperPressureBar, double targetMolarVolume,
@@ -178,6 +265,9 @@ final class EOSCGSaturationVUFlash {
     Candidate bestPhysicalCandidate = closerPhysicalCandidate(lowerCandidate, upperCandidate);
     for (int iteration = 0; iteration < MAXIMUM_ROOT_ITERATIONS; iteration++) {
       double pressureBar = 0.5 * (lowerCandidate.pressureBar + upperCandidate.pressureBar);
+      if (pressureBar == lowerCandidate.pressureBar || pressureBar == upperCandidate.pressureBar) {
+        break;
+      }
       Candidate candidate = evaluate(pressureBar, targetMolarVolume, targetMolarEnergy);
       if (candidate == null) {
         Candidate lowerBoundary = refineCandidateBoundary(lowerCandidate, pressureBar, targetMolarVolume,
@@ -261,10 +351,12 @@ final class EOSCGSaturationVUFlash {
       boolean physical = vaporFraction >= 0.0 && vaporFraction <= 1.0;
       double molarVolume = vaporFraction * gasPhase.getMolarVolume()
           + (1.0 - vaporFraction) * liquidPhase.getMolarVolume();
-      if (!Double.isFinite(molarVolume) || molarVolume <= 0.0) {
+      // Far outside the envelope the extrapolated volume can be negative. It is still a useful step for the search.
+      if (!Double.isFinite(molarVolume) || physical && molarVolume <= 0.0) {
         return null;
       }
-      return new Candidate(pressureBar, vaporFraction, molarVolume - targetMolarVolume, physical);
+      return new Candidate(pressureBar, vaporFraction, molarVolume - targetMolarVolume, physical,
+          liquidPhase.getMolarVolume(), gasPhase.getMolarVolume());
     } catch (Exception exception) {
       logger.debug("Pure-component saturation candidate failed at {} bar", pressureBar, exception);
       return null;
@@ -303,6 +395,47 @@ final class EOSCGSaturationVUFlash {
     targetSystem.setPressure(pressureBar);
     new ThermodynamicOperations(targetSystem).bubblePointTemperatureFlash();
     targetSystem.init(3);
+    polishSaturationTemperature(targetSystem);
+  }
+
+  /**
+   * Remove the last small error in the boiling temperature.
+   *
+   * <p>
+   * The bubble point flash stops at a relative temperature change of about 1e-8. The volume of a mostly liquid state is
+   * so sensitive to it that the secant iteration would then see noise instead of a smooth curve. At equilibrium the
+   * fugacity coefficients of gas and liquid are equal, and their logarithmic difference changes with temperature by
+   * {@code -(Hgas - Hliquid) / (R T^2)}, which gives a Newton step.
+   * </p>
+   *
+   * @param targetSystem system with gas and liquid close to equilibrium. The state is kept when a step does not help.
+   */
+  private static void polishSaturationTemperature(SystemInterface targetSystem) {
+    double fugacityGap = logFugacityGap(targetSystem);
+    for (int step = 0; step < MAXIMUM_POLISH_STEPS && Math.abs(fugacityGap) > POLISHED_FUGACITY_GAP; step++) {
+      double temperature = targetSystem.getTemperature();
+      double heatOfVaporization = targetSystem.getPhase(0).getEnthalpy("J/mol")
+          - targetSystem.getPhase(1).getEnthalpy("J/mol");
+      double temperatureStep = fugacityGap * ThermodynamicConstantsInterface.R * temperature * temperature
+          / heatOfVaporization;
+      if (!(Math.abs(temperatureStep) < MAXIMUM_POLISH_TEMPERATURE_CHANGE * temperature)) {
+        return;
+      }
+      targetSystem.setTemperature(temperature + temperatureStep);
+      targetSystem.init(3);
+      double newFugacityGap = logFugacityGap(targetSystem);
+      if (!(Math.abs(newFugacityGap) < Math.abs(fugacityGap))) {
+        targetSystem.setTemperature(temperature);
+        targetSystem.init(3);
+        return;
+      }
+      fugacityGap = newFugacityGap;
+    }
+  }
+
+  private static double logFugacityGap(SystemInterface targetSystem) {
+    return Math.log(targetSystem.getPhase(0).getComponent(0).getFugacityCoefficient()
+        / targetSystem.getPhase(1).getComponent(0).getFugacityCoefficient());
   }
 
   private static int phaseIndex(SystemInterface targetSystem, PhaseType phaseType) {
@@ -352,12 +485,17 @@ final class EOSCGSaturationVUFlash {
     private final double vaporFraction;
     private final double volumeResidual;
     private final boolean physical;
+    private final double liquidVolume;
+    private final double gasVolume;
 
-    private Candidate(double pressureBar, double vaporFraction, double volumeResidual, boolean physical) {
+    private Candidate(double pressureBar, double vaporFraction, double volumeResidual, boolean physical,
+        double liquidVolume, double gasVolume) {
       this.pressureBar = pressureBar;
       this.vaporFraction = vaporFraction;
       this.volumeResidual = volumeResidual;
       this.physical = physical;
+      this.liquidVolume = liquidVolume;
+      this.gasVolume = gasVolume;
     }
   }
 }

@@ -18,6 +18,9 @@ public class VUflash extends Flash {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Largest relative error in volume and energy of an accepted result. */
+  private static final double SPECIFICATION_TOLERANCE = 1.0e-6;
+
   double Uspec = 0;
   double Vspec = 0;
   Flash pHFlash;
@@ -86,8 +89,22 @@ public class VUflash extends Flash {
         // System.out.println("pressure " + system.getPressure());
       } while ((Math.abs(err) > 1e-10 && iterations < 1000) || iterations < 7);
     }
-    // System.out.println("enthalpy end " + system.getEnthalpy());
-    // System.out.println("iterations " + iterations);
+    checkSpecifications();
+  }
+
+  /**
+   * Stop when the last iterate does not have the wanted volume and energy, so that it is never taken as the answer.
+   *
+   * @throws IllegalStateException if the volume or the energy differs from its specification
+   */
+  private void checkSpecifications() {
+    system.init(3);
+    double volumeError = Math.abs(system.getVolume() - Vspec) / Math.abs(Vspec);
+    double energyError = Math.abs(system.getInternalEnergy() - Uspec) / Math.max(1.0, Math.abs(Uspec));
+    if (!(volumeError <= SPECIFICATION_TOLERANCE) || !(energyError <= SPECIFICATION_TOLERANCE)) {
+      throw new IllegalStateException("VU flash did not converge: relative error " + volumeError + " in volume and "
+          + energyError + " in internal energy");
+    }
   }
 
   /** {@inheritDoc} */
