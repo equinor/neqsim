@@ -1921,8 +1921,7 @@ public final class SchemaCatalog {
     schema.put("type", "object");
 
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
-    properties.put("equipmentType",
-        enumProp("Equipment type to size", Arrays.asList("separator", "compressor", "heatExchanger", "pipe")));
+    properties.put("equipmentType", enumProp("Equipment type to size", Arrays.asList("separator", "compressor")));
     properties.put("model", enumProp("Thermodynamic model", Arrays.asList("SRK", "PR", "CPA", "GERG2008")));
     properties.put("temperature_C", numberProp("Operating temperature (C)"));
     properties.put("pressure_bara", numberProp("Operating pressure (bara)"));
@@ -1937,16 +1936,18 @@ public final class SchemaCatalog {
 
     Map<String, Object> flowRate = new LinkedHashMap<String, Object>();
     flowRate.put("type", "object");
-    flowRate.put("description", "Flow rate with value and unit");
+    flowRate.put("description",
+        "Flow rate with value and unit, such as kg/hr, kg/sec, tonnes/hr, Sm3/hr, MSm3/day or mole/sec");
     properties.put("flowRate", flowRate);
 
     properties.put("orientation", enumProp("Separator orientation", Arrays.asList("horizontal", "vertical")));
     properties.put("liquidRetentionTime_min", numberProp("Liquid retention time (minutes)"));
-    properties.put("outletPressure_bara", numberProp("Compressor outlet pressure (bara)"));
-    properties.put("polytropicEfficiency", numberProp("Compressor polytropic efficiency (0-1)"));
+    properties.put("outletPressure_bara",
+        numberProp("Compressor outlet pressure (bara), required for a compressor and above the inlet pressure"));
+    properties.put("polytropicEfficiency", numberProp("Compressor polytropic efficiency, above 0 and at most 1"));
 
     schema.put("properties", properties);
-    schema.put("required", Arrays.asList("equipmentType", "components"));
+    schema.put("required", Arrays.asList("equipmentType", "components", "temperature_C", "pressure_bara", "flowRate"));
 
     return GSON.toJson(schema);
   }
