@@ -406,20 +406,18 @@ where μ_JT is the Joule-Thomson coefficient
 
 ### 3. Friction Heating
 
-Viscous dissipation adds energy to the fluid:
+Friction turns pressure into heat inside the fluid. The enthalpy does not change, so the flash
+at the lower pressure and the same enthalpy already contains the friction heat. Water in an
+adiabatic pipe gets about 0.02 °C warmer per bar of friction loss, and this is included by default.
+
+`setIncludeFrictionHeating(boolean)` is a legacy preference and has no effect on the result.
+It used to add the friction heat a second time. Methane from 150 bara and 50 °C in a 100 km
+adiabatic line then left at 57.8 °C instead of 39.5 °C.
+
+To see the size of the friction heat, multiply the friction pressure drop by the volume flow:
+
 ```
 Q_friction = ΔP_friction × V̇
-
-where V̇ is the volumetric flow rate
-```
-
-**Note:** Only the friction component of pressure drop is used (not hydrostatic), as hydrostatic pressure change is reversible work.
-
-### Enabling Energy Components
-
-```java
-// Enable friction heating
-pipe.setIncludeFrictionHeating(true);
 ```
 
 ---
@@ -699,7 +697,7 @@ System.out.println("Average liquid holdup: " + pipe.getLiquidHoldup());
 | `setHeatTransferCoefficient(double U)` | Set overall U-value [W/(m²·K)] |
 | `setConstantSurfaceTemperature(double T, String unit)` | Set ambient/wall temperature |
 | `setIncludeJouleThomsonEffect(boolean)` | Legacy preference only. The PH flash already includes expansion. |
-| `setIncludeFrictionHeating(boolean)` | Enable/disable friction heating |
+| `setIncludeFrictionHeating(boolean)` | Legacy preference only. The PH flash already includes friction heat. |
 | `run()` | Execute steady-state simulation |
 | `runTransient(double dt)` | Execute one transient time step |
 
