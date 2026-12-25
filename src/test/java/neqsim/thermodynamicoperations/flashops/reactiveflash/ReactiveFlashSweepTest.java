@@ -332,4 +332,82 @@ class ReactiveFlashSweepTest extends neqsim.NeqSimTest {
     operations.TPflash();
     assertTrue(((TPflash) operations.getOperation()).getReactiveEndpointWarning().isEmpty());
   }
+
+  /**
+   * Vapor and liquid of nearly pure water have the same composition, so the stability test must compare the volume too.
+   *
+   * @param model fluid model
+   * @param temperature temperature in K at 1.013 bara
+   * @param type expected phase
+   */
+  @ParameterizedTest
+  @CsvSource({"Furst,298.15,AQUEOUS", "Furst,400.0,GAS", "CPA,298.15,AQUEOUS", "CPA,372.0,AQUEOUS", "CPA,400.0,GAS"})
+  void pureWaterTakesTheStableVolumeRoot(String model, double temperature, PhaseType type) {
+    SystemInterface fluid = create(model, true, temperature, 1.013, "water", 10.0);
+    ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(fluid);
+    flash.run();
+    assertTrue(flash.isConverged());
+    assertEquals(1, fluid.getNumberOfPhases());
+    assertEquals(type, fluid.getPhase(0).getType());
+  }
+
+  /**
+   * A brine whose species cannot react still needs equal fugacities and a closed balance.
+   *
+   * @param model fluid model
+   */
+  @ParameterizedTest
+  @CsvSource({"Furst", "CPA"})
+  void brineWithoutReactionsIsInEquilibrium(String model) {
+    SystemInterface fluid = "Furst".equals(model) ? new SystemFurstElectrolyteEos(320.0, 40.0)
+        : new SystemElectrolyteCPAstatoil(320.0, 40.0);
+    fluid.addComponent("methane", 3.0);
+    fluid.addComponent("n-heptane", 1.0);
+    fluid.addComponent("water", 5.0);
+    fluid.addComponent("Na+", 0.2);
+    fluid.addComponent("Cl-", 0.2);
+    fluid.createDatabase(true);
+    fluid.setMixingRule("Furst".equals(model) ? 4 : 10);
+    fluid.setMultiPhaseCheck(true);
+    FormulaMatrix formula = new FormulaMatrix(fluid);
+    double[] balance = formula.computeElementVector(readFeed(fluid));
+    ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(fluid);
+    flash.run();
+    assertEquals(0, flash.getNumberOfReactions());
+    assertTrue(flash.isConverged());
+    assertEquals(3, fluid.getNumberOfPhases());
+    verify(fluid, formula, balance, model + " without reactions");
+  }
+
+  /**
+   * A feed with one ion only has no electroneutral phase. The trace seeds of the reaction species are not such a feed.
+   */
+  @Test
+  void chargedFeedIsRefusedButTraceSeedsAreNot() {
+    SystemInterface charged = create("Furst", true, 303.15, 14.0, "methane", 7.0, "CO2", 0.5, "water", 2.3, "Na+", 0.5);
+    ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(charged);
+    flash.run();
+    assertFalse(flash.isConverged());
+    assertTrue(flash.getFailureReason().contains("net charge"));
+
+    SystemInterface small = create("Furst", true, 303.15, 14.0, "methane", 7.0e-4, "CO2", 5.0e-5, "water", 2.3e-4);
+    flash = new ReactiveMultiphaseTPflash(small);
+    flash.run();
+    assertTrue(flash.isConverged());
+    assertEquals(2, small.getNumberOfPhases());
+  }
+
+  /** The specification of an energy flash refers to the feed, so a failure must return amounts and temperature. */
+  @Test
+  void failedEnergyFlashReturnsTheFeed() {
+    SystemInterface fluid = create("Furst", true, 303.15, 5.0, "CO2", 0.05, "water", 10.0, "Na+", 0.05, "OH-", 0.05);
+    double[] feed = readFeed(fluid);
+    ReactiveMultiphasePHflash flash = new ReactiveMultiphasePHflash(fluid, 1.0e9);
+    flash.run();
+    assertFalse(flash.isConverged());
+    assertEquals(303.15, fluid.getTemperature(), 0.0);
+    for (int i = 0; i < feed.length; i++) {
+      assertEquals(feed[i], fluid.getComponent(i).getNumberOfmoles(), 1.0e-12 * (1.0 + feed[i]));
+    }
+  }
 }

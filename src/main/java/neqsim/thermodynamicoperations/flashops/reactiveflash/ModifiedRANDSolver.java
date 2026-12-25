@@ -267,11 +267,13 @@ public class ModifiedRANDSolver implements java.io.Serializable {
     double elementTolerance = hasIonicSpecies ? 1.0e-8 : 1.0e-4;
 
     // When NR=0 (no independent reactions), the element balance constraints fully
-    // determine the composition. The RAND Newton matrix C = A*diag(n)*A^T is singular
+    // determine the composition. An ionic fluid is solved below when it has a split or does not hold the feed.
+    // The
+    // RAND Newton matrix C = A*diag(n)*A^T is singular
     // when NE > rank(A), so iterating is numerically unsafe. Instead, verify that
     // the feed already satisfies element balance and return immediately.
     int nr = formulaMatrix.getNumberOfIndependentReactions();
-    if (nr == 0) {
+    if (nr == 0 && (!hasIonicSpecies || np == 1 && computeElementResidual() <= elementTolerance)) {
       logger.debug("NR=0: no independent reactions, composition is fully constrained");
       updateSystem();
       updateLnPhi();
@@ -646,6 +648,15 @@ public class ModifiedRANDSolver implements java.io.Serializable {
       }
     }
     return false;
+  }
+
+  /**
+   * Check whether the last evaluation gave a species a fugacity coefficient that is not finite.
+   *
+   * @return true if the state is not defined by the model
+   */
+  boolean hasUndefinedFugacity() {
+    return undefinedFugacity;
   }
 
   /**

@@ -37,6 +37,9 @@ public final class ReactiveIonicFlashRecovery {
   /** Largest net charge, relative to the total feed amount, attributed to the trace seeds of the reaction species. */
   private static final double SEED_CHARGE_FRACTION = 1.0e-8;
 
+  /** Largest net charge in mol that the reaction-species seeds can give; each seed has 1e-10 mol. */
+  private static final double MAX_SEED_CHARGE = 1.0e-9;
+
   /** Largest net charge of the feed, relative to its ionic charge, accepted as rounding in a water analysis. */
   private static final double MAX_CHARGE_IMBALANCE = 0.05;
 
@@ -142,22 +145,16 @@ public final class ReactiveIonicFlashRecovery {
     }
     double[] amounts = neutralizeSeedCharge(reference.getPhase(0), feed);
     double total = 0.0;
-    double netCharge = 0.0;
-    double ionicCharge = 0.0;
-    for (int i = 0; i < amounts.length; i++) {
-      double charge = reference.getPhase(0).getComponent(i).getIonicCharge() * amounts[i];
-      netCharge += charge;
-      ionicCharge += Math.abs(charge);
-      total += amounts[i];
+    for (double amount : amounts) {
+      total += amount;
     }
     if (!(total > 0.0)) {
       return "the feed is empty";
     }
-    if (Math.abs(netCharge) > MAX_CHARGE_IMBALANCE * ionicCharge) {
-      // Dosing one ion without its counter-ion gives such feeds. No electroneutral aqueous phase can hold them.
-      String reason = "the feed has a net charge of " + netCharge + " mol";
-      logger.warn("Reactive electrolyte TP flash kept an unverified endpoint: {}", reason);
-      return reason;
+    String chargeProblem = findChargeProblem(reference.getPhase(0), amounts);
+    if (!chargeProblem.isEmpty()) {
+      logger.warn("Reactive electrolyte TP flash kept an unverified endpoint: {}", chargeProblem);
+      return chargeProblem;
     }
     reference.setTotalNumberOfMolesRaw(total);
     for (int j = 0; j < reference.getMaxNumberOfPhases(); j++) {
@@ -188,6 +185,31 @@ public final class ReactiveIonicFlashRecovery {
     logger.warn("Reactive electrolyte TP flash kept an endpoint without full phase equilibrium or material balance: {}",
         reason);
     return reason;
+  }
+
+  /**
+   * Checks whether an electroneutral aqueous phase can hold a feed. Dosing one ion without its counter-ion gives a feed
+   * that no such phase can hold. The unbalanced trace seeds of the reaction species and the rounding of a water
+   * analysis are accepted.
+   *
+   * @param phase phase holding the component data
+   * @param amounts component amounts in mol
+   * @return empty text for an acceptable feed, otherwise a description of the net charge
+   */
+  public static String findChargeProblem(PhaseInterface phase, double[] amounts) {
+    double netCharge = 0.0;
+    double ionicCharge = 0.0;
+    double total = 0.0;
+    for (int i = 0; i < amounts.length; i++) {
+      double charge = phase.getComponent(i).getIonicCharge() * amounts[i];
+      netCharge += charge;
+      ionicCharge += Math.abs(charge);
+      total += amounts[i];
+    }
+    return Math.abs(netCharge) > MAX_CHARGE_IMBALANCE * ionicCharge
+        && Math.abs(netCharge) > Math.max(MAX_SEED_CHARGE, SEED_CHARGE_FRACTION * total)
+            ? "the feed has a net charge of " + netCharge + " mol"
+            : "";
   }
 
   /**

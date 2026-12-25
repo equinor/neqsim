@@ -11,6 +11,7 @@ import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhasePitzer;
 import neqsim.thermo.phase.PitzerParameterQualification.ValidationTarget;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.thermodynamicoperations.flashops.reactiveflash.ReactiveMultiphasePHflash;
 import neqsim.thermodynamicoperations.flashops.reactiveflash.ReactiveMultiphaseTPflash;
 
 /**
@@ -68,6 +69,24 @@ class ReactiveMegFlashTest {
     double hydrocarbon = fluid.getPhase("oil").getFugacity("methane");
     assertEquals(hydrocarbon, fluid.getPhase("gas").getFugacity("methane"), 1.0e-5 * hydrocarbon);
     assertEquals(hydrocarbon, fluid.getPhase("aqueous").getFugacity("methane"), 1.0e-5 * hydrocarbon);
+  }
+
+  /** The energy flash solves MEG feeds on a copy, which needs a standard state of that copy. */
+  @Test
+  void energyFlashRecoversTheTemperature() {
+    SystemElectrolyteCPAstatoil fluid = new SystemElectrolyteCPAstatoil(308.15, 100.0);
+    fluid.setUseMolalCarbonateChemistry(true);
+    configure(fluid, HP, "HCO3-", true);
+    ReactiveMultiphaseTPflash equilibrium = new ReactiveMultiphaseTPflash(fluid);
+    equilibrium.run();
+    assertTrue(equilibrium.isConverged());
+    fluid.init(2);
+    SystemInterface cooled = fluid.clone();
+    cooled.setTemperature(306.15);
+    ReactiveMultiphasePHflash flash = new ReactiveMultiphasePHflash(cooled, fluid.getEnthalpy());
+    flash.run();
+    assertTrue(flash.isConverged());
+    assertEquals(308.15, cooled.getTemperature(), 1.0e-3);
   }
 
   /** Reduced water carry-under at MP and LP exercises a fresh flash without propagating a rejected HP solution. */

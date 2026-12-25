@@ -59,6 +59,9 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
   /** Compressibility below which a water-rich trial is a liquid. The phase label is not reliable for hybrid models. */
   private static final double LIQUID_COMPRESSIBILITY = 0.3;
 
+  /** Relative difference in compressibility above which two phases have different volume roots. */
+  private static final double ROOT_DIFFERENCE = 0.1;
+
   /** Water fraction above which a trial liquid is a water phase, whatever the composition of the brine. */
   private static final double WATER_PHASE_FRACTION = 0.9;
 
@@ -503,12 +506,20 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
   }
 
   /**
-   * Compare the trial phase with the present phases.
+   * Compare the trial phase with the present phases. A vapor and a liquid can have the same composition, for example in
+   * nearly pure water, so the volume root must agree too. A phase of an activity-coefficient model has no
+   * compressibility.
    *
-   * @return true if the trial composition equals one of them
+   * @return true if composition and volume root equal those of a present phase
    */
   private boolean reproducesPresentPhase() {
+    double trialZ = trialSystem.getPhase(0).getZ();
     for (int j = 0; j < system.getNumberOfPhases(); j++) {
+      double presentZ = system.getPhase(j).getZ();
+      if (system.getPhase(j) instanceof PhaseEosInterface
+          && Math.abs(trialZ - presentZ) > ROOT_DIFFERENCE * Math.max(trialZ, presentZ)) {
+        continue;
+      }
       double difference = 0.0;
       for (int i = 0; i < nc; i++) {
         difference += Math
