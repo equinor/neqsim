@@ -182,8 +182,9 @@ After calculation:
 1. Record the NeqSim version, class, edition, method, and reference conditions.
 2. State whether the result is molar, mass-based, ideal-volume, or real-volume.
 3. Review `getComponentsNotDefinedByStandard()` for ISO 6976. The implementation
-   substitutes generic component data for unsupported species, so the result is
-   not equivalent to explicit coverage by the standard.
+   estimates the heating value of unsupported fuels, so the result is not
+   equivalent to explicit coverage by the standard. The result is too low when
+   `getComponentsWithoutHeatingValue()` is not empty.
 4. Compare important results with certified measurements or another validated
    method before fiscal, contractual, or design use.
 

@@ -72,14 +72,15 @@ and 20 °C. Use one of those four values, as explained in the primary guide.
 ## Pseudo-components and unsupported species
 
 `testCalculateWithPSeudo` adds a `C10` TBP fraction and asserts a resulting GCV
-of 42377.76099372482 kJ/Nm³ (42.37776 MJ/Nm³). This proves that the current fallback
+of 42041.0956377144 kJ/Nm³ (42.04110 MJ/Nm³). This proves that the current fallback
 route remains numerically stable for that fixture; it does not prove explicit
 ISO 6976 coverage for the pseudo-component.
 
 For hydrocarbon, TBP, and plus fractions not found in the ISO data table,
-`Standard_ISO6976` substitutes n-heptane data and records the original component
-name in `getComponentsNotDefinedByStandard()`. Other unsupported component types
-use different fallback mappings. Always inspect that list and disclose any
+`Standard_ISO6976` uses the heating value of an alkane with the molar mass of the
+fraction, and records the original component name in
+`getComponentsNotDefinedByStandard()`. Other unsupported components are estimated
+from their formula, or listed in `getComponentsWithoutHeatingValue()`. Always inspect that list and disclose any
 approximation before using the result for design, fiscal, or contractual work.
 
 ## Full-property and stream coverage

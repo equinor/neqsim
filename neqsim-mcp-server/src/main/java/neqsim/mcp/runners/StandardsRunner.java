@@ -10,6 +10,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
@@ -130,6 +131,7 @@ public class StandardsRunner {
       JsonObject data = runStandard(fluid, standard, input);
       result.add("data", data);
       result.add("results", data);
+      addComponentWarnings(result, data);
 
       ResultProvenance provenance = new ResultProvenance();
       provenance.setCalculationType("standards: " + standard);
@@ -269,10 +271,52 @@ public class StandardsRunner {
     data.addProperty("relativeDensity", iso.getValue("RelativeDensity"));
     data.addProperty("molarMass_kg_kmol", iso.getValue("MolarMass"));
     data.addProperty("compressionFactor", iso.getValue("CompressionFactor"));
-    data.addProperty("isOnSpec", iso.isOnSpec());
+    // ISO 6976 is a calculation method without limits, so there is no specification to be on or off.
+    data.addProperty("specificationCheck", "not evaluated: ISO 6976 has no specification limits");
+    data.add("componentsNotDefinedByStandard", GSON.toJsonTree(iso.getComponentsNotDefinedByStandard()));
+    data.add("componentsWithoutHeatingValue", GSON.toJsonTree(iso.getComponentsWithoutHeatingValue()));
     data.addProperty("volumeReferenceTemperature_C", iso.getVolRefT());
     data.addProperty("energyReferenceTemperature_C", iso.getEnergyRefT());
     return data;
+  }
+
+  /**
+   * Adds warnings and a quality gate when the ISO 6976 result has components that the standard does not list. The reply
+   * is unchanged for other results.
+   *
+   * @param result the reply to extend
+   * @param data the calculated values, with the component lists of ISO 6976
+   */
+  private static void addComponentWarnings(JsonObject result, JsonObject data) {
+    if (!data.has("componentsNotDefinedByStandard")
+        || data.getAsJsonArray("componentsNotDefinedByStandard").size() == 0) {
+      return;
+    }
+    JsonArray warnings = new JsonArray();
+    warnings.add("Not listed in ISO 6976, so their contribution is estimated (zero heating value when they can not "
+        + "burn): " + joinNames(data.getAsJsonArray("componentsNotDefinedByStandard")));
+    JsonArray missing = data.getAsJsonArray("componentsWithoutHeatingValue");
+    if (missing.size() > 0) {
+      warnings.add("No heating value found, counted as zero, so calorific values and Wobbe index can be too low: "
+          + joinNames(missing));
+    }
+    result.add("warnings", warnings);
+    result.add("qualityGate",
+        ApiEnvelope.qualityGate("warning", "ISO 6976 calculated with components outside the standard", true));
+  }
+
+  /**
+   * Joins component names for a message.
+   *
+   * @param names array of names
+   * @return the names separated by commas
+   */
+  private static String joinNames(JsonArray names) {
+    StringBuilder text = new StringBuilder();
+    for (JsonElement name : names) {
+      text.append(text.length() == 0 ? "" : ", ").append(name.getAsString());
+    }
+    return text.toString();
   }
 
   /**
