@@ -19,6 +19,11 @@ public class HXResponse extends BaseResponse {
   public Double dutyBalance;
   public Double duty;
   public Double UAvalue;
+  /**
+   * Smallest temperature difference between the streams in K, inside the exchanger or at an end; null when neither
+   * stream changes phase or heat capacity.
+   */
+  public Double minimumInternalTemperatureDifference;
   private String thermalModel;
   private Double configuredSteadyUAvalue;
   private java.util.Map<String, Object> thermalBalance;
@@ -49,6 +54,9 @@ public class HXResponse extends BaseResponse {
     dutyBalance = thermal ? null : inputHeatExchanger.getHotColdDutyBalance();
     duty = inputHeatExchanger.getDuty();
     UAvalue = thermal ? null : inputHeatExchanger.getUAvalue();
+    minimumInternalTemperatureDifference = inputHeatExchanger.isZoneMethodUsed()
+        ? inputHeatExchanger.getMinimumInternalTemperatureDifference()
+        : null;
     configuredSteadyUAvalue = thermal && Double.isFinite(inputHeatExchanger.getUAvalue())
         ? inputHeatExchanger.getUAvalue()
         : null;

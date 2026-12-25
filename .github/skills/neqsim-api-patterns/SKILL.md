@@ -796,6 +796,10 @@ Stream out = cooler.getOutletStream();
 **IMPORTANT:** Do NOT use `getOutletStream()` when you need a specific
 side — it only returns side 0. Always use `getOutStream(int)`.
 
+With `setUAvalue`, a condensing or evaporating stream is calculated in zones, so the streams cannot
+cross inside. With a specified outlet temperature or effectiveness they can: check that
+`getMinimumInternalTemperatureDifference()` is positive. `getTemperatureProfile()` gives the heat curve.
+
 ```java
 HeatExchanger hx = new HeatExchanger("E-100");
 hx.setFeedStream(0, shellSideFeed);   // side 0 = shell
