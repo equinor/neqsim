@@ -676,6 +676,10 @@ chart at each opening (and bypasses the parametric model). Use the parametric
 `InletGuideVaneModel` for screening / fixed-speed discharge control, and
 `CompressorChartIGV` to supply real per-position vendor maps.
 
+`process.run()` sees a changed vane opening, vane model, anti-surge setting or chart and
+calculates the compressor again. The 3.32.0 release skips it: call `comp.run()` first,
+then `process.run()`.
+
 **Single body.** A `CompressorShaft` with one compressor also works: `solveSpeed`
 just finds that one machine's speed for its discharge target. So export /
 re-injection / gas-lift machines (one body each on their own shaft) use the same

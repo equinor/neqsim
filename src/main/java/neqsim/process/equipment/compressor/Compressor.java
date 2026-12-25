@@ -318,6 +318,10 @@ public class Compressor extends TwoPortEquipment
   private boolean lastUseLeachman = false;
   /** Whether Vega properties were active in the last calculation. */
   private boolean lastUseVega = false;
+  /** Effect of guide vanes, anti-surge control, pressure limit and deposits in the last calculation. */
+  private double[] lastControlSettings = null;
+  /** Content of the compressor chart in the last calculation, or 0 when no chart was used. */
+  private int lastChartContent = 0;
 
   // Dynamic simulation fields
   /** Current dynamic operating state. */
@@ -1208,7 +1212,8 @@ public class Compressor extends TwoPortEquipment
           || useEnergyEfficiencyChart != lastUseEnergyEfficiencyChart
           || useRigorousPolytropicMethod != lastUseRigorousPolytropicMethod || useGERG2008 != lastUseGERG2008
           || useLeachman != lastUseLeachman || useVega != lastUseVega
-          || !java.util.Objects.equals(polytropicMethod, lastPolytropicMethod)) {
+          || !java.util.Objects.equals(polytropicMethod, lastPolytropicMethod)
+          || !java.util.Arrays.equals(controlSettings(), lastControlSettings) || chartContent() != lastChartContent) {
         return true;
       }
       double flow = inletSystem.getFlowRate("kg/hr");
@@ -1268,7 +1273,46 @@ public class Compressor extends TwoPortEquipment
       lastUseGERG2008 = useGERG2008;
       lastUseLeachman = useLeachman;
       lastUseVega = useVega;
+      lastControlSettings = controlSettings();
+      lastChartContent = chartContent();
     }
+  }
+
+  /**
+   * Collects the settings that live in attached objects, or that only act together with them.
+   *
+   * <p>
+   * The guide-vane model, the anti-surge control and the deposit model are changed in place, so a comparison of the
+   * objects would not see a change. Their present effect is therefore compared as numbers. {@link #needRecalculation()}
+   * and {@link #updateRecalculationState()} both use this list, so a setting added here is stored and compared.
+   * </p>
+   *
+   * @return settings in a fixed order; an effect that is switched off has a constant value
+   */
+  private double[] controlSettings() {
+    boolean antiSurgeActive = antiSurge != null && antiSurge.isActive();
+    return new double[] {applyInletGuideVaneHead(1.0), applyInletGuideVaneEfficiency(100.0),
+        applyInletGuideVaneSurgeFlow(1.0), antiSurgeActive ? antiSurge.getSurgeControlFactor() : Double.NaN,
+        isSetMaxOutletPressure ? maxOutletPressure : Double.NaN,
+        depositModel != null ? depositModel.getEfficiencyMultiplier() : 1.0,
+        depositModel != null ? depositModel.getHeadMultiplier() : 1.0};
+  }
+
+  /**
+   * Summarizes the data of the active chart in one number, to detect a map that was replaced or edited in place.
+   *
+   * <p>
+   * The chart hash covers the speed lines and the surge curve. Head unit and real-kappa option are added, because
+   * lookup charts keep their own copy of these outside the hash.
+   * </p>
+   *
+   * @return hash of the chart data, or 0 when no chart is used
+   */
+  private int chartContent() {
+    if (compressorChart == null || !(compressorChart.isUseCompressorChart() || useEnergyEfficiencyChart)) {
+      return 0;
+    }
+    return java.util.Objects.hash(compressorChart, compressorChart.getHeadUnit(), compressorChart.useRealKappa());
   }
 
   /**
