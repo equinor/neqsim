@@ -479,4 +479,23 @@ class ReactiveFlashSweepTest extends neqsim.NeqSimTest {
     retry.run();
     assertTrue(retry.isConverged());
   }
+
+  /** The Pitzer equation describes water-rich liquids only, so a single phase of dry gas must use the gas equation. */
+  @Test
+  void onePhasePitzerGasIsNotALiquid() {
+    SystemInterface gas = create("Pitzer", true, 350.0, 10.0, "methane", 10.0, "water", 0.01);
+    ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(gas);
+    flash.setMaxNumberOfPhases(1);
+    flash.run();
+    assertTrue(flash.isConverged());
+    assertEquals(PhaseType.GAS, gas.getPhase(0).getType());
+    assertEquals(9.9, gas.getPhase(0).getFugacity("methane"), 0.2);
+
+    SystemInterface salty = create("Pitzer", true, 350.0, 10.0, "methane", 10.0, "water", 1.0, "Na+", 0.1, "Cl-", 0.1);
+    flash = new ReactiveMultiphaseTPflash(salty);
+    flash.setMaxNumberOfPhases(1);
+    flash.run();
+    assertFalse(flash.isConverged());
+    assertTrue(flash.getFailureReason().contains("water is not its main component"));
+  }
 }

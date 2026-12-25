@@ -817,8 +817,15 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       system.setNumberOfPhases(1);
       if (system.getAqueousPhaseSlot() == 0) {
         selectStableHomogeneousRoot();
-      } else {
+      } else if (isMainlyWater()) {
         selectSinglePhase(feedMoles, system.getAqueousPhaseSlot(), PhaseType.LIQUID);
+      } else {
+        // The equation of the aqueous phase describes only water-rich liquids.
+        selectSinglePhase(feedMoles, 0, PhaseType.GAS);
+        if (!isGasWithoutIonicChemistry()) {
+          throw new IllegalStateException("One phase of " + system.getClass().getSimpleName()
+              + " cannot hold this feed, because water is not its main component");
+        }
       }
       if (isGasWithoutIonicChemistry()) {
         acceptWithoutSolution();
@@ -957,6 +964,16 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
     stabilityStatus = ReactiveStabilityStatus.NO_INSTABILITY_FOUND;
     equilibriumTotalMoles = system.getNumberOfMoles();
     return converged;
+  }
+
+  /**
+   * Check whether water is more than half of the feed.
+   *
+   * @return true for a water-rich feed
+   */
+  private boolean isMainlyWater() {
+    int water = standardState.getWaterIndex();
+    return water >= 0 && system.getPhase(0).getComponent(water).getz() > 0.5;
   }
 
   /**
