@@ -79,6 +79,36 @@ The Newton chemical-equilibrium solver reads the same typed concentration-basis 
 
 Legacy `STANDARD` and `KENT_EISENBERG` rows currently return `UNSPECIFIED`. That value means the table has not yet adopted the explicit declaration; it must not be interpreted as evidence that a row is invalid.
 
+### Known standard-state offsets in the STANDARD table
+
+Electrolyte EOS models evaluate the `STANDARD` rows with mole fractions. Three active rows are not on that basis. The
+table compares $\ln K$ at 298.15 K with published infinite-dilution constants converted to mole fraction, where
+$\ln K_x = \ln K_m - \ln 55.51$ for these reactions.
+
+| Row | STANDARD | Published, mole fraction | Difference |
+|---|---|---|---|
+| `CO2water` | -14.63 | -18.64 (pK 6.352) | +4.01, as $\ln 55.5$ |
+| `carbonate` | -34.72 | -27.80 (pK 10.329) | -6.92, as $-\ln 1000$ |
+| `MDEAprot` | -16.85 | -23.73 (pK 8.56) | +6.88, as $\ln 1000$ |
+| `waterreac` | -40.27 | -40.26 (pK 13.995) | -0.01 |
+| `water-H2S` | -20.14 | -20.11 (pK 6.99) | -0.03 |
+| `DEAprot` | -24.55 | -24.65 (pK 8.96) | +0.10 |
+
+The rows are unchanged, because correcting them alone does not improve the reported pH. For CO2-saturated water at
+298.15 K and 1 bara, electrolyte CPA gives:
+
+| Reaction data | $-\log_{10} m(\mathrm{H_3O^+})$ | `getpH()` |
+|---|---|---|
+| STANDARD, as shipped | 3.08 | 4.84 |
+| STANDARD with corrected carbonate rows | 3.96 | 5.71 |
+| `setUseMolalCarbonateChemistry(true)` | 3.96 | 3.96 |
+
+The expected value is about 3.9. The legacy `getpH()` uses mole-fraction activity, which adds 1.74, and the wrong
+`CO2water` constant hides half of that. A correction must therefore change the three rows and the pH convention together,
+and requalify the corrosion, scale and amine results that use them. Until then, use the molality option for the pH of
+carbonate brines with electrolyte CPA. MDEA loading is a separate problem: at 313.15 K and 50 wt% MDEA the calculated
+loading is far below published CO2 solubility with either set of rows, so do not use this route for amine absorption.
+
 ## Scientific use
 
 Use this diagnostic to freeze model-specific validation questions before changing reaction data:

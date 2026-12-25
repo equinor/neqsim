@@ -1680,6 +1680,8 @@ public class ReactiveFlashBenchmarkTest {
     system.setMaxNumberOfPhases(1);
     system.setNumberOfPhases(1);
     system.init(0);
+    // init(0) activates a second copy of the feed.
+    system.setNumberOfPhases(1);
     system.init(1);
 
     FormulaMatrix fm = new FormulaMatrix(system);

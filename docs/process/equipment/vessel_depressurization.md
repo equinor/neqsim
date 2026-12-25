@@ -667,6 +667,9 @@ For independent heat-transfer comparisons, start each case with a fresh vessel.
 - Larger steps can cause VU-flash convergence failures at low pressures
 - For CNG filling/emptying at ~1800 Sm3/day, dt = 10 s is stable across 20-250 bar
 - For rapid blowdown, dt = 0.5-1.0 s is recommended
+- `getFailedFlashSteps()`, on the vessel and on `SimulationResult`, counts the steps where no state with the
+  vessel volume and energy (entropy for `ISENTROPIC`) was found. It must be 0. The simulation continues from an approximate state after such
+  a step, and the pressures after it should not be used
 
 ---
 

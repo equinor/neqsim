@@ -417,6 +417,24 @@ double head = compressor.getPolytropicHead("kJ/kg");
 double efficiency = compressor.getPolytropicEfficiency();
 ```
 
+### Changing Settings After a Run
+
+`process.run()` skips a compressor when its inlet and settings are the same as in the last run.
+Besides speed, pressure and efficiency, it compares the guide-vane opening and model, the
+anti-surge control (`setActive`, `setSurgeControlFactor`), the maximum outlet pressure, the
+deposit model, and the data of the active chart and its surge curve. This also works for objects
+that are changed in place, so a separate `compressor.run()` is not needed:
+
+```java
+compressor.setInletGuideVaneOpening(0.6);
+compressor.getInletGuideVaneModel().setHeadDrop(0.1);
+compressor.getAntiSurge().setActive(true);
+process.run();  // uses all three changes
+```
+
+The separate maps inside a `CompressorChartMWInterpolation` are not compared. After editing one of
+them, call `compressor.setCompressorChart(chart)` again to force a new calculation.
+
 ---
 
 ## Surge and Stone Wall

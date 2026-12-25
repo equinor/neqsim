@@ -1,6 +1,6 @@
 ---
 name: flow-assurance
-last_verified: "2026-12-23"
+last_verified: "2026-12-24"
 description: "Performs flow assurance studies using NeqSim — hydrate formation temperature and margin, MEG/methanol inhibitor dosing for wet-gas export and subsea lines, wax appearance temperature, asphaltene stability, naphthenate and organic-acid soap precipitation, CO2/H2S corrosion, metal-loss, on-bottom stability, free-span, global-buckling and pipe-soil screening, pipeline pressure drop, slug flow and thermal-hydraulic analysis. Steady-state and transient pipe flow with heat transfer."
 required_skills:
 - neqsim-phase-envelope
@@ -197,7 +197,7 @@ refinement. Cell velocities use the physical density at the local pressure and
 temperature. Staggered face velocities serve the finite-volume equations.
 During transients, include inventory change in the mass balance.
 ```java
-// Simple adiabatic pipe
+// Simple pipe for ONE phase only (gas or liquid all the way)
 AdiabaticPipe pipe = new AdiabaticPipe("pipeline", feedStream);
 pipe.setLength(50000.0);       // meters
 pipe.setDiameter(0.508);       // meters (20 inch)
@@ -380,7 +380,9 @@ every deposit candidate automatically. See the `neqsim-flow-assurance` skill
 (sections 5 and 5-scale) for patterns and gotchas.
 
 For the NORSOK M-506 Rev. 2 unmitigated rate use `NorsokM506Rev2` with in-situ pH and
-local wall shear stress. For an auditable legacy screening calculation use
+local wall shear stress, or `NorsokM506CorrosionRate.assessRev2()` when the pH may have to be
+estimated or inhibitor and glycol factors are needed; repeat its
+warnings. For an auditable legacy screening calculation use
 `NorsokM506CorrosionDesignKernel` after deriving the pH/FeCO3 basis. Do not bypass its edition,
 applicability, or range blockers, and state that its projected wall loss is not a corrosion
 allowance. Mark the result as screening and keep purchased-standard, wetting, chemistry, localized

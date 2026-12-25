@@ -99,72 +99,35 @@ public class Standard_ISO6976_2016 extends Standard_ISO6976 {
     Hinf20 = new double[thermoSystem.getPhase(0).getNumberOfComponents()];
     Hinf25 = new double[thermoSystem.getPhase(0).getNumberOfComponents()];
     Hinf60F = new double[thermoSystem.getPhase(0).getNumberOfComponents()];
+    // The parent constructor has filled the lists from the 1995 table.
+    clearComponentLists();
     try (neqsim.util.database.NeqSimDataBase database = new neqsim.util.database.NeqSimDataBase()) {
-      java.sql.ResultSet dataSet = null;
       for (int i = 0; i < thermoSystem.getPhase(0).getNumberOfComponents(); i++) {
-        try {
-          dataSet = database.getResultSet(("SELECT * FROM iso6976constants2016 WHERE ComponentName='"
-              + this.thermoSystem.getPhase(0).getComponent(i).getName() + "'"));
-          dataSet.next();
-          M[i] = Double.parseDouble(dataSet.getString("MolarMass"));
-        } catch (Exception ex) {
-          try {
-            String compName = "inert";
-            String compType = this.thermoSystem.getPhase(0).getComponent(i).getComponentType();
+        Iso6976ComponentData data = loadComponentData(database, "ISO6976constants2016", i);
+        Z0[i] = data.get("Z0");
+        Z15[i] = data.get("Z15");
+        Z60F[i] = data.get("Z60F");
+        Z20[i] = data.get("Z20");
 
-            if (compType.equals("HC") || compType.equals("TBP") || compType.equals("plus")) {
-              compName = "n-heptane";
-            } else if (compType.equals("alcohol") || compType.equals("glycol")) {
-              compName = "methanol";
-            }
+        bsqrt0[i] = data.get("srtb0");
+        bsqrt15[i] = data.get("srtb15");
+        bsqrt60F[i] = data.get("srtb60F");
+        bsqrt20[i] = data.get("srtb20");
 
-            dataSet.close();
-            dataSet = database
-                .getResultSet(("SELECT * FROM iso6976constants2016 WHERE ComponentName='" + compName + "'"));
-            M[i] = this.thermoSystem.getPhase(0).getComponent(i).getMolarMass();
-            dataSet.next();
-          } catch (Exception er) {
-            logger.error(er.getMessage());
-          }
-          componentsNotDefinedByStandard.add(this.thermoSystem.getPhase(0).getComponent(i).getComponentName());
-          logger.info("added component not specified by ISO6976constants2016 "
-              + this.thermoSystem.getPhase(0).getComponent(i).getComponentName());
-        }
+        Hsup0[i] = data.get("Hsupmolar0");
+        Hsup15[i] = data.get("Hsupmolar15");
+        Hsup20[i] = data.get("Hsupmolar20");
+        Hsup25[i] = data.get("Hsupmolar25");
+        Hsup60F[i] = data.get("Hsupmolar60F");
 
-        if (dataSet == null) {
-          logger
-              .error("No ISO6976 data found for component " + this.thermoSystem.getPhase(0).getComponent(i).getName());
-          continue;
-        }
-
-        carbonNumber[i] = Integer.parseInt(dataSet.getString("numberOfCarbon"));
-
-        Z0[i] = Double.parseDouble(dataSet.getString("Z0"));
-        Z15[i] = Double.parseDouble(dataSet.getString("Z15"));
-        Z60F[i] = Double.parseDouble(dataSet.getString("Z60F"));
-        Z20[i] = Double.parseDouble(dataSet.getString("Z20"));
-
-        bsqrt0[i] = Double.parseDouble(dataSet.getString("srtb0"));
-        bsqrt15[i] = Double.parseDouble(dataSet.getString("srtb15"));
-        bsqrt60F[i] = Double.parseDouble(dataSet.getString("srtb60F"));
-        bsqrt20[i] = Double.parseDouble(dataSet.getString("srtb20"));
-
-        Hsup0[i] = Double.parseDouble(dataSet.getString("Hsupmolar0"));
-        Hsup15[i] = Double.parseDouble(dataSet.getString("Hsupmolar15"));
-        Hsup20[i] = Double.parseDouble(dataSet.getString("Hsupmolar20"));
-        Hsup25[i] = Double.parseDouble(dataSet.getString("Hsupmolar25"));
-        Hsup60F[i] = Double.parseDouble(dataSet.getString("Hsupmolar60F"));
-
-        Hinf0[i] = Double.parseDouble(dataSet.getString("Hinfmolar0"));
-        Hinf15[i] = Double.parseDouble(dataSet.getString("Hinfmolar15"));
-        Hinf20[i] = Double.parseDouble(dataSet.getString("Hinfmolar20"));
-        Hinf25[i] = Double.parseDouble(dataSet.getString("Hinfmolar25"));
-        Hinf60F[i] = Double.parseDouble(dataSet.getString("Hinfmolar60F"));
-
-        dataSet.close();
+        Hinf0[i] = data.get("Hinfmolar0");
+        Hinf15[i] = data.get("Hinfmolar15");
+        Hinf20[i] = data.get("Hinfmolar20");
+        Hinf25[i] = data.get("Hinfmolar25");
+        Hinf60F[i] = data.get("Hinfmolar60F");
       }
-    } catch (Exception ex) {
-      logger.error(ex.getMessage(), ex);
+    } catch (java.sql.SQLException ex) {
+      throw new IllegalStateException("Could not read the ISO 6976 constants from ISO6976constants2016", ex);
     }
   }
 

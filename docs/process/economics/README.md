@@ -92,12 +92,26 @@ FiscalParameters custom = FiscalParameters.builder("MY-CUSTOM")
     .corporateTaxRate(0.24)
     .costRecoveryLimit(0.70)
     .profitSharing(0.65, 0.35)  // 65% government, 35% contractor
-    .depreciation(DepreciationMethod.DECLINING_BALANCE, 5)
+    .depreciation(DepreciationMethod.DECLINING_BALANCE, 0)  // no fixed number of years
+    .decliningBalanceRate(0.25)  // 25% of the remaining balance each year
     .build();
 
 TaxModel customModel = new GenericTaxModel(custom);
 TaxModelRegistry.register(custom);  // Optional: add to registry
 ```
+
+Depreciation of an investment starts in the year of the investment:
+
+| Method | Each year | Ends |
+|--------|-----------|------|
+| `STRAIGHT_LINE` | The same amount | After `depreciationYears` |
+| `DECLINING_BALANCE` | `decliningBalanceRate` times the remaining balance | When the project ends; `depreciationYears` is not used |
+| `IMMEDIATE` | Everything in the first year | After the first year; `depreciationYears` is not used |
+| `UNIT_OF_PRODUCTION` | Calculated as straight line | After `depreciationYears` |
+
+`CashFlowEngine` does not deduct a balance that is left in the last project year. Read it with
+`result.getUndepreciatedCapex()`. If the country lets the owner deduct it when the field is closed, the calculated tax is
+too high.
 
 ### Fiscal Parameters JSON Database
 

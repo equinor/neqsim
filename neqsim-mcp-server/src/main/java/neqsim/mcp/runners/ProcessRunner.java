@@ -61,6 +61,13 @@ public class ProcessRunner {
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**
+   * Issue codes that are found in the solved process and decide the quality gate, with the validation phase that is
+   * reported for each.
+   */
+  private static final Map<String, String> SOLVED_PROCESS_PHASES = Map.of("VALVE_PRESSURE_RISE", "valvePressure",
+      Validator.SINGLE_PHASE_PIPE_MODEL, "pipePhases");
+
+  /**
    * Private constructor — all methods are static.
    */
   private ProcessRunner() {
@@ -261,9 +268,9 @@ public class ProcessRunner {
       }
 
       ProcessSystem process = simResult.getProcessSystem();
-      List<Validator.Issue> pressureIssues = Validator.valvePressureIssues(process);
-      if (!pressureIssues.isEmpty()) {
-        Validator.Issue issue = pressureIssues.get(0);
+      List<Validator.Issue> solvedIssues = Validator.solvedProcessIssues(process);
+      if (!solvedIssues.isEmpty() && "error".equals(solvedIssues.get(0).severity)) {
+        Validator.Issue issue = solvedIssues.get(0);
         return typedError(issue.code, issue.message, issue.remediation);
       }
       String name = process != null ? process.getName() : "unknown";
@@ -279,7 +286,7 @@ public class ProcessRunner {
 
       ApiEnvelope<ProcessResult> envelope = ApiEnvelope.success(result).withProvenance(provenance)
           .withTool("runProcess").withValidation(typedValidation(unsolved, "Typed process execution completed"))
-          .withQualityGate(typedQualityGate(unsolved, "Process simulation completed"));
+          .withQualityGate(typedQualityGate(unsolved, solvedIssues, "Process simulation completed"));
 
       for (String warning : simResult.getWarnings()) {
         envelope.addWarning(warning);
@@ -287,6 +294,7 @@ public class ProcessRunner {
 
       warnMixerLetdown(process, "", envelope::addWarning);
       unsolved.getWarnings().forEach(envelope::addWarning);
+      solvedIssues.forEach(issue -> envelope.addWarning(issue.code + ": " + issue.message));
       return envelope;
     } catch (Exception e) {
       return typedError("SIMULATION_ERROR", "Process simulation failed: " + e.getMessage(),
@@ -311,10 +319,15 @@ public class ProcessRunner {
    * Builds the quality gate of a typed result with the same verdicts as the JSON response.
    *
    * @param unsolved units that did not converge
+   * @param solvedWarnings warnings from the checks of the solved process
    * @param completedSummary summary when every unit converged
    * @return quality gate block
    */
-  private static JsonObject typedQualityGate(UnsolvedUnits unsolved, String completedSummary) {
+  private static JsonObject typedQualityGate(UnsolvedUnits unsolved, List<Validator.Issue> solvedWarnings,
+      String completedSummary) {
+    if (unsolved.isEmpty() && !solvedWarnings.isEmpty()) {
+      return ApiEnvelope.qualityGate("warning", solvedWarnings.get(0).message, true);
+    }
     if (unsolved.isEmpty()) {
       return ApiEnvelope.qualityGate("passed", completedSummary, true);
     }
@@ -409,7 +422,7 @@ public class ProcessRunner {
       provenance.setConverged(unsolved.isEmpty());
       unsolved.getWarnings().forEach(addWarning);
       addUnsolvedUnits(simObj, unsolved);
-      for (Validator.Issue issue : Validator.valvePressureIssues(process)) {
+      for (Validator.Issue issue : Validator.solvedProcessIssues(process)) {
         validationIssues.add(issue.toJson());
         provenance.addLimitation(issue.message);
       }
@@ -519,23 +532,43 @@ public class ProcessRunner {
       validation = ApiEnvelope.validationStatus(false, "massBalance", summary);
       validation.add("issues", validationIssues != null ? validationIssues : new JsonArray());
     }
-    boolean pressureFailed = false;
+    JsonObject solvedIssue = firstSolvedProcessIssue(validationIssues);
+    boolean solvedIssueFailed = solvedIssue != null && "error".equals(solvedIssue.get("severity").getAsString());
+    if (solvedIssueFailed) {
+      summary = solvedIssue.get("message").getAsString();
+      validation = ApiEnvelope.validationStatus(false, SOLVED_PROCESS_PHASES.get(solvedIssue.get("code").getAsString()),
+          summary);
+      validation.add("issues", validationIssues);
+    } else if (solvedIssue != null && !simulationFailed && !balanceFailed && !unitsUnsolved) {
+      summary = solvedIssue.get("message").getAsString();
+    }
+    boolean failed = simulationFailed || balanceFailed || solvedIssueFailed || productsEstimated;
+    String verdict = failed ? "failed" : unitsUnsolved || solvedIssue != null ? "warning" : "passed";
+    ApiEnvelope.applyStandardFields(simObj, "runProcess", provenance, validation,
+        ApiEnvelope.qualityGate(verdict, summary, true));
+  }
+
+  /**
+   * Finds the most serious issue that was found in the solved process. Issues from the check of the input are skipped,
+   * because they do not decide the quality gate.
+   *
+   * @param validationIssues all issues of the response, or {@code null}
+   * @return the first error, else the first warning, or {@code null} when the solved process has no issue
+   */
+  private static JsonObject firstSolvedProcessIssue(JsonArray validationIssues) {
+    JsonObject firstWarning = null;
     if (validationIssues != null) {
       for (JsonElement element : validationIssues) {
-        if (element.getAsJsonObject().has("code")
-            && "VALVE_PRESSURE_RISE".equals(element.getAsJsonObject().get("code").getAsString())) {
-          pressureFailed = true;
-          summary = element.getAsJsonObject().get("message").getAsString();
-          validation = ApiEnvelope.validationStatus(false, "valvePressure", summary);
-          validation.add("issues", validationIssues);
-          break;
+        JsonObject issue = element.getAsJsonObject();
+        if (issue.has("code") && SOLVED_PROCESS_PHASES.containsKey(issue.get("code").getAsString())) {
+          if ("error".equals(issue.get("severity").getAsString())) {
+            return issue;
+          }
+          firstWarning = firstWarning == null ? issue : firstWarning;
         }
       }
     }
-    boolean failed = simulationFailed || balanceFailed || pressureFailed || productsEstimated;
-    String verdict = failed ? "failed" : unitsUnsolved ? "warning" : "passed";
-    ApiEnvelope.applyStandardFields(simObj, "runProcess", provenance, validation,
-        ApiEnvelope.qualityGate(verdict, summary, true));
+    return firstWarning;
   }
 
   /**
@@ -1375,7 +1408,7 @@ public class ProcessRunner {
       provenance.addLimitation("Warning: " + warning);
     }
     for (String area : buildResult.model.getProcessSystemNames()) {
-      for (Validator.Issue issue : Validator.valvePressureIssues(buildResult.model.get(area))) {
+      for (Validator.Issue issue : Validator.solvedProcessIssues(buildResult.model.get(area))) {
         validationIssues.add(issue.withPrefix(area + ": ").toJson());
       }
     }
@@ -1589,12 +1622,16 @@ public class ProcessRunner {
 
     try {
       buildResult.model.run();
+      List<Validator.Issue> solvedWarnings = new java.util.ArrayList<>();
       for (String area : buildResult.model.getProcessSystemNames()) {
         warnMixerLetdown(buildResult.model.get(area), area + ": ", buildResult.warnings::add);
-        List<Validator.Issue> pressureIssues = Validator.valvePressureIssues(buildResult.model.get(area));
-        if (!pressureIssues.isEmpty()) {
-          Validator.Issue issue = pressureIssues.get(0);
-          return typedError(issue.code, area + ": " + issue.message, issue.remediation);
+        for (Validator.Issue found : Validator.solvedProcessIssues(buildResult.model.get(area))) {
+          Validator.Issue issue = found.withPrefix(area + ": ");
+          if ("error".equals(issue.severity)) {
+            return typedError(issue.code, issue.message, issue.remediation);
+          }
+          solvedWarnings.add(issue);
+          buildResult.warnings.add(issue.code + ": " + issue.message);
         }
       }
       ProcessResult result = new ProcessResult("json-process-model", buildResult.model,
@@ -1609,7 +1646,7 @@ public class ProcessRunner {
       buildResult.warnings.addAll(unsolved.getWarnings());
       envelope.withProvenance(provenance)
           .withValidation(typedValidation(unsolved, "Typed ProcessModel execution completed"))
-          .withQualityGate(typedQualityGate(unsolved, "ProcessModel simulation completed"));
+          .withQualityGate(typedQualityGate(unsolved, solvedWarnings, "ProcessModel simulation completed"));
       for (String warning : buildResult.warnings) {
         envelope.addWarning(warning);
       }

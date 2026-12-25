@@ -45,6 +45,29 @@ class StandardsRunnerTest {
     assertEquals(41364.12, older.get("superiorCalorificValue_kJ_Sm3").getAsDouble(), 0.01);
   }
 
+  /** Components outside the standard give a warning, and ISO 6976 never claims that a specification is met. */
+  @Test
+  void isoComponentsOutsideTheStandardGiveWarnings() {
+    String start = "{\"standard\":\"ISO6976\",\"model\":\"SRK\",\"components\":{";
+    JsonObject listed = JsonParser.parseString(StandardsRunner.run(start + "\"CO\":0.0001,\"methane\":0.9999}}"))
+        .getAsJsonObject();
+    assertFalse(listed.has("warnings"));
+    assertFalse(listed.has("qualityGate"));
+    assertFalse(listed.getAsJsonObject("data").has("isOnSpec"));
+    assertEquals(0, listed.getAsJsonObject("data").getAsJsonArray("componentsNotDefinedByStandard").size());
+
+    JsonObject estimated = JsonParser.parseString(StandardsRunner.run(start + "\"MEG\":0.0001,\"methane\":0.9999}}"))
+        .getAsJsonObject();
+    assertEquals(1, estimated.getAsJsonArray("warnings").size());
+    assertEquals("warning", estimated.getAsJsonObject("qualityGate").get("verdict").getAsString());
+
+    JsonObject missing = JsonParser.parseString(StandardsRunner.run(start + "\"R134a\":0.01,\"methane\":0.99}}"))
+        .getAsJsonObject();
+    assertEquals(2, missing.getAsJsonArray("warnings").size());
+    assertEquals("R134a",
+        missing.getAsJsonObject("data").getAsJsonArray("componentsWithoutHeatingValue").get(0).getAsString());
+  }
+
   /** Ambiguous or unsupported options must not silently fall back to volume at 15 C. */
   @Test
   void invalidIsoConfiguration() {

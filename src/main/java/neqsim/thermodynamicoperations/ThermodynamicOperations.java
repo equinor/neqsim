@@ -1031,10 +1031,12 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * VSflash.
+   * Solves for temperature and pressure at the given volume and entropy.
    *
-   * @param volume a double
-   * @param entropy a double
+   * @param volume total volume in NeqSim internal volume units (1e-5 m3)
+   * @param entropy total entropy in J/K
+   * @throws IllegalArgumentException if the volume is not positive or a specification is not finite
+   * @throws IllegalStateException if no equilibrium state with this volume and entropy is found
    */
   public void VSflash(double volume, double entropy) {
     operation = new neqsim.thermodynamicoperations.flashops.VSflash(system, volume, entropy);
@@ -1320,8 +1322,9 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * Performs a VU flash with explicit initialization and internal-energy acceptance policies.
    *
    * <p>
-   * The tolerance is supported by the multicomponent {@link OptimizedVUflash}. A non-default tolerance on a specialized
-   * pure-component path is rejected explicitly rather than silently ignored.
+   * The tolerance is supported by the multicomponent {@link OptimizedVUflash}. The pure-component solver always closes
+   * the energy to {@link VUflashSingleComp#ENERGY_TOLERANCE} and rejects a tighter request. The pure EOS-CG solver
+   * rejects any non-default tolerance.
    * </p>
    *
    * @param volume specified volume
@@ -1404,10 +1407,10 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
             "Explicit VU energy tolerance is not supported by the pure EOS-CG solver");
       }
       operation = new VUflashPureEOSCG(system, Vspec, Uspec);
-    } else if (isPureComponentWithinInternalEnergyRange(Uspec)) {
-      if (!defaultTolerance) {
-        throw new UnsupportedOperationException(
-            "Explicit VU energy tolerance is not supported by the pure-component solver");
+    } else if (system.getPhase(0).getNumberOfComponents() == 1) {
+      if (solutionEnergyTolerance < VUflashSingleComp.ENERGY_TOLERANCE) {
+        throw new UnsupportedOperationException("The pure-component VU solver closes the energy to "
+            + VUflashSingleComp.ENERGY_TOLERANCE + ", a tighter tolerance is not supported");
       }
       operation = new VUflashSingleComp(system, Vspec, Uspec);
     } else {
@@ -1418,37 +1421,6 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
 
   private boolean isPureEOSCGSystem() {
     return system.getPhase(0).getNumberOfComponents() == 1 && "EOS-CG".equals(system.getModelName());
-  }
-
-  private boolean isPureComponentWithinInternalEnergyRange(double Uspec) {
-    if (system.getPhase(0).getNumberOfComponents() != 1) {
-      return false;
-    }
-    double pc = system.getPhase(0).getComponent(0).getPC();
-    double tc = system.getPhase(0).getComponent(0).getTC();
-    if (system.getPressure() >= pc || system.getTemperature() >= tc) {
-      return false;
-    }
-    SystemInterface tmpSystem = system.clone();
-    ThermodynamicOperations ops = new ThermodynamicOperations(tmpSystem);
-    try {
-      ops.TPflashForModel();
-      if (tmpSystem.getPhase(0).getType() == PhaseType.GAS) {
-        try {
-          ops.dewPointTemperatureFlash();
-        } catch (Exception e) {
-          return false;
-        }
-      } else {
-        ops.bubblePointTemperatureFlash();
-      }
-    } catch (Exception ex) {
-      return false;
-    }
-    tmpSystem.init(2);
-    double gasU = tmpSystem.getPhase(0).getInternalEnergy("J/mol") * tmpSystem.getTotalNumberOfMoles();
-    double liqU = tmpSystem.getPhase(1).getInternalEnergy("J/mol") * tmpSystem.getTotalNumberOfMoles();
-    return Uspec >= liqU && Uspec <= gasU;
   }
 
   /**

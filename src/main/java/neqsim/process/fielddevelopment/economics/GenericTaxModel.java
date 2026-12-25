@@ -178,6 +178,10 @@ public class GenericTaxModel implements TaxModel {
 
     case DECLINING_BALANCE:
       double rate = parameters.getDecliningBalanceRate();
+      if (!(rate > 0.0 && rate <= 1.0)) {
+        throw new IllegalStateException("Declining balance rate for " + parameters.getCountryCode()
+            + " must be above 0 and not above 1, but is " + rate);
+      }
       double remainingValue = capex * Math.pow(1 - rate, year - 1);
       return remainingValue * rate;
 

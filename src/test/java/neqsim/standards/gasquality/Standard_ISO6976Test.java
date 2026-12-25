@@ -198,7 +198,8 @@ class Standard_ISO6976Test extends neqsim.NeqSimTest {
     standard.calculate();
     double GCV = standard.getValue("GCV");
     standard.getValue("WI");
-    assertEquals(42377.76099372482, GCV, 0.01);
+    // The 90 g/mol fraction counts as an alkane of that size, and not as n-heptane (100 g/mol).
+    assertEquals(42041.0956377144, GCV, 0.01);
   }
 
   @Test

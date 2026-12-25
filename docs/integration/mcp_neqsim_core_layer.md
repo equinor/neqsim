@@ -275,7 +275,8 @@ The Validator recognizes all equipment types supported by `JsonProcessBuilder`:
 | `Valve` / `ThrottlingValve` | Throttling valve (isenthalpic) |
 | `Pump` | Liquid pump |
 | `DistillationColumn` / `Column` | Distillation column |
-| `AdiabaticPipe` / `Pipe` / `Pipeline` / `PipeBeggsAndBrills` | Pipe flow |
+| `AdiabaticPipe` / `Pipe` / `Pipeline` | Pipe flow, one phase only |
+| `PipeBeggsAndBrills` | Pipe flow with gas and liquid, or one phase |
 | `Recycle` | Recycle loop |
 | `Adjuster` / `SetPoint` / `GORfitter` | Process adjusters |
 | `StreamSaturatorUtil` / `Saturator` | Stream saturation utility |

@@ -10,6 +10,7 @@ import neqsim.process.equipment.reservoir.WellFlow;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.processmodel.graph.ProcessGraph;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
 
@@ -264,6 +265,21 @@ class WellFlowlineNetworkTest {
     // With a facility pipeline present the terminal manifold pressure must exceed the endpoint
     // target to overcome the line pressure drop.
     assertTrue(network.getTerminalManifoldPressure("bara") > 50.0);
+  }
+
+  @Test
+  void reservoirRunsBeforeTheNetworkItFeeds() {
+    ProcessSystem process = new ProcessSystem();
+    SimpleReservoir reservoir = createGasReservoir(process, "gas reservoir");
+    StreamInterface producer = addGasProducer(reservoir, "gas", 1.0);
+    WellFlowlineNetwork network = new WellFlowlineNetwork("scheduled network");
+    network.addBranch("gas branch", producer);
+    process.add(network);
+
+    assertEquals(java.util.Collections.singletonList(producer), network.getInletStreams());
+    ProcessGraph graph = process.buildGraph();
+    assertTrue(graph.getNode(network).getPredecessors().contains(graph.getNode(reservoir)));
+    assertEquals(2, graph.partitionForParallelExecution().getLevels().size());
   }
 
   @Test

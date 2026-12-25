@@ -1,6 +1,9 @@
 package neqsim.process.materials;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
 import neqsim.process.corrosion.AmmoniaCompatibility;
 import neqsim.process.corrosion.ChlorideSCCAssessment;
 import neqsim.process.corrosion.DensePhaseCO2Corrosion;
@@ -8,6 +11,7 @@ import neqsim.process.corrosion.HydrogenMaterialAssessment;
 import neqsim.process.corrosion.NelsonCurveAssessment;
 import neqsim.process.corrosion.NorsokM001MaterialSelection;
 import neqsim.process.corrosion.NorsokM506CorrosionRate;
+import neqsim.process.corrosion.NorsokM506Rev2Assessment;
 import neqsim.process.corrosion.OxygenCorrosionAssessment;
 import neqsim.process.corrosion.SourServiceAssessment;
 import neqsim.process.mechanicaldesign.designstandards.CUIRiskAssessment;
@@ -29,6 +33,56 @@ import neqsim.process.processmodel.ProcessSystem;
  * @version 1.0
  */
 public class MaterialsReviewEngine {
+  /** Standard atmospheric pressure in bar, used to convert gauge pressure to absolute pressure. */
+  private static final double ATMOSPHERIC_PRESSURE_BAR = 1.01325;
+
+  /** pH used when none is given and it can not be estimated because the service has no CO2. */
+  private static final double ASSUMED_PH = 6.5;
+
+  /** CO2 mole fraction below which the service is treated as free of CO2. */
+  private static final double NEGLIGIBLE_CO2 = 1.0e-8;
+
+  /** Input names for the temperature in degrees Celsius. */
+  private static final String[] TEMPERATURE_KEYS = {"temperature_C", "operatingTemperatureC", "tempC"};
+
+  /** Input names for the absolute pressure in bara. */
+  private static final String[] PRESSURE_BARA_KEYS = {"pressure_bara", "operatingPressureBara", "pressureBar"};
+
+  /** Input names for the gauge pressure in barg. */
+  private static final String[] PRESSURE_BARG_KEYS = {"pressure_barg", "operatingPressureBarg"};
+
+  /** Input names for the water pH. */
+  private static final String[] PH_KEYS = {"pH", "ph", "aqueous_pH", "aqueousPH"};
+
+  /** Input names for the CO2 mole fraction. */
+  private static final String[] CO2_KEYS = {"co2_mole_fraction", "CO2", "co2", "co2MoleFraction"};
+
+  /** Input names for the H2S mole fraction. */
+  private static final String[] H2S_KEYS = {"h2s_mole_fraction", "H2S", "h2s", "h2sMoleFraction"};
+
+  /** Input names for the hydrogen mole fraction. */
+  private static final String[] H2_KEYS = {"h2_mole_fraction", "H2", "hydrogen", "h2MoleFraction"};
+
+  /** Input names for the inhibitor efficiency as a fraction. */
+  private static final String[] INHIBITOR_KEYS = {"inhibitor_efficiency", "inhibitorEfficiency"};
+
+  /** Input names for the glycol weight fraction. */
+  private static final String[] GLYCOL_KEYS = {"glycol_weight_fraction", "glycolWeightFraction"};
+
+  /**
+   * Names of stainless steels, nickel alloys, titanium and copper-nickel. The chromium grades must not match low-alloy
+   * steels such as 2.25Cr-1Mo, 13CrMo4-5 and 25CrMo4, which corrode like carbon steel in CO2 service.
+   */
+  private static final Pattern CORROSION_RESISTANT_ALLOY = Pattern
+      .compile("stainless|duplex|inconel|incoloy|hastelloy|monel|titanium|cupro|cu-?ni|smo|\\b6mo\\b|\\bs?dss\\b"
+          + "|(?<![0-9.])(13|15|17|22|25)\\s?-?cr(?!-?mo)|(?<![0-9])(304|316|317|321|347|904)(?![0-9])"
+          + "|alloy\\s?(28|625|718|825|c-?276)|\\b(s3[0-9]{4}|s4[0-9]{4}|n0[0-9]{4}|n10276)\\b");
+
+  /** Names of carbon steel, which decide when an alloy is mentioned as well. */
+  private static final Pattern CARBON_STEEL = Pattern.compile("carbon\\s?steel|\\bcs\\b|\\bltcs\\b|\\bx[4-8][0-9]\\b");
+
+  /** Words that tell that the alloy is the wetted surface of a carbon steel part. */
+  private static final Pattern ALLOY_SURFACE = Pattern.compile("clad|lined|liner|overlay");
 
   /** Default constructor. */
   public MaterialsReviewEngine() {
@@ -39,9 +93,12 @@ public class MaterialsReviewEngine {
    *
    * @param input normalized review input
    * @return materials review report
+   * @throws IllegalArgumentException if an item has a service value that is not a number or not possible, such as a
+   * temperature below absolute zero. The message names every such value.
    */
   public MaterialsReviewReport evaluate(MaterialsReviewInput input) {
     MaterialsReviewInput effectiveInput = input == null ? new MaterialsReviewInput() : input;
+    refuseImpossibleValues(effectiveInput);
     MaterialsReviewReport report = new MaterialsReviewReport();
     report.setProjectName(effectiveInput.getProjectName());
     report.addLimitation("Screening-level review. Final material selection and integrity decisions "
@@ -80,26 +137,32 @@ public class MaterialsReviewEngine {
   private MaterialReviewResult evaluateItem(MaterialReviewItem item, double defaultDesignLifeYears) {
     MaterialReviewResult result = new MaterialReviewResult(item);
     MaterialServiceEnvelope service = item.getServiceEnvelope();
-    double temperatureC = value(service, 25.0, "temperature_C", "operatingTemperatureC", "tempC");
+    double temperatureC = value(service, 25.0, TEMPERATURE_KEYS);
     double designTemperatureC = value(service, temperatureC, "design_temperature_C", "designTemperatureC",
         "maxDesignTemperatureC");
-    double pressureBara = value(service, 1.01325, "pressure_bara", "operatingPressureBara", "pressureBar",
-        "pressure_barg");
+    double pressureBara = pressureBara(service);
     double designLifeYears = value(service, defaultDesignLifeYears, "design_life_years", "designLifeYears");
-    double co2MoleFraction = fractionValue(service, "co2_mole_fraction", "CO2", "co2", "co2MoleFraction");
-    double h2sMoleFraction = fractionValue(service, "h2s_mole_fraction", "H2S", "h2s", "h2sMoleFraction");
-    double h2MoleFraction = fractionValue(service, "h2_mole_fraction", "H2", "hydrogen", "h2MoleFraction");
+    double co2MoleFraction = fractionValue(service, CO2_KEYS);
+    double h2sMoleFraction = fractionValue(service, H2S_KEYS);
+    double h2MoleFraction = fractionValue(service, H2_KEYS);
     double chlorideMgL = value(service, 0.0, "chloride_mg_per_l", "chloride_mg_L", "chloride_mg_l", "chloride_mg_per_L",
         "chlorideMgL", "chlorideConcentrationMgL");
-    double pH = value(service, 6.5, "pH", "ph", "aqueous_pH", "aqueousPH");
     boolean freeWater = service.getBoolean("free_water", service.getBoolean("freeWater", false));
     String material = item.getExistingMaterial().isEmpty() ? service.getString("materialType", "Carbon Steel")
         : item.getExistingMaterial();
 
-    NorsokM506CorrosionRate co2Corrosion = runCo2Corrosion(service, result, temperatureC, pressureBara, co2MoleFraction,
-        h2sMoleFraction, chlorideMgL, pH, freeWater);
-    runMaterialSelection(service, result, co2Corrosion, designTemperatureC, designLifeYears, chlorideMgL, pH,
-        freeWater);
+    NorsokM506Rev2Assessment co2Corrosion = assessCo2Corrosion(service, temperatureC, pressureBara, co2MoleFraction,
+        chlorideMgL);
+    boolean wetCO2 = freeWater && co2MoleFraction > NEGLIGIBLE_CO2;
+    double pH = wetCO2 ? co2Corrosion.getInSituPH() : value(service, ASSUMED_PH, PH_KEYS);
+    // Dry steel does not corrode in CO2, so the wet rate must not reach the corrosion allowance or the remaining life.
+    double wetCarbonSteelRate = freeWater ? co2Corrosion.getRateMmPerYear() : 0.0;
+    boolean alloySurface = isCorrosionResistantAlloy(material);
+
+    reportCo2Corrosion(service, result, co2Corrosion, pressureBara * co2MoleFraction, pressureBara * h2sMoleFraction,
+        freeWater, alloySurface);
+    runMaterialSelection(service, result, co2Corrosion, wetCarbonSteelRate, pressureBara * co2MoleFraction,
+        pressureBara * h2sMoleFraction, designTemperatureC, designLifeYears, chlorideMgL, pH, freeWater);
     runSourService(service, result, material, temperatureC, pressureBara, co2MoleFraction, h2sMoleFraction, chlorideMgL,
         pH, freeWater);
     runChlorideScc(service, result, material, temperatureC, chlorideMgL, pH);
@@ -112,34 +175,89 @@ public class MaterialsReviewEngine {
     runAmmonia(service, result, material, temperatureC, pressureBara);
     runCui(service, result, material, temperatureC);
     runScreeningMechanisms(service, result, material, temperatureC, chlorideMgL, freeWater);
-    runIntegrityLife(service, result, co2Corrosion);
+    runIntegrityLife(service, result, alloySurface ? 0.0 : wetCarbonSteelRate);
     result.setConfidence(calculateConfidence(item));
     return result;
   }
 
   /**
-   * Runs NORSOK M-506 CO2 corrosion when relevant.
+   * Refuses service values that are not numbers or not possible. All items are checked before anything is calculated,
+   * so that one message names every value to correct.
+   *
+   * @param input normalized review input
+   * @throws IllegalArgumentException if at least one value is refused
+   */
+  private void refuseImpossibleValues(MaterialsReviewInput input) {
+    List<String> problems = new ArrayList<String>();
+    for (MaterialReviewItem item : input.getItems()) {
+      collectOutside(problems, item, Math.nextUp(-273.15), Double.MAX_VALUE, TEMPERATURE_KEYS);
+      collectOutside(problems, item, Double.MIN_VALUE, Double.MAX_VALUE, PRESSURE_BARA_KEYS);
+      collectOutside(problems, item, Math.nextUp(-ATMOSPHERIC_PRESSURE_BAR), Double.MAX_VALUE, PRESSURE_BARG_KEYS);
+      collectOutside(problems, item, Double.MIN_VALUE, 14.0, PH_KEYS);
+      // Mole fractions above 1 are read as mole percent.
+      collectOutside(problems, item, 0.0, 100.0, CO2_KEYS);
+      collectOutside(problems, item, 0.0, 100.0, H2S_KEYS);
+      collectOutside(problems, item, 0.0, 100.0, H2_KEYS);
+      // An efficiency given in percent would otherwise be read as a perfect inhibitor and remove all corrosion.
+      collectOutside(problems, item, 0.0, 1.0, INHIBITOR_KEYS);
+      collectOutside(problems, item, 0.0, 1.0, GLYCOL_KEYS);
+    }
+    if (!problems.isEmpty()) {
+      throw new IllegalArgumentException("Service values that are not possible: " + String.join("; ", problems));
+    }
+  }
+
+  /**
+   * Adds a message for each supplied value that is not a number or is outside an inclusive range.
+   *
+   * @param problems messages collected so far
+   * @param item review item
+   * @param minimum lowest possible value
+   * @param maximum highest possible value
+   * @param keys input names to check
+   */
+  private void collectOutside(List<String> problems, MaterialReviewItem item, double minimum, double maximum,
+      String... keys) {
+    MaterialServiceEnvelope service = item.getServiceEnvelope();
+    for (String key : keys) {
+      if (service.has(key)) {
+        double value = service.getDouble(key, Double.NaN);
+        if (!(value >= minimum && value <= maximum)) {
+          problems.add(
+              (item.getTag().isEmpty() ? "item without tag" : item.getTag()) + ": " + key + " = " + service.get(key));
+        }
+      }
+    }
+  }
+
+  /**
+   * Reads the pressure and converts gauge pressure to absolute pressure.
    *
    * @param service service envelope
-   * @param result item result
+   * @return pressure in bara, atmospheric if none is given
+   */
+  private double pressureBara(MaterialServiceEnvelope service) {
+    if (hasAny(service, PRESSURE_BARA_KEYS)) {
+      return value(service, ATMOSPHERIC_PRESSURE_BAR, PRESSURE_BARA_KEYS);
+    }
+    return value(service, 0.0, PRESSURE_BARG_KEYS) + ATMOSPHERIC_PRESSURE_BAR;
+  }
+
+  /**
+   * Calculates the CO2 corrosion rate of water-wet carbon steel in the service.
+   *
+   * @param service service envelope
    * @param temperatureC operating temperature in Celsius
    * @param pressureBara operating pressure in bara
    * @param co2MoleFraction CO2 mole fraction
-   * @param h2sMoleFraction H2S mole fraction
    * @param chlorideMgL chloride concentration in mg/L
-   * @param pH aqueous pH
-   * @param freeWater true when free water is present
-   * @return configured and calculated corrosion model
+   * @return corrosion rate with model name, pH and warnings
    */
-  private NorsokM506CorrosionRate runCo2Corrosion(MaterialServiceEnvelope service, MaterialReviewResult result,
-      double temperatureC, double pressureBara, double co2MoleFraction, double h2sMoleFraction, double chlorideMgL,
-      double pH, boolean freeWater) {
-    NorsokM506CorrosionRate corrosion = new NorsokM506CorrosionRate();
-    corrosion.setTemperatureCelsius(temperatureC);
-    corrosion.setTotalPressureBara(pressureBara);
-    corrosion.setCO2MoleFraction(co2MoleFraction);
-    corrosion.setH2SMoleFraction(h2sMoleFraction);
-    corrosion.setActualPH(pH);
+  private NorsokM506Rev2Assessment assessCo2Corrosion(MaterialServiceEnvelope service, double temperatureC,
+      double pressureBara, double co2MoleFraction, double chlorideMgL) {
+    NorsokM506CorrosionRate corrosion = new NorsokM506CorrosionRate(temperatureC, pressureBara,
+        co2MoleFraction > NEGLIGIBLE_CO2 ? co2MoleFraction : 0.0);
+    corrosion.setActualPH(value(service, -1.0, PH_KEYS));
     corrosion.setBicarbonateConcentrationMgL(value(service, 0.0, "bicarbonate_mg_per_l", "bicarbonateMgL"));
     corrosion.setIonicStrengthMolL(
         value(service, Math.max(0.0, chlorideMgL / 35450.0), "ionic_strength_mol_per_l", "ionicStrengthMolL"));
@@ -147,40 +265,142 @@ public class MaterialsReviewEngine {
     corrosion.setPipeDiameterM(value(service, 0.1, "pipe_diameter_m", "pipeDiameterM"));
     corrosion.setLiquidDensityKgM3(value(service, 1000.0, "liquid_density_kg_per_m3", "liquidDensityKgM3"));
     corrosion.setLiquidViscosityPas(value(service, 0.001, "liquid_viscosity_pa_s", "liquidViscosityPas"));
-    corrosion.setInhibitorEfficiency(value(service, 0.0, "inhibitor_efficiency", "inhibitorEfficiency"));
-    corrosion.setGlycolWeightFraction(value(service, 0.0, "glycol_weight_fraction", "glycolWeightFraction"));
-    corrosion.calculate();
-    if (!freeWater && co2MoleFraction > 0.0) {
-      result.addAssessment(DamageMechanismAssessment
-          .pass("CO2 corrosion", "NORSOK M-506",
-              "CO2 is present but free water was not indicated in the supplied service envelope.",
-              "Confirm dry operation and water dew-point margin in the technical database.")
-          .addDetail("co2PartialPressure_bar", corrosion.getCO2PartialPressureBar())
-          .addDetail("calculatedRate_mm_per_year", corrosion.getCorrectedCorrosionRate()));
-      return corrosion;
+    corrosion.setInhibitorEfficiency(value(service, 0.0, INHIBITOR_KEYS));
+    corrosion.setGlycolWeightFraction(value(service, 0.0, GLYCOL_KEYS));
+    return corrosion.assessRev2();
+  }
+
+  /**
+   * Adds the CO2 corrosion finding of one item.
+   *
+   * <p>
+   * The rate is a carbon steel rate. It decides the status only when the wetted surface is carbon or low-alloy steel.
+   * For a corrosion resistant alloy it is reported as information about the service.
+   * </p>
+   *
+   * @param service service envelope
+   * @param result item result
+   * @param corrosion carbon steel corrosion rate in the service
+   * @param co2PartialPressureBar CO2 partial pressure in bar
+   * @param h2sPartialPressureBar H2S partial pressure in bar
+   * @param freeWater true when free water is present
+   * @param alloySurface true when the wetted surface is a corrosion resistant alloy
+   */
+  private void reportCo2Corrosion(MaterialServiceEnvelope service, MaterialReviewResult result,
+      NorsokM506Rev2Assessment corrosion, double co2PartialPressureBar, double h2sPartialPressureBar, boolean freeWater,
+      boolean alloySurface) {
+    boolean hasCO2 = corrosion.getCO2FugacityBar() > 0.0;
+    double rate = corrosion.getRateMmPerYear();
+    if (!freeWater) {
+      result.addAssessment(hasCO2
+          ? DamageMechanismAssessment
+              .pass("CO2 corrosion", "NORSOK M-506",
+                  "CO2 is present but free water was not indicated in the supplied service envelope.",
+                  "Confirm dry operation and water dew-point margin in the technical database.")
+              .addDetail("co2PartialPressure_bar", co2PartialPressureBar).addDetail("calculatedRate_mm_per_year", rate)
+              .addDetail("calculatedRateBasis", "carbon steel if free water is present")
+          : DamageMechanismAssessment.info("CO2 corrosion", "NORSOK M-506",
+              "No CO2/free-water corrosion driver was identified.", "No CO2 corrosion action from the supplied data."));
+      return;
     }
-    if (co2MoleFraction <= 1.0e-8 && !freeWater) {
-      result.addAssessment(DamageMechanismAssessment.info("CO2 corrosion", "NORSOK M-506",
-          "No CO2/free-water corrosion driver was identified.", "No CO2 corrosion action from the supplied data."));
-      return corrosion;
-    }
-    double rate = corrosion.getCorrectedCorrosionRate();
-    String severity = normalizeSeverity(corrosion.getCorrosionSeverity());
-    String status = "LOW".equals(severity) ? "PASS" : ("MEDIUM".equals(severity) ? "WARNING" : "FAIL");
-    DamageMechanismAssessment assessment = new DamageMechanismAssessment("CO2 corrosion", "NORSOK M-506", status,
-        severity, "Predicted CO2 corrosion rate is " + round(rate) + " mm/year.",
-        rate > 1.0
-            ? "Consider corrosion-resistant alloy, cladding, inhibitor availability, or "
-                + "increased corrosion allowance."
-            : "Track corrosion allowance and confirm inhibition/water handling assumptions.");
-    assessment.addDetail("corrosionRate_mm_per_year", rate);
+    List<String> warnings = inputWarnings(service, hasCO2, h2sPartialPressureBar);
+    warnings.addAll(corrosion.getWarnings());
+    String severity = alloySurface ? "LOW" : normalizeSeverity(corrosion.getSeverity());
+    String status = alloySurface ? "INFO" : co2CorrosionStatus(severity, !warnings.isEmpty());
+    String message = alloySurface
+        ? "The wetted surface is a corrosion resistant alloy. Carbon steel would corrode " + round(rate)
+            + " mm/year in this service."
+        : "Predicted CO2 corrosion rate is " + round(rate) + " mm/year.";
+    DamageMechanismAssessment assessment = new DamageMechanismAssessment("CO2 corrosion",
+        corrosion.isInsideStandardRange() ? "NORSOK M-506" : "NeqSim screening", status, severity, message,
+        co2CorrosionAdvice(rate, alloySurface));
+    assessment.addDetail(alloySurface ? "carbonSteelRate_mm_per_year" : "corrosionRate_mm_per_year", rate);
+    assessment.addDetail("rateModel", corrosion.getRateModel());
+    assessment.addDetail("unmitigatedRate_mm_per_year", corrosion.getUnmitigatedRateMmPerYear());
+    assessment.addDetail("inhibitorFactor", corrosion.getInhibitorFactor());
+    assessment.addDetail("glycolFactor", corrosion.getGlycolFactor());
     assessment.addDetail("co2Fugacity_bar", corrosion.getCO2FugacityBar());
-    assessment.addDetail("co2PartialPressure_bar", corrosion.getCO2PartialPressureBar());
-    assessment.addDetail("h2sPartialPressure_bar", corrosion.getH2SPartialPressureBar());
-    assessment.addDetail("effectivePH", corrosion.getEffectivePH());
-    assessment.addDetail("sourSeverity", corrosion.getSourSeverityClassification());
+    assessment.addDetail("co2PartialPressure_bar", co2PartialPressureBar);
+    assessment.addDetail("h2sPartialPressure_bar", h2sPartialPressureBar);
+    assessment.addDetail("wallShearStress_Pa", corrosion.getWallShearStressPa());
+    if (hasCO2) {
+      assessment.addDetail("effectivePH", corrosion.getInSituPH());
+      assessment.addDetail("pHBasis", corrosion.getPHBasis());
+    } else {
+      assessment.addDetail("effectivePH", value(service, ASSUMED_PH, PH_KEYS));
+      assessment.addDetail("pHBasis",
+          hasAny(service, PH_KEYS) ? NorsokM506Rev2Assessment.PH_SUPPLIED : "assumed, no pH and no CO2 given");
+    }
+    assessment.addDetail("sourSeverity", sourSeverity(h2sPartialPressureBar));
+    if (!warnings.isEmpty()) {
+      assessment.addDetail(DamageMechanismAssessment.WARNINGS_DETAIL, warnings);
+    }
     result.addAssessment(assessment);
-    return corrosion;
+  }
+
+  /**
+   * Lists the defaults that decide the corrosion result when the input is missing.
+   *
+   * @param service service envelope
+   * @param hasCO2 true when the service has CO2
+   * @param h2sPartialPressureBar H2S partial pressure in bar
+   * @return modifiable list of warnings, empty if the input is complete
+   */
+  private List<String> inputWarnings(MaterialServiceEnvelope service, boolean hasCO2, double h2sPartialPressureBar) {
+    List<String> warnings = new ArrayList<String>();
+    if (hasCO2 && !hasAny(service, TEMPERATURE_KEYS)) {
+      warnings.add("No temperature was given. 25 C was used.");
+    }
+    if (hasCO2 && !hasAny(service, PRESSURE_BARA_KEYS) && !hasAny(service, PRESSURE_BARG_KEYS)) {
+      warnings.add("No pressure was given. Atmospheric pressure was used.");
+    }
+    if (!hasCO2 && h2sPartialPressureBar > 0.0 && !hasAny(service, PH_KEYS)) {
+      warnings.add("No water pH was given. pH " + ASSUMED_PH + " was assumed. H2S can make the water more acidic.");
+    }
+    return warnings;
+  }
+
+  /**
+   * Gives the status of a carbon steel rate. A rate with a warning behind it never passes without comment.
+   *
+   * @param severity normalized severity of the rate
+   * @param hasWarnings true when the input or the range of the model needs attention
+   * @return PASS, WARNING or FAIL
+   */
+  private String co2CorrosionStatus(String severity, boolean hasWarnings) {
+    if ("LOW".equals(severity)) {
+      return hasWarnings ? "WARNING" : "PASS";
+    }
+    return "MEDIUM".equals(severity) ? "WARNING" : "FAIL";
+  }
+
+  /**
+   * Gives the advice that follows from the carbon steel rate.
+   *
+   * @param rateMmPerYear carbon steel rate in mm/year
+   * @param alloySurface true when the wetted surface is a corrosion resistant alloy
+   * @return recommendation text
+   */
+  private String co2CorrosionAdvice(double rateMmPerYear, boolean alloySurface) {
+    if (alloySurface) {
+      return "Check the temperature, chloride, H2S and pH limits of the alloy.";
+    }
+    return rateMmPerYear > 1.0
+        ? "Consider corrosion-resistant alloy, cladding, inhibitor availability, or increased corrosion allowance."
+        : "Track corrosion allowance and confirm inhibition/water handling assumptions.";
+  }
+
+  /**
+   * Classifies the H2S partial pressure with the limits of the CO2 corrosion model.
+   *
+   * @param h2sPartialPressureBar H2S partial pressure in bar
+   * @return sour severity text
+   */
+  private String sourSeverity(double h2sPartialPressureBar) {
+    NorsokM506CorrosionRate classifier = new NorsokM506CorrosionRate();
+    classifier.setTotalPressureBara(1.0);
+    classifier.setH2SMoleFraction(h2sPartialPressureBar);
+    return classifier.getSourSeverityClassification();
   }
 
   /**
@@ -188,7 +408,10 @@ public class MaterialsReviewEngine {
    *
    * @param service service envelope
    * @param result item result
-   * @param co2Corrosion calculated CO2 corrosion model
+   * @param co2Corrosion carbon steel corrosion rate in the service
+   * @param carbonSteelRate rate for the selection in mm/year, zero without free water
+   * @param co2PartialPressureBar CO2 partial pressure in bar
+   * @param h2sPartialPressureBar H2S partial pressure in bar
    * @param designTemperatureC design temperature in Celsius
    * @param designLifeYears design life in years
    * @param chlorideMgL chloride concentration in mg/L
@@ -196,18 +419,19 @@ public class MaterialsReviewEngine {
    * @param freeWater true when free water is present
    */
   private void runMaterialSelection(MaterialServiceEnvelope service, MaterialReviewResult result,
-      NorsokM506CorrosionRate co2Corrosion, double designTemperatureC, double designLifeYears, double chlorideMgL,
-      double pH, boolean freeWater) {
+      NorsokM506Rev2Assessment co2Corrosion, double carbonSteelRate, double co2PartialPressureBar,
+      double h2sPartialPressureBar, double designTemperatureC, double designLifeYears, double chlorideMgL, double pH,
+      boolean freeWater) {
     NorsokM001MaterialSelection selection = new NorsokM001MaterialSelection();
-    selection.setCO2CorrosionRateMmyr(co2Corrosion.getCorrectedCorrosionRate());
-    selection.setH2SPartialPressureBar(co2Corrosion.getH2SPartialPressureBar());
+    selection.setCO2CorrosionRateMmyr(carbonSteelRate);
+    selection.setH2SPartialPressureBar(h2sPartialPressureBar);
     selection.setDesignTemperatureC(designTemperatureC);
     selection.setMaxDesignTemperatureC(
         value(service, designTemperatureC, "max_design_temperature_C", "maxDesignTemperatureC"));
     selection.setChlorideConcentrationMgL(chlorideMgL);
     selection.setDesignLifeYears(designLifeYears);
     selection.setAqueousPH(pH);
-    selection.setCO2PartialPressureBar(co2Corrosion.getCO2PartialPressureBar());
+    selection.setCO2PartialPressureBar(co2PartialPressureBar);
     selection.setFreeWaterPresent(freeWater);
     selection.evaluate();
     MaterialRecommendation recommendation = new MaterialRecommendation();
@@ -223,7 +447,9 @@ public class MaterialsReviewEngine {
       recommendation.addAction(note);
     }
     recommendation.addStandard("NORSOK M-001");
-    recommendation.addStandard("NORSOK M-506");
+    if (co2Corrosion.isInsideStandardRange()) {
+      recommendation.addStandard("NORSOK M-506");
+    }
     result.setRecommendation(recommendation);
     result.addAssessment(DamageMechanismAssessment
         .info("Material selection", "NORSOK M-001",
@@ -614,16 +840,14 @@ public class MaterialsReviewEngine {
    *
    * @param service service envelope
    * @param result item result
-   * @param co2Corrosion CO2 corrosion model supplying default corrosion rate
+   * @param predictedRate predicted CO2 corrosion rate of the wetted surface in mm/year, used without a measured rate
    */
-  private void runIntegrityLife(MaterialServiceEnvelope service, MaterialReviewResult result,
-      NorsokM506CorrosionRate co2Corrosion) {
+  private void runIntegrityLife(MaterialServiceEnvelope service, MaterialReviewResult result, double predictedRate) {
     double nominal = value(service, Double.NaN, "nominal_wall_thickness_mm", "originalThicknessMm",
         "nominalWallThicknessMm");
     double current = value(service, Double.NaN, "current_wall_thickness_mm", "currentThicknessMm");
     double minimum = value(service, Double.NaN, "minimum_required_thickness_mm", "minimumRequiredThicknessMm");
-    double rate = value(service, co2Corrosion.getCorrectedCorrosionRate(), "corrosion_rate_mm_per_year",
-        "measuredCorrosionRateMmYr");
+    double rate = value(service, predictedRate, "corrosion_rate_mm_per_year", "measuredCorrosionRateMmYr");
     if (!Double.isNaN(nominal) && !Double.isNaN(current) && !Double.isNaN(minimum)) {
       result.setIntegrityLifeAssessment(IntegrityLifeAssessment.fromWallThickness(nominal, current, minimum, rate));
     } else {
@@ -647,10 +871,10 @@ public class MaterialsReviewEngine {
     if (!item.getExistingMaterial().isEmpty()) {
       score += 0.1;
     }
-    if (service.has("temperature_C") || service.has("operatingTemperatureC")) {
+    if (hasAny(service, TEMPERATURE_KEYS)) {
       score += 0.1;
     }
-    if (service.has("pressure_bara") || service.has("operatingPressureBara")) {
+    if (hasAny(service, PRESSURE_BARA_KEYS) || hasAny(service, PRESSURE_BARG_KEYS)) {
       score += 0.1;
     }
     if (service.has("free_water") || service.has("freeWater")) {
@@ -677,6 +901,22 @@ public class MaterialsReviewEngine {
       }
     }
     return defaultValue;
+  }
+
+  /**
+   * Tests if the envelope has at least one of the input names.
+   *
+   * @param service service envelope
+   * @param keys candidate keys
+   * @return true if one is present
+   */
+  private boolean hasAny(MaterialServiceEnvelope service, String... keys) {
+    for (String key : keys) {
+      if (service.has(key)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -727,6 +967,22 @@ public class MaterialsReviewEngine {
     String text = material == null ? "" : material.toLowerCase();
     return text.contains("stainless") || text.contains("316") || text.contains("304") || text.contains("duplex")
         || text.contains("22cr") || text.contains("25cr");
+  }
+
+  /**
+   * Tests if the wetted surface is a corrosion resistant alloy, for which a carbon steel corrosion rate does not apply.
+   * A text that names both carbon steel and an alloy counts as an alloy surface only for clad or lined parts. An
+   * unknown material is treated as carbon steel.
+   *
+   * @param material material text from the register
+   * @return true for a corrosion resistant alloy surface
+   */
+  static boolean isCorrosionResistantAlloy(String material) {
+    String text = material == null ? "" : material.toLowerCase(Locale.ROOT);
+    if (!CORROSION_RESISTANT_ALLOY.matcher(text).find()) {
+      return false;
+    }
+    return !CARBON_STEEL.matcher(text).find() || ALLOY_SURFACE.matcher(text).find();
   }
 
   /**

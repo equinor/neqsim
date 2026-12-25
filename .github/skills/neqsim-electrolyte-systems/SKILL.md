@@ -1,7 +1,7 @@
 ---
 name: neqsim-electrolyte-systems
 description: "Electrolyte and brine chemistry guidance for NeqSim. USE WHEN: modeling produced water, scale prediction, CO2/H2S in aqueous systems, MEG/DEG injection, hydrate inhibitor dosing, or any system with ions, salts, or electrolytes. Covers SystemElectrolyteCPAstatoil setup, ion components, scale risk assessment, and brine handling patterns."
-last_verified: "2026-12-15"
+last_verified: "2026-12-24"
 ---
 
 # Electrolyte Systems Guide
@@ -75,6 +75,18 @@ concentration convention in the report. Reactive CPA-MM TP flashes now validate 
 the caller unchanged when material, charge, reaction or molecular-fugacity checks fail. Do not catch this rejection
 and report the original feed as an equilibrium result. Explicit `reactiveTPflash()` also requires reaction
 initialization before execution; it rejects automatic discovery on an uninitialized CPA-MM fluid.
+For e-CPA (Statoil), Furst and Pitzer, call `chemicalReactionInit()` before `reactiveTPflash()`: the declared constants
+then define equilibrium and undeclared species are conserved. Without it, formation data apply (Furst and e-CPA only) and
+every element-balanced reaction is allowed, including hydrocarbon reforming. Amine ions need declared reactions.
+`reactivePHflash()` and `reactivePSflash()` support reacting ions with Furst and e-CPA, not Pitzer. These flashes do not
+throw: read `isConverged()` and `getFailureReason()` from `ThermodynamicOperations.getOperation()`. For CPA feeds `reactiveTPflash()` is also much
+faster than `TPflash()` (CO2 brine 37 ms against 161 ms, Dec 2026). Limits: "Ion reference states and supported
+electrolyte models" in `docs/thermo/reactive_flash.md`.
+Ordinary `TPflash()` on these fluids now checks fugacities and element balance, and falls back to the same coupled solver.
+Treat a non-empty `getReactiveEndpointWarning()` of the `TPflash` operation as a failed flash.
+For the pH of a reactive carbonate brine with e-CPA, select `setUseMolalCarbonateChemistry(true)`. Default data give
+`getpH()` 4.84 instead of about 3.9 for CO2-saturated water at 25 C and 1 bara (measured 2026-12-24, see "Known
+standard-state offsets" in `docs/thermo/reaction_model_audit.md`). Do not use the default data for MDEA loading.
 Choose e-CPA or Pitzer only with their own applicable observable-specific
 validation; do not transfer interaction parameters or reaction constants between these formalisms.
 MEG has no fitted interaction with the ions: MEG + NaCl hydrate temperatures agree with Pitzer within 0.4 K at
