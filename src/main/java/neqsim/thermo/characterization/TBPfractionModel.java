@@ -227,6 +227,27 @@ public class TBPfractionModel implements java.io.Serializable {
   }
 
   /**
+   * Boiling point used by the Riazi-Daubert and Cavett models.
+   *
+   * <p>
+   * Riazi and Daubert (1987), Ind. Eng. Chem. Res. 26, 755-759, up to 300 g/mol. It is within 7 K for n-hexane to
+   * n-hexadecane and toluene. Heavier cuts keep the power law of the Pedersen models for heavy fractions; the two
+   * differ by about 1 % at 300 g/mol.
+   * </p>
+   *
+   * @param molarMass molar mass in g/mol
+   * @param density specific gravity (g/cm³)
+   * @return normal boiling point in Kelvin
+   */
+  private static double riaziDaubertBoilingPoint(double molarMass, double density) {
+    if (molarMass > 300.0) {
+      return 97.58 * Math.pow(molarMass, 0.3323) * Math.pow(density, 0.04609);
+    }
+    return 3.76587 * Math.exp(3.7741e-3 * molarMass + 2.98404 * density - 4.25288e-3 * molarMass * density)
+        * Math.pow(molarMass, 0.40167) * Math.pow(density, -1.58262);
+  }
+
+  /**
    * Abstract base class for TBP property estimation models.
    *
    * <p>
@@ -572,7 +593,9 @@ public class TBPfractionModel implements java.io.Serializable {
    * <b>Boiling Point:</b>
    * </p>
    * <p>
-   * T<sub>b</sub> = 97.58 × M<sup>0.3323</sup> × SG<sup>0.04609</sup>
+   * T<sub>b</sub> = 3.76587 × exp(3.7741×10<sup>-3</sup>·M + 2.98404·SG - 4.25288×10<sup>-3</sup>·M·SG) ×
+   * M<sup>0.40167</sup> × SG<sup>-1.58262</sup> (Riazi and Daubert, 1987) up to 300 g/mol, and 97.58 ×
+   * M<sup>0.3323</sup> × SG<sup>0.04609</sup> above
    * </p>
    *
    * <p>
@@ -643,7 +666,7 @@ public class TBPfractionModel implements java.io.Serializable {
       if (getBoilingPoint() > 0.0) {
         return getBoilingPoint();
       }
-      return 97.58 * Math.pow(molarMass, 0.3323) * Math.pow(density, 0.04609);
+      return riaziDaubertBoilingPoint(molarMass, density);
     }
 
     /** {@inheritDoc} */
@@ -969,8 +992,7 @@ public class TBPfractionModel implements java.io.Serializable {
       if (getBoilingPoint() > 0.0) {
         return getBoilingPoint();
       }
-      // Riazi-Daubert boiling point correlation: Tb = 97.58 * M^0.3323 * SG^0.04609
-      return 97.58 * Math.pow(molarMass, 0.3323) * Math.pow(density, 0.04609);
+      return riaziDaubertBoilingPoint(molarMass, density);
     }
 
     /**
