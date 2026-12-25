@@ -436,12 +436,11 @@ public class BlueHydrogenPlantBuilder extends SMRHydrogenPlantBuilder {
         getFeedTemperatureK(), getPressureBara());
     Stream fuel = createMethaneFuel(name + " furnace fuel", getMethaneFeedMolePerSec() * getFuelToFeedMethaneRatio(),
         298.15, getPressureBara());
-    Stream air = createAir(name + " combustion air", 2.0 * getMethaneFeedMolePerSec() * getFuelToFeedMethaneRatio(),
-        298.15, getPressureBara());
 
     reformerFurnace = new ReformerFurnace(name + " reformer furnace", feed);
     reformerFurnace.setFuelInletStream(fuel);
-    reformerFurnace.setAirInletStream(air);
+    Stream air = connectCombustionAir(reformerFurnace, name + " combustion air",
+        getMethaneFeedMolePerSec() * getFuelToFeedMethaneRatio(), 298.15, getPressureBara());
     reformerFurnace.setTargetReformingTemperature(getReformingTemperatureK());
 
     highTemperatureShiftReactor = new WaterGasShiftReactor(name + " high temperature shift",
