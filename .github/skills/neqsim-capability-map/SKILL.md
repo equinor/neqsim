@@ -1,7 +1,7 @@
 ---
 name: neqsim-capability-map
 description: "Structured inventory of NeqSim's capabilities by engineering discipline. USE WHEN: checking what NeqSim can do, planning implementations, assessing gaps for engineering tasks, or routing work to the right agent. Covers thermodynamics, process equipment, PVT, standards, mechanical design, flow assurance, safety, and economics."
-last_verified: "2026-12-23"
+last_verified: "2026-12-24"
 ---
 
 # NeqSim Capability Map
@@ -124,6 +124,7 @@ and campaign #3153 completion gates.
 | Cricondenbar | `ops.calcPTphaseEnvelope()` → `.get("cricondenbar")` | Max pressure on envelope |
 | Cricondentherm | `ops.calcPTphaseEnvelope()` → `.get("cricondentherm")` | Max temperature on envelope |
 | Solid flash | `ops.TPSolidflash()` | Wax, hydrate, ice, S8 precipitation |
+| Solid flash at given enthalpy | `ops.PHsolidFlash(H)` | Let-down with dry ice or ice: temperature and amount of solid from the heat balance |
 | Hydrate T | `ops.hydrateEquilibriumTemperature()` | Hydrate formation temperature |
 | Hydrate P | `ops.hydrateFormationPressure()` | Hydrate formation pressure |
 | Wax T | `ops.calcWAT()` | Wax appearance temperature |

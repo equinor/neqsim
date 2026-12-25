@@ -62,6 +62,7 @@ public class SolidFlash1Test extends neqsim.NeqSimTest {
   @Test
   void binaryFeedKeepsOneFluidPhaseBesideTheSolid() {
     double previousEntropy = Double.NaN;
+    double previousEnthalpy = Double.NaN;
     for (double temperature : new double[] {142.4400, 142.4425, 142.4450, 142.4475, 142.4500}) {
       SystemInterface fluid = new SystemSrkEos(temperature, 2.5);
       fluid.addComponent("methane", 0.5);
@@ -76,10 +77,14 @@ public class SolidFlash1Test extends neqsim.NeqSimTest {
       assertEquals(2, fluid.getNumberOfPhases());
       assertTrue(fluid.hasPhaseType(PhaseType.SOLID));
       double entropy = fluid.getEntropy("J/kgK");
+      double enthalpy = fluid.getEnthalpy("J/kg");
       if (Double.isFinite(previousEntropy)) {
-        assertEquals(0.0187, entropy - previousEntropy, 0.002);
+        assertEquals(0.0318, entropy - previousEntropy, 0.002);
+        // dH = T dS along an isobar of equilibrium states, also while the amount of solid changes.
+        assertEquals((enthalpy - previousEnthalpy) / temperature, entropy - previousEntropy, 1.0e-4);
       }
       previousEntropy = entropy;
+      previousEnthalpy = enthalpy;
     }
   }
 

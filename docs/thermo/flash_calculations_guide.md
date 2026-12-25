@@ -1472,7 +1472,10 @@ void freezingPointTemperatureFlash()
 Without an enabled solid selection it checks all components. Its `SolidFlash1`
 solver supports one pure solid alongside the fluid phases and rejects multiple
 precipitating candidates with `UnsupportedOperationException` before adding a solid
-phase. See the [sulfur precipitation guide](../chemicalreactions/sulfur_deposition_analysis.md#2-tpsolidflash--sulfur-solubility-and-precipitation)
+phase. `PHsolidFlash` returns fluid and solid together
+for a pure component on its freezing or sublimation line, see
+[solid enthalpy and density](empirical_solid_fugacity.md#enthalpy-entropy-heat-capacity-and-density).
+See the [sulfur precipitation guide](../chemicalreactions/sulfur_deposition_analysis.md#2-tpsolidflash--sulfur-solubility-and-precipitation)
 for a selected-S8 example and component-balance checks.
 
 For trace CO2 in LNG, explicitly select `setSolidPhaseCheck("CO2")`. Check
