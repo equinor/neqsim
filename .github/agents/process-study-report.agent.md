@@ -1,6 +1,6 @@
 ---
 name: process-study-report
-last_verified: "2026-12-19"
+last_verified: "2026-12-25"
 description: "Produces a validated process-study report (Word/PDF, stream tables per case, balances, BFD and A3 PFD sheets, standards register, fail-closed validation) for ANY NeqSim process: derives the engineering basis, locates or builds the model (Python, JSON, .neqsim or extracted data), runs `neqsim process-report`, views and fixes the diagrams, interprets warnings, writes data-traceable narrative, re-verifies standards and hands over with readiness label and open gaps."
 context_skills:
 - professional-process-overview
@@ -116,6 +116,7 @@ Explain every WARN in one line. Typical warnings and what to say:
 | `BAL-UNIT` / `BAL-AREA` FAIL | Genuine closure residual | Find the cause (stale recycle, unit not run); add a documented exception only with a real explanation |
 | `DATA-ZERO-FLOW` | Streams without flow shown n/a | State which streams and why |
 | `MODEL-EOS-COMPONENTS` | Several EOS classes or conflicting pseudo-components | State per area in the basis |
+| `EQ-HX-CROSS` FAIL | A specified exchanger outlet or approach is impossible: the cold stream gets warmer than the hot stream | Correct the specification in the model and run again |
 | `EQ-GENERIC-SYMBOL` | Unknown unit type drawn as generic box | List the tags |
 
 Use `--strict` in scripts and when handing over a package that is meant to pass.

@@ -221,7 +221,17 @@ public class HeatExchanger extends Heater
   private static final double CONSTANT_CAPACITY_TOLERANCE = 0.05;
   /** Largest change of the gas mole fraction that counts as no phase change. */
   private static final double GAS_FRACTION_TOLERANCE = 1.0e-6;
-  /** Internal temperatures of the last zone calculation, or null when the effectiveness-NTU method was used. */
+  /**
+   * Largest amount that the calculated inside of the exchanger may be below a specified approach before the inside
+   * decides the duty [K]. The two heat curves are straight lines that can each miss the real curve by 0.02 K.
+   */
+  private static final double APPROACH_TOLERANCE = 0.05;
+  /** Largest temperature change of a stream that is treated as constant temperature [K]. */
+  private static final double ISOTHERMAL_TOLERANCE = 1.0e-3;
+  /**
+   * Internal temperatures of the last run, or null when they were not calculated (effectiveness-NTU method and
+   * specified effectiveness).
+   */
   private volatile HeatExchangerTemperatureProfile zoneProfile;
   /** Last committed inventory, independent of connected inlet flow magnitudes. */
   private ThermalState thermalState;
@@ -505,96 +515,213 @@ public class HeatExchanger extends Heater
     // and "outTemperature" specifications although heat was transferred.
     duty = outStreamSpecificationNumber == 1 ? deltaEnthalpy : -deltaEnthalpy;
     hotColdDutyBalance = 1.0;
+    thermalEffectiveness = 0.0;
+    calculateConductanceFromOutlets();
   }
 
   /**
-   * runDeltaT.
+   * Calculates the UA that belongs to the present inlets, outlets and duty, and keeps the temperature profile.
+   *
+   * <p>
+   * UA is the sum of heat over log-mean temperature difference for all zones, so it is also right when a stream
+   * condenses or evaporates. No UA can give outlets where the streams touch or cross, or where heat flows from the cold
+   * to the hot stream. UA is then NaN, so that no area can be calculated from a leftover number.
+   * </p>
+   */
+  private void calculateConductanceFromOutlets() {
+    if (duty == 0.0) {
+      UAvalue = 0.0;
+      return;
+    }
+    UAvalue = Double.NaN;
+    if (isHeatFlowReversed()) {
+      return;
+    }
+    try {
+      zoneProfile = profileBetweenInletsAndOutlets();
+      double conductance = zoneProfile.getUA();
+      UAvalue = Double.isInfinite(conductance) ? Double.NaN : conductance;
+    } catch (IllegalStateException ex) {
+      logger.warn("Heat exchanger {}: the heat curve could not be calculated, so UA is not available: {}", getName(),
+          ex.getMessage());
+    }
+  }
+
+  /**
+   * Tells whether the specified outlet makes the stream with the highest inlet temperature take up heat.
+   *
+   * @return true when heat would flow from the cold to the hot stream; only possible with a specified outlet
+   */
+  private boolean isHeatFlowReversed() {
+    double inletDifference = inStream[0].getTemperature() - inStream[1].getTemperature();
+    return isOutletSpecified() && inletDifference * duty < 0.0;
+  }
+
+  /**
+   * Tells whether one outlet is specified, by temperature or by a connected stream.
+   *
+   * @return true for the specifications {@code "out stream"} and {@code "outTemperature"}
+   */
+  private boolean isOutletSpecified() {
+    return getSpecification().equals("out stream") || getSpecification().equals("outTemperature");
+  }
+
+  /**
+   * Calculates the exchanger for a specified approach temperature.
+   *
+   * <p>
+   * The approach is the smallest temperature difference between the streams. Each outlet can at best come within the
+   * approach of the other inlet. The heat for this limit is calculated for both streams, and the smaller heat is an
+   * upper limit for the duty: with more heat, one outlet would pass its limit. When a stream condenses or evaporates,
+   * or in parallel flow, the smallest difference can be somewhere else. The duty is then reduced until the smallest
+   * difference along the whole exchanger is the specified approach. Both outlets come from the energy balance, and UA
+   * from the temperature profile.
+   * </p>
    *
    * @param id UUID of run
+   * @throws IllegalArgumentException if the approach is negative or not a number
    */
   public void runDeltaT(UUID id) {
-    if (getSpecification().equals("out stream") || getSpecification().equals("outTemperature")) {
+    if (isOutletSpecified()) {
       runSpecifiedStream(id);
-    } else if (firstTime) {
-      firstTime = false;
-      SystemInterface systemOut0 = inStream[0].getThermoSystem().clone();
-      outStream[0].setThermoSystem(systemOut0);
-      outStream[0].getThermoSystem().setTemperature(guessOutTemperature, guessOutTemperatureUnit);
-      outStream[0].run(id);
-      run(id);
     } else {
-      int streamToCalculate = 0;
-
+      firstTime = false;
       for (StreamInterface stream : inStream) {
         stream.run();
       }
-
-      int streamToSet = 1;
-      SystemInterface systemOut0 = inStream[streamToSet].getThermoSystem().clone();
-      SystemInterface systemOut1 = inStream[streamToCalculate].getThermoSystem().clone();
-      double sign = Math.signum(inStream[streamToCalculate].getTemperature() - inStream[streamToSet].getTemperature());
-      // systemOut1.setTemperature(inTemp1);
-      outStream[streamToSet].setThermoSystem(systemOut0);
-      outStream[streamToCalculate].setThermoSystem(systemOut1);
-      // IF97 PH inversion rejects targets beyond the water tables. Keep the two trial endpoints
-      // inside the inlet span for a water-to-water approach specification. Preserve the legacy
-      // terminal-temperature convention for other models, including saline utility streams.
-      boolean waterPair = systemOut0.getClass() == neqsim.thermo.system.SystemWaterIF97.class
-          && systemOut1.getClass() == neqsim.thermo.system.SystemWaterIF97.class;
-      double inletSpan = Math.abs(inStream[0].getTemperature() - inStream[1].getTemperature());
-      if (waterPair && (!(deltaT >= 0.0) || deltaT > inletSpan)) {
-        throw new IllegalArgumentException("IF97 approach must be between zero and the inlet temperature difference");
+      for (int side = 0; side < 2; side++) {
+        outStream[side].setThermoSystem(inStream[side].getThermoSystem().clone());
+        outStream[side].setCalculationIdentifier(id);
       }
-      double offset = sign * (waterPair ? -deltaT : deltaT);
-      outStream[streamToSet].setTemperature(inStream[streamToCalculate].getTemperature() + offset, "K");
-      if (!outStream[streamToSet].getSpecification().equals("TP")) {
-        outStream[streamToSet].runTPflash();
-      }
-      outStream[streamToSet].run(id);
-      double dEntalphy1 = outStream[streamToSet].getThermoSystem().getEnthalpy()
-          - inStream[streamToSet].getThermoSystem().getEnthalpy();
-      // The capacity-rate calculation initializes the inlet properties for a zero temperature span.
-      capacityRate(streamToSet, dEntalphy1);
-
-      outStream[streamToCalculate].setTemperature(inStream[streamToSet].getThermoSystem().getTemperature() - offset,
-          "K");
-      if (!outStream[streamToCalculate].getSpecification().equals("TP")) {
-        outStream[streamToCalculate].runTPflash();
-      }
-      outStream[streamToCalculate].run(id);
-      double dEntalphy2 = outStream[streamToCalculate].getThermoSystem().getEnthalpy()
-          - inStream[streamToCalculate].getThermoSystem().getEnthalpy();
-      // With a minimum terminal approach, the smaller feasible enthalpy change limits both
-      // sides. Fix its outlet and solve the opposite side from the first law.
-      if (waterPair ? Math.abs(dEntalphy1) > Math.abs(dEntalphy2) : Math.abs(dEntalphy1) < Math.abs(dEntalphy2)) {
-        int streamCHange = streamToCalculate;
-        streamToCalculate = streamToSet;
-        streamToSet = streamCHange;
-      }
-
-      double dEntalphy = outStream[streamToSet].getThermoSystem().getEnthalpy()
-          - inStream[streamToSet].getThermoSystem().getEnthalpy();
-      // System.out.println("dent " + dEntalphy);
-      ThermodynamicOperations testOps = new ThermodynamicOperations(outStream[streamToCalculate].getThermoSystem());
-      testOps.PHflash(inStream[streamToCalculate].getThermoSystem().getEnthalpy() - dEntalphy, 0);
-
-      if (Math.abs(thermalEffectiveness - 1.0) > 1e-10) {
-        testOps = new ThermodynamicOperations(outStream[streamToSet].getThermoSystem());
-        testOps.PHflash(inStream[streamToSet].getThermoSystem().getEnthalpy() + dEntalphy, 0);
-      }
-      duty = dEntalphy;
-      hotColdDutyBalance = 1.0;
-
-      if (waterPair && deltaT == inletSpan) {
-        UAvalue = 0.0;
-      } else {
-        UAvalue = dEntalphy / (outStream[streamToSet].getThermoSystem().getTemperature()
-            - inStream[streamToSet].getThermoSystem().getTemperature());
-      }
+      runApproach();
     }
 
     updateLastState();
     setCalculationIdentifier(id);
+  }
+
+  /**
+   * Finds the duty for the specified approach and sets both outlets. The outlet streams must hold copies of the inlets.
+   *
+   * <p>
+   * Inlets that are closer to each other than the approach give no heat, and {@link #solved()} is then false. This is
+   * not an exception, because a recycle loop often starts with equal temperatures and gets possible inlets in a later
+   * pass.
+   * </p>
+   *
+   * @throws IllegalArgumentException if the approach is negative or not a number
+   */
+  private void runApproach() {
+    if (!(deltaT >= 0.0)) {
+      throw new IllegalArgumentException("Heat exchanger " + getName()
+          + ": the approach temperature must be zero or positive, but is " + deltaT + " K");
+    }
+    duty = 0.0;
+    UAvalue = 0.0;
+    hotColdDutyBalance = 1.0;
+    thermalEffectiveness = 0.0;
+    if (inStream[0].getThermoSystem().getTotalNumberOfMoles() == 0.0
+        || inStream[1].getThermoSystem().getTotalNumberOfMoles() == 0.0) {
+      return;
+    }
+    double inletDifference = inStream[1].getTemperature() - inStream[0].getTemperature();
+    if (deltaT >= Math.abs(inletDifference)) {
+      if (isApproachOutOfReach()) {
+        isSolved = false;
+        logger.warn("Heat exchanger {}", getInfeasibilityReason());
+      }
+      return;
+    }
+
+    // Positive when stream 0 is heated. Each limit is the other inlet temperature, less the approach.
+    double direction = Math.signum(inletDifference);
+    double[] limit = {inStream[1].getTemperature() - direction * deltaT,
+        inStream[0].getTemperature() + direction * deltaT};
+    double[] capacityRate = {capacityRateTo(0, limit[0]), capacityRateTo(1, limit[1])};
+    double span = Math.abs(inletDifference) - deltaT;
+    double heat = Math.min(capacityRate[0], capacityRate[1]) * span;
+    heat = limitHeatToApproach(heat, limit, capacityRate);
+
+    duty = -direction * heat;
+    startOutletsFromZoneProfile();
+    setOutletEnthalpy(0, -duty);
+    setOutletEnthalpy(1, duty);
+  }
+
+  /**
+   * Tells whether the inlets are too close to each other for the specified approach.
+   *
+   * @return true when both streams flow and their inlet temperatures differ by less than the approach
+   */
+  private boolean isApproachOutOfReach() {
+    return useDeltaT && !isOutletSpecified()
+        && deltaT > Math.abs(inStream[0].getTemperature() - inStream[1].getTemperature())
+        && inStream[0].getThermoSystem().getTotalNumberOfMoles() > 0.0
+        && inStream[1].getThermoSystem().getTotalNumberOfMoles() > 0.0;
+  }
+
+  /**
+   * Calculates the mean heat capacity rate of a side between its inlet and a temperature limit. For seawater, the
+   * interval stays inside the range of its model.
+   *
+   * @param side stream index
+   * @param limitTemperature outlet temperature limit [K], different from the inlet temperature
+   * @return heat capacity rate [W/K], including heat of condensation or evaporation
+   */
+  private double capacityRateTo(int side, double limitTemperature) {
+    SystemInterface inlet = inStream[side].getThermoSystem();
+    SystemInterface limitState = inlet.clone();
+    double temperature = capacityEvaluationTemperature(inlet, limitTemperature);
+    limitState.setTemperature(temperature);
+    new ThermodynamicOperations(limitState).TPflashForModel();
+    limitState.init(2);
+    return Math.abs((limitState.getEnthalpy() - inlet.getEnthalpy()) / (temperature - inlet.getTemperature()));
+  }
+
+  /**
+   * Reduces the heat until no place in the exchanger has a smaller temperature difference than the specified approach,
+   * and stores the profile and UA. If a heat curve cannot be calculated, the heat is kept, a warning is logged and
+   * {@link #solved()} returns false.
+   *
+   * @param maximumHeat heat that takes one outlet to its limit [W]
+   * @param limit outlet temperature limit of each side [K]
+   * @param capacityRate mean heat capacity rate of each side [W/K]
+   * @return heat that keeps the approach everywhere [W]
+   */
+  private double limitHeatToApproach(double maximumHeat, double[] limit, double[] capacityRate) {
+    int hot = inStream[0].getTemperature() > inStream[1].getTemperature() ? 0 : 1;
+    try {
+      StreamHeatCurve hotCurve = heatCurve(hot, limit[hot], maximumHeat, capacityRate[hot]);
+      StreamHeatCurve coldCurve = heatCurve(1 - hot, limit[1 - hot], maximumHeat, capacityRate[1 - hot]);
+      HeatExchangerTemperatureProfile profile = HeatExchangerTemperatureProfile.of(hotCurve, coldCurve, maximumHeat,
+          isCounterCurrent());
+      if (profile.getMinimumTemperatureDifference() < deltaT - Math.min(APPROACH_TOLERANCE, 0.5 * deltaT)) {
+        profile = HeatExchangerTemperatureProfile.solveApproach(hotCurve, coldCurve, maximumHeat, deltaT,
+            isCounterCurrent());
+      }
+      zoneProfile = profile;
+      double conductance = profile.getUA();
+      UAvalue = Double.isInfinite(conductance) ? Double.NaN : conductance;
+      return profile.getDuty();
+    } catch (IllegalStateException ex) {
+      isSolved = false;
+      UAvalue = Double.NaN;
+      logger.warn("Heat exchanger {}: the heat curve could not be calculated, so the approach temperature is only "
+          + "checked at the ends and UA is not available: {}", getName(), ex.getMessage());
+      return maximumHeat;
+    }
+  }
+
+  /**
+   * Flashes an outlet to the inlet enthalpy plus the transferred heat. The present outlet temperature is the first
+   * estimate.
+   *
+   * @param side stream index
+   * @param heatTakenUp heat that the stream takes up [W], negative for a stream that is cooled
+   */
+  private void setOutletEnthalpy(int side, double heatTakenUp) {
+    double enthalpy = inStream[side].getThermoSystem().getEnthalpy() + heatTakenUp;
+    new ThermodynamicOperations(outStream[side].getThermoSystem()).PHflash(enthalpy, 0);
   }
 
   /** {@inheritDoc} */
@@ -622,7 +749,8 @@ public class HeatExchanger extends Heater
     }
     SystemInterface sys2 = inStream[1].getThermoSystem();
     if (sys2.getTemperature() != lastInStream2Temperature || sys2.getPressure() != lastInStream2Pressure
-        || UAvalue != lastUAvalue || !java.util.Objects.equals(specifiedEffectiveness, lastSpecifiedEffectiveness)) {
+        || Double.compare(UAvalue, lastUAvalue) != 0
+        || !java.util.Objects.equals(specifiedEffectiveness, lastSpecifiedEffectiveness)) {
       return true;
     }
     double flow2 = sys2.getFlowRate("kg/hr");
@@ -914,8 +1042,8 @@ public class HeatExchanger extends Heater
       return thermalEffectiveness;
     }
     try {
-      StreamHeatCurve first = heatCurve(0, maximumHeat, capacityRate0);
-      StreamHeatCurve second = heatCurve(1, maximumHeat, capacityRate1);
+      StreamHeatCurve first = heatCurve(0, inStream[1].getTemperature(), maximumHeat, capacityRate0);
+      StreamHeatCurve second = heatCurve(1, inStream[0].getTemperature(), maximumHeat, capacityRate1);
       zoneProfile = HeatExchangerTemperatureProfile.solve(firstIsHot ? first : second, firstIsHot ? second : first,
           UAvalue, isCounterCurrent());
       return Math.min(1.0, zoneProfile.getDuty() / maximumHeat);
@@ -944,19 +1072,40 @@ public class HeatExchanger extends Heater
    * Calculates the heat curve of one side from its inlet state.
    *
    * @param side stream index
+   * @param endTemperature temperature where the curve ends [K]
    * @param heatSpan largest transferred heat [W]
    * @param meanCapacityRate mean heat capacity rate, used for seawater because its model has a limited range [W/K]
    * @return temperature as a function of transferred heat
    * @throws IllegalStateException if a flash on the curve fails
    */
-  private StreamHeatCurve heatCurve(int side, double heatSpan, double meanCapacityRate) {
+  private StreamHeatCurve heatCurve(int side, double endTemperature, double heatSpan, double meanCapacityRate) {
     SystemInterface inlet = inStream[side].getThermoSystem();
-    double otherTemperature = inStream[1 - side].getTemperature();
     if (inlet instanceof SystemSeawater) {
-      double direction = Math.signum(otherTemperature - inlet.getTemperature());
+      double direction = Math.signum(endTemperature - inlet.getTemperature());
       return StreamHeatCurve.linear(inlet.getTemperature(), direction * meanCapacityRate, heatSpan);
     }
-    return StreamHeatCurve.fromFlashes(inlet, otherTemperature, heatSpan);
+    return StreamHeatCurve.fromFlashes(inlet, endTemperature, heatSpan);
+  }
+
+  /**
+   * Calculates the temperature profile for the present outlets and duty.
+   *
+   * @return temperature profile, with a negative smallest difference when the streams cross
+   * @throws IllegalStateException if a flash on a heat curve fails
+   */
+  private HeatExchangerTemperatureProfile profileBetweenInletsAndOutlets() {
+    double heat = Math.abs(duty);
+    StreamHeatCurve[] curve = new StreamHeatCurve[2];
+    for (int side = 0; side < 2; side++) {
+      double inletTemperature = inStream[side].getTemperature();
+      double outletTemperature = outStream[side].getTemperature();
+      // A pure component that only boils or condenses has no temperature interval to divide.
+      curve[side] = Math.abs(outletTemperature - inletTemperature) < ISOTHERMAL_TOLERANCE
+          ? StreamHeatCurve.linear(inletTemperature, Double.POSITIVE_INFINITY, heat)
+          : heatCurve(side, outletTemperature, heat, outletCapacityRate(side));
+    }
+    int hot = inStream[0].getTemperature() > inStream[1].getTemperature() ? 0 : 1;
+    return HeatExchangerTemperatureProfile.of(curve[hot], curve[1 - hot], heat, isCounterCurrent());
   }
 
   /**
@@ -970,12 +1119,14 @@ public class HeatExchanger extends Heater
   }
 
   /**
-   * Tells whether the last steady run divided the exchanger into zones because a stream changed phase or heat capacity.
+   * Tells whether the last steady run with a given UA divided the exchanger into zones because a stream changed phase
+   * or heat capacity.
    *
-   * @return true when the duty comes from the zone method, false for the effectiveness-NTU method and specified outlets
+   * @return true when the duty comes from the zone method, false for the effectiveness-NTU method and for a specified
+   * outlet or approach
    */
   public boolean isZoneMethodUsed() {
-    return !dynamicModelEnabled && zoneProfile != null;
+    return !useDeltaT && !isOutletSpecified() && isTemperatureProfileStored();
   }
 
   /**
@@ -983,8 +1134,8 @@ public class HeatExchanger extends Heater
    *
    * <p>
    * This works for every steady specification, and shows whether a specified outlet temperature or effectiveness makes
-   * the streams cross. The profile of the zone method is stored. Otherwise it is calculated here with TP flashes at the
-   * inlet pressure of each stream, so keep the result instead of calling this method repeatedly.
+   * the streams cross. If {@link #isTemperatureProfileStored()} is false, the profile is calculated here with TP
+   * flashes at the inlet pressure of each stream, so keep the result instead of calling this method repeatedly.
    * </p>
    *
    * @return temperature profile, or null before a steady run, for the dynamic model, or when no heat is transferred
@@ -998,15 +1149,70 @@ public class HeatExchanger extends Heater
     if (stored != null) {
       return stored;
     }
-    double heat = Math.abs(duty);
-    if (!(heat > 0.0)) {
-      return null;
+    return duty == 0.0 ? null : profileBetweenInletsAndOutlets();
+  }
+
+  /**
+   * Tells whether the last steady run calculated the temperatures inside the exchanger. This is so for a specified
+   * approach or outlet and for the zone method. {@link #getTemperatureProfile()} is then free of cost.
+   *
+   * @return true when the profile is stored
+   */
+  public boolean isTemperatureProfileStored() {
+    return !dynamicModelEnabled && zoneProfile != null;
+  }
+
+  /**
+   * Explains why the last steady result is physically impossible, or why the specified approach cannot be reached.
+   * Nothing is flashed, so the check is cheap.
+   *
+   * <p>
+   * The outlets are compared with the other inlets. When the temperature profile is stored, the inside of the exchanger
+   * is checked too. A specified effectiveness has no stored profile, so call {@link #getTemperatureProfile()} to see
+   * whether it makes the streams cross inside.
+   * </p>
+   *
+   * @return one sentence, or an empty text when no problem is found
+   */
+  public String getInfeasibilityReason() {
+    if (dynamicModelEnabled || getCalculationIdentifier() == null) {
+      return "";
     }
-    boolean firstIsHot = inStream[0].getTemperature() > inStream[1].getTemperature();
-    StreamHeatCurve first = heatCurve(0, heat, outletCapacityRate(0));
-    StreamHeatCurve second = heatCurve(1, heat, outletCapacityRate(1));
-    return HeatExchangerTemperatureProfile.of(firstIsHot ? first : second, firstIsHot ? second : first, heat,
-        isCounterCurrent());
+    if (isApproachOutOfReach()) {
+      return String.format(Locale.ROOT,
+          "%s transfers no heat: the specified approach is %.1f K, but the inlet temperatures differ by only %.1f K",
+          getName(), deltaT, Math.abs(inStream[0].getTemperature() - inStream[1].getTemperature()));
+    }
+    if (duty == 0.0) {
+      return "";
+    }
+    int hot = inStream[0].getTemperature() > inStream[1].getTemperature() ? 0 : 1;
+    double hotInlet = inStream[hot].getTemperature("C");
+    double hotOutlet = outStream[hot].getTemperature("C");
+    double coldInlet = inStream[1 - hot].getTemperature("C");
+    double coldOutlet = outStream[1 - hot].getTemperature("C");
+    if (isHeatFlowReversed()) {
+      return String.format(Locale.ROOT,
+          "%s moves heat from the cold stream (inlet %.1f C) to the hot stream (inlet %.1f C, outlet %.1f C)",
+          getName(), coldInlet, hotInlet, hotOutlet);
+    }
+    if (hotOutlet < coldInlet - APPROACH_TOLERANCE) {
+      return String.format(Locale.ROOT, "%s cools the hot stream to %.1f C, below the cold inlet of %.1f C", getName(),
+          hotOutlet, coldInlet);
+    }
+    if (coldOutlet > hotInlet + APPROACH_TOLERANCE) {
+      return String.format(Locale.ROOT, "%s heats the cold stream to %.1f C, above the hot inlet of %.1f C", getName(),
+          coldOutlet, hotInlet);
+    }
+    HeatExchangerTemperatureProfile stored = zoneProfile;
+    double smallest = stored == null ? 0.0 : stored.getMinimumTemperatureDifference();
+    if (smallest < -APPROACH_TOLERANCE) {
+      return String.format(Locale.ROOT,
+          "the streams in %s cross: the cold stream is %.1f K warmer than the hot stream "
+              + "after %.0f %% of the heat, counted from the hot inlet",
+          getName(), -smallest, 100.0 * stored.getMinimumTemperatureDifferencePosition());
+    }
+    return "";
   }
 
   /**
@@ -1089,9 +1295,9 @@ public class HeatExchanger extends Heater
   }
 
   /**
-   * getUAvalue.
+   * Gets UA: the given value, or the value that belongs to a specified approach or outlet temperature.
    *
-   * @return the UAvalue
+   * @return UA [W/K]; NaN when no finite UA can give the specified outlets, because the streams touch or cross
    */
   public double getUAvalue() {
     return UAvalue;
@@ -2063,27 +2269,30 @@ public class HeatExchanger extends Heater
   }
 
   /**
-   * Setter for the field <code>useDeltaT</code>.
+   * Selects the approach temperature as specification.
    *
-   * @param useDeltaT a boolean
+   * @param useDeltaT true to calculate from the approach temperature
    */
   public void setUseDeltaT(boolean useDeltaT) {
     this.useDeltaT = useDeltaT;
   }
 
   /**
-   * Getter for the field <code>deltaT</code>.
+   * Gets the specified approach temperature.
    *
-   * @return a double
+   * @return smallest temperature difference between the streams [K]
    */
   public double getDeltaT() {
     return deltaT;
   }
 
   /**
-   * Setter for the field <code>deltaT</code>.
+   * Specifies the approach temperature, the smallest temperature difference between the streams at the ends and inside
+   * the exchanger. The duty, both outlets and UA are calculated from it. The run fails if the value is negative. If it
+   * is larger than the difference between the inlet temperatures, no heat is transferred and {@link #solved()} is
+   * false.
    *
-   * @param deltaT a double
+   * @param deltaT approach temperature [K]
    */
   public void setDeltaT(double deltaT) {
     useDeltaT = true;

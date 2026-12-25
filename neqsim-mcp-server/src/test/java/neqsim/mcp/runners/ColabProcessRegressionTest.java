@@ -171,6 +171,51 @@ class ColabProcessRegressionTest {
     assertTrue(typed.getWarnings().get(0).startsWith("SINGLE_PHASE_PIPE_MODEL"));
   }
 
+  /**
+   * Builds two invented liquid streams, 40 t/h at 140 C and 50 t/h at 30 C, that meet in an exchanger.
+   *
+   * @param specification properties of the exchanger, with single quotes
+   * @return process definition
+   */
+  private static String liquidExchanger(String specification) {
+    return ("{'fluid':{'model':'SRK','temperature':413.15,'pressure':10.0,'mixingRule':'classic',"
+        + "'components':{'nC10':1.0}},'process':["
+        + "{'type':'Stream','name':'hot','properties':{'flowRate':[40000,'kg/hr'],'temperature':[140,'C']}},"
+        + "{'type':'Stream','name':'cold','properties':{'flowRate':[50000,'kg/hr'],'temperature':[30,'C']}},"
+        + "{'type':'HeatExchanger','name':'E1','inlets':['hot','cold'],'properties':{" + specification + "}}]}")
+        .replace('\'', '"');
+  }
+
+  /** An approach temperature gives possible outlets and the UA that belongs to them. */
+  @Test
+  void exchangerApproachGivesPossibleTemperatures() {
+    JsonObject result = JsonParser.parseString(ProcessRunner.run(liquidExchanger("'deltaT':10"))).getAsJsonObject();
+    assertEquals("passed", result.getAsJsonObject("qualityGate").get("verdict").getAsString(), result::toString);
+    JsonObject exchanger = result.getAsJsonObject("report").getAsJsonObject("E1");
+    assertEquals(40.0, exchanger.get("dischargeTemperature1").getAsDouble(), 0.1);
+    double coldOutlet = exchanger.get("dischargeTemperature2").getAsDouble();
+    assertTrue(coldOutlet > 100.0 && coldOutlet < 130.0, "cold outlet " + coldOutlet);
+    assertTrue(exchanger.get("UAvalue").getAsDouble() > 100000.0);
+  }
+
+  /** Outlets that no exchanger can give fail the gate on both API routes and in studies. */
+  @Test
+  void impossibleExchangerTemperaturesFailTheGate() {
+    for (String specification : new String[] {"'outTemperature':[20,'C']", "'outTemperature':[150,'C']",
+        "'deltaT':120"}) {
+      String input = liquidExchanger(specification);
+      JsonObject result = JsonParser.parseString(ProcessRunner.run(input)).getAsJsonObject();
+      assertEquals("failed", result.getAsJsonObject("qualityGate").get("verdict").getAsString(), result::toString);
+      assertEquals("exchangerTemperatures", result.getAsJsonObject("validation").get("phase").getAsString());
+      JsonObject issue = result.getAsJsonArray("validationIssues").get(0).getAsJsonObject();
+      assertEquals("HX_TEMPERATURE_CROSS", issue.get("code").getAsString());
+      assertTrue(issue.get("message").getAsString().contains("E1"));
+      assertEquals("HX_TEMPERATURE_CROSS", ProcessRunner.runTyped(input).getErrors().get(0).getCode());
+      ProcessSystem process = ProcessSystem.fromJsonAndRun(input).getProcessSystem();
+      assertEquals("failed", SolvedProcessChecks.of(process).getVerdict());
+    }
+  }
+
   /** Every area of a plant model is checked, and the message names the area. */
   @Test
   void onePhasePipeIsCheckedInEachArea() {

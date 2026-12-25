@@ -382,6 +382,31 @@ def validate_all(
         )
     )
 
+    crosses, unchecked = [], []
+    for unit in data["equipment"]:
+        if unit["category"] == "exchanger":
+            for case, result in unit["results"].items():
+                reason = result.get("infeasibility")
+                if reason:
+                    crosses.append(f"{unit['tag']} ({case}): {reason}")
+                elif reason is None:
+                    unchecked.append(f"{unit['tag']} ({case})")
+    checks.append(
+        _check(
+            "EQ-HX-CROSS",
+            "Heat exchanger outlets are possible: the cold stream is never warmer than the hot stream",
+            "FAIL" if crosses else "PASS",
+            "; ".join(
+                crosses
+                + (
+                    ["not checked by the model: " + ", ".join(unchecked)]
+                    if unchecked
+                    else []
+                )
+            ),
+        )
+    )
+
     generic = [u["tag"] for u in data["equipment"] if u["category"] == "other"]
     checks.append(
         _check(

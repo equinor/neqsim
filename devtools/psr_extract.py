@@ -726,6 +726,10 @@ def unit_results(unit_rec, stream_res):
     outs = [r for r in outs if r and r.get("available")]
     if category in ("heater", "cooler", "exchanger"):
         res["duty_kw"] = _watts_to_kw(_try(obj, ["getDuty"]))
+    if category == "exchanger":
+        # Empty text: possible temperatures. None: the unit or the NeqSim version has no such check.
+        reason = _try(obj, ["getInfeasibilityReason"])
+        res["infeasibility"] = None if reason is None else str(reason)
     if category == "column":
         # DistillationColumn: external heat is the reboiler plus the condenser duty (absorber-type columns have none)
         duties = []

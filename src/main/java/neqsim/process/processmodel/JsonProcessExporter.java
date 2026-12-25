@@ -1356,7 +1356,10 @@ public class JsonProcessExporter {
       }
     } else if (unit instanceof HeatExchanger) {
       HeatExchanger hx = (HeatExchanger) unit;
-      props.addProperty("UAvalue", hx.getUAvalue());
+      // No finite UA exists when a specified outlet makes the streams touch or cross.
+      if (Double.isFinite(hx.getUAvalue())) {
+        props.addProperty("UAvalue", hx.getUAvalue());
+      }
       JsonArray guessOutTemperature = new JsonArray();
       guessOutTemperature.add(hx.getGuessOutTemperature());
       guessOutTemperature.add(hx.guessOutTemperatureUnit);

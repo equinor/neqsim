@@ -9,10 +9,9 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  *
  * <p>
  * The curve is a list of points joined by straight lines. The points come from temperature-pressure flashes at the
- * inlet pressure between the inlet temperature and the inlet temperature of the other stream, so condensation,
- * evaporation and a varying heat capacity are included. Points are added only where a straight line misses the
- * calculated temperature: a dew point or a bubble point gets many points, a region with constant heat capacity gets
- * few.
+ * inlet pressure between the inlet temperature and an end temperature, so condensation, evaporation and a varying heat
+ * capacity are included. Points are added only where a straight line misses the calculated temperature: a dew point or
+ * a bubble point gets many points, a region with constant heat capacity gets few.
  * </p>
  *
  * <p>
@@ -49,7 +48,8 @@ final class StreamHeatCurve {
   }
 
   /**
-   * Creates the straight curve of a stream with constant heat capacity.
+   * Creates the straight curve of a stream with constant heat capacity. An infinite heat capacity rate gives constant
+   * temperature.
    *
    * @param inletTemperature inlet temperature [K]
    * @param signedCapacityRate heat capacity rate [W/K], negative for a stream that is cooled
@@ -65,7 +65,7 @@ final class StreamHeatCurve {
    * Calculates the curve of a stream with flashes at constant pressure.
    *
    * @param inlet calculated inlet fluid; it is not changed
-   * @param endTemperature inlet temperature of the other stream [K], different from the inlet temperature
+   * @param endTemperature temperature where the curve ends [K], different from the inlet temperature
    * @param heatSpan largest heat that is needed [W], positive; the curve is not refined after it
    * @return curve that starts at the inlet
    * @throws IllegalStateException if a flash fails, or if the heat does not increase towards the end temperature

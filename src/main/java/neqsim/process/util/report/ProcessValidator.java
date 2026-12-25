@@ -10,6 +10,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.google.gson.GsonBuilder;
 import neqsim.process.equipment.ProcessEquipmentInterface;
+import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.pipeline.AdiabaticPipe;
@@ -162,6 +163,7 @@ public class ProcessValidator implements Serializable {
     checkStreamConditions();
     issues.addAll(valvePressureIssues(processSystem));
     issues.addAll(singlePhasePipeIssues(processSystem));
+    issues.addAll(temperatureCrossIssues(processSystem));
     checkMassBalance();
     validated = true;
   }
@@ -217,6 +219,30 @@ public class ProcessValidator implements Serializable {
           Severity severity = secondPhase < AdiabaticPipe.TRACE_PHASE_VOLUME_FRACTION ? Severity.WARNING
               : Severity.ERROR;
           found.add(new ValidationIssue(severity, pipe.getName(), pipe.getSinglePhaseModelWarning(), secondPhase));
+        }
+      }
+    }
+    return found;
+  }
+
+  /**
+   * Finds two-stream heat exchangers with an impossible result: a stream leaves colder than the coolant enters, leaves
+   * hotter than the hot stream enters, the streams cross inside, or the inlets are too close for the specified
+   * approach. The check reads the solved temperatures and needs no extra calculation.
+   *
+   * @param process solved process
+   * @return one error for each such exchanger, with the smallest temperature difference in K when it is known
+   */
+  public static List<ValidationIssue> temperatureCrossIssues(ProcessSystem process) {
+    List<ValidationIssue> found = new ArrayList<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (unit instanceof HeatExchanger && unit.isActive() && !unit.isLockedInactive()) {
+        HeatExchanger exchanger = (HeatExchanger) unit;
+        String reason = exchanger.getInfeasibilityReason();
+        if (!reason.isEmpty()) {
+          double smallest = exchanger.isTemperatureProfileStored() ? exchanger.getMinimumInternalTemperatureDifference()
+              : Double.NaN;
+          found.add(new ValidationIssue(Severity.ERROR, exchanger.getName(), reason, smallest));
         }
       }
     }

@@ -1,7 +1,7 @@
 ---
 name: neqsim-process-extraction
 description: "Extracts process simulation data from unstructured sources (text, tables, PFDs, data sheets, STID/E3D line lists) and converts it to NeqSim JSON builder format or PipingRouteBuilder route models. USE WHEN: a user provides a process description, PFD, operating data, line-list table, or design document and wants a running NeqSim simulation. Covers equipment mapping, stream wiring, route hydraulics, unit conversion, composition normalization, and confidence scoring."
-last_verified: "2026-12-24"
+last_verified: "2026-12-25"
 ---
 
 # NeqSim Process Extraction Skill
@@ -349,6 +349,10 @@ No required properties. Operates at inlet conditions.
 ```
 
 The first inlet becomes the feed stream; the second is set via `setFeedStream(1, stream)`.
+
+Give one specification: `UAvalue` (W/K), `deltaT` (smallest temperature difference between the streams, K, positive),
+or `outTemperature` for the first stream. The reply contains the UA that belongs to the result. Temperatures that no
+exchanger can give fail the `runProcess` gate with `HX_TEMPERATURE_CROSS`.
 
 ### AdiabaticPipe
 
