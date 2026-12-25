@@ -1,7 +1,7 @@
 ---
 name: neqsim-production-optimization
 description: "Production optimization, bottleneck analysis, decline curves and history matching (Arps, Duong), material-balance surveillance (OGIP/OOIP, drive indices, aquifer) and IOR/EOR screening with NeqSim. USE WHEN: optimizing rates, finding facility bottlenecks, forecasting profiles, fitting decline curves, estimating reserves, allocating gas lift, comparing production scenarios, or generating Eclipse/OPM VFPPROD lift-curve tables from a NeqSim pipe model."
-last_verified: "2026-12-24"
+last_verified: "2026-12-25"
 ---
 
 # NeqSim Production Optimization Skill
@@ -418,14 +418,18 @@ gas lift. The two-fluid model gave BHP within 4.3 % of Beggs & Brill tubing ΔP 
 
 ```java
 GasLiftCalculator glCalc = new GasLiftCalculator();
-glCalc.setWellDepth(3000.0);          // m
-glCalc.setReservoirPressure(250.0);   // bara
-glCalc.setProductionRate(5000.0);     // boe/d
-glCalc.setGLR(500.0);                // Sm3/Sm3
-glCalc.setInjectionPressure(150.0);   // bara
+glCalc.setWellDepth(3000.0, "m");
+glCalc.setTubingID(0.1, "m");
+glCalc.setReservoirPressure(250.0, "bara");
+glCalc.setWellheadPressure(20.0, "bara");
+glCalc.setProductivityIndex(5.0);              // Sm3/d liquid per bar
+glCalc.setFormationGOR(100.0);                 // Sm3/Sm3
+glCalc.setInjectionPressure(150.0, "bara");
 
-double optimalGLR = glCalc.calculateOptimalGLR();
-double gasRate = glCalc.calculateInjectionRate();  // Sm3/d
+GasLiftCalculator.GasLiftResult result = glCalc.calculate();
+double optimalGLR = result.getOptimalGLR();       // total GLR, Sm3/Sm3
+double liquidRate = result.getOilRate();          // oil plus water, Sm3/d
+double gasRate = result.getInjectionRate();       // MSm3/d
 ```
 
 ### Multi-Well Allocation

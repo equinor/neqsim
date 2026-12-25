@@ -1,5 +1,7 @@
 package neqsim.process.fielddevelopment.screening;
 
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -194,5 +196,48 @@ class GasLiftCalculatorTest {
     assertNotNull(resultString);
     assertTrue(resultString.contains("Gas Lift Design Result"));
     assertTrue(resultString.contains("Optimal GLR"));
+  }
+
+  @Test
+  void tooMuchLiftGasLowersTheRate() {
+    for (double tubing : new double[] {0.05, 0.1}) {
+      GasLiftResult result = new GasLiftCalculator().setTubingID(tubing, "m").calculate();
+      double atMaximumGas = result.performanceCurve.get(result.performanceCurve.size() - 1).productionRate;
+      assertTrue(atMaximumGas < 0.7 * result.oilRateAtOptimal, "gas friction must reduce the rate");
+      assertTrue(result.optimalGLR < 1000.0);
+    }
+  }
+
+  @Test
+  void naturalRateIsTheFirstPointOfTheCurve() {
+    GasLiftResult result = calculator.calculate();
+    assertEquals(result.performanceCurve.get(0).productionRate, result.naturalFlowRate, 1e-9);
+    assertTrue(result.oilRateAtOptimal > result.naturalFlowRate);
+  }
+
+  @Test
+  void neighbouringPointsAreResolved() {
+    GasLiftResult result = calculator.calculate();
+    for (int i = 1; i < result.performanceCurve.size(); i++) {
+      double change = result.performanceCurve.get(i).productionRate - result.performanceCurve.get(i - 1).productionRate;
+      assertTrue(Math.abs(change) > 1e-3, "GLR " + result.performanceCurve.get(i).totalGLR);
+    }
+  }
+
+  @Test
+  void deadWellHasNoNaturalFlow() {
+    GasLiftResult result = calculator.setReservoirPressure(150.0, "bara").setFormationGOR(5.0).calculate();
+    assertEquals(0.0, result.naturalFlowRate);
+    assertTrue(result.oilRateAtOptimal > 0.0);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"60.0, 320.0, 0.928", "100.0, 330.0, 0.906", "200.0, 350.0, 0.923"})
+  void compressibilityAgreesWithMethane(double pressure, double temperature, double methane) throws Exception {
+    // Reference: CoolProp, methane.
+    java.lang.reflect.Method method = GasLiftCalculator.class.getDeclaredMethod("calculateZfactor", double.class,
+        double.class);
+    method.setAccessible(true);
+    assertEquals(methane, (double) method.invoke(calculator, pressure, temperature), 0.03 * methane);
   }
 }
