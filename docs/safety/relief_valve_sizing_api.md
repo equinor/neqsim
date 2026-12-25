@@ -38,6 +38,7 @@ The public methods do not accept unit strings. Convert all inputs before calling
 | Screening task | Static method | Result |
 | --- | --- | --- |
 | Gas or vapour required area | `calculateRequiredArea(...)` | `PSVSizingResult`, including required and selected areas |
+| Gas or vapour back-pressure check | `backPressureWarnings(...)` | List of warnings, empty when there are none |
 | Gas or vapour capacity | `calculateMassFlowCapacity(...)` | Capacity in kg/s |
 | Liquid required area | `calculateLiquidReliefArea(...)` | `LiquidPSVSizingResult` |
 | Two-phase required area | `calculateTwoPhaseReliefArea(...)` | Area in m² |
@@ -140,8 +141,8 @@ These values are regression examples for the stated inputs, not recommended desi
 
 `calculateRequiredArea(...)` uses the source implementation's gas/vapour screening equation and returns both the
 required area and the first standard D-through-T area that is not smaller. The method uses $K_d=0.975$, $K_c=0.9$
-when an upstream rupture disk is declared and $K_c=1.0$ otherwise, plus the implemented simplified back-pressure
-correction. It does not obtain molecular weight, compressibility, or heat-capacity ratio from a NeqSim fluid; the
+when an upstream rupture disk is declared and $K_c=1.0$ otherwise, plus the back-pressure correction described
+below. It does not obtain molecular weight, compressibility, or heat-capacity ratio from a NeqSim fluid; the
 caller must supply properties that are consistent at the relieving state.
 
 Use these explicit result getters:
@@ -151,6 +152,42 @@ Use these explicit result getters:
 - `getMassFlowCapacity()` in kg/s; and
 - `getDischargeCoefficient()`, `getBackPressureCorrectionFactor()`, and
   `getCombinationCorrectionFactor()`.
+
+### Back pressure
+
+The back-pressure factor $K_b$ is the isentropic nozzle flow at the actual back pressure divided by the critical flow:
+
+$$K_b=\frac{\psi(r)}{\psi(r_c)},\qquad \psi(r)=\sqrt{\frac{2k}{k-1}\left(r^{2/k}-r^{(k+1)/k}\right)},\qquad
+r_c=\left(\frac{2}{k+1}\right)^{k/(k-1)}$$
+
+where $r$ is the absolute back pressure divided by the absolute relieving pressure. $K_b$ is 1.0 while $r$ is at or
+below the critical ratio $r_c$. The same equation is used in `calculateMassFlowCapacity`, so the required area passes
+the required flow within 0.1% (without a rupture disk or a supplied factor).
+
+For 10 kg/s, 50 bara set pressure, 10% overpressure, 320 K, 0.0185 kg/mol, $Z=0.88$ and $k=1.3$:
+
+| Back pressure, bara | Required area, mm² | $K_b$ |
+| ---: | ---: | ---: |
+| 20 | 995 | 1.000 |
+| 35 | 1015 | 0.980 |
+| 40 | 1084 | 0.918 |
+| 50 | 1659 | 0.600 |
+
+Versions up to 3.32.0 used other corrections. They gave areas up to 3.4 times larger in this example, for instance
+1833 mm² (conventional) and 1548 mm² (bellows) at 40 bara. Recalculate valves with subcritical flow, or with a back
+pressure above half of the relieving pressure.
+
+The equation assumes full valve lift:
+
+- **Balanced bellows:** the valve loses lift at high back pressure. Give the factor from the valve supplier or from
+  API 520 as the last argument, `suppliedKb`. It covers subcritical flow and reduced lift, and replaces the calculated
+  $K_b$. It is never used above the nozzle value. A supplied factor for a conventional valve is refused.
+- **Conventional:** the valve can chatter or lose lift when the back pressure built up by its own discharge is above
+  the allowable overpressure.
+
+`backPressureWarnings(...)` lists these conditions in plain words. Give the built-up part of the back pressure if it is
+known. Otherwise the warning is given when the total gauge back pressure is above the allowable overpressure. The
+warning for a bellows valve without a supplied factor starts at 30% of the gauge set pressure.
 
 ### Forward gas capacity
 
@@ -162,8 +199,7 @@ reaches or exceeds the relieving pressure.
 For 100 mm², 50 bara relieving pressure, 300 K, 0.020 kg/mol, $Z=1$, $k=1.3$ and $K_d=0.975$, the
 capacity is 0.92110 kg/s at 1 bara back pressure and 0.76684 kg/s at 40 bara. Earlier versions used a
 kilomole gas constant with kg/mol inputs and understated forward capacity by approximately 31.6.
-Recalculate historical results that used this method with the documented units. Required-area screening
-uses a separate equation.
+Recalculate historical results that used this method with the documented units.
 
 ## Liquid screening
 

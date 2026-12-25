@@ -202,6 +202,10 @@ public final class DynamicBlowdownFlareStudyRunner implements Serializable {
     map.put("backPressureCorrectionFactor", Double.valueOf(sizing.getBackPressureCorrectionFactor()));
     map.put("combinationCorrectionFactor", Double.valueOf(sizing.getCombinationCorrectionFactor()));
     map.put("validationMessage", ReliefValveSizing.validateSizing(sizing, scenario.getCause() == ReliefCause.FIRE));
+    map.put("backPressureWarnings",
+        ReliefValveSizing.backPressureWarnings(source.getPsvSetPressureBara() * 1.0e5,
+            source.getPsvOverpressureFraction(), source.getPsvBackPressureBara() * 1.0e5, Double.NaN,
+            source.isBalancedBellowsPsv(), false));
     return map;
   }
 

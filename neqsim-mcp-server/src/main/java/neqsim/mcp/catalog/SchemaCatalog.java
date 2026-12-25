@@ -2530,6 +2530,11 @@ public final class SchemaCatalog {
     properties.put("overpressureFraction",
         numberProp("Allowable overpressure fraction; default 0.21 gas (fire), 0.10 liquid/twoPhase"));
     properties.put("backPressure_bara", numberProp("Total back pressure [bara]; default 1.0"));
+    properties.put("builtUpBackPressure_bar", numberProp(
+        "Part of the back pressure that the discharge of this valve creates [bar] (gas); used for warnings only"));
+    properties.put("bellowsBackPressureFactor",
+        numberProp("Kb of a balanced-bellows valve from the supplier or API 520, above 0 and up to 1 (gas). It covers "
+            + "subcritical flow and reduced lift, and replaces the calculated Kb"));
     properties.put("temperature_K", numberProp("Relieving temperature [K] (gas, twoPhase)"));
     properties.put("molecularWeight_kg_mol", numberProp("Gas molecular weight [kg/mol], e.g. 0.0185 (gas)"));
     properties.put("compressibility", numberProp("Gas compressibility Z at relieving conditions; default 1.0"));

@@ -2,9 +2,12 @@ package neqsim.mcp.runners;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import neqsim.mcp.model.ApiEnvelope;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.processmodel.JsonProcessExporter;
@@ -156,9 +159,15 @@ public final class ReliefRunner {
     validateBackPressure(setPressureBara, overpressureFraction, backPressureBara);
     boolean balancedBellows = input.has("balancedBellows") && input.get("balancedBellows").getAsBoolean();
     boolean ruptureDisk = input.has("ruptureDisk") && input.get("ruptureDisk").getAsBoolean();
+    double builtUpBar = optional(input, "builtUpBackPressure_bar");
+    double suppliedKb = optional(input, "bellowsBackPressureFactor");
 
     PSVSizingResult res = ReliefValveSizing.calculateRequiredArea(massFlow, setPressureBara * 1.0e5,
-        overpressureFraction, backPressureBara * 1.0e5, tempK, mwKgPerMol, z, gamma, balancedBellows, ruptureDisk);
+        overpressureFraction, backPressureBara * 1.0e5, tempK, mwKgPerMol, z, gamma, balancedBellows, ruptureDisk,
+        suppliedKb);
+    List<String> backPressureWarnings = ReliefValveSizing.backPressureWarnings(setPressureBara * 1.0e5,
+        overpressureFraction, backPressureBara * 1.0e5, builtUpBar * 1.0e5, balancedBellows,
+        !Double.isNaN(suppliedKb));
 
     JsonObject out = new JsonObject();
     out.addProperty("status", "success");
@@ -181,10 +190,52 @@ public final class ReliefRunner {
     factors.addProperty("overpressureFraction", res.getOverpressureFraction());
     factors.addProperty("backPressureFraction", round(res.getBackPressureFraction(), 3));
     out.add("correctionFactors", factors);
+    out.add("backPressure", describeBackPressure(res, gamma, suppliedKb));
 
     out.addProperty("validation", ReliefValveSizing.validateSizing(res, false));
+    addBackPressureWarnings(out, backPressureWarnings);
     applyBoundary(out);
     return GSON.toJson(out);
+  }
+
+  /**
+   * Tells whether the flow through the valve is critical, and where the back pressure factor comes from.
+   *
+   * @param result gas sizing result
+   * @param specificHeatRatio Cp/Cv ratio used in the sizing
+   * @param suppliedKb supplied factor for a bellows valve, or NaN when not given
+   * @return back pressure block of the reply
+   */
+  private static JsonObject describeBackPressure(PSVSizingResult result, double specificHeatRatio, double suppliedKb) {
+    double criticalRatio = ReliefValveSizing.criticalPressureRatio(specificHeatRatio);
+    boolean supplied = result.getBackPressureCorrectionFactor() == suppliedKb;
+    JsonObject block = new JsonObject();
+    block.addProperty("flowRegime", result.getBackPressureFraction() <= criticalRatio ? "critical" : "subcritical");
+    block.addProperty("criticalPressureRatio", round(criticalRatio, 3));
+    block.addProperty("KbBasis",
+        supplied ? "bellowsBackPressureFactor from the input"
+            : "isentropic nozzle flow at the back pressure divided by critical flow, full valve lift assumed");
+    return block;
+  }
+
+  /**
+   * Adds back pressure warnings to the reply and lowers the quality gate, so that a client that reads only the envelope
+   * sees them. A reply without warnings is left unchanged.
+   *
+   * @param out reply to extend
+   * @param backPressureWarnings warnings in plain words
+   */
+  private static void addBackPressureWarnings(JsonObject out, List<String> backPressureWarnings) {
+    if (backPressureWarnings.isEmpty()) {
+      return;
+    }
+    JsonArray warnings = new JsonArray();
+    for (String warning : backPressureWarnings) {
+      warnings.add(warning);
+    }
+    out.add("warnings", warnings);
+    out.add("qualityGate",
+        ApiEnvelope.qualityGate("warning", "Relief sizing completed with back pressure warnings", true));
   }
 
   /**
@@ -315,6 +366,22 @@ public final class ReliefRunner {
     }
     double value = input.get(field).getAsDouble();
     requirePositiveFinite(field, value);
+    return value;
+  }
+
+  /**
+   * Reads an optional number from JSON.
+   *
+   * @param input JSON object
+   * @param field field name
+   * @return field value, or NaN when the field is absent
+   */
+  private static double optional(JsonObject input, String field) {
+    if (!input.has(field)) {
+      return Double.NaN;
+    }
+    double value = input.get(field).getAsDouble();
+    requireNonNegativeFinite(field, value);
     return value;
   }
 

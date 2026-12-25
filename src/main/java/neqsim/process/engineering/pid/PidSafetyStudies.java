@@ -584,6 +584,10 @@ public final class PidSafetyStudies {
           setBara * 1.0e5, governingOverpressure, backBara * 1.0e5, gas.getTemperature(), gas.getMolarMass(),
           gas.getZ(), Math.max(1.01, gas.getGamma2()), false, false);
       requiredMm2 = sizing.getRequiredArea() * 1.0e6;
+      for (String warning : ReliefValveSizing.backPressureWarnings(setBara * 1.0e5, governingOverpressure,
+          backBara * 1.0e5, Double.NaN, false, false)) {
+        result.finding("RELIEF_BACK_PRESSURE", psv.getTag(), warning);
+      }
       double largest = ReliefValveSizing.STANDARD_ORIFICE_AREAS_IN2[ReliefValveSizing.STANDARD_ORIFICE_AREAS_IN2.length
           - 1];
       if (sizing.getRequiredAreaIn2() > largest) {
