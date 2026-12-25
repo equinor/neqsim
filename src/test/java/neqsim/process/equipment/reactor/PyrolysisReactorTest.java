@@ -204,8 +204,8 @@ class PyrolysisReactorTest {
    * @param temperature temperature in C
    * @return reactor after the run
    */
-  private static PyrolysisReactor run(BiomassCharacterization biomass, double feed,
-      PyrolysisReactor.PyrolysisMode mode, double temperature) {
+  private static PyrolysisReactor run(BiomassCharacterization biomass, double feed, PyrolysisReactor.PyrolysisMode mode,
+      double temperature) {
     PyrolysisReactor reactor = new PyrolysisReactor("Pyrolysis");
     reactor.setBiomass(biomass, feed);
     reactor.setPyrolysisMode(mode);
@@ -263,8 +263,7 @@ class PyrolysisReactorTest {
     double methane = gasFlow(reactor, "methane");
     double water = gasFlow(reactor, "water");
     double[] gasAtoms = {co + co2 + methane,
-        4.0 * methane + 2.0 * (gasFlow(reactor, "hydrogen") + water + gasFlow(reactor, "H2S")),
-        co + 2.0 * co2 + water};
+        4.0 * methane + 2.0 * (gasFlow(reactor, "hydrogen") + water + gasFlow(reactor, "H2S")), co + 2.0 * co2 + water};
 
     double moisture = 1000.0 * 15.0 / 85.0;
     double waterHydrogen = 2.016 / 18.015;
