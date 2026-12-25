@@ -1662,9 +1662,12 @@ public final class SchemaCatalog {
 
     properties.put("reservoirTemperature_C", numberProp("Reservoir temperature (C)"));
     properties.put("reservoirPressure_bara", numberProp("Initial reservoir pressure (bara)"));
-    properties.put("gasVolume_Sm3", numberProp("Gas phase volume at reservoir conditions (m3)"));
-    properties.put("oilVolume_Sm3", numberProp("Oil phase volume at reservoir conditions (m3)"));
-    properties.put("waterVolume_Sm3", numberProp("Water phase volume at reservoir conditions (m3), requires water"));
+    properties.put("gasVolume_Sm3",
+        numberProp("Gas phase volume at reservoir conditions (m3). Zero if left out, or 1e9 if no volume is given. "
+            + "A volume for a phase that the fluid does not have is not used and gives a warning"));
+    properties.put("oilVolume_Sm3", numberProp("Oil phase volume at reservoir conditions (m3). Zero if left out"));
+    properties.put("waterVolume_Sm3",
+        numberProp("Water phase volume at reservoir conditions (m3), requires water. Zero if left out"));
     properties.put("simulationYears", intProp("Years to simulate"));
     properties.put("timeStepDays", intProp("Time step in days"));
 

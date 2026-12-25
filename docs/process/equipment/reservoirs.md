@@ -94,6 +94,13 @@ order. The tank scales each phase present after the initial flash to its request
 total EOS volume fixed during depletion. Use `getPhase("aqueous").getVolume("m3")` on the reservoir
 fluid to check the initial water volume. Standard volumes (Sm³) refer to a different temperature and pressure.
 
+Each volume is for a phase that the fluid has at the start. Oil above its bubble point has no gas, and a dry gas has no
+oil. A volume for such a missing phase is not a part of the tank: it gives a warning in the log and is in
+`getUnusedInitialVolumes()`. The volumes that are used are in `getInitialPhaseVolumes()`. If no volume fits a phase, the
+tank would be empty and `setReservoirFluid` stops with an error. In NeqSim 3.32.0 and older the volume of a missing
+phase made the tank larger without fluid in it, and the pressure fell at the first time step. Give 0 for missing phases
+with these versions.
+
 With volume translation enabled, mass divided by density and stream rates in m³/day use the corrected
 volume. The correction differs by phase. For example, the Peng–Robinson case in
 [LiquidWellRateTest](../../../src/test/java/neqsim/process/equipment/reservoir/LiquidWellRateTest.java)
@@ -149,6 +156,7 @@ reservoir.setPotAquifer(5.0e6, 1.0e-4);     // m3 and 1/bar
 | Method | Description |
 |--------|-------------|
 | `setReservoirFluid(SystemInterface, double, double, double)` | Set fluid and gas, oil, water volumes in reservoir EOS m³ |
+| `getInitialPhaseVolumes()` / `getUnusedInitialVolumes()` | Initial volumes in the tank, and given volumes without a phase, in m³ |
 | `setUseCorrectedVolume(boolean)` | Use volume-corrected m³ for the tank; call before `setReservoirFluid` |
 | `setRockCompressibility(double)` | Pore volume compressibility in 1/bar |
 | `setPotAquifer(double, double)` | Aquifer pore volume in m³ and total compressibility in 1/bar |
