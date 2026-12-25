@@ -58,6 +58,8 @@ public class ThermalDesignCalculator {
   private int tubePasses = 2;
   private double tubePitchm = 0.02381;
   private boolean triangularPitch = true;
+  /** Tube layout angle (degrees). It follows triangularPitch unless setTubeLayoutAngle is called. */
+  private int tubeLayoutAngle = 30;
   private double shellIDm = 0.5;
   private double baffleSpacingm = 0.2;
   private int baffleCount = 10;
@@ -361,7 +363,7 @@ public class ThermalDesignCalculator {
     Jc = BellDelawareMethod.calcJc(baffleCut);
 
     Jl = BellDelawareMethod.calcJl(tubeToBaffleClearance, shellToBaffleClearance, crossflowArea, tubeCount, tubeOD,
-        baffleSpacingm);
+        shellIDm, baffleCut);
 
     if (bypassArea <= 0) {
       // Estimate bypass area
@@ -369,7 +371,7 @@ public class ThermalDesignCalculator {
       bypassArea = BellDelawareMethod.calcBypassArea(shellIDm, bundleDiam, baffleSpacingm);
     }
     int tubeRowsCrossflow = BellDelawareMethod.estimateTubeRowsCrossflow(shellIDm, baffleCut, tubePitch,
-        triangularPitch);
+        tubeLayoutAngle);
     Jb = BellDelawareMethod.calcJb(bypassArea, crossflowArea, hasSealing, sealingPairs, tubeRowsCrossflow);
 
     Js = BellDelawareMethod.calcJs(baffleSpacingm, baffleSpacingm, baffleSpacingm, baffleCount);
@@ -501,15 +503,17 @@ public class ThermalDesignCalculator {
 
     double massFlux = shellMassFlowRate / crossflowArea;
     int tubeRowsCrossflow = BellDelawareMethod.estimateTubeRowsCrossflow(shellIDm, baffleCut, tubePitchm,
-        triangularPitch);
+        tubeLayoutAngle);
 
     // Ideal crossflow DP per compartment
-    double dpIdeal = BellDelawareMethod.calcIdealCrossflowDP(tubeRowsCrossflow, massFlux, shellDensity, shellSideRe,
-        triangularPitch);
+    double wallViscosity = (shellViscosityWall > 0) ? shellViscosityWall : shellViscosity;
+    double viscosityCorrection = Math.pow(wallViscosity / shellViscosity, 0.14);
+    double dpIdeal = viscosityCorrection * BellDelawareMethod.calcIdealCrossflowDP(tubeRowsCrossflow, massFlux,
+        shellDensity, shellSideRe, tubeLayoutAngle, tubePitchm / tubeODm);
 
     // Leakage and bypass correction
     double Rl = BellDelawareMethod.calcRl(tubeToBaffleClearance, shellToBaffleClearance, crossflowArea, tubeCount,
-        tubeODm, baffleSpacingm);
+        tubeODm, shellIDm, baffleCut);
 
     if (bypassArea <= 0) {
       double bundleDiam = shellIDm * 0.9;
@@ -517,15 +521,16 @@ public class ThermalDesignCalculator {
     }
     double Rb = BellDelawareMethod.calcRb(bypassArea, crossflowArea, hasSealing, sealingPairs, tubeRowsCrossflow);
 
-    // Window DP
-    double windowArea = Math.PI / 4.0 * shellIDm * shellIDm * baffleCut * 0.5;
-    int tubeRowsWindow = Math.max(1, tubeRowsCrossflow / 3);
-    double dpWindow = BellDelawareMethod.calcWindowDP(windowArea, shellMassFlowRate, shellDensity, tubeRowsWindow);
+    // Window DP, with the velocity in the geometric mean of the crossflow area and the free window area
+    double netWindowArea = BellDelawareMethod.calcNetWindowArea(shellIDm, baffleCut, tubeCount, tubeODm);
+    double meanWindowArea = Math.sqrt(crossflowArea * netWindowArea);
+    int tubeRowsWindow = BellDelawareMethod.estimateTubeRowsWindow(shellIDm, baffleCut, tubePitchm, tubeLayoutAngle);
+    double dpWindow = BellDelawareMethod.calcWindowDP(meanWindowArea, shellMassFlowRate, shellDensity, tubeRowsWindow);
 
-    // Total shell-side DP
-    double dpCrossflow = dpIdeal * (baffleCount - 1) * Rl * Rb;
+    // Total shell-side DP. The two end zones have no leakage, and their flow crosses the window rows as well.
+    double dpCrossflow = dpIdeal * Math.max(0, baffleCount - 1) * Rl * Rb;
     double dpWindows = baffleCount * dpWindow * Rl;
-    double dpEndZones = 2.0 * dpIdeal * (1.0 + tubeRowsCrossflow / 5.0) * Rb;
+    double dpEndZones = 2.0 * dpIdeal * (1.0 + (double) tubeRowsWindow / tubeRowsCrossflow) * Rb;
 
     shellSidePressureDrop = dpCrossflow + dpWindows + dpEndZones;
   }
@@ -979,6 +984,21 @@ public class ThermalDesignCalculator {
    */
   public void setTriangularPitch(boolean triangularPitch) {
     this.triangularPitch = triangularPitch;
+    this.tubeLayoutAngle = triangularPitch ? 30 : 90;
+  }
+
+  /**
+   * Sets the tube layout angle. The Bell-Delaware pressure drop uses it to count tube rows and to select the friction
+   * factor. The heat transfer methods only separate triangular (30 and 60 degrees) from square (45 and 90 degrees).
+   *
+   * @param layoutAngle tube layout angle, 30, 45, 60 or 90 degrees
+   */
+  public void setTubeLayoutAngle(int layoutAngle) {
+    if (layoutAngle != 30 && layoutAngle != 45 && layoutAngle != 60 && layoutAngle != 90) {
+      throw new IllegalArgumentException("Tube layout angle must be 30, 45, 60 or 90 degrees, got " + layoutAngle);
+    }
+    this.tubeLayoutAngle = layoutAngle;
+    this.triangularPitch = layoutAngle == 30 || layoutAngle == 60;
   }
 
   /**
@@ -1183,7 +1203,7 @@ public class ThermalDesignCalculator {
   /**
    * Sets the tube-to-baffle clearance.
    *
-   * @param clearance clearance (m)
+   * @param clearance diametral clearance, baffle hole diameter minus tube outer diameter (m)
    */
   public void setTubeToBaffleClearance(double clearance) {
     this.tubeToBaffleClearance = clearance;
@@ -1192,7 +1212,7 @@ public class ThermalDesignCalculator {
   /**
    * Sets the shell-to-baffle clearance.
    *
-   * @param clearance clearance (m)
+   * @param clearance diametral clearance, shell inside diameter minus baffle diameter (m)
    */
   public void setShellToBaffleClearance(double clearance) {
     this.shellToBaffleClearance = clearance;

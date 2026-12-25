@@ -1500,7 +1500,7 @@ public class DocExamplesCompilationTest {
     double Jc = BellDelawareMethod.calcJc(0.25);
     assertTrue(Jc > 0 && Jc < 2.0, "Jc should be in reasonable range");
 
-    double Jl = BellDelawareMethod.calcJl(0.0004, 0.003, aCross, 100, 0.01905, 0.2);
+    double Jl = BellDelawareMethod.calcJl(0.0004, 0.003, aCross, 100, 0.01905, 0.5, 0.25);
     assertTrue(Jl > 0 && Jl <= 1.0, "Jl should be between 0 and 1");
 
     double Jb = BellDelawareMethod.calcJb(0.005, aCross, true, 2, 15);
