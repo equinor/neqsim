@@ -106,4 +106,50 @@ class BioprocessRunnerTest {
     moistureInPercent.addProperty("moisture", 15.0);
     assertEquals("error", runGasifier("biomass", moistureInPercent).get("status").getAsString());
   }
+
+  /**
+   * Runs fast pyrolysis of 1000 kg/hr dry wood with 15 % moisture.
+   *
+   * @param temperature temperature in C
+   * @param mode pyrolysis mode
+   * @return reply
+   */
+  private static JsonObject runPyrolysis(double temperature, String mode) {
+    return JsonParser
+        .parseString(BioprocessRunner.run("{\"reactorType\":\"pyrolysis\",\"mode\":\"" + mode + "\",\"temperature_C\":"
+            + temperature + ",\"feedRate_kgPerHr\":1000,\"biomass\":{\"carbon\":50,\"hydrogen\":6,\"oxygen\":42,"
+            + "\"nitrogen\":0.5,\"sulfur\":0.1,\"ash\":1,\"moisture\":0.15}}"))
+        .getAsJsonObject();
+  }
+
+  /** The product flows add up to the dry feed and its moisture, and the gas is a fuel. */
+  @Test
+  void testPyrolysisProductsAddUpToFeed() {
+    JsonObject reply = runPyrolysis(500.0, "FAST");
+    assertEquals("success", reply.get("status").getAsString());
+    JsonObject data = reply.getAsJsonObject("data");
+    double products = data.get("gasFlow_kgPerHr").getAsDouble() + data.get("bioOilFlow_kgPerHr").getAsDouble()
+        + data.get("biocharFlow_kgPerHr").getAsDouble();
+    assertEquals(1000.0 / 0.85, products, 1.0);
+    assertTrue(data.get("gasLHV_MjPerNm3").getAsDouble() > 5.0);
+    assertFalse(data.getAsJsonObject("gasComposition_molFrac").has("oxygen"));
+    assertFalse(reply.has("qualityGate"));
+  }
+
+  /** Yields that need an unusual bio-oil lower the quality gate. */
+  @Test
+  void testPyrolysisWarningLowersQualityGate() {
+    JsonObject reply = runPyrolysis(600.0, "FLASH");
+    assertEquals("success", reply.get("status").getAsString());
+    assertEquals("warning", reply.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertEquals(1, reply.getAsJsonArray("warnings").size());
+  }
+
+  /** Pyrolysis without a biomass composition gives an error reply. */
+  @Test
+  void testPyrolysisNeedsBiomass() {
+    JsonObject reply = JsonParser.parseString(BioprocessRunner.run("{\"reactorType\":\"pyrolysis\"}"))
+        .getAsJsonObject();
+    assertEquals("error", reply.get("status").getAsString());
+  }
 }
