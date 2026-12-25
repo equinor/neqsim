@@ -11,6 +11,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.mcp.model.ApiEnvelope;
+import neqsim.process.automation.AutomationDiagnostics;
 import neqsim.process.automation.ProcessAutomation;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.processmodel.SimulationResult;
@@ -157,6 +158,10 @@ public class ParametricStudyRunner {
     for (int i = 0; i < cases.size(); i++) {
       Map<String, Double> inputValues = cases.get(i);
       JsonObject caseResult = runCase(baseProcess, sweeps, inputValues, outputs, includeUtilization, i);
+      if (caseResult.has("unknownAddress")) {
+        return errorJson("UNKNOWN_ADDRESS", caseResult.get("unknownAddress").getAsString(),
+            "No case was run. Use listSimulationUnits and listUnitVariables to find the addresses");
+      }
       caseResults.add(caseResult);
       if (caseResult.has("converged") && caseResult.get("converged").getAsBoolean()) {
         convergedCount++;
@@ -195,6 +200,12 @@ public class ParametricStudyRunner {
 
     if (invalidCount > 0) {
       addInvalidCaseGate(result, caseResults, invalidCount, usableCount);
+    }
+    if (convergedCount == 0) {
+      addFailure(result, "NO_CASE_CONVERGED",
+          "None of the " + cases.size() + " cases converged. " + firstError(caseResults));
+    } else {
+      addUnreadableOutputs(result, outputs, caseResults, convergedCount);
     }
 
     return GSON.toJson(result);
@@ -245,6 +256,103 @@ public class ParametricStudyRunner {
   }
 
   /**
+   * Marks the study as failed. The case results stay in the response.
+   *
+   * @param result study response
+   * @param code error code
+   * @param message what is wrong
+   */
+  private static void addFailure(JsonObject result, String code, String message) {
+    result.addProperty("status", "error");
+    result.addProperty("code", code);
+    result.addProperty("message", message);
+    result.add("qualityGate", ApiEnvelope.qualityGate("failed", message, true));
+  }
+
+  /**
+   * Finds the reason why the first case failed.
+   *
+   * @param caseResults results of all cases
+   * @return reason, or an empty text when no case has one
+   */
+  private static String firstError(JsonArray caseResults) {
+    for (JsonElement element : caseResults) {
+      JsonObject caseResult = element.getAsJsonObject();
+      for (String field : new String[] {"error", "invalidReason"}) {
+        if (caseResult.has(field) && !caseResult.get(field).isJsonNull()) {
+          return "First: " + caseResult.get(field).getAsString();
+        }
+      }
+    }
+    return "";
+  }
+
+  /**
+   * Reports outputs that could not be read. The study fails when an output has no value in any case.
+   *
+   * @param result study response
+   * @param outputs requested outputs
+   * @param caseResults results of all cases
+   * @param convergedCount number of converged cases
+   */
+  private static void addUnreadableOutputs(JsonObject result, List<OutputDef> outputs, JsonArray caseResults,
+      int convergedCount) {
+    for (OutputDef output : outputs) {
+      int missing = 0;
+      String reason = "";
+      for (JsonElement element : caseResults) {
+        JsonObject caseResult = element.getAsJsonObject();
+        String field = output.address + "_error";
+        if (caseResult.get("converged").getAsBoolean() && caseResult.getAsJsonObject("outputs").has(field)) {
+          reason = missing == 0 ? String.valueOf(caseResult.getAsJsonObject("outputs").get(field)) : reason;
+          missing++;
+        }
+      }
+      if (missing == 0) {
+        continue;
+      }
+      String message = "Output '" + output.address + "' could not be read in " + missing + " of " + convergedCount
+          + " converged cases: " + reason;
+      if (missing == convergedCount) {
+        addFailure(result, "OUTPUT_NOT_READABLE", message);
+        return;
+      }
+      if (!result.has("qualityGate")) {
+        result.add("qualityGate", ApiEnvelope.qualityGate("warning", message, true));
+      }
+      if (!result.has("warnings")) {
+        result.add("warnings", new JsonArray());
+      }
+      result.getAsJsonArray("warnings").add(message);
+    }
+  }
+
+  /**
+   * Checks that the units and ports of all addresses exist in the solved base process.
+   *
+   * @param auto automation facade for the base process
+   * @param sweeps the sweep parameter definitions
+   * @param outputs the output definitions
+   * @return description of the first unknown address, or null
+   */
+  private static String findUnknownAddress(ProcessAutomation auto, List<SweepDef> sweeps, List<OutputDef> outputs) {
+    List<String> addresses = new ArrayList<>();
+    for (SweepDef sweep : sweeps) {
+      addresses.add(sweep.address);
+    }
+    for (OutputDef output : outputs) {
+      addresses.add(output.address);
+    }
+    for (String address : addresses) {
+      AutomationDiagnostics.DiagnosticResult diagnosis = auto.validateAddress(address);
+      if (diagnosis != null) {
+        return "Address '" + address + "': " + diagnosis.getErrorMessage() + ". " + diagnosis.getRemediation();
+      }
+    }
+    return null;
+  }
+
+  /**
    * Runs a single parametric case.
    *
    * @param baseProcess the base process JSON definition
@@ -280,6 +388,14 @@ public class ParametricStudyRunner {
 
       ProcessSystem process = simResult.getProcessSystem();
       ProcessAutomation auto = process.getAutomation();
+
+      if (caseIndex == 0) {
+        String unknown = findUnknownAddress(auto, sweeps, outputs);
+        if (unknown != null) {
+          caseResult.addProperty("unknownAddress", unknown);
+          return caseResult;
+        }
+      }
 
       // Size at the base case, before the swept values are applied, so that every case has the same equipment.
       JsonObject autoSizing = ProcessRunner.applyAutoSizing(process, jsonStr);

@@ -5,6 +5,8 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import neqsim.process.automation.SimulationVariable.VariableType;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.TwoPortEquipment;
@@ -95,6 +97,8 @@ import neqsim.process.processmodel.ProcessSystem;
  */
 public class ProcessAutomation {
 
+  private static final Logger logger = LogManager.getLogger(ProcessAutomation.class);
+
   /** Separator between area name and unit address in multi-area mode. */
   public static final String AREA_SEPARATOR = "::";
 
@@ -171,9 +175,9 @@ public class ProcessAutomation {
   }
 
   /**
-   * Reads a variable value with self-healing: if the exact address fails, attempts auto-correction via fuzzy matching
-   * against known unit names and variable addresses. Returns a JSON string with the value on success, or a diagnostic
-   * result with suggestions on failure.
+   * Reads a variable value with self-healing: a property name with a spelling error is corrected when only one property
+   * fits, and the response then has status {@code auto_corrected} with both addresses. Unit names are never replaced by
+   * similar ones. Returns a JSON string with the value on success, or a diagnostic result with suggestions on failure.
    *
    * @param address the dot-notation address, e.g. "separator-1.gasOutStream.temperature"
    * @param unitOfMeasure the desired unit
@@ -201,8 +205,9 @@ public class ProcessAutomation {
   }
 
   /**
-   * Sets a variable value with self-healing: if the exact address fails, attempts auto-correction via fuzzy matching.
-   * Also validates the value against physical bounds before setting.
+   * Sets a variable value and explains a failure. Only differences in upper and lower case and in spaces are corrected
+   * in the address. For a name that is only similar, no value is set and the response has suggestions. Also validates
+   * the value against physical bounds before setting.
    *
    * @param address the dot-notation address
    * @param value the value to set
@@ -228,6 +233,9 @@ public class ProcessAutomation {
       return buildSetSuccessJson(address, value, unitOfMeasure, warningJson);
     } catch (IllegalArgumentException e) {
       AutomationDiagnostics.DiagnosticResult diag = diagnoseAndAttemptRecovery(address, e);
+      if (diag.hasAutoCorrection() && !AutomationDiagnostics.isSameName(address, diag.getAutoCorrection())) {
+        diag = withoutCorrection(diag);
+      }
       if (diag.hasAutoCorrection()) {
         try {
           setVariableValue(diag.getAutoCorrection(), value, unitOfMeasure);
@@ -240,6 +248,19 @@ public class ProcessAutomation {
       diagnostics.recordFailure("set", address, diag.getCategory(), null);
       return diag.toJson();
     }
+  }
+
+  /**
+   * Turns a proposed correction into a suggestion.
+   *
+   * @param diagnosis diagnosis with a proposed correction
+   * @return the diagnosis without the correction
+   */
+  private static AutomationDiagnostics.DiagnosticResult withoutCorrection(
+      AutomationDiagnostics.DiagnosticResult diagnosis) {
+    return new AutomationDiagnostics.DiagnosticResult(diagnosis.getCategory(), diagnosis.getOriginalInput(),
+        diagnosis.getErrorMessage(), diagnosis.getSuggestions(), null,
+        "No value was set. Did you mean '" + diagnosis.getAutoCorrection() + "'?", diagnosis.getContext());
   }
 
   /**
@@ -752,7 +773,7 @@ public class ProcessAutomation {
       if (areaName != null) {
         ProcessSystem area = processModel.get(areaName);
         if (area == null) {
-          // Try fuzzy area matching
+          // Accept other case and spacing
           List<String> areaNames = processModel.getProcessSystemNames();
           String corrected = diagnostics.autoCorrectName(areaName, areaNames);
           if (corrected != null) {
@@ -766,7 +787,7 @@ public class ProcessAutomation {
         }
         ProcessEquipmentInterface unit = area.getUnit(unitName);
         if (unit == null) {
-          // Try fuzzy unit matching within the area
+          // Accept other case and spacing
           List<String> unitNames = getPlainUnitNames(area);
           String corrected = diagnostics.autoCorrectName(unitName, unitNames);
           if (corrected != null) {
@@ -788,7 +809,7 @@ public class ProcessAutomation {
           return unit;
         }
       }
-      // Fuzzy search across all areas
+      // Accept other case and spacing
       List<String> allNames = new ArrayList<String>();
       for (String name : processModel.getProcessSystemNames()) {
         allNames.addAll(getPlainUnitNames(processModel.get(name)));
@@ -810,7 +831,7 @@ public class ProcessAutomation {
     // Single ProcessSystem mode
     ProcessEquipmentInterface unit = processSystem.getUnit(unitName);
     if (unit == null) {
-      // Try fuzzy matching
+      // Accept other case and spacing
       List<String> unitNames = getPlainUnitNames(processSystem);
       String corrected = diagnostics.autoCorrectName(unitName, unitNames);
       if (corrected != null) {
@@ -2409,7 +2430,8 @@ public class ProcessAutomation {
     // Property not found (Unknown property, Unknown stream property)
     if (msg.contains("Unknown property") || msg.contains("Unknown stream property")) {
       try {
-        List<SimulationVariable> vars = getVariableList(unitName);
+        String areaPrefix = address.substring(0, address.length() - localAddress.length());
+        List<SimulationVariable> vars = getVariableList(areaPrefix + unitName);
         String propertyName = parts.length > 1 ? parts[parts.length - 1] : "";
         return diagnostics.diagnosePropertyNotFound(address, unitName, propertyName, vars);
       } catch (Exception e) {
@@ -2421,6 +2443,17 @@ public class ProcessAutomation {
     if (msg.contains("Cannot set property") || msg.contains("Cannot set stream")
         || msg.toLowerCase(java.util.Locale.ROOT).contains("read-only")
         || msg.toLowerCase(java.util.Locale.ROOT).contains("read only")) {
+      // Setting a property that does not exist gives the same message as setting a computed one; reading tells them
+      // apart
+      try {
+        getVariableValue(address, null);
+      } catch (IllegalArgumentException unreadable) {
+        if (String.valueOf(unreadable.getMessage()).startsWith("Unknown ")) {
+          return diagnoseAndAttemptRecovery(address, unreadable);
+        }
+      } catch (RuntimeException notCalculated) {
+        logger.debug("Could not read {}", address, notCalculated);
+      }
       java.util.Map<String, Object> ctx = new java.util.LinkedHashMap<String, Object>();
       ctx.put("errorMessage", msg);
       return new AutomationDiagnostics.DiagnosticResult(AutomationDiagnostics.ErrorCategory.READ_ONLY_VARIABLE, address,

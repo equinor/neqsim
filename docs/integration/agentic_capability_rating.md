@@ -20,7 +20,7 @@ Production-ready for read/write and steady-state agents; dynamics and synthesis 
 | 1 | Discovery & introspection | 9/10 | `describe()`, `getTopology()`, `getNeighbors()`, `snapshot()`, `getVariableList()`, `getAreaList()` all return JSON with `SCHEMA_VERSION=1.0`. Agents navigate any flowsheet without Java reflection. |
 | 2 | Read path (typed + structured) | 9/10 | `getVariableValue`, `getStructured` (composition/k-values), `getValues` batch, `validateAddress`, `getAllowedUnits`, fuzzy auto-correction. |
 | 3 | Write path (typed + transactional) | 9/10 | **v1**: `WriteValidatorRegistry` + `DefaultWriteValidators` (range, type, read-only, unit conversion). `setValuesWithRollback` is true transactional — reverts all on first failure. `getWriteHistory()` audit log. |
-| 4 | Self-healing & learning | 8/10 | `AutomationDiagnostics`: fuzzy name match (edit-dist ≤2), learned-correction cache, physical-bounds validation, thread-safe history. |
+| 4 | Self-healing & learning | 8/10 | `AutomationDiagnostics`: name suggestions, correction of case and spaces, learned-correction cache, physical-bounds validation, thread-safe history. |
 | 5 | Steady-state run loop | 8/10 | `runIfDirty()`, `setVariableValueAndRun()`, dirty flag, cached facade across turns. Recycle/adjuster orchestration solid. |
 | 6 | Dynamic simulation | 6/10 | **v1**: pluggable `IntegratorStrategy` (Explicit Euler + BDF-1 with FD Jacobian + fallback flag) wired into `ProcessSystem.runTransient` and `ProcessModel.runTransient`. `EventScheduler` for ESD/setpoint events. 3 new measurement devices. |
 | 7 | Flowsheet synthesis | 5/10 | **v1**: `SeparationDuty` + `FlowsheetSynthesisEngine` + `FlowsheetProposal` rank topologies on TAC / recovery / energy. MVP — separation duty only. |

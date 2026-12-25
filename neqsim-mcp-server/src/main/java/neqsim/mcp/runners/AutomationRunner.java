@@ -106,8 +106,8 @@ public class AutomationRunner {
   }
 
   /**
-   * Lists variables for one unit in an inline process or a registered model. If the unit name is incorrect, attempts
-   * fuzzy matching and returns suggestions.
+   * Lists variables for one unit in an inline process or a registered model. If the unit name is incorrect, returns
+   * suggestions.
    *
    * @param processJson inline JSON or a registered model handle
    * @param unitName the equipment unit name to query variables for
@@ -123,7 +123,7 @@ public class AutomationRunner {
     try {
       ProcessAutomation auto;
       if (ModelRegistry.isModelHandle(processJson)) {
-        // Share the solved flowsheet with inventory and batch reads, but keep fuzzy-match diagnostics local.
+        // Share the solved flowsheet with inventory and batch reads, but keep diagnostics local.
         auto = new ProcessAutomation(ModelRegistry.solvedProcess(processJson));
       } else {
         SimulationResult simResult = ProcessSystem.fromJsonAndRun(processJson);
@@ -141,7 +141,7 @@ public class AutomationRunner {
       try {
         vars = auto.getVariableList(unitName);
       } catch (IllegalArgumentException e) {
-        // Fuzzy match the unit name
+        // Accept other case and spacing, otherwise return suggestions
         List<String> validUnits = auto.getUnitList();
         AutomationDiagnostics diag = auto.getDiagnostics();
         String corrected = diag.autoCorrectName(unitName, validUnits);
@@ -275,8 +275,8 @@ public class AutomationRunner {
   }
 
   /**
-   * Runs a process from JSON and reads a specific variable value with self-healing. If the address is incorrect,
-   * attempts fuzzy matching and auto-correction, returning suggestions in the response.
+   * Runs a process from JSON and reads a specific variable value. A spelling error in the property name is corrected
+   * and reported. An unknown unit name gives an error with suggestions.
    *
    * @param processJson inline process JSON, a registered model handle or an absolute server-side JSON file path
    * @param address one dot-notation address or a JSON array of 1-64 exact address and unit requests
@@ -329,9 +329,9 @@ public class AutomationRunner {
   }
 
   /**
-   * Runs a process from JSON, modifies a variable with self-healing, re-runs, and returns the updated results. If the
-   * address is incorrect, attempts fuzzy matching and auto-correction. Also validates values against physical bounds
-   * before setting.
+   * Runs a process from JSON, modifies a variable, re-runs, and returns the updated results. If the address is
+   * incorrect, no value is set and the response has suggestions. Also validates values against physical bounds before
+   * setting.
    *
    * @param processJson the JSON process definition
    * @param address the dot-notation variable address to modify
@@ -613,6 +613,8 @@ public class AutomationRunner {
       int feasibleCount = 0;
       int invalidCount = 0;
       String firstInvalidReason = null;
+      int addressErrorCount = 0;
+      String firstAddressError = null;
       for (int i = 0; i < trials.size(); i++) {
         JsonObject batch = trials.get(i).getAsJsonObject();
         Map<String, Double> setpoints = new LinkedHashMap<String, Double>();
@@ -637,6 +639,11 @@ public class AutomationRunner {
         if (trialResult.has("feasible") && trialResult.get("feasible").getAsBoolean()) {
           feasibleCount++;
         }
+        String addressError = firstAddressError(trialResult);
+        if (addressError != null) {
+          addressErrorCount++;
+          firstAddressError = firstAddressError == null ? addressError : firstAddressError;
+        }
         trialResults.add(trialResult);
       }
 
@@ -653,11 +660,34 @@ public class AutomationRunner {
         result.add("qualityGate", ApiEnvelope.qualityGate("warning", summary, true));
         addWarning(result, summary);
       }
+      if (addressErrorCount > 0) {
+        String summary = addressErrorCount + " of " + trials.size()
+            + " trials had a value that could not be set or read. First: " + firstAddressError;
+        result.add("qualityGate", ApiEnvelope.qualityGate("warning", summary, true));
+        addWarning(result, summary);
+      }
       return standardResponse(result, "runProcessLoop", "automation optimization loop",
           "Process loop completed with " + feasibleCount + "/" + trials.size() + " feasible trials");
     } catch (Exception e) {
       return errorJson("runProcessLoop", "ERROR", "Process loop failed: " + e.getMessage());
     }
+  }
+
+  /**
+   * Finds the first value of a trial that was not set or not read.
+   *
+   * @param trialResult result from {@link ProcessAutomation#evaluate(Map, String, List, String, int, double)}
+   * @return address and reason, or null
+   */
+  private static String firstAddressError(JsonObject trialResult) {
+    for (String field : new String[] {"setpointsRejected", "readbackErrors"}) {
+      if (trialResult.has(field)) {
+        for (Map.Entry<String, JsonElement> entry : trialResult.getAsJsonObject(field).entrySet()) {
+          return entry.getKey() + ": " + entry.getValue();
+        }
+      }
+    }
+    return null;
   }
 
   /**
