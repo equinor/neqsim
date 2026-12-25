@@ -1,6 +1,7 @@
 package neqsim.mcp.runners;
 
 import java.util.List;
+import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -256,7 +257,7 @@ public class BioprocessRunner {
             "Provide 'biomass' with the elements and ash in wt%, and moisture as a mass fraction");
       }
       BiomassGasifier gasifier = new BiomassGasifier("Gasifier");
-      BiomassCharacterization biomass = createGasifierBiomass(input.getAsJsonObject("biomass"));
+      BiomassCharacterization biomass = createBiomass(input.getAsJsonObject("biomass"));
       double feedRate = input.has("feedRate_kgPerHr") ? input.get("feedRate_kgPerHr").getAsDouble() : 1000.0;
       gasifier.setBiomass(biomass, feedRate);
 
@@ -313,7 +314,7 @@ public class BioprocessRunner {
   }
 
   /**
-   * Creates the feedstock of the gasifier.
+   * Creates the feedstock of the gasifier or the pyrolysis reactor.
    *
    * <p>
    * The composition may be given on a dry basis (the elements and ash add up to 100) or on a dry-ash-free basis (the
@@ -325,7 +326,7 @@ public class BioprocessRunner {
    * @return biomass characterization
    * @throws IllegalArgumentException if a value is missing or outside its physical range
    */
-  private static BiomassCharacterization createGasifierBiomass(JsonObject input) {
+  private static BiomassCharacterization createBiomass(JsonObject input) {
     if (!input.has("carbon")) {
       throw new IllegalArgumentException("biomass.carbon is required");
     }
@@ -396,27 +397,12 @@ public class BioprocessRunner {
   private static String runPyrolysis(JsonObject input) {
     long startTime = System.currentTimeMillis();
     try {
-      PyrolysisReactor reactor = new PyrolysisReactor("Pyrolysis");
-
-      // Biomass characterization
-      BiomassCharacterization biomass = new BiomassCharacterization("Biomass");
-      double moisturePct = 15.0;
-      if (input.has("biomass")) {
-        JsonObject bm = input.getAsJsonObject("biomass");
-        if (bm.has("carbon")) {
-          biomass.setUltimateAnalysis(bm.get("carbon").getAsDouble(),
-              bm.has("hydrogen") ? bm.get("hydrogen").getAsDouble() : 6.0,
-              bm.has("oxygen") ? bm.get("oxygen").getAsDouble() : 42.0,
-              bm.has("nitrogen") ? bm.get("nitrogen").getAsDouble() : 0.5,
-              bm.has("sulfur") ? bm.get("sulfur").getAsDouble() : 0.1,
-              bm.has("ash") ? bm.get("ash").getAsDouble() : 1.0);
-        }
-        if (bm.has("moisture")) {
-          moisturePct = bm.get("moisture").getAsDouble() * 100.0;
-        }
-        double ashPct = bm.has("ash") ? bm.get("ash").getAsDouble() : 1.0;
-        biomass.setProximateAnalysis(moisturePct, 80.0, 20.0 - ashPct, ashPct);
+      if (!input.has("biomass") || !input.get("biomass").isJsonObject()) {
+        return errorJson("INPUT_ERROR", "The pyrolysis reactor needs a biomass composition",
+            "Provide 'biomass' with the elements and ash in wt%, and moisture as a mass fraction");
       }
+      PyrolysisReactor reactor = new PyrolysisReactor("Pyrolysis");
+      BiomassCharacterization biomass = createBiomass(input.getAsJsonObject("biomass"));
       double feedRate = input.has("feedRate_kgPerHr") ? input.get("feedRate_kgPerHr").getAsDouble() : 1000.0;
       reactor.setBiomass(biomass, feedRate);
 
@@ -447,6 +433,11 @@ public class BioprocessRunner {
       data.addProperty("biocharHHV_MjPerKg", reactor.getBiocharHHV());
       data.addProperty("gasLHV_MjPerNm3", reactor.getGasLHVMjPerNm3());
       data.addProperty("energyYield", reactor.getEnergyYield());
+      Map<String, Object> results = reactor.getResults();
+      for (String name : new String[] {"gasFlow_kgPerHr", "bioOilFlow_kgPerHr", "biocharFlow_kgPerHr",
+          "gasComposition_molFrac"}) {
+        data.add(name, GSON.toJsonTree(results.get(name)));
+      }
 
       JsonObject response = new JsonObject();
       response.addProperty("status", "success");
@@ -454,8 +445,9 @@ public class BioprocessRunner {
 
       ResultProvenance provenance = new ResultProvenance();
       provenance.setCalculationType("pyrolysis simulation");
-      provenance.setConverged(true);
+      provenance.setConverged(true); // the reactor throws when its equilibrium does not converge
       provenance.setComputationTimeMs(System.currentTimeMillis() - startTime);
+      publishWarnings(response, reactor.getWarnings(), provenance);
       response.add("provenance", GSON.toJsonTree(provenance));
 
       return GSON.toJson(response);

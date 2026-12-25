@@ -1,7 +1,7 @@
 ---
 name: neqsim-reaction-engineering
 description: "Reaction engineering patterns for NeqSim. USE WHEN: modeling chemical reactors (equilibrium, kinetic, CSTR, PFR), setting up reaction systems, analyzing conversion/selectivity, or designing reactor networks. Covers GibbsReactor (equilibrium), PlugFlowReactor (kinetic PFR), StirredTankReactor (CSTR), KineticReaction setup, and CatalystBed configuration."
-last_verified: "2026-12-15"
+last_verified: "2026-12-25"
 ---
 
 # Reaction Engineering Patterns
@@ -228,14 +228,32 @@ Substrate-specific biogas production from organic waste. Not a flash-based react
 ```java
 AnaerobicDigester digester = new AnaerobicDigester("AD-1", feedStream);
 digester.setSubstrateType(AnaerobicDigester.SubstrateType.FOOD_WASTE);
-// Options: FOOD_WASTE, SEWAGE_SLUDGE, MANURE, CROP_RESIDUE, MIXED_WASTE
+// Options: FOOD_WASTE, SEWAGE_SLUDGE, MANURE, CROP_RESIDUE, ENERGY_CROP, CUSTOM
 digester.setDigesterTemperature(37.0, "C");  // mesophilic
 digester.setFeedRate(10000.0, 0.25);         // kg/hr, total solids fraction
 digester.setVesselVolume(6000.0);            // m³
 digester.run();
-// Outputs: getBiogasOutStream(), getDigestateOutStream()
+// Outputs: getBiogasOutStream(), getDigestateOutStream() (water only; the solids are in getDigestionResult())
 // Metrics: getMethaneProductionNm3PerDay(), getBiogasFlowRateNm3PerDay()
 ```
+
+### PyrolysisReactor
+
+Gas, bio-oil and char from biomass. The yields are empirical, and the gas gets the elements that char and bio-oil leave.
+
+```java
+PyrolysisReactor reactor = new PyrolysisReactor("PYR-1");
+reactor.setBiomass(BiomassCharacterization.library("wood_chips"), 1000.0);  // kg/hr, dry basis
+reactor.setPyrolysisMode(PyrolysisReactor.PyrolysisMode.FAST);              // SLOW, FAST, FLASH
+reactor.setPyrolysisTemperature(500.0, "C");
+reactor.setProductYields(0.18, 0.60, 0.22);  // optional: measured char, bio-oil and gas yields
+reactor.run();
+// Outputs: getGasOutStream(), getBioOilOutStream(), getBiocharOutStream(); check getWarnings()
+```
+
+- The three streams add up to the dry feed and its moisture. The moisture is in the gas.
+- Bio-oil (water and n-pentane) and char (methane) are carriers with the right mass. Do not use their composition.
+- The gas is at equilibrium, which real pyrolysis gas is not. Prefer measured yields and gas data for design.
 
 ### FermentationReactor
 
