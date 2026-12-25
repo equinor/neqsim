@@ -885,7 +885,7 @@ umbilical.run(null);
 SubseaBooster mpPump = new SubseaBooster("MP Pump", manifold.getProductionOutputStream());
 mpPump.setBoosterType(SubseaBooster.BoosterType.MULTIPHASE_PUMP);
 mpPump.setPumpType(SubseaBooster.PumpType.HELICO_AXIAL);
-mpPump.setDriveType(SubseaBooster.DriveType.ELECTRIC);
+mpPump.setDriveType(SubseaBooster.DriveType.PERMANENT_MAGNET);
 mpPump.setNumberOfStages(6);
 mpPump.setDesignInletPressure(80.0);
 mpPump.setDifferentialPressure(50.0);

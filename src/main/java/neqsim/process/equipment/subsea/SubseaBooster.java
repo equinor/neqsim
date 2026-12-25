@@ -1,12 +1,15 @@
 package neqsim.process.equipment.subsea;
 
+import java.util.Map;
 import java.util.UUID;
+import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.mechanicaldesign.subsea.SubseaBoosterMechanicalDesign;
-import neqsim.thermo.system.SystemInterface;
+import neqsim.util.unit.PowerUnit;
+import neqsim.util.unit.PressureUnit;
 
 /**
  * Subsea Booster equipment class.
@@ -29,6 +32,15 @@ import neqsim.thermo.system.SystemInterface;
  * <li><b>Wet Gas Compressor</b>: Centrifugal compressor handling some liquid</li>
  * <li><b>Dry Gas Compressor</b>: After subsea separation</li>
  * </ul>
+ *
+ * <h2>Calculation</h2>
+ *
+ * <p>
+ * The discharge pressure follows the pressure setting that was given last: outlet pressure, pressure ratio or
+ * differential pressure. The booster then runs a NeqSim {@link Compressor} (polytropic) for the compressor types and a
+ * {@link Pump} (isentropic, with real gas and liquid at the inlet) for the other types. Outlet stream and power are
+ * those of that machine, so the power always equals the enthalpy given to the fluid.
+ * </p>
  *
  * <h2>Design Standards</h2>
  * <ul>
@@ -183,6 +195,18 @@ public class SubseaBooster extends TwoPortEquipment {
     }
   }
 
+  /**
+   * The setting that decides the discharge pressure.
+   */
+  private enum PressureSpecification {
+    /** The outlet pressure is given. */
+    OUTLET_PRESSURE,
+    /** The outlet pressure is the inlet pressure times a given ratio. */
+    PRESSURE_RATIO,
+    /** The outlet pressure is the inlet pressure plus a given difference. */
+    DIFFERENTIAL_PRESSURE
+  }
+
   // ============ Configuration ============
   /** Booster type. */
   private BoosterType boosterType = BoosterType.MULTIPHASE_PUMP;
@@ -203,14 +227,17 @@ public class SubseaBooster extends TwoPortEquipment {
   /** Design inlet pressure in bara. */
   private double designInletPressure = 50.0;
 
-  /** Target outlet pressure in bara. */
+  /** Specified outlet pressure in bara, used with {@link PressureSpecification#OUTLET_PRESSURE}. */
   private double outletPressure = 150.0;
 
-  /** Pressure ratio (for compressor). */
+  /** Specified pressure ratio, used with {@link PressureSpecification#PRESSURE_RATIO}. */
   private double pressureRatio = 3.0;
 
-  /** Differential pressure in bar (for pump). */
+  /** Specified differential pressure in bar, used with {@link PressureSpecification#DIFFERENTIAL_PRESSURE}. */
   private double differentialPressure = 100.0;
+
+  /** The pressure setting that was given last, and therefore decides the discharge pressure. */
+  private PressureSpecification pressureSpecification = PressureSpecification.OUTLET_PRESSURE;
 
   /** Design flow rate in m³/h. */
   private double designFlowRate = 500.0;
@@ -237,8 +264,14 @@ public class SubseaBooster extends TwoPortEquipment {
   /** Frequency in Hz. */
   private double frequency = 50.0;
 
-  /** Efficiency. */
+  /** Efficiency as a fraction: polytropic for the compressor types, isentropic for the pump types. */
   private double efficiency = 0.75;
+
+  /** Shaft power from the last calculation in W. */
+  private double shaftPower = 0.0;
+
+  /** Whether {@link #shaftPower} was calculated with the present settings. */
+  private boolean powerIsCurrent = false;
 
   // ============ Temperature ============
   /** Design temperature in Celsius. */
@@ -320,23 +353,6 @@ public class SubseaBooster extends TwoPortEquipment {
    */
   public SubseaBooster(String name, StreamInterface inStream) {
     super(name, inStream);
-    initializeInternalEquipment();
-  }
-
-  /**
-   * Initialize internal pump/compressor.
-   */
-  private void initializeInternalEquipment() {
-    if (inStream != null) {
-      if (isCompressor()) {
-        internalCompressor = new Compressor(getName() + " Compressor", inStream);
-        internalCompressor.setUsePolytropicCalc(true);
-        internalCompressor.setPolytropicEfficiency(efficiency);
-      } else {
-        internalPump = new Pump(getName() + " Pump", inStream);
-        // Configure pump
-      }
-    }
   }
 
   /**
@@ -373,47 +389,101 @@ public class SubseaBooster extends TwoPortEquipment {
 
   /** {@inheritDoc} */
   @Override
+  public void setInletStream(StreamInterface stream) {
+    super.setInletStream(stream);
+    powerIsCurrent = false;
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * @throws IllegalArgumentException if the efficiency is not a fraction, or if the discharge pressure is not a number
+   * or is below the inlet pressure
+   */
+  @Override
   public void run(UUID id) {
     if (inStream == null) {
       return;
     }
-
-    // Reinitialize if needed
-    if (isCompressor() && internalCompressor == null) {
-      initializeInternalEquipment();
-    } else if (!isCompressor() && internalPump == null) {
-      initializeInternalEquipment();
-    }
-
-    SystemInterface outFluid;
-
-    if (isCompressor()) {
-      // Run as compressor
-      internalCompressor.setInletStream(inStream);
-      internalCompressor.setOutletPressure(outletPressure);
-      internalCompressor.run(id);
-      outFluid = internalCompressor.getOutletStream().getFluid().clone();
-    } else {
-      // Run as pump (simplified - use pressure increase)
-      outFluid = inStream.getFluid().clone();
-
-      // Calculate required pressure increase
-      double inletPressure = inStream.getPressure();
-      if (outletPressure > inletPressure) {
-        outFluid.setPressure(outletPressure);
-      } else {
-        outFluid.setPressure(inletPressure + differentialPressure);
-      }
-
-      // Estimate temperature rise (compression heating)
-      double tempRise = estimateTemperatureRise();
-      double newTemp = outFluid.getTemperature() + tempRise;
-      outFluid.setTemperature(newTemp);
-    }
-
-    // Set outlet
-    outStream.setFluid(outFluid);
+    TwoPortEquipment machine = runInternalEquipment(id);
+    isActive(machine.isActive());
+    outStream.setFluid(machine.getOutletStream().getFluid().clone());
     setCalculationIdentifier(id);
+  }
+
+  /**
+   * Run the compressor or pump inside the booster from the inlet stream to the discharge pressure, and store its shaft
+   * power. The outlet stream of the booster is not changed.
+   *
+   * @param id calculation identifier
+   * @return the machine that was run
+   * @throws IllegalArgumentException if the efficiency or the discharge pressure can not be used
+   */
+  private TwoPortEquipment runInternalEquipment(UUID id) {
+    powerIsCurrent = false;
+    requireValidSettings();
+    TwoPortEquipment machine = isCompressor() ? prepareCompressor() : preparePump();
+    if (machine.getInletStream() != inStream) {
+      machine.setInletStream(inStream);
+    }
+    machine.setMinimumFlow(getMinimumFlow());
+    machine.setOutletPressure(getOutletPressure());
+    machine.run(id);
+
+    // A machine that is bypassed at low flow does no work, but a compressor then keeps its previous power.
+    double machinePower = isCompressor() ? internalCompressor.getPower() : internalPump.getPower();
+    shaftPower = machine.isActive() ? machinePower : 0.0;
+    powerIsCurrent = true;
+    return machine;
+  }
+
+  /**
+   * Get the internal compressor with the present efficiency. It is created the first time.
+   *
+   * @return compressor for the wet and dry gas types
+   */
+  private Compressor prepareCompressor() {
+    if (internalCompressor == null) {
+      internalCompressor = new Compressor(getName() + " Compressor", inStream);
+      internalCompressor.setUsePolytropicCalc(true);
+    }
+    internalCompressor.setPolytropicEfficiency(efficiency);
+    return internalCompressor;
+  }
+
+  /**
+   * Get the internal pump with the present efficiency. It is created the first time.
+   *
+   * @return pump for the liquid and multiphase types
+   */
+  private Pump preparePump() {
+    if (internalPump == null) {
+      internalPump = new Pump(getName() + " Pump", inStream);
+    }
+    internalPump.setIsentropicEfficiency(efficiency);
+    return internalPump;
+  }
+
+  /**
+   * Check the efficiency and the discharge pressure, so that a wrong input stops the calculation and does not give a
+   * wrong power. A booster without flow may have an inlet pressure above its set point.
+   *
+   * @throws IllegalArgumentException if the efficiency is not above 0 and at most 1, or if the discharge pressure is
+   * not a number or is below the inlet pressure of a flowing booster
+   */
+  private void requireValidSettings() {
+    if (!(efficiency > 0.0 && efficiency <= 1.0)) {
+      throw new IllegalArgumentException("Subsea booster " + getName() + ": efficiency " + efficiency
+          + " must be above 0 and at most 1. Efficiency is a fraction, use 0.75 for 75 %.");
+    }
+    double targetPressure = getOutletPressure();
+    double inletPressure = getReferenceInletPressure();
+    boolean flowing = inStream.getFlowRate("kg/hr") >= getMinimumFlow();
+    if (!Double.isFinite(targetPressure) || (flowing && targetPressure < inletPressure)) {
+      throw new IllegalArgumentException("Subsea booster " + getName() + ": outlet pressure " + targetPressure
+          + " bara must be a number that is not below the inlet pressure " + inletPressure
+          + " bara. Set the outlet pressure, the pressure ratio or the differential pressure.");
+    }
   }
 
   /**
@@ -426,47 +496,52 @@ public class SubseaBooster extends TwoPortEquipment {
   }
 
   /**
-   * Estimate temperature rise from compression/pumping.
+   * Get the shaft power from the last run.
    *
-   * @return temperature rise in Kelvin
+   * @return shaft power in W, or zero before the first run
    */
-  private double estimateTemperatureRise() {
-    if (isCompressor()) {
-      // Adiabatic compression temperature rise
-      double gamma = 1.3; // Approximate for hydrocarbon gas
-      double tempRise = inStream.getTemperature() * (Math.pow(pressureRatio, (gamma - 1) / gamma) - 1) / efficiency;
-      return tempRise;
-    } else {
-      // Pump temperature rise is minimal
-      return 2.0; // Approximate 2K rise
-    }
+  public double getPower() {
+    return shaftPower;
   }
 
   /**
-   * Calculate required power.
+   * Get the shaft power from the last run.
    *
-   * @return required power in MW
+   * @param unit power unit, for example "W", "kW" or "MW"
+   * @return shaft power in the given unit, or zero before the first run
+   */
+  public double getPower(String unit) {
+    return new PowerUnit(shaftPower, "W").getValue(unit);
+  }
+
+  /**
+   * Calculate required shaft power.
+   *
+   * <p>
+   * This is the power of the compressor or pump inside the booster. If the booster has not been run with the present
+   * settings, that machine is run first. The outlet stream changes only in {@link #run(UUID)}.
+   * </p>
+   *
+   * @return required power in MW, or the power rating when no inlet stream is connected
+   * @throws IllegalArgumentException if the efficiency or the discharge pressure can not be used
    */
   public double calculateRequiredPower() {
     if (inStream == null) {
       return powerRatingMW;
     }
-
-    double power;
-    if (isCompressor()) {
-      // Gas power calculation
-      double massFlow = inStream.getFlowRate("kg/sec");
-      double cp = 2200.0; // Approximate Cp for gas in J/kgK
-      double tempRise = estimateTemperatureRise();
-      power = massFlow * cp * tempRise / efficiency / 1e6; // MW
-    } else {
-      // Pump power calculation
-      double volumeFlow = inStream.getFlowRate("m3/sec");
-      double deltaPressure = (outletPressure - inStream.getPressure()) * 100000; // Pa
-      power = volumeFlow * deltaPressure / efficiency / 1e6; // MW
+    if (!powerIsCurrent) {
+      runInternalEquipment(UUID.randomUUID());
     }
+    return getPower("MW");
+  }
 
-    return power;
+  /** {@inheritDoc} */
+  @Override
+  public Map<String, Map<String, Object>> getEquipmentState(String temperatureUnit, String pressureUnit,
+      String flowUnit) {
+    Map<String, Map<String, Object>> state = super.getEquipmentState(temperatureUnit, pressureUnit, flowUnit);
+    state.put("power", ProcessEquipmentInterface.createStateEntry(getPower("kW"), "kW"));
+    return state;
   }
 
   /**
@@ -508,6 +583,7 @@ public class SubseaBooster extends TwoPortEquipment {
    */
   public void setBoosterType(BoosterType boosterType) {
     this.boosterType = boosterType;
+    powerIsCurrent = false;
   }
 
   /**
@@ -583,59 +659,93 @@ public class SubseaBooster extends TwoPortEquipment {
   }
 
   /**
-   * Get outlet pressure.
+   * Get the inlet pressure that ratio and differential pressure refer to.
+   *
+   * @return pressure of the inlet stream in bara, or the design inlet pressure when no stream is connected
+   */
+  private double getReferenceInletPressure() {
+    return inStream == null ? designInletPressure : inStream.getPressure();
+  }
+
+  /**
+   * Get the outlet pressure that follows from the pressure setting given last and the present inlet pressure.
    *
    * @return outlet pressure in bara
    */
   @Override
   public double getOutletPressure() {
+    if (pressureSpecification == PressureSpecification.PRESSURE_RATIO) {
+      return getReferenceInletPressure() * pressureRatio;
+    }
+    if (pressureSpecification == PressureSpecification.DIFFERENTIAL_PRESSURE) {
+      return getReferenceInletPressure() + differentialPressure;
+    }
     return outletPressure;
   }
 
   /**
-   * Set outlet pressure.
+   * Set outlet pressure. It replaces an earlier pressure ratio or differential pressure.
    *
    * @param outletPressure outlet pressure in bara
    */
   @Override
   public void setOutletPressure(double outletPressure) {
     this.outletPressure = outletPressure;
+    pressureSpecification = PressureSpecification.OUTLET_PRESSURE;
+    powerIsCurrent = false;
   }
 
   /**
-   * Get pressure ratio.
+   * Set outlet pressure. It replaces an earlier pressure ratio or differential pressure.
    *
-   * @return pressure ratio
+   * @param pressure outlet pressure in the given unit
+   * @param unit pressure unit, for example "bara", "barg" or "psia"
+   */
+  @Override
+  public void setOutletPressure(double pressure, String unit) {
+    setOutletPressure(new PressureUnit(pressure, unit).getValue("bara"));
+  }
+
+  /**
+   * Get the pressure ratio that follows from the pressure setting given last and the present inlet pressure.
+   *
+   * @return outlet pressure divided by inlet pressure
    */
   public double getPressureRatio() {
-    return pressureRatio;
+    return pressureSpecification == PressureSpecification.PRESSURE_RATIO ? pressureRatio
+        : getOutletPressure() / getReferenceInletPressure();
   }
 
   /**
-   * Set pressure ratio.
+   * Set pressure ratio. It replaces an earlier outlet pressure or differential pressure.
    *
-   * @param pressureRatio pressure ratio
+   * @param pressureRatio outlet pressure divided by inlet pressure
    */
   public void setPressureRatio(double pressureRatio) {
     this.pressureRatio = pressureRatio;
+    pressureSpecification = PressureSpecification.PRESSURE_RATIO;
+    powerIsCurrent = false;
   }
 
   /**
-   * Get differential pressure.
+   * Get the differential pressure that follows from the pressure setting given last and the present inlet pressure.
    *
-   * @return differential pressure in bar
+   * @return outlet pressure minus inlet pressure in bar
    */
   public double getDifferentialPressure() {
-    return differentialPressure;
+    return pressureSpecification == PressureSpecification.DIFFERENTIAL_PRESSURE ? differentialPressure
+        : getOutletPressure() - getReferenceInletPressure();
   }
 
   /**
-   * Set differential pressure.
+   * Set differential pressure. It replaces an earlier outlet pressure or pressure ratio.
    *
    * @param differentialPressure differential pressure in bar
    */
   public void setDifferentialPressure(double differentialPressure) {
     this.differentialPressure = differentialPressure;
+    pressureSpecification = PressureSpecification.DIFFERENTIAL_PRESSURE;
+    powerIsCurrent = false;
   }
 
   /**
@@ -726,6 +836,7 @@ public class SubseaBooster extends TwoPortEquipment {
    */
   public void setEfficiency(double efficiency) {
     this.efficiency = efficiency;
+    powerIsCurrent = false;
   }
 
   /**
