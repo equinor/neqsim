@@ -156,17 +156,25 @@ $F_\gamma$, choked-flow detection, and the expansion factor $Y$.
 import neqsim.process.mechanicaldesign.valve.ControlValveGasSizing_IEC_60534_2_1;
 
 ControlValveGasSizing_IEC_60534_2_1 valve = new ControlValveGasSizing_IEC_60534_2_1();
-valve.setFlowConditions(1000.0, 10.0, 5.0, 8.0); // W kg/h, p1, p2 (bar), inlet density kg/m3
-valve.setValveCoefficients(1.30, 0.70, 1.0);     // gamma, terminal ratio xT, piping factor Fp
+valve.setFlowConditions(10000.0, 50.0, 40.0, 40.0); // W kg/h, p1, p2 (bar absolute), inlet density kg/m3
+valve.setValveCoefficients(1.30, 0.70, 1.0);        // gamma, terminal ratio xT, piping factor Fp
 valve.calcSizing();
-double cv = valve.getRequiredCv();
-boolean choked = valve.isChoked();
+double kv = valve.getRequiredKv();    // 17.63
+double cv = valve.getRequiredCv();    // 20.38
+boolean choked = valve.isChoked();    // false
 
 // Bridge: take inlet/outlet pressure, density, and gamma from a ThrottlingValve:
 ControlValveGasSizing_IEC_60534_2_1 fromUnit = new ControlValveGasSizing_IEC_60534_2_1();
 fromUnit.fromValve(processValve);
 fromUnit.calcSizing();
 ```
+
+The equation is $W = N_6 F_p K_v Y \sqrt{x p_1 \rho_1}$ with $N_6 = 31.6$. The constant 27.3 in the
+standard is for Cv, so a coefficient calculated with 27.3 must not be multiplied by 1.156 again.
+`gamma` is the ideal gas ratio $C_p / (C_p - R)$, not the real gas $C_p / C_v$. For the flow through a
+valve with a known Kv, use the static method `massFlowForKv`. `calcSizing()` throws an
+`IllegalArgumentException` when an input is not positive or the outlet pressure is not below the inlet
+pressure.
 
 `ControlValveNoise_IEC_60534_8_3` predicts the external A-weighted sound
 pressure level one metre downstream of the valve, identifying the flow regime

@@ -226,9 +226,15 @@ sizing.setValveInletTemperature(40.0, "C");   // cold recycle after the aftercoo
 sizing.setLinePressureDrops(0.5, 0.2);        // cooler and recycle line, bar
 AntiSurgeValveSizing.Result result = sizing.size();
 double cv = result.getDesignCv();             // surge-point Cv times the capacity factor
-sizing.applyTo(antiSurgeValve);               // sets the coefficient on a ThrottlingValve
+sizing.applyTo(antiSurgeValve);               // sets the coefficient and its xT on a ThrottlingValve
 List<String> findings = sizing.check(antiSurgeValve);
 ```
+
+The coefficient is only valid together with the pressure drop ratio factor xT it was calculated with: 0.70 by default,
+or the vendor value from `setPressureDropRatioFactor`. `applyTo` therefore sets both. The default xT of a
+`ThrottlingValve` is 0.137. If you set the coefficient yourself, also set xT with `getMechanicalDesign().setxT(...)`.
+Select `setValveSizingStandard("IEC 60534")` first when the flow can be choked, because the default valve method does
+not limit choked flow and selecting a standard resets xT.
 
 The capacity factor is 2.0 by default (`setCapacityFactor`). `check` reports a valve outside 1.8 to 2.2 times the
 surge-point requirement, or an opening time above 2 s (`setMaximumOpeningTime`). These are common screening limits. Use

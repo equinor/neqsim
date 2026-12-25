@@ -181,7 +181,7 @@ public class ControlValveSizing implements ControlValveSizingInterface, Serializ
       // Simplified gas formula based on IEC 60534:
       // Kv = Q_std / (N9 * P1 * Y) * sqrt(M * T * Z / x)
       // N9 = 24.6 for standard flow in m3/h, P in kPa, T in K
-      double N9 = 24.6; // IEC 60534 constant for standard m3/h, P in kPa, T in K
+      double N9 = IecControlValveConstants.N9;
       double flowM3sec = fluid.getFlowRate("m3/sec");
       double flowM3hr = flowM3sec * 3600.0;
       double T = fluid.getTemperature(); // Kelvin
@@ -264,7 +264,7 @@ public class ControlValveSizing implements ControlValveSizingInterface, Serializ
     } else {
       // IEC 60534 gas formula (inverse of calcKv):
       // Q = Kv * N9 * P1 * Y / sqrt(M * T * Z / x)
-      double N9 = 24.6;
+      double N9 = IecControlValveConstants.N9;
       double T = fluid.getTemperature();
       double MW = fluid.getMolarMass("gr/mol");
       double Z = fluid.getZ();
@@ -391,7 +391,7 @@ public class ControlValveSizing implements ControlValveSizingInterface, Serializ
     } else {
       // Gas valve: use bisection to find P2 such that calcKv gives the target Kv
       // This is needed because the gas Kv formula is not easily invertible
-      double N9 = 24.6;
+      double N9 = IecControlValveConstants.N9;
       double T = fluid.getTemperature();
       double MW = fluid.getMolarMass("gr/mol");
       double Z = fluid.getZ();

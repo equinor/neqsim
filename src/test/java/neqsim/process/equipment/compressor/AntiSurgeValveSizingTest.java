@@ -67,9 +67,31 @@ class AntiSurgeValveSizingTest {
     ThrottlingValve valve = new ThrottlingValve("asv", inlet);
     valve.setOutletPressure(point.getValveOutletPressure());
     valve.setPercentValveOpening(100.0);
+    valve.getMechanicalDesign().setxT(0.70); // the xT that the sizing uses by default
     valve.run();
     valve.calcKv();
-    assertEquals(valve.getKv(), point.getRequiredKv(), 0.05 * valve.getKv());
+    assertEquals(valve.getKv(), point.getRequiredKv(), 0.01 * valve.getKv());
+  }
+
+  /** The installed valve must pass the surge flow times the capacity factor, so Kv and xT have to go together. */
+  @Test
+  void theAppliedValvePassesTheSizedFlow() {
+    AntiSurgeValveSizing sizing = new AntiSurgeValveSizing(compressor);
+    AntiSurgeValveSizing.SurgePoint point = sizing.size().getGoverningPoint();
+    SystemInterface gas = compressor.getInletStream().getFluid().clone();
+    gas.setTemperature(point.getValveInletTemperature(), "C");
+    gas.setPressure(point.getValveInletPressure());
+    Stream inlet = new Stream("valve inlet", gas);
+    inlet.setFlowRate(point.getMassFlow(), "kg/hr");
+    inlet.run();
+    ThrottlingValve valve = new ThrottlingValve("asv", inlet);
+    valve.setOutletPressure(point.getValveOutletPressure());
+    sizing.applyTo(valve);
+    valve.setIsCalcOutPressure(false);
+    valve.run();
+
+    double capacity = valve.calculateMolarFlow() * inlet.getFluid().getMolarMass("kg/mol") * 3600.0;
+    assertEquals(2.0 * point.getMassFlow(), capacity, 0.01 * capacity);
   }
 
   @Test

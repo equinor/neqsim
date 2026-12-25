@@ -24,9 +24,9 @@ import neqsim.thermo.system.SystemInterface;
  * </ul>
  *
  * <p>
- * The mass-flow sizing equation is W = N6 &middot; Fp &middot; C &middot; Y &middot; sqrt(x &middot; p1 &middot;
- * &rho;1), solved for the required flow coefficient C (= Kv). With W in kg/h, p1 in bar (absolute) and &rho;1 in kg/m3,
- * the numerical constant N6 = 27.3.
+ * The mass-flow sizing equation is W = N6 &middot; Fp &middot; Kv &middot; Y &middot; sqrt(x &middot; p1 &middot;
+ * &rho;1), solved for the required flow coefficient Kv. With W in kg/h, p1 in bar (absolute) and &rho;1 in kg/m3, the
+ * numerical constant N6 is 31.6 for Kv (see {@link IecControlValveConstants}). Cv is then Kv / 0.865.
  * </p>
  *
  * <p>
@@ -43,9 +43,6 @@ public class ControlValveGasSizing_IEC_60534_2_1 implements Serializable {
   /** Logger for this class. */
   private static final Logger logger = LogManager.getLogger(ControlValveGasSizing_IEC_60534_2_1.class);
 
-  /** Numerical constant N6 for W in kg/h, p in bar(a), density in kg/m3. */
-  private static final double N6 = 27.3;
-
   /** Ratio of flow coefficients Kv/Cv (Kv = 0.865 * Cv). */
   private static final double KV_PER_CV = 0.865;
 
@@ -58,7 +55,7 @@ public class ControlValveGasSizing_IEC_60534_2_1 implements Serializable {
   private double outletPressure = 5.0;
   /** Inlet density in kg/m3. */
   private double inletDensity = 8.0;
-  /** Isentropic exponent (ratio of specific heats) gamma = Cp/Cv. */
+  /** Ideal gas ratio of specific heats, gamma = Cp / (Cp - R). */
   private double isentropicExponent = 1.30;
   /** Terminal pressure-drop ratio factor xT (dimensionless). */
   private double pressureDropRatioFactor = 0.70;
@@ -106,7 +103,7 @@ public class ControlValveGasSizing_IEC_60534_2_1 implements Serializable {
   /**
    * Sets the gas property and valve coefficients.
    *
-   * @param isentropicExp isentropic exponent gamma = Cp/Cv (must be &gt; 1)
+   * @param isentropicExp ideal gas ratio of specific heats, gamma = Cp / (Cp - R) (must be &gt; 1)
    * @param xt terminal pressure-drop ratio factor xT (0-1, must be &gt; 0)
    * @param fp piping geometry factor Fp (must be &gt; 0)
    */
@@ -120,9 +117,14 @@ public class ControlValveGasSizing_IEC_60534_2_1 implements Serializable {
    * Populates the flow conditions directly from a NeqSim process {@link ThrottlingValve}.
    *
    * <p>
-   * Reads the mass flow, density and isentropic exponent from the valve inlet fluid and the inlet/outlet pressures from
-   * the valve streams (the valve must already have been run/flashed). The valve coefficients xT and Fp are left
+   * Reads the mass flow, density and ratio of specific heats from the valve inlet fluid and the inlet/outlet pressures
+   * from the valve streams (the valve must already have been run/flashed). The valve coefficients xT and Fp are left
    * unchanged so they can be configured separately via {@link #setValveCoefficients}.
+   * </p>
+   *
+   * <p>
+   * The factor F&gamma; in the standard is based on ideal gas behaviour. The ratio is therefore Cp / (Cp - R), as in
+   * {@link ControlValveSizing}. The real gas Cp/Cv can be near 2 in a dense gas, which would make the valve too small.
    * </p>
    *
    * @param valve the process throttling valve supplying the flow conditions (must not be null and must have inlet and
@@ -142,7 +144,7 @@ public class ControlValveGasSizing_IEC_60534_2_1 implements Serializable {
     this.inletPressure = inlet.getPressure("bara");
     this.outletPressure = outlet.getPressure("bara");
     this.inletDensity = fluid.getDensity("kg/m3");
-    double gamma = fluid.getGamma();
+    double gamma = fluid.getGamma2();
     if (gamma > 1.0) {
       this.isentropicExponent = gamma;
     }
@@ -152,32 +154,96 @@ public class ControlValveGasSizing_IEC_60534_2_1 implements Serializable {
 
   /**
    * Runs the IEC 60534-2-1 compressible sizing calculation.
+   *
+   * <p>
+   * The mass flow is proportional to Kv, so the required Kv is the mass flow divided by the flow that a valve with Kv =
+   * 1 passes.
+   * </p>
+   *
+   * @throws IllegalArgumentException if an input is not a finite positive number, or the outlet pressure is not below
+   * the inlet pressure
    */
   public void calcSizing() {
-    double dp = inletPressure - outletPressure;
-    pressureDropRatio = dp / inletPressure;
+    if (!Double.isFinite(massFlow) || massFlow < 0.0) {
+      throw new IllegalArgumentException("Valve mass flow must be zero or positive, got " + massFlow + " kg/h");
+    }
+    // Checks the other inputs as well, before any result is changed.
+    double flowPerKv = massFlowForKv(1.0, inletPressure, outletPressure, inletDensity, isentropicExponent,
+        pressureDropRatioFactor, pipingGeometryFactor);
+
+    pressureDropRatio = (inletPressure - outletPressure) / inletPressure;
     specificHeatRatioFactor = isentropicExponent / 1.40;
     chokedPressureDropRatio = specificHeatRatioFactor * pressureDropRatioFactor;
-
     choked = pressureDropRatio >= chokedPressureDropRatio;
-    double xSizing = Math.min(pressureDropRatio, chokedPressureDropRatio);
-
-    expansionFactor = 1.0 - xSizing / (3.0 * specificHeatRatioFactor * pressureDropRatioFactor);
-    if (expansionFactor < 2.0 / 3.0) {
-      expansionFactor = 2.0 / 3.0;
-    }
-
-    double denominator = N6 * pipingGeometryFactor * expansionFactor
-        * Math.sqrt(xSizing * inletPressure * inletDensity);
-    if (denominator <= 0.0) {
-      requiredKv = 0.0;
-    } else {
-      requiredKv = massFlow / denominator;
-    }
+    expansionFactor = expansionFactor(pressureDropRatio, chokedPressureDropRatio);
+    requiredKv = massFlow / flowPerKv;
     requiredCv = requiredKv / KV_PER_CV;
 
     logger.debug("IEC 60534-2-1 sizing: x={}, Fgamma={}, xChoked={}, choked={}, Y={}, Kv={}, Cv={}", pressureDropRatio,
         specificHeatRatioFactor, chokedPressureDropRatio, choked, expansionFactor, requiredKv, requiredCv);
+  }
+
+  /**
+   * Returns the gas flow through a valve with a known Kv.
+   *
+   * <p>
+   * This is the sizing equation solved for the flow: W = N6 Fp Kv Y sqrt(x p1 &rho;1). The pressure-drop ratio x stops
+   * at the choked value F&gamma; xT, because a lower outlet pressure gives no more flow after that.
+   * </p>
+   *
+   * @param kv metric flow coefficient Kv at the actual opening (zero or positive)
+   * @param inletPressureBara inlet absolute pressure in bar
+   * @param outletPressureBara outlet absolute pressure in bar, below the inlet pressure
+   * @param inletDensityKgM3 inlet density in kg/m3
+   * @param gamma ideal gas ratio of specific heats, Cp / (Cp - R)
+   * @param xt terminal pressure-drop ratio factor xT
+   * @param fp piping geometry factor Fp
+   * @return mass flow in kg/h
+   * @throws IllegalArgumentException if an input is not a finite positive number, or the outlet pressure is not below
+   * the inlet pressure
+   */
+  public static double massFlowForKv(double kv, double inletPressureBara, double outletPressureBara,
+      double inletDensityKgM3, double gamma, double xt, double fp) {
+    if (!Double.isFinite(kv) || kv < 0.0) {
+      throw new IllegalArgumentException("Valve Kv must be zero or positive, got " + kv);
+    }
+    requirePositive("inlet pressure", inletPressureBara);
+    requirePositive("outlet pressure", outletPressureBara);
+    requirePositive("inlet density", inletDensityKgM3);
+    requirePositive("ratio of specific heats", gamma);
+    requirePositive("xT", xt);
+    requirePositive("Fp", fp);
+    if (outletPressureBara >= inletPressureBara) {
+      throw new IllegalArgumentException("Valve outlet pressure " + outletPressureBara
+          + " bara must be below the inlet pressure " + inletPressureBara + " bara");
+    }
+    double x = (inletPressureBara - outletPressureBara) / inletPressureBara;
+    double xChoked = gamma / 1.40 * xt;
+    return IecControlValveConstants.N6 * fp * kv * expansionFactor(x, xChoked)
+        * Math.sqrt(Math.min(x, xChoked) * inletPressureBara * inletDensityKgM3);
+  }
+
+  /**
+   * Returns the expansion factor Y = 1 - x / (3 F&gamma; xT). It falls from 1 to 2/3, where the flow is choked.
+   *
+   * @param x pressure-drop ratio
+   * @param xChoked choked pressure-drop ratio F&gamma; xT
+   * @return expansion factor (dimensionless)
+   */
+  private static double expansionFactor(double x, double xChoked) {
+    return Math.max(2.0 / 3.0, 1.0 - x / (3.0 * xChoked));
+  }
+
+  /**
+   * Refuses an input that would give a meaningless coefficient.
+   *
+   * @param name input name for the message
+   * @param value input value
+   */
+  private static void requirePositive(String name, double value) {
+    if (!Double.isFinite(value) || value <= 0.0) {
+      throw new IllegalArgumentException("Valve " + name + " must be a positive number, got " + value);
+    }
   }
 
   /**

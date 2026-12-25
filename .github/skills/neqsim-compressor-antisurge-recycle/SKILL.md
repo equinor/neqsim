@@ -3,7 +3,7 @@ name: neqsim-compressor-antisurge-recycle
 calculation_basis: "neqsim-java"
 version: "1.0.0"
 description: "Anti-surge recycle for centrifugal compressors in NeqSim: chart generation, AntiSurgeRecycleCalculator, dynamic AntiSurgeController, CompressorAntiSurgeApplication binding, MinimumSpeedRecycleControllerStructure split-range control, speed-solve convergence and recycle power/CO2 savings. USE WHEN: a task must protect a compressor from surge with a recycle loop, coordinate speed and recycle at minimum speed, or value avoided recycle."
-last_verified: "2026-12-22"
+last_verified: "2026-12-25"
 requires:
   python_packages: []
   java_packages:
@@ -836,6 +836,8 @@ report = shaft.getOperatingReport()     # per member: speed, power, surge/stonew
   `generateCompressorChart(...)`.
 - `neqsim.process.equipment.compressor.AntiSurgeValveSizing` — sizes the recycle valve
   from the surge points of all speed lines (IEC 60534-2-1), and checks an installed valve.
+  `applyTo(valve)` sets the design Kv and its xT; select the valve sizing standard before it, because
+  `setValveSizingStandard` resets xT.
 - `neqsim.process.equipment.compressor.AntiSurgeRecycleCalculator` — preferred
   steady-state recycle helper for charted compressors
   (`setSurgeControlMargin`, `setRecycleCoolerTemperature`, `solve`).
