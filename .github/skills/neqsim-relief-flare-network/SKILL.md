@@ -1,8 +1,8 @@
 ---
 name: neqsim-relief-flare-network
-version: "1.3.0"
+version: "1.3.1"
 description: "Relief and flare design - PSV sizing per API 520 (gas/liquid/two-phase, fire), API 521 fire heat input, flare load summation, tip sizing, radiation contours, flare header network hydraulics (back pressure, Mach, rho v2), and the TR3001 overpressure-study engine. USE WHEN: PSV sizing, relief contingencies, thermal relief of trapped liquid, flare hydraulics or radiation, or a TR3001/API 521 study. Anchors on ReliefValveSizing, safety.overpressure, FlareHeaderNetwork, Flare, SafetyValve."
-last_verified: "2026-12-24"
+last_verified: "2026-12-25"
 requires:
   java_packages: [neqsim.process.util.fire, neqsim.process.safety.overpressure, neqsim.process.equipment.flare, neqsim.process.equipment.flare.network, neqsim.process.equipment.valve]
 ---
@@ -167,6 +167,11 @@ double area = ReliefValveSizing.calculateTwoPhaseReliefArea(
     2500.0           // liquid heat capacity, J/(kg K)
 );
 ```
+
+This gives 906 mm2. Use it only for a mixture at boiling conditions, or liquid at its boiling point (gas fraction 0),
+not for liquid below its boiling point. `calculateTwoPhaseNozzle(...)` gives omega, the critical pressure ratio and the
+mass flux for a check; `runRelief` returns them in `nozzleFlow`. Two-phase areas from NeqSim 3.32.0 and earlier are 2 to
+15 times too small: calculate them again.
 
 ## Pattern 4b — Integrated Overpressure Study (TR3001 / API 521)
 

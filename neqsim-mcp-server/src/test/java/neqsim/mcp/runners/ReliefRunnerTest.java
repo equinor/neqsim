@@ -58,6 +58,48 @@ class ReliefRunnerTest {
     assertScreeningBoundary(obj);
   }
 
+  /** The reply gives the right area and the values needed to check it by hand. */
+  @Test
+  void twoPhaseReplyShowsTheNozzleFlow() {
+    JsonObject reply = run(boilingPropane("0.05", 1.5));
+    assertEquals(6338.67, reply.getAsJsonObject("sizing").get("requiredArea_mm2").getAsDouble(), 0.01);
+    JsonObject nozzle = reply.getAsJsonObject("nozzleFlow");
+    assertEquals(3.5364, nozzle.get("omega").getAsDouble(), 1.0e-4);
+    assertEquals(0.7557, nozzle.get("criticalPressureRatio").getAsDouble(), 1.0e-4);
+    assertEquals(9280.11, nozzle.get("massFlux_kg_m2_s").getAsDouble(), 0.01);
+    assertEquals("critical", nozzle.get("flowRegime").getAsString());
+
+    JsonObject highBackPressure = run(boilingPropane("0.05", 16.0)).getAsJsonObject("nozzleFlow");
+    assertEquals("subcritical", highBackPressure.get("flowRegime").getAsString());
+    assertTrue(highBackPressure.get("throatPressureRatio").getAsDouble() > 0.7557);
+  }
+
+  /** Liquid at its boiling point (no gas at the inlet) is a valid case. A missing gas fraction is not. */
+  @Test
+  void twoPhaseAcceptsBoilingLiquidWithoutGas() {
+    JsonObject reply = run(boilingPropane("0.0", 1.5));
+    assertEquals("success", reply.get("status").getAsString());
+    assertTrue(reply.getAsJsonObject("sizing").get("requiredArea_mm2").getAsDouble() > 5000.0);
+
+    JsonObject missing = run(boilingPropane("0.0", 1.5).replace("gasMassFraction", "gasFraction"));
+    assertEquals("error", missing.get("status").getAsString());
+    assertTrue(missing.get("message").getAsString().contains("gasMassFraction"));
+  }
+
+  /**
+   * Builds a two-phase case with propane, 50 kg/s and 16.5 bara set pressure.
+   *
+   * @param gasMassFraction gas mass fraction as JSON number
+   * @param backPressureBara back pressure [bara]
+   * @return JSON input
+   */
+  private static String boilingPropane(String gasMassFraction, double backPressureBara) {
+    return "{\"case\":\"twoPhase\",\"massFlowRate_kg_s\":50.0,\"setPressure_bara\":16.5,"
+        + "\"overpressureFraction\":0.10,\"temperature_K\":325.0,\"gasDensity_kg_m3\":40.0,"
+        + "\"liquidDensity_kg_m3\":445.0,\"latentHeat_J_kg\":290000.0,\"liquidCp_J_kgK\":3000.0,"
+        + "\"gasMassFraction\":" + gasMassFraction + ",\"backPressure_bara\":" + backPressureBara + "}";
+  }
+
   @Test
   void testFireHeatInputContract() {
     JsonObject obj = run("{" + "\"case\":\"fireHeatInput\"," + "\"wettedArea_m2\":50.0," + "\"hasDrainage\":true,"

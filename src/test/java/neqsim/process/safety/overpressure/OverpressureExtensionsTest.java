@@ -98,6 +98,19 @@ public class OverpressureExtensionsTest {
     assertNotNull(result.getRecommendedOrifice());
   }
 
+  /** Swapped gas and liquid densities leave the case unresolved with a warning, and give no valve size. */
+  @Test
+  public void twoPhaseWithSwappedDensitiesIsNotSized() {
+    ProtectedItem item = new ProtectedItem("V-505", 40.0).setReliefSetPressureBara(40.0).setBackPressureBara(1.5);
+    ReliefScenario swapped = new ReliefScenario.Builder("Swapped densities", ReliefCause.FIRE)
+        .phase(ReliefPhase.TWO_PHASE).reliefRateKgPerS(20.0).reliefTemperatureK(360.0).gasMassFraction(0.3)
+        .gasDensityKgPerM3(600.0).liquidDensityKgPerM3(25.0).latentHeatJPerKg(300000.0)
+        .liquidHeatCapacityJPerKgK(2400.0).build();
+    OverpressureStudyResult result = new OverpressureProtectionStudy(item).addScenario(swapped).evaluate();
+    assertTrue(Double.isNaN(result.getRequiredAreaIn2()));
+    assertFalse(result.getWarnings().isEmpty());
+  }
+
   /** A two-phase case missing omega inputs is not sized and raises a warning. */
   @Test
   public void twoPhaseMissingInputsRaisesWarning() {

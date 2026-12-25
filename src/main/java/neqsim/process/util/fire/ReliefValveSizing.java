@@ -706,13 +706,16 @@ public final class ReliefValveSizing {
   // TWO-PHASE RELIEF SIZING - API 520 Appendix D
   // ============================================================================
 
+  /** Discharge coefficient used for two-phase relief. */
+  public static final double TWO_PHASE_DISCHARGE_COEFFICIENT = 0.85;
+
   /**
-   * Estimates the required relief area for two-phase (gas + liquid) service using the omega method per API 520 Appendix
-   * D (Leung's omega method).
+   * Calculates the required relief area for gas and liquid together with the omega method (Leung 1986, API 520 Part I).
    *
    * <p>
-   * The omega parameter characterizes the two-phase mixture compressibility. For flashing flow through a nozzle, omega
-   * accounts for the vapour generation during depressurization.
+   * The area is the mass flow divided by the discharge coefficient and the mass flux of an ideal nozzle. See
+   * {@link OmegaMethodNozzle} for the equations. The inlet must be a mixture at boiling conditions, or liquid at its
+   * boiling point. Liquid below its boiling point is not covered.
    * </p>
    *
    * @param massFlowRate Total two-phase mass flow rate [kg/s]
@@ -726,41 +729,42 @@ public final class ReliefValveSizing {
    * @param latentHeat Latent heat of vaporization [J/kg]
    * @param liquidCp Liquid heat capacity [J/(kg*K)]
    * @return Required orifice area [m2]
+   * @throws IllegalArgumentException if an input is outside its physical range
    */
   public static double calculateTwoPhaseReliefArea(double massFlowRate, double setPressure, double overpressureFraction,
       double backPressure, double inletTemperature, double gasFraction, double gasDensity, double liquidDensity,
       double latentHeat, double liquidCp) {
-    double P0 = relievingPressurePa(setPressure, overpressureFraction);
-
-    requireForwardPressure(P0, backPressure);
-
-    // Omega parameter (Leung 1986)
-    double vG = 1.0 / gasDensity;
-    double vL = 1.0 / liquidDensity;
-    double omega = gasFraction * vG / (gasFraction * vG + (1.0 - gasFraction) * vL) + liquidCp * inletTemperature * P0
-        * Math.pow(vG - vL, 2) / (Math.pow(latentHeat, 2) * (gasFraction * vG + (1.0 - gasFraction) * vL));
-
-    // Critical pressure ratio
-    double etaC;
-    if (omega <= 1.0) {
-      etaC = 0.55 + 0.217 * Math.log(omega);
-    } else {
-      etaC = 0.85 / (1.0 + omega);
+    if (!Double.isFinite(massFlowRate) || massFlowRate <= 0.0) {
+      throw new IllegalArgumentException("Mass flow rate must be finite and greater than zero");
     }
-    etaC = Math.max(etaC, backPressure / P0);
+    OmegaMethodNozzle nozzle = calculateTwoPhaseNozzle(setPressure, overpressureFraction, backPressure,
+        inletTemperature, gasFraction, gasDensity, liquidDensity, latentHeat, liquidCp);
+    return massFlowRate / (TWO_PHASE_DISCHARGE_COEFFICIENT * nozzle.getMassFlux());
+  }
 
-    // Mass flux through nozzle at critical conditions
-    double vIn = gasFraction * vG + (1.0 - gasFraction) * vL;
-    double G2 = P0 / vIn * (2.0 * (omega * Math.log(1.0 / etaC) + (1.0 - omega) * (1.0 - etaC)));
-    double massFlux = Math.sqrt(Math.max(G2, 0.0));
-
-    // Discharge coefficient for two-phase
-    double kd = 0.85;
-
-    if (!Double.isFinite(massFlux) || massFlux <= 0.0) {
-      throw new IllegalArgumentException("Two-phase sizing requires a finite positive nozzle mass flux");
-    }
-    return massFlowRate / (kd * massFlux);
+  /**
+   * Calculates the nozzle flow behind {@link #calculateTwoPhaseReliefArea}, so that omega, the critical pressure ratio
+   * and the mass flux can be checked.
+   *
+   * @param setPressure PSV set pressure [Pa absolute]
+   * @param overpressureFraction Overpressure fraction
+   * @param backPressure Back pressure [Pa absolute]
+   * @param inletTemperature Inlet temperature [K]
+   * @param gasFraction Mass fraction of gas at inlet conditions
+   * @param gasDensity Gas density at inlet [kg/m3]
+   * @param liquidDensity Liquid density at inlet [kg/m3]
+   * @param latentHeat Latent heat of vaporization [J/kg]
+   * @param liquidCp Liquid heat capacity [J/(kg*K)]
+   * @return nozzle state at relieving pressure, without discharge coefficient
+   * @throws IllegalArgumentException if an input is outside its physical range
+   */
+  public static OmegaMethodNozzle calculateTwoPhaseNozzle(double setPressure, double overpressureFraction,
+      double backPressure, double inletTemperature, double gasFraction, double gasDensity, double liquidDensity,
+      double latentHeat, double liquidCp) {
+    double relievingPressure = relievingPressurePa(setPressure, overpressureFraction);
+    requireForwardPressure(relievingPressure, backPressure);
+    return OmegaMethodNozzle.calculate(relievingPressure, backPressure, inletTemperature, gasFraction, gasDensity,
+        liquidDensity, latentHeat, liquidCp);
   }
 
   // ============================================================================

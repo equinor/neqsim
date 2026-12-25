@@ -22,6 +22,12 @@ and backpressure at or above calculated relieving pressure fail closed.
 | `twoPhase` | mass flow, set pressure, temperature, gas mass fraction, gas/liquid densities, latent heat, liquid heat capacity | Leung omega-method screening |
 | `fireHeatInput` | `wettedArea_m2` | API 521-oriented wetted-area heat-input screening |
 
+For `twoPhase`, the `nozzleFlow` block gives the values behind the area: `omega`, `criticalPressureRatio`,
+`throatPressureRatio`, `flowRegime` (`critical` or `subcritical`), `massFlux_kg_m2_s` and `Kd_dischargeCoefficient`.
+The inlet must be at boiling conditions. `gasMassFraction` 0 is liquid at its boiling point. Liquid below its boiling
+point is not covered. A gas density at or above the liquid density is refused. NeqSim 3.32.0 and earlier gave
+two-phase areas that were 2 to 15 times too small.
+
 Optional correction inputs retain their existing defaults. Successful responses
 expose the case-specific result plus `screeningOnly=true`,
 `standardConformanceClaimed=false`, and an explicit advisory boundary.

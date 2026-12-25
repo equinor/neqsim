@@ -9,6 +9,7 @@ import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.processmodel.JsonProcessExporter;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.util.fire.OmegaMethodNozzle;
 import neqsim.process.util.fire.ReliefValveSizing;
 import neqsim.process.util.fire.ReliefValveSizing.LiquidPSVSizingResult;
 import neqsim.process.util.fire.ReliefValveSizing.PSVSizingResult;
@@ -235,6 +236,39 @@ public final class ReliefRunner {
   }
 
   /**
+   * Reads the gas mass fraction. Zero is allowed: it is liquid at its boiling point, which boils in the nozzle.
+   *
+   * @param input JSON with sizing inputs
+   * @return gas mass fraction from 0 to 1
+   */
+  private static double readGasMassFraction(JsonObject input) {
+    if (!input.has("gasMassFraction")) {
+      throw new IllegalArgumentException("Missing required field: gasMassFraction");
+    }
+    double gasMassFraction = input.get("gasMassFraction").getAsDouble();
+    requireFraction("gasMassFraction", gasMassFraction, true);
+    return gasMassFraction;
+  }
+
+  /**
+   * Lists the intermediate results of the omega method, so that a reader can check the area by hand.
+   *
+   * @param nozzle calculated nozzle flow
+   * @return nozzle block of the reply
+   */
+  private static JsonObject describeNozzle(OmegaMethodNozzle nozzle) {
+    JsonObject block = new JsonObject();
+    block.addProperty("omega", round(nozzle.getOmega(), 4));
+    block.addProperty("criticalPressureRatio", round(nozzle.getCriticalPressureRatio(), 4));
+    block.addProperty("throatPressureRatio", round(nozzle.getThroatPressureRatio(), 4));
+    block.addProperty("flowRegime", nozzle.isChoked() ? "critical" : "subcritical");
+    block.addProperty("massFlux_kg_m2_s", round(nozzle.getMassFlux(), 2));
+    block.addProperty("Kd_dischargeCoefficient", ReliefValveSizing.TWO_PHASE_DISCHARGE_COEFFICIENT);
+    block.addProperty("validity", "Inlet at boiling conditions; not for liquid below its boiling point");
+    return block;
+  }
+
+  /**
    * Screens a two-phase PSV sizing case using the Leung omega method.
    *
    * @param input JSON with sizing inputs
@@ -247,16 +281,17 @@ public final class ReliefRunner {
         : 0.10;
     double backPressureBara = input.has("backPressure_bara") ? input.get("backPressure_bara").getAsDouble() : 1.0;
     double tempK = req(input, "temperature_K");
-    double xGas = req(input, "gasMassFraction");
+    double xGas = readGasMassFraction(input);
     double rhoGas = req(input, "gasDensity_kg_m3");
     double rhoLiq = req(input, "liquidDensity_kg_m3");
     double latentHeat = req(input, "latentHeat_J_kg");
     double cpLiq = req(input, "liquidCp_J_kgK");
     requireFraction("overpressureFraction", overpressureFraction, false);
     requireNonNegativeFinite("backPressure_bara", backPressureBara);
-    requireFraction("gasMassFraction", xGas, true);
     validateBackPressure(setPressureBara, overpressureFraction, backPressureBara);
 
+    OmegaMethodNozzle nozzle = ReliefValveSizing.calculateTwoPhaseNozzle(setPressureBara * 1.0e5, overpressureFraction,
+        backPressureBara * 1.0e5, tempK, xGas, rhoGas, rhoLiq, latentHeat, cpLiq);
     double area = ReliefValveSizing.calculateTwoPhaseReliefArea(massFlow, setPressureBara * 1.0e5, overpressureFraction,
         backPressureBara * 1.0e5, tempK, xGas, rhoGas, rhoLiq, latentHeat, cpLiq);
 
@@ -264,6 +299,7 @@ public final class ReliefRunner {
     out.addProperty("status", "success");
     out.addProperty("case", "twoPhase");
     out.addProperty("standard", "API 520 Appendix D-oriented Leung omega screening");
+    out.add("nozzleFlow", describeNozzle(nozzle));
     JsonObject sizing = new JsonObject();
     sizing.addProperty("requiredArea_m2", round(area, 8));
     sizing.addProperty("requiredArea_mm2", round(area * 1.0e6, 2));
