@@ -129,6 +129,41 @@ class ChemistryRunnerTest {
     assertEquals("success", obj.get("status").getAsString());
   }
 
+  /**
+   * A lower stoichiometric ratio gives a smaller bed capacity, and the reply separates breakthrough from end of run.
+   */
+  @Test
+  void packedBedScavengerReportsCapacityAndBreakthrough() {
+    JsonObject reply = runPackedBed("\"stoichiometricRatio\":0.6,\"k_per_s\":0.2,\"simTime_s\":7776000");
+    JsonObject data = reply.getAsJsonObject("data");
+
+    assertEquals("success", reply.get("status").getAsString());
+    assertEquals(795.0, data.get("bedCapacityH2sKg").getAsDouble(), 0.1);
+    assertEquals(795.0, data.get("totalH2sRemovedKg").getAsDouble(), 0.1);
+    assertEquals(3.99, data.get("breakthroughTimeS").getAsDouble() / 86400.0, 0.01);
+    assertTrue(data.get("breakthroughReached").getAsBoolean());
+    assertTrue(data.get("h2sRemovedAtBreakthroughKg").getAsDouble() < 795.0);
+    assertFalse(reply.has("warnings"));
+  }
+
+  @Test
+  void packedBedScavengerWarnsForTooShortBedAndRefusesImpossibleInput() {
+    JsonObject tooShort = runPackedBed("\"k_per_s\":0.0002");
+    assertEquals(1, tooShort.getAsJsonArray("warnings").size());
+    assertEquals("warning", tooShort.getAsJsonObject("qualityGate").get("verdict").getAsString());
+
+    assertEquals("error", runPackedBed("\"voidage\":40").get("status").getAsString());
+    assertEquals("error", runPackedBed("\"k_per_s\":-1").get("status").getAsString());
+  }
+
+  /** Runs an invented 1.5 m x 4 m bed with extra input fields. */
+  private static JsonObject runPackedBed(String extraFields) {
+    return JsonParser
+        .parseString(ChemistryRunner.run("{\"analysis\":\"packedBedScavenger\",\"diameter_m\":1.5,\"height_m\":4.0,"
+            + "\"cInlet_molm3\":1.0,\"flow_m3s\":0.05," + extraFields + "}"))
+        .getAsJsonObject();
+  }
+
   @Test
   void rejectsUnknownAnalysis() {
     String out = ChemistryRunner.run("{\"analysis\":\"unknown\"}");

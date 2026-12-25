@@ -2772,15 +2772,18 @@ public final class SchemaCatalog {
     properties.put("molarMass_gmol", numberProp("Inhibitor molar mass [g/mol]; default 350"));
     properties.put("targetEfficiency", numberProp("Target inhibition efficiency 0-1 (langmuirInhibitor)"));
     properties.put("height_m", numberProp("Packed-bed height [m] (packedBedScavenger)"));
-    properties.put("voidage", numberProp("Bed voidage; default 0.4"));
-    properties.put("loading_mol_kg", numberProp("Scavenger capacity [mol/kg]; default 5"));
-    properties.put("bulkDensity_kgm3", numberProp("Bulk density [kg/m3]; default 1100"));
-    properties.put("stoichiometricRatio", numberProp("Stoichiometric ratio; default 1"));
-    properties.put("k_per_s", numberProp("Reaction rate constant [1/s]; default 5"));
+    properties.put("voidage",
+        numberProp("Bed voidage, above 0 and below 1; sets gas residence time only; default 0.4"));
+    properties.put("loading_mol_kg", numberProp("Active sites [mol/kg media]; default 5"));
+    properties.put("bulkDensity_kgm3", numberProp("Packed bulk density, voids included [kg/m3]; default 1100"));
+    properties.put("stoichiometricRatio",
+        numberProp("mol H2S consumed per mol active site; 1 when loading_mol_kg is already mol H2S per kg; default 1"));
+    properties.put("k_per_s",
+        numberProp("Rate constant per second of gas residence time in the voids [1/s]; default 5"));
     properties.put("cInlet_molm3", numberProp("Inlet contaminant concentration [mol/m3]; default 1"));
     properties.put("flow_m3s", numberProp("Volumetric feed flow [m3/s]; default 0.005"));
-    properties.put("nCells", intProp("Axial cells; default 30"));
-    properties.put("nTimeSteps", intProp("Time steps; default 100"));
+    properties.put("nCells", intProp("Not used in the calculation (exact solution); accepted for compatibility"));
+    properties.put("nTimeSteps", intProp("Points on the internal breakthrough curve; does not change the reply"));
     properties.put("simTime_s", numberProp("Simulated time [s]; default 30 days"));
     properties.put("breakthroughFraction", numberProp("Outlet/inlet fraction defining breakthrough; default 0.05"));
     properties.put("temperature_K", numberProp("Temperature [K] (electrolyte equilibrium analyses)"));

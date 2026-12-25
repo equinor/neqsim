@@ -1,7 +1,7 @@
 ---
 name: neqsim-production-chemistry
 description: "NeqSim workflows for selecting and dosing scale, corrosion, hydrate, wax and asphaltene inhibitors, scavengers, biocides, demulsifiers, antifoam and pH adjusters. Use for chemical cocktail compatibility, dose and performance, produced-water and formation-water blending, silica and silicate scaling, or chemical root-cause analysis."
-last_verified: "2026-12-23"
+last_verified: "2026-12-25"
 ---
 
 # Production Chemistry with NeqSim
@@ -324,9 +324,12 @@ double breakthroughDays = scv.getBreakthroughDays();
 
 `ScavengerChemistry`: `MEA_TRIAZINE`, `MMA_TRIAZINE`, `IRON_CHELATE`, `IRON_SPONGE`,
 `ALDEHYDE`. For a **solid packed bed** with an axial profile use
-`neqsim.process.chemistry.scavenger.PackedBedScavengerReactor` (1D plug flow, per-cell
-inventory depletion, breakthrough time). For a **gas contactor unit operation inside a
-flowsheet**, use `neqsim.process.equipment.absorber.H2SScavenger`.
+`neqsim.process.chemistry.scavenger.PackedBedScavengerReactor` (exact 1D plug-flow
+solution, breakthrough time). Bed capacity = bed volume x bulk density x loading x mol H2S
+per mol site; bulk density already includes the voids. Judge a bed with
+`getBedUtilisationAtBreakthrough()` and `getH2sRemovedAtBreakthroughKg()`: the `Total` and
+`Final` getters are values at the end of the simulated time. For a **gas contactor unit
+operation inside a flowsheet**, use `neqsim.process.equipment.absorber.H2SScavenger`.
 
 > Triazine overdose forms amorphous dithiazine deposits. If the symptom is a soft, sticky,
 > sulphur-smelling deposit downstream of a scavenger skid, check
