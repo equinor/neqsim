@@ -35,6 +35,7 @@ NeqSim provides a suite of unit operations for modeling bio-processing and biore
   - [BioFeedstockPreparation](#biofeedstockpreparation)
   - [AnaerobicDigester](#anaerobicdigester)
   - [BiomassGasifier](#biomassgasifier)
+  - [PyrolysisReactor](#pyrolysisreactor)
   - [BiogasUpgrader](#biogasupgrader)
   - [FermentationReactor](#fermentationreactor)
   - [SustainabilityMetrics](#sustainabilitymetrics)
@@ -1283,7 +1284,8 @@ kinetics with methane-yield uncertainty. Temperature-only variation at one reten
 parameters.
 
 The thermodynamic digestate stream represents the aqueous carrier. Nonvolatile residual solids are reported explicitly
-in `AnaerobicDigestionResult.getDigestateSolidsKgPerDay()` because they are not conventional fluid components.
+in `AnaerobicDigestionResult.getDigestateSolidsKgPerDay()` because they are not conventional fluid components. Biogas,
+digestate stream and these solids add up to the wet feed.
 
 ### BiomassGasifier
 
@@ -1327,6 +1329,50 @@ when the carbon has too little oxygen and hydrogen to become a gas.
 - A cold gas efficiency outside 0.1 to 1 gives a warning. Above 1, the set temperature needs external heat that the
   efficiency does not include.
 - The char stream carries its carbon as the same molar flow of methane. Use `getCharYieldFraction()` for the mass.
+
+### PyrolysisReactor
+
+**Package:** `neqsim.process.equipment.reactor`
+**Extends:** `ProcessEquipmentBaseClass`
+
+Slow, fast or flash pyrolysis of biomass to gas, bio-oil and char.
+
+```java
+PyrolysisReactor reactor = new PyrolysisReactor("Pyrolysis-1");
+reactor.setBiomass(BiomassCharacterization.library("wood_chips"), 1000.0);  // kg/hr, dry basis
+reactor.setPyrolysisMode(PyrolysisReactor.PyrolysisMode.FAST);
+reactor.setPyrolysisTemperature(500.0, "C");
+reactor.run();
+
+double gas = reactor.getGasOutStream().getFlowRate("kg/hr");       // 555, of which 333 is moisture in the feed
+double oil = reactor.getBioOilOutStream().getFlowRate("kg/hr");    // 600
+double biochar = reactor.getBiocharOutStream().getFlowRate("kg/hr");  // 178
+double heatingValue = reactor.getGasLHVMjPerNm3();                 // 4.1 MJ per Nm3 wet gas
+List<String> warnings = reactor.getWarnings();                     // empty for this case
+```
+
+**How it works**
+
+1. The yields come from the mode, the temperature and the volatile matter, or from `setProductYields`. The estimates
+   apply to the ash-free biomass, and all ash is added to the char.
+2. Char and bio-oil get an assumed composition. Ash-free char has 86 % C, 3 % H and 11 % O. Bio-oil is 25 % water, and
+   its dry part has 55 % C, 7 % H, 37 % O and up to 1 % N.
+3. The gas gets the elements that are left. If they hold less than one oxygen atom per carbon atom, the bio-oil is made
+   richer in carbon and poorer in oxygen until they do. A dry bio-oil with more than 65 % C gives a warning.
+4. The gas and the moisture of the biomass are brought to equilibrium at the pyrolysis temperature.
+
+The three streams add up to the dry feed and its moisture. `run()` throws an exception when the yields do not fit the
+composition or the ash of the biomass, or when the equilibrium does not converge.
+
+**Limits**
+
+- Real pyrolysis gas is not at equilibrium, and tar and light olefins are not included. Use measured yields and gas data
+  for design.
+- The gas heating value is per Nm3 of wet gas, so it falls with the moisture of the biomass.
+- The bio-oil stream is water and n-pentane, and the char stream is methane. They have the mass of the product, but not
+  its composition or its volume.
+- The energy yield does not include the heat supplied to the reactor. It can be slightly above 1 at very high
+  temperature.
 
 ### BiogasUpgrader
 

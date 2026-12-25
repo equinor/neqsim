@@ -7,7 +7,7 @@ import neqsim.process.fielddevelopment.concept.ReservoirInput;
 import neqsim.process.fielddevelopment.concept.WellsInput;
 
 /**
- * Plateau gas and oil rates of a field concept, on a common basis for emission and cost screening.
+ * Plateau gas and oil rates of a field concept, on a common basis for screening and for the field development workflow.
  *
  * <p>
  * A concept has one rate per well. It is a gas rate for a gas reservoir and an oil rate for an oil reservoir, although
@@ -18,7 +18,7 @@ import neqsim.process.fielddevelopment.concept.WellsInput;
  * @author ESOL
  * @version 1.0
  */
-final class ConceptProduction {
+public final class ConceptProduction {
   /** Gas rate assumed for a concept without wells, in Sm3/d. */
   private static final double DEFAULT_GAS_SM3_PER_DAY = 1.0e6;
 
@@ -34,15 +34,20 @@ final class ConceptProduction {
   /** Produced oil in Sm3/d. */
   private final double oilSm3PerDay;
 
+  /** True when the well rate is an oil rate, also when that rate is zero. */
+  private final boolean oilConcept;
+
   /**
    * Creates a set of rates.
    *
    * @param gasSm3PerDay gas rate in Sm3/d
    * @param oilSm3PerDay oil rate in Sm3/d
+   * @param oilConcept true when the well rate is an oil rate
    */
-  private ConceptProduction(double gasSm3PerDay, double oilSm3PerDay) {
+  private ConceptProduction(double gasSm3PerDay, double oilSm3PerDay, boolean oilConcept) {
     this.gasSm3PerDay = gasSm3PerDay;
     this.oilSm3PerDay = oilSm3PerDay;
+    this.oilConcept = oilConcept;
   }
 
   /**
@@ -52,16 +57,16 @@ final class ConceptProduction {
    * @return gas and oil rates from all producers
    * @throws IllegalArgumentException if the unit of the gas-oil ratio of an oil concept is not known
    */
-  static ConceptProduction of(FieldConcept concept) {
+  public static ConceptProduction of(FieldConcept concept) {
     WellsInput wells = concept.getWells();
     if (wells == null) {
-      return new ConceptProduction(DEFAULT_GAS_SM3_PER_DAY, 0.0);
+      return new ConceptProduction(DEFAULT_GAS_SM3_PER_DAY, 0.0, false);
     }
     double totalSm3PerDay = wells.getRatePerWellSm3d() * wells.getProducerCount();
     if (hasOilRate(concept.getReservoir(), wells.getRateUnit())) {
-      return new ConceptProduction(totalSm3PerDay * getGasOilRatio(concept.getReservoir()), totalSm3PerDay);
+      return new ConceptProduction(totalSm3PerDay * getGasOilRatio(concept.getReservoir()), totalSm3PerDay, true);
     }
-    return new ConceptProduction(totalSm3PerDay, 0.0);
+    return new ConceptProduction(totalSm3PerDay, 0.0, false);
   }
 
   /**
@@ -123,8 +128,26 @@ final class ConceptProduction {
    *
    * @return gas rate in Sm3/d
    */
-  double getGasSm3PerDay() {
+  public double getGasSm3PerDay() {
     return gasSm3PerDay;
+  }
+
+  /**
+   * Gets the produced oil.
+   *
+   * @return oil rate in Sm3/d, zero for a gas concept
+   */
+  public double getOilSm3PerDay() {
+    return oilSm3PerDay;
+  }
+
+  /**
+   * Tells if the well rate of the concept is an oil rate.
+   *
+   * @return true for an oil concept, false for a gas concept
+   */
+  public boolean isOilConcept() {
+    return oilConcept;
   }
 
   /**
@@ -132,7 +155,7 @@ final class ConceptProduction {
    *
    * @return production in barrels of oil equivalent per year
    */
-  double getBoePerYear() {
+  public double getBoePerYear() {
     double boePerDay = OilEquivalent.oilSm3ToBarrels(oilSm3PerDay) + OilEquivalent.gasSm3ToBoe(gasSm3PerDay);
     return boePerDay * 365.0;
   }

@@ -37,6 +37,18 @@ public class SystemFurstElectrolyteEos extends SystemSrkEos {
     }
   }
 
+  /** {@inheritDoc} */
+  @Override
+  public boolean hasAqueousIonReference() {
+    return true;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean needsCoupledReactionCheck() {
+    return true;
+  }
+
   /**
    * {@inheritDoc}
    *

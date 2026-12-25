@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
@@ -21,14 +22,16 @@ import neqsim.thermo.system.SystemSrkEos;
  * Pyrolysis reactor for thermal decomposition of biomass in the absence of oxygen.
  *
  * <p>
- * Models slow, fast, and flash pyrolysis by combining empirical product-distribution correlations with constrained
- * Gibbs equilibrium for the vapour phase. The reactor accepts a {@link BiomassCharacterization} feedstock and produces
- * three product streams:
+ * Models slow, fast, and flash pyrolysis by combining empirical product yields with an element balance and Gibbs
+ * equilibrium for the gas. Char and bio-oil get an assumed composition, and the gas gets the elements that are left.
+ * The reactor accepts a {@link BiomassCharacterization} feedstock and produces three product streams, whose mass adds
+ * up to the dry feed plus its moisture:
  * </p>
  * <ul>
- * <li><b>Pyrolysis gas</b> — non-condensable gases (CO, CO2, H2, CH4)</li>
- * <li><b>Bio-oil</b> — condensable vapours modelled as a surrogate liquid stream</li>
- * <li><b>Biochar</b> — solid residue (fixed carbon + ash)</li>
+ * <li><b>Pyrolysis gas</b> — CO, CO2, H2, CH4 and water vapour, including the moisture of the biomass</li>
+ * <li><b>Bio-oil</b> — water and n-pentane with the mass of the bio-oil. n-Pentane stands for the organic part and has
+ * no oxygen, so use the stream for its mass and not for its composition</li>
+ * <li><b>Biochar</b> — methane with the mass of char and ash, because the fluid has no solid carbon component</li>
  * </ul>
  *
  * <h2>Pyrolysis Modes</h2>
@@ -68,6 +71,11 @@ import neqsim.thermo.system.SystemSrkEos;
  * <p>
  * Product distribution is set by empirical yield fractions that the user can override. Default yields are estimated
  * from published correlations based on pyrolysis mode and biomass volatile matter content.
+ * </p>
+ *
+ * <p>
+ * Real pyrolysis gas is not at equilibrium, and tar and light olefins are not included. The gas composition is a
+ * screening estimate.
  * </p>
  *
  * @author Even Solbraa
@@ -143,10 +151,6 @@ public class PyrolysisReactor extends ProcessEquipmentBaseClass {
   /** Whether user-supplied yields should be used. */
   private boolean userYieldsSet = false;
 
-  // ── Internal reactor ──
-  /** Internal Gibbs reactor for vapour-phase equilibrium. */
-  private transient GibbsReactor gibbsReactor;
-
   // ── Output streams ──
   /** Product gas outlet stream (non-condensable gases). */
   private StreamInterface gasOutStream;
@@ -173,12 +177,27 @@ public class PyrolysisReactor extends ProcessEquipmentBaseClass {
   /** Whether the reactor has been run. */
   private boolean hasRun = false;
 
-  // ── Atomic masses ──
-  private static final double MW_C = 12.011;
-  private static final double MW_H = 1.008;
-  private static final double MW_O = 15.999;
-  private static final double MW_N = 14.007;
-  private static final double MW_S = 32.065;
+  /** Warnings from the last run. */
+  private List<String> warnings = new ArrayList<String>();
+
+  /** Molar mass of water in g/mol. */
+  private static final double MW_WATER = 18.015;
+  /** Molar mass of methane in g/mol. */
+  private static final double MW_METHANE = 16.043;
+  /** Molar mass of n-pentane in g/mol. */
+  private static final double MW_PENTANE = 72.15;
+  /** Grams per kilogram. */
+  private static final double GRAMS_PER_KG = 1000.0;
+  /** Temperature of the bio-oil and char streams in K. */
+  private static final double PRODUCT_TEMPERATURE = 298.15;
+  /** Smallest component flow in mol/hr, used when a product has no mass. */
+  private static final double TRACE_FLOW = 1.0e-10;
+  /** Largest accepted difference between the sum of the yields and one. */
+  private static final double YIELD_SUM_TOLERANCE = 0.01;
+  /** Largest accepted sum of the ultimate analysis in wt%, with room for rounding. */
+  private static final double MAXIMUM_ANALYSIS_SUM = 101.0;
+  /** Highest carbon content that is normal for dry bio-oil, as a mass fraction. */
+  private static final double HIGH_OIL_CARBON = 0.65;
 
   /**
    * Creates a pyrolysis reactor with the given name.
@@ -307,11 +326,12 @@ public class PyrolysisReactor extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Sets product yield fractions manually. All three must sum to approximately 1.0.
+   * Sets product yields manually, as mass fractions of the dry biomass. They must sum to 1.0 within 0.01; the gas takes
+   * a remaining difference.
    *
-   * @param charYieldFrac char yield fraction (0-1)
-   * @param bioOilYieldFrac bio-oil yield fraction (0-1)
-   * @param gasYieldFrac gas yield fraction (0-1)
+   * @param charYieldFrac char yield including all ash of the biomass (0-1)
+   * @param bioOilYieldFrac bio-oil yield including the water formed by the reactions (0-1)
+   * @param gasYieldFrac gas yield without the moisture of the biomass (0-1)
    */
   public void setProductYields(double charYieldFrac, double bioOilYieldFrac, double gasYieldFrac) {
     this.charYield = charYieldFrac;
@@ -375,7 +395,7 @@ public class PyrolysisReactor extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Returns the bio-oil HHV in MJ/kg.
+   * Returns the bio-oil HHV in MJ/kg, including the water in the oil.
    *
    * @return bio-oil HHV
    */
@@ -384,7 +404,7 @@ public class PyrolysisReactor extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Returns the biochar HHV in MJ/kg.
+   * Returns the biochar HHV in MJ/kg, including the ash.
    *
    * @return biochar HHV
    */
@@ -393,7 +413,7 @@ public class PyrolysisReactor extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Returns the gas LHV in MJ/Nm3.
+   * Returns the gas LHV in MJ/Nm3. The volume includes the water vapour in the gas.
    *
    * @return gas LHV
    */
@@ -402,12 +422,22 @@ public class PyrolysisReactor extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Returns the energy yield as the fraction of feed energy recovered in all products.
+   * Returns the energy yield as the fraction of feed energy recovered in all products. Feed, char and bio-oil count
+   * with their higher heating value and the gas with its lower heating value.
    *
    * @return energy yield (0-1)
    */
   public double getEnergyYield() {
     return energyYield;
+  }
+
+  /**
+   * Returns the warnings from the last run.
+   *
+   * @return unmodifiable list, empty if there are no warnings
+   */
+  public List<String> getWarnings() {
+    return Collections.unmodifiableList(warnings);
   }
 
   /** {@inheritDoc} */
@@ -435,189 +465,183 @@ public class PyrolysisReactor extends ProcessEquipmentBaseClass {
   /**
    * Runs the pyrolysis reactor simulation.
    *
+   * <p>
+   * First the yields are set or estimated. Then the elements of the biomass are distributed over char, bio-oil and gas.
+   * The elements in the gas and the moisture of the biomass are brought to equilibrium at the pyrolysis temperature.
+   * Finally, the three streams and the performance figures are calculated.
+   * </p>
+   *
    * @param id UUID for this run
+   * @throws IllegalStateException if the input is missing or invalid, if the yields do not fit the composition of the
+   * biomass, or if the equilibrium does not converge
    */
   @Override
   public void run(UUID id) {
-    if (biomass == null) {
-      throw new IllegalStateException("Biomass characterization must be set before running");
-    }
-    if (biomassFeedRateKgPerHr <= 0.0) {
-      throw new IllegalStateException("Biomass feed rate must be positive");
-    }
+    clearResults();
+    validateInputs();
     if (!biomass.isCalculated()) {
       biomass.calculate();
     }
-
-    // ── Step 1: Determine product yields ──
     estimateProductYields();
+    validateYields();
 
-    double dryFeedKg = biomassFeedRateKgPerHr;
-    double charMassKg = dryFeedKg * actualCharYield;
-    double bioOilMassKg = dryFeedKg * actualBioOilYield;
+    PyrolysisElementBalance balance = new PyrolysisElementBalance(biomass, biomassFeedRateKgPerHr, actualCharYield,
+        actualBioOilYield);
+    Stream gas = solveGas(balance, id);
+    Stream bioOil = createBioOilStream(id);
+    Stream biochar = createBiocharStream(id);
 
-    // ── Step 2: Elemental analysis of biomass ──
-    double dafFraction = (100.0 - biomass.getAsh()) / 100.0;
-    double cWt = biomass.getCarbonWt() / 100.0;
-    double hWt = biomass.getHydrogenWt() / 100.0;
-    double oWt = biomass.getOxygenWt() / 100.0;
-    double nWt = biomass.getNitrogenWt() / 100.0;
-    double sWt = biomass.getSulfurWt() / 100.0;
-
-    // ── Step 3: Build gas-phase fluid for Gibbs equilibrium ──
-    // The gas fraction elemental composition is estimated by subtracting char and bio-oil
-    // from total biomass. Char is modelled as high-carbon residue, bio-oil as oxygenated
-    // hydrocarbons.
-
-    // Char assumed composition: 80% C, 3% H, 10% O, rest ash
-    double charCFrac = 0.80;
-    double charHFrac = 0.03;
-    double charOFrac = 0.10;
-
-    // Bio-oil assumed composition: 55% C, 7% H, 37% O, 1% N
-    double oilCFrac = 0.55;
-    double oilHFrac = 0.07;
-    double oilOFrac = 0.37;
-    double oilNFrac = 0.01;
-
-    // Carbon balance
-    double totalCKg = dryFeedKg * dafFraction * cWt;
-    double charCKg = charMassKg * charCFrac;
-    double oilCKg = bioOilMassKg * oilCFrac;
-    double gasCKg = Math.max(0.0, totalCKg - charCKg - oilCKg);
-
-    // Hydrogen balance
-    double totalHKg = dryFeedKg * dafFraction * hWt;
-    double charHKg = charMassKg * charHFrac;
-    double oilHKg = bioOilMassKg * oilHFrac;
-    double gasHKg = Math.max(0.0, totalHKg - charHKg - oilHKg);
-
-    // Oxygen balance
-    double totalOKg = dryFeedKg * dafFraction * oWt;
-    double charOKg = charMassKg * charOFrac;
-    double oilOKg = bioOilMassKg * oilOFrac;
-    double gasOKg = Math.max(0.0, totalOKg - charOKg - oilOKg);
-
-    // Nitrogen balance
-    double totalNKg = dryFeedKg * dafFraction * nWt;
-    double oilNKg = bioOilMassKg * oilNFrac;
-    double gasNKg = Math.max(0.0, totalNKg - oilNKg);
-
-    // Sulfur — all goes to gas phase
-    double gasSKg = dryFeedKg * dafFraction * sWt;
-
-    // Mole flows for gas phase
-    double gasCMol = gasCKg / MW_C;
-    double gasHMol = gasHKg / MW_H;
-    double gasOMol = gasOKg / MW_O;
-    double gasNMol = gasNKg / MW_N;
-    double gasSMol = gasSKg / MW_S;
-
-    // Moisture from biomass enters gas phase
-    double moistureFraction = biomass.getMoisture() / 100.0;
-    double totalWetFeed = biomassFeedRateKgPerHr / (1.0 - moistureFraction);
-    double moistureKg = totalWetFeed * moistureFraction;
-    double moistureMol = moistureKg / 18.015;
-
-    // ── Step 4: Build pyrolysis gas fluid ──
-    SystemInterface gasFluid = new SystemSrkEos(pyrolysisTemperature, reactorPressure);
-
-    // Carbon as CH4 proxy + excess as CO
-    double ch4Mol = Math.min(gasCMol, gasHMol / 4.0);
-    double excessH2Mol = Math.max(0.0, (gasHMol - ch4Mol * 4.0) / 2.0);
-    double excessCMol = Math.max(0.0, gasCMol - ch4Mol);
-
-    if (ch4Mol > 0) {
-      gasFluid.addComponent("methane", ch4Mol, "mole/hr");
-    }
-    if (excessH2Mol > 0) {
-      gasFluid.addComponent("hydrogen", excessH2Mol, "mole/hr");
-    }
-    if (excessCMol > 0) {
-      gasFluid.addComponent("CO", excessCMol, "mole/hr");
-    }
-
-    double totalO2Mol = gasOMol / 2.0;
-    if (totalO2Mol > 0) {
-      gasFluid.addComponent("oxygen", totalO2Mol, "mole/hr");
-    }
-
-    double totalWaterMol = moistureMol;
-    if (totalWaterMol > 0) {
-      gasFluid.addComponent("water", totalWaterMol, "mole/hr");
-    }
-
-    if (gasNMol > 0) {
-      gasFluid.addComponent("nitrogen", gasNMol / 2.0, "mole/hr");
-    }
-
-    if (gasSMol > 0) {
-      gasFluid.addComponent("H2S", gasSMol, "mole/hr");
-    }
-
-    // Ensure key species present
-    ensureComponent(gasFluid, "CO2");
-    ensureComponent(gasFluid, "CO");
-    ensureComponent(gasFluid, "hydrogen");
-    ensureComponent(gasFluid, "methane");
-    ensureComponent(gasFluid, "water");
-
-    gasFluid.setMixingRule("classic");
-    gasFluid.init(0);
-    gasFluid.init(3);
-
-    // ── Step 5: Gibbs equilibrium for gas phase ──
-    Stream reactorFeed = new Stream(getName() + " gas feed", gasFluid);
-    reactorFeed.run(id);
-
-    gibbsReactor = new GibbsReactor(getName() + " Gibbs", reactorFeed);
-    gibbsReactor.setUseAllDatabaseSpecies(false);
-    gibbsReactor.setDampingComposition(1e-4);
-    gibbsReactor.setMaxIterations(5000);
-    gibbsReactor.setConvergenceTolerance(1e-6);
-    gibbsReactor.setEnergyMode(GibbsReactor.EnergyMode.ISOTHERMAL);
-
-    if (gasNMol > 0) {
-      gibbsReactor.setComponentAsInert("nitrogen");
-    }
-
-    gibbsReactor.run(id);
-
-    gasOutStream = gibbsReactor.getOutletStream();
-    gasOutStream.setName(getName() + " gas");
-
-    // ── Step 6: Bio-oil stream (surrogate composition) ──
-    SystemInterface oilFluid = new SystemSrkEos(273.15 + 25.0, reactorPressure);
-    // Bio-oil is modelled as a surrogate: water + acetic acid proxied by CO2+CH4 mix
-    // The overall mass flow is what matters for energy balance
-    double oilWaterFrac = 0.25; // Typical bio-oil water content
-    double oilWaterMol = (bioOilMassKg * oilWaterFrac) / 18.015;
-    double oilOrganicKg = bioOilMassKg * (1.0 - oilWaterFrac);
-    // Model organic fraction as n-pentane surrogate (similar C/H/O for energy content)
-    double oilOrganicMol = Math.max(1e-10, oilOrganicKg / 72.15);
-
-    oilFluid.addComponent("water", Math.max(1e-10, oilWaterMol), "mole/hr");
-    oilFluid.addComponent("n-pentane", oilOrganicMol, "mole/hr");
-    oilFluid.setMixingRule("classic");
-    oilFluid.init(0);
-    oilFluid.init(3);
-    bioOilOutStream = new Stream(getName() + " bio-oil", oilFluid);
-    bioOilOutStream.run(id);
-
-    // ── Step 7: Biochar stream ──
-    SystemInterface charFluid = new SystemSrkEos(273.15 + 25.0, reactorPressure);
-    double charMol = Math.max(1e-10, charMassKg * charCFrac / MW_C);
-    charFluid.addComponent("methane", charMol, "mole/hr");
-    charFluid.setMixingRule("classic");
-    charFluid.init(0);
-    charFluid.init(3);
-    biocharOutStream = new Stream(getName() + " biochar", charFluid);
-    biocharOutStream.run(id);
-
-    // ── Step 8: Calculate performance metrics ──
-    calculatePerformanceMetrics();
-
+    gasOutStream = gas;
+    bioOilOutStream = bioOil;
+    biocharOutStream = biochar;
+    calculatePerformanceMetrics(balance);
+    addWarnings(balance);
     hasRun = true;
+    setCalculationIdentifier(id);
+  }
+
+  /** Clears the results, so that a failed run cannot leave the figures of an earlier run behind. */
+  private void clearResults() {
+    hasRun = false;
+    gasOutStream = null;
+    bioOilOutStream = null;
+    biocharOutStream = null;
+    actualCharYield = Double.NaN;
+    actualBioOilYield = Double.NaN;
+    actualGasYield = Double.NaN;
+    bioOilHHV = Double.NaN;
+    biocharHHV = Double.NaN;
+    gasLHVMjPerNm3 = Double.NaN;
+    energyYield = Double.NaN;
+    warnings = new ArrayList<String>();
+  }
+
+  /**
+   * Checks the feed and the operating conditions.
+   *
+   * @throws IllegalStateException if an input is missing or outside its physical range
+   */
+  private void validateInputs() {
+    if (biomass == null) {
+      throw new IllegalStateException("Biomass characterization must be set before running");
+    }
+    if (!Double.isFinite(biomassFeedRateKgPerHr) || biomassFeedRateKgPerHr <= 0.0) {
+      throw new IllegalStateException("Biomass feed rate must be positive");
+    }
+    if (!(biomass.getCarbonWt() > 0.0 && biomass.getHydrogenWt() > 0.0 && biomass.getOxygenWt() > 0.0
+        && biomass.getNitrogenWt() >= 0.0 && biomass.getSulfurWt() >= 0.0)) {
+      throw new IllegalStateException(
+          "The ultimate analysis of the biomass must contain carbon, hydrogen and oxygen, and no negative values");
+    }
+    if (PyrolysisElementBalance.analysisSum(biomass) > MAXIMUM_ANALYSIS_SUM) {
+      throw new IllegalStateException("The ultimate analysis of the biomass adds up to more than 100 wt%");
+    }
+    if (!(biomass.getMoisture() >= 0.0 && biomass.getMoisture() < 100.0)) {
+      throw new IllegalStateException("Biomass moisture must be at least 0 and below 100 wt%");
+    }
+    if (!(biomass.getAsh() >= 0.0 && biomass.getAsh() < 100.0)) {
+      throw new IllegalStateException("Biomass ash must be at least 0 and below 100 wt%");
+    }
+    if (!Double.isFinite(reactorPressure) || reactorPressure <= 0.0) {
+      throw new IllegalStateException("Reactor pressure must be positive");
+    }
+    if (!Double.isFinite(pyrolysisTemperature) || pyrolysisTemperature <= 0.0) {
+      throw new IllegalStateException("Pyrolysis temperature must be positive");
+    }
+  }
+
+  /**
+   * Checks the yields. Estimated yields always pass.
+   *
+   * @throws IllegalStateException if a yield is negative or if the yields do not add up to one
+   */
+  private void validateYields() {
+    double sum = actualCharYield + actualBioOilYield + actualGasYield;
+    if (!(Math.min(actualCharYield, Math.min(actualBioOilYield, actualGasYield)) >= 0.0)
+        || Math.abs(sum - 1.0) > YIELD_SUM_TOLERANCE) {
+      throw new IllegalStateException(
+          "The char, bio-oil and gas yields must be non-negative and add up to 1, but the sum is " + sum);
+    }
+  }
+
+  /**
+   * Calculates the pyrolysis gas. The moisture of the biomass evaporates in the reactor and takes part in the
+   * equilibrium.
+   *
+   * @param balance distribution of the elements
+   * @param id calculation identifier
+   * @return gas stream at the pyrolysis temperature
+   */
+  private Stream solveGas(PyrolysisElementBalance balance, UUID id) {
+    double moistureFraction = biomass.getMoisture() / 100.0;
+    double moisture = biomassFeedRateKgPerHr * moistureFraction / (1.0 - moistureFraction) * GRAMS_PER_KG / MW_WATER;
+    SyngasEquilibrium equilibrium = new SyngasEquilibrium(balance.getGasCarbon(),
+        balance.getGasHydrogen() + 2.0 * moisture, balance.getGasOxygen() + moisture, balance.getGasNitrogen(),
+        balance.getGasSulfur());
+    return equilibrium.solve(getName() + " gas", pyrolysisTemperature, reactorPressure, id);
+  }
+
+  /**
+   * Creates the bio-oil stream at 25 C. It has the mass and the water of the bio-oil. n-Pentane stands for the organic
+   * part.
+   *
+   * @param id calculation identifier
+   * @return bio-oil stream
+   */
+  private Stream createBioOilStream(UUID id) {
+    double oilGrams = biomassFeedRateKgPerHr * actualBioOilYield * GRAMS_PER_KG;
+    double water = oilGrams * PyrolysisElementBalance.OIL_WATER_FRACTION / MW_WATER;
+    double organic = oilGrams * (1.0 - PyrolysisElementBalance.OIL_WATER_FRACTION) / MW_PENTANE;
+
+    SystemInterface oilFluid = new SystemSrkEos(PRODUCT_TEMPERATURE, reactorPressure);
+    oilFluid.addComponent("water", Math.max(TRACE_FLOW, water), "mole/hr");
+    oilFluid.addComponent("n-pentane", Math.max(TRACE_FLOW, organic), "mole/hr");
+    return createProductStream("bio-oil", oilFluid, id);
+  }
+
+  /**
+   * Creates the char stream at 25 C. The fluid has no solid carbon component, so methane carries the mass of char and
+   * ash.
+   *
+   * @param id calculation identifier
+   * @return char stream
+   */
+  private Stream createBiocharStream(UUID id) {
+    double charGrams = biomassFeedRateKgPerHr * actualCharYield * GRAMS_PER_KG;
+    SystemInterface charFluid = new SystemSrkEos(PRODUCT_TEMPERATURE, reactorPressure);
+    charFluid.addComponent("methane", Math.max(TRACE_FLOW, charGrams / MW_METHANE), "mole/hr");
+    return createProductStream("biochar", charFluid, id);
+  }
+
+  /**
+   * Creates and runs a product stream.
+   *
+   * @param product product name, added to the name of the reactor
+   * @param fluid fluid with its components
+   * @param id calculation identifier
+   * @return product stream
+   */
+  private Stream createProductStream(String product, SystemInterface fluid, UUID id) {
+    fluid.setMixingRule("classic");
+    fluid.init(0);
+    Stream stream = new Stream(getName() + " " + product, fluid);
+    stream.run(id);
+    return stream;
+  }
+
+  /**
+   * Adds a warning when the element balance needs a bio-oil that is unusually rich in carbon.
+   *
+   * @param balance distribution of the elements
+   */
+  private void addWarnings(PyrolysisElementBalance balance) {
+    double oilCarbon = balance.getDryOilCarbonFraction();
+    if (oilCarbon > HIGH_OIL_CARBON) {
+      warnings.add(String.format(Locale.ROOT,
+          "The yields leave little oxygen for the gas. The element balance then needs a dry bio-oil with %.0f %% "
+              + "carbon, above the normal 50 to 65 %%. Check the yields against data for this feed and temperature",
+          100.0 * oilCarbon));
+    }
   }
 
   /**
@@ -633,7 +657,8 @@ public class PyrolysisReactor extends ProcessEquipmentBaseClass {
    * </ul>
    *
    * <p>
-   * Temperature adjustments: higher temperature shifts yield from char toward gas.
+   * Temperature adjustments: higher temperature shifts yield from char toward gas. These averages are for feeds with
+   * little ash, so they are applied to the ash-free part of the biomass. The ash is added to the char.
    * </p>
    */
   private void estimateProductYields() {
@@ -696,44 +721,34 @@ public class PyrolysisReactor extends ProcessEquipmentBaseClass {
       actualBioOilYield /= total;
       actualGasYield /= total;
     }
+
+    double ashFraction = biomass.getAsh() / 100.0;
+    actualCharYield = actualCharYield * (1.0 - ashFraction) + ashFraction;
+    actualBioOilYield *= 1.0 - ashFraction;
+    actualGasYield *= 1.0 - ashFraction;
   }
 
   /**
-   * Calculates performance metrics after simulation.
+   * Calculates heating values and energy yield after simulation.
+   *
+   * @param balance distribution of the elements
    */
-  private void calculatePerformanceMetrics() {
-    if (gasOutStream == null) {
-      return;
-    }
-    SystemInterface syngas = gasOutStream.getThermoSystem();
-    if (syngas == null) {
-      return;
-    }
+  private void calculatePerformanceMetrics(PyrolysisElementBalance balance) {
+    SystemInterface gas = gasOutStream.getThermoSystem();
+    // LHV contributions in MJ/Nm3: CO=12.63, H2=10.78, CH4=35.88
+    gasLHVMjPerNm3 = getMoleFraction(gas, "CO") * 12.63 + getMoleFraction(gas, "hydrogen") * 10.78
+        + getMoleFraction(gas, "methane") * 35.88;
+    bioOilHHV = balance.getOilHHV();
+    biocharHHV = balance.getCharHHV();
 
-    // Gas LHV
-    double coFrac = getMoleFraction(syngas, "CO");
-    double h2Frac = getMoleFraction(syngas, "hydrogen");
-    double ch4Frac = getMoleFraction(syngas, "methane");
-    gasLHVMjPerNm3 = coFrac * 12.63 + h2Frac * 10.78 + ch4Frac * 35.88;
-
-    // Bio-oil HHV estimate (typical 16-19 MJ/kg for fast pyrolysis bio-oil)
-    bioOilHHV = 17.0;
-    // Biochar HHV estimate (typical 25-33 MJ/kg)
-    biocharHHV = 30.0;
-
-    // Energy yield: energy in products / energy in feed
-    double dryFeedKg = biomassFeedRateKgPerHr;
-    double feedEnergyMJ = biomass.getHHV() * dryFeedKg;
-
-    double charEnergyMJ = biocharHHV * dryFeedKg * actualCharYield;
-    double oilEnergyMJ = bioOilHHV * dryFeedKg * actualBioOilYield;
-
-    double gasTotalMol = syngas.getFlowRate("mole/hr");
-    double gasNm3Hr = gasTotalMol * 22.414 / 1000.0;
-    double gasEnergyMJ = gasLHVMjPerNm3 * gasNm3Hr;
-
-    double totalProductEnergy = charEnergyMJ + oilEnergyMJ + gasEnergyMJ;
-    energyYield = feedEnergyMJ > 0 ? totalProductEnergy / feedEnergyMJ : 0.0;
+    // All energies are in MJ per kg dry biomass. The heating value of the biomass is per kg dry-ash-free material and
+    // follows the analysis as given, so it is scaled to 100 % in the same way as the elements.
+    double feedEnergy = biomass.getHHV() * 100.0 / PyrolysisElementBalance.analysisSum(biomass)
+        * (1.0 - biomass.getAsh() / 100.0);
+    // Nm3 at 0 C and 1 atm: 1 mole = 22.414 L
+    double gasNm3PerKg = gas.getFlowRate("mole/hr") * 22.414 / 1000.0 / biomassFeedRateKgPerHr;
+    double productEnergy = biocharHHV * actualCharYield + bioOilHHV * actualBioOilYield + gasLHVMjPerNm3 * gasNm3PerKg;
+    energyYield = feedEnergy > 0.0 ? productEnergy / feedEnergy : Double.NaN;
   }
 
   /**
@@ -755,18 +770,6 @@ public class PyrolysisReactor extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Ensures a component exists in the fluid at a trace amount.
-   *
-   * @param fluid the system interface
-   * @param componentName the component name
-   */
-  private void ensureComponent(SystemInterface fluid, String componentName) {
-    if (!fluid.hasComponent(componentName)) {
-      fluid.addComponent(componentName, 1e-20, "mole/hr");
-    }
-  }
-
-  /**
    * Returns a map of key results from the pyrolysis simulation.
    *
    * @return map of result name to value
@@ -783,10 +786,14 @@ public class PyrolysisReactor extends ProcessEquipmentBaseClass {
     results.put("biocharHHV_MJperKg", biocharHHV);
     results.put("gasLHV_MJperNm3", gasLHVMjPerNm3);
     results.put("energyYield", energyYield);
+    results.put("warnings", new ArrayList<String>(warnings));
 
     if (gasOutStream != null) {
       SystemInterface gas = gasOutStream.getThermoSystem();
       if (gas != null) {
+        results.put("gasFlow_kgPerHr", gasOutStream.getFlowRate("kg/hr"));
+        results.put("bioOilFlow_kgPerHr", bioOilOutStream.getFlowRate("kg/hr"));
+        results.put("biocharFlow_kgPerHr", biocharOutStream.getFlowRate("kg/hr"));
         Map<String, Double> composition = new LinkedHashMap<String, Double>();
         for (int i = 0; i < gas.getPhase(0).getNumberOfComponents(); i++) {
           String cname = gas.getPhase(0).getComponent(i).getComponentName();

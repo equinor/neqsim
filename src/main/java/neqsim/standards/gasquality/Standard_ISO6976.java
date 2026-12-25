@@ -3,9 +3,12 @@ package neqsim.standards.gasquality;
 import java.text.DecimalFormat;
 import java.text.FieldPosition;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.ThermodynamicConstantsInterface;
+import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -23,6 +26,8 @@ public class Standard_ISO6976 extends neqsim.standards.Standard
 
   // metering conditions
   ArrayList<String> componentsNotDefinedByStandard = new ArrayList<String>();
+  /** Components that may burn, but count with zero heating value because none could be found. */
+  private final ArrayList<String> componentsWithoutHeatingValue = new ArrayList<String>();
   double volRefT = 0;
   double volRefP = ThermodynamicConstantsInterface.referencePressure;
   // ThermodynamicConstantsInterface.R
@@ -118,65 +123,57 @@ public class Standard_ISO6976 extends neqsim.standards.Standard
     Hinf25 = new double[thermoSystem.getPhase(0).getNumberOfComponents()];
     Hinf60F = new double[thermoSystem.getPhase(0).getNumberOfComponents()];
     try (neqsim.util.database.NeqSimDataBase database = new neqsim.util.database.NeqSimDataBase()) {
-      java.sql.ResultSet dataSet = null;
-
       for (int i = 0; i < thermoSystem.getPhase(0).getNumberOfComponents(); i++) {
-        try {
-          dataSet = database.getResultSet(("SELECT * FROM ISO6976constants WHERE ComponentName='"
-              + this.thermoSystem.getPhase(0).getComponent(i).getName() + "'"));
-          dataSet.next();
-          dataSet.getString("ID");
-        } catch (Exception ex) {
-          try {
-            String compName = "inert";
-            String compType = this.thermoSystem.getPhase(0).getComponent(i).getComponentType();
-            if (compType.equals("HC") || compType.equals("TBP") || compType.equals("plus")) {
-              compName = "n-heptane";
-            } else if (compType.equals("alcohol") || compType.equals("glycol")) {
-              compName = "methanol";
-            }
+        Iso6976ComponentData data = loadComponentData(database, "ISO6976constants", i);
+        Z0[i] = data.get("Z0");
+        Z15[i] = data.get("Z15");
+        Z20[i] = data.get("Z20");
 
-            dataSet.close();
-            dataSet = database.getResultSet(("SELECT * FROM iso6976constants WHERE ComponentName='" + compName + "'"));
-            M[i] = this.thermoSystem.getPhase(0).getComponent(i).getMolarMass();
-            dataSet.next();
-          } catch (Exception ex2) {
-            logger.error(ex2.getMessage());
-          }
-          componentsNotDefinedByStandard.add(this.thermoSystem.getPhase(0).getComponent(i).getComponentName());
-        }
+        bsqrt0[i] = data.get("srtb0");
+        bsqrt15[i] = data.get("srtb15");
+        bsqrt20[i] = data.get("srtb20");
 
-        if (dataSet == null) {
-          logger
-              .error("No ISO6976 data found for component " + this.thermoSystem.getPhase(0).getComponent(i).getName());
-          continue;
-        }
-        carbonNumber[i] = Integer.parseInt(dataSet.getString("numberOfCarbon"));
-        M[i] = Double.parseDouble(dataSet.getString("MolarMass"));
-        Z0[i] = Double.parseDouble(dataSet.getString("Z0"));
-        Z15[i] = Double.parseDouble(dataSet.getString("Z15"));
-        Z20[i] = Double.parseDouble(dataSet.getString("Z20"));
+        Hsup0[i] = data.get("Hsupmolar0");
+        Hsup15[i] = data.get("Hsupmolar15");
+        Hsup20[i] = data.get("Hsupmolar20");
+        Hsup25[i] = data.get("Hsupmolar25");
+        Hsup60F[i] = data.get("Hsupmolar60F");
 
-        bsqrt0[i] = Double.parseDouble(dataSet.getString("srtb0"));
-        bsqrt15[i] = Double.parseDouble(dataSet.getString("srtb15"));
-        bsqrt20[i] = Double.parseDouble(dataSet.getString("srtb20"));
-
-        Hsup0[i] = Double.parseDouble(dataSet.getString("Hsupmolar0"));
-        Hsup15[i] = Double.parseDouble(dataSet.getString("Hsupmolar15"));
-        Hsup20[i] = Double.parseDouble(dataSet.getString("Hsupmolar20"));
-        Hsup25[i] = Double.parseDouble(dataSet.getString("Hsupmolar25"));
-        Hsup60F[i] = Double.parseDouble(dataSet.getString("Hsupmolar60F"));
-
-        Hinf0[i] = Double.parseDouble(dataSet.getString("Hinfmolar0"));
-        Hinf15[i] = Double.parseDouble(dataSet.getString("Hinfmolar15"));
-        Hinf20[i] = Double.parseDouble(dataSet.getString("Hinfmolar20"));
-        Hinf25[i] = Double.parseDouble(dataSet.getString("Hinfmolar25"));
-        Hinf60F[i] = Double.parseDouble(dataSet.getString("Hinfmolar60F"));
+        Hinf0[i] = data.get("Hinfmolar0");
+        Hinf15[i] = data.get("Hinfmolar15");
+        Hinf20[i] = data.get("Hinfmolar20");
+        Hinf25[i] = data.get("Hinfmolar25");
+        Hinf60F[i] = data.get("Hinfmolar60F");
       }
-    } catch (Exception ex) {
-      logger.error(ex.getMessage(), ex);
+    } catch (java.sql.SQLException ex) {
+      throw new IllegalStateException("Could not read the ISO 6976 constants from ISO6976constants", ex);
     }
-    // logger.info("ok adding components in " + getName());
+  }
+
+  /**
+   * Finds the constants of one component, and stores its molar mass and carbon number. A component that the standard
+   * does not list is added to the lists that tell the user about it.
+   *
+   * @param database open database
+   * @param table name of the table with the constants
+   * @param index index of the component
+   * @return the constants of the component
+   * @throws java.sql.SQLException if the table can not be read
+   */
+  final Iso6976ComponentData loadComponentData(neqsim.util.database.NeqSimDataBase database, String table, int index)
+      throws java.sql.SQLException {
+    ComponentInterface component = thermoSystem.getPhase(0).getComponent(index);
+    Iso6976ComponentData data = Iso6976ComponentData.load(database, table, component);
+    M[index] = data.get("MolarMass");
+    carbonNumber[index] = data.getCarbonNumber();
+    if (!data.isDefinedByStandard()) {
+      componentsNotDefinedByStandard.add(component.getComponentName());
+    }
+    if (data.isHeatingValueMissing()) {
+      componentsWithoutHeatingValue.add(component.getComponentName());
+      logger.warn("ISO 6976: no heating value found for {}, it is counted as zero", component.getComponentName());
+    }
+    return data;
   }
 
   /**
@@ -610,12 +607,29 @@ public class Standard_ISO6976 extends neqsim.standards.Standard
   }
 
   /**
-   * Getter for the field <code>componentsNotDefinedByStandard</code>.
+   * Returns the components that are not listed in the ISO 6976 table. Their heating value is estimated, or zero when
+   * they can not burn.
    *
-   * @return the componentsNotDefinedByStandard
+   * @return names of the components, each once
    */
   public ArrayList<String> getComponentsNotDefinedByStandard() {
     return componentsNotDefinedByStandard;
+  }
+
+  /**
+   * Returns the components that may burn, but count with zero heating value because no value could be found or
+   * estimated. The calorific values and Wobbe index are too low when this list is not empty.
+   *
+   * @return names of the components
+   */
+  public List<String> getComponentsWithoutHeatingValue() {
+    return Collections.unmodifiableList(componentsWithoutHeatingValue);
+  }
+
+  /** Empties the lists of components that need attention, before another table is read. */
+  final void clearComponentLists() {
+    componentsNotDefinedByStandard.clear();
+    componentsWithoutHeatingValue.clear();
   }
 
   /**

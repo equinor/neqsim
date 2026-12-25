@@ -5,11 +5,15 @@ import java.util.function.Consumer;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.ReactionStandardState;
+import neqsim.thermo.system.ReactiveIonicFlashRecovery;
 import neqsim.thermo.system.ReactiveMegFlash;
 import neqsim.thermo.system.ReactiveElectrolyteCPAMMFlash;
 import neqsim.thermo.system.SystemElectrolyteCPAMM;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.BaseOperation;
+import neqsim.thermodynamicoperations.flashops.TPflash;
 
 /**
  * Multiphase TP flash with simultaneous chemical and phase equilibrium using the modified RAND method.
@@ -76,11 +80,35 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
   /** Minimum phase fraction to keep a phase. */
   private static final double MIN_PHASE_FRACTION = 1.0e-12;
 
+  /** Smallest feed fraction for which an estimated phase makes sense. */
+  private static final double ESTIMATE_LIMIT = 1.0e-6;
+
+  /** Total mole fraction of the other species assumed dissolved in the estimated aqueous phase. */
+  private static final double ESTIMATED_SOLUBILITY = 1.0e-3;
+
+  /** Gibbs energy difference divided by RT that distinguishes two volume roots. */
+  private static final double ROOT_TOLERANCE = 1.0e-6;
+
+  /** Relative element imbalance above which an unconverged state is not used as a starting point. */
+  private static final double DIVERGED_RESIDUAL = 0.5;
+
+  /** Ratio of volume to co-volume above which the equations of state label a phase as gas. */
+  private static final double GAS_VOLUME_RATIO = 1.75;
+
   /** Minimum moles. */
   private static final double MIN_MOLES = 1.0e-30;
 
+  /** Largest accepted declared reaction residual, and neutral log-fugacity difference for keeping an existing split. */
+  private static final double SPLIT_TOLERANCE = 1.0e-6;
+
   /** The thermodynamic system. */
   private SystemInterface system;
+
+  /** Standard potentials supplied by the thermodynamic model, shared by all solutions of this flash. */
+  private transient ReactionStandardState standardState;
+
+  /** Standard state supplied by an energy flash of the same system, or null. */
+  private transient ReactionStandardState sharedStandardState;
 
   /** The formula matrix (element-component mapping). */
   private FormulaMatrix formulaMatrix;
@@ -93,6 +121,12 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
 
   /** Whether the flash converged. */
   private boolean converged;
+
+  /** Extent of the stability check of the last solution. */
+  private ReactiveStabilityStatus stabilityStatus = ReactiveStabilityStatus.NOT_TESTED;
+
+  /** Reason why the last flash failed, or an empty text. */
+  private String failureReason = "";
 
   /** Total iterations used. */
   private int totalIterations;
@@ -152,6 +186,9 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
     if (ReactiveMegFlash.appliesTo(system) || ReactiveElectrolyteCPAMMFlash.appliesTo(system)) {
       SystemInterface feed = system;
       boolean cpamm = ReactiveElectrolyteCPAMMFlash.appliesTo(feed);
+      // The solution runs on a copy, so it needs a standard state of that copy.
+      ReactionStandardState shared = sharedStandardState;
+      sharedStandardState = null;
       try {
         converged = false;
         Consumer<SystemInterface> candidateSolver = candidate -> {
@@ -167,14 +204,21 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
         } else {
           ReactiveMegFlash.solve(feed, candidateSolver);
         }
+        standardState = feed.createReactionStandardState(formulaMatrix.getReactiveSpecies());
       } catch (RuntimeException failure) {
         converged = false;
         throw failure;
       } finally {
         system = feed;
+        sharedStandardState = shared;
       }
       return;
     }
+    stabilityStatus = ReactiveStabilityStatus.NOT_TESTED;
+    failureReason = "";
+    standardState = null;
+    double[] ionicFeed = null;
+    int phaseLimit = system.getMaxNumberOfPhases();
     try {
       // Resolve effective maxPhases: prefer user-set value, fall back to system
       int effectiveMaxPhases = userMaxPhases > 0 ? userMaxPhases : system.getMaxNumberOfPhases();
@@ -198,6 +242,8 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       if (useChemicalReactionInit) {
         int ncBefore = system.getPhase(0).getNumberOfComponents();
         int savedMaxPhases = system.getMaxNumberOfPhases();
+        // Species are added to the slots below this limit, and init(0) reactivates the second one.
+        system.setMaxNumberOfPhases(Math.max(2, savedMaxPhases));
         system.chemicalReactionInit();
         int ncAfter = system.getPhase(0).getNumberOfComponents();
         if (ncAfter > ncBefore) {
@@ -219,17 +265,17 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       // Step 1: Build the formula matrix from component elemental composition
       formulaMatrix = new FormulaMatrix(system);
       numberOfReactions = formulaMatrix.getNumberOfIndependentReactions();
-      elementBalance = formulaMatrix.computeElementVector(getOverallMoles());
+      double[] feedMoles = getOverallMoles();
+      elementBalance = formulaMatrix.computeElementVector(feedMoles);
 
       logger.debug("ReactiveMultiphaseTPflash: " + formulaMatrix.getNumberOfComponents() + " components, "
           + formulaMatrix.getNumberOfElements() + " elements, " + numberOfReactions + " independent reactions");
 
-      if (numberOfReactions == 0) {
+      // Without reactions the balances fix the species amounts, but the phases of an ionic fluid are still solved
+      // below.
+      if (numberOfReactions == 0 && !formulaMatrix.hasIonicSpecies()) {
         // No chemical reactions - composition is fully determined by element balance.
-        // For systems with ionic species, init(1) may create multiple phases but
-        // the composition is still fully constrained (NR=0 means element balance
-        // uniquely determines all mole fractions). Mark as converged directly.
-        if (system.getNumberOfPhases() <= 1 || formulaMatrix.hasIonicSpecies()) {
+        if (system.getNumberOfPhases() <= 1) {
           logger.debug("No reactions: composition is at equilibrium (NR=0)");
           converged = true;
           return;
@@ -237,6 +283,27 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
         // For non-ionic multi-phase: fall back to standard VLE flash
         logger.debug("No independent reactions detected, running standard flash approach");
         runNonReactiveFlash();
+        return;
+      }
+
+      // The model supplies the standard potentials. Reject undefined ones before changing the phase split.
+      standardState = sharedStandardState != null && !useChemicalReactionInit ? sharedStandardState
+          : system.createReactionStandardState(formulaMatrix.getReactiveSpecies());
+      standardState.validate();
+
+      if (formulaMatrix.hasIonicSpecies()) {
+        String chargeProblem = ReactiveIonicFlashRecovery.findChargeProblem(system.getPhase(0), feedMoles);
+        if (!chargeProblem.isEmpty()) {
+          throw new IllegalStateException("No electroneutral phase can hold the feed: " + chargeProblem);
+        }
+        ionicFeed = feedMoles;
+        solveIonicFluid(effectiveMaxPhases, feedMoles);
+        placeGasFirst();
+        finalGibbsEnergy = computeGibbsEnergy();
+        if (!converged) {
+          failureReason = "No starting point gave a verified equilibrium";
+          logger.warn("ReactiveMultiphaseTPflash did not converge after {} total iterations", totalIterations);
+        }
         return;
       }
 
@@ -249,15 +316,12 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       // Electrolyte CPA init may create 2 phases internally, but if user wants
       // single-phase CE (maxPhases=1), we should not honour those spurious phases.
       if (effectiveMaxPhases > 1) {
-        initializeWithVLEFlash();
-      }
-
-      if (isTraceIonMultiphaseCase(effectiveMaxPhases)) {
-        converged = true;
-        totalIterations = 0;
-        equilibriumTotalMoles = system.getNumberOfMoles();
-        finalGibbsEnergy = computeGibbsEnergy();
-        return;
+        // Level-zero initialization leaves copies of the feed or empty slots, which are not a phase split.
+        if (hasDuplicatePhases() || !holdsFeed(feedMoles)) {
+          splitFrozenSpecies();
+        } else {
+          initializeWithVLEFlash();
+        }
       }
 
       // Enforce effectiveMaxPhases: electrolyte CPA init may have created extra phases
@@ -296,9 +360,9 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
           logger.debug("Phase-stable, solving single-phase CE");
           solveSinglePhaseChemicalEquilibrium();
           logger.debug("Single-phase CE done, converged=" + converged + " iters=" + totalIterations);
-          if (formulaMatrix.hasIonicSpecies()) {
-            // Preserve the established stability-based acceptance for the separate electrolyte path.
-            converged = true;
+          stabilityStatus = ReactiveStabilityStatus.NO_INSTABILITY_FOUND;
+          if (!converged) {
+            failureReason = "The single-phase chemical equilibrium did not converge";
           }
           return;
         }
@@ -319,7 +383,7 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       for (int outerIter = 0; outerIter < MAX_OUTER_ITER; outerIter++) {
         logger.debug("Outer iter " + outerIter + " np=" + system.getNumberOfPhases());
         // Step 4a: Solve the multiphase modified RAND system
-        ModifiedRANDSolver randSolver = new ModifiedRANDSolver(system, formulaMatrix);
+        ModifiedRANDSolver randSolver = new ModifiedRANDSolver(system, formulaMatrix, standardState);
         randSolver.setElementBalance(elementBalance);
         randSolver.setUseDIIS(this.useDIIS);
         boolean randConverged = randSolver.solve();
@@ -330,11 +394,14 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
             + randSolver.getFinalResidual());
 
         if (!randConverged) {
+          if (removeNegligiblePhases() || mergeIdenticalPhases()) {
+            continue; // Solve again with the remaining phases.
+          }
           logger.warn("Modified RAND solver did not converge at outer iteration " + outerIter);
           // Accept near-converged multi-phase solutions to prevent outer loop
           // from restarting and overshooting a good solution
-          if (system.getNumberOfPhases() > 1 && randSolver.getFinalResidual() < 5.0e-3
-              && randSolver.getFinalElementResidual() < 1.0e-8) {
+          if (system.getNumberOfPhases() > 1 && !randSolver.hasUndefinedFugacity()
+              && randSolver.getFinalResidual() < 5.0e-3 && randSolver.getFinalElementResidual() < 1.0e-8) {
             converged = true;
             logger.info("Accepted near-converged (residual=" + randSolver.getFinalResidual() + ")");
             break;
@@ -342,7 +409,7 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
         }
 
         // Preserve the accepted overall inventory before dropping a vanishing phase changes the indices.
-        if (randConverged && !formulaMatrix.hasIonicSpecies() && system.getNumberOfPhases() > 1) {
+        if (randConverged && system.getNumberOfPhases() > 1) {
           for (int j = 0; j < system.getNumberOfPhases(); j++) {
             if (system.getBeta(j) < MIN_PHASE_FRACTION) {
               randSolver.publishNeutralAmounts();
@@ -374,6 +441,7 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
 
           if (!stillUnstable) {
             converged = true;
+            stabilityStatus = ReactiveStabilityStatus.NO_INSTABILITY_FOUND;
             logger.debug("CONVERGED (stable after RAND)");
             break;
           }
@@ -382,11 +450,14 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
           List<double[]> newTrials = recheck.getUnstableTrialCompositions();
           if (!newTrials.isEmpty()) {
             int phasesBefore = system.getNumberOfPhases();
-            addTrialPhases(newTrials);
+            if (!addTrialPhases(newTrials)) {
+              break;
+            }
             if (system.getNumberOfPhases() == phasesBefore) {
               // Could not add phase (maxPhases reached) — accept current CE
               // as converged
               converged = true;
+              stabilityStatus = ReactiveStabilityStatus.UNSTABLE_AT_PHASE_LIMIT;
               logger.debug("CONVERGED (maxPhases reached)");
               break;
             }
@@ -413,6 +484,7 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       finalGibbsEnergy = computeGibbsEnergy();
 
       if (!converged) {
+        failureReason = "The modified RAND iteration did not converge";
         logger.warn("ReactiveMultiphaseTPflash did not converge after " + totalIterations + " total iterations");
       } else {
         logger.debug("ReactiveMultiphaseTPflash converged: " + system.getNumberOfPhases() + " phases, "
@@ -421,7 +493,15 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
 
     } catch (Exception ex) {
       converged = false;
+      failureReason = String.valueOf(ex.getMessage());
       logger.error("ReactiveMultiphaseTPflash failed: " + ex.getMessage(), ex);
+    } finally {
+      if (!converged) {
+        stabilityStatus = ReactiveStabilityStatus.NOT_TESTED;
+        if (ionicFeed != null) {
+          returnFeed(system, ionicFeed, phaseLimit);
+        }
+      }
     }
   }
 
@@ -684,18 +764,28 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
   }
 
   /**
-   * Detect multiphase electrolyte cases where all ionic species are only trace products. In this limit the
-   * chemical-equilibrium correction has negligible effect on the phase split, while the full RAND solve can spend
-   * thousands of iterations polishing near-zero ion amounts.
+   * Check for two active phases with the same composition. Level-zero initialization creates such copies. They meet
+   * every equilibrium condition without describing a phase split.
    *
-   * @param effectiveMaxPhases maximum phases allowed for this flash
-   * @return true when the current VLE state is already sufficient
+   * @return true if two active phases are identical
    */
-  private boolean isTraceIonMultiphaseCase(int effectiveMaxPhases) {
-    if (effectiveMaxPhases < 2 || system.getNumberOfPhases() < 2 || formulaMatrix == null
-        || !formulaMatrix.hasIonicSpecies()) {
-      return false;
+  private boolean hasDuplicatePhases() {
+    for (int j = 1; j < system.getNumberOfPhases(); j++) {
+      for (int k = 0; k < j; k++) {
+        if (sameComposition(system.getPhase(j), system.getPhase(k))) {
+          return true;
+        }
+      }
     }
+    return false;
+  }
+
+  /**
+   * Check that the ions are present only in trace amounts.
+   *
+   * @return true when the summed ion mole fraction of the feed is below 1e-8
+   */
+  private boolean hasOnlyTraceIons() {
     double ionZTotal = 0.0;
     for (int i = 0; i < system.getPhase(0).getNumberOfComponents(); i++) {
       if (system.getPhase(0).getComponent(i).getIonicCharge() != 0 || system.getPhase(0).getComponent(i).isIsIon()) {
@@ -703,6 +793,509 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       }
     }
     return ionZTotal < 1.0e-8;
+  }
+
+  /**
+   * Solve a fluid with ions from a sequence of starting points until one gives a verified equilibrium.
+   *
+   * <p>
+   * The order is: the present split, an estimated split with all ions in an aqueous phase, one gas, one liquid, and the
+   * split of an ordinary TP flash at fixed species amounts. Every route ends with the same convergence and stability
+   * checks.
+   * </p>
+   *
+   * @param maxPhases maximum number of phases
+   * @param feedMoles overall feed amounts in mol
+   */
+  private void solveIonicFluid(int maxPhases, double[] feedMoles) {
+    if (maxPhases == 1) {
+      system.setMaxNumberOfPhases(1);
+      system.setNumberOfPhases(1);
+      system.init(0);
+      // init(0) can restore the default limit and reactivate the second phase slot.
+      system.setMaxNumberOfPhases(1);
+      system.setNumberOfPhases(1);
+      if (system.getAqueousPhaseSlot() == 0) {
+        selectStableHomogeneousRoot();
+      } else if (isMainlyWater()) {
+        selectSinglePhase(feedMoles, system.getAqueousPhaseSlot(), PhaseType.LIQUID);
+      } else {
+        // The equation of the aqueous phase describes only water-rich liquids.
+        selectSinglePhase(feedMoles, 0, PhaseType.GAS);
+        if (!isGasWithoutIonicChemistry()) {
+          throw new IllegalStateException("One phase of " + system.getClass().getSimpleName()
+              + " cannot hold this feed, because water is not its main component");
+        }
+      }
+      if (isGasWithoutIonicChemistry()) {
+        acceptWithoutSolution();
+      } else {
+        // The caller asks for the speciation of this phase, so its stability is not tested.
+        solveSinglePhaseChemicalEquilibrium();
+      }
+      return;
+    }
+    boolean split = system.getNumberOfPhases() > 1 && !hasDuplicatePhases() && holdsFeed(feedMoles);
+    if (split && hasOnlyTraceIons() && standardState.hasDeclaredReactions() && !hasWaterOutsideAqueousPhase()
+        && isEquilibratedSplit()) {
+      acceptWithoutSolution();
+      return;
+    }
+    if (split && solvePhaseSplit(maxPhases)) {
+      return;
+    }
+    if (estimateAqueousSplit(feedMoles) && solvePhaseSplit(maxPhases)) {
+      return;
+    }
+    if (hasOnlyTraceIons() && acceptStableGas(feedMoles)) {
+      return;
+    }
+    if (acceptStableLiquid(feedMoles)) {
+      return;
+    }
+    // The ordinary flash can be a thousand times slower than the routes above, so it comes last.
+    restoreFeed(system, feedMoles);
+    splitFrozenSpecies();
+    if (holdsFeed(feedMoles)) {
+      if (system.getNumberOfPhases() == 1) {
+        selectStableHomogeneousRoot();
+        if (isGasWithoutIonicChemistry()) {
+          acceptWithoutSolution();
+          return;
+        }
+      }
+      if (solvePhaseSplit(maxPhases)) {
+        return;
+      }
+    }
+    converged = false;
+  }
+
+  /**
+   * Test whether the feed is one stable liquid. The reactions can consume a gas or oil phase, for example carbon
+   * dioxide absorbed by caustic.
+   *
+   * @param feedMoles overall feed amounts in mol
+   * @return true if the liquid is at chemical equilibrium and stable
+   */
+  private boolean acceptStableLiquid(double[] feedMoles) {
+    selectSinglePhase(feedMoles, system.getAqueousPhaseSlot(), PhaseType.LIQUID);
+    solveSinglePhaseChemicalEquilibrium();
+    if (converged) {
+      ReactiveStabilityAnalysis stability = new ReactiveStabilityAnalysis(system, formulaMatrix);
+      stability.setEquilibrated(true);
+      converged = !stability.run();
+      stabilityStatus = ReactiveStabilityStatus.NO_INSTABILITY_FOUND;
+      if (!converged) {
+        logger.warn("The homogeneous electrolyte solution is unstable and no phase split converged");
+      }
+    }
+    return converged;
+  }
+
+  /**
+   * Move a gas that was found after the liquids to the first position. {@code SystemInterface.init} labels a gas in any
+   * other position as oil. Only the order of the phases changes, not their composition, amount or volume root.
+   */
+  private void placeGasFirst() {
+    if (system.getPhase(0).getType() == PhaseType.GAS) {
+      return;
+    }
+    int ionicPhase = standardState.findIonicPhase();
+    int gas = 0;
+    double largestRatio = GAS_VOLUME_RATIO;
+    for (int j = 1; j < system.getNumberOfPhases(); j++) {
+      double ratio = j == ionicPhase ? 0.0 : system.getPhase(j).getVolume() / system.getPhase(j).getB();
+      if (ratio > largestRatio) {
+        largestRatio = ratio;
+        gas = j;
+      }
+    }
+    if (gas > 0) {
+      int first = system.getPhaseIndex(0);
+      system.setPhaseIndex(0, system.getPhaseIndex(gas));
+      system.setPhaseIndex(gas, first);
+      system.init(1);
+    }
+  }
+
+  /**
+   * Put the whole feed in one phase.
+   *
+   * @param feedMoles overall feed amounts in mol
+   * @param slot storage slot of the phase equation
+   * @param type volume root
+   */
+  private void selectSinglePhase(double[] feedMoles, int slot, PhaseType type) {
+    system.setNumberOfPhases(1);
+    system.setPhaseIndex(0, slot);
+    restoreFeed(system, feedMoles);
+    system.setNumberOfPhases(1);
+    system.setPhaseIndex(0, slot);
+    system.setPhaseType(0, type);
+    system.setBeta(0, 1.0);
+    system.init(1);
+  }
+
+  /**
+   * Test whether a feed with traces of ions is one stable gas. Ions need a liquid, so the gas has no ionic chemistry.
+   *
+   * @param feedMoles overall feed amounts in mol
+   * @return true if the gas is stable and was accepted
+   */
+  private boolean acceptStableGas(double[] feedMoles) {
+    selectSinglePhase(feedMoles, 0, PhaseType.GAS);
+    if (hasWaterOutsideAqueousPhase()) {
+      return false;
+    }
+    if (standardState.hasDeclaredReactions() || numberOfReactions == 0) {
+      if (!isGasWithoutIonicChemistry()) {
+        return false;
+      }
+    } else {
+      solveSinglePhaseChemicalEquilibrium();
+      if (!converged) {
+        return false;
+      }
+    }
+    ReactiveStabilityAnalysis stability = new ReactiveStabilityAnalysis(system, formulaMatrix);
+    stability.setEquilibrated(true);
+    converged = !stability.run();
+    stabilityStatus = ReactiveStabilityStatus.NO_INSTABILITY_FOUND;
+    equilibriumTotalMoles = system.getNumberOfMoles();
+    return converged;
+  }
+
+  /**
+   * Check whether water is more than half of the feed.
+   *
+   * @return true for a water-rich feed
+   */
+  private boolean isMainlyWater() {
+    int water = standardState.getWaterIndex();
+    return water >= 0 && system.getPhase(0).getComponent(water).getz() > 0.5;
+  }
+
+  /**
+   * Check for liquid water described by the equation of the gas. A hybrid model describes the aqueous phase with
+   * another equation, so the energies of the two forms of water cannot be compared, and only the aqueous phase is
+   * valid.
+   *
+   * @return true if a phase outside the aqueous slot is a liquid that consists mainly of water
+   */
+  private boolean hasWaterOutsideAqueousPhase() {
+    int slot = system.getAqueousPhaseSlot();
+    int water = standardState.getWaterIndex();
+    if (slot == 0 || water < 0) {
+      return false;
+    }
+    for (int j = 0; j < system.getNumberOfPhases(); j++) {
+      PhaseInterface phase = system.getPhase(j);
+      if (system.getPhaseIndex(j) != slot && phase.getComponent(water).getx() > 0.5
+          && phase.getVolume() < GAS_VOLUME_RATIO * phase.getB()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Accept the present state, which already satisfies all equilibrium conditions. */
+  private void acceptWithoutSolution() {
+    converged = true;
+    totalIterations = 0;
+    equilibriumTotalMoles = system.getNumberOfMoles();
+  }
+
+  /**
+   * Alternate between the modified RAND solution and changes of the phase set for a fluid with ions.
+   *
+   * @param maxPhases maximum number of phases
+   * @return true if the present phases are at verified equilibrium and stable
+   */
+  private boolean solvePhaseSplit(int maxPhases) {
+    converged = false;
+    for (int outerIter = 0; outerIter < MAX_OUTER_ITER && !converged; outerIter++) {
+      ModifiedRANDSolver randSolver = new ModifiedRANDSolver(system, formulaMatrix, standardState);
+      randSolver.setElementBalance(elementBalance);
+      randSolver.setUseDIIS(this.useDIIS);
+      boolean solved = randSolver.solve();
+      totalIterations += randSolver.getIterationsUsed();
+      equilibriumTotalMoles = randSolver.getTotalMoles();
+      this.solver = randSolver;
+      if (!solved && randSolver.getFinalElementResidual() > DIVERGED_RESIDUAL) {
+        return false; // The state is too far from the feed to continue from it.
+      }
+      if (removeNegligiblePhases() || mergeIdenticalPhases()) {
+        if (standardState.findIonicPhase() < 0) {
+          return false; // The aqueous phase disappeared, and with it the place for the ions.
+        }
+        continue;
+      }
+      if (!solved || hasDuplicatePhases() || hasWaterOutsideAqueousPhase()) {
+        return false;
+      }
+      if (!standardState.isDeclaredEquilibrium(SPLIT_TOLERANCE)) {
+        // Molality constants depend on the water fraction. Repeat with reaction data taken at the new state.
+        continue;
+      }
+      if (system.getNumberOfPhases() >= maxPhases) {
+        converged = true;
+        stabilityStatus = ReactiveStabilityStatus.NOT_TESTED;
+        break;
+      }
+      ReactiveStabilityAnalysis stability = new ReactiveStabilityAnalysis(system, formulaMatrix);
+      stability.setEquilibrated(true);
+      if (stability.run()) {
+        int phasesBefore = system.getNumberOfPhases();
+        if (!addTrialPhases(stability.getUnstableTrialCompositions())) {
+          return false;
+        }
+        if (system.getNumberOfPhases() > phasesBefore) {
+          system.setPhaseType(phasesBefore, stability.getMostUnstableRoot());
+          system.init(1);
+        }
+        // The phase limit of the system can be lower than that of the flash.
+        converged = system.getNumberOfPhases() == phasesBefore;
+        stabilityStatus = ReactiveStabilityStatus.UNSTABLE_AT_PHASE_LIMIT;
+      } else {
+        converged = true;
+        stabilityStatus = ReactiveStabilityStatus.NO_INSTABILITY_FOUND;
+      }
+    }
+    return converged;
+  }
+
+  /**
+   * Estimate a split with water, ions and polar low-volatile solvents in an aqueous phase and all other species in a
+   * second phase. The modified RAND solution moves the species from there, so only the character of the phases matters.
+   *
+   * @param feedMoles overall feed amounts in mol
+   * @return false when the feed has no water or nothing to put in a second phase
+   */
+  private boolean estimateAqueousSplit(double[] feedMoles) {
+    int water = standardState.getWaterIndex();
+    if (water < 0 || system.getMaxNumberOfPhases() < 2) {
+      return false;
+    }
+    int nc = feedMoles.length;
+    double waterVolatility = getWilsonFactor(water);
+    boolean[] dissolved = new boolean[nc];
+    double total = 0.0;
+    double second = 0.0;
+    for (int i = 0; i < nc; i++) {
+      total += feedMoles[i];
+      dissolved[i] = i == water || formulaMatrix.isIon(i)
+          || !system.getPhase(0).getComponent(i).isHydrocarbon() && getWilsonFactor(i) < waterVolatility;
+      second += dissolved[i] ? 0.0 : feedMoles[i];
+    }
+    if (!(second > ESTIMATE_LIMIT * total) || !(feedMoles[water] > ESTIMATE_LIMIT * total)) {
+      return false;
+    }
+    restoreFeed(system, feedMoles);
+    double[][] moles = new double[2][nc];
+    for (int i = 0; i < nc; i++) {
+      double aqueous = dissolved[i] ? feedMoles[i]
+          : Math.min(0.5 * feedMoles[i], ESTIMATED_SOLUBILITY * feedMoles[water] * feedMoles[i] / second);
+      moles[1][i] = aqueous;
+      moles[0][i] = feedMoles[i] - aqueous;
+    }
+    double vapor = Math.min(0.5 * feedMoles[water], Math.min(waterVolatility, 1.0) * second);
+    moles[0][water] = vapor;
+    moles[1][water] -= vapor;
+    system.setNumberOfPhases(2);
+    system.setPhaseType(0, PhaseType.GAS);
+    system.setPhaseType(1, PhaseType.LIQUID);
+    for (int j = 0; j < 2; j++) {
+      double sum = 0.0;
+      for (int i = 0; i < nc; i++) {
+        sum += moles[j][i];
+      }
+      system.setBeta(j, sum / total);
+      for (int i = 0; i < nc; i++) {
+        system.getPhase(j).getComponent(i).setx(Math.max(moles[j][i] / sum, MIN_MOLES));
+      }
+    }
+    system.init(1);
+    double gasGibbsEnergy = computeGibbsEnergy();
+    system.setPhaseType(0, PhaseType.LIQUID);
+    system.init(1);
+    // Both types give the same root for a gas without liquid root. Keep the gas type, which finds it directly.
+    if (!(computeGibbsEnergy() < gasGibbsEnergy - ROOT_TOLERANCE)) {
+      system.setPhaseType(0, PhaseType.GAS);
+      system.init(1);
+    }
+    return true;
+  }
+
+  /**
+   * Get the Wilson estimate of the equilibrium factor of a species.
+   *
+   * @param component component index
+   * @return vapor pressure estimate divided by the system pressure
+   */
+  private double getWilsonFactor(int component) {
+    double critical = system.getPhase(0).getComponent(component).getTC();
+    return system.getPhase(0).getComponent(component).getPC() / system.getPressure()
+        * Math.exp(5.373 * (1.0 + system.getPhase(0).getComponent(component).getAcentricFactor())
+            * (1.0 - critical / system.getTemperature()));
+  }
+
+  /**
+   * Set the overall amounts of all active phases back to the feed after an unsuccessful solution.
+   *
+   * @param system fluid to restore
+   * @param feedMoles overall feed amounts in mol
+   */
+  private static void restoreFeed(SystemInterface system, double[] feedMoles) {
+    double total = 0.0;
+    for (double moles : feedMoles) {
+      total += moles;
+    }
+    system.setTotalNumberOfMoles(total);
+    // An inactive phase slot also holds overall amounts, which are used when the phase returns.
+    for (PhaseInterface phase : system.getPhases()) {
+      if (phase != null && phase.getNumberOfComponents() == feedMoles.length) {
+        for (int i = 0; i < feedMoles.length; i++) {
+          phase.getComponent(i).setNumberOfmoles(feedMoles[i]);
+          phase.getComponent(i).setz(feedMoles[i] / total);
+        }
+      }
+    }
+    system.setNumberOfPhases(Math.min(2, system.getMaxNumberOfPhases()));
+    for (int j = 0; j < system.getNumberOfPhases(); j++) {
+      system.setPhaseIndex(j, j);
+      for (int i = 0; i < feedMoles.length; i++) {
+        system.getPhase(j).getComponent(i).setx(feedMoles[i] / total);
+      }
+    }
+  }
+
+  /**
+   * Leave the fluid with its feed after a failed flash. The solver changes the species amounts while it iterates, and a
+   * later flash would otherwise converge for another feed.
+   *
+   * @param system fluid to restore
+   * @param feedMoles overall feed amounts in mol
+   * @param phaseLimit maximum number of phases before the flash
+   */
+  static void returnFeed(SystemInterface system, double[] feedMoles, int phaseLimit) {
+    system.setMaxNumberOfPhases(phaseLimit);
+    restoreFeed(system, feedMoles);
+    system.init(0);
+    // init(0) can restore the default limit and reactivate the second phase slot.
+    system.setMaxNumberOfPhases(phaseLimit);
+    if (phaseLimit == 1) {
+      system.setNumberOfPhases(1);
+    }
+    system.init(1);
+  }
+
+  /**
+   * Check that the active phases hold the elements and the charge of the feed.
+   *
+   * @param feedMoles overall feed amounts in mol
+   * @return true when phase fractions and compositions reproduce the feed
+   */
+  private boolean holdsFeed(double[] feedMoles) {
+    if (!hasPhaseSplit()) {
+      return false;
+    }
+    double total = 0.0;
+    for (double moles : feedMoles) {
+      total += moles;
+    }
+    double[] amounts = new double[feedMoles.length];
+    for (int j = 0; j < system.getNumberOfPhases(); j++) {
+      for (int i = 0; i < amounts.length; i++) {
+        amounts[i] += total * system.getBeta(j) * system.getPhase(j).getComponent(i).getx();
+      }
+    }
+    double[] held = formulaMatrix.computeElementVector(amounts);
+    for (int k = 0; k < held.length; k++) {
+      if (!(Math.abs(held[k] - elementBalance[k]) <= SPLIT_TOLERANCE * total)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Check whether the active phases hold a phase split. Level-zero initialization instead leaves copies of the feed,
+   * each with a phase fraction of one.
+   *
+   * @return true when the active phase fractions sum to one
+   */
+  private boolean hasPhaseSplit() {
+    double betaSum = 0.0;
+    for (int j = 0; j < system.getNumberOfPhases(); j++) {
+      betaSum += system.getBeta(j);
+    }
+    return Math.abs(betaSum - 1.0) <= 1.0e-8;
+  }
+
+  /**
+   * Start from an ordinary TP flash at fixed species amounts. Two copies of the feed are a trivial stationary point
+   * without salt, and with salt they hold the ions in a mixture far from the aqueous phase.
+   */
+  private void splitFrozenSpecies() {
+    boolean chemicalSystem = system.isChemicalSystem();
+    system.isChemicalSystem(false);
+    try {
+      new TPflash(system).run();
+    } finally {
+      system.isChemicalSystem(chemicalSystem);
+    }
+    system.init(1);
+  }
+
+  /**
+   * Check that the existing split satisfies the phase and declared reaction conditions, so it can be returned
+   * unchanged.
+   *
+   * @return true when neutral fugacities are equal and every declared reaction is at equilibrium
+   */
+  private boolean isEquilibratedSplit() {
+    for (int i = 0; i < formulaMatrix.getNumberOfComponents(); i++) {
+      if (formulaMatrix.isIon(i) || !(system.getPhase(0).getComponent(i).getz() > MIN_MOLES)) {
+        continue;
+      }
+      double reference = Math.log(system.getPhase(0).getFugacity(i));
+      for (int j = 1; j < system.getNumberOfPhases(); j++) {
+        if (!(Math.abs(Math.log(system.getPhase(j).getFugacity(i)) - reference) <= SPLIT_TOLERANCE)) {
+          return false;
+        }
+      }
+    }
+    return standardState.isDeclaredEquilibrium(SPLIT_TOLERANCE);
+  }
+
+  /**
+   * Check for a gas in which no declared reaction can take place. Ions need a liquid, so a gas with trace ions is
+   * already at equilibrium when every declared reaction involves an ion.
+   *
+   * @return true when the single phase is a gas and all declared reactions are ionic
+   */
+  private boolean isGasWithoutIonicChemistry() {
+    return system.getPhase(0).getType() == PhaseType.GAS && hasOnlyTraceIons()
+        && (numberOfReactions == 0 || standardState.hasOnlyIonicReactions());
+  }
+
+  /**
+   * Select the volume root with the lower Gibbs energy for a homogeneous ionic fluid. Level-zero initialization can
+   * leave liquid water on its metastable gas root, where the ions are excluded and their charge and elements are lost.
+   */
+  private void selectStableHomogeneousRoot() {
+    if (system.getPhase(0).getType() != PhaseType.GAS) {
+      return;
+    }
+    double gasGibbsEnergy = computeGibbsEnergy();
+    system.setPhaseType(0, PhaseType.LIQUID);
+    system.init(1);
+    // Both types give the same root for a gas without liquid root. Keep the gas type, which finds it directly.
+    if (!(computeGibbsEnergy() < gasGibbsEnergy - ROOT_TOLERANCE)) {
+      system.setPhaseType(0, PhaseType.GAS);
+      system.init(1);
+    }
   }
 
   /**
@@ -714,11 +1307,18 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
     }
     system.init(1);
 
-    ModifiedRANDSolver ceSolver = new ModifiedRANDSolver(system, formulaMatrix);
-    ceSolver.setElementBalance(elementBalance);
-    ceSolver.setUseDIIS(this.useDIIS);
-    converged = ceSolver.solve();
-    totalIterations += ceSolver.getIterationsUsed();
+    ModifiedRANDSolver ceSolver;
+    int attempt = 0;
+    do {
+      // Molality constants depend on the water fraction, so reaction data are taken again at the new state
+      ceSolver = new ModifiedRANDSolver(system, formulaMatrix, standardState);
+      ceSolver.setElementBalance(elementBalance);
+      ceSolver.setUseDIIS(this.useDIIS);
+      converged = ceSolver.solve();
+      totalIterations += ceSolver.getIterationsUsed();
+      attempt++;
+    } while (converged && !standardState.isDeclaredEquilibrium(SPLIT_TOLERANCE) && attempt < MAX_OUTER_ITER);
+    converged = converged && standardState.isDeclaredEquilibrium(SPLIT_TOLERANCE);
     equilibriumTotalMoles = ceSolver.getTotalMoles();
     this.solver = ceSolver;
     if (converged) {
@@ -773,6 +1373,17 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
         || Math.abs(first.getZ() - second.getZ()) > 1e-8) {
       return false;
     }
+    return sameComposition(first, second);
+  }
+
+  /**
+   * Compare the compositions of two phases.
+   *
+   * @param first first phase
+   * @param second second phase
+   * @return true when all mole fractions agree
+   */
+  private boolean sameComposition(PhaseInterface first, PhaseInterface second) {
     for (int i = 0; i < first.getNumberOfComponents(); i++) {
       if (Math.abs(first.getComponent(i).getx() - second.getComponent(i).getx()) > 1e-8) {
         return false;
@@ -792,21 +1403,22 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
    * </p>
    *
    * @param trialCompositions list of trial phase compositions (mole fractions)
+   * @return false when the new phase could not be evaluated; the phase limit is not a failure
    */
-  private void addTrialPhases(List<double[]> trialCompositions) {
+  private boolean addTrialPhases(List<double[]> trialCompositions) {
     int nc = system.getPhase(0).getNumberOfComponents();
 
     // Add at most one new phase at a time (safer convergence)
     // Use the most unstable trial
     if (trialCompositions.isEmpty()) {
-      return;
+      return true;
     }
 
     // Check if we can add more phases
     int currentPhases = system.getNumberOfPhases();
     if (currentPhases >= system.getMaxNumberOfPhases()) {
       logger.debug("Cannot add trial phase: already at max phases (" + currentPhases + ")");
-      return;
+      return true;
     }
 
     double[] trial = trialCompositions.get(0); // most unstable already sorted
@@ -814,6 +1426,10 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
     // Increment phase count and set the new phase as a clone of phase 0
     // Note: system.addPhase() only increments the counter — it does NOT
     // create a phase object. We must clone an existing phase.
+    double[] fractions = new double[currentPhases];
+    for (int j = 0; j < currentPhases; j++) {
+      fractions[j] = system.getBeta(j);
+    }
     system.addPhase();
     int newPhaseIdx = system.getNumberOfPhases() - 1;
 
@@ -835,10 +1451,16 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       system.normalizeBeta();
 
       system.init(1);
+      return true;
     } catch (Exception ex) {
       logger.warn("Failed to initialize new trial phase: " + ex.getMessage());
       // Revert the phase addition
       system.setNumberOfPhases(currentPhases);
+      for (int j = 0; j < currentPhases; j++) {
+        system.setBeta(j, fractions[j]);
+      }
+      system.init(1);
+      return false;
     }
   }
 
@@ -849,11 +1471,12 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
    */
   private boolean removeNegligiblePhases() {
     boolean removed = false;
+    double minimumFraction = ModifiedRANDSolver.getMinimumPhaseFraction(formulaMatrix.hasIonicSpecies());
     for (int j = system.getNumberOfPhases() - 1; j >= 0; j--) {
       if (system.getNumberOfPhases() <= 1) {
         break; // Keep at least one phase
       }
-      if (system.getBeta(j) < MIN_PHASE_FRACTION) {
+      if (system.getBeta(j) < minimumFraction) {
         system.removePhaseKeepTotalComposition(j);
         removed = true;
         logger.debug("Removed phase " + j + " (negligible fraction)");
@@ -864,6 +1487,27 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       system.init(1);
     }
     return removed;
+  }
+
+  /**
+   * Merge phases that are identical, since only their total amount is determined.
+   *
+   * @return true if two phases were merged
+   */
+  private boolean mergeIdenticalPhases() {
+    for (int j = system.getNumberOfPhases() - 1; j > 0; j--) {
+      for (int k = 0; k < j; k++) {
+        if (ModifiedRANDSolver.isSamePhase(system.getPhase(j), system.getPhase(k))) {
+          double fraction = system.getBeta(j) + system.getBeta(k);
+          system.removePhaseKeepTotalComposition(j);
+          system.setBeta(k, fraction);
+          system.normalizeBeta();
+          system.init(1);
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /**
@@ -902,12 +1546,57 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
   }
 
   /**
-   * Check if the flash converged.
+   * Reuse the standard state of an earlier flash of the same system, for example inside a temperature loop.
+   *
+   * @param standardState standard state of the same system and species
+   */
+  void setStandardState(ReactionStandardState standardState) {
+    sharedStandardState = standardState;
+  }
+
+  /**
+   * Check if the flash converged. For an ionic fluid with initialized reactions and a liquid phase, this includes
+   * {@code |ln(Q/K)| <= 1e-6} for every reaction. It does not certify global phase stability.
+   *
+   * <p>
+   * True means that the solver met its residual tolerances for the returned phases. It is a local statement: the state
+   * satisfies the element, charge and equal chemical-potential conditions, but it is not proven to be the global Gibbs
+   * minimum. The returned state must not be used when this method gives false. A fluid with ions then holds its feed
+   * again, without a phase split.
+   * </p>
    *
    * @return true if converged
    */
   public boolean isConverged() {
     return converged;
+  }
+
+  /**
+   * Get the extent of the stability check. It does not certify the global Gibbs energy minimum.
+   *
+   * @return status of the last flash
+   */
+  public ReactiveStabilityStatus getStabilityStatus() {
+    return stabilityStatus;
+  }
+
+  /**
+   * Get the reason why the flash failed, for example an undefined reference state.
+   *
+   * @return reason, or an empty text for a converged flash
+   */
+  public String getFailureReason() {
+    return failureReason;
+  }
+
+  /**
+   * Get the standard state used by the last flash. {@link ReactionStandardState#getDescription()} lists the declared
+   * reactions, the reference solvent and the standard potentials needed to reproduce the result.
+   *
+   * @return standard state, or null when no reaction was solved
+   */
+  public ReactionStandardState getStandardState() {
+    return standardState;
   }
 
   /**
@@ -1021,6 +1710,10 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
     StringBuilder sb = new StringBuilder();
     sb.append("ReactiveMultiphaseTPflash Summary\n");
     sb.append("  Converged:    ").append(converged).append("\n");
+    if (!failureReason.isEmpty()) {
+      sb.append("  Failure:      ").append(failureReason).append("\n");
+    }
+    sb.append("  Stability:    ").append(stabilityStatus).append("\n");
     sb.append("  Iterations:   ").append(totalIterations).append("\n");
     sb.append("  NR (reactions): ").append(numberOfReactions).append("\n");
     sb.append("  Total moles:  ").append(equilibriumTotalMoles).append("\n");

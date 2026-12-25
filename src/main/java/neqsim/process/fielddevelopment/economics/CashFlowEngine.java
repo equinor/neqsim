@@ -631,21 +631,55 @@ public class CashFlowEngine implements Serializable {
     return value != null ? value : defaultValue;
   }
 
+  /**
+   * Adds up the depreciation in one calendar year for all investments made so far.
+   *
+   * <p>
+   * Each investment has its own schedule, which starts in the year of the investment. The tax model gives the amount
+   * for year 1, 2, 3 and so on of that schedule.
+   * </p>
+   *
+   * @param year calendar year
+   * @return depreciation in MUSD
+   */
   private double calculateDepreciation(int year) {
     double totalDepreciation = 0.0;
-    int depreciationYears = taxModel.getParameters().getDepreciationYears();
+    int lastDepreciationYear = lastYearOfDepreciationSchedule();
 
     for (Map.Entry<Integer, Double> entry : capexByYear.entrySet()) {
       int capexYear = entry.getKey();
       double capex = entry.getValue();
       int depYear = year - capexYear + 1;
 
-      if (depYear >= 1 && depYear <= depreciationYears) {
+      if (depYear >= 1 && depYear <= lastDepreciationYear) {
         totalDepreciation += taxModel.calculateDepreciation(capex, depYear);
       }
     }
 
     return totalDepreciation;
+  }
+
+  /**
+   * Finds how long the tax model must be asked for depreciation of one investment.
+   *
+   * <p>
+   * A declining balance takes a fixed share of what is left each year, so it never ends. Immediate expensing always
+   * happens in the first year. The number of depreciation years has a meaning only for the other methods, and is often
+   * zero for these two.
+   * </p>
+   *
+   * @return last year of the schedule, counted from the year of the investment as 1
+   */
+  private int lastYearOfDepreciationSchedule() {
+    FiscalParameters parameters = taxModel.getParameters();
+    switch (parameters.getDepreciationMethod()) {
+    case DECLINING_BALANCE:
+      return Integer.MAX_VALUE;
+    case IMMEDIATE:
+      return 1;
+    default:
+      return parameters.getDepreciationYears();
+    }
   }
 
   private double calculateUplift(int year) {
@@ -1201,6 +1235,25 @@ public class CashFlowEngine implements Serializable {
         total += cf.getTotalTax();
       }
       return total;
+    }
+
+    /**
+     * Gets the investment that is not yet depreciated when the project ends.
+     *
+     * <p>
+     * It is not deducted from any tax in this calculation. A declining balance always leaves something, and other
+     * methods do when the project is shorter than the depreciation period. Some countries let the owner deduct the rest
+     * when the field is closed. In that case the tax here is too high.
+     * </p>
+     *
+     * @return remaining balance in MUSD
+     */
+    public double getUndepreciatedCapex() {
+      double depreciated = 0.0;
+      for (AnnualCashFlow cf : annualCashFlows) {
+        depreciated += cf.getDepreciation();
+      }
+      return Math.max(0.0, totalCapex - depreciated);
     }
 
     /**

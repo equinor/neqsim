@@ -46,6 +46,12 @@ public abstract class ComponentEos extends Component implements ComponentEosInte
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Logarithm of the smallest number with full double precision. */
+  private static final double MIN_NORMAL_LOG = -708.0;
+
+  /** Last evaluated logarithmic fugacity coefficient, used when the coefficient is too small to be stored. */
+  private double underflowLogFugacity = 0.0;
+
   public double a = 1;
 
   public double b = 1;
@@ -427,8 +433,23 @@ public abstract class ComponentEos extends Component implements ComponentEosInte
   /** {@inheritDoc} */
   @Override
   public double fugcoef(PhaseInterface phase) {
-    fugacityCoefficient = Math.exp(calculateLogFugacityCoefficient(phase));
+    underflowLogFugacity = calculateLogFugacityCoefficient(phase);
+    fugacityCoefficient = Math.exp(underflowLogFugacity);
     return fugacityCoefficient;
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * Divalent ions can have a logarithm below -745, where the coefficient itself is zero in double precision. Neutral
+   * species keep negative infinity in that case, since the stability tests use it to skip a species in a trial phase.
+   * </p>
+   */
+  @Override
+  public double getLogFugacityCoefficient() {
+    boolean underflow = fugacityCoefficient < Double.MIN_NORMAL && underflowLogFugacity < MIN_NORMAL_LOG;
+    return underflow && getIonicCharge() != 0 ? underflowLogFugacity : Math.log(fugacityCoefficient);
   }
 
   /**

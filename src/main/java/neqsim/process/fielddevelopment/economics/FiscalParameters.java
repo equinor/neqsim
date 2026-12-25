@@ -117,7 +117,7 @@ public final class FiscalParameters implements Serializable {
 
   private final DepreciationMethod depreciationMethod;
 
-  /** Depreciation period in years (for straight-line). */
+  /** Depreciation period in years (not used for declining balance and immediate expensing). */
   private final int depreciationYears;
 
   /** Declining balance rate (for declining balance method). */
@@ -557,6 +557,14 @@ public final class FiscalParameters implements Serializable {
       return this;
     }
 
+    /**
+     * Sets how investments are depreciated.
+     *
+     * @param method depreciation method
+     * @param years depreciation period in years. It is not used for declining balance, which continues until the
+     * project ends, or for immediate expensing. For declining balance, set {@link #decliningBalanceRate(double)}
+     * @return this builder
+     */
     public Builder depreciation(DepreciationMethod method, int years) {
       this.depreciationMethod = method;
       this.depreciationYears = years;
@@ -568,6 +576,12 @@ public final class FiscalParameters implements Serializable {
       return this;
     }
 
+    /**
+     * Sets the share of the remaining balance that is depreciated each year.
+     *
+     * @param rate share per year, above 0 and not above 1
+     * @return this builder
+     */
     public Builder decliningBalanceRate(double rate) {
       this.decliningBalanceRate = rate;
       return this;

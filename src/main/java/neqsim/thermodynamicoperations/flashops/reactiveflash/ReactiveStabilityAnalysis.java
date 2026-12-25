@@ -5,6 +5,8 @@ import java.util.List;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseEosInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -54,6 +56,18 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
   /** Tangent plane distance threshold for instability detection. */
   private static final double TPD_THRESHOLD = -1.0e-8;
 
+  /** Compressibility below which a water-rich trial is a liquid. The phase label is not reliable for hybrid models. */
+  private static final double LIQUID_COMPRESSIBILITY = 0.3;
+
+  /** Relative difference in compressibility above which two phases have different volume roots. */
+  private static final double ROOT_DIFFERENCE = 0.1;
+
+  /** Water fraction above which a trial liquid is a water phase, whatever the composition of the brine. */
+  private static final double WATER_PHASE_FRACTION = 0.9;
+
+  /** Number of iterations between comparisons of a trial with the present phases. */
+  private static final int TRIVIAL_CHECK_INTERVAL = 5;
+
   /** Minimum moles to avoid log(0). */
   private static final double MIN_MOLES = 1.0e-30;
 
@@ -74,6 +88,15 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
 
   /** TPD values for each trial. */
   private List<Double> tpdValues;
+
+  /** True when the present phases are already at chemical and phase equilibrium. */
+  private boolean equilibrated = false;
+
+  /** Volume root of the first unstable trial. */
+  private PhaseType mostUnstableRoot = PhaseType.LIQUID;
+
+  /** Single-phase copy of the fluid used for all trial compositions. */
+  private transient SystemInterface trialSystem;
 
   /**
    * Constructor.
@@ -108,8 +131,11 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
     unstableTrialCompositions.clear();
     tpdValues.clear();
 
-    // Step 1: Solve homogeneous chemical equilibrium on the feed
-    solveHomogeneousChemicalEquilibrium();
+    // Step 1: Solve homogeneous chemical equilibrium on the feed. The phases of a converged ionic split are already at
+    // equilibrium. They define the tangent plane, and must not be overwritten by the homogeneous feed.
+    if (!equilibrated && (!formulaMatrix.hasIonicSpecies() || system.getNumberOfPhases() == 1)) {
+      solveHomogeneousChemicalEquilibrium();
+    }
 
     // Step 2: Compute reference chemical potentials from equilibrated feed
     computeReferencePotentials();
@@ -118,18 +144,78 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
     List<double[]> trialPhases = generateTrialPhases();
 
     // Step 4: Run stability test for each trial
+    boolean gasMissing = equilibrated && !hasGasPhase();
     for (double[] trial : trialPhases) {
-      double tpd = runStabilityTrial(trial);
+      PhaseType root = estimateRoot(trial);
+      double tpd = runStabilityTrial(trial, root);
+      if (gasMissing && root == PhaseType.LIQUID && tpd >= TPD_THRESHOLD) {
+        // Below its critical temperature a light species can still form a gas, for example carbon dioxide at 298 K.
+        gasMissing = false;
+        root = PhaseType.GAS;
+        tpd = runStabilityTrial(generateLightTrial(), root);
+      }
       if (tpd < TPD_THRESHOLD) {
         // Unstable - this trial composition represents a new phase
-        double[] equilibratedTrial = solveTrialChemicalEquilibrium(trial);
-        unstableTrialCompositions.add(equilibratedTrial);
-        tpdValues.add(tpd);
+        // A stationary trial of an equilibrated state is itself at reaction equilibrium with the present phases.
+        double[] start = equilibrated ? getTrialComposition() : solveTrialChemicalEquilibrium(trial);
+        int position = equilibrated && !tpdValues.isEmpty() && tpd < tpdValues.get(0) ? 0 : tpdValues.size();
+        unstableTrialCompositions.add(position, start);
+        if (position == 0) {
+          mostUnstableRoot = root;
+        }
+        tpdValues.add(position, tpd);
         logger.debug("ReactiveStabilityAnalysis: found unstable trial, TPD = " + tpd);
       }
     }
 
+    testAqueousPhase();
     return !unstableTrialCompositions.isEmpty();
+  }
+
+  /**
+   * Test for a missing aqueous phase of a hybrid model. The equation of the other phases need not have a liquid root
+   * for water, so this trial uses the equation of the aqueous phase.
+   */
+  private void testAqueousPhase() {
+    int slot = system.getAqueousPhaseSlot();
+    if (!equilibrated || slot == 0 || !system.getPhase(0).hasComponent("water")) {
+      return;
+    }
+    for (int j = 0; j < system.getNumberOfPhases(); j++) {
+      if (system.getPhaseIndex(j) == slot) {
+        return;
+      }
+    }
+    SystemInterface otherTrials = trialSystem;
+    trialSystem = createTrialSystem(slot);
+    double[] water = new double[nc];
+    java.util.Arrays.fill(water, 1.0e-12);
+    water[system.getPhase(0).getComponent("water").getComponentNumber()] = 1.0;
+    double tpd = runStabilityTrial(water, PhaseType.LIQUID);
+    if (tpd < TPD_THRESHOLD) {
+      unstableTrialCompositions.add(0, getTrialComposition());
+      tpdValues.add(0, tpd);
+      mostUnstableRoot = PhaseType.LIQUID;
+    }
+    trialSystem = otherTrials;
+  }
+
+  /**
+   * Create the single-phase copy used for trial phases.
+   *
+   * @param slot storage slot whose equation describes the trial phases of a hybrid model
+   * @return copy of the fluid with one phase
+   */
+  private SystemInterface createTrialSystem(int slot) {
+    SystemInterface copy = system.clone();
+    while (copy.getNumberOfPhases() > 1) {
+      copy.removePhaseKeepTotalComposition(copy.getNumberOfPhases() - 1);
+    }
+    if (system.getAqueousPhaseSlot() != 0) {
+      copy.setPhaseIndex(0, slot);
+      copy.setBeta(0, 1.0);
+    }
+    return copy;
   }
 
   /**
@@ -176,19 +262,50 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
    */
   private void computeReferencePotentials() {
     d = new double[nc];
-    PhaseInterface refPhase = system.getPhase(0);
     for (int i = 0; i < nc; i++) {
-      double xi = refPhase.getComponent(i).getx();
-      if (xi > MIN_MOLES) {
-        d[i] = Math.log(xi) + refPhase.getComponent(i).getLogFugacityCoefficient();
-      } else {
-        d[i] = -100.0; // effectively absent
+      if (system.getPhase(0).getComponent(i).getIonicCharge() != 0) {
+        d[i] = -1000.0; // Ions do not take part in phase equilibrium
+        continue;
       }
-      // Ions don't participate in phase equilibrium
-      if (refPhase.getComponent(i).getIonicCharge() != 0) {
-        d[i] = -1000.0;
+      // All present phases share the potential. The phase richest in a species gives the most accurate value.
+      double richest = MIN_MOLES;
+      d[i] = -100.0; // effectively absent
+      for (int j = 0; j < (equilibrated ? system.getNumberOfPhases() : 1); j++) {
+        double xi = system.getPhase(j).getComponent(i).getx();
+        if (xi > richest) {
+          richest = xi;
+          d[i] = Math.log(xi) + system.getPhase(j).getComponent(i).getLogFugacityCoefficient();
+        }
       }
     }
+  }
+
+  /**
+   * Check whether one of the present phases has a gas-like volume. Activity-coefficient models describe liquids only.
+   *
+   * @return true if a phase has a volume above 1.75 times its co-volume, the limit used by the equations of state
+   */
+  private boolean hasGasPhase() {
+    for (int j = 0; j < system.getNumberOfPhases(); j++) {
+      if (system.getPhase(j) instanceof PhaseEosInterface
+          && system.getPhase(j).getVolume() > 1.75 * system.getPhase(j).getB()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Get the ideal gas in equilibrium with the present phases.
+   *
+   * @return unnormalized trial composition
+   */
+  private double[] generateLightTrial() {
+    double[] trial = new double[nc];
+    for (int i = 0; i < nc; i++) {
+      trial[i] = Math.max(Math.exp(d[i]), MIN_MOLES);
+    }
+    return trial;
   }
 
   /**
@@ -268,13 +385,16 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
    * </p>
    *
    * @param initialW initial trial composition (unnormalized)
+   * @param trialType volume root used for the trial phase
    * @return TPD value at stationary point
    */
-  private double runStabilityTrial(double[] initialW) {
-    // Clone system for trial phase evaluation
-    SystemInterface trialSystem = system.clone();
-    while (trialSystem.getNumberOfPhases() > 1) {
-      trialSystem.removePhaseKeepTotalComposition(trialSystem.getNumberOfPhases() - 1);
+  private double runStabilityTrial(double[] initialW, PhaseType trialType) {
+    if (trialSystem == null) {
+      // The trial phases have no ions, so they use the equation of the first slot and not that of the aqueous phase.
+      trialSystem = createTrialSystem(0);
+    }
+    if (equilibrated) {
+      trialSystem.setPhaseType(0, trialType);
     }
 
     double[] logW = new double[nc];
@@ -329,6 +449,10 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
       if (err < SS_TOL) {
         break;
       }
+      // Later iterations only refine the copy of a present phase, so stop as soon as the trial has reached one.
+      if (equilibrated && iter % TRIVIAL_CHECK_INTERVAL == TRIVIAL_CHECK_INTERVAL - 1 && reproducesPresentPhase()) {
+        return 10.0;
+      }
     }
 
     // Compute TPD = 1 - sum_i W_i
@@ -340,17 +464,130 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
       }
     }
 
-    // Check for trivial solution (trial ≈ reference)
-    double trivialCheck = 0.0;
-    for (int i = 0; i < nc; i++) {
-      trivialCheck += Math
-          .abs(trialSystem.getPhase(0).getComponent(i).getx() - system.getPhase(0).getComponent(i).getx());
-    }
-    if (trivialCheck < 1e-4) {
-      return 10.0; // trivial solution
+    // A trial that reproduces one of the present phases is a trivial solution
+    if (reproducesPresentPhase() || isWaterBesideBrine()) {
+      return 10.0;
     }
 
     return tpd;
+  }
+
+  /**
+   * Get the water content of the phase that holds the ions.
+   *
+   * @return mole fraction of water, or NaN when no phase has an ion above the numerical floor
+   */
+  private double getBrineWaterFraction() {
+    for (int j = 0; j < system.getNumberOfPhases(); j++) {
+      if (system.getPhaseIndex(j) != system.getAqueousPhaseSlot()) {
+        continue; // Traces of ions in a gas do not make it a brine.
+      }
+      for (int i = 0; i < nc; i++) {
+        if (formulaMatrix.isIon(i) && system.getPhase(j).getComponent(i).getx() > 1.0e-20) {
+          return system.getPhase(j).getComponent("water").getx();
+        }
+      }
+    }
+    return Double.NaN;
+  }
+
+  /**
+   * Check for a salt-free water phase next to an ionic phase. Water has a lower potential in the brine than as a pure
+   * liquid, so this phase cannot be stable. A model that uses another equation for the ionic phase than for the trial
+   * phase can still give it a lower energy. With one equation for both, the tangent-plane distance has the right sign.
+   *
+   * @return true if the trial phase is a liquid that is nearly pure water, or holds more water than the ionic phase
+   */
+  private boolean isWaterBesideBrine() {
+    if (!equilibrated || system.getAqueousPhaseSlot() == 0 || !trialSystem.getPhase(0).hasComponent("water")
+        || !(trialSystem.getPhase(0).getZ() < LIQUID_COMPRESSIBILITY)) {
+      return false;
+    }
+    double brine = getBrineWaterFraction();
+    double water = trialSystem.getPhase(0).getComponent("water").getx();
+    return !Double.isNaN(brine) && water > Math.min(brine, WATER_PHASE_FRACTION);
+  }
+
+  /**
+   * Get the volume root with which the first unstable trial was found.
+   *
+   * @return gas or liquid
+   */
+  PhaseType getMostUnstableRoot() {
+    return mostUnstableRoot;
+  }
+
+  /**
+   * Get the converged composition of the last trial.
+   *
+   * @return mole fractions
+   */
+  private double[] getTrialComposition() {
+    double[] composition = new double[nc];
+    for (int i = 0; i < nc; i++) {
+      composition[i] = Math.max(trialSystem.getPhase(0).getComponent(i).getx(), MIN_MOLES);
+    }
+    return composition;
+  }
+
+  /**
+   * Select the volume root for a trial phase. Above its pseudo-critical temperature a trial has no liquid root.
+   *
+   * @param trial trial composition (unnormalized)
+   * @return liquid below the pseudo-critical temperature of the trial, otherwise gas
+   */
+  private PhaseType estimateRoot(double[] trial) {
+    double sum = 0.0;
+    double critical = 0.0;
+    for (int i = 0; i < nc; i++) {
+      if (system.getPhase(0).getComponent(i).getIonicCharge() == 0) {
+        sum += trial[i];
+        critical += trial[i] * system.getPhase(0).getComponent(i).getTC();
+      }
+    }
+    return critical > system.getTemperature() * sum ? PhaseType.LIQUID : PhaseType.GAS;
+  }
+
+  /**
+   * Compare the trial phase with the present phases. A vapor and a liquid can have the same composition, for example in
+   * nearly pure water, so the volume root must agree too. A phase of an activity-coefficient model is always a liquid.
+   *
+   * @return true if composition and volume root equal those of a present phase
+   */
+  private boolean reproducesPresentPhase() {
+    double trialZ = trialSystem.getPhase(0).getZ();
+    for (int j = 0; j < system.getNumberOfPhases(); j++) {
+      double presentZ = system.getPhase(j).getZ();
+      boolean otherRoot;
+      if (!(trialSystem.getPhase(0) instanceof PhaseEosInterface)) {
+        otherRoot = system.getPhase(j) instanceof PhaseEosInterface;
+      } else if (system.getPhase(j) instanceof PhaseEosInterface) {
+        otherRoot = Math.abs(trialZ - presentZ) > ROOT_DIFFERENCE * Math.max(trialZ, presentZ);
+      } else {
+        otherRoot = trialZ > LIQUID_COMPRESSIBILITY;
+      }
+      if (otherRoot) {
+        continue;
+      }
+      double difference = 0.0;
+      for (int i = 0; i < nc; i++) {
+        difference += Math
+            .abs(trialSystem.getPhase(0).getComponent(i).getx() - system.getPhase(j).getComponent(i).getx());
+      }
+      if (difference < 1.0e-4) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * State that the present phases are already at equilibrium. Their potentials then define the tangent plane.
+   *
+   * @param equilibrated true after a converged reactive flash of all present phases
+   */
+  void setEquilibrated(boolean equilibrated) {
+    this.equilibrated = equilibrated;
   }
 
   /**
@@ -375,22 +612,23 @@ public class ReactiveStabilityAnalysis implements java.io.Serializable {
       xTrial[i] = Math.max(trialW[i], MIN_MOLES) / sumW;
     }
 
-    if (formulaMatrix.getNumberOfIndependentReactions() == 0) {
-      return xTrial; // No reactions - no CE needed
+    // No reactions, or ionic reactions that need an aqueous phase and are solved together with the new phase
+    if (formulaMatrix.getNumberOfIndependentReactions() == 0 || formulaMatrix.hasIonicSpecies()) {
+      return xTrial;
     }
 
     // Create a single-phase clone with trial composition
-    SystemInterface trialSystem = system.clone();
-    while (trialSystem.getNumberOfPhases() > 1) {
-      trialSystem.removePhaseKeepTotalComposition(trialSystem.getNumberOfPhases() - 1);
+    SystemInterface trialState = system.clone();
+    while (trialState.getNumberOfPhases() > 1) {
+      trialState.removePhaseKeepTotalComposition(trialState.getNumberOfPhases() - 1);
     }
     for (int i = 0; i < nc; i++) {
-      trialSystem.getPhase(0).getComponent(i).setx(xTrial[i]);
+      trialState.getPhase(0).getComponent(i).setx(xTrial[i]);
     }
-    trialSystem.init(1);
+    trialState.init(1);
 
     // Solve CE with modified RAND
-    ModifiedRANDSolver ceSolver = new ModifiedRANDSolver(trialSystem, formulaMatrix);
+    ModifiedRANDSolver ceSolver = new ModifiedRANDSolver(trialState, formulaMatrix);
     boolean ceConverged = ceSolver.solve();
 
     if (ceConverged) {

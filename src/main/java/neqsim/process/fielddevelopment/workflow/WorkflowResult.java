@@ -1,7 +1,11 @@
 package neqsim.process.fielddevelopment.workflow;
 
 import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import neqsim.process.fielddevelopment.economics.CashFlowEngine;
 import neqsim.process.fielddevelopment.economics.SensitivityAnalyzer;
 import neqsim.process.fielddevelopment.evaluation.ConceptKPIs;
@@ -27,6 +31,9 @@ import neqsim.process.mechanicaldesign.SystemMechanicalDesign;
 public class WorkflowResult implements Serializable {
   private static final long serialVersionUID = 1000L;
 
+  /** Days in a year, the same as in ProductionProfileGenerator. */
+  private static final double DAYS_PER_YEAR = 365.25;
+
   // Metadata
   /** Project name. */
   public String projectName;
@@ -43,14 +50,20 @@ public class WorkflowResult implements Serializable {
   public EconomicsEstimator.EconomicsReport economicsReport;
 
   // Production
-  /** Gas production profile (year to Sm3/day). */
+  /** Produced gas for each calendar year, in Sm3 per year. For an oil field this is the associated gas. */
   public Map<Integer, Double> gasProfile;
 
-  /** Oil production profile (year to bbl/day). */
+  /** Produced oil for each calendar year, in barrels per year. */
   public Map<Integer, Double> oilProfile;
 
-  /** Water production profile (year to Sm3/day). */
+  /** Produced water for each calendar year, in Sm3 per year. The workflow does not calculate it. */
   public Map<Integer, Double> waterProfile;
+
+  /** True if the gas is sold in the cash flow. Gas from an oil field that exports only stabilized oil is not sold. */
+  public boolean gasSold;
+
+  /** What limits the production, and which assumptions the values are based on. */
+  public List<String> notes = new ArrayList<String>();
 
   // Cash flow
   /** Cash flow calculation result. */
@@ -75,10 +88,10 @@ public class WorkflowResult implements Serializable {
   /** Payback period in years. */
   public double paybackYears;
 
-  /** Breakeven gas price (USD/Sm3). */
+  /** Breakeven gas price (USD/Sm3) of a gas field. Zero for an oil field, NaN when no price is high enough. */
   public double breakevenGasPrice;
 
-  /** Breakeven oil price (USD/bbl). */
+  /** Breakeven oil price (USD/bbl) of an oil field. Zero for a gas field, NaN when no price is high enough. */
   public double breakevenOilPrice;
 
   // Detailed analysis
@@ -189,6 +202,9 @@ public class WorkflowResult implements Serializable {
     if (breakevenGasPrice > 0) {
       sb.append(String.format("| Breakeven Gas | %.3f USD/Sm3 |\n", breakevenGasPrice));
     }
+    if (breakevenOilPrice > 0) {
+      sb.append(String.format("| Breakeven Oil | %.1f USD/bbl |\n", breakevenOilPrice));
+    }
     sb.append("\n");
 
     // Flow assurance summary
@@ -204,13 +220,26 @@ public class WorkflowResult implements Serializable {
     }
 
     // Production summary
-    if (gasProfile != null && !gasProfile.isEmpty()) {
+    int productionYears = productionYears().size();
+    if (productionYears > 0) {
       sb.append("## Production Profile\n\n");
-      double peakRate = gasProfile.values().stream().mapToDouble(Double::doubleValue).max().orElse(0);
-      double cumulative = gasProfile.values().stream().mapToDouble(d -> d * 365).sum() / 1e9; // GSm3
-      sb.append(String.format("- Peak rate: %.1f MSm3/day\n", peakRate / 1e6));
-      sb.append(String.format("- Cumulative: %.1f GSm3\n", cumulative));
-      sb.append(String.format("- Field life: %d years\n", gasProfile.size()));
+      if (total(gasProfile) > 0) {
+        sb.append(String.format("- Peak gas rate: %.2f MSm3/day\n", peak(gasProfile) / DAYS_PER_YEAR / 1e6));
+        sb.append(String.format("- Total gas: %.2f GSm3%s\n", total(gasProfile) / 1e9, gasSold ? "" : " (not sold)"));
+      }
+      if (total(oilProfile) > 0) {
+        sb.append(String.format("- Peak oil rate: %.0f bbl/day\n", peak(oilProfile) / DAYS_PER_YEAR));
+        sb.append(String.format("- Total oil: %.1f MMbbl\n", total(oilProfile) / 1e6));
+      }
+      sb.append(String.format("- Field life: %d years\n", productionYears));
+      sb.append("\n");
+    }
+
+    if (!notes.isEmpty()) {
+      sb.append("## Notes\n\n");
+      for (String note : notes) {
+        sb.append("- ").append(note).append("\n");
+      }
       sb.append("\n");
     }
 
@@ -303,24 +332,65 @@ public class WorkflowResult implements Serializable {
   }
 
   /**
-   * Gets the production forecast as a markdown table.
+   * Gets the years with gas or oil production.
+   *
+   * @return calendar years in rising order
+   */
+  private Set<Integer> productionYears() {
+    Set<Integer> years = new TreeSet<Integer>();
+    if (gasProfile != null) {
+      years.addAll(gasProfile.keySet());
+    }
+    if (oilProfile != null) {
+      years.addAll(oilProfile.keySet());
+    }
+    return years;
+  }
+
+  /**
+   * Adds up a yearly profile.
+   *
+   * @param profile volume per year, or null
+   * @return total volume
+   */
+  private static double total(Map<Integer, Double> profile) {
+    return profile == null ? 0.0 : profile.values().stream().mapToDouble(Double::doubleValue).sum();
+  }
+
+  /**
+   * Finds the highest yearly volume.
+   *
+   * @param profile volume per year, or null
+   * @return highest volume of one year
+   */
+  private static double peak(Map<Integer, Double> profile) {
+    return profile == null ? 0.0 : profile.values().stream().mapToDouble(Double::doubleValue).max().orElse(0.0);
+  }
+
+  /**
+   * Gets the production forecast as a markdown table, with average daily rates and total volumes.
    *
    * @return markdown table
    */
   public String getProductionTable() {
-    if (gasProfile == null || gasProfile.isEmpty()) {
+    Set<Integer> years = productionYears();
+    if (years.isEmpty()) {
       return "No production profile available.";
     }
 
     StringBuilder sb = new StringBuilder();
-    sb.append("| Year | Gas (MSm3/d) | Cumulative (GSm3) |\n");
-    sb.append("|------|--------------|-------------------|\n");
+    sb.append("| Year | Gas (MSm3/d) | Total gas (GSm3) | Oil (bbl/d) | Total oil (MMbbl) |\n");
+    sb.append("|------|--------------|------------------|-------------|-------------------|\n");
 
-    double cumulative = 0;
-    for (Map.Entry<Integer, Double> entry : gasProfile.entrySet()) {
-      double annualGSm3 = entry.getValue() * 365 / 1e9;
-      cumulative += annualGSm3;
-      sb.append(String.format("| %d | %.2f | %.2f |\n", entry.getKey(), entry.getValue() / 1e6, cumulative));
+    double totalGasSm3 = 0;
+    double totalOilBarrels = 0;
+    for (Integer year : years) {
+      double gasSm3 = gasProfile == null ? 0.0 : gasProfile.getOrDefault(year, 0.0);
+      double oilBarrels = oilProfile == null ? 0.0 : oilProfile.getOrDefault(year, 0.0);
+      totalGasSm3 += gasSm3;
+      totalOilBarrels += oilBarrels;
+      sb.append(String.format("| %d | %.2f | %.2f | %.0f | %.2f |\n", year, gasSm3 / DAYS_PER_YEAR / 1e6,
+          totalGasSm3 / 1e9, oilBarrels / DAYS_PER_YEAR, totalOilBarrels / 1e6));
     }
 
     return sb.toString();

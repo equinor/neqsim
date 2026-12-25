@@ -1743,6 +1743,8 @@ public abstract class SystemThermo implements SystemInterface {
 
     if (chemicalReactionOperations != null) {
       clonedSystem.chemicalReactionInit();
+      // The initialization activates the reactions. Keep them frozen in a copy of a frozen system.
+      clonedSystem.chemicalSystem = chemicalSystem;
     }
 
     return clonedSystem;
