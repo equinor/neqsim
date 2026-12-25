@@ -371,7 +371,7 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
   // Target pressure for filling stop condition
   private double targetPressure = Double.NaN; // Pa, simulation stops when reached
   private boolean targetPressureReached = false;
-  /** Largest relative error in vessel volume and internal energy of an accepted time step. */
+  /** Largest relative error in vessel volume, and in internal energy or entropy, of an accepted time step. */
   private static final double STATE_TOLERANCE = 2.0e-3;
   /** Number of time steps since {@link #run(UUID)} where the new state could not be solved. */
   private int failedFlashSteps = 0;
@@ -2207,6 +2207,23 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
   }
 
   /**
+   * Checks that a flash gave the vessel volume and the wanted entropy.
+   *
+   * @param entropy wanted entropy in J/K
+   * @throws IllegalStateException if the volume or the entropy is wrong
+   */
+  private void checkVolumeAndEntropy(double entropy) {
+    double entropyScale = Math.max(Math.abs(entropy),
+        thermoSystem.getTotalNumberOfMoles() * neqsim.thermo.ThermodynamicConstantsInterface.R);
+    double volumeError = Math.abs(thermoSystem.getVolume("m3") - volume) / volume;
+    double entropyError = Math.abs(thermoSystem.getEntropy() - entropy) / entropyScale;
+    if (!(volumeError <= STATE_TOLERANCE) || !(entropyError <= STATE_TOLERANCE)) {
+      throw new IllegalStateException(
+          "relative error " + volumeError + " in vessel volume and " + entropyError + " in entropy");
+    }
+  }
+
+  /**
    * Returns the number of time steps where the new vessel state could not be solved.
    *
    * <p>
@@ -2523,6 +2540,7 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
         // Constant entropy (per unit mass) - specific s stays constant
         double targetS = initialS / initialMass * newMass;
         ops.VSflash(volume, targetS, "m3", "J/K");
+        checkVolumeAndEntropy(targetS);
         break;
 
       case ISENERGETIC:

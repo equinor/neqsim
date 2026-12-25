@@ -1031,10 +1031,12 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * VSflash.
+   * Solves for temperature and pressure at the given volume and entropy.
    *
-   * @param volume a double
-   * @param entropy a double
+   * @param volume total volume in NeqSim internal volume units (1e-5 m3)
+   * @param entropy total entropy in J/K
+   * @throws IllegalArgumentException if the volume is not positive or a specification is not finite
+   * @throws IllegalStateException if no equilibrium state with this volume and entropy is found
    */
   public void VSflash(double volume, double entropy) {
     operation = new neqsim.thermodynamicoperations.flashops.VSflash(system, volume, entropy);
