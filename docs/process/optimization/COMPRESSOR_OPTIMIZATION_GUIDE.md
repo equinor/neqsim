@@ -131,7 +131,7 @@ compressor.setDriver(driver);
 | Flow + 1 split factor | `NELDER_MEAD_SCORE` | Supports two decision variables |
 | Flow + 2-3 split factors | `NELDER_MEAD_SCORE` | Multi-dimensional simplex |
 | Many variables (4-10) | `PARTICLE_SWARM_SCORE` | Global search |
-| Many smooth variables (5-20+) | `GRADIENT_DESCENT_SCORE` | **New** - Fast convergence |
+| Several smooth variables, optimum inside the bounds | `GRADIENT_DESCENT_SCORE` | Few simulations when the variables matter about equally. Stops where it meets a hard limit |
 | Two-stage approach | `NELDER_MEAD_SCORE` then `BINARY_FEASIBILITY` | **Recommended** |
 
 ### Algorithm Configuration
@@ -152,8 +152,9 @@ OptimizationConfig simplexConfig = new OptimizationConfig(minFlow, maxFlow)
     .defaultUtilizationLimit(1.0)
     .rejectInvalidSimulations(true);  // Critical for compressors!
 
-// NEW: For many-variable smooth problems (5-20+ variables)
-// Uses finite-difference gradients with Armijo line search
+// For smooth problems with an optimum inside the bounds
+// Uses finite-difference gradients with a line search.
+// Check result.getSearchTermination(): HARD_LIMIT means that a better point can exist along the limit.
 OptimizationConfig gradientConfig = new OptimizationConfig(minFlow, maxFlow)
     .searchMode(SearchMode.GRADIENT_DESCENT_SCORE)
     .tolerance(flowRate * 0.001)

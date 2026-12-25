@@ -206,7 +206,7 @@ ProductionOptimizer supports five search algorithms:
 ### 3.5 GRADIENT_DESCENT_SCORE
 - **Best for**: Smooth objectives after variables and objective scales have been checked.
 - **How it works**: Numerical finite-difference gradients with a bounded step search.
-- **Limitations**: Derivatives can be noisy across phase or constraint transitions; no global guarantee.
+- **Limitations**: Derivatives can be noisy across phase or constraint transitions; no global guarantee. With several variables it stops where it meets a hard limit.
 
 Score-based modes require explicit objectives. Use binary feasibility for monotonic
 maximum-throughput searches when no separate objective is provided.
