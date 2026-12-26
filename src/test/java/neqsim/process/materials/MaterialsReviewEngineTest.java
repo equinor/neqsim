@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -47,6 +50,42 @@ class MaterialsReviewEngineTest {
     assertTrue(report.toJson().contains("CO2 corrosion"));
     assertTrue(report.toJson().contains("Sour service"));
     assertTrue(report.toJson().contains("NORSOK M-001"));
+  }
+
+  /**
+   * The yield strength comes from the input, else from the grade, and is only assumed when neither gives it.
+   *
+   * @param material material text
+   * @param given given yield strength in MPa, or zero when not given
+   * @param strength strength that must be used in MPa
+   * @param source start of the source text
+   * @param factor hydrogen derating factor at 100 bara
+   */
+  @ParameterizedTest
+  @CsvSource({"API 5L X52, 0, 358, material grade, 1.0", "API 5L X70, 0, 483, material grade, 0.776",
+      "API 5L X52, 414, 414, input, 0.874", "Steel, 0, 450, assumed, 0.776"})
+  void hydrogenCheckUsesTheStrengthOfTheGrade(String material, double given, double strength, String source,
+      double factor) {
+    MaterialServiceEnvelope service = new MaterialServiceEnvelope().set("temperature_C", 40.0)
+        .set("pressure_bara", 100.0).set("h2_mole_fraction", 1.0).set("free_water", Boolean.FALSE);
+    if (given > 0.0) {
+      service.set("smysMPa", given);
+    }
+    MaterialsReviewInput input = new MaterialsReviewInput();
+    input.addItem(new MaterialReviewItem().setTag("H2-1").setEquipmentType("Pipeline").setExistingMaterial(material)
+        .setServiceEnvelope(service));
+    JsonObject item = JsonParser.parseString(new MaterialsReviewEngine().evaluate(input).toJson()).getAsJsonObject()
+        .getAsJsonArray("items").get(0).getAsJsonObject();
+    JsonObject details = null;
+    for (JsonElement assessment : item.getAsJsonArray("damageMechanisms")) {
+      if (assessment.toString().contains("hydrogenDeratingFactor")) {
+        details = assessment.getAsJsonObject().getAsJsonObject("details");
+      }
+    }
+    assertNotNull(details);
+    assertEquals(strength, details.get("yieldStrength_MPa").getAsDouble(), 0.0);
+    assertTrue(details.get("yieldStrengthSource").getAsString().startsWith(source));
+    assertEquals(factor, details.get("hydrogenDeratingFactor").getAsDouble(), 1e-9);
   }
 
   /**

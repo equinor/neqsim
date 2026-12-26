@@ -41,6 +41,26 @@ The review uses the unmitigated rate of water-wet carbon steel from NORSOK M-506
 
 When an input is outside the range, the finding is not labelled NORSOK M-506, and a low rate gives `WARNING` instead of `PASS`. All warnings are repeated in the `warnings` list of the report. The MCP tool then sets the quality gate to `warning`.
 
+### Hydrogen service
+
+The yield strength for the hydrogen and sour service checks is the given `smysMPa` (or `yield_strength_MPa`), else the
+strength of the material grade. Only when neither is known, 450 MPa is assumed. The details of the finding give
+`yieldStrength_MPa` and `yieldStrengthSource`.
+
+The hydrogen derating factor (`HydrogenPerformanceFactor`) depends on the yield strength and the pressure:
+
+| Yield strength up to | Up to 139 bara (2000 psig) | 153 bara (2200 psig) | 208 bara (3000 psig) |
+|---|---|---|---|
+| 52 ksi (X42, X46, X52) | 1.0 | 0.954 | 0.780 |
+| 60 ksi (X56, X60) | 0.874 | 0.834 | 0.682 |
+| 70 ksi (X65, X70) | 0.776 | 0.742 | 0.606 |
+| 80 ksi (X80) | 0.694 | 0.662 | 0.542 |
+
+The values are from public copies of ASME B31.12 Table IX-5A. Check them against the standard before use in design. A
+blend has the same factor as pure hydrogen. Below 10 mol% hydrogen no factor is used; this limit is a choice in NeqSim,
+and a warning says so. `HydrogenPipelineDesign` uses the same factor for the wall thickness, together with the
+temperature derating factor above 121 °C.
+
 ### Reusing a hydrogen material assessment
 
 `HydrogenMaterialAssessment.setFluid(...)` replaces the extracted pressure, temperature,

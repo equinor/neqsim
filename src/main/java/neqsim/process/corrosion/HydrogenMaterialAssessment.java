@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import neqsim.thermo.system.SystemInterface;
@@ -177,6 +178,9 @@ public class HydrogenMaterialAssessment implements Serializable {
 
   /** Design factor for hydrogen piping per ASME B31.12. */
   private double b3112DesignFactor = 0.5;
+
+  /** Specified minimum yield strength in MPa by part of the grade name. */
+  private static final Map<String, Double> YIELD_STRENGTHS = createYieldStrengths();
 
   /** Maximum allowable SMYS for H2 service per ASME B31.12 [MPa]. */
   private static final double MAX_SMYS_H2 = 480.0;
@@ -738,33 +742,25 @@ public class HydrogenMaterialAssessment implements Serializable {
   }
 
   /**
-   * Calculates the hydrogen derating factor per ASME B31.12 Table IX-5A.
+   * Finds the hydrogen derating factor, see {@link HydrogenPerformanceFactor}. The total pressure is used as design
+   * pressure.
    *
-   * @return derating factor [0-1]
+   * @return derating factor [0-1], one below 10 mol% hydrogen
    */
   private double calculateDeratingFactor() {
-    double h2Frac = h2MoleFractionGas;
-    if (h2Frac < 0.1) {
+    if (h2MoleFractionGas < HydrogenPerformanceFactor.LOWEST_HYDROGEN_FRACTION) {
+      if (h2MoleFractionGas > 0.0) {
+        warnings
+            .add("No hydrogen derating factor is used below 10 mol% hydrogen. This limit is a choice in NeqSim and is "
+                + "not from ASME B31.12");
+      }
       return 1.0;
     }
-
-    double baseFactor;
-    if (smysMPa <= 290.0) {
-      baseFactor = 1.0;
-    } else if (smysMPa <= 360.0) {
-      baseFactor = 0.95;
-    } else if (smysMPa <= 414.0) {
-      baseFactor = 0.90;
-    } else if (smysMPa <= 448.0) {
-      baseFactor = 0.85;
-    } else if (smysMPa <= 483.0) {
-      baseFactor = 0.80;
-    } else {
-      baseFactor = 0.70;
+    if (!HydrogenPerformanceFactor.isInsideTable(smysMPa, totalPressureBar)) {
+      warnings.add("SMYS " + smysMPa + " MPa and " + totalPressureBar
+          + " bara are outside the ASME B31.12 table for the hydrogen derating factor. The nearest value is used");
     }
-
-    // Interpolate with H2 content
-    return 1.0 - h2Frac * (1.0 - baseFactor);
+    return HydrogenPerformanceFactor.calculate(smysMPa, totalPressureBar);
   }
 
   /**
@@ -796,42 +792,60 @@ public class HydrogenMaterialAssessment implements Serializable {
   }
 
   /**
-   * Updates SMYS from material grade string.
+   * Updates SMYS from material grade string. An unknown grade keeps the previous strength.
    */
   private void updateSmysFromGrade() {
+    double strength = findYieldStrength(materialGrade);
+    if (!Double.isNaN(strength)) {
+      smysMPa = strength;
+    }
+  }
+
+  /**
+   * Finds the specified minimum yield strength of a material grade.
+   *
+   * @param materialGrade material grade per API 5L or ASTM, also with other text around it, or null
+   * @return strength in MPa, or NaN when the grade is not known
+   */
+  public static double findYieldStrength(String materialGrade) {
     if (materialGrade == null) {
-      return;
+      return Double.NaN;
     }
-    String grade = materialGrade.toUpperCase();
-    if (grade.contains("X42")) {
-      smysMPa = 290.0;
-    } else if (grade.contains("X46")) {
-      smysMPa = 317.0;
-    } else if (grade.contains("X52")) {
-      smysMPa = 358.0;
-    } else if (grade.contains("X56")) {
-      smysMPa = 386.0;
-    } else if (grade.contains("X60")) {
-      smysMPa = 414.0;
-    } else if (grade.contains("X65")) {
-      smysMPa = 448.0;
-    } else if (grade.contains("X70")) {
-      smysMPa = 483.0;
-    } else if (grade.contains("X80")) {
-      smysMPa = 552.0;
-    } else if (grade.contains("SA-516-70") || grade.contains("SA516-70")) {
-      smysMPa = 260.0;
-    } else if (grade.contains("SA-516-60") || grade.contains("SA516-60")) {
-      smysMPa = 220.0;
-    } else if (grade.contains("316L")) {
-      smysMPa = 170.0;
-    } else if (grade.contains("304L")) {
-      smysMPa = 170.0;
-    } else if (grade.contains("DUPLEX") || grade.contains("S31803")) {
-      smysMPa = 450.0;
-    } else if (grade.contains("SUPER DUPLEX") || grade.contains("S32750")) {
-      smysMPa = 550.0;
+    String grade = materialGrade.toUpperCase(Locale.ROOT);
+    for (Map.Entry<String, Double> entry : YIELD_STRENGTHS.entrySet()) {
+      if (grade.contains(entry.getKey())) {
+        return entry.getValue();
+      }
     }
+    return Double.NaN;
+  }
+
+  /**
+   * Lists the yield strengths. A name that contains another name comes first.
+   *
+   * @return strength in MPa by part of the grade name
+   */
+  private static Map<String, Double> createYieldStrengths() {
+    Map<String, Double> strengths = new LinkedHashMap<String, Double>();
+    strengths.put("X42", 290.0);
+    strengths.put("X46", 317.0);
+    strengths.put("X52", 358.0);
+    strengths.put("X56", 386.0);
+    strengths.put("X60", 414.0);
+    strengths.put("X65", 448.0);
+    strengths.put("X70", 483.0);
+    strengths.put("X80", 552.0);
+    strengths.put("SA-516-70", 260.0);
+    strengths.put("SA516-70", 260.0);
+    strengths.put("SA-516-60", 220.0);
+    strengths.put("SA516-60", 220.0);
+    strengths.put("316L", 170.0);
+    strengths.put("304L", 170.0);
+    strengths.put("SUPER DUPLEX", 550.0);
+    strengths.put("S32750", 550.0);
+    strengths.put("DUPLEX", 450.0);
+    strengths.put("S31803", 450.0);
+    return strengths;
   }
 
   /**
