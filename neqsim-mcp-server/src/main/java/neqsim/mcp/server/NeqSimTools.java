@@ -1062,7 +1062,7 @@ public class NeqSimTools {
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a flow assurance analysis on a fluid mixture. "
       + "Supports: hydrateRiskMap (hydrate onset and margin at each station), "
-      + "hydrateDose (free-water CPA), waxAppearance (WAT), asphalteneStability (onset pressure), "
+      + "hydrateDose (free-water CPA), waxAppearance (WAT), asphalteneStability (De Boer and SARA screening), "
       + "CO2Corrosion (corrosion rate), scalePrediction, erosion, "
       + "pipelineCooldown (temperature profile during shutdown), and "
       + "emulsionViscosity calculation. Essential for pipeline design and operation.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Run flow assurance", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
@@ -1075,7 +1075,8 @@ public class NeqSimTools {
       + "inhibitor in components on the same mole basis. Do not use analysisConfig for this map. "
       + "Verify the returned feed, model and mixingRule before comparing margins. "
       + "CO2Corrosion needs flowVelocity_m_s, erosion needs mixtureVelocity_m_s, and asphalteneStability needs SARA "
-      + "or reservoir data. Assumed input is listed in warnings.") String flowAssuranceJson) {
+      + "or the oil with temperature_C and pressure_bara of the reservoir; "
+      + "deBoerBasis shows the numbers used. Assumed input is listed in warnings.") String flowAssuranceJson) {
     String policyBlocked = enforceToolAccess("runFlowAssurance");
     if (policyBlocked != null) {
       return policyBlocked;

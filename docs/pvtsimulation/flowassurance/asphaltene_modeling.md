@@ -560,6 +560,25 @@ double margin = riScreen.getRIStabilityMargin();
 riScreen.estimateRIFromDensity(750.0);  // kg/m3
 ```
 
+The estimate uses the one-third rule ([Vargas and Chapman, 2010](https://doi.org/10.1016/j.fluid.2009.12.004)),
+with the density $\rho$ in g/cm³:
+
+$$\frac{n^2 - 1}{n^2 + 2} = \frac{\rho}{3}$$
+
+For five pure liquids near 20 °C the estimate is 0.005 to 0.015 below the handbook value:
+
+| Liquid | Density, kg/m³ | Handbook | Estimate |
+|--------|----------------|----------|----------|
+| n-Heptane | 683.8 | 1.388 | 1.373 |
+| n-Decane | 730.0 | 1.412 | 1.402 |
+| n-Hexadecane | 773.4 | 1.435 | 1.429 |
+| Toluene | 866.9 | 1.497 | 1.490 |
+| Benzene | 876.5 | 1.501 | 1.496 |
+
+Regard the estimate as good within about ±0.02. The stability classes below are only 0.01 wide, so use a measured
+index when the margin is smaller than 0.02. `setOilDensity` and `setApiGravity` use the estimate only when no
+index has been set.
+
 **Stability classification:**
 
 | RI Margin (RI_oil - RI_onset) | Stability |
