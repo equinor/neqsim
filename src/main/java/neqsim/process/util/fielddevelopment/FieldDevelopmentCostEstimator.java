@@ -78,6 +78,7 @@ import neqsim.process.processmodel.ProcessSystem;
  * scheduler.addReservoir(reservoir);
  * scheduler.setFacility(facility);
  * scheduler.setPlateauRate(10.0, "MSm3/day");
+ * scheduler.setPlateauDuration(5.0, "years");
  *
  * // Create cost estimator linked to facility
  * FieldDevelopmentCostEstimator costEstimator = new FieldDevelopmentCostEstimator(facility);
@@ -91,10 +92,9 @@ import neqsim.process.processmodel.ProcessSystem;
  * double facilitiesWeightTonnes = report.getTotalWeight() / 1000.0;
  * double installationManHours = report.getTotalManHours();
  *
- * // Use for NPV calculation
- * scheduler.setCapex(report.getTotalCapex() / 1e6, 2025);
+ * // Discounted sales minus operating cost. Use CashFlowEngine for a net present value with investment and tax.
  * ProductionSchedule schedule = scheduler.generateSchedule(startDate, 20.0, 30.0);
- * double npvMUSD = schedule.getNPV() / 1e6;
+ * double discountedCashFlowMUSD = schedule.getDiscountedOperatingCashFlow() / 1e6;
  * }</pre>
  *
  * <h2>Concept Comparison</h2>

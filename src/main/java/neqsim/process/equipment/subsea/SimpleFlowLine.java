@@ -17,7 +17,8 @@ public class SimpleFlowLine extends TwoPortEquipment {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
-  private double height = 100.0;
+  /** Rise from inlet to outlet in m, or NaN to use the elevations of the pipeline. */
+  private double height = Double.NaN;
   private double heatTransferCoefficient;
   private double seabedK = 277.15;
 
@@ -38,9 +39,10 @@ public class SimpleFlowLine extends TwoPortEquipment {
     seabedK = ambientC + 273.15;
   }
 
-  public double length = 520.0;
+  /** Length in m. Zero when it is not given here but with {@link #setLength(double)}. */
+  public double length = 0.0;
   double outletTemperature = 313.15;
-  AdiabaticTwoPhasePipe pipeline;
+  SubseaPipeHydraulics pipeline;
 
   /**
    * Build an unwired unit for two-pass process loading.
@@ -49,7 +51,7 @@ public class SimpleFlowLine extends TwoPortEquipment {
    */
   public SimpleFlowLine(String name) {
     super(name);
-    pipeline = new AdiabaticTwoPhasePipe(name + " pipeline");
+    pipeline = new SubseaPipeHydraulics(name + " pipeline");
   }
 
   /** {@inheritDoc} */
@@ -75,6 +77,7 @@ public class SimpleFlowLine extends TwoPortEquipment {
    * @param length length in metres
    */
   public void setLength(double length) {
+    this.length = length;
     pipeline.setLength(length);
   }
 
@@ -141,6 +144,10 @@ public class SimpleFlowLine extends TwoPortEquipment {
   /** {@inheritDoc} */
   @Override
   public synchronized void run(UUID id) {
+    if (length > 0.0) {
+      pipeline.setLength(length);
+    }
+    pipeline.setRise(height);
     if (heatTransferCoefficient > 0.0) {
       SystemInterface feed = getInletStream().getFluid();
       feed.init(3);
@@ -157,18 +164,28 @@ public class SimpleFlowLine extends TwoPortEquipment {
   }
 
   /**
-   * Getter for the field <code>height</code>.
+   * Get the rise that the pressure calculation uses.
    *
-   * @return a double
+   * @return rise in m from inlet to outlet; zero when no height or elevation is given
    */
   public double getHeight() {
-    return height;
+    return Double.isNaN(height) ? pipeline.getOutletElevation() - pipeline.getInletElevation() : height;
   }
 
   /**
-   * Setter for the field <code>height</code>.
+   * Set the rise from inlet to outlet in a specified unit.
    *
-   * @param height a double
+   * @param height rise, negative when the outlet is lower
+   * @param unit length unit
+   */
+  public void setHeight(double height, String unit) {
+    setHeight(new neqsim.util.unit.LengthUnit(height, unit).getValue("m"));
+  }
+
+  /**
+   * Set the rise from inlet to outlet.
+   *
+   * @param height rise in m, negative when the outlet is lower
    */
   public void setHeight(double height) {
     this.height = height;

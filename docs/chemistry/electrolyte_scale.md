@@ -1,14 +1,14 @@
 ---
-title: "Electrolyte Scale Prediction (Davies)"
-description: "Reference guide to ElectrolyteScaleCalculator — Davies activity-coefficient saturation indices for CaCO3, BaSO4, CaSO4 and SrSO4 in produced and injection brines. Covers ion table conventions, ionic strength, Debye-Huckel A, temperature/pressure dependence, and worked examples per NACE TM0374."
+title: "Electrolyte Scale Prediction"
+description: "Reference guide to ElectrolyteScaleCalculator — saturation indices with Davies or Pitzer activity coefficients for CaCO3, BaSO4, CaSO4 and SrSO4 in produced and injection brines. Covers ion table conventions, ionic strength, Debye-Huckel A, temperature/pressure dependence, and worked examples per NACE TM0374."
 ---
 
-# Electrolyte Scale Prediction (Davies)
+# Electrolyte Scale Prediction
 
 `neqsim.process.chemistry.scale.ElectrolyteScaleCalculator` computes
 saturation indices (SI = log(IAP/Ksp)) for the four common oilfield mineral
-scales using the Davies activity-coefficient model. For chloride-sulfate brines, the pipeline sulfate screen also offers
-electrolyte CPA and full Pitzer activity calculations. The worked example below uses Davies.
+scales. It uses the Davies equation for fresh water and the Pitzer model for salty water. For chloride-sulfate brines, the
+pipeline sulfate screen also offers electrolyte CPA.
 
 ## Theory
 
@@ -18,7 +18,7 @@ $$
 \mathrm{SI} = \log_{10}\frac{(\gamma_M[M])^a(\gamma_A[A])^b}{K_{sp}(T,P)}
 $$
 
-Activity coefficients $\gamma_i$ are computed from the Davies equation:
+In fresh water, activity coefficients $\gamma_i$ are computed from the Davies equation:
 
 $$
 \log_{10}\gamma_i = -A z_i^2 \left( \frac{\sqrt{I}}{1+\sqrt{I}} - 0.3\,I \right)
@@ -26,6 +26,36 @@ $$
 
 with ionic strength $I = \tfrac{1}{2}\sum_i c_i z_i^2$ and the Debye-Huckel
 constant $A(T)$ evaluated from water dielectric and density.
+
+### Salty water
+
+The Davies equation holds up to an ionic strength of about 0.5 mol/L (about 25 g/L of salt). Above that it gives
+coefficients that are far too high. The calculator selects the model from the ionic strength:
+
+| Ionic strength, mol/L | Model | `getActivityModel()` |
+|---|---|---|
+| up to 0.3 | Davies, with ion pairs | `DAVIES` |
+| 0.3 to 0.5 | gradual change between the two | `DAVIES_AND_PITZER` |
+| from 0.5 | Pitzer with the parameters of PHREEQC, without separate ion pairs | `PITZER` |
+
+`ScalePredictionCalculator` and the default mode of `MultiMineralScaleEquilibrium` use the same model and the same
+solubility products. Saturation indices against PHREEQC with `pitzer.dat`, for a 150 g/L formation water at 80 °C and
+pH 6.5:
+
+| Mineral | PHREEQC | NeqSim |
+|---|---|---|
+| Calcite | 1.69 | 1.50 |
+| Barite | 0.77 | 0.80 |
+| Celestite | -0.84 | -0.89 |
+| Anhydrite | -1.30 | -1.36 |
+
+Limits of the Pitzer part:
+
+- Barium and strontium use the sulfate parameters, with magnesium counted as calcium.
+- Iron has no parameters, and uses the coefficient of magnesium. The result has a warning.
+- The water must have electrical balance. The calculator uses chloride for this, and reports the chloride it used.
+- Calcium sulfate is reported as gypsum or anhydrite, the one that is least soluble at the temperature
+  (`getCalciumSulfateMineral()`).
 
 Solubility products $K_{sp}$ are temperature- and pressure-corrected using
 NIST critically evaluated data (Plummer & Busenberg 1982 for CaCO3; Monnin
@@ -43,10 +73,11 @@ NIST critically evaluated data (Plummer & Busenberg 1982 for CaCO3; Monnin
 | `setAnions(Cl, SO4, HCO3, CO3)` | Anion concentrations [mg/L] |
 | `getCaCO3SaturationIndex()` | SI for calcite |
 | `getBaSO4SaturationIndex()` | SI for barite |
-| `getCaSO4SaturationIndex()` | SI for anhydrite |
+| `getCaSO4SaturationIndex()` | SI for gypsum or anhydrite, see `getCalciumSulfateMineral()` |
 | `getSrSO4SaturationIndex()` | SI for celestite |
 | `getIonicStrength()` | I [mol/L] |
 | `getDebyeHueckelA()` | A(T) |
+| `getActivityModel()` | Model that was used |
 
 Cation and anion setters take **mg/L** (the produced-water analysis
 convention). Internally they are converted to mol/L using molar masses
@@ -101,15 +132,15 @@ System.out.printf("SI(SrSO4) = %+.2f%n", scale.getSrSO4SaturationIndex());
 Typical output for this brine:
 
 ```
-Ionic strength I = 0.682 mol/L
-SI(CaCO3) = +0.43
-SI(BaSO4) = +1.95   <-- severe barite risk
+Ionic strength I = 0.696 mol/L
+SI(CaCO3) = +0.69
+SI(BaSO4) = +0.07
 SI(CaSO4) = -1.42
-SI(SrSO4) = +0.62
+SI(SrSO4) = -1.07
 ```
 
-Even with only 5 mg/L Ba, the very low Ksp of barite (~10⁻¹⁰) drives a high
-SI when seawater (≈2700 mg/L SO4 diluted into the formation) arrives.
+Barite is above saturation even with only 5 mg/L Ba, since its Ksp is very low (about 10⁻¹⁰). The index rises further when
+seawater with about 2700 mg/L SO4 mixes in.
 Standard mitigation is downhole or topside dosing of a phosphonate inhibitor
 (see `ScaleInhibitorPerformance`).
 

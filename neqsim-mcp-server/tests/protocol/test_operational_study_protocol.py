@@ -280,7 +280,8 @@ def test_canonical_local_scenario(client):
             {
                 "type": "SET_VALVE_OPENING",
                 "target": "Outlet Valve",
-                "value": 25.0,
+                "value": 90.0,
+                "sizeCvFromBaseCase": True,
             },
             {"type": "RUN_STEADY_STATE"},
         ],
@@ -289,7 +290,7 @@ def test_canonical_local_scenario(client):
     require(result.get("successful") is True, "scenario did not complete", result)
     after = result.get("scenarioResult", {}).get("afterValues", {})
     require(
-        after.get("Outlet Valve.percentValveOpening") == 25.0,
+        after.get("Outlet Valve.percentValveOpening") == 90.0,
         "canonical valve action drifted",
         result,
     )

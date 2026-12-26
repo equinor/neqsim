@@ -1,7 +1,10 @@
 package neqsim.process.operations;
 
 import java.io.Serializable;
+import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
 
 /**
  * Quantitative result from a controller tuning or performance screening study.
@@ -160,11 +163,26 @@ public class ControllerTuningResult implements Serializable {
   }
 
   /**
-   * Serializes the metrics to formatted JSON.
+   * Checks whether the response came inside the tolerance and stayed there.
+   *
+   * @return true when there is a settling time
+   */
+  public boolean isSettled() {
+    return !Double.isNaN(settlingTimeSeconds);
+  }
+
+  /**
+   * Serializes the metrics to formatted JSON. The settling time is null when the response did not settle.
    *
    * @return JSON result
    */
   public String toJson() {
-    return new GsonBuilder().setPrettyPrinting().create().toJson(this);
+    Gson gson = new GsonBuilder().setPrettyPrinting().serializeNulls().serializeSpecialFloatingPointValues().create();
+    JsonObject json = gson.toJsonTree(this).getAsJsonObject();
+    json.addProperty("settled", isSettled());
+    if (!isSettled()) {
+      json.add("settlingTimeSeconds", JsonNull.INSTANCE);
+    }
+    return gson.toJson(json);
   }
 }

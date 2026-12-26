@@ -244,9 +244,10 @@ fluid.getPhase("oil").initPhysicalProperties();
 Use `"CSP"` as an equivalent alias for `"PFCT"`, or select `"PFCT-Heavy-Oil"` for
 characterized heavy fractions. Reinitialize the phase after any selection.
 
-For pure subcritical hydrocarbons with standard SRK, the Mod86 and HeavyOil
-variants use the denser methane reference root when the solved molar volume
-is below the SRK critical volume. This keeps viscosity on the same branch as
+The Mod86 and HeavyOil variants take the methane reference root on the same side
+as the solved phase, for every equation of state and for mixtures. The phase
+counts as a liquid when its molar volume is below the mole-weighted sum of the SRK
+critical volumes. This keeps viscosity on the same branch as
 [PFCT conductivity](thermal_conductivity_models#pfct-pedersen) near boiling.
 
 PFCT, PFCT-Mod86 and PFCT-Heavy-Oil clones keep independent mutable methane

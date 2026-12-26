@@ -32,6 +32,82 @@ class PipelineRunnerTest {
     assertEquals("success", obj.get("status").getAsString(), "Pipeline failed: " + result);
   }
 
+  private static String oilAndGasLine(String solver, double flow, String pipe) {
+    return "{\"solver\":\"" + solver + "\",\"detailLevel\":\"SUMMARY\",\"model\":\"SRK\","
+        + "\"components\":{\"methane\":0.70,\"ethane\":0.08,\"propane\":0.05,\"n-heptane\":0.17},"
+        + "\"temperature_C\":50,\"pressure_bara\":60,\"flowRate\":{\"value\":" + flow + ",\"unit\":\"kg/hr\"},"
+        + "\"pipe\":{\"diameter_m\":0.3,\"length_m\":5000,\"roughness_m\":5e-5,\"numberOfIncrements\":25" + pipe + "}}";
+  }
+
+  private static JsonObject solve(String json) {
+    return JsonParser.parseString(PipelineRunner.run(json)).getAsJsonObject();
+  }
+
+  /** NeqSim-Colab issue 712: a line that can not deliver the flow is an error with the position and a possible flow. */
+  @Test
+  void tellsThatTheLineCanNotDeliverTheFlow() {
+    assertEquals("success", solve(oilAndGasLine("twoFluid", 200000.0, "")).get("status").getAsString());
+    JsonObject result = solve(oilAndGasLine("twoFluid", 400000.0, ""));
+    assertEquals("error", result.get("status").getAsString(), result.toString());
+    String text = result.toString();
+    assertTrue(text.contains("PIPE_NO_PRESSURE_LEFT") && text.contains("of 5.00 km"), text);
+    JsonObject partial = result.getAsJsonObject("partialResult");
+    double position = partial.get("noPressureLeftAfter_m").getAsDouble();
+    assertTrue(position > 1000.0 && position < 5000.0, text);
+    assertTrue(partial.getAsJsonArray("profile").size() > 3, text);
+    double largest = partial.get("largestFlow_kg_hr").getAsDouble();
+    assertTrue(largest > 300000.0 && largest < 400000.0, "largest flow " + largest);
+    assertTrue(solve(oilAndGasLine("beggsBrill", 400000.0, "")).toString().contains("PIPE_NO_PRESSURE_LEFT"));
+  }
+
+  /** A size or flow that is not possible is refused by both solvers. */
+  @Test
+  void refusesImpossibleSizesAndFlow() {
+    for (String solver : new String[] {"twoFluid", "beggsBrill"}) {
+      assertTrue(
+          solve(oilAndGasLine(solver, 1.0e5, "").replace(":5000", ":-5000")).toString().contains("length_m must"));
+      assertTrue(
+          solve(oilAndGasLine(solver, 1.0e5, "").replace(":0.3", ":-0.3")).toString().contains("diameter_m must"));
+      assertTrue(solve(oilAndGasLine(solver, 1.0e5, "").replace(":25", ":0")).toString().contains("at least 1"));
+      assertTrue(solve(oilAndGasLine(solver, -1.0e5, "")).toString().contains("flowRate can not"));
+    }
+  }
+
+  /** The ratio to the erosional limit has a clear name, and a value above one gives a warning. */
+  @Test
+  void warnsAboveTheErosionalVelocity() {
+    JsonObject result = solve(oilAndGasLine("twoFluid", 300000.0, ""));
+    JsonObject data = result.getAsJsonObject("data");
+    double ratio = data.get("erosionalVelocityRatio").getAsDouble();
+    assertEquals(data.get("maximumMixtureVelocityMS").getAsDouble(),
+        ratio * data.get("erosionalVelocityLimitMS").getAsDouble(), 1.0e-6);
+    assertEquals(ratio > 1.0, result.toString().contains("erosional velocity limit"), result.toString());
+    assertTrue(ratio > 1.0, "ratio " + ratio);
+  }
+
+  /** A response that did not converge never passes the quality gate. */
+  @Test
+  void notConvergedIsNotPassed() {
+    JsonObject response = JsonParser.parseString("{\"status\":\"success\",\"provenance\":{\"converged\":false}}")
+        .getAsJsonObject();
+    neqsim.mcp.model.ApiEnvelope.applyStandardFields(response, "runPipeline", null, null, null);
+    assertEquals("warning", response.getAsJsonObject("qualityGate").get("verdict").getAsString());
+  }
+
+  /** A pipe without pressure in a flowsheet fails the quality gate of runProcess. */
+  @Test
+  void flowsheetWithABlockedPipeIsNotPassed() {
+    String process = "{\"fluid\":{\"model\":\"SRK\",\"temperature\":323.15,\"pressure\":60,"
+        + "\"mixingRule\":\"classic\",\"components\":{\"methane\":0.70,\"ethane\":0.08,\"propane\":0.05,"
+        + "\"n-heptane\":0.17}},\"process\":[{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":"
+        + "{\"flowRate\":[800000,\"kg/hr\"]}},{\"type\":\"TwoFluidPipe\",\"name\":\"line\",\"inlet\":\"feed\","
+        + "\"properties\":{\"length\":5000,\"diameter\":0.3}},{\"type\":\"Separator\",\"name\":\"sep\","
+        + "\"inlet\":\"line\"}]}";
+    JsonObject result = JsonParser.parseString(ProcessRunner.run(process)).getAsJsonObject();
+    assertEquals("failed", result.getAsJsonObject("qualityGate").get("verdict").getAsString(), result.toString());
+    assertTrue(result.toString().contains("line can not deliver"), result.toString());
+  }
+
   @Test
   void testNullInput() {
     String result = PipelineRunner.run(null);

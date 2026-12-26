@@ -78,6 +78,80 @@ class CorrosionAssessmentTest {
     assertNotNull(a.getRecommendedMaterial());
   }
 
+  /** The limit is 0.05 psi, which is 0.003 bar and not 0.05 bar (NeqSim-Colab issue 800). */
+  @Test
+  void sourServiceStartsAtTheSameH2SPressureInBothClasses() {
+    for (double pressure : new double[] {0.002, 0.004, 0.01, 0.049, 0.051}) {
+      HydrogenMaterialAssessment hydrogen = new HydrogenMaterialAssessment();
+      hydrogen.setTotalPressureBar(40.0);
+      hydrogen.setH2PartialPressureBar(2.0);
+      hydrogen.setH2SPartialPressureBar(pressure);
+      hydrogen.setMaterialGrade("X65");
+      hydrogen.setHardnessHRC(32.0);
+      hydrogen.setFreeWaterPresent(true);
+      hydrogen.evaluate();
+      SourServiceAssessment sour = new SourServiceAssessment();
+      sour.setTotalPressureBar(40.0);
+      sour.setH2SPartialPressureBar(pressure);
+      sour.setMaterialGrade("X65");
+      sour.setHardnessHRC(32.0);
+      sour.setInSituPH(3.5);
+      sour.evaluate();
+      assertEquals(pressure < 0.003, hydrogen.isSourServiceOk(), pressure + " bar");
+      assertEquals(sour.isSSCAcceptable(), hydrogen.isSourServiceOk(), pressure + " bar");
+      hydrogen.setHardnessHRC(20.0);
+      hydrogen.setMaterialGrade("X52");
+      hydrogen.evaluate();
+      assertTrue(hydrogen.isSourServiceOk(), pressure + " bar with 20 HRC");
+    }
+  }
+
+  /** H2S limits from the data sheets of SAF 2205 and SAF 2507 (NeqSim-Colab issue 765). */
+  @Test
+  void corrosionResistantAlloysHaveAnH2SLimit() {
+    Object[][] cases = {{"22Cr duplex", 0.05, true}, {"22Cr duplex", 0.5, false}, {"UNS S31803", 20.0, false},
+        {"25Cr super duplex", 0.15, true}, {"25Cr super duplex", 0.5, false}, {"SAF 2507", 20.0, false},
+        {"Super 13Cr", 0.05, true}, {"Super 13Cr", 20.0, false}, {"13Cr", 0.5, false}, {"Alloy 625", 20.0, true}};
+    for (Object[] row : cases) {
+      for (boolean heatTreated : new boolean[] {false, true}) {
+        SourServiceAssessment a = new SourServiceAssessment();
+        a.setTotalPressureBar(100.0);
+        a.setTemperatureC(80.0);
+        a.setInSituPH(4.5);
+        a.setChlorideConcentrationMgL(30000.0);
+        a.setMaterialGrade((String) row[0]);
+        a.setH2SPartialPressureBar((Double) row[1]);
+        a.setPWHTApplied(heatTreated);
+        a.evaluate();
+        String text = row[0] + " at " + row[1] + " bar";
+        assertEquals(row[2], a.isSSCAcceptable(), text);
+        assertEquals(row[2], "High".equals(a.getOverallRiskLevel()) ? false : true, text);
+        assertTrue(a.isSOHICAcceptable() && a.isHICAcceptable() && a.isSSCEvaluated(), text);
+      }
+    }
+    SourServiceAssessment stainless = new SourServiceAssessment();
+    stainless.setTotalPressureBar(100.0);
+    stainless.setH2SPartialPressureBar(20.0);
+    stainless.setMaterialGrade("316L");
+    stainless.evaluate();
+    assertFalse(stainless.isSSCEvaluated());
+    assertFalse(stainless.isSSCAcceptable());
+    assertEquals("Not evaluated", stainless.getOverallRiskLevel());
+  }
+
+  @Test
+  void alloyFamilyIsReadFromTheName() {
+    String[][] names = {{"25Cr Super Duplex SS (UNS S32750)", "SUPER_DUPLEX"},
+        {"22Cr Duplex SS (UNS S31803)", "DUPLEX"}, {"Super 13Cr (UNS S41426)", "SUPER_13CR"},
+        {"13Cr martensitic SS (UNS S41000)", "MARTENSITIC_13CR"}, {"SS316L", "AUSTENITIC"},
+        {"Alloy C-276 (UNS N10276)", "NICKEL_ALLOY"}, {"API 5L X65", "CARBON_STEEL"}, {"13CrMo4-5", "CARBON_STEEL"},
+        {"25CrMo4", "CARBON_STEEL"}, {"2.25Cr-1Mo", "CARBON_STEEL"}};
+    for (String[] name : names) {
+      assertEquals(name[1], SourServiceLimits.familyOf(name[0]).name(), name[0]);
+    }
+    assertEquals(SourServiceLimits.AlloyFamily.CARBON_STEEL, SourServiceLimits.familyOf(null));
+  }
+
   @Test
   void testSourServiceHighHardnessReject() {
     SourServiceAssessment a = new SourServiceAssessment();
@@ -473,33 +547,56 @@ class CorrosionAssessmentTest {
   // AmmoniaCompatibility Tests
   // ═══════════════════════════════════════════════════════════
 
-  @Test
-  void testAmmonia_carbonSteel_withInhibitor() {
+  /**
+   * Rates stress relieved carbon steel in 99.8 wt% ammonia at -10 C, as in NeqSim-Colab issue 797.
+   *
+   * @param water water in wt%, or NaN when it is not given
+   * @param oxygen dissolved oxygen in ppm by weight, or NaN when it is not given
+   * @return the assessment
+   */
+  private static AmmoniaCompatibility carbonSteelInAmmonia(double water, double oxygen) {
     AmmoniaCompatibility a = new AmmoniaCompatibility();
     a.setMaterialType("Carbon steel");
     a.setAnhydrous(true);
-    a.setTemperatureC(25.0);
-    a.setO2InhibitorWtPct(0.15);
+    a.setNh3ConcentrationWtPct(99.8);
+    a.setTemperatureC(-10.0);
     a.setPwhtApplied(true);
     a.setHardnessHRC(18.0);
+    a.setWaterContentWtPct(water);
+    a.setDissolvedO2Ppm(oxygen);
     a.evaluate();
-
-    assertTrue(a.isCompatible());
-    assertEquals("Low", a.getRiskLevel());
-    assertTrue(a.isO2InhibitorAdequate());
+    return a;
   }
 
   @Test
-  void testAmmonia_carbonSteel_noInhibitor() {
-    AmmoniaCompatibility a = new AmmoniaCompatibility();
-    a.setMaterialType("Carbon steel");
-    a.setAnhydrous(true);
-    a.setO2InhibitorWtPct(0.0);
-    a.evaluate();
+  void testAmmonia_carbonSteel_waterIsTheInhibitor() {
+    // IGC Code 17.12 and 49 CFR 173.315: at least 0.1 to 0.2 wt% water, and below 2.5 ppm dissolved oxygen.
+    for (double oxygen : new double[] {0.0, 1.0, 2.5}) {
+      AmmoniaCompatibility good = carbonSteelInAmmonia(0.2, oxygen);
+      assertTrue(good.isCompatible());
+      assertEquals("Low", good.getRiskLevel());
+      assertTrue(good.isWaterInhibitorAdequate() && good.isOxygenAcceptable());
+    }
+    for (double[] bad : new double[][] {{0.0, 0.0}, {0.0, 1500.0}, {0.1, 1.0}, {0.2, 200.0}, {0.2, 1500.0}}) {
+      AmmoniaCompatibility a = carbonSteelInAmmonia(bad[0], bad[1]);
+      assertFalse(a.isCompatible(), bad[0] + " wt% water and " + bad[1] + " ppm oxygen");
+      assertEquals("Very High", a.getRiskLevel());
+    }
+    AmmoniaCompatibility igc = carbonSteelInAmmonia(0.1, 1.0);
+    igc.setRequiredWaterWtPct(0.1);
+    igc.evaluate();
+    assertTrue(igc.isCompatible());
+  }
 
-    assertFalse(a.isCompatible());
-    assertEquals("Very High", a.getRiskLevel());
-    assertFalse(a.isO2InhibitorAdequate());
+  @Test
+  void testAmmonia_carbonSteel_missingInputsAreTold() {
+    AmmoniaCompatibility noWater = carbonSteelInAmmonia(Double.NaN, 1.0);
+    assertFalse(noWater.isCompatible());
+    assertTrue(noWater.getMissingInputs().contains("water content"));
+    AmmoniaCompatibility noOxygen = carbonSteelInAmmonia(0.2, Double.NaN);
+    assertEquals("Medium", noOxygen.getRiskLevel());
+    assertTrue(noOxygen.getMissingInputs().contains("dissolved oxygen"));
+    assertFalse(noOxygen.toJson().contains("NaN"));
   }
 
   @Test
@@ -581,7 +678,7 @@ class CorrosionAssessmentTest {
     a.setMaterialType("Carbon steel");
     a.setAnhydrous(true);
     a.setTemperatureC(350.0);
-    a.setO2InhibitorWtPct(0.15);
+    a.setWaterContentWtPct(0.2);
     a.evaluate();
 
     assertTrue(a.getNotes().stream().anyMatch(n -> n.contains("Nitridation")));

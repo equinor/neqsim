@@ -2,7 +2,7 @@
 name: neqsim-relief-flare-network
 version: "1.3.1"
 description: "Relief and flare design - PSV sizing per API 520 (gas/liquid/two-phase, fire), API 521 fire heat input, flare load summation, tip sizing, radiation contours, flare header network hydraulics (back pressure, Mach, rho v2), and the TR3001 overpressure-study engine. USE WHEN: PSV sizing, relief contingencies, thermal relief of trapped liquid, flare hydraulics or radiation, or a TR3001/API 521 study. Anchors on ReliefValveSizing, safety.overpressure, FlareHeaderNetwork, Flare, SafetyValve."
-last_verified: "2026-12-25"
+last_verified: "2026-12-26"
 requires:
   java_packages: [neqsim.process.util.fire, neqsim.process.safety.overpressure, neqsim.process.equipment.flare, neqsim.process.equipment.flare.network, neqsim.process.equipment.valve]
 ---
@@ -431,8 +431,8 @@ Flare solvers often do not converge at low PSV rates while the AIV limit lies be
 converged range. Fit the back pressure (`Source.setBackPressureData`, quadratic) from the
 converged points and say in the report that the AIV-limited rate is extrapolated.
 Cross-check: the TR1951 equation (a) level must agree with the solver's own source sound
-power level (a commercial solver agreed to 0.01 dB); a 9.9 dB difference means the imperial
-`AcousticInducedVibrationScreening.screen` form was used instead of `pwlTr1951`.
+power level (a commercial solver agreed to 0.01 dB). All AIV methods in NeqSim use this equation
+(kg/s and K); up to NeqSim 3.32 `AcousticInducedVibrationScreening.screen` was 9.9 dB higher.
 
 PSV inlet pressure at the limiting rate: `PsvFlareRateLimit.psvInletPressure(prel,
 dpRef, rate, rateRef)` scales the solver's inlet-line loss with flow squared.

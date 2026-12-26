@@ -67,7 +67,7 @@ capture, or vendor reactor design data.
 | Technology | NeqSim pattern | Maturity | Remaining high-fidelity scope |
 |---|---|---:|---|
 | Steam methane reforming (SMR) | `ReformerFurnace` + `CatalyticTubeReformer` + `FurnaceBurner` | 4/5 | Detailed radiant-box view factors, burner CFD, tube metallurgy/vendor rating |
-| Autothermal reforming (ATR) | `AutothermalReformer` with `SyngasBurnerZone` + catalytic `GibbsReactor` | 4/5 | Burner aerodynamics, oxygen-mixing CFD, rate-based catalyst bed calibration |
+| Autothermal reforming (ATR) | `AutothermalReformer` with `SyngasBurnerZone` (adiabatic equilibrium with heat of formation) | 4/5 | Burner aerodynamics, oxygen-mixing CFD, rate-based catalyst bed calibration |
 | Partial oxidation (POX) | `PartialOxidationReactor` + `SyngasBurnerZone` + `QuenchSection` | 3/5 | Fast-quench kinetics, refractory thermal model, soot/coke kinetics |
 
 ### Direct catalytic tube reformer
@@ -109,6 +109,19 @@ converges to about 81% methane conversion. The regression requires conversion
 between 75% and 90%, positive heat duty, a steam-to-carbon ratio of 3.0, and an
 outlet pressure of 23 bara. The duty includes feed heating from 650 K to the
 specified reforming temperature as well as the equilibrium reaction enthalpy.
+`hasConverged()` tells whether the composition and the duty can be used.
+
+A **positive duty means heat that the reformer needs.** For the shift reactor, `getHeatDutyKW()` is positive for heat
+that is **released**.
+
+Duty for 1 mol/s methane with a feed at 500 °C, compared with Cantera 3 (GRI-Mech 3.0, ideal gas equilibrium):
+
+| Outlet | Steam/carbon | Duty, Cantera, kW | Accepted deviation in the test |
+|---|---|---|---|
+| 850 °C, 25 bara | 3.0 | 238.4 | 3 % |
+| 750 °C, 20 bara | 3.0 | 172.6 | 3 % |
+| 650 °C, 5 bara | 2.5 | 137.2 | 3 % |
+| 950 °C, 30 bara | 1.5 | 232.4 | 3 % |
 
 The class is a screening equilibrium model. It does not represent reaction-rate
 limits, axial profiles, burner CFD, detailed radiation, catalyst-pellet transport,
@@ -131,6 +144,11 @@ double tubeDutyKW = furnace.getTubeHeatDemandKW();
 double heatBalance = furnace.getHeatBalanceRatio();
 double methaneConversion = furnace.getTubeReformer().getMethaneConversion();
 ```
+
+The fuel is 0.65 mol methane for each mol in the process feed, set with `setFuelToFeedMethaneRatio`. This gives enough
+radiant heat for 850 °C when the feed is at 500 °C. With too little fuel the furnace lowers the reforming temperature,
+and `getHeatBalanceRatio()` tells how much of the heat is there. In a real plant the tail gas of the PSA gives a part of
+the fuel. That is not in the model.
 
 `ReformerFurnace` exposes stable syngas and flue-gas outlet streams, so downstream
 equipment such as WGS reactors, heat exchangers, PSA, or CO₂-capture units can be
@@ -163,6 +181,10 @@ ProcessSystem poxProcess = new POXHydrogenPlantBuilder().setName("POX screening"
   .setSteamToCarbonRatio(0.20)
   .build();
 ```
+
+The burner zone finds the temperature where the products have the same enthalpy as the feed, with the heat of formation.
+Compared with Cantera, the outlet temperature is within 10 °C: 1035, 1031 and 927 °C for a feed at 500 °C and 30 bara with
+steam/carbon 1.5, 0.6 and 3.0, and oxygen/carbon 0.60, 0.55 and 0.60.
 
 ATR and POX both rebuild the controlled inlet composition from the methane basis
 before running, so `setOxygenToCarbonTarget()` and `setSteamToCarbonTarget()`

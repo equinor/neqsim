@@ -1400,17 +1400,21 @@ WellSystem.VFPTable vfp = well.generateLiftCurves(whPressures, waterCuts);
 vfp.exportToEclipse("VFP_WELL1.INC");
 
 // === PRODUCTION SCHEDULING ===
-FieldProductionScheduler scheduler = new FieldProductionScheduler();
+// The producers of the reservoir have their potential rate, and process is built on their streams.
+FieldProductionScheduler scheduler = new FieldProductionScheduler("Offshore field");
 scheduler.addReservoir(reservoir);
-scheduler.setFacilityModel(process);
-scheduler.setPlateauTarget(10.0e6, "Sm3/day");
-scheduler.setEconomicLimit(0.5e6, "Sm3/day");
-scheduler.setGasPrice(0.30);
+scheduler.setFacility(process);
+scheduler.setPlateauRate(10.0e6, "Sm3/day");
+scheduler.setPlateauDuration(5.0, "years");
+scheduler.setMinimumRate(0.5e6, "Sm3/day");
+scheduler.setGasPrice(0.30, "USD/Sm3");
 scheduler.setDiscountRate(0.08);
 
-ScheduleResult schedule = scheduler.runScheduling(2027, 2052);
-System.out.println(schedule.getProductionForecast());
-System.out.println(schedule.getEconomicSummary());
+FieldProductionScheduler.ProductionSchedule schedule =
+    scheduler.generateSchedule(LocalDate.of(2027, 1, 1), 25.0, 91.25); // years, days per step
+String table = schedule.toMarkdownTable();
+// Sales minus operating cost. Investment and tax are not included: use CashFlowEngine for NPV.
+double discountedCashFlow = schedule.getDiscountedOperatingCashFlow();
 
 // === MONTE CARLO ANALYSIS ===
 SensitivityAnalyzer analyzer = new SensitivityAnalyzer(engine, 0.08);
@@ -1660,8 +1664,10 @@ Use a compressor flowsheet for actual suction temperature, gas composition, stag
 
 2. **Full production scheduling**
    ```java
-   FieldProductionScheduler scheduler = new FieldProductionScheduler();
-   scheduler.runScheduling(2027, 2052);
+   FieldProductionScheduler scheduler = new FieldProductionScheduler("Offshore field");
+   scheduler.addReservoir(reservoir);
+   scheduler.setFacility(process);
+   scheduler.generateSchedule(LocalDate.of(2027, 1, 1), 25.0, 91.25);
    ```
 
 3. **Monte Carlo economics**

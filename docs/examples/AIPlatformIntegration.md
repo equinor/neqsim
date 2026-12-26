@@ -51,7 +51,7 @@ AI-based production optimization platforms typically require:
 
 ## 1. Setup and Installation
 
-First, install the neqsim Python package. The current NeqSim runtime requires Java 17 or newer.
+First, install the neqsim Python package. This requires Java 8 or higher to be installed.
 
 ```bash
 pip install neqsim

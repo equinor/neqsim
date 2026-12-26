@@ -102,7 +102,8 @@ public class OperationalTagMap implements Serializable {
    *
    * @param process process system to update
    * @param fieldData values keyed by logical tag or historian tag
-   * @return map of logical tags that were applied or stored
+   * @return map of logical tags that were applied or stored; {@link #isWrittenToModel} tells which ones changed the
+   * model
    */
   public Map<String, Double> applyFieldData(ProcessSystem process, Map<String, Double> fieldData) {
     if (process == null) {
@@ -135,6 +136,19 @@ public class OperationalTagMap implements Serializable {
       process.applyFieldInputs();
     }
     return applied;
+  }
+
+  /**
+   * Tells whether {@link #applyFieldData} writes a tag to the model. Other tags are only compared with it.
+   *
+   * @param process process system with the measurement devices
+   * @param logicalTag logical tag name
+   * @return true for a tag with role INPUT that has an automation address or a measurement device
+   */
+  public boolean isWrittenToModel(ProcessSystem process, String logicalTag) {
+    OperationalTagBinding binding = bindings.get(logicalTag);
+    return binding != null && binding.getRole() == InstrumentTagRole.INPUT && (binding.hasAutomationAddress()
+        || binding.hasHistorianTag() && process.getMeasurementDeviceByTag(binding.getHistorianTag()) != null);
   }
 
   /**

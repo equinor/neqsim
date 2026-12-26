@@ -13556,6 +13556,42 @@ public class TwoFluidPipe extends Pipeline {
   }
 
   /**
+   * Finds where a line that can not deliver the flow has no pressure left.
+   *
+   * @return distance from the inlet to the first section at the pressure floor in m, or NaN when
+   * {@link #isSteadyStatePressureFloorLimited()} is false
+   */
+  public double getPressureFloorPosition() {
+    if (!ssPressureFloorLimited || sections == null) {
+      return Double.NaN;
+    }
+    double[] pressures = getPressureProfile();
+    double[] positions = getPositionProfile();
+    for (int i = 0; i < pressures.length; i++) {
+      if (pressures[i] <= MIN_SECTION_PRESSURE_PA * (1.0 + 1.0e-9)) {
+        return positions[i];
+      }
+    }
+    return Double.NaN;
+  }
+
+  /**
+   * Explains a line that can not deliver the flow.
+   *
+   * @return message with the flow and the position, or null when the line can deliver the flow
+   */
+  public String getPressureFloorMessage() {
+    if (!ssPressureFloorLimited) {
+      return null;
+    }
+    return String.format(java.util.Locale.ROOT,
+        "%s can not deliver %.4g kg/hr from %.4g bara: no pressure is left after %.3g of %.3g km. Reduce the flow, raise "
+            + "the inlet pressure or use a larger diameter",
+        getName(), getInletStream().getFlowRate("kg/hr"), getInletStream().getPressure("bara"),
+        getPressureFloorPosition() / 1000.0, getLength() / 1000.0);
+  }
+
+  /**
    * Whether a phase reversed at the outlet during the transient run.
    *
    * <p>

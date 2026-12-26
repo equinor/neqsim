@@ -294,7 +294,8 @@ public class BatchConceptRunner {
      * @return best concept KPIs, or null if no results
      */
     public ConceptKPIs getBestConcept() {
-      return results.stream().max(Comparator.comparingDouble(ConceptKPIs::getOverallScore)).orElse(null);
+      return results.stream().filter(ConceptKPIs::isEvaluated)
+          .max(Comparator.comparingDouble(ConceptKPIs::getOverallScore)).orElse(null);
     }
 
     /**
@@ -303,7 +304,8 @@ public class BatchConceptRunner {
      * @return best economic concept
      */
     public ConceptKPIs getBestEconomicConcept() {
-      return results.stream().max(Comparator.comparingDouble(ConceptKPIs::getEconomicScore)).orElse(null);
+      return results.stream().filter(ConceptKPIs::isEvaluated)
+          .max(Comparator.comparingDouble(ConceptKPIs::getEconomicScore)).orElse(null);
     }
 
     /**
@@ -312,7 +314,8 @@ public class BatchConceptRunner {
      * @return best environmental concept
      */
     public ConceptKPIs getBestEnvironmentalConcept() {
-      return results.stream().max(Comparator.comparingDouble(ConceptKPIs::getEnvironmentalScore)).orElse(null);
+      return results.stream().filter(ConceptKPIs::isEvaluated)
+          .max(Comparator.comparingDouble(ConceptKPIs::getEnvironmentalScore)).orElse(null);
     }
 
     /**
@@ -321,7 +324,8 @@ public class BatchConceptRunner {
      * @return lowest CAPEX concept
      */
     public ConceptKPIs getLowestCapexConcept() {
-      return results.stream().min(Comparator.comparingDouble(ConceptKPIs::getTotalCapexMUSD)).orElse(null);
+      return results.stream().filter(ConceptKPIs::isEvaluated)
+          .min(Comparator.comparingDouble(ConceptKPIs::getTotalCapexMUSD)).orElse(null);
     }
 
     /**
@@ -330,16 +334,30 @@ public class BatchConceptRunner {
      * @return lowest emissions concept
      */
     public ConceptKPIs getLowestEmissionsConcept() {
-      return results.stream().min(Comparator.comparingDouble(ConceptKPIs::getCo2IntensityKgPerBoe)).orElse(null);
+      return results.stream().filter(ConceptKPIs::isEvaluated)
+          .min(Comparator.comparingDouble(ConceptKPIs::getCo2IntensityKgPerBoe)).orElse(null);
     }
 
     /**
-     * Gets results sorted by overall score (best first).
+     * Gets the concepts that are left out of the ranking, because they have no wells, no rate or no volume.
+     *
+     * @return concepts that are not ranked
+     */
+    public List<ConceptKPIs> getNotRankedResults() {
+      List<ConceptKPIs> left = new ArrayList<>(results);
+      left.removeIf(ConceptKPIs::isEvaluated);
+      return left;
+    }
+
+    /**
+     * Gets results sorted by overall score (best first). See {@link #getNotRankedResults()} for those that are left
+     * out.
      *
      * @return sorted list
      */
     public List<ConceptKPIs> getRankedResults() {
       List<ConceptKPIs> sorted = new ArrayList<>(results);
+      sorted.removeIf(kpi -> !kpi.isEvaluated());
       sorted.sort(Comparator.comparingDouble(ConceptKPIs::getOverallScore).reversed());
       return sorted;
     }
@@ -368,18 +386,29 @@ public class BatchConceptRunner {
       StringBuilder sb = new StringBuilder();
       sb.append("CONCEPT COMPARISON SUMMARY\n");
       sb.append(StringUtils.repeat("=", 80)).append("\n");
-      sb.append(String.format("%-25s %10s %10s %12s %8s %8s\n", "Concept", "CAPEX(M$)", "CO2(kg/boe)", "FlowAssur",
-          "Safety", "Score"));
+      sb.append(String.format("%-25s %10s %8s %8s %8s %10s %12s %8s %8s\n", "Concept", "CAPEX(M$)", "MMboe", "USD/boe",
+          "NPV(M$)", "CO2(kg/boe)", "FlowAssur", "Safety", "Score"));
       sb.append(StringUtils.repeat("-", 80)).append("\n");
 
       for (ConceptKPIs kpi : getRankedResults()) {
-        sb.append(String.format("%-25s %10.0f %10.1f %12s %8s %7.0f%%\n", truncate(kpi.getConceptName(), 25),
-            kpi.getTotalCapexMUSD(), kpi.getCo2IntensityKgPerBoe(), kpi.getFlowAssuranceOverall().getDisplayName(),
-            kpi.getSafetyLevel().getDisplayName(), kpi.getOverallScore() * 100));
+        String value = Double.isNaN(kpi.getNpv10MUSD()) ? "-" : String.format("%.0f", kpi.getNpv10MUSD());
+        sb.append(
+            String.format("%-25s %10.0f %8.1f %8.1f %8s %10.1f %12s %8s %7.0f%%\n", truncate(kpi.getConceptName(), 25),
+                kpi.getTotalCapexMUSD(), kpi.getProducedMMboe(), kpi.getUnitCostUSDPerBoe(), value,
+                kpi.getCo2IntensityKgPerBoe(), kpi.getFlowAssuranceOverall().getDisplayName(),
+                kpi.getSafetyLevel().getDisplayName(), kpi.getOverallScore() * 100));
       }
 
       sb.append(StringUtils.repeat("-", 80)).append("\n");
+      sb.append("Score: 35 % technical, 40 % economic, 25 % emissions\n");
       ConceptKPIs best = getBestConcept();
+      if (best != null && best.getNotes().containsKey("economic_score")) {
+        sb.append("Economic score: ").append(best.getNotes().get("economic_score")).append("\n");
+      }
+      for (ConceptKPIs kpi : getNotRankedResults()) {
+        sb.append("NOT RANKED: ").append(kpi.getConceptName()).append(" (").append(kpi.getWarnings().get("production"))
+            .append(")\n");
+      }
       if (best != null) {
         sb.append("RECOMMENDED: ").append(best.getConceptName());
         sb.append(" (Score: ").append(String.format("%.0f%%", best.getOverallScore() * 100)).append(")\n");

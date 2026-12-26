@@ -221,33 +221,33 @@ public class PLEM extends ProcessEquipmentBaseClass {
       return;
     }
 
-    // Run branch valves if present
-    if (branchIsolationValves) {
-      for (int i = 0; i < branchValves.size(); i++) {
+    Mixer openBranches = new Mixer(getName() + " Open Branches");
+    for (int i = 0; i < inletStreams.size(); i++) {
+      StreamInterface branch = inletStreams.get(i);
+      if (branchIsolationValves && i < branchValves.size()) {
         ThrottlingValve valve = branchValves.get(i);
-        valve.setInletStream(inletStreams.get(i));
-        valve.run(id);
-        // Update mixer with valve outlet
-        // Note: mixer already has original streams, we'd need to update for valved flow
+        if (!(valve.getPercentValveOpening() > 0.0)) {
+          continue;
+        }
+        if (valve.getOutletPressure() > 0.0 || valve.isValveKvSet()) {
+          valve.setInletStream(branch);
+          valve.run(id);
+          branch = valve.getOutletStream();
+        }
       }
+      openBranches.addStream(branch);
     }
+    if (openBranches.getNumberOfInputStreams() == 0) {
+      throw new IllegalStateException("All branch valves of " + getName() + " are closed, so it has no flow");
+    }
+    openBranches.run(id);
 
-    // Run mixing operation
-    internalMixer.run(id);
-
-    // Get mixed stream
+    // Keep the outlet stream object, since downstream equipment is connected to it.
     outletStream = internalMixer.getOutletStream();
-
-    // Apply header pressure drop
-    double headerPressureDrop = calculateHeaderPressureDrop();
-    if (headerPressureDrop > 0 && outletStream != null) {
-      SystemInterface fluid = outletStream.getFluid().clone();
-      double outPressure = fluid.getPressure() - headerPressureDrop;
-      if (outPressure > 0) {
-        fluid.setPressure(outPressure);
-        outletStream.setFluid(fluid);
-      }
-    }
+    SystemInterface fluid = openBranches.getOutletStream().getFluid().clone();
+    SubseaPipeHydraulics.subtractPressureDrop(fluid, calculateHeaderPressureDrop(), getName());
+    outletStream.setFluid(fluid);
+    outletStream.run(id);
 
     setCalculationIdentifier(id);
   }

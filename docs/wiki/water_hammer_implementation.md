@@ -849,6 +849,7 @@ or invents reverse/four-quadrant curves. Positive-speed zero-flow shutoff is a
 mathematical endpoint only when explicitly included in the reference data.
 Initialization requires consistency between feed pressure/flow, suction pressure,
 initial actual speed and fitted head (absolute head mismatch at most 1e-8 m).
+`WaterHammerStudy` and `runWaterHammer` find that pressure themselves, see below.
 Configure both `setPumpBoundary(...)` and upstream `PUMP`, then call `run()`;
 changes to the boundary require explicit reinitialization.
 
@@ -871,6 +872,45 @@ Use an explicit empty `eventSchedule` for a pump-only study; existing valve
 schedules and physical `valveBoundary` remain separate. The result echoes all
 pump inputs and adds aligned `actualPumpSpeed_rpm`, `inletFlow_m3_s`,
 `inletPressure_bara` and cumulative `pumpHydraulicWork_J` arrays to `timeSeries`.
+
+**Start pressure.** Leave out `pressure_bara`. The study then starts at the suction
+pressure plus the pump head at `flowRate`, and reports it as `usedPressure_bara` in
+`inputSummary.pumpStart`. A given pressure may differ from the pump curve by 0.5 % of
+the pump head. The pressure of the curve is then used, with a warning that has both
+numbers. A larger difference is an error with both numbers. This is a full input for a
+pump that slows down from 2,900 to 2,700 rpm in three seconds:
+
+```json
+{
+  "model": "SRK",
+  "temperature_C": 20,
+  "components": {"water": 1.0},
+  "flowRate": {"value": 250000, "unit": "kg/hr"},
+  "pipe": {"length_m": 2000, "diameter_m": 0.3, "wallThickness_m": 0.008, "numberOfNodes": 200},
+  "waveSpeed_m_s": 1200,
+  "upstreamBoundary": "PUMP",
+  "downstreamBoundary": "RESERVOIR",
+  "eventSchedule": [],
+  "simulationTime_s": 20,
+  "pumpBoundary": {
+    "referenceSpeed_rpm": 2900,
+    "flow_m3_hr": [0, 100, 200, 300, 400],
+    "head": [120, 117.5, 110, 97.5, 80],
+    "efficiency_percent": [40, 60, 72, 78, 75],
+    "headUnit": "meter",
+    "minimumSpeed_rpm": 500,
+    "maximumSpeed_rpm": 3000,
+    "time_s": [0, 1, 4],
+    "actualSpeed_rpm": [2900, 2900, 2700],
+    "suctionPressure_bara": 2.0,
+    "provenance": "invented"
+  }
+}
+```
+
+It starts at 12.326 bara. After 20 s the flow is 0.0370 m³/s and the pressure after the
+pump is 11.83 bara.
+
 An unsupported transition returns study status `error`; it is not a successful
 completed trip. A successful bounded study retains Safety Shutdown qualification
 `NOT_EVALUATED`.

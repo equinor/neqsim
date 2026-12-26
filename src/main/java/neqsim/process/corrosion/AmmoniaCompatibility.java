@@ -18,11 +18,17 @@ import com.google.gson.GsonBuilder;
  *
  * <h2>Key Failure Mechanisms</h2>
  * <ul>
- * <li>SCC of carbon steel in anhydrous NH3 (requires O2 inhibitor at 0.1-0.2% by weight)</li>
+ * <li>SCC of carbon steel in anhydrous NH3. Oxygen (air) causes it, and at least 0.2 wt% water inhibits it</li>
  * <li>Copper and copper alloy dissolution and SCC in ammonia environments</li>
  * <li>Nitridation at elevated temperatures (&gt;300°C)</li>
  * <li>Caustic embrittlement in concentrated aqueous NH3</li>
  * </ul>
+ *
+ * <p>
+ * The IGC Code, 17.12, asks for at least 0.1 wt% water as one of its measures, and advises less than 2.5 ppm by weight
+ * dissolved oxygen. 49 CFR 173.315 asks for at least 0.2 wt% water for quenched and tempered steel. The class uses 0.2
+ * wt% and 2.5 ppm. Water protects the steel in contact with the liquid. It may not protect the vapor space.
+ * </p>
  *
  * <h2>Standards</h2>
  *
@@ -66,6 +72,12 @@ public class AmmoniaCompatibility implements Serializable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1009L;
 
+  /** Lowest water content for quenched and tempered steel in 49 CFR 173.315, in wt%. */
+  private static final double DEFAULT_REQUIRED_WATER = 0.2;
+
+  /** Highest advised dissolved oxygen in the IGC Code, 17.12, in ppm by weight. */
+  private static final double MAX_DISSOLVED_O2_PPM = 2.5;
+
   // ─── Input Parameters ───────────────────────────────────
 
   /** Temperature in Celsius. */
@@ -80,11 +92,14 @@ public class AmmoniaCompatibility implements Serializable {
   /** Whether this is anhydrous ammonia service. */
   private boolean anhydrous = true;
 
-  /** Water content in wt%. */
-  private double waterContentWtPct = 0.2;
+  /** Water content in wt%, NaN when it is not known. */
+  private double waterContentWtPct = Double.NaN;
 
-  /** O2 content in wt% (inhibitor). */
-  private double o2InhibitorWtPct = 0.0;
+  /** Dissolved oxygen in ppm by weight, NaN when it is not known. */
+  private double dissolvedO2Ppm = Double.NaN;
+
+  /** Lowest water content that inhibits SCC in wt%. */
+  private double requiredWaterWtPct = DEFAULT_REQUIRED_WATER;
 
   /** Material type. */
   private String materialType = "Carbon steel";
@@ -109,11 +124,14 @@ public class AmmoniaCompatibility implements Serializable {
   /** Primary failure mechanism. */
   private String primaryMechanism = "";
 
-  /** Whether O2 inhibitor is adequate. */
-  private boolean o2InhibitorAdequate = true;
+  /** Whether there is enough water to inhibit SCC, or none is needed. */
+  private boolean waterInhibitorAdequate = true;
 
-  /** Required O2 inhibitor level. */
-  private double requiredO2InhibitorWtPct = 0.0;
+  /** Whether the dissolved oxygen is low enough, or does not matter. */
+  private boolean oxygenAcceptable = true;
+
+  /** Inputs that are needed for the assessment and are not given. */
+  private List<String> missingInputs = new ArrayList<String>();
 
   /** Maximum allowable temperature for material. */
   private double maxAllowableTempC = 0.0;
@@ -175,7 +193,7 @@ public class AmmoniaCompatibility implements Serializable {
   }
 
   /**
-   * Sets water content.
+   * Sets water content. It is needed for carbon steel in anhydrous ammonia.
    *
    * @param wtPct water in wt%
    */
@@ -184,12 +202,36 @@ public class AmmoniaCompatibility implements Serializable {
   }
 
   /**
-   * Sets O2 inhibitor content.
+   * Sets the lowest water content that is accepted as inhibitor.
+   *
+   * @param wtPct water in wt%, default 0.2. The IGC Code uses 0.1
+   * @throws IllegalArgumentException if the value is not above zero
+   */
+  public void setRequiredWaterWtPct(double wtPct) {
+    if (!(wtPct > 0.0)) {
+      throw new IllegalArgumentException("The required water content must be above zero, not " + wtPct);
+    }
+    this.requiredWaterWtPct = wtPct;
+  }
+
+  /**
+   * Sets the dissolved oxygen in the ammonia.
+   *
+   * @param ppm oxygen in ppm by weight
+   */
+  public void setDissolvedO2Ppm(double ppm) {
+    this.dissolvedO2Ppm = ppm;
+  }
+
+  /**
+   * Sets the dissolved oxygen in the ammonia.
    *
    * @param wtPct O2 in wt%
+   * @deprecated oxygen is not an inhibitor, it causes the cracking. Use {@link #setDissolvedO2Ppm(double)}
    */
+  @Deprecated
   public void setO2InhibitorWtPct(double wtPct) {
-    this.o2InhibitorWtPct = wtPct;
+    setDissolvedO2Ppm(wtPct * 1.0e4);
   }
 
   /**
@@ -202,7 +244,7 @@ public class AmmoniaCompatibility implements Serializable {
   }
 
   /**
-   * Sets stress ratio.
+   * Sets stress ratio. It is kept with the input, and is not used in the rating.
    *
    * @param ratio stress as fraction of yield (0-1)
    */
@@ -235,6 +277,9 @@ public class AmmoniaCompatibility implements Serializable {
    */
   public void evaluate() {
     notes.clear();
+    missingInputs.clear();
+    waterInhibitorAdequate = true;
+    oxygenAcceptable = true;
 
     String upperType = materialType.toUpperCase().trim();
 
@@ -284,18 +329,36 @@ public class AmmoniaCompatibility implements Serializable {
   private void evaluateCarbonSteelAnhydrous() {
     primaryMechanism = "SCC (anhydrous ammonia)";
 
-    // O2 inhibitor requirement: 0.1-0.2 wt%
-    requiredO2InhibitorWtPct = 0.1;
-    o2InhibitorAdequate = o2InhibitorWtPct >= requiredO2InhibitorWtPct;
+    boolean waterKnown = Double.isFinite(waterContentWtPct);
+    boolean oxygenKnown = Double.isFinite(dissolvedO2Ppm);
+    waterInhibitorAdequate = waterKnown && waterContentWtPct >= requiredWaterWtPct;
+    oxygenAcceptable = !oxygenKnown || dissolvedO2Ppm <= MAX_DISSOLVED_O2_PPM;
+    if (!waterKnown) {
+      missingInputs.add("water content");
+    }
+    if (!oxygenKnown) {
+      missingInputs.add("dissolved oxygen");
+    }
 
     boolean hardnessOk = hardnessHRC <= maxAllowableHRC;
     boolean tempOk = temperatureC <= maxAllowableTempC;
 
-    if (!o2InhibitorAdequate) {
+    if (waterKnown && !waterInhibitorAdequate || !oxygenAcceptable) {
       compatible = false;
       riskLevel = "Very High";
-      notes.add("CRITICAL: O2 inhibitor required at >= 0.1 wt% for anhydrous NH3 with CS. " + "Current: "
-          + o2InhibitorWtPct + " wt%.");
+      if (waterKnown && !waterInhibitorAdequate) {
+        notes.add("CRITICAL: carbon steel in anhydrous NH3 needs at least " + requiredWaterWtPct
+            + " wt% water to inhibit SCC. Current: " + waterContentWtPct + " wt%.");
+      }
+      if (!oxygenAcceptable) {
+        notes.add(
+            "CRITICAL: oxygen causes SCC in anhydrous NH3. Keep dissolved oxygen at or below " + MAX_DISSOLVED_O2_PPM
+                + " ppm by weight, and purge air before filling. Current: " + dissolvedO2Ppm + " ppm.");
+      }
+    } else if (!waterKnown) {
+      compatible = false;
+      riskLevel = "High";
+      notes.add("The water content is not given. At least " + requiredWaterWtPct + " wt% is needed to inhibit SCC.");
     } else if (!hardnessOk) {
       compatible = false;
       riskLevel = "High";
@@ -311,11 +374,19 @@ public class AmmoniaCompatibility implements Serializable {
           "PWHT strongly recommended for CS in anhydrous NH3 to reduce " + "residual stress and SCC susceptibility.");
     } else {
       compatible = true;
-      riskLevel = "Low";
+      riskLevel = oxygenKnown ? "Low" : "Medium";
+    }
+    if (!oxygenKnown) {
+      notes.add("The dissolved oxygen is not given. Confirm that it is at or below " + MAX_DISSOLVED_O2_PPM
+          + " ppm by weight.");
+    }
+    if (compatible) {
+      notes.add("Water protects the steel in contact with the liquid. It may not protect the vapor space.");
     }
 
-    recommendedMaterial = compatible ? "Carbon steel with O2 inhibitor + PWHT"
-        : "316L stainless steel (immune to NH3 SCC)";
+    recommendedMaterial = compatible
+        ? "Carbon steel with at least " + requiredWaterWtPct + " wt% water, low oxygen and PWHT"
+        : "Carbon steel with enough water, low oxygen and PWHT, or 316L stainless steel (immune to NH3 SCC)";
   }
 
   /**
@@ -323,8 +394,6 @@ public class AmmoniaCompatibility implements Serializable {
    */
   private void evaluateCarbonSteelAqueous() {
     primaryMechanism = "General corrosion / alkaline SCC";
-    requiredO2InhibitorWtPct = 0.0;
-    o2InhibitorAdequate = true;
 
     if (nh3ConcentrationWtPct > 25.0 && temperatureC > 60.0) {
       compatible = false;
@@ -348,8 +417,6 @@ public class AmmoniaCompatibility implements Serializable {
     primaryMechanism = "SCC + dissolution (copper-ammonia complex)";
     maxAllowableTempC = -273.15; // Not allowed at any temperature
     maxAllowableHRC = 0;
-    o2InhibitorAdequate = false;
-    requiredO2InhibitorWtPct = Double.POSITIVE_INFINITY;
     recommendedMaterial = "316L stainless steel or carbon steel";
     notes.add("PROHIBITED: Copper and copper alloys are incompatible with ammonia. "
         + "NH3 forms soluble copper-ammine complexes causing rapid dissolution and SCC. "
@@ -365,8 +432,6 @@ public class AmmoniaCompatibility implements Serializable {
     primaryMechanism = "None (immune to NH3 SCC)";
     maxAllowableTempC = 400.0;
     maxAllowableHRC = 35.0;
-    o2InhibitorAdequate = true;
-    requiredO2InhibitorWtPct = 0.0;
     recommendedMaterial = materialType;
     notes.add("Austenitic stainless steel is immune to ammonia SCC and " + "is an excellent choice for NH3 service.");
 
@@ -386,8 +451,6 @@ public class AmmoniaCompatibility implements Serializable {
     primaryMechanism = "None";
     maxAllowableTempC = 300.0;
     maxAllowableHRC = 32.0;
-    o2InhibitorAdequate = true;
-    requiredO2InhibitorWtPct = 0.0;
     recommendedMaterial = materialType;
     notes.add("Duplex SS is suitable for ammonia service up to 300°C.");
 
@@ -407,8 +470,6 @@ public class AmmoniaCompatibility implements Serializable {
     primaryMechanism = "None";
     maxAllowableTempC = 600.0;
     maxAllowableHRC = 40.0;
-    o2InhibitorAdequate = true;
-    requiredO2InhibitorWtPct = 0.0;
     recommendedMaterial = materialType;
     notes.add("Nickel alloys provide excellent ammonia compatibility " + "including high-temperature service.");
   }
@@ -443,21 +504,71 @@ public class AmmoniaCompatibility implements Serializable {
   }
 
   /**
-   * Checks if O2 inhibitor is adequate.
+   * Checks if there is enough water to inhibit SCC of carbon steel in anhydrous ammonia.
    *
-   * @return true if adequate or not needed
+   * @return true if there is enough water, or none is needed for the material and service
    */
+  public boolean isWaterInhibitorAdequate() {
+    return waterInhibitorAdequate;
+  }
+
+  /**
+   * Checks if the dissolved oxygen is low enough.
+   *
+   * @return false when it is above 2.5 ppm for carbon steel in anhydrous ammonia. An unknown content gives true, and is
+   * in {@link #getMissingInputs()}
+   */
+  public boolean isOxygenAcceptable() {
+    return oxygenAcceptable;
+  }
+
+  /**
+   * Gets the lowest accepted water content for carbon steel in anhydrous ammonia.
+   *
+   * @return water in wt%
+   */
+  public double getRequiredWaterWtPct() {
+    return requiredWaterWtPct;
+  }
+
+  /**
+   * Gets the highest accepted dissolved oxygen for carbon steel in anhydrous ammonia.
+   *
+   * @return oxygen in ppm by weight
+   */
+  public double getMaxDissolvedO2Ppm() {
+    return MAX_DISSOLVED_O2_PPM;
+  }
+
+  /**
+   * Gets the inputs that the assessment needs and that are not given.
+   *
+   * @return names of the inputs, empty when nothing is missing
+   */
+  public List<String> getMissingInputs() {
+    return new ArrayList<String>(missingInputs);
+  }
+
+  /**
+   * Checks if the inhibitor is adequate.
+   *
+   * @return the same as {@link #isWaterInhibitorAdequate()}
+   * @deprecated the inhibitor is water, not oxygen. Use {@link #isWaterInhibitorAdequate()}
+   */
+  @Deprecated
   public boolean isO2InhibitorAdequate() {
-    return o2InhibitorAdequate;
+    return waterInhibitorAdequate;
   }
 
   /**
    * Gets required O2 inhibitor level.
    *
-   * @return required level in wt%
+   * @return always 0, since no oxygen is required
+   * @deprecated the inhibitor is water, not oxygen. Use {@link #getRequiredWaterWtPct()}
    */
+  @Deprecated
   public double getRequiredO2InhibitorWtPct() {
-    return requiredO2InhibitorWtPct;
+    return 0.0;
   }
 
   /**
@@ -509,15 +620,18 @@ public class AmmoniaCompatibility implements Serializable {
     map.put("nh3Concentration_wtPct", nh3ConcentrationWtPct);
     map.put("temperature_C", temperatureC);
     map.put("pressure_bara", pressureBara);
-    map.put("waterContent_wtPct", waterContentWtPct);
-    map.put("o2Inhibitor_wtPct", o2InhibitorWtPct);
+    map.put("waterContent_wtPct", Double.isFinite(waterContentWtPct) ? waterContentWtPct : null);
+    map.put("dissolvedO2_ppm", Double.isFinite(dissolvedO2Ppm) ? dissolvedO2Ppm : null);
     map.put("hardness_HRC", hardnessHRC);
     map.put("pwhtApplied", pwhtApplied);
     map.put("compatible", compatible);
     map.put("riskLevel", riskLevel);
     map.put("primaryMechanism", primaryMechanism);
-    map.put("o2InhibitorAdequate", o2InhibitorAdequate);
-    map.put("requiredO2Inhibitor_wtPct", requiredO2InhibitorWtPct);
+    map.put("waterInhibitorAdequate", waterInhibitorAdequate);
+    map.put("requiredWater_wtPct", requiredWaterWtPct);
+    map.put("oxygenAcceptable", oxygenAcceptable);
+    map.put("maxDissolvedO2_ppm", MAX_DISSOLVED_O2_PPM);
+    map.put("missingInputs", getMissingInputs());
     map.put("maxAllowableTemperature_C", maxAllowableTempC);
     map.put("maxAllowableHardness_HRC", maxAllowableHRC);
     map.put("recommendedMaterial", recommendedMaterial);

@@ -19,8 +19,6 @@ import neqsim.process.engineering.model.EngineeringEdge;
 import neqsim.process.engineering.model.EngineeringGraph;
 import neqsim.process.engineering.model.EngineeringNode;
 import neqsim.process.engineering.model.EngineeringNode.Kind;
-import neqsim.process.equipment.ProcessEquipmentInterface;
-import neqsim.process.processmodel.ProcessSystem;
 
 /**
  * Projects the direct material relationships used by EngineeringGraphBuilder. A passive line or an off-page
@@ -120,35 +118,10 @@ final class SteadyMaterialProjection {
       String type = text(units.get(name), "type");
       check(node.getKind() == Kind.EQUIPMENT || (node.getKind() == Kind.LINE && "Stream".equals(type)),
           name + ": expected equipment or a stream line");
-      if ("VALVE".equals(node.getProperties().get("physicalCategory"))) {
-        check("ThrottlingValve".equals(type), name + ": expected a throttling valve");
-      }
       runtime.put(node.getId(), name);
     }
     for (String name : names()) {
       check(assigned.contains(name), name + ": missing registered owner");
-    }
-  }
-
-  /**
-   * A registered implementation is stronger evidence than the broad physical category. For example a shutdown device
-   * can be a valve without being interchangeable with a simple throttling operation. Compare the actual builder product
-   * without loading classes from the register or inferring functions from drawing tags.
-   *
-   * @param process prepared process whose wiring has already been verified
-   */
-  void verifyEquipment(ProcessSystem process) {
-    Map<String, String> classes = new HashMap<>();
-    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
-      classes.put(unit.getName(), unit.getClass().getName());
-    }
-    for (Map.Entry<String, String> entry : runtime.entrySet()) {
-      Object declared = graph.getNode(entry.getKey()).getProperties().get("javaClass");
-      String actual = classes.get(entry.getValue());
-      if (declared != null && !declared.equals(actual)) {
-        throw new IllegalArgumentException(entry.getKey() + ": registered javaClass " + declared + " differs from "
-            + actual + " for " + entry.getValue());
-      }
     }
   }
 
