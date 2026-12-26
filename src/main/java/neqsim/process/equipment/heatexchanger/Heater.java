@@ -501,6 +501,23 @@ public class Heater extends TwoPortEquipment
     acceptedSpecificationValid = true;
   }
 
+  /**
+   * Removes the duty of the last run with flow when no fluid is heated or cooled.
+   *
+   * <p>
+   * One field holds both a duty given by the user and a calculated duty. A given duty is an input for the next run with
+   * flow and must be kept. {@link #getDuty()} is zero in both cases for as long as the unit is not active.
+   * </p>
+   */
+  private void clearDutyWithoutFlow() {
+    if (!setEnergyInput) {
+      energyInput = 0.0;
+    }
+    if (!isSetEnergyStream() || getEnergyPort("heatDuty").getEnergyStream() instanceof EnergyBus) {
+      getEnergyPort("heatDuty").setDuty(0.0);
+    }
+  }
+
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
@@ -510,6 +527,7 @@ public class Heater extends TwoPortEquipment
 
     if (inStream.getFlowRate("kg/hr") < getMinimumFlow()) {
       isActive(false);
+      clearDutyWithoutFlow();
       getOutletStream().setThermoSystem(system);
       lastTemperature = inStream.getFluid().getTemperature();
       lastPressure = inStream.getFluid().getPressure();
@@ -600,32 +618,35 @@ public class Heater extends TwoPortEquipment
   }
 
   /**
-   * Getter for the field <code>energyInput</code>.
+   * Gets the given duty, or the calculated duty when no duty is given. A given duty is also returned while the unit has
+   * no flow. Use {@link #getDuty()} for the heat that is transferred.
    *
-   * @return a double
+   * @return duty in W, positive for heating
    */
   public double getEnergyInput() {
     return energyInput;
   }
 
   /**
-   * getDuty.
+   * Gets the heat transferred to the fluid.
    *
-   * @return a double
+   * @return duty in W, positive for heating and negative for cooling, or 0 when the unit is not active (flow below
+   * {@link #getMinimumFlow()}, or locked inactive)
    */
   public double getDuty() {
-    return energyInput;
+    return isActive() ? energyInput : 0.0;
   }
 
   /**
-   * getDuty.
+   * Gets the heat transferred to the fluid.
    *
-   * @param unit a {@link java.lang.String} object
-   * @return a double
+   * @param unit power unit, for example "W", "kW" or "MW"
+   * @return duty in the given unit, or 0 when the unit is not active
+   * @see #getDuty()
    */
   public double getDuty(String unit) {
     // Use PowerUnit for conversion
-    neqsim.util.unit.PowerUnit powerUnit = new neqsim.util.unit.PowerUnit(energyInput, "W");
+    neqsim.util.unit.PowerUnit powerUnit = new neqsim.util.unit.PowerUnit(getDuty(), "W");
     return powerUnit.getValue(unit);
   }
 

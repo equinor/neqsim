@@ -1318,6 +1318,24 @@ public class Compressor extends TwoPortEquipment
   }
 
   /**
+   * Removes the results of the last run with flow when the compressor is stopped.
+   *
+   * <p>
+   * Head is work per kg of gas, so it has no meaning without flow and is set to zero. The pressure ratio follows from
+   * the two streams, because the outlet stream still gets the specified pressure. The inlet enthalpy is set equal to
+   * the outlet enthalpy, so the power also stays zero if the unit is marked active again before the next run.
+   * </p>
+   */
+  private void clearResultsWithoutFlow() {
+    inletEnthalpy = thermoSystem.getEnthalpy();
+    polytropicHead = 0.0;
+    polytropicFluidHead = 0.0;
+    polytropicHeadMeter = 0.0;
+    polytropicExponent = 0.0;
+    actualCompressionRatio = thermoSystem.getPressure("bara") / inStream.getThermoSystem().getPressure("bara");
+  }
+
+  /**
    * Finalizes a calculation and solves the thermal network when configured.
    *
    * @param id calculation identifier
@@ -1334,7 +1352,8 @@ public class Compressor extends TwoPortEquipment
    */
   private void finishRun(UUID id, boolean solveThermal) {
     if (!isSetEnergyStream() || getEnergyPort("shaftPower").getEnergyStream() instanceof EnergyBus) {
-      getEnergyPort("shaftPower").setDuty(dH);
+      // A stopped compressor takes no power, but dH may hold a power given by the user, so dH itself is kept
+      getEnergyPort("shaftPower").setDuty(isActive() ? dH : 0.0);
     }
     updateRecalculationState();
     if (solveThermal && thermalModel != null && thermalModel.isAutoSolve()) {
@@ -1601,6 +1620,7 @@ public class Compressor extends TwoPortEquipment
         isActive(false);
         thermoSystem.setPressure(pressure, pressureUnit);
         getOutletStream().setThermoSystem(thermoSystem);
+        clearResultsWithoutFlow();
         finishRun(id);
         return;
       }
@@ -3020,6 +3040,9 @@ public class Compressor extends TwoPortEquipment
         return;
       }
 
+      // An earlier step without flow may have marked the machine as stopped
+      isActive(true);
+
       inStream.getThermoSystem().init(3);
       outStream.getThermoSystem().init(3);
       double head = (outStream.getThermoSystem().getEnthalpy("kJ/kg")
@@ -3237,11 +3260,19 @@ public class Compressor extends TwoPortEquipment
   }
 
   /**
-   * getTotalWork.
+   * Gets the shaft work of the last calculation.
    *
-   * @return a double
+   * <p>
+   * The work is the enthalpy out minus the enthalpy in. A compressor that is not active (flow below
+   * {@link #getMinimumFlow()}, or locked inactive) takes no power.
+   * </p>
+   *
+   * @return shaft power in W, or 0 when the compressor is not active
    */
   public double getTotalWork() {
+    if (!isActive()) {
+      return 0.0;
+    }
     double multi = 1.0;
     if (getAntiSurge().isActive()) {
       multi = 1.0 + getAntiSurge().getCurrentSurgeFraction();

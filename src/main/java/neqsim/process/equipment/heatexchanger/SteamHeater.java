@@ -102,6 +102,10 @@ public class SteamHeater extends Heater {
   @Override
   public void run(UUID id) {
     super.run(id);
+    if (!isActive()) {
+      steamFlowRate = 0.0; // nothing is heated, also when the user has given a duty
+      return;
+    }
     calculateSteamFlowRate();
   }
 

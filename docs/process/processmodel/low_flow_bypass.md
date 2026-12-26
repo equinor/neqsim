@@ -53,14 +53,21 @@ Currently wired with inline auto-bypass:
 |-----------|------------------------|
 | `Splitter` | All split outlets forced to `0 kg/hr`. |
 | `Separator` | Both gas and liquid outlets forced to `0 kg/hr`. |
-| `Heater` (cooler / electric heater) | Outlet inherits inlet at the set pressure with `Q = 0`. |
-| `Compressor` | Outlet inherits inlet at the set pressure with `power = 0`. |
+| `Heater` (cooler / electric heater) | Outlet is a clone of the inlet, at the inlet temperature and pressure. `getDuty()` is `0`. A duty given with `setEnergyInput` is kept and used again when the flow comes back. |
+| `Compressor` | Outlet has the inlet temperature and the set pressure. `getPower()` and the polytropic head are `0`. |
 | `Pump` | Outlet inherits inlet at the set pressure with `power = 0`. |
 | `Manifold` | Threshold is forwarded to the internal mixer and splitter; all branch outlets forced to `0 kg/hr`. |
 | `ThrottlingValve` | Outlet published at the **valve outlet pressure** with zero moles. |
 | `PipeBeggsAndBrills` | Inlet state passed straight through (no friction, `dP = 0`). |
 | `MultiStreamHeatExchanger` | Bypassed only when **all** sides are stagnant; each outlet is a clone of its inlet. |
 | `Mixer` | Handles zero-flow inlets natively (no explicit guard needed). |
+
+> **Stopped units count as zero.** Power and duty are zero as long as
+> `isActive()` is false, also in the energy ports and in the plant totals
+> `ProcessSystem.getPower`, `getCoolerDuty` and `getHeaterDuty`. The fuel of a
+> `FiredHeater`, the water of a `WaterCooler`, the fan power of an `AirCooler`
+> and the steam of a `SteamHeater` are zero too after a run without flow.
+> With one of two equal trains stopped, the totals are those of one train.
 
 > **Downstream effect matters.** `ThrottlingValve`, `PipeBeggsAndBrills` and
 > `MultiStreamHeatExchanger` still **write their outlet streams** when bypassed,
