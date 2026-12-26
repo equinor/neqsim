@@ -1,7 +1,7 @@
 ---
 name: neqsim-field-economics
 description: "Oil & gas field economics, NPV, IRR, cash flow, and fiscal regime modeling with NeqSim. USE WHEN: calculating project economics (NPV, IRR, payback), evaluating tax regimes (Norwegian NCS, UK, generic), building cost estimates (CAPEX/OPEX), or running Monte Carlo sensitivity analysis on economic outcomes."
-last_verified: "2026-12-24"
+last_verified: "2026-12-26"
 ---
 
 # NeqSim Field Economics Skill
@@ -271,17 +271,21 @@ Map<String, double[]> tornado = sensitivity.runTornado();
 ### Monte Carlo
 
 ```java
-MonteCarloRunner mc = new MonteCarloRunner(engine);
-mc.addTriangularInput("oilPrice", 50.0, 70.0, 90.0);
-mc.addTriangularInput("capex", 4000.0, 5000.0, 7000.0);
-mc.addTriangularInput("recoveryFactor", 0.45, 0.55, 0.65);
+MonteCarloRunner mc = new MonteCarloRunner(engine, 42);   // project and random seed
+mc.addTriangular("oilPrice", 50.0, 70.0, 90.0);           // USD/bbl
+mc.addTriangular("capex", 400.0, 500.0, 700.0);           // total in MUSD, the years stay as they are
+mc.addTriangular("productionFactor", 0.8, 1.0, 1.2);      // factor for all years
+mc.setIterations(1000);
+mc.run();
 
-MonteCarloResult result = mc.run(1000);
-double p10 = result.getPercentile(10);
-double p50 = result.getPercentile(50);
-double p90 = result.getPercentile(90);
-double probNegative = result.getProbabilityBelow(0.0);
+double p10 = mc.getP10("npv");                            // low case
+double p50 = mc.getP50("npv");
+double p90 = mc.getP90("npv");                            // high case
+double probabilityOfLoss = 1.0 - mc.getProbabilityPositiveNpv();
 ```
+
+Other names are `gasPrice`, `nglPrice`, `fixedOpex`, `variableOpex` and `opexPercentOfCapex`. An unknown name is an
+error. Use `productionFactor` for an uncertain recovery factor. The project is not changed by the run.
 
 ---
 
