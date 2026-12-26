@@ -19,6 +19,8 @@ import neqsim.process.equipment.watertreatment.DemulsifierDoseResponseModel;
 import neqsim.process.equipment.watertreatment.OilInWaterAnalyzerDriftModel;
 import neqsim.process.equipment.watertreatment.OilInWaterDoseOptimizer;
 import neqsim.process.equipment.watertreatment.OilInWaterMonthlyComplianceMonitor;
+import neqsim.pvtsimulation.flowassurance.AsphalteneStabilityAnalyzer;
+import neqsim.pvtsimulation.flowassurance.DeBoerAsphalteneScreening;
 import neqsim.pvtsimulation.flowassurance.EmulsionViscosityCalculator;
 import neqsim.pvtsimulation.flowassurance.HydrateRiskMapper;
 import neqsim.thermo.phase.PhaseInterface;
@@ -610,26 +612,21 @@ public class FlowAssuranceRunner {
   /**
    * Runs asphaltene stability assessment. Only the screenings that have their input are made.
    *
-   * @param input the JSON input with SARA fractions, reservoir conditions or both
+   * @param input the JSON input with a fluid or oil data at reservoir conditions, SARA fractions, or both
    * @param warnings list to extend with the screening that is left out
-   * @return JSON object with asphaltene stability results
+   * @return JSON object with asphaltene stability results and the oil data that is used
    */
   private static JsonObject runAsphalteneStability(JsonObject input, List<String> warnings) {
-    neqsim.pvtsimulation.flowassurance.AsphalteneStabilityAnalyzer analyzer = new neqsim.pvtsimulation.flowassurance.AsphalteneStabilityAnalyzer();
-    boolean reservoir = input.has("reservoirPressure_bara") && input.has("saturationPressure_bara")
-        && input.has("density_kg_m3");
-    if (!reservoir && !input.has("SARA")) {
-      throw new IllegalArgumentException(
-          "asphalteneStability needs SARA (saturates, aromatics, resins, asphaltenes), or "
-              + "reservoirPressure_bara, saturationPressure_bara and density_kg_m3 of the oil at reservoir conditions");
-    }
+    AsphalteneStabilityAnalyzer analyzer = new AsphalteneStabilityAnalyzer();
     JsonObject data = new JsonObject();
-    if (reservoir) {
-      data.addProperty("deBoerRisk", analyzer.deBoerScreening(input.get("reservoirPressure_bara").getAsDouble(),
-          input.get("saturationPressure_bara").getAsDouble(), input.get("density_kg_m3").getAsDouble()).name());
-    } else {
-      warnings.add("De Boer screening is not made. It needs reservoirPressure_bara, saturationPressure_bara and "
-          + "density_kg_m3");
+    try {
+      addDeBoerScreening(input, analyzer, data, warnings);
+    } catch (IllegalArgumentException e) {
+      if (!input.has("SARA")) {
+        throw new IllegalArgumentException("asphalteneStability needs SARA (saturates, aromatics, resins, asphaltenes) "
+            + "or the oil at reservoir conditions. " + e.getMessage(), e);
+      }
+      warnings.add("De Boer screening is not made. " + e.getMessage());
     }
     if (input.has("SARA")) {
       JsonObject sara = input.getAsJsonObject("SARA");
@@ -642,6 +639,99 @@ public class FlowAssuranceRunner {
       warnings.add("SARA screening is not made. It needs SARA with saturates, aromatics, resins and asphaltenes");
     }
     return data;
+  }
+
+  /**
+   * Adds the De Boer screening and the three numbers it is based on.
+   *
+   * <p>
+   * Numbers given by the user are used as they are. The saturation pressure and the density that are not given are
+   * calculated from the supplied fluid at the reservoir pressure and temperature.
+   * </p>
+   *
+   * @param input the JSON input
+   * @param analyzer analyzer that makes the classification
+   * @param data result object to extend
+   * @param warnings list to extend with model limitations and a reservoir below the saturation pressure
+   * @throws IllegalArgumentException if a number is not given and can not be calculated
+   */
+  private static void addDeBoerScreening(JsonObject input, AsphalteneStabilityAnalyzer analyzer, JsonObject data,
+      List<String> warnings) {
+    double reservoirPressure = requirePositive("reservoirPressure_bara", reservoirPressure(input));
+    boolean saturationGiven = input.has("saturationPressure_bara");
+    boolean densityGiven = input.has("density_kg_m3");
+    DeBoerAsphalteneScreening oil = saturationGiven && densityGiven ? null
+        : createReservoirOil(input, reservoirPressure, warnings);
+    double saturationPressure = requirePositive("saturationPressure_bara",
+        saturationGiven ? input.get("saturationPressure_bara").getAsDouble() : oil.calculateSaturationPressure());
+    double density = requirePositive("density_kg_m3",
+        densityGiven ? input.get("density_kg_m3").getAsDouble() : oil.calculateInSituDensity());
+
+    JsonObject basis = new JsonObject();
+    basis.addProperty("reservoirPressure_bara", reservoirPressure);
+    basis.addProperty("saturationPressure_bara", saturationPressure);
+    basis.addProperty("saturationPressureSource", saturationGiven ? "given" : "calculated from components");
+    basis.addProperty("undersaturation_bar", reservoirPressure - saturationPressure);
+    basis.addProperty("density_kg_m3", density);
+    basis.addProperty("densitySource", densityGiven ? "given" : "calculated from components");
+    data.addProperty("deBoerRisk", analyzer.deBoerScreening(reservoirPressure, saturationPressure, density).name());
+    data.add("deBoerBasis", basis);
+    if (reservoirPressure < saturationPressure) {
+      warnings.add("The reservoir pressure is below the saturation pressure. The De Boer method is made for "
+          + "undersaturated oil, so deBoerRisk is only an indication");
+    }
+  }
+
+  /**
+   * Creates the screening object that calculates oil properties at reservoir conditions.
+   *
+   * @param input the JSON input with components and temperature
+   * @param reservoirPressure reservoir pressure (bara)
+   * @param warnings list to extend with model limitations
+   * @return screening object with the supplied fluid
+   * @throws IllegalArgumentException if the fluid or the temperature is not given
+   */
+  private static DeBoerAsphalteneScreening createReservoirOil(JsonObject input, double reservoirPressure,
+      List<String> warnings) {
+    if (!input.has("components") || input.getAsJsonObject("components").size() == 0) {
+      throw new IllegalArgumentException(
+          "Give saturationPressure_bara and density_kg_m3, or components and temperature_C to calculate them");
+    }
+    double temperature = requirePositive("The absolute temperature", suppliedTemperature(input) + 273.15);
+    return new DeBoerAsphalteneScreening(createFluidFromInput(input, warnings), reservoirPressure, temperature);
+  }
+
+  /**
+   * Reads the reservoir pressure. The pressure of the fluid is used when the reservoir pressure is not given.
+   *
+   * @param input the JSON input
+   * @return reservoir pressure (bara)
+   * @throws IllegalArgumentException if no pressure is given
+   */
+  private static double reservoirPressure(JsonObject input) {
+    if (input.has("reservoirPressure_bara")) {
+      return input.get("reservoirPressure_bara").getAsDouble();
+    }
+    return suppliedPressure(input);
+  }
+
+  /**
+   * Refuses a value that is not a positive number.
+   *
+   * @param name name of the value in the message
+   * @param value value to check
+   * @return the same value
+   * @throws IllegalArgumentException if the value is NaN, infinite, zero or negative
+   */
+  private static double requirePositive(String name, double value) {
+    if (Double.isNaN(value)) {
+      throw new IllegalArgumentException(name + " could not be calculated for this fluid, which may be a gas. "
+          + "Give it in the input");
+    }
+    if (Double.isInfinite(value) || value <= 0.0) {
+      throw new IllegalArgumentException(name + " must be a positive number, but is " + value);
+    }
+    return value;
   }
 
   /**

@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
+import neqsim.thermo.system.SystemSrkEos;
 
 /**
  * Unit tests for AsphalteneStabilityAnalyzer class.
@@ -216,5 +217,31 @@ public class AsphalteneStabilityAnalyzerTest {
 
     // Should return a valid bubble point or NaN
     assertTrue(Double.isNaN(bubbleP) || bubbleP > 0);
+  }
+
+  /** The report gave 120.3 instead of 179.5 bara when the fluid object was at 15 C and the reservoir at 100 C. */
+  @Test
+  void testAssessmentUsesReservoirTemperature() {
+    String cold = lightOilAssessment(288.15);
+    assertTrue(cold.contains("Bubble point:"), cold);
+    assertEquals(lightOilAssessment(373.15), cold);
+  }
+
+  /**
+   * Assesses a light oil in a reservoir at 400 bara and 100 C.
+   *
+   * @param fluidTemperature temperature of the fluid object (K)
+   * @return the line with the bubble point
+   */
+  private static String lightOilAssessment(double fluidTemperature) {
+    SystemInterface oil = new SystemSrkEos(fluidTemperature, 400.0);
+    oil.addComponent("methane", 0.5);
+    oil.addComponent("propane", 0.2);
+    oil.addComponent("n-heptane", 0.15);
+    oil.addComponent("nC16", 0.15);
+    oil.setMixingRule("classic");
+    String report = new AsphalteneStabilityAnalyzer(oil).comprehensiveAssessment(400.0, 373.15, 60.0, 333.15);
+    int start = report.indexOf("Bubble point:");
+    return report.substring(start, report.indexOf('\n', start));
   }
 }

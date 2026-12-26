@@ -1247,9 +1247,11 @@ public final class SchemaCatalog {
     properties.put("fluidDensity_kg_m3", numberProp("pipelineCooldown: replaces the density of components"));
     properties.put("fluidSpecificHeat_J_kgK", numberProp("pipelineCooldown: replaces the heat capacity of components"));
     properties.put("SARA", objectProp("asphalteneStability: saturates, aromatics, resins and asphaltenes in wt%"));
-    properties.put("reservoirPressure_bara", numberProp("asphalteneStability, de Boer screening"));
-    properties.put("saturationPressure_bara", numberProp("asphalteneStability, de Boer screening"));
-    properties.put("density_kg_m3", numberProp("asphalteneStability, de Boer screening: oil at reservoir conditions"));
+    properties.put("reservoirPressure_bara", numberProp("asphalteneStability: default is pressure_bara"));
+    properties.put("saturationPressure_bara",
+        numberProp("asphalteneStability: measured value. Without it, calculated from components at temperature_C"));
+    properties.put("density_kg_m3", numberProp("asphalteneStability: measured density of the oil at reservoir "
+        + "conditions. Without it, calculated from components"));
     properties.put("oilViscosity_cP", numberProp("emulsionViscosity"));
     properties.put("waterViscosity_cP", numberProp("emulsionViscosity"));
     properties.put("waterCut", numberProp("emulsionViscosity: volume fraction 0 to 1"));

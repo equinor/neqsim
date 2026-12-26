@@ -497,4 +497,88 @@ class FlowAssuranceRunnerTest {
     assertTrue(analyse("analysis:'emulsionViscosity',waterCut:0.4").get("warnings").toString()
         .contains("oilViscosity_cP is not given, 10 cP is assumed"));
   }
+
+  /** Invented light oil far above its bubble point, the kind of oil the De Boer method is made to find. */
+  private static final String LIGHT_OIL = "components:{nitrogen:0.005,methane:0.5,ethane:0.09,propane:0.07,"
+      + "'n-butane':0.05,'n-pentane':0.035,'n-hexane':0.03,'n-heptane':0.07,'n-decane':0.08,nC16:0.07}";
+
+  /** SARA analysis that is stable alone. */
+  private static final String STABLE_SARA = "SARA:{saturates:0.35,aromatics:0.40,resins:0.22,asphaltenes:0.03}";
+
+  /**
+   * Runs the asphaltene screening.
+   *
+   * @param input lenient JSON fields without the outer braces
+   * @return the reply
+   */
+  private static JsonObject screenAsphaltenes(String input) {
+    return JsonParser.parseString(FlowAssuranceRunner.run("{analysis:'asphalteneStability'," + input + "}"))
+        .getAsJsonObject();
+  }
+
+  /** The case of NeqSim-Colab issue 791, which was STABLE because 300 bara, 200 bara and 800 kg/m3 were assumed. */
+  @Test
+  void asphalteneScreeningUsesTheSuppliedOil() {
+    JsonObject reply = screenAsphaltenes(LIGHT_OIL + ",temperature_C:100,pressure_bara:400," + STABLE_SARA);
+    JsonObject data = reply.getAsJsonObject("data");
+    assertEquals("HIGH_RISK", data.get("deBoerRisk").getAsString(), reply.toString());
+    assertEquals("STABLE", data.get("saraStability").getAsString());
+    assertTrue(!reply.has("warnings"));
+    JsonObject basis = data.getAsJsonObject("deBoerBasis");
+    assertEquals(400.0, basis.get("reservoirPressure_bara").getAsDouble(), 0.0);
+    assertEquals(190.3, basis.get("saturationPressure_bara").getAsDouble(), 1.0);
+    assertEquals(545.8, basis.get("density_kg_m3").getAsDouble(), 3.0);
+    assertEquals("calculated from components", basis.get("densitySource").getAsString());
+
+    JsonObject heavier = screenAsphaltenes(
+        "components:{methane:0.2,'n-heptane':0.3,'n-decane':0.2,nC16:0.3},temperature_C:100,pressure_bara:400,"
+            + STABLE_SARA).getAsJsonObject("data").getAsJsonObject("deBoerBasis");
+    assertTrue(heavier.get("saturationPressure_bara").getAsDouble() < 100.0, heavier.toString());
+    assertTrue(heavier.get("density_kg_m3").getAsDouble() > 650.0, heavier.toString());
+  }
+
+  /** Measured values go before calculated values. */
+  @Test
+  void asphalteneScreeningPrefersGivenValues() {
+    JsonObject mixed = screenAsphaltenes(LIGHT_OIL + ",temperature_C:100,pressure_bara:50,reservoirPressure_bara:400,"
+        + "saturationPressure_bara:210," + STABLE_SARA).getAsJsonObject("data").getAsJsonObject("deBoerBasis");
+    assertEquals(400.0, mixed.get("reservoirPressure_bara").getAsDouble(), 0.0);
+    assertEquals(210.0, mixed.get("saturationPressure_bara").getAsDouble(), 0.0);
+    assertEquals("given", mixed.get("saturationPressureSource").getAsString());
+    assertEquals(545.8, mixed.get("density_kg_m3").getAsDouble(), 3.0);
+
+    JsonObject alone = screenAsphaltenes("reservoirPressure_bara:300,saturationPressure_bara:200,density_kg_m3:800");
+    assertEquals("STABLE", alone.getAsJsonObject("data").get("deBoerRisk").getAsString());
+    assertTrue(!alone.getAsJsonObject("data").has("saraStability"));
+    assertTrue(alone.get("warnings").toString().contains("SARA screening is not made"));
+    assertEquals("warning", alone.getAsJsonObject("qualityGate").get("verdict").getAsString());
+  }
+
+  /** Missing or impossible input must never become STABLE. */
+  @Test
+  void asphalteneScreeningRefusesMissingInput() {
+    String[] refused = {"temperature_C:100", "temperature_C:100,pressure_bara:400", LIGHT_OIL + ",temperature_C:100",
+        LIGHT_OIL + ",pressure_bara:400", LIGHT_OIL + ",temperature_C:100,pressure_bara:-5",
+        LIGHT_OIL + ",temperature_C:-300,pressure_bara:400",
+        "reservoirPressure_bara:300,saturationPressure_bara:200,density_kg_m3:0",
+        "components:{methane:0.9,ethane:0.07,propane:0.03},temperature_C:100,pressure_bara:300"};
+    for (String input : refused) {
+      JsonObject reply = screenAsphaltenes(input);
+      assertEquals("error", reply.get("status").getAsString(), input + " " + reply);
+      assertTrue(reply.toString().contains("needs SARA"), reply.toString());
+    }
+    JsonObject saraOnly = screenAsphaltenes(STABLE_SARA);
+    assertEquals("success", saraOnly.get("status").getAsString());
+    assertTrue(!saraOnly.getAsJsonObject("data").has("deBoerRisk"));
+    assertTrue(saraOnly.get("warnings").toString().contains("De Boer screening is not made"));
+  }
+
+  /** Free water does not hide the bubble point, and a saturated reservoir is pointed out. */
+  @Test
+  void asphalteneScreeningHandlesWaterAndSaturatedOil() {
+    JsonObject wet = screenAsphaltenes(LIGHT_OIL.replace("}", ",water:0.2}") + ",temperature_C:100,pressure_bara:400");
+    assertEquals("HIGH_RISK", wet.getAsJsonObject("data").get("deBoerRisk").getAsString(), wet.toString());
+    JsonObject saturated = screenAsphaltenes(LIGHT_OIL + ",temperature_C:100,pressure_bara:150," + STABLE_SARA);
+    assertTrue(saturated.get("warnings").toString().contains("below the saturation pressure"), saturated.toString());
+  }
 }
