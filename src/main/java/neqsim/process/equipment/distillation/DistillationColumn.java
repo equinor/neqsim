@@ -13967,8 +13967,8 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
     }
     boolean fallbackProductsApplied = false;
     if ((!internalTrafficSatisfied() || lastMassResidual > getEffectiveMassBalanceTolerance()
-        || getExternalMassBalanceError() > getEffectiveMassBalanceTolerance() || bottomProductPhaseInvalid())
-        && updateProductsFromOverallFeedFlash(id)) {
+        || getExternalMassBalanceError() > getEffectiveMassBalanceTolerance() || bottomProductPhaseInvalid()
+        || condenserRatioUndefined()) && updateProductsFromOverallFeedFlash(id)) {
       fallbackProductsApplied = true;
     }
     if (fallbackProductsApplied && hasCondenser && getCondenser().isSeparation_with_liquid_reflux()) {
@@ -14117,6 +14117,10 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
       setLastSolveStatus(SolveStatus.FAILED, "Internal tray traffic exceeded the rigorous solved-state guard");
       return;
     }
+    if (condenserRatioUndefined()) {
+      setLastSolveStatus(SolveStatus.FAILED, "No distillate flow to establish the specified condenser reflux ratio");
+      return;
+    }
     if (hasCondenser && getCondenser() != null && getCondenser().isSeparation_with_liquid_reflux()
         && !getCondenser().isFixedLiquidRefluxSpecificationSatisfied()) {
       setLastSolveStatus(SolveStatus.FAILED,
@@ -14164,6 +14168,18 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
   private void setLastSolveStatus(SolveStatus status, String reason) {
     lastSolveStatus = status == null ? SolveStatus.FAILED : status;
     lastSolveStatusReason = reason == null ? "" : reason;
+  }
+
+  /**
+   * Detect an empty condenser in a ratio-controlled solve. With no vapor reaching the condenser, both the reflux and
+   * the distillate can be zero while the entire feed leaves the bottom. The material and energy balances then close
+   * even though the specified liquid-to-distillate ratio cannot be evaluated.
+   *
+   * @return true when an active condenser reflux ratio has no finite value
+   */
+  private boolean condenserRatioUndefined() {
+    return hasCondenserRatioControl()
+        && !Double.isFinite(evaluateTerminalRefluxRatio(ColumnSpecification.ProductLocation.TOP));
   }
 
   /**

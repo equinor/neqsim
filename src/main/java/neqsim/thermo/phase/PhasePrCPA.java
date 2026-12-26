@@ -18,6 +18,8 @@ import neqsim.thermo.component.ComponentPrCPA;
 public class PhasePrCPA extends PhaseUMRCPA {
   /** Rejects archives containing the former incomplete legacy association implementation. */
   private static final long serialVersionUID = 1001;
+  /** Largest association contribution to the compressibility factor that counts as no association. */
+  private static final double NO_ASSOCIATION = 1.0e-10;
 
   /** Creates a PR-CPA phase without selecting UMR mixing or parameter sets. */
   public PhasePrCPA() {
@@ -35,6 +37,21 @@ public class PhasePrCPA extends PhaseUMRCPA {
   public void addComponent(String name, double moles, double molesInPhase, int compNumber) {
     super.addComponent(name, moles, molesInPhase, compNumber);
     componentArray[compNumber] = new ComponentPrCPA(name, moles, molesInPhase, compNumber);
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * Without association bonds the model is the plain PR equation. This includes CO2, which has sites but does not bond
+   * to itself. With bonds the pressure has an association term, the PR critical constants do not apply, and the generic
+   * cutoff is kept.
+   * </p>
+   */
+  @Override
+  boolean isSubcriticalLiquidRoot(double volumeOverB) {
+    double associationCompressibility = getTotalNumberOfAccociationSites() == 0 ? 0.0 : getMolarVolume() * dFCPAdV();
+    return Math.abs(associationCompressibility) < NO_ASSOCIATION && isPrLiquidRoot(volumeOverB);
   }
 
   /**

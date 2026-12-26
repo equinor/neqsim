@@ -206,6 +206,110 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
   }
 
   /**
+   * Decide whether a solved root of a two-parameter cubic equation lies on its dense (liquid) side.
+   *
+   * <p>
+   * With x = v/b and q = a(T)/(bRT) the equation is Pb/(RT) = 1/(x-1) - q/[(x+delta1)(x+delta2)]. Its first two
+   * derivatives with respect to x vanish together at one point (xc, qc), which depends only on delta1 and delta2. For q
+   * &gt; qc the isotherm has a loop, and the stable dense branch lies below xc. This also holds when both trial types
+   * select the same compressed liquid. For a pure component it recovers v &lt; vc below Tc. For mixtures it identifies
+   * the mechanical branch only. If the isotherm has no loop, {@link #isDenseMixtureBranch(double, double, double)} is
+   * tried.
+   * </p>
+   *
+   * @param volumeOverB unshifted phase volume divided by the phase covolume
+   * @param criticalVolumeOverB xc of the equation
+   * @param criticalAttraction qc of the equation
+   * @return true when the root is identified as a liquid, false when it is a gas or when the tests are inconclusive
+   */
+  final boolean isDenseCubicRoot(double volumeOverB, double criticalVolumeOverB, double criticalAttraction) {
+    // The negated comparisons also reject NaN.
+    if (!(volumeOverB < criticalVolumeOverB)) {
+      return false;
+    }
+    double attractionScale = getB() * numberOfMolesInPhase * R * temperature;
+    if (!(getA() > criticalAttraction * attractionScale)
+        && !isDenseMixtureBranch(volumeOverB, criticalVolumeOverB, attractionScale)) {
+      return false;
+    }
+    // A real water inventory can introduce two distinct dense liquids. An empty component slot cannot.
+    return !hasComponent("water", false) || getComponent("water").getz() == 0.0;
+  }
+
+  /**
+   * Identify the dense side when composition fluctuations destabilize a mixture even though its fixed-composition
+   * isotherm is monotone. See Heidemann and Khalil (1980), "The calculation of critical points",
+   * <a href="https://doi.org/10.1002/aic.690260510">AIChE J. 26, 769-779</a>, for the fixed-T,V Helmholtz stability
+   * matrix. The following single-direction test is a NeqSim adaptation.
+   *
+   * <p>
+   * Consider expansion at fixed composition to the volume where the majority component alone has its pure critical
+   * molar density, V* = n_i b_i x_c. A negative diagonal of the Helmholtz matrix there proves an unstable intermediate
+   * state. The solved volume must lie on the denser side. A nonnegative diagonal is inconclusive and leaves the default
+   * label unchanged. This test only labels the root. The TP stability calculation decides whether the feed actually
+   * splits.
+   * </p>
+   *
+   * @param volumeOverB unshifted phase volume divided by total covolume B
+   * @param criticalVolumeOverB critical volume of the equation divided by the covolume
+   * @param attractionScale n B R T in the units of the extensive attraction parameter A
+   * @return true if a majority-component fluctuation identifies the dense branch
+   */
+  private boolean isDenseMixtureBranch(double volumeOverB, double criticalVolumeOverB, double attractionScale) {
+    // Only the classical quadratic attraction and linear covolume have the derivatives used below.
+    if (numberOfComponents < 2 || mixingRuleType != EosMixingRuleType.CLASSIC || mixRule.getBmixType() != 0) {
+      return false;
+    }
+    // At most one component can exceed half the mixture. Only that component defines V*.
+    for (int i = 0; i < numberOfComponents; i++) {
+      ComponentEosInterface component = (ComponentEosInterface) componentArray[i];
+      double fraction = component.getx();
+      if (fraction > 0.5) {
+        return isDenseSideOfInstability(component, fraction, volumeOverB, criticalVolumeOverB, attractionScale);
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Test the majority component's Helmholtz curvature at the reference volume V* defined above.
+   *
+   * @param component majority component in the trial phase
+   * @param fraction mole fraction of this component
+   * @param volumeOverB solved phase volume divided by total covolume B
+   * @param criticalVolumeOverB critical volume of the equation divided by the covolume
+   * @param attractionScale n B R T in the units of the extensive attraction parameter A
+   * @return true if expansion from the solved volume reaches a negative curvature at V*
+   */
+  private boolean isDenseSideOfInstability(ComponentEosInterface component, double fraction, double volumeOverB,
+      double criticalVolumeOverB, double attractionScale) {
+    if (fraction >= 1.0 || temperature >= component.getTC()) {
+      return false;
+    }
+    double relativeCovolume = component.getBi() * numberOfMolesInPhase / getB();
+    double referenceVolume = criticalVolumeOverB * fraction * relativeCovolume;
+    if (!(referenceVolume > volumeOverB)) {
+      return false;
+    }
+    // At constant V*, differentiate sum(n_j ln n_j) - n ln(V* - B) - A L(B/V*)/(BRT) twice in n_i, where
+    // L(u) = ln[(1 + delta1 u)/(1 + delta2 u)]/(delta1 - delta2) is the attraction term of the cubic.
+    // Here B_i=b_i, B_ii=0 and A_ii=2a_i(T). ComponentEos.Finit already supplied B_i and A_i.
+    // Scaling the diagonal by n gives a dimensionless, flow-independent curvature.
+    double packing = relativeCovolume / (referenceVolume - 1.0);
+    double density = 1.0 / referenceVolume;
+    double logTerm = (Math.log1p(delta1 * density) - Math.log1p(delta2 * density)) / (delta1 - delta2);
+    double slope = density / ((1.0 + delta1 * density) * (1.0 + delta2 * density)); // u L'(u)
+    double bend = slope * slope * (delta1 + delta2 + 2.0 * delta1 * delta2 * density); // -u^2 L''(u)
+    double difference = logTerm - slope;
+    double pureAttraction = component.getaT() * numberOfMolesInPhase * numberOfMolesInPhase / attractionScale;
+    double gradient = component.getAi() * numberOfMolesInPhase / attractionScale;
+    double curvature = 1.0 / fraction + packing * (2.0 + packing) - 2.0 * logTerm * pureAttraction
+        + 2.0 * difference * relativeCovolume * gradient
+        - (2.0 * difference - bend) * relativeCovolume * relativeCovolume * getA() / attractionScale;
+    return curvature < 0.0;
+  }
+
+  /**
    * Updates model-specific state at the calculated volume before evaluating component derivatives.
    *
    * @param phaseType phase root requested for this initialization

@@ -34,6 +34,7 @@ import neqsim.thermo.phase.PhaseSolid;
 import neqsim.thermo.phase.PhaseSolidComplex;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.phase.PhaseWax;
+import neqsim.thermo.phase.StateOfMatter;
 import neqsim.thermo.tracer.AqueousTracerState;
 import neqsim.thermo.tracer.AqueousTracerPartition;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
@@ -140,6 +141,8 @@ public abstract class SystemThermo implements SystemInterface {
   // Class variables
   /** Capacity of the internal phase arrays. */
   private static final int MAX_PHASES = 6;
+  /** Relative volume change that is accepted as the same root when a solved phase is initialized again. */
+  private static final double SAME_VOLUME_ROOT_TOLERANCE = 0.01;
 
   protected int a;
   /** Whether phase shifts are permitted. */
@@ -4950,7 +4953,45 @@ public abstract class SystemThermo implements SystemInterface {
     newSystem.setNumberOfPhases(1);
     ((SystemThermo) newSystem).configureExtractedSinglePhase(getPhaseIndex(phaseNumber), sourcePhase.getType());
     newSystem.init(3);
+    keepSolvedVolumeRoot(newSystem, sourcePhase.getType(), sourcePhase.getMolarVolume(), 3);
     return newSystem;
+  }
+
+  /**
+   * Restore the volume root of an already solved phase after a single-phase system was initialized from its label.
+   *
+   * <p>
+   * The equation of state has two stable volumes where gas and liquid can coexist, and an initialization starts from
+   * the phase label to choose one. Near the critical point a label can disagree with the solved volume, for example a
+   * light liquid that is marked as gas. The initialization then silently returns the other root, with another density
+   * and enthalpy. When the volume has moved, the opposite trial type is tried, and the root nearest to the solved
+   * volume is kept. The normal case costs only one comparison.
+   * </p>
+   *
+   * @param system initialized single-phase system at the temperature, pressure and composition of the solved phase
+   * @param requestedType phase type that {@code system} was initialized from; solids are left unchanged
+   * @param solvedMolarVolume molar volume of the solved phase, in the internal unit of the phase
+   * @param initType initialization level used for {@code system}
+   */
+  public static void keepSolvedVolumeRoot(SystemInterface system, PhaseType requestedType, double solvedMolarVolume,
+      int initType) {
+    boolean isGas = requestedType == PhaseType.GAS;
+    boolean isFluid = isGas || StateOfMatter.isLiquid(requestedType);
+    if (!isFluid || !(solvedMolarVolume > 0.0) || Double.isInfinite(solvedMolarVolume)) {
+      return;
+    }
+    // Volumes compare on a logarithmic scale because the roots can differ by orders of magnitude.
+    double error = Math.abs(Math.log(system.getPhase(0).getMolarVolume() / solvedMolarVolume));
+    if (error < SAME_VOLUME_ROOT_TOLERANCE) {
+      return;
+    }
+    system.setPhaseType(0, isGas ? PhaseType.LIQUID : PhaseType.GAS);
+    system.init(initType);
+    double otherError = Math.abs(Math.log(system.getPhase(0).getMolarVolume() / solvedMolarVolume));
+    if (!(otherError < error)) {
+      system.setPhaseType(0, requestedType);
+      system.init(initType);
+    }
   }
 
   /**

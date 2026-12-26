@@ -365,7 +365,7 @@ For dry vapor–liquid flashes, standard SRK can retain a small phase using a
 [direct tangent-plane test](../thermodynamicoperations/TPflash_algorithm.md#23-stationary-points-and-stability-criterion).
 For example, 67.321748 mol% methane in propane at 188.98 K and 29.533 bara
 with classic mixing yields about 0.265 kg/h of vapor per 1000 kg/h of feed.
-Above the bubble pressure the vapor disappears. The SRK model identifies
+Above the bubble pressure the vapor disappears. The SRK and Peng-Robinson models identify
 [compressed liquid roots](mathematical_models.md#dense-roots-in-standard-srk)
 even if the gas and liquid trials reach the same volume. The stability tolerance
 sets the resolution of phase appearance. There is no universal vapor mass cutoff.
