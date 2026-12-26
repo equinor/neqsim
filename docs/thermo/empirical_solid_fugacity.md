@@ -78,9 +78,12 @@ models use the same relation.
 | Water, 1.013 bara | liquid to ice | 334 | 334 |
 | CO2, 1.013 bara | gas to dry ice | 589 | 571 |
 | CO2, 20 bara | liquid to dry ice | 205 | 205 |
-| Benzene, 1.013 bara | liquid to solid | 118 | 126 |
+| Benzene, 1.013 bara | liquid to solid | 126 | 126 |
 
-Benzene is low because the stored heat of fusion is 9.20 kJ/mol.
+For benzene, the standard component table supplies the heat of fusion measured by
+[Oliver, Eaton et al. (1948)](https://webbook.nist.gov/cgi/cbook.cgi?ID=C71432&Mask=4#Thermo-Phase)
+at 278.69 K. The measured 9.8663 kJ/mol corresponds to 126.3 kJ/kg at
+78.114 g/mol. The triple-point temperature and density inputs are unchanged.
 
 `ComponentSolid.getSolidDensity(T)` returns the tabulated solid density in kg/m3.
 Many database rows have no solid density or a placeholder. Then the normal liquid

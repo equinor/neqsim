@@ -97,8 +97,8 @@ class PhaseSolidCaloricPropertiesTest extends neqsim.NeqSimTest {
    * The heat of fusion or sublimation agrees with tables, and the solid and the fluid have the same Gibbs energy.
    *
    * <p>
-   * The reference for benzene is the heat of fusion in the component database, 9.20 kJ/mol. The literature value is 6 %
-   * higher (126 kJ/kg).
+   * Oliver, Eaton et al. (1948) measured 9.8663 kJ/mol at 278.69 K for benzene (126.3 kJ/kg). See the NIST Chemistry
+   * WebBook, CAS 71-43-2, enthalpy of fusion.
    * </p>
    *
    * @param model equation of state
@@ -111,7 +111,7 @@ class PhaseSolidCaloricPropertiesTest extends neqsim.NeqSimTest {
    */
   @ParameterizedTest
   @CsvSource({"SRK, water, 270, 276, 1.01325, 334, 917", "PR, water, 270, 276, 1.01325, 334, 917",
-      "CPA, water, 270, 276, 1.01325, 334, 917", "SRK, benzene, 275, 282, 1.01325, 117.8, 1010",
+      "CPA, water, 270, 276, 1.01325, 334, 917", "SRK, benzene, 275, 282, 1.01325, 126.3, 1010",
       "SRK, CO2, 190, 200, 1.01325, 571, 1560", "PR, CO2, 190, 200, 1.01325, 571, 1560",
       "SRK, CO2, 210, 220, 20, 205, 1520"})
   void phaseChangeReleasesTheTabulatedHeat(String model, String name, double low, double high, double pressure,
