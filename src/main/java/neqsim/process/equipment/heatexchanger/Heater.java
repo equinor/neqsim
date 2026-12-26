@@ -1152,17 +1152,45 @@ public class Heater extends TwoPortEquipment
       addCapacityConstraint(new neqsim.process.equipment.capacity.CapacityConstraint("maxOutletTemperature", "K",
           neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.HARD)
           .setDesignValue(maxOutletTemperatureLimit).setWarningThreshold(0.9)
+          .setUtilizationFunction((outlet, limit) -> temperatureLimitUtilization(outlet, limit, -1.0))
           .setValueSupplier(() -> getOutletStream() != null ? getOutletStream().getTemperature() : 0.0));
     }
 
     // Minimum outlet temperature constraint (for heaters)
-    // Uses inverse logic: utilization = minLimit / currentValue
     if (hasMinOutletTemperatureLimit()) {
       addCapacityConstraint(new neqsim.process.equipment.capacity.CapacityConstraint("minOutletTemperature", "K",
           neqsim.process.equipment.capacity.CapacityConstraint.ConstraintType.HARD)
           .setMinValue(minOutletTemperatureLimit).setWarningThreshold(0.9)
+          .setUtilizationFunction((outlet, limit) -> temperatureLimitUtilization(outlet, limit, 1.0))
           .setValueSupplier(() -> getOutletStream() != null ? getOutletStream().getTemperature() : Double.MAX_VALUE));
     }
+  }
+
+  /**
+   * Utilization of an outlet temperature limit.
+   *
+   * <p>
+   * A ratio of absolute temperatures says little: 293 K against 323 K is 91 %. Inside the limit, the utilization is the
+   * temperature change that is needed to reach the limit, divided by the change that the unit gives. It is zero when
+   * the inlet already meets the limit. Outside the limit it is 1 plus the exceedance divided by 100 K.
+   * </p>
+   *
+   * @param outlet outlet temperature in K
+   * @param limit limit in K
+   * @param direction 1 for a minimum outlet temperature (heating), -1 for a maximum (cooling)
+   * @return utilization as a fraction, or NaN without an inlet stream
+   */
+  private double temperatureLimitUtilization(double outlet, double limit, double direction) {
+    double missing = direction * (limit - outlet);
+    if (missing > 0.0) {
+      return 1.0 + missing / 100.0;
+    }
+    if (getInletStream() == null) {
+      return Double.NaN;
+    }
+    double inlet = getInletStream().getTemperature();
+    double needed = direction * (limit - inlet);
+    return needed <= 0.0 ? 0.0 : needed / (direction * (outlet - inlet));
   }
 
   /** {@inheritDoc} */
