@@ -521,6 +521,23 @@ Components that can occupy hydrate cavities (hydrate formers):
 | H₂S | sI, sII | ✓ | ✓ |
 | Nitrogen | sII | ✓ | ✓ |
 
+SF₆, R12 and R134a have no hydrate parameters of their own. A hydrate temperature or pressure for a gas
+with more than 0.1 mol% of them is refused.
+
+**H₂S with CPA.** The structure II constants of H₂S in the `*GF` columns are the PVTsim constants. Pure H₂S and
+methane with H₂S form structure I. With water in excess:
+
+| Gas | Pressure, bara | SRK-CPA, °C | SRK, °C | Published, °C |
+|-----|---------------:|------------:|--------:|--------------:|
+| H₂S | 0.947 | -0.5 | -0.1 | 0.41 |
+| H₂S | 22.4 | 29.4 | 31.0 | 29.5 |
+| Methane + 5 % H₂S | 50 | 12.9 | 13.7 | |
+| Methane + 22 % H₂S | 68 | 24.5 | 25.7 | |
+| Methane + 7 % propane + 12 % H₂S (sII) | 30 | 20.1 | 20.8 | |
+
+The published values are the quadruple points in [Can. J. Chem. 2000](https://cdnsciencepub.com/doi/10.1139/v00-121).
+The mixtures are only compared between the two models. Check important sour cases against measured data.
+
 Check if a component is a hydrate former:
 ```java
 boolean isFormer = fluid.getPhase(0).getComponent("methane").isHydrateFormer();
