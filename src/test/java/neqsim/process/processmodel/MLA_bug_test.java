@@ -317,7 +317,8 @@ public class MLA_bug_test extends neqsim.NeqSimTest {
     assertEquals(-19.1886678, p.getMeasurementDevice("water dew point analyser3").getMeasuredValue("C"), 1e-1);
     double reboilerDutyKw = ((Reboiler) ((DistillationColumn) p.getUnit("TEG regeneration column")).getReboiler())
         .getDuty() / 1e3;
-    assertEquals(202.67072595963504, reboilerDutyKw, 5e-2);
+    // The stripper leaves more water in the glycol than before, so the reboiler evaporates more.
+    assertEquals(204.71842835300046, reboilerDutyKw, 5e-2);
   }
 
   @Test
