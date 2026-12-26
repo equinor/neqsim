@@ -1635,13 +1635,15 @@ public class NeqSimTools {
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Compose a multi-domain workflow by chaining simulation steps. "
       + "Define a sequence of runners (flash, process, pipeline, pvt, flow_assurance, "
-      + "reservoir, economics, dynamic, standards, bioprocess) and chain them together — "
-      + "results from each step flow to the next. Example: Reservoir → Process → "
-      + "Pipeline → Economics for a full field development evaluation.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Compose workflow", readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = true))
+      + "reservoir, economics, dynamic, standards, bioprocess). A step starts from a solved stream of an "
+      + "earlier process or pipeline step only when it names it, for example 'inletFrom': 'plant.cooler'. "
+      + "Otherwise it uses its own input and the shared fluid.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Compose workflow", readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = true))
   public String composeWorkflow(@ToolArg(description = "JSON with: 'workflow' (name), 'fluid' (shared fluid), "
-      + "'steps' array of {runner, name, input} objects. Runners: flash, process, "
+      + "'steps' array of {runner, name, inletFrom, input} objects. Runners: flash, process, "
       + "pipeline, pvt, flow_assurance, reservoir, economics, dynamic, standards, "
-      + "bioprocess. Each step's output is available to subsequent steps.") String workflowJson) {
+      + "bioprocess. 'inletFrom' is '<step>.<unit>' or '<step>.<unit>.gasOut' and gives composition, "
+      + "temperature, pressure and flow to a process, flash, pipeline, pvt, flow_assurance or standards step. "
+      + "Values in the step's own input always win.") String workflowJson) {
     String policyBlocked = enforceToolAccess("composeWorkflow");
     if (policyBlocked != null) {
       return policyBlocked;

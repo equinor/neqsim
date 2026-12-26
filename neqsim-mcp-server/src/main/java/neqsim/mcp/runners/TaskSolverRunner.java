@@ -1,6 +1,7 @@
 package neqsim.mcp.runners;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import com.google.gson.Gson;
@@ -9,6 +10,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
 
 /**
  * Task solver and multi-domain composition runner.
@@ -20,8 +22,9 @@ import com.google.gson.JsonParser;
  * <li><b>solve_task</b> — Takes a high-level engineering task description and structured parameters, classifies
  * supported keywords into a fixed plan of existing runners, executes each step with shared caller input, optionally
  * validates the collected output, and returns a structured engineering report.</li>
- * <li><b>compose_workflow</b> — Chains multiple domain runners in sequence (e.g., Reservoir → Process → Pipeline →
- * Economics) with automatic data flow between stages.</li>
+ * <li><b>compose_workflow</b> — Runs several domain runners in sequence. A step starts from a solved stream of an
+ * earlier step when it names that stream in {@code inletFrom}; otherwise it uses its own input and the shared
+ * fluid.</li>
  * </ul>
  *
  * @author Even Solbraa
@@ -139,10 +142,12 @@ public final class TaskSolverRunner {
   }
 
   /**
-   * Composes a multi-domain workflow by chaining specified runners in sequence.
+   * Composes a multi-domain workflow by running specified runners in sequence.
    *
    * <p>
-   * Input JSON format:
+   * The input of a step always wins over the shared fluid. With {@code inletFrom} the step gets composition,
+   * temperature, pressure and flow from a solved stream of an earlier process or pipeline step: the step name, then a
+   * dot and the stream, for example {@code plant.cooler} or {@code plant.scrubber.gasOut}. Input JSON format:
    * </p>
    *
    * <pre>
@@ -150,9 +155,9 @@ public final class TaskSolverRunner {
    *   "workflow": "reservoir-to-economics",
    *   "fluid": { ... },
    *   "steps": [
-   *     { "runner": "flash", "input": { "temperature": 25, "pressure": 60 } },
-   *     { "runner": "process", "input": { "process": [...] } },
-   *     { "runner": "pipeline", "input": { "length": 50000, "diameter": 0.3 } }
+   *     { "runner": "process", "name": "plant", "input": { "process": [...] } },
+   *     { "runner": "pipeline", "name": "export", "inletFrom": "plant.cooler",
+   *       "input": { "length_m": 50000, "diameter_m": 0.3 } }
    *   ]
    * }
    * </pre>
@@ -178,6 +183,9 @@ public final class TaskSolverRunner {
       JsonArray steps = input.getAsJsonArray("steps");
       List<StepResult> results = new ArrayList<StepResult>();
       JsonObject carryForward = new JsonObject();
+      Map<String, WorkflowStepInput.Solved> solved = new LinkedHashMap<String, WorkflowStepInput.Solved>();
+      JsonArray warnings = new JsonArray();
+      boolean gateWarning = false;
 
       if (input.has("fluid")) {
         carryForward.add("fluid", input.get("fluid"));
@@ -188,34 +196,36 @@ public final class TaskSolverRunner {
         String runnerName = stepDef.has("runner") ? stepDef.get("runner").getAsString() : "";
         String stepName = stepDef.has("name") ? stepDef.get("name").getAsString() : "step_" + (i + 1);
 
-        // Build step input: merge step-specific input with carry-forward data
-        JsonObject stepInput = new JsonObject();
-        if (carryForward.has("fluid")) {
-          JsonElement fluid = carryForward.get("fluid");
-          stepInput.add("fluid", fluid.deepCopy());
-          if (fluid.isJsonObject()) {
-            for (Map.Entry<String, JsonElement> entry : fluid.getAsJsonObject().entrySet()) {
-              stepInput.add(entry.getKey(), entry.getValue().deepCopy());
-            }
-          }
-        }
-        if (stepDef.has("input")) {
-          JsonObject specific = stepDef.getAsJsonObject("input");
-          for (Map.Entry<String, JsonElement> entry : specific.entrySet()) {
-            stepInput.add(entry.getKey(), entry.getValue());
-          }
-        }
-
         long stepStart = System.currentTimeMillis();
         PlanStep ps = new PlanStep(stepName, runnerName, "User-defined step", false);
-        String output = executeStep(ps, GSON.toJson(stepInput));
+        WorkflowStepInput stepInput = null;
+        String output;
+        try {
+          stepInput = new WorkflowStepInput(runnerName, stepDef, input.get("fluid"), solved);
+          String shared = stepInput.getSharedQuantities();
+          if (!solved.isEmpty() && !shared.isEmpty()) {
+            warnings.add("Step '" + stepName + "' takes " + shared + " from the shared fluid, not from the results of "
+                + "earlier steps " + solved.keySet() + ". Use 'inletFrom' to start from one of their streams.");
+            gateWarning = true;
+          }
+          output = executeWorkflowStep(ps, stepInput.getInput(), solved);
+        } catch (IllegalArgumentException ex) {
+          output = errorJson("INLET_FROM_ERROR", ex.getMessage());
+        }
         long stepTime = System.currentTimeMillis() - stepStart;
 
         StepResult sr = new StepResult(stepName, runnerName, output, stepTime);
+        sr.input = stepInput;
         try {
           JsonObject parsed = JsonParser.parseString(output).getAsJsonObject();
           carryForward.add(stepName + "_result", parsed);
-          sr.success = !parsed.has("errors");
+          String verdict = gateVerdict(parsed);
+          sr.success = isSuccessfulResponse(parsed) && !"failed".equals(verdict);
+          if ("warning".equals(verdict)) {
+            warnings
+                .add("Step '" + stepName + "': " + parsed.getAsJsonObject("qualityGate").get("summary").getAsString());
+            gateWarning = true;
+          }
         } catch (Exception e) {
           sr.success = false;
           sr.errorMessage = e.getMessage();
@@ -231,9 +241,22 @@ public final class TaskSolverRunner {
       JsonObject response = new JsonObject();
       response.addProperty("workflow", workflowName);
       response.addProperty("totalSteps", steps.size());
-      response.addProperty("completedSteps", results.size());
+      response.addProperty("attemptedSteps", results.size());
+      response.addProperty("completedSteps", countSuccessful(results));
       response.addProperty("totalTimeMs", System.currentTimeMillis() - startTime);
-      response.addProperty("success", !results.isEmpty() && results.get(results.size() - 1).success);
+      boolean success = !results.isEmpty() && countSuccessful(results) == steps.size();
+      response.addProperty("status", success ? "success" : "error");
+      response.addProperty("success", success);
+      if (!success) {
+        response.add("errors", stepErrors("WORKFLOW_STEP_FAILED",
+            results.isEmpty() ? "The workflow has no steps" : "A workflow step failed", results));
+      }
+      response.add("warnings", warnings);
+      String summary = !success ? "The workflow stopped before all steps were completed"
+          : gateWarning ? "All steps were completed, with warnings" : "All steps were completed";
+      response.add("validation", ApiEnvelope.validationStatus(success, "workflow", summary));
+      response.add("qualityGate",
+          ApiEnvelope.qualityGate(!success ? "failed" : gateWarning ? "warning" : "passed", summary, true));
 
       JsonArray stepsArray = new JsonArray();
       for (StepResult sr : results) {
@@ -463,6 +486,63 @@ public final class TaskSolverRunner {
   }
 
   /**
+   * Runs a workflow step, and keeps the solved streams that later steps can start from.
+   *
+   * @param step step to run
+   * @param input complete runner input
+   * @param solved solved streams by step name
+   * @return the runner output JSON
+   */
+  private static String executeWorkflowStep(PlanStep step, JsonObject input,
+      Map<String, WorkflowStepInput.Solved> solved) {
+    String json = GSON.toJson(input);
+    solved.remove(step.name);
+    try {
+      if ("process".equals(step.runner)) {
+        return ProcessRunner.validateAndRun(json,
+            process -> solved.put(step.name, new WorkflowStepInput.Solved(process::resolveStreamReference, input)),
+            model -> solved.put(step.name, new WorkflowStepInput.Solved(model::resolveStreamReference, input)));
+      }
+      if ("pipeline".equals(step.runner)) {
+        return PipelineRunner.run(json, outlet -> solved.put(step.name, new WorkflowStepInput.Solved(
+            name -> name.isEmpty() || "outlet".equalsIgnoreCase(name) || "out".equalsIgnoreCase(name) ? outlet : null,
+            input)));
+      }
+    } catch (Exception e) {
+      return errorJson("STEP_ERROR", "Step '" + step.name + "' failed: " + e.getMessage());
+    }
+    return executeStep(step, json);
+  }
+
+  /**
+   * Reads the verdict of the quality gate.
+   *
+   * @param response parsed runner response
+   * @return verdict, or an empty string when the runner gives none
+   */
+  private static String gateVerdict(JsonObject response) {
+    if (response.has("qualityGate") && response.get("qualityGate").isJsonObject()
+        && response.getAsJsonObject("qualityGate").has("verdict")) {
+      return response.getAsJsonObject("qualityGate").get("verdict").getAsString();
+    }
+    return "";
+  }
+
+  /**
+   * Counts the steps that succeeded.
+   *
+   * @param results results of all steps that were started
+   * @return number of successful steps
+   */
+  private static int countSuccessful(List<StepResult> results) {
+    int count = 0;
+    for (StepResult result : results) {
+      count += result.success ? 1 : 0;
+    }
+    return count;
+  }
+
+  /**
    * Determines whether a runner response represents a successful step.
    *
    * @param response parsed runner response
@@ -507,7 +587,8 @@ public final class TaskSolverRunner {
     report.addProperty("taskType", taskType);
     report.addProperty("totalTimeMs", totalTimeMs);
     report.addProperty("totalSteps", plan.size());
-    report.addProperty("completedSteps", results.size());
+    report.addProperty("attemptedSteps", results.size());
+    report.addProperty("completedSteps", countSuccessful(results));
 
     // Overall success
     boolean allSuccess = true;
@@ -520,33 +601,7 @@ public final class TaskSolverRunner {
     report.addProperty("status", allSuccess ? "success" : "error");
     report.addProperty("success", allSuccess);
     if (!allSuccess) {
-      JsonArray errors = new JsonArray();
-      JsonObject error = new JsonObject();
-      error.addProperty("code", "TASK_STEP_FAILED");
-      error.addProperty("message", "A required task step failed");
-      for (StepResult result : results) {
-        if (!result.success) {
-          error.addProperty("step", result.stepName);
-          try {
-            JsonObject output = JsonParser.parseString(result.output).getAsJsonObject();
-            if (output.has("errors") && output.get("errors").isJsonArray()
-                && output.getAsJsonArray("errors").size() > 0) {
-              JsonObject nested = output.getAsJsonArray("errors").get(0).getAsJsonObject();
-              if (nested.has("code")) {
-                error.addProperty("causeCode", nested.get("code").getAsString());
-              }
-              if (nested.has("message")) {
-                error.addProperty("causeMessage", nested.get("message").getAsString());
-              }
-            }
-          } catch (Exception ignored) {
-            // Keep the stable task-level diagnostic when a runner returned non-JSON.
-          }
-          break;
-        }
-      }
-      errors.add(error);
-      report.add("errors", errors);
+      report.add("errors", stepErrors("TASK_STEP_FAILED", "A required task step failed", results));
     }
 
     // Plan
@@ -581,6 +636,46 @@ public final class TaskSolverRunner {
     report.add("combinedData", carryForward);
 
     return GSON.toJson(report);
+  }
+
+  /**
+   * Describes the first failed step, with the cause that its runner gives.
+   *
+   * @param code error code
+   * @param message error message
+   * @param results results of all steps that were started
+   * @return array with one error
+   */
+  private static JsonArray stepErrors(String code, String message, List<StepResult> results) {
+    JsonObject error = new JsonObject();
+    error.addProperty("code", code);
+    error.addProperty("message", message);
+    for (StepResult result : results) {
+      if (!result.success) {
+        error.addProperty("step", result.stepName);
+        try {
+          JsonObject output = JsonParser.parseString(result.output).getAsJsonObject();
+          if (output.has("errors") && output.get("errors").isJsonArray()
+              && output.getAsJsonArray("errors").size() > 0) {
+            JsonObject nested = output.getAsJsonArray("errors").get(0).getAsJsonObject();
+            if (nested.has("code")) {
+              error.addProperty("causeCode", nested.get("code").getAsString());
+            }
+            if (nested.has("message")) {
+              error.addProperty("causeMessage", nested.get("message").getAsString());
+            }
+          } else if (!gateVerdict(output).isEmpty()) {
+            error.addProperty("causeMessage", output.getAsJsonObject("qualityGate").get("summary").getAsString());
+          }
+        } catch (Exception ignored) {
+          // Keep the stable step-level diagnostic when a runner returned non-JSON.
+        }
+        break;
+      }
+    }
+    JsonArray errors = new JsonArray();
+    errors.add(error);
+    return errors;
   }
 
   /**
@@ -651,6 +746,8 @@ public final class TaskSolverRunner {
     boolean success = true;
     /** Error message if failed. */
     String errorMessage;
+    /** Workflow input with the origin of its values, or {@code null}. */
+    WorkflowStepInput input;
 
     /**
      * Creates a step result.
@@ -680,6 +777,9 @@ public final class TaskSolverRunner {
       obj.addProperty("timeMs", timeMs);
       if (errorMessage != null) {
         obj.addProperty("error", errorMessage);
+      }
+      if (input != null) {
+        input.addTo(obj);
       }
       try {
         obj.add("output", JsonParser.parseString(output));

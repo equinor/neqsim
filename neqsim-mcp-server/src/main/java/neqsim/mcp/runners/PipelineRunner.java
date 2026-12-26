@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -21,6 +22,7 @@ import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
 import neqsim.process.equipment.pipeline.TwoFluidPipe;
 import neqsim.process.equipment.pipeline.WellToTopsideSlugControlStudy;
 import neqsim.process.equipment.stream.Stream;
+import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.util.monitor.TwoFluidPipeResponse;
 import neqsim.process.util.report.ReportConfig;
@@ -104,6 +106,17 @@ public class PipelineRunner {
    * @return a JSON string with status and pipeline results
    */
   public static String run(String json) {
+    return run(json, null);
+  }
+
+  /**
+   * Runs a pipeline simulation, and optionally keeps the solved outlet stream for a next calculation.
+   *
+   * @param json the JSON pipeline specification
+   * @param solvedOutlet receiver for the solved outlet stream, or {@code null}
+   * @return a JSON string with status and pipeline results
+   */
+  static String run(String json, Consumer<StreamInterface> solvedOutlet) {
     if (json == null || json.trim().isEmpty()) {
       return errorJson("INPUT_ERROR", "JSON input is null or empty", "Provide a valid JSON pipeline specification");
     }
@@ -147,7 +160,7 @@ public class PipelineRunner {
       }
 
       if (isTwoFluidSolver(solver)) {
-        return runTwoFluid(input, feed, startTime);
+        return runTwoFluid(input, feed, startTime, solvedOutlet);
       }
 
       // --- Create pipeline ---
@@ -166,6 +179,9 @@ public class PipelineRunner {
       process.add(feed);
       process.add(pipe);
       process.run();
+      if (solvedOutlet != null) {
+        solvedOutlet.accept(pipe.getOutletStream());
+      }
 
       // --- Collect results ---
       JsonObject result = new JsonObject();
@@ -217,9 +233,11 @@ public class PipelineRunner {
    * @param input parsed pipeline input
    * @param feed configured inlet stream
    * @param startTime calculation start time in epoch milliseconds
+   * @param solvedOutlet receiver for the solved outlet stream, or {@code null}
    * @return response envelope containing a {@link TwoFluidPipeResponse}
    */
-  private static String runTwoFluid(JsonObject input, Stream feed, long startTime) {
+  private static String runTwoFluid(JsonObject input, Stream feed, long startTime,
+      Consumer<StreamInterface> solvedOutlet) {
     TwoFluidPipe pipe = new TwoFluidPipe("Pipeline", feed);
     applyTwoFluidConfiguration(pipe, input);
     List<String> warnings = twoFluidInputWarnings(pipe, input);
@@ -228,6 +246,9 @@ public class PipelineRunner {
     process.add(feed);
     process.add(pipe);
     process.run();
+    if (solvedOutlet != null) {
+      solvedOutlet.accept(pipe.getOutletStream());
+    }
 
     TwoFluidPipeResponse response = new TwoFluidPipeResponse(pipe);
     DetailLevel detailLevel = parseDetailLevel(input);
@@ -894,7 +915,7 @@ public class PipelineRunner {
    * @param element the JSON element
    * @return temperature in Kelvin
    */
-  private static double parseTemperature(JsonElement element) {
+  static double parseTemperature(JsonElement element) {
     if (element.isJsonPrimitive()) {
       return element.getAsDouble();
     }
@@ -917,7 +938,7 @@ public class PipelineRunner {
    * @param element the JSON element
    * @return pressure in bara
    */
-  private static double parsePressure(JsonElement element) {
+  static double parsePressure(JsonElement element) {
     if (element.isJsonPrimitive()) {
       return element.getAsDouble();
     }
