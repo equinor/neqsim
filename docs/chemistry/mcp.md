@@ -103,7 +103,7 @@ than inserting a NeqSim solid phase.
 | `pressure_bara` | bara | required, finite and positive |
 | `components` | mol | required electroneutral object; positive water, finite non-negative amounts |
 | `model` | – | `pitzer` (default) or `electrolyte-cpa` |
-| `dataset` | – | for Pitzer: `phreeqc-ca-mg-cl-so4` (default) or `phreeqc-catalog`; not applicable to electrolyte CPA |
+| `dataset` | – | for Pitzer: `phreeqc-catalog`, `phreeqc-ca-mg-cl-so4` or `phreeqc-scale-sulfate`. The default is `phreeqc-scale-sulfate` for a water with Ba or Sr, otherwise `phreeqc-catalog`. Not applicable to electrolyte CPA |
 | `mineral` | – | required pure COMPSALT name, for example `CaSO4_A` |
 
 The response reports precipitated mol and g, initial/final saturation ratio,
@@ -140,6 +140,30 @@ reaction constants, mineral log K values, SIT/eNRTL terms, or electrolyte-EOS
 parameters. Multi-mineral competition, solid solutions, kinetics, deposition
 and inhibitor physics remain outside this operation.
 
+Which model for which mineral:
+
+| Mineral | Model | Compared with PHREEQC |
+|---------|-------|-----------------------|
+| Gypsum and anhydrite (`CaSO4_G`, `CaSO4_A`) | `pitzer` | saturation ratio within 26 % up to 1 mol/kg NaCl |
+| Halite (`NaCl`) | `pitzer` | 0.99 against 0.98 at 25 °C, 0.72 against 0.77 at 90 °C |
+| Barite and strontium sulfate (`BaSO4`, `SrSO4`) | `pitzer` for a water with only Na, Ca, Ba, Sr, Cl and SO4, otherwise `electrolyte-cpa` | amounts agree |
+| Calcite (`CaCO3`) | `pitzer` | see the table below |
+
+Electrolyte CPA gives a warning above an ionic strength of 4 mol/kg, since it can show salt that does not form.
+
+**Water with carbonate.** When the water has `HCO3-`, `CO3--` or `CO2`, calcite, gypsum and anhydrite are calculated with
+`ClosedScaleEquilibrium`. The pH is from the charge balance, and no CO2 leaves the water. The reply has `initialPH` and
+`finalPH`. Saturation ratio and calcite at 1.013 bara, where PHREEQC is shown with `phreeqc.dat` and `pitzer.dat`:
+
+| Water, mol/kg | Temperature, °C | PHREEQC, ratio | `pitzer` | `electrolyte-cpa` | PHREEQC, mmol/kg | `pitzer` | `electrolyte-cpa` |
+|---|---|---|---|---|---|---|---|
+| Ca 0.002, HCO3 0.002, Na 0.05 | 25 | 2.0 to 3.0 | 2.8 | 2.5 | 0.05 to 0.07 | 0.061 | 0.045 |
+| Ca 0.01, HCO3 0.01, Na 1.0 | 25 | 6.7 to 11.8 | 11.1 | 12.9 | 1.0 to 1.2 | 1.15 | 0.89 |
+| Ca 0.01, HCO3 0.01, Na 1.0 | 60 | 6.5 to 24 | 19.3 | 21.5 | 1.5 to 1.8 | 1.64 | 1.42 |
+| Ca 0.05, HCO3 0.02, Na 2.0 | 90 | 48 to 306 | 258 | 507 | 7.3 to 7.6 | 7.46 | 7.58 |
+
+A water with barium or strontium and carbonate together is not covered by the Pitzer model.
+
 ### `electrolyteMultiScaleEquilibrium`
 
 Thin JSON/MCP adapter over the authoritative Java
@@ -154,7 +178,7 @@ sorted internally, so caller order does not change the coupled result.
 | `pressure_bara` | bara | required, finite and positive |
 | `components` | mol | required electroneutral object; positive water, finite non-negative amounts |
 | `model` | – | `pitzer` (default) or `electrolyte-cpa` |
-| `dataset` | – | for Pitzer: `phreeqc-catalog` (default) or `phreeqc-ca-mg-cl-so4`; not applicable to electrolyte CPA |
+| `dataset` | – | as for `electrolyteScaleEquilibrium` |
 | `minerals` | – | required non-empty array of unique pure COMPSALT names |
 
 ```json
