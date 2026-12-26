@@ -247,4 +247,41 @@ class GasPseudoCriticalPropertiesTest {
     assertTrue(tpr > 1.0, "Tpr should be > 1 at reservoir conditions");
     assertTrue(ppr > 0.5, "Ppr should be > 0.5 at reservoir conditions");
   }
+
+  // ========== NON-HYDROCARBONS ==========
+
+  @Test
+  void testSourGasWithoutNonHydrocarbonsIsSutton() {
+    double[] critical = GasPseudoCriticalProperties.pseudoCriticalPropertiesSourGas(0.75, 0.0, 0.0, 0.0);
+    assertEquals(216.5, critical[0], 1.0e-9);
+    assertEquals(45.26572346557454, critical[1], 1.0e-9);
+  }
+
+  @Test
+  void testSourGasWithMethaneAndPureAcidGas() {
+    // Methane is just below the lower limit of Sutton and must still be accepted
+    double gravityMethaneAndCO2 = 0.75 * 0.5539 + 0.25 * 1.5197;
+    double[] methaneAndCO2 = GasPseudoCriticalProperties.pseudoCriticalPropertiesSourGas(gravityMethaneAndCO2, 0.0, 0.25,
+        0.0);
+    assertTrue(methaneAndCO2[0] > 190.0 && methaneAndCO2[0] < 225.0, "Tpc in K, got " + methaneAndCO2[0]);
+
+    double[] pureCO2 = GasPseudoCriticalProperties.pseudoCriticalPropertiesSourGas(1.5197, 0.0, 1.0, 0.0);
+    assertEquals(304.2, pureCO2[0], 0.1);
+    assertEquals(73.8, pureCO2[1], 0.1);
+  }
+
+  @Test
+  void testImpossibleSourGasIsRejected() {
+    // 40 % CO2 alone gives a gravity of 0.61, so 0.70 leaves nothing as heavy as methane
+    assertThrows(IllegalArgumentException.class,
+        () -> GasPseudoCriticalProperties.pseudoCriticalPropertiesSourGas(0.70, 0.0, 0.40, 0.0));
+    assertThrows(IllegalArgumentException.class,
+        () -> GasPseudoCriticalProperties.pseudoCriticalPropertiesSourGas(Double.NaN, 0.0, 0.40, 0.0));
+    assertThrows(IllegalArgumentException.class,
+        () -> GasPseudoCriticalProperties.pseudoCriticalTemperaturePiper(0.80, 0.60, 0.50, 0.0));
+    assertThrows(IllegalArgumentException.class,
+        () -> GasPseudoCriticalProperties.pseudoCriticalPressurePiper(0.80, -0.10, 0.0, 0.0));
+    assertThrows(IllegalArgumentException.class,
+        () -> GasPseudoCriticalProperties.pseudoCriticalPressurePiper(0.80, Double.NaN, 0.0, 0.0));
+  }
 }
