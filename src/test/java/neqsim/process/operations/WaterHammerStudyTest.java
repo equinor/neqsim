@@ -115,6 +115,33 @@ class WaterHammerStudyTest {
     assertTrue(result.get("message").getAsString().contains("duration_s"));
   }
 
+  /**
+   * Checks that earlier events cannot override a later command.
+   *
+   * @param start second start time, before the first event or during it
+   */
+  @ParameterizedTest
+  @ValueSource(doubles = {1.0, 6.0})
+  void ambiguousValveSchedulesAreRefused(double start) {
+    JsonObject result = oilLine("\"eventSchedule\":[{\"type\":\"VALVE_OPENING\",\"startTime_s\":5,\"duration_s\":2},"
+        + "{\"startTime_s\":" + start + ",\"duration_s\":1}]");
+    assertEquals("error", result.get("status").getAsString());
+    assertTrue(result.get("message").getAsString().contains("startTime_s"));
+  }
+
+  /**
+   * Checks both opening fields including their fraction aliases.
+   *
+   * @param opening invalid opening member
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"\"startOpening\":-0.1", "\"endOpeningFraction\":1.1"})
+  void invalidValveOpeningsAreRefused(String opening) {
+    JsonObject result = oilLine("\"eventSchedule\":[{\"duration_s\":1," + opening + "}]");
+    assertEquals("error", result.get("status").getAsString());
+    assertTrue(result.get("message").getAsString().contains("opening"));
+  }
+
   @Test
   void unknownEventFieldGivesAWarning() {
     JsonObject result = oilLine("\"eventSchedule\": [{\"duration_s\": 5, \"delay_s\": 3}]");
