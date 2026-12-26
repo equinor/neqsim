@@ -113,6 +113,19 @@ $$ER=\frac{\dot m_{suction}}{\dot m_{motive}}$$
 
 and is not solved from ejector geometry or a vendor capacity curve.
 
+## Ejector in process JSON
+
+Give the motive stream first and the suction stream second in `inlets`:
+
+```json
+{"type": "Ejector", "name": "E1", "inlets": ["hp gas", "lp gas"],
+ "properties": {"dischargePressure": [14.0, "bara"], "efficiencyIsentropic": 0.75}}
+```
+
+The other efficiencies are `suctionNozzleEfficiency`, `mixingEfficiency` and `diffuserEfficiency`. The outlet is
+`E1.outlet`. The fixed geometry can not be given in JSON. When the discharge pressure is higher than the motive gas can
+give, `runProcess` reports `EJECTOR_BREAKDOWN` and fails the quality gate.
+
 ## Results and mechanical design
 
 After `run()`, inspect:
@@ -127,6 +140,10 @@ After `run()`, inspect:
 | Area ratio | `getAreaRatio()` | Calculated mixing area divided by motive-nozzle throat area |
 | Mach diagnostics | `getMotiveNozzleMach()`, `getSuctionMach()`, `getMixingMach()` | Calculated local velocity divided by estimated speed of sound |
 | Breakdown flag | `isInBreakdown()` | True when the specified discharge exceeds the calculated critical back pressure |
+
+The outlet temperature follows from the energy balance: an ejector has no heat loss and no shaft, so the enthalpy of the
+two streams leaves with the mixed stream, less its velocity at the outlet. A lower efficiency lowers the pressure that
+can be reached, not the energy. `setDesignSuctionVelocity` only changes the size of the suction inlet.
 
 `getMechanicalDesign()` exposes calculated areas, velocities, characteristic lengths,
 and volumes. These values are preliminary process-model sizing outputs. They are not a

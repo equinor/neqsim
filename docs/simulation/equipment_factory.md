@@ -23,8 +23,9 @@ creating the wrong equipment.
 
 ## Equipment with mandatory collaborators
 
-Some equipment types cannot be instantiated without additional collaborators. The factory now
-prevents creation of partially initialised objects and exposes dedicated helpers instead:
+Some equipment types cannot be instantiated without additional collaborators. The factory
+prevents creation of partially initialised objects and exposes dedicated helpers instead. An ejector
+can be created by name, but it needs `setMotiveStream` and `setSuctionStream` before it runs:
 
 ```java
 StreamInterface motive = new Stream("motive");
@@ -35,5 +36,5 @@ SystemInterface reservoirFluid = new SystemSrkEos(273.15, 100.0);
 ReservoirCVDsim cvd = EquipmentFactory.createReservoirCVDsim("cvd", reservoirFluid);
 ```
 
-Attempting to create these units through the generic method now results in an informative exception
+Attempting to create the other units through the generic method results in an informative exception
 message that points to the correct helper method.

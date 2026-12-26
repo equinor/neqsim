@@ -1,6 +1,7 @@
 package neqsim.process.equipment.ejector;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -12,6 +13,7 @@ import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.mechanicaldesign.ejector.EjectorMechanicalDesign;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.util.unit.PressureUnit;
 
 /**
  * Ejector class represents an ejector in a process simulation. It mixes a motive stream with a suction stream and
@@ -149,12 +151,80 @@ public class Ejector extends ProcessEquipmentBaseClass
   }
 
   /**
+   * Constructs an Ejector without streams. Set both before the first run.
+   *
+   * @param name the name of the ejector
+   */
+  public Ejector(String name) {
+    super(name);
+  }
+
+  /**
+   * Sets the high-pressure stream that drives the ejector.
+   *
+   * @param motiveStream the motive stream
+   */
+  public void setMotiveStream(StreamInterface motiveStream) {
+    this.motiveStream = motiveStream;
+    if (mixedStream == null) {
+      mixedStream = motiveStream.clone();
+    }
+  }
+
+  /**
+   * Sets the low-pressure stream that is drawn in.
+   *
+   * @param suctionStream the suction stream
+   */
+  public void setSuctionStream(StreamInterface suctionStream) {
+    this.suctionStream = suctionStream;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public List<StreamInterface> getInletStreams() {
+    List<StreamInterface> streams = new ArrayList<StreamInterface>();
+    if (motiveStream != null) {
+      streams.add(motiveStream);
+    }
+    if (suctionStream != null) {
+      streams.add(suctionStream);
+    }
+    return Collections.unmodifiableList(streams);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public List<StreamInterface> getOutletStreams() {
+    return mixedStream == null ? Collections.<StreamInterface>emptyList() : Collections.singletonList(mixedStream);
+  }
+
+  /**
    * Setter for the field <code>dischargePressure</code>.
    *
-   * @param dischargePressure a double
+   * @param dischargePressure discharge pressure in bara
    */
   public void setDischargePressure(double dischargePressure) {
     this.dischargePressure = dischargePressure;
+  }
+
+  /**
+   * Sets the discharge pressure.
+   *
+   * @param dischargePressure discharge pressure
+   * @param unit pressure unit, for example bara or barg
+   */
+  public void setDischargePressure(double dischargePressure, String unit) {
+    this.dischargePressure = new PressureUnit(dischargePressure, unit).getValue("bara");
+  }
+
+  /**
+   * Gets the specified discharge pressure.
+   *
+   * @return discharge pressure in bara
+   */
+  public double getDischargePressure() {
+    return dischargePressure;
   }
 
   /**
@@ -669,6 +739,9 @@ public class Ejector extends ProcessEquipmentBaseClass
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    if (motiveStream == null || suctionStream == null) {
+      throw new IllegalStateException("Ejector " + getName() + " needs a motive and a suction stream");
+    }
     motiveStream.run();
     suctionStream.run();
     if (fixedGeometryMode) {
@@ -756,18 +829,16 @@ public class Ejector extends ProcessEquipmentBaseClass
     double suctionArea = mDotSuction / (rhoSuction * localDesignSuctionVelocity);
     double velocitySuction = mDotSuction / (rhoSuction * Math.max(suctionArea, 1.0e-9));
 
-    // Mach number at suction entry to mixing
+    // Mach number at suction entry to mixing. The design velocity above only gives the size of the suction inlet.
     double sosSuction = estimateSpeedOfSound(suctionAtMixing);
-    suctionMach = sosSuction > 0 ? velocitySuction / sosSuction : 0.0;
+    suctionMach = sosSuction > 0 ? velocitySuctionFromEnthalpy / sosSuction : 0.0;
     suctionChoked = suctionMach >= 0.99;
 
-    double totalEnthalpyMotive = hMotiveActual + 0.5 * velocityNozzle * velocityNozzle;
-    double totalEnthalpySuction = hSuctionActual + 0.5 * velocitySuction * velocitySuction;
-
     // Momentum mixing with mixing efficiency (accounts for friction and turbulent losses)
-    double idealMixingVelocity = (mDotMotive * velocityNozzle + mDotSuction * velocitySuction) / mDotTotal;
+    double idealMixingVelocity = (mDotMotive * velocityNozzle + mDotSuction * velocitySuctionFromEnthalpy) / mDotTotal;
     double mixingVelocity = mixingEfficiency * idealMixingVelocity;
-    double mixedTotalEnthalpy = (mDotMotive * totalEnthalpyMotive + mDotSuction * totalEnthalpySuction) / mDotTotal;
+    // No heat loss and no shaft, so losses stay in the gas as heat.
+    double mixedTotalEnthalpy = (mDotMotive * hMotiveIn + mDotSuction * hSuctionIn) / mDotTotal;
     double mixedStaticEnthalpy = mixedTotalEnthalpy - 0.5 * mixingVelocity * mixingVelocity;
 
     SystemInterface mixedFluid = motiveStream.getThermoSystem().clone();
@@ -792,11 +863,10 @@ public class Ejector extends ProcessEquipmentBaseClass
 
     // Diffuser recovery
     double recoveredSpecificEnergy = diffuserEfficiency * 0.5 * mixingVelocity * mixingVelocity;
-    double staticEnthalpyBeforeDiffuser = mixedStaticEnthalpy + recoveredSpecificEnergy;
 
     mixedFluid.setPressure(dischargePressure, "bara");
     ThermodynamicOperations diffuserOps = new ThermodynamicOperations(mixedFluid);
-    diffuserOps.PHflash(staticEnthalpyBeforeDiffuser, "J/kg");
+    diffuserOps.PHflash(mixedTotalEnthalpy, "J/kg");
     mixedFluid.init(3);
     // Diffuser sizing consumes density at the flashed discharge state. Refresh only
     // that required property; no other physical property is consumed by this calculation.
@@ -809,7 +879,7 @@ public class Ejector extends ProcessEquipmentBaseClass
 
     double diffuserArea = mDotTotal / (rhoDiffuser * localDesignDiffuserOutletVelocity);
     double diffuserVelocity = mDotTotal / (rhoDiffuser * Math.max(diffuserArea, 1.0e-9));
-    double finalStaticEnthalpy = staticEnthalpyBeforeDiffuser - 0.5 * diffuserVelocity * diffuserVelocity;
+    double finalStaticEnthalpy = mixedTotalEnthalpy - 0.5 * diffuserVelocity * diffuserVelocity;
 
     diffuserOps.PHflash(finalStaticEnthalpy, "J/kg");
     mixedFluid.init(3);
@@ -819,8 +889,12 @@ public class Ejector extends ProcessEquipmentBaseClass
     compressionRatio = suctionPressure > 0 ? dischargePressure / suctionPressure : 0.0;
     expansionRatio = dischargePressure > 0 ? motivePressure / dischargePressure : 0.0;
 
-    criticalBackPressure = estimateCriticalBackPressure(mixedStaticState, staticEnthalpyBeforeDiffuser,
+    criticalBackPressure = estimateCriticalBackPressure(mixedStaticState, mixedStaticEnthalpy + recoveredSpecificEnergy,
         localMixingPressure, Math.max(motivePressure, suctionPressure));
+    if (isInBreakdown()) {
+      logger.warn("Ejector {} can not reach the discharge pressure {} bara. The highest possible is {} bara", getName(),
+          dischargePressure, criticalBackPressure);
+    }
 
     double motiveNozzleDiameter = diameterFromArea(motiveNozzleArea);
     double suctionDiameter = diameterFromArea(suctionArea);

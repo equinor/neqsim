@@ -85,6 +85,21 @@ class SolvedProcessChecksTest {
     return response.getAsJsonObject("qualityGate").get("verdict").getAsString();
   }
 
+  /** The highest pressure is about 16 bara, so 60 bara is impossible although the ejector gives an outlet stream. */
+  @Test
+  void ejectorAboveItsHighestPressureFailsTheGate() {
+    String model = ("{'fluid':{'model':'SRK','temperature':313.15,'pressure':100.0,'mixingRule':'classic',"
+        + "'components':{'methane':1.0}},'process':["
+        + "{'type':'Stream','name':'hp','properties':{'flowRate':[10000.0,'kg/hr']}},"
+        + "{'type':'Stream','name':'lp','properties':{'flowRate':[3000.0,'kg/hr'],'pressure':[10.0,'bara']}},"
+        + "{'type':'Ejector','name':'E1','inlets':['hp','lp'],'properties':{'dischargePressure':[14.0,'bara']}}]}")
+        .replace('\'', '"');
+    assertEquals("passed", verdict(parse(ProcessRunner.run(model))));
+    JsonObject tooHigh = parse(ProcessRunner.run(model.replace("14.0", "60.0")));
+    assertEquals("failed", verdict(tooHigh));
+    assertTrue(tooHigh.toString().contains("EJECTOR_BREAKDOWN"), tooHigh.toString());
+  }
+
   /** The fully open valve is the best possible point. A higher pressure would be free compression. */
   @Test
   void optimizationDoesNotChooseAPressureRise() {

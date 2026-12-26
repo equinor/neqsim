@@ -370,6 +370,7 @@ Units with one inlet, such as `Cooler`, `Compressor`, `ThrottlingValve`, `Pump` 
 stop the build with `TOO_MANY_INLETS`. Add a `Mixer` in front of them, so that the pressure and
 temperature of the mixing point are visible. NeqSim 3.32.0 and older keep only the last feed.
 
+An `Ejector` needs exactly two `inlets`: the motive stream first, the suction stream second.
 `SimpleTEGAbsorber` and `SimpleAmineAbsorber` need exactly two `inlets`: gas first, lean solvent
 second. Use `gasOut` for the treated gas and `liquidOut` for the rich solvent.
 `SimpleAmineRegenerator` takes the rich amine as `inlet` and has the ports `leanAmineOut` and
