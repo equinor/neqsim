@@ -328,4 +328,43 @@ class MaterialsReviewEngineTest {
       assertFalse(MaterialsReviewEngine.isCorrosionResistantAlloy(steel), steel);
     }
   }
+
+  /**
+   * Reviews a carbon steel tank for ammonia, as in NeqSim-Colab issue 797.
+   *
+   * @param more name and value of further service inputs
+   * @return the ammonia assessment
+   */
+  private static JsonObject ammoniaTank(Object... more) {
+    MaterialServiceEnvelope service = new MaterialServiceEnvelope().set("nh3_wt_percent", 99.8)
+        .set("temperature_C", -10.0).set("pressure_bara", 6.0).set("pwht", Boolean.TRUE).set("hardness_HRC", 18.0);
+    for (int i = 0; i < more.length; i += 2) {
+      service.set((String) more[i], more[i + 1]);
+    }
+    MaterialsReviewInput input = new MaterialsReviewInput();
+    input.addItem(new MaterialReviewItem().setTag("T-1").setEquipmentType("Tank").setExistingMaterial("Carbon steel")
+        .setServiceEnvelope(service));
+    JsonObject item = JsonParser.parseString(new MaterialsReviewEngine().evaluate(input).toJson()).getAsJsonObject()
+        .getAsJsonArray("items").get(0).getAsJsonObject();
+    for (JsonElement assessment : item.getAsJsonArray("damageMechanisms")) {
+      if ("Ammonia compatibility".equals(assessment.getAsJsonObject().get("mechanism").getAsString())) {
+        return assessment.getAsJsonObject();
+      }
+    }
+    throw new AssertionError("No ammonia assessment in " + item);
+  }
+
+  @Test
+  void waterAndNotOxygenProtectsCarbonSteelInAmmonia() {
+    // 99.8 wt% ammonia is anhydrous, also when the input does not say so.
+    assertEquals("PASS", ammoniaTank("water_wt_percent", 0.2, "dissolved_o2_ppm", 1.0).get("status").getAsString());
+    assertEquals("FAIL", ammoniaTank("water_wt_percent", 0.0, "dissolved_o2_ppm", 1.0).get("status").getAsString());
+    // The older input in wt% oxygen: 0.15 wt% is 1,500 ppm.
+    assertEquals("FAIL",
+        ammoniaTank("water_wt_percent", 0.2, "o2_inhibitor_wt_percent", 0.15).get("status").getAsString());
+    JsonObject unknown = ammoniaTank();
+    assertEquals("WARNING", unknown.get("status").getAsString());
+    assertTrue(unknown.toString().contains("water content, dissolved oxygen"), unknown.toString());
+    assertEquals("PASS", ammoniaTank("anhydrous", Boolean.FALSE).get("status").getAsString());
+  }
 }

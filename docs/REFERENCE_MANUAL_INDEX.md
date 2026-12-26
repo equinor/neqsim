@@ -650,7 +650,7 @@ See the [property method alignment audit](physical_properties/method_alignment_a
 | **Chloride SCC Assessment**           | [docs/process/corrosion/chloride_scc_assessment.md](process/corrosion/chloride_scc_assessment.md)                   | **Chloride stress corrosion cracking risk for austenitic and duplex stainless steels per NORSOK M-001/MTI 15**  |
 | **Oxygen Corrosion Assessment**       | [docs/process/corrosion/oxygen_corrosion_assessment.md](process/corrosion/oxygen_corrosion_assessment.md)           | **Dissolved O2 corrosion/pitting for injection water and utility systems per NORSOK M-001 / NACE SP0499**       |
 | **Dense Phase CO2 Corrosion**         | [docs/process/corrosion/dense_phase_co2_corrosion.md](process/corrosion/dense_phase_co2_corrosion.md)               | **CCS pipeline corrosion — impurity specs, free water risk, water solubility per DNV-RP-J202 / ISO 27913**      |
-| **Ammonia Compatibility**             | [docs/process/corrosion/ammonia_compatibility.md](process/corrosion/ammonia_compatibility.md)                       | **NH3 service material assessment — SCC, O2 inhibitor, copper restriction per CGA G-2.1 / ASME B31.3**         |
+| **Ammonia Compatibility**             | [docs/process/corrosion/ammonia_compatibility.md](process/corrosion/ammonia_compatibility.md)                       | **NH3 service material assessment — SCC, water and oxygen limits, copper restriction per CGA G-2.1 / ASME B31.3**         |
 
 ### Chapter 24: Serialization & Persistence
 

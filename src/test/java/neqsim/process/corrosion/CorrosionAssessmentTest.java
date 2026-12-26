@@ -473,33 +473,56 @@ class CorrosionAssessmentTest {
   // AmmoniaCompatibility Tests
   // ═══════════════════════════════════════════════════════════
 
-  @Test
-  void testAmmonia_carbonSteel_withInhibitor() {
+  /**
+   * Rates stress relieved carbon steel in 99.8 wt% ammonia at -10 C, as in NeqSim-Colab issue 797.
+   *
+   * @param water water in wt%, or NaN when it is not given
+   * @param oxygen dissolved oxygen in ppm by weight, or NaN when it is not given
+   * @return the assessment
+   */
+  private static AmmoniaCompatibility carbonSteelInAmmonia(double water, double oxygen) {
     AmmoniaCompatibility a = new AmmoniaCompatibility();
     a.setMaterialType("Carbon steel");
     a.setAnhydrous(true);
-    a.setTemperatureC(25.0);
-    a.setO2InhibitorWtPct(0.15);
+    a.setNh3ConcentrationWtPct(99.8);
+    a.setTemperatureC(-10.0);
     a.setPwhtApplied(true);
     a.setHardnessHRC(18.0);
+    a.setWaterContentWtPct(water);
+    a.setDissolvedO2Ppm(oxygen);
     a.evaluate();
-
-    assertTrue(a.isCompatible());
-    assertEquals("Low", a.getRiskLevel());
-    assertTrue(a.isO2InhibitorAdequate());
+    return a;
   }
 
   @Test
-  void testAmmonia_carbonSteel_noInhibitor() {
-    AmmoniaCompatibility a = new AmmoniaCompatibility();
-    a.setMaterialType("Carbon steel");
-    a.setAnhydrous(true);
-    a.setO2InhibitorWtPct(0.0);
-    a.evaluate();
+  void testAmmonia_carbonSteel_waterIsTheInhibitor() {
+    // IGC Code 17.12 and 49 CFR 173.315: at least 0.1 to 0.2 wt% water, and below 2.5 ppm dissolved oxygen.
+    for (double oxygen : new double[] {0.0, 1.0, 2.5}) {
+      AmmoniaCompatibility good = carbonSteelInAmmonia(0.2, oxygen);
+      assertTrue(good.isCompatible());
+      assertEquals("Low", good.getRiskLevel());
+      assertTrue(good.isWaterInhibitorAdequate() && good.isOxygenAcceptable());
+    }
+    for (double[] bad : new double[][] {{0.0, 0.0}, {0.0, 1500.0}, {0.1, 1.0}, {0.2, 200.0}, {0.2, 1500.0}}) {
+      AmmoniaCompatibility a = carbonSteelInAmmonia(bad[0], bad[1]);
+      assertFalse(a.isCompatible(), bad[0] + " wt% water and " + bad[1] + " ppm oxygen");
+      assertEquals("Very High", a.getRiskLevel());
+    }
+    AmmoniaCompatibility igc = carbonSteelInAmmonia(0.1, 1.0);
+    igc.setRequiredWaterWtPct(0.1);
+    igc.evaluate();
+    assertTrue(igc.isCompatible());
+  }
 
-    assertFalse(a.isCompatible());
-    assertEquals("Very High", a.getRiskLevel());
-    assertFalse(a.isO2InhibitorAdequate());
+  @Test
+  void testAmmonia_carbonSteel_missingInputsAreTold() {
+    AmmoniaCompatibility noWater = carbonSteelInAmmonia(Double.NaN, 1.0);
+    assertFalse(noWater.isCompatible());
+    assertTrue(noWater.getMissingInputs().contains("water content"));
+    AmmoniaCompatibility noOxygen = carbonSteelInAmmonia(0.2, Double.NaN);
+    assertEquals("Medium", noOxygen.getRiskLevel());
+    assertTrue(noOxygen.getMissingInputs().contains("dissolved oxygen"));
+    assertFalse(noOxygen.toJson().contains("NaN"));
   }
 
   @Test
@@ -581,7 +604,7 @@ class CorrosionAssessmentTest {
     a.setMaterialType("Carbon steel");
     a.setAnhydrous(true);
     a.setTemperatureC(350.0);
-    a.setO2InhibitorWtPct(0.15);
+    a.setWaterContentWtPct(0.2);
     a.evaluate();
 
     assertTrue(a.getNotes().stream().anyMatch(n -> n.contains("Nitridation")));
