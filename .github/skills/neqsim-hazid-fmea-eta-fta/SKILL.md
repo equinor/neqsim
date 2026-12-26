@@ -1,6 +1,6 @@
 ---
 name: neqsim-hazid-fmea-eta-fta
-version: "1.1.1"
+version: "1.1.2"
 description: "Structured hazard identification - IEC 61882 HAZOP worksheets with deviation-to-NeqSim-calculator mapping, FMEA with RPN scoring, event trees, fault trees with beta-factor common cause and minimal cut sets, escalation (domino) screening. USE WHEN: a task needs systematic hazard identification, quantified HAZOP/HAZID deviations, top-event decomposition or domino analysis. Anchors on neqsim.process.safety.hazid, .risk.eta, .risk.fta and .escalation."
 last_verified: "2026-12-26"
 requires:
@@ -102,15 +102,15 @@ eta.addBranch("Immediate ignition?", 0.05);
 eta.addBranch("Confined?", 0.30);
 eta.addBranch("Delayed ignition?", 0.10);
 
-double fJet  = eta.outcomeFrequency(new boolean[] {true,  false, false});
-double fVCE  = eta.outcomeFrequency(new boolean[] {false, true,  true});
-double fFlash = eta.outcomeFrequency(new boolean[] {false, false, true});
-double fSafe = eta.outcomeFrequency(new boolean[] {false, false, false});
-String tree = eta.toTextTree();
+for (EventTreeAnalyzer.Outcome outcome : eta.evaluate()) { // all 2^3 outcomes
+  String path = outcome.path;                 // "Immediate ignition?=N; Confined?=Y; Delayed ignition?=Y"
+  double frequency = outcome.frequencyPerYear;
+}
+String table = eta.report();
 ```
 
 Branches multiply: `f_outcome = f_init · Π p_branch` (or 1-p) along the path. The
-text-tree output is suitable for embedding in HAZOP reports.
+text report is suitable for embedding in HAZOP reports.
 
 ## Method 4 — Fault Tree (FTA)
 
@@ -130,16 +130,21 @@ java.util.Set<java.util.List<String>> cuts =
 ```
 
 Gate types: `AND`, `OR`, `VOTING (k-of-n)`. Common-cause is applied via
-`withCCF(β)`. Minimal cut sets are returned by brute-force enumeration up to a
-user-specified cardinality (sufficient for typical < 20-basic-event trees).
+`withCCF(β)` on all gate types. The example gives 5.225e-4 with common cause and 2.5e-5 without.
+
+- **Basic events with the same name are the same part.** Reuse the name for a shared power supply,
+  and give different parts different names. One name with two probabilities gives an error.
+- Shared parts are counted once. More than 20 shared parts below one gate give an
+  error; group them in one gate object and reuse it.
+- The common cause is not shown in the cut sets. A redundant pair with a β-factor is listed as a pair.
 
 ### β-factor common-cause semantics
 
 The implementation uses the IEC 61508 convex-combination form:
 
-`P(top with CCF) = (1 − β) · P_independent + β · max(P_basic_i)`
+`P(gate with CCF) = (1 − β) · P_independent + β · max(P_input_i)`
 
-For redundant (AND) configurations this *increases* the failure probability —
+For redundant (AND, voting) configurations this *increases* the failure probability —
 the dominant safety effect. For series (OR) configurations it *decreases* the
 disjunction probability because the common-mode replaces independent
 co-occurrence.
@@ -313,8 +318,8 @@ A reference end-to-end workflow lives in the test class
   used (CCPS 1–10 vs IEC 60812 1–10) at the top of every FMEA.
 - **β-factor for OR gates** — does not represent "more failure" the way it does
   for AND gates. See semantics box above.
-- **Cut-set explosion** — limit `maxCardinality` to 4–6 for trees with > 15
-  basics; the enumeration is `O(2^n)` in basic-event count.
+- **Cut-set explosion** — limit `maxCardinality` to 4–6 for large trees with many
+  AND and voting gates. Too many cut sets give an error, never a shortened list.
 
 ## Verification Tests
 
