@@ -16,6 +16,10 @@ public final class Iapws_if97 {
   public static final double PC = 22.064;
   /** Upper pressure limit of Regions 1-3 in MPa. */
   public static final double MAX_PRESSURE = 100.0;
+  /** Triple point pressure in MPa, the lowest pressure with saturated water. */
+  public static final double TRIPLE_POINT_PRESSURE = 611.657e-6;
+  /** Highest temperature in K for steam up to {@link #MAX_PRESSURE}. */
+  public static final double MAX_STEAM_TEMPERATURE = 1073.15;
 
   /** Specific gas constant for water [kJ/(kg*K)]. */
   private static final double R = 0.461526;
@@ -337,6 +341,59 @@ public final class Iapws_if97 {
     double g = gamma0(pi, tau) + gammar(pi, tau);
     double g_tau = gamma0_tau(pi, tau) + gammar_tau(pi, tau);
     return R * (tau * g_tau - g);
+  }
+
+  /**
+   * Calculates the enthalpy of superheated or wet steam from pressure and entropy, for example after an isentropic
+   * expansion.
+   *
+   * <p>
+   * Below the entropy of saturated steam the state is a mixture of water and steam at the saturation temperature. There
+   * the enthalpy is linear in entropy, because dh = T ds at constant pressure. Above it the steam is superheated, and
+   * the temperature is found with Newton steps, ds/dT = cp/T. Entropy always rises with temperature, so each trial
+   * narrows an interval around the solution, and a step that leaves the interval is replaced by its midpoint.
+   * </p>
+   *
+   * @param p pressure in MPa, from the triple point pressure and below the critical pressure
+   * @param s specific entropy in kJ/(kg K), not below saturated water
+   * @return specific enthalpy in kJ/kg
+   * @throws IllegalArgumentException if the pressure or the entropy is outside the range
+   */
+  public static double h_ps(double p, double s) {
+    if (!(p >= TRIPLE_POINT_PRESSURE && p < PC)) {
+      throw new IllegalArgumentException("Pressure " + p + " MPa is outside the range for wet and superheated steam, "
+          + TRIPLE_POINT_PRESSURE + " to " + PC + " MPa.");
+    }
+    double saturationTemperature = T4_p(p);
+    double steamEntropy = s_pt(p, saturationTemperature, false);
+    double waterEntropy = s_pt(p, saturationTemperature, true);
+    double highestEntropy = s_pt(p, MAX_STEAM_TEMPERATURE, false);
+    if (!(s >= waterEntropy && s <= highestEntropy)) {
+      throw new IllegalArgumentException(
+          "Entropy " + s + " kJ/(kg K) at " + p + " MPa is outside the range from " + "saturated water to steam at "
+              + MAX_STEAM_TEMPERATURE + " K, " + waterEntropy + " to " + highestEntropy + ".");
+    }
+    if (s <= steamEntropy) {
+      return h_pt(p, saturationTemperature, false) - saturationTemperature * (steamEntropy - s);
+    }
+
+    double low = saturationTemperature;
+    double high = MAX_STEAM_TEMPERATURE;
+    double temperature = saturationTemperature;
+    for (int iteration = 0; iteration < 100; iteration++) {
+      double error = s - s_pt(p, temperature, false);
+      if (Math.abs(error) < 1.0e-10) {
+        return h_pt(p, temperature, false);
+      }
+      if (error > 0.0) {
+        low = temperature;
+      } else {
+        high = temperature;
+      }
+      double next = temperature + error * temperature / cp_pt(p, temperature, false);
+      temperature = next > low && next < high ? next : 0.5 * (low + high);
+    }
+    throw new IllegalStateException("No steam temperature found for " + p + " MPa and " + s + " kJ/(kg K).");
   }
 
   /**

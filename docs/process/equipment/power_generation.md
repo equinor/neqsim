@@ -773,7 +773,7 @@ analysis.
 | `DriverCurveBase` | Shared base: rated power/speed, ISO ambient, overspeed limit |
 | `GasTurbineDriver` | Ambient + altitude derating, part-load efficiency, fuel consumption |
 | `ElectricMotorDriver` | Constant-torque (VFD) or fixed-speed characteristics |
-| `SteamTurbineDriver` | Power vs steam conditions / extraction |
+| `SteamTurbineDriver` | Steam flow from steam conditions, efficiency and extraction. Available power depends on speed, not on steam conditions |
 
 ### Attaching a driver curve to a compressor
 
