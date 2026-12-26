@@ -122,6 +122,20 @@ public class OverpressureExtensionsTest {
     assertFalse(result.getWarnings().isEmpty());
   }
 
+  /** The study gives the total back pressure only, so it warns when the built-up part can be above the overpressure. */
+  @Test
+  public void vapourStudyWarnsAboutHighBackPressure() {
+    ReliefScenario scenario = new ReliefScenario.Builder("Blocked outlet", ReliefCause.BLOCKED_OUTLET)
+        .phase(ReliefPhase.VAPOUR).reliefRateKgPerS(12.0).reliefTemperatureK(320.0).molarMassKgPerMol(0.019)
+        .compressibility(0.95).specificHeatRatio(1.28).build();
+    for (double backPressureBara : new double[] {1.5, 60.0}) {
+      ProtectedItem item = new ProtectedItem("V-610", 100.0).setReliefSetPressureBara(100.0)
+          .setBackPressureBara(backPressureBara);
+      OverpressureStudyResult result = new OverpressureProtectionStudy(item).addScenario(scenario).evaluate();
+      assertEquals(backPressureBara > 10.0, result.getWarnings().toString().contains("built-up part is not given"));
+    }
+  }
+
   /** The compliance checker passes a well-formed vapour study. */
   @Test
   public void complianceCheckerPassesAdequateStudy() {

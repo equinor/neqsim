@@ -2,7 +2,9 @@ package neqsim.process.util.fire;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.List;
 import neqsim.process.safety.depressurization.PsvValveModel;
 import org.junit.jupiter.api.Test;
 
@@ -267,4 +269,113 @@ public class ReliefValveSizingTest {
         .calculateTwoPhaseReliefArea(1.0, 121325.0, 0.10, outletPa, 300.0, 0.3, 12.0, 800.0, 2e5, 2e3));
   }
 
+  /**
+   * Sizes a valve for 10 kg/s of gas with 18.5 g/mol, Z = 0.88 and 320 K, at 50 bara set pressure and 10% overpressure.
+   *
+   * @param backPressureBara total back pressure [bara]
+   * @param heatCapacityRatio Cp/Cv ratio
+   * @param balancedBellows true for a balanced-bellows valve
+   * @param suppliedKb supplied back pressure factor, or NaN
+   * @return sizing result
+   */
+  private static ReliefValveSizing.PSVSizingResult sizeAtBackPressure(double backPressureBara, double heatCapacityRatio,
+      boolean balancedBellows, double suppliedKb) {
+    return ReliefValveSizing.calculateRequiredArea(10.0, 50.0e5, 0.10, backPressureBara * 1.0e5, 320.0, 0.0185, 0.88,
+        heatCapacityRatio, balancedBellows, false, suppliedKb);
+  }
+
+  /** Areas from the isentropic nozzle equation, calculated by hand outside NeqSim (EvenSol/NeqSim-Colab#743). */
+  @Test
+  void requiredAreaFollowsNozzleEquationAtHighBackPressure() {
+    double[] backPressuresBara = {20.0, 30.0, 35.0, 40.0, 45.0, 50.0};
+    double[] expectedMm2 = {996.0, 996.0, 1016.0, 1085.0, 1242.0, 1661.0};
+    for (int i = 0; i < backPressuresBara.length; i++) {
+      for (boolean bellows : new boolean[] {false, true}) {
+        double areaMm2 = sizeAtBackPressure(backPressuresBara[i], 1.3, bellows, Double.NaN).getRequiredArea() * 1.0e6;
+        assertEquals(expectedMm2[i], areaMm2, 0.002 * expectedMm2[i], "Back pressure " + backPressuresBara[i]);
+      }
+    }
+  }
+
+  /** The required area must pass the required flow, also when k is close to 1 and close to the relieving pressure. */
+  @Test
+  void requiredAreaPassesTheRequiredFlow() {
+    for (double k : new double[] {1.001, 1.1, 1.3, 1.4, 1.67}) {
+      double previousArea = 0.0;
+      for (double backPressureBara = 1.0; backPressureBara <= 54.0; backPressureBara += 0.5) {
+        double area = sizeAtBackPressure(backPressureBara, k, false, Double.NaN).getRequiredArea();
+        double flow = ReliefValveSizing.calculateMassFlowCapacity(area, 50.0e5, 0.10, backPressureBara * 1.0e5, 320.0,
+            0.0185, 0.88, k, 0.975);
+        assertEquals(10.0, flow, 0.02, "k " + k + ", back pressure " + backPressureBara);
+        assertTrue(area >= previousArea * (1.0 - 1.0e-12), "Area must not fall when the back pressure rises");
+        previousArea = area;
+      }
+    }
+  }
+
+  @Test
+  void requiredAreaDoesNotJumpWhenFlowBecomesSubcritical() {
+    double relievingBara = ReliefValveSizing.relievingPressurePa(50.0e5, 0.10) / 1.0e5;
+    double criticalBara = ReliefValveSizing.criticalPressureRatio(1.3) * relievingBara;
+    for (boolean bellows : new boolean[] {false, true}) {
+      ReliefValveSizing.PSVSizingResult below = sizeAtBackPressure(criticalBara * 0.9999, 1.3, bellows, Double.NaN);
+      ReliefValveSizing.PSVSizingResult above = sizeAtBackPressure(criticalBara * 1.0001, 1.3, bellows, Double.NaN);
+      assertEquals(1.0, below.getBackPressureCorrectionFactor(), 1.0e-12);
+      assertEquals(below.getRequiredArea(), above.getRequiredArea(), 1.0e-6 * below.getRequiredArea());
+    }
+  }
+
+  @Test
+  void suppliedBellowsFactorReplacesTheCalculatedFactor() {
+    double fullLiftArea = sizeAtBackPressure(25.0, 1.3, true, Double.NaN).getRequiredArea();
+    ReliefValveSizing.PSVSizingResult supplied = sizeAtBackPressure(25.0, 1.3, true, 0.8);
+    assertEquals(0.8, supplied.getBackPressureCorrectionFactor(), 1.0e-12);
+    assertEquals(fullLiftArea / 0.8, supplied.getRequiredArea(), 1.0e-9 * fullLiftArea);
+
+    // At 50 bara the nozzle itself passes only about 60% of the critical flow, so a factor of 0.9 is not possible.
+    assertEquals(sizeAtBackPressure(50.0, 1.3, true, Double.NaN).getRequiredArea(),
+        sizeAtBackPressure(50.0, 1.3, true, 0.9).getRequiredArea(), 1.0e-15);
+  }
+
+  @Test
+  void invalidBackPressureInputIsRefused() {
+    assertThrows(IllegalArgumentException.class, () -> sizeAtBackPressure(25.0, 1.3, false, 0.8));
+    for (double factor : new double[] {0.0, -0.5, 1.01, Double.POSITIVE_INFINITY}) {
+      assertThrows(IllegalArgumentException.class, () -> sizeAtBackPressure(25.0, 1.3, true, factor));
+    }
+    for (double ratio : new double[] {1.0, 0.9, Double.NaN}) {
+      assertThrows(IllegalArgumentException.class, () -> sizeAtBackPressure(25.0, ratio, false, Double.NaN));
+    }
+    assertThrows(IllegalArgumentException.class, () -> ReliefValveSizing.calculateRequiredArea(10.0, 50.0e5, 0.10,
+        1.0e5, 320.0, 0.0185, 0.0, 1.3, false, false));
+    for (double builtUp : new double[] {-1.0, 11.0e5, Double.POSITIVE_INFINITY}) {
+      assertThrows(IllegalArgumentException.class,
+          () -> ReliefValveSizing.backPressureWarnings(50.0e5, 0.10, 10.0e5, builtUp, false, false));
+    }
+  }
+
+  /** Allowable built-up back pressure is 4.9 bar here: 10% of the 48.99 barg set pressure. */
+  @Test
+  void backPressureWarningsDependOnValveTypeAndBuiltUpPart() {
+    assertTrue(conventionalWarnings(5.0e5, Double.NaN).isEmpty());
+    assertTrue(conventionalWarnings(40.0e5, Double.NaN).get(0).contains("built-up part is not given"));
+    assertTrue(conventionalWarnings(40.0e5, 3.0e5).isEmpty());
+    assertTrue(conventionalWarnings(40.0e5, 6.0e5).get(0).contains("above the allowable overpressure 4.9 bar"));
+
+    assertTrue(ReliefValveSizing.backPressureWarnings(50.0e5, 0.10, 15.0e5, Double.NaN, true, false).isEmpty());
+    List<String> bellows = ReliefValveSizing.backPressureWarnings(50.0e5, 0.10, 20.0e5, Double.NaN, true, false);
+    assertTrue(bellows.get(0).contains("loses lift"));
+    assertTrue(ReliefValveSizing.backPressureWarnings(50.0e5, 0.10, 20.0e5, Double.NaN, true, true).isEmpty());
+  }
+
+  /**
+   * Gets the warnings for a conventional valve with 50 bara set pressure and 10% overpressure.
+   *
+   * @param backPressure total back pressure [Pa absolute]
+   * @param builtUp built-up part [Pa], or NaN when not known
+   * @return warnings
+   */
+  private static List<String> conventionalWarnings(double backPressure, double builtUp) {
+    return ReliefValveSizing.backPressureWarnings(50.0e5, 0.10, backPressure, builtUp, false, false);
+  }
 }

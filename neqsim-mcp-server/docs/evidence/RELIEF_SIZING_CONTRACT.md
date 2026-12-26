@@ -32,6 +32,17 @@ Optional correction inputs retain their existing defaults. Successful responses
 expose the case-specific result plus `screeningOnly=true`,
 `standardConformanceClaimed=false`, and an explicit advisory boundary.
 
+For `gas`, the `backPressure` block tells if the flow is `critical` or `subcritical` and how `Kb` was found. Two
+optional inputs describe the back pressure:
+
+| Input | Use |
+| --- | --- |
+| `builtUpBackPressure_bar` | the part of `backPressure_bara` that the discharge of the valve creates; used for warnings only |
+| `bellowsBackPressureFactor` | `Kb` of a balanced-bellows valve from the supplier or API 520; replaces the calculated `Kb` |
+
+The area assumes full valve lift. When the back pressure can reduce the lift, the reply has `warnings` and the quality
+gate verdict is `warning`.
+
 ## Evidence
 
 Focused Java contract tests cover all four valid routes, finite positive results,

@@ -174,6 +174,9 @@ public final class OverpressureProtectionStudy implements Serializable {
       sizing = ReliefValveSizing.calculateRequiredArea(governing.getReliefRateKgPerS(), setPressurePa,
           overpressureFraction, backPressurePa, temperatureK, governing.getMolarMassKgPerMol(),
           governing.getCompressibility(), governing.getSpecificHeatRatio(), false, false);
+      // The protected item gives the total back pressure only, so the built-up part is not known here.
+      warnings.addAll(ReliefValveSizing.backPressureWarnings(setPressurePa, overpressureFraction, backPressurePa,
+          Double.NaN, false, false));
       requiredAreaM2 = sizing.getRequiredArea();
       requiredAreaIn2 = sizing.getRequiredAreaIn2();
       recommendedOrifice = sizing.getRecommendedOrifice();

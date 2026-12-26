@@ -120,6 +120,12 @@ by `ReliefValveSizingDocumentationTest`. See the complete tested unit contract i
 [`relief_valve_sizing_api.md`](../../../docs/safety/relief_valve_sizing_api.md).
 The selected standard area is a screening result, not a vendor capacity certificate.
 
+The gas area assumes full valve lift. At high back pressure, check
+`ReliefValveSizing.backPressureWarnings(...)` (in `runRelief`: `warnings`). For a
+balanced-bellows valve, give the supplier's back pressure factor (`suppliedKb` in
+Java, `bellowsBackPressureFactor` in `runRelief`). Give the built-up part of the
+back pressure separately when it is known (`builtUpBackPressure_bar`).
+
 ## Pattern 2 — Wetted-area fire heat-input screening
 
 ```java
@@ -229,9 +235,11 @@ disposal.getGoverningContributor();
   governing edition and project-approved accumulation criterion separately.
 - Verified by `OverpressureProtectionStudyTest` + `OverpressureExtensionsTest`.
 
-> **Adequacy is judged by AREA**, not by re-plugging the selected area into the
-> nozzle equation: `calculateRequiredArea` (API 520 empirical) and the nozzle
-> capacity formula use different coefficient bases and are not inverses.
+> **Adequacy is judged by AREA.** For gas, `calculateRequiredArea` and
+> `calculateMassFlowCapacity` use the same nozzle equation, so the required area
+> passes the required flow within 0.1% (no rupture disk or supplied `Kb`). NeqSim
+> 3.32.0 and older gave up to about 3 times too large area in subcritical flow.
+> The liquid and two-phase methods have no matching capacity method.
 
 ## Pattern 5 — Flare Tip & Stack (API 537 + 521 §6)
 

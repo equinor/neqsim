@@ -1,5 +1,8 @@
 package neqsim.process.util.fire;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import neqsim.thermo.ThermodynamicConstantsInterface;
 
 /**
@@ -43,6 +46,15 @@ public final class ReliefValveSizing {
 
   /** Gas constant on the kilomole basis [J/(kmol*K)]. */
   public static final double R_GAS = 8314.0;
+
+  /** Marks an optional input that the caller does not know. */
+  private static final double NOT_GIVEN = Double.NaN;
+
+  /**
+   * Gauge back pressure, as a fraction of gauge set pressure, above which a balanced-bellows valve starts to lose lift.
+   * The API 520 screening curve for 10% overpressure leaves 1.0 at about this value.
+   */
+  private static final double BELLOWS_LIFT_LOSS_START = 0.30;
 
   /** Standard API 520 orifice areas [in²]. */
   public static final double[] STANDARD_ORIFICE_AREAS_IN2 = {0.110, 0.196, 0.307, 0.503, 0.785, 1.287, 1.838, 2.853,
@@ -170,6 +182,128 @@ public final class ReliefValveSizing {
   }
 
   /**
+   * Calculates the pressure ratio (outlet to inlet, absolute) below which the flow in the nozzle is critical (sonic).
+   *
+   * @param specificHeatRatio Cp/Cv ratio, above 1
+   * @return critical pressure ratio
+   * @throws IllegalArgumentException if the heat capacity ratio is not finite and above 1
+   */
+  public static double criticalPressureRatio(double specificHeatRatio) {
+    if (!Double.isFinite(specificHeatRatio) || specificHeatRatio <= 1.0) {
+      throw new IllegalArgumentException("Heat capacity ratio must be finite and greater than 1");
+    }
+    return Math.pow(2.0 / (specificHeatRatio + 1.0), specificHeatRatio / (specificHeatRatio - 1.0));
+  }
+
+  /**
+   * Calculates the dimensionless mass flux of an ideal isentropic nozzle.
+   *
+   * <p>
+   * The mass flux is {@code psi * P1 * sqrt(M / (Z R T))}, with
+   * {@code psi = sqrt(2 k / (k - 1) * (r^(2/k) - r^((k+1)/k)))}. The ratio r is the outlet pressure divided by the
+   * inlet pressure. It is never taken below the critical ratio, because a lower outlet pressure gives no more flow
+   * after the gas has reached sonic velocity. The factor is therefore constant in critical flow, and falls smoothly to
+   * zero when the outlet pressure approaches the inlet pressure.
+   * </p>
+   *
+   * @param pressureRatio absolute outlet pressure divided by absolute inlet pressure, from 0 to 1
+   * @param specificHeatRatio Cp/Cv ratio, above 1
+   * @return dimensionless mass flux
+   */
+  private static double nozzleFlowFactor(double pressureRatio, double specificHeatRatio) {
+    double k = specificHeatRatio;
+    if (pressureRatio <= criticalPressureRatio(k)) {
+      // The equation above with r equal to the critical ratio
+      return Math.sqrt(k * Math.pow(2.0 / (k + 1.0), (k + 1.0) / (k - 1.0)));
+    }
+    double logRatio = Math.log(pressureRatio);
+    // 1 - r^((k-1)/k) is written with expm1 to keep the digits when r is close to 1 or k is close to 1.
+    double velocityTerm = -Math.expm1((k - 1.0) / k * logRatio);
+    return Math.sqrt(2.0 * k / (k - 1.0) * Math.exp(2.0 / k * logRatio) * velocityTerm);
+  }
+
+  /**
+   * Finds the back pressure correction factor Kb for the critical-flow sizing equation.
+   *
+   * <p>
+   * Without a supplied factor, Kb is the nozzle ratio, which is 1.0 in critical flow. A supplied factor for a bellows
+   * valve covers both subcritical flow and reduced lift, and replaces the calculated factor. The nozzle flow is still
+   * an upper limit, since no valve passes more than a fully open nozzle.
+   * </p>
+   *
+   * @param nozzleKb nozzle flow at the actual back pressure divided by the critical flow
+   * @param isBalancedBellows true for a balanced-bellows valve
+   * @param suppliedKb factor from the valve supplier or API 520, or NaN when not given
+   * @return back pressure correction factor, above 0 and not above 1
+   */
+  private static double backPressureCorrection(double nozzleKb, boolean isBalancedBellows, double suppliedKb) {
+    if (Double.isNaN(suppliedKb)) {
+      return nozzleKb;
+    }
+    if (!isBalancedBellows) {
+      throw new IllegalArgumentException("A supplied back pressure factor applies to balanced-bellows valves only");
+    }
+    if (suppliedKb <= 0.0 || suppliedKb > 1.0) {
+      throw new IllegalArgumentException("Supplied back pressure factor must be above 0 and not above 1");
+    }
+    return Math.min(suppliedKb, nozzleKb);
+  }
+
+  /**
+   * Lists back pressure conditions that can reduce the lift of the valve and are not part of the calculated gas area.
+   *
+   * <p>
+   * The area equation assumes a fully open valve. A conventional valve can close partly or chatter when the back
+   * pressure that its own discharge builds up is above the allowable overpressure. A bellows valve loses lift at high
+   * total back pressure.
+   * </p>
+   *
+   * @param setPressure set pressure [Pa absolute]
+   * @param overpressureFraction overpressure as a fraction of gauge set pressure
+   * @param backPressure total back pressure [Pa absolute]
+   * @param builtUpBackPressure part of the back pressure that the discharge of the valve creates [Pa], or NaN when not
+   *        known
+   * @param isBalancedBellows true for a balanced-bellows valve
+   * @param liftLossIncluded true when a supplied factor already covers the lift of the bellows valve
+   * @return warnings in plain words, empty when there is nothing to report
+   * @throws IllegalArgumentException if the built-up part is negative, infinite or above the total back pressure
+   */
+  public static List<String> backPressureWarnings(double setPressure, double overpressureFraction, double backPressure,
+      double builtUpBackPressure, boolean isBalancedBellows, boolean liftLossIncluded) {
+    boolean builtUpKnown = !Double.isNaN(builtUpBackPressure);
+    if (builtUpKnown && (builtUpBackPressure < 0.0 || builtUpBackPressure > backPressure)) {
+      throw new IllegalArgumentException("Built-up back pressure must be from 0 to the total back pressure");
+    }
+    double gaugeSetPressure = Math.max(0.0, setPressure - ThermodynamicConstantsInterface.atm);
+    double gaugeBackPressure = Math.max(0.0, backPressure - ThermodynamicConstantsInterface.atm);
+    List<String> warnings = new ArrayList<String>();
+    if (isBalancedBellows) {
+      if (!liftLossIncluded && gaugeBackPressure > BELLOWS_LIFT_LOSS_START * gaugeSetPressure) {
+        warnings.add(String.format(Locale.ROOT,
+            "Back pressure is %.1f barg, above about %.0f%% of the gauge set pressure. A bellows valve loses lift "
+                + "there, and the area does not include this. Give the back pressure factor Kb from the valve supplier",
+            gaugeBackPressure / 1.0e5, 100.0 * BELLOWS_LIFT_LOSS_START));
+      }
+      return warnings;
+    }
+    double allowableBuiltUp = overpressureFraction * gaugeSetPressure;
+    if (builtUpKnown && builtUpBackPressure > allowableBuiltUp) {
+      warnings.add(String.format(Locale.ROOT,
+          "Built-up back pressure %.1f bar is above the allowable overpressure %.1f bar. A conventional valve can "
+              + "chatter or lose lift, and the area does not include this. Consider a balanced-bellows or "
+              + "pilot-operated valve",
+          builtUpBackPressure / 1.0e5, allowableBuiltUp / 1.0e5));
+    } else if (!builtUpKnown && gaugeBackPressure > allowableBuiltUp) {
+      warnings.add(String.format(Locale.ROOT,
+          "Back pressure is %.1f barg and the built-up part is not given. A conventional valve can chatter or lose "
+              + "lift when the built-up part is above the allowable overpressure %.1f bar, and the area does not "
+              + "include this",
+          gaugeBackPressure / 1.0e5, allowableBuiltUp / 1.0e5));
+    }
+    return warnings;
+  }
+
+  /**
    * Calculates the required PSV orifice area for gas/vapor service per API 520.
    *
    * <p>
@@ -178,6 +312,12 @@ public final class ReliefValveSizing {
    * <pre>
    * A = W / (C * Kd * P1 * Kb * Kc) * sqrt(T * Z / M)
    * </pre>
+   *
+   * <p>
+   * Kb is the ratio of the isentropic nozzle flow at the actual back pressure to the critical flow. It is 1.0 until the
+   * flow becomes subcritical, for both valve types. The lift of the valve is taken as full; see
+   * {@link #backPressureWarnings} for conditions where this may not hold.
+   * </p>
    *
    * @param massFlowRate Required relieving rate [kg/s]
    * @param setPressure PSV set pressure [Pa absolute]
@@ -194,11 +334,41 @@ public final class ReliefValveSizing {
   public static PSVSizingResult calculateRequiredArea(double massFlowRate, double setPressure,
       double overpressureFraction, double backPressure, double temperature, double molecularWeight,
       double compressibility, double specificHeatRatio, boolean isBalancedBellows, boolean hasRuptureDisk) {
+    return calculateRequiredArea(massFlowRate, setPressure, overpressureFraction, backPressure, temperature,
+        molecularWeight, compressibility, specificHeatRatio, isBalancedBellows, hasRuptureDisk, NOT_GIVEN);
+  }
+
+  /**
+   * Calculates the required PSV orifice area for gas/vapor service with a back pressure factor from the valve supplier.
+   *
+   * @param massFlowRate Required relieving rate [kg/s]
+   * @param setPressure PSV set pressure [Pa absolute]
+   * @param overpressureFraction Overpressure fraction of gauge set pressure
+   * @param backPressure Total back pressure [Pa absolute]
+   * @param temperature Relieving temperature [K]
+   * @param molecularWeight Molecular weight [kg/mol]
+   * @param compressibility Compressibility factor Z
+   * @param specificHeatRatio Cp/Cv ratio (gamma/k), above 1
+   * @param isBalancedBellows true for balanced-bellows PSV
+   * @param hasRuptureDisk true if rupture disk is installed upstream
+   * @param suppliedKb back pressure factor of a balanced-bellows valve from the supplier or API 520, covering both
+   *        subcritical flow and reduced lift, or NaN to calculate the factor from the nozzle flow
+   * @return PSV sizing result
+   * @throws IllegalArgumentException if an input is outside its physical range, or a factor is supplied for a
+   *         conventional valve
+   */
+  public static PSVSizingResult calculateRequiredArea(double massFlowRate, double setPressure,
+      double overpressureFraction, double backPressure, double temperature, double molecularWeight,
+      double compressibility, double specificHeatRatio, boolean isBalancedBellows, boolean hasRuptureDisk,
+      double suppliedKb) {
     if (massFlowRate <= 0.0) {
       throw new IllegalArgumentException("Mass flow rate must be positive");
     }
     if (setPressure <= 0.0 || temperature <= 0.0 || molecularWeight <= 0.0) {
       throw new IllegalArgumentException("Set pressure, temperature, and MW must be positive");
+    }
+    if (!Double.isFinite(compressibility) || compressibility <= 0.0) {
+      throw new IllegalArgumentException("Compressibility factor must be finite and positive");
     }
 
     // Relieving pressure (set pressure + overpressure)
@@ -217,33 +387,12 @@ public final class ReliefValveSizing {
     // If with rupture disk: Kc = 0.9, otherwise Kc = 1.0
     double kc = hasRuptureDisk ? 0.9 : 1.0;
 
-    // Calculate critical pressure ratio
-    double criticalRatio = Math.pow(2.0 / (specificHeatRatio + 1.0), specificHeatRatio / (specificHeatRatio - 1.0));
+    double criticalFlowFactor = nozzleFlowFactor(0.0, specificHeatRatio);
+    double nozzleKb = nozzleFlowFactor(backPressureFraction, specificHeatRatio) / criticalFlowFactor;
+    double kb = backPressureCorrection(nozzleKb, isBalancedBellows, suppliedKb);
 
-    // Back pressure correction factor (Kb)
-    double kb = 1.0;
-    if (isBalancedBellows) {
-      // For balanced-bellows PSV, Kb depends on back pressure
-      if (backPressureFraction > criticalRatio) {
-        // Subcritical flow correction
-        double r = backPressureFraction;
-        kb = Math.sqrt((specificHeatRatio / (specificHeatRatio - 1.0))
-            * (Math.pow(r, 2.0 / specificHeatRatio) - Math.pow(r, (specificHeatRatio + 1.0) / specificHeatRatio))
-            / (1.0 - criticalRatio));
-        kb = Math.min(kb, 1.0);
-      }
-    } else {
-      // Conventional PSV - back pressure reduces capacity
-      if (backPressureFraction > 0.5) {
-        kb = 1.0 - (backPressureFraction - 0.5) * 2.0; // Linear reduction above 50%
-        kb = Math.max(kb, 0.1);
-      }
-    }
-
-    // Gas constant C per API 520 Table 9
-    // C = 520 * sqrt(k * (2/(k+1))^((k+1)/(k-1)))
-    double k = specificHeatRatio;
-    double C = 520.0 * Math.sqrt(k * Math.pow(2.0 / (k + 1.0), (k + 1.0) / (k - 1.0)));
+    // Gas constant C per API 520 Table 9: 520 times the critical nozzle flow factor
+    double C = 520.0 * criticalFlowFactor;
 
     // Convert to SI (API uses US customary units internally)
     // Original API equation: A[in²] = W[lb/hr] / (C * Kd * Kb * Kc * P[psia]) * sqrt(T[R] * Z / M)
@@ -296,20 +445,7 @@ public final class ReliefValveSizing {
     if (backPressure >= P1) {
       return 0.0;
     }
-    double k = specificHeatRatio;
-
-    // Critical pressure ratio
-    double criticalRatio = Math.pow(2.0 / (k + 1.0), k / (k - 1.0));
-    double pressureRatio = backPressure / P1;
-
-    double C;
-    if (pressureRatio <= criticalRatio) {
-      // Choked (sonic) flow
-      C = Math.sqrt(k * Math.pow(2.0 / (k + 1.0), (k + 1.0) / (k - 1.0)));
-    } else {
-      // Subsonic flow
-      C = Math.sqrt(2.0 * k / (k - 1.0) * (Math.pow(pressureRatio, 2.0 / k) - Math.pow(pressureRatio, (k + 1.0) / k)));
-    }
+    double C = nozzleFlowFactor(backPressure / P1, specificHeatRatio);
 
     // Mass flow rate
     return dischargeCoefficient * orificeArea * P1 * C
