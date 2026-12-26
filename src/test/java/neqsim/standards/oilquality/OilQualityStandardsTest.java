@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
+import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -633,8 +634,104 @@ public class OilQualityStandardsTest {
     standard.calculate();
 
     double bsw = standard.getValue("BSW");
-    assertTrue(!Double.isNaN(bsw), "BSW should not be NaN");
-    assertTrue(bsw >= 0 && bsw <= 100, "BSW should be between 0 and 100");
+    // Most of the 2 mol% water is dissolved in the oil at 60 C. Only the rest is free water.
+    assertEquals(0.032, bsw, 0.01, "Small amount of free water");
+    assertEquals(bsw, standard.getValue("waterCut"), 0.0);
+  }
+
+  /**
+   * Creates an invented oil of heptane and decane with other components, for comparison with hand calculations.
+   *
+   * @param temperatureC temperature in °C
+   * @param namesAndMoles component names followed by moles
+   * @return oil with the CPA equation of state, without multiphase check
+   */
+  private SystemInterface createHeptaneDecaneOil(double temperatureC, Object... namesAndMoles) {
+    SystemInterface oil = new SystemSrkCPAstatoil(273.15 + temperatureC, 1.01325);
+    oil.addComponent("n-heptane", 0.5);
+    oil.addComponent("nC10", 0.5);
+    for (int i = 0; i < namesAndMoles.length; i += 2) {
+      oil.addComponent((String) namesAndMoles[i], (Double) namesAndMoles[i + 1]);
+    }
+    oil.setMixingRule(10);
+    return oil;
+  }
+
+  @Test
+  void testBSW_agreesWithHandCalculationAndFailsWetOil() {
+    // Liquid volumes in cm3 at 60 C from the molar mass and density of each pure liquid.
+    double oilVolume = 0.5 * 100.2 / 0.649 + 0.5 * 142.28 / 0.699;
+    for (double waterMoles : new double[] {0.02, 0.1, 0.4, 2.0}) {
+      double waterVolume = waterMoles * 18.015 / 0.983;
+      double expected = 100.0 * waterVolume / (waterVolume + oilVolume);
+      Standard_BSW standard = new Standard_BSW(createHeptaneDecaneOil(60.0, "water", waterMoles));
+      standard.calculate();
+      assertEquals(expected, standard.getValue("BSW"), 0.02 + 0.01 * expected, "Water " + waterMoles);
+      assertEquals(expected <= 0.5, standard.isOnSpec(), "Limit 0.5 vol%, water " + waterMoles);
+    }
+  }
+
+  @Test
+  void testBSW_findsFreeWaterBesideGasWithoutMultiPhaseCheck() {
+    SystemInterface oil = createHeptaneDecaneOil(60.0, "methane", 0.3, "water", 0.4);
+    Standard_BSW withoutCheck = new Standard_BSW(oil);
+    withoutCheck.calculate();
+    assertEquals(3.2, withoutCheck.getValue("BSW"), 0.2);
+    assertFalse(oil.doMultiPhaseCheck(), "The fluid of the caller must not change");
+  }
+
+  @Test
+  void testBSW_gasSampleHasNoResultAndForgetsTheEarlierOne() {
+    Standard_BSW standard = new Standard_BSW(createHeptaneDecaneOil(60.0, "water", 0.01));
+    standard.calculate();
+    assertTrue(standard.isOnSpec());
+
+    SystemInterface gas = new SystemSrkEos(273.15 + 60.0, 1.01325);
+    gas.addComponent("methane", 1.0);
+    gas.setMixingRule(2);
+    standard.setThermoSystem(gas);
+    standard.calculate();
+    assertTrue(Double.isNaN(standard.getValue("BSW")));
+    assertTrue(Double.isNaN(standard.getValue("waterCut")));
+    assertFalse(standard.isOnSpec());
+  }
+
+  @Test
+  void testASTM_D4294_usesTheOilAndNotTheGasOrTheWater() {
+    // The gas from this sample has 8.9 wt% sulfur.
+    Standard_ASTM_D4294 withGas = new Standard_ASTM_D4294(createHeptaneDecaneOil(15.0, "methane", 0.3, "H2S", 0.02));
+    withGas.calculate();
+    assertEquals(0.097, withGas.getValue("sulfur"), 0.002);
+    assertEquals("Sweet", withGas.getSulfurClassification());
+
+    Standard_ASTM_D4294 withGasAndWater = new Standard_ASTM_D4294(
+        createHeptaneDecaneOil(15.0, "methane", 0.3, "H2S", 0.02, "water", 3.0));
+    withGasAndWater.calculate();
+    assertEquals(0.094, withGasAndWater.getValue("sulfur"), 0.002);
+  }
+
+  @Test
+  void testASTM_D4294_singlePhaseOilAgreesWithMassBalance() {
+    double h2sMoles = 0.001;
+    Standard_ASTM_D4294 standard = new Standard_ASTM_D4294(createHeptaneDecaneOil(15.0, "H2S", h2sMoles));
+    standard.calculate();
+    double expected = 100.0 * h2sMoles * 32.065 / (0.5 * 100.2 + 0.5 * 142.28 + h2sMoles * 34.08);
+    assertEquals(expected, standard.getValue("sulfur"), 1.0e-4);
+    assertEquals(expected, standard.getValue("H2S_sulfur"), 1.0e-4);
+    assertEquals(0.0, standard.getValue("mercaptanSulfur"), 0.0);
+  }
+
+  @Test
+  void testASTM_D4294_gasSampleHasNoResult() {
+    SystemInterface gas = new SystemSrkEos(273.15 + 15.0, 1.01325);
+    gas.addComponent("methane", 0.98);
+    gas.addComponent("H2S", 0.02);
+    gas.setMixingRule(2);
+    Standard_ASTM_D4294 standard = new Standard_ASTM_D4294(gas);
+    standard.calculate();
+    assertTrue(Double.isNaN(standard.getValue("sulfur")));
+    assertEquals("Unknown", standard.getSulfurClassification());
+    assertFalse(standard.isOnSpec());
   }
 
   @Test

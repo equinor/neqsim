@@ -59,10 +59,10 @@ public class OilQualityStandardsDocumentationTest {
   @Test
   void executesDocumentedSulfurKeysAndUnits() {
     SystemInterface sourOil = new SystemSrkEos(273.15 + 15.0, 1.01325);
-    sourOil.addComponent("n-hexane", 0.40);
-    sourOil.addComponent("nC10", 0.40);
-    sourOil.addComponent("H2S", 0.05);
-    sourOil.addTBPfraction("C15", 0.15, 0.206, 0.83);
+    sourOil.addComponent("methane", 0.10);
+    sourOil.addComponent("H2S", 0.02);
+    sourOil.addTBPfraction("C10", 0.50, 0.135, 0.78);
+    sourOil.addTBPfraction("C20", 0.38, 0.280, 0.85);
     sourOil.setMixingRule(2);
     sourOil.init(0);
 
@@ -71,10 +71,10 @@ public class OilQualityStandardsDocumentationTest {
     double sulfurWtPct = sulfur.getValue("sulfur");
     double sulfurPpmw = sulfur.getValue("sulfur", "ppmw");
 
-    assertTrue(sulfurWtPct > 0.0);
+    assertEquals(0.136, sulfurWtPct, 0.002);
     assertEquals(sulfurWtPct, sulfur.getValue("totalSulfur"), 0.0);
     assertEquals(sulfurWtPct * 10000.0, sulfurPpmw, 1.0e-8);
-    assertFalse("Unknown".equals(sulfur.getSulfurClassification()));
+    assertEquals("Sweet", sulfur.getSulfurClassification());
   }
 
   @Test
@@ -82,19 +82,19 @@ public class OilQualityStandardsDocumentationTest {
     SystemInterface wetOil = new SystemSrkEos(273.15 + 60.0, 1.01325);
     wetOil.addComponent("n-hexane", 0.30);
     wetOil.addComponent("nC10", 0.50);
-    wetOil.addComponent("water", 0.02);
+    wetOil.addComponent("water", 0.12);
     wetOil.addTBPfraction("C15", 0.18, 0.206, 0.83);
     wetOil.setMixingRule(2);
     wetOil.setMultiPhaseCheck(true);
     wetOil.init(0);
 
     Standard_BSW bsw = new Standard_BSW(wetOil);
-    bsw.setMaxBSW(100.0);
+    bsw.setMaxBSW(0.5);
     bsw.calculate();
 
     double bswVolPct = bsw.getValue("BSW");
-    assertTrue(bswVolPct >= 0.0 && bswVolPct <= 100.0);
+    assertEquals(1.02, bswVolPct, 0.01);
     assertEquals(bswVolPct, bsw.getValue("waterCut"), 0.0);
-    assertTrue(bsw.isOnSpec());
+    assertFalse(bsw.isOnSpec());
   }
 }
