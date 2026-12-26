@@ -8,15 +8,17 @@ package neqsim.thermodynamicoperations.flashops;
 import static neqsim.thermo.ThermodynamicModelSettings.phaseFractionMinimumLimit;
 import java.io.Serializable;
 import java.util.Arrays;
+import org.apache.commons.math3.util.MathArrays;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.system.SystemInterface;
 
 /**
- * RachfordRice classes.
+ * Calculates vapor and liquid fractions from equilibrium ratios and feed composition.
  *
  * @author Even Solbraa
+ * @version 1.0
  */
 public class RachfordRice implements Serializable {
   /** Logger object for class. */
@@ -46,6 +48,26 @@ public class RachfordRice implements Serializable {
    */
   public static void setMethod(String method) {
     RachfordRice.method = method;
+  }
+
+  /**
+   * Store both fractions, keeping the trace phase at the configured limit even at a single-phase endpoint.
+   *
+   * @param vaporFraction calculated vapor fraction
+   * @return bounded vapor fraction
+   */
+  private double storeBeta(double vaporFraction) {
+    if (vaporFraction <= phaseFractionMinimumLimit) {
+      beta[0] = phaseFractionMinimumLimit;
+      beta[1] = 1.0 - phaseFractionMinimumLimit;
+    } else if (vaporFraction >= 1.0 - phaseFractionMinimumLimit) {
+      beta[0] = 1.0 - phaseFractionMinimumLimit;
+      beta[1] = phaseFractionMinimumLimit;
+    } else {
+      beta[0] = vaporFraction;
+      beta[1] = 1.0 - vaporFraction;
+    }
+    return beta[0];
   }
 
   /**
@@ -108,10 +130,10 @@ public class RachfordRice implements Serializable {
     // logger.debug("Max beta " + maxBeta + " min beta " + minBeta);
 
     if (g0 < 0) {
-      return phaseFractionMinimumLimit;
+      return storeBeta(0.0);
     }
     if (g1 > 0) {
-      return 1.0 - phaseFractionMinimumLimit;
+      return storeBeta(1.0);
     }
 
     double nybeta = (minBeta + maxBeta) / 2.0;
@@ -200,13 +222,7 @@ public class RachfordRice implements Serializable {
       }
       step = gbeta / deriv;
     } while (Math.abs(step) >= 1.0e-11 && iterations < maxIterations);
-    if (nybeta <= phaseFractionMinimumLimit) {
-      nybeta = phaseFractionMinimumLimit;
-    } else if (nybeta >= 1.0 - phaseFractionMinimumLimit) {
-      nybeta = 1.0 - phaseFractionMinimumLimit;
-    }
-    beta[0] = nybeta;
-    beta[1] = 1.0 - nybeta;
+    nybeta = storeBeta(nybeta);
 
     if (iterations >= maxIterations) {
       logger.debug("error " + beta[1]);
@@ -223,8 +239,46 @@ public class RachfordRice implements Serializable {
   }
 
   /**
+   * Solve the linear equation obtained after clearing two denominators. Ratios equal to one have no residual and drop
+   * out. Leave ionic handling and mixtures with more terms to the general solver.
+   *
+   * @param k equilibrium ratios
+   * @param z feed mole fractions
+   * @return the unbounded root, or NaN if the general solver is needed
+   */
+  private static double binaryFraction(double[] k, double[] z) {
+    int first = -1;
+    int second = -1;
+    for (int i = 0; i < k.length; i++) {
+      if (k[i] == 1.0) {
+        continue;
+      }
+      if (first < 0) {
+        first = i;
+      } else if (second < 0) {
+        second = i;
+      } else {
+        return Double.NaN;
+      }
+    }
+    if (second < 0 || k[first] < 1e-30 || k[second] < 1e-30 || z[first] <= 0.0 || z[second] <= 0.0) {
+      return Double.NaN;
+    }
+    double delta0 = k[first] - 1.0;
+    double delta1 = k[second] - 1.0;
+    double product = delta0 * delta1;
+    if (product >= 0.0 || !Double.isFinite(product)) {
+      return Double.NaN;
+    }
+    // Compensate product rounding when the weighted terms nearly cancel.
+    double residual = MathArrays.linearCombination(z[first], delta0, z[second], delta1);
+    return -residual / ((z[first] + z[second]) * product);
+  }
+
+  /**
    * calcBetaNielsen2023. For gas liquid systems. Method based on Avoiding round-off error in the Rachford–Rice
-   * equation, Nielsen, Lia, 2023
+   * equation, Nielsen, Lia, 2023. For two participating components with ratios on opposite sides of unity, the equation
+   * is solved directly.
    *
    * @param K equilibrium-ratio array; this method does not modify the caller's array
    * @param z an array of type double
@@ -234,6 +288,12 @@ public class RachfordRice implements Serializable {
    */
   public double calcBetaNielsen2023(double[] K, double[] z)
       throws neqsim.util.exception.IsNaNException, neqsim.util.exception.TooManyIterationsException {
+    // Subtracting one from sum(z*K) can lose the entire residual near unity.
+    double fraction = binaryFraction(K, z);
+    if (Double.isFinite(fraction)) {
+      return storeBeta(fraction);
+    }
+
     double g0 = -1.0;
     double g1 = 1.0;
 
@@ -249,10 +309,10 @@ public class RachfordRice implements Serializable {
     }
 
     if (g0 < 0) {
-      return phaseFractionMinimumLimit;
+      return storeBeta(0.0);
     }
     if (g1 > 0) {
-      return 1.0 - phaseFractionMinimumLimit;
+      return storeBeta(1.0);
     }
 
     double V = 0.5;
@@ -264,62 +324,27 @@ public class RachfordRice implements Serializable {
       }
       h += z[i] * (K[i] - 1.0) / (1.0 + V * (K[i] - 1.0));
     }
-    double[] workK = K;
-    if (h > 0) {
-      workK = K.clone();
-      for (int i = 0; i < workK.length; i++) {
-        if (workK[i] < 1e-30) {
-          continue; // Skip ions
-        }
-        workK[i] = 1.0 / workK[i];
-      }
+    if (c.length != K.length) {
+      c = new double[K.length];
+      d = new double[K.length];
     }
-
     double Kmax = 0.0;
     double Kmin = Double.MAX_VALUE;
-    boolean foundNonIon = false;
-
-    for (int i = 0; i < workK.length; i++) {
-      if (workK[i] < 1e-30) {
-        continue; // Skip ions
-      }
-      if (!foundNonIon) {
-        Kmax = workK[i];
-        Kmin = workK[i];
-        foundNonIon = true;
-      } else {
-        if (workK[i] < Kmin) {
-          Kmin = workK[i];
-        } else if (workK[i] > Kmax) {
-          Kmax = workK[i];
-        }
-      }
-    }
-
-    // If no non-ion components, return single phase
-    if (!foundNonIon) {
-      return phaseFractionMinimumLimit;
-    }
-
-    double alphaMin = 1.0 / (1.0 - Kmax);
-    double alphaMax = 1.0 / (1.0 - Kmin);
-
-    double alpha = V;
-
-    double a = (alpha - alphaMin) / (alphaMax - alpha);
-    double b = 1.0 / (alpha - alphaMin);
-
-    if (c.length != workK.length) {
-      c = new double[workK.length];
-      d = new double[workK.length];
-    }
-    for (int i = 0; i < workK.length; i++) {
-      if (workK[i] < 1e-30) {
+    for (int i = 0; i < K.length; i++) {
+      // A tiny reciprocal of a volatile neutral species must not be classified as an ion.
+      if (K[i] < 1e-30) {
         c[i] = 0.0;
         d[i] = 0.0;
-        continue; // Skip ions
+        continue;
       }
-      double Ki = workK[i];
+      double Ki = h > 0.0 ? 1.0 / K[i] : K[i];
+      // Keep the bounds based on the unclamped ratios.
+      if (Ki > Kmax) {
+        Kmax = Ki;
+      }
+      if (Ki < Kmin) {
+        Kmin = Ki;
+      }
       if (Ki < 1e-25) {
         Ki = 1e-25;
       } else if (Ki > 1e25) {
@@ -330,7 +355,17 @@ public class RachfordRice implements Serializable {
         denom = denom < 0 ? -1e-25 : 1e-25;
       }
       c[i] = 1.0 / denom;
-      d[i] = (alphaMin - c[i]) / (alphaMax - alphaMin);
+    }
+
+    double alphaMin = 1.0 / (1.0 - Kmax);
+    double alphaMax = 1.0 / (1.0 - Kmin);
+    double alpha = V;
+    double a = (alpha - alphaMin) / (alphaMax - alpha);
+    double b = 1.0 / (alpha - alphaMin);
+    for (int i = 0; i < K.length; i++) {
+      if (K[i] >= 1e-30) {
+        d[i] = (alphaMin - c[i]) / (alphaMax - alphaMin);
+      }
     }
 
     double hb = 0.0;
@@ -348,14 +383,16 @@ public class RachfordRice implements Serializable {
       double funkder = 0.0;
       hb = 0.0;
       double hbder = 0.0;
-      for (int i = 0; i < workK.length; i++) {
-        if (workK[i] < 1e-30) {
+      for (int i = 0; i < K.length; i++) {
+        if (K[i] < 1e-30) {
           continue; // Skip ions
         }
-        funk -= z[i] * a * (1.0 + a) / (d[i] + a * (1.0 + d[i]));
-        funkder -= z[i] * (a * a + (1.0 + a) * (1.0 + a) * d[i]) / Math.pow(d[i] + a * (1.0 + d[i]), 2.0);
-        hb += z[i] * b / (1.0 + b * (alphaMin - c[i]));
-        hbder += z[i] / Math.pow(1.0 + b * (alphaMin - c[i]), 2.0);
+        double denominatorA = d[i] + a * (1.0 + d[i]);
+        double denominatorB = 1.0 + b * (alphaMin - c[i]);
+        funk -= z[i] * a * (1.0 + a) / denominatorA;
+        funkder -= z[i] * (a * a + (1.0 + a) * (1.0 + a) * d[i]) / (denominatorA * denominatorA);
+        hb += z[i] * b / denominatorB;
+        hbder += z[i] / (denominatorB * denominatorB);
       }
       if (Math.abs(funk) < tol && Math.abs(hb) < tol) {
         break;
@@ -386,14 +423,7 @@ public class RachfordRice implements Serializable {
       V = 1 - V;
     }
 
-    if (V <= phaseFractionMinimumLimit) {
-      V = phaseFractionMinimumLimit;
-    } else if (V >= 1.0 - phaseFractionMinimumLimit) {
-      V = 1.0 - phaseFractionMinimumLimit;
-    }
-
-    beta[0] = V;
-    beta[1] = 1.0 - V;
+    V = storeBeta(V);
 
     if (Math.abs(funk) >= tol || Math.abs(hb) >= tol) {
       logger.error("Rachford rice did not coverge afer " + maxIterations + " iterations");
