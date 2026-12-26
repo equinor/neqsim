@@ -45,12 +45,13 @@ public class SolutionGasWaterRatioGuideDocumentationTest extends neqsim.NeqSimTe
     assertTrue(source.contains("public double calculateRsw(double temperatureK, double pressureBara)"));
     assertTrue(source.contains("new SystemSoreideWhitson(temperatureK, pressureBara)"));
     assertTrue(source.contains("new SystemElectrolyteCPAstatoil(temperatureK, pressureBara)"));
-    assertTrue(source.contains("return 0.0; // No aqueous phase found"));
+    assertTrue(source.contains("The flash did not yield a water-rich phase for dissolved gas"));
+    assertTrue(source.contains("MIN_METHANE_FOR_MCCAIN = 0.8"));
     assertTrue(source.contains("salinity / (molarMassNaCl * 1000.0)"));
 
-    assertTrue(
-        normalizedGuide.contains("The source gas composition is ignored. Use only as a methane/brine correlation"));
-    assertTrue(normalizedGuide.contains("A returned zero is therefore not distinguishable from a physical zero"));
+    assertTrue(normalizedGuide.contains("at least 80 mol% methane in the dry gas"));
+    assertTrue(normalizedGuide.contains("A missing water-rich phase or invalid aqueous composition raises an error"));
+    assertTrue(normalizedGuide.contains("A valid aqueous phase with no dissolved gas gives zero"));
     assertTrue(normalizedGuide.contains("assume water density near 1 kg/L"));
     assertTrue(normalizedGuide.contains("defaults to `ELECTROLYTE_CPA`"));
 

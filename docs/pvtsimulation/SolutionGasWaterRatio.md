@@ -38,14 +38,15 @@ unless the selected model and input system have been independently qualified for
 
 | Method | Current implementation | Use boundary |
 | --- | --- | --- |
-| `MCCAIN` | Culberson–McKetta methane-in-water polynomial plus the implemented McCain salinity correction | The source gas composition is ignored. Use only as a methane/brine correlation screen inside its documented source range. A dry gas with less than 80 mol% methane is refused. |
+| `MCCAIN` | Culberson–McKetta methane-in-water polynomial plus the implemented McCain salinity correction | The correlation requires at least 80 mol% methane in the dry gas. Once that check passes, it treats the gas as methane. |
 | `SOREIDE_WHITSON` | Builds a new `SystemSoreideWhitson` with the 2026 parameters, adds the dry source gas in excess, water and NaCl, applies mixing rule 11, and performs a multiphase TP flash | Requires a positive source-gas inventory. Flash exceptions propagate. |
 | `ELECTROLYTE_CPA` | Uses `SystemSrkCPAstatoil` at zero salinity or `SystemElectrolyteCPAstatoil` with explicit Na⁺/Cl⁻ at positive salinity, applies mixing rule 10, and performs a multiphase TP flash | Model availability is not evidence of accuracy for every gas, salt, temperature, or pressure. Flash exceptions propagate. |
 
 The EoS-based paths identify an aqueous phase by phase type or, as a fallback, by water mole
-fraction above 0.5. They return zero when no aqueous phase or no dissolved non-water gas is found.
-A returned zero is therefore not distinguishable from a physical zero without independent phase and
-convergence diagnostics. Water in the source fluid does not count: the result is the same with and without it.
+fraction above 0.5. A missing water-rich phase or invalid aqueous composition raises an error.
+A valid aqueous phase with no dissolved gas gives zero. Both methods normalize the dry gas inventory
+before adding the specified water and salt. Temperature and pressure must be finite and positive.
+Salinity must be finite and nonnegative, with mass percentages strictly below 100.
 
 Dissolved methane compared with PHREEQC (`phreeqc.dat`), in Sm³/Sm³:
 
