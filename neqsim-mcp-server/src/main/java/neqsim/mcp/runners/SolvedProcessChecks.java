@@ -24,6 +24,7 @@ import neqsim.process.util.report.ProcessValidator;
  * <li>no throttling valve raises the pressure,</li>
  * <li>no heat exchanger has a cold stream that is warmer than the hot stream,</li>
  * <li>no compressor gets much liquid, lowers the pressure or runs outside its map,</li>
+ * <li>no two-fluid pipe has lost its pressure before the end,</li>
  * <li>every unit closes its mass balance within the configured threshold,</li>
  * <li>no column publishes estimated products.</li>
  * </ol>
@@ -71,6 +72,9 @@ final class SolvedProcessChecks {
       } else if ("warning".equals(issue.severity)) {
         checks.notes.add(issue);
       }
+    }
+    for (Validator.Issue issue : Validator.twoFluidPipeIssues(process)) {
+      ("error".equals(issue.severity) ? checks.issues : checks.notes).add(issue);
     }
     checks.addMassBalanceIssue(process);
     if (checks.unsolved.hasEstimatedProducts()) {
