@@ -192,8 +192,9 @@ class FaultTreeAnalyzerTest {
   @Test
   void twentySharedPartsAreCalculatedAndMoreGiveAnError() {
     // Both sides need all shared parts to work, so each side fails when any of them fails.
-    assertEquals(1.0 - Math.pow(1.0 - P, 20), assertTimeoutPreemptively(Duration.ofSeconds(60),
-        () -> analyzer.topEventProbability(treeWithSharedParts(20))), 1.0e-12);
+    assertEquals(1.0 - Math.pow(1.0 - P, 20),
+        assertTimeoutPreemptively(Duration.ofSeconds(60), () -> analyzer.topEventProbability(treeWithSharedParts(20))),
+        1.0e-12);
     IllegalStateException error = assertThrows(IllegalStateException.class,
         () -> analyzer.topEventProbability(treeWithSharedParts(21)));
     assertTrue(error.getMessage().contains("more than 20"), error.getMessage());

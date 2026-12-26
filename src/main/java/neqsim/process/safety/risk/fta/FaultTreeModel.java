@@ -502,8 +502,8 @@ final class FaultTreeModel {
         throw new IllegalArgumentException("Gate '" + node.name + "' has no inputs");
       }
       if (!(node.betaCCF >= 0.0 && node.betaCCF <= 1.0)) {
-        throw new IllegalArgumentException("Gate '" + node.name + "' has beta factor " + node.betaCCF
-            + ", which is not between 0 and 1");
+        throw new IllegalArgumentException(
+            "Gate '" + node.name + "' has beta factor " + node.betaCCF + ", which is not between 0 and 1");
       }
       Element[] inputs = new Element[inputCount];
       for (int i = 0; i < inputCount; i++) {

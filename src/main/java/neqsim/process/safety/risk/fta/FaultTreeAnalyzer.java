@@ -58,8 +58,8 @@ public class FaultTreeAnalyzer implements Serializable {
    *
    * <p>
    * With a β-factor, the formula in the class description is used for each combination of failed and working shared
-   * parts. If the inputs of the gate do not share the same parts, this can give a higher probability than the
-   * formula for the gate alone. To avoid it, use the same gate object in each place.
+   * parts. If the inputs of the gate do not share the same parts, this can give a higher probability than the formula
+   * for the gate alone. To avoid it, use the same gate object in each place.
    *
    * @param node root fault tree node
    * @return probability in [0, 1]
