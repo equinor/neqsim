@@ -87,17 +87,45 @@ membrane.setDefaultPermeateFraction(0.01);
 
 ### Permeability Method
 
-For more rigorous calculations using permeability coefficients:
+The membrane area, the permeate pressure and a permeability for each component give the split:
 
 ```java
-// Set membrane area
-membrane.setMembraneArea(100.0);  // m²
+membrane.setMembraneArea(1000.0);          // m²
+membrane.setPermeatePressure(1.5, "bara"); // needed with permeabilities
 
-// Set permeability for each component (mol/(m²·s·Pa))
-membrane.setPermeability("CO2", 1.0e-9);
-membrane.setPermeability("methane", 2.0e-11);
-membrane.setPermeability("nitrogen", 5.0e-12);
+// mol/(m²·s·Pa), or GPU (1 GPU = 3.35e-10 mol/(m²·s·Pa))
+membrane.setPermeability("CO2", 100.0, "GPU");
+membrane.setPermeability("methane", 1.67e-9);
+membrane.setPermeability("nitrogen", 1.5e-9);
 ```
+
+A component without a value does not pass. The unit is calculated as cross flow: the feed flows along the membrane and
+the permeate leaves at once. At each place
+
+$$J_i = Q_i \left(p_{feed}\, x_i - p_{permeate}\, y_i\right)$$
+
+where $y_i$ is the share of the component in the local flux. Counter-current flow, a sweep gas, and permeabilities that
+depend on temperature or pressure are not included.
+
+> In NeqSim 3.32.0 and older the values were multiplied with the pressure in bar, so results were 100,000 times too
+> small for the documented unit. Remove any factor that was added to correct this.
+
+### Pressure and temperature
+
+`setPermeatePressure` also works with permeate fractions. When it is not set, the permeate leaves at feed pressure, and
+a compressor after it needs no power. `setPressureDrop` gives the pressure drop on the feed side in bar. When one of
+these is set, both outlets get the same temperature, the one that closes the energy balance. The gas that expands
+through the membrane therefore cools the unit.
+
+### Process JSON
+
+```json
+{"type": "MembraneSeparator", "name": "M1", "inlet": "feed",
+ "properties": {"membraneArea": 1000.0, "permeatePressure": [1.5, "bara"],
+                "permeabilities": {"CO2": 3.35e-8, "methane": 1.67e-9}}}
+```
+
+Use `permeateFractions` in the same way. The outlets are `M1.permeate` and `M1.retentate`.
 
 ### Selectivity
 
@@ -126,8 +154,7 @@ Typical selectivities for polymeric membranes:
 feedStream.setPressure(50.0, "bara");  // High feed pressure
 feedStream.setTemperature(40.0, "C");
 
-// Permeate side typically at lower pressure
-// (Pressure difference drives permeation)
+membrane.setPermeatePressure(2.0, "bara");
 ```
 
 ### Stage Cut
@@ -139,9 +166,8 @@ $$\theta = \frac{\dot{n}_{permeate}}{\dot{n}_{feed}}$$
 ```java
 membrane.run();
 
-double feedFlow = feedStream.getFlowRate("kmol/hr");
-double permeateFlow = membrane.getPermeateStream().getFlowRate("kmol/hr");
-double stageCut = permeateFlow / feedFlow;
+double stageCut = membrane.getStageCut();
+double co2Removed = membrane.getPermeateRecovery("CO2"); // share of the CO2 in the feed
 
 System.out.println("Stage cut: " + (stageCut * 100) + " %");
 ```

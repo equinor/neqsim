@@ -30,6 +30,7 @@ import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchanger2;
 import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchangerInterface;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.manifold.Manifold;
+import neqsim.process.equipment.membrane.MembraneSeparator;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.pipeline.AdiabaticPipe;
 import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
@@ -1229,6 +1230,30 @@ public class JsonProcessExporter {
   }
 
   /**
+   * Exports the settings of a membrane.
+   *
+   * @param membrane membrane
+   * @param props JSON object to add the settings to
+   */
+  private static void exportMembraneProperties(MembraneSeparator membrane, JsonObject props) {
+    props.addProperty("membraneArea", membrane.getMembraneArea());
+    props.addProperty("pressureDrop", membrane.getPressureDrop());
+    props.addProperty("defaultPermeateFraction", membrane.getDefaultPermeateFraction());
+    if (!Double.isNaN(membrane.getPermeatePressure())) {
+      JsonArray pressure = new JsonArray();
+      pressure.add(membrane.getPermeatePressure());
+      pressure.add("bara");
+      props.add("permeatePressure", pressure);
+    }
+    JsonObject fractions = new JsonObject();
+    membrane.getPermeateFractions().forEach(fractions::addProperty);
+    props.add("permeateFractions", fractions);
+    JsonObject permeabilities = new JsonObject();
+    membrane.getPermeabilities().forEach(permeabilities::addProperty);
+    props.add("permeabilities", permeabilities);
+  }
+
+  /**
    * Exports HeatExchanger inlets as an "inlets" array (shell-side + tube-side).
    *
    * @param json the unit JSON object
@@ -1331,6 +1356,8 @@ public class JsonProcessExporter {
       if (separator.getSeparatorLength() > 0.0) {
         props.addProperty("separatorLength", separator.getSeparatorLength());
       }
+    } else if (unit instanceof MembraneSeparator) {
+      exportMembraneProperties((MembraneSeparator) unit, props);
     } else if (unit instanceof MultiStreamHeatExchanger2) {
       MultiStreamHeatExchanger2 hx = (MultiStreamHeatExchanger2) unit;
       props.addProperty("temperatureApproach", hx.getSpecifiedTemperatureApproach());
