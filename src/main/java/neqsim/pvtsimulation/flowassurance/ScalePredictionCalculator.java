@@ -38,6 +38,12 @@ import com.google.gson.GsonBuilder;
  * </p>
  *
  * <p>
+ * Up to an ionic strength of 0.3 mol/L, activities come from the Davies equation with ion pairs. From 0.5 mol/L they
+ * come from the Pitzer model with the PHREEQC parameters, and between the two the index changes gradually.
+ * {@link #getActivityModelName()} tells which one was used.
+ * </p>
+ *
+ * <p>
  * Usage example:
  * </p>
  *
@@ -94,6 +100,18 @@ public class ScalePredictionCalculator implements Serializable {
   /** Total dissolved solids in mg/L. */
   private double tdsMgL = 50000.0;
 
+  /** Carbonate (CO3 2-) concentration in mg/L that is measured in addition to bicarbonate. */
+  private double carbonateMgL = 0.0;
+
+  /** Ionic strength in mol/L from the user, or NaN to estimate it from the dissolved solids. */
+  private double givenIonicStrength = Double.NaN;
+
+  /** Ionic strength in mol/L up to which the Davies equation is used alone. */
+  private static final double DAVIES_LIMIT = 0.3;
+
+  /** Ionic strength in mol/L from which the Pitzer model is used alone. */
+  private static final double PITZER_START = 0.5;
+
   // --- Input: Conditions ---
 
   /** Temperature in Celsius. */
@@ -142,6 +160,18 @@ public class ScalePredictionCalculator implements Serializable {
 
   /** Has been calculated. */
   private boolean calculated = false;
+
+  /** Activities from the Pitzer model, or null when only the Davies equation was used. */
+  private transient SaltyWaterActivities saltyWater;
+
+  /** Reason why the Pitzer model gave no answer, or null. */
+  private String saltyWaterFailure;
+
+  /** Ion activity product divided by the product of the free amounts in (mol/L)^2, for each mineral. */
+  private final Map<String, Double> activityProducts = new LinkedHashMap<String, Double>();
+
+  /** Gypsum saturation index. */
+  private double siGypsum = Double.NaN;
 
   /**
    * Creates a new ScalePredictionCalculator with default parameters.
@@ -293,7 +323,7 @@ public class ScalePredictionCalculator implements Serializable {
    */
   public void calculate() {
     for (double concentration : new double[] {calciumMgL, bariumMgL, strontiumMgL, ironMgL, magnesiumMgL, sodiumMgL,
-        sulphateMgL, bicarbonateMgL, tdsMgL}) {
+        sulphateMgL, bicarbonateMgL, carbonateMgL, tdsMgL}) {
       if (!Double.isFinite(concentration) || concentration < 0)
         throw new IllegalArgumentException("Concentrations must be finite and nonnegative");
     }
@@ -321,7 +351,7 @@ public class ScalePredictionCalculator implements Serializable {
     double cNa = sodiumMgL / 22990.0; // MW Na = 22.990
     double cHCO3 = bicarbonateMgL / 61017.0; // MW HCO3 = 61.017
     double cSO4 = sulphateMgL / 96060.0; // MW SO4 = 96.06
-    double cCO3 = estimateCarbonateFromBicarbonate(cHCO3, TK, gammaMonovalent);
+    double cCO3 = carbonateMgL / 60009.0;
 
     // Apply ion pairing corrections to get free ion concentrations
     // Ion pairs: CaSO4⁰, MgSO4⁰, NaSO4⁻, CaHCO3⁺, MgHCO3⁺, CaCO3⁰
@@ -377,6 +407,16 @@ public class ScalePredictionCalculator implements Serializable {
     freeCaMolL = cCa;
     freeSO4MolL = cSO4;
     freeCO3MolL = cCO3;
+    siGypsum = siCaSO4 + Math.log10(anhydriteKsp(TK) / getKspGypsum());
+    activityProducts.clear();
+    for (String mineral : new String[] {"CaCO3", "BaSO4", "SrSO4", "CaSO4", "FeCO3"}) {
+      activityProducts.put(mineral, gammaDivalent * gammaDivalent);
+    }
+    saltyWater = null;
+    saltyWaterFailure = null;
+    if (ionicStrength > DAVIES_LIMIT) {
+      calculateSaltyWater(ionicStrength, TK);
+    }
 
     // log10(0) is minus infinity. Preserve the distinction from failed speciation.
     if (bariumMgL == 0 || sulphateMgL == 0)
@@ -393,6 +433,184 @@ public class ScalePredictionCalculator implements Serializable {
   }
 
   /**
+   * Replaces the saturation indices with those of the Pitzer model, or mixes the two between the limits.
+   *
+   * @param ionicStrength ionic strength in mol/L, above the Davies limit
+   * @param temperatureK temperature in K
+   */
+  private void calculateSaltyWater(double ionicStrength, double temperatureK) {
+    double weight = Math.min(1.0, (ionicStrength - DAVIES_LIMIT) / (PITZER_START - DAVIES_LIMIT));
+    double calcium = calciumMgL / 40078.0;
+    double sulphate = sulphateMgL / 96060.0;
+    double bicarbonate = bicarbonateMgL / 61017.0;
+    double measuredCarbonate = carbonateMgL / 60009.0;
+    Map<String, Double> ions = new LinkedHashMap<String, Double>();
+    ions.put("Na+", sodiumMgL / 22990.0);
+    ions.put("Ca++", calcium);
+    ions.put("Mg++", getTotalMagnesiumMolPerL());
+    ions.put("Ba++", bariumMgL / 137327.0);
+    ions.put("Sr++", strontiumMgL / 87620.0);
+    ions.put("Fe++", ironMgL / 55845.0);
+    ions.put("SO4--", sulphate);
+    ions.put("HCO3-", bicarbonate);
+    ions.put("CO3--", measuredCarbonate);
+    double known = calciumMgL + bariumMgL + strontiumMgL + ironMgL + magnesiumMgL + sodiumMgL + sulphateMgL
+        + bicarbonateMgL + carbonateMgL;
+    try {
+      saltyWater = new SaltyWaterActivities(temperatureK, pressureBara, ions, known, tdsMgL);
+    } catch (IllegalArgumentException | IllegalStateException ex) {
+      saltyWaterFailure = ex.getMessage();
+      siCaCO3 = Double.NaN;
+      siBaSO4 = Double.NaN;
+      siSrSO4 = Double.NaN;
+      siCaSO4 = Double.NaN;
+      siFeCO3 = Double.NaN;
+      siGypsum = Double.NaN;
+      return;
+    }
+    // pH is minus log10 of the activity of H+, so K2 gives the activity of carbonate.
+    double carbonate = calcK2Carbonate(temperatureK) * Math.pow(10.0, pH) * bicarbonate
+        * saltyWater.coefficient("HCO3-") / saltyWater.coefficient("CO3--") + measuredCarbonate;
+    freeCaMolL = calcium;
+    freeSO4MolL = sulphate;
+    freeCO3MolL = carbonate;
+    siCaCO3 = mixedIndex("CaCO3", siCaCO3, weight, calcium * carbonate, "Ca++", "CO3--", calciteKsp(temperatureK));
+    siFeCO3 = mixedIndex("FeCO3", siFeCO3, weight, ions.get("Fe++") * carbonate, "Fe++", "CO3--",
+        sideriteKsp(temperatureK));
+    siBaSO4 = mixedIndex("BaSO4", siBaSO4, weight, ions.get("Ba++") * sulphate, "Ba++", "SO4--",
+        bariteKsp(temperatureK));
+    siSrSO4 = mixedIndex("SrSO4", siSrSO4, weight, ions.get("Sr++") * sulphate, "Sr++", "SO4--",
+        celestiteKsp(temperatureK));
+    siCaSO4 = mixedIndex("CaSO4", siCaSO4, weight, calcium * sulphate, "Ca++", "SO4--", anhydriteKsp(temperatureK));
+    siGypsum = siCaSO4 + Math.log10(anhydriteKsp(temperatureK) / getKspGypsum())
+        + 2.0 * weight * Math.log10(saltyWater.getWaterActivity());
+  }
+
+  /**
+   * Mixes the index of the Davies equation with that of the Pitzer model, and stores the activity product that belongs
+   * to the result.
+   *
+   * @param mineral formula of the mineral
+   * @param dilute index from the Davies equation
+   * @param weight weight of the Pitzer model
+   * @param amounts product of the total amounts of the two ions in (mol/L)^2
+   * @param cation cation of the mineral
+   * @param anion anion of the mineral
+   * @param ksp solubility product
+   * @return saturation index
+   */
+  private double mixedIndex(String mineral, double dilute, double weight, double amounts, String cation, String anion,
+      double ksp) {
+    double product = saltyWater.activityProduct(cation, anion);
+    if (!(amounts > 0.0)) {
+      activityProducts.put(mineral, product);
+      return Double.NaN;
+    }
+    double index = Math.log10(amounts * product / ksp);
+    if (weight < 1.0 && Double.isFinite(dilute)) {
+      index = weight * index + (1.0 - weight) * dilute;
+    }
+    activityProducts.put(mineral, Math.pow(10.0, index) * ksp / amounts);
+    return index;
+  }
+
+  /**
+   * Gets the factor between the product of the free amounts and the ion activity product of a mineral.
+   *
+   * @param mineral formula: CaCO3, BaSO4, SrSO4, CaSO4 or FeCO3
+   * @return activity product of the last calculation in 1/(mol/L)^2 basis
+   */
+  double getActivityProduct(String mineral) {
+    return activityProducts.get(mineral);
+  }
+
+  /**
+   * Tells which model gave the activities in the last calculation.
+   *
+   * @return DAVIES, DAVIES_AND_PITZER, PITZER, or NOT_AVAILABLE when no model covers the water
+   */
+  public String getActivityModelName() {
+    if (!calculated) {
+      calculate();
+    }
+    double strength = estimateIonicStrength();
+    if (strength <= DAVIES_LIMIT) {
+      return "DAVIES";
+    }
+    if (saltyWaterFailure != null) {
+      return "NOT_AVAILABLE";
+    }
+    return strength < PITZER_START ? "DAVIES_AND_PITZER" : "PITZER";
+  }
+
+  /**
+   * Lists what a user must know about the activities in salty water.
+   *
+   * @return warnings, empty when the water analysis is covered
+   */
+  public List<String> getActivityWarnings() {
+    String model = getActivityModelName();
+    List<String> warnings = new ArrayList<String>();
+    if ("NOT_AVAILABLE".equals(model)) {
+      warnings.add("No activity model covers this water, so no saturation index is given: " + saltyWaterFailure);
+    } else if (!"DAVIES".equals(model) && ironMgL > 0.0) {
+      warnings.add("There are no Pitzer parameters for iron. The siderite index uses the activity of magnesium");
+    }
+    return warnings;
+  }
+
+  /**
+   * Gets the activity coefficient of an ion from the Pitzer model.
+   *
+   * @param ion Na+, Ca++, Mg++, Ba++, Sr++, Fe++, Cl-, SO4--, HCO3- or CO3--
+   * @return molal activity coefficient, or NaN when the Davies equation was used alone
+   */
+  public double getPitzerActivityCoefficient(String ion) {
+    if (!calculated) {
+      calculate();
+    }
+    if (saltyWater == null && saltyWaterFailure == null && estimateIonicStrength() > DAVIES_LIMIT) {
+      calculate(); // The activities are not stored with a serialized copy.
+    }
+    return saltyWater == null ? Double.NaN : saltyWater.coefficient(ion);
+  }
+
+  /**
+   * Returns the gypsum (CaSO4.2H2O) saturation index.
+   *
+   * @return SI value; positive means scaling tendency
+   */
+  public double getGypsumSaturationIndex() {
+    if (!calculated) {
+      calculate();
+    }
+    return calciumMgL == 0 || sulphateMgL == 0 ? Double.NEGATIVE_INFINITY : siGypsum;
+  }
+
+  /**
+   * Sets the carbonate concentration that is measured in addition to bicarbonate.
+   *
+   * @param mgPerL carbonate in mg/L
+   */
+  public void setCarbonateConcentration(double mgPerL) {
+    this.carbonateMgL = mgPerL;
+    this.calculated = false;
+  }
+
+  /**
+   * Sets the ionic strength when the full analysis is known. Without it, dissolved solids divided by 40000 is used.
+   *
+   * @param molPerL ionic strength in mol/L
+   */
+  public void setIonicStrength(double molPerL) {
+    if (!(molPerL >= 0.0) || Double.isInfinite(molPerL)) {
+      throw new IllegalArgumentException("Ionic strength must be finite and not negative");
+    }
+    this.givenIonicStrength = molPerL;
+    this.calculated = false;
+  }
+
+  /**
    * Estimates ionic strength from TDS.
    *
    * <p>
@@ -402,7 +620,7 @@ public class ScalePredictionCalculator implements Serializable {
    * @return ionic strength in mol/L
    */
   private double estimateIonicStrength() {
-    return tdsMgL / 40000.0;
+    return Double.isNaN(givenIonicStrength) ? tdsMgL / 40000.0 : givenIonicStrength;
   }
 
   /**
@@ -420,7 +638,7 @@ public class ScalePredictionCalculator implements Serializable {
    * @param cSr total strontium mol/L
    * @param cFe total iron mol/L
    * @param cSO4 total sulphate mol/L
-   * @param cCO3 total carbonate mol/L
+   * @param cCO3 measured carbonate mol/L, in addition to that from bicarbonate and pH
    * @param cHCO3 total bicarbonate mol/L
    * @param TK temperature in Kelvin
    * @param gammaDival activity coefficient for divalent ions
@@ -458,6 +676,8 @@ public class ScalePredictionCalculator implements Serializable {
     double logKCaCO3 = 3.22 + 14000.0 / (2.303 * 8.314) * (1.0 / 298.15 - 1.0 / TK);
     double KCaCO3 = Math.pow(10.0, logKCaCO3);
 
+    // The activity product of the two free ions is K^-1 times the activity of the pair. A neutral pair has the activity
+    // coefficient 1, and a pair with one charge that of a monovalent ion.
     // Iterative free ion calculation (3 iterations is sufficient for convergence)
     double freeCa = cCa;
     double freeMg = cMg;
@@ -466,7 +686,6 @@ public class ScalePredictionCalculator implements Serializable {
     double freeCO3 = cCO3;
     double freeHCO3 = cHCO3;
     double g2 = gammaDival * gammaDival; // γ²(divalent) for neutral product
-    double gm2 = gammaMono * gammaMono;
 
     for (int iter = 0; iter < 5; iter++) {
       // Amount of SO4 complexed
@@ -474,34 +693,34 @@ public class ScalePredictionCalculator implements Serializable {
       // Amount of CO3/HCO3 complexed
 
       // Free concentrations
-      freeCa = cCa / (1.0 + KCaSO4 * g2 * freeSO4 * g2 + KCaHCO3 * g2 * freeHCO3 * gammaMono / gammaMono
-          + KCaCO3 * g2 * freeCO3 * g2);
+      freeCa = cCa / (1.0 + KCaSO4 * g2 * freeSO4 + KCaHCO3 * gammaDival * freeHCO3 + KCaCO3 * g2 * freeCO3);
       if (freeCa < 0) {
         freeCa = cCa * 0.01;
       }
 
-      freeMg = cMg / (1.0 + KMgSO4 * g2 * freeSO4 * g2 + KMgHCO3 * g2 * freeHCO3 * gm2 / gm2);
+      freeMg = cMg / (1.0 + KMgSO4 * g2 * freeSO4 + KMgHCO3 * gammaDival * freeHCO3);
       if (freeMg < 0) {
         freeMg = cMg * 0.01;
       }
 
-      freeNa = cNa / (1.0 + KNaSO4 * gammaMono * freeSO4 * g2 / gammaMono);
+      freeNa = cNa / (1.0 + KNaSO4 * gammaDival * freeSO4);
       if (freeNa < 0) {
         freeNa = cNa * 0.01;
       }
 
-      freeSO4 = cSO4 / (1.0 + KCaSO4 * freeCa * g2 * g2 + KMgSO4 * freeMg * g2 * g2
-          + KNaSO4 * freeNa * gammaMono * g2 / gammaMono);
+      freeSO4 = cSO4 / (1.0 + KCaSO4 * freeCa * g2 + KMgSO4 * freeMg * g2 + KNaSO4 * freeNa * gammaDival);
       if (freeSO4 < 0) {
         freeSO4 = cSO4 * 0.01;
       }
 
-      freeCO3 = cCO3 / (1.0 + KCaCO3 * freeCa * g2 * g2);
+      // The pH and the free bicarbonate give free carbonate, so only measured carbonate is shared with the pairs.
+      freeCO3 = cCO3 / (1.0 + KCaCO3 * freeCa * g2)
+          + estimateCarbonateFromBicarbonate(freeHCO3, TK, gammaMono, gammaDival);
       if (freeCO3 < 0) {
         freeCO3 = cCO3 * 0.01;
       }
 
-      freeHCO3 = cHCO3 / (1.0 + KCaHCO3 * freeCa * g2 * gammaMono / gammaMono + KMgHCO3 * freeMg * g2);
+      freeHCO3 = cHCO3 / (1.0 + KCaHCO3 * freeCa * gammaDival + KMgHCO3 * freeMg * gammaDival);
       if (freeHCO3 < 0) {
         freeHCO3 = cHCO3 * 0.01;
       }
@@ -564,26 +783,23 @@ public class ScalePredictionCalculator implements Serializable {
   }
 
   /**
-   * Estimates CO3 2- concentration from HCO3- concentration and pH.
+   * Estimates the free CO3 2- concentration from the free HCO3- concentration and pH.
    *
    * <pre>
    * {@code
-   *   [CO3 2-] = K2 * [HCO3-] / [H+]
+   *   [CO3 2-] = K2 * [HCO3-] * gamma1 / (a(H+) * gamma2)
    * }
    * </pre>
    *
-   * @param cHCO3 bicarbonate concentration in mol/L
+   * @param cHCO3 free bicarbonate concentration in mol/L
    * @param TK temperature in Kelvin
    * @param gammaMonovalent activity coefficient for monovalent ions
-   * @return carbonate concentration in mol/L
+   * @param gammaDivalent activity coefficient for divalent ions
+   * @return free carbonate concentration in mol/L
    */
-  private double estimateCarbonateFromBicarbonate(double cHCO3, double TK, double gammaMonovalent) {
-    double K2 = calcK2Carbonate(TK);
-    double hConc = Math.pow(10, -pH);
-    if (hConc > 0) {
-      return K2 * cHCO3 / hConc;
-    }
-    return 0.0;
+  private double estimateCarbonateFromBicarbonate(double cHCO3, double TK, double gammaMonovalent,
+      double gammaDivalent) {
+    return calcK2Carbonate(TK) * Math.pow(10, pH) * cHCO3 * gammaMonovalent / gammaDivalent;
   }
 
   /**
@@ -1080,10 +1296,19 @@ public class ScalePredictionCalculator implements Serializable {
    * @param conditions reporting map to populate
    */
   void describeScreeningSpeciation(Map<String, Object> conditions) {
-    conditions.put("aqueousSpeciation", "LEGACY_FROZEN_ION_PAIRS");
-    conditions.put("associationActivityConvention", "Davies, ionic strength estimated from TDS / 40000");
-    conditions.put("associationApplicability",
-        estimateIonicStrength() > 0.5 ? "OUTSIDE_DAVIES_RANGE" : "DILUTE_SCREEN");
+    String model = getActivityModelName();
+    boolean dilute = "DAVIES".equals(model);
+    String source = Double.isNaN(givenIonicStrength) ? "estimated from TDS / 40000" : "from the water analysis";
+    conditions.put("aqueousSpeciation", dilute ? "LEGACY_FROZEN_ION_PAIRS" : "TOTAL_IONS");
+    conditions.put("associationActivityConvention", dilute ? "Davies, ionic strength " + source
+        : "Pitzer with the PHREEQC parameters, without separate ion pairs. Ionic strength " + source);
+    conditions.put("associationApplicability", dilute ? "DILUTE_SCREEN" : model);
+    if (saltyWater != null) {
+      conditions.put("chlorideFromBalance_mgL", saltyWater.getChlorideMgPerL());
+      conditions.put("addedSodiumChloride_mgL", saltyWater.getAddedSodiumChlorideMgPerL());
+      conditions.put("solvent_kgL", saltyWater.getSolventKgPerL());
+      conditions.put("waterActivity", saltyWater.getWaterActivity());
+    }
     conditions.put("concentrationBasis", "analytical mg/L and free mol/L solution");
     conditions.put("standardState", "screening activities use mol/L as the numerical concentration standard");
   }
@@ -1121,7 +1346,7 @@ public class ScalePredictionCalculator implements Serializable {
     cond.put("co2PartialPressure_bar", co2PartialPressure);
     cond.put("ionicStrength_molL", estimateIonicStrength());
     describeScreeningSpeciation(cond);
-    cond.put("mineralActivityConvention", "DAVIES");
+    cond.put("mineralActivityConvention", getActivityModelName());
     result.put("conditions", cond);
 
     // Saturation indices
