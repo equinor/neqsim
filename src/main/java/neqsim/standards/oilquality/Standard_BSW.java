@@ -1,5 +1,8 @@
 package neqsim.standards.oilquality;
 
+import java.util.Arrays;
+import java.util.List;
+import neqsim.standards.SpecificationLimit;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.system.SystemInterface;
@@ -143,6 +146,12 @@ public class Standard_BSW extends neqsim.standards.Standard {
   @Override
   public String getUnit(String returnParameter) {
     return "vol%";
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public List<SpecificationLimit> getSpecificationLimits() {
+    return Arrays.asList(new SpecificationLimit("BSW", bswVolPct, "vol%", Double.NaN, maxBSW));
   }
 
   /** {@inheritDoc} */

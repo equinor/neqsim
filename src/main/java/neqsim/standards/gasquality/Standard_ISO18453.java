@@ -1,5 +1,8 @@
 package neqsim.standards.gasquality;
 
+import java.util.Arrays;
+import java.util.List;
+import neqsim.standards.SpecificationLimit;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.system.SystemGERGwaterEos;
@@ -51,9 +54,6 @@ public class Standard_ISO18453 extends neqsim.standards.Standard {
   /** Calculated water dew point temperature in Celsius. */
   private double dewPointTemperature = 273.0;
 
-  /** Water dew point specification limit from sales contract in Celsius. */
-  private double dewPointTemperatureSpec = -12.0;
-
   /** Initial temperature for flash calculation in Kelvin. */
   private double initTemperature = 273.15;
 
@@ -96,7 +96,7 @@ public class Standard_ISO18453 extends neqsim.standards.Standard {
    * @param specCelsius maximum allowed dew point temperature in Celsius
    */
   public void setDewPointTemperatureSpec(double specCelsius) {
-    this.dewPointTemperatureSpec = specCelsius;
+    getSalesContract().setWaterDewPointTemperature(specCelsius);
   }
 
   /**
@@ -160,6 +160,13 @@ public class Standard_ISO18453 extends neqsim.standards.Standard {
       return this.pressureUnit;
     }
     return dewPointTemperatureUnit;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public List<SpecificationLimit> getSpecificationLimits() {
+    return Arrays.asList(new SpecificationLimit("waterDewPoint", dewPointTemperature, "C", Double.NaN,
+        getSalesContract().getWaterDewPointTemperature()));
   }
 
   /** {@inheritDoc} */

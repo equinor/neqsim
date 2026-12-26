@@ -6,6 +6,8 @@
 
 package neqsim.standards;
 
+import java.util.Collections;
+import java.util.List;
 import neqsim.standards.salescontract.ContractInterface;
 import neqsim.thermo.system.SystemInterface;
 
@@ -52,6 +54,15 @@ public interface StandardInterface {
    * @return a boolean
    */
   public boolean isOnSpec();
+
+  /**
+   * Lists the limits of the specification with the calculated values. Call {@link #calculate()} first.
+   *
+   * @return limits, empty when the standard is a method without limits
+   */
+  default List<SpecificationLimit> getSpecificationLimits() {
+    return Collections.emptyList();
+  }
 
   /**
    * getSalesContract.

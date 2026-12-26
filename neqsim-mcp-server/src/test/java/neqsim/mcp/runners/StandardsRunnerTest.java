@@ -3,7 +3,10 @@ package neqsim.mcp.runners;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.mcp.catalog.ExampleCatalog;
@@ -91,5 +94,94 @@ class StandardsRunnerTest {
     String result = StandardsRunner.run(null);
     JsonObject obj = JsonParser.parseString(result).getAsJsonObject();
     assertEquals("error", obj.get("status").getAsString());
+  }
+
+  /** Gas and oil of NeqSim-Colab issue 700. */
+  private static final String ISSUE_GAS = "'components':{'methane':0.90,'ethane':0.065,'propane':0.022,'i-butane':0.004,"
+      + "'n-butane':0.005,'nitrogen':0.004}";
+  private static final String ISSUE_OIL = "'components':{'propane':0.01,'n-butane':0.03,'n-pentane':0.06,'n-hexane':0.10,"
+      + "'n-heptane':0.20,'n-octane':0.25,'n-nonane':0.20,'nC10':0.15}";
+
+  /**
+   * Runs a standard.
+   *
+   * @param standard standard name
+   * @param fluid components in single quotes
+   * @param more more fields that start with a comma, in single quotes
+   * @return the reply
+   */
+  private static JsonObject calculate(String standard, String fluid, String more) {
+    return JsonParser
+        .parseString(StandardsRunner.run(("{'standard':'" + standard + "'," + fluid + more + "}").replace('\'', '"')))
+        .getAsJsonObject();
+  }
+
+  /** No standard may say success without a value. */
+  @Test
+  void everyStandardGivesAValueOrAnError() {
+    for (String standard : StandardsRunner.getSupportedStandards()) {
+      String fluid = standard.startsWith("ASTM") || standard.startsWith("BSW") ? ISSUE_OIL : ISSUE_GAS;
+      JsonObject reply = calculate(standard, fluid, "");
+      if ("error".equals(reply.get("status").getAsString())) {
+        assertTrue(java.util.Arrays.asList("ISO18453", "ISO15112", "ISO6578", "AGA3", "AGA7", "ASTM_D2500", "ASTM_D97")
+            .contains(standard), standard + ": " + reply);
+        continue;
+      }
+      long values = reply.getAsJsonObject("data").entrySet().stream()
+          .filter(entry -> entry.getValue().isJsonPrimitive() && entry.getValue().getAsJsonPrimitive().isNumber())
+          .count();
+      assertTrue(values > 0, standard);
+      JsonObject wrong = calculate(standard, fluid, ",'standardConfig':{'typo':1}");
+      assertEquals("error", wrong.get("status").getAsString(), standard);
+    }
+  }
+
+  /**
+   * Compares with values from other sources (GERG-2008 with CoolProp and hand calculations).
+   *
+   * @param standard standard name
+   * @param more more input
+   * @param field result field
+   * @param expected expected value
+   */
+  @ParameterizedTest
+  @CsvSource(delimiter = '|', value = {"ISO12213|,'temperature_C':10,'pressure_bara':70|compressionFactor|0.81368",
+      "ISO13443||volumeConversionFactor|0.94747", "ISO6578|,'temperature_C':-162|density_kg_m3|460.1",
+      "GPA2172||idealGrossHeatingValue_BTU_ft3|1108.7", "GPA2172||C2PlusLiquids_gal_Mcf|2.626",
+      "AGA3|,'temperature_C':15,'pressure_bara':70,'standardConfig':{'orificeDiameter_mm':100,'pipeDiameter_mm':200,"
+          + "'differentialPressure_mbar':250}|massFlowRate_kg_s|8.72"})
+  void valuesAgreeWithOtherSources(String standard, String more, String field, double expected) {
+    JsonObject reply = calculate(standard, ISSUE_GAS, more == null ? "" : more);
+    assertEquals("success", reply.get("status").getAsString(), reply.toString());
+    assertEquals(expected, reply.getAsJsonObject("data").get(field).getAsDouble(), 0.01 * expected);
+  }
+
+  @Test
+  void missingInputIsNamed() {
+    String reply = calculate("AGA3", ISSUE_GAS, ",'standardConfig':{'pipeDiameter_mm':200}").toString();
+    assertTrue(reply.contains("AGA3 needs standardConfig.orificeDiameter_mm"), reply);
+    assertTrue(calculate("ISO6578", ISSUE_GAS, "").toString().contains("not liquid"));
+    assertTrue(calculate("ISO18453", ISSUE_GAS, "").toString().contains("must have water"));
+    assertEquals("error",
+        calculate("ISO12213", ISSUE_GAS, ",'pressure':{'value':70,'unit':'psig'}").get("status").getAsString());
+  }
+
+  @Test
+  void limitThatFailsIsShown() {
+    JsonObject data = calculate("EN16726", ISSUE_GAS, "").getAsJsonObject("data");
+    assertFalse(data.get("isOnSpec").getAsBoolean());
+    JsonObject wobbe = data.getAsJsonArray("specificationLimits").get(0).getAsJsonObject();
+    assertEquals("superiorWobbeIndex", wobbe.get("property").getAsString());
+    assertFalse(wobbe.get("pass").getAsBoolean());
+    assertEquals(54.72, wobbe.get("maximum").getAsDouble(), 1e-9);
+    assertTrue(data.getAsJsonArray("specificationLimits").get(1).getAsJsonObject().get("pass").getAsBoolean());
+  }
+
+  @Test
+  void distillationCurveStartsAtTheInitialBoilingPoint() {
+    JsonObject data = calculate("ASTM_D86", ISSUE_OIL, "").getAsJsonObject("data");
+    JsonObject first = data.getAsJsonArray("distillationCurve").get(0).getAsJsonObject();
+    assertEquals(data.get("IBP_C").getAsDouble(), first.get("temperature_C").getAsDouble(), 1e-6);
+    assertEquals(first.get("temperature_C").getAsDouble() + 273.15, first.get("temperature_K").getAsDouble(), 1e-9);
   }
 }
