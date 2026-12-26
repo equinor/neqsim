@@ -54,8 +54,8 @@ List<ProcessSafetyScenario> combinations = process.generateCombinationScenarios(
 
 | Mode                    | Description                | HAZOP Deviation  | Applicable To  |
 | ----------------------- | -------------------------- | ---------------- | -------------- |
-| `COOLING_LOSS`          | Complete loss of cooling   | No flow          | Coolers        |
-| `HEATING_LOSS`          | Complete loss of heating   | No flow          | Heaters        |
+| `COOLING_LOSS`          | Complete loss of cooling   | High temperature | Coolers        |
+| `HEATING_LOSS`          | Complete loss of heating   | Low temperature  | Heaters        |
 | `VALVE_STUCK_CLOSED`    | Valve stuck closed         | No flow          | Valves         |
 | `VALVE_STUCK_OPEN`      | Valve stuck open           | More flow        | Valves         |
 | `VALVE_CONTROL_FAILURE` | Control valve failure      | Other            | Control valves |
@@ -130,6 +130,19 @@ String summary = generator.summarizeResults(results);
 System.out.println(summary);
 ```
 
+Each scenario is compared with normal operation. **A steady model can only show some failures**, and the status tells
+which:
+
+| `getStatus()` | Meaning |
+|---|---|
+| `SIMULATED` | The failure was calculated and changed the result, for example loss of cooling |
+| `NO_EFFECT` | It was calculated, but the result is as in normal operation. An example is a stuck valve that has a fixed outlet pressure in the model |
+| `NOT_SIMULATED` | Nothing was calculated: compressor and pump trip, blocked outlet, power failure, external fire, instrument failure |
+| `FAILED` | The calculation failed |
+
+Only `SIMULATED` is evidence. The other results do not show that the plant tolerates the failure. The message gives the
+reason, and the highest pressure upstream when the flow stops.
+
 #### ScenarioRunResult
 
 Each result contains:
@@ -137,22 +150,30 @@ Each result contains:
 | Field             | Type                  | Description                                  |
 | ----------------- | --------------------- | -------------------------------------------- |
 | `scenario`        | ProcessSafetyScenario | The scenario that was run                    |
-| `successful`      | boolean               | Whether simulation completed without error   |
-| `errorMessage`    | String                | Error message if failed (null otherwise)     |
-| `resultValues`    | Map<String, Double>   | Key results: pressures, temperatures, levels |
+| `status`          | ScenarioStatus        | What the run can tell, see above             |
+| `successful`      | boolean               | Whether the status is `SIMULATED`            |
+| `normalValues`    | Map<String, Double>   | The same values in normal operation          |
+| `errorMessage`    | String                | Error or reason (null when simulated)        |
+| `resultValues`    | Map<String, Double>   | Pressure, temperature, flow and power        |
 | `executionTimeMs` | long                  | Execution time in milliseconds               |
 
 #### Example Summary Output
 
 ```
-=== Scenario Execution Summary ===
-Total scenarios: 12
-Successful: 10 (83.3%)
-Failed: 2 (16.7%)
+Scenario Execution Summary
+==========================
 
-Failed scenarios:
-  - COOLING_LOSS on Cooler-1: Simulation did not converge
-  - COMPRESSOR_TRIP on MainCompressor: Exceeded iteration limit
+Total scenarios: 2
+Simulated: 1
+No Effect: 0
+Not Simulated: 1
+Failed: 0
+
+Simulated Scenarios:
+  - Loss of Cooling - Aftercooler: Compressor 2 outlet temperature rises from 109 to 197 °C
+
+Not Simulated Scenarios:
+  - Compressor Trip - Compressor 1: The flow stops, which a steady model with a fixed feed can not show.
 ```
 
 ## Failure Mode Summary
