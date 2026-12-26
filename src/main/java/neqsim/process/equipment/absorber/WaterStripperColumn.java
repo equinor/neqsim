@@ -212,9 +212,25 @@ public class WaterStripperColumn extends SimpleAbsorber {
   }
 
   /**
-   * calcEa.
+   * Calculates the stripping factor of water, S = K V / L, from the mixed stream at the temperature after mixing.
    *
-   * @return a double
+   * <p>
+   * The Kremser equation gives the fraction of the water that is stripped as (S<sup>N+1</sup> - S) / (S<sup>N+1</sup> -
+   * 1). It goes to zero when the gas rate goes to zero.
+   * </p>
+   *
+   * @return stripping factor
+   */
+  public double calcStrippingFactor() {
+    return kwater * mixedStream.getThermoSystem().getPhase(0).getNumberOfMolesInPhase()
+        / mixedStream.getThermoSystem().getPhase(1).getNumberOfMolesInPhase();
+  }
+
+  /**
+   * Calculates the Kremser efficiency of an absorber with the same flows. It is not used for the stripping, see
+   * {@link #calcStrippingFactor()}.
+   *
+   * @return fraction of the water in a gas that an absorber would take up
    */
   public double calcEa() {
     double A = mixedStream.getThermoSystem().getPhase(1).getNumberOfMolesInPhase()
@@ -262,7 +278,6 @@ public class WaterStripperColumn extends SimpleAbsorber {
     try {
       double x2 = getSolventInStream().getFluid().getPhase(0).getComponent("water").getz();
       double x0 = 0.0;
-      double absorptionEffiency = 0.0;
       mixedStream.setThermoSystem((streams.get(0).getThermoSystem().clone()));
       mixedStream.getThermoSystem().setNumberOfPhases(2);
       mixedStream.getThermoSystem().init(0);
@@ -296,13 +311,8 @@ public class WaterStripperColumn extends SimpleAbsorber {
         double Ntheoretical = calcNumberOfTheoreticalStages();
         // System.out.println("number of theoretical stages " +
         // getNumberOfTheoreticalStages());
-        absorptionEffiency = calcEa();
-
         x0 = calcX0();
-        double revA = 1.0 / absorptionEffiency;
-
-        double x1 = x2
-            - (Math.pow(revA, Ntheoretical + 1) - revA) / (Math.pow(revA, Ntheoretical + 1) - 1.0) * (x2 - x0);
+        double x1 = x2 - SimpleTEGAbsorber.kremserEfficiency(calcStrippingFactor(), Ntheoretical) * (x2 - x0);
 
         double xMean = mixedStream.getThermoSystem().getPhase(1).getComponent("water").getx();
         double molesWaterToMove = (xMean - x1) * mixedStream.getThermoSystem().getPhase(1).getNumberOfMolesInPhase();
