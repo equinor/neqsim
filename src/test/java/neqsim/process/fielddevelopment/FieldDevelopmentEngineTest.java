@@ -367,6 +367,84 @@ class FieldDevelopmentEngineTest extends neqsim.NeqSimTest {
     assertNotNull(results.getViableConcepts());
   }
 
+  /**
+   * Makes a rich gas concept with 70 % recovery in 350 m water depth, as in NeqSim-Colab issue 698.
+   *
+   * @param name concept name
+   * @param wells number of producers
+   * @param rate rate for each well in MSm3/d
+   * @param volume volume in place
+   * @param unit unit of the volume
+   * @param place processing location
+   * @return concept
+   */
+  private static FieldConcept richGas(String name, int wells, double rate, double volume, String unit,
+      InfrastructureInput.ProcessingLocation place) {
+    return FieldConcept.builder(name)
+        .reservoir(ReservoirInput.richGas().resourceEstimate(volume, unit).recoveryFactor(0.7).build())
+        .wells(WellsInput.builder().producerCount(wells).ratePerWell(rate, "MSm3/d").build())
+        .infrastructure(
+            InfrastructureInput.builder().tiebackLength(30.0).waterDepth(350.0).processingLocation(place).build())
+        .build();
+  }
+
+  @Test
+  @DisplayName("Ranking follows production and value")
+  void rankingFollowsProductionAndValue() {
+    InfrastructureInput.ProcessingLocation host = InfrastructureInput.ProcessingLocation.HOST_PLATFORM;
+    for (ConceptEvaluator evaluator : new ConceptEvaluator[] {new ConceptEvaluator(),
+        new ConceptEvaluator().setPrices(0.30, 75.0)}) {
+      BatchConceptRunner runner = new BatchConceptRunner(evaluator).parallelism(1);
+      runner.addConcept(richGas("No wells", 0, 1.5, 30.0, "GSm3", host));
+      runner.addConcept(richGas("Low rate", 4, 0.15, 30.0, "GSm3", host));
+      runner.addConcept(richGas("Small", 4, 1.5, 5.0, "GSm3", host));
+      runner.addConcept(richGas("Full", 4, 1.5, 30.0, "GSm3", host));
+      BatchConceptRunner.BatchResults results = runner.runAll();
+      assertEquals("Full", results.getBestConcept().getConceptName());
+      assertEquals(3, results.getRankedResults().size());
+      assertEquals("No wells", results.getNotRankedResults().get(0).getConceptName());
+      assertTrue(results.getComparisonSummary().contains("NOT RANKED: No wells"));
+      assertFalse(results.getLowestCapexConcept().getConceptName().equals("No wells"));
+      double[] scores = new double[3];
+      for (ConceptKPIs kpis : results.getRankedResults()) {
+        scores[Arrays.asList("Low rate", "Small", "Full").indexOf(kpis.getConceptName())] = kpis.getEconomicScore();
+      }
+      assertTrue(scores[2] > scores[1] && scores[2] > scores[0], Arrays.toString(scores));
+    }
+  }
+
+  @Test
+  @DisplayName("The volume unit does not change the result")
+  void barrelsOfOilEquivalentGiveTheSameField() {
+    ConceptEvaluator evaluator = new ConceptEvaluator().setPrices(0.30, 75.0);
+    InfrastructureInput.ProcessingLocation host = InfrastructureInput.ProcessingLocation.HOST_PLATFORM;
+    ConceptKPIs gas = evaluator.evaluate(richGas("a", 4, 1.5, 30.0, "GSm3", host));
+    ConceptKPIs boe = evaluator.evaluate(richGas("b", 4, 1.5, 30.0 * 6.28981, "MMboe", host));
+    assertEquals(70.0, gas.getEstimatedRecoveryPercent(), 0.01);
+    assertEquals(gas.getEstimatedRecoveryPercent(), boe.getEstimatedRecoveryPercent(), 0.01);
+    assertEquals(gas.getFieldLifeYears(), boe.getFieldLifeYears(), 0.0);
+    // 21 GSm3 is 132.1 million barrels of oil equivalent.
+    assertEquals(132.1, gas.getProducedMMboe(), 0.1);
+    assertEquals((gas.getTotalCapexMUSD() + gas.getFieldLifeYears() * gas.getAnnualOpexMUSD()) / 132.1,
+        gas.getUnitCostUSDPerBoe(), 0.02);
+    assertEquals(gas.getNpv10MUSD(), boe.getNpv10MUSD(), 1.0);
+  }
+
+  @Test
+  @DisplayName("A tie-back is not charged for a new platform")
+  void tiebackHasNoNewPlatform() {
+    ConceptEvaluator evaluator = new ConceptEvaluator();
+    double[] facility = new double[3];
+    InfrastructureInput.ProcessingLocation[] places = {InfrastructureInput.ProcessingLocation.HOST_PLATFORM,
+        InfrastructureInput.ProcessingLocation.NEW_PLATFORM, InfrastructureInput.ProcessingLocation.PLATFORM};
+    for (int i = 0; i < places.length; i++) {
+      facility[i] = evaluator.evaluate(richGas("c", 4, 1.5, 30.0, "GSm3", places[i])).getEconomicsReport()
+          .getFacilityCapexMUSD();
+    }
+    assertTrue(facility[0] < 0.2 * facility[1], Arrays.toString(facility));
+    assertEquals(facility[2], facility[1], 1.0e-9);
+  }
+
   // ============ Integration Tests ============
 
   @Test
