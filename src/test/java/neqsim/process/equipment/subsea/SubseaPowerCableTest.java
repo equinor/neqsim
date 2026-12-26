@@ -157,9 +157,9 @@ public class SubseaPowerCableTest extends neqsim.NeqSimTest {
   }
 
   /**
-   * The long-line model of the umbilical calculator is an independent check. Its reactance and capacitance depend on the
-   * cable geometry. The insulation is chosen so that the reactance equals 0.4 mH/km, and the permittivity is almost zero
-   * because the free-standing cable model leaves out the charging current.
+   * The long-line model of the umbilical calculator is an independent check. Its reactance and capacitance depend on
+   * the cable geometry. The insulation is chosen so that the reactance equals 0.4 mH/km, and the permittivity is almost
+   * zero because the free-standing cable model leaves out the charging current.
    */
   @Test
   public void testVoltageDropAgainstUmbilicalLineModel() {
@@ -168,8 +168,8 @@ public class SubseaPowerCableTest extends neqsim.NeqSimTest {
     // reactance = omega * mu0 / (2 pi) * ln(spacing / (0.3894 d)), and mu0 / (2 pi) is 2e-7 H/m
     double coreSpacing = 0.3894 * conductorDiameter * Math.exp(0.4e-6 / 2.0e-7);
     double insulationThickness = 0.5 * (coreSpacing - conductorDiameter);
-    UmbilicalElectricalCalculator.PowerResult lineModel = UmbilicalElectricalCalculator
-        .threePhase(conductorArea, insulationThickness, 1.0e-6, 33000.0, 40000.0, 50.0, 90.0, 15.0, 0.9);
+    UmbilicalElectricalCalculator.PowerResult lineModel = UmbilicalElectricalCalculator.threePhase(conductorArea,
+        insulationThickness, 1.0e-6, 33000.0, 40000.0, 50.0, 90.0, 15.0, 0.9);
 
     SubseaPowerCable cable = createStepOutCable(conductorArea);
     cable.run();
