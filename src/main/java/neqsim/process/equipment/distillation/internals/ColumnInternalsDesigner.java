@@ -10,6 +10,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import neqsim.process.equipment.distillation.DistillationColumn;
 import neqsim.process.equipment.distillation.SimpleTray;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 
@@ -422,6 +423,7 @@ public class ColumnInternalsDesigner implements Serializable {
     packingResult.setLiquidDensity(props[1]);
     packingResult.setLiquidViscosity(props[2]);
     packingResult.setSurfaceTension(props[3]);
+    applyFilmTransportProperties(packingResult, midTray);
 
     // Size diameter
     if (columnDiameterOverride > 0) {
@@ -439,6 +441,65 @@ public class ColumnInternalsDesigner implements Serializable {
     minPercentFlood = maxPercentFlood;
     averageTrayEfficiency = 0.0; // Not applicable for packing
     designOk = packingResult.isDesignOk();
+  }
+
+  /**
+   * Set vapor viscosity and diffusivities, which control the calculated HETP, from the fluid on a tray.
+   *
+   * <p>
+   * The vapor diffusivity falls with pressure, so a fixed value would give a wrong HETP at high pressure. When the tray
+   * does not hold both vapor and liquid, the default values stay and the packing result gets a warning.
+   * </p>
+   *
+   * @param packing packing calculator to update
+   * @param tray tray with the fluid at the design point
+   */
+  private void applyFilmTransportProperties(PackingHydraulicsCalculator packing, SimpleTray tray) {
+    try {
+      SystemInterface fluid = tray.getFluid();
+      if (fluid != null && fluid.hasPhaseType("gas") && fluid.getNumberOfPhases() >= 2) {
+        PhaseInterface vapor = fluid.getPhase("gas");
+        PhaseInterface liquid = fluid.hasPhaseType("oil") ? fluid.getPhase("oil") : fluid.getPhase("aqueous");
+        double vaporViscosity = vapor.getViscosity("kg/msec");
+        double vaporDiffusivity = averageDiffusivity(vapor);
+        double liquidDiffusivity = averageDiffusivity(liquid);
+        if (vaporViscosity > 0.0 && vaporDiffusivity > 0.0 && liquidDiffusivity > 0.0) {
+          packing.setVaporViscosity(vaporViscosity);
+          packing.setVaporDiffusivity(vaporDiffusivity);
+          packing.setLiquidDiffusivity(liquidDiffusivity);
+          return;
+        }
+      }
+    } catch (RuntimeException ex) {
+      logger.debug("Could not read film transport properties", ex);
+    }
+    packing.addInputWarning("Viscosity and diffusivity are missing for the column, so HETP uses default values");
+  }
+
+  /**
+   * Average the effective diffusivities of the components in a phase, weighted with the mole fractions.
+   *
+   * <p>
+   * The fluid initialization only calculates the diffusivity of each pair of components. The effective diffusivity of a
+   * component in the mixture must be asked for.
+   * </p>
+   *
+   * @param phase phase with initialized physical properties
+   * @return average diffusivity [m2/s], or 0 when no component has a valid value
+   */
+  private double averageDiffusivity(PhaseInterface phase) {
+    double weightedSum = 0.0;
+    double totalWeight = 0.0;
+    phase.getPhysicalProperties().calcEffectiveDiffusionCoefficients();
+    for (int i = 0; i < phase.getNumberOfComponents(); i++) {
+      double diffusivity = phase.getPhysicalProperties().getEffectiveDiffusionCoefficient(i);
+      double weight = phase.getComponent(i).getx();
+      if (diffusivity > 0.0 && !Double.isInfinite(diffusivity) && weight > 0.0) {
+        weightedSum += weight * diffusivity;
+        totalWeight += weight;
+      }
+    }
+    return totalWeight > 0.0 ? weightedSum / totalWeight : 0.0;
   }
 
   /**
@@ -678,6 +739,9 @@ public class ColumnInternalsDesigner implements Serializable {
       packing.addProperty("pressureDropPerMeter_Pa", packingResult.getPressureDropPerMeter());
       packing.addProperty("totalPressureDrop_Pa", packingResult.getTotalPressureDrop());
       packing.addProperty("HETP_m", packingResult.getHETP());
+      packing.addProperty("HETP_basis", packingResult.getHetpBasis());
+      packing.addProperty("HETP_massTransfer_m", packingResult.getMassTransferHETP());
+      packing.addProperty("HETP_ruleOfThumb_m", packingResult.getRuleOfThumbHETP());
       packing.addProperty("numberOfTheoreticalStages", packingResult.getNumberOfTheoreticalStages());
       packing.addProperty("wettedArea_m2m3", packingResult.getWettedArea());
       packing.addProperty("kGa", packingResult.getKGa());
@@ -688,6 +752,11 @@ public class ColumnInternalsDesigner implements Serializable {
       packing.addProperty("fsFactor", packingResult.getFsFactor());
       packing.addProperty("wettingOk", packingResult.isWettingOk());
       packing.addProperty("designOk", packingResult.isDesignOk());
+      JsonArray packingWarnings = new JsonArray();
+      for (String warning : packingResult.getWarnings()) {
+        packingWarnings.add(warning);
+      }
+      packing.add("warnings", packingWarnings);
       root.add("packingDesign", packing);
     } else {
       // Tray report
@@ -713,6 +782,7 @@ public class ColumnInternalsDesigner implements Serializable {
         trayObj.addProperty("actualVelocity_ms", t.getActualVaporVelocity());
         trayObj.addProperty("fsFactor", t.getFsFactor());
         trayObj.addProperty("weepingOk", t.isWeepingOk());
+        trayObj.addProperty("weepingStatus", t.getWeepingStatus().name());
         trayObj.addProperty("entrainment", t.getEntrainment());
         trayObj.addProperty("entrainmentOk", t.isEntrainmentOk());
         trayObj.addProperty("downcommerBackup_m", t.getDowncommerBackup());
