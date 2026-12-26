@@ -1166,6 +1166,7 @@ public final class SchemaCatalog {
 
     properties.put("temperature_C", numberProp("Temperature in Celsius"));
     properties.put("pressure_bara", numberProp("Pressure in bara"));
+    putFlowAssuranceFields(properties);
 
     Map<String, Object> oilFraction = new LinkedHashMap<String, Object>();
     oilFraction.put("type", "object");
@@ -1205,6 +1206,49 @@ public final class SchemaCatalog {
     schema.put("allOf", Arrays.asList(boundaryAnalysis));
 
     return GSON.toJson(schema);
+  }
+
+  /**
+   * Adds the fields that belong to one flow assurance analysis.
+   *
+   * @param properties schema properties to extend
+   */
+  private static void putFlowAssuranceFields(Map<String, Object> properties) {
+    properties.put("flowVelocity_m_s", numberProp("CO2Corrosion, required"));
+    properties.put("CO2MoleFraction",
+        numberProp("CO2Corrosion: CO2 in the gas. Replaces the value of the gas phase of components"));
+    properties.put("H2SMoleFraction", numberProp("CO2Corrosion: H2S in the gas. Replaces the value of components"));
+    properties.put("inhibitorEfficiency", numberProp("CO2Corrosion: 0 to 1, default 0"));
+    properties.put("pipeDiameter_m", numberProp("CO2Corrosion and erosion: inner diameter"));
+    properties.put("mixtureVelocity_m_s", numberProp("erosion, required"));
+    properties.put("mixtureDensity_kg_m3", numberProp("erosion: replaces the density of components"));
+    properties.put("sandRate_kg_day", numberProp("erosion: without it, only the API RP 14E velocity is calculated"));
+    properties.put("geometry", stringProp("erosion: straight, elbow, tee, blind_tee, reducer, choke or weld"));
+    properties.put("wallThickness_mm", numberProp("erosion"));
+    properties.put("initialFluidTemperature_C", numberProp("pipelineCooldown: default is temperature_C"));
+    properties.put("ambientTemperature_C", numberProp("pipelineCooldown"));
+    properties.put("targetTemperature_C", numberProp("pipelineCooldown: gives the time to this temperature"));
+    properties.put("totalTimeHours", numberProp("pipelineCooldown: calculated time, default 48"));
+    properties.put("internalDiameter_m", numberProp("pipelineCooldown"));
+    properties.put("wallThickness_m", numberProp("pipelineCooldown"));
+    properties.put("overallUValue_W_m2K",
+        numberProp("pipelineCooldown: on the outer diameter. Replaces the insulation"));
+    properties.put("insulationThickness_m", numberProp("pipelineCooldown"));
+    properties.put("insulationConductivity_W_mK", numberProp("pipelineCooldown"));
+    properties.put("fluidDensity_kg_m3", numberProp("pipelineCooldown: replaces the density of components"));
+    properties.put("fluidSpecificHeat_J_kgK", numberProp("pipelineCooldown: replaces the heat capacity of components"));
+    properties.put("SARA", objectProp("asphalteneStability: saturates, aromatics, resins and asphaltenes in wt%"));
+    properties.put("reservoirPressure_bara", numberProp("asphalteneStability, de Boer screening"));
+    properties.put("saturationPressure_bara", numberProp("asphalteneStability, de Boer screening"));
+    properties.put("density_kg_m3", numberProp("asphalteneStability, de Boer screening: oil at reservoir conditions"));
+    properties.put("oilViscosity_cP", numberProp("emulsionViscosity"));
+    properties.put("waterViscosity_cP", numberProp("emulsionViscosity"));
+    properties.put("waterCut", numberProp("emulsionViscosity: volume fraction 0 to 1"));
+    for (String ion : Arrays.asList("calcium", "barium", "strontium", "iron", "bicarbonate", "sulphate", "TDS")) {
+      properties.put(ion + "_mgL", numberProp("scalePrediction: mg/L in the water"));
+    }
+    properties.put("CO2PartialPressure_bara", numberProp("scalePrediction"));
+    properties.put("pH", numberProp("scalePrediction"));
   }
 
   // ========== Standards Schemas ==========
