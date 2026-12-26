@@ -337,45 +337,49 @@ where $J$ is the sensitivity (Jacobian) matrix.
 ```python
 # Access uncertainty classes via direct Java access
 UncertaintyAnalyzer = jneqsim.process.util.uncertainty.UncertaintyAnalyzer
-SensitivityMatrix = jneqsim.process.util.uncertainty.SensitivityMatrix
 
-# Create an uncertainty analyzer for the process
+# Create an uncertainty analyzer for the process.
+# Needs a NeqSim version after 3.32.0. Up to 3.32.0 the result is always zero.
 analyzer = UncertaintyAnalyzer(process)
 
-# Define input uncertainties (typical measurement uncertainties)
+# Standard deviation of each input, in the default unit of the variable (bara, K and kg/hr)
 input_uncertainties = {
-    "pressure": 0.01,      # 1% pressure measurement uncertainty
-    "temperature": 0.005,  # 0.5% temperature uncertainty
-    "flowrate": 0.02       # 2% flow measurement uncertainty
+    "WellStream.pressure": (0.8, "bara"),       # 1% of 80 bara
+    "WellStream.temperature": (0.5, "K"),
+    "WellStream.flowRate": (1000.0, "kg/hr"),   # 2% of 50 000 kg/hr
 }
+for address, (standard_deviation, _) in input_uncertainties.items():
+    analyzer.addInputUncertainty(address, standard_deviation)
+
+# Outputs are measuring devices or addresses
+outputs = ["WellStream.density"]
+for address in outputs:
+    analyzer.addOutputVariable(address)
 
 print("=" * 60)
 print("UNCERTAINTY ANALYSIS")
 print("=" * 60)
 
-print("\nInput Uncertainties (relative):")
-for name, unc in input_uncertainties.items():
-    print(f"  {name}: ±{unc*100:.1f}%")
+print("\nInput uncertainties (one standard deviation):")
+for address, (standard_deviation, unit) in input_uncertainties.items():
+    print(f"  {address}: ±{standard_deviation} {unit}")
 
-# Perform analytical uncertainty propagation
+# Linear propagation: two runs per input, on a copy of the process
 result = analyzer.analyzeAnalytical()
 
-print("\nAnalysis Complete:")
-print(f"  Number of outputs analyzed: {len(result.getOutputNames())}")
+print("\nOutput uncertainties:")
+for address in outputs:
+    bounds = result.getUncertainty(address)
+    print(f"  {address}: {bounds.getMean():.2f} ± {bounds.getStandardDeviation():.2f}"
+          f" ({bounds.getRelativeUncertaintyPercent():.2f}%)")
 
-# Get sensitivity matrix
+# The sensitivity matrix shows which input matters most
 sens_matrix = result.getSensitivityMatrix()
-print("\nSensitivity Matrix Dimensions:")
-print(f"  Inputs:  {len(sens_matrix.getInputNames())}")
-print(f"  Outputs: {len(sens_matrix.getOutputNames())}")
-
-# Display output uncertainties
-print("\nOutput Uncertainties:")
-output_uncertainties = result.getOutputUncertainties()
-for name in result.getOutputNames():
-    unc = output_uncertainties.get(name)
-    if unc:
-        print(f"  {name}: ±{unc*100:.2f}%")
+print("\nChange of the output for one standard deviation of each input:")
+for output in outputs:
+    for address, (standard_deviation, _) in input_uncertainties.items():
+        change = sens_matrix.getSensitivity(output, address) * standard_deviation
+        print(f"  {output} from {address}: {change:+.3f}")
 ```
 
 ## 8. Online Calibration
