@@ -69,6 +69,10 @@ final class PipeShutdownStudy {
     pipe.setNumberOfSections(sections);
     pipe.setSurfaceTemperature(read(input, "ambientTemperature_C", -273.15), "C");
     pipe.setHeatTransferCoefficient(read(input, "overallUValue_W_m2K", 0));
+    double wallThickness = input.has("wallThickness_m") ? read(input, "wallThickness_m", 0) : pipe.getWallThickness();
+    double wallDensity = input.has("wallDensity_kg_m3") ? read(input, "wallDensity_kg_m3", 0) : 7850.0;
+    double wallHeatCapacity = input.has("wallHeatCapacity_J_kgK") ? read(input, "wallHeatCapacity_J_kgK", 0) : 500.0;
+    pipe.setWallProperties(wallThickness, wallDensity, wallHeatCapacity);
     pipe.run();
     if (!pipe.isSteadyStateConverged() || pipe.isSteadyStatePressureFloorLimited()) {
       throw new IllegalStateException("Initial pipe did not converge without a pressure floor");
@@ -79,6 +83,12 @@ final class PipeShutdownStudy {
     data.addProperty("hydrateBasis",
         hydrate == null ? "Feed composition at local pressure" : "Specified constant threshold");
     data.add("inputs", input.deepCopy());
+    JsonObject wall = new JsonObject();
+    wall.addProperty("wallThickness_m", wallThickness);
+    wall.addProperty("wallDensity_kg_m3", wallDensity);
+    wall.addProperty("wallHeatCapacity_J_kgK", wallHeatCapacity);
+    wall.addProperty("thicknessSource", input.has("wallThickness_m") ? "input" : "default");
+    data.add("pipeWall", wall);
     JsonArray rows = new JsonArray();
     data.add("history", rows);
     JsonArray crossings = new JsonArray();
