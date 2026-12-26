@@ -175,7 +175,7 @@ $$\Delta T = \frac{K_H \cdot w}{M(100-w)}$$
 
 Where:
 - $\Delta T$ = temperature depression (°C)
-- $K_H$ = inhibitor constant (1297 for MEG)
+- $K_H$ = 1297 for $\Delta T$ in °C, for methanol and glycols (2335 is the same constant for °F)
 - $w$ = weight percent inhibitor
 - $M$ = molecular weight of inhibitor
 

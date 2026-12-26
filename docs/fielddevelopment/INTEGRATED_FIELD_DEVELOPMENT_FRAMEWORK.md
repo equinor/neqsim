@@ -444,7 +444,7 @@ $$\Delta T = \frac{K_H \times w}{M(100-w)}$$
 
 where:
 - $\Delta T$ = Hydrate depression temperature (°C)
-- $K_H$ = Constant (2335 for methanol, 1297 for MEG)
+- $K_H$ = 1297 for $\Delta T$ in °C, for methanol and glycols (2335 is the same constant for °F)
 - $w$ = Inhibitor concentration (wt%)
 - $M$ = Inhibitor molecular weight (32 for methanol, 62 for MEG)
 
