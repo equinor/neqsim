@@ -93,8 +93,29 @@ public class ApiEnvelope<T> {
           : qualityGate(success ? "passed" : "failed", success ? "Calculation completed" : "Calculation failed", true));
     }
 
+    warnWhenNotConverged(response);
+
     if (!response.has("warnings")) {
       response.add("warnings", new JsonArray());
+    }
+  }
+
+  /**
+   * Changes a passed gate to a warning when the provenance says that the calculation did not converge.
+   *
+   * @param response response with a quality gate
+   */
+  private static void warnWhenNotConverged(JsonObject response) {
+    if (!response.get("qualityGate").isJsonObject() || !response.has("provenance")
+        || !response.get("provenance").isJsonObject()) {
+      return;
+    }
+    JsonObject gate = response.getAsJsonObject("qualityGate");
+    JsonObject source = response.getAsJsonObject("provenance");
+    if (source.has("converged") && !source.get("converged").getAsBoolean() && gate.has("verdict")
+        && "passed".equals(gate.get("verdict").getAsString())) {
+      gate.addProperty("verdict", "warning");
+      gate.addProperty("summary", "The calculation did not converge. The numbers are not a solution");
     }
   }
 
