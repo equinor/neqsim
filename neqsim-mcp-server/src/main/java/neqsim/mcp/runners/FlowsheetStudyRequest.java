@@ -33,7 +33,7 @@ final class FlowsheetStudyRequest {
 
   /** Field names used by the study and its records. The input schema in the catalog lists the same names. */
   private static final List<String> STUDY_FIELDS = Arrays.asList("model", "algorithm", "variables", "constraints",
-      "objective", "utilities", "name", "description");
+      "objective", "utilities", "specification", "name", "description");
   private static final List<String> VARIABLE_FIELDS = Arrays.asList("path", "min", "max", "points", "unit", "name",
       "description");
   private static final List<String> CONSTRAINT_FIELDS = Arrays.asList("path", "method", "outletIndex", "pressureBara",

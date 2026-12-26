@@ -3369,6 +3369,21 @@ public final class SchemaCatalog {
       fields.put("model", objectProp("Single-area fluid and process definition"));
       fields.put("utilities", objectProp("Prices keyed by objective priceKey, currency and cost basis"));
       fields.put("algorithm", stringProp("grid"));
+      Map<String, Object> specification = objectProp("Published limits that are added to constraints");
+      Map<String, Object> specificationFields = new LinkedHashMap<>();
+      specificationFields
+          .put("set",
+              enumProp(
+                  "easeeGasH: Wobbe index, CO2 and dew points for European pipeline gas. "
+                      + "northDakotaCrude: vapour pressure of crude oil",
+                  Arrays.asList("easeeGasH", "northDakotaCrude")));
+      specificationFields.put("path", stringProp("Unit with the product"));
+      specificationFields.put("outletIndex", intProp("Zero-based outlet index"));
+      specificationFields.put("leaveOut", typedArraySchema("Methods in the set that are not checked"));
+      specification.put("properties", specificationFields);
+      specification.put("additionalProperties", false);
+      specification.put("required", Arrays.asList("set", "path"));
+      fields.put("specification", specification);
       fields.put("name", stringProp("Optional label"));
       fields.put("description", stringProp("Optional note"));
       for (String key : Arrays.asList("variables", "constraints", "objective")) {
@@ -3389,7 +3404,10 @@ public final class SchemaCatalog {
           spec.put("unit", stringProp("Optional check, must be the unit of the model setting"));
           item.put("required", Arrays.asList("path", "min", "max", "points"));
         } else {
-          spec.put("method", stringProp("Measurement such as shaftKW or dischargeC"));
+          spec.put("method",
+              stringProp("Compressor: shaftKW, pressureRatio, dischargeC. Heater or cooler: dutyKW. "
+                  + "Column: reboilerKW. Outlet stream: flowKgHr, TVP37_8Bara, VPCR4_37_8Bara, CCT_C, CCB_bara, "
+                  + "ISO6976_WI_MJ_m3_0_15, CO2_molPct, HCdew_C, waterDew_C"));
           spec.put("unit", stringProp("Unit of limits and value. Required without method, default is the method unit"));
           spec.put("outletIndex", intProp("Zero-based outlet index"));
           spec.put("pressureBara", numberProp("Pressure for HCdew_C and waterDew_C"));
