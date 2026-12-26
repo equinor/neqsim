@@ -856,6 +856,7 @@ See the [property method alignment audit](physical_properties/method_alignment_a
 | -------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | Depressurization (API 521) | [docs/safety/depressurization_per_API_521.md](safety/depressurization_per_API_521.md) | Transient blowdown via VU-flash, BDV sizing, fire heat input                      |
 | MDMT Assessment            | [docs/safety/mdmt_assessment.md](safety/mdmt_assessment.md)                           | UCS-66 minimum design metal temperature screening and blowdown check              |
+| Compressor settle-out      | [docs/safety/settle_out_pressure.md](safety/settle_out_pressure.md)                   | Pressure and temperature after a compressor trip, from an energy balance          |
 | Dispersion & Consequence   | [docs/safety/dispersion_and_consequence.md](safety/dispersion_and_consequence.md)     | Gaussian/heavy-gas dispersion, jet/pool/VCE/BLEVE, probit, IRPA roll-up           |
 | HAZOP Worksheet            | [docs/safety/HAZOP.md](safety/HAZOP.md)                                               | IEC 61882 guidewords, process parameters, deviation rows, and text reports        |
 | FMEA / FMECA               | [docs/safety/FMEA.md](safety/FMEA.md)                                                 | IEC 60812 RPN = S·O·D, criticality threshold filtering                            |
