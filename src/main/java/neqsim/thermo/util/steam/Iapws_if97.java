@@ -369,9 +369,9 @@ public final class Iapws_if97 {
     double waterEntropy = s_pt(p, saturationTemperature, true);
     double highestEntropy = s_pt(p, MAX_STEAM_TEMPERATURE, false);
     if (!(s >= waterEntropy && s <= highestEntropy)) {
-      throw new IllegalArgumentException("Entropy " + s + " kJ/(kg K) at " + p + " MPa is outside the range from "
-          + "saturated water to steam at " + MAX_STEAM_TEMPERATURE + " K, " + waterEntropy + " to " + highestEntropy
-          + ".");
+      throw new IllegalArgumentException(
+          "Entropy " + s + " kJ/(kg K) at " + p + " MPa is outside the range from " + "saturated water to steam at "
+              + MAX_STEAM_TEMPERATURE + " K, " + waterEntropy + " to " + highestEntropy + ".");
     }
     if (s <= steamEntropy) {
       return h_pt(p, saturationTemperature, false) - saturationTemperature * (steamEntropy - s);

@@ -36,7 +36,10 @@ class SteamTurbineDriverSteamRateTest {
   @Test
   void theoreticalRateAndConsumptionFollowSteamTables() {
     // inlet bara, inlet C, exhaust bara, theoretical kg/kWh, kg/h at 5 MW
-    double[][] cases = {{42.0, 400.0, 0.1, 3.3493, 22328.7}, {42.0, 400.0, 5.0, 7.2728, 48485.2}, {100.0, 500.0, 0.08, 2.7458, 18305.1}, {15.0, 250.0, 3.0, 11.4972, 76647.7}, {40.0, 400.0, 4.0, 6.8170, 45446.8}, {250.0, 600.0, 0.05, 2.3163, 15442.2}, {42.0, 400.0, 38.0, 124.2063, 828042.0}};
+    double[][] cases = {{42.0, 400.0, 0.1, 3.3493, 22328.7}, {42.0, 400.0, 5.0, 7.2728, 48485.2},
+        {100.0, 500.0, 0.08, 2.7458, 18305.1}, {15.0, 250.0, 3.0, 11.4972, 76647.7},
+        {40.0, 400.0, 4.0, 6.8170, 45446.8}, {250.0, 600.0, 0.05, 2.3163, 15442.2},
+        {42.0, 400.0, 38.0, 124.2063, 828042.0}};
     for (double[] c : cases) {
       SteamTurbineDriver turbine = turbine(c[0], c[1], c[2]);
       assertEquals(c[3], turbine.getTheoreticalSteamRate(), 1.0e-4 * c[3]);
