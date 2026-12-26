@@ -95,9 +95,14 @@ class ReservoirRunnerTest {
   /** A gas volume that is left out is zero when another volume is given. */
   @Test
   void oilReservoirHasNoDefaultGasVolume() {
-    JsonObject reply = runUndersaturatedOil("'oilVolume_Sm3':30000000,'waterVolume_Sm3':50000000,");
+    String fields = "'oilVolume_Sm3':30000000,'waterVolume_Sm3':50000000,";
+    JsonObject reply = runUndersaturatedOil(fields);
     JsonObject data = reply.getAsJsonObject("data");
-    assertEquals(218.8, data.getAsJsonArray("reservoirPressure_bara").get(1).getAsDouble(), 0.1);
+    JsonObject corrected = runUndersaturatedOil("'volumeBasis':'corrected'," + fields).getAsJsonObject("data");
+    assertEquals(corrected.get("reservoirPressure_bara"), data.get("reservoirPressure_bara"));
+    assertEquals(227.5, data.getAsJsonArray("reservoirPressure_bara").get(1).getAsDouble(), 0.1);
+    JsonObject eos = runUndersaturatedOil("'volumeBasis':'eos'," + fields).getAsJsonObject("data");
+    assertEquals(218.8, eos.getAsJsonArray("reservoirPressure_bara").get(1).getAsDouble(), 0.1);
     JsonObject volumes = data.getAsJsonObject("initialPhaseVolumes_m3");
     assertEquals(2, volumes.size());
     assertEquals(3.0e7, volumes.get("oil").getAsDouble(), 0.0);
@@ -109,9 +114,12 @@ class ReservoirRunnerTest {
   /** A volume for a phase that the fluid does not have changes nothing and is reported. */
   @Test
   void unusedVolumeGivesWarning() {
-    JsonObject reply = runUndersaturatedOil("'gasVolume_Sm3':1e9,'oilVolume_Sm3':30000000,'waterVolume_Sm3':50000000,");
-    assertEquals(218.8, reply.getAsJsonObject("data").getAsJsonArray("reservoirPressure_bara").get(1).getAsDouble(),
+    String fields = "'gasVolume_Sm3':1e9,'oilVolume_Sm3':30000000,'waterVolume_Sm3':50000000,";
+    JsonObject reply = runUndersaturatedOil(fields);
+    assertEquals(227.5, reply.getAsJsonObject("data").getAsJsonArray("reservoirPressure_bara").get(1).getAsDouble(),
         0.1);
+    JsonObject eos = runUndersaturatedOil("'volumeBasis':'eos'," + fields).getAsJsonObject("data");
+    assertEquals(218.8, eos.getAsJsonArray("reservoirPressure_bara").get(1).getAsDouble(), 0.1);
     assertEquals("warning", reply.getAsJsonObject("qualityGate").get("verdict").getAsString());
     String warning = reply.getAsJsonArray("warnings").get(0).getAsString();
     assertTrue(warning.startsWith("gasVolume_Sm3 of 1.000e+09 m3 is not used"), warning);
