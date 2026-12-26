@@ -1,0 +1,518 @@
+{
+  "runFlash": {
+    "arguments": {"$example": "flash/tp-simple-gas"}
+  },
+  "characterizeFluid": {
+    "arguments": {
+      "reportJson": {
+        "eos": "PR",
+        "temperatureC": 100,
+        "groups": 6,
+        "componentsMolPct": {"nitrogen": 0.5, "CO2": 1.5, "methane": 45, "ethane": 7, "propane": 6, "i-butane": 1, "n-butane": 3, "i-pentane": 1.5, "n-pentane": 2},
+        "tbp": [{"name": "C6", "molPct": 3, "gMol": 86, "densityGcm3": 0.664}],
+        "plus": {"name": "C7+", "molPct": 29.5, "gMol": 220, "densityGcm3": 0.85}
+      }
+    }
+  },
+  "checkProductSpecs": {
+    "arguments": {
+      "studyJson": {
+        "model": {"$example": "process/simple-separation"},
+        "constraints": [
+          {"path": "HP Sep", "outletIndex": 0, "method": "ISO6976_WI_MJ_m3_0_15", "min": 45, "max": 58}
+        ]
+      }
+    }
+  },
+  "runOptimization": {
+    "arguments": {
+      "studyJson": {
+        "model": {"$example": "process/compression-with-cooling"},
+        "variables": [{"path": "1st Stage.outletPressure", "min": 25, "max": 35, "points": 3}],
+        "constraints": [{"path": "2nd Stage", "method": "dischargeC", "max": 150}],
+        "objective": [
+          {"path": "1st Stage", "method": "shaftKW", "weight": 1},
+          {"path": "2nd Stage", "method": "shaftKW", "weight": 1}
+        ]
+      }
+    }
+  },
+  "runProcess": {
+    "arguments": {"processJson": {"$example": "process/simple-separation"}}
+  },
+  "validateInput": {
+    "arguments": {"inputJson": {"$example": "process/simple-separation"}}
+  },
+  "searchComponents": {
+    "arguments": {"query": "meth"}
+  },
+  "getExample": {
+    "arguments": {"category": "tool", "name": "runPVT"}
+  },
+  "getSchema": {
+    "arguments": {"toolName": "runPVT", "schemaType": "input"}
+  },
+  "listSimulationUnits": {
+    "arguments": {"processJson": {"$example": "process/simple-separation"}}
+  },
+  "listUnitVariables": {
+    "arguments": {"processJson": {"$example": "process/simple-separation"}, "unitName": "HP Sep"}
+  },
+  "getSimulationVariable": {
+    "arguments": {
+      "processJson": {"$example": "process/simple-separation"},
+      "address": "HP Sep.gasOutStream.temperature",
+      "unit": "C"
+    }
+  },
+  "setSimulationVariable": {
+    "arguments": {
+      "processJson": {"$example": "process/compression-with-cooling"},
+      "address": "1st Stage.outletPressure",
+      "value": 28.0,
+      "unit": "bara"
+    }
+  },
+  "saveSimulationState": {
+    "arguments": {
+      "processJson": {"$example": "process/simple-separation"},
+      "stateName": "Base case",
+      "stateVersion": "1.0.0"
+    }
+  },
+  "compareSimulationStates": {
+    "note": "Shortened states. In real use, call saveSimulationState twice and send the 'state' object of each reply.",
+    "arguments": {
+      "stateJson1": {
+        "name": "Base case",
+        "version": "1.0.0",
+        "equipmentStates": [
+          {"name": "Export compressor", "type": "Compressor", "numericProperties": {"outletPressure": 80.0}, "stringProperties": {}}
+        ]
+      },
+      "stateJson2": {
+        "name": "Higher export pressure",
+        "version": "1.1.0",
+        "equipmentStates": [
+          {"name": "Export compressor", "type": "Compressor", "numericProperties": {"outletPressure": 90.0}, "stringProperties": {}}
+        ]
+      }
+    }
+  },
+  "diagnoseAutomation": {
+    "arguments": {
+      "processJson": {"$example": "process/simple-separation"},
+      "failedAddress": "HP separator.gasOut.temp",
+      "operation": "get"
+    }
+  },
+  "getAutomationLearningReport": {
+    "arguments": {"processJson": {"$example": "process/simple-separation"}}
+  },
+  "runOperationalStudy": {
+    "arguments": {
+      "operationalJson": {
+        "action": "evaluateControllerResponse",
+        "controllerName": "LC-001",
+        "setPoint": 1.0,
+        "timeSeconds": [0, 10, 20, 30, 40, 50],
+        "processValue": [0.0, 0.55, 0.82, 0.95, 0.99, 1.0],
+        "controllerOutput": [40, 55, 58, 53, 50, 50],
+        "outputMin": 0,
+        "outputMax": 100,
+        "settlingTolerance": 0.05
+      }
+    }
+  },
+  "getPropertyTable": {
+    "arguments": {"$example": "property-table/temperature-sweep"}
+  },
+  "getPhaseEnvelope": {
+    "arguments": {"$example": "phase-envelope/natural-gas"}
+  },
+  "getCapabilities": {
+    "note": "This tool has no arguments.",
+    "arguments": {}
+  },
+  "runBatch": {
+    "arguments": {"$example": "batch/temperature-sweep"}
+  },
+  "crossValidateModels": {
+    "arguments": {
+      "crossValidationJson": {
+        "baseProcess": {"$example": "process/compression-with-cooling"},
+        "models": ["SRK", "PR"],
+        "compareVariables": [
+          {"address": "1st Stage.power", "unit": "kW"},
+          {"address": "2nd Stage.outletStream.temperature", "unit": "C"}
+        ],
+        "tolerances": {"temperature": 2.0, "default": 5.0}
+      }
+    }
+  },
+  "runParametricStudy": {
+    "arguments": {
+      "studyJson": {
+        "baseProcess": {"$example": "process/compression-with-cooling"},
+        "sweeps": [{"address": "1st Stage.outletPressure", "unit": "bara", "from": 25, "to": 35, "steps": 3}],
+        "outputs": [
+          {"address": "1st Stage.power", "unit": "kW"},
+          {"address": "2nd Stage.power", "unit": "kW"}
+        ]
+      }
+    }
+  },
+  "runPVT": {
+    "arguments": {"pvtJson": {"$example": "pvt/cme-oil"}}
+  },
+  "runFlowAssurance": {
+    "arguments": {"flowAssuranceJson": {"$example": "flow-assurance/hydrate-risk"}}
+  },
+  "runChemistry": {
+    "arguments": {
+      "chemistryJson": {
+        "analysis": "electrolyteScale",
+        "temperature_C": 80,
+        "pressure_bara": 50,
+        "pH": 6.5,
+        "ca_mgL": 2000,
+        "ba_mgL": 100,
+        "so4_mgL": 100,
+        "hco3_mgL": 500,
+        "na_mgL": 20000,
+        "cl_mgL": 34000
+      }
+    }
+  },
+  "runMaterialsReview": {
+    "arguments": {"materialsReviewJson": {"$example": "materials-review/stid-register"}}
+  },
+  "runOpenDrainReview": {
+    "arguments": {"openDrainReviewJson": {"$example": "open-drain-review/norsok-s001-stid"}}
+  },
+  "runNorsokS001Clause10Review": {
+    "arguments": {"clause10ReviewJson": {"$example": "process-safety-review/norsok-s001-clause10"}}
+  },
+  "calculateStandard": {
+    "arguments": {"standardJson": {"$example": "standards/iso6976-gas"}}
+  },
+  "runPipeline": {
+    "arguments": {
+      "pipelineJson": {
+        "model": "SRK",
+        "components": {"methane": 0.90, "ethane": 0.07, "propane": 0.03},
+        "temperature_C": 40,
+        "pressure_bara": 120,
+        "flowRate": {"value": 100000, "unit": "kg/hr"},
+        "pipe": {
+          "diameter_m": 0.35,
+          "length_m": 20000,
+          "elevation_m": 0,
+          "roughness_m": 0.00005,
+          "numberOfIncrements": 20,
+          "heatTransferCoefficient_W_m2K": 5,
+          "surfaceTemperature_C": 5
+        }
+      }
+    }
+  },
+  "runWaterHammer": {
+    "arguments": {"waterHammerJson": {"$example": "water-hammer/valve-closure"}}
+  },
+  "runReservoir": {
+    "arguments": {"reservoirJson": {"$example": "reservoir/gas-depletion"}}
+  },
+  "runFieldEconomics": {
+    "arguments": {"economicsJson": {"$example": "economics/norwegian-ncs"}}
+  },
+  "runDynamic": {
+    "arguments": {
+      "dynamicJson": {
+        "processJson": {"$example": "process/simple-separation"},
+        "duration_seconds": 60,
+        "timeStep_seconds": 5
+      }
+    }
+  },
+  "runBioprocess": {
+    "arguments": {"bioprocessJson": {"$example": "bioprocess/anaerobic-digestion"}}
+  },
+  "manageSession": {
+    "note": "Starts a session. Send the returned sessionId with the next action, such as addEquipment or run, and use close at the end.",
+    "arguments": {
+      "sessionJson": {"action": "create", "processJson": {"$example": "process/simple-separation"}}
+    }
+  },
+  "getAdjustableParameters": {
+    "arguments": {"processJson": {"$example": "process/compression-with-cooling"}}
+  },
+  "runProcessLoop": {
+    "arguments": {
+      "processJson": {"$example": "process/compression-with-cooling"},
+      "trials": [{"1st Stage.outletPressure": 25}, {"1st Stage.outletPressure": 30}],
+      "readbacks": ["1st Stage.power", "2nd Stage.power"],
+      "setpointUnit": "bara",
+      "readbackUnit": "kW"
+    }
+  },
+  "solveTask": {
+    "arguments": {
+      "taskJson": {
+        "task": "Run a PVT saturation pressure analysis",
+        "fluid": {
+          "model": "PR",
+          "components": {"methane": 0.70, "ethane": 0.10, "propane": 0.05, "n-heptane": 0.15}
+        },
+        "parameters": {"experiment": "saturationPressure", "temperature_C": 100, "pressure_bara": 200}
+      }
+    }
+  },
+  "composeWorkflow": {
+    "arguments": {
+      "workflowJson": {
+        "workflow": "Compression and gas quality",
+        "fluid": {"model": "SRK", "components": {"methane": 0.90, "ethane": 0.07, "propane": 0.03}},
+        "steps": [
+          {"name": "plant", "runner": "process", "input": {"$example": "process/compression-with-cooling"}},
+          {"name": "quality", "runner": "standards", "inletFrom": "plant.2nd Stage", "input": {"standard": "ISO6976"}}
+        ]
+      }
+    }
+  },
+  "runAgenticEngineering": {
+    "arguments": {
+      "agenticJson": {
+        "action": "study",
+        "studyName": "Compressor alternatives",
+        "objectives": [
+          {"metric": "power_kW", "goal": "minimize", "weight": 0.7},
+          {"metric": "throughput_kg_hr", "goal": "maximize", "weight": 0.3}
+        ],
+        "constraints": [{"metric": "dischargeTemperature_C", "operator": "<=", "value": 180}],
+        "candidates": [
+          {"name": "A", "metrics": {"power_kW": 1200, "throughput_kg_hr": 5000, "dischargeTemperature_C": 160}},
+          {"name": "B", "metrics": {"power_kW": 1000, "throughput_kg_hr": 4800, "dischargeTemperature_C": 170}}
+        ]
+      }
+    }
+  },
+  "validateResults": {
+    "note": "Send the whole reply of a calculation tool as resultsJson. This short reply is invented.",
+    "arguments": {
+      "resultsJson": {
+        "status": "success",
+        "converged": true,
+        "polytropicEfficiency": 0.80,
+        "compressionRatio": 3.0,
+        "outletTemperature_C": 125.0
+      },
+      "context": "compressor"
+    }
+  },
+  "generateReport": {
+    "note": "Send the whole reply of a calculation tool as data. This short reply is invented.",
+    "arguments": {
+      "reportJson": {
+        "reportType": "process_summary",
+        "title": "Export compressor",
+        "inputs": {"suctionPressure_bara": 30, "dischargePressure_bara": 90},
+        "conclusions": "The power is below the 5 MW of the driver.",
+        "data": {
+          "status": "success",
+          "provenance": {"thermodynamicModel": "SRK", "converged": true},
+          "data": {"power_kW": 4210.0, "dischargeTemperature_C": 128.4}
+        }
+      }
+    }
+  },
+  "bridgeTaskWorkflow": {
+    "note": "Send the whole reply of a calculation tool as toolOutput. This short reply is invented.",
+    "arguments": {
+      "bridgeJson": {
+        "action": "toResultsJson",
+        "sourceRunner": "runFlash",
+        "taskTitle": "Density of a sales gas",
+        "toolOutput": {
+          "status": "success",
+          "flash": {"flashType": "TP", "model": "SRK", "numberOfPhases": 1, "phases": ["gas"]},
+          "fluid": {
+            "conditions": {"temperature_K": 298.15, "pressure_bara": 50.0},
+            "properties": {"density_kgm3": 42.6}
+          }
+        }
+      }
+    }
+  },
+  "runPlugin": {
+    "note": "Lists the plugins. Use action run with a pluginName from this list.",
+    "arguments": {"pluginJson": {"action": "list"}}
+  },
+  "getProgress": {
+    "note": "Lists the running operations. Use action get with an operationId from this list.",
+    "arguments": {"progressJson": {"action": "listActive"}}
+  },
+  "streamSimulation": {
+    "note": "Starts the calculation and returns an operationId. Read the results with action pollResults, this operationId and lastIndex 0.",
+    "arguments": {
+      "streamJson": {
+        "action": "startParametricSweep",
+        "model": "SRK",
+        "components": {"methane": 0.90, "ethane": 0.10},
+        "sweepVariable": "temperature",
+        "from": 0,
+        "to": 40,
+        "points": 3,
+        "unit": "C",
+        "fixedPressure": 50,
+        "fixedPressureUnit": "bara"
+      }
+    }
+  },
+  "generateVisualization": {
+    "arguments": {"vizJson": {"$example": "visualization/bar-chart"}}
+  },
+  "composeMultiServerWorkflow": {
+    "note": "Makes a plan only. This tool does not call other servers.",
+    "arguments": {
+      "compositionJson": {"action": "planComposition", "task": "Compare measured compressor data with a NeqSim model"}
+    }
+  },
+  "manageSecurity": {
+    "note": "Reads the status. The actions that change keys or settings need an administrator.",
+    "arguments": {"securityJson": {"action": "getStatus"}}
+  },
+  "manageState": {
+    "note": "Lists the saved states. To save one, first call manageSession to get a sessionId. To load one, use a filename from this list.",
+    "arguments": {"persistJson": {"action": "list"}}
+  },
+  "manageValidationProfile": {
+    "arguments": {"profileJson": {"action": "getStandardsForEquipment", "equipmentType": "separator"}}
+  },
+  "queryDataCatalog": {
+    "arguments": {"catalogJson": {"action": "getComponentProperties", "componentName": "methane"}}
+  },
+  "inspectApi": {
+    "arguments": {"className": "Compressor", "memberFilter": "setOutletPressure"}
+  },
+  "runCapability": {
+    "note": "Use action search with a query to find other methods.",
+    "arguments": {
+      "capabilityJson": {
+        "action": "invoke",
+        "className": "neqsim.thermo.util.sulfur.SulfurThermodynamics",
+        "methodName": "calculateVapourPressureBar",
+        "parameterTypes": ["double"],
+        "arguments": [717.76]
+      }
+    }
+  },
+  "sizeEquipment": {
+    "arguments": {"sizingJson": {"$example": "equipment-sizing/separator"}}
+  },
+  "designUtilities": {
+    "arguments": {
+      "utilityJson": {
+        "utilityType": "boiler",
+        "duties": [{"name": "Reboiler", "dutyKW": 8000}, {"name": "Heat tracing", "dutyKW": 2000}],
+        "boilerEfficiency": 0.88
+      }
+    }
+  },
+  "compareProcesses": {
+    "arguments": {"comparisonJson": {"$example": "comparison/two-cases"}}
+  },
+  "runRelief": {
+    "arguments": {
+      "reliefJson": {
+        "case": "gas",
+        "massFlowRate_kg_s": 10,
+        "setPressure_bara": 50,
+        "temperature_K": 320,
+        "molecularWeight_kg_mol": 0.0185,
+        "compressibility": 0.88,
+        "specificHeatRatio": 1.3,
+        "overpressureFraction": 0.1
+      }
+    }
+  },
+  "runLOPA": {
+    "arguments": {
+      "lopaJson": {
+        "scenario": "HP separator overpressure",
+        "initiatingEventFrequency_per_year": 0.1,
+        "targetFrequency_per_year": 1e-5,
+        "layers": [
+          {"name": "Pressure control and operator action", "pfd": 0.1},
+          {"name": "High-high pressure trip", "pfd": 0.01},
+          {"name": "Pressure safety valve", "pfd": 0.01}
+        ]
+      }
+    }
+  },
+  "runSIL": {
+    "arguments": {
+      "silJson": {
+        "name": "High-high pressure trip",
+        "claimedSIL": 2,
+        "architecture": "1oo1",
+        "proofTestInterval_hours": 8760,
+        "components": [
+          {"name": "Pressure transmitter", "type": "sensor", "lambdaDU_per_hr": 3e-7},
+          {"name": "Logic solver", "type": "logic", "pfd": 0.0001},
+          {"name": "Shutdown valve", "type": "finalElement", "lambdaDU_per_hr": 8e-7}
+        ]
+      }
+    }
+  },
+  "runRiskMatrix": {
+    "arguments": {
+      "riskJson": {
+        "events": [
+          {"name": "Compressor trip", "failuresPerYear": 2, "productionLossPercent": 30, "mitigation": "Spare parts in store"},
+          {"name": "Separator level control failure", "probabilityLevel": 2, "consequenceLevel": 3}
+        ]
+      }
+    }
+  },
+  "runFlareNetwork": {
+    "arguments": {
+      "flareJson": {
+        "heatDuty_MW": 200,
+        "flameHeight_m": 60,
+        "radiantFraction": 0.2,
+        "distances_m": [30, 60, 100, 150, 200]
+      }
+    }
+  },
+  "runHAZOP": {
+    "arguments": {"hazopJson": {"$example": "safety/hazop-study"}}
+  },
+  "runHazopScenario": {
+    "arguments": {"scenarioJson": {"$example": "safety/hazop-scenario"}}
+  },
+  "runBarrierRegister": {
+    "arguments": {"barrierJson": {"$example": "safety/barrier-register"}}
+  },
+  "runSafetySystemPerformance": {
+    "arguments": {"safetySystemJson": {"$example": "safety/safety-system-performance"}}
+  },
+  "runRootCauseAnalysis": {
+    "arguments": {"rcaJson": {"$example": "root-cause/compressor-high-vibration"}}
+  },
+  "manageIndustrialProfile": {
+    "note": "Reads the profiles. The action setActive needs an administrator token.",
+    "arguments": {"profileJson": {"action": "describe"}}
+  },
+  "getBenchmarkTrust": {
+    "arguments": {"trustJson": {"action": "getTool", "toolName": "runFlash"}}
+  },
+  "checkToolAccess": {
+    "arguments": {"toolName": "runProcess"}
+  },
+  "manageModel": {
+    "note": "Registers the model. Send the returned modelId as processJson in other tools instead of the whole definition.",
+    "arguments": {
+      "modelJson": {"action": "register", "name": "HP separation", "processJson": {"$example": "process/simple-separation"}}
+    }
+  }
+}

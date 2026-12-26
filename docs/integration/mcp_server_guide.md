@@ -422,14 +422,16 @@ are retained, and each database name appears once.
 
 ### 5. `getExample` — Example Templates
 
-Returns ready-to-use JSON templates for tools.
+Returns input that runs. With category `tool` and a tool name, the reply is
+`{"tool": ..., "arguments": {...}}`. Send `arguments` unchanged in `tools/call`, then change the
+values. A `note` tells which call must come first or next.
 
 **Parameters:**
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `category` | string | Yes | `flash`, `process`, `validation`, `safety`, or `tool` |
-| `name` | string | Yes | Example name (see table below) |
+| `category` | string | Yes | `tool`, or a category in the table below |
+| `name` | string | Yes | Tool name (`runPVT` or `run_pvt`), or example name (see table below) |
 
 **Available examples:**
 
@@ -445,7 +447,11 @@ Returns ready-to-use JSON templates for tools.
 | `validation` | `error-flash` | Deliberately invalid input |
 | `safety` | `hazop-study` | Simulation-backed HAZOP study template |
 | `safety` | `barrier-register` | Evidence-linked barrier register template |
-| `tool` | `<schema tool name>` | Canonical or contract-level starter for any advertised MCP tool |
+| `tool` | `<tool name>` | One runnable call for each MCP tool |
+
+The table shows a selection. See `neqsim://example-catalog` for all examples. An example in `flash`,
+`batch`, `property-table` or `phase-envelope` has the arguments of its tool. Other examples are the
+value of the one JSON argument of their tool, such as `processJson`.
 
 ### 6. `getSchema` — JSON Schemas
 
@@ -455,7 +461,7 @@ Returns JSON Schema (Draft 2020-12) definitions for tool inputs and outputs.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `toolName` | string | Yes | Schema-backed tool name, for example `run_flash`, `run_process`, `run_dynamic`, or `run_hazop` |
+| `toolName` | string | Yes | Tool name, for example `runFlash` or `run_flash` |
 | `schemaType` | string | Yes | `input` or `output` |
 
 Use `getCapabilities` or `neqsim://schema-catalog` to discover the full schema-backed tool list.

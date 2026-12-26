@@ -376,6 +376,11 @@ When `scanInput` is `null`, the stage reads the bound compressor margin and inle
 
 The application layer does not replace `AntiSurgeController` in every transient process model. For simple dynamic examples, `AntiSurgeController` can still be attached directly to the recycle valve. For studies that need stage coordination, startup states, hot/cold recycle split, diagnostics, speed runback, direct topology writeback, or commissioning evidence, the application layer provides the extra supervisory context.
 
+The commissioning checks use the bound compressor, or the design basis from `setDesignBasis` when no compressor is
+bound. "Surge margin" fails in surge and warns below the control margin. "Recycle response" is 3600 times the recycle
+volume divided by the recycle flow that is needed, or by the flow needed at the surge line when the compressor needs no
+recycle. When only a hot or only a cold recycle valve is bound, that valve gets the whole demand.
+
 Certification remains outside the open simulation model. `CompressorAntiSurgeApplication.getCertificationStatus()` returns `NOT_CERTIFIED_FOR_PROTECTION`; `runCommissioningChecks()` creates evidence useful for review and testing, but it does not certify the logic as a safety instrumented function or machinery protection package.
 
 ## Transactional Trial Steps

@@ -360,7 +360,7 @@ logger.info("Motor efficiency at 3000 rpm and 75% load: {}%", efficiency * 100.0
 
 ### SteamTurbineDriver
 
-Models steam turbine drivers with Willans line:
+Calculates the steam flow from the steam conditions and the design efficiency:
 
 <!-- optimization-example: 10 -->
 ```java
@@ -373,6 +373,17 @@ turbine.setExhaustPressure(4.0); // bara
 double steamFlow = turbine.getSteamConsumption(6000.0, turbine.getRatedSpeed());
 logger.info("Steam consumption at 6 MW: {} kg/hr", steamFlow);
 ```
+
+The example gives 54,187 kg/hr. The isentropic enthalpy drop from the IAPWS-IF97 steam tables is 528 kJ/kg, so a
+turbine without losses needs 6.82 kg/kWh. Dividing by the design efficiency gives 8.74 kg/kWh at rated power. At part
+load the steam flow follows a straight Willans line with 10% of the full-load flow at no load. This 10% is a default,
+not a property of your machine. Use `setWillansLineParameters(noLoadRate, incrementalRate)` when you have supplier
+data; the steam conditions and the design efficiency then no longer change the steam flow.
+
+With `TurbineType.EXTRACTION`, the inlet flow includes the extra steam that replaces the work lost by the extracted
+flow. Conditions that do not describe expanding steam, such as an exhaust pressure above the inlet pressure or an inlet
+below saturation, stop with an `IllegalArgumentException`. `getAvailablePower` and `getEfficiency` do not use the steam
+conditions.
 
 ---
 

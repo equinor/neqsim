@@ -357,7 +357,7 @@ public final class ComponentQuery {
    * @param b second string
    * @return the edit distance
    */
-  static int levenshteinDistance(String a, String b) {
+  public static int levenshteinDistance(String a, String b) {
     int lenA = a.length();
     int lenB = b.length();
     int[] prev = new int[lenB + 1];

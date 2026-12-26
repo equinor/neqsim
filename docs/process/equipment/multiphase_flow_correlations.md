@@ -16,7 +16,7 @@ flow. This page covers the three main correlations, when to use each, and code e
 
 ### Selection Guidelines
 
-- **Vertical oil/gas wells:** Hagedorn-Brown — validated for production tubing, good holdup prediction
+- **Vertical oil/gas wells:** Hagedorn-Brown for oil wells, `PipeGray` for gas and condensate wells
 - **Horizontal or inclined pipelines:** Beggs & Brill or Mukherjee-Brill
 - **All-inclination with flow patterns:** Mukherjee-Brill — provides flow pattern identification (stratified, slug, annular, bubble)
 - **Quick estimates / general pipelines:** Beggs & Brill — widest adoption, well understood limitations
@@ -27,17 +27,21 @@ The Hagedorn-Brown (1965) method is an empirical holdup correlation developed fo
 vertical wells. It does not predict flow patterns but uses dimensionless correlations
 to estimate liquid holdup as a function of flow rates, fluid properties, and pipe geometry.
 
-With gas, oil and water together, `PipeHagedornBrown` and `PipeGray` combine oil and water to one liquid: the volume
-flows are added, and density, viscosity and surface tension are weighted by volume. The model does not include the
-extra viscosity of an oil-water emulsion.
+The three charts are read with the polynomials in Guo, Lyons and Ghalambor (2007), and bubble flow uses the Griffith
+holdup. `PipeHagedornBrown` and `TubingPerformance` (`neqsim.process.equipment.pipeline`) use the same holdup.
+
+With gas, oil and water together, `PipeHagedornBrown`, `PipeGray` and `PipeMukherjeeAndBrill` combine oil and water to
+one liquid: the volume flows are added, and density, viscosity and surface tension are weighted by volume. The models do
+not include the extra viscosity of an oil-water emulsion.
 
 ### Pressure Gradient
 
 The total pressure gradient combines hydrostatic, friction, and acceleration terms:
 
-$$\frac{dP}{dL} = \frac{\rho_m g \sin\theta}{1 - \frac{\rho_m v_m v_{sg}}{P}} + \frac{f \rho_m v_m^2}{2 d}$$
+$$\frac{dP}{dL} = \frac{\rho_m g \sin\theta + \frac{f \rho_n v_m^2}{2 d}}{1 - \frac{\rho_m v_m v_{sg}}{P}}$$
 
-where $\rho_m$ is the mixture density based on the Hagedorn-Brown holdup, $v_m$ is the
+where $\rho_m$ is the mixture density based on the Hagedorn-Brown holdup, $\rho_n$ is the density without slip (the
+original method uses $\rho_n^2/\rho_m$ in the friction term), $v_m$ is the
 mixture velocity, $v_{sg}$ is the superficial gas velocity, and $f$ is the Moody friction factor.
 
 ### Usage
@@ -48,7 +52,7 @@ import neqsim.process.equipment.pipeline.PipeHagedornBrown;
 PipeHagedornBrown well = new PipeHagedornBrown("Production Tubing", feedStream);
 well.setLength(3000.0);     // 3000 m TVD
 well.setDiameter(0.1);      // 4-inch tubing
-well.setElevation(-3000.0);  // Vertical downward (production)
+well.setElevation(3000.0);  // Positive = upward (production)
 well.setNumberOfIncrements(50);
 well.setPipeWallRoughness(4.5e-5);
 well.run();
@@ -80,9 +84,9 @@ bound and reports the last computed segment through `getLiquidHoldup()`.
 
 For Mukherjee-Brill holdup, compare the final segment with the local gas and liquid
 velocity numbers. Horizontal and uphill flow share coefficients. Downhill flow
-uses separate stratified and non-stratified sets. In wet condensate with both
-oil and water present, this correlation uses gas and oil only. Treat the result
-as a two-phase screen. Beggs-Brill mixture viscosity profiles use cP.
+uses separate stratified and non-stratified sets. When oil and water are both
+present they are combined to one liquid, so separate oil and water layers are not
+described. Beggs-Brill mixture viscosity profiles use cP.
 
 
 ### Flow Patterns

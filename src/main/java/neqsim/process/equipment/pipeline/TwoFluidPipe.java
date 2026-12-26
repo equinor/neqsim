@@ -516,6 +516,9 @@ public class TwoFluidPipe extends Pipeline {
   /** Fluid-side heat transfer coefficient used at zero local throughput (W/(m²·K)). */
   private double stagnantInnerHeatTransferCoefficient = DEFAULT_STAGNANT_INNER_HEAT_TRANSFER_COEFFICIENT;
 
+  /** Mean velocity from which the fluid counts as flowing when U is split around the wall (m/s). */
+  private static final double FLOWING_VELOCITY = 0.1;
+
   /** Heat transfer coefficient profile along pipe (W/(m²·K)). */
   private double[] heatTransferProfile = null;
 
@@ -3452,9 +3455,9 @@ public class TwoFluidPipe extends Pipeline {
    * Calculate inner (fluid-side) heat transfer coefficient based on flow conditions.
    *
    * <p>
-   * Uses the configured stagnant coefficient at zero local face throughput, Dittus-Boelter for turbulent flow, and a
-   * constant Nusselt number for laminar flow. The stagnant coefficient is independent of the overall pipe-to-ambient
-   * coefficient used by the simple thermal model.
+   * Uses the configured stagnant coefficient at zero local face throughput, Dittus-Boelter for turbulent flow, and the
+   * larger of a constant Nusselt number and the stagnant coefficient for laminar flow. The stagnant coefficient is
+   * independent of the overall pipe-to-ambient coefficient used by the simple thermal model.
    * </p>
    *
    * @param massFlow Mass flow rate [kg/s]
@@ -3482,8 +3485,8 @@ public class TwoFluidPipe extends Pipeline {
     double Re = rho * velocity * diameter / mu;
 
     if (Re < 2300) {
-      // Laminar: Nu = 3.66
-      return 3.66 * k / diameter;
+      // Laminar: Nu = 3.66, but natural convection does not stop when the fluid moves slowly
+      return Math.max(3.66 * k / diameter, stagnantInnerHeatTransferCoefficient);
     } else {
       // Turbulent: Dittus-Boelter Nu = 0.023 * Re^0.8 * Pr^0.3 (cooling)
       double Nu = 0.023 * Math.pow(Re, 0.8) * Math.pow(Pr, 0.3);
@@ -3504,6 +3507,13 @@ public class TwoFluidPipe extends Pipeline {
    * change, because a weak film decouples the fluid from the wall while a strong outer path discharges the wall. The
    * equal split is kept as a fallback when the film coefficient is not at least twice the overall U, and when
    * {@link #setPhysicalWallFilmSplit(boolean)} is false.
+   * </p>
+   *
+   * <p>
+   * When the fluid is almost at rest, the whole of {@code 1/U} is placed outside the wall. The insulation does not
+   * change when the flow stops, and the wall, which holds most of the heat, then loses heat with the configured U.
+   * Between rest and {@link #FLOWING_VELOCITY} the change is gradual. This holds for an insulated line, where the film
+   * is at least 2.5 times U. Without insulation the film is a real part of U, and the split stays as for flow.
    * </p>
    *
    * @param cell zero-based cell index
@@ -3527,11 +3537,12 @@ public class TwoFluidPipe extends Pipeline {
     }
     if (physicalWallFilmSplit) {
       double film = sectionFilmCoefficient(sec);
-      if (Double.isFinite(film) && film > 2.0 * hOverall) {
-        double outer = diameterRatio / (1.0 / hOverall - 1.0 / film);
-        if (Double.isFinite(outer) && outer > 0.0) {
-          return new double[] {film, outer};
-        }
+      if (Double.isFinite(film)) {
+        double strongFilm = Math.max(film, 2.0 * hOverall);
+        double atRest = 1.0 - Math.min(1.0, sectionMeanVelocity(sec) / FLOWING_VELOCITY);
+        double insulated = Math.max(0.0, Math.min(1.0, 2.0 * (film / hOverall - 2.0)));
+        double outer = diameterRatio / (1.0 / hOverall - (1.0 - atRest * insulated) / strongFilm);
+        return new double[] {strongFilm, outer};
       }
     }
     return new double[] {2.0 * hOverall, 2.0 * hOverall * diameterRatio};
@@ -3547,8 +3558,8 @@ public class TwoFluidPipe extends Pipeline {
    * W/(m K) hydrocarbon liquid) and heat capacity (2200 and 2100 J/(kg K)). The value sets how closely the fluid
    * follows the wall node; for an insulated line it exceeds the overall U by one to two orders of magnitude, so the
    * Prandtl-number estimate has little effect on the result. It does not read the inlet stream, so a closed domain at
-   * rest is independent of a disconnected feed. At zero local throughput the configured stagnant coefficient is
-   * returned.
+   * rest is independent of a disconnected feed. The configured stagnant coefficient, which stands for natural
+   * convection, is the lowest value. Laminar flow alone would give a film far below it.
    * </p>
    *
    * @param sec the cell
@@ -3581,7 +3592,21 @@ public class TwoFluidPipe extends Pipeline {
     double reynolds = rho * velocity * diameter / mu;
     double nusselt = reynolds < 2300.0 ? 3.66 : 0.023 * Math.pow(reynolds, 0.8) * Math.pow(prandtl, 0.3);
     double film = nusselt * conductivity / diameter;
-    return Double.isFinite(film) && film > 0.0 ? film : stagnantInnerHeatTransferCoefficient;
+    return Double.isFinite(film) ? Math.max(film, stagnantInnerHeatTransferCoefficient)
+        : stagnantInnerHeatTransferCoefficient;
+  }
+
+  /**
+   * Mean velocity of the fluid in one cell, without a sign for each phase.
+   *
+   * @param sec the cell
+   * @return sum of the volume fraction and the absolute velocity of each phase in m/s
+   */
+  private static double sectionMeanVelocity(TwoFluidSection sec) {
+    double velocity = Math.max(0.0, sec.getGasHoldup()) * Math.abs(sec.getGasVelocity())
+        + Math.max(0.0, sec.getOilHoldup()) * Math.abs(sec.getOilVelocity())
+        + Math.max(0.0, sec.getWaterHoldup()) * Math.abs(sec.getWaterVelocity());
+    return Double.isFinite(velocity) ? velocity : 0.0;
   }
 
   /**
@@ -5127,14 +5152,16 @@ public class TwoFluidPipe extends Pipeline {
       double slugFriction = Double.NaN;
       if (unit.valid || unit.stratified) {
         double separated = separatedFrictionGradient(sec);
-        double bridging = 0.0;
-        if (unit.valid) {
-          double stratified = calculateStratifiedHoldupOLGA(vsG, vsL, rhoG, rhoL, muG, muL, sec.getSurfaceTension(),
-              diameter, sec.getInclination());
-          bridging = slugBridgingWeight(stratified, sec.getInclination());
-        }
-        slugFriction = bridging > 0.0 && !Double.isFinite(separated) ? unit.frictionGradient
-            : bridging * unit.frictionGradient + (1.0 - bridging) * separated;
+        double stratified = calculateStratifiedHoldupOLGA(vsG, vsL, rhoG, rhoL, muG, muL, sec.getSurfaceTension(),
+            diameter, sec.getInclination());
+        double bridging = slugBridgingWeight(stratified, sec.getInclination());
+        // A layer that can bridge the bore without developed slugs is elongated bubbles or short plugs.
+        // The phases are then mixed on the scale of the pipe, so the mixture friction above applies.
+        double mixture = fTP * rhoMix * vMix * vMix / (2.0 * diameter);
+        double developed = unit.valid ? developedSlugWeight(vMix, sec.getInclination()) : 0.0;
+        double bridged = developed > 0.0 ? developed * unit.frictionGradient + (1.0 - developed) * mixture : mixture;
+        slugFriction = bridging > 0.0 && !Double.isFinite(separated) ? bridged
+            : bridging * bridged + (1.0 - bridging) * separated;
       }
       if (Double.isFinite(slugFriction)) {
         // The slug share was charged the mixture friction above; replace it with the unit value.
@@ -5232,6 +5259,27 @@ public class TwoFluidPipe extends Pipeline {
     double lower = ANNULAR_FILM_BRIDGING_HOLDUP - SLUG_BRIDGING_BAND;
     double weight = (stratifiedHoldup - lower) / (2.0 * SLUG_BRIDGING_BAND);
     return Math.max(0.0, Math.min(1.0, weight));
+  }
+
+  /**
+   * Share of the slug friction that comes from the slug unit, and not from the mixture correlation.
+   *
+   * <p>
+   * On a flat line the unit counts only wall shear below a mixture Froude number of 2.3. For gas and oil that is 35 to
+   * 45 per cent below the correlations of Beggs and Brill, Friedel and Mueller-Steinhagen and Heck, which are made from
+   * measured data. The share follows the front loss of the unit: zero at 2.3 and one from 3.0. On a slope of more than
+   * 2 degrees the unit is used at all rates.
+   * </p>
+   *
+   * @param mixtureVelocity mixture velocity in m/s
+   * @param inclination inclination in radians
+   * @return share between zero and one
+   */
+  private double developedSlugWeight(double mixtureVelocity, double inclination) {
+    double froude = Math.abs(mixtureVelocity) / Math.sqrt(9.81 * diameter);
+    double onset = Math.max(0.0, Math.min(1.0, (froude - 2.3) / 0.7));
+    double slope = Math.min(1.0, Math.abs(Math.sin(inclination)) / 0.035);
+    return Math.max(onset, slope);
   }
 
   /**

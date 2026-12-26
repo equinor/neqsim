@@ -98,6 +98,12 @@ class ReservoirCouplingTest {
     assertEquals("success", result.get("status").getAsString(), result.toString());
     JsonObject data = result.getAsJsonObject("data");
     assertEquals(0, data.getAsJsonObject("waxCrossing").get("time_s").getAsDouble());
+    assertEquals("default", data.getAsJsonObject("pipeWall").get("thicknessSource").getAsString());
+    JsonObject thinWall = JsonParser.parseString(request).getAsJsonObject();
+    thinWall.addProperty("wallThickness_m", 0.01);
+    JsonObject thinData = JsonParser.parseString(neqsim.mcp.runners.FlowAssuranceRunner.run(thinWall.toString()))
+        .getAsJsonObject().getAsJsonObject("data");
+    assertEquals(0.01, thinData.getAsJsonObject("pipeWall").get("wallThickness_m").getAsDouble());
     assertEquals(5, data.getAsJsonArray("history").size());
     assertEquals(5, data.getAsJsonArray("sectionCrossings").size());
     JsonObject first = data.getAsJsonObject("waxCrossing");

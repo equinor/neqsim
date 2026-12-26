@@ -62,7 +62,7 @@
  *
  * <h2>Steam Turbine Driver</h2>
  * <p>
- * Models steam turbine with Willans line for steam consumption:
+ * Models steam consumption with the isentropic enthalpy drop from the steam tables and a Willans line for part load:
  * </p>
  * <ul>
  * <li>Inlet/exhaust pressure and temperature</li>
@@ -71,14 +71,12 @@
  * </ul>
  *
  * <pre>
- * SteamTurbineDriver turbine = new SteamTurbineDriver();
- * turbine.setRatedPower(8000.0); // 8 MW
+ * SteamTurbineDriver turbine = new SteamTurbineDriver(8000.0, 10000.0, 0.78); // kW, RPM, design efficiency
  * turbine.setInletPressure(40.0); // bara
- * turbine.setInletTemperature(673.15); // K
+ * turbine.setInletTemperature(400.0); // Celsius
  * turbine.setExhaustPressure(4.0); // bara
- * turbine.setIsentropicEfficiency(0.78);
  *
- * double steam = turbine.getSteamConsumption(6000.0); // At 6 MW
+ * double steam = turbine.getSteamConsumption(6000.0, 10000.0); // kg/hr at 6 MW and 10,000 RPM
  * </pre>
  *
  * <h2>Integration with Compressors</h2>

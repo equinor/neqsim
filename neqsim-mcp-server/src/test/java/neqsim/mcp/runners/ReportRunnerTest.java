@@ -162,7 +162,9 @@ class ReportRunnerTest {
 
   @Test
   void shippedExampleRuns() {
-    JsonObject report = JsonParser.parseString(ReportRunner.run(ExampleCatalog.getToolExample("generate_report")))
+    JsonObject arguments = JsonParser.parseString(ExampleCatalog.getToolExample("generate_report")).getAsJsonObject()
+        .getAsJsonObject("arguments");
+    JsonObject report = JsonParser.parseString(ReportRunner.run(arguments.get("reportJson").toString()))
         .getAsJsonObject();
     assertTrue(report.get("markdown").getAsString().contains("The power is below the 5 MW of the driver."));
   }

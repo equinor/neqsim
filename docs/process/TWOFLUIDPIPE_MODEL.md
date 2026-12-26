@@ -1268,6 +1268,14 @@ split and viscosity after a corrected interfacial tension changed the film solut
 Thin films retain the annular closure. These local closure changes require validation for the specific fluid,
 inclination, and rate range; they do not qualify transient severe-slug loads.
 
+The friction of an intermittent section depends on the mixture Froude number
+$Fr = U_M/\sqrt{gD}$, where $U_M$ is mixture velocity (m/s). On lines of less than about 2 degrees
+the mixture friction correlation applies below $Fr = 2.3$, the slug unit from $Fr = 3.0$, and a
+linear mix between them. On steeper lines the slug unit applies at all rates where it has slugs.
+For a light oil and gas at 80 bara in flat pipes of 0.10 to 0.40 m, the pressure gradient is 4 to
+10 % below Beggs and Brill up to $Fr = 2.3$ and 22 to 27 % below it at higher rates.
+Use the higher of the two for line sizing.
+
 New slug-unit models reduce slip at high mixture Froude number (transition 2.5–4.5), weighted
 by the squared cosine of inclination, and include an automatic share of front-mixing loss only
 near horizontal. `setSlugHighFroudeSlipReductionEnabled(false)` restores the original velocity
@@ -1710,11 +1718,17 @@ phase state using a laminar constant-Nusselt or turbulent Dittus–Boelter corre
 the remaining resistance outside the wall. Gas, oil, and water contribute their absolute local
 mass throughputs separately, so oil/water counterflow cannot cancel into an apparently stagnant
 liquid. This remains an approximate mixture film model using representative thermal conductivity
-and heat capacity; it does not resolve phase-specific wetting or natural convection. At zero
-local throughput, the configured stagnant inner coefficient is used.
+and heat capacity; it does not resolve phase-specific wetting or natural convection. The
+configured stagnant inner coefficient is the lowest value of the film, also in laminar flow.
 
-The estimated film is used only when it exceeds twice the overall $U$. Otherwise, or when
-`setPhysicalWallFilmSplit(false)` is selected, the two bore-referenced resistances are equal:
+After a shut-in the insulation is the same as before, and the steel wall holds most of the heat of a gas line.
+At rest, all of the resistance $1/U$ is therefore placed outside the wall: $h_o = U D/D_o$, with the film inside it. Up to a mean velocity
+of 0.1 m/s the split changes gradually to the one above. This is for insulated lines, where the film is at least 2.5
+times $U$. Between 2.0 and 2.5 times the change is also gradual, and below that the split is always as for flow. A shut-in line with much insulation then cools as one
+body, with the time constant $C/(U \pi D)$, where $C$ is the heat capacity of the steel and the fluid per metre.
+
+The film is never set below twice the overall $U$. When the estimate is lower, or when
+`setPhysicalWallFilmSplit(false)` is selected, the two bore-referenced resistances of a flowing line are equal:
 $h_f = 2U$ and $h_o = 2U D/D_o$. Both splits preserve the same steady overall heat loss, but
 predict different wall temperatures and transient time scales. Choose the split and stagnant
 coefficient against the fluid, insulation, and shutdown conditions being studied. This option
@@ -1783,8 +1797,8 @@ System.out.println(pipe.getThermalSummary());
 - **Closed-flow inner HTC**: `setStagnantInnerHeatTransferCoefficient(...)` controls the zero-throughput fluid-to-wall
   film coefficient independently. The default is 50 W/(m²·K), a pragmatic gas-rich shutdown assumption; set a
   case-specific value for the fluid inventory and natural-convection regime being studied.
-- **Flowing inner HTC**: Cells with local face throughput use the model's laminar constant-Nusselt or turbulent
-  Dittus-Boelter correlation instead of the stagnant value.
+- **Flowing inner HTC**: Cells with local face throughput use the model's turbulent Dittus-Boelter correlation, or in
+  laminar flow the larger of the constant-Nusselt correlation and the stagnant value.
 - **Transient response**: Backward-Euler radial conduction with thermal mass in each layer. The pipe includes
   fluid thermal inertia in the same tridiagonal solve, so a thin coating or small fluid inventory does not impose
   an explicit fluid/wall stability restriction. Advective and other non-wall sources retain their existing treatment.

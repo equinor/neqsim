@@ -62,6 +62,51 @@ public class TwoFluidPipeWallFilmSplitTest {
     return pipe;
   }
 
+  /**
+   * NeqSim-Colab issue 753: a shut-in gas line cools as one body of steel and gas with the insulation outside. The hand
+   * calculation is t = C / (U pi D) ln((60 - 4) / (20 - 4)), with C for 20 or 10 mm steel and the methane, per metre.
+   */
+  @Test
+  void shutInLineCoolsWithTheGivenHeatTransferCoefficient() {
+    double thick = checkCooldown(5.0, 0.02, 3, 0.02);
+    checkCooldown(20.0, 0.02, 3, 0.02);
+    double thin = checkCooldown(5.0, 0.01, 3, 0.02);
+    Assertions.assertTrue(thin < 0.65 * thick, "half the steel: " + thin + " against " + thick + " h");
+    Assertions.assertEquals(thick, checkCooldown(5.0, 0.02, 6, 0.01), 0.03 * thick, "finer mesh and time step");
+  }
+
+  private static double checkCooldown(double overallU, double wall, int sections, double stepPart) {
+    SystemInterface fluid = new SystemSrkEos(273.15 + 60.0, 100.0);
+    fluid.addComponent("methane", 1.0);
+    fluid.setMixingRule("classic");
+    Stream feed = new Stream("feed", fluid);
+    feed.setFlowRate(60.0, "kg/sec");
+    feed.run();
+    TwoFluidPipe pipe = new TwoFluidPipe("pipe", feed);
+    pipe.setLength(1500.0);
+    pipe.setDiameter(0.25);
+    pipe.setNumberOfSections(sections);
+    pipe.setSurfaceTemperature(4.0, "C");
+    pipe.setHeatTransferCoefficient(overallU);
+    pipe.setWallProperties(wall, 7850.0, 500.0);
+    pipe.run();
+    pipe.setEnableCoupledPressureMomentum(true);
+    pipe.closeInlet();
+    pipe.closeOutlet();
+    double steel = Math.PI * wall * (0.25 + wall) * 7850.0 * 500.0;
+    double gas = Math.PI * 0.25 * 0.25 / 4.0 * feed.getFluid().getDensity("kg/m3") * feed.getFluid().getCp("J/kgK");
+    double start = pipe.getTemperatureProfile()[0];
+    double hand = (steel + gas) / (overallU * Math.PI * 0.25) * Math.log((start - 277.15) / 16.0) / 3600.0;
+    double step = stepPart * hand * 3600.0;
+    double hours = 0.0;
+    while (pipe.getTemperatureProfile()[0] > 293.15 && hours < 3.0 * hand) {
+      pipe.runTransient(step, java.util.UUID.randomUUID());
+      hours += step / 3600.0;
+    }
+    Assertions.assertEquals(hand, hours, 0.12 * hand, "time to 20 C with U = " + overallU + " and wall " + wall);
+    return hours;
+  }
+
   private static double outletTemperatureC(TwoFluidPipe pipe) {
     double[] profile = pipe.getTemperatureProfile();
     return profile[profile.length - 1] - 273.15;
