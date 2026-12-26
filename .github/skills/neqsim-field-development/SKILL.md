@@ -119,8 +119,10 @@ for (FieldConcept concept : Arrays.asList(tieback, platform)) {
 System.out.println(FieldDevelopmentWorkflow.generateComparisonReport(cases));
 ```
 
-`BatchConceptRunner` gives scores for cost, technology and emissions. Its score does not use production or value, so do
-not use it alone to recommend a concept.
+`BatchConceptRunner` gives scores for value, technology and emissions. Give it prices, so that the economic score uses net
+present value before tax: `new BatchConceptRunner(new ConceptEvaluator().setPrices(0.30, 75.0))` (USD/Sm3 gas, USD/bbl
+oil). Without prices the score uses cost per produced barrel of oil equivalent. Concepts without wells, rate or volume
+are not ranked, see `getNotRankedResults()`. For a decision, compare after-tax values from `FieldDevelopmentWorkflow`.
 
 ### Physically Coupled Lifetime Comparison
 
@@ -332,28 +334,46 @@ Map<String, Double> duong = DeclineCurveAnalysis.fitDuong(t, q);     // q1, a, m
 ### Production Scheduling
 
 ```java
-FieldProductionScheduler scheduler = new FieldProductionScheduler();
-scheduler.setNumberOfWells(6);
-scheduler.setDrillingInterval(6);      // months between wells
-scheduler.setFirstOil(2027);
-scheduler.setWellProductivity(5000.0); // boe/d/well
-scheduler.setDeclineRate(0.12);
-scheduler.setFacilityCapacity(28000.0);  // boe/d plateau constraint
-double[][] schedule = scheduler.generateSchedule(25);
+// reservoir: a SimpleReservoir whose producers have their potential rate, for example
+// StreamInterface well = reservoir.addGasProducer("G-1"); well.setFlowRate(10.0, "MSm3/day");
+FieldProductionScheduler scheduler = new FieldProductionScheduler("Offshore field");
+scheduler.addReservoir(reservoir);
+scheduler.setFacility(facility);                 // optional, built on the producer streams
+scheduler.setPlateauRate(5.0, "MSm3/day");       // gas
+scheduler.setPlateauDuration(3.0, "years");      // without a duration the plateau is not used
+scheduler.setMinimumRate(0.5, "MSm3/day");
+scheduler.setLowPressureLimit(50.0);             // bara
+
+FieldProductionScheduler.ProductionSchedule schedule =
+    scheduler.generateSchedule(LocalDate.of(2027, 1, 1), 20.0, 91.25); // years, days per step
+double gas = schedule.getCumulativeGas("GSm3");
+String limit = schedule.getSteps().get(0).getLimitingFactor(); // Reservoir, Plateau, Facility: ...
+String end = schedule.getEndReason();
 ```
+
+The reported rates are the rates that leave the reservoir. When a unit in the facility is above its capacity, all
+gas and oil producers are reduced by the same factor until the highest utilization is 1, and the unit is named in
+`getLimitingFactor()`. The facility must receive the producer streams; otherwise `generateSchedule` throws. The
+forecast changes the reservoir, so use a new `SimpleReservoir` for each case. The well potential does not fall with
+the pressure. `getDiscountedOperatingCashFlow()` has no investment and no tax; use `CashFlowEngine` for NPV.
 
 ### Well Scheduling
 
 ```java
-WellScheduler wellScheduler = new WellScheduler();
-wellScheduler.setDrillingDaysPerWell(45);
-wellScheduler.setCompletionDaysPerWell(25);
-wellScheduler.setMobDemobDays(30);
-wellScheduler.setRigs(1);
-wellScheduler.setWells(6);
-wellScheduler.setStartDate(2026, 1);
-List<WellSchedule> schedule = wellScheduler.generate();
+WellScheduler wells = new WellScheduler();
+wells.addWell("G-1", 4.0e6, "Sm3/day");          // the name of the producer, and its potential
+WellScheduler.WellRecord newWell = wells.addWell("G-2", 4.0e6, "Sm3/day");
+newWell.setStatus(WellScheduler.WellStatus.DRILLING, LocalDate.of(2027, 1, 1));
+newWell.setStatus(WellScheduler.WellStatus.PRODUCING, LocalDate.of(2027, 7, 1));
+wells.scheduleIntervention(WellScheduler.Intervention.builder("G-1")
+    .type(WellScheduler.InterventionType.COILED_TUBING)
+    .startDate(LocalDate.of(2028, 6, 1)).durationDays(14).expectedGain(0.10).build());
+
+scheduler.setWellScheduler(wells);               // before generateSchedule
 ```
+
+Days without production are averaged over the time step, and the gain counts from the day after the intervention.
+`WellScheduler` does not plan rigs or drilling days: give the dates yourself.
 
 ---
 

@@ -22,6 +22,36 @@ class NetworkRouteTest {
     assertTrue(result.contains("INVALID_WELL_NETWORK"), result);
   }
 
+  /** A network where an element did not use its selected model is not reported as passed (NeqSim-Colab issue 676). */
+  @Test
+  void hydraulicFallbackGivesAWarningVerdict() {
+    // Lift gas is taken from the produced gas, and this oil has none at the injection point.
+    String input = JsonParser.parseString("{'fluid':{'temperature_C':80,'pressure_bara':100,"
+        + "'components':{'n-heptane':0.4,'nC10':0.6}},'settings':{'maxIterations':200},'nodes':["
+        + "{'name':'R','type':'source','pressure_bara':300},{'name':'BH','type':'junction'},"
+        + "{'name':'WH','type':'sink','pressure_bara':20}],'elements':["
+        + "{'name':'ipr','type':'wellIPR','from':'R','to':'BH','productivityIndex_kg_s_bar':0.2},"
+        + "{'name':'tub','type':'tubing','from':'BH','to':'WH','length_m':2500,'diameter_m':0.1,"
+        + "'model':'BEGGS_BRILL','gasLiftRate_kg_hr':1000}]}").toString();
+    String result = ProcessRunner.validateAndRun(input);
+    JsonObject reply = JsonParser.parseString(result).getAsJsonObject();
+    assertTrue(result.contains("TUBING_BEGGS_BRILL_FALLBACK_SIMPLIFIED"), result);
+    assertEquals("warning", reply.getAsJsonObject("qualityGate").get("verdict").getAsString(), result);
+  }
+
+  /** The tubing fields are in the input schema. */
+  @Test
+  void schemaDescribesTheTubingFields() {
+    JsonObject fields = JsonParser.parseString(SchemaCatalog.getSchema("well_network", "input")).getAsJsonObject()
+        .getAsJsonObject("properties").getAsJsonObject("elements").getAsJsonObject("items")
+        .getAsJsonObject("properties");
+    assertEquals(6, fields.getAsJsonObject("model").getAsJsonArray("enum").size());
+    for (String name : new String[] {"model", "inclination_deg", "vfpTable", "gasLiftRate_kg_hr", "gasLiftRate_Sm3_day",
+        "gasLiftDepth_m"}) {
+      assertTrue(fields.getAsJsonObject(name).has("description"), name);
+    }
+  }
+
   /** Run every network example through the server's public runner. */
   @Test
   void networkExamples() {

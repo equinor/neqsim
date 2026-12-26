@@ -4,6 +4,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import com.google.gson.GsonBuilder;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import neqsim.process.mechanicaldesign.reactor.ReactionChamberMechanicalDesign;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.Stream;
@@ -26,6 +28,9 @@ import neqsim.thermo.system.SystemInterface;
 public class AutothermalReformer extends TwoPortEquipment {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /** Logger object. */
+  private static final Logger logger = LogManager.getLogger(AutothermalReformer.class);
 
   /** Mechanical design basis and latest result. */
   private ReactionChamberMechanicalDesign mechanicalDesign;
@@ -76,8 +81,8 @@ public class AutothermalReformer extends TwoPortEquipment {
   /** Burner zone used by the last run. */
   private transient SyngasBurnerZone burnerZone;
 
-  /** Reforming-zone Gibbs reactor used by the last run. */
-  private transient GibbsReactor reformingReactor;
+  /** Whether the equilibrium of the latest run converged. */
+  private boolean converged;
 
   /**
    * Creates an autothermal reformer.
@@ -204,9 +209,19 @@ public class AutothermalReformer extends TwoPortEquipment {
     return burnerZone;
   }
 
+  /**
+   * Tells whether the equilibrium of the latest run converged.
+   *
+   * @return true when the composition and the temperature can be used
+   */
+  public boolean hasConverged() {
+    return converged;
+  }
+
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    converged = false;
     SystemInterface controlledFeed = getInletStream().getThermoSystem().clone();
     HydrogenProductionUtils.ensureSyngasComponents(controlledFeed);
     if (ratioControlEnabled) {
@@ -222,22 +237,24 @@ public class AutothermalReformer extends TwoPortEquipment {
     burnerZone.setOxygenToCarbonEnvelope(0.45, 0.80);
     burnerZone.run(id);
 
-    StreamInterface reformingFeed = burnerZone.getOutletStream();
+    // Without heat exchange, the gas from the burner zone is already at the equilibrium of the whole reactor.
+    SystemInterface outletSystem = burnerZone.getOutletStream().getThermoSystem().clone();
+    converged = true;
     if (isothermalReformingZone) {
-      SystemInterface reformingSystem = reformingFeed.getThermoSystem().clone();
+      SystemInterface reformingSystem = outletSystem.clone();
       reformingSystem.setTemperature(reformingTemperatureK);
       reformingSystem.init(3);
-      reformingFeed = new Stream(getName() + " reforming feed", reformingSystem);
+      Stream reformingFeed = new Stream(getName() + " reforming feed", reformingSystem);
       reformingFeed.run(id);
+      GibbsReactor reformingReactor = HydrogenProductionUtils.createSyngasGibbsReactor(
+          getName() + " catalytic equilibrium", reformingFeed, GibbsReactor.EnergyMode.ISOTHERMAL);
+      reformingReactor.run(id);
+      outletSystem = reformingReactor.getOutletStream().getThermoSystem().clone();
+      converged = reformingReactor.hasConverged();
+      if (!converged) {
+        logger.warn("{}: the reforming zone did not converge. Do not use the composition", getName());
+      }
     }
-
-    GibbsReactor.EnergyMode energyMode = isothermalReformingZone ? GibbsReactor.EnergyMode.ISOTHERMAL
-        : GibbsReactor.EnergyMode.ADIABATIC;
-    reformingReactor = HydrogenProductionUtils.createSyngasGibbsReactor(getName() + " catalytic equilibrium",
-        reformingFeed, energyMode);
-    reformingReactor.run(id);
-
-    SystemInterface outletSystem = reformingReactor.getOutletStream().getThermoSystem().clone();
     outletSystem.init(3);
     methaneConversion = HydrogenProductionUtils.calculateMethaneConversion(controlledFeed, outletSystem);
     drySyngasLhvMjPerNm3 = HydrogenProductionUtils.estimateDrySyngasLhvMjPerNm3(outletSystem);
@@ -257,6 +274,7 @@ public class AutothermalReformer extends TwoPortEquipment {
     Map<String, Object> results = new LinkedHashMap<String, Object>();
     results.put("oxygenToCarbonRatio", oxygenToCarbonRatio);
     results.put("steamToCarbonRatio", steamToCarbonRatio);
+    results.put("converged", converged);
     results.put("methaneConversion", methaneConversion);
     results.put("sootRiskIndex", sootRiskIndex);
     results.put("drySyngasLhvMjPerNm3", drySyngasLhvMjPerNm3);

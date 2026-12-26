@@ -64,12 +64,13 @@ The Pedersen Corresponding States method uses methane as a reference fluid with 
 
 **Class:** `PFCTConductivityMethodMod86`
 
-For a pure subcritical hydrocarbon with the standard SRK equation of state, PFCT
-uses the denser methane root when the solved molar volume is below the SRK
-critical volume. The scaled methane state can cross saturation before the target
-fluid boils. For example, at 20 bara propane retains liquid conductivity and
-viscosity at 53 °C, even if its phase label reads `gas`. The root selection
-does not change the flash or the phase label.
+The scaled methane state can cross saturation before the target fluid boils.
+PFCT therefore takes the methane root on the same side as the solved phase, for
+every equation of state and for mixtures. The phase counts as a liquid when its
+molar volume is below the mole-weighted sum of the SRK critical volumes. For
+example, at 20 bara propane retains liquid conductivity and viscosity at 53 °C,
+even if its phase label reads `gas`. The root selection does not change the flash
+or the phase label.
 
 **Principle:**
 Uses corresponding states with methane as reference:
@@ -86,11 +87,34 @@ $$T_0 = T \cdot \frac{T_{c,ref}}{T_{c,mix}} \cdot \frac{\alpha_0}{\alpha_{mix}}$
 
 $$P_0 = P \cdot \frac{P_{c,ref}}{P_{c,mix}} \cdot \frac{\alpha_0}{\alpha_{mix}}$$
 
+**Range of the methane equations.** Light gases are scaled to methane at a high temperature: nitrogen at
+400 °C to about 1,000 K. The equations for methane do not hold there. NeqSim therefore takes the
+dilute-gas part from the [Chung method](#chung-method) when $T_0$ is above 500 K, or when the gas has 10 mol% hydrogen
+or more. The change is gradual from 400 K and from zero hydrogen. The effect of pressure still comes
+from the methane equations. Hydrogen dissolved in a liquid is not affected.
+
+Difference from CoolProp at 1 bara. For mixtures, the pure-gas values are combined with the Wassiljewa
+equation, which adds an uncertainty of a few percent.
+
+| Gas | Temperature | Difference |
+|---|---|---|
+| Nitrogen, 1 to 200 bara | 25 to 400 °C | up to 4 % |
+| Air | 25 to 600 °C | up to 4 % |
+| Methane, 1 to 100 bara | 25 to 500 °C | -5 to +4 % |
+| Natural gas with 85 % methane | 25 to 300 °C | up to 3 % |
+| Flue gas with 8 % water and 4 % CO₂ | 200 to 600 °C | up to 5 % |
+| 5 to 50 % hydrogen in methane | 25 to 150 °C | up to 4 % |
+| 90 to 95 % hydrogen in methane | 25 to 150 °C | -7 to -10 % |
+| 75 % hydrogen in nitrogen | 25 to 400 °C | -7 to -10 % |
+| Ethane | 25 °C | +16 % |
+
+A warning is logged if a method gives a negative conductivity. The value is then replaced with 1e-5 W/(m·K).
+
 **Applicable phases:** Gas, Oil
 
 **Best for:**
 - Petroleum mixtures
-- Wide pressure-temperature ranges
+- Hot gas, and gas with hydrogen
 - Systems with characterized fractions
 
 **Usage:**
@@ -313,7 +337,7 @@ See the [method audit](method_alignment_audit) for frozen equation values and ex
 | Liquid hydrocarbons | PFCT | Check against liquid data for the fluid and state |
 | Simple liquid mixtures | polynom | Uses database parameters |
 | Pure CO₂ | CO2Model | Rejects mixtures; validate extrapolation |
-| Wide P-T range | PFCT | Robust extrapolation |
+| Hot gas, gas with hydrogen | PFCT | Dilute part from Chung, see the range above |
 | Polar systems | Chung | Includes polar corrections |
 
 Additional implemented keys are `friction theory`, `WaterModel`, and `H2Model`.

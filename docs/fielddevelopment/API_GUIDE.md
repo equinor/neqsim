@@ -188,9 +188,11 @@ Use the exact getters on `ConceptKPIs`:
 | Screening disposition | `getFlowAssuranceOverall()`, `getSafetyLevel()` | enums |
 | Messages | `getNotes()`, `getWarnings()` | defensive-copy maps |
 
-`ConceptEvaluator` does not currently populate `getNpv10MUSD()` or `getBreakEvenOilPriceUSD()`. A zero returned by
-those getters is not an economic result. Use the lifecycle/economics workflows and document prices, tax, exchange
-rate, discount date, CAPEX schedule, and uncertainty basis before ranking on NPV or breakeven price.
+`getNpv10MUSD()` is a simple value before tax at 10 % discount rate. It is `NaN` until prices are given with
+`new ConceptEvaluator().setPrices(gasUsdPerSm3, oilUsdPerBbl)`. `ConceptEvaluator` does not populate
+`getBreakEvenOilPriceUSD()`, so a zero there is not an economic result. Use the lifecycle/economics workflows and
+document prices, tax, exchange rate, discount date, CAPEX schedule, and uncertainty basis before a decision on NPV or
+breakeven price.
 
 ### Reduced-fidelity screening
 

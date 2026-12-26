@@ -241,7 +241,7 @@ public class NeqSimTools {
    * @return screened points and feasibility
    */
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
-  @Tool(description = "Evaluate a canonical single-area process model with constraints [{path: unit name, outletIndex, method, min and/or max as numbers, optional unit such as kPa}]. Limits are in the given unit, otherwise in the unit of the method. Use readOnly: true instead of a limit to only read a value. Unknown fields are refused. Methods TVP37_8Bara, VPCR4_37_8Bara, CCT_C, CCB_bara, CO2_molPct, ISO6976_WI_MJ_m3_0_15, HCdew_C and waterDew_C. Dew points require pressureBara. Bounded screening only: this does not validate model or property accuracy, contractual specifications, safe operating limits, plant authority, or accountable engineering approval.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "checkProductSpecs", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true))
+  @Tool(description = "Evaluate a canonical single-area process model with constraints [{path: unit name, outletIndex, method, min and/or max as numbers, optional unit such as kPa}]. Limits are in the given unit, otherwise in the unit of the method. Use readOnly: true instead of a limit to only read a value. Unknown fields are refused. Methods TVP37_8Bara, VPCR4_37_8Bara, CCT_C, CCB_bara, CO2_molPct, ISO6976_WI_MJ_m3_0_15, HCdew_C and waterDew_C. Dew points require pressureBara. Published limits can be selected with specification: {set: easeeGasH or northDakotaCrude, path: unit name}. The reply has onSpec and specificationTable with pass or fail for each limit. status is error only when the product could not be calculated. Bounded screening only: this does not validate model or property accuracy, contractual specifications, safe operating limits, plant authority, or accountable engineering approval.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "checkProductSpecs", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = true))
   public String checkProductSpecs(
       @ToolArg(description = "JSON object containing model and study parameters") String studyJson) {
     String blocked = enforceToolAccess("checkProductSpecs");
@@ -720,7 +720,8 @@ public class NeqSimTools {
   public String runOperationalStudy(
       @ToolArg(description = "JSON with 'action'. For validateTagMap/applyFieldData/runScenario: "
           + "include 'processJson' plus optional 'tagBindings' and 'fieldData'. Scenario actions "
-          + "support SET_VARIABLE, SET_VALVE_OPENING, APPLY_FIELD_INPUTS, RUN_STEADY_STATE, and "
+          + "support SET_VARIABLE, SET_VALVE_OPENING (add sizeCvFromBaseCase true for a valve that has a "
+          + "given outlet pressure and no Cv), APPLY_FIELD_INPUTS, RUN_STEADY_STATE, and "
           + "RUN_TRANSIENT. For runEvidencePackage, include optional scenarios, evidenceReferences, "
           + "assumptions, and benchmarkToleranceFraction. For controller response: include setPoint, "
           + "timeSeconds, processValue, controllerOutput, outputMin, outputMax, and "

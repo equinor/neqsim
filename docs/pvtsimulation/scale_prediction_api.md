@@ -8,8 +8,8 @@ NeqSim provides the following approaches for mineral scale prediction.
 1. **Rigorous EOS-based** (`CheckScalePotential`) — Uses Electrolyte CPA or Pitzer activity coefficients from a full thermodynamic flash. Best accuracy, requires complete fluid definition.
 2. **High-salinity standalone** (`PitzerScaleActivityModel` + `MultiMineralScaleEquilibrium`) — Uses published binary
    Pitzer parameters and coupled shared-ion precipitation for NaCl-dominated brines.
-3. **Empirical standalone** (`ScalePredictionCalculator`) — Uses Davies equation with ion pairing corrections. Fast
-   dilute-brine screening, needs only water analysis data.
+3. **Empirical standalone** (`ScalePredictionCalculator`) — Uses the Davies equation with ion pairs in
+   fresh water, and the Pitzer model from an ionic strength of 0.5 mol/L. Needs only water analysis data.
 4. **Reactive brine equilibrium** (`MultiMineralScaleEquilibrium.setReactiveBrineModel`) — Recalculates dissolved
    species as calcite, gypsum and anhydrite compete. Both electrolyte CPA-MM and full Pitzer support this fixed-pH
    route. The inputs include solvent kg per initial litre, analytical chloride and total dissolved inorganic carbon.
@@ -110,8 +110,8 @@ calc.setCalciumConcentration(400.0);     // mg/L
 calc.setBariumConcentration(10.0);       // mg/L
 calc.setStrontiumConcentration(5.0);     // mg/L
 calc.setIronConcentration(2.0);          // mg/L
-calc.setMagnesiumConcentration(1300.0);  // mg/L (for ion pairing)
-calc.setSodiumConcentration(11000.0);    // mg/L (for ion pairing)
+calc.setMagnesiumConcentration(1300.0);  // mg/L (for the activity of the ions)
+calc.setSodiumConcentration(11000.0);    // mg/L (for the activity of the ions)
 calc.setBicarbonateConcentration(150.0); // mg/L
 calc.setSulphateConcentration(10.0);     // mg/L
 calc.setTotalDissolvedSolids(35000.0);   // mg/L
@@ -170,7 +170,11 @@ Where $\Delta V^\circ$ (cm³/mol) values are: CaCO3 = -58.4, BaSO4 = -46.4, SrSO
 
 ### Ion Pairing
 
-Six aqueous ion pairs are modelled with association constants (25°C):
+Below an ionic strength of 0.5 mol/L, six aqueous ion pairs are modelled with association constants (25°C). From
+0.5 mol/L the Pitzer model takes over, and the interactions are part of its parameters. See
+[salty water](../chemistry/electrolyte_scale.md#salty-water) for the limits and a comparison with PHREEQC. When sodium and
+magnesium are not given, the salt up to the total dissolved solids is counted as NaCl. `getActivityModelName()` and
+`getActivityWarnings()` tell which model was used.
 
 | Ion Pair | $\log_{10} K_{assoc}$ | Effect |
 |----------|----------------------|--------|
@@ -915,13 +919,13 @@ accuracy. [PHREEQC 2, Example 2](https://wwwbrr.cr.usgs.gov/projects/GWC_coupled
 
 ## Comparison of thermodynamic routes
 
-| Feature | Davies standalone | Pitzer binary + coupled solids | Electrolyte EOS / full Pitzer |
+| Feature | Standalone calculator | Pitzer binary + coupled solids | Electrolyte EOS / full Pitzer |
 |---------|--------------------|--------------------------------|-------------------------------|
-| Activity coefficients | Charge-based Davies | Ion-specific binary Pitzer | Full fluid speciation/model |
-| Ion pairing | 6 explicit pairs | 6 pairs plus trace-ion activity mapping | Thermodynamic phase model |
+| Activity coefficients | Davies, or Pitzer from 0.5 mol/L | Ion-specific binary Pitzer | Full fluid speciation/model |
+| Ion pairing | 6 explicit pairs, only in fresh water | 6 pairs plus trace-ion activity mapping | Thermodynamic phase model |
 | Input | Water analysis | Water analysis + salinity/molality | Full fluid definition |
-| Best for | Dilute screening | NaCl-dominated oilfield-brine screening | Detailed design, complex brines |
-| Ionic strength | Approximately <=0.5 mol/kg | Validated against NaCl data to 6 mol/kg | Model/database dependent |
+| Best for | Screening from a water analysis | NaCl-dominated oilfield-brine screening | Detailed design, complex brines |
+| Ionic strength | Checked against PHREEQC up to 3 mol/L | Validated against NaCl data to 6 mol/kg | Model/database dependent |
 
 See [High-Salinity Mineral Scale and Production-Chemical Validation](mineral_scale_chemical_treatment_validation.md)
 for published-data errors, treatment scenarios and limitations.

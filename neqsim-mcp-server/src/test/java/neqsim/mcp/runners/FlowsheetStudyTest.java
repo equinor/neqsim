@@ -69,6 +69,51 @@ class FlowsheetStudyTest {
         .getAsJsonObject("best").get("objective").getAsDouble());
   }
 
+  private static final String SEPARATOR = "{model:{fluid:{model:'SRK',temperature:303.15,pressure:30,"
+      + "mixingRule:'classic',components:{nitrogen:0.5,CO2:2,methane:80,ethane:8,propane:5,'n-butane':2,'n-hexane':2.5}},"
+      + "process:[{type:'Stream',name:'feed',properties:{flowRate:[1000,'kg/hr']}},"
+      + "{type:'Separator',name:'S',inlet:'feed'}]},";
+
+  private static JsonObject separatorStudy(String fields) {
+    return JsonParser.parseString(FlowsheetStudy.run(SEPARATOR + fields + "}")).getAsJsonObject();
+  }
+
+  /** NeqSim-Colab issue 647: a gas off specification is a successful check with one row for each limit. */
+  @Test
+  void tellsWhichLimitsTheProductBreaks() {
+    JsonObject result = separatorStudy("constraints:[{path:'S',method:'ISO6976_WI_MJ_m3_0_15',min:47,max:53},"
+        + "{path:'S',method:'HCdew_C',pressureBara:50,max:0,name:'Dew point'},{path:'S',method:'CO2_molPct',max:2.5}]");
+    assertEquals("success", result.get("status").getAsString(), result.toString());
+    assertFalse(result.get("onSpec").getAsBoolean());
+    assertFalse(result.has("error") || result.has("best"));
+    String[] expected = {"fail", "fail", "pass"};
+    for (int i = 0; i < 3; i++) {
+      JsonObject row = result.getAsJsonArray("specificationTable").get(i).getAsJsonObject();
+      assertEquals(expected[i], row.get("result").getAsString(), row.toString());
+      assertEquals("pass".equals(expected[i]), row.get("margin").getAsDouble() >= 0.0);
+    }
+    assertTrue(separatorStudy("constraints:[{path:'S',method:'CO2_molPct',max:2.5}]").get("onSpec").getAsBoolean());
+    JsonObject unknown = separatorStudy("constraints:[{path:'Sep',method:'CO2_molPct',max:2.5}]");
+    assertEquals("error", unknown.get("status").getAsString());
+    assertTrue(unknown.get("reason").getAsString().contains("Unknown unit Sep"));
+    assertFalse(unknown.has("onSpec"));
+  }
+
+  /** Published limits are selected by name, and a set that can not be used is refused. */
+  @Test
+  void checksAgainstPublishedLimits() {
+    JsonObject result = separatorStudy("specification:{set:'easeeGasH',path:'S',leaveOut:['waterDew_C']}");
+    assertEquals("success", result.get("status").getAsString(), result.toString());
+    assertEquals(3, result.getAsJsonArray("specificationTable").size());
+    assertFalse(result.get("onSpec").getAsBoolean());
+    assertTrue(result.getAsJsonArray("specificationTable").get(0).getAsJsonObject().get("source").getAsString()
+        .contains("ISO 13686"));
+    assertEquals("fail",
+        result.getAsJsonArray("specificationTable").get(2).getAsJsonObject().get("result").getAsString());
+    assertTrue(refusal("specification:{set:'easyGas',path:'S'}").contains("easeeGasH"));
+    assertTrue(refusal("specification:{set:'easeeGasH',unit:'S'}").contains("Allowed fields"));
+  }
+
   /** Missing prices and off-spec points must not become an optimum. */
   @Test
   void rejects() {
@@ -300,7 +345,8 @@ class FlowsheetStudyTest {
   @CsvSource({"1.0, bara, 1.0", "100, kPa, 100", "14.5038, psia, 14.5038", "0.1, MPa, 0.1"})
   void convertsPressureLimits(double limit, String unit, double unitsPerBar) {
     JsonObject result = check("max:" + limit + ",unit:'" + unit + "'");
-    assertEquals("error", result.get("status").getAsString());
+    assertEquals("success", result.get("status").getAsString());
+    assertFalse(result.get("onSpec").getAsBoolean());
     JsonObject reading = reading(result);
     assertEquals(unit, reading.get("unit").getAsString());
     assertEquals(1.09 * unitsPerBar, reading.get("value").getAsDouble(), 0.001 * unitsPerBar);

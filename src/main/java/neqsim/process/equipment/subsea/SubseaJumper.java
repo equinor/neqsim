@@ -5,6 +5,7 @@ import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.mechanicaldesign.subsea.SubseaJumperMechanicalDesign;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * Subsea Jumper equipment class.
@@ -280,11 +281,14 @@ public class SubseaJumper extends TwoPortEquipment {
     // Clone inlet fluid
     SystemInterface outFluid = inStream.getFluid().clone();
 
-    // Calculate pressure drop through jumper
-    double pressureDrop = calculatePressureDrop();
-    double outPressure = outFluid.getPressure() - pressureDrop;
-    if (outPressure > 0) {
-      outFluid.setPressure(outPressure);
+    // Friction in segments, so that long pipes have the density at the local pressure.
+    int segments = (int) Math.max(1, Math.min(50, Math.ceil(length / 100.0)));
+    ThermodynamicOperations operations = new ThermodynamicOperations(outFluid);
+    for (int i = 0; i < segments; i++) {
+      outFluid.initProperties();
+      double drop = calculatePressureDrop(outFluid, length / segments, i == segments - 1);
+      SubseaPipeHydraulics.subtractPressureDrop(outFluid, drop, getName());
+      operations.TPflash();
     }
 
     // Set outlet
@@ -295,51 +299,55 @@ public class SubseaJumper extends TwoPortEquipment {
   /**
    * Calculate pressure drop through jumper.
    *
+   * @param fluid fluid at the inlet of the segment, with initialized properties
+   * @param segmentLength length of the segment in m
+   * @param last true for the last segment, which has the local losses
    * @return pressure drop in bar
    */
-  private double calculatePressureDrop() {
+  private double calculatePressureDrop(SystemInterface fluid, double segmentLength, boolean last) {
     // Simplified calculation - in reality would use detailed hydraulics
     double frictionDrop = 0.0;
 
-    if (inStream != null && inStream.getFluid() != null) {
-      SystemInterface fluid = inStream.getFluid();
-      double density = fluid.getDensity("kg/m3");
-      double viscosity = fluid.getViscosity("kg/msec");
+    double density = fluid.getDensity("kg/m3");
+    double viscosity = fluid.getViscosity("kg/msec");
 
-      // Get flow rate
-      double massFlow = inStream.getFlowRate("kg/sec");
-      double innerDiameter = (nominalBoreInches * 0.0254); // Convert to meters
-      double area = Math.PI * innerDiameter * innerDiameter / 4.0;
-      double velocity = massFlow / (density * area);
+    // Get flow rate
+    double massFlow = inStream.getFlowRate("kg/sec");
+    double innerDiameter = (nominalBoreInches * 0.0254); // Convert to meters
+    double area = Math.PI * innerDiameter * innerDiameter / 4.0;
+    double velocity = massFlow / (density * area);
 
-      // Reynolds number
-      double reynolds = density * velocity * innerDiameter / viscosity;
+    // Reynolds number
+    double reynolds = density * velocity * innerDiameter / viscosity;
 
-      // Friction factor (Blasius for turbulent flow)
-      double frictionFactor;
-      if (reynolds < 2300) {
-        frictionFactor = 64 / reynolds;
-      } else {
-        frictionFactor = 0.316 / Math.pow(reynolds, 0.25);
-      }
+    // Friction factor (Blasius for turbulent flow)
+    double frictionFactor;
+    if (reynolds < 2300) {
+      frictionFactor = 64 / reynolds;
+    } else {
+      frictionFactor = 0.316 / Math.pow(reynolds, 0.25);
+    }
 
-      // Darcy-Weisbach pressure drop
-      frictionDrop = frictionFactor * (length / innerDiameter) * (density * velocity * velocity / 2) / 100000; // Convert
-      // Pa
-      // to
-      // bar
+    // Darcy-Weisbach pressure drop
+    frictionDrop = frictionFactor * (segmentLength / innerDiameter) * (density * velocity * velocity / 2) / 100000; // Convert
+    // Pa
+    // to
+    // bar
 
-      // Add losses for bends
-      double bendLossCoeff = 0.3; // Per bend
-      double bendDrop = numberOfBends * bendLossCoeff * (density * velocity * velocity / 2) / 100000;
+    // Add losses for bends
+    double bendLossCoeff = 0.3; // Per bend
+    double bendDrop = numberOfBends * bendLossCoeff * (density * velocity * velocity / 2) / 100000;
+    if (last) {
       frictionDrop += bendDrop;
+    }
 
-      // Add connection losses
-      double connectionDrop = 0.05; // bar per connection
+    // Add connection losses
+    double connectionDrop = 0.05; // bar per connection
+    if (last) {
       frictionDrop += 2 * connectionDrop; // inlet and outlet
     }
 
-    return Math.max(frictionDrop, 0.1); // Minimum 0.1 bar
+    return frictionDrop;
   }
 
   /**
