@@ -38,6 +38,7 @@ import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchangerInterface;
 import neqsim.process.equipment.manifold.Manifold;
 import neqsim.process.equipment.subsea.PLEM;
 import neqsim.process.equipment.subsea.SubseaManifold;
+import neqsim.process.equipment.membrane.MembraneSeparator;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.powergeneration.gasturbine.GasTurbineCatalog;
 import neqsim.process.equipment.powergeneration.gasturbine.GasTurbineUnit;
@@ -2805,6 +2806,10 @@ public class JsonProcessBuilder {
             // Beggs and Brill pipe heat transfer settings are applied by applyBeggsAndBrillsHeatTransfer
             "insulation", "formationTemperature", "heatTransferMode", "componentSplitFactors", "feedTrays",
             "condenserTemperature", "reboilerTemperature", "streamSpecs"));
+    if (equipment instanceof MembraneSeparator) {
+      applyMembraneProperties((MembraneSeparator) equipment, properties);
+      handledProps.addAll(java.util.Arrays.asList("permeateFractions", "permeabilities"));
+    }
     if (equipment instanceof Recycle) {
       applyRecycleProperties((Recycle) equipment, properties);
     }
@@ -2904,6 +2909,40 @@ public class JsonProcessBuilder {
     } catch (RuntimeException exception) {
       warnings.add("Error applying heat transfer settings on " + pipe.getName() + ": " + exception.getMessage());
     }
+  }
+
+  /**
+   * Applies the values for single components of a membrane.
+   *
+   * @param membrane membrane to configure
+   * @param props property definitions, where permeateFractions and permeabilities are objects by component name
+   */
+  private void applyMembraneProperties(MembraneSeparator membrane, JsonObject props) {
+    try {
+      if (props.has("permeateFractions")) {
+        membrane.setPermeateFractions(readNumbers(props.getAsJsonObject("permeateFractions")));
+      }
+      if (props.has("permeabilities")) {
+        membrane.setPermeabilities(readNumbers(props.getAsJsonObject("permeabilities")));
+      }
+    } catch (IllegalArgumentException | ClassCastException | IllegalStateException exception) {
+      errors.add(new SimulationResult.ErrorDetail("INVALID_MEMBRANE_VALUE", exception.getMessage(), membrane.getName(),
+          "Give an object with component names, with fractions from 0 to 1 or permeabilities in mol/(m2*s*Pa)"));
+    }
+  }
+
+  /**
+   * Reads an object with numbers.
+   *
+   * @param object JSON object
+   * @return numbers by name
+   */
+  private static Map<String, Double> readNumbers(JsonObject object) {
+    Map<String, Double> values = new HashMap<>();
+    for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
+      values.put(entry.getKey(), entry.getValue().getAsDouble());
+    }
+    return values;
   }
 
   /**
