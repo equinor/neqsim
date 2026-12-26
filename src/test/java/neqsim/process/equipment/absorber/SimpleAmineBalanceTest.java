@@ -287,6 +287,42 @@ class SimpleAmineBalanceTest {
         absorber.getLoadingWarnings().toString());
   }
 
+  /**
+   * NeqSim-Colab issue 718: 100 t/h flue gas with 12 % CO2, 330 t/h of 30 wt% MEA and 90 % removal is an ordinary
+   * design. The rich amine has 0.44 mol CO2 per mol MEA and a CO2 pressure of 0.04 bara, below the 0.13 bara in the
+   * gas.
+   */
+  @Test
+  void ordinaryFlueGasAbsorberWithMeaGivesNoWarning() {
+    assertTrue(flueGasAbsorber(0.20).getLoadingWarnings().isEmpty(),
+        flueGasAbsorber(0.20).getLoadingWarnings().toString());
+    assertFalse(flueGasAbsorber(0.45).getLoadingWarnings().isEmpty());
+  }
+
+  private static SimpleAmineAbsorber flueGasAbsorber(double leanLoading) {
+    neqsim.thermo.system.SystemInterface gas = new neqsim.thermo.system.SystemSrkEos(313.15, 1.1);
+    gas.addComponent("CO2", 0.12);
+    gas.addComponent("nitrogen", 0.88);
+    gas.setMixingRule("classic");
+    neqsim.process.equipment.stream.Stream flueGas = new neqsim.process.equipment.stream.Stream("flue gas", gas);
+    flueGas.setFlowRate(100000.0, "kg/hr");
+    flueGas.run();
+    double amine = 330000.0 * 0.30 / 61.08e-3 / 3600.0;
+    neqsim.thermo.system.SystemInterface liquid = new neqsim.thermo.system.SystemSrkEos(313.15, 1.1);
+    liquid.addComponent("MEA", amine, "mole/sec");
+    liquid.addComponent("water", 330000.0 * 0.70 / 18.015e-3 / 3600.0, "mole/sec");
+    liquid.addComponent("CO2", leanLoading * amine, "mole/sec");
+    liquid.setMixingRule("classic");
+    neqsim.process.equipment.stream.Stream lean = new neqsim.process.equipment.stream.Stream("lean", liquid);
+    lean.run();
+    SimpleAmineAbsorber absorber = new SimpleAmineAbsorber("absorber", flueGas);
+    absorber.setAmineType("MEA");
+    absorber.setLeanAmineInStream(lean);
+    absorber.setCO2RemovalEfficiency(0.90);
+    absorber.run();
+    return absorber;
+  }
+
   /** A solvent without the chosen amine is reported, because no loading can be calculated. */
   @Test
   void missingAmineInTheSolventIsReported() {
