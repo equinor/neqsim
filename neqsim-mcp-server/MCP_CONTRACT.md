@@ -814,14 +814,25 @@ Validation results include:
 ```json
 {
   "autoValidation": {
-    "overall": "PASS | WARNING | FAIL",
-    "checks": [
-      { "rule": "...", "status": "PASS", "message": "..." }
-    ],
-    "timestamp": "2025-01-15T10:30:00Z"
+    "validationContext": "process",
+    "totalFindings": 1,
+    "errors": 0,
+    "warnings": 1,
+    "infos": 0,
+    "warningCount": 1,
+    "checksRun": 2,
+    "checks": ["TEMPERATURE_RANGE", "PRESSURE_RANGE"],
+    "passed": true,
+    "verdict": "PASS_WITH_WARNINGS — 1 warning(s). Review before finalizing design.",
+    "findings": [
+      { "code": "LOW_TEMPERATURE", "severity": "WARNING", "message": "...", "remediation": "..." }
+    ]
   }
 }
 ```
+
+`checks` lists the rules that found a value to check. When there are none, the verdict starts with
+`NOT_CHECKED` and `passed` is `false`: the result is neither approved nor rejected.
 
 Auto-validated tools: `runFlash`, `runProcess`, `runPVT`, `runFlowAssurance`,
 `runWaterHammer`, `runMaterialsReview`, `calculateStandard`, `runPipeline`.
