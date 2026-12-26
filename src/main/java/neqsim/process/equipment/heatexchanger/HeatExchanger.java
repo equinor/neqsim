@@ -33,6 +33,7 @@ import neqsim.process.util.report.ReportConfig.DetailLevel;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.mixingrule.EosMixingRulesInterface;
 import neqsim.thermo.phase.PhaseEosInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSeawater;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -121,6 +122,8 @@ public class HeatExchanger extends Heater
   /** Optional prescribed Q/Qmax, separate from the result of the previous NTU calculation. */
   private volatile Double specifiedEffectiveness;
   private Double lastSpecifiedEffectiveness;
+  /** Numerical guesses only. Discard across serialization and on entry to any new calculation. */
+  private transient OutletStart[] outletStarts;
   /** Selected exchanger flow arrangement. */
   private String flowArrangement = "concentric tube counterflow";
   /** Last side-0 utility composition, atomically published for recalculation checks [g/kg solution]. */
@@ -812,9 +815,86 @@ public class HeatExchanger extends Heater
     }
   }
 
+  /**
+   * Starting temperature from one successful single-phase outlet. No equilibrium state is carried between flashes.
+   *
+   * @param kelvin previous outlet temperature
+   * @param model fluid implementation
+   * @param components component order
+   * @param phase previous outlet phase
+   * @author NeqSim contributors
+   * @version 1.0
+   */
+  private record OutletStart(double kelvin, Class<?> model, String[] components, PhaseType phase) {
+    /**
+     * Remember only a finite single-phase solution.
+     *
+     * @param fluid calculated outlet
+     * @return numerical start or null if not eligible
+     */
+    static OutletStart from(SystemInterface fluid) {
+      if (fluid.getNumberOfPhases() != 1 || !Double.isFinite(fluid.getTemperature())) {
+        return null;
+      }
+      return new OutletStart(fluid.getTemperature(), fluid.getClass(), fluid.getComponentNames(),
+          fluid.getPhase(0).getType());
+    }
+
+    /**
+     * Check current fluid identity and temperature bounds before trying a previous result.
+     *
+     * @param inlet current inlet on this side
+     * @param otherTemperature current opposite inlet temperature in kelvin
+     * @return true for a compatible seed strictly inside the current temperature interval
+     */
+    boolean matches(SystemInterface inlet, double otherTemperature) {
+      double t = inlet.getTemperature();
+      return kelvin > Math.min(t, otherTemperature) && kelvin < Math.max(t, otherTemperature)
+          && inlet.getClass() == model && inlet.getNumberOfPhases() == 1 && inlet.getPhase(0).getType() == phase
+          && Arrays.equals(components, inlet.getComponentNames());
+    }
+  }
+
+  /**
+   * Flash to the original enthalpy target. A trial operates on a copy so a rejected phase split, infeasible temperature
+   * or failed flash cannot contaminate the original starting state.
+   *
+   * @param side outlet index
+   * @param target outlet enthalpy flow in W
+   * @param previous temperatures from the previous eligible run, or null
+   */
+  private void flashOutlet(int side, double target, OutletStart[] previous) {
+    SystemInterface outlet = outStream[side].getThermoSystem();
+    OutletStart start = previous == null ? null : previous[side];
+    SystemInterface inlet = inStream[side].getThermoSystem();
+    double other = inStream[1 - side].getTemperature();
+    if (start != null && start.matches(inlet, other) && Double.isFinite(target)) {
+      SystemInterface trial = outlet.clone();
+      try {
+        trial.setTemperature(start.kelvin());
+        new ThermodynamicOperations(trial).PHflash(target, 0);
+        double t = trial.getTemperature();
+        if (trial.getNumberOfPhases() == 1 && trial.getPhase(0).getType() == start.phase()
+            && t > Math.min(inlet.getTemperature(), other) && t < Math.max(inlet.getTemperature(), other)
+            && Math.abs(trial.getEnthalpy() - target) <= 1.0e-8 * Math.max(1.0, Math.abs(target))) {
+          outStream[side].setThermoSystem(trial);
+          return;
+        }
+      } catch (RuntimeException failure) {
+        if (Thread.currentThread().isInterrupted()) {
+          throw failure;
+        }
+        // The ordinary flash below still reports a failure if this state cannot be solved.
+      }
+    }
+    new ThermodynamicOperations(outlet).PHflash(target, 0);
+  }
+
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    OutletStart[] previous = outletStarts;
+    outletStarts = null;
     if (dynamicModelEnabled) {
       runThermalSteadyState(id);
       return;
@@ -943,13 +1023,20 @@ public class HeatExchanger extends Heater
       // inStream[0].getThermoSystem().getNumberOfMoles();
       dEntalphy = thermalEffectiveness * dEntalphy;
       startOutletsFromZoneProfile();
-      // System.out.println("dent " + dEntalphy);
-      ThermodynamicOperations testOps = new ThermodynamicOperations(outStream[streamToCalculate].getThermoSystem());
-      testOps.PHflash(inStream[streamToCalculate].getThermoSystem().getEnthalpy() - dEntalphy, 0);
+      // A zone profile already provides both outlet estimates for this run.
+      boolean reuse = isSolved && zoneProfile == null && !referenceUtility && designMode == DesignMode.SIZING
+          && thermalEffectiveness > 0.0 && thermalEffectiveness < 1.0 - 1e-10;
+      if (!reuse || lastUAvalue != UAvalue || !java.util.Objects.equals(lastSpecifiedEffectiveness, fraction)) {
+        previous = null;
+      }
+      flashOutlet(streamToCalculate, inStream[streamToCalculate].getThermoSystem().getEnthalpy() - dEntalphy, previous);
 
       if (Math.abs(thermalEffectiveness - 1.0) > 1e-10) {
-        testOps = new ThermodynamicOperations(outStream[streamToSet].getThermoSystem());
-        testOps.PHflash(inStream[streamToSet].getThermoSystem().getEnthalpy() + dEntalphy, 0);
+        flashOutlet(streamToSet, inStream[streamToSet].getThermoSystem().getEnthalpy() + dEntalphy, previous);
+      }
+      if (reuse) {
+        outletStarts = new OutletStart[] {OutletStart.from(outStream[0].getThermoSystem()),
+            OutletStart.from(outStream[1].getThermoSystem())};
       }
       duty = dEntalphy;
       hotColdDutyBalance = 1.0;
@@ -3279,6 +3366,7 @@ public class HeatExchanger extends Heater
     lastBalance = snapshot.balance;
     duty = snapshot.dutyW;
     snapshot.steady.restore(this);
+    outletStarts = null;
     restoreHeaterSpecificationState(snapshot.heater);
     restoreInternalCalculatedEnergyPort("heatDuty", snapshot.internalPort, snapshot.internalEnergyStream);
     getEnergyPort("heatDuty").setMode(snapshot.portMode);
