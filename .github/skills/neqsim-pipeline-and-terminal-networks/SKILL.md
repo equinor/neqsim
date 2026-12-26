@@ -1,7 +1,7 @@
 ---
 name: neqsim-pipeline-and-terminal-networks
 description: "Guides agents through NeqSim pipeline and terminal networks. USE WHEN: users ask to solve a looped gathering/export network, optimize well and choke settings, apply nominations or quality limits, track gas linepack or transient composition, blend crude, or schedule terminal tanks and cargoes. Anchors: LoopedPipeNetwork, NetworkOptimizer, TransientGasNetwork, TransientCompositionalPipeNetwork, NetworkQualityProfile, OilNetworkSchedule."
-last_verified: "2026-12-22"
+last_verified: "2026-12-26"
 ---
 
 # Pipeline and Terminal Networks
@@ -38,10 +38,12 @@ plus a tubing element. Select the tubing VLP with
 `HAGEDORN_BROWN` (vertical oil), `GRAY` (gas/condensate), `BEGGS_BRILL` or
 `MUKHERJEE_BRILL` (deviated multiphase). Use `addTubingVfp(bottom, top, name, VfpTable)`
 for an Eclipse VFPPROD lift curve (GAS rate, WGR, GOR/OGR, THP, METRIC).
-The default `SIMPLIFIED` model is homogeneous single-density Darcy and ignores gas
-liberation, so do not use it for oil wells below the bubble point. Always report
+The default `SIMPLIFIED` model has gravity and Darcy friction in segments without slip between
+gas and liquid. It is within 1 % of a hand calculation for a dry gas well (2026-12-26, 5 to
+60 bara sink), but select a correlation for oil and wet gas. Always report
 `NetworkPipe.getTubingModelStatus()`: `*_FALLBACK_SIMPLIFIED` means the correlation
-failed at that point, and `TUBING_VFP_TABLE_EXTRAPOLATED` means the table was
+failed at that point, `*_FLOW_ABOVE_CAPACITY` means the pressure ran out at the last trial
+flow (not a solution), and `TUBING_VFP_TABLE_EXTRAPOLATED` means the table was
 extrapolated linearly in rate/THP (WGR and gas ratio are held at the axis ends).
 With a correlation model, gas lift (`setArtificialLiftType(GAS_LIFT)`, `setGasLiftRate`
 kg/s, `setGasLiftInjectionDepth` m below the tubing top, `network.setLiftGasFluid`) is
