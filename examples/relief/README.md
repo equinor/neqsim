@@ -138,7 +138,7 @@ the previous single-flash behavior unless the user enables the additional tolera
 
 Two fixed-boundary controls hold the actual PSV outlet at 1.2 bara. The original control
 uses `--vessel-energy reference`. At 0.1 s it recovers the reference PSV peak of 5.495518 kg/s
-at 3.2 s and the V-101 peak of 42.363686 bara at 2.4 s. Each JSON row is an end-of-interval
+at 3.2 s and the V-101 peak of 42.363676 bara at 2.4 s. Each JSON row is an end-of-interval
 snapshot. The terminal rating and final EOS pressure are solved together. Vapor enthalpy and
 composition and the liquid drainage use opening-phase inventories. Rows include vessel temperatures and inventories, valve flows and lift,
 flange/header pressures, drum level, drain and vapor flow, and header balance residuals.
