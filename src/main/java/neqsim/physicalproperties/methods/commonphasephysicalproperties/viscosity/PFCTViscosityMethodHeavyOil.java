@@ -292,7 +292,7 @@ public class PFCTViscosityMethodHeavyOil extends Viscosity {
     double temp3 = Math.exp(temp1 + temp2);
 
     double dTfreeze = temp - 90.69;
-    double HTAN = (Math.exp(dTfreeze) - Math.exp(-dTfreeze)) / (Math.exp(dTfreeze) + Math.exp(-dTfreeze));
+    double HTAN = Math.tanh(dTfreeze);
     visRefE = (HTAN + 1.0) / 2.0;
 
     double viscRef2 = visRefE * Math.exp(viscRefJ[0] + viscRefJ[3] / temp) * (temp3 - 1.0);

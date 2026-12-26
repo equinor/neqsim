@@ -424,7 +424,8 @@ public class AsphalteneStabilityAnalyzer {
     if (system != null) {
       report.append("3. Thermodynamic Analysis:\n");
 
-      double bubbleP = calculateBubblePointPressure();
+      // The fluid object can have another temperature than the reservoir
+      double bubbleP = calculateBubblePointPressure(reservoirTemperature);
       if (!Double.isNaN(bubbleP)) {
         report.append(String.format("   Bubble point: %.1f bara%n", bubbleP));
         report.append(String.format("   Undersaturation: %.1f bar%n", reservoirPressure - bubbleP));

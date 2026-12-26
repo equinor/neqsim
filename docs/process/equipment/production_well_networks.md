@@ -254,7 +254,7 @@ The model is set per tubing element with `TubingModel`:
 
 | `TubingModel` | Method | Typical use |
 |---------------|--------|-------------|
-| `SIMPLIFIED` (default) | Homogeneous gravity plus Darcy friction, below | Fast screening, single-phase wells |
+| `SIMPLIFIED` (default) | Gravity plus Darcy friction in segments, no slip between gas and liquid | Single-phase wells, fast screening |
 | `BEGGS_BRILL` | `PipeBeggsAndBrills` | General multiphase, deviated wells |
 | `HAGEDORN_BROWN` | `PipeHagedornBrown` | Vertical oil wells |
 | `GRAY` | `PipeGray` | Gas and condensate wells |
@@ -265,13 +265,29 @@ The correlation models run the NeqSim multiphase pipe class along the tubing
 from the bottomhole node pressure and temperature, flashing the fluid in each
 segment, so liquid holdup and slip are included. If a correlation fails at a
 trial point, the element falls back to the simplified model for that
-evaluation. `NetworkPipe.getTubingModelStatus()` records the model actually used:
+evaluation. When the pressure runs out in a tubing or a Beggs and Brill pipe, the
+trial flow is too high. No other model is used then: the head loss is
+extended from the largest flow that the selected model can pass, so the solver
+goes back to a lower flow. `NetworkPipe.getTubingModelStatus()` records the model
+actually used:
 
 - `TUBING_HAGEDORN_BROWN` or `TUBING_BEGGS_BRILL_GASLIFT`: the selected correlation ran.
 - `TUBING_GRAY_FALLBACK_SIMPLIFIED`: the correlation failed and the simplified model was used.
+  `runProcess` then has the quality gate `warning`.
+- `TUBING_GRAY_FLOW_ABOVE_CAPACITY`: the pressure ran out at the last trial flow. This is not a solution.
 - `TUBING_VFP_TABLE_EXTRAPOLATED`: the VFP lookup extrapolated outside the table.
 
 The status names the model, so the other correlations give the same forms.
+
+Methane from 250 bara with 1 kg/s/bar, 2500 m vertical tubing of 0.1 m and a 3 km line of 0.2 m, at
+60 °C. The hand values are stepwise with CoolProp density and viscosity:
+
+| Sink, bara | Hand, kg/s | `SIMPLIFIED` | `BEGGS_BRILL` |
+|-----------:|-----------:|-------------:|--------------:|
+| 60 | 19.55 | 19.44 | 19.91 |
+| 30 | 20.20 | 20.14 | 20.75 |
+| 10 | 20.39 | 20.36 | 21.05 |
+| 5 | 20.41 | 20.38 | 21.09 |
 
 ```java
 // Vertical oil well: reservoir -> IPR -> bottomhole -> Hagedorn-Brown tubing -> wellhead

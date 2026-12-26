@@ -4,7 +4,6 @@ import neqsim.physicalproperties.system.PhysicalProperties;
 import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.PhaseInterface;
-import neqsim.thermo.phase.PhaseSrkEos;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -19,44 +18,49 @@ public final class PFCTReferencePhase {
   }
 
   /**
-   * Keep a dense pure SRK hydrocarbon on the liquid reference branch. Methane can cross its own saturation curve at the
-   * scaled state before the target boils. Use the solved volume, since the target phase label can change while the
-   * liquid root is still occupied.
+   * Selects the methane root on the same side as the real phase: the liquid root for a dense phase, and the gas root
+   * for a light one.
+   *
+   * <p>
+   * Methane at the scaled temperature and pressure can cross its own boiling line before the real phase boils. The
+   * stable root is then a gas, while the real phase is still a liquid, and the viscosity becomes 10 to 28 times too
+   * low. The solved volume decides, since a phase label can change while the liquid root is still occupied.
+   * </p>
    *
    * @param properties target physical properties
    * @param reference initialized two-root SRK methane reference system
-   * @return denser available root for liquid targets, otherwise the usual minimum-Gibbs root
+   * @return root on the same side as the target phase, or the minimum-Gibbs root when methane has one root or the
+   * volume of the target is unknown
    */
   public static PhaseInterface select(PhysicalProperties properties, SystemInterface reference) {
-    if (isDenseHydrocarbon(properties == null ? null : properties.getPhase())) {
-      PhaseInterface first = reference.getPhase(0);
-      PhaseInterface second = reference.getPhase(1);
-      double v0 = first.getMolarVolume();
-      double v1 = second.getMolarVolume();
-      if (v0 > 0.0 && v1 > 0.0 && Double.isFinite(v0) && Double.isFinite(v1) && v0 != v1) {
-        return v0 < v1 ? first : second;
-      }
+    PhaseInterface target = properties == null ? null : properties.getPhase();
+    PhaseInterface first = reference.getPhase(0);
+    PhaseInterface second = reference.getPhase(1);
+    double v0 = first.getMolarVolume();
+    double v1 = second.getMolarVolume();
+    boolean twoRoots = v0 > 0.0 && v1 > 0.0 && Double.isFinite(v0) && Double.isFinite(v1) && v0 != v1;
+    double volume = target == null ? Double.NaN : target.getMolarVolume();
+    if (!twoRoots || !(volume > 0.0) || !Double.isFinite(volume)) {
+      return reference.getLowestGibbsEnergyPhase();
     }
-    return reference.getLowestGibbsEnergyPhase();
+    boolean dense = volume < criticalVolume(target);
+    return v0 < v1 == dense ? first : second;
   }
 
   /**
-   * Identify liquid-like pure hydrocarbon states using the unshifted SRK volume.
+   * Adds up the critical volumes of the SRK equation, where the critical compressibility is 1/3.
    *
    * @param target phase whose transport properties are being evaluated
-   * @return true for the dense subcritical branch of the standard SRK model
+   * @return molar volume in the internal unit of the equation of state, 1e-5 m3/mol
    */
-  private static boolean isDenseHydrocarbon(PhaseInterface target) {
-    if (target == null || target.getClass() != PhaseSrkEos.class || target.getNumberOfComponents() != 1) {
-      return false;
+  private static double criticalVolume(PhaseInterface target) {
+    double sum = 0.0;
+    for (int i = 0; i < target.getNumberOfComponents(); i++) {
+      ComponentInterface component = target.getComponent(i);
+      if (component.getTC() > 0.0 && component.getPC() > 0.0) {
+        sum += component.getx() * ThermodynamicConstantsInterface.R * component.getTC() / (3.0 * component.getPC());
+      }
     }
-    ComponentInterface component = target.getComponent(0);
-    if (!component.isHydrocarbon() || target.getTemperature() >= component.getTC()) {
-      return false;
-    }
-    // Untranslated SRK has Zc = 1/3. Use the EOS volume in internal units, before density corrections.
-    double criticalVolume = ThermodynamicConstantsInterface.R * component.getTC() / (3.0 * component.getPC());
-    double volume = target.getMolarVolume();
-    return volume > 0.0 && volume < criticalVolume;
+    return sum;
   }
 }

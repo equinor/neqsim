@@ -482,6 +482,11 @@ Gotchas:
   SARA and thermodynamic risk.
 - De Boer boundaries are ordered (no-problem <= slight <= severe); `AsphalteneStabilityAnalyzer.deBoerScreening`
   delegates to `DeBoerAsphalteneScreening`. Risk index for 350/150 bara at 750 kg/m3 is 200/120 = 1.667.
+- MCP `runFlowAssurance` `asphalteneStability`: give `components`, `temperature_C` and `pressure_bara` of the reservoir,
+  and measured `saturationPressure_bara` and `density_kg_m3` when they exist. Read `deBoerBasis` for the numbers used.
+  Servers up to 3.32.0 ignore the fluid and use 300 bara, 200 bara and 800 kg/m3: give all three fields there.
+- `RefractiveIndexAsphalteneScreening` estimates the index from density with the one-third rule, good within about
+  0.02. Up to 3.32.0 the estimate was up to 0.036 too high. Use a measured index when the margin is below 0.02.
 
 ### Flory-Huggins (`FloryHugginsAsphalteneModel`)
 

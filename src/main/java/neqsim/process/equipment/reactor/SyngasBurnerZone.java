@@ -58,14 +58,11 @@ public class SyngasBurnerZone extends TwoPortEquipment {
   /** Calculated flame temperature in Kelvin. */
   private double flameTemperatureK = Double.NaN;
 
-  /** Equilibrium heat release in kW from the internal Gibbs reactor. */
+  /** Heat of reaction at the feed temperature in kW, positive when heat is released. */
   private double heatReleaseKW = 0.0;
 
   /** Safety warning text from the most recent run. */
   private String safetyWarning = "not run";
-
-  /** Internal Gibbs reactor reused between runs. */
-  private transient GibbsReactor equilibriumReactor;
 
   /**
    * Creates a syngas burner zone.
@@ -169,14 +166,13 @@ public class SyngasBurnerZone extends TwoPortEquipment {
     Stream burnerFeed = new Stream(getName() + " feed", feedSystem);
     burnerFeed.run(id);
 
-    equilibriumReactor = HydrogenProductionUtils.createSyngasGibbsReactor(getName() + " Gibbs equilibrium", burnerFeed,
-        GibbsReactor.EnergyMode.ADIABATIC);
-    equilibriumReactor.run(id);
-
-    SystemInterface outletSystem = equilibriumReactor.getOutletStream().getThermoSystem().clone();
-    outletSystem.init(3);
+    SystemInterface outletSystem = HydrogenProductionUtils.solveAdiabaticEquilibrium(getName(),
+        burnerFeed.getThermoSystem(), id);
     flameTemperatureK = outletSystem.getTemperature();
-    heatReleaseKW = Math.abs(equilibriumReactor.getEnthalpyOfReactions());
+    SystemInterface coldProducts = outletSystem.clone();
+    coldProducts.setTemperature(feedSystem.getTemperature());
+    heatReleaseKW = (HydrogenProductionUtils.formationEnthalpyW(burnerFeed.getThermoSystem())
+        - HydrogenProductionUtils.formationEnthalpyW(coldProducts)) / 1000.0;
     safetyWarning = evaluateOperatingEnvelope();
 
     outStream.setThermoSystem(outletSystem);

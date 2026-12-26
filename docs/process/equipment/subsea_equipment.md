@@ -37,10 +37,13 @@ Subsea production systems require specialized modeling due to:
 
 ### Overview
 
-`SubseaWell` models a subsea production well with integrated wellbore/riser pipeline. It combines:
-- Reservoir inflow
-- Wellbore hydraulics
-- Height difference (seabed to surface)
+`SubseaWell` models the tubing of a subsea well from the bottom to the wellhead. The inlet stream is at bottomhole
+conditions. Reservoir inflow is not included. The pressure is calculated in segments with Beggs and Brill, with gravity
+and friction. The temperature is that of the inlet.
+
+`setHeight` gives the rise from inlet to outlet. Without it, the elevations of `getPipeline()` are used, then the true
+vertical depth. When nothing is given, the well is vertical and the rise is the length. The rise is negative for an
+injector. The unit stops with an error when the pressure runs out.
 
 ### Basic Usage
 
@@ -63,7 +66,7 @@ reservoirFluid.addComponent("n-heptane", 2.0);
 reservoirFluid.addComponent("n-octane", 6.5);
 reservoirFluid.setMixingRule("classic");
 
-// Create wellhead stream
+// Create bottomhole stream
 Stream wellheadStream = new Stream("Wellhead", reservoirFluid);
 wellheadStream.setFlowRate(10000.0, "kg/hr");
 wellheadStream.setTemperature(80.0, "C");
@@ -72,8 +75,9 @@ wellheadStream.run();
 
 // Create subsea well
 SubseaWell well = new SubseaWell("A-1H", wellheadStream);
-well.height = 1000.0;  // Water depth (m)
-well.length = 1200.0;  // Well length (m)
+well.setHeight(1000.0);    // Rise from the bottom to the wellhead (m)
+well.setLength(1200.0);    // Tubing length (m)
+well.setDiameter(0.15);    // Tubing inside diameter (m)
 well.run();
 
 // Get outlet conditions at surface
@@ -85,9 +89,9 @@ System.out.println("Arrival P: " + surfaceStream.getPressure() + " bara");
 ### Configuration
 
 ```java
-// Set water depth and wellbore length
-well.height = 500.0;   // Water depth in meters
-well.length = 800.0;   // Total wellbore/riser length
+// Set rise and tubing length
+well.setHeight(500.0);
+well.setLength(800.0);
 
 // Configure internal pipeline
 AdiabaticTwoPhasePipe pipeline = well.getPipeline();
@@ -111,8 +115,9 @@ import neqsim.process.equipment.stream.Stream;
 
 // Create flowline
 SimpleFlowLine flowline = new SimpleFlowLine("Flowline", wellheadStream);
-flowline.length = 5000.0;   // 5 km flowline
-flowline.setHeight(100.0);  // Height change (+ = upward)
+flowline.setLength(5000.0);  // 5 km flowline
+flowline.setDiameter(0.2);   // Inside diameter (m)
+flowline.setHeight(100.0);   // Rise from inlet to outlet (m), 0 when left out
 flowline.setOutletTemperature(313.15);  // Target arrival temp
 
 // Run

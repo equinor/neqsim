@@ -5,6 +5,7 @@ import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.mechanicaldesign.subsea.FlexiblePipeMechanicalDesign;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * Flexible Pipe equipment class.
@@ -392,11 +393,14 @@ public class FlexiblePipe extends TwoPortEquipment
     // Clone inlet fluid
     SystemInterface outFluid = inStream.getFluid().clone();
 
-    // Calculate pressure drop
-    double pressureDrop = calculatePressureDrop();
-    double outPressure = outFluid.getPressure() - pressureDrop;
-    if (outPressure > 0) {
-      outFluid.setPressure(outPressure);
+    // Friction in segments, so that long pipes have the density at the local pressure.
+    int segments = (int) Math.max(1, Math.min(50, Math.ceil(length / 100.0)));
+    ThermodynamicOperations operations = new ThermodynamicOperations(outFluid);
+    for (int i = 0; i < segments; i++) {
+      outFluid.initProperties();
+      double drop = calculatePressureDrop(outFluid, length / segments, i == segments - 1);
+      SubseaPipeHydraulics.subtractPressureDrop(outFluid, drop, getName());
+      operations.TPflash();
     }
 
     // Set outlet
@@ -411,57 +415,59 @@ public class FlexiblePipe extends TwoPortEquipment
   /**
    * Calculate pressure drop through flexible pipe.
    *
+   * @param fluid fluid at the inlet of the segment, with initialized properties
+   * @param segmentLength length of the segment in m
+   * @param last true for the last segment, which has the local losses
    * @return pressure drop in bar
    */
-  private double calculatePressureDrop() {
+  private double calculatePressureDrop(SystemInterface fluid, double segmentLength, boolean last) {
     double frictionDrop = 0.0;
 
-    if (inStream != null && inStream.getFluid() != null) {
-      SystemInterface fluid = inStream.getFluid();
-      double density = fluid.getDensity("kg/m3");
-      double viscosity = fluid.getViscosity("kg/msec");
+    double density = fluid.getDensity("kg/m3");
+    double viscosity = fluid.getViscosity("kg/msec");
 
-      // Get flow rate
-      double massFlow = inStream.getFlowRate("kg/sec");
-      double innerDiameter = innerDiameterInches * 0.0254; // Convert to meters
-      double area = Math.PI * innerDiameter * innerDiameter / 4.0;
-      double velocity = massFlow / (density * area);
+    // Get flow rate
+    double massFlow = inStream.getFlowRate("kg/sec");
+    double innerDiameter = innerDiameterInches * 0.0254; // Convert to meters
+    double area = Math.PI * innerDiameter * innerDiameter / 4.0;
+    double velocity = massFlow / (density * area);
 
-      // Reynolds number
-      double reynolds = density * velocity * innerDiameter / viscosity;
+    // Reynolds number
+    double reynolds = density * velocity * innerDiameter / viscosity;
 
-      // Roughness factor (flexible pipe has higher roughness than steel)
-      double roughness = 0.0001; // meters, typical for carcass
+    // Roughness factor (flexible pipe has higher roughness than steel)
+    double roughness = 0.0001; // meters, typical for carcass
 
-      // Friction factor using Colebrook-White (simplified)
-      double frictionFactor;
-      if (reynolds < 2300) {
-        frictionFactor = 64 / reynolds;
-      } else {
-        // Explicit approximation of Colebrook-White
-        double A = (roughness / innerDiameter) / 3.7 + 5.74 / Math.pow(reynolds, 0.9);
-        frictionFactor = 0.25 / Math.pow(Math.log10(A), 2);
-      }
+    // Friction factor using Colebrook-White (simplified)
+    double frictionFactor;
+    if (reynolds < 2300) {
+      frictionFactor = 64 / reynolds;
+    } else {
+      // Explicit approximation of Colebrook-White
+      double A = (roughness / innerDiameter) / 3.7 + 5.74 / Math.pow(reynolds, 0.9);
+      frictionFactor = 0.25 / Math.pow(Math.log10(A), 2);
+    }
 
-      // Darcy-Weisbach pressure drop
-      frictionDrop = frictionFactor * (length / innerDiameter) * (density * velocity * velocity / 2) / 100000; // Convert
-      // Pa
-      // to
-      // bar
+    // Darcy-Weisbach pressure drop
+    frictionDrop = frictionFactor * (segmentLength / innerDiameter) * (density * velocity * velocity / 2) / 100000; // Convert
+    // Pa
+    // to
+    // bar
 
-      // Add elevation change for risers
-      if (application == Application.DYNAMIC_RISER || application == Application.STATIC_RISER) {
-        // Approximate hydrostatic component
-        double elevationDrop = density * 9.81 * waterDepth / 100000; // bar
-        frictionDrop += elevationDrop;
-      }
+    // Add elevation change for risers
+    if (application == Application.DYNAMIC_RISER || application == Application.STATIC_RISER) {
+      // Approximate hydrostatic component
+      double elevationDrop = density * 9.81 * waterDepth * segmentLength / length / 100000; // bar
+      frictionDrop += elevationDrop;
+    }
 
-      // End fitting losses
-      double endFittingDrop = 0.1; // bar
+    // End fitting losses
+    double endFittingDrop = 0.1; // bar
+    if (last) {
       frictionDrop += 2 * endFittingDrop;
     }
 
-    return Math.max(frictionDrop, 0.1);
+    return frictionDrop;
   }
 
   /**

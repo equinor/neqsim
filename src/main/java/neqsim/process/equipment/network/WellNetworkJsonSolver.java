@@ -737,6 +737,12 @@ public final class WellNetworkJsonSolver {
         if (String.valueOf(pipe.getTubingModelStatus()).endsWith("_EXTRAPOLATED")) {
           warnings.add("Tubing '" + name + "' is outside the axes of its VFP table");
         }
+        double bottomPressure = network.getNodePressure(pipe.getFromNode());
+        if (pipe.isTubingSlipIgnored()
+            && bottomPressure - network.getNodePressure(pipe.getToNode()) > 0.2 * bottomPressure) {
+          warnings.add("Tubing '" + name + "' has gas and liquid, and the SIMPLIFIED model has no slip between them. "
+              + "Set model to HAGEDORN_BROWN, BEGGS_BRILL, GRAY or MUKHERJEE_BRILL");
+        }
         if (pipe.getGasLiftRate() > 0.0) {
           element.addProperty("gasLiftRate_kg_hr", pipe.getGasLiftRate() * 3600.0);
           warnings.add("Lift gas of '" + name + "' acts in the tubing only. Rates and downstream pipes exclude it");

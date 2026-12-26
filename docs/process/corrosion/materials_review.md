@@ -13,7 +13,7 @@ The main use case is to support and challenge projects or producing assets using
 |------------|----------------|
 | CO2 corrosion rate | NORSOK M-506 Rev. 2 through `NorsokM506CorrosionRate.assessRev2()` |
 | Material selection and corrosion allowance | `NorsokM001MaterialSelection` |
-| Sour service | `SourServiceAssessment` |
+| Sour service, from 0.3 kPa (0.003 bar, 0.05 psi) H2S with free water | `SourServiceAssessment` |
 | Chloride SCC | `ChlorideSCCAssessment` |
 | Dissolved oxygen corrosion and pitting | `OxygenCorrosionAssessment` |
 | Dense phase CO2 impurity and free-water risk | `DensePhaseCO2Corrosion` |

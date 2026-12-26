@@ -3,6 +3,7 @@ package neqsim.process.equipment.capacity;
 import java.io.Serializable;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
+import java.util.function.DoubleBinaryOperator;
 
 /**
  * Represents a capacity constraint for process equipment.
@@ -249,6 +250,9 @@ public class CapacityConstraint implements Serializable {
    * serializable. After deserialization, this will be null and the cached currentValue will be used instead.
    */
   private transient DoubleSupplier valueSupplier;
+
+  /** Optional utilization from the current value and the limit, restored with the value supplier. */
+  private transient DoubleBinaryOperator utilizationFunction;
 
   /** Optional live configuration check, restored with the equipment's value supplier. */
   private transient BooleanSupplier availabilitySupplier;
@@ -832,6 +836,40 @@ public class CapacityConstraint implements Serializable {
   }
 
   /**
+   * Sets how the utilization follows from the current value and the limit, for quantities where the ratio to the limit
+   * has no meaning.
+   *
+   * <p>
+   * Temperatures and margins that can be zero or negative are examples. The function must give 1 at the limit, less
+   * inside the limit and more outside. The result is kept between 0 and 9.99.
+   * </p>
+   *
+   * @param function utilization fraction from the current value and the limit that applies, for example a stricter
+   * operating limit; or null for the ratio to the limit
+   * @return this constraint for chaining
+   */
+  public CapacityConstraint setUtilizationFunction(DoubleBinaryOperator function) {
+    this.utilizationFunction = function;
+    return this;
+  }
+
+  /**
+   * Utilization of a minimum margin in percent, such as the surge margin.
+   *
+   * <p>
+   * Inside the limit it is the smallest allowed margin divided by the margin. Outside it is 1 plus the missing margin
+   * as a fraction, so a margin of -5 % with a limit of 10 % gives 1.15.
+   * </p>
+   *
+   * @param margin margin in percent
+   * @param minimum smallest allowed margin in percent, above zero
+   * @return utilization as a fraction
+   */
+  public static double getMarginUtilization(double margin, double minimum) {
+    return margin >= minimum ? minimum / margin : 1.0 + (minimum - margin) / 100.0;
+  }
+
+  /**
    * Gets utilization as a fraction of the declared design limit.
    *
    * @return utilization fraction
@@ -851,6 +889,12 @@ public class CapacityConstraint implements Serializable {
    * @return utilization as fraction (1.0 = 100% of design)
    */
   public double getUtilization(double currentValue) {
+    if (utilizationFunction != null) {
+      double utilization = utilizationFunction.applyAsDouble(currentValue, getApplicableLimit());
+      if (!Double.isNaN(utilization)) {
+        return Math.max(0.0, Math.min(utilization, MAX_UTILIZATION));
+      }
+    }
     double applicableLimit = getApplicableLimit();
     if (isMinimumConstraint()) {
       // This is a minimum constraint (e.g., residence time)

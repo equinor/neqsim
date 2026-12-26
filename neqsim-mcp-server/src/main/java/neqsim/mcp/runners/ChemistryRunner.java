@@ -140,7 +140,7 @@ public class ChemistryRunner {
       provenance.setCalculationType("chemistry: " + analysis);
       provenance.setConverged(true);
       provenance.setComputationTimeMs(System.currentTimeMillis() - start);
-      if ("mechanisticCorrosion".equals(analysis) || "packedBedScavenger".equals(analysis)) {
+      if (data.has("warnings") && data.get("warnings").isJsonArray()) {
         publishModelWarnings(result, data.getAsJsonArray("warnings"), provenance);
       }
       result.add("provenance", GSON.toJsonTree(provenance));
@@ -217,6 +217,7 @@ public class ChemistryRunner {
     JsonObject data = JsonParser.parseString(eq.toJson()).getAsJsonObject();
     if (!input.has("sulfateBrineModel")) {
       data.add("screening", JsonParser.parseString(p.toJson()));
+      data.add("warnings", GSON.toJsonTree(p.getActivityWarnings()));
     }
     if (input.has("inhibitorDose_mgL")) {
       double dose = d(input, "inhibitorDose_mgL", -1);

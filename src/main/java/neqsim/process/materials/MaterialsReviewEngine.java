@@ -39,6 +39,9 @@ public class MaterialsReviewEngine {
   /** Yield strength in MPa when neither the input nor the grade gives one. */
   private static final double ASSUMED_YIELD_STRENGTH = 450.0;
 
+  /** Ammonia above this content is treated as anhydrous when the service does not say, in wt%. */
+  private static final double ANHYDROUS_AMMONIA_WT_PERCENT = 95.0;
+
   /** Standard atmospheric pressure in bar, used to convert gauge pressure to absolute pressure. */
   private static final double ATMOSPHERIC_PRESSURE_BAR = 1.01325;
 
@@ -507,13 +510,17 @@ public class MaterialsReviewEngine {
     sour.evaluate();
     boolean acceptable = sour.isSSCAcceptable() && sour.isHICAcceptable() && sour.isSOHICAcceptable();
     String severity = normalizeSeverity(sour.getOverallRiskLevel());
-    DamageMechanismAssessment assessment = acceptable
-        ? DamageMechanismAssessment.pass("Sour service", "ISO 15156 / NACE MR0175",
-            "Sour-service check is acceptable with overall risk " + sour.getOverallRiskLevel() + ".",
-            "Maintain hardness, PWHT, and material certificate controls.")
-        : DamageMechanismAssessment.fail("Sour service", "ISO 15156 / NACE MR0175", severity,
-            "Sour-service check is not acceptable with overall risk " + sour.getOverallRiskLevel() + ".",
-            "Upgrade material or revise hardness/PWHT limits according to ISO 15156/NACE MR0175.");
+    DamageMechanismAssessment assessment = !sour.isSSCEvaluated()
+        ? new DamageMechanismAssessment("Sour service", "ISO 15156 / NACE MR0175", "WARNING", severity,
+            "Sour service is not evaluated: no H2S limit is available for " + material + ".",
+            "Check the material against the tables of ISO 15156-3.")
+        : acceptable
+            ? DamageMechanismAssessment.pass("Sour service", "ISO 15156 / NACE MR0175",
+                "Sour-service check is acceptable with overall risk " + sour.getOverallRiskLevel() + ".",
+                "Maintain hardness, PWHT, and material certificate controls.")
+            : DamageMechanismAssessment.fail("Sour service", "ISO 15156 / NACE MR0175", severity,
+                "Sour-service check is not acceptable with overall risk " + sour.getOverallRiskLevel() + ".",
+                "Upgrade material or revise hardness/PWHT limits according to ISO 15156/NACE MR0175.");
     assessment.addDetail("h2sPartialPressure_bar", h2sPartialPressureBar);
     assessment.addDetail("sourRegion", sour.getSourRegion());
     assessment.addDetail("sscRisk", sour.getSSCRiskLevel());
@@ -778,24 +785,39 @@ public class MaterialsReviewEngine {
     ammonia.setTemperatureC(temperatureC);
     ammonia.setPressureBara(pressureBara);
     ammonia.setNh3ConcentrationWtPct(nh3WtPct);
-    ammonia.setAnhydrous(service.getBoolean("anhydrous", false));
-    ammonia.setWaterContentWtPct(value(service, 0.0, "water_wt_percent", "waterContentWtPct"));
-    ammonia.setO2InhibitorWtPct(value(service, 0.0, "o2_inhibitor_wt_percent", "o2InhibitorWtPct"));
+    ammonia.setAnhydrous(service.getBoolean("anhydrous", nh3WtPct > ANHYDROUS_AMMONIA_WT_PERCENT));
+    ammonia.setWaterContentWtPct(value(service, Double.NaN, "water_wt_percent", "waterContentWtPct"));
+    // The older oxygen keys are in wt%.
+    ammonia.setDissolvedO2Ppm(
+        value(service, 1.0e4 * value(service, Double.NaN, "o2_inhibitor_wt_percent", "o2InhibitorWtPct"),
+            "dissolved_o2_ppm", "dissolvedO2Ppm"));
     ammonia.setMaterialType(material);
     ammonia.setStressRatio(value(service, 0.7, "stress_ratio", "stressRatio"));
     ammonia.setPwhtApplied(service.getBoolean("pwht", service.getBoolean("pwhtApplied", false)));
     ammonia.setHardnessHRC(value(service, 22.0, "hardness_HRC", "hardnessHRC"));
     ammonia.evaluate();
-    DamageMechanismAssessment assessment = ammonia.isCompatible()
-        ? DamageMechanismAssessment.pass("Ammonia compatibility", "ISO 11120 / EIGA guidance",
-            "Ammonia compatibility risk is " + ammonia.getRiskLevel() + ".",
-            "Maintain inhibitor and stress-relief requirements.")
-        : DamageMechanismAssessment.fail("Ammonia compatibility", "ISO 11120 / EIGA guidance",
-            normalizeSeverity(ammonia.getRiskLevel()), "Ammonia compatibility risk is " + ammonia.getRiskLevel() + ".",
-            "Review material upgrade, O2 inhibitor, hardness, and stress relief.");
+    String mechanism = "Ammonia compatibility";
+    String standard = "IGC Code 17.12 / 49 CFR 173.315";
+    String message = "Ammonia compatibility risk is " + ammonia.getRiskLevel() + ". "
+        + String.join(" ", ammonia.getNotes());
+    boolean waterOrOxygenFails = !ammonia.isOxygenAcceptable()
+        || !ammonia.isWaterInhibitorAdequate() && !ammonia.getMissingInputs().contains("water content");
+    DamageMechanismAssessment assessment;
+    if (!ammonia.getMissingInputs().isEmpty() && !waterOrOxygenFails) {
+      assessment = DamageMechanismAssessment.warning(mechanism, standard, normalizeSeverity(ammonia.getRiskLevel()),
+          message, "Not assessed fully. Give water_wt_percent and dissolved_o2_ppm. Missing: "
+              + String.join(", ", ammonia.getMissingInputs()) + ".");
+    } else if (ammonia.isCompatible()) {
+      assessment = DamageMechanismAssessment.pass(mechanism, standard, message,
+          "Keep the water content, the low oxygen content and the stress relief.");
+    } else {
+      assessment = DamageMechanismAssessment.fail(mechanism, standard, normalizeSeverity(ammonia.getRiskLevel()),
+          message, "Review the water content, the dissolved oxygen, hardness, stress relief and material.");
+    }
     assessment.addDetail("primaryMechanism", ammonia.getPrimaryMechanism());
     assessment.addDetail("recommendedMaterial", ammonia.getRecommendedMaterial());
-    assessment.addDetail("requiredO2Inhibitor_wt_percent", ammonia.getRequiredO2InhibitorWtPct());
+    assessment.addDetail("requiredWater_wt_percent", ammonia.getRequiredWaterWtPct());
+    assessment.addDetail("maxDissolvedO2_ppm", ammonia.getMaxDissolvedO2Ppm());
     result.addAssessment(assessment);
   }
 

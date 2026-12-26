@@ -301,22 +301,24 @@ List<FieldConcept> concepts = Arrays.asList(
     createSubseaConcept()
 );
 
-// Run batch evaluation
-BatchConceptRunner runner = new BatchConceptRunner();
-Map<String, ConceptKPIs> results = runner.runAll(concepts);
+// Run batch evaluation. The prices are USD/Sm3 for gas and USD/bbl for oil.
+BatchConceptRunner runner = new BatchConceptRunner(new ConceptEvaluator().setPrices(0.30, 75.0));
+runner.addConcepts(concepts);
+BatchConceptRunner.BatchResults results = runner.runAll();
 
 // Compare results
-results.forEach((name, kpis) -> {
-    System.out.printf("%s: CAPEX=%.0f MUSD, CO2=%.1f kg/boe%n",
-        name,
-        kpis.getEconomicsReport().getTotalCapexMUSD(),
-        kpis.getEmissionsReport().getCo2IntensityKgPerBoe());
-});
-
-// Get ranked results
-List<ConceptKPIs> rankedByCAPEX = runner.rankBy(results, 
-    kpis -> kpis.getEconomicsReport().getTotalCapexMUSD());
+for (ConceptKPIs kpis : results.getRankedResults()) {
+    double capexMusd = kpis.getTotalCapexMUSD();
+    double unitCost = kpis.getUnitCostUSDPerBoe();
+    double npvMusd = kpis.getNpv10MUSD();
+}
+ConceptKPIs best = results.getBestConcept();
+String table = results.getComparisonSummary();
 ```
+
+The score is 35 % technical, 40 % economic and 25 % emissions. The economic part is net present value for each invested
+USD, before tax at 10 % discount rate. Without `setPrices` it is investment and operating cost for each produced barrel
+of oil equivalent. A concept without wells, rate or volume is not ranked. `getNotRankedResults()` lists those.
 
 ### Sensitivity Analysis
 

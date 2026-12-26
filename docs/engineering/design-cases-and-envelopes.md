@@ -190,6 +190,31 @@ the two-sheet model at 2.5 kg/s with explicit canonical wiring and check gas, oi
 the three-phase case. The graph must already be merged and use explicit material roles. This method
 does not pair raw off-page symbols, infer hydraulic losses, or infer controller actions.
 
+#### Check registered valves before a steady run
+
+Both registered preparation routes check each mapped asset against the actual builder result.
+An optional `javaClass` is the fully qualified implementation name. A declared `physicalCategory`
+of `VALVE` requires a throttling valve. Use these optional properties on the registered equipment
+node for the normal operating case. The process JSON and case sheet stay unchanged.
+
+| Register evidence | Interpretation in this steady profile |
+| --- | --- |
+| `pidElementType` | Supply the exact `PidElementType` name from the drawing. Only `CONTROL_VALVE` represents a specified letdown. |
+| `NormalPosition` | If supplied, the position must be `Open` (case insensitive). The spelling `normalPosition` is also checked. Conflicting values block preparation. |
+| No function or position supplied | Preserve the generic throttle. Do not infer a function, position or controller from a tag. |
+
+For example, the synthetic `V-20` control valve maps to `letdown`. A feed at 4 MPa absolute
+enters at 40 bara. Specifying 10 bara at the outlet fixes the pressure independently of valve
+travel. Alternatively, a 2800 kPa loss leaves 12 bara. An actuator that fails closed may be
+open in normal operation. A normally closed path cannot carry this steady feed.
+
+Inspect `engineeringIntake.valveEvidence` by registered node ID and then runtime name.
+The entry records the actual Java class and the checked function and position when declared.
+Shutdown, isolation, check, blowdown and relief valves and rupture disks need a different
+operating model. A standby branch outside the projected material path can have a documented
+omission. A successful pressure calculation does not establish a controller response, valve
+capacity, trip action or relief performance. See `SteadyRegisterEvidenceTest` for both routes.
+
 ## Complete executable example
 
 This Java 17 example creates a controlled methane feed, evaluates normal and maximum absolute-pressure cases, and

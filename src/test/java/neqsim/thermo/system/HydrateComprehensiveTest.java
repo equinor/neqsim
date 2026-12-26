@@ -1,5 +1,7 @@
 package neqsim.thermo.system;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -429,30 +431,68 @@ public class HydrateComprehensiveTest extends neqsim.NeqSimTest {
   @Test
   @DisplayName("Hydrate with sour gas (H2S)")
   public void testHydrateSourGas() throws Exception {
-    logger.info("\n=== Test: Sour Gas (with H2S) ===");
+    // Quadruple points of H2S from Can. J. Chem. 2000, v00-121.
+    double[] structure = new double[1];
+    assertEquals(0.41, sourHydrateTemperature(true, 0.947, structure, 0.0, 0.0, 1.0), 1.0);
+    assertEquals(1.0, structure[0]);
+    assertEquals(29.5, sourHydrateTemperature(true, 22.4, structure, 0.0, 0.0, 1.0), 1.0);
+    assertEquals(1.0, structure[0]);
 
-    try {
-      SystemInterface fluid = new SystemElectrolyteCPAstatoil(273.15 + 10.0, 100.0);
-      fluid.addComponent("methane", 0.80);
-      fluid.addComponent("ethane", 0.05);
-      fluid.addComponent("H2S", 0.02);
-      fluid.addComponent("CO2", 0.03);
-      fluid.addComponent("water", 0.10);
+    // Methane, propane, H2S and pressure. CPA gave up to 12 C more than SRK for methane with H2S.
+    double[][] gases = {{0.969, 0.0, 0.031, 68.0}, {0.95, 0.0, 0.05, 50.0}, {0.90, 0.0, 0.10, 50.0},
+        {0.78, 0.0, 0.22, 68.0}, {0.89, 0.07, 0.04, 30.0}, {0.81, 0.07, 0.12, 30.0}, {0.61, 0.07, 0.32, 30.0}};
+    for (double[] gas : gases) {
+      double cpa = sourHydrateTemperature(true, gas[3], structure, gas[0], gas[1], gas[2]);
+      assertEquals(gas[1] > 0.0 ? 2.0 : 1.0, structure[0]);
+      assertEquals(sourHydrateTemperature(false, gas[3], structure, gas[0], gas[1], gas[2]), cpa, 1.5);
+    }
+  }
+
+  /**
+   * Calculates the hydrate temperature of a gas with H2S and excess water.
+   *
+   * @param cpa true for SRK-CPA, false for SRK
+   * @param pressure pressure in bara
+   * @param structure receives the hydrate structure, 1 or 2
+   * @param methane methane in the dry gas
+   * @param propane propane in the dry gas
+   * @param h2s H2S in the dry gas
+   * @return temperature in C
+   * @throws Exception if the calculation fails
+   */
+  private static double sourHydrateTemperature(boolean cpa, double pressure, double[] structure, double methane,
+      double propane, double h2s) throws Exception {
+    SystemInterface fluid = cpa ? new SystemSrkCPAstatoil(278.15, pressure) : new SystemSrkEos(278.15, pressure);
+    String[] names = {"methane", "propane", "H2S"};
+    double[] fractions = {methane, propane, h2s};
+    for (int i = 0; i < names.length; i++) {
+      if (fractions[i] > 0.0) {
+        fluid.addComponent(names[i], 0.4 * fractions[i]);
+      }
+    }
+    fluid.addComponent("water", 0.6);
+    fluid.setMixingRule(cpa ? 10 : 2);
+    fluid.setMultiPhaseCheck(true);
+    fluid.setHydrateCheck(true);
+    new ThermodynamicOperations(fluid).hydrateFormationTemperature();
+    structure[0] = ((neqsim.thermo.component.ComponentHydrate) fluid.getPhase(4).getComponent("water"))
+        .getHydrateStructure() + 1.0;
+    return fluid.getTemperature() - 273.15;
+  }
+
+  @Test
+  public void hydrateIsRefusedForGasesWithCopiedParameters() {
+    for (String name : new String[] {"SF6", "R12", "R134a"}) {
+      SystemInterface fluid = new SystemSrkCPAstatoil(278.15, 5.0);
+      fluid.addComponent("methane", 0.3);
+      fluid.addComponent(name, 0.1);
+      fluid.addComponent("water", 0.6);
       fluid.setMixingRule(10);
       fluid.setHydrateCheck(true);
-
-      ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-      ops.hydrateFormationTemperature();
-
-      double hydrateTemp = fluid.getTemperature() - 273.15;
-      logger.info("Hydrate formation temperature (sour gas): " + hydrateTemp + " °C");
-
-      // H2S forms type I hydrate at higher temperatures than methane
-      assertTrue(hydrateTemp > 5.0 && hydrateTemp < 40.0,
-          "Sour gas hydrate temp should be 5-40°C, got: " + hydrateTemp);
-
-    } catch (Exception e) {
-      logger.info("H2S test skipped: " + e.getMessage());
+      ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
+      assertTrue(assertThrows(IllegalArgumentException.class, () -> operations.hydrateFormationTemperature())
+          .getMessage().contains(name));
+      assertThrows(IllegalArgumentException.class, () -> operations.hydrateFormationPressure());
     }
   }
 

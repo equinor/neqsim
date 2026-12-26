@@ -650,7 +650,7 @@ See the [property method alignment audit](physical_properties/method_alignment_a
 | **Chloride SCC Assessment**           | [docs/process/corrosion/chloride_scc_assessment.md](process/corrosion/chloride_scc_assessment.md)                   | **Chloride stress corrosion cracking risk for austenitic and duplex stainless steels per NORSOK M-001/MTI 15**  |
 | **Oxygen Corrosion Assessment**       | [docs/process/corrosion/oxygen_corrosion_assessment.md](process/corrosion/oxygen_corrosion_assessment.md)           | **Dissolved O2 corrosion/pitting for injection water and utility systems per NORSOK M-001 / NACE SP0499**       |
 | **Dense Phase CO2 Corrosion**         | [docs/process/corrosion/dense_phase_co2_corrosion.md](process/corrosion/dense_phase_co2_corrosion.md)               | **CCS pipeline corrosion — impurity specs, free water risk, water solubility per DNV-RP-J202 / ISO 27913**      |
-| **Ammonia Compatibility**             | [docs/process/corrosion/ammonia_compatibility.md](process/corrosion/ammonia_compatibility.md)                       | **NH3 service material assessment — SCC, O2 inhibitor, copper restriction per CGA G-2.1 / ASME B31.3**         |
+| **Ammonia Compatibility**             | [docs/process/corrosion/ammonia_compatibility.md](process/corrosion/ammonia_compatibility.md)                       | **NH3 service material assessment — SCC, water and oxygen limits, copper restriction per CGA G-2.1 / ASME B31.3**         |
 
 ### Chapter 24: Serialization & Persistence
 
@@ -1307,7 +1307,7 @@ capability routes, numerical evidence, measured-data gaps and gas-injection limi
 | CO2 transport reaction kinetics | [docs/chemicalreactions/co2_transport_reaction_kinetics.md](chemicalreactions/co2_transport_reaction_kinetics.md) | Qualified kinetic evidence and Damköhler transport-timescale screening |
 | Sulfur Deposition Analysis | [docs/chemicalreactions/sulfur_deposition_analysis.md](chemicalreactions/sulfur_deposition_analysis.md)       | Sulfur formation, solubility, deposition, and FeS corrosion |
 | Chemistry & Integrity      | [docs/chemistry/index.md](chemistry/index.md)                                                                      | Open standards-traceable chemical integrity stack (scale, corrosion, scavengers, RCA, MCP) |
-| Electrolyte Scale (Davies) | [docs/chemistry/electrolyte_scale.md](chemistry/electrolyte_scale.md)                                         | Davies SI math, ion conventions, North-Sea worked example   |
+| Electrolyte Scale | [docs/chemistry/electrolyte_scale.md](chemistry/electrolyte_scale.md)                                         | Saturation index with Davies or Pitzer, North Sea example   |
 | High-salinity scale & chemicals | [docs/pvtsimulation/mineral_scale_chemical_treatment_validation.md](pvtsimulation/mineral_scale_chemical_treatment_validation.md) | Pitzer validation, production-chemical scenarios and RCA |
 | Mechanistic CO2 Corrosion  | [docs/chemistry/mechanistic_corrosion.md](chemistry/mechanistic_corrosion.md)                                 | NORSOK + Nesic + Langmuir inhibitor with worked example     |
 | Packed-bed Scavenger       | [docs/chemistry/packed_bed_scavenger.md](chemistry/packed_bed_scavenger.md)                                   | 1D PFR PDE for H2S scavenger sizing and breakthrough        |

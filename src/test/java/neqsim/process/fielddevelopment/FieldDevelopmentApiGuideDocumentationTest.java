@@ -86,7 +86,8 @@ class FieldDevelopmentApiGuideDocumentationTest extends neqsim.NeqSimTest {
 
     assertNotNull(full.getSafetyReport());
     assertNull(quick.getSafetyReport());
-    assertEquals(0.0, full.getNpv10MUSD(), 1.0e-12);
+    assertEquals(Double.NaN, full.getNpv10MUSD(), 0.0);
+    assertEquals(false, Double.isNaN(new ConceptEvaluator().setPrices(0.30, 75.0).evaluate(concept).getNpv10MUSD()));
     assertEquals(0.0, full.getBreakEvenOilPriceUSD(), 1.0e-12);
     assertNotSame(full.getWarnings(), full.getWarnings());
     assertNotSame(full.getNotes(), full.getNotes());
