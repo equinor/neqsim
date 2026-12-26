@@ -34,6 +34,9 @@ public class ComponentSrkCPAMM extends ComponentSrkCPAs {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
+  /** CPA water caloric selector shared with the other CPA systems. */
+  public static final int CALORIC_WATER_ALPHA = 23;
+
   /** Avogadro's number [1/mol]. */
   private static final double N_A = ThermodynamicConstantsInterface.avagadroNumber;
 
@@ -64,6 +67,23 @@ public class ComponentSrkCPAMM extends ComponentSrkCPAs {
   public ComponentSrkCPAMM(String name, double moles, double molesInPhase, int compIndex, PhaseInterface phase) {
     super(name, moles, molesInPhase, compIndex, phase);
     initMMParameters(name);
+  }
+
+  /**
+   * Keep the standard SRK alpha for non-water components when selecting the caloric water fit.
+   *
+   * @param selector attractive term selector
+   */
+  @Override
+  public void setAttractiveTerm(int selector) {
+    if (selector == CALORIC_WATER_ALPHA && !"water".equals(getComponentName())) {
+      // The generic selector uses the Statoil alpha for non-water species. CPA-MM uses SRK.
+      super.setAttractiveTerm(0);
+      // Phase.initRefPhases copies the solute selector to the entire infinite-dilution reference, including water.
+      attractiveTermNumber = selector;
+    } else {
+      super.setAttractiveTerm(selector);
+    }
   }
 
   /**

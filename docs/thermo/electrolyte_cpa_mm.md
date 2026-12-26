@@ -322,6 +322,59 @@ and the vapour pressure was 12 to 15 % low at every temperature.
 | Vapour pressure | +2.3 % | +0.4 % | -0.4 % | -1.2 % | -1.2 % | -0.4 % | +0.5 % |
 | Liquid density | +1.9 % | +0.8 % | +0.2 % | -0.7 % | -0.9 % | -1.2 % | -1.0 % |
 
+### Liquid heat capacity with the caloric water alpha
+
+For liquid chloride heat capacities near ambient temperature, select the existing
+[CPA water calibration](cpa_water_caloric.md) before flashing the brine.
+
+```java
+SystemElectrolyteCPAMM brine = new SystemElectrolyteCPAMM(298.15, 1.0);
+brine.setUseCaloricWaterAlpha(true);
+brine.addComponent("water", 1.0 / 0.01801528);
+brine.addComponent("K+", 0.53);
+brine.addComponent("Cl-", 0.53);
+brine.setMixingRule(10);
+new ThermodynamicOperations(brine).TPflash();
+brine.initProperties();
+double cpMass = brine.getPhase("aqueous").getCp("J/kgK");
+```
+
+The switch changes the water attraction in the Helmholtz energy. This affects fugacity,
+entropy, enthalpy and heat capacity. The SRK attraction for every other species and the
+ion parameters are unchanged. The same water function enters pure-solvent and
+infinite-dilution references. Check the selection with `isUsingCaloricWaterAlpha()`.
+Use `setUseCaloricWaterAlpha(false)` to restore the default. Reflash after switching.
+
+The five coefficients were fitted to **pure water** at 278.15–333.15 K near 1 bar.
+At 298.15 K and 1 bar CPA-MM gives 3651.5 and 4181.6 J/(kg K) with the default and
+caloric alpha, respectively. IAPWS-IF97 gives 4181.9 J/(kg K) at this calibration condition.
+
+[Toner and Catling](https://trc.nist.gov/ThermoML/10.1021/acs.jced.6b00812.html)
+measured chloride solutions at 1 bar. The table reports mean absolute relative
+errors in solution heat capacity at 278.15, 288.15 and 298.15 K. Divide extensive
+phase heat capacity by moles of water plus moles of neutral salt formula units to
+compare with the experimental molar basis. The ion-count molar basis differs.
+
+| Brine | mol/kg water | Rows | Default | Caloric | Joint fit | Joint fit with caloric |
+|---|---:|---:|---:|---:|---:|---:|
+| KCl | 0.53–4.62 | 30 | 15.44% | 1.03% | 15.44% | 1.03% |
+| CaCl2 | 0.49–6.39 | 30 | 17.30% | 4.54% | 20.25% | 5.93% |
+| MgCl2 | 0.58–5.63 | 30 | 13.83% | 2.75% | 16.90% | 2.62% |
+| All three series | 0.49–6.39 | 90 | 15.52% | 2.77% | 17.53% | 3.19% |
+
+All 90 absolute errors decreased for each ion parameter set. With the original ions,
+52 of 90 predictions fall within the reported expanded uncertainties. The largest
+remaining error is 14.57% at 6.39 mol/kg CaCl2 and 298.15 K. Subtracting the pure-water
+contribution on each side gives an apparent molar salt heat capacity mean absolute error
+of 44.47 versus 44.65 J/(mol K). The improvement comes mainly from the water contribution.
+
+**Limits.** There is no temperature cutoff. Treat extrapolations with caution. On the
+63 MgCl2 measurements below 273.15 K the error increases from 15.76% to 23.95% with
+the original ions. These calculations use the liquid branch without testing ice or salt
+stability. On the 18 four-salt CO2 solubilities in
+[Mousavi et al., Table A24](https://doi.org/10.1002/ghg.2298) the corresponding errors
+are 61.32% and 60.86%. Use separate evidence for gas solubility and phase equilibrium.
+
 ### NaCl
 
 Average absolute deviation of the mean ionic activity coefficient, the osmotic coefficient and
@@ -467,8 +520,8 @@ vapour pressure error.
 - Salt precipitation and ion pairing are not modelled.
 - Reactive CO2 and H2S speciation remains experimentally unqualified. Use
   `getReactiveEquilibriumQualification()` to retain the model-selection and species diagnostic.
-  Solid and scale equilibria, transport properties of brine, and caloric properties against
-  data are not qualified.
+  Solid and scale equilibria and brine transport properties are unqualified. The caloric
+  checks above cover liquid water and selected chlorides.
 - The density comparison above covers aqueous chlorides. Extrapolation to other salts or solvents is unqualified.
 
 ## Numerical behaviour

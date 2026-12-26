@@ -9,6 +9,7 @@ package neqsim.thermo.system;
 import java.util.ArrayList;
 import java.util.List;
 import neqsim.thermo.component.ComponentInterface;
+import neqsim.thermo.component.ComponentSrkCPAMM;
 import neqsim.thermo.mixingrule.HVMixingRulesInterface;
 import neqsim.thermo.phase.PhaseElectrolyteCPAMM;
 import neqsim.thermo.phase.PhaseEos;
@@ -28,6 +29,11 @@ import neqsim.thermo.util.constants.IonParametersMM;
  * of the fluid: the Huron-Vidal form of Olsen et al. (2021, 2023) when every ion has Huron-Vidal parameters, otherwise
  * the short-range form. {@link #setIonSolventModel(PhaseElectrolyteCPAMM.IonSolventModel)} selects one explicitly. Ions
  * other than Na+, K+, Ca2+, Mg2+ and Cl- have short-range parameters that are not checked against data.
+ * </p>
+ *
+ * <p>
+ * For near-ambient liquid heat capacities, {@link #setUseCaloricWaterAlpha(boolean)} selects a pure-water calibration.
+ * It also changes water fugacity and phase equilibria. The default retains the original SRK alpha.
  * </p>
  *
  * <p>
@@ -114,6 +120,29 @@ public class SystemElectrolyteCPAMM extends SystemSrkCPA {
     if (checkForSolids) {
       solidPhaseCheck = true;
     }
+  }
+
+  /**
+   * Select the caloric CPA water attraction function, retaining the CPA-MM SRK term for all other components.
+   *
+   * <p>
+   * The calibration covers pure liquid water at 278.15 to 333.15 K near 1 bar. It changes the full EOS, including phase
+   * equilibrium. Reinitialize or reflash after switching. No ion parameters are changed.
+   * </p>
+   *
+   * @param enabled true for the caloric water alpha, false for the original CPA-MM alpha
+   */
+  public void setUseCaloricWaterAlpha(boolean enabled) {
+    setAttractiveTermAndInvalidateReferences(enabled ? ComponentSrkCPAMM.CALORIC_WATER_ALPHA : 0);
+  }
+
+  /**
+   * Report whether the caloric water alpha is selected.
+   *
+   * @return true if the caloric water alpha is selected
+   */
+  public boolean isUsingCaloricWaterAlpha() {
+    return attractiveTermNumber == ComponentSrkCPAMM.CALORIC_WATER_ALPHA;
   }
 
   /**
