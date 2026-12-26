@@ -2,7 +2,7 @@
 name: neqsim-hp-lp-interface-overpressure
 version: "1.2.0"
 description: "Assess overpressure when a high-pressure well, flowline or separator feeds a low-pressure system: packed-line IVO with choke collapse, blocked outlet, relief and flare capacity, PAHH/HIPPS, LOPA, SIL. Mandatory: scenario register, installed valve-Cv input table with sources, Cv sensitivity for failed-open and blocked outlet, comparison with existing wells. Use for HP/LP tie-ins or reuse of an approved study with a new source."
-last_verified: "2026-11-26"
+last_verified: "2026-12-26"
 requires:
   java_packages: [neqsim.process.safety.overpressure, neqsim.process.safety.risk.sis, neqsim.process.safety.risk.fta, neqsim.process.safety.risk.eta, neqsim.process.safety.depressurization]
 ---
@@ -23,8 +23,8 @@ Distilled from a screening study of a gas well with SIWHP ~241 bara produced aga
 ## 2. Model recipe (lumped, NeqSim-driven)
 
 1. Property tables with NeqSim (`SystemPrEos`, `TPflash`, `initProperties`): vapour density, Z, MW at the node temperatures. Use gamma = 1.3 (ideal-gas) in the ISA/API formulas, not the real-gas cp/cv (1.7-2.2 at dense states destroys the choking factor).
-2. Three nodes: pack volume (flowline + riser), Tune/HP separator, LP gas volume (+ optional 2nd-stage separator). Valves: ISA 75.01 gas flow with `N6 = 31.6` for Cv in US units and P in bar. PZV: API 520-I critical flow with the area back-calculated from the study's relieving rate and lift pair, quadratic lift law, two-phase factor = total/vapour rate.
-3. Calibrate on the approved case: pack volume from the peak LP pressure, upstream friction from the steady "pressure boundary" relief case; keep LP2/LP3-type cases as independent checks. Cross-check the PZV area against the data sheet (reference: 113 vs 115.7 cm2) and the flows against `PsvValveModel` and `ControlValveFailureRelief` (the nozzle model is ~11 % above ISA for Cv 418).
+2. Three nodes: pack volume (flowline + riser), Tune/HP separator, LP gas volume (+ optional 2nd-stage separator). Valves: ISA 75.01 gas flow with `N6 = 27.3` for Cv in US units and P in bar (31.6 is for Kv). PZV: API 520-I critical flow with the area back-calculated from the study's relieving rate and lift pair, quadratic lift law, two-phase factor = total/vapour rate.
+3. Calibrate on the approved case: pack volume from the peak LP pressure, upstream friction from the steady "pressure boundary" relief case; keep LP2/LP3-type cases as independent checks. Cross-check the PZV area against the data sheet (reference: 113 vs 115.7 cm2) and the flows against `PsvValveModel` and `ControlValveFailureRelief` (it uses the same ISA/IEC equation with the real gas density, xT 0.75 by default).
 4. Sweep pack pressure (PAHH level), volume, Cv and PZV count; Monte Carlo (lognormal volume, uniform Cv/area/lift) and a tornado. Mass balance of every run must close within 0.5 %.
 
 ## 2b. Mandatory: compare with existing wells and inputs, and check blocked outlet against current inflow

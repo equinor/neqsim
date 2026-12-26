@@ -11,32 +11,36 @@ import neqsim.thermo.system.SystemInterface;
  * <p>
  * TR3001 SR-26501 requires the fail-open case to be evaluated with the upstream pressure at the maximum operating
  * pressure and to account for the possibility that the effective valve capacity (Cv) increases above the nominal value
- * through trim erosion or vibration. This calculator accepts either an effective flow area directly or a valve Cv
- * (converted to an effective area with a documented screening relation) and computes the fail-open gas flow with the
- * compressible nozzle relations.
+ * through trim erosion or vibration. This calculator accepts either a valve Cv or an effective flow area.
  * </p>
  *
  * <p>
- * The Cv-to-area conversion uses the relation {@code Cv = 24.6 * Cd * A_in2} (consistent with
- * {@code ReliefValveSizing}), where {@code A_in2} is the effective area in square inches. This is a screening
- * approximation; for final sizing the manufacturer valve gas-flow characteristic should be used.
+ * With a Cv, gas and liquid use the flow equations in IEC 60534-2-1. The flow is choked by the pressure drop ratio
+ * factor xT for gas and by the pressure recovery factor FL for liquid. The defaults are typical for a globe valve,
+ * which has high factors and therefore a high flow. The standard has no equation for gas and liquid together. That case
+ * uses an opening that passes the same liquid flow as the valve, and the homogeneous equilibrium model.
+ * </p>
+ *
+ * <p>
+ * With an effective area, gas uses the isentropic nozzle formula. Liquid, two-phase flow and dense gas (Z below 0.8)
+ * use the homogeneous equilibrium model. For these fluids the scenario has the phase and the properties after the
+ * valve. Without a fluid the calculator can only assume gas.
  * </p>
  *
  * @author ESOL
  * @version 1.0
  */
 public final class ControlValveFailureRelief {
-  /** Conversion constant from the liquid-Cv definition (Cv = 24.6 Cd A_in2). */
-  private static final double CV_TO_AREA_CONSTANT = 24.6;
-  /** Square inches per square metre. */
-  private static final double IN2_PER_M2 = 1550.0031;
-
   /** Scenario name. */
   private String name = "Control valve failure";
   /** Supplied effective fail-open area in square metres. */
   private double effectiveAreaM2 = Double.NaN;
   /** Valve flow coefficient used when an area is not supplied. */
   private double cv = Double.NaN;
+  /** Pressure drop ratio factor xT for gas (dimensionless). */
+  private double pressureDropRatioFactor = 0.75;
+  /** Liquid pressure recovery factor FL (dimensionless). */
+  private double liquidPressureRecoveryFactor = 0.90;
   /** Multiplier for increased valve capacity. */
   private double cvErosionMargin = 1.0;
   /** Upstream pressure in bara. */
@@ -81,8 +85,7 @@ public final class ControlValveFailureRelief {
   }
 
   /**
-   * Sets the valve flow coefficient Cv. The effective area is derived from the documented screening relation when no
-   * explicit area is supplied.
+   * Sets the valve flow coefficient Cv of the fully open valve. It is used when no explicit area is supplied.
    *
    * @param cv the valve flow coefficient (US gpm/psi^0.5)
    * @return this calculator for chaining
@@ -90,6 +93,44 @@ public final class ControlValveFailureRelief {
   public ControlValveFailureRelief setCv(double cv) {
     this.cv = cv;
     return this;
+  }
+
+  /**
+   * Sets the pressure drop ratio factor xT from the valve data sheet. It decides when a gas flow is choked. The default
+   * of 0.75 is typical for a globe valve. Ball and butterfly valves have lower values.
+   *
+   * @param pressureDropRatioFactor xT at full opening (dimensionless); must be positive
+   * @return this calculator for chaining
+   */
+  public ControlValveFailureRelief setPressureDropRatioFactor(double pressureDropRatioFactor) {
+    requirePositive("Pressure drop ratio factor xT", pressureDropRatioFactor);
+    this.pressureDropRatioFactor = pressureDropRatioFactor;
+    return this;
+  }
+
+  /**
+   * Sets the liquid pressure recovery factor FL from the valve data sheet. It decides when a liquid flow is choked. The
+   * default of 0.90 is typical for a globe valve. Ball and butterfly valves have lower values.
+   *
+   * @param liquidPressureRecoveryFactor FL at full opening (dimensionless); must be positive
+   * @return this calculator for chaining
+   */
+  public ControlValveFailureRelief setLiquidPressureRecoveryFactor(double liquidPressureRecoveryFactor) {
+    requirePositive("Liquid pressure recovery factor FL", liquidPressureRecoveryFactor);
+    this.liquidPressureRecoveryFactor = liquidPressureRecoveryFactor;
+    return this;
+  }
+
+  /**
+   * Refuses a valve factor that would give a meaningless flow.
+   *
+   * @param name factor name for the message
+   * @param value factor value
+   */
+  private static void requirePositive(String name, double value) {
+    if (!Double.isFinite(value) || value <= 0.0) {
+      throw new IllegalArgumentException(name + " must be a positive number, got " + value);
+    }
   }
 
   /**
@@ -138,7 +179,7 @@ public final class ControlValveFailureRelief {
   }
 
   /**
-   * Sets the discharge coefficient applied to the effective area.
+   * Sets the discharge coefficient applied to the effective area. It has no effect when the flow is found from Cv.
    *
    * @param dischargeCoefficient the discharge coefficient Cd in (0, 1]
    * @return this calculator for chaining
@@ -149,8 +190,8 @@ public final class ControlValveFailureRelief {
   }
 
   /**
-   * Sets the upstream gas fluid used to evaluate the relieving-fluid properties. When supplied it overrides any
-   * explicitly set specific-heat ratio and molar mass.
+   * Sets the upstream fluid used to evaluate the relieving-fluid properties. When supplied it overrides any explicitly
+   * set specific-heat ratio and molar mass.
    *
    * @param fluid the NeqSim fluid; not null
    * @return this calculator for chaining
@@ -183,20 +224,9 @@ public final class ControlValveFailureRelief {
   }
 
   /**
-   * Converts a valve Cv to an effective flow area in m^2 using the documented screening relation.
-   *
-   * @param cvValue the valve flow coefficient
-   * @return the effective flow area in m^2
-   */
-  private double cvToAreaM2(double cvValue) {
-    double areaIn2 = cvValue / (CV_TO_AREA_CONSTANT * dischargeCoefficient);
-    return areaIn2 / IN2_PER_M2;
-  }
-
-  /**
    * Calculates the control-valve failure relief scenario.
    *
-   * @return the {@link ReliefScenario} with the fail-open gas relief rate
+   * @return the {@link ReliefScenario} with the fail-open relief rate
    */
   public ReliefScenario calculate() {
     List<String> warnings = new ArrayList<String>();
@@ -205,45 +235,79 @@ public final class ControlValveFailureRelief {
     double mm = !Double.isNaN(molarMassKgPerMol) ? molarMassKgPerMol : 0.020;
     double z = 1.0;
     double tempK = !Double.isNaN(upstreamTemperatureK) ? upstreamTemperatureK : 288.15;
+    ReliefFluidState state = null;
     if (fluid != null && !Double.isNaN(upstreamPressureBara)) {
-      ReliefFluidState state = ReliefFluidState.evaluate(fluid, upstreamPressureBara, tempK, warnings);
+      state = ReliefFluidState.evaluate(fluid, upstreamPressureBara, tempK, warnings);
       k = state.specificHeatRatio;
       mm = state.molarMassKgPerMol;
       z = state.compressibility;
       tempK = state.temperatureK;
     }
 
-    double area = effectiveAreaM2;
-    if (Double.isNaN(area) || area <= 0.0) {
-      if (!Double.isNaN(cv) && cv > 0.0) {
-        double effectiveCv = cv * cvErosionMargin;
-        area = cvToAreaM2(effectiveCv);
-        if (cvErosionMargin > 1.0) {
-          warnings
-              .add(String.format("Cv increased by erosion/vibration margin %.2f per TR3001 SR-26501", cvErosionMargin));
-        }
-        warnings.add("Effective area derived from Cv with screening relation Cv = 24.6 Cd A_in2");
-      } else {
-        warnings.add("Neither effective area nor Cv set; relief rate is zero");
-        area = 0.0;
-      }
-    }
-
+    boolean realFluidFlow = state != null && state.needsRealFluidFlow();
+    boolean hasArea = !Double.isNaN(effectiveAreaM2) && effectiveAreaM2 > 0.0;
+    boolean hasCv = !Double.isNaN(cv) && cv > 0.0;
+    double downstreamPressure = !Double.isNaN(downstreamPressureBara) ? downstreamPressureBara : 1.01325;
     double rate = 0.0;
-    if (area > 0.0 && !Double.isNaN(upstreamPressureBara) && upstreamPressureBara > 0.0) {
-      double p1 = upstreamPressureBara * 1.0e5;
-      double p2 = (!Double.isNaN(downstreamPressureBara) ? downstreamPressureBara : 1.01325) * 1.0e5;
-      rate = NozzleFlow.gasMassRateKgPerS(dischargeCoefficient, area, p1, p2, tempK, mm, k);
+    if (!hasArea && !hasCv) {
+      warnings.add("Neither effective area nor Cv set; relief rate is zero");
     } else if (Double.isNaN(upstreamPressureBara) || upstreamPressureBara <= 0.0) {
       warnings.add("Upstream pressure not set; relief rate is zero");
+    } else if (hasArea) {
+      warnings.add(String.format("Discharge coefficient Cd = %.2f", dischargeCoefficient));
+      rate = realFluidFlow
+          ? RestrictionReliefFlow.throughOpening(fluid, state, upstreamPressureBara, downstreamPressure,
+              dischargeCoefficient, effectiveAreaM2, warnings)
+          : NozzleFlow.gasMassRateKgPerS(dischargeCoefficient, effectiveAreaM2, upstreamPressureBara * 1.0e5,
+              downstreamPressure * 1.0e5, tempK, mm, k);
+    } else {
+      rate = flowFromCv(state, downstreamPressure, tempK, mm, k, warnings);
     }
 
     ReliefScenario.Builder builder = new ReliefScenario.Builder(name, ReliefCause.CONTROL_VALVE_FAILURE)
         .phase(ReliefPhase.VAPOUR).reliefRateKgPerS(rate).reliefTemperatureK(tempK).molarMassKgPerMol(mm)
         .compressibility(z).specificHeatRatio(k)
-        .addAssumption("Fail-open control valve, upstream at maximum operating pressure per TR3001 SR-26501")
-        .addAssumption(String.format("Discharge coefficient Cd = %.2f", dischargeCoefficient));
+        .addAssumption("Fail-open control valve, upstream at maximum operating pressure per TR3001 SR-26501");
+    if (realFluidFlow) {
+      ReliefPhaseProperties.applyAfterRestriction(builder, fluid, state, upstreamPressureBara, downstreamPressure, rate,
+          warnings);
+    }
     builder.assumptions(warnings);
     return builder.build();
+  }
+
+  /**
+   * Calculates the flow through the open valve from its Cv, with the equation for the phase at the inlet.
+   *
+   * @param state inlet state, or null when no fluid is supplied
+   * @param downstreamPressure downstream pressure in bara
+   * @param temperatureK upstream temperature in K
+   * @param molarMass molar mass in kg/mol
+   * @param heatCapacityRatio supplied ratio of heat capacities, used without a fluid
+   * @param notes list that receives the method and any warning
+   * @return mass flow in kg/s
+   */
+  private double flowFromCv(ReliefFluidState state, double downstreamPressure, double temperatureK, double molarMass,
+      double heatCapacityRatio, List<String> notes) {
+    double effectiveCv = cv * cvErosionMargin;
+    if (cvErosionMargin > 1.0) {
+      notes.add(String.format("Cv increased by erosion/vibration margin %.2f per TR3001 SR-26501", cvErosionMargin));
+    }
+    if (state == null || state.phase == ReliefPhase.VAPOUR) {
+      double density = state != null ? state.densityKgPerM3
+          : upstreamPressureBara * 1.0e5 * molarMass / (NozzleFlow.R_GAS * temperatureK);
+      double idealRatio = state != null ? state.idealHeatCapacityRatio : heatCapacityRatio;
+      notes.add(String.format("Gas flow from Cv with IEC 60534-2-1, xT = %.2f", pressureDropRatioFactor));
+      return RestrictionReliefFlow.gasThroughControlValve(effectiveCv, upstreamPressureBara, downstreamPressure,
+          density, idealRatio, pressureDropRatioFactor);
+    }
+    if (state.phase == ReliefPhase.LIQUID) {
+      notes.add(String.format("Liquid flow from Cv with IEC 60534-2-1, FL = %.2f", liquidPressureRecoveryFactor));
+      return RestrictionReliefFlow.liquidThroughControlValve(fluid, state, effectiveCv, upstreamPressureBara,
+          downstreamPressure, liquidPressureRecoveryFactor, notes);
+    }
+    notes.add("Gas and liquid at the valve inlet: opening with the same liquid flow as the valve (Cv = 38 Cd A_in2)");
+    return RestrictionReliefFlow.throughOpening(fluid, state, upstreamPressureBara, downstreamPressure, 1.0,
+        RestrictionReliefFlow.equivalentOpeningM2(effectiveCv), notes);
   }
 }

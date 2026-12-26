@@ -11,8 +11,14 @@ import neqsim.thermo.system.SystemInterface;
  * <p>
  * TR3001 SR-26466 requires the leakage area to be taken as 1% of the nominal check-valve flow area (with a recommended
  * minimum of 0.1%), with the upstream pressure at the maximum accumulated pressure (MAAP) of the high-pressure source.
- * The leaking gas flow through this small area is computed with the isentropic compressible nozzle relations and
- * selects the choked or sub-critical branch automatically.
+ * A gas leak through this small area is computed with the isentropic compressible nozzle relations and selects the
+ * choked or sub-critical branch automatically.
+ * </p>
+ *
+ * <p>
+ * When the supplied fluid is a liquid, gas and liquid, or a dense gas (Z below 0.8), the leak uses the homogeneous
+ * equilibrium model instead, and the scenario has the phase and the properties after the valve. Without a fluid the
+ * calculator can only assume gas.
  * </p>
  *
  * @author ESOL
@@ -134,8 +140,8 @@ public final class CheckValveLeakRelief {
   }
 
   /**
-   * Sets the upstream gas fluid used to evaluate the relieving-fluid properties. When supplied it overrides any
-   * explicitly set specific-heat ratio and molar mass.
+   * Sets the upstream fluid used to evaluate the relieving-fluid properties. When supplied it overrides any explicitly
+   * set specific-heat ratio and molar mass.
    *
    * @param fluid the NeqSim fluid; not null
    * @return this calculator for chaining
@@ -170,7 +176,7 @@ public final class CheckValveLeakRelief {
   /**
    * Calculates the check-valve leakage relief scenario.
    *
-   * @return the {@link ReliefScenario} with the leaking gas relief rate
+   * @return the {@link ReliefScenario} with the leaking relief rate
    */
   public ReliefScenario calculate() {
     List<String> warnings = new ArrayList<String>();
@@ -184,14 +190,17 @@ public final class CheckValveLeakRelief {
     double mm = !Double.isNaN(molarMassKgPerMol) ? molarMassKgPerMol : 0.020;
     double z = 1.0;
     double tempK = !Double.isNaN(upstreamTemperatureK) ? upstreamTemperatureK : 288.15;
+    ReliefFluidState state = null;
     if (fluid != null && !Double.isNaN(upstreamPressureBara)) {
-      ReliefFluidState state = ReliefFluidState.evaluate(fluid, upstreamPressureBara, tempK, warnings);
+      state = ReliefFluidState.evaluate(fluid, upstreamPressureBara, tempK, warnings);
       k = state.specificHeatRatio;
       mm = state.molarMassKgPerMol;
       z = state.compressibility;
       tempK = state.temperatureK;
     }
 
+    boolean realFluidFlow = state != null && state.needsRealFluidFlow();
+    double downstreamPressure = !Double.isNaN(downstreamPressureBara) ? downstreamPressureBara : 1.01325;
     double rate = 0.0;
     if (Double.isNaN(nominalDiameterM) || nominalDiameterM <= 0.0) {
       warnings.add("Nominal check-valve diameter not set; relief rate is zero");
@@ -200,9 +209,11 @@ public final class CheckValveLeakRelief {
     } else {
       double nominalArea = Math.PI / 4.0 * nominalDiameterM * nominalDiameterM;
       double leakArea = fraction * nominalArea;
-      double p1 = upstreamPressureBara * 1.0e5;
-      double p2 = (!Double.isNaN(downstreamPressureBara) ? downstreamPressureBara : 1.01325) * 1.0e5;
-      rate = NozzleFlow.gasMassRateKgPerS(dischargeCoefficient, leakArea, p1, p2, tempK, mm, k);
+      rate = realFluidFlow
+          ? RestrictionReliefFlow.throughOpening(fluid, state, upstreamPressureBara, downstreamPressure,
+              dischargeCoefficient, leakArea, warnings)
+          : NozzleFlow.gasMassRateKgPerS(dischargeCoefficient, leakArea, upstreamPressureBara * 1.0e5,
+              downstreamPressure * 1.0e5, tempK, mm, k);
     }
 
     ReliefScenario.Builder builder = new ReliefScenario.Builder(name, ReliefCause.CHECK_VALVE_LEAKAGE)
@@ -211,6 +222,10 @@ public final class CheckValveLeakRelief {
         .addAssumption(String.format("Leak area = %.2f%% of nominal flow area per TR3001 SR-26466", fraction * 100.0))
         .addAssumption("Upstream pressure taken at high-pressure source MAAP")
         .addAssumption(String.format("Discharge coefficient Cd = %.2f", dischargeCoefficient));
+    if (realFluidFlow) {
+      ReliefPhaseProperties.applyAfterRestriction(builder, fluid, state, upstreamPressureBara, downstreamPressure, rate,
+          warnings);
+    }
     builder.assumptions(warnings);
     return builder.build();
   }
