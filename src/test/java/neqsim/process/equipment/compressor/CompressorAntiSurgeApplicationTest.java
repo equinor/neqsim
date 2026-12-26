@@ -223,4 +223,56 @@ public class CompressorAntiSurgeApplicationTest {
     Assertions.assertTrue(compressor.getSpeed() < initialSpeed);
     Assertions.assertTrue(compressor.getSpeed() >= 8000.0);
   }
+
+  /** NeqSim-Colab issue 799: with one recycle valve, it gets the whole demand, also in surge. */
+  @Test
+  void onlyRecycleValveGetsTheWholeDemand() {
+    for (boolean hot : new boolean[] {false, true}) {
+      for (double margin : new double[] {0.10, 0.05, 0.02, 0.0, -0.10, -0.29}) {
+        CompressorAntiSurgeApplication application = new CompressorAntiSurgeApplication("one valve");
+        CompressorAntiSurgeApplication.StageApplication stage = application.addStage("stage");
+        ThrottlingValve valve = new ThrottlingValve("recycle valve");
+        stage.bindTopology(null, null, hot ? valve : null, hot ? null : valve);
+        stage.setDesignBasis(1000.0 * (1.0 + margin), 1000.0, 20.0);
+        CompressorAntiSurgeApplication.ScanResult result = application.scan(null, 1.0);
+        double demand = result.getStageDecisions().get(0).getTotalRecycleDemand();
+        Assertions.assertEquals(demand, valve.getPercentValveOpening(), 1.0e-9, "margin " + margin);
+        if (margin <= 0.0) {
+          Assertions.assertTrue(demand > 20.0, "margin " + margin + " demand " + demand);
+        }
+      }
+    }
+  }
+
+  /** NeqSim-Colab issue 799: the checks see the operating point. 1 m3 and 2000 m3/h recycle take 1.8 s. */
+  @Test
+  void commissioningChecksUseTheOperatingPoint() {
+    Object[][] cases = {{1500.0, "PASS", 36.0}, {1050.0, "WARN", 72.0}, {900.0, "FAIL", 18.0}};
+    for (Object[] row : cases) {
+      CompressorAntiSurgeApplication application = new CompressorAntiSurgeApplication("checks");
+      CompressorAntiSurgeApplication.StageApplication stage = application.addStage("stage");
+      stage.setRecycleDesign(0.10, 10.0, 1.0, 5.0);
+      stage.setDesignBasis((Double) row[0], 1000.0, 20.0);
+      CommissioningReport report = application.runCommissioningChecks();
+      String margin = "";
+      String response = "";
+      for (CompressorAntiSurgeApplication.CommissioningCheck check : report.getChecks()) {
+        if (check.getName().startsWith("Surge margin")) {
+          margin = check.getStatus().toString();
+        } else if (check.getName().startsWith("Recycle response")) {
+          response = check.getEvidence();
+          Assertions.assertEquals("WARN", check.getStatus().toString());
+        }
+      }
+      Assertions.assertEquals(row[1], margin, row[0] + " m3/h");
+      // 3600 V / (control flow - flow), and at the surge flow when no recycle is needed.
+      Assertions.assertTrue(response.contains(String.format(java.util.Locale.ROOT, "%.1f s", (Double) row[2])),
+          response);
+      Assertions.assertFalse(report.allPassed());
+    }
+    CompressorAntiSurgeApplication empty = new CompressorAntiSurgeApplication("empty");
+    empty.addStage("stage");
+    Assertions.assertTrue(empty.runCommissioningChecks().getChecks().stream()
+        .anyMatch(check -> check.getEvidence().contains("default flows")));
+  }
 }
