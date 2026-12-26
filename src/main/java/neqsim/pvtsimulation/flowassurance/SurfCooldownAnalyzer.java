@@ -96,8 +96,11 @@ public class SurfCooldownAnalyzer implements Serializable {
   /** Verdict returned when the no-touch time is below the acceptable threshold. */
   public static final String VERDICT_CRITICAL = "CRITICAL";
 
-  /** Verdict returned when the fluid never forms hydrates above seabed temperature. */
+  /** Verdict returned when the margin above the hydrate temperature is kept at the seabed temperature. */
   public static final String VERDICT_NO_HYDRATE_RISK = "NO_HYDRATE_RISK";
+
+  /** Verdict returned when the fluid has no water or its hydrate temperature could not be calculated. */
+  public static final String VERDICT_NOT_EVALUATED = "NOT_EVALUATED";
 
   /** Mole fraction below which the water content is treated as absent. */
   private static final double WATER_PRESENCE_TOLERANCE = 1.0e-12;
@@ -183,6 +186,12 @@ public class SurfCooldownAnalyzer implements Serializable {
 
   /** Screening verdict. */
   private String verdict = null;
+
+  /** One sentence that explains the verdict. */
+  private String verdictReason = "";
+
+  /** Why the hydrate temperature is missing, empty when it was calculated. */
+  private String hydrateFailure = "";
 
   /** Whether the analysis has been run. */
   private boolean calculated = false;
@@ -362,11 +371,9 @@ public class SurfCooldownAnalyzer implements Serializable {
    * Detects whether the fluid carries a water component, and how much.
    *
    * <p>
-   * A fluid with no water cannot form hydrates, so the analyzer reports {@link #VERDICT_NO_HYDRATE_RISK} and an
-   * unbounded no-touch time. That is correct for a deliberately dry gas and <b>dangerously wrong</b> for a wet line
-   * whose fluid file simply has no water component - the two are indistinguishable from the verdict alone. Callers can
-   * tell them apart with {@link #isWaterPresent()}, and a design workflow should set {@link #setRequireWater(boolean)}
-   * so the dry case fails instead of passing silently.
+   * A deliberately dry gas and a wet line whose fluid file simply has no water component look the same here, so a fluid
+   * with no water gets {@link #VERDICT_NOT_EVALUATED} and no no-touch time. The reason is in
+   * {@link #getVerdictReason()}. A design workflow can set {@link #setRequireWater(boolean)} so the dry case fails.
    * </p>
    *
    * @throws RuntimeException wrapping an {@link neqsim.util.exception.InvalidInputException} if the fluid carries no
@@ -416,35 +423,66 @@ public class SurfCooldownAnalyzer implements Serializable {
    * Computes the hydrate equilibrium temperature at the operating pressure from a fluid clone.
    */
   private void computeHydrateEquilibriumTemperature() {
+    hydrateFailure = "";
+    if (!waterPresent) {
+      hydrateEquilibriumTemperatureK = Double.NaN;
+      hydrateFailure = "The fluid carries no water, so no hydrate temperature can be calculated. Add water if the "
+          + "line can be wet";
+      return;
+    }
     try {
       SystemInterface hyd = fluid.clone();
       hyd.setHydrateCheck(true);
       ThermodynamicOperations ops = new ThermodynamicOperations(hyd);
       ops.hydrateFormationTemperature();
       hydrateEquilibriumTemperatureK = hyd.getTemperature();
+      if (!Double.isFinite(hydrateEquilibriumTemperatureK)) {
+        hydrateEquilibriumTemperatureK = Double.NaN;
+        hydrateFailure = "The hydrate temperature calculation gave no result";
+      }
     } catch (Exception ex) {
       logger.warn("Hydrate equilibrium temperature calculation failed: {}", ex.getMessage());
       hydrateEquilibriumTemperatureK = Double.NaN;
+      hydrateFailure = "The hydrate temperature calculation failed: " + ex.getMessage();
     }
   }
 
   /**
    * Evaluates the no-touch time and screening verdict from the cooldown profile.
+   *
+   * <p>
+   * An unknown hydrate temperature is never reported as no risk. No risk also needs the full margin at the seabed
+   * temperature. When the line cools into the margin but not to the hydrate temperature, the verdict is
+   * {@link #VERDICT_MARGINAL}.
+   * </p>
    */
   private void evaluateNoTouchTime() {
-    if (Double.isNaN(hydrateEquilibriumTemperatureK) || hydrateEquilibriumTemperatureK <= seabedTemperatureK) {
-      noTouchTimeHours = Double.POSITIVE_INFINITY;
-      verdict = VERDICT_NO_HYDRATE_RISK;
+    if (Double.isNaN(hydrateEquilibriumTemperatureK)) {
+      noTouchTimeHours = Double.NaN;
+      verdict = VERDICT_NOT_EVALUATED;
+      verdictReason = hydrateFailure;
       return;
     }
     double targetTemperatureK = hydrateEquilibriumTemperatureK + hydrateMarginK;
+    if (targetTemperatureK <= seabedTemperatureK) {
+      noTouchTimeHours = Double.POSITIVE_INFINITY;
+      verdict = VERDICT_NO_HYDRATE_RISK;
+      verdictReason = "The margin above the hydrate temperature is kept at the seabed temperature";
+      return;
+    }
     if (initialFluidTemperatureK <= targetTemperatureK) {
       noTouchTimeHours = 0.0;
     } else {
       double t = cooldown.getTimeToReachTemperature(targetTemperatureK);
       noTouchTimeHours = t < 0.0 ? Double.POSITIVE_INFINITY : t;
     }
-    verdict = classifyVerdict();
+    if (hydrateEquilibriumTemperatureK <= seabedTemperatureK) {
+      verdict = VERDICT_MARGINAL;
+      verdictReason = "The line cools into the margin, but not to the hydrate temperature";
+    } else {
+      verdict = classifyVerdict();
+      verdictReason = "The line cools to the hydrate temperature if it is left longer than the no-touch time";
+    }
   }
 
   /**
@@ -478,7 +516,8 @@ public class SurfCooldownAnalyzer implements Serializable {
   /**
    * Returns the computed no-touch time.
    *
-   * @return no-touch time in hours, or positive infinity if the hydrate target is never reached
+   * @return no-touch time in hours, positive infinity if the hydrate target is never reached, or NaN if the verdict is
+   * {@link #VERDICT_NOT_EVALUATED}
    */
   public double getNoTouchTimeHours() {
     if (!calculated) {
@@ -497,6 +536,18 @@ public class SurfCooldownAnalyzer implements Serializable {
       calculate();
     }
     return verdict;
+  }
+
+  /**
+   * Returns the reason for the verdict.
+   *
+   * @return one sentence that explains the verdict
+   */
+  public String getVerdictReason() {
+    if (!calculated) {
+      calculate();
+    }
+    return verdictReason;
   }
 
   /**
@@ -563,9 +614,8 @@ public class SurfCooldownAnalyzer implements Serializable {
    * Returns whether the fluid carries a water component.
    *
    * <p>
-   * Check this before believing a no-touch time. A fluid with no water reports {@link #VERDICT_NO_HYDRATE_RISK} with an
-   * unbounded no-touch time, which is right for a deliberately dry gas and wrong for a wet line whose fluid file is
-   * missing water.
+   * A fluid with no water gets {@link #VERDICT_NOT_EVALUATED}: the analyzer cannot tell a deliberately dry gas from a
+   * wet line whose fluid file is missing water.
    * </p>
    *
    * @return true when water is present above a 1e-12 mole-fraction tolerance
@@ -593,9 +643,8 @@ public class SurfCooldownAnalyzer implements Serializable {
    * Controls whether a dry fluid is a hard failure.
    *
    * <p>
-   * Default is false, which preserves the historical behaviour: a dry fluid logs a warning and reports
-   * {@link #VERDICT_NO_HYDRATE_RISK}. Set true in a design workflow, where a fluid without water is almost always the
-   * wrong file rather than a deliberately dry gas.
+   * Default is false: a dry fluid logs a warning and reports {@link #VERDICT_NOT_EVALUATED}. Set true in a design
+   * workflow, where a fluid without water is almost always the wrong file rather than a deliberately dry gas.
    * </p>
    *
    * @param requireWaterIn true to throw when the fluid carries no water
@@ -636,9 +685,10 @@ public class SurfCooldownAnalyzer implements Serializable {
     }
     Map<String, Object> result = new LinkedHashMap<String, Object>();
     result.put("verdict", verdict);
+    result.put("verdictReason", verdictReason);
     result.put("waterPresentInFluid", Boolean.valueOf(waterPresent));
     result.put("waterMoleFraction", round2(waterMoleFraction * 1.0e6) / 1.0e6);
-    result.put("noTouchTime_hours", round2(noTouchTimeHours));
+    result.put("noTouchTime_hours", Double.isNaN(noTouchTimeHours) ? null : round2(noTouchTimeHours));
     result.put("requiredNoTouchTime_hours",
         Double.isNaN(requiredNoTouchTimeHours) ? null : round2(requiredNoTouchTimeHours));
     result.put("initialFluidTemperature_C", round2(initialFluidTemperatureK - 273.15));
