@@ -410,4 +410,64 @@ class FlashRunnerTest {
     assertEquals("error", root.get("status").getAsString());
     assertTrue(root.toString().contains("cumene"));
   }
+
+  /** Fluid of NeqSim-Colab issue 720, which has gas, oil and water. */
+  private static final String WET = "'components':{'methane':0.70,'ethane':0.10,'propane':0.08,'n-heptane':0.07,"
+      + "'water':0.05}";
+
+  /**
+   * Parses JSON with single quotes.
+   *
+   * @param text JSON text
+   * @return parsed object
+   */
+  private static com.google.gson.JsonObject json(String text) {
+    return com.google.gson.JsonParser.parseString(text.replace('\'', '"')).getAsJsonObject();
+  }
+
+  /**
+   * The water must be its own phase with every model, and not dissolved in the oil.
+   *
+   * @param model equation of state
+   */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"SRK", "PR", "CPA", "UMRPRU"})
+  void waterPhaseIsFoundNextToGasAndOil(String model) {
+    com.google.gson.JsonObject result = json(FlashRunner.run(json("{'model':'" + model
+        + "','flashType':'TP','temperature':{'value':20,'unit':'C'},'pressure':{'value':50,'unit':'bara'}," + WET + "}")
+        .toString()));
+    com.google.gson.JsonObject flash = result.getAsJsonObject("flash");
+    org.junit.jupiter.api.Assertions.assertEquals(3, flash.get("numberOfPhases").getAsInt(), flash.toString());
+    org.junit.jupiter.api.Assertions.assertTrue(flash.get("multiPhaseCheck").getAsBoolean());
+    org.junit.jupiter.api.Assertions.assertTrue(flash.get("phases").toString().contains("aqueous"));
+  }
+
+  /** The property table and the process must agree with the flash: about 570 ppm water in the gas with CPA. */
+  @Test
+  void processAndTableFindTheWaterPhaseToo() {
+    com.google.gson.JsonObject table = json(PropertyTableRunner.run(json("{'model':'CPA'," + WET
+        + ",'sweep':'temperature','sweepFrom':{'value':10,'unit':'C'},'sweepTo':{'value':30,'unit':'C'},'points':3,"
+        + "'fixedPressure':{'value':50,'unit':'bara'},'properties':['density']}").toString()));
+    org.junit.jupiter.api.Assertions.assertTrue(table.toString().contains("\"numberOfPhases\":3"), table.toString());
+    org.junit.jupiter.api.Assertions.assertFalse(table.toString().contains("\"numberOfPhases\":2"));
+
+    String process = "{'fluid':{'model':'CPA','temperature':293.15,'pressure':50.0,'mixingRule':'10'@," + WET
+        + "},'process':[{'type':'Stream','name':'feed','properties':{'flowRate':[10000.0,'kg/hr']}},"
+        + "{'type':'Separator','name':'sep','inlet':'feed'}]}";
+    neqsim.process.processmodel.SimulationResult solved = neqsim.process.processmodel.ProcessSystem
+        .fromJsonAndRun(json(process.replace("@", "")).toString());
+    double water = ((neqsim.process.equipment.separator.Separator) solved.getProcessSystem().getUnit("sep"))
+        .getGasOutStream().getFluid().getComponent("water").getz();
+    org.junit.jupiter.api.Assertions.assertEquals(570e-6, water, 15e-6);
+    org.junit.jupiter.api.Assertions.assertTrue(solved.getWarnings().toString().contains("switched on"));
+
+    com.google.gson.JsonObject off = json(
+        ProcessRunner.run(json(process.replace("@", ",'multiPhaseCheck':false")).toString()));
+    org.junit.jupiter.api.Assertions.assertTrue(off.get("warnings").toString().contains("MISSED_AQUEOUS_PHASE"));
+
+    com.google.gson.JsonObject areas = json(
+        ProcessRunner.run("{\"areas\":{\"plant\":" + json(process.replace("@", "")) + "}}"));
+    org.junit.jupiter.api.Assertions.assertTrue(areas.get("warnings").toString().contains("switched on"),
+        areas.get("warnings").toString());
+  }
 }

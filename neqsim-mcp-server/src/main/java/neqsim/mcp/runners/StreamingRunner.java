@@ -273,6 +273,7 @@ public final class StreamingRunner {
             fluid.addComponent(entry.getKey(), entry.getValue().getAsDouble());
           }
           fluid.setMixingRule("classic");
+          FlashRunner.setAqueousPhaseCheck(fluid);
           ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
           ops.TPflash();
           fluid.initProperties();
@@ -473,6 +474,7 @@ public final class StreamingRunner {
             fluid.addComponent(entry.getKey(), entry.getValue().getAsDouble());
           }
           fluid.setMixingRule("classic");
+          FlashRunner.setAqueousPhaseCheck(fluid);
           ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
           ops.TPflash();
           fluid.initProperties();

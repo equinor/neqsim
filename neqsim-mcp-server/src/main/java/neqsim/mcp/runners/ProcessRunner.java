@@ -1308,6 +1308,13 @@ public class ProcessRunner {
           "Check area wiring, recycle settings, and equipment parameters in the 'areas' object.");
     }
 
+    try {
+      buildResult = includeAqueousPhase(buildResult, normalizedJson);
+    } catch (RuntimeException e) {
+      return errorJson("SIMULATION_ERROR", "Process model simulation with multiPhaseCheck failed: " + e.getMessage(),
+          "Set multiPhaseCheck to true or false in the fluid of each area.");
+    }
+
     JsonObject autoSizing = applyProcessModelAutoSizing(buildResult.model, normalizedJson);
     if (autoSizing != null && autoSizing.get("sizedCount").getAsInt() > 0) {
       try {
@@ -1422,6 +1429,38 @@ public class ProcessRunner {
     FullProcessReport.attachIfRequested(request, result,
         FullProcessReport.wantsEquipment(request) ? new EquipmentList(buildResult.model) : null);
     return GSON.toJson(result);
+  }
+
+  /**
+   * Runs a model again with the multiphase check on, when a stream has gas, oil and water and the check was off.
+   *
+   * @param solved solved model
+   * @param normalizedJson process model definition
+   * @return the same model, or a new solved model with the check on in all fluids where the user has not decided it
+   */
+  private static ProcessModelBuildResult includeAqueousPhase(ProcessModelBuildResult solved, String normalizedJson) {
+    for (String area : solved.model.getProcessSystemNames()) {
+      String stream = JsonProcessBuilder.findMissedAqueousPhase(solved.model.get(area));
+      if (stream == null) {
+        continue;
+      }
+      JsonObject root = JsonParser.parseString(normalizedJson).getAsJsonObject();
+      boolean changed = false;
+      for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject("areas").entrySet()) {
+        changed |= JsonProcessBuilder.switchOnMultiPhaseCheck(entry.getValue().getAsJsonObject());
+      }
+      ProcessModelBuildResult checked = changed ? buildProcessModel(root.toString()) : solved;
+      if (!changed || !checked.errors.isEmpty()) {
+        solved.warnings.add("MISSED_AQUEOUS_PHASE: stream '" + stream + "' in area '" + area
+            + "' has gas, oil and water, but multiPhaseCheck is off, so the water is in the other phases.");
+        return solved;
+      }
+      checked.model.run();
+      checked.warnings.add("multiPhaseCheck was switched on for all areas, because stream '" + stream + "' in area '"
+          + area + "' has gas, oil and water. Set multiPhaseCheck in the fluids to decide it yourself.");
+      return checked;
+    }
+    return solved;
   }
 
   /**

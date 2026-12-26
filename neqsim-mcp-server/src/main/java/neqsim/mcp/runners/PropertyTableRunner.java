@@ -184,6 +184,7 @@ public class PropertyTableRunner {
           fluid.addComponent(comp.getKey(), comp.getValue());
         }
         fluid.setMixingRule(mixingRule);
+        FlashRunner.setAqueousPhaseCheck(fluid);
         if (i == 0) {
           modelWarnings.addAll(FlashRunner.associationWarnings(fluid));
         }

@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -3779,7 +3780,90 @@ public class JsonProcessBuilder {
     if (!root.has("autoRun")) {
       root.addProperty("autoRun", true);
     }
-    return builder.buildFromJsonObject(root);
+    JsonObject original = root.deepCopy();
+    SimulationResult result = builder.buildFromJsonObject(root);
+    if (!root.get("autoRun").getAsBoolean() || result.isError() || result.getProcessSystem() == null) {
+      return result;
+    }
+    String stream = findMissedAqueousPhase(result.getProcessSystem());
+    if (stream == null) {
+      return result;
+    }
+    if (!switchOnMultiPhaseCheck(original)) {
+      result.addWarning("MISSED_AQUEOUS_PHASE: stream '" + stream + "' has gas, oil and water, but "
+          + "multiPhaseCheck is off, so the water is in the other phases. Set multiPhaseCheck to true in the fluid.");
+      return result;
+    }
+    SimulationResult checked = new JsonProcessBuilder().buildFromJsonObject(original);
+    checked.addWarning("multiPhaseCheck was switched on for the whole process, because stream '" + stream
+        + "' has gas, oil and water. Set multiPhaseCheck in the fluid to decide it yourself.");
+    return checked;
+  }
+
+  /**
+   * Switches the multiphase check on in every fluid where the user has not decided it.
+   *
+   * @param root process definition to change
+   * @return true when at least one fluid was changed
+   */
+  public static boolean switchOnMultiPhaseCheck(JsonObject root) {
+    boolean changed = false;
+    List<JsonObject> definitions = new ArrayList<>();
+    if (root.has("fluid") && root.get("fluid").isJsonObject()) {
+      definitions.add(root.getAsJsonObject("fluid"));
+    }
+    if (root.has("fluids") && root.get("fluids").isJsonObject()) {
+      for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject("fluids").entrySet()) {
+        if (entry.getValue().isJsonObject()) {
+          definitions.add(entry.getValue().getAsJsonObject());
+        }
+      }
+    }
+    for (JsonObject definition : definitions) {
+      if (!definition.has("multiPhaseCheck")) {
+        definition.addProperty("multiPhaseCheck", true);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  /**
+   * Finds a stream where a flash with the multiphase check finds one more phase than the process has.
+   *
+   * <p>
+   * A flash without the check gives at most two phases. With gas, oil and water it dissolves the water in the oil, and
+   * the gas then has many times too much water. Only fluids with water and the check off are flashed, so other
+   * processes take no extra time.
+   * </p>
+   *
+   * @param process solved process
+   * @return name of the first such stream, or {@code null} when there is none
+   */
+  public static String findMissedAqueousPhase(ProcessSystem process) {
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      List<StreamInterface> streams = unit instanceof StreamInterface ? Arrays.asList((StreamInterface) unit)
+          : unit.getOutletStreams();
+      for (StreamInterface stream : streams) {
+        SystemInterface fluid = stream == null ? null : stream.getFluid();
+        if (fluid == null || fluid.doMultiPhaseCheck() || fluid.getNumberOfPhases() != 2 || !fluid.hasComponent("water")
+            || fluid.getComponent("water").getz() < 1.0e-6) {
+          continue;
+        }
+        SystemInterface checked = fluid.clone();
+        checked.setMultiPhaseCheck(true);
+        try {
+          new neqsim.thermodynamicoperations.ThermodynamicOperations(checked).TPflash();
+        } catch (RuntimeException ex) {
+          logger.debug("multiphase check of stream {} failed", stream.getName(), ex);
+          continue;
+        }
+        if (checked.getNumberOfPhases() > 2 && checked.hasPhaseType(neqsim.thermo.phase.PhaseType.AQUEOUS)) {
+          return stream.getName();
+        }
+      }
+    }
+    return null;
   }
 
   /**

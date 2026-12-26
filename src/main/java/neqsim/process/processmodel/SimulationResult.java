@@ -299,6 +299,15 @@ public class SimulationResult {
   }
 
   /**
+   * Adds a warning.
+   *
+   * @param warning warning text
+   */
+  void addWarning(String warning) {
+    warnings.add(warning);
+  }
+
+  /**
    * Returns true if there are any warnings.
    *
    * @return true if warnings exist

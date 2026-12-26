@@ -1419,9 +1419,10 @@ class JsonProcessBuilderTest {
     assertTrue(Math.abs(enthalpyGap(off.getProcessSystem())) > 1.0e5);
     assertEquals(1, off.getWarnings().stream().filter(w -> w.contains("multiPhaseCheck off")).count());
 
+    // The two-phase separator has gas, oil and water too (EvenSol/NeqSim-Colab#720).
     SimulationResult twoPhase = runWetThreePhaseCase("", "Separator");
-    assertFalse(((Stream) twoPhase.getProcessSystem().getUnit("feed")).getFluid().doMultiPhaseCheck());
-    assertTrue(twoPhase.getWarnings().stream().noneMatch(w -> w.contains("multiPhaseCheck")));
+    assertTrue(((Stream) twoPhase.getProcessSystem().getUnit("feed")).getFluid().doMultiPhaseCheck());
+    assertEquals(1, twoPhase.getWarnings().stream().filter(w -> w.contains("multiPhaseCheck was switched on")).count());
   }
 
   /**

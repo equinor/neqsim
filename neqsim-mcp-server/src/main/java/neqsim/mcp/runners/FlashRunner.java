@@ -63,6 +63,9 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 public class FlashRunner {
 
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
+  /** Components that can make their own liquid next to oil. */
+  private static final List<String> AQUEOUS_COMPONENTS = Arrays.asList("water", "MEG", "DEG", "TEG", "methanol",
+      "ethanol");
 
   private static final List<String> SUPPORTED_FLASH_TYPES = Collections
       .unmodifiableList(Arrays.asList("TP", "PH", "PS", "TV", "dewPointT", "dewPointP", "bubblePointT", "bubblePointP",
@@ -296,6 +299,7 @@ public class FlashRunner {
       meta.addProperty("model", model);
       meta.addProperty("flashType", flashType);
       meta.addProperty("numberOfPhases", fluid.getNumberOfPhases());
+      meta.addProperty("multiPhaseCheck", fluid.doMultiPhaseCheck());
       JsonArray phaseNames = new JsonArray();
       for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
         phaseNames.add(fluid.getPhase(i).getPhaseTypeName());
@@ -598,7 +602,28 @@ public class FlashRunner {
       fluid.addComponent(comp.getKey(), comp.getValue());
     }
     fluid.setMixingRule(rule);
+    if (Arrays.asList("TP", "PH", "PS", "TV").contains(type)) {
+      setAqueousPhaseCheck(fluid);
+    }
     return fluid;
+  }
+
+  /**
+   * Lets a flash find a water phase next to gas and oil. Without the check a flash gives at most two phases, and the
+   * water then ends up in the oil and the gas.
+   *
+   * @param fluid fluid with components and mixing rule
+   */
+  static void setAqueousPhaseCheck(SystemInterface fluid) {
+    if (fluid instanceof SystemGERG2008Eos) {
+      return;
+    }
+    for (String name : AQUEOUS_COMPONENTS) {
+      if (fluid.hasComponent(name) && fluid.getNumberOfComponents() > 1) {
+        fluid.setMultiPhaseCheck(true);
+        return;
+      }
+    }
   }
 
   /**
