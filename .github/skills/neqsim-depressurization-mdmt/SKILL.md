@@ -442,6 +442,8 @@ VesselFillingSimulator.VesselFillingResult fill =
         .setLinerTemperatureLimits(233.15, 338.15)
         .setTimeStep(1.0).setMaxTime(4000.0).run();
 boolean linerOk = fill.linerLimitsMet;
+// Stops at the target or the supply pressure, whichever is lower. Check fill.stopReason,
+// fill.warnings and, for vessels with liquid, fill.finalLiquidVolumeFraction.
 
 // Cryogenic boil-off vs insulation thickness (§4.3)
 import neqsim.process.util.heattransfer.BoilOffCalculator;

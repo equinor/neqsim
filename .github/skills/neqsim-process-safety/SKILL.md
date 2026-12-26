@@ -142,7 +142,12 @@ limit is a data-sheet value or a screening default. Equipment design limits
 (`neqsim.process.mechanicaldesign.DesignConditions`) round-trip into DEXPI as a
 `GenericAttributes Set="DesignConditions"` group, and blocked-outlet MORE
 PRESSURE deviations can be screened with
-`neqsim.process.safety.depressurization.BlockedOutletOverpressureAnalyzer`. See
+`neqsim.process.safety.depressurization.BlockedOutletOverpressureAnalyzer`. It
+accepts gas, liquid or both. The inflow is constant until the vessel is at the
+supply pressure, so give the highest pressure the feed can deliver (well shut-in,
+pump shut-off). Read `supplyCanReachSetPressure`, `finalLiquidVolumeFraction` and
+`warnings` with `reliefDemand`. NeqSim 3.32.0 and older ignore the supply pressure
+as a limit and give wrong pressures for a vessel with liquid. See
 `docs/safety/ai_hazop_input_format.md` for the full input-data format.
 
 ### Method 1b — Quantify the governing deviations of a separator node
