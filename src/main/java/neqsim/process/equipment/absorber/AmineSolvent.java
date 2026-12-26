@@ -127,6 +127,15 @@ enum AmineSolvent {
   }
 
   /**
+   * Tells whether the CO2 pressure is compared with measured data, so that it can decide if a removal is possible.
+   *
+   * @return true for MEA and MDEA
+   */
+  boolean hasValidatedEquilibrium() {
+    return equilibriumType == AmineKentEisenberg.AmineType.MEA || equilibriumType == AmineKentEisenberg.AmineType.MDEA;
+  }
+
+  /**
    * Calculates the CO2 pressure that is in equilibrium with a loaded solution, from the Kent-Eisenberg model.
    *
    * @param fluid solvent fluid with amine and water

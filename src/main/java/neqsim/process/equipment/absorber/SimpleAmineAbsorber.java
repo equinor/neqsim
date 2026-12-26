@@ -816,12 +816,12 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
       return;
     }
     boolean absorbsCO2 = AmineSolvent.componentMoles(rich, "CO2") > AmineSolvent.componentMoles(lean, "CO2");
-    if (solvent.hasEquilibriumModel() && absorbsCO2) {
+    if (solvent.hasValidatedEquilibrium() && absorbsCO2) {
       checkCO2Pressure("rich", solvent, rich, "sour", sourGasInStream.getThermoSystem());
       checkCO2Pressure("lean", solvent, lean, "sweet", sweetGas);
     }
     double totalLoading = acidGasFlow(rich) / amine;
-    boolean co2ModelIsEnough = solvent.hasEquilibriumModel() && !(AmineSolvent.componentMoles(rich, "H2S") > 0.0);
+    boolean co2ModelIsEnough = solvent.hasValidatedEquilibrium() && !(AmineSolvent.componentMoles(rich, "H2S") > 0.0);
     if (!co2ModelIsEnough && totalLoading > STOICHIOMETRIC_LOADING) {
       addLoadingWarning(String.format(Locale.ROOT,
           "The rich amine holds %.2f mol acid gas per mol amine, more than the amine can react with. "

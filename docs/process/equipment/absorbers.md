@@ -640,8 +640,9 @@ After each run, read `getLoadingWarnings()`:
 
 - The CO2 pressure over the rich amine is compared with the CO2 pressure in the sour gas, and the CO2 pressure over the
   lean amine with the sweet gas. If the amine has the higher pressure, that removal is not possible. The pressures come
-  from the Kent-Eisenberg model for MEA, DEA and MDEA, typically within a factor of two of measured values.
-- With H2S, or with AMDEA, the total loading is also compared with 1 mol acid gas per mol amine.
+  from the Kent-Eisenberg model for MEA and MDEA, typically within a factor of two of measured values.
+- With H2S, or with DEA or AMDEA, the total loading is compared with 1 mol acid gas per mol amine. The CO2 pressure over
+  DEA is not compared with measured data, so it does not give a warning.
 
 An empty list means that this screening found no problem. It does not prove that the column reaches the removal.
 
