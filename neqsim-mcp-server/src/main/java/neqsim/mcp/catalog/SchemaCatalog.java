@@ -1154,6 +1154,13 @@ public final class SchemaCatalog {
     properties.put("waxModel", stringProp("Pedersen, Wilson, Won or Coutinho"));
     properties.put("waxCalibration", objectProp("Candidates and weighted WAT or DSC observations"));
     properties.put("sensitivityFraction", numberProp("Relative plus molar mass perturbation at fixed kij"));
+    properties.put("oilViscosity_cP", numberProp("emulsionViscosity: oil viscosity at the operating temperature"));
+    properties.put("waterViscosity_cP", numberProp("emulsionViscosity: water viscosity at the operating temperature"));
+    properties.put("waterCut", numberProp("emulsionViscosity: water volume fraction of the liquid, 0 to 1"));
+    properties.put("emulsionModel", enumProp("emulsionViscosity: viscosity equation (default pal_rhodes)",
+        Arrays.asList("einstein", "taylor", "brinkman", "pal_rhodes", "woelflin", "richardson")));
+    properties.put("inversionWaterCut",
+        numberProp("emulsionViscosity: measured water cut where the emulsion inverts. Omit to use a correlation"));
     properties.put("mixingRule", stringProp("Model-specific mixing rule; waterPhaseBoundaries requires CPA rule 10"));
 
     Map<String, Object> components = new LinkedHashMap<String, Object>();
