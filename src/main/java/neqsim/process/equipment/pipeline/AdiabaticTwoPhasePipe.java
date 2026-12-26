@@ -16,7 +16,7 @@ public class AdiabaticTwoPhasePipe extends Pipeline {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
-  double inletPressure = 0;
+  protected double inletPressure = 0;
   volatile boolean setTemperature = false;
 
   boolean setPressureOut = false;

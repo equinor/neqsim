@@ -28,6 +28,7 @@ Rankine or psia values to the public methods below.
 | `pseudoCriticalTemperaturePiper(...)` | gas gravity and non-hydrocarbon mole fractions | K |
 | `pseudoCriticalPressurePiper(...)` | gas gravity and non-hydrocarbon mole fractions | bara |
 | `wichertAzizCorrection(...)` | K, bara, H2S/CO2 mole fractions | K, bara |
+| `pseudoCriticalPropertiesSourGas(...)` | gravity of the whole gas, H2S/CO2/N2 mole fractions | K, bara, corrected |
 | `pseudoReducedTemperature(...)` | K, K | dimensionless |
 | `pseudoReducedPressure(...)` | bara, bara | dimensionless |
 | `calculateFromCorrelation(...)` | bara, bara, K, gas gravity, g/mol | bara²/cP |
@@ -64,16 +65,11 @@ public final class GasPseudopressureSiExample {
     double h2sMoleFraction = 0.10;
     double co2MoleFraction = 0.05;
 
-    double suttonTemperatureK =
-        GasPseudoCriticalProperties.pseudoCriticalTemperatureSutton(gasSpecificGravity);
-    double suttonPressureBara =
-        GasPseudoCriticalProperties.pseudoCriticalPressureSutton(gasSpecificGravity);
+    double nitrogenMoleFraction = 0.0;
+
     double[] corrected =
-        GasPseudoCriticalProperties.wichertAzizCorrection(
-            suttonTemperatureK,
-            suttonPressureBara,
-            h2sMoleFraction,
-            co2MoleFraction);
+        GasPseudoCriticalProperties.pseudoCriticalPropertiesSourGas(
+            gasSpecificGravity, h2sMoleFraction, co2MoleFraction, nitrogenMoleFraction);
 
     double reservoirTemperatureK = 366.48;
     double reservoirPressureBara = 137.9;
@@ -94,21 +90,15 @@ public final class GasPseudopressureSiExample {
         GasPseudoPressure.deltaPseudoPressure(
             206.84, 68.95, reservoirTemperatureK, 0.65, 16.04);
 
-    assert Math.abs(suttonTemperatureK - 223.02222222222224) < 1.0e-10;
-    assert Math.abs(suttonPressureBara - 44.79488134144155) < 1.0e-10;
-    assert corrected[0] < suttonTemperatureK;
-    assert corrected[1] < suttonPressureBara;
-    assert Math.abs(reducedTemperature - 1.732745214899612) < 1.0e-10;
-    assert Math.abs(reducedPressure - 3.2612394522145656) < 1.0e-10;
+    assert Math.abs(reducedTemperature - 1.6590890326856746) < 1.0e-10;
+    assert Math.abs(reducedPressure - 2.8317857542928593) < 1.0e-10;
     assert signedIncrease > 0.0;
     assert signedDecrease < 0.0;
     assert Math.abs(signedIncrease + signedDecrease) < 1.0e-6;
     assert Math.abs(absoluteDifference - signedIncrease) < 1.0e-6;
 
     logger.info(
-        "Sutton Tpc={} K, Ppc={} bara; corrected Tpc={} K, Ppc={} bara",
-        suttonTemperatureK,
-        suttonPressureBara,
+        "Sour gas Tpc={} K, Ppc={} bara",
         corrected[0],
         corrected[1]);
     logger.info(
@@ -161,9 +151,32 @@ The public methods return K and bara after evaluating these equations. The inter
 units explain the coefficients; they are not the public API units.
 
 Piper-McCain-Corredor accepts total gas gravity plus H2S, CO2, and N2 mole fractions and also
-returns K/bara. The implementation bounds hydrocarbon gas gravity internally but does not
-fail closed on every non-hydrocarbon combination. Validate finite fractions, require each fraction
-from 0 to 1, and require their sum below 1 before calling it.
+returns K/bara. The gravity is that of the whole gas, including the non-hydrocarbons. Negative or
+non-finite fractions, and fractions with a sum above 1, give an `IllegalArgumentException`.
+
+## Sour gas with Sutton
+
+Sutton describes hydrocarbon gas. With the gravity of the whole gas, H2S and CO2 look like heavy
+hydrocarbons and the Z factor becomes wrong. `pseudoCriticalPropertiesSourGas(...)`, which
+`ZFactorCorrelations.zFactorSourGas(...)` uses, therefore works in four steps:
+
+1. Subtract H2S, CO2 and N2 from the gravity of the whole gas to get the hydrocarbon gravity.
+2. Use Sutton for the hydrocarbon part.
+3. Mix in the critical properties of H2S, CO2 and N2 by mole fraction.
+4. Apply the Wichert-Aziz correction.
+
+The gravity and the mole fractions must fit each other. If the hydrocarbon part would be lighter
+than methane, the method gives an `IllegalArgumentException`.
+
+Z factor at 100 °C and 250 bara, compared with GERG-2008 (CoolProp 8.1.0). The hydrocarbon part is
+90 % methane, 6 % ethane and 4 % propane:
+
+| Gas | `zFactorSourGas` | Piper and Hall-Yarborough | GERG-2008 |
+| --- | --- | --- | --- |
+| no H2S, CO2 or N2 | 0.941 | 0.953 | 0.939 |
+| 40 % CO2 | 0.851 | 0.822 | 0.853 |
+| 25 % H2S, 10 % CO2, 2 % N2 | 0.831 | 0.816 | 0.826 |
+| 40 % H2S, 10 % CO2 | 0.738 | 0.736 | 0.735 |
 
 ## Wichert-Aziz correction
 
@@ -180,7 +193,8 @@ $$T_{pr}=rac{T_K}{T_{pc,K}}$$
 $$P_{pr}=rac{P_{bara}}{P_{pc,bara}}$$
 
 Do not combine the Wichert-Aziz correction with the Piper correlation without a documented
-methodology; both address non-hydrocarbon effects.
+methodology; both address non-hydrocarbon effects. Do not apply it to
+`pseudoCriticalPropertiesSourGas(...)` either, because that result is already corrected.
 
 ## Engineering handoff
 

@@ -359,7 +359,10 @@ public final class SchemaCatalog {
         "oilOut", "oil", "waterOut", "water", "split0", "split1", "splitStream_0", "splitStream_1", "hx0", "hx1"));
     Map<String, Object> subsea = new LinkedHashMap<>();
     subsea.put("SubseaWell", "inlet, properties.length and diameter as metres or [value,unit]");
-    subsea.put("SimpleFlowLine", "inlet, properties.length and diameter as metres or [value,unit], adiabatic");
+    subsea.put("SubseaWell", "inlet at the bottom, properties.length, diameter and height as metres or [value,unit]."
+        + " height is the rise to the wellhead; without it the well is vertical");
+    subsea.put("SimpleFlowLine", "inlet, properties.length, diameter and height as metres or [value,unit]."
+        + " height is the rise from inlet to outlet and 0 when left out");
     subsea.put("SubseaManifold",
         "inlets, properties.numberOfSlots, hasTestHeader, wellRouting keyed by inlet stream name"
             + " (production, test or shut), ports .production and .test");
@@ -1449,7 +1452,8 @@ public final class SchemaCatalog {
     properties.put("components", components);
 
     properties.put("temperature_C", numberProp("Inlet temperature in Celsius"));
-    properties.put("pressure_bara", numberProp("Inlet pressure in bara"));
+    properties.put("pressure_bara",
+        numberProp("Inlet pressure in bara. Leave out with pumpBoundary: suction pressure plus pump head is used"));
     properties.put("designPressure_bara", numberProp("Pipe design pressure or MAOP in bara"));
     properties.put("simulationTime_s", numberProp("Simulation duration in seconds"));
     properties.put("timeStep_s", numberProp("Requested transient time step in seconds"));
@@ -3136,7 +3140,15 @@ public final class SchemaCatalog {
               + "\":{\"type\":\"object\",\"required\":[\"name\",\"type\",\"from\",\"to\"],\"properties\":{\"name\":{\"type\":\"stri"
               + "ng\"},\"type\":{\"enum\":[\"pipe\",\"wellIPR\",\"well_ipr\",\"choke\",\"tubing\"]},\"length_m\":{\"type\":\"numb"
               + "er\"},\"diameter_m\":{\"type\":\"number\"},\"wax_C\":{\"type\":\"number\"},\"hydrate_C\":{\"type\":\"number\"},\"kv\":{\"type\":\"number\"},\"opening_percent\":{\"type\":\"number"
-              + "\"},\"productivityIndex_kg_s_bar\":{\"type\":\"number\"},\"from\":{\"type\":\"string\"},\"to\":{\"type\":\"str"
+              + "\"},\"productivityIndex_kg_s_bar\":{\"type\":\"number\"},\"model\":{\"enum\":[\"SIMPLIFIED\",\"BEGGS_BRILL\","
+              + "\"HAGEDORN_BROWN\",\"GRAY\",\"MUKHERJEE_BRILL\",\"VFP_TABLE\"],\"description\":\"Tubing lift model. SIMPLIFIED is "
+              + "the default and has no slip between gas and liquid, so select another for oil or wet gas\"},"
+              + "\"inclination_deg\":{\"type\":\"number\",\"description\":\"Tubing angle from horizontal; 90 (default) is vertical\"},"
+              + "\"vfpTable\":{\"type\":\"string\",\"description\":\"Eclipse VFPPROD text, with model VFP_TABLE\"},"
+              + "\"gasLiftRate_kg_hr\":{\"type\":\"number\",\"description\":\"Tubing lift gas; needs a correlation model\"},"
+              + "\"gasLiftRate_Sm3_day\":{\"type\":\"number\",\"description\":\"Lift gas at 15 C and 1.01325 bara, instead of kg/hr\"},"
+              + "\"gasLiftDepth_m\":{\"type\":\"number\",\"description\":\"Injection depth along the tubing from the wellhead\"},"
+              + "\"from\":{\"type\":\"string\"},\"to\":{\"type\":\"str"
               + "ing\"}}},\"minItems\":1},\"exportArrivals\":{\"type\":\"boolean\"},\"settings\":{\"type\":\"object\",\"required\":[],\"properties\":{\"thermal\":{\"ty"
               + "pe\":\"boolean\"},\"compositional\":{\"type\":\"boolean\"},\"maxIterations\":{\"type\":\"integer\",\"minimum"
               + "\":1},\"timeout_ms\":{\"type\":\"integer\",\"minimum\":1},\"tolerance_Pa\":{\"type\":\"number\"},"
@@ -3371,6 +3383,21 @@ public final class SchemaCatalog {
       fields.put("model", objectProp("Single-area fluid and process definition"));
       fields.put("utilities", objectProp("Prices keyed by objective priceKey, currency and cost basis"));
       fields.put("algorithm", stringProp("grid"));
+      Map<String, Object> specification = objectProp("Published limits that are added to constraints");
+      Map<String, Object> specificationFields = new LinkedHashMap<>();
+      specificationFields
+          .put("set",
+              enumProp(
+                  "easeeGasH: Wobbe index, CO2 and dew points for European pipeline gas. "
+                      + "northDakotaCrude: vapour pressure of crude oil",
+                  Arrays.asList("easeeGasH", "northDakotaCrude")));
+      specificationFields.put("path", stringProp("Unit with the product"));
+      specificationFields.put("outletIndex", intProp("Zero-based outlet index"));
+      specificationFields.put("leaveOut", typedArraySchema("Methods in the set that are not checked"));
+      specification.put("properties", specificationFields);
+      specification.put("additionalProperties", false);
+      specification.put("required", Arrays.asList("set", "path"));
+      fields.put("specification", specification);
       fields.put("name", stringProp("Optional label"));
       fields.put("description", stringProp("Optional note"));
       for (String key : Arrays.asList("variables", "constraints", "objective")) {
@@ -3391,7 +3418,10 @@ public final class SchemaCatalog {
           spec.put("unit", stringProp("Optional check, must be the unit of the model setting"));
           item.put("required", Arrays.asList("path", "min", "max", "points"));
         } else {
-          spec.put("method", stringProp("Measurement such as shaftKW or dischargeC"));
+          spec.put("method",
+              stringProp("Compressor: shaftKW, pressureRatio, dischargeC. Heater or cooler: dutyKW. "
+                  + "Column: reboilerKW. Outlet stream: flowKgHr, TVP37_8Bara, VPCR4_37_8Bara, CCT_C, CCB_bara, "
+                  + "ISO6976_WI_MJ_m3_0_15, CO2_molPct, HCdew_C, waterDew_C"));
           spec.put("unit", stringProp("Unit of limits and value. Required without method, default is the method unit"));
           spec.put("outletIndex", intProp("Zero-based outlet index"));
           spec.put("pressureBara", numberProp("Pressure for HCdew_C and waterDew_C"));

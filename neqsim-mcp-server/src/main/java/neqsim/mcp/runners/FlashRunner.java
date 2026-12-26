@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -739,11 +740,33 @@ public class FlashRunner {
       if (water > MAX_MUTUAL_SOLUBILITY && hydrocarbons > MAX_MUTUAL_SOLUBILITY && solvents < 0.01) {
         return String.format(Locale.ROOT,
             "The %s phase holds %.0f mol%% water together with %.0f mol%% hydrocarbons. Water and oil do not mix like "
-                + "this, so the water phase is missing. Use CPA, SRK, PR or UMRPRU for this fluid.",
-            phase.getPhaseTypeName(), 100.0 * water, 100.0 * hydrocarbons);
+                + "this, so the water phase is missing. Use %s for this fluid.",
+            phase.getPhaseTypeName(), 100.0 * water, 100.0 * hydrocarbons, otherWaterModels(fluid));
       }
     }
     return null;
+  }
+
+  /**
+   * Lists the models that normally split water from oil, without the one that just failed to do so.
+   *
+   * <p>
+   * The exact class is compared, because CPA and PC-SAFT extend the SRK class and UMR-PRU extends the PR class.
+   * </p>
+   *
+   * @param fluid fluid that was calculated
+   * @return model names as text, for example {@code SRK, PR or UMRPRU}
+   */
+  private static String otherWaterModels(SystemInterface fluid) {
+    Map<String, Class<?>> modelClasses = new LinkedHashMap<>();
+    modelClasses.put("CPA", SystemSrkCPAstatoil.class);
+    modelClasses.put("SRK", SystemSrkEos.class);
+    modelClasses.put("PR", SystemPrEos.class);
+    modelClasses.put("UMRPRU", SystemUMRPRUMCEos.class);
+    modelClasses.values().remove(fluid.getClass());
+    List<String> models = new ArrayList<>(modelClasses.keySet());
+    String last = models.remove(models.size() - 1);
+    return String.join(", ", models) + " or " + last;
   }
 
   /**

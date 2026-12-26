@@ -100,7 +100,7 @@ release, 47 chemistry tests pass and serve as the regression baseline.
 
 ## Deep-dive references
 
-- [Electrolyte scale prediction (Davies)](electrolyte_scale.md) — ion table conventions, SI math, worked North-Sea mixing example.
+- [Electrolyte scale prediction](electrolyte_scale.md) — ion table conventions, SI math, worked North-Sea mixing example.
 - [High-salinity scale and chemical treatment](../pvtsimulation/mineral_scale_chemical_treatment_validation.md) — Pitzer validation, pH/H2S scenarios and RCA.
 - [Mechanistic CO2 corrosion](mechanistic_corrosion.md) — NORSOK + Nesic mass-transfer + Langmuir inhibitor with worked export-line example.
 - [Closed-loop deposition coupling](closed_loop_deposition.md) — how `ClosedLoopDepositionSolver` iterates `PipeBeggsAndBrills` against `ScaleDepositionAccumulator`.

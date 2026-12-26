@@ -49,20 +49,34 @@ gen.setPlateauYears(5);
 gen.generate();
 ```
 
-### Multi-Well Drill Schedule
+### Field Production Schedule
 
 ```java
-FieldProductionScheduler scheduler = new FieldProductionScheduler();
-scheduler.setNumberOfWells(8);
-scheduler.setDrillingInterval(6);      // months between wells
-scheduler.setFirstOil(2027);
-scheduler.setWellProductivity(4000.0); // initial boe/d/well
-scheduler.setDeclineRate(0.12);        // 12%/year per well
-scheduler.setFacilityCapacity(28000.0);// boe/d plateau constraint
+// reservoir: a SimpleReservoir whose producers have their potential rate, for example
+// StreamInterface well = reservoir.addGasProducer("G-1"); well.setFlowRate(10.0, "MSm3/day");
+FieldProductionScheduler scheduler = new FieldProductionScheduler("Offshore field");
+scheduler.addReservoir(reservoir);
+scheduler.setFacility(facility);                 // optional, built on the producer streams
+scheduler.setPlateauRate(5.0, "MSm3/day");       // gas
+scheduler.setPlateauDuration(3.0, "years");      // without a duration the plateau is not used
+scheduler.setMinimumRate(0.5, "MSm3/day");
+scheduler.setLowPressureLimit(50.0);             // bara
 
-double[][] schedule = scheduler.generateSchedule(25);
-// schedule[year][0] = oil rate, [1] = gas rate, [2] = water rate
+FieldProductionScheduler.ProductionSchedule schedule =
+    scheduler.generateSchedule(LocalDate.of(2027, 1, 1), 20.0, 91.25); // years, days per step
+double gas = schedule.getCumulativeGas("GSm3");
+String limit = schedule.getSteps().get(0).getLimitingFactor(); // Reservoir, Plateau, Facility: ...
+String end = schedule.getEndReason();
 ```
+
+The reported rates are the rates that leave the reservoir. When a unit in the facility is above its capacity, all
+gas and oil producers are reduced by the same factor until the highest utilization is 1, and the unit is named in
+`getLimitingFactor()`. The facility must receive the producer streams; otherwise `generateSchedule` throws. The
+forecast changes the reservoir, so use a new `SimpleReservoir` for each case. The well potential does not fall with
+the pressure. `getDiscountedOperatingCashFlow()` has no investment and no tax; use `CashFlowEngine` for NPV.
+
+Plan new wells, shut-ins and workovers with `WellScheduler` and `scheduler.setWellScheduler(wells)`. See the
+`neqsim-field-development` skill.
 
 ---
 

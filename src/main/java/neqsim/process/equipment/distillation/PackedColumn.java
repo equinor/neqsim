@@ -4,6 +4,7 @@ import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import neqsim.process.equipment.distillation.internals.ColumnInternalsDesigner;
 import neqsim.process.equipment.distillation.internals.PackingHydraulicsCalculator;
@@ -496,6 +497,14 @@ public class PackedColumn extends DistillationColumn {
     hydResults.addProperty("packingPressureDrop_mbar", packingPressureDrop / 100.0);
     hydResults.addProperty("hydraulicsOk", hydraulicsOk);
     if (hydraulics != null) {
+      hydResults.addProperty("HETP_basis", hydraulics.getHetpBasis());
+      hydResults.addProperty("HETP_massTransfer_m", hydraulics.getMassTransferHETP());
+      hydResults.addProperty("HETP_ruleOfThumb_m", hydraulics.getRuleOfThumbHETP());
+      JsonArray hydraulicWarnings = new JsonArray();
+      for (String warning : hydraulics.getWarnings()) {
+        hydraulicWarnings.add(warning);
+      }
+      hydResults.add("warnings", hydraulicWarnings);
       hydResults.addProperty("fsFactor", hydraulics.getFsFactor());
       hydResults.addProperty("kGa", hydraulics.getKGa());
       hydResults.addProperty("kLa", hydraulics.getKLa());

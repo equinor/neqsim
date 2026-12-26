@@ -1,7 +1,7 @@
 ---
 name: neqsim-electrolyte-systems
 description: "Electrolyte and brine chemistry guidance for NeqSim. USE WHEN: modeling produced water, scale prediction, CO2/H2S in aqueous systems, MEG/DEG injection, hydrate inhibitor dosing, or any system with ions, salts, or electrolytes. Covers SystemElectrolyteCPAstatoil setup, ion components, scale risk assessment, and brine handling patterns."
-last_verified: "2026-12-24"
+last_verified: "2026-12-26"
 ---
 
 # Electrolyte Systems Guide
@@ -215,7 +215,8 @@ Before hand-rolling the flash, note these ready-made helpers (see the
 `neqsim-flow-assurance` skill for full patterns):
 
 - `ElectrolyteScaleCalculator` — activity-corrected SI for CaCO3, BaSO4, CaSO4,
-  SrSO4 from ion mg/L (Davies + Ksp(T)).
+  SrSO4 from ion mg/L. Davies in fresh water, Pitzer from an ionic strength of 0.5 mol/L (within 0.2 of PHREEQC at
+  150 g/L and 80 C).
 - `ScaleKinetics` — induction time and reaction-vs-transport growth regime on top
   of an SI (SI says *if*, kinetics says *how fast*).
 - `BrineMixingScaleEvaluator` — seawater/formation-water mixing sweep; finds the

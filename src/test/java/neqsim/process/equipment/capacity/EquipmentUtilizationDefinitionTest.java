@@ -180,4 +180,51 @@ public class EquipmentUtilizationDefinitionTest {
 
     assertEquals(expected, separator.getCapacityMax(), expected * 1.0e-9);
   }
+
+  /** NeqSim-Colab issue 662: 100 % is at the limit, and the scale is the temperature change and not kelvin values. */
+  @Test
+  public void outletTemperatureLimitsUseTheTemperatureChange() {
+    Heater cooler = new Heater("cooler", createStream("gas", 80.0, 50.0, 1.0, 0.0));
+    cooler.setMaxOutletTemperature(50.0, "C");
+    double[][] cooling = {{20.0, 0.5}, {40.0, 0.75}, {50.0, 1.0}, {60.0, 1.1}, {90.0, 1.4}};
+    for (double[] row : cooling) {
+      cooler.setOutletTemperature(row[0], "C");
+      cooler.run();
+      CapacityConstraint limit = cooler.getCapacityConstraints().get("maxOutletTemperature");
+      assertEquals(row[1], limit.getUtilization(), 1.0e-6, "outlet " + row[0] + " C");
+      assertEquals(row[0] + 273.15, limit.getCurrentValue(), 1.0e-6);
+    }
+
+    Heater heater = new Heater("heater", createStream("feed", 10.0, 50.0, 1.0, 0.0));
+    heater.setMinOutletTemperature(40.0, "C");
+    double[][] heating = {{70.0, 0.5}, {40.0, 1.0}, {30.0, 1.1}};
+    for (double[] row : heating) {
+      heater.setOutletTemperature(row[0], "C");
+      heater.run();
+      assertEquals(row[1], heater.getCapacityConstraints().get("minOutletTemperature").getUtilization(), 1.0e-6);
+    }
+    Heater idle = new Heater("idle", createStream("warm", 60.0, 50.0, 1.0, 0.0));
+    idle.setMinOutletTemperature(40.0, "C");
+    idle.setOutletTemperature(61.0, "C");
+    idle.run();
+    assertEquals(0.0, idle.getCapacityConstraints().get("minOutletTemperature").getUtilization(), 0.0);
+  }
+
+  /** NeqSim-Colab issue 655: a margin of zero or less is a violation, and is not reported as 999 %. */
+  @Test
+  public void marginOutsideTheLimitIsAProportionateViolation() {
+    double[][] margins = {{40.0, 0.25}, {20.0, 0.5}, {10.0, 1.0}, {0.0, 1.1}, {-20.0, 1.3}};
+    CapacityConstraint surge = StandardConstraintType.COMPRESSOR_SURGE_MARGIN.createConstraint()
+        .setDesignValue(Double.MAX_VALUE).setMinValue(10.0)
+        .setUtilizationFunction(CapacityConstraint::getMarginUtilization);
+    for (double[] row : margins) {
+      surge.setCurrentValue(row[0]);
+      assertEquals(row[1], surge.getUtilization(), 1.0e-12);
+      assertEquals(row[0] < 10.0, surge.isViolated());
+    }
+    // A stricter operating limit is used when it is set.
+    surge.setOperatingLimit(16.0, CapacityConstraint.ConstraintSource.USER_RULE, "operating margin");
+    surge.setCurrentValue(12.0);
+    assertEquals(1.04, surge.getUtilization(), 1.0e-12);
+  }
 }

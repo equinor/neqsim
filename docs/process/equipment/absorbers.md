@@ -1047,9 +1047,11 @@ using published correlations and optional reactive enhancement factors. For new 
 
 Two correlations are available:
 
-**Onda et al. (1968)** — Classic correlation for random and structured packings:
+**Onda et al. (1968)** — Classic correlation for random packings. It is only a rough estimate for structured packing:
 
-$$k_G a_w = C \cdot \left(\frac{Re_G}{a_p}\right)^{0.7} Sc_G^{1/3} (a_p D_p)^{-2.0}$$
+$$\frac{k_G}{a_p D_G} = C \left(\frac{G}{a_p \mu_G}\right)^{0.7} Sc_G^{1/3} (a_p D_p)^{-2.0}$$
+
+with $k_G$ in m/s, $C = 5.23$ for packings above 15 mm and $C = 2.0$ for smaller ones.
 
 $$k_L \left(\frac{\rho_L}{\mu_L g}\right)^{1/3} = 0.0051 \left(\frac{Re_L}{a_w}\right)^{2/3} Sc_L^{-1/2} (a_p D_p)^{0.4}$$
 

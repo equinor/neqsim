@@ -369,6 +369,8 @@ The mechanical design integrates with `CompressorMechanicalLosses` for:
 
 When `setDesign()` is called, the mechanical losses model is automatically initialized with the calculated shaft diameter.
 
+When the compressor has a mechanical losses model, `calcDesign()` updates it with the calculated shaft diameter and the operating point, and adds the loss to the shaft power before the driver margin. Without the model the driver power contains no mechanical loss.
+
 ## Executable Casing-Design Example
 
 The standalone calculator is useful when a process simulation has already supplied the

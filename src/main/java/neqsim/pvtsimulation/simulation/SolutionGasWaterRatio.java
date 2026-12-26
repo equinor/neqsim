@@ -1,5 +1,6 @@
 package neqsim.pvtsimulation.simulation;
 
+import neqsim.pvtsimulation.util.WaterPropertyCorrelations;
 import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.mixingrule.SoreideWhitsonParameterization;
@@ -268,52 +269,8 @@ public class SolutionGasWaterRatio extends BasePVTsimulation {
               + "SOREIDE_WHITSON",
           100.0 * methaneFraction));
     }
-    // Convert to field units for correlation
-    double temperatureF = (temperatureK - 273.15) * 9.0 / 5.0 + 32.0; // °F
-    double pressurePsia = pressureBara * 14.5038; // psia
-
-    // Culberson-McKetta correlation for methane solubility in pure water
-    // Rsw_pure = A + B*p + C*p^2
-    // where coefficients are temperature-dependent
-
-    double A = 8.15839 - 6.12265e-2 * temperatureF + 1.91663e-4 * temperatureF * temperatureF
-        - 2.1654e-7 * temperatureF * temperatureF * temperatureF;
-
-    double B = 1.01021e-2 - 7.44241e-5 * temperatureF + 3.05553e-7 * temperatureF * temperatureF
-        - 2.94883e-10 * temperatureF * temperatureF * temperatureF;
-
-    double C = (-9.02505 + 0.130237 * temperatureF - 8.53425e-4 * temperatureF * temperatureF
-        + 2.34122e-6 * temperatureF * temperatureF * temperatureF
-        - 2.37049e-9 * temperatureF * temperatureF * temperatureF * temperatureF) * 1e-7;
-
-    // Gas solubility in pure water (scf/STB)
-    double rswPure = A + B * pressurePsia + C * pressurePsia * pressurePsia;
-
-    // Apply salinity correction (McCain)
-    // Salinity effect: Rsw_brine = Rsw_pure * 10^(-Cs*S)
-    // where S is salinity in wt% NaCl, Cs is temperature-dependent coefficient
-    double salinityWtPercent = getSalinityWtPercent();
-    double cs = calculateSalinityCoefficient(temperatureF);
-    double salinityCorrection = Math.pow(10.0, -cs * salinityWtPercent);
-
-    double rswBrine = rswPure * salinityCorrection;
-
-    // Convert from scf/STB to Sm³/Sm³
-    // 1 scf/STB = 0.178108 Sm³/Sm³
-    double rswSm3 = rswBrine * 0.178108;
-
-    return Math.max(0.0, rswSm3);
-  }
-
-  /**
-   * Calculates the salinity coefficient of the McCain correlation, log10(Rsw_brine / Rsw_pure) = -0.0840655 S
-   * T<sup>-0.285854</sup> with S in wt% and T in °F.
-   *
-   * @param temperatureF temperature in Fahrenheit
-   * @return salinity coefficient for each wt% NaCl
-   */
-  private static double calculateSalinityCoefficient(double temperatureF) {
-    return 0.0840655 * Math.pow(Math.max(temperatureF, 32.0), -0.285854);
+    return WaterPropertyCorrelations.solutionGasWaterRatioCulberson(temperatureK, pressureBara,
+        1.0e4 * getSalinityWtPercent());
   }
 
   /**

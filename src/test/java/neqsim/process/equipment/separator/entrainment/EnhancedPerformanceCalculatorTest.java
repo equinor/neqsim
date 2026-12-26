@@ -1,6 +1,8 @@
 package neqsim.process.equipment.separator.entrainment;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
@@ -197,7 +199,10 @@ class EnhancedPerformanceCalculatorTest {
         "horizontal", LIQ_LEVEL);
 
     assertTrue(calc.getOverallGasLiquidEfficiency() > 0.0, "Standard path should still work");
-    // Enhanced results should be zero/null
-    assertTrue(calc.getKFactor() == 0.0, "K-factor should be zero in standard mode");
+    // The API 12J check needs the K-factor, so the standard path calculates it too
+    double kFactor = SeparatorGeometryCalculator.calcKFactor(GAS_VELOCITY, GAS_DENSITY, OIL_DENSITY);
+    assertEquals(kFactor, calc.getKFactor(), 1e-12);
+    // The inlet flow regime belongs to the enhanced chain only
+    assertNull(calc.getInletFlowRegime());
   }
 }

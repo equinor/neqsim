@@ -178,6 +178,8 @@ public class CompressorCatalog implements Serializable {
     link(model, CompressorThermalModel.RADIAL_BEARING, CompressorThermalModel.LUBE_OIL, 350.0, Mechanism.CONVECTION);
     link(model, CompressorThermalModel.THRUST_BEARING, CompressorThermalModel.LUBE_OIL, 300.0, Mechanism.CONVECTION);
     model.setCompressionHeatFractionToImpeller(0.002);
+    // Screening assumption: half of the friction heat leaves with the oil. Replace it with a fitted value.
+    model.setBearingHeatFractionToOil(0.5);
 
     CompressorCatalogEntry entry = new CompressorCatalogEntry(id, "NeqSim", "generic template");
     entry.setNumberOfStages(stages);
@@ -188,6 +190,8 @@ public class CompressorCatalog implements Serializable {
         .requireParameter("node heat capacities J/K",
             "Calculate from participating metal mass and temperature-dependent heat capacity")
         .requireParameter("bearing losses kW", "Use vendor loss curves, oil heat balance or a validated bearing model")
+        .requireParameter("bearing heat fraction to oil",
+            "Fit to measured bearing metal temperatures; the generic value 0.5 is only a screening assumption")
         .requireParameter("seal and lube-oil temperatures C",
             "Use measured supply and return temperatures at the operating condition")
         .requireParameter("compression heat fraction",

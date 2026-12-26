@@ -1,5 +1,6 @@
 package neqsim.process.equipment.distillation.internals;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Tag;
@@ -154,6 +155,15 @@ public class ColumnInternalsDesignerTest {
     assertNotNull(json);
     assertTrue(json.contains("packingDesign"));
     assertTrue(json.contains("HETP_m"));
+    assertTrue(json.contains("HETP_basis"));
+
+    // The vapor at 10 bara has a much lower diffusivity than the atmospheric default, so the gas film must be the main
+    // resistance. No warning about default values means that the properties came from the column.
+    PackingHydraulicsCalculator packing = designer.getPackingResult();
+    assertTrue(packing.getHtuG() > packing.getHtuL(), "HTU_G " + packing.getHtuG() + " HTU_L " + packing.getHtuL());
+    for (String warning : packing.getWarnings()) {
+      assertFalse(warning.contains("default values"), warning);
+    }
   }
 
   /**

@@ -138,4 +138,31 @@ class ZFactorCorrelationsTest {
       assertTrue(entry.getValue() > 0.0, entry.getKey() + " Z should be positive, got " + entry.getValue());
     }
   }
+
+  @Test
+  void testSourGasAgreesWithGerg2008() {
+    // Pressure (bara), temperature (K), gas gravity, H2S, CO2, N2, and Z from GERG-2008 (CoolProp 8.1.0). The
+    // hydrocarbon part is 90 % methane, 6 % ethane and 4 % propane.
+    double[][] gases = {{250.0, 373.15, 0.6218, 0.0, 0.0, 0.0, 0.939}, {250.0, 373.15, 0.9809, 0.0, 0.40, 0.0, 0.853},
+        {100.0, 373.15, 0.9809, 0.0, 0.40, 0.0, 0.883}, {250.0, 373.15, 0.8572, 0.25, 0.10, 0.02, 0.826},
+        {250.0, 373.15, 0.9336, 0.40, 0.10, 0.0, 0.735}, {150.0, 333.15, 0.9336, 0.40, 0.10, 0.0, 0.598},
+        {250.0, 373.15, 0.6563, 0.0, 0.0, 0.10, 0.965}, {150.0, 333.15, 0.8186, 0.0, 0.20, 0.05, 0.822}};
+    for (double[] gas : gases) {
+      double sutton = ZFactorCorrelations.zFactorSourGas(gas[0], gas[1], gas[2], gas[3], gas[4], gas[5]);
+      assertEquals(gas[6], sutton, 0.05 * gas[6]);
+
+      double tpc = GasPseudoCriticalProperties.pseudoCriticalTemperaturePiper(gas[2], gas[3], gas[4], gas[5]);
+      double ppc = GasPseudoCriticalProperties.pseudoCriticalPressurePiper(gas[2], gas[3], gas[4], gas[5]);
+      double piper = ZFactorCorrelations.hallYarborough(gas[1] / tpc, gas[0] / ppc);
+      assertEquals(gas[6], piper, 0.05 * gas[6]);
+    }
+  }
+
+  @Test
+  void testSourGasWithoutNitrogenArgument() {
+    assertEquals(ZFactorCorrelations.zFactorSourGas(250.0, 373.15, 0.9336, 0.40, 0.10, 0.0),
+        ZFactorCorrelations.zFactorSourGas(250.0, 373.15, 0.9336, 0.40, 0.10), 0.0);
+    assertEquals(ZFactorCorrelations.zFactorSutton(137.9, 366.48, 0.75),
+        ZFactorCorrelations.zFactorSourGas(137.9, 366.48, 0.75, 0.0, 0.0), 1.0e-12);
+  }
 }

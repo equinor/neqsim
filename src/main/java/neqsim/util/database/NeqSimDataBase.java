@@ -37,6 +37,10 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
   private static final String EMBEDDED_URL = "jdbc:h2:mem:neqsimthermodatabase";
   /** URL used to retain the populated database between connections. */
   private static final String EMBEDDED_PERSISTENT_URL = EMBEDDED_URL + ";DB_CLOSE_DELAY=-1";
+  /** Columns of the component table that hold parameters for the CPA equations of state. */
+  private static final String CPA_COLUMNS = "associationsites,associationscheme,racketZCPA,volcorrCPA_T,"
+      + "associationboundingvolume_SRK,associationenergy,aCPA_SRK,bCPA_SRK,mCPA_SRK,aCPA_PR,bCPA_PR,mCPA_PR,"
+      + "associationboundingvolume_PR";
   private static String dataBaseType = "H2fromCSV";
   private static String connectionString = EMBEDDED_URL;
   /** True if h2 database has been initialized, i.e., populated with tables */
@@ -450,8 +454,8 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
       // Load zero, which the SAFT models refuse. The update from the standard table below restores the real values.
       String saftColumns = "mSAFT,sigmaSAFT,epsikSAFT,associationboundingvolume_PCSAFT,associationenergy_PCSAFT";
       String emptySaftColumns = ", CAST('0' AS VARCHAR) AS " + saftColumns.replace(",", ", CAST('0' AS VARCHAR) AS ");
-      database.execute("CREATE TABLE COMP AS SELECT * EXCEPT (" + saftColumns + ")" + emptySaftColumns + extraColumns
-          + " FROM " + extendedSource);
+      database.execute("CREATE TABLE COMP AS SELECT * EXCEPT (" + saftColumns + "," + CPA_COLUMNS + ")"
+          + emptySaftColumns + cpaColumnsWithoutWaterCopies() + extraColumns + " FROM " + extendedSource);
       // The merge and property updates probe NAME for every standard component. Names need not be unique.
       database.execute("CREATE INDEX COMP_NAME_IDX ON COMP(NAME)");
       database.execute("INSERT INTO COMP (" + names + ") SELECT " + values + " FROM " + source
@@ -528,6 +532,26 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
     } catch (SQLException | RuntimeException ex) {
       throw new IllegalStateException("Failed to preserve standard components in the extended database", ex);
     }
+  }
+
+  /**
+   * Selects the CPA columns of the extended resource, with zero where they are a copy of the values of water.
+   *
+   * <p>
+   * About 76,000 rows of the extended resource hold the CPA parameters of water, with four association sites. With zero
+   * the CPA models use the ordinary SRK or PR parameters from the critical data, as for methane and CO2. Rows with
+   * their own values, such as glucose, are kept. The co-volume identifies the copies. Water itself is restored from the
+   * standard table.
+   * </p>
+   *
+   * @return SQL select items that start with a comma
+   */
+  private static String cpaColumnsWithoutWaterCopies() {
+    StringBuilder items = new StringBuilder();
+    for (String column : CPA_COLUMNS.split(",")) {
+      items.append(", CASE WHEN bCPA_SRK='1.4515' THEN '0' ELSE ").append(column).append(" END AS ").append(column);
+    }
+    return items.toString();
   }
 
   /**

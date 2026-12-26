@@ -2,7 +2,6 @@ package neqsim.process.processmodel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
@@ -35,20 +34,24 @@ public class TransientSubsteppingTest extends neqsim.NeqSimTest {
   }
 
   @Test
-  public void largeStepsFailWithoutSubstepping() {
+  public void largeStepsAreWrongWithoutSubstepping() {
     SeparatorControlFlowsheet sheet = new SeparatorControlFlowsheet();
     ProcessSystem process = sheet.process;
     process.setAutomaticTransientSubstepping(false);
     process.setTimeStep(100.0);
 
-    // A single 100 s explicit step overshoots the separator pressure above the 9 bara feed, after which the vessel
-    // inventory has no VU solution.
-    IllegalStateException failure = assertThrows(IllegalStateException.class, () -> {
+    // A single 100 s explicit step brings the separator pressure outside the range from the 2 bara outlet to the 9 bara
+    // feed, or gives an inventory without a VU solution.
+    boolean possible = true;
+    try {
       for (int i = 0; i < 5; i++) {
         process.runTransient();
+        possible &= sheet.pressureBara() > 2.0 && sheet.pressureBara() < 9.0;
       }
-    });
-    assertTrue(failure.getMessage().contains("rejected transient VU state"));
+    } catch (IllegalStateException ex) {
+      possible = false;
+    }
+    assertFalse(possible);
     assertEquals(1, process.getLastTransientSubstepCount());
   }
 

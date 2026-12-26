@@ -4007,6 +4007,7 @@ is converged:
 | `isSteadyStateConverged()` | The sweep met the tolerance and the profile is a solution |
 | `isSteadyStateWallClockLimited()` | The wall-clock guard stopped the sweep early |
 | `isSteadyStatePressureFloorLimited()` | One or more sections rest on the internal 1 bara pressure floor |
+| `getPressureFloorPosition()`, `getPressureFloorMessage()` | Where the line has no pressure left, and a text with flow, pressure and position |
 
 The immutable report distinguishes `CONVERGED`, `ITERATION_LIMIT`, `WALL_CLOCK_LIMIT`, and
 `PRESSURE_FLOOR_LIMIT` (or `NOT_RUN` before initialization). Its dimensionless residuals cover the

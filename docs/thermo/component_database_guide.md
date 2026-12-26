@@ -422,12 +422,38 @@ Parameters for Cubic-Plus-Association (CPA) and PC-SAFT models.
 | `associationenergy` | Association energy (ε^AB) | J/mol | CPA association term |
 | `associationboundingvolume_SRK` | Association volume (β) for SRK-CPA | - | SRK-CPA |
 | `associationboundingvolume_PR` | Association volume (β) for PR-CPA | - | PR-CPA |
-| `aCPA_SRK` | CPA a parameter (SRK base) | Pa·m⁶/mol² | SRK-CPA |
-| `bCPA_SRK` | CPA b parameter (SRK base) | m³/mol | SRK-CPA |
+| `aCPA_SRK` | CPA a parameter (SRK base) | 10⁻⁵ Pa·m⁶/mol² | SRK-CPA |
+| `bCPA_SRK` | CPA b parameter (SRK base) | 10⁻⁵ m³/mol | SRK-CPA |
 | `mCPA_SRK` | CPA m parameter (SRK base) | - | SRK-CPA |
-| `aCPA_PR` | CPA a parameter (PR base) | Pa·m⁶/mol² | PR-CPA |
-| `bCPA_PR` | CPA b parameter (PR base) | m³/mol | PR-CPA |
+| `aCPA_PR` | CPA a parameter (PR base) | 10⁻⁵ Pa·m⁶/mol² | PR-CPA |
+| `bCPA_PR` | CPA b parameter (PR base) | 10⁻⁵ m³/mol | PR-CPA |
 | `mCPA_PR` | CPA m parameter (PR base) | - | PR-CPA |
+
+**Zero means "use the ordinary cubic parameters".** When `aCPA_SRK` is zero, SRK-CPA
+calculates a, b and m from the critical temperature, critical pressure and acentric factor,
+as SRK does. PR-CPA does the same with `aCPA_PR`. This is right for a component that does
+not form hydrogen bonds, and it is what methane, CO2 and nC20 use. Set `associationsites`
+to zero too, or give the sites a scheme from the list below: sites without a scheme stop
+the calculation.
+
+Never copy CPA values from another component. Up to 3.32.0, 178 rows held the values of
+water, propylbenzene, H2S, formic acid or acetic acid. The vapour pressure was from 14 times
+too low to 720 times too high. `CpaParameterDatabaseTest` now stops such copies. In the
+extended database, rows with the values of water are read as zero.
+
+| Components | CPA parameters in the database |
+|------------|--------------------------------|
+| Water, methanol, ethanol, 1-propanol, i-propanol, MEG, DEG, TEG, PG, glycerol | Own values with association sites |
+| H2S, benzene, toluene, m- and p-xylene | Own values, with sites for solvation in water |
+| Propane to nC13 with i-butane, c-hexane, ethylbenzene, propylbenzene | Own values without sites |
+| Ammonia | The row is a copy of methanol. `ComponentSrkCPAs` replaces it with a published set; PR-CPA does not |
+| Acetone, MEA | Not reliable. The liquid density of acetone is about 80 % too high, and the vapour pressure of MEA is 8 times too low |
+| DEA | Stops with an error, because the row has sites without a scheme |
+| Acetic and formic acid | Zero. The boiling point is right, but hydrogen bonding is left out: the liquid density is 30 to 55 % too low, and too much acid goes to a gas above water |
+| HCN, CS2, SO3, NO, N2O3, N2O5, HNO2, N2H4, NH2OH, CH2O, `C2H4O`, `C2H4`, S, NH4NO3, NH4HSO4 | Not reliable with any equation of state. The rows also have the critical temperature of acetic acid. Use `ethylene` in place of `C2H4` |
+
+In PR-CPA, the alcohols, acetone and ammonia share one set of values, and MEG and PG
+another. Use SRK-CPA for these components.
 
 #### PC-SAFT Parameters
 

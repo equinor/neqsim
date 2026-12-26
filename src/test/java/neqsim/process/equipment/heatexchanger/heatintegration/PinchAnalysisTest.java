@@ -368,4 +368,74 @@ class PinchAnalysisTest {
     assertEquals(1, pinch.getNumberOfHotStreams(), "Cooler process-side should be classified as hot stream");
     assertEquals(0, pinch.getNumberOfColdStreams(), "No cold streams expected");
   }
+
+  /**
+   * Calculates the enthalpy of a stream at another temperature.
+   *
+   * @param stream stream that has been run
+   * @param temperature temperature in C
+   * @return enthalpy in kW
+   */
+  private static double heat(Stream stream, double temperature) {
+    SystemInterface fluid = stream.getFluid().clone();
+    fluid.setTemperature(temperature + 273.15);
+    new neqsim.thermodynamicoperations.ThermodynamicOperations(fluid).TPflash();
+    fluid.init(2);
+    return fluid.getEnthalpy() / 1000.0;
+  }
+
+  /**
+   * NeqSim-Colab issue 711: propane condenser at 20 bara and cooling water. The pinch is where the propane starts to
+   * condense. The heating demand is the heat that the water needs above the pinch, less the heat of the superheated
+   * propane, from flashes with the same equation of state.
+   */
+  @Test
+  void testCondensationIsNotSpreadOverTheTemperatureRange() {
+    SystemInterface propane = new SystemSrkEos(393.15, 20.0);
+    propane.addComponent("propane", 1.0);
+    propane.setMixingRule("classic");
+    SystemInterface water = new SystemSrkEos(293.15, 5.0);
+    water.addComponent("water", 1.0);
+    water.setMixingRule("classic");
+    ProcessSystem process = new ProcessSystem();
+    Stream hot = new Stream("propane", propane);
+    hot.setFlowRate(30000.0, "kg/hr");
+    Stream cold = new Stream("water", water);
+    cold.setFlowRate(45000.0, "kg/hr");
+    Cooler condenser = new Cooler("condenser", hot);
+    condenser.setOutletTemperature(273.15 + 28.7);
+    Heater waterHeater = new Heater("water heater", cold);
+    waterHeater.setOutletTemperature(273.15 + 89.4);
+    process.add(hot);
+    process.add(cold);
+    process.add(condenser);
+    process.add(waterHeater);
+    process.run();
+
+    SystemInterface saturated = propane.clone();
+    saturated.setTemperature(330.0);
+    try {
+      new neqsim.thermodynamicoperations.ThermodynamicOperations(saturated).dewPointTemperatureFlash();
+    } catch (Exception ex) {
+      throw new AssertionError(ex);
+    }
+    double dewPoint = saturated.getTemperature("C");
+    double superheat = heat(hot, 120.0) - heat(hot, dewPoint + 0.01);
+    double heating = heat(cold, 89.4) - heat(cold, dewPoint - 10.0) - superheat;
+
+    PinchAnalysis fromProcess = PinchAnalysis.fromProcessSystem(process, 10.0);
+    PinchAnalysis fromStreams = new PinchAnalysis(10.0);
+    fromStreams.addProcessStream("propane", hot, 28.7);
+    fromStreams.addProcessStream("water", cold, 89.4);
+    for (PinchAnalysis pinch : new PinchAnalysis[] {fromProcess, fromStreams}) {
+      assertEquals(1, pinch.getNumberOfHotStreams());
+      assertEquals(1, pinch.getNumberOfColdStreams());
+      pinch.run();
+      assertEquals(dewPoint, pinch.getPinchTemperatureC(), 0.3);
+      assertEquals(heating, pinch.getMinimumHeatingUtility(), 0.02 * heating);
+      // Heat balance of the targets.
+      assertEquals(-condenser.getDuty() / 1000.0 - waterHeater.getDuty() / 1000.0,
+          pinch.getMinimumCoolingUtility() - pinch.getMinimumHeatingUtility(), 1.0);
+    }
+  }
 }

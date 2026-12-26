@@ -610,8 +610,8 @@ public class HydrogenMaterialAssessment implements Serializable {
    * </p>
    */
   private void evaluateSourService() {
-    // NACE MR0175: sour service if pH2S >= 0.05 bar (in water-containing systems)
-    boolean isSour = h2sPartialPressureBar >= 0.05 && freeWaterPresent;
+    // Sour service from 0.3 kPa (0.003 bar, 0.05 psi) H2S with free water.
+    boolean isSour = h2sPartialPressureBar >= SourServiceLimits.SOUR_SERVICE_H2S_BAR && freeWaterPresent;
 
     if (!isSour && h2sPartialPressureBar < 0.001) {
       hicRisk = "Not applicable (no H2S)";
@@ -623,20 +623,27 @@ public class HydrogenMaterialAssessment implements Serializable {
 
     if (isSour) {
       // SSC region per ISO 15156-2 Figure 1
+      double maxStrength;
       if (h2sPartialPressureBar < 0.3) {
         hicRisk = "SSC Region 1 — Low severity";
-        sourServiceOk = smysMPa <= 690.0 && (hardnessHRC < 0 || hardnessHRC <= 22.0);
+        maxStrength = 690.0;
       } else if (h2sPartialPressureBar < 1.0) {
         hicRisk = "SSC Region 2 — Moderate severity";
-        sourServiceOk = smysMPa <= 550.0 && (hardnessHRC < 0 || hardnessHRC <= 22.0);
+        maxStrength = 550.0;
       } else {
         hicRisk = "SSC Region 3 — High severity";
-        sourServiceOk = smysMPa <= 450.0 && (hardnessHRC < 0 || hardnessHRC <= 22.0);
+        maxStrength = 450.0;
+      }
+      SourServiceLimits.AlloyFamily family = SourServiceLimits.familyOf(materialGrade);
+      if (family.isCorrosionResistant()) {
+        sourServiceOk = h2sPartialPressureBar <= family.getMaxH2SPartialPressureBar();
+      } else {
+        sourServiceOk = smysMPa <= maxStrength && (hardnessHRC < 0 || hardnessHRC <= 22.0);
       }
 
       if (!sourServiceOk) {
         warnings.add("Material may not meet NACE MR0175/ISO 15156 for sour service at pH2S = " + h2sPartialPressureBar
-            + " bar. Max SMYS and hardness limits must be met.");
+            + " bar. Max SMYS and hardness limits must be met, or the H2S limit of the alloy.");
       }
 
       // Combined H2S + H2 warning
@@ -645,11 +652,12 @@ public class HydrogenMaterialAssessment implements Serializable {
             + "absorption, accelerating embrittlement. Consider HIC-resistant steel "
             + "grades (e.g., API 5L with HIC testing per NACE TM0284)");
       }
-    } else if (h2sPartialPressureBar >= 0.001) {
+    } else {
       hicRisk = "Trace H2S — Monitor";
       sourServiceOk = true;
-      warnings.add("Trace H2S detected (" + h2sPartialPressureBar + " bar) — below NACE sour "
-          + "threshold but monitor for conditions where water may condense");
+      warnings.add("Trace H2S detected (" + h2sPartialPressureBar + " bar) — "
+          + (freeWaterPresent ? "below the sour service limit of 0.003 bar (0.3 kPa)" : "no free water")
+          + ". Monitor for conditions where the pressure of H2S rises or water may condense");
     }
   }
 
@@ -734,7 +742,7 @@ public class HydrogenMaterialAssessment implements Serializable {
     }
 
     // H2S combined service
-    if (h2sPartialPressureBar > 0.05 && h2PartialPressureBar > 0.5) {
+    if (h2sPartialPressureBar >= SourServiceLimits.SOUR_SERVICE_H2S_BAR && h2PartialPressureBar > 0.5) {
       recommendations.add("Combined H2S + H2 service requires HIC-resistant steel: "
           + "order with supplementary requirement for HIC testing per NACE TM0284 "
           + "and SSC testing per NACE TM0177");

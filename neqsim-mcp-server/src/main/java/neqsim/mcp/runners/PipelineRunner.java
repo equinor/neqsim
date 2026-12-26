@@ -48,6 +48,9 @@ import neqsim.thermo.system.SystemUMRPRUMCEos;
  */
 public class PipelineRunner {
 
+  /** Time for the search of the largest flow in a line that can not deliver the given flow. */
+  private static final long LARGEST_FLOW_SEARCH_MS = 15000L;
+
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   private static final double KELVIN_OFFSET = 273.15;
@@ -158,6 +161,10 @@ public class PipelineRunner {
         JsonObject fr = input.getAsJsonObject("flowRate");
         feed.setFlowRate(fr.get("value").getAsDouble(), fr.has("unit") ? fr.get("unit").getAsString() : "kg/hr");
       }
+      String wrongInput = wrongPipeInput(input);
+      if (wrongInput != null) {
+        return errorJson("INPUT_ERROR", wrongInput, "Correct the value and run again");
+      }
 
       if (isTwoFluidSolver(solver)) {
         return runTwoFluid(input, feed, startTime, solvedOutlet);
@@ -223,8 +230,140 @@ public class PipelineRunner {
 
       return GSON.toJson(result);
     } catch (Exception e) {
-      return errorJson("PIPELINE_ERROR", "Pipeline simulation failed: " + e.getMessage(),
+      Throwable cause = e;
+      while (cause.getCause() != null && cause.getCause() != cause && cause.getCause().getMessage() != null) {
+        if (String.valueOf(cause.getMessage()).startsWith("Non-positive pipeline pressure")) {
+          return errorJson(Validator.PIPE_NO_PRESSURE_LEFT, "Pipeline can not deliver the flow. " + cause.getMessage(),
+              "Reduce the flow, raise the inlet pressure or use a larger diameter");
+        }
+        cause = cause.getCause();
+      }
+      return errorJson("PIPELINE_ERROR", "Pipeline simulation failed: " + cause.getMessage(),
           "Check fluid definition and pipeline parameters");
+    }
+  }
+
+  /**
+   * Checks the size of the pipe and the flow before the calculation.
+   *
+   * @param input pipeline input
+   * @return message about the first value that is not possible, or null
+   */
+  private static String wrongPipeInput(JsonObject input) {
+    JsonObject pipeInput = getPipeInput(input);
+    for (String[] names : new String[][] {LENGTH, DIAMETER}) {
+      Double value = getOptionalDouble(input, pipeInput, names);
+      if (value != null && !(value > 0.0)) {
+        return names[0] + " must be above zero, but is " + value;
+      }
+    }
+    Double roughness = getOptionalDouble(input, pipeInput, ROUGHNESS);
+    if (roughness != null && !(roughness >= 0.0)) {
+      return ROUGHNESS[0] + " can not be negative, but is " + roughness;
+    }
+    Integer increments = getOptionalInt(input, pipeInput, SECTIONS);
+    if (increments != null && increments < 1) {
+      return SECTIONS[0] + " must be at least 1, but is " + increments;
+    }
+    if (input.has("flowRate")) {
+      double flow = input.getAsJsonObject("flowRate").get("value").getAsDouble();
+      if (!(flow >= 0.0)) {
+        return "flowRate can not be negative, but is " + flow;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Finds about the largest flow that the line can carry with the given inlet pressure.
+   *
+   * @param input pipeline input for the two-fluid solver
+   * @param tooHigh flow in kg/hr that the line can not carry
+   * @return flow in kg/hr that the line can carry, within 3 % of the largest, or zero when none was found in time
+   */
+  private static double largestFlow(JsonObject input, double tooHigh) {
+    long stop = System.currentTimeMillis() + LARGEST_FLOW_SEARCH_MS;
+    double low = 0.0;
+    double high = tooHigh;
+    while (high - low > 0.03 * high && high > 1.0e-3 * tooHigh && System.currentTimeMillis() < stop) {
+      double flow = 0.5 * (low + high);
+      Stream feed = new Stream("trial", createFluidFromInput(input));
+      feed.setFlowRate(flow, "kg/hr");
+      feed.run();
+      TwoFluidPipe pipe = new TwoFluidPipe("trial pipe", feed);
+      applyTwoFluidConfiguration(pipe, input);
+      pipe.run();
+      if (pipe.isSteadyStatePressureFloorLimited()) {
+        high = flow;
+      } else {
+        low = flow;
+      }
+    }
+    return low;
+  }
+
+  /**
+   * Answers for a line that can not deliver the flow. The profile up to the point without pressure is a partial result.
+   *
+   * @param input pipeline input
+   * @param pipe pipe after the calculation
+   * @return error response
+   */
+  private static String noPressureLeft(JsonObject input, TwoFluidPipe pipe) {
+    double flow = pipe.getInletStream().getFlowRate("kg/hr");
+    double largest = largestFlow(input, flow);
+    JsonObject response = JsonParser
+        .parseString(errorJson(Validator.PIPE_NO_PRESSURE_LEFT, pipe.getPressureFloorMessage(),
+            "Reduce the flow, raise the inlet pressure or use a larger diameter" + (largest > 0.0
+                ? String.format(java.util.Locale.ROOT, ". The line carries about %.3g kg/hr from this inlet pressure",
+                    largest)
+                : "")))
+        .getAsJsonObject();
+    JsonObject partial = new JsonObject();
+    partial.addProperty("noPressureLeftAfter_m", pipe.getPressureFloorPosition());
+    if (largest > 0.0) {
+      partial.addProperty("largestFlow_kg_hr", largest);
+    }
+    double[] positions = pipe.getPositionProfile();
+    double[] pressures = pipe.getPressureProfile();
+    com.google.gson.JsonArray profile = new com.google.gson.JsonArray();
+    for (int i = 0; i < positions.length && positions[i] < pipe.getPressureFloorPosition(); i++) {
+      JsonObject point = new JsonObject();
+      point.addProperty("position_m", positions[i]);
+      point.addProperty("pressure_bara", pressures[i] / 1.0e5);
+      profile.add(point);
+    }
+    partial.add("profile", profile);
+    response.add("partialResult", partial);
+    return GSON.toJson(response);
+  }
+
+  /**
+   * Warns about a flow that is too fast.
+   *
+   * @param pipe pipe after the calculation
+   * @param response results of the pipe
+   * @param warnings list to add to
+   */
+  private static void addVelocityWarnings(TwoFluidPipe pipe, TwoFluidPipeResponse response, List<String> warnings) {
+    if (response.erosionalVelocityRatio != null && response.erosionalVelocityRatio > 1.0) {
+      warnings.add(String.format(java.util.Locale.ROOT,
+          "The velocity is %.2f times the erosional velocity limit (API RP 14E, C = 122)",
+          response.erosionalVelocityRatio));
+    }
+    double fastest = 0.0;
+    for (double velocity : pipe.getGasVelocityProfile()) {
+      fastest = Math.max(fastest, Math.abs(velocity));
+    }
+    SystemInterface outlet = pipe.getOutletStream().getFluid();
+    if (outlet.hasPhaseType("gas")) {
+      double sound = outlet.getPhase("gas").getSoundSpeed();
+      if (sound > 0.0 && fastest > sound) {
+        warnings.add(String.format(java.util.Locale.ROOT,
+            "The gas velocity of %.0f m/s is above the speed of sound of %.0f m/s. The flow is choked before this, so the "
+                + "result is not possible",
+            fastest, sound));
+      }
     }
   }
 
@@ -248,11 +387,16 @@ public class PipelineRunner {
     process.add(feed);
     process.add(pipe);
     process.run();
+
+    if (pipe.isSteadyStatePressureFloorLimited()) {
+      return noPressureLeft(input, pipe);
+    }
     if (solvedOutlet != null) {
       solvedOutlet.accept(pipe.getOutletStream());
     }
 
     TwoFluidPipeResponse response = new TwoFluidPipeResponse(pipe);
+    addVelocityWarnings(pipe, response, warnings);
     DetailLevel detailLevel = parseDetailLevel(input);
     response.applyConfig(new ReportConfig(detailLevel));
 

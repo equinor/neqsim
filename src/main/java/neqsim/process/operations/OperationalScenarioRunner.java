@@ -1,5 +1,7 @@
 package neqsim.process.operations;
 
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.UUID;
 import neqsim.process.automation.ProcessAutomation;
 import neqsim.process.equipment.ProcessEquipmentInterface;
@@ -20,6 +22,8 @@ import neqsim.process.processmodel.ProcessSystem;
  * @version 1.0
  */
 public final class OperationalScenarioRunner {
+  /** Ending of the automation address of a valve opening. */
+  private static final String OPENING = ".percentValveOpening";
 
   /**
    * Private constructor for utility class.
@@ -43,10 +47,92 @@ public final class OperationalScenarioRunner {
     }
 
     OperationalScenarioResult result = new OperationalScenarioResult(scenario.getName());
+    Set<String> movedValves = new LinkedHashSet<String>();
     for (OperationalAction action : scenario.getActions()) {
       executeAction(process, action, result);
+      String valveName = movedValve(action);
+      if (process.getUnit(valveName) instanceof ThrottlingValve) {
+        if (movedValves.add(valveName)) {
+          checkThatOpeningMatters((ThrottlingValve) process.getUnit(valveName), scenario, result);
+        }
+      } else if (action.getType() == OperationalAction.ActionType.RUN_STEADY_STATE
+          || action.getType() == OperationalAction.ActionType.RUN_TRANSIENT) {
+        for (String moved : movedValves) {
+          checkThatFlowCanPass((ThrottlingValve) process.getUnit(moved), result);
+        }
+      }
     }
     return result;
+  }
+
+  /**
+   * Gives the name of the unit that gets a new opening.
+   *
+   * @param action action to inspect
+   * @return unit name, or empty text when the action does not set an opening
+   */
+  private static String movedValve(OperationalAction action) {
+    if (action.getType() == OperationalAction.ActionType.SET_VALVE_OPENING) {
+      return action.getTarget();
+    }
+    if (action.getType() == OperationalAction.ActionType.SET_VARIABLE && action.getTarget().endsWith(OPENING)) {
+      return action.getTarget().substring(0, action.getTarget().length() - OPENING.length());
+    }
+    return "";
+  }
+
+  /**
+   * Adds an error when a scenario moves a valve that has a given outlet pressure, since nothing changes then.
+   *
+   * @param valve valve with a new opening
+   * @param scenario scenario with all actions
+   * @param result result object to update
+   */
+  private static void checkThatOpeningMatters(ThrottlingValve valve, OperationalScenario scenario,
+      OperationalScenarioResult result) {
+    if (valve.isCalcOutPressure()) {
+      return;
+    }
+    boolean calculated = false;
+    boolean pressureGiven = false;
+    for (OperationalAction action : scenario.getActions()) {
+      calculated = calculated || action.getType() == OperationalAction.ActionType.RUN_STEADY_STATE
+          || action.getType() == OperationalAction.ActionType.RUN_TRANSIENT && valve.getCalculateSteadyState();
+      pressureGiven = pressureGiven || action.getType() == OperationalAction.ActionType.SET_VARIABLE
+          && action.getTarget().equals(valve.getName() + ".outletPressure");
+    }
+    if (!calculated) {
+      return;
+    }
+    String text = "The opening of " + valve.getName()
+        + " does not change the result, because the valve has a given outlet pressure";
+    if (pressureGiven) {
+      result.addWarning(text + ". The scenario sets that pressure itself");
+    } else {
+      result.addError(text + ". Give the valve Cv and isCalcOutPressure true, or use sizeCvFromBaseCase true on the "
+          + "action to keep the Cv from the base case");
+    }
+  }
+
+  /**
+   * Adds an error when a moved valve cannot pass the given flow.
+   *
+   * @param valve valve with a new opening
+   * @param result result object to update
+   */
+  private static void checkThatFlowCanPass(ThrottlingValve valve, OperationalScenarioResult result) {
+    if (!valve.isCalcOutPressure() || !valve.getCalculateSteadyState()) {
+      return;
+    }
+    double flow = valve.getInletStream().getFlowRate("kg/hr");
+    double outlet = valve.getOutletStream().getPressure("bara");
+    // 0.1 bara is the lower end of the pressure search in the valve sizing.
+    if (flow > 1.0e-6 && !(outlet > 0.101)) {
+      result.addError(String.format(java.util.Locale.ROOT,
+          "%s cannot pass the given flow of %.0f kg/hr at %.1f %% opening. The results downstream are not valid. "
+              + "Lower the flow, or open the valve more",
+          valve.getName(), flow, valve.getPercentValveOpening()));
+    }
   }
 
   /**
@@ -65,7 +151,7 @@ public final class OperationalScenarioRunner {
         process.getAutomation().setVariableValue(action.getTarget(), action.getValue(), action.getUnit());
         break;
       case SET_VALVE_OPENING:
-        executeValveOpening(process, action);
+        executeValveOpening(process, action, result);
         break;
       case APPLY_FIELD_INPUTS:
         process.applyFieldInputs();
@@ -92,10 +178,30 @@ public final class OperationalScenarioRunner {
    *
    * @param process process system
    * @param action valve action
+   * @param result result object to update
    */
-  private static void executeValveOpening(ProcessSystem process, OperationalAction action) {
+  private static void executeValveOpening(ProcessSystem process, OperationalAction action,
+      OperationalScenarioResult result) {
+    if (!(action.getValue() >= 0.0 && action.getValue() <= 100.0)) {
+      throw new IllegalArgumentException("the opening must be between 0 and 100 %");
+    }
     ProcessEquipmentInterface unit = process.getUnit(action.getTarget());
     if (unit instanceof ThrottlingValve) {
+      ThrottlingValve valve = (ThrottlingValve) unit;
+      if (action.isValveSizedFromBaseCase() && !valve.isCalcOutPressure()) {
+        if (!valve.isValveKvSet()) {
+          throw new IllegalStateException("the base case has not been run, so the valve has no Kv");
+        }
+        valve.setIsCalcOutPressure(true);
+        result.addWarning(String.format(java.util.Locale.ROOT,
+            "%s now has a calculated outlet pressure, with Kv %.4g (Cv %.4g) from the base case", valve.getName(),
+            valve.getKv(), valve.getCv("US")));
+      }
+      if (action.getValue() == 0.0 && valve.isCalcOutPressure() && valve.getCalculateSteadyState()
+          && valve.getInletStream().getFlowRate("kg/hr") > 1.0e-6) {
+        throw new IllegalArgumentException(
+            "a closed valve cannot pass the given flow. Set the feed flow to zero, or " + "use a dynamic model");
+      }
       SetValveOpeningAction valveAction = new SetValveOpeningAction((ThrottlingValve) unit, action.getValue());
       valveAction.execute();
     } else if (unit instanceof WaterHammerPipe) {

@@ -308,7 +308,7 @@ Per-tray hydraulic design for sieve, valve, or bubble-cap trays.
 | Check | Correlation | Criterion |
 |-------|-------------|-----------|
 | Flooding | Fair (1961) | Percent flood < design limit |
-| Weeping | Sinnott (2005) | Hole velocity > minimum |
+| Weeping, sieve trays only | Eduljee, in Sinnott (2005) | Hole velocity > minimum |
 | Entrainment | Fair (1961) | Fractional entrainment < 0.1 |
 | Downcomer backup | Francis weir | Backup < 50% tray spacing |
 | Tray pressure drop | Dry + liquid head | Per-tray DP in Pa |
@@ -321,34 +321,53 @@ import neqsim.process.equipment.distillation.internals.TrayHydraulicsCalculator;
 
 TrayHydraulicsCalculator tray = new TrayHydraulicsCalculator();
 tray.setTrayType("sieve");
-tray.setTraySpacing(0.6);          // m
+tray.setColumnDiameter(0.79);      // m
+tray.setTraySpacing(0.5);          // m
 tray.setWeirHeight(0.05);          // m
-tray.setHoleDiameter(0.005);       // m
-tray.setOpenAreaFraction(0.10);    // 10% open area
-tray.setDowncomerAreaFraction(0.12);
+tray.setHoleDiameter(5.0);         // mm, not m
+tray.setHoleAreaFraction(0.10);    // 10% of the active area
+tray.setDowncommerAreaFraction(0.12);
 
-// Set fluid properties for a specific tray
-tray.setVaporDensity(5.0);         // kg/m3
-tray.setLiquidDensity(600.0);      // kg/m3
-tray.setVaporViscosity(1.2e-5);    // Pa.s
+// Set flows and fluid properties for a specific tray
+tray.setVaporDensity(0.72);        // kg/m3
+tray.setLiquidDensity(954.0);      // kg/m3
 tray.setLiquidViscosity(3.0e-4);   // Pa.s
-tray.setSurfaceTension(0.020);     // N/m
-tray.setVaporMassFlow(2.0);        // kg/s
-tray.setLiquidMassFlow(5.0);       // kg/s
+tray.setSurfaceTension(0.057);     // N/m
+tray.setVaporMassFlow(0.583);      // kg/s
+tray.setLiquidMassFlow(4.06);      // kg/s
 tray.setRelativeVolatility(2.5);
-tray.setLiquidMolarMass(0.060);    // kg/mol
 
 tray.calculate();
 
-System.out.println("Flooding velocity: " + tray.getFloodingVelocity() + " m/s");
-System.out.println("Percent flood:     " + tray.getPercentFlood() + "%");
-System.out.println("Weep check OK:     " + tray.isWeepCheckOk());
-System.out.println("Entrainment:       " + tray.getFractionalEntrainment());
-System.out.println("Downcomer backup:  " + tray.getDowncomerBackup() + " m");
-System.out.println("Tray DP:           " + tray.getTrayPressureDrop() + " Pa");
-System.out.println("O'Connell eff:     " + tray.getMurphreeEfficiency());
-System.out.println("Design OK:         " + tray.isDesignOk());
+double percentFlood = tray.getPercentFlood();
+TrayHydraulicsCalculator.WeepingStatus weeping = tray.getWeepingStatus();
+double turndown = tray.getTurndownRatio();            // vapor velocity / velocity at the weep point
+double entrainment = tray.getEntrainment();           // mol liquid / mol vapor
+double downcomerBackup = tray.getDowncommerBackup();  // m
+double pressureDrop = tray.getTotalTrayPressureDrop(); // Pa
+double efficiency = tray.getTrayEfficiency();         // O'Connell
+boolean designOk = tray.isDesignOk();
 ```
+
+### Weeping check
+
+The minimum hole velocity of a sieve tray is
+
+$$u_{min} = \frac{K_2 - 0.90\,(25.4 - d_h)}{\sqrt{\rho_V}}$$
+
+with the hole diameter $d_h$ in mm. $K_2$ comes from the chart in Sinnott, fitted as
+$24 + 0.75\sqrt{h_w + h_{ow}}$ with weir height and weir crest in mm. For the example above the
+textbook gives 14 m/s and NeqSim gives 14.5 m/s at full load and 14.1 m/s at 70 % load.
+
+| `getWeepingStatus()` | Meaning | `isWeepingOk()` |
+|----------------------|---------|-----------------|
+| `OK` | Hole velocity is above the weep point | `true` |
+| `WEEPING` | Hole velocity is below the weep point | `false` |
+| `NOT_APPLICABLE` | Bubble-cap tray | `true` |
+| `NOT_ASSESSED` | Valve tray, or hole diameter outside 1 to 25.4 mm | `false` |
+
+The correlation is made for sieve trays. Use supplier data for valve trays. An open check does not
+reject a valve tray in `isDesignOk()`, but it does reject a sieve tray.
 
 ---
 
@@ -363,9 +382,22 @@ Hydraulics and mass transfer for random or structured packing.
 | Calculation | Correlation | Reference |
 |-------------|-------------|-----------|
 | Flooding velocity | Eckert GPDC | Perry's Handbook |
-| Pressure drop | Leva (1992) | Empirical correlation |
-| Mass transfer | Onda (1968) | Wetted-wall model |
-| HETP | HTU-NTU from Onda | HTU_OG derivation |
+| Pressure drop | Robbins (1991) | Limited to the flooding pressure drop of Kister and Gill (1991) |
+| Mass transfer | Onda (1968) | Random packing |
+| HETP, random packing | HTU_G + HTU_L from Onda | Stripping factor of 1 |
+| HETP, structured packing | Rule of thumb, 100/a + 0.1 m | Kister (1992) |
+
+`getHetpBasis()` tells which method gave `getHETP()`. `getMassTransferHETP()` and
+`getRuleOfThumbHETP()` give both values, and `getWarnings()` tells when they differ by more than a
+factor of two for random packing. Onda can be optimistic: in a propane and n-butane column at
+10 bara it gave 0.35 m for a 50 mm Pall ring, and the rule of thumb gives 0.75 m. Check HETP with
+supplier data before the bed height is fixed. The stripping factor of 1 fits distillation. It is a
+rough assumption for absorbers and strippers.
+
+The pressure drop is checked against the Perry example for Robbins: air and water on a packing with
+factor 24 1/ft give 310 Pa/m. Close to flooding the value is limited, and above flooding it is only
+the value at the flooding point. Both cases give a warning. For structured packing and for columns
+at high pressure the pressure drop is an estimate that was not checked against measurements.
 
 ### Java Example
 

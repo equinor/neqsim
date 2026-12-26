@@ -1,5 +1,7 @@
 package neqsim.process.safety.vibration;
 
+import neqsim.process.mechanicaldesign.designstandards.VibrationAssessment;
+import neqsim.process.mechanicaldesign.manifold.ManifoldMechanicalDesignCalculator;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -99,13 +101,31 @@ class AcousticInducedVibrationScreeningTest {
     assertEquals(0.0, r.getMarginDb(), 1.0e-9);
   }
 
+  /**
+   * Relief valve and recycle valve in worked example D of the Energy Institute guideline (2nd edition, 2008): 53482
+   * kg/h, 410 K, molecular weight 21.75. The published levels are 164.7 and 159.4 dB.
+   */
   @Test
-  void tr1951IsLowerThanImperialVariantByAbout9p9dB() {
-    AcousticInducedVibrationResult imperial = AcousticInducedVibrationScreening.screen("imp", 10.0, 11.0, 2.0, 333.0,
-        21.7, 0.3, 0.01);
-    double si = AcousticInducedVibrationScreening.pwlTr1951(10.0, 11.0, 2.0, 333.0, 21.7);
-    // the legacy method uses lb/s and Rankine: 10 log10(2.2046^2 * 1.8^1.2) = 9.93 dB higher
-    assertEquals(9.93, imperial.getPwlDb() - si, 0.01);
+  void allMethodsGiveTheLevelsOfTheEnergyInstituteExample() {
+    double[][] valves = {{99.0, 1.0, 164.7}, {88.0, 26.0, 159.4}};
+    for (double[] valve : valves) {
+      assertEquals(valve[2],
+          AcousticInducedVibrationScreening.screen("EI", 14.86, valve[0], valve[1], 410.0, 21.75, 0.3, 0.01).getPwlDb(),
+          0.1);
+      assertEquals(valve[2], AcousticInducedVibrationScreening.pwlTr1951(14.86, valve[0], valve[1], 410.0, 21.75), 0.1);
+      assertEquals(valve[2], VibrationAssessment.acousticPowerLevel(14.86, valve[0], valve[1], 410.0, 21.75), 0.1);
+      ManifoldMechanicalDesignCalculator manifold = new ManifoldMechanicalDesignCalculator();
+      manifold.setMassFlowRate(14.86);
+      double power = manifold.calculateAcousticPowerLevel(valve[0], valve[1], 410.0 - 273.15, 21.75);
+      assertEquals(valve[2], 10.0 * Math.log10(power / 1.0e-12), 0.1);
+    }
+  }
+
+  @Test
+  void theOtherScreeningUsesTheSameAcceptanceLevel() {
+    // 320 mm outside, 10 mm wall: inside 300 mm, 173.6 - 0.125 * 30 = 169.85 dB
+    assertEquals(169.85, VibrationAssessment.aivScreeningLimit(320.0, 10.0), 1.0e-9);
+    assertEquals(0.0, VibrationAssessment.acousticPowerLevel(10.0, 20.0, 20.0, 300.0, 18.0), 0.0);
   }
 
   @Test

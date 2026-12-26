@@ -184,23 +184,41 @@ public final class ZFactorCorrelations {
   }
 
   /**
-   * Z-factor for sour gas with Wichert-Aziz correction.
+   * Z-factor for sour gas without nitrogen.
    *
    * @param pressureBara Pressure (bara)
    * @param temperatureK Temperature (Kelvin)
-   * @param gammaG Gas specific gravity (air = 1.0)
+   * @param gammaG Specific gravity of the whole gas, with H2S and CO2 (air = 1.0)
    * @param yH2S Mole fraction of H2S [0, 1]
    * @param yCO2 Mole fraction of CO2 [0, 1]
    * @return Z-factor (dimensionless)
+   * @throws IllegalArgumentException if the gravity and the mole fractions do not fit each other
    */
   public static double zFactorSourGas(double pressureBara, double temperatureK, double gammaG, double yH2S,
       double yCO2) {
-    double tpc = GasPseudoCriticalProperties.pseudoCriticalTemperatureSutton(gammaG);
-    double ppc = GasPseudoCriticalProperties.pseudoCriticalPressureSutton(gammaG);
-    double[] corrected = GasPseudoCriticalProperties.wichertAzizCorrection(tpc, ppc, yH2S, yCO2);
-    double tpr = temperatureK / corrected[0];
-    double ppr = pressureBara / corrected[1];
-    return hallYarborough(tpr, ppr);
+    return zFactorSourGas(pressureBara, temperatureK, gammaG, yH2S, yCO2, 0.0);
+  }
+
+  /**
+   * Z-factor for sour gas with nitrogen.
+   *
+   * <p>
+   * Uses Sutton for the hydrocarbon part, mole fraction mixing, Wichert-Aziz and Hall-Yarborough. See
+   * {@link GasPseudoCriticalProperties#pseudoCriticalPropertiesSourGas(double, double, double, double)}.
+   *
+   * @param pressureBara Pressure (bara)
+   * @param temperatureK Temperature (Kelvin)
+   * @param gammaG Specific gravity of the whole gas, with H2S, CO2 and N2 (air = 1.0)
+   * @param yH2S Mole fraction of H2S [0, 1]
+   * @param yCO2 Mole fraction of CO2 [0, 1]
+   * @param yN2 Mole fraction of N2 [0, 1]
+   * @return Z-factor (dimensionless)
+   * @throws IllegalArgumentException if the gravity and the mole fractions do not fit each other
+   */
+  public static double zFactorSourGas(double pressureBara, double temperatureK, double gammaG, double yH2S, double yCO2,
+      double yN2) {
+    double[] pseudoCritical = GasPseudoCriticalProperties.pseudoCriticalPropertiesSourGas(gammaG, yH2S, yCO2, yN2);
+    return hallYarborough(temperatureK / pseudoCritical[0], pressureBara / pseudoCritical[1]);
   }
 
   /**
