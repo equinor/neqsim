@@ -174,6 +174,10 @@ Three heuristics that repeatedly decide the outcome:
   set purely by the open area of the level-control valve, not by downstream
   pressure. When the valve Cv is unknown, present a 2″–8″ equivalent-diameter
   sensitivity rather than picking one number.
+  Give `GasBlowbyAnalyzer.setGas` the gas or the whole separator content: the class
+  flashes it and uses only the gas phase, and stops when there is no gas. Its nozzle
+  formula is for ideal gas. Against an isentropic nozzle with SRK at 40 °C it is 4 %
+  low for methane at 80 to 150 bara and 15 % low for CO2 at 60 bara, so add a margin.
 - **A thick-walled vessel does not reach MDMT during blowdown.** Model the wall
   (`setWall(mass, area, cp, htc)`); several hundred tonnes of steel keeps the
   metal near ambient. The cold spot is the BDV/PSV tail pipe — check it with an
