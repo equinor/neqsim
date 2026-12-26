@@ -38,11 +38,26 @@ bowtie.getThreats();        // ≥ 4 threats, each with getFrequency()
 bowtie.getConsequences();   // ≥ 3 consequences
 bowtie.getBarriers();       // ≥ 5 barriers, each with getPfd()
 
+// The numbers are placeholders, so there is no result yet
+bowtie.calculateRisk();
+Double.isNaN(bowtie.getMitigatedFrequency());   // true
+bowtie.getCalculationNotes();                   // tells which values and links are missing
+
 // Inspect the raw catalogue entries directly
 MahCatalogue.threatsFor(MahType.TOPSIDE_HYDROCARBON_RELEASE);
 MahCatalogue.consequencesFor(MahType.TOPSIDE_HYDROCARBON_RELEASE);
 MahCatalogue.barriersFor(MahType.TOPSIDE_HYDROCARBON_RELEASE);
+MahCatalogue.mitigationBarriersFor(MahType.TOPSIDE_HYDROCARBON_RELEASE);   // those that act after the event
 ```
+
+Before you use a frequency from this bow-tie:
+
+1. Replace the placeholders with `setFrequency` on each threat, `setPfd` on each barrier and `setSeverity` on each
+   consequence.
+2. Check the side of each barrier. Barriers that limit the damage, such as deluge and blast walls, have type
+   `MITIGATION`. The split is a screening default.
+3. Link each barrier with `linkBarrierToThreat` or `linkBarrierToConsequence`. A barrier without a link is counted on
+   every path of its side, which is often too optimistic. See [Bow-Tie Analysis](../risk/bowtie-analysis).
 
 Default threat frequency and barrier PFD are exposed as
 `MahBowTieBuilder.DEFAULT_THREAT_FREQUENCY` and
