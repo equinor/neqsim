@@ -18,7 +18,7 @@ $$
 
 where $C_i$ is the lumped heat capacity in J/K, $Q_i$ is local heat generation in W, and $G_{ij}$ is an effective thermal conductance in W/K. The steady-state solver sets the storage term to zero. The transient solver uses implicit Euler, which remains stable for time steps larger than the shortest thermal time constant, although accuracy still depends on time-step selection.
 
-Bearing-loss heat can be supplied by `CompressorMechanicalLosses`. A configurable fraction of gas-compression power can be deposited at the impeller node. That fraction is a fitted parameter, not a universal physical constant.
+Bearing-loss heat can be supplied by `CompressorMechanicalLosses`. `setBearingHeatFractionToOil` sets the part of this heat that leaves with the oil without heating the bearing metal. The default is 0. The generic catalog entries use 0.5, which is a screening assumption: fit it to measured bearing temperatures. A configurable fraction of gas-compression power can be deposited at the impeller node. That fraction is a fitted parameter, not a universal physical constant.
 
 ## Catalog workflow
 

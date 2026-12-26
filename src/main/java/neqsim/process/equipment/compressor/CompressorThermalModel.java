@@ -56,6 +56,8 @@ public class CompressorThermalModel implements Serializable {
   private boolean autoSolve = true;
   private boolean useMechanicalLossHeatSources = true;
   private double compressionHeatFractionToImpeller = 0.0;
+  /** Part of the bearing loss that leaves with the oil without heating the bearing metal. */
+  private double bearingHeatFractionToOil = 0.0;
 
   /** Create an empty thermal network. */
   public CompressorThermalModel() {
@@ -168,6 +170,28 @@ public class CompressorThermalModel implements Serializable {
       throw new IllegalArgumentException("compression heat fraction must be between zero and one");
     }
     compressionHeatFractionToImpeller = fraction;
+  }
+
+  /** @return fraction of the bearing loss that leaves with the oil without heating the bearing nodes */
+  public double getBearingHeatFractionToOil() {
+    return bearingHeatFractionToOil;
+  }
+
+  /**
+   * Set the fitted fraction of the bearing loss that leaves directly with the oil.
+   *
+   * <p>
+   * The friction heat is made inside the oil film. A part of it follows the oil out of the bearing, and only the rest
+   * passes through the metal. The default is zero: all heat goes to the bearing nodes.
+   * </p>
+   *
+   * @param fraction fraction from 0 to 1
+   */
+  public void setBearingHeatFractionToOil(double fraction) {
+    if (!Double.isFinite(fraction) || fraction < 0.0 || fraction > 1.0) {
+      throw new IllegalArgumentException("bearing heat fraction to oil must be between zero and one");
+    }
+    bearingHeatFractionToOil = fraction;
   }
 
   /**
@@ -311,11 +335,12 @@ public class CompressorThermalModel implements Serializable {
       return 0.0;
     }
     compressor.updateMechanicalLosses();
+    double wattToMetalPerKilowatt = 1000.0 * (1.0 - bearingHeatFractionToOil);
     if (RADIAL_BEARING.equals(nodeId)) {
-      return 1000.0 * compressor.getMechanicalLosses().calculateRadialBearingLoss();
+      return wattToMetalPerKilowatt * compressor.getMechanicalLosses().calculateRadialBearingLoss();
     }
     if (THRUST_BEARING.equals(nodeId)) {
-      return 1000.0 * compressor.getMechanicalLosses().calculateThrustBearingLoss();
+      return wattToMetalPerKilowatt * compressor.getMechanicalLosses().calculateThrustBearingLoss();
     }
     return 0.0;
   }

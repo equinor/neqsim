@@ -1,28 +1,30 @@
 package neqsim.process.equipment.compressor;
 
 import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.List;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 /**
- * Models mechanical losses and seal gas consumption for centrifugal compressors.
+ * Screening estimates of bearing losses, lube oil demand and seal gas consumption for centrifugal compressors.
  *
  * <p>
- * This class provides calculations for:
+ * The formulas are simple engineering estimates. They are not taken from API 617, API 692 or API 614; those standards
+ * define the equipment, not a loss formula. Use supplier data for design.
+ * </p>
  * <ul>
- * <li>Dry gas seal (DGS) consumption per API 692</li>
- * <li>Bearing power losses per API 617</li>
- * <li>Seal oil system requirements (for oil seals)</li>
- * <li>Buffer gas requirements</li>
+ * <li><b>Bearings:</b> Petroff's formula for the drag in a thin laminar oil film between shaft and pads. With the real
+ * geometry it is within about 20 % of a Miba DIN 31657 example (60 mm, 28,650 rpm, 12.3 kW) and of the calculation by
+ * Brockwell et al. (98 mm, 16,500 rpm, 13.2 kW).</li>
+ * <li><b>Dry gas seals:</b> a power law through the two leakage values given by Pennink (Proc. 14th Turbomachinery
+ * Symposium, 1985), scaled with gas viscosity, temperature and compressibility.</li>
  * </ul>
  *
  * <p>
- * References:
- * <ul>
- * <li>API 692 - Dry Gas Sealing Systems for Axial, Centrifugal, Rotary Screw Compressors</li>
- * <li>API 617 - Axial and Centrifugal Compressors and Expander-compressors</li>
- * <li>API 614 - Lubrication, Shaft-Sealing and Oil-Control Systems</li>
- * </ul>
+ * Results are never moved into a "typical" range. {@link #getWarnings()} tells when an input is outside the range where
+ * the formulas are reasonable.
+ * </p>
  *
  * @author NeqSim Development Team
  * @version 1.0
@@ -31,6 +33,60 @@ public class CompressorMechanicalLosses implements Serializable {
 
   private static final long serialVersionUID = 1001L;
   private static final Logger logger = LogManager.getLogger(CompressorMechanicalLosses.class);
+
+  /** Part of the shaft circumference that is covered by the pads of a tilting pad bearing (5 pads of 54 degrees). */
+  private static final double TILTING_PAD_COVERAGE = 0.75;
+
+  /** Loss of one thrust bearing divided by the loss of one radial bearing (larger area at a larger radius). */
+  private static final double THRUST_TO_RADIAL_LOSS_RATIO = 1.75;
+
+  /** Default oil viscosity [cP], about ISO VG 32 at 50 °C. */
+  private static final double DEFAULT_OIL_VISCOSITY_CP = 18.0;
+
+  /** Default bearing length divided by shaft diameter. */
+  private static final double DEFAULT_LENGTH_TO_DIAMETER = 0.5;
+
+  /** Default radial clearance divided by shaft diameter (diametral clearance 0.15 % of the diameter). */
+  private static final double DEFAULT_CLEARANCE_TO_DIAMETER = 0.00075;
+
+  /** Oil density [kg/m³]. */
+  private static final double OIL_DENSITY = 860.0;
+
+  /** Oil heat capacity [kJ/(kg K)]. */
+  private static final double OIL_HEAT_CAPACITY = 2.0;
+
+  /** Highest normal surface speed of the shaft in an oil film bearing [m/s]. */
+  private static final double MAX_SURFACE_SPEED = 100.0;
+
+  /** Reference leakage [Nm³/hr]: 1.5 scfm of air for a 4 inch shaft and 600 psi (Pennink, 1985). */
+  private static final double REFERENCE_LEAKAGE = 2.4;
+
+  /** Shaft diameter of the reference leakage [mm]. */
+  private static final double REFERENCE_SHAFT_DIAMETER = 101.6;
+
+  /** Pressure difference of the reference leakage [bar]. */
+  private static final double REFERENCE_SEAL_DIFFERENTIAL = 41.4;
+
+  /** Air viscosity of the reference leakage [cP]. */
+  private static final double REFERENCE_GAS_VISCOSITY_CP = 0.0185;
+
+  /** Air temperature of the reference leakage [K]. */
+  private static final double REFERENCE_GAS_TEMPERATURE = 294.0;
+
+  /**
+   * Pressure exponent of the leakage. It follows from the second value of Pennink, 0.2 scfm for a 2 inch shaft and 200
+   * psi, when the leakage is proportional to the shaft diameter: ln(7.5 / 2) / ln(3) = 1.2.
+   */
+  private static final double SEAL_PRESSURE_EXPONENT = 1.2;
+
+  /** Default seal gas viscosity [cP], about natural gas at 40 °C. */
+  private static final double DEFAULT_GAS_VISCOSITY_CP = 0.012;
+
+  /** Pressure difference above which the leakage is a long extrapolation [bar]. */
+  private static final double MAX_SEAL_DIFFERENTIAL = 100.0;
+
+  /** Default vent pressure of the primary seal [bara]. */
+  private static final double DEFAULT_VENT_PRESSURE = 1.01325;
 
   // ============================================================================
   // Seal Configuration
@@ -79,6 +135,15 @@ public class CompressorMechanicalLosses implements Serializable {
   /** Seal gas supply pressure [bara]. */
   private double sealGasSupplyPressure = 0.0;
 
+  /** Pressure at the seal [bara]; zero means suction pressure. */
+  private double sealCavityPressure = 0.0;
+
+  /** Vent pressure behind the primary seal [bara]; zero means atmospheric pressure. */
+  private double primaryVentPressure = 0.0;
+
+  /** Seal gas viscosity [cP]; zero means the default value. */
+  private double sealGasViscosity = 0.0;
+
   /** Seal gas supply temperature [°C]. */
   private double sealGasSupplyTemperature = 40.0;
 
@@ -115,6 +180,18 @@ public class CompressorMechanicalLosses implements Serializable {
 
   /** Thrust bearing power loss [kW]. */
   private double thrustBearingLoss = 0.0;
+
+  /** Lube oil viscosity in the bearing film [cP]; zero means the default value. */
+  private double lubeOilViscosity = 0.0;
+
+  /** Radial bearing length [mm]; zero means half the shaft diameter. */
+  private double bearingLength = 0.0;
+
+  /** Radial bearing clearance on the radius [mm]; zero means 0.075 % of the shaft diameter. */
+  private double bearingRadialClearance = 0.0;
+
+  /** Last warnings written to the log, so that the same text is not repeated in every calculation. */
+  private transient String lastLoggedWarnings;
 
   /** Lube oil flow rate [L/min]. */
   private double lubeOilFlowRate = 0.0;
@@ -165,71 +242,61 @@ public class CompressorMechanicalLosses implements Serializable {
   }
 
   // ============================================================================
-  // Dry Gas Seal Calculations (API 692)
+  // Dry Gas Seal Calculations
   // ============================================================================
 
   /**
-   * Calculate dry gas seal leakage rate based on API 692 methodology.
+   * Calculate the leakage of the primary seals.
    *
    * <p>
-   * The leakage through a dry gas seal depends on:
-   * <ul>
-   * <li>Seal differential pressure</li>
-   * <li>Shaft diameter (seal size)</li>
-   * <li>Gas properties (MW, Z-factor)</li>
-   * <li>Seal design (gap, face geometry)</li>
-   * </ul>
-   *
-   * <p>
-   * Typical primary seal leakage: 0.5-3.0 Nm³/hr per seal for properly functioning DGS.
+   * A dry gas seal leaks through a gas film of a few micrometre between two flat faces. The driving pressure is the
+   * pressure at the seal minus the vent pressure. Both ends of a compressor are normally connected to suction pressure,
+   * so the discharge pressure has no direct effect.
    * </p>
    *
-   * @return primary seal leakage rate in Nm³/hr (total for all seals)
+   * <p>
+   * leakage = 2.4 Nm³/hr · (D / 101.6 mm) · (Δp / 41.4 bar)^1.2 · (0.0185 cP / μ) · (294 K / T) / Z · type factor. The
+   * first three terms go through two published values. The film flow is laminar, so the normal volume flow is inversely
+   * proportional to viscosity, temperature and compressibility. The type factors are rough ratios.
+   * </p>
+   *
+   * @return primary seal leakage rate in Nm³/hr (total for all seals), zero if the vent pressure is above the seal
+   * pressure
    */
   public double calculatePrimarySealLeakage() {
-    // Empirical correlation based on API 692 guidelines and industry data
-    // Q = K * D * sqrt(deltaP * MW / (T * Z))
-    // Where K is an empirical constant depending on seal design
-
-    double deltaP = getSealDifferentialPressure();
+    double differentialPressure = getSealDifferentialPressure();
+    if (differentialPressure <= 0.0) {
+      primarySealLeakage = 0.0;
+      return primarySealLeakage;
+    }
     double temperatureK = sealGasSupplyTemperature + 273.15;
+    double compressibility = isPositive(gasCompressibilityZ) ? gasCompressibilityZ : 1.0;
+    double gasFactor = REFERENCE_GAS_VISCOSITY_CP / getSealGasViscosity() * REFERENCE_GAS_TEMPERATURE / temperatureK
+        / compressibility;
+    primarySealLeakage = REFERENCE_LEAKAGE * getSealTypeFactor() * shaftDiameter / REFERENCE_SHAFT_DIAMETER
+        * Math.pow(differentialPressure / REFERENCE_SEAL_DIFFERENTIAL, SEAL_PRESSURE_EXPONENT) * gasFactor;
+    return primarySealLeakage * numberOfSeals;
+  }
 
-    // Empirical constant (typical range 0.001-0.003 for modern DGS)
-    double K = 0.002;
-
-    // Account for seal type
+  /**
+   * Get the leakage of the selected seal type relative to a tandem dry gas seal.
+   *
+   * @return leakage ratio, zero for an oil film seal
+   */
+  private double getSealTypeFactor() {
     switch (sealType) {
     case DRY_GAS_SINGLE:
-      K = 0.003; // Higher leakage for single seal
-      break;
-    case DRY_GAS_TANDEM:
-      K = 0.002; // Standard tandem arrangement
-      break;
+      return 1.5;
     case DRY_GAS_DOUBLE:
-      K = 0.0015; // Lower leakage for double opposed
-      break;
+      return 0.75;
     case LABYRINTH:
-      K = 0.02; // Much higher for labyrinth
-      break;
+      return 10.0;
     case OIL_FILM:
-      K = 0.0; // No gas leakage for oil seals
-      break;
+      return 0.0;
+    case DRY_GAS_TANDEM:
     default:
-      K = 0.002;
+      return 1.0;
     }
-
-    // Calculate leakage per seal [Nm³/hr]
-    if (deltaP > 0 && gasCompressibilityZ > 0) {
-      primarySealLeakage = K * shaftDiameter
-          * Math.sqrt(deltaP * gasMolecularWeight / (temperatureK * gasCompressibilityZ));
-    } else {
-      primarySealLeakage = 0.5; // Minimum leakage estimate
-    }
-
-    // Ensure reasonable range (0.3-5 Nm³/hr per seal is typical)
-    primarySealLeakage = Math.max(0.3, Math.min(5.0, primarySealLeakage));
-
-    return primarySealLeakage * numberOfSeals;
   }
 
   /**
@@ -243,7 +310,8 @@ public class CompressorMechanicalLosses implements Serializable {
    */
   public double calculateSecondarySealLeakage() {
     if (sealType == SealType.DRY_GAS_TANDEM || sealType == SealType.DRY_GAS_DOUBLE) {
-      // Secondary seal leakage is typically 10-30% of primary
+      // Secondary seal leakage is typically 10-30% of primary. Update the primary value first.
+      calculatePrimarySealLeakage();
       secondarySealLeakage = primarySealLeakage * 0.2;
     } else {
       secondarySealLeakage = 0.0;
@@ -293,28 +361,23 @@ public class CompressorMechanicalLosses implements Serializable {
    * Get seal gas supply pressure requirement.
    *
    * <p>
-   * Seal gas must be supplied at a pressure higher than the reference pressure (suction or discharge depending on seal
-   * location).
+   * The seal gas must flow from the seal through the inner labyrinth into the machine, so its pressure must be above
+   * the pressure at the seal.
    * </p>
    *
-   * @return required seal gas supply pressure in bara
+   * @return required seal gas supply pressure in bara, 2 bar above the pressure at the seal
    */
   public double getRequiredSealGasSupplyPressure() {
-    // Seal gas supply typically 1.5-3 bar above reference pressure
-    double referencePress = Math.max(suctionPressure, dischargePressure);
-    return referencePress + 2.0;
+    return getSealCavityPressure() + 2.0;
   }
 
   /**
-   * Get the seal differential pressure.
+   * Get the pressure difference that drives the primary seal leakage: pressure at the seal minus vent pressure.
    *
    * @return differential pressure across primary seal [bar]
    */
   public double getSealDifferentialPressure() {
-    if (sealGasSupplyPressure > 0) {
-      return sealGasSupplyPressure - suctionPressure;
-    }
-    return dischargePressure - suctionPressure;
+    return getSealCavityPressure() - getPrimaryVentPressure();
   }
 
   /**
@@ -330,93 +393,81 @@ public class CompressorMechanicalLosses implements Serializable {
   }
 
   // ============================================================================
-  // Bearing Loss Calculations (API 617)
+  // Bearing Loss Calculations
   // ============================================================================
 
   /**
    * Calculate radial bearing power loss.
    *
    * <p>
-   * Based on API 617 and bearing vendor correlations. Power loss depends on:
-   * <ul>
-   * <li>Shaft speed</li>
-   * <li>Bearing load (rotor weight)</li>
-   * <li>Oil viscosity</li>
-   * <li>Bearing geometry</li>
-   * </ul>
+   * See {@link #calculateSingleRadialBearingLoss()} for the formula.
+   * </p>
    *
    * @return radial bearing power loss in kW (total for all radial bearings)
    */
   public double calculateRadialBearingLoss() {
-    // Empirical correlation: P = K * D^2 * N^1.5 * mu
-    // Simplified to: P = K * D^2 * (N/1000)^1.8
-    // Where D is shaft diameter [mm], N is speed [rpm]
-
-    double K;
-    switch (bearingType) {
-    case TILTING_PAD:
-      K = 0.00008; // Tilting pad - moderate loss
-      break;
-    case PLAIN_SLEEVE:
-      K = 0.00012; // Plain sleeve - higher loss
-      break;
-    case MAGNETIC_ACTIVE:
-      K = 0.00001; // Magnetic - very low mechanical loss (mostly electrical)
-      break;
-    case GAS_FOIL:
-      K = 0.00002; // Gas foil - low loss
-      break;
-    default:
-      K = 0.00008;
-    }
-
-    // Calculate loss per bearing [kW]
-    double speedFactor = Math.pow(shaftSpeed / 1000.0, 1.8);
-    radialBearingLoss = K * shaftDiameter * shaftDiameter * speedFactor / 1000.0;
-
-    // Ensure reasonable range (0.5-20 kW per bearing typical)
-    radialBearingLoss = Math.max(0.5, Math.min(20.0, radialBearingLoss));
-
+    radialBearingLoss = calculateSingleRadialBearingLoss();
     return radialBearingLoss * numberOfRadialBearings;
   }
 
   /**
-   * Calculate thrust bearing power loss.
+   * Calculate the loss of one radial bearing with Petroff's formula.
    *
    * <p>
-   * Thrust bearing handles axial load from pressure differential across impellers.
+   * The oil between shaft and pad is sheared from standstill to the surface speed U over the clearance c. The shear
+   * stress is μ U / c. Stress times covered area times speed gives the loss: P = coverage · μ · U² · π · D · L / c. The
+   * loss is therefore proportional to speed squared, and to diameter cubed for a constant shape. The formula assumes a
+   * centred shaft and a laminar film. Turbulence and high load give a higher loss.
    * </p>
+   *
+   * @return power loss of one radial bearing in kW
+   */
+  private double calculateSingleRadialBearingLoss() {
+    double diameter = shaftDiameter / 1000.0;
+    double length = getBearingLength() / 1000.0;
+    double clearance = getBearingRadialClearance() / 1000.0;
+    double viscosity = getLubeOilViscosity() / 1000.0;
+    double surfaceSpeed = getShaftSurfaceSpeed();
+    double shearStress = viscosity * surfaceSpeed / clearance;
+    double fullCircleLoss = shearStress * Math.PI * diameter * length * surfaceSpeed / 1000.0;
+    return getBearingTypeFactor() * fullCircleLoss;
+  }
+
+  /**
+   * Get the loss of the selected bearing type relative to an oil film around the full circumference.
+   *
+   * @return loss factor; for bearings without oil a rough fraction of the tilting pad loss
+   */
+  private double getBearingTypeFactor() {
+    switch (bearingType) {
+    case PLAIN_SLEEVE:
+      return 1.0;
+    case MAGNETIC_ACTIVE:
+      return TILTING_PAD_COVERAGE / 8.0;
+    case GAS_FOIL:
+      return TILTING_PAD_COVERAGE / 4.0;
+    case TILTING_PAD:
+    default:
+      return TILTING_PAD_COVERAGE;
+    }
+  }
+
+  /**
+   * Get the surface speed of the shaft in the radial bearings.
+   *
+   * @return surface speed in m/s
+   */
+  private double getShaftSurfaceSpeed() {
+    return Math.PI * shaftDiameter / 1000.0 * shaftSpeed / 60.0;
+  }
+
+  /**
+   * Calculate thrust bearing power loss, taken as 1.75 times the loss of one radial bearing.
    *
    * @return thrust bearing power loss in kW
    */
   public double calculateThrustBearingLoss() {
-    // Thrust bearing loss is typically 1.5-2x radial bearing loss
-    // due to larger contact area and higher specific loading
-
-    double K;
-    switch (bearingType) {
-    case TILTING_PAD:
-      K = 0.00015;
-      break;
-    case PLAIN_SLEEVE:
-      K = 0.00020;
-      break;
-    case MAGNETIC_ACTIVE:
-      K = 0.00002;
-      break;
-    case GAS_FOIL:
-      K = 0.00003;
-      break;
-    default:
-      K = 0.00015;
-    }
-
-    double speedFactor = Math.pow(shaftSpeed / 1000.0, 1.8);
-    thrustBearingLoss = K * shaftDiameter * shaftDiameter * speedFactor / 1000.0;
-
-    // Thrust bearing typically 1-30 kW
-    thrustBearingLoss = Math.max(1.0, Math.min(30.0, thrustBearingLoss));
-
+    thrustBearingLoss = THRUST_TO_RADIAL_LOSS_RATIO * calculateSingleRadialBearingLoss();
     return thrustBearingLoss * numberOfThrustBearings;
   }
 
@@ -433,39 +484,44 @@ public class CompressorMechanicalLosses implements Serializable {
    * Calculate lube oil flow rate requirement.
    *
    * <p>
-   * Lube oil flow must be sufficient to remove heat generated by bearing friction.
+   * The oil removes the whole bearing loss with the given temperature rise: flow = loss / (density · heat capacity ·
+   * temperature rise).
    * </p>
    *
-   * @return lube oil flow rate in L/min
+   * @return lube oil flow rate in L/min, zero for bearings without oil, or NaN if the outlet temperature is not above
+   * the inlet temperature
    */
   public double calculateLubeOilFlowRate() {
-    // Q = P / (rho * Cp * deltaT)
-    // For typical mineral oil: rho = 860 kg/m³, Cp = 2.0 kJ/kg·K
-
-    double totalBearingLoss = getTotalBearingLoss(); // kW
-    double deltaT = lubeOilOutletTemp - lubeOilInletTemp; // °C
-    double rho = 860.0; // kg/m³
-    double Cp = 2.0; // kJ/kg·K
-
-    if (deltaT > 0) {
-      // Q [L/min] = P [kW] * 60 / (rho [kg/m³] * Cp [kJ/kg·K] * deltaT [K]) * 1000
-      lubeOilFlowRate = totalBearingLoss * 60.0 * 1000.0 / (rho * Cp * deltaT);
+    double temperatureRise = lubeOilOutletTemp - lubeOilInletTemp;
+    if (!usesLubeOil()) {
+      lubeOilFlowRate = 0.0;
+    } else if (temperatureRise > 0.0) {
+      double volumeFlow = getTotalBearingLoss() / (OIL_DENSITY * OIL_HEAT_CAPACITY * temperatureRise); // m³/s
+      lubeOilFlowRate = volumeFlow * 60.0 * 1000.0;
     } else {
-      lubeOilFlowRate = 50.0; // Default minimum
+      lubeOilFlowRate = Double.NaN;
     }
-
-    // Typical range: 20-200 L/min for medium compressors
-    lubeOilFlowRate = Math.max(20.0, Math.min(200.0, lubeOilFlowRate));
-
     return lubeOilFlowRate;
+  }
+
+  /**
+   * Tell if the selected bearing type is lubricated with oil.
+   *
+   * @return true for tilting pad and plain sleeve bearings
+   */
+  private boolean usesLubeOil() {
+    return bearingType != BearingType.MAGNETIC_ACTIVE && bearingType != BearingType.GAS_FOIL;
   }
 
   /**
    * Calculate lube oil cooler heat duty.
    *
-   * @return heat duty in kW
+   * @return heat duty in kW, zero for bearings without oil
    */
   public double calculateLubeOilCoolerDuty() {
+    if (!usesLubeOil()) {
+      return 0.0;
+    }
     // All bearing losses must be removed by the lube oil cooler
     // Plus some margin for oil pump losses
     return getTotalBearingLoss() * 1.1;
@@ -502,19 +558,126 @@ public class CompressorMechanicalLosses implements Serializable {
    * Calculate mechanical efficiency.
    *
    * <p>
-   * Mechanical efficiency = 1 - (mechanical losses / shaft power)
+   * Mechanical efficiency = 1 - (mechanical losses / shaft power). The value is not limited to a typical range. A small
+   * machine with a large shaft can get a low value, and this is written to the log.
    * </p>
    *
    * @param shaftPowerKW shaft power in kW
-   * @return mechanical efficiency (0-1)
+   * @return mechanical efficiency (0-1); 0.98 without shaft power, and zero if the losses are above the shaft power
    */
   public double getMechanicalEfficiency(double shaftPowerKW) {
     if (shaftPowerKW <= 0) {
       return 0.98; // Default for idle
     }
-    double mechLoss = getTotalMechanicalLoss();
-    double efficiency = 1.0 - mechLoss / shaftPowerKW;
-    return Math.max(0.90, Math.min(0.995, efficiency));
+    double mechanicalLoss = getTotalMechanicalLoss();
+    double efficiency = 1.0 - mechanicalLoss / shaftPowerKW;
+    if (efficiency < 0.90) {
+      logger.warn("Mechanical loss {} kW is more than 10 % of the shaft power {} kW. Check shaft diameter and speed.",
+          mechanicalLoss, shaftPowerKW);
+    }
+    return Math.max(0.0, efficiency);
+  }
+
+  /**
+   * Get warnings about inputs outside the range where the estimates are reasonable.
+   *
+   * @return warnings, empty if there are none
+   */
+  public List<String> getWarnings() {
+    List<String> warnings = new ArrayList<String>();
+    addBearingWarnings(warnings);
+    addSealWarnings(warnings);
+    return warnings;
+  }
+
+  /**
+   * Add warnings for the oil film bearings.
+   *
+   * <p>
+   * The film becomes unstable (Taylor vortices) when the Reynolds number ρ U c / μ is above 41.2 · sqrt(R / c). The
+   * real loss then rises faster than in the laminar formula.
+   * </p>
+   *
+   * @param warnings list to add to
+   */
+  private void addBearingWarnings(List<String> warnings) {
+    if (!isPositive(shaftDiameter) || !Double.isFinite(shaftSpeed) || shaftSpeed < 0.0) {
+      warnings.add("Shaft diameter must be positive and speed not negative; the bearing loss is not valid.");
+      return;
+    }
+    if (!usesLubeOil()) {
+      return;
+    }
+    double surfaceSpeed = getShaftSurfaceSpeed();
+    if (surfaceSpeed > MAX_SURFACE_SPEED) {
+      warnings.add(String.format("Shaft surface speed %.0f m/s is above the normal limit of about %.0f m/s.",
+          surfaceSpeed, MAX_SURFACE_SPEED));
+    }
+    double clearance = getBearingRadialClearance() / 1000.0;
+    double reynolds = OIL_DENSITY * surfaceSpeed * clearance / (getLubeOilViscosity() / 1000.0);
+    double laminarLimit = 41.2 * Math.sqrt(shaftDiameter / 2000.0 / clearance);
+    if (reynolds > laminarLimit) {
+      warnings.add("The bearing oil film is not laminar; the real bearing loss is higher than calculated.");
+    }
+    if (lubeOilOutletTemp <= lubeOilInletTemp) {
+      warnings.add("Lube oil outlet temperature must be above inlet temperature; the oil flow is not calculated.");
+    }
+  }
+
+  /**
+   * Add warnings for the shaft seals.
+   *
+   * @param warnings list to add to
+   */
+  private void addSealWarnings(List<String> warnings) {
+    double differentialPressure = getSealDifferentialPressure();
+    if (differentialPressure <= 0.0) {
+      warnings.add("Pressure at the seal is not above the vent pressure; the primary seal leakage is set to zero.");
+    } else if (differentialPressure > MAX_SEAL_DIFFERENTIAL) {
+      warnings.add(String.format(
+          "Seal pressure difference %.0f bar is far above the data behind the leakage estimate (14 to 41 bar).",
+          differentialPressure));
+    }
+    if (sealGasSupplyPressure > 0.0 && sealGasSupplyPressure <= getSealCavityPressure()) {
+      warnings.add("Seal gas supply pressure is not above the pressure at the seal; process gas can reach the seal.");
+    }
+    if (!isPositive(gasCompressibilityZ)) {
+      warnings.add("Gas compressibility factor is not positive; 1.0 is used for the seal leakage.");
+    }
+  }
+
+  /** Write the warnings to the log if they have changed since the last call. */
+  void logNewWarnings() {
+    String warnings = String.join(" ", getWarnings());
+    if (!warnings.isEmpty() && !warnings.equals(lastLoggedWarnings)) {
+      logger.warn("Compressor mechanical losses: {}", warnings);
+    }
+    lastLoggedWarnings = warnings;
+  }
+
+  /**
+   * Check that a value is finite and above zero.
+   *
+   * @param value value to check
+   * @return true if the value is finite and positive
+   */
+  private static boolean isPositive(double value) {
+    return Double.isFinite(value) && value > 0.0;
+  }
+
+  /**
+   * Check a value given by the user.
+   *
+   * @param value value to check
+   * @param name name used in the error message
+   * @return the value
+   * @throws IllegalArgumentException if the value is not finite and positive
+   */
+  private static double requirePositive(double value, String name) {
+    if (!isPositive(value)) {
+      throw new IllegalArgumentException(name + " must be finite and positive, but was " + value);
+    }
+    return value;
   }
 
   // ============================================================================
@@ -706,6 +869,120 @@ public class CompressorMechanicalLosses implements Serializable {
   }
 
   /**
+   * Get the pressure at the seal.
+   *
+   * @return the pressure at the seal in bara
+   */
+  public double getSealCavityPressure() {
+    return sealCavityPressure > 0.0 ? sealCavityPressure : suctionPressure;
+  }
+
+  /**
+   * Set the pressure at the seal.
+   *
+   * @param value the pressure at the seal in bara
+   * @throws IllegalArgumentException if the value is not finite and positive
+   */
+  public void setSealCavityPressure(double value) {
+    this.sealCavityPressure = requirePositive(value, "Pressure at the seal");
+  }
+
+  /**
+   * Get the vent pressure behind the primary seal.
+   *
+   * @return the vent pressure behind the primary seal in bara
+   */
+  public double getPrimaryVentPressure() {
+    return primaryVentPressure > 0.0 ? primaryVentPressure : DEFAULT_VENT_PRESSURE;
+  }
+
+  /**
+   * Set the vent pressure behind the primary seal.
+   *
+   * @param value the vent pressure behind the primary seal in bara
+   * @throws IllegalArgumentException if the value is not finite and positive
+   */
+  public void setPrimaryVentPressure(double value) {
+    this.primaryVentPressure = requirePositive(value, "Vent pressure behind the primary seal");
+  }
+
+  /**
+   * Get the seal gas viscosity.
+   *
+   * @return the seal gas viscosity in cP
+   */
+  public double getSealGasViscosity() {
+    return sealGasViscosity > 0.0 ? sealGasViscosity : DEFAULT_GAS_VISCOSITY_CP;
+  }
+
+  /**
+   * Set the seal gas viscosity.
+   *
+   * @param value the seal gas viscosity in cP
+   * @throws IllegalArgumentException if the value is not finite and positive
+   */
+  public void setSealGasViscosity(double value) {
+    this.sealGasViscosity = requirePositive(value, "Seal gas viscosity");
+  }
+
+  /**
+   * Get the lube oil viscosity in the bearing film.
+   *
+   * @return the lube oil viscosity in the bearing film in cP
+   */
+  public double getLubeOilViscosity() {
+    return lubeOilViscosity > 0.0 ? lubeOilViscosity : DEFAULT_OIL_VISCOSITY_CP;
+  }
+
+  /**
+   * Set the lube oil viscosity in the bearing film.
+   *
+   * @param value the lube oil viscosity in the bearing film in cP
+   * @throws IllegalArgumentException if the value is not finite and positive
+   */
+  public void setLubeOilViscosity(double value) {
+    this.lubeOilViscosity = requirePositive(value, "Lube oil viscosity in the bearing film");
+  }
+
+  /**
+   * Get the length of a radial bearing.
+   *
+   * @return the length of a radial bearing in mm
+   */
+  public double getBearingLength() {
+    return bearingLength > 0.0 ? bearingLength : DEFAULT_LENGTH_TO_DIAMETER * shaftDiameter;
+  }
+
+  /**
+   * Set the length of a radial bearing.
+   *
+   * @param value the length of a radial bearing in mm
+   * @throws IllegalArgumentException if the value is not finite and positive
+   */
+  public void setBearingLength(double value) {
+    this.bearingLength = requirePositive(value, "Length of a radial bearing");
+  }
+
+  /**
+   * Get the clearance of a radial bearing, measured on the radius.
+   *
+   * @return the clearance of a radial bearing, measured on the radius, in mm
+   */
+  public double getBearingRadialClearance() {
+    return bearingRadialClearance > 0.0 ? bearingRadialClearance : DEFAULT_CLEARANCE_TO_DIAMETER * shaftDiameter;
+  }
+
+  /**
+   * Set the clearance of a radial bearing, measured on the radius.
+   *
+   * @param value the clearance of a radial bearing, measured on the radius, in mm
+   * @throws IllegalArgumentException if the value is not finite and positive
+   */
+  public void setBearingRadialClearance(double value) {
+    this.bearingRadialClearance = requirePositive(value, "Clearance of a radial bearing");
+  }
+
+  /**
    * Print summary of mechanical losses and seal gas consumption.
    */
   public void printSummary() {
@@ -732,5 +1009,8 @@ public class CompressorMechanicalLosses implements Serializable {
     logger.info("Lube Oil Cooler Duty: " + String.format("%.2f", calculateLubeOilCoolerDuty()) + " kW");
     logger.info("");
     logger.info("Total Mechanical Loss: " + String.format("%.2f", getTotalMechanicalLoss()) + " kW");
+    for (String warning : getWarnings()) {
+      logger.warn(warning);
+    }
   }
 }

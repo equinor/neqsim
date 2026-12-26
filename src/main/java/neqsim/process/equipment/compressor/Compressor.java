@@ -671,10 +671,11 @@ public class Compressor extends TwoPortEquipment
     double gasZ = getInletStream().getFluid().getZ();
 
     mechanicalLosses.setOperatingConditions(suctionP, dischargeP, speed, gasMW, gasZ);
+    mechanicalLosses.logNewWarnings();
   }
 
   /**
-   * Get total seal gas consumption including primary leakage, buffer gas, and separation gas.
+   * Get total seal gas consumption: primary leakage, secondary leakage and buffer gas.
    *
    * @return seal gas consumption in Nm³/hr, or 0.0 if mechanical losses not configured
    */
