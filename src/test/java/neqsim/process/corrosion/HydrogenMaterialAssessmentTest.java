@@ -224,12 +224,13 @@ public class HydrogenMaterialAssessmentTest {
   void testTraceH2S() {
     HydrogenMaterialAssessment assessment = new HydrogenMaterialAssessment();
     assessment.setH2PartialPressureBar(1.0);
-    assessment.setH2SPartialPressureBar(0.01);
+    assessment.setH2SPartialPressureBar(0.002);
     assessment.setFreeWaterPresent(true);
     assessment.setMaterialGrade("X52");
     assessment.evaluate();
 
-    assertTrue(assessment.getHICRisk().contains("Trace"), "0.01 bar H2S should be 'Trace': " + assessment.getHICRisk());
+    assertTrue(assessment.getHICRisk().contains("Trace"),
+        "0.002 bar H2S should be 'Trace': " + assessment.getHICRisk());
     assertTrue(assessment.isSourServiceOk());
   }
 

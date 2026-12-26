@@ -507,13 +507,17 @@ public class MaterialsReviewEngine {
     sour.evaluate();
     boolean acceptable = sour.isSSCAcceptable() && sour.isHICAcceptable() && sour.isSOHICAcceptable();
     String severity = normalizeSeverity(sour.getOverallRiskLevel());
-    DamageMechanismAssessment assessment = acceptable
-        ? DamageMechanismAssessment.pass("Sour service", "ISO 15156 / NACE MR0175",
-            "Sour-service check is acceptable with overall risk " + sour.getOverallRiskLevel() + ".",
-            "Maintain hardness, PWHT, and material certificate controls.")
-        : DamageMechanismAssessment.fail("Sour service", "ISO 15156 / NACE MR0175", severity,
-            "Sour-service check is not acceptable with overall risk " + sour.getOverallRiskLevel() + ".",
-            "Upgrade material or revise hardness/PWHT limits according to ISO 15156/NACE MR0175.");
+    DamageMechanismAssessment assessment = !sour.isSSCEvaluated()
+        ? new DamageMechanismAssessment("Sour service", "ISO 15156 / NACE MR0175", "WARNING", severity,
+            "Sour service is not evaluated: no H2S limit is available for " + material + ".",
+            "Check the material against the tables of ISO 15156-3.")
+        : acceptable
+            ? DamageMechanismAssessment.pass("Sour service", "ISO 15156 / NACE MR0175",
+                "Sour-service check is acceptable with overall risk " + sour.getOverallRiskLevel() + ".",
+                "Maintain hardness, PWHT, and material certificate controls.")
+            : DamageMechanismAssessment.fail("Sour service", "ISO 15156 / NACE MR0175", severity,
+                "Sour-service check is not acceptable with overall risk " + sour.getOverallRiskLevel() + ".",
+                "Upgrade material or revise hardness/PWHT limits according to ISO 15156/NACE MR0175.");
     assessment.addDetail("h2sPartialPressure_bar", h2sPartialPressureBar);
     assessment.addDetail("sourRegion", sour.getSourRegion());
     assessment.addDetail("sscRisk", sour.getSSCRiskLevel());

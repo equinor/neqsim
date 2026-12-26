@@ -112,6 +112,7 @@ ssa.evaluate();
 |--------|-------------|-------------|
 | `getSourRegion()` | int | ISO 15156 sour region (0–3) |
 | `isSSCAcceptable()` | boolean | SSC risk acceptable for this material |
+| `isSSCEvaluated()` | boolean | False when no H2S limit is available for the alloy |
 | `isHICAcceptable()` | boolean | HIC risk acceptable |
 | `isSOHICAcceptable()` | boolean | SOHIC risk acceptable |
 | `getSSCRiskLevel()` | String | SSC risk: "Low", "Medium", "High", "Very High" |
@@ -131,6 +132,21 @@ ssa.evaluate();
 | 1 | 22 | 760 | No | Standard CS grades acceptable |
 | 2 | 22 | 760 | Yes | PWHT mandatory for welds |
 | 3 | 22 | 550 | Yes | Reduced yield limit; CRA may be needed |
+
+### Corrosion resistant alloys
+
+For these alloys the H2S partial pressure and the temperature decide. Hardness, heat treatment after welding, HIC and
+SOHIC are questions for carbon steel. The family comes from the name or the UNS number.
+
+| Alloy | Highest H2S partial pressure (bar) | Highest temperature (°C) | Source |
+|-------|------------------------------------|--------------------------|--------|
+| 22Cr duplex, solution annealed | 0.1 | 232 | Data sheet of SAF 2205. Cold worked: 0.02 bar |
+| 25Cr super duplex, solution annealed | 0.2 | 232 | Data sheet of SAF 2507 |
+| 13Cr and super 13Cr | 0.1 | 150 | Value used in NeqSim before |
+| 316, 304 and other austenitic steels | not available | not available | `isSSCEvaluated()` is false |
+| Nickel alloys (625, 825, C-276) | no limit here | no limit here | |
+
+Check the final selection against the tables of ISO 15156-3. The limits are in `SourServiceLimits`.
 
 ## Related Documentation
 
