@@ -1228,7 +1228,7 @@ public class NeqSimTools {
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Calculate gas or oil properties per industry standards. "
       + "Supports 22 standards: ISO 6976 (calorific value, Wobbe index), "
-      + "ISO 12213 (compressibility), ISO 13443 (energy), ISO 18453 (cricondentherm), "
+      + "ISO 12213 (compressibility), ISO 13443 (volume conversion), ISO 18453 (water dew point), "
       + "ISO 14687 (hydrogen fuel), ISO 15112 (energy determination), "
       + "ISO 6578 (LNG custody), AGA 3 (flow measurement), AGA 7 (ultrasonic), "
       + "GPA 2145/2172 (physical constants), EN 16723/16726 (gas quality), "
@@ -1237,7 +1237,9 @@ public class NeqSimTools {
   public String calculateStandard(@ToolArg(description = "JSON specification with: 'components' (composition map), "
       + "'model' (SRK/PR), 'temperature_C', 'pressure_bara', and "
       + "'standard' (ISO6976, ISO12213, AGA3, ASTM_D86, etc.). "
-      + "Some standards require additional parameters in 'standardConfig'.") String standardJson) {
+      + "'standardConfig' has the options. AGA3 needs orificeDiameter_mm, pipeDiameter_mm and "
+      + "differentialPressure_mbar, AGA7 needs pipeDiameter_mm and velocity_m_s, and ISO15112 needs "
+      + "volumeFlowRate_Sm3_h. Unknown options are refused.") String standardJson) {
     String policyBlocked = enforceToolAccess("calculateStandard");
     if (policyBlocked != null) {
       return policyBlocked;

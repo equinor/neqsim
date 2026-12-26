@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import neqsim.mcp.runners.StandardsRunner;
 import neqsim.process.equipment.EquipmentFactory;
 import neqsim.process.fielddevelopment.economics.TaxModelRegistry;
 import com.google.gson.Gson;
@@ -1298,8 +1299,23 @@ public final class SchemaCatalog {
     properties.putAll(isoOptions);
     Map<String, Object> config = new LinkedHashMap<String, Object>();
     config.put("type", "object");
-    config.put("description", "ISO 6976 options; do not supply conflicting top-level values");
-    config.put("properties", isoOptions);
+    StringBuilder options = new StringBuilder("Options of the standard, required fields end with !. ISO6976 has the "
+        + "reference conditions, which must not conflict with top-level values");
+    Map<String, Object> configFields = new LinkedHashMap<String, Object>(isoOptions);
+    for (String standard : StandardsRunner.getSupportedStandards()) {
+      List<String> fields = StandardsRunner.getConfigFields(standard);
+      if (!fields.isEmpty()) {
+        options.append(". ").append(standard).append(": ").append(String.join(", ", fields));
+      }
+      for (String field : fields) {
+        String name = field.replace("!", "");
+        configFields.put(name,
+            "grade".equals(name) || "tapType".equals(name) || "networkType".equals(name) ? stringProp("Text option")
+                : numberProp("Value in the unit of the name"));
+      }
+    }
+    config.put("description", options.toString());
+    config.put("properties", configFields);
     config.put("additionalProperties", false);
     properties.put("standardConfig", config);
 
