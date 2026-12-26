@@ -154,6 +154,7 @@ public class PipelineRunner {
       DetailLevel detailLevel = parseDetailLevel(input);
       List<String> warnings = ignoredSettingWarnings(input, BEGGS_AND_BRILL_SETTINGS, TWO_FLUID_SETTINGS, "beggsBrill",
           "twoFluid");
+      warnings.addAll(FlashRunner.modelWarnings(fluid));
       PipeBeggsAndBrills pipe = new PipeBeggsAndBrills("Pipeline", feed);
       applyPipeConfiguration(pipe, input);
       UniformThermalInput thermalInput = UniformThermalInput.read(input);
@@ -223,6 +224,7 @@ public class PipelineRunner {
     TwoFluidPipe pipe = new TwoFluidPipe("Pipeline", feed);
     applyTwoFluidConfiguration(pipe, input);
     List<String> warnings = twoFluidInputWarnings(pipe, input);
+    warnings.addAll(FlashRunner.modelWarnings(feed.getFluid()));
 
     ProcessSystem process = new ProcessSystem();
     process.add(feed);

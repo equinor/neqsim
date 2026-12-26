@@ -158,13 +158,13 @@ public class FlowAssuranceRunner {
       JsonObject data;
       switch (analysis) {
       case "hydrateDose":
-        data = hydrateDose(input);
+        data = hydrateDose(input, warnings);
         break;
       case "hydrateRiskMap":
-        data = runHydrateRiskMap(input);
+        data = runHydrateRiskMap(input, warnings);
         break;
       case "waxAppearance":
-        data = input.has("waxCalibration") ? calibrateWax(input) : runWaxAppearance(input);
+        data = input.has("waxCalibration") ? calibrateWax(input, warnings) : runWaxAppearance(input, warnings);
         break;
       case "asphalteneStability":
         data = runAsphalteneStability(input, warnings);
@@ -179,7 +179,7 @@ public class FlowAssuranceRunner {
         data = runErosion(input, warnings);
         break;
       case "shutInRestart":
-        data = PipeShutdownStudy.run(input, createFluidFromInput(input));
+        data = PipeShutdownStudy.run(input, createFluidFromInput(input, warnings));
         break;
       case "pipelineCooldown":
         data = runPipelineCooldown(input, warnings);
@@ -191,7 +191,7 @@ public class FlowAssuranceRunner {
         data = runDemulsifierDoseOptimization(input);
         break;
       case "waterPhaseBoundaries":
-        data = runWaterPhaseBoundaries(input);
+        data = runWaterPhaseBoundaries(input, warnings);
         if (!data.get("complete").getAsBoolean()) {
           result.addProperty("status", "partial");
         }
@@ -252,9 +252,10 @@ public class FlowAssuranceRunner {
    * Calculates the three CPA boundaries while retaining inhibitors and characterized oil components.
    *
    * @param input CPA fluid specification with explicit absolute pressure
+   * @param warnings list to extend with model limitations
    * @return independent liquid-water, ice and hydrate outcomes, including partial failures
    */
-  private static JsonObject runWaterPhaseBoundaries(JsonObject input) {
+  private static JsonObject runWaterPhaseBoundaries(JsonObject input, List<String> warnings) {
     if (!input.has("pressure_bara")) {
       throw new IllegalArgumentException("waterPhaseBoundaries requires explicit pressure_bara");
     }
@@ -265,7 +266,7 @@ public class FlowAssuranceRunner {
     if (!"CPA".equalsIgnoreCase(configured.get("model").getAsString())) {
       throw new IllegalArgumentException("waterPhaseBoundaries requires Statoil CPA with mixing rule 10");
     }
-    SystemInterface fluid = createFluidFromInput(configured);
+    SystemInterface fluid = createFluidFromInput(configured, warnings);
     if (input.has("pressure_bara")) {
       fluid.setPressure(input.get("pressure_bara").getAsDouble());
     }
@@ -369,9 +370,10 @@ public class FlowAssuranceRunner {
    * Runs hydrate risk mapping along a pipeline profile.
    *
    * @param input the JSON input with fluid and profile data
+   * @param warnings list to extend with model limitations
    * @return JSON object with hydrate risk results
    */
-  private static JsonObject runHydrateRiskMap(JsonObject input) {
+  private static JsonObject runHydrateRiskMap(JsonObject input, List<String> warnings) {
     if (input.has("analysisConfig")
         && (!input.get("analysisConfig").isJsonObject() || input.getAsJsonObject("analysisConfig").size() != 0)) {
       throw new IllegalArgumentException("hydrateRiskMap does not apply analysisConfig. Include inhibitors in "
@@ -383,7 +385,7 @@ public class FlowAssuranceRunner {
             + "'. Include inhibitors in components on the same mole basis as the wet feed.");
       }
     }
-    SystemInterface fluid = createFluidFromInput(input);
+    SystemInterface fluid = createFluidFromInput(input, warnings);
     HydrateRiskMapper mapper = new HydrateRiskMapper(fluid);
     addHydrateStations(mapper, input);
     HydrateRiskMapper.RiskProfile riskProfile = mapper.calculate();
@@ -470,10 +472,11 @@ public class FlowAssuranceRunner {
    * Runs wax appearance temperature calculation.
    *
    * @param input the JSON input with fluid definition
+   * @param warnings list to extend with model limitations
    * @return JSON object with WAT results
    */
-  private static JsonObject runWaxAppearance(JsonObject input) {
-    SystemInterface fluid = createFluidFromInput(input);
+  private static JsonObject runWaxAppearance(JsonObject input, List<String> warnings) {
+    SystemInterface fluid = createFluidFromInput(input, warnings);
     if (input.has("tbpFractions"))
       for (JsonElement cut : input.getAsJsonArray("tbpFractions"))
         addWaterBoundaryFraction(fluid, cut.getAsJsonObject(), false);
@@ -564,7 +567,7 @@ public class FlowAssuranceRunner {
           h.remove("profilePoints");
           h.addProperty("pressure_bara", pressure);
           h.addProperty("temperature_C", temperature);
-          SystemInterface water = createFluidFromInput(h);
+          SystemInterface water = createFluidFromInput(h, warnings);
           double ht = new HydrateRiskMapper(water).addProfilePoint(0, pressure, temperature).calculate().getPoints()
               .get(0).hydrateTemperatureC;
           if (!Double.isFinite(ht))
@@ -591,7 +594,7 @@ public class FlowAssuranceRunner {
         JsonObject plus = trial.getAsJsonObject("plusFraction");
         double mass = plus.get("molarMass_kg_mol").getAsDouble() * factor;
         plus.addProperty("molarMass_kg_mol", mass);
-        double t = runWaxAppearance(trial).get("waxAppearanceTemperature_C").getAsDouble();
+        double t = runWaxAppearance(trial, warnings).get("waxAppearanceTemperature_C").getAsDouble();
         JsonObject row = new JsonObject();
         row.addProperty("molarMass_kg_mol", mass);
         addFiniteProperty(row, "wat_C", t);
@@ -646,9 +649,10 @@ public class FlowAssuranceRunner {
    *
    * @param input the JSON input
    * @param temperatureC temperature in Celsius
+   * @param warnings list to extend with model limitations
    * @return flashed fluid with physical properties, or null when no composition is given
    */
-  private static SystemInterface flashSuppliedFluid(JsonObject input, double temperatureC) {
+  private static SystemInterface flashSuppliedFluid(JsonObject input, double temperatureC, List<String> warnings) {
     if (!input.has("components") || input.getAsJsonObject("components").size() == 0) {
       return null;
     }
@@ -658,7 +662,7 @@ public class FlowAssuranceRunner {
         molecular.getAsJsonObject("components").remove(name);
       }
     }
-    SystemInterface fluid = createFluidFromInput(molecular);
+    SystemInterface fluid = createFluidFromInput(molecular, warnings);
     fluid.setTemperature(temperatureC + 273.15);
     fluid.setPressure(suppliedPressure(input));
     new ThermodynamicOperations(fluid).TPflash();
@@ -722,7 +726,7 @@ public class FlowAssuranceRunner {
       analyzer.setInhibitorEfficiency(input.get("inhibitorEfficiency").getAsDouble());
     }
 
-    SystemInterface fluid = flashSuppliedFluid(input, temperatureC);
+    SystemInterface fluid = flashSuppliedFluid(input, temperatureC, warnings);
     PhaseInterface gas = fluid == null ? null : findCorrosiveGas(fluid);
     if (gas == null && !input.has("CO2MoleFraction")) {
       throw new IllegalArgumentException(fluid == null ? "CO2Corrosion needs components or CO2MoleFraction"
@@ -901,7 +905,7 @@ public class FlowAssuranceRunner {
     if (input.has("mixtureDensity_kg_m3")) {
       calc.setMixtureDensity(input.get("mixtureDensity_kg_m3").getAsDouble());
     } else {
-      SystemInterface fluid = flashSuppliedFluid(input, suppliedTemperature(input));
+      SystemInterface fluid = flashSuppliedFluid(input, suppliedTemperature(input), warnings);
       if (fluid == null) {
         throw new IllegalArgumentException("erosion needs components or mixtureDensity_kg_m3");
       }
@@ -988,7 +992,7 @@ public class FlowAssuranceRunner {
     }
     SystemInterface fluid = null;
     if (!input.has("fluidDensity_kg_m3") || !input.has("fluidSpecificHeat_J_kgK")) {
-      fluid = flashSuppliedFluid(input, startTemperatureC);
+      fluid = flashSuppliedFluid(input, startTemperatureC, warnings);
       if (fluid == null) {
         throw new IllegalArgumentException(
             "pipelineCooldown needs components with pressure_bara, or fluidDensity_kg_m3 and fluidSpecificHeat_J_kgK");
@@ -1221,9 +1225,10 @@ public class FlowAssuranceRunner {
    * Creates a fluid system from the JSON input.
    *
    * @param input the JSON object containing components, model, temperature, pressure
+   * @param warnings list to extend with model limitations
    * @return the configured fluid system
    */
-  private static SystemInterface createFluidFromInput(JsonObject input) {
+  private static SystemInterface createFluidFromInput(JsonObject input, List<String> warnings) {
     String model = input.has("model") ? input.get("model").getAsString().toUpperCase(java.util.Locale.ROOT) : "SRK";
     double tempK = 288.15;
     if (input.has("temperature")) {
@@ -1247,6 +1252,11 @@ public class FlowAssuranceRunner {
     }
     if (hydrateMap && (!Double.isFinite(fluid.getTotalNumberOfMoles()) || fluid.getTotalNumberOfMoles() <= 0.0)) {
       throw new IllegalArgumentException("hydrateRiskMap requires a finite, positive total number of moles.");
+    }
+    for (String warning : FlashRunner.modelWarnings(fluid)) {
+      if (!warnings.contains(warning)) {
+        warnings.add(warning);
+      }
     }
     String mixingRule = FluidDefaults.resolveMixingRule(input, model);
     fluid.setMixingRule(mixingRule);
@@ -1449,9 +1459,10 @@ public class FlowAssuranceRunner {
    * Searches on added inhibitor mass per unit of feed water. The partition is evaluated at operating conditions.
    *
    * @param input wet feed at one minimum-temperature station
+   * @param warnings list to extend with model limitations
    * @return bounded dose and phase partition
    */
-  private static JsonObject hydrateDose(JsonObject input) {
+  private static JsonObject hydrateDose(JsonObject input, List<String> warnings) {
     String inhibitor = input.get("inhibitor").getAsString();
     if (!Arrays.asList("MEG", "methanol", "ethanol").contains(inhibitor))
       throw new IllegalArgumentException("Use MEG, methanol or ethanol");
@@ -1468,7 +1479,7 @@ public class FlowAssuranceRunner {
     JsonObject config = input.deepCopy();
     if (!config.has("model"))
       config.addProperty("model", "CPA");
-    SystemInterface feed = createFluidFromInput(config);
+    SystemInterface feed = createFluidFromInput(config, warnings);
     if (!"CPA".equalsIgnoreCase(config.get("model").getAsString()) || feed.getMixingRule().getValue() != 10
         || !feed.hasComponent("water") || feed.hasComponent(inhibitor))
       throw new IllegalArgumentException("Use wet CPA feed with mixing rule 10 and no initial dose");
@@ -1559,9 +1570,10 @@ public class FlowAssuranceRunner {
    * Scores caller-selected wax parameter sets against measured WAT and DSC mass fractions.
    *
    * @param input wax specification and calibration grid
+   * @param warnings list to extend with model limitations
    * @return selected raw curve with baseline and candidate diagnostics
    */
-  private static JsonObject calibrateWax(JsonObject input) {
+  private static JsonObject calibrateWax(JsonObject input, List<String> warnings) {
     JsonObject lab = input.getAsJsonObject("waxCalibration");
     JsonArray candidates = lab.getAsJsonArray("candidates");
     if (candidates.size() == 0 || candidates.size() > 24 || input.has("profilePoints"))
@@ -1574,7 +1586,7 @@ public class FlowAssuranceRunner {
       spec.remove("waxCalibration");
       if (i >= 0)
         spec.add("waxParameters", candidates.get(i));
-      JsonObject curve = runWaxAppearance(spec);
+      JsonObject curve = runWaxAppearance(spec, warnings);
       double prediction = curve.get("waxAppearanceTemperature_C").getAsDouble();
       if (!Double.isFinite(prediction))
         throw new IllegalArgumentException("Unbracketed WAT during calibration");

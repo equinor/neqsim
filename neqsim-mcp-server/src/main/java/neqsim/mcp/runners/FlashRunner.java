@@ -25,6 +25,7 @@ import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermo.system.SystemUMRPRUMCEos;
+import neqsim.thermo.util.gerg.ReferenceFluidMapping;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
@@ -213,7 +214,7 @@ public class FlashRunner {
     SystemInterface fluid;
     try {
       fluid = prepareFlash(model, temperatureK, pressureBara, flashType, mixingRule, components);
-      warnings.addAll(associationWarnings(fluid));
+      warnings.addAll(modelWarnings(fluid));
     } catch (Exception e) {
       return errorJson("FLUID_ERROR", "Failed to create fluid: " + e.getMessage(),
           "Check component names and fluid parameters");
@@ -522,6 +523,21 @@ public class FlashRunner {
   }
 
   /**
+   * Warns when the selected model does not describe some of the components.
+   *
+   * @param fluid fluid with all components added
+   * @return warnings that name the components, or an empty list
+   * @throws IllegalArgumentException when more than 1 mol% is not covered by GERG-2008
+   */
+  static List<String> modelWarnings(SystemInterface fluid) {
+    List<String> warnings = associationWarnings(fluid);
+    if (fluid instanceof SystemGERG2008Eos) {
+      warnings.addAll(ReferenceFluidMapping.checkGergCoverage(fluid, ((SystemGERG2008Eos) fluid).getGergModelType()));
+    }
+    return warnings;
+  }
+
+  /**
    * Warns when PC-SAFT without association is used for components that need the association term.
    *
    * <p>
@@ -705,7 +721,7 @@ public class FlashRunner {
     SystemInterface fluid;
     try {
       fluid = prepareFlash(model, temperatureK, pressureBara, flashType, mixingRule, components);
-      warnings.addAll(associationWarnings(fluid));
+      warnings.addAll(modelWarnings(fluid));
     } catch (Exception e) {
       return typedError("FLUID_ERROR", "Failed to create fluid: " + e.getMessage(),
           "Check component names and fluid parameters");

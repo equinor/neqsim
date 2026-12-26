@@ -133,7 +133,7 @@ public class NeqSimTools {
       @ToolArg(description = "Pressure unit: bara, barg, Pa, kPa, MPa, psi, or atm") String pressureUnit,
       @ToolArg(description = "Equation of state: SRK (Soave-Redlich-Kwong, general purpose), "
           + "PR (Peng-Robinson), CPA (CPA-SRK for associating fluids like water/methanol/glycol), "
-          + "GERG2008 (high-accuracy natural gas), PCSAFT (PC-SAFT), "
+          + "GERG2008 (high-accuracy natural gas, only for its 21 components: C1 to nC10, N2, CO2, H2, O2, CO, water, H2S, He, Ar), PCSAFT (PC-SAFT), "
           + "UMRPRU (UMR-PRU with Mathias-Copeman), ECPA (nonreactive TP or hydrateTP only, "
           + "water and charge-balanced ions such as Na+ and Cl-, rule 10). "
           + "See fluid.properties.aqueous for activities and molality per kg water.") String eos,
@@ -963,8 +963,10 @@ public class NeqSimTools {
       @ToolArg(description = "JSON specification with: 'baseProcess' (standard process JSON), "
           + "'models' (array of EoS names, e.g. [\"SRK\",\"PR\",\"CPA\",\"GERG2008\"]), "
           + "'compareVariables' (array of {address, unit} to track across models), and "
-          + "optional 'tolerances' ({\"temperature\": 2.0, \"density\": 5.0, \"default\": 10.0} "
-          + "as percent thresholds).") String crossValidationJson) {
+          + "optional 'tolerances' ({\"temperature\": 2.0, \"density\": 5.0, \"default\": 10.0}: "
+          + "temperature in K, others in percent). Each model gets its own mixing rule, unless "
+          + "'mixingRules' ({\"CPA\": \"10\"}) gives one. Not for fluids from E300 files, where the file "
+          + "decides the model.") String crossValidationJson) {
     String policyBlocked = enforceToolAccess("crossValidateModels");
     if (policyBlocked != null) {
       return policyBlocked;

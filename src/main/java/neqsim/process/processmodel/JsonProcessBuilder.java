@@ -1261,6 +1261,11 @@ public class JsonProcessBuilder {
         }
       }
 
+      if (fluid instanceof neqsim.thermo.system.SystemGERG2008Eos) {
+        warnings.addAll(neqsim.thermo.util.gerg.ReferenceFluidMapping.checkGergCoverage(fluid,
+            ((neqsim.thermo.system.SystemGERG2008Eos) fluid).getGergModelType()));
+      }
+
       if (!e300Source && fluidDef.has("componentProperties")) {
         applyComponentProperties(fluid, fluidDef.getAsJsonArray("componentProperties"));
       }

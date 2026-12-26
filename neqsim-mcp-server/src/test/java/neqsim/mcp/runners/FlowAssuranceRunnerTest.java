@@ -432,6 +432,18 @@ class FlowAssuranceRunnerTest {
     return reply.getAsJsonObject("data").getAsJsonObject("flashResults").get(gas + "PartialPressure_bar").getAsDouble();
   }
 
+  /** A supplied-fluid flash should keep both model limitations and missing input warnings. */
+  @Test
+  void erosionKeepsModelAndAssumptionWarnings() {
+    JsonObject reply = analyse("analysis:'erosion',mixtureVelocity_m_s:15,model:'GERG2008',"
+        + "components:{methane:0.999,benzene:0.001},temperature_C:25,pressure_bara:10");
+    assertEquals("success", reply.get("status").getAsString(), reply.toString());
+    String warnings = reply.getAsJsonArray("warnings").toString();
+    assertTrue(warnings.contains("does not have benzene"), warnings);
+    assertTrue(warnings.contains("sandRate_kg_day"), warnings);
+    assertEquals("warning", reply.getAsJsonObject("qualityGate").get("verdict").getAsString());
+  }
+
   @Test
   void cooldownAndErosionUseTheSuppliedFluid() {
     String methane = "components:{methane:1.0},temperature_C:60,pressure_bara:80";

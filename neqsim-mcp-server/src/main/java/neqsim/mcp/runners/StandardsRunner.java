@@ -241,6 +241,7 @@ public class StandardsRunner {
     }
 
     try {
+      java.util.List<String> modelWarnings = FlashRunner.modelWarnings(fluid);
       // Run flash to initialize the fluid
       ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
       ops.TPflash();
@@ -254,6 +255,12 @@ public class StandardsRunner {
       result.add("data", data);
       result.add("results", data);
       addComponentWarnings(result, data);
+      if (!modelWarnings.isEmpty()) {
+        JsonArray warnings = result.has("warnings") ? result.getAsJsonArray("warnings") : new JsonArray();
+        modelWarnings.forEach(warnings::add);
+        result.add("warnings", warnings);
+        result.add("qualityGate", ApiEnvelope.qualityGate("warning", modelWarnings.get(0), true));
+      }
 
       ResultProvenance provenance = new ResultProvenance();
       provenance.setCalculationType("standards: " + standard);

@@ -185,7 +185,7 @@ public class PropertyTableRunner {
         }
         fluid.setMixingRule(mixingRule);
         if (i == 0) {
-          modelWarnings.addAll(FlashRunner.associationWarnings(fluid));
+          modelWarnings.addAll(FlashRunner.modelWarnings(fluid));
         }
 
         ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
