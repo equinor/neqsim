@@ -36,7 +36,7 @@ and compositions.
 | `PR` | Peng-Robinson | General purpose, slightly different liquid densities |
 | `CPA` | CPA-SRK | Systems with water, methanol, MEG, or other associating fluids |
 | `GERG2008` | GERG-2008 | High-accuracy natural gas (reference-quality) |
-| `PCSAFT` | PC-SAFT | Polymers, associating fluids |
+| `PCSAFT` | PC-SAFT | Polymers and non-polar mixtures. No association term for water, alcohols or glycols, so these give a warning |
 | `UMRPRU` | UMR-PRU with Mathias-Copeman | Advanced mixing rules |
 
 **Supported Flash Types:**
@@ -52,6 +52,12 @@ and compositions.
 | `bubblePointT` | Bubble point temperature at given pressure |
 | `bubblePointP` | Bubble point pressure at given temperature |
 | `hydrateTP` | Hydrate equilibrium temperature at given pressure |
+
+**Third phase:** for a mixture, the `TP`, `PH`, `PS` and `TV` flashes look for a third phase, such as water next to gas
+and oil. `flash.multiPhaseCheck` in the reply tells whether this check was on. `getPropertyTable`, `runBatch` and the
+streamed sweeps do the same. When two liquids have the same type, the second one has its phase index in the key, for
+example `oil` and `oil[2]`. A liquid that still holds more than 10 mol% of both water and hydrocarbons gives a warning,
+because the model could not split them. This happens with `PCSAFT` and `GERG2008`.
 
 **Example call (via MCP JSON-RPC):**
 
@@ -82,6 +88,7 @@ and compositions.
     "model": "SRK",
     "flashType": "TP",
     "numberOfPhases": 1,
+    "multiPhaseCheck": true,
     "phases": ["gas"]
   },
   "fluid": {

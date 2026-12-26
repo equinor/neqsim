@@ -163,6 +163,8 @@ public class PropertyTableRunner {
       int convergedCount = 0;
       String firstFailure = null;
       List<String> modelWarnings = new ArrayList<String>();
+      int unsplitCount = 0;
+      String unsplitExample = null;
 
       for (int i = 0; i < points; i++) {
         double fraction = (double) i / (double) (points - 1);
@@ -179,11 +181,7 @@ public class PropertyTableRunner {
         }
 
         // Create fresh fluid for each point
-        SystemInterface fluid = FlashRunner.createFluid(model, tK, pBara);
-        for (Map.Entry<String, Double> comp : components.entrySet()) {
-          fluid.addComponent(comp.getKey(), comp.getValue());
-        }
-        fluid.setMixingRule(mixingRule);
+        SystemInterface fluid = FlashRunner.createMixture(model, tK, pBara, mixingRule, components);
         if (i == 0) {
           modelWarnings.addAll(FlashRunner.modelWarnings(fluid));
         }
@@ -193,6 +191,11 @@ public class PropertyTableRunner {
           ops.TPflash();
           fluid.initProperties();
           convergedCount++;
+          String unsplit = FlashRunner.unsplitWaterWarning(fluid);
+          if (unsplit != null) {
+            unsplitCount++;
+            unsplitExample = unsplitExample == null ? unsplit : unsplitExample;
+          }
         } catch (Exception e) {
           // Leave the point out of the table, and tell why in the reply
           if (firstFailure == null) {
@@ -212,6 +215,7 @@ public class PropertyTableRunner {
         }
 
         row.addProperty("numberOfPhases", fluid.getNumberOfPhases());
+        row.add("phases", phaseNames(fluid));
 
         for (String prop : requestedProps) {
           addProperty(row, fluid, prop);
@@ -240,6 +244,13 @@ public class PropertyTableRunner {
       for (String modelWarning : modelWarnings) {
         warnings.add(modelWarning);
         provenance.addApplicabilityWarning(modelWarning);
+      }
+      String missingAssociation = FlashRunner.missingAssociationWarning(model, components);
+      if (missingAssociation != null) {
+        warnings.add(missingAssociation);
+      }
+      if (unsplitCount > 0) {
+        warnings.add(unsplitCount + " of " + points + " points: " + unsplitExample);
       }
 
       JsonObject result = new JsonObject();
@@ -284,6 +295,20 @@ public class PropertyTableRunner {
    */
   public static List<String> getAvailableProperties() {
     return AVAILABLE_PROPERTIES;
+  }
+
+  /**
+   * Lists the phases of a flashed fluid, so that a missing or extra phase is visible in each row.
+   *
+   * @param fluid fluid after the flash
+   * @return phase type names in phase order
+   */
+  private static JsonArray phaseNames(SystemInterface fluid) {
+    JsonArray names = new JsonArray();
+    for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+      names.add(fluid.getPhase(i).getPhaseTypeName());
+    }
+    return names;
   }
 
   /**

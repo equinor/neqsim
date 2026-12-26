@@ -105,6 +105,9 @@ public class JsonProcessBuilder {
    */
   private static final int MAX_AUTORUN_PASSES = 15;
 
+  /** Lowest critical temperature in K of a component that can be a liquid next to liquid water. */
+  private static final double MIN_CONDENSABLE_TC = 300.0;
+
   /** Port that selects an outlet by number, for example split1, hx0 or outlet1. */
   private static final java.util.regex.Pattern NUMBERED_PORT = java.util.regex.Pattern
       .compile("(split|splitstream_|hx|outlet)([0-9]+)");
@@ -1382,30 +1385,71 @@ public class JsonProcessBuilder {
   }
 
   /**
-   * Checks whether a fluid can lose its aqueous phase upstream of a three-phase separator.
+   * Checks whether a fluid can lose its aqueous phase because the multiphase check is off.
    *
    * <p>
-   * {@link ThreePhaseSeparator} always looks for a third phase. A stream with the multiphase check off reports the same
-   * fluid as two phases, so the enthalpy does not close over the separator.
+   * A flash without the check stops at two phases. A fluid with gas, oil and water then reports one liquid with the
+   * water dissolved in the oil, and the gas from a separator holds several times too much water. This needs water and a
+   * component that can form a second liquid. {@link ThreePhaseSeparator} always looks for a third phase, so with that
+   * unit in the flowsheet the streams have to look for it as well, or the enthalpy does not close over the separator.
    * </p>
    *
    * @param fluid the fluid used by the flowsheet
-   * @return true when the flowsheet separates three phases, the fluid holds water and the multiphase check is off
+   * @return true when the multiphase check is off and the fluid can form an aqueous phase next to another liquid
    */
   private boolean needsMultiPhaseCheck(SystemInterface fluid) {
-    return hasThreePhaseSeparator && !fluid.doMultiPhaseCheck() && fluid.hasComponent("water");
+    if (fluid.doMultiPhaseCheck() || !fluid.hasComponent("water")) {
+      return false;
+    }
+    return hasThreePhaseSeparator || hasWaterAndCondensable(fluid);
   }
 
   /**
-   * Describes the energy gap caused by a fluid with the multiphase check off.
+   * Checks whether a fluid holds water and a component that can form its own liquid next to it.
+   *
+   * <p>
+   * A component counts as condensable when its critical temperature is above {@value #MIN_CONDENSABLE_TC} K. That
+   * covers ethane and heavier hydrocarbons, CO2 and H2S. It leaves out methane, nitrogen, hydrogen and other gases that
+   * stay gaseous wherever water is liquid, so that a methane and water case keeps the faster flash. Water, alcohols and
+   * glycols are not counted, because they mix with the water.
+   * </p>
+   *
+   * @param fluid the fluid used by the flowsheet
+   * @return true when both kinds of component are present in a positive amount
+   */
+  private static boolean hasWaterAndCondensable(SystemInterface fluid) {
+    boolean water = false;
+    boolean condensable = false;
+    for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
+      ComponentInterface component = fluid.getPhase(0).getComponent(i);
+      if (component.getNumberOfmoles() <= 0.0) {
+        continue;
+      }
+      String name = component.getComponentName();
+      if ("water".equalsIgnoreCase(name)) {
+        water = true;
+      } else if (component.getTC() > MIN_CONDENSABLE_TC
+          && (component.isHydrocarbon() || "CO2".equalsIgnoreCase(name) || "H2S".equalsIgnoreCase(name))) {
+        condensable = true;
+      }
+    }
+    return water && condensable;
+  }
+
+  /**
+   * Describes what a fluid with the multiphase check off can miss.
    *
    * @param subject the start of the sentence naming the fluid
    * @return the warning text
    */
-  private static String multiPhaseCheckWarning(String subject) {
-    return subject + " with water has multiPhaseCheck off in a flowsheet with a three-phase separator. "
-        + "Streams may miss the aqueous phase that the separator finds, so enthalpy may not close over the separator. "
-        + "Set multiPhaseCheck to true.";
+  private String multiPhaseCheckWarning(String subject) {
+    String consequence = hasThreePhaseSeparator
+        ? " with water has multiPhaseCheck off in a flowsheet with a three-phase separator. "
+            + "Streams may miss the aqueous phase that the separator finds, "
+            + "so enthalpy may not close over the separator. "
+        : " with water has multiPhaseCheck off. Streams with gas, oil and water may miss the aqueous phase, "
+            + "so the gas can hold several times too much water. ";
+    return subject + consequence + "Set multiPhaseCheck to true.";
   }
 
   /**
