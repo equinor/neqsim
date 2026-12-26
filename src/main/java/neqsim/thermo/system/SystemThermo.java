@@ -378,14 +378,46 @@ public abstract class SystemThermo implements SystemInterface {
       return;
     }
 
+    double change = limitRemovalToInventory(index, moles);
     for (PhaseInterface tmpPhase : phaseArray) {
       // TODO: adding moles to all phases, not just the active ones.
       if (tmpPhase != null) {
-        tmpPhase.addMolesChemReac(index, moles, moles);
+        tmpPhase.addMolesChemReac(index, change, change);
       }
     }
-    setTotalNumberOfMolesRaw(getTotalNumberOfMoles() + moles);
+    setTotalNumberOfMolesRaw(getTotalNumberOfMoles() + change);
     // TODO: isInitialized = false;
+  }
+
+  /**
+   * Limits a removal to the amount of the component in the fluid.
+   *
+   * <p>
+   * A component stops at zero when more is removed than there is. The total must then be reduced by the amount that was
+   * really removed. Otherwise the total is smaller than the sum of the components, and the next initialization scales
+   * all other components down to it.
+   * </p>
+   *
+   * @param index component index
+   * @param moles requested change in mol or mol/s, negative for a removal
+   * @return the change that can be made; additions are returned unchanged
+   */
+  private double limitRemovalToInventory(int index, double moles) {
+    if (!(moles < 0.0)) {
+      return moles;
+    }
+    ComponentInterface component = getPhase(0).getComponent(index);
+    double available = Math.max(0.0, component.getNumberOfmoles());
+    double excess = -moles - available;
+    if (excess <= 0.0) {
+      return moles;
+    }
+    // Callers that remove a whole component can miss its amount by rounding. That is not worth a warning.
+    if (excess > 1.0e-12 + 1.0e-9 * available) {
+      logger.warn("Asked to remove {} mol of {}, but the fluid has {} mol. Only that amount is removed.", -moles,
+          component.getComponentName(), available);
+    }
+    return -available;
   }
 
   /** {@inheritDoc} */
@@ -444,6 +476,7 @@ public abstract class SystemThermo implements SystemInterface {
     componentName = ComponentInterface.getComponentNameFromAlias(componentName);
 
     int index = 0;
+    double change = moles;
 
     boolean addForFirstTime = true;
     for (int p = 0; p < componentNames.size(); p++) {
@@ -474,8 +507,9 @@ public abstract class SystemThermo implements SystemInterface {
       numberOfComponents++;
       markChemicalReactionStateStale();
     } else {
+      change = limitRemovalToInventory(index, moles);
       for (PhaseInterface tmpPhase : phaseArray) {
-        if (tmpPhase != null && (tmpPhase.getComponent(componentName).getNumberOfMolesInPhase() + moles) < 0.0) {
+        if (tmpPhase != null && (tmpPhase.getComponent(componentName).getNumberOfMolesInPhase() + change) < 0.0) {
           init(0);
           break;
         }
@@ -485,11 +519,11 @@ public abstract class SystemThermo implements SystemInterface {
       for (PhaseInterface tmpPhase : phaseArray) {
         // TODO: adding moles to all phases, not just the active ones.
         if (tmpPhase != null) {
-          tmpPhase.addMolesChemReac(index, moles, moles);
+          tmpPhase.addMolesChemReac(index, change, change);
         }
       }
     }
-    setTotalNumberOfMolesRaw(getTotalNumberOfMoles() + moles);
+    setTotalNumberOfMolesRaw(getTotalNumberOfMoles() + change);
     // TODO: isInitialized = false;
   }
 

@@ -2045,10 +2045,14 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * hydrateInhibitorConcentration.
+   * Changes the amount of an inhibitor in the fluid until the hydrate formation temperature is the asked one. All other
+   * amounts are unchanged. The amount becomes zero when the fluid needs no inhibitor.
    *
-   * @param inhibitorName a {@link java.lang.String} object
-   * @param hydEqTemperature a double
+   * @param inhibitorName name of an inhibitor that is already added to the fluid, for example MEG or methanol
+   * @param hydEqTemperature asked hydrate formation temperature in kelvin
+   * @throws IllegalArgumentException if the temperature is not a positive number, or the fluid lacks water or the
+   * inhibitor
+   * @throws IllegalStateException if no amount gives this temperature
    */
   public void hydrateInhibitorConcentration(String inhibitorName, double hydEqTemperature) {
     operation = new HydrateInhibitorConcentrationFlash(system, inhibitorName, hydEqTemperature);
