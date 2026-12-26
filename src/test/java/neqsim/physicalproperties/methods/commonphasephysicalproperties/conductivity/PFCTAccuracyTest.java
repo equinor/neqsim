@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -332,5 +334,102 @@ public class PFCTAccuracyTest {
         previousMu = mu;
       }
     }
+  }
+
+  /**
+   * Makes a flashed fluid with physical properties.
+   *
+   * @param model SRK, PR or UMR
+   * @param celsius temperature in °C
+   * @param pressure pressure in bara
+   * @param components names and mole fractions in turn
+   * @return fluid
+   */
+  private static SystemInterface flashed(String model, double celsius, double pressure, Object... components) {
+    SystemInterface system = "SRK".equals(model) ? new SystemSrkEos(celsius + 273.15, pressure)
+        : "PR".equals(model) ? new neqsim.thermo.system.SystemPrEos(celsius + 273.15, pressure)
+            : new neqsim.thermo.system.SystemUMRPRUMCEos(celsius + 273.15, pressure);
+    for (int i = 0; i < components.length; i += 2) {
+      system.addComponent((String) components[i], (Double) components[i + 1]);
+    }
+    system.setMixingRule("classic");
+    new ThermodynamicOperations(system).TPflash();
+    system.initProperties();
+    return system;
+  }
+
+  /**
+   * Liquid n-hexane at 2 bara boils at 92 °C, and must have the viscosity of a liquid up to there. The references are
+   * from CoolProp.
+   *
+   * @param model equation of state
+   */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"SRK", "PR", "UMR"})
+  void liquidHexaneKeepsItsViscosityUpToBoiling(String model) {
+    double[][] references = {{60.0, 0.216}, {70.0, 0.198}, {90.0, 0.168}};
+    for (double[] reference : references) {
+      SystemInterface system = flashed(model, reference[0], 2.0, "n-hexane", 1.0);
+      assertTrue(system.getPhase(0).getDensity("kg/m3") > 500.0);
+      assertEquals(reference[1], system.getPhase(0).getViscosity("cP"), 0.2 * reference[1], model + " " + reference[0]);
+    }
+    SystemInterface gas = flashed(model, 100.0, 2.0, "n-hexane", 1.0);
+    assertEquals(0.0083, gas.getPhase(0).getViscosity("cP"), 0.001);
+  }
+
+  /**
+   * The liquid of a mixture must change smoothly through its bubble point, and the gas next to it must stay a gas.
+   *
+   * @param model equation of state
+   */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(strings = {"SRK", "PR", "UMR"})
+  void liquidMixturesChangeSmoothlyThroughBoiling(String model) {
+    Object[][] fluids = {{"propane", 0.6, "n-butane", 0.4},
+        {"n-pentane", 0.3, "n-hexane", 0.3, "n-heptane", 0.2, "n-octane", 0.2}, {"CO2", 0.95, "methane", 0.05}};
+    double[][] conditions = {{40.0, 58.0, 12.0}, {105.0, 140.0, 5.0}, {-25.0, -10.0, 30.0}};
+    for (int i = 0; i < fluids.length; i++) {
+      double previousViscosity = Double.NaN;
+      double previousConductivity = Double.NaN;
+      boolean gasSeen = false;
+      for (double celsius = conditions[i][0]; celsius <= conditions[i][1]; celsius += 1.0) {
+        SystemInterface system = flashed(model, celsius, conditions[i][2], fluids[i]);
+        for (int phase = 0; phase < system.getNumberOfPhases(); phase++) {
+          double viscosity = system.getPhase(phase).getViscosity("cP");
+          double conductivity = system.getPhase(phase).getThermalConductivity("W/mK");
+          String state = model + " " + fluids[i][0] + " " + celsius + " C";
+          if (system.getPhase(phase).getDensity("kg/m3") < 200.0) {
+            assertTrue(viscosity < 0.02, state + " gas " + viscosity);
+            gasSeen = true;
+          } else {
+            assertTrue(viscosity > 0.04, state + " liquid " + viscosity);
+            if (!Double.isNaN(previousViscosity)) {
+              assertEquals(previousViscosity, viscosity, 0.1 * previousViscosity, state);
+              assertEquals(previousConductivity, conductivity, 0.1 * previousConductivity, state);
+            }
+            previousViscosity = viscosity;
+            previousConductivity = conductivity;
+          }
+        }
+      }
+      assertTrue(gasSeen, "the range must include the bubble point");
+    }
+  }
+
+  /**
+   * Compares saturated ethane gas with CoolProp 8.0.0. From 22 to 29 C the scaled methane state used to be a liquid.
+   *
+   * @param temperature temperature in C
+   * @param viscosity reference viscosity in kg/ms
+   */
+  @ParameterizedTest
+  @CsvSource({"0, 9.77e-6", "20, 1.22e-5", "23.2, 1.29e-5", "26, 1.37e-5", "28, 1.45e-5"})
+  void saturatedEthaneGasKeepsGasViscosity(double temperature, double viscosity) throws Exception {
+    neqsim.thermo.system.SystemInterface fluid = new neqsim.thermo.system.SystemSrkEos(273.15 + temperature, 20.0);
+    fluid.addComponent("ethane", 1.0);
+    fluid.setMixingRule(2);
+    new neqsim.thermodynamicoperations.ThermodynamicOperations(fluid).bubblePointPressureFlash(false);
+    fluid.initProperties();
+    assertEquals(viscosity, fluid.getPhase(0).getViscosity("kg/msec"), 0.05 * viscosity);
   }
 }
