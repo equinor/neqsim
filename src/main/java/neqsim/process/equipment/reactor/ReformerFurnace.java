@@ -415,6 +415,7 @@ public class ReformerFurnace extends ProcessEquipmentBaseClass implements Reacto
     results.put("tubeHeatDemandKW", tubeHeatDemandKW);
     results.put("heatBalanceRatio", heatBalanceRatio);
     if (tubeReformer != null) {
+      results.put("converged", tubeReformer.hasConverged());
       results.put("methaneConversion", tubeReformer.getMethaneConversion());
       results.put("tubeWallTemperatureK", tubeReformer.getTubeWallTemperature());
       results.put("heatFluxKWPerM2", tubeReformer.getHeatFluxKWPerM2());
