@@ -377,7 +377,7 @@ public class ParametricStudyRunner {
 
     try {
       // Build and run base process
-      String jsonStr = GSON.toJson(baseProcess);
+      String jsonStr = ProcessRunner.normalizeProcessJson(GSON.toJson(baseProcess));
       SimulationResult simResult = ProcessSystem.fromJsonAndRun(jsonStr);
 
       if (simResult.isError()) {

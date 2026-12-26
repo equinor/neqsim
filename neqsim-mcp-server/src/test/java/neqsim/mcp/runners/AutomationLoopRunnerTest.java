@@ -156,6 +156,15 @@ class AutomationLoopRunnerTest {
     }
 
     @Test
+    void sweepAcceptsAnEquipmentObject() {
+      JsonObject response = parse(ParametricStudyRunner.run((MODEL.replace("'process':[", "'process':{'equipment':[")
+          .replaceAll("]}$", "]}}").replaceAll("^", "{'baseProcess':")
+          + ",'sweeps':[{'address':'LP compressor.outletPressure','unit':'bara','values':[20,30]}],"
+          + "'outputs':[{'address':'LP compressor.power','unit':'kW'}]}").replace('\'', '"')));
+      assertEquals("success", response.get("status").getAsString(), response.toString());
+    }
+
+    @Test
     void loopReportsTheRefusedSetpoint() {
       JsonObject loop = parse(AutomationRunner.runLoop(MODEL.replace('\'', '"'),
           "[{\"HP compressor.outletPressure\":30},{\"LP compressor.outletPressure\":30}]", "[\"MP compressor.power\"]",
