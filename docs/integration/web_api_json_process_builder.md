@@ -879,9 +879,25 @@ screening flags, not design limits or proof of steady-state stability.
 ```sh
 jq '{processJson: ., duration_seconds: 5, timeStep_seconds: 0.5,
      boundarySchedule: {stream: "Feed", time_seconds: [0, 3],
-       pressure_bara: [60, 65], massFlow_kg_h: [50000, 51000]}}' \
+       pressure_bara: [60, 65]}}' \
   examples/process-json/three-stage-recompression.json > dynamic-request.json
 ```
+
+Schedule `massFlow_kg_h` only for a feed without a valve after it. A valve decides
+the flow from its opening and the pressures, so a scheduled flow has no effect there.
+`data.boundarySchedule.actualMassFlow_kg_h` gives the flow in each step, and the reply
+has a warning when it differs more than 1% from the schedule.
+
+Without `controlPhilosophy`, pressure and level controllers are added on the separator
+outlet valves. A valve without `percentValveOpening`, Cv or Kv is then sized for 50%
+opening at the steady flow, so that the controller can act both ways. `data.controllers`
+gives set point, measured value, output, Cv and valve opening (start, end, minimum,
+maximum). There is a warning when a pressure ends more than 1% from its set point, a level
+more than 0.05 of the vessel, or a valve is fully open for more than five samples in a row.
+
+Each valve needs its own inlet stream. Use a `Splitter` for a control valve and a blowdown
+valve on the same outlet. With a `blowdownValve` in `highPressureTrip`, the reply gives
+`blowdownFlow_kg_h`, `blowdownPeakFlow_kg_h` and `blowdownMass_kg`.
 
 Boundary values are linearly interpolated at integration boundaries, held over the next
 interval, and held at the final value after the last knot. A trip is evaluated on the
