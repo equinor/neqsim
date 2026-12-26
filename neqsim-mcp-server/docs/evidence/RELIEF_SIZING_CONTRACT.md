@@ -43,10 +43,26 @@ optional inputs describe the back pressure:
 The area assumes full valve lift. When the back pressure can reduce the lift, the reply has `warnings` and the quality
 gate verdict is `warning`.
 
+For `gas`, `liquid` and `twoPhase`, the `sizing` block gives the orifice as follows:
+
+| Field | Meaning |
+| --- | --- |
+| `recommendedOrifice`, `selectedArea_in2`, `selectedArea_mm2`, `massFlowCapacity_kg_s` | one valve |
+| `numberOfValves`, `valveArrangement` | equal valves in parallel, for example 3 and `3 x T` |
+| `totalSelectedArea_in2`, `totalMassFlowCapacity_kg_s` | all valves together |
+| `requiredMassFlow_kg_s` | required flow from the input |
+| `singleOrificeAdequate` | false when the required area is above the largest standard orifice (T, 26 in²) |
+
+A finding, such as a demand that one orifice cannot cover or a high back pressure, is given in `warnings`, and the
+quality gate verdict is then `warning`. `runProcess` copies the warnings of its `reliefCases` to its own `warnings`.
+Its quality gate still describes the process simulation only. A demand that needs more than 1000 valves is refused,
+because it points to a wrong unit.
+
 ## Evidence
 
 Focused Java contract tests cover all four valid routes, finite positive results,
-selected-versus-required gas area, boundary metadata, malformed and oversized
+selected-versus-required gas area, the number of valves and the capacity for
+demands above the largest orifice, boundary metadata, malformed and oversized
 requests, negative flow, invalid gas fraction, invalid backpressure, and unknown
 cases. The packaged comprehensive MCP protocol harness invokes the real
 `runRelief` tool, verifies the standard response envelope and boundary, checks a

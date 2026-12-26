@@ -121,6 +121,21 @@ class SeparationJsonContractTest {
         JsonParser.parseString(ProcessRunner.run(request.toString())).getAsJsonObject().get("status").getAsString());
   }
 
+  /** A relief load above the largest orifice must be visible at the top of the process reply. */
+  @Test
+  void largeReliefLoadGivesProcessWarning() {
+    JsonObject request = JsonParser.parseString(PROCESS.replace("[1000,'kg/hr']", "[5000000,'kg/hr']"))
+        .getAsJsonObject();
+    request.add("reliefCases",
+        JsonParser.parseString("[{'case':'gas','loadStream':'V.gasOut','temperature_K':320,'setPressure_bara':70}]"));
+    JsonObject response = JsonParser.parseString(ProcessRunner.run(request.toString())).getAsJsonObject();
+    assertEquals("success", response.get("status").getAsString(), () -> response.get("errors").toString());
+    JsonObject sizing = response.getAsJsonArray("reliefCases").get(0).getAsJsonObject().getAsJsonObject("sizing");
+    assertTrue(sizing.get("numberOfValves").getAsInt() > 1, sizing::toString);
+    assertTrue(response.getAsJsonArray("warnings").toString().contains("Relief case V.gasOut: One valve"),
+        () -> response.get("warnings").toString());
+  }
+
   /**
    * Exercises changing inventories, explicit level controllers, recycles and a shutdown on the same train.
    *

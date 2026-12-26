@@ -589,15 +589,10 @@ public final class PidSafetyStudies {
           backBara * 1.0e5, Double.NaN, false, false)) {
         result.finding("RELIEF_BACK_PRESSURE", psv.getTag(), warning);
       }
-      double largest = ReliefValveSizing.STANDARD_ORIFICE_AREAS_IN2[ReliefValveSizing.STANDARD_ORIFICE_AREAS_IN2.length
-          - 1];
-      if (sizing.getRequiredAreaIn2() > largest) {
-        int count = (int) Math.ceil(sizing.getRequiredAreaIn2() / largest);
-        orifice = count + " x T";
+      orifice = sizing.getOrificeSelection().getArrangement();
+      if (!sizing.isSingleOrificeAdequate()) {
         result.finding("RELIEF_MULTIPLE_VALVES", psv.getTag(),
-            "Required area exceeds a T orifice; " + count + " valves in parallel are needed");
-      } else {
-        orifice = sizing.getRecommendedOrifice();
+            "Required area exceeds a T orifice; " + sizing.getNumberOfValves() + " valves in parallel are needed");
       }
     } catch (RuntimeException ex) {
       result.finding("RELIEF_SIZING_FAILED", psv.getTag(), ex.getMessage());

@@ -64,8 +64,191 @@ public final class ReliefValveSizing {
   public static final String[] STANDARD_ORIFICE_LETTERS = {"D", "E", "F", "G", "H", "J", "K", "L", "M", "N", "P", "Q",
       "R", "T"};
 
+  /** Square metres in one square inch. */
+  private static final double M2_PER_IN2 = 6.4516e-4;
+
+  /**
+   * Relative area shortfall that is accepted as rounding. An area calculated back from a standard orifice can be a few
+   * units in the last place above it and must not lead to the next size or to one more valve.
+   */
+  private static final double AREA_ROUNDING_TOLERANCE = 1.0e-9;
+
+  /** Largest number of parallel valves that is reported. A larger demand points to a wrong unit in the input. */
+  private static final int MAX_PARALLEL_VALVES = 1000;
+
+  /**
+   * Standard orifice and number of equal valves in parallel for a relief demand.
+   *
+   * <p>
+   * Orifice, area and required area are given for each valve. The class is immutable.
+   * </p>
+   */
+  public static final class OrificeSelection {
+    private final int numberOfValves;
+    private final String orifice;
+    private final double areaIn2;
+    private final double requiredAreaPerValveIn2;
+
+    /**
+     * Creates a selection.
+     *
+     * @param numberOfValves number of equal valves in parallel
+     * @param orifice standard orifice letter of each valve
+     * @param areaIn2 standard orifice area of each valve [in2]
+     * @param requiredAreaPerValveIn2 required area of each valve [in2]
+     */
+    private OrificeSelection(int numberOfValves, String orifice, double areaIn2, double requiredAreaPerValveIn2) {
+      this.numberOfValves = numberOfValves;
+      this.orifice = orifice;
+      this.areaIn2 = areaIn2;
+      this.requiredAreaPerValveIn2 = requiredAreaPerValveIn2;
+    }
+
+    /**
+     * Gets the number of equal valves in parallel.
+     *
+     * @return number of valves, 1 when one standard orifice covers the demand
+     */
+    public int getNumberOfValves() {
+      return numberOfValves;
+    }
+
+    /**
+     * Gets the standard orifice of each valve.
+     *
+     * @return orifice letter
+     */
+    public String getOrifice() {
+      return orifice;
+    }
+
+    /**
+     * Gets the standard orifice area of each valve.
+     *
+     * @return area of one valve [in2]
+     */
+    public double getAreaIn2() {
+      return areaIn2;
+    }
+
+    /**
+     * Gets the standard orifice area of all valves together.
+     *
+     * @return total area [in2]
+     */
+    public double getTotalAreaIn2() {
+      return numberOfValves * areaIn2;
+    }
+
+    /**
+     * Checks whether one standard orifice covers the demand.
+     *
+     * @return true when one valve is enough
+     */
+    public boolean isSingleOrificeAdequate() {
+      return numberOfValves == 1 && areaIn2 >= requiredAreaPerValveIn2 * (1.0 - AREA_ROUNDING_TOLERANCE);
+    }
+
+    /**
+     * Describes the valves in short form.
+     *
+     * @return orifice letter for one valve, for example "L", or number and letter for several, for example "3 x T"
+     */
+    public String getArrangement() {
+      return numberOfValves == 1 ? orifice : numberOfValves + " x " + orifice;
+    }
+
+    /**
+     * Calculates the capacity of one valve. The sizing equations are linear in flow and area, so the capacity follows
+     * from the share of the flow that the valve was sized for and its area margin. All correction factors of the sizing
+     * are thereby included.
+     *
+     * @param requiredMassFlow mass flow that all valves together were sized for [kg/s]
+     * @return capacity of one valve [kg/s]
+     */
+    public double massFlowCapacityPerValve(double requiredMassFlow) {
+      return requiredMassFlow / numberOfValves * (areaIn2 / requiredAreaPerValveIn2);
+    }
+  }
+
+  /**
+   * Selects standard API 526 orifices for a required area.
+   *
+   * <p>
+   * The smallest letter that covers the area is used. When the area is larger than the largest letter (T, 26 in2), the
+   * demand is divided over the smallest number of equal valves, and the letter is selected for the area of each valve.
+   * </p>
+   *
+   * @param requiredAreaIn2 required effective area [in2]
+   * @return orifice and number of valves
+   * @throws IllegalArgumentException if the area is not finite and positive, or needs an unrealistic number of valves
+   */
+  public static OrificeSelection selectOrifices(double requiredAreaIn2) {
+    int numberOfValves = minimumNumberOfValves(requiredAreaIn2);
+    return selectForValves(numberOfValves, requiredAreaIn2 / numberOfValves);
+  }
+
+  /**
+   * Records a single valve supplied by the caller, including a valve too small for the demand.
+   *
+   * @param orifice selected orifice letter
+   * @param selectedAreaIn2 selected area in square inches
+   * @param requiredAreaIn2 required area in square inches
+   * @return the original selection for capacity and adequacy checks
+   * @throws IllegalArgumentException if an area is not finite and positive
+   */
+  private static OrificeSelection suppliedOrifice(String orifice, double selectedAreaIn2, double requiredAreaIn2) {
+    if (!Double.isFinite(selectedAreaIn2) || selectedAreaIn2 <= 0.0 || !Double.isFinite(requiredAreaIn2)
+        || requiredAreaIn2 <= 0.0) {
+      throw new IllegalArgumentException("Selected and required orifice areas must be finite and positive");
+    }
+    return new OrificeSelection(1, orifice, selectedAreaIn2, requiredAreaIn2);
+  }
+
+  /**
+   * Calculates the smallest number of the largest standard orifice that covers an area.
+   *
+   * @param requiredAreaIn2 required effective area [in2]
+   * @return number of valves
+   * @throws IllegalArgumentException if the area is not finite and positive, or needs an unrealistic number of valves
+   */
+  private static int minimumNumberOfValves(double requiredAreaIn2) {
+    if (!Double.isFinite(requiredAreaIn2) || requiredAreaIn2 <= 0.0) {
+      throw new IllegalArgumentException("Orifice selection requires a finite positive area");
+    }
+    double largestAreaIn2 = STANDARD_ORIFICE_AREAS_IN2[STANDARD_ORIFICE_AREAS_IN2.length - 1];
+    double numberOfValves = Math.ceil(requiredAreaIn2 / largestAreaIn2 * (1.0 - AREA_ROUNDING_TOLERANCE));
+    if (numberOfValves > MAX_PARALLEL_VALVES) {
+      throw new IllegalArgumentException("Relief demand needs more than " + MAX_PARALLEL_VALVES
+          + " of the largest standard orifice; check the units of the input");
+    }
+    return Math.max(1, (int) numberOfValves);
+  }
+
+  /**
+   * Selects the smallest standard orifice for one of several equal valves.
+   *
+   * @param numberOfValves number of equal valves in parallel
+   * @param requiredAreaPerValveIn2 required area of each valve, not above the largest standard area [in2]
+   * @return orifice and number of valves
+   */
+  private static OrificeSelection selectForValves(int numberOfValves, double requiredAreaPerValveIn2) {
+    int index = 0;
+    while (index < STANDARD_ORIFICE_AREAS_IN2.length - 1
+        && STANDARD_ORIFICE_AREAS_IN2[index] < requiredAreaPerValveIn2 * (1.0 - AREA_ROUNDING_TOLERANCE)) {
+      index++;
+    }
+    return new OrificeSelection(numberOfValves, STANDARD_ORIFICE_LETTERS[index], STANDARD_ORIFICE_AREAS_IN2[index],
+        requiredAreaPerValveIn2);
+  }
+
   /**
    * Result container for PSV sizing calculations.
+   *
+   * <p>
+   * The recommended orifice, the selected area and the mass flow capacity describe one valve. When the demand is larger
+   * than the largest standard orifice, {@link #getNumberOfValves()} gives the number of such valves in parallel.
+   * </p>
    */
   public static final class PSVSizingResult {
     private final double requiredArea;
@@ -79,13 +262,14 @@ public final class ReliefValveSizing {
     private final double kd;
     private final double kb;
     private final double kc;
+    private final OrificeSelection selection;
 
     /**
-     * Creates a PSV sizing result.
+     * Creates a PSV sizing result for one supplied valve. The selected area is retained even if it is undersized.
      *
      * @param requiredArea Required orifice area [m²]
      * @param requiredAreaIn2 Required orifice area [in²]
-     * @param massFlowCapacity Mass flow capacity at set pressure [kg/s]
+     * @param massFlowCapacity Mass flow capacity of one selected orifice at relieving pressure [kg/s]
      * @param recommendedOrifice Recommended standard orifice letter
      * @param selectedArea Selected standard orifice area [m²]
      * @param selectedAreaIn2 Selected standard orifice area [in²]
@@ -98,6 +282,31 @@ public final class ReliefValveSizing {
     public PSVSizingResult(double requiredArea, double requiredAreaIn2, double massFlowCapacity,
         String recommendedOrifice, double selectedArea, double selectedAreaIn2, double overpressureFraction,
         double backPressureFraction, double kd, double kb, double kc) {
+      this(requiredArea, requiredAreaIn2, massFlowCapacity, recommendedOrifice, selectedArea, selectedAreaIn2,
+          overpressureFraction, backPressureFraction, kd, kb, kc,
+          suppliedOrifice(recommendedOrifice, selectedAreaIn2, requiredAreaIn2));
+    }
+
+    /**
+     * Creates a PSV sizing result with its orifice selection.
+     *
+     * @param requiredArea Required orifice area [m2]
+     * @param requiredAreaIn2 Required orifice area [in2]
+     * @param massFlowCapacity Mass flow capacity of one selected orifice at relieving pressure [kg/s]
+     * @param recommendedOrifice Recommended standard orifice letter
+     * @param selectedArea Selected standard orifice area [m2]
+     * @param selectedAreaIn2 Selected standard orifice area [in2]
+     * @param overpressureFraction Overpressure fraction (typically 0.1 or 0.21)
+     * @param backPressureFraction Back pressure / set pressure ratio
+     * @param kd Discharge coefficient
+     * @param kb Back pressure correction factor
+     * @param kc Combination correction factor
+     * @param selection Orifice and number of valves for the required area
+     */
+    private PSVSizingResult(double requiredArea, double requiredAreaIn2, double massFlowCapacity,
+        String recommendedOrifice, double selectedArea, double selectedAreaIn2, double overpressureFraction,
+        double backPressureFraction, double kd, double kb, double kc, OrificeSelection selection) {
+      this.selection = selection;
       this.requiredArea = requiredArea;
       this.requiredAreaIn2 = requiredAreaIn2;
       this.massFlowCapacity = massFlowCapacity;
@@ -119,8 +328,49 @@ public final class ReliefValveSizing {
       return requiredAreaIn2;
     }
 
+    /**
+     * Gets the mass flow capacity of one valve with the recommended orifice at relieving pressure.
+     *
+     * @return capacity of one valve [kg/s]
+     */
     public double getMassFlowCapacity() {
       return massFlowCapacity;
+    }
+
+    /**
+     * Gets the mass flow capacity of all recommended valves together.
+     *
+     * @return total capacity [kg/s]
+     */
+    public double getTotalMassFlowCapacity() {
+      return selection.getNumberOfValves() * massFlowCapacity;
+    }
+
+    /**
+     * Gets the number of equal valves in parallel that cover the required area.
+     *
+     * @return number of valves, 1 when one standard orifice is enough
+     */
+    public int getNumberOfValves() {
+      return selection.getNumberOfValves();
+    }
+
+    /**
+     * Checks whether one valve with the recommended orifice covers the required area.
+     *
+     * @return true when one valve is enough
+     */
+    public boolean isSingleOrificeAdequate() {
+      return selection.isSingleOrificeAdequate();
+    }
+
+    /**
+     * Gets the orifice selection behind this result.
+     *
+     * @return orifice and number of valves
+     */
+    public OrificeSelection getOrificeSelection() {
+      return selection;
     }
 
     public String getRecommendedOrifice() {
@@ -262,7 +512,7 @@ public final class ReliefValveSizing {
    * @param overpressureFraction overpressure as a fraction of gauge set pressure
    * @param backPressure total back pressure [Pa absolute]
    * @param builtUpBackPressure part of the back pressure that the discharge of the valve creates [Pa], or NaN when not
-   *        known
+   * known
    * @param isBalancedBellows true for a balanced-bellows valve
    * @param liftLossIncluded true when a supplied factor already covers the lift of the bellows valve
    * @return warnings in plain words, empty when there is nothing to report
@@ -352,10 +602,10 @@ public final class ReliefValveSizing {
    * @param isBalancedBellows true for balanced-bellows PSV
    * @param hasRuptureDisk true if rupture disk is installed upstream
    * @param suppliedKb back pressure factor of a balanced-bellows valve from the supplier or API 520, covering both
-   *        subcritical flow and reduced lift, or NaN to calculate the factor from the nozzle flow
+   * subcritical flow and reduced lift, or NaN to calculate the factor from the nozzle flow
    * @return PSV sizing result
    * @throws IllegalArgumentException if an input is outside its physical range, or a factor is supplied for a
-   *         conventional valve
+   * conventional valve
    */
   public static PSVSizingResult calculateRequiredArea(double massFlowRate, double setPressure,
       double overpressureFraction, double backPressure, double temperature, double molecularWeight,
@@ -406,22 +656,12 @@ public final class ReliefValveSizing {
     double TR = temperature * 1.8; // K to Rankine
 
     double A_in2 = Wlbhr / (C * kd * kb * kc * Ppsia) * Math.sqrt(TR * compressibility / MWkg);
-    double A_m2 = A_in2 * 6.4516e-4; // in² to m²
+    double A_m2 = A_in2 * M2_PER_IN2; // in² to m²
 
-    // Select standard orifice
-    String selectedOrifice = "T";
-    double selectedArea_in2 = STANDARD_ORIFICE_AREAS_IN2[STANDARD_ORIFICE_AREAS_IN2.length - 1];
-    for (int i = 0; i < STANDARD_ORIFICE_AREAS_IN2.length; i++) {
-      if (STANDARD_ORIFICE_AREAS_IN2[i] >= A_in2) {
-        selectedOrifice = STANDARD_ORIFICE_LETTERS[i];
-        selectedArea_in2 = STANDARD_ORIFICE_AREAS_IN2[i];
-        break;
-      }
-    }
-    double selectedArea_m2 = selectedArea_in2 * 6.4516e-4;
-
-    return new PSVSizingResult(A_m2, A_in2, massFlowRate, selectedOrifice, selectedArea_m2, selectedArea_in2,
-        overpressureFraction, backPressureFraction, kd, kb, kc);
+    OrificeSelection selection = selectOrifices(A_in2);
+    return new PSVSizingResult(A_m2, A_in2, selection.massFlowCapacityPerValve(massFlowRate), selection.getOrifice(),
+        selection.getAreaIn2() * M2_PER_IN2, selection.getAreaIn2(), overpressureFraction, backPressureFraction, kd, kb,
+        kc, selection);
   }
 
   /**
@@ -543,7 +783,7 @@ public final class ReliefValveSizing {
   public static double calculateCv(double orificeArea, double dischargeCoefficient) {
     // Cv relationship for gas: roughly Cv = 24.6 * Cd * A[in²] for liquids
     // For gases, the relationship is more complex but this gives approximate sizing
-    double A_in2 = orificeArea / 6.4516e-4;
+    double A_in2 = orificeArea / M2_PER_IN2;
     return 24.6 * dischargeCoefficient * A_in2;
   }
 
@@ -555,6 +795,19 @@ public final class ReliefValveSizing {
    * @return Validation message (empty if valid, otherwise describes issues)
    */
   public static String validateSizing(PSVSizingResult result, boolean isFireCase) {
+    return validateSizing(result, isFireCase, true);
+  }
+
+  /**
+   * Checks the selected orifice and pressure factors. Callers that already report detailed lift warnings can omit the
+   * generic back-pressure advisory while retaining separate capacity and derating findings.
+   *
+   * @param result sizing result
+   * @param isFireCase whether the demand is a fire case
+   * @param includeBackPressureAdvisory include the generic high back-pressure advisory
+   * @return validation findings, or an empty string
+   */
+  public static String validateSizing(PSVSizingResult result, boolean isFireCase, boolean includeBackPressureAdvisory) {
     StringBuilder issues = new StringBuilder();
 
     // Check overpressure is appropriate
@@ -563,14 +816,12 @@ public final class ReliefValveSizing {
     }
 
     // Check back pressure
-    if (result.getBackPressureFraction() > 0.5) {
+    if (includeBackPressureAdvisory && result.getBackPressureFraction() > 0.5) {
       issues.append("High back pressure (>50%) - consider balanced-bellows PSV. ");
     }
 
     // Check selected orifice is adequate
-    if (result.getSelectedAreaIn2() < result.getRequiredAreaIn2()) {
-      issues.append("Selected orifice is undersized. ");
-    }
+    issues.append(undersizedMessage(result.getRequiredAreaIn2(), result.getOrificeSelection()));
 
     // Check Kb factor
     if (result.getBackPressureCorrectionFactor() < 0.5) {
@@ -578,6 +829,39 @@ public final class ReliefValveSizing {
     }
 
     return issues.toString();
+  }
+
+  /**
+   * Validates that one standard orifice covers a liquid relief demand.
+   *
+   * @param result liquid PSV sizing result to validate
+   * @return validation message (empty if valid, otherwise describes the issue)
+   */
+  public static String validateSizing(LiquidPSVSizingResult result) {
+    return undersizedMessage(result.getRequiredAreaIn2(), result.getOrificeSelection());
+  }
+
+  /**
+   * Describes a demand that one standard orifice cannot cover.
+   *
+   * @param requiredAreaIn2 required area of all valves together [in2]
+   * @param selection orifice and number of valves
+   * @return message ending with a space, or an empty text when one valve is enough
+   */
+  public static String undersizedMessage(double requiredAreaIn2, OrificeSelection selection) {
+    if (selection.isSingleOrificeAdequate()) {
+      return "";
+    }
+    if (selection.getNumberOfValves() == 1) {
+      return String.format(Locale.ROOT,
+          "Selected orifice %s is undersized. It provides %.4g in2 for %.4g in2 required. ", selection.getOrifice(),
+          selection.getAreaIn2(), requiredAreaIn2);
+    }
+    return String
+        .format(Locale.ROOT,
+            "One valve is undersized: the required area of %.1f in2 is larger than the largest standard orifice "
+                + "(T, 26 in2). At least %s valves in parallel are needed. ",
+            requiredAreaIn2, selection.getArrangement());
   }
 
   /**
@@ -604,7 +888,7 @@ public final class ReliefValveSizing {
   public static double getStandardOrificeArea(String orifice) {
     for (int i = 0; i < STANDARD_ORIFICE_LETTERS.length; i++) {
       if (STANDARD_ORIFICE_LETTERS[i].equals(orifice)) {
-        return STANDARD_ORIFICE_AREAS_IN2[i] * 6.4516e-4;
+        return STANDARD_ORIFICE_AREAS_IN2[i] * M2_PER_IN2;
       }
     }
     throw new IllegalArgumentException("Unknown orifice designation: " + orifice);
@@ -616,6 +900,11 @@ public final class ReliefValveSizing {
 
   /**
    * Result container for liquid PSV sizing calculations per API 520 Section 5.8.
+   *
+   * <p>
+   * The recommended orifice, the selected area and the mass flow capacity describe one valve. When the demand is larger
+   * than the largest standard orifice, {@link #getNumberOfValves()} gives the number of such valves in parallel.
+   * </p>
    */
   public static final class LiquidPSVSizingResult {
     private final double requiredAreaM2;
@@ -627,9 +916,10 @@ public final class ReliefValveSizing {
     private final double kd;
     private final double kw;
     private final double kv;
+    private final OrificeSelection selection;
 
     /**
-     * Creates a liquid PSV sizing result.
+     * Creates a liquid PSV sizing result for one supplied valve, retaining its area for the capacity calculation.
      *
      * @param requiredAreaM2 Required orifice area [m2]
      * @param requiredAreaIn2 Required orifice area [in2]
@@ -643,6 +933,28 @@ public final class ReliefValveSizing {
      */
     public LiquidPSVSizingResult(double requiredAreaM2, double requiredAreaIn2, double massFlowRate,
         double volumeFlowRate, String recommendedOrifice, double selectedAreaIn2, double kd, double kw, double kv) {
+      this(requiredAreaM2, requiredAreaIn2, massFlowRate, volumeFlowRate, recommendedOrifice, selectedAreaIn2, kd, kw,
+          kv, suppliedOrifice(recommendedOrifice, selectedAreaIn2, requiredAreaIn2));
+    }
+
+    /**
+     * Creates a liquid PSV sizing result with its orifice selection.
+     *
+     * @param requiredAreaM2 Required orifice area [m2]
+     * @param requiredAreaIn2 Required orifice area [in2]
+     * @param massFlowRate Mass flow rate [kg/s]
+     * @param volumeFlowRate Volume flow rate [m3/s]
+     * @param recommendedOrifice Recommended standard orifice letter
+     * @param selectedAreaIn2 Selected standard orifice area [in2]
+     * @param kd Discharge coefficient
+     * @param kw Back pressure correction factor
+     * @param kv Viscosity correction factor
+     * @param selection Orifice and number of valves for the demand
+     */
+    private LiquidPSVSizingResult(double requiredAreaM2, double requiredAreaIn2, double massFlowRate,
+        double volumeFlowRate, String recommendedOrifice, double selectedAreaIn2, double kd, double kw, double kv,
+        OrificeSelection selection) {
+      this.selection = selection;
       this.requiredAreaM2 = requiredAreaM2;
       this.requiredAreaIn2 = requiredAreaIn2;
       this.massFlowRate = massFlowRate;
@@ -673,7 +985,52 @@ public final class ReliefValveSizing {
     }
 
     /**
-     * Gets the mass flow rate.
+     * Gets the mass flow capacity of one valve with the recommended orifice at relieving pressure.
+     *
+     * @return capacity of one valve [kg/s]
+     */
+    public double getMassFlowCapacity() {
+      return selection.massFlowCapacityPerValve(massFlowRate);
+    }
+
+    /**
+     * Gets the mass flow capacity of all recommended valves together.
+     *
+     * @return total capacity [kg/s]
+     */
+    public double getTotalMassFlowCapacity() {
+      return selection.getNumberOfValves() * getMassFlowCapacity();
+    }
+
+    /**
+     * Gets the number of equal valves in parallel that cover the demand.
+     *
+     * @return number of valves, 1 when one standard orifice is enough
+     */
+    public int getNumberOfValves() {
+      return selection.getNumberOfValves();
+    }
+
+    /**
+     * Checks whether one valve with the recommended orifice covers the required area.
+     *
+     * @return true when one valve is enough
+     */
+    public boolean isSingleOrificeAdequate() {
+      return selection.isSingleOrificeAdequate();
+    }
+
+    /**
+     * Gets the orifice selection behind this result.
+     *
+     * @return orifice and number of valves
+     */
+    public OrificeSelection getOrificeSelection() {
+      return selection;
+    }
+
+    /**
+     * Gets the required mass flow rate.
      *
      * @return mass flow rate [kg/s]
      */
@@ -793,24 +1150,9 @@ public final class ReliefValveSizing {
       }
     }
 
-    // Viscosity correction factor (Kv) per API 520 Figure 37
-    // Reynolds number approach: first assume Kv=1, size, then correct
-    double kv = 1.0;
     double dp = (relievingPressure - backPressure) / 6894.76;
-    double aInitial = QGpm / (38.0 * kd * kw * 1.0) * Math.sqrt(specificGravity / dp);
-
-    if (viscosity > 0.0 && aInitial > 0.0) {
-      double areaSi = aInitial * 6.4516e-4; // in2 to m2
-      double equivalentDiameter = Math.sqrt(4.0 * areaSi / Math.PI);
-      double velocity = volumeFlowRate / areaSi;
-      double reynolds = liquidDensity * velocity * equivalentDiameter / viscosity;
-      if (reynolds > 0 && reynolds < 100000) {
-        // API 520 viscosity correction: Kv = (0.9935 + 2.878/Re^0.5 + 342.75/Re^1.5)^(-1)
-        kv = 1.0 / (0.9935 + 2.878 / Math.sqrt(reynolds) + 342.75 / Math.pow(reynolds, 1.5));
-        kv = Math.max(kv, 0.2);
-        kv = Math.min(kv, 1.0);
-      }
-    }
+    double kv = liquidViscosityCorrection(volumeFlowRate, liquidDensity, viscosity,
+        QGpm / (38.0 * kd * kw) * Math.sqrt(specificGravity / dp));
 
     // Overpressure correction (Kp)
     double kp = 1.0;
@@ -819,23 +1161,77 @@ public final class ReliefValveSizing {
       kp = Math.min(kp, 1.0);
     }
 
-    double aIn2 = QGpm / (38.0 * kd * kw * kv * kp) * Math.sqrt(specificGravity / dp);
-    double aM2 = aIn2 * 6.4516e-4;
+    // Area without viscosity correction. It is linear in the flow, so n valves need 1/n of it each.
+    double inviscidAreaIn2 = QGpm / (38.0 * kd * kw * kp) * Math.sqrt(specificGravity / dp);
+    double aIn2 = inviscidAreaIn2 / kv;
+    double aM2 = aIn2 * M2_PER_IN2;
     double massFlowRate = volumeFlowRate * liquidDensity;
 
-    // Select standard orifice
-    String selectedOrifice = "T";
-    double selectedAreaIn2 = STANDARD_ORIFICE_AREAS_IN2[STANDARD_ORIFICE_AREAS_IN2.length - 1];
-    for (int i = 0; i < STANDARD_ORIFICE_AREAS_IN2.length; i++) {
-      if (STANDARD_ORIFICE_AREAS_IN2[i] >= aIn2) {
-        selectedOrifice = STANDARD_ORIFICE_LETTERS[i];
-        selectedAreaIn2 = STANDARD_ORIFICE_AREAS_IN2[i];
-        break;
-      }
-    }
+    OrificeSelection selection = selectLiquidOrifices(inviscidAreaIn2, kp, volumeFlowRate, liquidDensity, viscosity,
+        minimumNumberOfValves(aIn2));
 
-    return new LiquidPSVSizingResult(aM2, aIn2, massFlowRate, volumeFlowRate, selectedOrifice, selectedAreaIn2, kd, kw,
-        kv);
+    return new LiquidPSVSizingResult(aM2, aIn2, massFlowRate, volumeFlowRate, selection.getOrifice(),
+        selection.getAreaIn2(), kd, kw, kv, selection);
+  }
+
+  /**
+   * Calculates the API 520 viscosity correction factor from the Reynolds number in the orifice.
+   *
+   * @param volumeFlowRate flow through the orifice [m3/s]
+   * @param liquidDensity liquid density [kg/m3]
+   * @param viscosity dynamic viscosity [Pa*s], zero or less for no correction
+   * @param inviscidAreaIn2 orifice area for that flow without viscosity and overpressure correction [in2]
+   * @return correction factor Kv from 0.2 to 1
+   */
+  private static double liquidViscosityCorrection(double volumeFlowRate, double liquidDensity, double viscosity,
+      double inviscidAreaIn2) {
+    if (viscosity <= 0.0 || inviscidAreaIn2 <= 0.0) {
+      return 1.0;
+    }
+    double areaM2 = inviscidAreaIn2 * M2_PER_IN2;
+    double equivalentDiameter = Math.sqrt(4.0 * areaM2 / Math.PI);
+    double velocity = volumeFlowRate / areaM2;
+    double reynolds = liquidDensity * velocity * equivalentDiameter / viscosity;
+    if (reynolds <= 0 || reynolds >= 100000) {
+      return 1.0;
+    }
+    // API 520 viscosity correction: Kv = (0.9935 + 2.878/Re^0.5 + 342.75/Re^1.5)^(-1)
+    double kv = 1.0 / (0.9935 + 2.878 / Math.sqrt(reynolds) + 342.75 / Math.pow(reynolds, 1.5));
+    return Math.min(Math.max(kv, 0.2), 1.0);
+  }
+
+  /**
+   * Selects the orifice and number of valves for liquid service.
+   *
+   * <p>
+   * A smaller orifice has a lower Reynolds number and therefore a lower viscosity factor, so n valves for a viscous
+   * liquid need slightly more than 1/n of the area each. The viscosity factor is calculated again for the flow through
+   * one valve, and valves are added until the area of each valve is not above the largest standard orifice.
+   * </p>
+   *
+   * @param inviscidAreaIn2 area for the full flow without viscosity correction [in2]
+   * @param kp overpressure correction factor included in that area
+   * @param volumeFlowRate full volume flow [m3/s]
+   * @param liquidDensity liquid density [kg/m3]
+   * @param viscosity dynamic viscosity [Pa*s]
+   * @param firstNumberOfValves number of valves to try first
+   * @return orifice and number of valves
+   */
+  private static OrificeSelection selectLiquidOrifices(double inviscidAreaIn2, double kp, double volumeFlowRate,
+      double liquidDensity, double viscosity, int firstNumberOfValves) {
+    int numberOfValves = firstNumberOfValves;
+    while (numberOfValves <= MAX_PARALLEL_VALVES) {
+      double inviscidPerValveIn2 = inviscidAreaIn2 / numberOfValves;
+      double kv = liquidViscosityCorrection(volumeFlowRate / numberOfValves, liquidDensity, viscosity,
+          inviscidPerValveIn2 * kp);
+      double requiredPerValveIn2 = inviscidPerValveIn2 / kv;
+      if (minimumNumberOfValves(requiredPerValveIn2) == 1) {
+        return selectForValves(numberOfValves, requiredPerValveIn2);
+      }
+      numberOfValves++;
+    }
+    throw new IllegalArgumentException(
+        "Viscous relief demand needs more than " + MAX_PARALLEL_VALVES + " parallel valves. Check the input units.");
   }
 
   // ============================================================================

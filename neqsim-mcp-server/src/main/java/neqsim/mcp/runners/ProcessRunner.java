@@ -66,9 +66,8 @@ public class ProcessRunner {
    * reported for each.
    */
   private static final Map<String, String> SOLVED_PROCESS_PHASES = Map.of("VALVE_PRESSURE_RISE", "valvePressure",
-      "EJECTOR_BREAKDOWN", "ejectorPressure",
-      Validator.SINGLE_PHASE_PIPE_MODEL, "pipePhases", Validator.HX_TEMPERATURE_CROSS, "exchangerTemperatures",
-      Validator.PUMP_CAVITATION, "pumpSuction");
+      "EJECTOR_BREAKDOWN", "ejectorPressure", Validator.SINGLE_PHASE_PIPE_MODEL, "pipePhases",
+      Validator.HX_TEMPERATURE_CROSS, "exchangerTemperatures", Validator.PUMP_CAVITATION, "pumpSuction");
 
   /**
    * Private constructor — all methods are static.
@@ -435,6 +434,7 @@ public class ProcessRunner {
       }
       if (request.has("reliefCases")) {
         simObj.add("reliefCases", processReliefCases(request, process, null));
+        copyReliefWarnings(simObj);
       }
       attachProcessDesignData(simObj, process, request);
       if (request.has("includeDrawio") && request.get("includeDrawio").getAsBoolean()) {
@@ -670,6 +670,27 @@ public class ProcessRunner {
       results.add(ReliefRunner.fromProcess(area, definition));
     }
     return results;
+  }
+
+  /**
+   * Copies the warnings of the relief cases to the reply level, with the load stream or vessel in front.
+   *
+   * @param response process response that contains the relief cases
+   */
+  private static void copyReliefWarnings(JsonObject response) {
+    for (JsonElement element : response.getAsJsonArray("reliefCases")) {
+      JsonObject reliefCase = element.getAsJsonObject();
+      if (!reliefCase.has("warnings")) {
+        continue;
+      }
+      if (!response.has("warnings")) {
+        response.add("warnings", new JsonArray());
+      }
+      for (JsonElement warning : reliefCase.getAsJsonArray("warnings")) {
+        response.getAsJsonArray("warnings")
+            .add("Relief case " + reliefCase.get("source").getAsString() + ": " + warning.getAsString());
+      }
+    }
   }
 
   /**
@@ -1404,6 +1425,7 @@ public class ProcessRunner {
     }
     if (request.has("reliefCases")) {
       result.add("reliefCases", processReliefCases(request, null, buildResult.model));
+      copyReliefWarnings(result);
     }
     attachProcessModelDesignData(result, buildResult.model, JsonParser.parseString(normalizedJson).getAsJsonObject());
     if (request.has("includeDrawio") && request.get("includeDrawio").getAsBoolean()) {

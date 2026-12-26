@@ -238,4 +238,21 @@ public class OverpressureExtensionsTest {
     assertNotNull(findingsJson);
     assertTrue(findingsJson.contains("PASS") || findingsJson.contains("status"));
   }
+
+  /** A demand above the largest orifice stays not accepted, and the warning gives the number of valves. */
+  @Test
+  public void studyReportsNumberOfValvesForLargeDemand() {
+    ProtectedItem item = new ProtectedItem("V-600", 20.0).setReliefSetPressureBara(20.0).setBackPressureBara(1.0);
+    ReliefScenario twoPhase = new ReliefScenario.Builder("Two-phase fire", ReliefCause.FIRE)
+        .phase(ReliefPhase.TWO_PHASE).reliefRateKgPerS(1500.0).reliefTemperatureK(360.0).gasMassFraction(0.3)
+        .gasDensityKgPerM3(15.0).liquidDensityKgPerM3(600.0).latentHeatJPerKg(300000.0)
+        .liquidHeatCapacityJPerKgK(2400.0).build();
+    OverpressureStudyResult result = new OverpressureProtectionStudy(item).addScenario(twoPhase).evaluate();
+    int valves = (int) Math.ceil(result.getRequiredAreaIn2() / 26.0);
+    assertTrue(valves > 1);
+    assertFalse(result.isCapacityAdequate());
+    assertTrue(result.getSelectedOrificeCapacityKgPerS() < 1500.0);
+    assertTrue(result.getWarnings().get(0).contains(valves + " x " + result.getRecommendedOrifice()),
+        result.getWarnings().toString());
+  }
 }

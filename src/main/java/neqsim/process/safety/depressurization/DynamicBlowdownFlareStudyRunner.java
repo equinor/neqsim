@@ -197,6 +197,10 @@ public final class DynamicBlowdownFlareStudyRunner implements Serializable {
     map.put("recommendedOrifice", sizing.getRecommendedOrifice());
     map.put("selectedAreaM2", Double.valueOf(sizing.getSelectedArea()));
     map.put("selectedAreaIn2", Double.valueOf(sizing.getSelectedAreaIn2()));
+    map.put("numberOfValves", Integer.valueOf(sizing.getNumberOfValves()));
+    map.put("valveArrangement", sizing.getOrificeSelection().getArrangement());
+    map.put("singleOrificeAdequate", Boolean.valueOf(sizing.isSingleOrificeAdequate()));
+    map.put("massFlowCapacityPerValveKgPerS", Double.valueOf(sizing.getMassFlowCapacity()));
     map.put("backPressureFraction", Double.valueOf(sizing.getBackPressureFraction()));
     map.put("dischargeCoefficient", Double.valueOf(sizing.getDischargeCoefficient()));
     map.put("backPressureCorrectionFactor", Double.valueOf(sizing.getBackPressureCorrectionFactor()));

@@ -551,7 +551,7 @@ OverpressureStudyResult result = new OverpressureProtectionStudy(item)
 result.getGoverningScenario().getName();   // worst credible case
 result.getRequiredAreaIn2();               // API 526 required orifice area
 result.getRecommendedOrifice();            // orifice letter
-result.isCapacityAdequate();               // area-based adequacy
+result.isCapacityAdequate();               // false when one orifice is not enough; see getWarnings()
 result.getAcceptance().getAccumulationFraction();
 
 // 3. TR3001 compliance findings (PASS / FAIL / NEEDS_REVIEW)
