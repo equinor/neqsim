@@ -246,8 +246,10 @@ public final class OverpressureProtectionStudy implements Serializable {
     }
     return scenario.getPhase() == ReliefPhase.TWO_PHASE && positive(scenario.getReliefTemperatureK())
         && scenario.getGasMassFraction() >= 0.0 && scenario.getGasMassFraction() <= 1.0
-        && positive(scenario.getGasDensityKgPerM3()) && positive(scenario.getLiquidDensityKgPerM3())
-        && positive(scenario.getLatentHeatJPerKg()) && positive(scenario.getLiquidHeatCapacityJPerKgK());
+        && positive(scenario.getGasDensityKgPerM3())
+        && scenario.getLiquidDensityKgPerM3() > scenario.getGasDensityKgPerM3()
+        && Double.isFinite(scenario.getLiquidDensityKgPerM3()) && positive(scenario.getLatentHeatJPerKg())
+        && positive(scenario.getLiquidHeatCapacityJPerKgK());
   }
 
   /**

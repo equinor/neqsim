@@ -40,6 +40,7 @@ The public methods do not accept unit strings. Convert all inputs before calling
 | Gas or vapour required area | `calculateRequiredArea(...)` | `PSVSizingResult`, including required and selected areas |
 | Gas or vapour capacity | `calculateMassFlowCapacity(...)` | Capacity in kg/s |
 | Liquid required area | `calculateLiquidReliefArea(...)` | `LiquidPSVSizingResult` |
+| Two-phase nozzle flow, to check the area | `calculateTwoPhaseNozzle(...)` | `OmegaMethodNozzle` |
 | Two-phase required area | `calculateTwoPhaseReliefArea(...)` | Area in m² |
 | Wetted-surface fire heat input | `calculateAPI521FireHeatInput(...)` | Heat input in W |
 | Reseat pressure screening | `calculateBlowdownPressure(...)` | Pressure in Pa |
@@ -131,7 +132,7 @@ The current implementation gives approximately:
 | --- | ---: |
 | Gas required area and selected standard orifice | $6.74\times10^{-5}$ m²; D |
 | Liquid required area and selected standard orifice | $2.71\times10^{-4}$ m²; G |
-| Two-phase required area | $5.89\times10^{-5}$ m² |
+| Two-phase required area | $9.06\times10^{-4}$ m² |
 | Fire heat input for 80 m² with adequate drainage and prompt firefighting | 1570 kW |
 
 These values are regression examples for the stated inputs, not recommended design cases.
@@ -177,17 +178,51 @@ $K_v$, and overpressure correction before selecting a standard orifice.
 
 ## Two-phase omega-method screening
 
-The source defines the inlet mixture specific volume as
+The method is for gas and liquid together at boiling conditions at the valve inlet, or liquid exactly at its boiling
+point ($x=0$). Liquid below its boiling point needs another form of the omega method, which is not implemented.
 
-$$v_{\mathrm{mix}}=xv_g+(1-x)v_l$$
+The inlet specific volume is
 
-and evaluates
+$$v_0=xv_g+(1-x)v_l$$
 
-$$\omega=\frac{xv_g}{v_{\mathrm{mix}}}+\frac{c_{p,l}TP_0(v_g-v_l)^2}{h_{fg}^2v_{\mathrm{mix}}}$$
+and the expansion parameter is
+
+$$\omega=\frac{x(v_g-v_l)}{v_0}+\frac{c_{p,l}TP_0}{v_0}\left(\frac{v_g-v_l}{h_{fg}}\right)^2$$
 
 where $x$ is inlet gas mass fraction, $v_g$ and $v_l$ are gas and liquid specific volumes, $c_{p,l}$ is liquid heat
-capacity, $T$ is inlet temperature, $P_0$ is relieving pressure, and $h_{fg}$ is latent heat. The method then applies
-the implemented critical-ratio expression, back-pressure floor, mass-flux expression, and $K_d=0.85$.
+capacity, $T$ is inlet temperature, $P_0$ is relieving pressure, and $h_{fg}$ is latent heat. The first term is the gas
+already present, and the second is the gas that forms when liquid boils in the nozzle. $\omega$ is about 1 for gas and
+higher when liquid boils.
+
+The critical pressure ratio $\eta_c$ is the solution between 0 and 1 of
+
+$$\eta_c^2+(\omega^2-2\omega)(1-\eta_c)^2+2\omega^2\ln\eta_c+2\omega^2(1-\eta_c)=0$$
+
+It rises with $\omega$: 0.61 at 1, 0.69 at 2 and 0.85 at 10. With $\eta=\max(\eta_c,P_b/P_0)$ for back pressure $P_b$,
+the mass flux and the area are
+
+$$G=\frac{\sqrt{-2\left[\omega\ln\eta+(\omega-1)(1-\eta)\right]}}{\omega(1/\eta-1)+1}\sqrt{\frac{P_0}{v_0}},\qquad
+A=\frac{W}{K_dG}$$
+
+with mass flow $W$ and $K_d=0.85$. `calculateTwoPhaseNozzle(...)` takes the same inputs without the mass flow and gives
+$\omega$, the critical and the actual pressure ratio, the mass flux and whether the flow is critical (choked).
+
+Areas for 50 kg/s with $K_d=0.85$ and saturation properties from CoolProp. The last column is an independent check with
+isentropic equilibrium flow in CoolProp:
+
+| Fluid, relieving pressure | Gas, mass % | NeqSim, mm² | Isentropic flow, mm² |
+| --- | ---: | ---: | ---: |
+| Propane, 18 bara | 0.1 | 5972 | 5826 |
+| Propane, 18 bara | 50 | 9820 | 9229 |
+| n-Butane, 8 bara | 10 | 13435 | 13190 |
+| Water, 10 bara | 1 | 10274 | 10341 |
+| Water, 10 bara | 70 | 37078 | 34610 |
+| CO2, 50 bara | 5 | 2336 | 2097 |
+
+NeqSim 3.32.0 and earlier used a wrong critical ratio and the inlet density in the throat. The areas were 2 to 15 times
+too small. Recalculate every two-phase relief area from those versions.
+
+The linear expansion model is less accurate close to the critical point and for mixtures with a wide boiling range.
 
 The method returns only required area. It does not select an orifice, calculate fluid properties, establish the
 applicable two-phase scenario, or qualify homogeneous-equilibrium assumptions.

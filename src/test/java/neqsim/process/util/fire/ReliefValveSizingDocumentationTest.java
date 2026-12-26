@@ -24,7 +24,7 @@ public class ReliefValveSizingDocumentationTest {
     assertTrue(gasResult.getSelectedArea() >= gasResult.getRequiredArea());
     assertEquals(2.71130e-4, liquidResult.getRequiredAreaM2(), 1.0e-8);
     assertEquals("G", liquidResult.getRecommendedOrifice());
-    assertEquals(5.89135e-5, twoPhaseArea, 1.0e-9);
+    assertEquals(9.05532e-4, twoPhaseArea, 1.0e-9);
     assertEquals(1.57015e6, fireHeatInput, 10.0);
   }
 
