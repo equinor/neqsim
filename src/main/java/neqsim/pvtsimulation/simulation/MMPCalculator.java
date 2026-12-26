@@ -1,60 +1,81 @@
 package neqsim.pvtsimulation.simulation;
 
-import org.apache.commons.lang3.StringUtils;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
- * Minimum Miscibility Pressure (MMP) Calculator.
+ * Calculates the minimum miscibility pressure (MMP) for gas injection with the multiple mixing cell method.
  *
  * <p>
- * Calculates MMP for gas injection EOR processes using multiple methods:
- * <ul>
- * <li>Slim-tube simulation (reference method)</li>
- * <li>Key tie-line approach (analytical)</li>
- * <li>Rising bubble apparatus simulation</li>
- * </ul>
+ * Gas and oil are mixed again and again. Each pair of neighbouring cells is mixed and flashed, and the two equilibrium
+ * phases become new cells. The compositions then develop towards the tie lines of a displacement without dispersion.
+ * The shortest tie line controls the miscibility, and the MMP is the pressure where its length goes to zero. See Ahmadi
+ * and Johns, Multiple-Mixing-Cell Method for MMP Calculations, SPE Journal 16 (2011) 733-742.
+ * </p>
  *
  * <p>
- * MMP is defined as the pressure at which the oil recovery in a slim-tube experiment reaches a specified threshold
- * (typically 90-95% at 1.2 PV injected).
+ * Close to the MMP the cells need more and more contacts. Only pressures where the tie line has converged are used, and
+ * the square of its length, which is almost a straight line there, is extrapolated to zero. The answer is therefore the
+ * MMP without dispersion. A calculation with few contacts, and a slim tube with much dispersion, give a higher
+ * pressure. For some gases, for example rich gas and nitrogen, the tie line does not converge close enough to the MMP.
+ * The answer is then too high, and {@link #isUpperEstimate()} is true.
+ * </p>
+ *
+ * <p>
+ * Only gas and one liquid phase are considered. At low temperature, CO2 and oil can form two liquids, which this method
+ * does not see.
+ * </p>
  *
  * <p>
  * Example usage:
+ * </p>
  *
  * <pre>
  * MMPCalculator mmp = new MMPCalculator(reservoirOil, injectionGas);
- * mmp.setTemperature(100.0); // 100°C
- * mmp.setRecoveryThreshold(0.90); // 90% recovery
+ * mmp.setTemperature(100.0); // 100 °C
+ * mmp.setPressureRange(80.0, 500.0);
  * mmp.run();
- *
- * System.out.println("MMP: " + mmp.getMMP() + " bara");
- * System.out.println("Miscibility mechanism: " + mmp.getMiscibilityMechanism());
+ * double pressure = mmp.getMMP(); // NaN when the gas is not miscible below 500 bara
  * </pre>
  *
  * @author ESOL
+ * @version 2.0
  */
 public class MMPCalculator extends BasePVTsimulation {
 
   private static final Logger logger = LogManager.getLogger(MMPCalculator.class);
+  /** Relative change of the tie line, from half the contacts to all of them, where it has converged. */
+  private static final double TIE_LINE_TOLERANCE = 1.0e-2;
+  /** A shorter tie line is too close to a critical point to be calculated well. */
+  private static final double SHORTEST_USABLE_LENGTH = 0.12;
+  /** Converged tie lines must be found down to this length. The extrapolation is too long with a longer one. */
+  private static final double LONGEST_LAST_LENGTH = 0.25;
+  /** Relative width of the last pressure interval. The MMP is extrapolated from the points below it. */
+  private static final double PRESSURE_STEP = 0.02;
+  /** Smallest mole fraction, so that every component is present in every cell. */
+  private static final double SMALLEST_FRACTION = 1.0e-10;
 
   /**
    * Miscibility mechanism type.
    */
   public enum MiscibilityMechanism {
-    /** First-contact miscibility. */
+    /** All mixtures of gas and oil have one phase at the MMP. */
     FIRST_CONTACT,
-    /** Multi-contact miscibility through vaporizing drive. */
+    /** The tie line of the oil controls: the gas takes up components from the oil. */
     VAPORIZING,
-    /** Multi-contact miscibility through condensing drive. */
+    /** The tie line of the gas controls: the oil takes up components from the gas. */
     CONDENSING,
-    /** Combined condensing/vaporizing drive. */
+    /** A tie line between the gas and the oil controls. */
     COMBINED,
-    /** Not miscible at tested conditions. */
+    /** Not miscible in the pressure range. */
     IMMISCIBLE,
-    /** Not determined. */
+    /** Not calculated yet. */
     UNKNOWN
   }
 
@@ -62,29 +83,34 @@ public class MMPCalculator extends BasePVTsimulation {
    * Method for MMP calculation.
    */
   public enum CalculationMethod {
-    /** Slim-tube simulation. */
-    SLIM_TUBE,
-    /** Key tie-line method. */
+    /** Multiple mixing cells, the default. */
+    MIXING_CELL,
+    /** The shortest key tie line, which is found with the mixing cells. Same as {@link #MIXING_CELL}. */
     KEY_TIE_LINE,
-    /** Rising bubble simulation. */
+    /** Not available. */
+    SLIM_TUBE,
+    /** Not available. */
     RISING_BUBBLE
   }
 
-  private SystemInterface injectionGas;
+  private final SystemInterface injectionGas;
   private double temperature = 373.15; // K
-  private double recoveryThreshold = 0.90; // 90%
-  private double mmp = 0.0;
+  private double mmp = Double.NaN;
   private MiscibilityMechanism mechanism = MiscibilityMechanism.UNKNOWN;
-  private CalculationMethod method = CalculationMethod.SLIM_TUBE;
+  private CalculationMethod method = CalculationMethod.MIXING_CELL;
 
   private double[] pressures;
-  private double[] recoveries;
+  private double[] tieLineLengths;
   private int numberOfPressurePoints = 10;
   private double minPressure = 100.0; // bara
   private double maxPressure = 500.0; // bara
+  private int maximumContacts = 120;
+  private boolean upperEstimate;
 
-  private int slimTubeNodes = 100;
-  private double pvInjected = 1.2;
+  /** Fluid with all components of oil and gas, reused in each flash. */
+  private SystemInterface mixture;
+  private double[] oilComposition;
+  private double[] gasComposition;
 
   /**
    * Constructor for MMPCalculator.
@@ -108,20 +134,17 @@ public class MMPCalculator extends BasePVTsimulation {
   }
 
   /**
-   * Set oil recovery threshold for MMP determination.
-   *
-   * @param threshold Recovery threshold (0-1), default 0.90
-   */
-  public void setRecoveryThreshold(double threshold) {
-    this.recoveryThreshold = threshold;
-  }
-
-  /**
    * Set calculation method.
    *
    * @param method Calculation method
+   * @throws UnsupportedOperationException for the slim tube and the rising bubble. Earlier versions returned the lowest
+   * pressure of the range for them, whatever the fluids were.
    */
   public void setMethod(CalculationMethod method) {
+    if (method == CalculationMethod.SLIM_TUBE || method == CalculationMethod.RISING_BUBBLE) {
+      throw new UnsupportedOperationException(method + " is not available. Use MIXING_CELL, which finds the pressure "
+          + "that a slim tube test measures when dispersion is small");
+    }
     this.method = method;
   }
 
@@ -130,332 +153,369 @@ public class MMPCalculator extends BasePVTsimulation {
    *
    * @param minP Minimum pressure (bara)
    * @param maxP Maximum pressure (bara)
+   * @throws IllegalArgumentException if the range is not positive and rising
    */
   public void setPressureRange(double minP, double maxP) {
+    if (!(minP > 0.0 && maxP > minP && Double.isFinite(maxP))) {
+      throw new IllegalArgumentException(
+          "Use a pressure range with 0 < minimum < maximum, not " + minP + " to " + maxP);
+    }
     this.minPressure = minP;
     this.maxPressure = maxP;
   }
 
   /**
-   * Set number of pressure points for recovery curve.
+   * Set number of pressures where the search looks first.
    *
-   * @param n Number of points
+   * @param n Number of points, at least 3
+   * @throws IllegalArgumentException if there are too few points
    */
   public void setNumberOfPressurePoints(int n) {
+    if (n < 3) {
+      throw new IllegalArgumentException("Use at least 3 pressure points, not " + n);
+    }
     this.numberOfPressurePoints = n;
   }
 
   /**
-   * Set slim-tube simulation parameters.
+   * Set the highest number of times the cells are mixed. The number of flashes at each pressure grows with the square
+   * of it, but the mixing stops when the tie line has converged.
    *
-   * @param nodes Number of mixing cells
-   * @param pvInj Pore volumes injected
+   * @param contacts number of contacts, 120 by default
+   * @throws IllegalArgumentException if there are too few contacts for the compositions to develop
    */
-  public void setSlimTubeParameters(int nodes, double pvInj) {
-    this.slimTubeNodes = nodes;
-    this.pvInjected = pvInj;
+  public void setMaximumContacts(int contacts) {
+    if (contacts < 20) {
+      throw new IllegalArgumentException("Use at least 20 contacts, not " + contacts);
+    }
+    this.maximumContacts = contacts;
   }
 
+  /**
+   * Has no effect. The mixing cell method does not use a recovery.
+   *
+   * @param threshold not used
+   * @deprecated the MMP is where the shortest tie line goes to zero
+   */
+  @Deprecated
+  public void setRecoveryThreshold(double threshold) {
+    logger.warn("setRecoveryThreshold has no effect, the MMP does not come from a recovery");
+  }
+
+  /**
+   * Has no effect. The slim tube is not available.
+   *
+   * @param nodes not used
+   * @param pvInj not used
+   * @deprecated use {@link #setMaximumContacts(int)}
+   */
+  @Deprecated
+  public void setSlimTubeParameters(int nodes, double pvInj) {
+    logger.warn("setSlimTubeParameters has no effect, use setMaximumContacts");
+  }
+
+  /** {@inheritDoc} */
   @Override
   public void run() {
-    switch (method) {
-    case SLIM_TUBE:
-      runSlimTubeMethod();
-      break;
-    case KEY_TIE_LINE:
-      runKeyTieLineMethod();
-      break;
-    case RISING_BUBBLE:
-      runRisingBubbleMethod();
-      break;
+    prepareMixture();
+    upperEstimate = false;
+    List<double[]> points = findPoints(true);
+    if (points.size() < 3 || points.get(points.size() - 1)[1] > LONGEST_LAST_LENGTH) {
+      upperEstimate = true;
+      points = findPoints(false);
     }
+
+    if (points.size() < 3) {
+      logger.warn("Too few usable tie lines between {} and {} bara to estimate the MMP", minPressure, maxPressure);
+      mmp = Double.NaN;
+      upperEstimate = false;
+    } else {
+      double estimate = extrapolate(points);
+      mmp = estimate <= maxPressure ? estimate : Double.NaN;
+    }
+    pressures = new double[points.size()];
+    tieLineLengths = new double[points.size()];
+    for (int i = 0; i < points.size(); i++) {
+      pressures[i] = points.get(i)[0];
+      tieLineLengths[i] = points.get(i)[1];
+    }
+    mechanism = points.size() < 3 ? MiscibilityMechanism.UNKNOWN : findMechanism();
   }
 
   /**
-   * Run slim-tube simulation method.
+   * Finds pressures below the MMP with a usable tie line, up to the highest one.
+   *
+   * @param converged true to use only tie lines that have converged
+   * @return pressures and tie line lengths, in the order of rising pressure
    */
-  private void runSlimTubeMethod() {
-    pressures = new double[numberOfPressurePoints];
-    recoveries = new double[numberOfPressurePoints];
-
-    double dp = (maxPressure - minPressure) / (numberOfPressurePoints - 1);
-
-    for (int i = 0; i < numberOfPressurePoints; i++) {
-      double p = minPressure + i * dp;
-      pressures[i] = p;
-
-      // Run simplified slim-tube at this pressure
-      recoveries[i] = simulateSlimTubeRecovery(p);
-
-      logger.info(String.format("P = %.1f bara, Recovery = %.1f%%", p, recoveries[i] * 100));
+  private List<double[]> findPoints(boolean converged) {
+    List<double[]> points = new ArrayList<double[]>();
+    double step = (maxPressure - minPressure) / (numberOfPressurePoints - 1);
+    double lower = minPressure;
+    double upper = Double.NaN;
+    for (int i = 0; i < numberOfPressurePoints && Double.isNaN(upper); i++) {
+      double pressure = minPressure + i * step;
+      if (addPoint(points, pressure, converged)) {
+        lower = pressure;
+      } else {
+        upper = pressure;
+      }
     }
-
-    // Find MMP by interpolation
-    mmp = interpolateMMP(pressures, recoveries, recoveryThreshold);
-
-    // Determine mechanism
-    mechanism = determineMechanism();
+    while (upper - lower > PRESSURE_STEP * upper) {
+      double middle = 0.5 * (lower + upper);
+      if (addPoint(points, middle, converged)) {
+        lower = middle;
+      } else {
+        upper = middle;
+      }
+    }
+    return points;
   }
 
   /**
-   * Simplified slim-tube recovery simulation.
+   * Calculates the shortest tie line and adds it when it can be used.
+   *
+   * @param points points so far
+   * @param pressure pressure in bara, above the pressure of the last point
+   * @param converged true to accept only a tie line that has converged
+   * @return true when the point was added
    */
-  private double simulateSlimTubeRecovery(double pressure) {
-    // Initialize systems
-    SystemInterface oil = getThermoSystem().clone();
-    oil.setPressure(pressure);
-    oil.setTemperature(temperature);
-
-    SystemInterface gas = injectionGas.clone();
-    gas.setPressure(pressure);
-    gas.setTemperature(temperature);
-
-    ThermodynamicOperations oilOps = new ThermodynamicOperations(oil);
-    ThermodynamicOperations gasOps = new ThermodynamicOperations(gas);
-
-    try {
-      oilOps.TPflash();
-      gasOps.TPflash();
-    } catch (Exception e) {
-      logger.error("Flash failed at P = " + pressure, e);
-      return 0.0;
+  private boolean addPoint(List<double[]> points, double pressure, boolean converged) {
+    double[] tieLine = shortestTieLine(pressure);
+    double previous = points.isEmpty() ? Double.POSITIVE_INFINITY : points.get(points.size() - 1)[1];
+    boolean usable = tieLine[0] >= SHORTEST_USABLE_LENGTH && tieLine[0] < previous && !(converged && tieLine[3] == 0.0);
+    if (usable) {
+      points.add(new double[] {pressure, tieLine[0]});
     }
-
-    // Check for first-contact miscibility
-    if (oil.getNumberOfPhases() == 1 && gas.getNumberOfPhases() == 1) {
-      // Mix and check if single phase
-      SystemInterface mixture = oil.clone();
-      for (int i = 0; i < gas.getPhase(0).getNumberOfComponents(); i++) {
-        String compName = gas.getPhase(0).getComponent(i).getComponentName();
-        double moles = gas.getPhase(0).getComponent(i).getNumberOfMolesInPhase();
-        if (mixture.getPhase(0).hasComponent(compName)) {
-          mixture.addComponent(compName, moles);
-        }
-      }
-
-      mixture.setPressure(pressure);
-      mixture.setTemperature(temperature);
-      ThermodynamicOperations mixOps = new ThermodynamicOperations(mixture);
-      try {
-        mixOps.TPflash();
-      } catch (Exception e) {
-        logger.error("Mixture flash failed", e);
-      }
-
-      if (mixture.getNumberOfPhases() == 1) {
-        return 1.0; // First-contact miscible
-      }
-    }
-
-    // Simplified multi-contact calculation
-    // Based on mixing cell simulation
-    double oilInPlace = oil.getNumberOfMoles();
-    double oilRecovered = 0.0;
-
-    SystemInterface[] cells = new SystemInterface[slimTubeNodes];
-    for (int i = 0; i < slimTubeNodes; i++) {
-      cells[i] = oil.clone();
-    }
-
-    // Inject gas
-    int injectionSteps = (int) (pvInjected * slimTubeNodes);
-    double gasPerStep = gas.getNumberOfMoles() / slimTubeNodes;
-
-    for (int step = 0; step < injectionSteps; step++) {
-      // Inject into first cell
-      for (int i = 0; i < gas.getPhase(0).getNumberOfComponents(); i++) {
-        String compName = gas.getPhase(0).getComponent(i).getComponentName();
-        double moles = gasPerStep * gas.getPhase(0).getComponent(i).getx();
-        if (cells[0].getPhase(0).hasComponent(compName)) {
-          cells[0].addComponent(compName, moles);
-        }
-      }
-
-      // Flash each cell and transfer excess
-      for (int c = 0; c < slimTubeNodes; c++) {
-        cells[c].setPressure(pressure);
-        cells[c].setTemperature(temperature);
-        ThermodynamicOperations cellOps = new ThermodynamicOperations(cells[c]);
-        try {
-          cellOps.TPflash();
-        } catch (Exception e) {
-          // Continue
-        }
-
-        // Calculate equilibrium K-values and check miscibility
-        if (cells[c].getNumberOfPhases() > 1) {
-          // Produce gas from cell
-          if (c < slimTubeNodes - 1 && cells[c].hasPhaseType("gas")) {
-            SystemInterface gasPhase = cells[c].phaseToSystem("gas");
-            // Add gas to next cell
-            for (int i = 0; i < gasPhase.getPhase(0).getNumberOfComponents(); i++) {
-              String compName = gasPhase.getPhase(0).getComponent(i).getComponentName();
-              double moles = gasPhase.getPhase(0).getComponent(i).getNumberOfMolesInPhase() * 0.5;
-              if (cells[c + 1].getPhase(0).hasComponent(compName)) {
-                cells[c + 1].addComponent(compName, moles);
-              }
-            }
-            // Remove gas from current cell
-            cells[c] = cells[c].phaseToSystem("oil");
-          }
-        }
-      }
-
-      // Produce from last cell
-      if (cells[slimTubeNodes - 1].hasPhaseType("oil")) {
-        oilRecovered += cells[slimTubeNodes - 1].getPhase("oil").getNumberOfMolesInPhase() * 0.1;
-      }
-    }
-
-    double recovery = oilRecovered / oilInPlace;
-    return Math.min(1.0, Math.max(0.0, recovery));
+    return usable;
   }
 
   /**
-   * Interpolate MMP from recovery curve.
+   * Finds where the tie line length becomes zero, from a parabola through the square of three lengths: the last one,
+   * and those closest to 85 % and 70 % of its pressure.
+   *
+   * @param points at least three pressures and tie line lengths, in the order of rising pressure
+   * @return pressure in bara, or infinity when the length does not go to zero
    */
-  private double interpolateMMP(double[] p, double[] rec, double threshold) {
-    for (int i = 1; i < p.length; i++) {
-      if (rec[i] >= threshold && rec[i - 1] < threshold) {
-        // Linear interpolation
-        double slope = (p[i] - p[i - 1]) / (rec[i] - rec[i - 1]);
-        return p[i - 1] + slope * (threshold - rec[i - 1]);
-      }
+  private static double extrapolate(List<double[]> points) {
+    int last = points.size() - 1;
+    int middle = closest(points, 0.85 * points.get(last)[0], 1, last - 1);
+    int first = closest(points, 0.70 * points.get(last)[0], 0, middle - 1);
+    double[] p = {points.get(first)[0], points.get(middle)[0], points.get(last)[0]};
+    double[] square = {Math.pow(points.get(first)[1], 2), Math.pow(points.get(middle)[1], 2),
+        Math.pow(points.get(last)[1], 2)};
+    double slope = (square[2] - square[1]) / (p[2] - p[1]);
+    double curvature = (slope - (square[1] - square[0]) / (p[1] - p[0])) / (p[2] - p[0]);
+    // Around the last point: square = square[2] + b * x + curvature * x * x
+    double b = slope + curvature * (p[2] - p[1]);
+    if (!(b < 0.0)) {
+      return Double.POSITIVE_INFINITY;
     }
-
-    // Check if always above or below threshold
-    if (rec[0] >= threshold) {
-      return p[0]; // Miscible at lowest pressure
-    }
-    if (rec[rec.length - 1] < threshold) {
-      return Double.NaN; // Not miscible in range
-    }
-
-    return p[p.length - 1];
+    double root = b * b - 4.0 * curvature * square[2];
+    // A parabola that turns up before it reaches zero has its lowest point close to the answer.
+    return p[2] + (root < 0.0 ? -b / (2.0 * curvature) : 2.0 * square[2] / (-b + Math.sqrt(root)));
   }
 
   /**
-   * Determine miscibility mechanism from tie-line analysis.
+   * Finds the point closest to a pressure.
+   *
+   * @param points pressures and tie line lengths
+   * @param pressure pressure in bara
+   * @param from first index
+   * @param to last index
+   * @return index
    */
-  private MiscibilityMechanism determineMechanism() {
-    if (Double.isNaN(mmp)) {
-      return MiscibilityMechanism.IMMISCIBLE;
+  private static int closest(List<double[]> points, double pressure, int from, int to) {
+    int best = from;
+    for (int i = from + 1; i <= to; i++) {
+      if (Math.abs(points.get(i)[0] - pressure) < Math.abs(points.get(best)[0] - pressure)) {
+        best = i;
+      }
     }
+    return best;
+  }
 
-    // Simplified mechanism detection based on recovery curve shape
-    // A more rigorous implementation would use tie-line analysis
+  /**
+   * Makes a fluid with all components of the oil and the gas, and the two compositions in it.
+   *
+   * @throws IllegalArgumentException if the gas has a petroleum fraction that the oil does not have
+   */
+  private void prepareMixture() {
+    mixture = getThermoSystem().clone();
+    boolean added = false;
+    for (int i = 0; i < injectionGas.getNumberOfComponents(); i++) {
+      ComponentInterface component = injectionGas.getPhase(0).getComponent(i);
+      if (component.getNumberOfmoles() <= 0.0 || mixture.getPhase(0).hasComponent(component.getComponentName())) {
+        continue;
+      }
+      if (component.isIsTBPfraction() || component.isIsPlusFraction()) {
+        throw new IllegalArgumentException("The gas has the fraction '" + component.getComponentName()
+            + "', which the oil does not have. Add it to the oil with a very small amount");
+      }
+      mixture.addComponent(component.getComponentName(), SMALLEST_FRACTION * mixture.getTotalNumberOfMoles());
+      added = true;
+    }
+    if (added) {
+      mixture.setMixingRule(mixture.getMixingRule().getValue());
+    }
+    mixture.setMultiPhaseCheck(false);
+    mixture.setTemperature(temperature);
+    oilComposition = compositionOf(getThermoSystem());
+    gasComposition = compositionOf(injectionGas);
+  }
 
-    // Check for first-contact miscibility at MMP
-    double recoveryAtMMP = 0;
-    for (int i = 0; i < pressures.length - 1; i++) {
-      if (pressures[i] <= mmp && pressures[i + 1] >= mmp) {
-        double frac = (mmp - pressures[i]) / (pressures[i + 1] - pressures[i]);
-        recoveryAtMMP = recoveries[i] + frac * (recoveries[i + 1] - recoveries[i]);
+  /**
+   * Gets the composition of a fluid in the order of the mixture.
+   *
+   * @param fluid oil or gas
+   * @return mole fractions
+   */
+  private double[] compositionOf(SystemInterface fluid) {
+    double[] fractions = new double[mixture.getNumberOfComponents()];
+    SystemInterface initialized = fluid.clone();
+    initialized.init(0);
+    double[] source = initialized.getMolarComposition();
+    for (int i = 0; i < fractions.length; i++) {
+      String name = mixture.getPhase(0).getComponent(i).getComponentName();
+      for (int j = 0; j < source.length; j++) {
+        if (name.equals(fluid.getPhase(0).getComponent(j).getComponentName())) {
+          fractions[i] = source[j];
+        }
+      }
+    }
+    return fractions;
+  }
+
+  /**
+   * Mixes the cells until the shortest tie line has converged.
+   *
+   * @param pressure pressure in bara
+   * @return length of the shortest tie line, of the one next to the gas and of the one next to the oil, and 1 when the
+   * first has converged or 0 when it has not. The lengths are NaN when no mixture has two phases
+   */
+  private double[] shortestTieLine(double pressure) {
+    List<double[]> cells = new ArrayList<double[]>();
+    cells.add(gasComposition);
+    cells.add(oilComposition);
+    double[] lengths = new double[maximumContacts + 1];
+    double[] result = {Double.NaN, Double.NaN, Double.NaN, 0.0};
+    for (int contact = 1; contact <= maximumContacts; contact++) {
+      List<double[]> next = new ArrayList<double[]>();
+      next.add(gasComposition);
+      double shortest = Double.NaN;
+      double nextToGas = Double.NaN;
+      double nextToOil = Double.NaN;
+      for (int i = 0; i + 1 < cells.size(); i += 2) {
+        double[] mixed = new double[oilComposition.length];
+        for (int j = 0; j < mixed.length; j++) {
+          mixed[j] = 0.5 * (cells.get(i)[j] + cells.get(i + 1)[j]);
+        }
+        double[][] phases = flash(mixed, pressure);
+        // The gas moves ahead towards the oil, and the liquid stays behind to meet fresh gas.
+        next.add(phases[1]);
+        next.add(phases[0]);
+        double sum = 0.0;
+        for (int j = 0; j < mixed.length; j++) {
+          sum += Math.pow(phases[0][j] - phases[1][j], 2);
+        }
+        if (sum > 0.0) {
+          double length = Math.sqrt(sum);
+          shortest = Double.isNaN(shortest) ? length : Math.min(shortest, length);
+          nextToGas = Double.isNaN(nextToGas) ? length : nextToGas;
+          nextToOil = length;
+        }
+      }
+      next.add(oilComposition);
+      cells = next;
+      lengths[contact] = shortest;
+      if (contact >= 20 && contact % 2 == 0
+          && Math.abs(lengths[contact / 2] - shortest) < TIE_LINE_TOLERANCE * shortest) {
+        logger.debug("{} bara: shortest tie line {} after {} contacts", pressure, shortest, contact);
+        return new double[] {shortest, nextToGas, nextToOil, 1.0};
+      }
+      result = new double[] {shortest, nextToGas, nextToOil, 0.0};
+      // The tie line gets shorter with more contacts, so a short one will not become usable.
+      if (contact >= 40 && !(shortest >= SHORTEST_USABLE_LENGTH)) {
         break;
       }
     }
-
-    if (recoveryAtMMP > 0.99) {
-      return MiscibilityMechanism.FIRST_CONTACT;
-    }
-
-    // Check curve shape for mechanism
-    // Vaporizing: recovery increases slowly then rapidly
-    // Condensing: recovery increases rapidly at lower pressures
-
-    double lowPRecovery = recoveries[1];
-    double midPRecovery = recoveries[numberOfPressurePoints / 2];
-
-    if (lowPRecovery < 0.3 && midPRecovery < 0.6) {
-      return MiscibilityMechanism.VAPORIZING;
-    } else if (lowPRecovery > 0.5) {
-      return MiscibilityMechanism.CONDENSING;
-    } else {
-      return MiscibilityMechanism.COMBINED;
-    }
+    return result;
   }
 
   /**
-   * Run key tie-line method (analytical approach).
+   * Flashes one mixture.
+   *
+   * @param composition mole fractions
+   * @param pressure pressure in bara
+   * @return composition of the gas and of the liquid, which are the same object when there is one phase
    */
-  private void runKeyTieLineMethod() {
-    // Key tie-line method finds pressure where key tie-line length → 0
-    // This is a simplified implementation
-
-    double pLow = minPressure;
-    double pHigh = maxPressure;
-    double tolerance = 0.5; // bara
-
-    while (pHigh - pLow > tolerance) {
-      double pMid = (pLow + pHigh) / 2.0;
-      double tieLineLength = calculateKeyTieLineLength(pMid);
-
-      if (tieLineLength < 0.01) {
-        pHigh = pMid;
-      } else {
-        pLow = pMid;
-      }
+  private double[][] flash(double[] composition, double pressure) {
+    double[] feed = new double[composition.length];
+    for (int i = 0; i < feed.length; i++) {
+      feed[i] = Math.max(composition[i], SMALLEST_FRACTION);
     }
-
-    mmp = (pLow + pHigh) / 2.0;
-    mechanism = MiscibilityMechanism.COMBINED;
-  }
-
-  /**
-   * Calculate key tie-line length at given pressure.
-   */
-  private double calculateKeyTieLineLength(double pressure) {
-    // Mix oil and gas at 50:50 and flash
-    SystemInterface mixture = getThermoSystem().clone();
+    mixture.setMolarComposition(feed);
     mixture.setPressure(pressure);
     mixture.setTemperature(temperature);
-
-    // Add injection gas
-    for (int i = 0; i < injectionGas.getPhase(0).getNumberOfComponents(); i++) {
-      String compName = injectionGas.getPhase(0).getComponent(i).getComponentName();
-      double moles = injectionGas.getPhase(0).getComponent(i).getNumberOfMolesInPhase();
-      if (mixture.getPhase(0).hasComponent(compName)) {
-        mixture.addComponent(compName, moles);
-      }
+    mixture.init(0);
+    new ThermodynamicOperations(mixture).TPflash();
+    if (mixture.getNumberOfPhases() < 2) {
+      return new double[][] {composition, composition};
     }
-
-    ThermodynamicOperations ops = new ThermodynamicOperations(mixture);
-    try {
-      ops.TPflash();
-    } catch (Exception e) {
-      return 1.0;
-    }
-
-    if (mixture.getNumberOfPhases() == 1) {
-      return 0.0; // Single phase = miscible
-    }
-
-    // Calculate tie-line length (sum of squared K-value deviations)
-    double length = 0.0;
-    for (int i = 0; i < mixture.getPhase(0).getNumberOfComponents(); i++) {
-      double yi = mixture.getPhase(0).getComponent(i).getx();
-      double xi = mixture.getPhase(1).getComponent(i).getx();
-      length += Math.pow(yi - xi, 2);
-    }
-
-    return Math.sqrt(length);
+    mixture.init(1);
+    int gas = mixture.getPhase(0).getDensity() < mixture.getPhase(1).getDensity() ? 0 : 1;
+    return new double[][] {mixture.getPhase(gas).getMolarComposition(),
+        mixture.getPhase(1 - gas).getMolarComposition()};
   }
 
   /**
-   * Run rising bubble simulation method.
+   * Finds the miscibility mechanism from the position of the shortest tie line just below the MMP.
+   *
+   * @return mechanism
    */
-  private void runRisingBubbleMethod() {
-    // Simplified: similar to slim-tube but with different geometry
-    runSlimTubeMethod();
+  private MiscibilityMechanism findMechanism() {
+    if (Double.isNaN(mmp)) {
+      return MiscibilityMechanism.IMMISCIBLE;
+    }
+    boolean firstContact = true;
+    for (double share = 0.05; share < 0.96 && firstContact; share += 0.05) {
+      double[] mixed = new double[oilComposition.length];
+      for (int i = 0; i < mixed.length; i++) {
+        mixed[i] = share * gasComposition[i] + (1.0 - share) * oilComposition[i];
+      }
+      double[][] phases = flash(mixed, 1.01 * mmp);
+      firstContact = phases[0] == phases[1];
+    }
+    if (firstContact) {
+      return MiscibilityMechanism.FIRST_CONTACT;
+    }
+    if (pressures.length == 0) {
+      return MiscibilityMechanism.UNKNOWN;
+    }
+    double[] tieLines = shortestTieLine(pressures[pressures.length - 1]);
+    if (tieLines[2] < 1.02 * tieLines[0]) {
+      return MiscibilityMechanism.VAPORIZING;
+    }
+    return tieLines[1] < 1.02 * tieLines[0] ? MiscibilityMechanism.CONDENSING : MiscibilityMechanism.COMBINED;
   }
 
   /**
    * Get calculated MMP.
    *
-   * @return MMP in bara
+   * @return MMP in bara, or NaN when the MMP cannot be determined in the pressure range
    */
   public double getMMP() {
     return mmp;
+  }
+
+  /**
+   * Tells if the MMP is only an upper estimate. The real pressure is then lower, because the tie line needs more
+   * contacts to converge close to the MMP. Use {@link #setMaximumContacts(int)} for a better answer.
+   *
+   * @return true when the tie line did not converge close to the MMP
+   */
+  public boolean isUpperEstimate() {
+    return upperEstimate;
   }
 
   /**
@@ -468,9 +528,9 @@ public class MMPCalculator extends BasePVTsimulation {
   }
 
   /**
-   * Get pressure points used in calculation.
+   * Get the pressures below the MMP where the tie line was calculated.
    *
-   * @return Array of pressures (bara)
+   * @return Array of pressures (bara), or null before the calculation
    */
   @Override
   public double[] getPressures() {
@@ -478,12 +538,23 @@ public class MMPCalculator extends BasePVTsimulation {
   }
 
   /**
-   * Get recovery at each pressure point.
+   * Get the length of the shortest tie line at each pressure of {@link #getPressures()}.
    *
-   * @return Array of recoveries (0-1)
+   * @return lengths, which go to zero at the MMP, or null before the calculation
    */
+  public double[] getTieLineLengths() {
+    return tieLineLengths;
+  }
+
+  /**
+   * Not available, because the method does not calculate a recovery.
+   *
+   * @return null
+   * @deprecated use {@link #getTieLineLengths()}
+   */
+  @Deprecated
   public double[] getRecoveries() {
-    return recoveries;
+    return null;
   }
 
   /**
@@ -494,28 +565,24 @@ public class MMPCalculator extends BasePVTsimulation {
   public String generateReport() {
     StringBuilder sb = new StringBuilder();
     sb.append("=== MMP Calculation Results ===\n\n");
-
-    sb.append(String.format("Temperature: %.1f °C\n", temperature - 273.15));
-    sb.append(String.format("Method: %s\n", method));
-    sb.append(String.format("Recovery Threshold: %.0f%%\n", recoveryThreshold * 100));
-    sb.append("\n");
-
+    sb.append(String.format(Locale.ROOT, "Temperature: %.1f °C\n", temperature - 273.15));
+    sb.append(String.format("Method: %s, up to %d contacts\n\n", method, maximumContacts));
     if (!Double.isNaN(mmp)) {
-      sb.append(String.format("MMP: %.1f bara (%.1f psia)\n", mmp, mmp * 14.5038));
+      sb.append(String.format(Locale.ROOT, "MMP: %s%.1f bara (%.1f psia)\n", upperEstimate ? "below " : "", mmp,
+          mmp * 14.5038));
+    } else if (mechanism == MiscibilityMechanism.UNKNOWN) {
+      sb.append("MMP: insufficient tie lines in the pressure range\n");
     } else {
-      sb.append("MMP: Not achieved in pressure range\n");
+      sb.append(String.format(Locale.ROOT, "MMP: not reached below %.1f bara\n", maxPressure));
     }
     sb.append(String.format("Miscibility Mechanism: %s\n", mechanism));
-
-    if (pressures != null && recoveries != null) {
-      sb.append("\nRecovery Curve:\n");
-      sb.append(String.format("%-12s %-12s\n", "P (bara)", "Recovery (%)"));
-      sb.append(StringUtils.repeat("-", 25) + "\n");
+    if (pressures != null) {
+      sb.append("\nShortest tie line, which is zero at the MMP:\n");
+      sb.append(String.format("%-12s %-12s\n", "P (bara)", "Length"));
       for (int i = 0; i < pressures.length; i++) {
-        sb.append(String.format("%-12.1f %-12.1f\n", pressures[i], recoveries[i] * 100));
+        sb.append(String.format(Locale.ROOT, "%-12.1f %-12.4f\n", pressures[i], tieLineLengths[i]));
       }
     }
-
     return sb.toString();
   }
 }
