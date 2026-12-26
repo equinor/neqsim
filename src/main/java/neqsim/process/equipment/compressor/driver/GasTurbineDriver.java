@@ -30,6 +30,17 @@ package neqsim.process.equipment.compressor.driver;
  * </p>
  *
  * <p>
+ * <strong>Part Load</strong>
+ * </p>
+ * <p>
+ * The fuel of a gas turbine is close to a straight line in load: about 20% of the full load fuel when idling, and the
+ * rest follows the load. The efficiency is therefore the design efficiency divided by (0.8 + 0.2 / load). The heat rate
+ * is 1.07, 1.20 and 1.47 times the full load value at 75, 50 and 30% load. Use {@link #setEfficiencyCurve} for a vendor
+ * curve. For fuel and CO2 studies with ambient temperature, use
+ * {@code neqsim.process.equipment.powergeneration.gasturbine.GasTurbineUnit}.
+ * </p>
+ *
+ * <p>
  * <strong>Example Usage</strong>
  * </p>
  *
@@ -39,7 +50,7 @@ package neqsim.process.equipment.compressor.driver;
  * driver.setAltitude(500); // 500m elevation
  *
  * double availablePower = driver.getAvailablePower(7500); // ~8200 kW after derating
- * double fuelRate = driver.getFuelConsumption(8000, 7500); // kg/hr or kW thermal
+ * double fuelRate = driver.getFuelConsumption(8000, 7500); // kg/hr
  * </pre>
  *
  * @author NeqSim Development Team
@@ -71,8 +82,14 @@ public class GasTurbineDriver extends DriverCurveBase {
   /** Speed turndown capability (minimum speed as fraction of rated). */
   private double speedTurndown = 0.7;
 
-  /** Part-load efficiency curve coefficients. */
-  private double[] efficiencyCoeffs = {0.1, 0.6, 0.3}; // a + b*x + c*x^2
+  /** Fuel at no load, as a fraction of the fuel at full load. */
+  private static final double IDLE_FUEL_FRACTION = 0.2;
+
+  /** Highest load the model accepts, as a fraction of the available power. */
+  private static final double MAX_LOAD_FRACTION = 1.2;
+
+  /** Coefficients of a part-load curve from the user, a + b*x + c*x^2. Null when the straight fuel line is used. */
+  private double[] efficiencyCoeffs = null;
 
   /**
    * Default constructor.
@@ -137,23 +154,37 @@ public class GasTurbineDriver extends DriverCurveBase {
     return deratedPower * speedFactor;
   }
 
-  /** {@inheritDoc} */
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * Gives zero for a machine that does not run: speed outside the range, no load, or load above 120% of the available
+   * power.
+   * </p>
+   */
   @Override
   public double getEfficiency(double speed, double loadFraction) {
     if (speed < minSpeed || speed > maxSpeed) {
       return 0.0;
     }
-    if (loadFraction <= 0 || loadFraction > 1.2) {
+    if (loadFraction <= 0 || loadFraction > MAX_LOAD_FRACTION) {
       return 0.0;
     }
+    return designEfficiency * Math.min(1.0, partLoadFactor(loadFraction));
+  }
 
-    // Part-load efficiency drops significantly
-    // Typical curve: efficiency = design_eff * (a + b*load + c*load^2)
-    double x = loadFraction;
-    double loadFactor = efficiencyCoeffs[0] + efficiencyCoeffs[1] * x + efficiencyCoeffs[2] * x * x;
-    loadFactor = Math.min(1.0, loadFactor);
-
-    return designEfficiency * loadFactor;
+  /**
+   * Calculates the efficiency relative to full load.
+   *
+   * @param load load as fraction of available power, above zero
+   * @return efficiency divided by the design efficiency
+   */
+  private double partLoadFactor(double load) {
+    if (efficiencyCoeffs != null) {
+      return efficiencyCoeffs[0] + efficiencyCoeffs[1] * load + efficiencyCoeffs[2] * load * load;
+    }
+    // Relative fuel is idle + (1 - idle) * load. Relative efficiency is load divided by relative fuel.
+    return load / (IDLE_FUEL_FRACTION + (1.0 - IDLE_FUEL_FRACTION) * load);
   }
 
   /** {@inheritDoc} */
@@ -178,19 +209,34 @@ public class GasTurbineDriver extends DriverCurveBase {
     return Math.max(0.1, tempDerate * altDerate);
   }
 
-  /** {@inheritDoc} */
+  /**
+   * Gets the fuel gas consumption.
+   *
+   * @param powerOutput power output in kW
+   * @param speed operating speed in RPM
+   * @return fuel in kg/hr, zero when the power or the speed is zero
+   * @throws IllegalArgumentException if the turbine can not give the power at this speed, which is above 120% of the
+   * available power or outside the speed range
+   * @throws IllegalStateException if the part-load curve gives no efficiency at this load
+   */
   @Override
   public double getFuelConsumption(double powerOutput, double speed) {
-    if (powerOutput <= 0 || speed < minSpeed || speed > maxSpeed) {
+    if (powerOutput <= 0.0 || speed == 0.0) {
       return 0.0;
     }
 
+    // Zero fuel would look like a stopped machine, so a point the turbine can not reach is an error.
     double availablePower = getAvailablePower(speed);
     double loadFraction = powerOutput / availablePower;
+    if (!(loadFraction <= MAX_LOAD_FRACTION)) {
+      throw new IllegalArgumentException("Gas turbine can not give " + powerOutput + " kW at " + speed
+          + " RPM. Available power is " + availablePower + " kW, the load limit is " + MAX_LOAD_FRACTION
+          + " times that, and the speed range is " + minSpeed + " to " + maxSpeed + " RPM.");
+    }
     double efficiency = getEfficiency(speed, loadFraction);
-
-    if (efficiency <= 0) {
-      return 0.0;
+    if (!(efficiency > 0.0)) {
+      throw new IllegalStateException("Gas turbine efficiency is " + efficiency + " at load " + loadFraction
+          + ". Check the design efficiency and the coefficients in setEfficiencyCurve.");
     }
 
     // Power input = Power output / efficiency
@@ -324,11 +370,11 @@ public class GasTurbineDriver extends DriverCurveBase {
   }
 
   /**
-   * Sets the part-load efficiency curve coefficients.
+   * Sets the coefficients of a part-load efficiency curve. It replaces the straight fuel line.
    *
    * <p>
    * The efficiency at part load is calculated as: design_eff * (a + b*load + c*load^2) where load is the load fraction
-   * (0-1).
+   * (0-1). Efficiency above the design efficiency is not used.
    * </p>
    *
    * @param a constant term
