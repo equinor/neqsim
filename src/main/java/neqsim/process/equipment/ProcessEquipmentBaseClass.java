@@ -707,6 +707,11 @@ public abstract class ProcessEquipmentBaseClass extends SimulationBaseClass
    * equipment type.
    * </p>
    *
+   * <p>
+   * A stopped compressor, pump, heater or cooler reports zero power or zero duty, and {@link #isActive()} is false. The
+   * outlet stream has the inlet temperature. A stopped compressor or pump still gives it the specified outlet pressure.
+   * </p>
+   *
    * @param minimumFlow low-flow bypass threshold in kg/hr
    */
   @Override
