@@ -15,8 +15,10 @@ import neqsim.process.equipment.pipeline.AcousticLiftCheckValve;
 import neqsim.process.equipment.pipeline.AcousticValveBoundary;
 import neqsim.process.equipment.pipeline.AcousticPumpBoundary;
 import neqsim.process.equipment.stream.Stream;
+import neqsim.thermo.phase.StateOfMatter;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
+import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermo.system.SystemSrkEos;
 
 /**
@@ -84,6 +86,7 @@ public final class WaterHammerStudy {
     pipe.run(id);
     pipe.resetEnvelopes();
     double[] initialCellPressure = pipe.getCellPressureProfile();
+    checkSoundSpeed(input, pipe, feed, warnings);
 
     double initialOutletPressureBar = last(pipe.getPressureProfile("bar"));
     double initialVelocity = last(pipe.getVelocityProfile());
@@ -363,10 +366,18 @@ public final class WaterHammerStudy {
     String model = getString(input, "model", "SRK").toUpperCase(Locale.ROOT);
 
     SystemInterface fluid;
-    if ("PR".equals(model)) {
-      fluid = new SystemPrEos(273.15 + temperatureC, pressureBara);
-    } else {
+    switch (model) {
+    case "SRK":
       fluid = new SystemSrkEos(273.15 + temperatureC, pressureBara);
+      break;
+    case "PR":
+      fluid = new SystemPrEos(273.15 + temperatureC, pressureBara);
+      break;
+    case "CPA":
+      fluid = new SystemSrkCPAstatoil(273.15 + temperatureC, pressureBara);
+      break;
+    default:
+      throw new IllegalArgumentException("Unknown model " + model + ". Use SRK, PR or CPA");
     }
 
     JsonObject components = getObject(input, "components", "composition");
@@ -378,8 +389,57 @@ public final class WaterHammerStudy {
       }
     }
     fluid.createDatabase(true);
-    fluid.setMixingRule("classic");
+    if ("CPA".equals(model)) {
+      fluid.setMixingRule(10);
+    } else {
+      fluid.setMixingRule("classic");
+    }
     return fluid;
+  }
+
+  /**
+   * Reads the wave speed of the input.
+   *
+   * @param input parsed JSON input
+   * @return wave speed in m/s, NaN when it is not given
+   */
+  private static double readWaveSpeed(JsonObject input) {
+    return getDoubleAny(getObject(input, "pipe", "pipeline"),
+        getDoubleAny(input, Double.NaN, "waveSpeed_m_s", "waveSpeed"), "waveSpeed_m_s", "waveSpeed");
+  }
+
+  /**
+   * Tells whether the input has a wave speed.
+   *
+   * @param input parsed JSON input
+   * @return true when it is given
+   */
+  private static boolean hasWaveSpeed(JsonObject input) {
+    return !Double.isNaN(readWaveSpeed(input));
+  }
+
+  /**
+   * Warns when the sound speed of a liquid comes from an equation of state, which is not made for it.
+   *
+   * @param input parsed JSON input
+   * @param pipe initialized pipe
+   * @param feed feed stream
+   * @param warnings list to extend
+   */
+  private static void checkSoundSpeed(JsonObject input, WaterHammerPipe pipe, Stream feed, List<String> warnings) {
+    if (hasWaveSpeed(input) || WaterHammerPipe.REFERENCE_WATER.equals(pipe.getSoundSpeedSource())
+        || !StateOfMatter.isLiquid(feed.getThermoSystem().getPhase(0).getType())) {
+      return;
+    }
+    double speed = pipe.getFluidSoundSpeed();
+    String advice = " Give pipe.waveSpeed_m_s from a measurement or a liquid correlation.";
+    if (speed < 900.0 || speed > 1700.0) {
+      warnings.add("The liquid sound speed from the equation of state is " + Math.round(speed)
+          + " m/s, outside the usual 900 to 1700 m/s. Surge pressure is proportional to it." + advice);
+    } else {
+      warnings.add("The liquid sound speed is from the equation of state. For propane to n-decane it is up to 22 % too "
+          + "low, and then the surge is too low too." + advice);
+    }
   }
 
   /**
@@ -424,9 +484,8 @@ public final class WaterHammerStudy {
     pipe.setNumberOfNodes((int) Math
         .round(getDoubleAny(pipeInput, getDoubleAny(input, 80.0, "numberOfNodes", "nodes"), "numberOfNodes", "nodes")));
     pipe.setCourantNumber(getDoubleAny(pipeInput, getDoubleAny(input, 0.9, "courantNumber"), "courantNumber"));
-    double waveSpeed = getDoubleAny(pipeInput, getDoubleAny(input, Double.NaN, "waveSpeed_m_s", "waveSpeed"),
-        "waveSpeed_m_s", "waveSpeed");
-    if (!Double.isNaN(waveSpeed)) {
+    double waveSpeed = readWaveSpeed(input);
+    if (hasWaveSpeed(input)) {
       pipe.setWaveSpeed(waveSpeed);
     }
     pipe.setUpstreamBoundary(getString(input, "upstreamBoundary", "RESERVOIR"));
@@ -720,6 +779,10 @@ public final class WaterHammerStudy {
     key.addProperty("pressureSurge_bar", surgeBar);
     key.addProperty("joukowskySurgeEstimate_bar", joukowskyBar);
     key.addProperty("waveSpeed_m_s", pipe.getWaveSpeed());
+    key.addProperty("fluidSoundSpeed_m_s", pipe.getFluidSoundSpeed());
+    key.addProperty("fluidSoundSpeedSource", pipe.getSoundSpeedSource());
+    key.addProperty("waveSpeedSource",
+        hasWaveSpeed(input) ? "input" : "fluid sound speed and elasticity of the pipe wall");
     key.addProperty("waveRoundTripTime_s", pipe.getWaveRoundTripTime());
     key.addProperty("maxStableTimeStep_s", pipe.getMaxStableTimeStep());
     key.addProperty("timeStepUsed_s", timeStep);

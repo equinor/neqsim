@@ -453,7 +453,7 @@ The wave speed includes pipe elasticity using the **Korteweg-Joukowsky formula**
 $$c = \frac{c_{fluid}}{\sqrt{1 + \frac{K \cdot D}{E \cdot e}}}$$
 
 Where:
-- $c_{fluid}$ = speed of sound in fluid (from NeqSim thermodynamics)
+- $c_{fluid}$ = speed of sound in fluid (IAPWS-IF97 for liquid water, else the equation of state)
 - K = fluid bulk modulus = ρc²
 - D = pipe diameter
 - E = pipe elastic modulus (default: 200 GPa for steel)
@@ -465,6 +465,12 @@ pipe.setPipeElasticModulus(200e9);  // Steel
 pipe.setWallThickness(0.01);        // 10 mm
 double waveSpeed = pipe.getWaveSpeed();  // After run()
 ```
+
+For liquid with at least 99 mol% water, the sound speed comes from IAPWS-IF97, whatever equation of
+state the stream has. SRK gives 3559 m/s for water at 19 °C and 46 bara, and the right value is 1487 m/s.
+Other liquids use the equation of state. For propane to n-decane at 19 and 60 °C, SRK gives 4 to 22 % too
+low sound speed (compared with CoolProp 8.0.0), so the surge is too low as well. Set the wave speed for them.
+The density is that of the stream. `getSoundSpeedSource()` tells which source is used.
 
 ### Joukowsky Pressure Surge
 

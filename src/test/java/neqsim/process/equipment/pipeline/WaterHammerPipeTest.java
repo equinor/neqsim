@@ -9,6 +9,11 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import neqsim.process.operations.WaterHammerStudy;
 import neqsim.process.equipment.EquipmentFactory;
 import neqsim.process.equipment.pipeline.WaterHammerPipe.BoundaryType;
 import neqsim.process.equipment.stream.Stream;
@@ -46,10 +51,9 @@ public class WaterHammerPipeTest {
     pipe.setNumberOfNodes(50);
     pipe.run(id);
 
-    // Check wave speed is positive and reasonable
-    // Note: SRK EOS may give different values than pure water correlations
-    double waveSpeed = pipe.getWaveSpeed();
-    assertTrue(waveSpeed > 100 && waveSpeed < 5000, "Wave speed should be positive and reasonable, got: " + waveSpeed);
+    // Water at 25 C and 10 bara: 1498 m/s and 997.5 kg/m3 (IAPWS), and 10 mm steel
+    double expected = 1498.0 / Math.sqrt(1.0 + 997.5 * 1498.0 * 1498.0 * 0.2 / (200.0e9 * 0.01));
+    assertEquals(expected, pipe.getWaveSpeed(), 3.0);
 
     // Check pressure profile exists
     double[] pressures = pipe.getPressureProfile();
@@ -316,6 +320,45 @@ public class WaterHammerPipeTest {
     // But we can't easily test this without knowing the pure fluid speed
     // Just verify the speed is calculated
     assertTrue(effectiveSpeed > 100, "Wave speed should be at least 100 m/s");
+  }
+
+  /**
+   * The water example of NeqSim-Colab issue 641, with 2503 m/s and 26.1 bar surge from SRK. IF97 and the elasticity of
+   * the pipe give 1370.9 m/s.
+   *
+   * @param model equation of state
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"SRK", "PR", "CPA"})
+  void waterUsesTheReferenceSoundSpeed(String model) {
+    JsonObject reply = JsonParser.parseString(WaterHammerStudy.run(study(model, "water"))).getAsJsonObject();
+    assertEquals("success", reply.get("status").getAsString(), reply.toString());
+    JsonObject key = reply.getAsJsonObject("keyResults");
+    assertEquals(1370.9, key.get("waveSpeed_m_s").getAsDouble(), 2.0);
+    assertEquals(1487.4, key.get("fluidSoundSpeed_m_s").getAsDouble(), 1.0);
+    assertEquals(WaterHammerPipe.REFERENCE_WATER, key.get("fluidSoundSpeedSource").getAsString());
+    assertEquals(14.7, key.get("pressureSurge_bar").getAsDouble(), 0.5);
+  }
+
+  @Test
+  void liquidSoundSpeedFromTheEquationOfStateGivesAWarning() {
+    assertTrue(WaterHammerStudy.run(study("SRK", "n-heptane")).contains("The liquid sound speed is from the equation"));
+    assertTrue(WaterHammerStudy.run(study("SRK", "propane")).contains("outside the usual 900 to 1700 m/s"));
+    assertTrue(WaterHammerStudy.run(study("IDEAL", "water")).contains("Unknown model IDEAL"));
+  }
+
+  /**
+   * Writes the shipped example for a liquid.
+   *
+   * @param model equation of state
+   * @param component liquid
+   * @return study input
+   */
+  private static String study(String model, String component) {
+    return "{model:'" + model + "',temperature_C:19,pressure_bara:46,components:{'" + component + "':1.0},"
+        + "flowRate:{value:118000,unit:'kg/hr'},pipe:{length_m:1200,diameter_m:0.2032,wallThickness_m:0.0127,"
+        + "roughness_m:4.6e-5,elevation_m:8,numberOfNodes:80},eventSchedule:[{type:'VALVE_CLOSURE',startTime_s:0.1,"
+        + "duration_s:0.15,startOpening:1.0,endOpening:0.0}],simulationTime_s:4.0}";
   }
 
   @Test
