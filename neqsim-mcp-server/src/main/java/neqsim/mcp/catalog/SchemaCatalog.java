@@ -2877,10 +2877,15 @@ public final class SchemaCatalog {
     properties.put("breakthroughFraction", numberProp("Outlet/inlet fraction defining breakthrough; default 0.05"));
     properties.put("temperature_K", numberProp("Temperature [K] (electrolyte equilibrium analyses)"));
     properties.put("components", objectProp("Component amounts in mol incl. water and ions (equilibrium analyses)"));
-    properties.put("mineral", stringProp("COMPSALT mineral name, e.g. CaSO4 (electrolyteScaleEquilibrium)"));
+    properties.put("mineral",
+        stringProp("COMPSALT mineral name: CaCO3, CaSO4_A (anhydrite), CaSO4_G (gypsum), BaSO4, SrSO4, NaCl "
+            + "(electrolyteScaleEquilibrium)"));
     properties.put("minerals", stringArraySchema("Mineral names (electrolyteMultiScaleEquilibrium)"));
-    properties.put("model", enumProp("Electrolyte model", Arrays.asList("pitzer", "cpa")));
-    properties.put("dataset", stringProp("Pitzer parameter dataset selector; default phreeqc-ca-mg-cl-so4"));
+    properties.put("model",
+        enumProp("Electrolyte model; default pitzer", neqsim.mcp.runners.ChemistryRunner.SCALE_MODELS));
+    properties.put("dataset",
+        enumProp("Pitzer parameters for the equilibrium analyses. Default phreeqc-scale-sulfate for a water with Ba or "
+            + "Sr, otherwise phreeqc-catalog", neqsim.mcp.runners.ChemistryRunner.SCALE_DATASETS));
     properties.put("validationTarget", stringProp("Qualification target name (pitzerQualification)"));
     schema.put("properties", properties);
     schema.put("required", Collections.singletonList("analysis"));

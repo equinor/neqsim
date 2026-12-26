@@ -432,4 +432,80 @@ class ChemistryRunnerTest {
 
     assertEquals(first, second);
   }
+
+  private static JsonObject scale(String extra, String mineral, double temperature, String components) {
+    return JsonParser.parseString(ChemistryRunner.run("{\"analysis\":\"electrolyteScaleEquilibrium\"," + extra
+        + "\"temperature_K\":" + temperature + ",\"pressure_bara\":1.01325,\"mineral\":\"" + mineral
+        + "\",\"components\":{\"water\":55.508," + components + "}}")).getAsJsonObject();
+  }
+
+  /**
+   * NeqSim-Colab issue 805: calcite in four waters. The range is from PHREEQC with phreeqc.dat and pitzer.dat.
+   */
+  @Test
+  void calciteFollowsPhreeqc() {
+    Object[][] waters = {{298.15, 0.05, 0.002, 0.002, 2.0, 3.0, 0.05, 0.07},
+        {298.15, 1.0, 0.01, 0.01, 6.7, 11.8, 1.0, 1.2}, {333.15, 1.0, 0.01, 0.01, 6.5, 24.0, 1.5, 1.8},
+        {363.15, 2.0, 0.05, 0.02, 48.0, 306.0, 7.3, 7.6}};
+    for (Object[] water : waters) {
+      double sodium = (Double) water[1];
+      double calcium = (Double) water[2];
+      double bicarbonate = (Double) water[3];
+      String components = "\"Na+\":" + sodium + ",\"Ca++\":" + calcium + ",\"HCO3-\":" + bicarbonate + ",\"Cl-\":"
+          + (sodium + 2.0 * calcium - bicarbonate);
+      JsonObject data = scale("", "CaCO3", (Double) water[0], components).getAsJsonObject("data");
+      double ratio = data.get("initialSaturationRatio").getAsDouble();
+      double millimoles = 1000.0 * data.get("precipitatedMoles_mol").getAsDouble();
+      assertTrue(ratio > (Double) water[4] && ratio < (Double) water[5], "ratio " + ratio + " for " + components);
+      assertTrue(millimoles > (Double) water[6] && millimoles < (Double) water[7], millimoles + " for " + components);
+      assertEquals(1.0, data.get("finalSaturationRatio").getAsDouble(), 1.0e-5);
+      assertTrue(data.get("finalPH").getAsDouble() < data.get("initialPH").getAsDouble());
+      assertEquals(0.0, data.getAsJsonObject("aqueousPhaseState").get("chargeResidual_molPerKgWater").getAsDouble(),
+          1.0e-9);
+    }
+    JsonObject cpa = scale("\"model\":\"electrolyte-cpa\",", "CaCO3", 298.15,
+        "\"Na+\":1.0,\"Ca++\":0.01,\"HCO3-\":0.01,\"Cl-\":1.01").getAsJsonObject("data");
+    assertEquals(12.9, cpa.get("initialSaturationRatio").getAsDouble(), 1.0);
+  }
+
+  /**
+   * The default settings work for a water without magnesium, and for barite. Both Pitzer sets give the same anhydrite.
+   */
+  @Test
+  void defaultSettingsNeedNoExtraIons() {
+    String water = "\"Na+\":1.0,\"Ca++\":0.1,\"Cl-\":1.0,\"SO4--\":0.1";
+    JsonObject first = scale("", "CaSO4_A", 353.15, water);
+    assertEquals("success", first.get("status").getAsString(), first.toString());
+    double grams = first.getAsJsonObject("data").get("precipitatedMass_g").getAsDouble();
+    assertTrue(grams > 0.0);
+    assertEquals(grams, scale("\"dataset\":\"phreeqc-ca-mg-cl-so4\",", "CaSO4_A", 353.15, water).getAsJsonObject("data")
+        .get("precipitatedMass_g").getAsDouble(), 0.01 * grams);
+    JsonObject barite = scale("", "BaSO4", 298.15, "\"Na+\":1.0,\"Ba++\":0.001,\"Cl-\":1.0,\"SO4--\":0.001");
+    assertEquals("success", barite.get("status").getAsString(), barite.toString());
+    assertEquals(0.23, barite.getAsJsonObject("data").get("precipitatedMass_g").getAsDouble(), 0.02);
+  }
+
+  /** Electrolyte CPA shows halite that does not form, so the answer is not passed. Pitzer gives no halite. */
+  @Test
+  void saltyWaterWithCpaGivesAWarning() {
+    String brine = "\"Na+\":6.1,\"Cl-\":6.1";
+    JsonObject cpa = scale("\"model\":\"electrolyte-cpa\",", "NaCl", 363.15, brine);
+    assertEquals("warning", cpa.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertTrue(cpa.getAsJsonArray("warnings").toString().contains("Use model pitzer"));
+    assertFalse(scale("", "NaCl", 363.15, brine).getAsJsonObject("data").get("precipitatedSolid").getAsBoolean());
+  }
+
+  /** Each model and each parameter set in the schema is accepted by the tool. */
+  @Test
+  void schemaOnlyOffersNamesThatWork() {
+    JsonObject properties = JsonParser.parseString(neqsim.mcp.catalog.SchemaCatalog.chemistryInputSchema())
+        .getAsJsonObject().getAsJsonObject("properties");
+    for (String field : new String[] {"model", "dataset"}) {
+      for (com.google.gson.JsonElement name : properties.getAsJsonObject(field).getAsJsonArray("enum")) {
+        JsonObject result = scale("\"" + field + "\":\"" + name.getAsString() + "\",", "CaSO4_A", 353.15,
+            "\"Na+\":1.0,\"Ca++\":0.1,\"Cl-\":1.0,\"SO4--\":0.1");
+        assertEquals("success", result.get("status").getAsString(), name + ": " + result);
+      }
+    }
+  }
 }
