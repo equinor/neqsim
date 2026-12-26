@@ -119,8 +119,10 @@ for (FieldConcept concept : Arrays.asList(tieback, platform)) {
 System.out.println(FieldDevelopmentWorkflow.generateComparisonReport(cases));
 ```
 
-`BatchConceptRunner` gives scores for cost, technology and emissions. Its score does not use production or value, so do
-not use it alone to recommend a concept.
+`BatchConceptRunner` gives scores for value, technology and emissions. Give it prices, so that the economic score uses net
+present value before tax: `new BatchConceptRunner(new ConceptEvaluator().setPrices(0.30, 75.0))` (USD/Sm3 gas, USD/bbl
+oil). Without prices the score uses cost per produced barrel of oil equivalent. Concepts without wells, rate or volume
+are not ranked, see `getNotRankedResults()`. For a decision, compare after-tax values from `FieldDevelopmentWorkflow`.
 
 ### Physically Coupled Lifetime Comparison
 

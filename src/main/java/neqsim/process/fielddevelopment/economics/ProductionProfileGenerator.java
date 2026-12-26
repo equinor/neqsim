@@ -706,30 +706,8 @@ public class ProductionProfileGenerator implements Serializable {
     if (reservoir == null) {
       return Double.POSITIVE_INFINITY;
     }
-    double recoverable = reservoir.getRecoverableResourceEstimate();
-    String unit = reservoir.getResourceUnit() == null ? "" : reservoir.getResourceUnit();
-    if (gasProfile) {
-      if (unit.equalsIgnoreCase("GSm3")) {
-        return recoverable * 1.0e9;
-      }
-      if (unit.equalsIgnoreCase("MSm3")) {
-        return recoverable * 1.0e6;
-      }
-      if (unit.equalsIgnoreCase("MMboe")) {
-        return recoverable * 1.0e6 * 6000.0;
-      }
-      return recoverable;
-    }
-    if (unit.equalsIgnoreCase("MMbbl")) {
-      return recoverable * 1.0e6;
-    }
-    if (unit.equalsIgnoreCase("MSm3")) {
-      return recoverable * 1.0e6 * 6.28981;
-    }
-    if (unit.equalsIgnoreCase("MMboe")) {
-      return recoverable * 1.0e6;
-    }
-    return recoverable;
+    double recoverable = gasProfile ? reservoir.getRecoverableGasSm3() : reservoir.getRecoverableOilBarrels();
+    return Double.isNaN(recoverable) ? reservoir.getRecoverableResourceEstimate() : recoverable;
   }
 
   /**
