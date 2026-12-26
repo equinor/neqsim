@@ -149,10 +149,8 @@ public class FlashRunner {
     for (Map.Entry<String, JsonElement> entry : componentsJson.entrySet()) {
       String name = entry.getKey();
       if (!ComponentQuery.isValid(name)) {
-        String suggestion = ComponentQuery.closestMatch(name);
-        return errorJson("UNKNOWN_COMPONENT",
-            "Unknown component: '" + name + "'" + (suggestion != null ? ". Did you mean '" + suggestion + "'?" : ""),
-            "Use ComponentQuery.search() to find valid component names");
+        return errorJson("UNKNOWN_COMPONENT", ComponentQuery.unknownMessage(name),
+            "Use searchComponents to find valid component names");
       }
       components.put(name, entry.getValue().getAsDouble());
     }
@@ -699,11 +697,8 @@ public class FlashRunner {
     }
     for (Map.Entry<String, Double> entry : components.entrySet()) {
       if (!ComponentQuery.isValid(entry.getKey())) {
-        String suggestion = ComponentQuery.closestMatch(entry.getKey());
-        return typedError("UNKNOWN_COMPONENT",
-            "Unknown component: '" + entry.getKey() + "'"
-                + (suggestion != null ? ". Did you mean '" + suggestion + "'?" : ""),
-            "Use ComponentQuery.search() to find valid component names");
+        return typedError("UNKNOWN_COMPONENT", ComponentQuery.unknownMessage(entry.getKey()),
+            "Use searchComponents to find valid component names");
       }
     }
 

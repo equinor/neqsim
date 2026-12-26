@@ -1,12 +1,14 @@
 package neqsim.mcp.runners;
 
-import java.io.BufferedReader;
-import java.io.InputStream;
-import java.io.InputStreamReader;
+import java.sql.ResultSet;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.google.gson.Gson;
@@ -14,6 +16,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import neqsim.thermo.component.ComponentNameResolver;
+import neqsim.util.database.NeqSimDataBase;
 
 /**
  * Queries the NeqSim component database for MCP and API integration.
@@ -24,9 +27,9 @@ import neqsim.thermo.component.ComponentNameResolver;
  * </p>
  *
  * <p>
- * Component names are loaded once from the resource file {@code neqsim_component_names.txt} and cached in memory.
- * Explicit aliases are resolved through the same {@link ComponentNameResolver} used by the thermodynamic engine. For
- * richer property queries, the H2 database (COMP table) is used.
+ * Component names are loaded once from the COMP table of the NeqSim database and cached in memory. Rows without usable
+ * critical data are left out, see {@link #unknownMessage(String)}. Explicit aliases are resolved through the same
+ * {@link ComponentNameResolver} used by the thermodynamic engine.
  * </p>
  *
  * @author Even Solbraa
@@ -42,6 +45,20 @@ public final class ComponentQuery {
 
   /** Cached list of all component names in lower case for matching. */
   private static volatile List<String> cachedNamesLower;
+
+  /** CAS numbers of the usable components. */
+  private static volatile Map<String, String> casToName;
+
+  /** CAS numbers of the components that are left out, by name. */
+  private static volatile Map<String, String> unusableToCas;
+
+  /** Critical temperature in °C of rows that never got a real value. */
+  private static final double PLACEHOLDER_TC = 318.8;
+
+  /**
+   * Rows with a real name but critical data of another substance, for example 358 °C for NO, where -93 °C is right.
+   */
+  private static final Set<String> WRONG_CRITICAL_DATA = Set.of("NO", "HNO3", "H2SO4", "NaNO2");
 
   /**
    * Private constructor to prevent instantiation.
@@ -151,7 +168,12 @@ public final class ComponentQuery {
   }
 
   /**
-   * Finds the closest matching component name for a possibly misspelled input using edit distance.
+   * Finds the component that a possibly misspelled name stands for.
+   *
+   * <p>
+   * Only spelling mistakes are corrected. A short formula never gets a suggestion, because SO2 and CO2 are different
+   * substances although only one letter differs.
+   * </p>
    *
    * @param name the possibly misspelled name
    * @return the closest valid component name, or null if no reasonable match
@@ -170,23 +192,58 @@ public final class ComponentQuery {
       return resolved;
     }
 
-    // Find closest by Levenshtein distance
-    int bestDist = Integer.MAX_VALUE;
-    String bestMatch = null;
+    String unusable = findUnusable(name);
+    if (unusable != null) {
+      return casToName.get(unusableToCas.get(unusable));
+    }
 
+    // One wrong letter in a formula is another substance, and so is another number.
+    if (inputLower.length() <= 4) {
+      return null;
+    }
+    String digits = inputLower.replaceAll("\\D", "");
+    int bestDist = inputLower.length() <= 8 ? 2 : 3;
+    String bestMatch = null;
     for (int i = 0; i < cachedNamesLower.size(); i++) {
-      int dist = levenshteinDistance(inputLower, cachedNamesLower.get(i));
-      if (dist < bestDist) {
+      String candidate = cachedNamesLower.get(i);
+      int dist = levenshteinDistance(inputLower, candidate);
+      if (dist < bestDist && digits.equals(candidate.replaceAll("\\D", ""))) {
         bestDist = dist;
         bestMatch = cachedNames.get(i);
       }
     }
+    return bestMatch;
+  }
 
-    // Only suggest if the distance is reasonable (less than half the input length)
-    if (bestMatch != null && bestDist <= Math.max(3, inputLower.length() / 2)) {
-      return bestMatch;
+  /**
+   * Finds a database row that is left out because its critical data can not be used.
+   *
+   * @param name component name
+   * @return database name, or null
+   */
+  private static String findUnusable(String name) {
+    for (String candidate : unusableToCas.keySet()) {
+      if (candidate.equalsIgnoreCase(name.trim())) {
+        return candidate;
+      }
     }
     return null;
+  }
+
+  /**
+   * Explains why a component can not be used.
+   *
+   * @param name component name that {@link #isValid(String)} refuses
+   * @return message with a suggestion when there is a safe one
+   */
+  public static String unknownMessage(String name) {
+    ensureLoaded();
+    String suggestion = closestMatch(name);
+    if (name != null && findUnusable(name) != null) {
+      return "Component '" + name + "' has no usable critical data in the NeqSim database"
+          + (suggestion == null ? "" : ". Use '" + suggestion + "' for the same substance");
+    }
+    return "Unknown component: '" + name + "'" + (suggestion == null ? "" : ". Did you mean '" + suggestion + "'?");
   }
 
   /**
@@ -209,9 +266,8 @@ public final class ComponentQuery {
     String resolved = resolveKnownName(trimmed);
     if (resolved == null) {
       String suggestion = closestMatch(trimmed);
-      String fix = suggestion != null ? "Did you mean '" + suggestion + "'?"
-          : "Use search() to find valid component names";
-      return errorJson("UNKNOWN_COMPONENT", "Component '" + trimmed + "' not found", fix);
+      return errorJson("UNKNOWN_COMPONENT", unknownMessage(trimmed),
+          suggestion == null ? "Use searchComponents to find valid names" : "Did you mean '" + suggestion + "'?");
     }
 
     // Query the H2 database for component properties
@@ -246,9 +302,7 @@ public final class ComponentQuery {
     }
   }
 
-  /**
-   * Loads component names from the resource file if not already cached.
-   */
+  /** Loads the usable component names from the database if they are not already cached. */
   private static void ensureLoaded() {
     if (cachedNames != null) {
       return;
@@ -259,57 +313,40 @@ public final class ComponentQuery {
       }
       List<String> names = new ArrayList<>();
       List<String> namesLower = new ArrayList<>();
-
-      try (InputStream is = ComponentQuery.class.getClassLoader().getResourceAsStream("neqsim_component_names.txt")) {
-        if (is == null) {
-          logger.warn("neqsim_component_names.txt not found, falling back to database");
-          loadFromDatabase(names, namesLower);
-        } else {
-          BufferedReader reader = new BufferedReader(new InputStreamReader(is, "UTF-8"));
-          String line;
-          boolean headerSkipped = false;
-          while ((line = reader.readLine()) != null) {
-            String trimmed = line.trim();
-            if (!headerSkipped) {
-              headerSkipped = true;
-              if ("NAME".equalsIgnoreCase(trimmed)) {
-                continue; // Skip header row
-              }
-            }
-            if (!trimmed.isEmpty()) {
-              names.add(trimmed);
-              namesLower.add(trimmed.toLowerCase(Locale.ENGLISH));
+      Map<String, String> usable = new HashMap<>();
+      Map<String, String> unusable = new LinkedHashMap<>();
+      try (NeqSimDataBase database = new NeqSimDataBase();
+          ResultSet rows = database
+              .getResultSet("SELECT NAME, CASNUMBER, COMPTYPE, TC, PC, MOLARMASS FROM comp ORDER BY ID")) {
+        while (rows.next()) {
+          String name = rows.getString("NAME").trim();
+          String cas = String.valueOf(rows.getString("CASNUMBER")).trim();
+          double criticalTemperature = safeDouble(rows.getString("TC"));
+          if (name.isEmpty() || !name.chars().allMatch(character -> character < 128)) {
+            continue;
+          }
+          boolean placeholder = "0".equals(rows.getString("COMPTYPE"))
+              && Math.abs(criticalTemperature - PLACEHOLDER_TC) < 1.0e-6;
+          if (placeholder || WRONG_CRITICAL_DATA.contains(name) || safeDouble(rows.getString("PC")) <= 0.0
+              || safeDouble(rows.getString("MOLARMASS")) <= 0.0) {
+            unusable.put(name, cas);
+          } else {
+            names.add(name);
+            namesLower.add(name.toLowerCase(Locale.ENGLISH));
+            // Ions can share the CAS number of the neutral component, but are not the same substance.
+            if (!"ion".equalsIgnoreCase(rows.getString("COMPTYPE")) && !"0".equals(rows.getString("COMPTYPE"))
+                && !name.endsWith("-") && !name.endsWith("+")) {
+              usable.putIfAbsent(cas, name);
             }
           }
         }
       } catch (Exception ex) {
-        logger.error("Error loading component names from resource", ex);
-        loadFromDatabase(names, namesLower);
+        throw new IllegalStateException("The component names could not be read from the NeqSim database", ex);
       }
-
+      casToName = usable;
+      unusableToCas = unusable;
       cachedNamesLower = namesLower;
       cachedNames = names;
-    }
-  }
-
-  /**
-   * Loads component names from the H2 database as a fallback.
-   *
-   * @param names list to populate with component names
-   * @param namesLower list to populate with lower-case names
-   */
-  private static void loadFromDatabase(List<String> names, List<String> namesLower) {
-    try {
-      String[] dbNames = neqsim.util.database.NeqSimDataBase.getComponentNames();
-      for (String n : dbNames) {
-        String trimmed = n.trim();
-        if (!trimmed.isEmpty()) {
-          names.add(trimmed);
-          namesLower.add(trimmed.toLowerCase(Locale.ENGLISH));
-        }
-      }
-    } catch (Exception ex) {
-      logger.error("Error loading component names from database", ex);
     }
   }
 

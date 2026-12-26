@@ -975,10 +975,8 @@ public class Validator {
 
       // Validate component name
       if (!ComponentQuery.isValid(name)) {
-        String suggestion = ComponentQuery.closestMatch(name);
-        String hint = suggestion == null ? "" : ". Did you mean '" + suggestion + "'?";
-        String msg = "Unknown component: '" + name + "'" + hint;
-        issues.add(Issue.error("UNKNOWN_COMPONENT", msg, "Use ComponentQuery.search() to find valid component names"));
+        issues.add(Issue.error("UNKNOWN_COMPONENT", ComponentQuery.unknownMessage(name),
+            "Use searchComponents to find valid component names"));
       }
 
       // Validate value
