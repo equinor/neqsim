@@ -25,11 +25,8 @@ import neqsim.process.mechanicaldesign.designstandards.LetDownSoundPower;
  * </pre>
  *
  * <p>
- * where W is mass flow in lb/s and T is in degrees Rankine (the original imperial form). SI inputs are converted
- * internally. <b>Note:</b> Equinor TR1951 v7.03 section 7.2 equation (a) uses W in kg/s and T in K with the same
- * constant 126.1, which gives about 9.9 dB lower PWL than this imperial conversion; use
- * {@link #screenTr1951(String, double, double, double, double, double, double, double, boolean, double)} for TR1951
- * compliance. The allowable design-line PWL is:
+ * where W is mass flow in kg/s and T is in K. This is the form in the Energy Institute guideline and in Equinor TR1951
+ * v7.03 section 7.2 equation (a), and both screening methods of this class use it. The allowable design-line PWL is:
  * </p>
  *
  * <pre>
@@ -49,17 +46,6 @@ public class AcousticInducedVibrationScreening implements Serializable {
 
   private static final long serialVersionUID = 1L;
 
-  /** Mass-flow conversion factor, kg/s to lb/s. */
-  private static final double KG_PER_S_TO_LB_PER_S = 2.2046226218;
-  /** Temperature conversion factor, Kelvin to degrees Rankine. */
-  private static final double KELVIN_TO_RANKINE = 1.8;
-  /** Additive constant in the Carucci &amp; Mueller PWL correlation, dB. */
-  private static final double PWL_CONSTANT = 126.1;
-  /** Intercept of the Carucci &amp; Mueller design-line allowable PWL, dB. */
-  private static final double DESIGN_LINE_INTERCEPT = 173.6;
-  /** Slope of the Carucci &amp; Mueller design-line allowable PWL, dB per unit D/t. */
-  private static final double DESIGN_LINE_SLOPE = 0.125;
-
   private AcousticInducedVibrationScreening() {
     // utility class
   }
@@ -71,7 +57,7 @@ public class AcousticInducedVibrationScreening implements Serializable {
    * @param massFlow gas mass flow, kg/s (must be &gt; 0)
    * @param upstreamPressure upstream absolute pressure P1, bara (must be &gt; 0)
    * @param downstreamPressure downstream absolute pressure P2, bara (must be &ge; 0 and &lt; P1)
-   * @param temperature downstream temperature, K (must be &gt; 0)
+   * @param temperature gas temperature upstream of the device, K (must be &gt; 0)
    * @param molecularWeight gas molecular weight, g/mol (must be &gt; 0)
    * @param outsideDiameter pipe OD, m (must be &gt; 0)
    * @param wallThickness pipe wall thickness, m (must be &gt; 0)
@@ -99,21 +85,16 @@ public class AcousticInducedVibrationScreening implements Serializable {
       throw new IllegalArgumentException("outsideDiameter and wallThickness must be positive");
     }
 
-    double pressureDropRatio = (upstreamPressure - downstreamPressure) / upstreamPressure;
-    double flowLbPerSec = massFlow * KG_PER_S_TO_LB_PER_S;
-    double tempRankine = temperature * KELVIN_TO_RANKINE;
     double dOverT = outsideDiameter / wallThickness;
-
-    double argument = Math.pow(pressureDropRatio, 3.6) * flowLbPerSec * flowLbPerSec
-        * Math.pow(tempRankine / molecularWeight, 1.2);
-    double pwlDb = 10.0 * Math.log10(argument) + PWL_CONSTANT;
-    double allowablePwlDb = DESIGN_LINE_INTERCEPT - DESIGN_LINE_SLOPE * dOverT;
+    double pwlDb = LetDownSoundPower.level(massFlow, upstreamPressure, downstreamPressure, temperature,
+        molecularWeight);
+    double allowablePwlDb = LetDownSoundPower.acceptanceLevel(outsideDiameter, wallThickness);
     double marginDb = pwlDb - allowablePwlDb;
 
     Map<String, Double> factors = new LinkedHashMap<String, Double>();
-    factors.put("pressureDropRatio", pressureDropRatio);
-    factors.put("massFlow_lbPerSec", flowLbPerSec);
-    factors.put("temperature_rankine", tempRankine);
+    factors.put("pressureDropRatio", (upstreamPressure - downstreamPressure) / upstreamPressure);
+    factors.put("massFlow_kgPerSec", massFlow);
+    factors.put("temperature_K", temperature);
     factors.put("DoverT", dOverT);
     factors.put("pwl_dB", pwlDb);
     factors.put("allowablePwl_dB", allowablePwlDb);
@@ -132,11 +113,7 @@ public class AcousticInducedVibrationScreening implements Serializable {
    * </pre>
    *
    * <p>
-   * TR1951 uses SI-type inputs (W in kg/h so W/3600 is kg/s, T1 in degrees C so T1+273 is K). Note that
-   * {@link #screen(String, double, double, double, double, double, double, double)} converts to lb/s and Rankine and
-   * therefore gives about 9.9 dB higher PWL for the same inputs; use this method (or
-   * {@link #screenTr1951(String, double, double, double, double, double, double, double, boolean, double)}) when the
-   * TR1951 method is required.
+   * TR1951 has W in kg/h, so W/3600 is kg/s, and T1 in degrees C, so T1+273 is K.
    * </p>
    *
    * @param massFlowKgPerS gas mass flow, kg/s (must be &gt; 0)
@@ -222,9 +199,10 @@ public class AcousticInducedVibrationScreening implements Serializable {
     }
     double target = acceptanceLevelTr1951(insideDiameter, wallThickness, pressureReliefCredit) - marginDb
         + attenuationTr1951(distanceFromSourceMm, insideDiameter);
-    double x = (upstreamPressure - downstreamPressure) / upstreamPressure;
-    double k = Math.pow(x, 3.6) * Math.pow(upstreamTemperatureK / molecularWeight, 1.2);
-    return Math.sqrt(Math.pow(10.0, (target - PWL_CONSTANT) / 10.0) / k);
+    // The level rises with 20 log10 of the flow.
+    double levelAtOneKgPerS = LetDownSoundPower.level(1.0, upstreamPressure, downstreamPressure, upstreamTemperatureK,
+        molecularWeight);
+    return Math.pow(10.0, (target - levelAtOneKgPerS) / 20.0);
   }
 
   /**

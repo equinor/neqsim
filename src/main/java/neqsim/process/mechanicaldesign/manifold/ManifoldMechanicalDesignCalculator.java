@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import com.google.gson.GsonBuilder;
+import neqsim.process.mechanicaldesign.designstandards.LetDownSoundPower;
 
 /**
  * Calculator for manifold mechanical design based on industry standards.
@@ -603,21 +604,32 @@ public class ManifoldMechanicalDesignCalculator implements Serializable {
   // ============================================================================
 
   /**
-   * Calculate acoustic power level for AIV screening.
+   * Calculate acoustic power level for AIV screening, at the design temperature and with the molecular weight of
+   * methane. A heavier gas gives a lower level, so this is on the safe side for hydrocarbon gas.
    *
    * @param upstreamPressure upstream pressure in bara
    * @param downstreamPressure downstream pressure in bara
    * @return acoustic power level in W
    */
   public double calculateAcousticPowerLevel(double upstreamPressure, double downstreamPressure) {
-    double p1 = upstreamPressure * 1e5;
-    double p2 = downstreamPressure * 1e5;
-    double tempK = designTemperature + 273.15;
-    double pressureRatio = Math.min(1.0, Math.max(0, (p1 - p2) / p1));
+    return calculateAcousticPowerLevel(upstreamPressure, downstreamPressure, designTemperature, 16.04);
+  }
 
-    acousticPowerLevel = 3.2e-9 * massFlowRate * p1 * Math.pow(pressureRatio, 3.6) * Math.pow(tempK / 273.15, 0.8);
+  /**
+   * Calculate acoustic power level for AIV screening.
+   *
+   * @param upstreamPressure upstream pressure in bara
+   * @param downstreamPressure downstream pressure in bara
+   * @param temperature upstream gas temperature in Celsius
+   * @param molecularWeight gas molecular weight in kg/kmol
+   * @return acoustic power level in W
+   */
+  public double calculateAcousticPowerLevel(double upstreamPressure, double downstreamPressure, double temperature,
+      double molecularWeight) {
+    acousticPowerLevel = LetDownSoundPower.power(massFlowRate, upstreamPressure, downstreamPressure,
+        temperature + 273.15, molecularWeight);
 
-    appliedStandards.add("Energy Institute Guidelines - AIV");
+    appliedStandards.add("Carucci-Mueller sound power - AIV Assessment");
     return acousticPowerLevel;
   }
 
