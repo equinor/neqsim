@@ -203,4 +203,59 @@ class ReservoirRunnerTest {
     JsonObject refused = gasField(1.0, ",'lowPressureLimit_bara':310");
     assertTrue(refused.toString().contains("is below lowPressureLimit_bara 310"), refused.toString());
   }
+
+  /**
+   * Runs the subsea case of NeqSim-Colab issue 735.
+   *
+   * @param architecture layout
+   * @param wells number of wells
+   * @param depth water depth in m
+   * @param diameter line diameter in inches
+   * @return reply
+   */
+  private static JsonObject subseaCase(String architecture, int wells, double depth, double diameter) {
+    return JsonParser.parseString(ReservoirRunner.run(
+        "{'action':'subsea','model':'SRK','components':{'methane':0.85,'ethane':0.08,'propane':0.05,'CO2':0.02},'wellCount':"
+            + wells + ",'gasEquivalentSm3dPerWell':1.5e6,'wellhead_bara':140,'wellhead_C':60,'tieback_km':25,"
+            + "'waterDepth_m':" + depth + ",'seabed_C':4,'u_W_m2K':5,'diameter_in':" + diameter + ",'architecture':'"
+            + architecture + "'}"))
+        .getAsJsonObject();
+  }
+
+  /**
+   * The lines to the host must carry the flow of all wells.
+   *
+   * @param architecture layout
+   * @param wells number of wells
+   */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({"MANIFOLD_CLUSTER, 1", "MANIFOLD_CLUSTER, 4", "MANIFOLD_CLUSTER, 8",
+      "TEMPLATE, 4", "DAISY_CHAIN, 1", "DAISY_CHAIN, 4", "DIRECT_TIEBACK, 4"})
+  void subseaLinesCarryTheFlowOfAllWells(String architecture, int wells) {
+    JsonObject reply = subseaCase(architecture, wells, 350, 20);
+    assertEquals("success", reply.get("status").getAsString(), reply::toString);
+    JsonObject data = reply.getAsJsonObject("data");
+    assertEquals(50559.0 * wells, data.get("hostFlow_kg_hr").getAsDouble(), 50.0 * wells);
+  }
+
+  /**
+   * Four wells keep the line much warmer than one, and the water depth does not change the pressure in a level line.
+   */
+  @Test
+  void subseaArrivalConditionsFollowTheFlow() {
+    JsonObject one = subseaCase("MANIFOLD_CLUSTER", 1, 350, 14).getAsJsonObject("data").getAsJsonArray("lines").get(0)
+        .getAsJsonObject();
+    JsonObject four = subseaCase("MANIFOLD_CLUSTER", 4, 350, 14).getAsJsonObject("data").getAsJsonArray("lines").get(0)
+        .getAsJsonObject();
+    // Hand calculation with CoolProp 8.0.0 and constant heat capacity: 5.84 and 23.26 C. With heat capacity and
+    // expansion followed in 250 steps it is 6.80 and 21.84 C.
+    assertEquals(5.84, one.get("outlet_C").getAsDouble(), 0.3);
+    assertEquals(23.26, four.get("outlet_C").getAsDouble(), 0.3);
+    assertTrue(one.get("pressure_bara").getAsDouble() > 130.0, one::toString);
+    JsonObject deep = subseaCase("MANIFOLD_CLUSTER", 4, 1500, 14).getAsJsonObject("data").getAsJsonArray("lines").get(0)
+        .getAsJsonObject();
+    assertEquals(four.get("pressure_bara").getAsDouble(), deep.get("pressure_bara").getAsDouble(), 1.0e-6);
+    String narrow = subseaCase("MANIFOLD_CLUSTER", 8, 350, 8).toString();
+    assertTrue(narrow.contains("pressure is too low for the flow"), narrow);
+  }
 }

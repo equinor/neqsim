@@ -306,14 +306,13 @@ public class ReservoirRunner {
             "All wells, also injectors, are stopped from year %.2f, because the reservoir pressure is below "
                 + "lowPressureLimit_bara %.1f. Give a lower limit if the wells can produce at a lower pressure",
             data.get("productionStopped_years").getAsDouble(), reservoir.getLowPressureLimit("bara"));
-        JsonArray warnings = new JsonArray();
         warnings.add(warning);
         result.add("warnings", warnings);
         result.add("qualityGate", ApiEnvelope.qualityGate("warning", warning, true));
         provenance.addApplicabilityWarning(warning);
       }
       result.add("provenance", GSON.toJsonTree(provenance));
-      if (warnings.size() > 0) {
+      if (!stopped && warnings.size() > 0) {
         result.add("warnings", warnings);
         result.add("qualityGate", ApiEnvelope.qualityGate("warning",
             "The reservoir volume is not as given, or is a default value. See warnings.", true));
@@ -576,7 +575,18 @@ public class ReservoirRunner {
       lines.add(row);
     }
     data.add("lines", lines);
-    boolean converged = surf.getProcessSystem().solved() && lines.size() > 0;
+    double wellFlow = 0.0;
+    for (neqsim.process.equipment.subsea.SubseaWell well : surf.getWells()) {
+      wellFlow += well.getInletStream().getFlowRate("kg/hr");
+    }
+    double hostFlow = 0.0;
+    for (JsonElement line : lines) {
+      hostFlow += line.getAsJsonObject().get("flow_kg_hr").getAsDouble();
+    }
+    data.addProperty("wellFlow_kg_hr", wellFlow);
+    data.addProperty("hostFlow_kg_hr", hostFlow);
+    boolean converged = surf.getProcessSystem().solved() && lines.size() > 0
+        && Math.abs(hostFlow - wellFlow) <= 1.0e-3 * wellFlow;
     data.addProperty("converged", converged);
     data.addProperty("subseaCapex_MUSD", surf.getResult().getTotalSubseaCapexMusd());
     data.addProperty("basis", "Screening, gas-equivalent rates, constant inlet Cp. No DNV load cases evaluated.");

@@ -729,6 +729,11 @@ integrating wells, flowlines, manifolds, and tieback analysis into the field dev
 | `DAISY_CHAIN` | Wells connected in series | Long, narrow reservoir |
 | `TEMPLATE` | Multiple wells from single structure | Compact field development |
 
+Each line to the host carries the flow of all wells connected to it. With more than one manifold, each manifold has its
+own line of the full tieback distance. In a daisy chain the first well is farthest away, and each new well is mixed into
+the line. `setWellheadConditions` gives the pressure and temperature at the tree, so the tubing is only used for design
+and cost. The pipeline cost uses the lengths of the modelled lines.
+
 ### SURF Equipment Classes
 
 NeqSim provides comprehensive SURF (Subsea, Umbilical, Riser, Flowline) equipment modeling
