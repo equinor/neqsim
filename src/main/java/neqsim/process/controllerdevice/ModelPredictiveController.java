@@ -1703,8 +1703,8 @@ public class ModelPredictiveController extends NamedBaseClass
       cheapestControl[i] = (absoluteWeight * preferredControlVector[i] + moveWeight * previousControl[i]
           - feedForwardGradient[i]) / weights[i];
       if (!Double.isFinite(cheapestControl[i])) {
-        throw new IllegalStateException("Control '" + controlNames.get(i)
-            + "' has a value, preferred value or weight that is not a finite number");
+        throw new IllegalStateException(
+            "Control '" + controlNames.get(i) + "' has a value, preferred value or weight that is not a finite number");
       }
       lowest[i] = limitToRangeAndStep(i, Double.NEGATIVE_INFINITY, previousControl[i]);
       highest[i] = limitToRangeAndStep(i, Double.POSITIVE_INFINITY, previousControl[i]);

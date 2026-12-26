@@ -507,8 +507,8 @@ public class ModelPredictiveControllerTest extends neqsim.NeqSimTest {
   @Test
   public void testConflictingQualityLimits() {
     ModelPredictiveController controller = createQualityController(50.0, 20.0, 1.0);
-    controller.addQualityConstraint(ModelPredictiveController.QualityConstraint.builder("opposite").limit(10.0)
-        .controlSensitivity(-1.0).build());
+    controller.addQualityConstraint(
+        ModelPredictiveController.QualityConstraint.builder("opposite").limit(10.0).controlSensitivity(-1.0).build());
     controller.updateQualityMeasurement("opposite", 16.0);
     // The first quality needs the valve at 40, the second needs it at 56
     runQualityStep(controller, 20.0);
