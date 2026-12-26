@@ -17,6 +17,8 @@ import java.util.UUID;
 import neqsim.process.dynamics.TransientStateParticipant;
 import neqsim.process.measurementdevice.MeasurementDeviceInterface;
 import neqsim.util.NamedBaseClass;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 /**
  * General-purpose model predictive controller (MPC) for NeqSim process equipment.
@@ -36,6 +38,8 @@ import neqsim.util.NamedBaseClass;
 public class ModelPredictiveController extends NamedBaseClass
     implements ControllerDeviceInterface, TransientStateParticipant<ModelPredictiveController.MpcTransientState> {
   private static final long serialVersionUID = 1000L;
+
+  private static final Logger logger = LogManager.getLogger(ModelPredictiveController.class);
 
   private static final int MIN_ESTIMATION_SAMPLES = 5;
 
@@ -86,14 +90,18 @@ public class ModelPredictiveController extends NamedBaseClass
   private final List<Double> estimationControls = new ArrayList<>();
   private final List<Double> estimationSampleTimes = new ArrayList<>();
   private MovingHorizonEstimate lastMovingHorizonEstimate;
+  /** Quality limits that already have a log warning. Only used for the log, so it is not part of the saved state. */
+  private transient Set<String> warnedQualities;
   /** Persistent identity used only for transient transaction provenance. */
   private String transientStateParticipantId = UUID.randomUUID().toString();
 
   /**
    * Representation of a quality constraint handled by the MPC. Each constraint links a measurement device with linear
    * sensitivities describing how the quality responds to control actions, feed composition shifts and feed rate
-   * changes. Inequality limits are enforced softly by the quadratic program to keep the process within specification
-   * while still penalising unnecessary control effort.
+   * changes. The limit is soft: the range and step limits of the controls and the linear move limits are always kept,
+   * and within these the quality comes as close to its limit as possible. When several limits conflict, the sum of the
+   * squared distances to the limits is as small as possible, with each distance measured by the cost of the control
+   * moves that would remove it. See {@link ModelPredictiveController#getUnreachableQualityConstraints()}.
    */
   public static final class QualityConstraint implements Serializable {
     private static final long serialVersionUID = 1000L;
@@ -230,6 +238,11 @@ public class ModelPredictiveController extends NamedBaseClass
         if (sensitivity == null || sensitivity.length == 0) {
           throw new IllegalArgumentException("Control sensitivity must have at least one value");
         }
+        for (double value : sensitivity) {
+          if (!Double.isFinite(value)) {
+            throw new IllegalArgumentException("Control sensitivity must be finite for constraint '" + name + "'");
+          }
+        }
         this.controlSensitivity = Arrays.copyOf(sensitivity, sensitivity.length);
         return this;
       }
@@ -277,7 +290,7 @@ public class ModelPredictiveController extends NamedBaseClass
    * <p>
    * The constraint is evaluated as {@code minDelta <= coefficients * (u - uPrevious) <= maxDelta}. It can represent a
    * shared actuator-movement budget by assigning equal coefficients to a group of controls, while zero coefficients
-   * exclude controls from the group.
+   * exclude controls from the group. The constraint has priority over the quality limits.
    * </p>
    */
   public static final class LinearMoveConstraint implements Serializable {
@@ -1076,6 +1089,22 @@ public class ModelPredictiveController extends NamedBaseClass
   }
 
   /**
+   * Get the quality limits that can not be reached in the last step.
+   *
+   * <p>
+   * The range and step limits of the controls and the linear move limits are always kept. When they stop the controller
+   * from bringing a quality down to its limit minus the margin, the controller goes as close as it can and reports the
+   * quality here. The list is updated in each step. A quality that got a new measurement after the last step is not in
+   * the list until the next step.
+   * </p>
+   *
+   * @return names of the qualities that are predicted above limit minus margin, empty when all limits are met
+   */
+  public List<String> getUnreachableQualityConstraints() {
+    return new ArrayList<>(findQualitiesPredictedAboveLimit());
+  }
+
+  /**
    * Enable moving horizon (receding horizon) estimation of the internal first-order process model. The estimator
    * analyses the most recent samples of measured output and applied control to update the process gain, time constant
    * and bias.
@@ -1497,24 +1526,83 @@ public class ModelPredictiveController extends NamedBaseClass
 
   private void clampControlVector() {
     for (int i = 0; i < controlVector.length; i++) {
-      double value = controlVector[i];
-      if (!Double.isInfinite(minControlVector[i])) {
-        value = Math.max(minControlVector[i], value);
-      }
-      if (!Double.isInfinite(maxControlVector[i])) {
-        value = Math.min(maxControlVector[i], value);
-      }
-      double minMoveLimit = minControlMoveVector.length > i ? minControlMoveVector[i] : Double.NEGATIVE_INFINITY;
-      double maxMoveLimit = maxControlMoveVector.length > i ? maxControlMoveVector[i] : Double.POSITIVE_INFINITY;
       double previous = lastControlVector.length > i ? lastControlVector[i] : 0.0;
-      if (!Double.isInfinite(minMoveLimit)) {
-        value = Math.max(previous + minMoveLimit, value);
-      }
-      if (!Double.isInfinite(maxMoveLimit)) {
-        value = Math.min(previous + maxMoveLimit, value);
-      }
-      controlVector[i] = value;
+      controlVector[i] = limitToRangeAndStep(i, controlVector[i], previous);
     }
+  }
+
+  /**
+   * Limit a control value to its range and then to its largest step. The step limit comes last, so a control that
+   * starts outside its range comes back in steps of the allowed size.
+   *
+   * @param index control index
+   * @param value wanted value, may be infinite to find the lowest or highest allowed value
+   * @param previous value in the last step
+   * @return allowed value
+   */
+  private double limitToRangeAndStep(int index, double value, double previous) {
+    double limited = Math.min(maxControlVector[index], Math.max(minControlVector[index], value));
+    double minMoveLimit = minControlMoveVector.length > index ? minControlMoveVector[index] : Double.NEGATIVE_INFINITY;
+    double maxMoveLimit = maxControlMoveVector.length > index ? maxControlMoveVector[index] : Double.POSITIVE_INFINITY;
+    return Math.min(previous + maxMoveLimit, Math.max(previous + minMoveLimit, limited));
+  }
+
+  /**
+   * Write the linear move limits as upper bounds on the moves in this step.
+   *
+   * @param rows list that gets the coefficients of each limit
+   * @param bounds list that gets the largest allowed sum of coefficient times move
+   */
+  private void collectLinearMoveLimits(List<double[]> rows, List<Double> bounds) {
+    for (LinearMoveConstraint constraint : linearMoveConstraints) {
+      if (!Double.isInfinite(constraint.maxDelta)) {
+        rows.add(constraint.getCoefficients());
+        bounds.add(constraint.maxDelta);
+      }
+      if (!Double.isInfinite(constraint.minDelta)) {
+        double[] row = constraint.getCoefficients();
+        for (int i = 0; i < row.length; i++) {
+          row[i] = -row[i];
+        }
+        rows.add(row);
+        bounds.add(-constraint.minDelta);
+      }
+    }
+  }
+
+  /**
+   * Find the qualities that the last step predicts to be above the limit minus the margin. The comparison leaves out
+   * rounding errors. A quality without a usable prediction is included, because nothing shows that its limit is met.
+   *
+   * @return names of the qualities in the order they were added, empty before the first step
+   */
+  private Set<String> findQualitiesPredictedAboveLimit() {
+    Set<String> names = new LinkedHashSet<>();
+    for (QualityConstraint constraint : qualityConstraints) {
+      Double predicted = predictedQualityValues.get(constraint.getName());
+      if (predicted == null) {
+        continue;
+      }
+      double target = constraint.getLimit() - constraint.getMargin();
+      double rounding = 1.0e-7 * Math.max(Math.abs(target), Math.abs(constraint.getLastMeasurement())) + 1.0e-12;
+      if (!(predicted <= target + rounding)) {
+        names.add(constraint.getName());
+      }
+    }
+    return names;
+  }
+
+  /**
+   * Write a log warning when a quality limit can no longer be reached. A limit that already has a warning gets a new
+   * one only after it was reached in between, so that a long run does not repeat the same warning in each step.
+   */
+  private void warnAboutNewUnreachableQualities() {
+    Set<String> unreachable = findQualitiesPredictedAboveLimit();
+    if (!unreachable.isEmpty() && (warnedQualities == null || !warnedQualities.containsAll(unreachable))) {
+      logger.warn("Controller '{}' can not reach the quality limits {} in this step. The controls go as far as their "
+          + "limits allow.", getName(), unreachable);
+    }
+    warnedQualities = unreachable;
   }
 
   private void runMultivariable() {
@@ -1542,8 +1630,8 @@ public class ModelPredictiveController extends NamedBaseClass
       deltaRate = pendingFeedRate - lastFeedRate;
     }
 
-    List<double[]> constraintRows = new ArrayList<>();
-    List<Double> constraintBounds = new ArrayList<>();
+    List<double[]> qualityRows = new ArrayList<>();
+    List<Double> qualityBounds = new ArrayList<>();
 
     double[] feedForwardGradient = new double[controlCount];
 
@@ -1579,7 +1667,9 @@ public class ModelPredictiveController extends NamedBaseClass
       for (double value : sensitivity) {
         normSquared += value * value;
       }
-      if (normSquared > 1.0e-12 && Math.abs(deviation) > 1.0e-9) {
+      // Below the limit there is room, and this term moves the process up to the limit. Above the limit the quality
+      // limit itself gives the correction, and it uses the cost of each control to share the moves.
+      if (normSquared > 1.0e-12 && deviation < -1.0e-9) {
         double scale = deviation / normSquared;
         for (int i = 0; i < controlCount; i++) {
           double desiredDelta = scale * sensitivity[i];
@@ -1590,108 +1680,39 @@ public class ModelPredictiveController extends NamedBaseClass
           feedForwardGradient[i] += diagonalWeight * desiredDelta;
         }
       }
-      double rhs = constraint.getLimit() - constraint.getMargin() - futureMeasurement;
-      double[] row = new double[controlCount];
-      double dotPrev = 0.0;
-      for (int i = 0; i < controlCount; i++) {
-        row[i] = sensitivity[i];
-        dotPrev += sensitivity[i] * previousControl[i];
-      }
-      constraintRows.add(row);
-      constraintBounds.add(rhs + dotPrev);
-    }
-
-    for (LinearMoveConstraint constraint : linearMoveConstraints) {
-      double weightedPrevious = 0.0;
-      for (int i = 0; i < controlCount; i++) {
-        weightedPrevious += constraint.coefficients[i] * previousControl[i];
-      }
-      if (!Double.isInfinite(constraint.maxDelta)) {
-        constraintRows.add(Arrays.copyOf(constraint.coefficients, controlCount));
-        constraintBounds.add(weightedPrevious + constraint.maxDelta);
-      }
-      if (!Double.isInfinite(constraint.minDelta)) {
-        double[] row = new double[controlCount];
-        for (int i = 0; i < controlCount; i++) {
-          row[i] = -constraint.coefficients[i];
-        }
-        constraintRows.add(row);
-        constraintBounds.add(-(weightedPrevious + constraint.minDelta));
+      if (Double.isFinite(deviation)) {
+        qualityRows.add(sensitivity);
+        qualityBounds.add(-deviation);
       }
     }
 
-    for (int i = 0; i < controlCount; i++) {
-      if (!Double.isInfinite(minControlVector[i])) {
-        double[] row = new double[controlCount];
-        row[i] = -1.0;
-        constraintRows.add(row);
-        constraintBounds.add(-minControlVector[i]);
-      }
-      if (!Double.isInfinite(maxControlVector[i])) {
-        double[] row = new double[controlCount];
-        row[i] = 1.0;
-        constraintRows.add(row);
-        constraintBounds.add(maxControlVector[i]);
-      }
-      double minMoveLimit = minControlMoveVector.length > i ? minControlMoveVector[i] : Double.NEGATIVE_INFINITY;
-      double maxMoveLimit = maxControlMoveVector.length > i ? maxControlMoveVector[i] : Double.POSITIVE_INFINITY;
-      if (!Double.isInfinite(maxMoveLimit)) {
-        double[] row = new double[controlCount];
-        row[i] = 1.0;
-        constraintRows.add(row);
-        constraintBounds.add(previousControl[i] + maxMoveLimit);
-      }
-      if (!Double.isInfinite(minMoveLimit)) {
-        double[] row = new double[controlCount];
-        row[i] = -1.0;
-        constraintRows.add(row);
-        constraintBounds.add(-(previousControl[i] + minMoveLimit));
-      }
-    }
+    List<double[]> moveRows = new ArrayList<>();
+    List<Double> moveBounds = new ArrayList<>();
+    collectLinearMoveLimits(moveRows, moveBounds);
 
-    double[][] constraintMatrix = constraintRows.toArray(new double[constraintRows.size()][]);
-    double[] constraintVector = new double[constraintBounds.size()];
-    for (int i = 0; i < constraintBounds.size(); i++) {
-      constraintVector[i] = constraintBounds.get(i);
-    }
-
-    double[][] hessian = new double[controlCount][controlCount];
-    double[] gradient = new double[controlCount];
+    double[] weights = new double[controlCount];
+    double[] cheapestControl = new double[controlCount];
+    double[] lowest = new double[controlCount];
+    double[] highest = new double[controlCount];
     for (int i = 0; i < controlCount; i++) {
       double absoluteWeight = Math.max(controlWeightsVector[i], 0.0);
-      double moveWeight = Math.max(moveWeightsVector[i], 0.0);
-      double diagonal = absoluteWeight + moveWeight;
-      if (diagonal < 1.0e-9) {
-        diagonal = 1.0e-9;
+      // A control without any cost gets a very small cost for moving, so that it stays where it is when nothing needs
+      // it
+      double moveWeight = Math.max(Math.max(moveWeightsVector[i], 0.0), 1.0e-9 - absoluteWeight);
+      weights[i] = absoluteWeight + moveWeight;
+      cheapestControl[i] = (absoluteWeight * preferredControlVector[i] + moveWeight * previousControl[i]
+          - feedForwardGradient[i]) / weights[i];
+      if (!Double.isFinite(cheapestControl[i])) {
+        throw new IllegalStateException(
+            "Control '" + controlNames.get(i) + "' has a value, preferred value or weight that is not a finite number");
       }
-      hessian[i][i] = diagonal;
-      gradient[i] = -absoluteWeight * preferredControlVector[i] - moveWeight * previousControl[i]
-          + feedForwardGradient[i];
+      lowest[i] = limitToRangeAndStep(i, Double.NEGATIVE_INFINITY, previousControl[i]);
+      highest[i] = limitToRangeAndStep(i, Double.POSITIVE_INFINITY, previousControl[i]);
     }
 
-    double[] solution = solveQuadraticProgram(hessian, gradient, constraintMatrix, constraintVector);
-    if (solution == null) {
-      solution = Arrays.copyOf(previousControl, controlCount);
-    }
-
-    for (int i = 0; i < controlCount; i++) {
-      double value = solution[i];
-      if (!Double.isInfinite(minControlVector[i])) {
-        value = Math.max(minControlVector[i], value);
-      }
-      if (!Double.isInfinite(maxControlVector[i])) {
-        value = Math.min(maxControlVector[i], value);
-      }
-      double minMoveLimit = minControlMoveVector.length > i ? minControlMoveVector[i] : Double.NEGATIVE_INFINITY;
-      double maxMoveLimit = maxControlMoveVector.length > i ? maxControlMoveVector[i] : Double.POSITIVE_INFINITY;
-      if (!Double.isInfinite(minMoveLimit)) {
-        value = Math.max(previousControl[i] + minMoveLimit, value);
-      }
-      if (!Double.isInfinite(maxMoveLimit)) {
-        value = Math.min(previousControl[i] + maxMoveLimit, value);
-      }
-      controlVector[i] = value;
-    }
+    double[] solution = ControlMoveSolver.solve(cheapestControl, weights, previousControl, lowest, highest, moveRows,
+        moveBounds, qualityRows, qualityBounds);
+    System.arraycopy(solution, 0, controlVector, 0, controlCount);
 
     for (QualityConstraint constraint : qualityConstraints) {
       double[] sensitivity = constraint.getControlSensitivity();
@@ -1707,6 +1728,7 @@ public class ModelPredictiveController extends NamedBaseClass
       constraint.setPredictedValue(predicted);
       predictedQualityValues.put(constraint.getName(), predicted);
     }
+    warnAboutNewUnreachableQualities();
 
     System.arraycopy(controlVector, 0, lastControlVector, 0, controlCount);
     response = controlVector[Math.min(primaryControlIndex, controlVector.length - 1)];
@@ -1876,166 +1898,6 @@ public class ModelPredictiveController extends NamedBaseClass
     return estimateFromSamples(estimationMeasurements, estimationControls, estimationSampleTimes);
   }
 
-  private double[] solveQuadraticProgram(double[][] hessian, double[] gradient, double[][] constraints,
-      double[] bounds) {
-    int n = gradient.length;
-    double[] inverseDiagonal = new double[n];
-    for (int i = 0; i < n; i++) {
-      double value = hessian[i][i];
-      if (value < 1.0e-12) {
-        value = 1.0e-12;
-      }
-      inverseDiagonal[i] = 1.0 / value;
-    }
-
-    double[] unconstrained = new double[n];
-    for (int i = 0; i < n; i++) {
-      unconstrained[i] = -inverseDiagonal[i] * gradient[i];
-    }
-    if (isFeasible(unconstrained, constraints, bounds)) {
-      return unconstrained;
-    }
-
-    int constraintCount = constraints == null ? 0 : constraints.length;
-    double bestObjective = Double.POSITIVE_INFINITY;
-    double[] bestSolution = null;
-    if (constraintCount > 0) {
-      int combinations = 1 << constraintCount;
-      for (int mask = 1; mask < combinations; mask++) {
-        if (Integer.bitCount(mask) > n) {
-          continue;
-        }
-        double[][] activeConstraints = buildActiveMatrix(constraints, mask);
-        double[] activeBounds = buildActiveVector(bounds, mask);
-        double[] candidate = solveEqualityConstrained(inverseDiagonal, gradient, activeConstraints, activeBounds);
-        if (candidate == null) {
-          continue;
-        }
-        if (!isFeasible(candidate, constraints, bounds)) {
-          continue;
-        }
-        double objective = objectiveValue(hessian, gradient, candidate);
-        if (objective < bestObjective) {
-          bestObjective = objective;
-          bestSolution = candidate;
-        }
-      }
-    }
-
-    if (bestSolution != null) {
-      return bestSolution;
-    }
-
-    double[] fallback = Arrays.copyOf(unconstrained, n);
-    if (constraints != null && bounds != null) {
-      for (int row = 0; row < constraints.length; row++) {
-        double[] constraint = constraints[row];
-        double violation = 0.0;
-        for (int i = 0; i < n; i++) {
-          violation += constraint[i] * fallback[i];
-        }
-        violation -= bounds[row];
-        if (violation > 0.0) {
-          double norm = 0.0;
-          for (double coefficient : constraint) {
-            norm += coefficient * coefficient;
-          }
-          if (norm > 1.0e-12) {
-            double factor = violation / norm;
-            for (int i = 0; i < n; i++) {
-              fallback[i] -= factor * constraint[i];
-            }
-          }
-        }
-      }
-    }
-    if (isFeasible(fallback, constraints, bounds)) {
-      return fallback;
-    }
-    return null;
-  }
-
-  private double[][] buildActiveMatrix(double[][] matrix, int mask) {
-    if (matrix == null || matrix.length == 0) {
-      return new double[0][];
-    }
-    int rows = Integer.bitCount(mask);
-    if (rows == 0) {
-      return new double[0][];
-    }
-    double[][] active = new double[rows][];
-    int index = 0;
-    for (int row = 0; row < matrix.length; row++) {
-      if ((mask & (1 << row)) != 0) {
-        active[index++] = Arrays.copyOf(matrix[row], matrix[row].length);
-      }
-    }
-    return active;
-  }
-
-  private double[] buildActiveVector(double[] vector, int mask) {
-    if (vector == null || vector.length == 0) {
-      return new double[0];
-    }
-    int rows = Integer.bitCount(mask);
-    double[] active = new double[rows];
-    int index = 0;
-    for (int row = 0; row < vector.length; row++) {
-      if ((mask & (1 << row)) != 0) {
-        active[index++] = vector[row];
-      }
-    }
-    return active;
-  }
-
-  private double[] solveEqualityConstrained(double[] inverseDiagonal, double[] gradient, double[][] constraints,
-      double[] bounds) {
-    int n = gradient.length;
-    int m = constraints.length;
-    if (m == 0) {
-      double[] solution = new double[n];
-      for (int i = 0; i < n; i++) {
-        solution[i] = -inverseDiagonal[i] * gradient[i];
-      }
-      return solution;
-    }
-
-    double[][] reduced = new double[m][m];
-    for (int row = 0; row < m; row++) {
-      for (int col = 0; col < m; col++) {
-        double sum = 0.0;
-        for (int i = 0; i < n; i++) {
-          sum += constraints[row][i] * inverseDiagonal[i] * constraints[col][i];
-        }
-        reduced[row][col] = sum;
-      }
-    }
-
-    double[] rhs = new double[m];
-    for (int row = 0; row < m; row++) {
-      double sum = 0.0;
-      for (int i = 0; i < n; i++) {
-        sum += constraints[row][i] * inverseDiagonal[i] * gradient[i];
-      }
-      rhs[row] = -bounds[row] - sum;
-    }
-
-    double[] multipliers = solveLinearSystem(reduced, rhs);
-    if (multipliers == null) {
-      return null;
-    }
-
-    double[] solution = new double[n];
-    for (int i = 0; i < n; i++) {
-      double sum = gradient[i];
-      for (int row = 0; row < m; row++) {
-        sum += constraints[row][i] * multipliers[row];
-      }
-      solution[i] = -inverseDiagonal[i] * sum;
-    }
-    return solution;
-  }
-
   private double[] solveLinearSystem(double[][] matrix, double[] vector) {
     int n = matrix.length;
     if (n == 0) {
@@ -2085,33 +1947,6 @@ public class ModelPredictiveController extends NamedBaseClass
       solution[i] = augmented[i][n];
     }
     return solution;
-  }
-
-  private boolean isFeasible(double[] candidate, double[][] constraints, double[] bounds) {
-    if (candidate == null) {
-      return false;
-    }
-    if (constraints == null || bounds == null) {
-      return true;
-    }
-    for (int row = 0; row < constraints.length; row++) {
-      double lhs = 0.0;
-      for (int i = 0; i < candidate.length; i++) {
-        lhs += constraints[row][i] * candidate[i];
-      }
-      if (lhs > bounds[row] + 1.0e-8) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  private double objectiveValue(double[][] hessian, double[] gradient, double[] candidate) {
-    double value = 0.0;
-    for (int i = 0; i < candidate.length; i++) {
-      value += 0.5 * hessian[i][i] * candidate[i] * candidate[i] + gradient[i] * candidate[i];
-    }
-    return value;
   }
 
   private double computeOptimalControl(double measurement, double dt, double previousControl) {
