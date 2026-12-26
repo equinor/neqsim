@@ -261,8 +261,8 @@ class GasPseudoCriticalPropertiesTest {
   void testSourGasWithMethaneAndPureAcidGas() {
     // Methane is just below the lower limit of Sutton and must still be accepted
     double gravityMethaneAndCO2 = 0.75 * 0.5539 + 0.25 * 1.5197;
-    double[] methaneAndCO2 = GasPseudoCriticalProperties.pseudoCriticalPropertiesSourGas(gravityMethaneAndCO2, 0.0, 0.25,
-        0.0);
+    double[] methaneAndCO2 = GasPseudoCriticalProperties.pseudoCriticalPropertiesSourGas(gravityMethaneAndCO2, 0.0,
+        0.25, 0.0);
     assertTrue(methaneAndCO2[0] > 190.0 && methaneAndCO2[0] < 225.0, "Tpc in K, got " + methaneAndCO2[0]);
 
     double[] pureCO2 = GasPseudoCriticalProperties.pseudoCriticalPropertiesSourGas(1.5197, 0.0, 1.0, 0.0);

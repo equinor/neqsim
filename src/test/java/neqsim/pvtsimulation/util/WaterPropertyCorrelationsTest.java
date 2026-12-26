@@ -154,7 +154,8 @@ class WaterPropertyCorrelationsTest {
 
   @Test
   void testPureWaterAgreesWithIapws() {
-    // Temperature (K), pressure (bara), then IAPWS-95 from CoolProp 8.1.0: volume relative to water at 60 F and 1 atm, and
+    // Temperature (K), pressure (bara), then IAPWS-95 from CoolProp 8.1.0: volume relative to water at 60 F and 1 atm,
+    // and
     // compressibility (1/bara)
     double[][] states = {{333.15, 100.0, 1.0117, 4.33e-5}, {366.15, 345.0, 1.0210, 4.31e-5},
         {423.15, 500.0, 1.0597, 5.05e-5}};
@@ -240,7 +241,6 @@ class WaterPropertyCorrelationsTest {
         () -> WaterPropertyCorrelations.solutionGasWaterRatioCulberson(TEMP_K, PRESS_BARA, -1.0));
     assertThrows(IllegalArgumentException.class,
         () -> WaterPropertyCorrelations.waterGasSurfaceTension(0.0, PRESS_BARA));
-    assertThrows(IllegalArgumentException.class,
-        () -> WaterPropertyCorrelations.deadWaterViscosityMcCain(250.0, 0.0));
+    assertThrows(IllegalArgumentException.class, () -> WaterPropertyCorrelations.deadWaterViscosityMcCain(250.0, 0.0));
   }
 }

@@ -59,8 +59,8 @@ public final class WaterPropertyCorrelations {
    * @param temperatureK Temperature in Kelvin
    * @param pressureBara Pressure in bara
    * @param salinityPpm Salinity in ppm by weight
-   * @throws IllegalArgumentException if a value is not finite, the temperature is not positive, the pressure is negative
-   * or the salinity is outside 0 to 1,000,000 ppm
+   * @throws IllegalArgumentException if a value is not finite, the temperature is not positive, the pressure is
+   * negative or the salinity is outside 0 to 1,000,000 ppm
    */
   private static void validateState(double temperatureK, double pressureBara, double salinityPpm) {
     if (!Double.isFinite(temperatureK) || temperatureK <= 0.0) {
@@ -165,8 +165,8 @@ public final class WaterPropertyCorrelations {
    * $$ \mu_{w,dead} = A T^B $$
    *
    * <p>
-   * The power law can not be used for cold water, because it goes to infinity at 0 °F. Below 100 °F (311 K) the value at
-   * 100 °F is therefore multiplied by the viscosity ratio of pure water between the two temperatures, see
+   * The power law can not be used for cold water, because it goes to infinity at 0 °F. Below 100 °F (311 K) the value
+   * at 100 °F is therefore multiplied by the viscosity ratio of pure water between the two temperatures, see
    * {@link #pureWaterViscosity(double)}. The result is continuous at 100 °F and the relative effect of salt is the one
    * at 100 °F. Without salt the values are within 10 % of IAPWS from 1 to 200 °C.
    *
@@ -208,9 +208,9 @@ public final class WaterPropertyCorrelations {
    * McCain water viscosity with dissolved gas correction.
    *
    * <p>
-   * Applies the pressure correction of McCain (1990) to the dead water viscosity. It is made for 86 to 167 °F. For water
-   * without salt the published correction rises faster with pressure than IAPWS: the result is within 10 % up to 100
-   * bara, but about 20 % too high at 345 bara and 35 % too high at 500 bara.
+   * Applies the pressure correction of McCain (1990) to the dead water viscosity. It is made for 86 to 167 °F. For
+   * water without salt the published correction rises faster with pressure than IAPWS: the result is within 10 % up to
+   * 100 bara, but about 20 % too high at 345 bara and 35 % too high at 500 bara.
    *
    * $$ \mu_w = \mu_{w,dead} \times [0.9994 + 4.0295 \times 10^{-5} P + 3.1062 \times 10^{-9} P^2] $$
    *
@@ -253,8 +253,8 @@ public final class WaterPropertyCorrelations {
     double tf = toF(temperatureK);
     double pp = toPsia(pressureBara);
 
-    double cwPureInvPsi = 1.0e-6 * ((3.8546 - 0.000134 * pp) + (-0.01052 + 4.77e-7 * pp) * tf
-        + (3.9267e-5 - 8.8e-10 * pp) * tf * tf);
+    double cwPureInvPsi = 1.0e-6
+        * ((3.8546 - 0.000134 * pp) + (-0.01052 + 4.77e-7 * pp) * tf + (3.9267e-5 - 8.8e-10 * pp) * tf * tf);
     double saltFactor = 1.0 + Math.pow(toWeightPercent(salinityPpm), 0.7)
         * (-0.052 + 2.7e-4 * tf - 1.14e-6 * tf * tf + 1.121e-9 * tf * tf * tf);
 
@@ -309,15 +309,15 @@ public final class WaterPropertyCorrelations {
    * Culberson and McKetta (1951) solution gas-water ratio for methane.
    *
    * <p>
-   * Estimates the volume of gas dissolved in water at reservoir conditions, with the polynomials and the salt correction
-   * of McCain (1990). S is in wt%, T in °F and p in psia:
+   * Estimates the volume of gas dissolved in water at reservoir conditions, with the polynomials and the salt
+   * correction of McCain (1990). S is in wt%, T in °F and p in psia:
    *
    * $$ R_{sw} = (A + B p + C p^2) \times 10^{-0.0840655 S T^{-0.285854}} $$
    *
    * <p>
    * A, B and C are polynomials in T. C is negative, so that the water takes up less extra gas at high pressure. The
-   * polynomials are fitted from 1,000 to 10,000 psia (69 to 690 bara) and 100 to 340 °F (311 to 444 K). At lower pressure
-   * the result is too high, because A is not zero.
+   * polynomials are fitted from 1,000 to 10,000 psia (69 to 690 bara) and 100 to 340 °F (311 to 444 K). At lower
+   * pressure the result is too high, because A is not zero.
    *
    * @param temperatureK Temperature (Kelvin). Valid: 311 - 444 K
    * @param pressureBara Pressure (bara). Valid: 69 - 690 bara
@@ -348,14 +348,14 @@ public final class WaterPropertyCorrelations {
    * Water-gas surface tension from two curves based on Jennings and Newman (1971).
    *
    * <p>
-   * The tension between water and natural gas falls with pressure. It is given by one curve for 74 °F and one for 280 °F,
-   * with p in psia, and linear interpolation in temperature between them:
+   * The tension between water and natural gas falls with pressure. It is given by one curve for 74 °F and one for 280
+   * °F, with p in psia, and linear interpolation in temperature between them:
    *
    * $$ \sigma_{74} = 75 - 1.108 p^{0.349}, \quad \sigma_{280} = 53 - 0.1048 p^{0.637} $$
    *
    * <p>
-   * Below 74 °F and above 280 °F the nearest curve is used. The result is therefore too high for very hot water: about 8 %
-   * at 150 °C and 1 bara. The lowest answer is 1 mN/m. The effect of salt is not included.
+   * Below 74 °F and above 280 °F the nearest curve is used. The result is therefore too high for very hot water: about
+   * 8 % at 150 °C and 1 bara. The lowest answer is 1 mN/m. The effect of salt is not included.
    *
    * @param temperatureK Temperature (Kelvin). Valid: 296 - 411 K
    * @param pressureBara Pressure (bara). Valid: 1 - 700 bara

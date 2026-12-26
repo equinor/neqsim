@@ -224,8 +224,8 @@ public final class GasPseudoCriticalProperties {
     double sum = yH2S + yCO2 + yN2;
     boolean possible = yH2S >= 0.0 && yCO2 >= 0.0 && yN2 >= 0.0 && sum <= 1.0 + 1.0e-9;
     if (!possible) {
-      throw new IllegalArgumentException("Mole fractions must be zero or higher with a sum of at most 1, got H2S " + yH2S
-          + ", CO2 " + yCO2 + " and N2 " + yN2);
+      throw new IllegalArgumentException("Mole fractions must be zero or higher with a sum of at most 1, got H2S "
+          + yH2S + ", CO2 " + yCO2 + " and N2 " + yN2);
     }
   }
 
@@ -270,8 +270,8 @@ public final class GasPseudoCriticalProperties {
    * Gravity of the hydrocarbon part of a gas, for use in the Sutton correlation.
    *
    * <p>
-   * Pure methane has a gravity of 0.554, just below the lower limit of Sutton (0.57). Values from 0.54, which leaves room
-   * for rounded input, up to 0.57 are therefore set to 0.57. This changes Tpc and Ppc by about 2 % at most.
+   * Pure methane has a gravity of 0.554, just below the lower limit of Sutton (0.57). Values from 0.54, which leaves
+   * room for rounded input, up to 0.57 are therefore set to 0.57. This changes Tpc and Ppc by about 2 % at most.
    *
    * @param gammaG Specific gravity of the whole gas
    * @param yH2S Mole fraction of H2S
@@ -284,9 +284,9 @@ public final class GasPseudoCriticalProperties {
   private static double hydrocarbonGravity(double gammaG, double yH2S, double yCO2, double yN2, double yHydrocarbon) {
     double gammaHydrocarbon = (gammaG - GRAVITY_H2S * yH2S - GRAVITY_CO2 * yCO2 - GRAVITY_N2 * yN2) / yHydrocarbon;
     if (!(gammaHydrocarbon >= 0.54)) {
-      throw new IllegalArgumentException("Gas specific gravity " + gammaG + " does not fit H2S " + yH2S + ", CO2 " + yCO2
-          + " and N2 " + yN2 + ": the hydrocarbon part would have gravity " + gammaHydrocarbon
-          + ", lighter than methane (0.554)");
+      throw new IllegalArgumentException(
+          "Gas specific gravity " + gammaG + " does not fit H2S " + yH2S + ", CO2 " + yCO2 + " and N2 " + yN2
+              + ": the hydrocarbon part would have gravity " + gammaHydrocarbon + ", lighter than methane (0.554)");
     }
     return Math.max(gammaHydrocarbon, 0.57);
   }
