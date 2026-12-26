@@ -387,19 +387,20 @@ public class NeqSimTools {
    * @param name the example name
    * @return JSON example string
    */
-  @Tool(description = "Get an example JSON template for NeqSim tools. "
-      + "Categories: flash (tp-simple-gas, tp-two-phase, dew-point-t, "
+  @Tool(description = "Get an example input for a NeqSim tool. For any tool, use category 'tool' and the tool name "
+      + "(runPVT or run_pvt): the reply has the arguments object to send unchanged in tools/call, and a note when "
+      + "another call must come first or next. More examples by category: flash (tp-simple-gas, tp-two-phase, dew-point-t, "
       + "bubble-point-p, cpa-with-water), process (simple-separation, "
       + "compression-with-cooling, mixer-splitter-recycle), validation (error-flash), "
       + "batch (temperature-sweep, pressure-sweep), " + "property-table (temperature-sweep, pressure-sweep), "
-      + "phase-envelope (natural-gas), safety (barrier-register, hazop-study), "
-      + "and tool examples keyed by schema-backed tool name. Use getCapabilities "
-      + "or neqsim://example-catalog to discover available examples.", annotations = @Tool.Annotations(title = "Get example", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
+      + "phase-envelope (natural-gas), safety (barrier-register, hazop-study). Examples in flash, batch, "
+      + "property-table and phase-envelope are the arguments of their tool. Others are the value of its one JSON "
+      + "argument, such as processJson. See neqsim://example-catalog for all examples.", annotations = @Tool.Annotations(title = "Get example", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String getExample(
       @ToolArg(description = "Example category: flash, process, validation, safety, "
           + "tool, etc.") final String category,
       @ToolArg(description = "Example name, e.g. 'tp-simple-gas', "
-          + "'simple-separation', 'hazop-study', or a schema-backed tool name "
+          + "'simple-separation', 'hazop-study', or a tool name such as 'runPVT' or 'run_pvt' "
           + "when category is 'tool'") final String name) {
     String policyBlocked = enforceToolAccess("getExample");
     if (policyBlocked != null) {
@@ -410,8 +411,7 @@ public class NeqSimTools {
       if (example != null) {
         return example;
       }
-      return errorJson("Example not found: " + category + "/" + name
-          + ". Use getExample with a listed category such as flash, process, validation, " + "safety, or tool");
+      return errorJson(ExampleCatalog.notFoundMessage(category, name));
     } finally {
       McpRequestContext.clear();
     }
@@ -424,8 +424,8 @@ public class NeqSimTools {
    * @param schemaType input or output
    * @return JSON schema string
    */
-  @Tool(description = "Get the JSON schema for a NeqSim tool's input or output format. Tool names are snake_case "
-      + "(runRelief -> run_relief). For run_process, the input schema is the authoritative discoverable grammar for "
+  @Tool(description = "Get the JSON schema for a NeqSim tool's input or output format. Both name forms work "
+      + "(runRelief or run_relief). For run_process, the input schema is the authoritative discoverable grammar for "
       + "ProcessSystem and ProcessModel JSON, including equipment types, inlet/inlets wiring, "
       + "port aliases, named fluids, connections, areas, interAreaLinks, and convergence settings. "
       + "Every calculation tool (run_flash, run_process, run_pvt, run_flow_assurance, run_chemistry, "
@@ -435,9 +435,7 @@ public class NeqSimTools {
       + "run_materials_review, run_root_cause_analysis, run_parametric_study, compare_processes, ...) has an "
       + "input schema whose field names and units mirror the runner exactly; pass the same JSON to validateInput "
       + "as {tool, input} to check it before running. Types: input, output.", annotations = @Tool.Annotations(title = "Get schema", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
-  public String getSchema(
-      @ToolArg(description = "Schema-backed tool name, e.g. run_flash, run_process, "
-          + "run_dynamic, run_hazop, or run_safety_system_performance") final String toolName,
+  public String getSchema(@ToolArg(description = "Tool name, such as runFlash or run_flash") final String toolName,
       @ToolArg(description = "Schema type: input or output") final String schemaType) {
     String policyBlocked = enforceToolAccess("getSchema");
     if (policyBlocked != null) {
@@ -448,7 +446,7 @@ public class NeqSimTools {
       if (schema != null) {
         return schema;
       }
-      return errorJson("Schema not found: " + toolName + "/" + schemaType);
+      return errorJson(SchemaCatalog.notFoundMessage(toolName, schemaType));
     } finally {
       McpRequestContext.clear();
     }
@@ -1937,14 +1935,13 @@ public class NeqSimTools {
       + "Produces SVG charts, Mermaid flowsheet diagrams, and styled HTML tables. "
       + "Types: phaseEnvelope, flowsheet, compressorMap, propertyTable, barChart, pieChart, "
       + "lineChart. Aliases: flowsheetDiagram, styledTable, table.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Generate visualization", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
-  public String generateVisualization(
-      @ToolArg(description = "JSON with 'type'. Chart inputs: barChart labels/values, pieChart "
-          + "categories/values, lineChart xValues/yValues or series [{name, x, y}]. phaseEnvelope takes components "
-          + "and model. compressorMap needs speeds, flows and heads (or compressorChart), or inletFlow and "
-          + "pressureRatio. Line, envelope and map also take points [{label, x, y}] and limits "
-          + "[{label, axis, value}]. Flowsheet accepts equipment and "
-          + "connections. propertyTable accepts headers, rows, and title or caption. "
-          + "Aliases: flowsheetDiagram, styledTable, table.") String vizJson) {
+  public String generateVisualization(@ToolArg(description = "JSON with 'type'. Chart inputs: barChart and pieChart "
+      + "labels/values, lineChart xValues/yValues or series [{name, x, y}]. phaseEnvelope takes components "
+      + "and model. compressorMap needs speeds, flows and heads (or compressorChart), or inletFlow and "
+      + "pressureRatio. Line, envelope and map also take points [{label, x, y}] and limits "
+      + "[{label, axis, value}]. Flowsheet accepts equipment and "
+      + "connections. propertyTable accepts headers, rows, and title or caption. "
+      + "Aliases: flowsheetDiagram, styledTable, table.") String vizJson) {
     String policyBlocked = enforceToolAccess("generateVisualization");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -2224,7 +2221,7 @@ public class NeqSimTools {
   @Tool(description = "Perform screening-level utility-system design (boiler, deaerator, "
       + "refrigeration cycle, nitrogen generation, or multi-pressure steam network). "
       + "Sizes duties, flows, power, CO2 emissions, and operating cost from a design basis. "
-      + "Use getExample with category 'utility-design' for templates.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Design utilities", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
+      + "Use getExample with category 'tool' and name 'designUtilities' for a template.", inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class), annotations = @Tool.Annotations(title = "Design utilities", readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String designUtilities(@ToolArg(description = "JSON with: 'utilityType' "
       + "(boiler|deaerator|refrigeration|nitrogen|steamNetwork) and the matching parameters. "
       + "boiler: 'duties' [{name,dutyKW}] or 'dutyKW', 'boilerEfficiency'. "

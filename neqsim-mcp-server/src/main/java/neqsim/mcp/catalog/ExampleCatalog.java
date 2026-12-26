@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
+import neqsim.mcp.runners.FlatArguments;
 
 /**
  * Catalog of example JSON inputs for each MCP runner.
@@ -264,15 +266,6 @@ public final class ExampleCatalog {
     return "{\n" + "  \"query\": \"meth\"\n" + "}";
   }
 
-  /**
-   * Returns a capabilities discovery example.
-   *
-   * @return JSON string for capability discovery tools
-   */
-  public static String capabilitiesDiscovery() {
-    return "{\n" + "  \"includeExamples\": true,\n" + "  \"includeSetupTemplates\": true\n" + "}";
-  }
-
   // ========== PVT Examples ==========
 
   /**
@@ -318,8 +311,8 @@ public final class ExampleCatalog {
    */
   public static String dynamicSeparatorTransient() {
     return "{\n" + "  \"processJson\": " + processSimpleSeparation() + ",\n" + "  \"duration_seconds\": 60.0,\n"
-        + "  \"timeStep_seconds\": 5.0,\n" + "  \"tuning\": {\n" + "    \"pressureKp\": 1.0,\n"
-        + "    \"pressureTi\": 30.0\n" + "  }\n" + "}";
+        + "  \"timeStep_seconds\": 5.0,\n" + "  \"tuning\": {\n" + "    \"pressure\": {\"kp\": 1.0, \"ti\": 30.0}\n"
+        + "  }\n" + "}";
   }
 
   // ========== Flow Assurance Examples ==========
@@ -775,8 +768,8 @@ public final class ExampleCatalog {
    * @return JSON string for VisualizationRunner.run()
    */
   public static String visualizationBarChart() {
-    return "{\n" + "  \"type\": \"barChart\",\n" + "  \"title\": \"Phase Fractions\",\n" + "  \"xLabel\": \"Phase\",\n"
-        + "  \"yLabel\": \"Mole Fraction\",\n" + "  \"categories\": [\"Gas\", \"Liquid\"],\n"
+    return "{\n" + "  \"type\": \"barChart\",\n" + "  \"title\": \"Phase Fractions\",\n"
+        + "  \"yLabel\": \"Mole Fraction\",\n" + "  \"labels\": [\"Gas\", \"Liquid\"],\n"
         + "  \"values\": [0.72, 0.28]\n" + "}";
   }
 
@@ -1044,120 +1037,94 @@ public final class ExampleCatalog {
   }
 
   /**
-   * Returns a canonical example for a schema-backed MCP tool.
+   * Returns the example call for an MCP tool.
    *
-   * @param toolName the schema tool name, such as {@code run_flash}
-   * @return JSON example string, or null if the tool is not recognized
+   * @param toolName MCP tool name such as {@code runFlash}, or catalog name such as {@code run_flash}
+   * @return JSON with {@code tool}, the {@code arguments} for MCP {@code tools/call} and an optional {@code note}, or
+   * null if the tool is not recognized
    */
   public static String getToolExample(String toolName) {
-    if ("run_flash".equals(toolName)) {
-      return flashTPSimpleGas();
-    } else if ("run_process".equals(toolName)) {
-      return processSimpleSeparation();
-    } else if ("validate_input".equals(toolName)) {
-      return validationErrorFlash();
-    } else if ("list_components".equals(toolName)) {
-      return componentSearchMethane();
-    } else if ("run_batch".equals(toolName)) {
-      return batchTemperatureSweep();
-    } else if ("get_property_table".equals(toolName)) {
-      return propertyTableTemperatureSweep();
-    } else if ("get_phase_envelope".equals(toolName)) {
-      return phaseEnvelopeNaturalGas();
-    } else if ("get_capabilities".equals(toolName)) {
-      return capabilitiesDiscovery();
-    } else if ("run_pvt".equals(toolName)) {
-      return pvtCME();
-    } else if ("run_flow_assurance".equals(toolName)) {
-      return flowAssuranceHydrate();
-    } else if ("calculate_standard".equals(toolName)) {
-      return standardISO6976();
-    } else if ("run_pipeline".equals(toolName)) {
-      return pipelineMultiphase();
-    } else if ("run_reservoir".equals(toolName)) {
-      return reservoirDepletion();
-    } else if ("run_field_economics".equals(toolName)) {
-      return economicsNorwegianNCS();
-    } else if ("run_dynamic".equals(toolName)) {
-      return dynamicSeparatorTransient();
-    } else if ("run_bioprocess".equals(toolName)) {
-      return bioprocessAnaerobicDigestion();
-    } else if ("size_equipment".equals(toolName)) {
-      return sizingSeparator();
-    } else if ("compare_processes".equals(toolName)) {
-      return comparisonTwoCases();
-    } else if ("manage_session".equals(toolName)) {
-      return sessionCreate();
-    } else if ("visualize".equals(toolName)) {
-      return visualizationPhaseEnvelope();
-    } else if ("run_hazop".equals(toolName)) {
-      return safetyHazopStudy();
-    } else if ("generate_report".equals(toolName)) {
-      return reportSeparation();
-    } else if ("run_barrier_register".equals(toolName)) {
-      return safetyBarrierRegister();
-    } else if ("run_safety_system_performance".equals(toolName)) {
-      return safetySystemPerformance();
-    }
-    if (SchemaCatalog.getToolNames().contains(toolName)) {
-      return genericToolExample(toolName);
-    }
-    return null;
+    return ToolExamples.get(toolName);
   }
 
   /**
-   * Returns an example for the report generator, with a short tool reply as data.
+   * Explains why {@link #getExample(String, String)} found nothing, with names that do exist.
    *
-   * @return JSON example string
+   * @param category category from the user, may be null
+   * @param name example name from the user, may be null
+   * @return message for the user
    */
-  private static String reportSeparation() {
-    return "{\n  \"reportType\": \"process_summary\",\n  \"title\": \"Export compressor\",\n"
-        + "  \"conclusions\": \"The power is below the 5 MW of the driver.\",\n  \"data\": {\n"
-        + "    \"status\": \"success\",\n    \"provenance\": {\"thermodynamicModel\": \"SRK\", \"converged\": true},\n"
-        + "    \"data\": {\"power_kW\": 4210.0, \"dischargeTemperature_C\": 128.4}\n  }\n}";
+  public static String notFoundMessage(String category, String name) {
+    String message = "Example not found: " + category + "/" + name + ". ";
+    if ("tool".equals(category)) {
+      return message + "The closest tool names are " + String.join(", ", ToolExamples.closest(name));
+    }
+    if (getCategories().contains(category)) {
+      return message + "The names in category " + category + " are " + String.join(", ", getExampleNames(category));
+    }
+    return message + "The categories are " + String.join(", ", getCategories())
+        + ". For the example of a tool, use category tool and the tool name, such as runPVT";
   }
 
   /**
-   * Returns a generic, contract-level example for MCP tools that do not yet have a dedicated runnable example.
+   * Makes the arguments of runFlash. The tool requires a temperature and a pressure for all flash types, so the one
+   * that the flash calculates gets a start value.
    *
-   * @param toolName schema-backed MCP tool name
-   * @return JSON example string for agents to adapt
+   * @param runnerInput input of the flash runner
+   * @return arguments as JSON
    */
-  private static String genericToolExample(String toolName) {
-    Map<String, Object> example = new LinkedHashMap<String, Object>();
-    example.put("tool", toolName);
-    example.put("action", "describe");
-    example.put("arguments", new LinkedHashMap<String, Object>());
-    example.put("notes",
-        Arrays.asList("This is a contract-level starter for " + toolName,
-            "Fetch getCapabilities and neqsim://schemas/" + toolName + "/input before execution",
-            "Replace arguments with the tool-specific fields described in the capability descriptor"));
-    return GSON.toJson(example);
+  private static String flashArguments(String runnerInput) {
+    JsonObject arguments = FlatArguments.fromRunnerInput(runnerInput);
+    if (!arguments.has("temperature")) {
+      arguments.addProperty("temperature", 25.0);
+      arguments.addProperty("temperatureUnit", "C");
+    }
+    if (!arguments.has("pressure")) {
+      arguments.addProperty("pressure", 50.0);
+      arguments.addProperty("pressureUnit", "bara");
+    }
+    return GSON.toJson(arguments);
+  }
+
+  /**
+   * Makes the flat arguments of a tool that does not take one JSON object.
+   *
+   * @param runnerInput input of the runner
+   * @return arguments as JSON
+   */
+  private static String flatArguments(String runnerInput) {
+    return GSON.toJson(FlatArguments.fromRunnerInput(runnerInput));
   }
 
   /**
    * Returns an example JSON by category and name.
    *
+   * <p>
+   * An example in {@code flash}, {@code batch}, {@code property-table} or {@code phase-envelope} has the exact
+   * arguments of its MCP tool. An example in {@code tool} has the tool name and its arguments. All others are the value
+   * of the one JSON argument of their tool, such as {@code processJson}.
+   * </p>
+   *
    * @param category the category (flash, process, validation)
-   * @param name the example name within that category
+   * @param name the example name, or the tool name in category {@code tool}
    * @return the example JSON string, or null if not found
    */
   public static String getExample(String category, String name) {
     if ("flash".equals(category)) {
       if ("tp-simple-gas".equals(name)) {
-        return flashTPSimpleGas();
+        return flashArguments(flashTPSimpleGas());
       }
       if ("tp-two-phase".equals(name)) {
-        return flashTPTwoPhase();
+        return flashArguments(flashTPTwoPhase());
       }
       if ("dew-point-t".equals(name)) {
-        return flashDewPointT();
+        return flashArguments(flashDewPointT());
       }
       if ("bubble-point-p".equals(name)) {
-        return flashBubblePointP();
+        return flashArguments(flashBubblePointP());
       }
       if ("cpa-with-water".equals(name)) {
-        return flashCPAWithWater();
+        return flashArguments(flashCPAWithWater());
       }
     } else if ("process".equals(category)) {
       if ("simple-separation".equals(name)) {
@@ -1175,21 +1142,21 @@ public final class ExampleCatalog {
       }
     } else if ("batch".equals(category)) {
       if ("temperature-sweep".equals(name)) {
-        return batchTemperatureSweep();
+        return flatArguments(batchTemperatureSweep());
       }
       if ("pressure-sweep".equals(name)) {
-        return batchPressureSweep();
+        return flatArguments(batchPressureSweep());
       }
     } else if ("property-table".equals(category)) {
       if ("temperature-sweep".equals(name)) {
-        return propertyTableTemperatureSweep();
+        return flatArguments(propertyTableTemperatureSweep());
       }
       if ("pressure-sweep".equals(name)) {
-        return propertyTablePressureSweep();
+        return flatArguments(propertyTablePressureSweep());
       }
     } else if ("phase-envelope".equals(category)) {
       if ("natural-gas".equals(name)) {
-        return phaseEnvelopeNaturalGas();
+        return flatArguments(phaseEnvelopeNaturalGas());
       }
     } else if ("pvt".equals(category)) {
       if ("cvd".equals(name)) {
@@ -1380,10 +1347,8 @@ public final class ExampleCatalog {
 
     // Property table examples
     Map<String, String> propTableExamples = new LinkedHashMap<String, String>();
-    propTableExamples.put("temperature-sweep",
-        "Temperature sweep from -40 to 80 C at 50 bara (density, viscosity, Cp, Z, enthalpy)");
-    propTableExamples.put("pressure-sweep",
-        "Pressure sweep from 10 to 150 bara at 25 C (density, Z, molarMass, soundSpeed)");
+    propTableExamples.put("temperature-sweep", "Temperature sweep from -40 to 80 C at 50 bara");
+    propTableExamples.put("pressure-sweep", "Pressure sweep from 10 to 150 bara at 25 C");
     catalog.put("property-table", propTableExamples);
 
     // Phase envelope examples
@@ -1508,7 +1473,7 @@ public final class ExampleCatalog {
     // Tool-name aliases for agents that start from SchemaCatalog/CapabilitiesRunner.
     Map<String, String> toolExamples = new LinkedHashMap<String, String>();
     for (String toolName : SchemaCatalog.getToolNames()) {
-      toolExamples.put(toolName, "Canonical input example for MCP tool " + toolName);
+      toolExamples.put(toolName, "Example call with all arguments for " + toolName);
     }
     catalog.put("tool", toolExamples);
 

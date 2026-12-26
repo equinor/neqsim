@@ -409,6 +409,25 @@ class SchemaCatalogTest {
     assertTrue(missing.isEmpty(), "Calculation tools without a tool-specific input schema: " + missing);
   }
 
+  /** Tools with another catalog name, and tools that had a schema without their real fields. */
+  @Test
+  void schemasAreFoundByMcpNameWithTheRealFields() {
+    String[][] expected = {
+        {"generateVisualization", "labels", "values", "xValues", "series", "rows", "heads", "limits"},
+        {"searchComponents", "query"}, {"generateReport", "reportType", "title", "data", "conclusions"},
+        {"crossValidateModels", "baseProcess", "models", "compareVariables", "tolerances", "mixingRules"}};
+    for (String[] tool : expected) {
+      assertTrue(SchemaCatalog.hasDetailedInputSchema(tool[0]), tool[0]);
+      JsonObject fields = JsonParser.parseString(SchemaCatalog.getSchema(tool[0], "input")).getAsJsonObject()
+          .getAsJsonObject("properties");
+      for (int i = 1; i < tool.length; i++) {
+        assertTrue(fields.has(tool[i]), tool[0] + " has no " + tool[i]);
+      }
+    }
+    JsonObject chart = JsonParser.parseString("{\"type\":\"barChart\",\"values\":[1]}").getAsJsonObject();
+    assertFalse(SchemaChecker.checkToolInput("visualize", chart).isEmpty());
+  }
+
   @Test
   void testReliefSchemaMirrorsRunnerFieldNames() {
     JsonObject root = JsonParser.parseString(SchemaCatalog.reliefInputSchema()).getAsJsonObject();

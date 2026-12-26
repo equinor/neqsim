@@ -5,10 +5,22 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.io.IOException;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.jboss.jandex.Index;
+import org.jboss.jandex.MethodParameterInfo;
 import org.junit.jupiter.api.Test;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.quarkiverse.mcp.server.Tool;
+import io.quarkiverse.mcp.server.ToolArg;
 import neqsim.mcp.runners.FlashRunner;
 import neqsim.mcp.runners.NorsokS001Clause10ReviewRunner;
 import neqsim.mcp.runners.OpenDrainReviewRunner;
@@ -16,6 +28,7 @@ import neqsim.mcp.runners.PipelineRunner;
 import neqsim.mcp.runners.ProcessRunner;
 import neqsim.mcp.runners.RootCauseRunner;
 import neqsim.mcp.runners.Validator;
+import neqsim.mcp.server.NeqSimTools;
 
 /**
  * Tests for {@link ExampleCatalog}.
@@ -155,7 +168,15 @@ class ExampleCatalogTest {
   void testGetExample_byName() {
     String example = ExampleCatalog.getExample("flash", "tp-simple-gas");
     assertNotNull(example);
-    assertEquals(ExampleCatalog.flashTPSimpleGas(), example);
+    JsonObject arguments = JsonParser.parseString(example).getAsJsonObject();
+    assertEquals(25.0, arguments.get("temperature").getAsDouble());
+    assertEquals("C", arguments.get("temperatureUnit").getAsString());
+    assertEquals("SRK", arguments.get("eos").getAsString());
+    assertFalse(arguments.has("mixingRule"));
+    // The same example in a runner must not be read as 25 K
+    JsonObject result = JsonParser.parseString(FlashRunner.run(example)).getAsJsonObject();
+    assertEquals(298.15,
+        result.getAsJsonObject("fluid").getAsJsonObject("conditions").get("temperature_K").getAsDouble(), 1e-9);
 
     String process = ExampleCatalog.getExample("process", "simple-separation");
     assertNotNull(process);
@@ -355,5 +376,209 @@ class ExampleCatalogTest {
     JsonObject output = JsonParser.parseString(result).getAsJsonObject();
     assertEquals("success", output.get("status").getAsString());
     assertEquals("norsok_s001_clause10_review", output.get("reviewType").getAsString());
+  }
+
+  /** Tools that take several arguments, so that their own example category has the arguments themselves. */
+  private static final Set<String> FLAT_CATEGORIES = Set.of("flash", "batch", "property-table", "phase-envelope");
+
+  /** Example that is wrong on purpose, and example that needs the identity of an open session. */
+  private static final Set<String> NOT_RUNNABLE = Set.of("validation/error-flash", "session/add-equipment");
+
+  /**
+   * Every published tool must accept its own example unchanged, with either form of its name. No tool is left out: the
+   * tools with state start with an action that needs no earlier call.
+   *
+   * @throws Exception when a tool method cannot be called
+   */
+  @Test
+  void everyToolRunsWithItsOwnExample() throws Exception {
+    NeqSimTools tools = new NeqSimTools();
+    List<String> failures = new ArrayList<String>();
+    int count = 0;
+    for (Method method : NeqSimTools.class.getDeclaredMethods()) {
+      if (!method.isAnnotationPresent(Tool.class)) {
+        continue;
+      }
+      count++;
+      String tool = method.getName();
+      String text = tools.getExample("tool", tool);
+      JsonObject example = JsonParser.parseString(text).getAsJsonObject();
+      assertTrue(example.has("arguments"), tool + ": " + text);
+      assertEquals(tool, example.get("tool").getAsString());
+      assertEquals(text, tools.getExample("tool", SchemaCatalog.normalizeToolName(tool)));
+      assertNotNull(SchemaCatalog.getSchema(tool, "input"), tool);
+      assertNotNull(SchemaCatalog.getSchema(tool, "output"), tool);
+      check(tool, call(tools, tool, example.getAsJsonObject("arguments")), failures);
+
+      JsonObject preflight = JsonParser.parseString(Validator.validate(text)).getAsJsonObject();
+      if (!preflight.get("valid").getAsBoolean()) {
+        failures.add(tool + " example does not fit its schema: " + preflight);
+      }
+    }
+    assertEquals(SchemaCatalog.getToolNames().size(), count);
+    assertTrue(failures.isEmpty(), String.join("\n", failures));
+  }
+
+  /**
+   * The examples in the other categories must fit their tool as well.
+   *
+   * @throws Exception when a tool method cannot be called
+   */
+  @Test
+  void everyCategoryExampleRunsInItsTool() throws Exception {
+    Map<String, String> toolOf = new HashMap<String, String>();
+    toolOf.put("flash", "runFlash");
+    toolOf.put("process", "runProcess");
+    toolOf.put("batch", "runBatch");
+    toolOf.put("property-table", "getPropertyTable");
+    toolOf.put("phase-envelope", "getPhaseEnvelope");
+    toolOf.put("pvt", "runPVT");
+    toolOf.put("flow-assurance", "runFlowAssurance");
+    toolOf.put("standards", "calculateStandard");
+    toolOf.put("pipeline", "runPipeline");
+    toolOf.put("water-hammer", "runWaterHammer");
+    toolOf.put("root-cause", "runRootCauseAnalysis");
+    toolOf.put("well-network", "runProcess");
+    toolOf.put("reservoir", "runReservoir");
+    toolOf.put("economics", "runFieldEconomics");
+    toolOf.put("materials-review", "runMaterialsReview");
+    toolOf.put("bioprocess", "runBioprocess");
+    toolOf.put("open-drain-review", "runOpenDrainReview");
+    toolOf.put("process-safety-review", "runNorsokS001Clause10Review");
+    toolOf.put("session", "manageSession");
+    toolOf.put("visualization", "generateVisualization");
+    toolOf.put("equipment-sizing", "sizeEquipment");
+    toolOf.put("comparison", "compareProcesses");
+    toolOf.put("safety/barrier-register", "runBarrierRegister");
+    toolOf.put("safety/safety-system-performance", "runSafetySystemPerformance");
+    toolOf.put("safety/hazop-study", "runHAZOP");
+    toolOf.put("safety/hazop-scenario", "runHazopScenario");
+    NeqSimTools tools = new NeqSimTools();
+    List<String> failures = new ArrayList<String>();
+    for (String category : ExampleCatalog.getCategories()) {
+      if ("tool".equals(category)) {
+        continue;
+      }
+      for (String name : ExampleCatalog.getExampleNames(category)) {
+        String key = category + "/" + name;
+        if (NOT_RUNNABLE.contains(key)) {
+          continue;
+        }
+        String tool = toolOf.getOrDefault(category, toolOf.get(key));
+        JsonObject arguments = JsonParser.parseString(ExampleCatalog.getExample(category, name)).getAsJsonObject();
+        if (!FLAT_CATEGORIES.contains(category)) {
+          JsonObject wrapped = new JsonObject();
+          wrapped.add(parameterNames(tool).get(0), arguments);
+          arguments = wrapped;
+        }
+        check(key, call(tools, tool, arguments), failures);
+      }
+    }
+    assertTrue(failures.isEmpty(), String.join("\n", failures));
+  }
+
+  /** An unknown name must lead to a name that works, not to the category that was already used. */
+  @Test
+  void unknownNamesGiveTheClosestTools() {
+    NeqSimTools tools = new NeqSimTools();
+    for (String reply : List.of(tools.getExample("tool", "runPTV"), tools.getSchema("runPTV", "input"))) {
+      JsonObject error = JsonParser.parseString(reply).getAsJsonObject();
+      assertEquals("error", error.get("status").getAsString());
+      String message = error.get("message").getAsString();
+      assertTrue(message.contains("runPVT"), message);
+      assertFalse(message.contains("categor"), message);
+    }
+    assertTrue(ExampleCatalog.notFoundMessage("tool", "relief").contains("runRelief"));
+    assertTrue(ExampleCatalog.notFoundMessage("tool", null).contains("closest tool names"));
+    assertTrue(ExampleCatalog.notFoundMessage("flash", "x").contains("tp-simple-gas"));
+    assertTrue(ExampleCatalog.notFoundMessage("x", "x").contains("property-table"));
+    assertTrue(SchemaCatalog.notFoundMessage("runPVT", "x").contains("input or output"));
+  }
+
+  /**
+   * Records a reply that is not a good result. The normal status of diagnoseAutomation is diagnostic.
+   *
+   * @param label tool or example name
+   * @param reply reply of the tool
+   * @param failures list to extend
+   */
+  private static void check(String label, String reply, List<String> failures) {
+    JsonObject result = JsonParser.parseString(reply).getAsJsonObject();
+    JsonObject gate = result.getAsJsonObject("qualityGate");
+    if (!result.has("status")) {
+      // getExample and getSchema return the document itself
+      assertTrue(result.has("arguments") || result.has("properties"), label + ": " + reply);
+    } else if (!("diagnoseAutomation".equals(label) ? "diagnostic" : "success")
+        .equals(result.get("status").getAsString()) || "failed".equals(gate.get("verdict").getAsString())) {
+      failures.add(label + ": " + reply.substring(0, Math.min(1500, reply.length())));
+    }
+  }
+
+  /**
+   * Calls a tool in the same way as the MCP server, which sends an object or a list as text to the arguments that are
+   * documented as JSON.
+   *
+   * @param tools tool instance
+   * @param tool tool name
+   * @param arguments arguments of the call
+   * @return reply of the tool
+   * @throws Exception when the method cannot be called
+   */
+  private static String call(NeqSimTools tools, String tool, JsonObject arguments) throws Exception {
+    Method method = method(tool);
+    List<String> names = parameterNames(tool);
+    assertTrue(names.containsAll(arguments.keySet()), tool + " has arguments " + names + ", not " + arguments.keySet());
+    Object[] values = new Object[names.size()];
+    for (int i = 0; i < values.length; i++) {
+      String name = names.get(i);
+      JsonElement value = arguments.get(name);
+      Class<?> type = method.getParameterTypes()[i];
+      if (value == null) {
+        assertFalse(method.getParameters()[i].getAnnotation(ToolArg.class).required(), tool + " needs " + name);
+      } else if (type == double.class) {
+        values[i] = value.getAsDouble();
+      } else if (type == int.class) {
+        values[i] = value.getAsInt();
+      } else if (value.isJsonPrimitive()) {
+        values[i] = value.getAsString();
+      } else {
+        boolean list = Set.of("cases", "trials", "readbacks").contains(name);
+        assertTrue(value.isJsonArray() ? list : "components".equals(name) || name.matches(".*Json[12]?"),
+            tool + " does not take JSON in " + name);
+        values[i] = value.toString();
+      }
+    }
+    String reply = (String) method.invoke(tools, values);
+    JsonObject result = JsonParser.parseString(reply).getAsJsonObject();
+    if (result.has("sessionId")) {
+      tools.manageSession("{\"action\":\"close\",\"sessionId\":\"" + result.get("sessionId").getAsString() + "\"}");
+    } else if (result.has("modelId")) {
+      tools.manageModel("{\"action\":\"delete\",\"modelId\":\"" + result.get("modelId").getAsString() + "\"}");
+    }
+    return reply;
+  }
+
+  /**
+   * Finds a tool method.
+   *
+   * @param tool tool name
+   * @return method
+   */
+  private static Method method(String tool) {
+    return Arrays.stream(NeqSimTools.class.getDeclaredMethods())
+        .filter(item -> item.isAnnotationPresent(Tool.class) && item.getName().equals(tool)).findFirst().orElseThrow();
+  }
+
+  /**
+   * Reads the argument names in the same way as the MCP framework, which takes them from the compiled class.
+   *
+   * @param tool tool name
+   * @return argument names
+   * @throws IOException when the class file cannot be read
+   */
+  private static List<String> parameterNames(String tool) throws IOException {
+    return Index.of(NeqSimTools.class).getClassByName(NeqSimTools.class).methods().stream()
+        .filter(item -> item.name().equals(tool)).findFirst().orElseThrow().parameters().stream()
+        .map(MethodParameterInfo::name).toList();
   }
 }

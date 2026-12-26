@@ -310,6 +310,17 @@ public final class VisualizationRunner {
   }
 
   /**
+   * Reads the names of a bar or pie chart.
+   *
+   * @param input JSON with labels, or categories, which is another name for them
+   * @return names, empty when not given
+   */
+  private static JsonArray labels(JsonObject input) {
+    String field = input.has("labels") ? "labels" : "categories";
+    return input.has(field) ? input.getAsJsonArray(field) : new JsonArray();
+  }
+
+  /**
    * Generates an SVG bar chart for comparing values.
    *
    * @param input JSON with labels and values
@@ -319,7 +330,7 @@ public final class VisualizationRunner {
     String title = input.has("title") ? input.get("title").getAsString() : "Comparison Chart";
     String yLabel = input.has("yLabel") ? input.get("yLabel").getAsString() : "Value";
 
-    JsonArray labels = input.has("labels") ? input.getAsJsonArray("labels") : new JsonArray();
+    JsonArray labels = labels(input);
     JsonArray values = input.has("values") ? input.getAsJsonArray("values") : new JsonArray();
 
     if (labels.size() == 0 || values.size() == 0) {
@@ -623,7 +634,7 @@ public final class VisualizationRunner {
    */
   private static String generatePieChartSVG(JsonObject input) {
     String title = input.has("title") ? input.get("title").getAsString() : "Pie Chart";
-    JsonArray categories = input.has("categories") ? input.getAsJsonArray("categories") : new JsonArray();
+    JsonArray categories = labels(input);
     JsonArray values = input.has("values") ? input.getAsJsonArray("values") : new JsonArray();
 
     if (categories.size() == 0 || values.size() == 0) {

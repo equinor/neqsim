@@ -136,7 +136,7 @@ public class Validator {
     // Detect input type: "areas" object -> ProcessModel, "process" array -> ProcessSystem,
     // otherwise flash.
     String toolScope = resolveToolScope(root);
-    root = unwrapEnvelope(root, issues);
+    root = FlatArguments.toRunnerInput(unwrapEnvelope(root, issues));
     if (toolScope != null) {
       validateAgainstToolSchema(toolScope, root, issues);
       if (!"run_process".equals(toolScope) && !"run_flash".equals(toolScope) && !"validate_input".equals(toolScope)) {
@@ -337,7 +337,8 @@ public class Validator {
       .unmodifiableList(Arrays.asList("input", "inputJson", "processJson", "flashJson", "definition", "payload"));
 
   /**
-   * Unwraps a definition nested under a wrapper key such as {@code {"tool": "run_process", "input": {...}}}.
+   * Unwraps a definition nested under a wrapper key such as {@code {"tool": "run_process", "input": {...}}}, or an MCP
+   * call such as {@code {"tool": "runProcess", "arguments": {"processJson": {...}}}}.
    *
    * @param root parsed root object
    * @param issues issue list; receives a warning when an envelope was unwrapped
@@ -348,6 +349,9 @@ public class Validator {
       return root;
     }
     boolean toolScoped = root.has("tool");
+    if (toolScoped && root.has("arguments") && root.get("arguments").isJsonObject()) {
+      return callInput(root.get("tool").getAsString(), root.getAsJsonObject("arguments"));
+    }
     for (String key : WRAPPER_KEYS) {
       if (root.has(key) && root.get(key).isJsonObject()) {
         JsonObject inner = root.getAsJsonObject(key);
@@ -362,6 +366,25 @@ public class Validator {
       }
     }
     return root;
+  }
+
+  /**
+   * Finds the input that the schema of a tool describes in the arguments of an MCP call. This is the value of the one
+   * JSON argument, except for the tools with a schema that names this argument.
+   *
+   * @param toolName name of the tool
+   * @param arguments arguments of the call
+   * @return object to validate
+   */
+  private static JsonObject callInput(String toolName, JsonObject arguments) {
+    if (arguments.size() != 1) {
+      return arguments;
+    }
+    String name = arguments.keySet().iterator().next();
+    String schema = SchemaCatalog.getSchema(toolName, "input");
+    boolean inSchema = schema != null
+        && JsonParser.parseString(schema).getAsJsonObject().getAsJsonObject("properties").has(name);
+    return arguments.get(name).isJsonObject() && !inSchema ? arguments.getAsJsonObject(name) : arguments;
   }
 
   /**

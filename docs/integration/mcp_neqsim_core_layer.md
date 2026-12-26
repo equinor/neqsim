@@ -528,9 +528,10 @@ DiagnosticIssue issue = DiagnosticIssue.error(
 ### ExampleCatalog
 
 Provides ready-to-use JSON examples that LLMs use to learn input formats. In addition to
-the base `flash`, `process`, `validation`, and `safety` categories, the `tool` category maps every
-advertised MCP tool name to a canonical or contract-level example through
-`getToolExample(String toolName)`.
+the base `flash`, `process`, `validation`, and `safety` categories, the `tool` category has one runnable
+call for every MCP tool, with the tool name, its arguments and an optional note. The calls are in
+`src/main/resources/neqsim/mcp/tool-examples.json`. Methods such as `flashTPSimpleGas()` return the
+input of a runner, while `getExample("flash", "tp-simple-gas")` returns the arguments of the MCP tool.
 
 **Usage:**
 
@@ -558,8 +559,8 @@ String schema = SchemaCatalog.getSchema("run_flash", "input");
 String catalogJson = SchemaCatalog.getCatalogJson();
 ```
 
-Schema names use snake_case tool identifiers, while response envelopes use the camelCase MCP method
-names such as `runFlash`. `SchemaCatalog.getSchema(toolName, schemaType)` accepts only `input` and
+The catalog lists snake_case tool names, while response envelopes use the camelCase MCP method
+names such as `runFlash`. Both catalogs accept both forms. `SchemaCatalog.getSchema(toolName, schemaType)` accepts only `input` and
 `output`; invalid schema types return `null` so server resources can report schema-not-found instead
 of silently returning an output schema.
 

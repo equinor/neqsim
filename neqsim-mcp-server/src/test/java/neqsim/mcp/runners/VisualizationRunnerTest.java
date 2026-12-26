@@ -43,6 +43,10 @@ class VisualizationRunnerTest {
 
     assertSuccess(bar, "barChart", "image/svg+xml", "svg");
     assertSuccess(pie, "pieChart", "image/svg+xml", "svg");
+    for (String type : new String[] {"barChart", "pieChart"}) {
+      String request = "{\"type\":\"" + type + "\",\"labels\":[\"A\",\"B\"],\"values\":[1,2]}";
+      assertEquals(run(request), run(request.replace("labels", "categories")));
+    }
     assertSuccess(line, "lineChart", "image/svg+xml", "svg");
   }
 
