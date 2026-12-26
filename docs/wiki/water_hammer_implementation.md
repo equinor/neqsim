@@ -169,6 +169,20 @@ the same runner when `mode`, `analysis`, or `studyType` is set to `waterHammer`,
 }
 ```
 
+**Event schedule and simulation time.** Every event needs `duration_s`, zero or positive;
+0 is an instantaneous event. A missing or negative duration is refused, and an unknown
+field in an event gives a warning. `startOpening` defaults to the end opening of the
+previous event. Without `simulationTime_s` the study runs to the end of the last event plus
+at least three wave round trips. If a given `simulationTime_s` ends less than one round trip
+after the last event, the highest pressure may not have been reached:
+`validation.valveEventsCovered` is then false, there is a warning, and the quality gate is
+`warning`. `closureRegime` compares the fastest closing event with the round trip time.
+
+**Boiling.** `validation.vaporPressureCheck` compares the lowest pressure with the bubble
+point at the line temperature, for pure water and for liquids without water. `FAIL` gives
+the first time and the position. Column separation is not modelled, so a pressure peak from
+the closing vapour pocket is not in the result. Mixtures with water are `NOT_EVALUATED`.
+
 For documentation-led studies, `stidRoute.segments` can replace the single `pipe`
 object. The facade aggregates a serial route into an equivalent line and adds
 minor-loss equivalent length when fittings or valves are supplied with K values.
