@@ -10,6 +10,7 @@ import static neqsim.util.util.ArrayUtils.infinityNorm;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.mathlib.linearalgebra.EjmlLinearAlgebra;
+import neqsim.mathlib.linearalgebra.LinearAlgebraException;
 import neqsim.mathlib.linearalgebra.LinearAlgebraOperations;
 import neqsim.mathlib.nonlinearsolver.NewtonRhapson;
 import neqsim.thermo.system.SystemInterface;
@@ -410,9 +411,25 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
   }
 
   /**
-   * calcInc.
+   * Computes a continuation tangent without advancing beyond the last accepted equilibrium state.
    *
-   * @param np a int
+   * @return the tangent for the current specification
+   * @throws IllegalStateException when the branch has no usable tangent
+   */
+  private double[] continuationTangent() {
+    try {
+      return ALGEBRA.solve(Jac, fvec);
+    } catch (LinearAlgebraException ex) {
+      throw new IllegalStateException("Phase envelope has no usable continuation tangent at " + system.getTemperature()
+          + " K and " + system.getPressure() + " bara", ex);
+    }
+  }
+
+  /**
+   * Predicts the next point on the current equilibrium branch.
+   *
+   * @param np one-based point number
+   * @throws IllegalStateException when the branch has no usable tangent
    */
   public void calcInc(int np) {
     // First we need the sensitivity vector dX/dS
@@ -437,7 +454,7 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
       clearArray(fvec);
       fvec[speceq] = 1.0;
       previousTangent = dxds;
-      dxds = ALGEBRA.solve(Jac, fvec);
+      dxds = continuationTangent();
       double dp = 0.1;
       ds = dp / dxds[numberOfComponents + 1];
 
@@ -468,7 +485,7 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
 
       // calculate the dxds of the system
       previousTangent = dxds;
-      dxds = ALGEBRA.solve(Jac, fvec);
+      dxds = continuationTangent();
 
       tangentsTrusted = tangentPredictorReliable && tangentsMatchLastStep();
       double along = 0.0;
@@ -907,7 +924,7 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
     setJac();
     clearArray(fvec);
     fvec[numberOfComponents + 1] = 1.0;
-    dxds = ALGEBRA.solve(Jac, fvec);
+    dxds = continuationTangent();
     System.arraycopy(Xgij[speceq], 0, s, 0, 4);
     if (sameSide && Math.abs(predicted) >= landing) {
       ds = predicted - current;
