@@ -224,8 +224,8 @@ public class ComponentGePitzer extends ComponentGE {
   }
 
   /**
-   * Select the same water reference for fugacity, its temperature derivative and diagnostics. Water dissociation
-   * alone does not turn methane in pure water into a brine. Keep the compatibility route for any other species.
+   * Select the same water reference for fugacity, its temperature derivative and diagnostics. Water dissociation alone
+   * does not turn methane in pure water into a brine. Keep the compatibility route for any other species.
    *
    * @param phase aqueous phase containing the solute and water
    * @return whether to use the water saturation reference
