@@ -16,6 +16,7 @@ import neqsim.thermo.phase.PhaseDesmukhMather;
 import neqsim.thermo.phase.PhaseElectrolyteCPAstatoil;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemElectrolyteCPAMM;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -47,6 +48,12 @@ public class ChemicalEquilibrium implements java.io.Serializable {
 
   /** Relative conservation residual above which a single-phase Newton step restores the constraint manifold. */
   private static final double CONSERVATION_CORRECTION_TOLERANCE = 1e-8;
+
+  /** Carbonate speciation must conserve sub-millimole inventories during mineral precipitation. */
+  private static final double MOLAL_CONSERVATION_TOLERANCE = 1.0e-10;
+
+  /** Phase-local correction threshold for trace elements during coupled CPA-MM iterations. */
+  private static final double COUPLED_CONSERVATION_TOLERANCE = 1.0e-12;
 
   /**
    * Iteration threshold to switch from simple to derivative-based iterations. First iterations use simple M_matrix
@@ -338,12 +345,21 @@ public class ChemicalEquilibrium implements java.io.Serializable {
     nmu.set(0, 0, nmuValue);
     DMatrixRMaj couplingQuantities = b_matrix;
     DMatrixRMaj conservationCorrection = new DMatrixRMaj(NELE, 1);
-    if (system.getNumberOfPhases() == 1) {
+    // The coupled CPA-MM solve fixes the other phase during each reaction step. Its aqueous inventory
+    // is the target here. A small error in the initial estimate would otherwise be carried forward as
+    // part of the next feed, especially for trace acid gases.
+    boolean coupledCpa = system.getNumberOfPhases() == 2 && system instanceof SystemElectrolyteCPAMM;
+    if (coupledCpa || system.getNumberOfPhases() == 1) {
+      double correctionTolerance = coupledCpa ? COUPLED_CONSERVATION_TOLERANCE : CONSERVATION_CORRECTION_TOLERANCE;
       DMatrixRMaj currentConservedQuantities = transpose(multiply(A_matrixDense, nmol));
+      if (!coupledCpa
+          && system.getChemicalReactionConcentrationBasis() == ChemicalReactionConcentrationBasis.SOLUTE_MOLALITY) {
+        correctionTolerance = MOLAL_CONSERVATION_TOLERANCE;
+      }
       for (int elementIndex = 0; elementIndex < NELE; elementIndex++) {
         double target = b_matrix.get(0, elementIndex);
         double current = currentConservedQuantities.get(0, elementIndex);
-        if (Math.abs(target - current) > CONSERVATION_CORRECTION_TOLERANCE * Math.max(1.0, Math.abs(target))) {
+        if (Math.abs(target - current) > correctionTolerance * Math.max(1.0, Math.abs(target))) {
           couplingQuantities = currentConservedQuantities;
           conservationCorrection = transpose(subtract(b_matrix, currentConservedQuantities));
           break;
