@@ -1,7 +1,7 @@
 ---
 name: neqsim-production-chemistry
 description: "NeqSim workflows for selecting and dosing scale, corrosion, hydrate, wax and asphaltene inhibitors, scavengers, biocides, demulsifiers, antifoam and pH adjusters. Use for chemical cocktail compatibility, dose and performance, produced-water and formation-water blending, silica and silicate scaling, or chemical root-cause analysis."
-last_verified: "2026-12-25"
+last_verified: "2026-12-26"
 ---
 
 # Production Chemistry with NeqSim
@@ -227,11 +227,16 @@ thi.setInhibitorPurityWtPct(90.0);      // injected aqueous product wt% active
 thi.setLeanInhibitorWtPctInWater(0.0);  // already present in the water
 thi.evaluate();
 
-double wtPct = thi.getRequiredInhibitorWtPctInWater();
-double kgHr = thi.getRequiredInjectionKgPerHour();
+double wtPct = thi.getRequiredInhibitorWtPctInWater();  // 27.7 wt%
+double kgHr = thi.getRequiredInjectionKgPerHour();      // 666 kg/h of 90 wt% product
 ```
 
-`InhibitorChemistry`: `METHANOL`, `MEG`, `DEG`, `TEG` (Hammerschmidt K built in).
+`InhibitorChemistry`: `METHANOL`, `MEG`, `DEG`, `TEG`. The temperature reduction is in °C, and the
+built-in Hammerschmidt constant for all four is the one for °C (1297). Do not use 2335, which is for °F.
+
+Checked against the CPA hydrate temperature of an invented natural gas (100 bara, 20.2 °C without
+inhibitor, 2026-12-26). A dose sized for 10 °C gives 9.4 °C with methanol, 10.3 with MEG, 8.9 with
+DEG and 16.5 with TEG. So the DEG dose is slightly low and the TEG dose is much higher than needed.
 
 > Hammerschmidt is a screening correlation. For the design number, compute the inhibited
 > hydrate curve with `SystemSrkCPAstatoil` + `hydrateFormationTemperature()`
@@ -745,7 +750,7 @@ carbonate pH work and keep NeqSim only for the MEG/water ratio.
 | Scale/corrosion models return zeros from a stream | Stream has no aqueous phase or no ions | Build with `SystemElectrolyteCPAstatoil` and add ions; verify with `StreamChemistryAdapter`. |
 | MIC far above the umbilical capacity | Saturation ratio, not SI, is the input | `setSaturationRatio()` expects SR (=10^SI), not the log. |
 | CI efficiency collapses | O2 ppb or shear too high | Read `getWarnings()`; the fix is scavenger / ingress control, not more CI. |
-| Hydrate injection rate disagrees with the flash | Hammerschmidt is a screening correlation | Use the CPA inhibited hydrate curve for design; use this for rate bookkeeping. |
+| Hydrate injection rate disagrees with the flash | Hammerschmidt is a screening correlation: within about 0.5 °C of CPA for MEG up to 50 wt%, larger for DEG, TEG and concentrated methanol. NeqSim 3.32.0 gives far too low doses of MEG, DEG and TEG (constant for °F) | Use the CPA inhibited hydrate curve for design; use this for rate bookkeeping. |
 | `InhibitorInjectionPoint` does not change pH/hydrate T | By design (no flash on run) | Pass `getActiveIngredientPpmInWater()` into the dedicated chemistry model. |
 
 ## Reference Documentation
