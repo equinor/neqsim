@@ -192,6 +192,11 @@ System.out.println("Breakeven oil price: " + breakevenOil + " USD/bbl");
 System.out.println("Breakeven gas price: " + breakevenGas + " USD/Sm3");
 ```
 
+The result is `NaN` when there is no such price: the project does not produce the product, it is profitable at price
+zero, or it loses money at every price. `getIrr()` is `NaN` for a project that never earns back the investment. With a
+removal cost at the end there can be two rates of return. `getIrr()` then gives the one nearest to the discount rate, and
+`hasSeveralRatesOfReturn()` is true.
+
 ## Production Profile Generator
 
 Generate decline curve forecasts using Arps equations:

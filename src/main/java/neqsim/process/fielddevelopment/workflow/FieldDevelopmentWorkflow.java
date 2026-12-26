@@ -769,8 +769,8 @@ public class FieldDevelopmentWorkflow implements Serializable {
    * Finds the price of the main product that gives zero net present value.
    *
    * <p>
-   * The engine searches up to a highest price and returns that price when it is still too low. The value is therefore
-   * checked with a new calculation, and is NaN when no price in the range is high enough.
+   * The value is NaN when there is no such price: the project is profitable without income from the product, or it
+   * loses money at every price.
    * </p>
    *
    * @param result workflow result that gets the price
@@ -786,15 +786,8 @@ public class FieldDevelopmentWorkflow implements Serializable {
     if (produces) {
       price = oilField ? engine.calculateBreakevenOilPrice(discountRate)
           : engine.calculateBreakevenGasPrice(discountRate);
-      // Slightly above the found price, because the search stops within a tolerance on either side
-      double upperPrice = oilField ? price + 0.1 : price + 0.001;
-      CashFlowEngine check = engine.copy();
-      check.setOilPrice(oilField ? upperPrice : oilPrice);
-      check.setGasPrice(oilField ? gasPrice : upperPrice);
-      if (check.calculateNPV(discountRate) < 0.0) {
-        result.notes.add(String.format(oilField ? "The breakeven oil price is above %.0f USD/bbl."
-            : "The breakeven gas price is above %.2f USD/Sm3.", price));
-        price = Double.NaN;
+      if (Double.isNaN(price)) {
+        result.notes.add("No " + (oilField ? "oil" : "gas") + " price gives a net present value of zero.");
       }
     }
     if (oilField) {

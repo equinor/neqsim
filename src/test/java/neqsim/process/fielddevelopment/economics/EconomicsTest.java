@@ -1,6 +1,7 @@
 package neqsim.process.fielddevelopment.economics;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -386,5 +387,44 @@ class EconomicsTest {
 
     // Lower tax should give higher NPV
     assertTrue(resultLowTax.getNpv() > resultHighTax.getNpv());
+  }
+
+  /** The rate of return is where the net present value is zero, and a removal cost can give two of them. */
+  @Test
+  void rateOfReturnGivesZeroNetPresentValue() {
+    CashFlowEngine engine = new CashFlowEngine("UK");
+    engine.setCapex(500.0, 2026);
+    engine.setOilPrice(75.0);
+    engine.setFixedOpexPerYear(20.0);
+    java.util.Map<Integer, Double> oil = new java.util.LinkedHashMap<Integer, Double>();
+    for (int i = 0; i < 8; i++) {
+      oil.put(2027 + i, 3.0e6 * Math.pow(0.86, i));
+    }
+    engine.setProductionProfile(oil, null, null);
+    CashFlowEngine.CashFlowResult result = engine.calculate(0.08);
+    assertEquals(0.0, engine.calculateNPV(result.getIrr()), 1.0e-6);
+    assertFalse(result.hasSeveralRatesOfReturn());
+    double price = engine.calculateBreakevenOilPrice(0.08);
+    assertEquals(75.0, engine.getOilPrice(), 0.0);
+    engine.setOilPrice(price);
+    assertEquals(0.0, engine.calculateNPV(0.08), 0.01);
+  }
+
+  /** Cash flows -100, 250 and -156 are zero at 20 % and at 30 % per year. */
+  @Test
+  void twoRatesOfReturnAreTold() {
+    CashFlowEngine engine = new CashFlowEngine(new GenericTaxModel(
+        FiscalParameters.builder("XX").countryName("No tax").corporateTaxRate(0.0).resourceTaxRate(0.0).build()));
+    java.util.Map<Integer, Double> capex = new java.util.LinkedHashMap<Integer, Double>();
+    capex.put(2026, 100.0);
+    capex.put(2028, 156.0);
+    engine.setCapexSchedule(capex);
+    engine.setOpexPercentOfCapex(0.0);
+    engine.setOilTariff(0.0);
+    engine.setOilPrice(100.0);
+    engine.addAnnualProduction(2027, 2.5e6, 0.0, 0.0);
+    assertTrue(engine.calculate(0.08).hasSeveralRatesOfReturn());
+    assertEquals(0.20, engine.calculate(0.08).getIrr(), 1.0e-6);
+    assertEquals(0.30, engine.calculate(0.40).getIrr(), 1.0e-6);
   }
 }

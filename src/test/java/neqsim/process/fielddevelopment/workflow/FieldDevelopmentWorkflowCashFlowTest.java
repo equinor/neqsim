@@ -141,10 +141,10 @@ class FieldDevelopmentWorkflowCashFlowTest {
   }
 
   @Test
-  void breakevenPriceAboveTheSearchRangeIsNotReportedAsAPrice() {
+  void highBreakevenPriceIsFound() {
     WorkflowResult result = gasField(1.0).run();
-    assertTrue(Double.isNaN(result.breakevenGasPrice));
-    assertTrue(hasNote(result, "breakeven gas price is above"));
+    assertTrue(result.breakevenGasPrice > 1.0, "price " + result.breakevenGasPrice);
+    assertEquals(0.0, gasField(1.0).setPrices(OIL_PRICE, result.breakevenGasPrice, 0.02).run().npv, 0.1);
   }
 
   @Test

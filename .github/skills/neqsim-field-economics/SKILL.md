@@ -1,7 +1,7 @@
 ---
 name: neqsim-field-economics
 description: "Oil & gas field economics, NPV, IRR, cash flow, and fiscal regime modeling with NeqSim. USE WHEN: calculating project economics (NPV, IRR, payback), evaluating tax regimes (Norwegian NCS, UK, generic), building cost estimates (CAPEX/OPEX), or running Monte Carlo sensitivity analysis on economic outcomes."
-last_verified: "2026-12-24"
+last_verified: "2026-12-26"
 ---
 
 # NeqSim Field Economics Skill
@@ -289,11 +289,11 @@ double probNegative = result.getProbabilityBelow(0.0);
 
 ```java
 // Breakeven oil price (NPV = 0)
-double breakevenPrice = engine.calculateBreakevenPrice(0.0);
+double breakevenPrice = engine.calculateBreakevenOilPrice(0.08);
 
 // Breakeven at different discount rates
 for (double rate : new double[]{0.05, 0.08, 0.10, 0.12}) {
-    double be = engine.calculateBreakevenPrice(rate);
+    double be = engine.calculateBreakevenOilPrice(rate);   // NaN when no price gives NPV = 0
     System.out.println("Breakeven at " + (rate*100) + "%: " + be + " USD/bbl");
 }
 ```
