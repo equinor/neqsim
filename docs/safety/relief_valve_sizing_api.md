@@ -309,6 +309,48 @@ when either credit is absent, for $A_w$ in m². At 80 m² this gives 1.570 MW an
 In previous versions the lower coefficient depended on drainage alone. Recalculate historical fire loads where
 prompt firefighting was unavailable. New `FireCaseRelief` instances require explicit credit for both conditions.
 
+## Relief load for each cause
+
+The classes in `neqsim.process.safety.overpressure` find how much the valve must handle. The formula follows the phase
+of the supplied fluid at the inlet:
+
+| Class | Gas | Liquid | Gas and liquid, or dense gas ($Z<0.8$) |
+| --- | --- | --- | --- |
+| `TubeRuptureRelief`, `CheckValveLeakRelief`, `ControlValveFailureRelief` with an area | Isentropic nozzle, ideal gas | Homogeneous equilibrium model (HEM); orifice flow when the liquid does not boil | HEM |
+| `ControlValveFailureRelief` with Cv | IEC 60534-2-1 with real density and $x_T$ | IEC 60534-2-1 with $F_L$ | Dense gas: as gas. Gas and liquid: HEM through an opening with the same liquid flow as the valve |
+| `FireCaseRelief` | Fire heat divided by the heat of vaporisation | Same | Same |
+| `BlockedOutletRelief` | The given inflow | The given inflow | The given inflow |
+
+Always supply the fluid. Without it the leak and valve classes can only assume gas.
+
+```java
+SystemInterface propane = new SystemSrkEos(273.15 + 30.0, 40.0);
+propane.addComponent("propane", 1.0);
+propane.setMixingRule("classic");
+
+ReliefScenario rupture = new TubeRuptureRelief().setTubeInnerDiameterMm(15.7).setHighPressureBara(40.0)
+    .setHighTemperatureC(30.0).setLowPressureBara(6.0).setHighPressureFluid(propane).calculate();
+rupture.getReliefRateKgPerS();   // 17.7 kg/s
+rupture.getPhase();              // TWO_PHASE, after the rupture at 6 bara
+
+ReliefScenario fire = new FireCaseRelief().setWettedAreaM2(50.0).setHasDrainage(true).setHasFireFighting(true)
+    .setFluid(propane).setReliefPressureBara(20.0).calculate();
+fire.getLatentHeatJPerKg();      // 266,500 J/kg
+fire.getReliefRateKgPerS();      // 4.01 kg/s
+```
+
+- **After a restriction** the phase, temperature and densities are at the low-pressure side, from a flash with constant
+  enthalpy. A gas with $Z$ of 0.8 or more keeps the properties of the inlet.
+- **HEM** has gas and liquid at the same speed and in equilibrium. In a very short opening the liquid may not have time
+  to boil, and the flow is then higher. The assumptions of the scenario give the highest possible flow. If the model
+  fails, that value is used, with a text that starts with `WARNING`.
+- **Fire:** a latent heat that you set is always used. Otherwise the vessel liquid is heated at the relief pressure
+  until it boils. In a mixture the light components leave first, so check later stages of the fire with the remaining
+  liquid. If the fluid does not boil (above the critical pressure, or a gas mixture was given), 115 kJ/kg is used with
+  a warning. This low value gives a high load. For a liquid above the critical pressure no valve is selected.
+- **Control valve:** the defaults $x_T=0.75$ and $F_L=0.90$ are typical for a globe valve. Use the values from the data
+  sheet. They have no effect when an area is given.
+
 ## Sizing a valve shared by several relief cases
 
 `OverpressureProtectionStudy.evaluate()` calculates the required area for each credible demand using its own phase,

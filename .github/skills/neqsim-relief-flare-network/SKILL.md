@@ -201,8 +201,8 @@ ReliefScenario blocked = new BlockedOutletRelief().setName("Blocked gas outlet")
 ReliefScenario fire = new FireCaseRelief().setName("Pool fire")
     .setVesselDiameterM(2.0).setWettedHeightM(3.0)   // or setWettedAreaM2(..)
     .setHasDrainage(true).setHasFireFighting(true)
-    .setLatentHeatJPerKg(350000.0).setReliefPressureBara(60.0)
-    .setReliefTemperatureC(120.0).setFluid(gas).calculate();
+    .setReliefPressureBara(60.0)
+    .setFluid(vesselLiquid).calculate();              // latent heat from the vessel liquid
 
 // 2. Engine: governing case + sizing + acceptance
 ProtectedItem item = new ProtectedItem("V-100", 100.0)   // tag, MAWP [bara]
@@ -230,6 +230,13 @@ disposal.getGoverningContributor();
 
 - Cause calculators: `BlockedOutletRelief`, `CheckValveLeakRelief`,
   `ControlValveFailureRelief`, `TubeRuptureRelief`, `FireCaseRelief`.
+- Always supply the fluid. Without it the leak and valve classes can only assume gas, and the fire
+  class uses 350 kJ/kg. With it, liquid, two-phase and dense gas (Z below 0.8) get the real flow, and
+  the scenario has the phase after the restriction. Search the assumptions for `WARNING`.
+- `FireCaseRelief`: give the vessel content, not a gas sample. The latent heat is found at the bubble
+  point for the relief pressure. Set `setLatentHeatJPerKg` only when you have a better value.
+- `ControlValveFailureRelief.setCv` uses IEC 60534-2-1 with xT 0.75 and FL 0.90. Set
+  `setPressureDropRatioFactor` and `setLiquidPressureRecoveryFactor` from the valve data sheet.
 - Set `ReliefScenario` phase to `LIQUID` (with `densityKgPerM3`/`viscosityPaS`)
   or `TWO_PHASE` (with `gasMassFraction`, `gasDensityKgPerM3`,
   `liquidDensityKgPerM3`, `latentHeatJPerKg`, `liquidHeatCapacityJPerKgK`) to
@@ -237,7 +244,8 @@ disposal.getGoverningContributor();
 - The engine's screening factors are not universal code limits. Record the protected
   item's MAWP, gauge/absolute basis, contingency, number of installed devices,
   governing edition and project-approved accumulation criterion separately.
-- Verified by `OverpressureProtectionStudyTest` + `OverpressureExtensionsTest`.
+- Verified by `OverpressureProtectionStudyTest`, `OverpressureExtensionsTest` and
+  `ReliefLoadPhaseTest`.
 
 > **Adequacy is judged by AREA.** For gas, `calculateRequiredArea` and
 > `calculateMassFlowCapacity` use the same nozzle equation, so the required area
