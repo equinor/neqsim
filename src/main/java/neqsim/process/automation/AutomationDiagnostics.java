@@ -4,8 +4,10 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -284,15 +286,16 @@ public class AutomationDiagnostics implements Serializable {
   }
 
   /**
-   * Attempts auto-correction of a unit name by trying common transformations.
+   * Corrects differences in upper and lower case and in spaces, and names that were corrected before.
    *
    * <p>
-   * Tries: case-insensitive match, trimmed whitespace, partial substring match, and previously learned corrections.
+   * A name that is only similar is not accepted: HP and LP compressor, or 23-KA-001 and 23-KA-003, are different
+   * equipment. Use {@link #findClosestNames(String, List, int)} for suggestions.
    * </p>
    *
-   * @param input the unit name to correct
+   * @param input the name to correct
    * @param validNames the list of valid names
-   * @return the corrected name, or null if no confident correction found
+   * @return the corrected name, or null if no valid name or more than one valid name fits
    */
   public String autoCorrectName(String input, List<String> validNames) {
     if (input == null || validNames == null) {
@@ -305,52 +308,68 @@ public class AutomationDiagnostics implements Serializable {
       return learned;
     }
 
-    String trimmed = input.trim();
-    // Exact match after trim
+    if (validNames.contains(input.trim())) {
+      return input.trim();
+    }
+    String match = null;
     for (String valid : validNames) {
-      if (valid.equals(trimmed)) {
-        return valid;
+      if (isSameName(input, valid)) {
+        if (match != null && !match.equals(valid)) {
+          return null;
+        }
+        match = valid;
       }
     }
+    return match;
+  }
 
-    // Case-insensitive match
-    for (String valid : validNames) {
-      if (valid.equalsIgnoreCase(trimmed)) {
-        return valid;
-      }
-    }
+  /**
+   * Tells whether two names differ only in upper and lower case and in spaces.
+   *
+   * @param first first name
+   * @param second second name
+   * @return true if the names mean the same
+   */
+  static boolean isSameName(String first, String second) {
+    return first.trim().replaceAll("\\s+", " ").equalsIgnoreCase(second.trim().replaceAll("\\s+", " "));
+  }
 
-    // Whitespace-normalized match (e.g., "HP Sep" -> "HP Sep")
-    String normalized = trimmed.replaceAll("\\s+", " ");
-    for (String valid : validNames) {
-      if (valid.replaceAll("\\s+", " ").equalsIgnoreCase(normalized)) {
-        return valid;
+  /**
+   * Finds the property or port that was most likely meant, including spelling errors and partial names.
+   *
+   * @param input the name to correct
+   * @param validNames the list of valid names
+   * @return the only close name with the same digits, or null if there is none or more than one
+   */
+  private String findCloseMatch(String input, List<String> validNames) {
+    String corrected = autoCorrectName(input, validNames);
+    if (corrected != null || input == null || input.trim().isEmpty()) {
+      return corrected;
+    }
+    String wanted = input.trim().toLowerCase();
+    String digits = wanted.replaceAll("\\D", "");
+    Set<String> partial = new LinkedHashSet<String>();
+    Set<String> closest = new LinkedHashSet<String>();
+    int bestDistance = wanted.length() <= 5 ? 1 : 2;
+    for (String name : validNames) {
+      String valid = name.toLowerCase();
+      if (!digits.equals(valid.replaceAll("\\D", ""))) {
+        continue;
+      }
+      if (valid.contains(wanted) || wanted.contains(valid)) {
+        partial.add(name);
+      }
+      int distance = editDistance(wanted, valid);
+      if (distance < bestDistance) {
+        closest.clear();
+        bestDistance = distance;
+      }
+      if (distance == bestDistance) {
+        closest.add(name);
       }
     }
-
-    // Substring containment (input is a substring of a valid name or vice versa)
-    List<String> substringMatches = new ArrayList<String>();
-    for (String valid : validNames) {
-      if (valid.toLowerCase().contains(trimmed.toLowerCase()) || trimmed.toLowerCase().contains(valid.toLowerCase())) {
-        substringMatches.add(valid);
-      }
-    }
-    if (substringMatches.size() == 1) {
-      return substringMatches.get(0);
-    }
-
-    // Very close edit distance (1 edit for short names, 2 for longer)
-    int maxDist = trimmed.length() <= 5 ? 1 : 2;
-    String bestMatch = null;
-    int bestDist = Integer.MAX_VALUE;
-    for (String valid : validNames) {
-      int dist = editDistance(trimmed.toLowerCase(), valid.toLowerCase());
-      if (dist <= maxDist && dist < bestDist) {
-        bestDist = dist;
-        bestMatch = valid;
-      }
-    }
-    return bestMatch;
+    Set<String> candidates = closest.isEmpty() ? partial : closest;
+    return candidates.size() == 1 ? candidates.iterator().next() : null;
   }
 
   // ========================== Diagnostics ==========================
@@ -406,7 +425,7 @@ public class AutomationDiagnostics implements Serializable {
       addressNames.add(v.getAddress());
     }
 
-    String corrected = autoCorrectName(propertyName, propertyNames);
+    String corrected = findCloseMatch(propertyName, propertyNames);
     List<String> suggestions = findClosestNames(propertyName, propertyNames, 5);
 
     // Also check address-based suggestions
@@ -414,9 +433,10 @@ public class AutomationDiagnostics implements Serializable {
 
     String correctedAddress = null;
     if (corrected != null) {
-      // Find the full address that uses this property name
+      // The same property can exist on several ports, so the rest of the address must be the one that was asked for
+      String prefix = address.substring(0, address.lastIndexOf('.') + 1);
       for (SimulationVariable v : validVariables) {
-        if (v.getName().equals(corrected)) {
+        if (v.getName().equals(corrected) && isSameName(v.getAddress(), prefix + corrected)) {
           correctedAddress = v.getAddress();
           break;
         }
@@ -458,7 +478,7 @@ public class AutomationDiagnostics implements Serializable {
    */
   public DiagnosticResult diagnosePortNotFound(String address, String unitName, String portName,
       List<String> validPorts) {
-    String corrected = autoCorrectName(portName, validPorts);
+    String corrected = findCloseMatch(portName, validPorts);
     List<String> suggestions = findClosestNames(portName, validPorts, 5);
 
     String remediation;

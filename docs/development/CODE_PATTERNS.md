@@ -732,18 +732,20 @@ auto.setVariableValue("Compressor.outletPressure", 150.0, "bara")
 process.run()
 ```
 
-### Self-Healing: Fuzzy Matching and Auto-Correction
+### Self-Healing: Suggestions and Auto-Correction
 
-When agents use wrong names (typos, case differences, partial names), the safe
-accessors automatically diagnose the error and attempt correction:
+When agents use wrong names, the safe accessors explain the error and suggest names.
+Unit names are corrected for case and spaces only, because similar names are often
+different equipment (HP and LP compressor, 23-KA-001 and 23-KA-003). A misspelled
+property is corrected when reading if only one property fits, never when writing:
 
 ```java
 ProcessAutomation auto = process.getAutomation();
 
 // Safe get — returns JSON with value on success, or diagnostics + suggestions on failure
-String result = auto.getVariableValueSafe("hp separator.temperature", "C");
-// If "HP Sep" exists: {"status":"auto_corrected","originalAddress":"hp separator.temperature",
-//                      "correctedAddress":"HP Sep.temperature","value":25.0,"unit":"C"}
+String result = auto.getVariableValueSafe("HP Sep.temprature", "C");
+// {"status":"auto_corrected","originalAddress":"HP Sep.temprature",
+//  "correctedAddress":"HP Sep.temperature","value":25.0,"unit":"C"}
 
 // Safe set — also validates physical bounds before writing
 String setResult = auto.setVariableValueSafe("Compressor.outletPressure", 150.0, "bara");
@@ -751,10 +753,10 @@ String setResult = auto.setVariableValueSafe("Compressor.outletPressure", 150.0,
 // Access diagnostics for insights and learning
 AutomationDiagnostics diag = auto.getDiagnostics();
 
-// Fuzzy name matching
+// Suggestions for an unknown name
 List<String> suggestions = diag.findClosestNames("HP Separator", auto.getUnitList(), 5);
 
-// Auto-correction (case, whitespace, partial names, edit distance ≤ 2)
+// Correction of case and spaces; null for a name that is only similar
 String corrected = diag.autoCorrectName("hp sep", auto.getUnitList());
 
 // Physical bounds validation
@@ -771,13 +773,13 @@ String report = diag.getLearningReport();  // JSON with stats, error patterns, r
 auto = process.getAutomation()
 
 # Safe accessors return JSON (not exceptions)
-result = auto.getVariableValueSafe("hp separator.temperature", "C")
+result = auto.getVariableValueSafe("HP Sep.temprature", "C")
 import json
 data = json.loads(str(result))
-if data["status"] == "auto_corrected":
+if data.get("status") == "auto_corrected":
     print(f"Corrected: {data['originalAddress']} -> {data['correctedAddress']}")
     print(f"Value: {data['value']}")
-elif data["status"] == "success":
+elif data.get("status") == "success":
     print(f"Value: {data['value']}")
 else:
     print(f"Error: {data['errorMessage']}")
