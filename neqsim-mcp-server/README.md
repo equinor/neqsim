@@ -143,7 +143,7 @@ Each tool has documented accuracy bounds and clear error behavior.
 | `validateResults`             | ADVISORY    | Validate results against engineering design rules               |
 | `searchComponents`            | ADVISORY    | Fuzzy search across 100+ components                             |
 | `getCapabilities`             | ADVISORY    | Structured capabilities manifest                                |
-| `getExample`                  | ADVISORY    | Ready-to-use JSON templates                                     |
+| `getExample`                  | ADVISORY    | One runnable example call for each tool, and more by category   |
 | `getSchema`                   | ADVISORY    | JSON Schema definitions                                         |
 | `getBenchmarkTrust`           | ADVISORY    | Per-tool validation status and accuracy bounds                  |
 | `checkToolAccess`             | ADVISORY    | Pre-flight tool access check                                    |
@@ -996,6 +996,9 @@ known-limit/trust gaps, see
    discover available data and setup patterns.
 2. **Learning the format** — The LLM calls `getExample` or `getSchema`, or fetches
    `neqsim://setup-templates/{id}`, to see the expected JSON format and workflow setup.
+   `getExample` with category `tool` and a tool name (`runPVT` or `run_pvt`) returns
+   `{"tool": ..., "arguments": {...}}`. Send `arguments` unchanged in `tools/call`, then
+   change the values. A `note` tells which call must come first or next.
 3. **Validation (optional)** — Before running an expensive calculation, the LLM
    calls `validateInput` to catch typos and missing fields.
 4. **Computation** — The LLM calls `runFlash`, `runProcess`, `runPVT`,

@@ -617,9 +617,9 @@ def test_examples_and_schemas():
     )
 
     r = call_tool("getExample", {"category": "flash", "name": "tp-simple-gas"})
-    check("flash example has model", "model" in r)
     check("flash example has components", "components" in r)
-    check("flash example model=SRK", r.get("model") == "SRK")
+    check("flash example eos=SRK", r.get("eos") == "SRK")
+    check("flash example has a flat temperature", r.get("temperature") == 25.0)
 
     r = call_tool("getExample", {"category": "flash", "name": "tp-two-phase"})
     check("two-phase example exists", "components" in r)
@@ -1560,6 +1560,40 @@ def test_flash_error_unknown_model():
 # ---------------------------------------------------------------------------
 
 
+def check_all_tool_examples():
+    """Send the arguments of every tool example unchanged in tools/call."""
+    print("\n=== Run All Tool Examples ===")
+
+    send({"jsonrpc": "2.0", "id": next_id(), "method": "tools/list", "params": {}})
+    failed = []
+    names = [tool["name"] for tool in recv()["result"]["tools"]]
+    for name in names:
+        example = call_tool("getExample", {"category": "tool", "name": name})
+        if "arguments" not in example:
+            failed.append(f"{name}: no arguments")
+            continue
+        result = call_tool(name, example["arguments"])
+        if name in ("getExample", "getSchema"):
+            passed = "arguments" in result or "properties" in result
+        elif name == "diagnoseAutomation":
+            passed = result.get("status") == "diagnostic"
+        else:
+            passed = result.get("status") == "success"
+        if not passed:
+            failed.append(f"{name}: {str(result)[:300]}")
+        if result.get("sessionId"):
+            call_tool(
+                "manageSession",
+                {"sessionJson": {"action": "close", "sessionId": result["sessionId"]}},
+            )
+        if name == "manageModel" and result.get("modelId"):
+            call_tool(
+                name,
+                {"modelJson": {"action": "delete", "modelId": result["modelId"]}},
+            )
+    check(f"all {len(names)} tool examples run unchanged", not failed, str(failed))
+
+
 def test_run_all_flash_examples():
     """Run every flash example from the catalog through FlashRunner."""
     print("\n=== Run All Flash Examples ===")
@@ -1576,35 +1610,14 @@ def test_run_all_flash_examples():
             check(f"example '{name}' retrieved", False, "no components")
             continue
 
-        # Run the example directly through FlashRunner via runFlash
-        comps = example["components"]
-        temp = example.get("temperature", {})
-        pres = example.get("pressure", {})
-        model = example.get("model", "SRK")
-        ft = example.get("flashType", "TP")
-
-        temp_val = temp.get("value", 25.0) if isinstance(temp, dict) else temp
-        temp_unit = temp.get("unit", "C") if isinstance(temp, dict) else "K"
-        pres_val = pres.get("value", 50.0) if isinstance(pres, dict) else pres
-        pres_unit = pres.get("unit", "bara") if isinstance(pres, dict) else "bara"
-
-        result = call_tool(
-            "runFlash",
-            {
-                "components": json.dumps(comps),
-                "temperature": temp_val,
-                "temperatureUnit": temp_unit,
-                "pressure": pres_val,
-                "pressureUnit": pres_unit,
-                "eos": model,
-                "flashType": ft,
-            },
-        )
+        result = call_tool("runFlash", example)
         check(
             f"flash example '{name}' runs",
             result.get("status") == "success",
             result.get("message", ""),
         )
+
+    check_all_tool_examples()
 
 
 def test_run_all_process_examples():
@@ -1720,15 +1733,7 @@ def test_batch_example_from_catalog():
     )
     check("batch example retrieved", "cases" in example)
 
-    r = call_tool(
-        "runBatch",
-        {
-            "components": json.dumps(example.get("components", {})),
-            "eos": example.get("model", "SRK"),
-            "flashType": example.get("flashType", "TP"),
-            "cases": json.dumps(example.get("cases", [])),
-        },
-    )
+    r = call_tool("runBatch", example)
     check("batch example runs", r.get("status") == "success", r.get("message", ""))
 
 
@@ -1812,21 +1817,7 @@ def test_property_table_example_from_catalog():
     )
     check("prop table example retrieved", "sweep" in example)
 
-    r = call_tool(
-        "getPropertyTable",
-        {
-            "components": json.dumps(example.get("components", {})),
-            "sweep": example.get("sweep", "temperature"),
-            "sweepFrom": example["sweepFrom"]["value"],
-            "sweepFromUnit": example["sweepFrom"]["unit"],
-            "sweepTo": example["sweepTo"]["value"],
-            "sweepToUnit": example["sweepTo"]["unit"],
-            "fixedValue": example["fixedPressure"]["value"],
-            "fixedUnit": example["fixedPressure"]["unit"],
-            "points": example.get("points", 13),
-            "eos": example.get("model", "SRK"),
-        },
-    )
+    r = call_tool("getPropertyTable", example)
     check("prop table example runs", r.get("status") == "success", r.get("message", ""))
 
 
@@ -1874,13 +1865,7 @@ def test_phase_envelope_example_from_catalog():
     )
     check("phase env example has components", "components" in example)
 
-    r = call_tool(
-        "getPhaseEnvelope",
-        {
-            "components": json.dumps(example.get("components", {})),
-            "eos": example.get("model", "SRK"),
-        },
-    )
+    r = call_tool("getPhaseEnvelope", example)
     check("phase env example runs", r.get("status") == "success", r.get("message", ""))
 
 

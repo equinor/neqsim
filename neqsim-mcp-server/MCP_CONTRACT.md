@@ -40,7 +40,7 @@ benchmark trust metadata.
 | `validateResults` | ADVISORY | v1.1 | Validate results against engineering design rules |
 | `searchComponents` | ADVISORY | v1.0 | Component database search |
 | `getCapabilities` | ADVISORY | v1.0 | Capabilities discovery manifest |
-| `getExample` | ADVISORY | v1.0 | Example templates for all tools |
+| `getExample` | ADVISORY | v1.0 | One runnable example call for each tool, and more by category |
 | `getSchema` | ADVISORY | v1.0 | JSON Schema definitions |
 | `getBenchmarkTrust` | ADVISORY | v1.2 | Per-tool validation status, accuracy bounds, limitations |
 | `checkToolAccess` | ADVISORY | v1.2 | Pre-flight tool access check for governed deployments |
@@ -203,6 +203,27 @@ feasibility, model fidelity, convergence, conservation, standards
 applicability, safety adequacy, plant authority, certification, or accountable
 engineering approval. See
 [`MULTI_SERVER_COMPOSITION_CONTRACT.md`](docs/evidence/MULTI_SERVER_COMPOSITION_CONTRACT.md).
+
+## Examples and Schemas
+
+`getExample` and `getSchema` accept the tool name as `runPVT` or `run_pvt`. An unknown
+name gives an error with the closest tool names.
+
+`getExample` with category `tool` returns:
+
+| Field | Content |
+|-------|---------|
+| `tool` | Name for `tools/call`, such as `runPVT` |
+| `arguments` | Arguments that run unchanged, with invented or public data |
+| `note` | Only when needed: the call that must come first or next |
+
+The other categories give more examples. In `flash`, `batch`, `property-table` and
+`phase-envelope`, an example has the arguments of the tool: one number and one unit for
+each value, and `eos` for the model. In all other categories, an example is the value of
+the one JSON argument of the tool, such as `processJson`. `validation/error-flash` is
+wrong on purpose, and `session/add-equipment` needs the `sessionId` of an open session.
+
+`validateInput` accepts `{"tool": ..., "input": {...}}` and also a whole tool example.
 
 ## Browsable Resources (Stable)
 
