@@ -19,6 +19,13 @@ NeqSim provides three main classes for well simulation:
 | `TubingPerformance` | Vertical Lift (VLP)      | Beggs-Brill, Hagedorn-Brown, Gray, Hasan-Kabir, Duns-Ros |
 | `WellSystem`        | Integrated Well Model    | IPR+VLP coupling, Operating point solver, Lift curves    |
 
+There are two classes with the name `TubingPerformance`. The one in `neqsim.process.equipment.pipeline` is a process unit
+for pressure drop, and is used in the examples under Vertical Lift Performance. The one in
+`neqsim.process.equipment.reservoir` makes lift curves and finds operating points. They have different methods, so check
+the import.
+
+Use `WellSystem` for the operating point of a well in a process model.
+
 ## Table of Contents
 
 1. [Inflow Performance Relationships (IPR)](#inflow-performance-relationships-ipr)
@@ -312,6 +319,38 @@ the absolute pressure residual satisfies the configured tolerance; inspect the s
 `getOperatingPointResidual("bar")`. Inclination is in degrees from horizontal, and the regression
 suite replays horizontal and vertical dry- and rich-gas cases through standalone tubing to verify
 the requested wellhead pressure.
+
+### Operating Point from WellFlow and TubingPerformance
+
+`TubingPerformance.findOperatingPoint` (reservoir package) finds the operating point for any inflow model of `WellFlow`,
+without a process unit:
+
+```java
+import neqsim.process.equipment.reservoir.TubingPerformance;
+import neqsim.process.equipment.reservoir.WellFlow;
+
+// reservoirStream: 250 bara and 90 C, 93 % methane, 5 % ethane and 2 % propane (SRK)
+WellFlow inflow = new WellFlow("inflow");
+inflow.setInletStream(reservoirStream);
+inflow.setVogelParameters(1.5, 180.0, 250.0);  // MSm3/day, bara, bara
+
+TubingPerformance tubing = new TubingPerformance("tubing", inflow.getOutletStream());
+tubing.setTubingLength(2500.0, "m");
+tubing.setTubingDiameter(0.12, "m");
+tubing.setTemperatureModel(TubingPerformance.TemperatureModel.ISOTHERMAL);
+
+double[] point = tubing.findOperatingPoint(inflow, 120.0, "bara");
+double rate = point[0];        // 1.70e6 Sm3/day
+double bottomHole = point[1];  // 168.8 bara
+```
+
+- Rate 0 means that the well can not flow at this wellhead pressure. `NaN` means that no solution was found for a
+  numerical reason.
+- Some wells with liquid can flow, but can not start alone, because the column is heavier at rest than in flow.
+  `findOperatingPoint` returns the stable flowing point and gives a warning. `WellSystem` reports such a well as not
+  converged.
+- A liquid inflow model needs `WellFlow.setProducedMassPerStockTankVolume`.
+- Without `setBottomHoleTemperature` the temperature of the inlet stream is used.
 
 ### IPR Models Available
 
