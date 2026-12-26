@@ -161,24 +161,16 @@ public class LNGHeelManager implements Serializable {
       double newCargoVolume) {
     double heelVolume = getHeelVolume();
 
-    // Bottom layer = heel
-    LNGTankLayer heelLayer = new LNGTankLayer(0);
-    double heelMolarMass = 0.0165; // approximate
-    double heelMoles = heelVolume * heelDensity / heelMolarMass;
-    heelLayer.setTotalMoles(heelMoles);
-    heelLayer.setTemperature(heelTemperature);
-    heelLayer.setPressure(tankModel.getTankPressure());
-    heelLayer.setDensity(heelDensity);
-    heelLayer.setMolarMass(heelMolarMass);
-    heelLayer.setVolume(heelVolume);
-    heelLayer.setComposition(new LinkedHashMap<String, Double>(heelComposition));
-
-    // Top layer = new cargo
-    LNGTankLayer cargoLayer = new LNGTankLayer(1);
-    cargoLayer.initFromThermoSystem(newCargoSystem);
-    cargoLayer.setVolume(newCargoVolume);
+    Map<String, Double> cargoComposition = new LinkedHashMap<String, Double>();
+    for (int i = 0; i < newCargoSystem.getNumberOfComponents(); i++) {
+      cargoComposition.put(newCargoSystem.getComponent(i).getComponentName(), newCargoSystem.getComponent(i).getz());
+    }
+    // Bottom layer = heel, top layer = new cargo. Density and amount come from composition and temperature.
+    LNGTankLayer heelLayer = tankModel.createLayer(heelComposition, heelTemperature, heelVolume);
+    LNGTankLayer cargoLayer = tankModel.createLayer(cargoComposition, newCargoSystem.getTemperature(), newCargoVolume);
 
     tankModel.getLayers().clear();
+    heelLayer.setLayerIndex(0);
     tankModel.getLayers().add(heelLayer);
     tankModel.addLayerOnTop(cargoLayer);
 
