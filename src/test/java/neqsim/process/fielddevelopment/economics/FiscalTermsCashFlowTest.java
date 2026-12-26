@@ -106,6 +106,7 @@ class FiscalTermsCashFlowTest {
     engine.addAnnualProduction(2027, 1.0e6, 0.0, 0.0);
     assertEquals(40.0, engine.calculate(0.08).getAnnualCashFlows().get(0).getOpex(), 1e-9);
     engine.setOpexPercentStartYear(2027);
+    assertEquals(engine.calculateNPV(0.08), engine.copy().calculateNPV(0.08), 1.0e-9);
     assertEquals(0.0, engine.calculate(0.08).getAnnualCashFlows().get(1).getOpex(), 1e-9);
     assertEquals(40.0, engine.calculate(0.08).getAnnualCashFlows().get(2).getOpex(), 1e-9);
   }

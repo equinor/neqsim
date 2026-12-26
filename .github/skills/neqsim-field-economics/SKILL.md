@@ -284,11 +284,11 @@ error. Use `productionFactor` for an uncertain recovery factor. The project is n
 
 ```java
 // Breakeven oil price (NPV = 0)
-double breakevenPrice = engine.calculateBreakevenPrice(0.0);
+double breakevenPrice = engine.calculateBreakevenOilPrice(0.08);
 
 // Breakeven at different discount rates
 for (double rate : new double[]{0.05, 0.08, 0.10, 0.12}) {
-    double be = engine.calculateBreakevenPrice(rate);
+    double be = engine.calculateBreakevenOilPrice(rate);   // NaN when no price gives NPV = 0
     System.out.println("Breakeven at " + (rate*100) + "%: " + be + " USD/bbl");
 }
 ```

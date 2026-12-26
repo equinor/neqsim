@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.DoubleUnaryOperator;
 import neqsim.process.fielddevelopment.concept.OilEquivalent;
 
 /**
@@ -542,12 +543,21 @@ public class CashFlowEngine implements Serializable {
     }
 
     // Calculate IRR
-    double irr = calculateIRR(annualCashFlows);
+    List<Double> rates = findRatesOfReturn(annualCashFlows);
+    double irr = Double.NaN;
+    for (double rate : rates) {
+      if (Double.isNaN(irr) || Math.abs(rate - discountRate) < Math.abs(irr - discountRate)) {
+        irr = rate;
+      }
+    }
 
     // Calculate payback period
     double paybackYears = paybackYear > 0 ? paybackYear - firstYear + 1 : Double.NaN;
 
-    return new CashFlowResult(annualCashFlows, npv, irr, paybackYears, discountRate, totalCapex, firstYear, lastYear);
+    CashFlowResult result = new CashFlowResult(annualCashFlows, npv, irr, paybackYears, discountRate, totalCapex,
+        firstYear, lastYear);
+    result.positiveRatesOfReturn = (int) rates.stream().filter(rate -> rate > 0.0).count();
+    return result;
   }
 
   /**
@@ -561,65 +571,82 @@ public class CashFlowEngine implements Serializable {
   }
 
   /**
-   * Calculates breakeven oil price for zero NPV.
+   * Calculates breakeven oil price for zero NPV. The prices of the project are the same afterwards.
    *
    * @param discountRate discount rate for NPV calculation
-   * @return breakeven oil price in USD/bbl
+   * @return breakeven oil price in USD/bbl, or NaN when the project has no oil, is profitable at price zero, or loses
+   * money at every price
    */
   public double calculateBreakevenOilPrice(double discountRate) {
     double originalPrice = oilPriceUsdPerBbl;
-
-    // Binary search for breakeven price
-    double low = 0.0;
-    double high = 200.0;
-    double tolerance = 0.01;
-
-    while (high - low > tolerance) {
-      double mid = (low + high) / 2.0;
-      oilPriceUsdPerBbl = mid;
-      double npv = calculateNPV(discountRate);
-
-      if (npv < 0) {
-        low = mid;
-      } else {
-        high = mid;
-      }
+    try {
+      return findBreakevenPrice(oilProductionByYear, 200.0, price -> {
+        oilPriceUsdPerBbl = price;
+        return calculateNPV(discountRate);
+      });
+    } finally {
+      oilPriceUsdPerBbl = originalPrice;
     }
-
-    double breakeven = (low + high) / 2.0;
-    oilPriceUsdPerBbl = originalPrice;
-    return breakeven;
   }
 
   /**
-   * Calculates breakeven gas price for zero NPV.
+   * Calculates breakeven gas price for zero NPV. The prices of the project are the same afterwards.
    *
    * @param discountRate discount rate for NPV calculation
-   * @return breakeven gas price in USD/Sm3
+   * @return breakeven gas price in USD/Sm3, or NaN when the project has no gas, is profitable at price zero, or loses
+   * money at every price
    */
   public double calculateBreakevenGasPrice(double discountRate) {
     double originalPrice = gasPriceUsdPerSm3;
+    try {
+      return findBreakevenPrice(gasProductionByYear, 1.0, price -> {
+        gasPriceUsdPerSm3 = price;
+        return calculateNPV(discountRate);
+      });
+    } finally {
+      gasPriceUsdPerSm3 = originalPrice;
+    }
+  }
 
-    // Binary search for breakeven price
+  /**
+   * Finds the price where the net present value changes sign.
+   *
+   * @param production production of the product by year
+   * @param firstUpperPrice price where the search for a positive value starts. It is doubled until the value is
+   * positive
+   * @param npvAtPrice net present value as a function of the price
+   * @return price, or NaN when there is no such price
+   */
+  private static double findBreakevenPrice(Map<Integer, Double> production, double firstUpperPrice,
+      DoubleUnaryOperator npvAtPrice) {
+    if (production.values().stream().noneMatch(volume -> volume > 0.0)) {
+      return Double.NaN;
+    }
+    double initial = npvAtPrice.applyAsDouble(0.0);
+    if (initial == 0.0) {
+      return 0.0;
+    }
+    if (!Double.isFinite(initial) || initial > 0.0) {
+      return Double.NaN;
+    }
     double low = 0.0;
-    double high = 1.0;
-    double tolerance = 0.001;
-
-    while (high - low > tolerance) {
-      double mid = (low + high) / 2.0;
-      gasPriceUsdPerSm3 = mid;
-      double npv = calculateNPV(discountRate);
-
-      if (npv < 0) {
+    double high = firstUpperPrice;
+    for (int i = 0; i < 12 && npvAtPrice.applyAsDouble(high) < 0.0; i++) {
+      low = high;
+      high *= 2.0;
+    }
+    if (npvAtPrice.applyAsDouble(high) < 0.0) {
+      return Double.NaN;
+    }
+    while (high - low > 1.0e-6 * high) {
+      double mid = 0.5 * (low + high);
+      if (npvAtPrice.applyAsDouble(mid) < 0.0) {
         low = mid;
       } else {
         high = mid;
       }
     }
-
-    double breakeven = (low + high) / 2.0;
-    gasPriceUsdPerSm3 = originalPrice;
-    return breakeven;
+    return high;
   }
 
   // ============================================================================
@@ -730,46 +757,116 @@ public class CashFlowEngine implements Serializable {
     return totalUplift;
   }
 
-  private double calculateIRR(List<AnnualCashFlow> cashFlows) {
-    // Newton-Raphson method for IRR
-    double irr = 0.1; // Initial guess
-    double tolerance = 0.0001;
-    int maxIterations = 100;
+  /**
+   * Finds all rates of return between -99 % and 1,000 % per year.
+   *
+   * <p>
+   * Treat the annual cash flows as a polynomial in the discount factor. A removal cost can give two nearby roots or a
+   * repeated root, which a grid of sign changes can miss.
+   * </p>
+   *
+   * @param cashFlows annual cash flows
+   * @return rates as fractions, in falling order
+   */
+  private static List<Double> findRatesOfReturn(List<AnnualCashFlow> cashFlows) {
+    double[] amounts = new double[cashFlows.size()];
+    for (int i = 0; i < amounts.length; i++) {
+      amounts[i] = cashFlows.get(i).getAfterTaxCashFlow();
+    }
+    List<Double> rates = new ArrayList<>();
+    for (double factor : discountRoots(amounts)) {
+      rates.add(1.0 / factor - 1.0);
+    }
+    return rates;
+  }
 
-    for (int i = 0; i < maxIterations; i++) {
-      double npv = 0.0;
-      double npvDerivative = 0.0;
-
-      for (int j = 0; j < cashFlows.size(); j++) {
-        double cf = cashFlows.get(j).getAfterTaxCashFlow();
-        int year = j + 1;
-        double factor = Math.pow(1.0 + irr, year);
-        npv += cf / factor;
-        npvDerivative -= year * cf / (factor * (1.0 + irr));
+  /**
+   * Isolates positive roots on the supported discount interval. With one sign change there is at most one positive
+   * root. Otherwise, derivative roots divide the interval into monotone sections and can themselves be roots.
+   *
+   * @param coefficients ascending powers of the discount factor
+   * @return distinct discount factors in increasing order
+   */
+  private static List<Double> discountRoots(double[] coefficients) {
+    int changes = 0;
+    double previous = 0.0;
+    List<Double> roots = new ArrayList<>();
+    for (double amount : coefficients) {
+      if (!Double.isFinite(amount)) {
+        return roots;
       }
-
-      if (Math.abs(npvDerivative) < 1e-10) {
-        break;
-      }
-
-      double newIrr = irr - npv / npvDerivative;
-
-      if (Math.abs(newIrr - irr) < tolerance) {
-        return newIrr;
-      }
-
-      irr = newIrr;
-
-      // Bound the IRR
-      if (irr < -0.99) {
-        irr = -0.99;
-      }
-      if (irr > 10.0) {
-        irr = 10.0;
+      if (amount != 0.0) {
+        if (previous != 0.0 && Math.signum(previous) != Math.signum(amount)) {
+          changes++;
+        }
+        previous = amount;
       }
     }
+    if (changes == 0) {
+      return roots;
+    }
+    List<Double> limits = new ArrayList<>();
+    if (changes > 1) {
+      double[] derivative = new double[coefficients.length - 1];
+      for (int i = 1; i < coefficients.length; i++) {
+        derivative[i - 1] = coefficients[i] * ((double) i / derivative.length);
+      }
+      limits = discountRoots(derivative);
+    }
+    limits.add(100.0);
+    double low = 1.0 / 11.0;
+    double left = discountedBalance(coefficients, low);
+    if (left == 0.0) {
+      roots.add(low);
+    }
+    for (double high : limits) {
+      if (high <= low) {
+        continue;
+      }
+      double right = discountedBalance(coefficients, high);
+      if (right == 0.0) {
+        roots.add(high);
+      } else if (left * right < 0.0) {
+        double a = low;
+        double b = high;
+        while (b - a > 1.0e-13 * b) {
+          double middle = (a + b) * 0.5;
+          double value = discountedBalance(coefficients, middle);
+          if (value == 0.0) {
+            a = middle;
+            b = middle;
+          } else if (left * value > 0.0) {
+            a = middle;
+          } else {
+            b = middle;
+          }
+        }
+        roots.add((a + b) * 0.5);
+      }
+      low = high;
+      left = right;
+    }
+    return roots;
+  }
 
-    return irr;
+  /**
+   * Evaluates the signed balance relative to absolute flows. Reverse the polynomial above unity to avoid overflow on
+   * long projects. Only regard a residual at floating-point precision as zero.
+   *
+   * @param amounts cash flows in chronological order
+   * @param factor discount factor for one year
+   * @return relative signed balance
+   */
+  private static double discountedBalance(double[] amounts, double factor) {
+    double sum = 0.0;
+    double scale = 0.0;
+    double multiplier = factor > 1.0 ? 1.0 / factor : factor;
+    for (int i = 0; i < amounts.length; i++) {
+      double amount = amounts[factor > 1.0 ? i : amounts.length - 1 - i];
+      sum = sum * multiplier + amount;
+      scale = scale * multiplier + Math.abs(amount);
+    }
+    return Math.abs(sum) <= 8.0 * Math.ulp(scale) ? 0.0 : sum / scale;
   }
 
   // ============================================================================
@@ -982,6 +1079,7 @@ public class CashFlowEngine implements Serializable {
     clone.setOpexPercentOfCapex(opexPercentOfCapex);
     clone.setFixedOpexPerYear(fixedOpexPerYear);
     clone.setFixedOpexStartYear(fixedOpexStartYear);
+    clone.setOpexPercentStartYear(opexPercentStartYear);
     clone.setVariableOpexPerBoe(variableOpexPerBoe);
     clone.setCapexSchedule(capexByYear);
     clone.setProductionProfile(oilProductionByYear, gasProductionByYear, nglProductionByYear);
@@ -1206,6 +1304,8 @@ public class CashFlowEngine implements Serializable {
    */
   public static final class CashFlowResult implements Serializable {
     private static final long serialVersionUID = 1000L;
+    /** Number of positive rates of return. */
+    private int positiveRatesOfReturn;
 
     private final List<AnnualCashFlow> annualCashFlows;
     private final double npv;
@@ -1259,12 +1359,23 @@ public class CashFlowEngine implements Serializable {
     }
 
     /**
-     * Gets the IRR.
+     * Gets the internal rate of return.
      *
-     * @return internal rate of return (e.g., 0.15 for 15%)
+     * @return rate as a fraction, or NaN when the project has none. With several rates, the one nearest to the discount
+     * rate
      */
     public double getIrr() {
       return irr;
+    }
+
+    /**
+     * Tells if the project has more than one positive rate of return, for example because of a removal cost at the end.
+     * The rate of return is then a poor measure of the project.
+     *
+     * @return true when there is more than one
+     */
+    public boolean hasSeveralRatesOfReturn() {
+      return positiveRatesOfReturn > 1;
     }
 
     /**

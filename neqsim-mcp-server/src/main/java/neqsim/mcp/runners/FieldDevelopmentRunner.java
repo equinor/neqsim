@@ -1,6 +1,8 @@
 package neqsim.mcp.runners;
 
 import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -8,6 +10,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.process.fielddevelopment.economics.CashFlowEngine;
 import neqsim.process.fielddevelopment.economics.CashFlowEngine.AnnualCashFlow;
@@ -158,15 +161,22 @@ public class FieldDevelopmentRunner {
       // --- Build response ---
       JsonObject data = new JsonObject();
       data.addProperty("npv_Musd", result.getNpv());
-      data.addProperty("irr", result.getIrr());
-      data.addProperty("paybackYears", result.getPaybackYears());
+      List<String> notes = new ArrayList<String>();
+      List<String> warnings = new ArrayList<String>();
+      addIfFound(data, "irr", result.getIrr(), warnings,
+          "There is no internal rate of return. No root was found between -99% and 1000%.");
+      if (result.hasSeveralRatesOfReturn()) {
+        warnings.add("The project has more than one internal rate of return. The one nearest to the discount rate is "
+            + "given. Use the NPV to compare projects.");
+      }
+      addIfFound(data, "paybackYears", result.getPaybackYears(), warnings,
+          "There is no payback time. The cash flow never becomes positive in total.");
       data.addProperty("totalRevenue_Musd", result.getTotalRevenue());
       data.addProperty("totalCapex_Musd", result.getTotalCapex());
       data.addProperty("totalTax_Musd", result.getTotalTax());
       data.addProperty("projectDuration_years", result.getProjectDuration());
       data.addProperty("country", country);
       data.addProperty("discountRate", discountRate);
-      JsonArray warnings = new JsonArray();
       addFiscalTerms(data, engine, warnings);
       data.add("assumptions", listAssumptions(input, engine));
       double totalTariff = 0.0;
@@ -203,30 +213,33 @@ public class FieldDevelopmentRunner {
 
       // --- Breakeven prices ---
       if (input.has("calculateBreakeven") && input.get("calculateBreakeven").getAsBoolean()) {
-        try {
-          data.addProperty("breakevenOilPrice_usdPerBbl", engine.calculateBreakevenOilPrice(discountRate));
-        } catch (Exception ignored) {
-          // breakeven may not converge in all cases
-        }
-        try {
-          data.addProperty("breakevenGasPrice_usdPerSm3", engine.calculateBreakevenGasPrice(discountRate));
-        } catch (Exception ignored) {
-          // not always applicable
-        }
+        boolean hasOil = hasProduction(engine.getOilProductionProfile());
+        addIfFound(data, "breakevenOilPrice_usdPerBbl", engine.calculateBreakevenOilPrice(discountRate),
+            hasOil ? warnings : notes, "There is no break-even oil price: "
+                + (hasOil ? "no oil price gives a net present value of zero." : "the project has no oil."));
+        boolean hasGas = hasProduction(engine.getGasProductionProfile());
+        addIfFound(data, "breakevenGasPrice_usdPerSm3", engine.calculateBreakevenGasPrice(discountRate),
+            hasGas ? warnings : notes, "There is no break-even gas price: "
+                + (hasGas ? "no gas price gives a net present value of zero." : "the project has no gas."));
       }
 
       JsonObject response = new JsonObject();
       response.addProperty("status", "success");
       response.add("data", data);
-      if (!warnings.isEmpty()) {
-        response.add("warnings", warnings);
-      }
 
       ResultProvenance provenance = new ResultProvenance();
       provenance.setCalculationType("field development economics (NPV/IRR)");
       provenance.setConverged(true);
       provenance.setComputationTimeMs(System.currentTimeMillis() - startTime);
       response.add("provenance", GSON.toJsonTree(provenance));
+      JsonArray messages = new JsonArray();
+      warnings.forEach(messages::add);
+      notes.forEach(messages::add);
+      response.add("warnings", messages);
+      ApiEnvelope.applyStandardFields(response, "runFieldEconomics", provenance,
+          ApiEnvelope.validationStatus(true, "economics", "Cash flow calculation completed"),
+          ApiEnvelope.qualityGate(warnings.isEmpty() ? "passed" : "warning",
+              warnings.isEmpty() ? "Cash flow calculation completed" : warnings.get(0), true));
 
       return GSON.toJson(response);
     } catch (Exception e) {
@@ -242,7 +255,7 @@ public class FieldDevelopmentRunner {
    * @param engine cash flow engine
    * @param warnings warnings about terms that are not calculated
    */
-  private static void addFiscalTerms(JsonObject data, CashFlowEngine engine, JsonArray warnings) {
+  private static void addFiscalTerms(JsonObject data, CashFlowEngine engine, List<String> warnings) {
     FiscalParameters terms = engine.getTaxModel().getParameters();
     JsonObject regime = new JsonObject();
     regime.addProperty("code", terms.getCountryCode());
@@ -262,6 +275,23 @@ public class FieldDevelopmentRunner {
     if (terms.getStateParticipation() > 0.0) {
       warnings.add("The State participates with " + Math.round(100.0 * terms.getStateParticipation())
           + " % in this regime. The cash flow is for 100 % of the project");
+    }
+  }
+
+  /**
+   * Adds a result that does not always exist.
+   *
+   * @param data results
+   * @param name name of the result
+   * @param value value, or NaN when it does not exist
+   * @param messages list that gets the reason when it does not exist
+   * @param reason reason
+   */
+  private static void addIfFound(JsonObject data, String name, double value, List<String> messages, String reason) {
+    if (Double.isFinite(value)) {
+      data.addProperty(name, value);
+    } else {
+      messages.add(reason);
     }
   }
 
@@ -286,6 +316,16 @@ public class FieldDevelopmentRunner {
       defaults.addProperty("opex.percentOfCapex", engine.getOpexPercentOfCapex());
     }
     return defaults;
+  }
+
+  /**
+   * Checks if a product is produced.
+   *
+   * @param profile production by year
+   * @return true when at least one year has production
+   */
+  private static boolean hasProduction(Map<Integer, Double> profile) {
+    return profile.values().stream().anyMatch(volume -> volume > 0.0);
   }
 
   /**
