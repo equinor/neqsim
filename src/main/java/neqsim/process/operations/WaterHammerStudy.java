@@ -51,6 +51,14 @@ public final class WaterHammerStudy {
       "source");
 
   /**
+   * Largest accepted difference between the given start pressure and the pump curve, as a fraction of the pump head.
+   */
+  private static final double PUMP_START_TOLERANCE = 0.005;
+
+  /** Gravity in m/s2, the same value as in the water-hammer pipe and the pump boundary. */
+  private static final double GRAVITY = 9.81;
+
+  /**
    * Private constructor for utility class.
    */
   private WaterHammerStudy() {
@@ -74,7 +82,9 @@ public final class WaterHammerStudy {
       root.addProperty("status", "error");
       root.addProperty("message", e.getMessage());
       root.addProperty("remediation",
-          "Provide components, temperature/pressure, flowRate, and pipe or route geometry.");
+          e instanceof PumpStartException
+              ? "Change pressure_bara, flowRate or suctionPressure_bara, or leave out pressure_bara."
+              : "Provide components, temperature/pressure, flowRate, and pipe or route geometry.");
       return GSON.toJson(root);
     }
   }
@@ -91,6 +101,7 @@ public final class WaterHammerStudy {
     SystemInterface fluid = createFluid(input);
     Stream feed = createFeedStream(input, fluid);
     feed.run();
+    JsonObject pumpStart = matchPumpStartPressure(input, feed, warnings);
 
     WaterHammerPipe pipe = createPipe(input, geometry, feed);
     JsonArray events = getEventSchedule(input, pipe.getValveOpening(), warnings);
@@ -199,6 +210,7 @@ public final class WaterHammerStudy {
       series.add("inletPressure_bara", sampledInletPressure);
       series.add("pumpHydraulicWork_J", sampledPumpWork);
       result.getAsJsonObject("inputSummary").add("pumpBoundary", input.get("pumpBoundary").deepCopy());
+      result.getAsJsonObject("inputSummary").add("pumpStart", pumpStart);
       warnings.add("Forward-only prescribed-speed pump curve: no stopped/reverse pump, shaft inertia, suction-line "
           + "storage, fluid corrections, cavitation or check-valve slam qualification. Endpoint-held hydraulic work "
           + "is not shaft/EOS energy closure. Refine space/time and qualify actual data independently.");
@@ -503,6 +515,101 @@ public final class WaterHammerStudy {
     return feed;
   }
 
+  /** Tells that the given start pressure does not fit the pump curve. */
+  private static final class PumpStartException extends IllegalArgumentException {
+    /** Serialization version UID. */
+    private static final long serialVersionUID = 1L;
+
+    /**
+     * Creates the exception.
+     *
+     * @param message message with the given pressure and the pressure from the pump curve
+     */
+    private PumpStartException(String message) {
+      super(message);
+    }
+  }
+
+  /**
+   * Sets the start pressure of a pump study to the suction pressure plus the pump head at the given flow.
+   *
+   * <p>
+   * The user can leave out the pressure. A given pressure may differ from the pump curve by 0.5 % of the pump head; the
+   * pressure of the curve is then used, with a warning. The pressure is found by repeated flashes, since the density
+   * and so the head in bar depend on it.
+   * </p>
+   *
+   * @param input parsed JSON input
+   * @param feed solved feed stream. Its pressure is changed
+   * @param warnings warnings to add to
+   * @return given and used pressure, flow and pump head, or null without a pump
+   * @throws PumpStartException if the given pressure is too far from the pump curve
+   */
+  private static JsonObject matchPumpStartPressure(JsonObject input, Stream feed, List<String> warnings) {
+    if (!input.has("pumpBoundary")) {
+      return null;
+    }
+    AcousticPumpBoundary pump = createPumpBoundary(input.getAsJsonObject("pumpBoundary"));
+    JsonObject fieldData = getObject(input, "fieldData", "tagreader", "tags");
+    double given = getDoubleAny(fieldData, getDoubleAny(input, Double.NaN, "pressure_bara", "inletPressure_bara"),
+        "pressure_bara", "inletPressure_bara");
+    double massFlow = feed.getFlowRate("kg/sec");
+    double pressure = feed.getPressure("bara");
+    double flow = 0.0;
+    double head = 0.0;
+    for (int iteration = 0; iteration < 50; iteration++) {
+      SystemInterface fluid = feed.getThermoSystem().clone();
+      fluid.initProperties();
+      double density = fluid.getDensity("kg/m3");
+      flow = massFlow / density;
+      head = pump.getHead(flow, 0.0);
+      double next = (pump.getSuctionPressure() + density * GRAVITY * head) / 1.0e5;
+      if (!(next > 0.0) || !Double.isFinite(next)) {
+        throw new PumpStartException("The pump curve and the suction pressure give no positive start pressure");
+      }
+      boolean solved = Math.abs(next - pressure) <= 1.0e-13 * next;
+      pressure = next;
+      if (solved) {
+        break;
+      }
+      feed.setPressure(pressure, "bara");
+      feed.run();
+    }
+    double pumpHeadBar = pressure - pump.getSuctionPressure() / 1.0e5;
+    String numbers = String.format(Locale.ROOT,
+        "pressure_bara is %.6g, and suction pressure plus pump head is %.6g bara at %.5g m3/h, where the pump head is "
+            + "%.5g m",
+        given, pressure, flow * 3600.0, head);
+    if (Double.isFinite(given) && Math.abs(given - pressure) > PUMP_START_TOLERANCE * pumpHeadBar) {
+      throw new PumpStartException("The start pressure does not fit the pump: " + numbers);
+    }
+    if (Double.isFinite(given) && Math.abs(given - pressure) > 1.0e-6) {
+      warnings.add("The start pressure is taken from the pump curve: " + numbers);
+    }
+    JsonObject start = new JsonObject();
+    if (Double.isFinite(given)) {
+      start.addProperty("givenPressure_bara", given);
+    }
+    start.addProperty("usedPressure_bara", pressure);
+    start.addProperty("flow_m3_hr", flow * 3600.0);
+    start.addProperty("pumpHead_m", head);
+    return start;
+  }
+
+  /**
+   * Creates the pump boundary from its JSON input.
+   *
+   * @param boundary the pumpBoundary object
+   * @return pump boundary
+   */
+  private static AcousticPumpBoundary createPumpBoundary(JsonObject boundary) {
+    return new AcousticPumpBoundary(boundary.get("referenceSpeed_rpm").getAsDouble(), readArray(boundary, "flow_m3_hr"),
+        readArray(boundary, "head"), readArray(boundary, "efficiency_percent"), boundary.get("headUnit").getAsString(),
+        boundary.get("minimumSpeed_rpm").getAsDouble(), boundary.get("maximumSpeed_rpm").getAsDouble(),
+        readArray(boundary, "time_s"), readArray(boundary, "actualSpeed_rpm"),
+        boundary.get("suctionPressure_bara").getAsDouble(), boundary.get("provenance").getAsString());
+  }
+
   /**
    * Creates and configures the water-hammer pipe from normalized geometry and input options.
    *
@@ -534,13 +641,7 @@ public final class WaterHammerStudy {
     pipe.setValveOpening(getDoubleAny(fieldData, getDoubleAny(input, 1.0, "valveOpening", "initialValveOpening"),
         "valveOpening", "initialValveOpening"));
     if (input.has("pumpBoundary")) {
-      JsonObject boundary = input.getAsJsonObject("pumpBoundary");
-      pipe.setPumpBoundary(new AcousticPumpBoundary(boundary.get("referenceSpeed_rpm").getAsDouble(),
-          readArray(boundary, "flow_m3_hr"), readArray(boundary, "head"), readArray(boundary, "efficiency_percent"),
-          boundary.get("headUnit").getAsString(), boundary.get("minimumSpeed_rpm").getAsDouble(),
-          boundary.get("maximumSpeed_rpm").getAsDouble(), readArray(boundary, "time_s"),
-          readArray(boundary, "actualSpeed_rpm"), boundary.get("suctionPressure_bara").getAsDouble(),
-          boundary.get("provenance").getAsString()));
+      pipe.setPumpBoundary(createPumpBoundary(input.getAsJsonObject("pumpBoundary")));
     }
     if (input.has("valveBoundary")) {
       JsonObject boundary = input.getAsJsonObject("valveBoundary");

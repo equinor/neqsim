@@ -67,7 +67,8 @@ public class ProcessRunner {
    */
   private static final Map<String, String> SOLVED_PROCESS_PHASES = Map.of("VALVE_PRESSURE_RISE", "valvePressure",
       "EJECTOR_BREAKDOWN", "ejectorPressure", Validator.SINGLE_PHASE_PIPE_MODEL, "pipePhases",
-      Validator.HX_TEMPERATURE_CROSS, "exchangerTemperatures", Validator.PUMP_CAVITATION, "pumpSuction");
+      Validator.HX_TEMPERATURE_CROSS, "exchangerTemperatures", Validator.PUMP_CAVITATION, "pumpSuction",
+      Validator.PIPE_NO_PRESSURE_LEFT, "pipePressure", Validator.PIPE_NOT_CONVERGED, "pipeConvergence");
 
   /**
    * Private constructor — all methods are static.
@@ -152,8 +153,16 @@ public class ProcessRunner {
               .parseString(neqsim.process.equipment.network.WellNetworkJsonSolver.solve(resolvedTrim))
               .getAsJsonObject();
           boolean ok = "success".equals(report.get("status").getAsString());
-          ApiEnvelope.applyStandardFields(report, "runProcess", null, null, ApiEnvelope
-              .qualityGate(ok ? "passed" : "failed", ok ? "Network converged" : "Network solve failed", true));
+          boolean fallback = false;
+          if (ok) {
+            for (com.google.gson.JsonElement element : report.getAsJsonArray("elements")) {
+              fallback = fallback || element.getAsJsonObject().has("fallbackReason");
+            }
+          }
+          ApiEnvelope.applyStandardFields(report, "runProcess", null, null,
+              fallback ? ApiEnvelope.qualityGate("warning", "An element did not use its selected hydraulic model", true)
+                  : ApiEnvelope.qualityGate(ok ? "passed" : "failed", ok ? "Network converged" : "Network solve failed",
+                      true));
           return GSON.toJson(report);
         }
       } catch (RuntimeException ex) {

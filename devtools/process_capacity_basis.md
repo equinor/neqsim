@@ -98,6 +98,20 @@ pressureBara. ISO6976_WI_MJ_m3_0_15 is superior real-gas Wobbe at 0 °C
 volume and 15 °C combustion. CO2_molPct uses the overall wet composition.
 For automation readbacks use a variable path and unit instead of method.
 
+The reply has onSpec (true or false) and specificationTable with one row for each limit: value, unit, limits,
+margin and pass or fail. A product off specification is a successful calculation with onSpec false. The status is
+error only when the process or a property could not be calculated.
+
+Published limits can be selected by name with "specification": {"set": "easeeGasH", "path": "export scrubber"}.
+
+| Set | Limits | Source |
+| --- | --- | --- |
+| easeeGasH | Gross Wobbe index 49.01 to 56.97 MJ/m3 (0/15 °C), CO2 at most 2.5 mol%, hydrocarbon dew point at most -2 °C at any pressure, water dew point at most -8 °C at 70 bara | EASEE-gas CBP 2005-001, in ISO 13686:2013 annex H |
+| northDakotaCrude | VPCR4 at 37.8 °C at most 0.9446 bara (13.7 psi) | North Dakota Industrial Commission order 25417 (2014) |
+
+Use "leaveOut": ["waterDew_C"] for a dry feed without water, and constraints for other limits. The limits
+in the sales or transport agreement apply, not these.
+
 Limits are in the unit of the method (bara, C, kW, kg/hr, mol%, MJ/m3) unless
 the constraint has its own unit. {"method":"TVP37_8Bara","max":100,"unit":"kPa"}
 is the same limit as max 1.0 bara. Pressure, temperature and power are converted,

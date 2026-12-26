@@ -35,6 +35,7 @@ public final class FlowsheetStudy {
    */
   public static String run(String json) {
     JsonObject input = JsonParser.parseString(json).getAsJsonObject();
+    ProductSpecifications.expand(input);
     FlowsheetStudyRequest.validate(input);
     JsonObject model = input.getAsJsonObject("model");
     JsonArray vars = input.has("variables") ? input.getAsJsonArray("variables") : new JsonArray();
@@ -172,6 +173,9 @@ public final class FlowsheetStudy {
       result.addProperty("warning", "Values were only read. No limit was given, so no product limit was checked.");
     else if (result.getAsJsonObject("best").getAsJsonArray("atBounds").size() > 0)
       result.addProperty("warning", "Best sampled point lies on a variable bound. Review bounds before extrapolating.");
+    if (vars.size() == 0) {
+      ProductSpecifications.report(input, result);
+    }
     return result.toString();
   }
 
@@ -218,7 +222,7 @@ public final class FlowsheetStudy {
    * @param reading measured value with slack for each limit
    * @return smallest slack, negative outside the limits and infinite without a limit
    */
-  private static double smallestSlack(JsonObject reading) {
+  static double smallestSlack(JsonObject reading) {
     double slack = Double.POSITIVE_INFINITY;
     for (String side : new String[] {"minSlack", "maxSlack"}) {
       if (reading.has(side))

@@ -1,7 +1,7 @@
 ---
 name: neqsim-hydrogen-production
 description: "Hydrogen production routes with NeqSim - SMR, ATR, POX, WGS, PSA, CO2 capture, electrolysis (PEM/Alkaline/SOEC/AEM), ammonia cracking, blue/green H2 flowsheets and plant cost. USE WHEN: modeling reformers, syngas generators, shift reactors, PSA, H2 drying/compression/export, electrolyzer I-V curves, para/ortho conversion or catalyst deactivation. Covers ReformerFurnace, WaterGasShiftReactor, BlueHydrogenPlantBuilder, PSACascade, Electrolyzer."
-last_verified: "2026-12-25"
+last_verified: "2026-12-26"
 ---
 
 # Hydrogen Production with NeqSim
@@ -163,7 +163,7 @@ String resultsJson = builder.toJson();
 - The default sequence is SMR furnace → HT WGS → LT WGS → cooler/KO → CO2
   capture → CO2 compressor → PSA → H2 dryer → H2 compressor.
 - `WaterGasShiftReactor` treats methane, nitrogen, and oxygen as inert and
-  reports CO conversion, H2 gain, CO2 formation, heat duty, and WGS ratio.
+  reports CO conversion, H2 gain, CO2 formation, heat duty (positive when heat is released), and WGS ratio.
 - `ComponentCaptureUnit` is a screening placeholder. Use it for CO2 capture and
   H2 drying when detailed amine, membrane, or molecular-sieve packages are not
   yet available.

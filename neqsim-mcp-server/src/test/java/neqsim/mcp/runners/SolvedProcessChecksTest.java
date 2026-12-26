@@ -133,9 +133,12 @@ class SolvedProcessChecksTest {
   void missedConstraintIsNotAnInvalidTrial() {
     JsonObject result = parse(FlowsheetStudy
         .run("{\"model\":" + model(20) + ",\"constraints\":[{\"path\":\"K\",\"method\":\"shaftKW\",\"max\":1000}]}"));
-    assertEquals("error", result.get("status").getAsString());
+    assertEquals("success", result.get("status").getAsString());
+    assertFalse(result.get("onSpec").getAsBoolean());
+    assertFalse(result.has("error"));
     assertEquals(0, result.get("invalidTrialCount").getAsInt());
-    assertTrue(result.get("reason").getAsString().contains("constraints"), result::toString);
+    assertEquals("fail",
+        result.getAsJsonArray("specificationTable").get(0).getAsJsonObject().get("result").getAsString());
   }
 
   /** The impossible case keeps its values, but does not change the statistics. */

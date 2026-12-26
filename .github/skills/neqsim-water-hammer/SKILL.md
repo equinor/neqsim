@@ -44,6 +44,7 @@ forward-flow data, head units and suction pressure with matching velocity and
 elevation bases. Configure before `run()` and reinitialize after replacing the
 boundary. Speed and valve knots share the existing conservative pipe clock.
 An explicit empty `eventSchedule` selects a pump-only study.
+Leave out `pressure_bara` in a pump study: it starts at suction pressure plus pump head.
 
 Use the [complete API/JSON contract and executed evidence](../../../docs/wiki/water_hammer_implementation.md#safety-shutdown-forward-pump-coastdown).
 Read `pumpHydraulicWork_J` as accepted interval hydraulic work, not shaft/EOS

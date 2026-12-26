@@ -1,6 +1,7 @@
 package neqsim.physicalproperties.methods.commonphasephysicalproperties.conductivity;
 
 import neqsim.physicalproperties.methods.commonphasephysicalproperties.PFCTReferencePhase;
+import neqsim.physicalproperties.methods.gasphysicalproperties.conductivity.ChungConductivityMethod;
 import neqsim.physicalproperties.system.PhysicalProperties;
 import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.phase.PhaseInterface;
@@ -48,18 +49,14 @@ public class PFCTConductivityMethodMod86 extends Conductivity {
   double[] GVcoef = {-2.147621e5, 2.190461e5, -8.618097e4, 1.496099e4, -4.730660e2, -2.331178e2, 3.778439e1, -2.320481,
       5.311764e-2};
 
-  /**
-   * High-temperature correction threshold [K]. When T0 exceeds this value, a correction factor is applied to compensate
-   * for the overprediction of the Hanley dilute-gas correlation. Calibrated against NIST REFPROP methane thermal
-   * conductivity at 400-1000 K.
-   */
-  private static final double HIGH_T_THRESHOLD = 400.0;
+  /** Methane temperature [K] up to which the reference equations are used alone. */
+  private static final double REFERENCE_LIMIT_START = 400.0;
 
-  /**
-   * High-temperature correction slope [1/K]. Linear damping: correction = 1 + slope * (T - threshold). At 500 K:
-   * correction = 0.91 (reduces 17% error to ~7%). At 600 K: correction = 0.82 (reduces 26% error to ~4%).
-   */
-  private static final double HIGH_T_CORRECTION_SLOPE = -9.0e-4;
+  /** Methane temperature [K] from which the dilute part comes from the Chung method alone. */
+  private static final double REFERENCE_LIMIT_END = 500.0;
+
+  /** Mole fraction of hydrogen from which the dilute part comes from the Chung method alone. */
+  private static final double HYDROGEN_LIMIT = 0.1;
 
   double condRefA = -0.25276292;
   double condRefB = 0.33432859;
@@ -78,6 +75,8 @@ public class PFCTConductivityMethodMod86 extends Conductivity {
    * Dense-fluid thermal conductivity coefficients for methane near freezing.
    */
   double[] condRefK = {-8.55109, 12.5539, -1020.85, 238.394, 1.31563, -72.5759, 1411.6};
+  /** Conductivity above the dilute value in the last evaluation of the reference equation, in W/(m*K). */
+  private double referenceExcess = 0.0;
   double PCmix = 0.0;
   double TCmix = 0.0;
   double Mmix = 0.0;
@@ -202,9 +201,46 @@ public class PFCTConductivityMethodMod86 extends Conductivity {
 
     double refConductivity = getRefComponentConductivity(T0, P0);
 
-    conductivity = Math.pow(TCmix / Tc0, -1.0 / 6.0) * Math.pow(PCmix / Pc0, 2.0 / 3.0) * Math.pow(Mmix / M0, -0.5)
-        * alfaMix / alfa0 * (refConductivity - condIntRef) + condIntMix;
+    double scale = Math.pow(TCmix / Tc0, -1.0 / 6.0) * Math.pow(PCmix / Pc0, 2.0 / 3.0) * Math.pow(Mmix / M0, -0.5)
+        * alfaMix / alfa0;
+    conductivity = scale * (refConductivity - condIntRef) + condIntMix;
+
+    double weight = diluteGasWeight(T0);
+    if (weight > 0.0) {
+      double dilute = new ChungConductivityMethod(phase).calcConductivity();
+      double excess = Math.max(0.0, scale * referenceExcess);
+      if (dilute > 0.0 && Double.isFinite(dilute + excess)) {
+        conductivity = (1.0 - weight) * conductivity + weight * (dilute + excess);
+      }
+    }
     return conductivity;
+  }
+
+  /**
+   * Finds how much of the dilute-gas part that is taken from the Chung method. The equations for methane do not hold
+   * far above its critical temperature, and light gases such as nitrogen and hydrogen are scaled to such temperatures.
+   * Corresponding states with methane also gives too low values for gas with hydrogen.
+   *
+   * @param referenceTemperature temperature of methane in the corresponding state, in K
+   * @return weight between 0 and 1
+   */
+  private double diluteGasWeight(double referenceTemperature) {
+    double hot = limit((referenceTemperature - REFERENCE_LIMIT_START) / (REFERENCE_LIMIT_END - REFERENCE_LIMIT_START));
+    double hydrogen = phase.getPhase().hasComponent("hydrogen")
+        ? phase.getPhase().getComponent("hydrogen").getx() / HYDROGEN_LIMIT
+        : 0.0;
+    // Hydrogen dissolved in a liquid has a low scaled temperature, and is not changed.
+    return Math.max(hot, limit(hydrogen) * limit((referenceTemperature - 220.0) / 60.0));
+  }
+
+  /**
+   * Limits a number to the range from 0 to 1.
+   *
+   * @param value number
+   * @return number in the range
+   */
+  private static double limit(double value) {
+    return Math.min(1.0, Math.max(0.0, value));
   }
 
   /**
@@ -239,7 +275,7 @@ public class PFCTConductivityMethodMod86 extends Conductivity {
     double temp3 = Math.exp(temp1 + temp2);
 
     double dTfreeze = temp - 90.69;
-    double HTAN = (Math.exp(dTfreeze) - Math.exp(-dTfreeze)) / (Math.exp(dTfreeze) + Math.exp(-dTfreeze));
+    double HTAN = Math.tanh(dTfreeze);
     condRefE = (HTAN + 1.0) / 2.0;
 
     double viscRef2 = condRefE * Math.exp(condRefJ[0] + condRefJ[3] / temp) * (temp3 - 1.0);
@@ -255,20 +291,8 @@ public class PFCTConductivityMethodMod86 extends Conductivity {
     if (Double.isNaN(viscRef3)) {
       viscRef3 = 0.0;
     }
-    double refCond = (viscRefO + viscRef1 + viscRef2 + viscRef3) * 1e-3;
-
-    // High-temperature correction: the Hanley dilute-gas correlation overpredicts
-    // above ~600 K. Apply a linear damping factor calibrated against NIST REFPROP
-    // methane data at 500-1000 K.
-    if (temp > HIGH_T_THRESHOLD) {
-      double correction = 1.0 + HIGH_T_CORRECTION_SLOPE * (temp - HIGH_T_THRESHOLD);
-      if (correction < 0.70) {
-        correction = 0.70;
-      }
-      refCond *= correction;
-    }
-
-    return refCond;
+    referenceExcess = (viscRef1 + viscRef2 + viscRef3) * 1e-3;
+    return viscRefO * 1e-3 + referenceExcess;
   }
 
   /**
@@ -300,7 +324,7 @@ public class PFCTConductivityMethodMod86 extends Conductivity {
     double temp3 = Math.exp(temp1 + temp2);
 
     double dTfreeze = temp - 90.69;
-    double HTAN = (Math.exp(dTfreeze) - Math.exp(-dTfreeze)) / (Math.exp(dTfreeze) + Math.exp(-dTfreeze));
+    double HTAN = Math.tanh(dTfreeze);
     visRefE = (HTAN + 1.0) / 2.0;
 
     double viscRef2 = visRefE * Math.exp(viscRefJ[0] + viscRefJ[3] / temp) * (temp3 - 1.0);

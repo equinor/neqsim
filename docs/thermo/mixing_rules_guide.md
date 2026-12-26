@@ -156,6 +156,32 @@ fluid.addComponent("nitrogen", 0.05);
 fluid.setMixingRule(2);  // or fluid.setMixingRule("classic");
 ```
 
+#### CO2 with argon, oxygen, CO and hydrogen
+
+The table has values for these pairs that are fitted to measured bubble pressures with at most 12 mol% of the other gas
+and at most 120 bara. The error is NeqSim minus measured, as mean and root mean square.
+Points where the calculation did not converge are left out: at most 4 for argon and 3 for CO.
+
+| CO2 with | kij Peng-Robinson | kij SRK and CPA | Points | Temperature, K | Error PR, bar | Error SRK, bar |
+|---|---|---|---|---|---|---|
+| Argon | 0.14 | 0.14 | 43 | 213 to 299 | 0.0, 1.3 | -0.4, 1.2 |
+| Oxygen | 0.14 | 0.14 | 31 | 223 to 293 | -0.5, 1.5 | -0.7, 1.4 |
+| CO | -0.07 | -0.09 | 12 | 253 to 298 | -0.3, 0.6 | -0.4, 0.6 |
+| Hydrogen | 0.20 | 0.16 | 54 | 218 to 296 | -1.4, 3.9 | -1.4, 4.4 |
+
+For hydrogen the best value rises with temperature, from about 0.2 at 235 K to 0.4 at 292 K. One value is used, so
+the bubble pressure is some bar too high in cold CO2 and too low near 20 °C. Set another value with
+`setBinaryInteractionParameter(i, j, kij)` after `setMixingRule(...)` when one temperature matters most.
+
+The same values are used by `SystemPrCPA` and the Søreide-Whitson model (Peng-Robinson column). Other zeros in
+the table can mean "no data". For CO2 streams where a small amount of gas is important, compare with
+`SystemEOSCGEos`.
+
+Sources: argon [Løvseth et al. (2018)](https://doi.org/10.1016/j.fluid.2018.02.009) and
+[2016 data](https://doi.org/10.1016/j.fluid.2016.05.015), oxygen [2016 data](https://doi.org/10.1016/j.fluid.2016.05.015),
+CO [2018 data](https://doi.org/10.1016/j.fluid.2018.05.006), hydrogen
+[Fandiño, Trusler and Vega-Maza (2015)](https://archimer.ifremer.fr/doc/00692/80388/), table 5.
+
 ### 3.3 CLASSIC_T - Type 8
 
 Classic mixing rule with temperature-dependent binary interaction parameters:

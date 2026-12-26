@@ -546,7 +546,7 @@ fails try the next, and so on.
 **Contains:**
 - Decline curve types (exponential, hyperbolic, harmonic)
 - ProductionProfile and ProductionProfileGenerator
-- FieldProductionScheduler with drill schedule and facility constraints
+- FieldProductionScheduler with gas plateau, well schedule and facility limits
 - BottleneckAnalyzer and FacilityCapacity
 - ProductionAllocator for multi-field systems
 - NetworkSolver for multi-well gathering

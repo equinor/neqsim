@@ -30,7 +30,12 @@ public class TwoFluidPipeResponse extends BaseResponse {
   public Double liquidInventoryM3;
   public Double averageMixtureDensityKgM3;
   public Double maximumMixtureVelocityMS;
+  /** Largest velocity divided by the erosional velocity limit. Same value as erosionalVelocityRatio. */
   public Double erosionalVelocityMargin;
+  /** Largest velocity divided by the erosional velocity limit (API RP 14E, C = 122). Above 1 is too fast. */
+  public Double erosionalVelocityRatio;
+  /** Erosional velocity limit where the velocity is highest compared with it. */
+  public Double erosionalVelocityLimitMS;
   public Integer hydrateRiskSectionCount;
   public Double distanceToHydrateRiskM;
   public Boolean hasWaxRisk;
@@ -63,6 +68,8 @@ public class TwoFluidPipeResponse extends BaseResponse {
     averageMixtureDensityKgM3 = pipe.getAverageMixtureDensity();
     maximumMixtureVelocityMS = pipe.getMaxMixtureVelocity();
     erosionalVelocityMargin = pipe.getErosionalVelocityMargin(122.0);
+    erosionalVelocityRatio = erosionalVelocityMargin;
+    erosionalVelocityLimitMS = erosionalVelocityRatio > 0.0 ? maximumMixtureVelocityMS / erosionalVelocityRatio : null;
     hydrateRiskSectionCount = pipe.getHydrateRiskSectionCount();
     distanceToHydrateRiskM = pipe.getDistanceToHydrateRisk();
     hasWaxRisk = pipe.hasWaxRisk();
@@ -92,6 +99,8 @@ public class TwoFluidPipeResponse extends BaseResponse {
       averageMixtureDensityKgM3 = null;
       maximumMixtureVelocityMS = null;
       erosionalVelocityMargin = null;
+      erosionalVelocityRatio = null;
+      erosionalVelocityLimitMS = null;
       hydrateRiskSectionCount = null;
       distanceToHydrateRiskM = null;
       hasWaxRisk = null;
@@ -111,6 +120,8 @@ public class TwoFluidPipeResponse extends BaseResponse {
       averageMixtureDensityKgM3 = null;
       maximumMixtureVelocityMS = null;
       erosionalVelocityMargin = null;
+      erosionalVelocityRatio = null;
+      erosionalVelocityLimitMS = null;
       hydrateRiskSectionCount = null;
       distanceToHydrateRiskM = null;
       hasWaxRisk = null;
