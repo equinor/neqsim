@@ -36,6 +36,9 @@ public class DynamicRunner {
 
   private static final int MAX_STEPS = 10000;
 
+  /** Part of the mass in a vessel that the flows may miss before the result needs review. */
+  private static final double MASS_BALANCE_LIMIT = 1.0e-3;
+
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**
@@ -69,6 +72,33 @@ public class DynamicRunner {
         return;
       }
     }
+  }
+
+  /**
+   * Compares the mass in each separator with the start mass and all flow in and out.
+   *
+   * @param process process after the dynamic run
+   * @param warnings review findings
+   * @return error for each separator that had a dynamic calculation
+   */
+  private static JsonArray vesselMassBalances(ProcessSystem process, JsonArray warnings) {
+    JsonArray balances = new JsonArray();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (unit instanceof Separator && !unit.getCalculateSteadyState()) {
+        Separator separator = (Separator) unit;
+        double fraction = separator.getTransientMassBalanceErrorFraction();
+        JsonObject balance = new JsonObject();
+        balance.addProperty("name", unit.getName());
+        balance.addProperty("error_kg", separator.getTransientMassBalanceError());
+        balance.addProperty("errorPartOfMass", fraction);
+        balances.add(balance);
+        if (!(fraction <= MASS_BALANCE_LIMIT)) {
+          warnings.add(unit.getName() + ": the mass in the vessel differs from the flows in and out by "
+              + String.format(java.util.Locale.ROOT, "%.2g", 100.0 * fraction) + " %. Use a shorter time step");
+        }
+      }
+    }
+    return balances;
   }
 
   /**
@@ -311,6 +341,10 @@ public class DynamicRunner {
         capabilities.addProperty(unit.getName(), unit.getDynamicCapability().name());
       }
       data.add("dynamicCapabilities", capabilities);
+      JsonArray massBalances = vesselMassBalances(process, warnings);
+      if (massBalances.size() > 0) {
+        data.add("separatorMassBalance", massBalances);
+      }
       for (java.util.Map.Entry<String, JsonArray> entry : series.entrySet()) {
         checkTrend(entry.getKey(), transmitters.get(entry.getKey()), entry.getValue(), warnings);
         JsonObject tagData = new JsonObject();
