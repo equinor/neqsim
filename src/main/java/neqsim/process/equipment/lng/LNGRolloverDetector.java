@@ -62,6 +62,15 @@ public class LNGRolloverDetector implements Serializable {
   /** History of density differences for trend extrapolation (most recent last). */
   private List<Double> densityDiffHistory = new ArrayList<Double>();
 
+  /** Number of layers in the last assessment. */
+  private int previousLayers;
+
+  /** Smallest amount by which a layer was heavier than the one above in the last assessment (kg/m3). */
+  private double previousMargin = Double.POSITIVE_INFINITY;
+
+  /** Largest amount by which a layer was warmer than the one above in the last assessment (K). */
+  private double previousTemperatureDifference;
+
   /** Maximum history length for trend analysis. */
   private int maxHistoryLength = 100;
 
@@ -284,6 +293,16 @@ public class LNGRolloverDetector implements Serializable {
    * @return rollover risk assessment
    */
   public RolloverAssessment assess(List<LNGTankLayer> layers) {
+    boolean mixed = previousLayers > 1 && layers != null && !layers.isEmpty() && layers.size() < previousLayers
+        && previousMargin < densityWarningThreshold && previousTemperatureDifference > temperatureThreshold;
+    rememberLayers(layers);
+    if (mixed) {
+      RolloverAssessment assessment = new RolloverAssessment(RolloverRiskLevel.CRITICAL,
+          "CRITICAL: a warm lower layer has mixed with the layer above it. This is a rollover with a large gas release.");
+      assessment.setMaxTemperatureDifference(0.0);
+      logger.warn("Rollover: " + assessment.getMessage());
+      return assessment;
+    }
     if (layers == null || layers.size() < 2) {
       return new RolloverAssessment(RolloverRiskLevel.NONE, "Single layer or no layers — no rollover risk");
     }
@@ -334,6 +353,10 @@ public class LNGRolloverDetector implements Serializable {
       msg = String.format(
           "HIGH: Density inversion %.1f kg/m3 between layers %d and %d. " + "Initiate pump circulation or jet mixing.",
           maxDensityDiff, worstLower, worstUpper);
+    } else if (previousMargin < 0.5 * densityWarningThreshold && maxTempDiff > temperatureThreshold) {
+      level = RolloverRiskLevel.HIGH;
+      msg = String.format("HIGH: the lower layer is only %.2f kg/m3 heavier and %.2f K warmer than the layer above. "
+          + "Rollover is near. Initiate pump circulation or jet mixing.", previousMargin, maxTempDiff);
     } else if (ra > criticalRayleighNumber || maxTempDiff > temperatureThreshold) {
       level = RolloverRiskLevel.MEDIUM;
       msg = String.format("MEDIUM: Thermal stratification dT=%.2f K, Ra=%.0f. " + "Monitor closely, consider mixing.",
@@ -370,6 +393,24 @@ public class LNGRolloverDetector implements Serializable {
     }
 
     return assessment;
+  }
+
+  /**
+   * Stores what is needed to see that layers have mixed before the next assessment.
+   *
+   * @param layers layers from bottom to top, or null
+   */
+  private void rememberLayers(List<LNGTankLayer> layers) {
+    previousLayers = layers == null ? 0 : layers.size();
+    previousMargin = Double.POSITIVE_INFINITY;
+    previousTemperatureDifference = 0.0;
+    for (int i = 0; i < previousLayers - 1; i++) {
+      LNGTankLayer lower = layers.get(i);
+      LNGTankLayer upper = layers.get(i + 1);
+      previousMargin = Math.min(previousMargin, lower.getDensity() - upper.getDensity());
+      previousTemperatureDifference = Math.max(previousTemperatureDifference,
+          lower.getTemperature() - upper.getTemperature());
+    }
   }
 
   /**
@@ -559,6 +600,7 @@ public class LNGRolloverDetector implements Serializable {
    */
   public void clearHistory() {
     densityDiffHistory.clear();
+    previousLayers = 0;
   }
 
   /**
