@@ -3,11 +3,20 @@ package neqsim.mcp.runners;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import neqsim.mcp.model.ApiEnvelope;
+import neqsim.mcp.model.FlashRequest;
+import neqsim.mcp.model.FlashResult;
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.unit.Units;
 
 /**
@@ -179,6 +188,64 @@ class FlashRunnerTest {
     assertEquals("error", root.get("status").getAsString());
     JsonArray errors = root.getAsJsonArray("errors");
     assertEquals("MISSING_SPEC", errors.get(0).getAsJsonObject().get("code").getAsString());
+  }
+
+  /**
+   * PH and PS flashes with a target per mole, per kg or per 1000 kg go back to the TP state that gave the target.
+   *
+   * @param type PH or PS
+   * @param field name of the target in the request
+   * @param unit unit of the target
+   */
+  @ParameterizedTest
+  @CsvSource({"PH,enthalpy,J/mol", "PH,enthalpy,J/kg", "PH,enthalpy,kJ/kg", "PS,entropy,J/molK", "PS,entropy,J/kgK",
+      "PS,entropy,kJ/kgK"})
+  void stateFlashReachesTargetInEveryUnit(String type, String field, String unit) {
+    SystemInterface reference = new SystemSrkEos(243.15, 20.0);
+    reference.addComponent("methane", 0.75);
+    reference.addComponent("ethane", 0.10);
+    reference.addComponent("propane", 0.08);
+    reference.addComponent("n-butane", 0.07);
+    reference.setMixingRule("classic");
+    new ThermodynamicOperations(reference).TPflash();
+    reference.init(3);
+    double target = "PH".equals(type) ? reference.getEnthalpy(unit) : reference.getEntropy(unit);
+    String json = "{\"model\": \"SRK\", \"flashType\": \"" + type + "\", \"temperature\": {\"value\": 10.0,"
+        + " \"unit\": \"C\"}, \"pressure\": {\"value\": 20.0, \"unit\": \"bara\"}, \"components\": {\"methane\": 0.75,"
+        + " \"ethane\": 0.10, \"propane\": 0.08, \"n-butane\": 0.07}, \"" + field + "\": {\"value\": " + target
+        + ", \"unit\": \"" + unit + "\"}}";
+
+    JsonObject reply = JsonParser.parseString(FlashRunner.run(json)).getAsJsonObject();
+    assertEquals("success", reply.get("status").getAsString());
+    assertEquals("passed", reply.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    double temperature = reply.getAsJsonObject("fluid").getAsJsonObject("conditions").getAsJsonObject("overall")
+        .getAsJsonObject("temperature").get("value").getAsDouble();
+    assertEquals(-30.0, temperature, 0.01);
+
+    ApiEnvelope<FlashResult> typed = FlashRunner
+        .runTyped(FlashRequest.fromJson(JsonParser.parseString(json).getAsJsonObject()));
+    assertTrue(typed.isSuccess());
+  }
+
+  /** A unit that the flash does not know gives an error, and is not read as a total in J. */
+  @Test
+  void unknownEnthalpyUnitGivesError() {
+    String json = "{\"flashType\": \"PH\", \"pressure\": 50.0, \"components\": {\"methane\": 1.0},"
+        + " \"enthalpy\": {\"value\": -5.0, \"unit\": \"kJ/mol\"}}";
+    JsonObject reply = JsonParser.parseString(FlashRunner.run(json)).getAsJsonObject();
+    assertEquals("error", reply.get("status").getAsString());
+    assertTrue(reply.toString().contains("kJ/mol"));
+  }
+
+  /** The last check before a result is reported refuses a state that is not at the target. */
+  @Test
+  void stateAwayFromTargetIsRefused() {
+    FlashRunner.requireTarget("enthalpy", -203243.8, -203243.0, "J/kg", 1.0);
+    IllegalStateException failure = assertThrows(IllegalStateException.class,
+        () -> FlashRunner.requireTarget("enthalpy", -203243.8, 0.0, "J/kg", 44.0));
+    assertTrue(failure.getMessage().contains("-203243.8"));
+    assertThrows(IllegalStateException.class,
+        () -> FlashRunner.requireTarget("entropy", 1.0, Double.NaN, "J/kgK", 1.0));
   }
 
   // --- PS flash tests ---

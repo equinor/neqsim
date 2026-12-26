@@ -611,6 +611,11 @@ methane case. The result is an equation-of-state example, not experimental valid
 ops.PHflash(-150.0, "kJ/kg");
 ```
 
+The fluid can be new: no `init` or flash is needed before a target per mole or per kg. An unknown unit gives an
+`IllegalArgumentException`, and a target per mole or per kg for an empty fluid gives an `IllegalStateException`. The same
+is true for the PS, PU, TS, TH, TU, VH, VS and VU flashes. In NeqSim 3.32.0 and 4.0.0-alpha.1, call `fluid.init(0)` before a
+flash with a target per kg. Without it the target is read as zero, without a message.
+
 ---
 
 ### PS Flash (Pressure-Entropy)
