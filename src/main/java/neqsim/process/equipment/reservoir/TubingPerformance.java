@@ -1040,8 +1040,8 @@ public class TubingPerformance extends TwoPortEquipment {
    * @param wellheadPressure target wellhead pressure, above 1 bara and not more than 1000 bara
    * @param pressureUnit pressure unit
    * @return double[2]: [0]=operating flow rate of the well stream (Sm3/day), [1]=BHP (bara). The rate is zero, with the
-   *     reservoir pressure, only when the well can not flow. Both are NaN when no solution was found for a numerical
-   *     reason.
+   * reservoir pressure, only when the well can not flow. Both are NaN when no solution was found for a numerical
+   * reason.
    * @throws IllegalArgumentException if the inflow model is missing or the wellhead pressure is outside the range
    * @throws IllegalStateException if the inflow model can not give a rate
    */

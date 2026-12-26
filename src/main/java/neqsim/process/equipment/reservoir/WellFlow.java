@@ -971,8 +971,7 @@ public class WellFlow extends TwoPortEquipment {
     if (isMultiLayer) {
       double rate = 0.0;
       for (ReservoirLayer layer : layers) {
-        rate += Math.max(0.0,
-            layer.productivityIndex * (Math.pow(layer.reservoirPressure, 2.0) - Math.pow(pwf, 2.0)));
+        rate += Math.max(0.0, layer.productivityIndex * (Math.pow(layer.reservoirPressure, 2.0) - Math.pow(pwf, 2.0)));
       }
       return rate * 1.0e6;
     }
