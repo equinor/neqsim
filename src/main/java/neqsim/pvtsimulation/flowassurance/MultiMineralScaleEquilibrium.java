@@ -376,7 +376,8 @@ public class MultiMineralScaleEquilibrium implements Serializable {
       gamma2 = pitzer.getIonActivityCoefficient(PitzerScaleActivityModel.Ion.CALCIUM);
       putPitzerActivityCoefficients(pitzer);
     } else {
-      gamma2 = divalentActivityCoefficient(ionicStrength);
+      gamma2 = activityModel == ActivityModel.DAVIES ? Math.sqrt(predictor.getActivityProduct("CaSO4"))
+          : divalentActivityCoefficient(ionicStrength);
       activityCoefficients.put("divalent", gamma2);
     }
     divalentGamma = gamma2;
@@ -394,16 +395,18 @@ public class MultiMineralScaleEquilibrium implements Serializable {
 
     // Mineral definitions: {cation index, anion index, Ksp, molar mass, name, formula}.
     List<Mineral> minerals = new ArrayList<Mineral>();
-    addMineral(minerals, BA, SO4, predictor.getKspBarite(), MW_BASO4, "BaSO4", "barite", free,
-        activityProduct(pitzer, PitzerScaleActivityModel.Ion.BARIUM, PitzerScaleActivityModel.Ion.SULPHATE, gamma2));
+    addMineral(minerals, BA, SO4, predictor.getKspBarite(), MW_BASO4, "BaSO4", "barite", free, activityProduct(pitzer,
+        PitzerScaleActivityModel.Ion.BARIUM, PitzerScaleActivityModel.Ion.SULPHATE, commonGamma("BaSO4", gamma2)));
     addMineral(minerals, SR, SO4, predictor.getKspCelestite(), MW_SRSO4, "SrSO4", "celestite", free,
-        activityProduct(pitzer, PitzerScaleActivityModel.Ion.STRONTIUM, PitzerScaleActivityModel.Ion.SULPHATE, gamma2));
+        activityProduct(pitzer, PitzerScaleActivityModel.Ion.STRONTIUM, PitzerScaleActivityModel.Ion.SULPHATE,
+            commonGamma("SrSO4", gamma2)));
     addMineral(minerals, CA, SO4, predictor.getKspAnhydrite(), MW_CASO4, "CaSO4", "anhydrite", free,
         activityProduct(pitzer, PitzerScaleActivityModel.Ion.CALCIUM, PitzerScaleActivityModel.Ion.SULPHATE, gamma2));
-    addMineral(minerals, CA, CO3, predictor.getKspCalcite(), MW_CACO3, "CaCO3", "calcite", free,
-        activityProduct(pitzer, PitzerScaleActivityModel.Ion.CALCIUM, PitzerScaleActivityModel.Ion.CARBONATE, gamma2));
+    addMineral(minerals, CA, CO3, predictor.getKspCalcite(), MW_CACO3, "CaCO3", "calcite", free, activityProduct(pitzer,
+        PitzerScaleActivityModel.Ion.CALCIUM, PitzerScaleActivityModel.Ion.CARBONATE, commonGamma("CaCO3", gamma2)));
     addMineral(minerals, FE, CO3, predictor.getKspSiderite(), MW_FECO3, "FeCO3", "siderite", free,
-        activityProduct(pitzer, PitzerScaleActivityModel.Ion.FERROUS, PitzerScaleActivityModel.Ion.CARBONATE, gamma2));
+        activityProduct(pitzer, PitzerScaleActivityModel.Ion.FERROUS, PitzerScaleActivityModel.Ion.CARBONATE,
+            commonGamma("FeCO3", gamma2)));
 
     // Record initial (pre-precipitation) saturation indices.
     for (Mineral m : minerals) {
@@ -861,6 +864,17 @@ public class MultiMineralScaleEquilibrium implements Serializable {
     minerals.add(m);
   }
 
+  /**
+   * Gets the mean activity coefficient of the two ions in a mineral.
+   *
+   * @param mineral formula of the mineral
+   * @param gamma coefficient of the selected charge-based model
+   * @return coefficient from the predictor for the default model, else the given one
+   */
+  private double commonGamma(String mineral, double gamma) {
+    return activityModel == ActivityModel.DAVIES ? Math.sqrt(predictor.getActivityProduct(mineral)) : gamma;
+  }
+
   private double activityProduct(PitzerScaleActivityModel pitzer, PitzerScaleActivityModel.Ion cation,
       PitzerScaleActivityModel.Ion anion, double commonDivalentGamma) {
     if (pitzer == null) {
@@ -1144,7 +1158,8 @@ public class MultiMineralScaleEquilibrium implements Serializable {
     if (sulfateBrineModel == null) {
       predictor.describeScreeningSpeciation(conditions);
       conditions.put("ionicStrength_molL", predictor.getIonicStrengthMolPerL());
-      conditions.put("mineralActivityConvention", activityModel.name());
+      conditions.put("mineralActivityConvention",
+          activityModel == ActivityModel.DAVIES ? predictor.getActivityModelName() : activityModel.name());
     } else {
       conditions.put("aqueousSpeciation", reactiveBrine ? "REACTIVE_FIXED_PH" : "FREE_CHLORIDE_SULFATE_IONS");
       conditions.put("mineralActivityConvention", electrolyteDataset);

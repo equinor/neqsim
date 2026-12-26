@@ -173,7 +173,7 @@ public class FlowAssuranceRunner {
         data = runCO2Corrosion(input, warnings);
         break;
       case "scalePrediction":
-        data = runScalePrediction(input);
+        data = runScalePrediction(input, warnings);
         break;
       case "erosion":
         data = runErosion(input, warnings);
@@ -850,7 +850,7 @@ public class FlowAssuranceRunner {
    * @param input the JSON input with water chemistry
    * @return JSON object with scale saturation indices
    */
-  private static JsonObject runScalePrediction(JsonObject input) {
+  private static JsonObject runScalePrediction(JsonObject input, List<String> warnings) {
     neqsim.pvtsimulation.flowassurance.ScalePredictionCalculator calc = new neqsim.pvtsimulation.flowassurance.ScalePredictionCalculator();
     if (input.has("temperature_C")) {
       calc.setTemperatureCelsius(input.get("temperature_C").getAsDouble());
@@ -870,6 +870,12 @@ public class FlowAssuranceRunner {
     if (input.has("iron_mgL")) {
       calc.setIronConcentration(input.get("iron_mgL").getAsDouble());
     }
+    if (input.has("magnesium_mgL")) {
+      calc.setMagnesiumConcentration(input.get("magnesium_mgL").getAsDouble());
+    }
+    if (input.has("sodium_mgL")) {
+      calc.setSodiumConcentration(input.get("sodium_mgL").getAsDouble());
+    }
     if (input.has("bicarbonate_mgL")) {
       calc.setBicarbonateConcentration(input.get("bicarbonate_mgL").getAsDouble());
     }
@@ -886,6 +892,7 @@ public class FlowAssuranceRunner {
       calc.setPH(input.get("pH").getAsDouble());
     }
     calc.calculate();
+    warnings.addAll(calc.getActivityWarnings());
     return JsonParser.parseString(calc.toJson()).getAsJsonObject();
   }
 
