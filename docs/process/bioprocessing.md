@@ -1546,3 +1546,18 @@ double powerKW = module.getElectricalPowerKW();
 double heatKW = module.getHeatOutputKW();
 double co2 = module.getCO2EmissionsKgPerHr();
 ```
+
+The module takes the mass flow from the feed stream and counts 25 % of it as solids. Results for food waste with the
+default settings (37 °C, electrical efficiency 0.38, thermal efficiency 0.45, 8000 hours per year):
+
+| Result | 1 t/h wet waste | 10 t/h wet waste |
+|--------|-----------------|------------------|
+| Methane | 82.8 Nm³/h | 828 Nm³/h |
+| Electricity | 314 kW | 3,137 kW |
+| Heat | 371 kW | 3,715 kW |
+| CO₂ with the exhaust | 271 kg/h | 2,710 kg/h |
+| Electricity per year | 2,510 MWh | 25,095 MWh |
+
+The CO₂ is the sum of the CO₂ from burned methane and the CO₂ that was already in the biogas. All of it is biogenic, so
+do not add it to fossil emissions. The exhaust stream holds the products of burning with exactly enough air. Excess air
+and the water vapour in the biogas are not included.
