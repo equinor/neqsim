@@ -1,11 +1,13 @@
 package neqsim.process.equipment.heatexchanger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.util.report.ProcessValidator;
 import neqsim.thermo.system.SystemSrkEos;
 
 /**
@@ -54,7 +56,112 @@ public class AirCoolerTest {
   @Test
   public void testOverallUIsReasonable() {
     assertTrue(airCooler.getOverallU() > 10.0, "U should be > 10 W/m2-K");
-    assertTrue(airCooler.getOverallU() < 500.0, "U should be < 500 W/m2-K for air coolers");
+    assertTrue(airCooler.getOverallU() < 1000.0, "U should be < 1000 W/m2-K for air coolers");
+  }
+
+  /**
+   * Creates the two-bay cooler of NeqSim-Colab issue 771: natural gas at 80 bara from 120 to 45 °C.
+   *
+   * @param flow gas flow in kg/h
+   * @return cooler that has not been run
+   */
+  private static AirCooler gasCooler(double flow) {
+    SystemSrkEos gas = new SystemSrkEos(393.15, 80.0);
+    gas.addComponent("methane", 0.90);
+    gas.addComponent("ethane", 0.07);
+    gas.addComponent("propane", 0.03);
+    gas.setMixingRule("classic");
+    Stream feed = new Stream("feed", gas);
+    feed.setFlowRate(flow, "kg/hr");
+    feed.run();
+    AirCooler cooler = new AirCooler("gas cooler", feed);
+    cooler.setOutletTemperature(45.0, "C");
+    cooler.setAirInletTemperature(25.0, "C");
+    cooler.setAirOutletTemperature(40.0, "C");
+    cooler.setNumberOfBays(2);
+    return cooler;
+  }
+
+  @Test
+  void gasCoefficientFollowsTheFlow() {
+    AirCooler cooler = gasCooler(100000.0);
+    cooler.run();
+    // Gnielinski with the ht package gives 1840 W/m2K with inlet properties; U and area by hand are 591 and 247.
+    assertEquals(1840.0, cooler.getProcessSideHTC(), 0.05 * 1840.0);
+    assertEquals(591.0, cooler.getOverallU(), 0.05 * 591.0);
+    assertEquals(247.0, cooler.getRequiredArea(), 0.05 * 247.0);
+    assertEquals(391.0, cooler.getInstalledArea(), 1.0);
+    double area = cooler.getRequiredArea();
+    cooler.run();
+    assertEquals(area, cooler.getRequiredArea(), 1e-9 * area, "the first run must use the real air velocity");
+
+    AirCooler small = gasCooler(40000.0);
+    small.run();
+    assertEquals(Math.pow(0.4, 0.8) * cooler.getProcessSideHTC(), small.getProcessSideHTC(),
+        0.03 * small.getProcessSideHTC());
+  }
+
+  @Test
+  void givenCoefficientIsKept() {
+    AirCooler cooler = gasCooler(100000.0);
+    cooler.setProcessSideHTC(1700.0);
+    cooler.run();
+    assertEquals(1700.0, cooler.getProcessSideHTC(), 0.0);
+    assertEquals("input", cooler.getProcessSideHTCSource());
+    double inside = 0.0254 / ((0.0254 - 2.0 * 0.00211) * 1700.0);
+    assertEquals(1.0 / (1.0 / cooler.getAirSideHTC() + 1.76e-4 + inside), cooler.getOverallU(), 1e-9);
+  }
+
+  @Test
+  void condensationUsesTheLiquidFilm() {
+    SystemSrkEos propane = new SystemSrkEos(343.15, 20.0);
+    propane.addComponent("propane", 1.0);
+    propane.setMixingRule("classic");
+    Stream feed = new Stream("feed", propane);
+    feed.setFlowRate(60000.0, "kg/hr");
+    feed.run();
+    AirCooler cooler = new AirCooler("condenser", feed);
+    cooler.setOutletTemperature(50.0, "C");
+    cooler.setAirInletTemperature(20.0, "C");
+    cooler.setAirOutletTemperature(35.0, "C");
+    cooler.run();
+    assertTrue(cooler.getProcessSideHTCSource().startsWith("Shah"));
+    // Separate calculation of the film (6766), the gas (939) and the 7 % of the duty that cools gas.
+    assertEquals(4468.0, cooler.getProcessSideHTC(), 0.02 * 4468.0);
+  }
+
+  @Test
+  void impossibleTemperaturesGiveNoSize() {
+    AirCooler cooler = gasCooler(100000.0);
+    cooler.setOutletTemperature(20.0, "C");
+    ProcessSystem process = new ProcessSystem();
+    process.add(cooler);
+    process.run();
+    assertTrue(Double.isNaN(cooler.getRequiredArea()));
+    assertTrue(cooler.getInfeasibilityReason().contains("warmer than the air"));
+    assertEquals(1, ProcessValidator.temperatureCrossIssues(process).size());
+
+    cooler.setOutletTemperature(45.0, "C");
+    process.run();
+    // Only the air changes from here, and the process must still calculate the cooler again.
+    cooler.setAirOutletTemperature(130.0, "C");
+    process.run();
+    assertTrue(Double.isNaN(cooler.getRequiredArea()));
+
+    cooler.setAirOutletTemperature(104.0, "F");
+    process.run();
+    assertTrue(ProcessValidator.temperatureCrossIssues(process).isEmpty());
+    assertEquals(247.0, cooler.getRequiredArea(), 0.05 * 247.0);
+    String report = cooler.toJson(null);
+    assertTrue(report.contains("required area") && report.contains("fan power"), report);
+  }
+
+  @Test
+  void valuesInPercentAreRefused() {
+    assertThrows(IllegalArgumentException.class, () -> airCooler.setRelativeHumidity(60.0));
+    assertThrows(IllegalArgumentException.class, () -> airCooler.setFanEfficiency(55.0));
+    assertThrows(IllegalArgumentException.class, () -> airCooler.setAirInletTemperature(25.0, "degrees"));
+    assertThrows(IllegalArgumentException.class, () -> new FiredHeater("heater").setThermalEfficiency(85.0));
   }
 
   @Test
