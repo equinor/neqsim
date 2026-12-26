@@ -202,12 +202,26 @@ public class SystemElectrolyteCPAMM extends SystemSrkCPA {
   }
 
   /**
+   * Switches all CPA-MM phases to screening each ion at its own diameter. This is an experimental option using the
+   * existing parameters. Set before initialization or flash.
+   *
+   * @param enabled true to average screening functions, false to average diameters (default)
+   */
+  public void setIonSpecificDebyeHuckel(boolean enabled) {
+    for (int i = 0; i < phaseArray.length; i++) {
+      if (phaseArray[i] instanceof PhaseElectrolyteCPAMM) {
+        ((PhaseElectrolyteCPAMM) phaseArray[i]).setIonSpecificDebyeHuckel(enabled);
+      }
+    }
+  }
+
+  /**
    * Enable or disable the Debye-Hückel electrostatic term.
    *
    * @param on true to enable, false to disable
    */
   public void setDebyeHuckelOn(boolean on) {
-    for (int i = 0; i < numberOfPhases; i++) {
+    for (int i = 0; i < phaseArray.length; i++) {
       if (phaseArray[i] instanceof PhaseElectrolyteCPAMM) {
         ((PhaseElectrolyteCPAMM) phaseArray[i]).setDebyeHuckelOn(on);
       }
@@ -220,7 +234,7 @@ public class SystemElectrolyteCPAMM extends SystemSrkCPA {
    * @param on true to enable, false to disable
    */
   public void setBornOn(boolean on) {
-    for (int i = 0; i < numberOfPhases; i++) {
+    for (int i = 0; i < phaseArray.length; i++) {
       if (phaseArray[i] instanceof PhaseElectrolyteCPAMM) {
         ((PhaseElectrolyteCPAMM) phaseArray[i]).setBornOn(on);
       }
@@ -283,7 +297,7 @@ public class SystemElectrolyteCPAMM extends SystemSrkCPA {
    * @param rule the dielectric mixing rule to use
    */
   public void setDielectricMixingRule(PhaseElectrolyteCPAMM.DielectricMixingRule rule) {
-    for (int i = 0; i < numberOfPhases; i++) {
+    for (int i = 0; i < phaseArray.length; i++) {
       if (phaseArray[i] instanceof PhaseElectrolyteCPAMM) {
         ((PhaseElectrolyteCPAMM) phaseArray[i]).setDielectricMixingRule(rule);
       }
@@ -308,7 +322,7 @@ public class SystemElectrolyteCPAMM extends SystemSrkCPA {
    * @param on true to enable, false to disable
    */
   public void setShortRangeOn(boolean on) {
-    for (int i = 0; i < numberOfPhases; i++) {
+    for (int i = 0; i < phaseArray.length; i++) {
       if (phaseArray[i] instanceof PhaseElectrolyteCPAMM) {
         ((PhaseElectrolyteCPAMM) phaseArray[i]).setShortRangeOn(on);
       }
