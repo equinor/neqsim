@@ -68,6 +68,14 @@ Reservoir → Wells → Subsea Trees → Jumpers → Manifold → Flowlines → 
 (`setOutletPressure`, `setPressureRatio` or `setDifferentialPressure`), and `getPower("MW")` is the shaft power. NeqSim
 3.32.0 and older ignore the ratio and the differential pressure and give a wrong power: use `Compressor` or `Pump` there.
 
+`MooringSystem` is a check of lines at rest, without waves, vessel motion, current on the line or stretch. For chain and
+wire rope it calculates the tension from the horizontal force and the weight of the hanging line. Set
+`setPretensionHorizontalForce` to get the offset; without it the offset is an upper limit. For polyester and
+chain-polyester-chain, `setDesignVerticalForce` is an input: check `isVerticalForceSufficient()`. Stiffness and offset are
+`NaN` for these. NeqSim 3.32.0 and older leave out the line weight, so the safety factor is too high (5.87 in place of
+2.73 in 1,000 m of water): use `T = H + w h` there, and do not use the stiffness and the offset. See
+`docs/process/equipment/subsea_equipment.md`.
+
 ---
 
 ## Well Design
