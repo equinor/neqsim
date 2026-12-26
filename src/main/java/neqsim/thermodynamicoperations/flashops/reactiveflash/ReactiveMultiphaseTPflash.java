@@ -855,6 +855,30 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
     }
     // The ordinary flash can be a thousand times slower than the routes above, so it comes last.
     restoreFeed(system, feedMoles);
+    // A failed frozen-species flash can leave non-finite EOS state even after init(0). Save the templates
+    // only on this slow path. Restoring the active phase alone would poison the next split attempt.
+    PhaseInterface[] saved = new PhaseInterface[system.getMaxNumberOfPhases()];
+    for (int j = 0; j < saved.length; j++) {
+      saved[j] = system.getPhases()[j].clone();
+    }
+    try {
+      solveFrozenSplit(maxPhases, feedMoles);
+    } finally {
+      if (!converged) {
+        for (int j = 0; j < saved.length; j++) {
+          system.setPhase(saved[j], j);
+        }
+      }
+    }
+  }
+
+  /**
+   * Try the ordinary flash split as a final starting point for the coupled solution.
+   *
+   * @param maxPhases maximum allowed phase count
+   * @param feedMoles original component amounts in mol
+   */
+  private void solveFrozenSplit(int maxPhases, double[] feedMoles) {
     splitFrozenSpecies();
     if (holdsFeed(feedMoles)) {
       if (system.getNumberOfPhases() == 1) {
@@ -1184,10 +1208,15 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
     system.init(0);
     // init(0) can restore the default limit and reactivate the second phase slot.
     system.setMaxNumberOfPhases(phaseLimit);
-    if (phaseLimit == 1) {
-      system.setNumberOfPhases(1);
-    }
-    system.init(1);
+    // Level zero gives each template the full feed and unit beta. Only one may be active on return.
+    // Keep the slot mapping a permutation so subsequent phase additions cannot alias the feed.
+    int slot = system.getAqueousPhaseSlot();
+    system.setNumberOfPhases(1);
+    system.setPhaseIndex(slot, 0);
+    system.setPhaseIndex(0, slot);
+    system.setPhaseType(0, PhaseType.LIQUID);
+    system.setBeta(0, 1.0);
+    system.init(2);
   }
 
   /**

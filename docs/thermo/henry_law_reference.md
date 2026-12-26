@@ -121,7 +121,8 @@ published root-mean-square deviation in `ln(kH)`.
 | Generic aqueous GE | use the mole-fraction reference for a supported neutral gas in water, including H2/He/Ar rows historically marked as solvents | retain the GE model's own activity coefficient |
 | Pitzer, no ionic component topology | use the explicit molality conversion above | no salting-out claim; this is the pure-water limit |
 | Pitzer, ions and a coverage-checked neutral family | use the molality reference | apply the explicitly selected `lambda`, `zeta`, `mu`, and `eta` family |
-| Pitzer, ions without a qualified neutral family | preserve the established database/capping reference for the complete calculation | do not silently combine IAPWS with a unit neutral activity coefficient |
+| Pitzer, methane and water with only H3O+ and OH- added | keep the pure-water methane reference for fugacity and its temperature derivative | water dissociation alone introduces no salt interaction parameters |
+| Pitzer, other ionic mixtures without a qualified neutral family | preserve the established database/capping reference for the complete calculation | do not silently combine IAPWS with a unit neutral activity coefficient |
 | SRK, PR, CPA, and electrolyte EOS | do not dispatch through this GE reference | retain EOS fugacity, association, and mixing-rule semantics |
 
 The Pitzer decision depends on component topology, not the instantaneous ionic
@@ -210,7 +211,7 @@ mole-fraction-to-molality mapping, and exercises fail-closed behavior.
 `ComponentGEHenryDerivativeTest` retains the legacy database-correlation
 regressions, including the dimensional identity, corrects the historic
 H2/He/Ar solvent classification in aqueous GE phases, and verifies that an
-ionic Pitzer topology without a qualified neutral family remains on one
+ionic Pitzer salt mixture without a qualified neutral family remains on one
 deterministic compatibility path even at trace ionic strength. It also checks
 the system-level `init(2)` derivative dispatch against an IAPWS analytical
 temperature derivative and a centered pressure finite difference, including

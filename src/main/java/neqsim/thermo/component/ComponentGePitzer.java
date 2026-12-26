@@ -128,9 +128,9 @@ public class ComponentGePitzer extends ComponentGE {
    * <p>
    * IAPWS publishes {@code kH = f/x}. Pitzer neutral activities use molality, so {@code Hm = kH * Mwater}; the existing
    * {@code m/x} factor in {@link #fugcoef(PhaseInterface)} maps this back to the common mole-fraction fugacity kernel.
-   * The constant conversion does not change the logarithmic temperature derivative. An ionic phase adopts the new
-   * reference only with an explicitly active, coverage-checked neutral interaction family; otherwise this pure-water
-   * batch preserves the pre-existing database/capping result.
+   * The constant conversion does not change the logarithmic temperature derivative. Methane in water keeps the same
+   * reference when the only added species are the water dissociation pair. Other ionic mixtures require an active
+   * neutral interaction family to use this reference.
    * </p>
    *
    * @param phase aqueous Pitzer phase
@@ -144,7 +144,7 @@ public class ComponentGePitzer extends ComponentGE {
     if (!IapwsHenryLaw.isSupportedSpecies(getComponentName()) || !phase.hasComponent("water")) {
       return super.getEffectiveHenryCoefficient(phase);
     }
-    if (!neutralPitzerInteractionsActive && (phase.hasIons() || requiresReactivePitzerQualification())) {
+    if (!useWaterHenryReference(phase)) {
       return getEffectiveHenryCoefficient(phase.getTemperature());
     }
     if (!IapwsHenryLaw.isUsable(getComponentName(), phase.getTemperature())) {
@@ -172,7 +172,7 @@ public class ComponentGePitzer extends ComponentGE {
       return HenryReference.MEG_MIXED_SOLVENT;
     }
     if (IapwsHenryLaw.isSupportedSpecies(getComponentName()) && phase.hasComponent("water")
-        && (neutralPitzerInteractionsActive || (!phase.hasIons() && !requiresReactivePitzerQualification()))) {
+        && useWaterHenryReference(phase)) {
       return HenryReference.IAPWS_WATER_SATURATION;
     }
     return HenryReference.LEGACY_DATABASE;
@@ -201,7 +201,7 @@ public class ComponentGePitzer extends ComponentGE {
     if (!IapwsHenryLaw.isSupportedSpecies(getComponentName()) || !phase.hasComponent("water")) {
       return super.getLnHenryCoefficientTemperatureDerivative(phase);
     }
-    if (!neutralPitzerInteractionsActive && (phase.hasIons() || requiresReactivePitzerQualification())) {
+    if (!useWaterHenryReference(phase)) {
       return getLnHenryCoefficientTemperatureDerivative(phase.getTemperature());
     }
     if (!IapwsHenryLaw.isUsable(getComponentName(), phase.getTemperature())) {
@@ -221,6 +221,21 @@ public class ComponentGePitzer extends ComponentGE {
       return false;
     }
     return PitzerMegParameters.isMeg(this);
+  }
+
+  /**
+   * Select the same water reference for fugacity, its temperature derivative and diagnostics. Water dissociation alone
+   * does not turn methane in pure water into a brine. Keep the compatibility route for any other species.
+   *
+   * @param phase aqueous phase containing the solute and water
+   * @return whether to use the water saturation reference
+   */
+  private boolean useWaterHenryReference(PhaseInterface phase) {
+    if (neutralPitzerInteractionsActive || (!phase.hasIons() && !requiresReactivePitzerQualification())) {
+      return true;
+    }
+    return "methane".equals(getComponentName()) && phase.getNumberOfComponents() == 4 && phase.hasComponent("H3O+")
+        && phase.hasComponent("OH-");
   }
 
   /**
